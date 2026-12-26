@@ -17,6 +17,7 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 | `tools/benchmarks/jpeg_bench.c` (`jpeg_bench`) | libjpeg-turbo's side of the JPEG rows: `<decode\|decode.progressive\|decode.scaled8\|encode\|encode.progressive> --warmup <w> --passes <p> --options {} <file>...`, printing the same keys plus the library version (and the quality, subsampling and progressive settings for encode); built by `run.py` on the runner |
 | `tools/benchmarks/webp_bench.c` (`webp_bench`) | libwebp's side of the WebP rows: `<decode.lossy\|decode.lossless\|decode.alpha\|decode.anim\|encode.lossy\|encode.lossless> --warmup <w> --passes <p> --options <json> <file>...`, printing the same keys plus the library version; built by `run.py` on the runner |
 | `tools/benchmarks/simple_bench.c` (`simple_bench`) | the side of the BMP, TGA, PNM and QOI rows (libnsbmp, stb, libnetpbm, `qoi.h`): `<decode\|encode>.<bmp\|tga\|pnm\|qoi> --warmup <w> --passes <p> --options <json> <file>...`, reading only the files of its format |
+| `tools/benchmarks/pdfium_jbig2_bench.c` (`pdfium_jbig2_bench`) | PDFium's side of the JBIG2 rows: `decode.<generic\|symbol\|mmr> --warmup <w> --passes <p> --options {} <file>...`, reading only the files of its coding |
 | `tests/Darkraise.Benchmarks/rows.json` | the row table: each row's corpus, native tool, operation, compare mode, options, bar and `gated` flag, and each native tool's source, build recipe and required tools |
 | `tools/benchmarks/run.py` | the orchestrator: preflight, rounds, checks, statistics, report, job summary and ledger |
 | `tests/Darkraise.Benchmarks/results.jsonl` | the ledger of kept baselines, one compact JSON line per dispatch |
@@ -316,6 +317,103 @@ with its assembly (`nasm`), so libavif encodes through libaom and decodes throug
 is one 6000x4000 JPEG, quality 90 and 4:2:0, an 8x8 mosaic of 750x500 centre crops of the 24 `benchmark.png`
 photographs (portrait ones turned first) with `conformance.icc`'s Display P3 profile embedded; its `source.json`
 names the file's `derivedFrom`, layout and profile.
+
+## JBIG2 rows
+
+Three rows time `Jbig2Codec` against PDFium, the library its procedures are ported from, on `benchmark.jbig2`, all
+`exact`, bar 2.0, not gated:
+
+| Row | Work |
+|---|---|
+| `jbig2.generic` | decode the pages coded as one arithmetic generic region |
+| `jbig2.symbol` | decode the pages coded as a symbol dictionary and a text region |
+| `jbig2.mmr` | decode the pages coded as one MMR region |
+
+Both sides give 8-bit gray. PDFium has no entry point for a JBIG2 file, so `pdfium_jbig2_bench.c` wraps each page in a
+one-page PDF before the timing; a pass opens that PDF and takes its image with `FPDFImageObj_GetBitmap`, and a managed
+pass opens the file through the registry. The native's `build` line unpacks `libpdfium.so` from the wheel
+`tools/conformance/jbig2_tools.json` pins, the same library that gave the conformance corpus its pages, and the tool
+declares the few functions it calls, because the wheel holds no header. Each side gets the files without names, so both
+pick by the first text or generic region segment.
+
+The corpus (`tools/benchmarks/jbig2_corpus.py`) is three A4 pages of text at 300 dpi, drawn in Noto Serif with the
+uneven letter edges and the dust of a scan, each in the three codings: jbig2enc 0.32 writes the generic and the symbol
+files, and the MMR data is libtiff's Group 4 strip. Its `source.json` names each file's `kind` and the SHA-256 of the
+page PDFium decodes from it.
+
+## Raw rows
+
+`raw.dng-ahd` times `RawDecoder.DecodeCameraSpace`, from a camera's file to linear rows, against LibRaw 0.22.1's
+unpacking and AHD interpolation, bar 2.0, not gated. `libraw_bench.py` runs `raw_reference time`, which
+`tools/conformance/raw_build.py` builds at the pins of `conformance/raw-dng/source.json`; LibRaw's time leaves out opening
+the file. The row compares `self`: LibRaw gives the whole picture and leaves the camera's balance in it. The equality of the
+two at every sample is `conformance.raw-dng`'s part.
+
+The corpus `benchmark.raw` is two camera files of raw.pixls.us (CC0): a Ricoh GR's, 4960x3280 at 12 bits in one lossless
+JPEG strip, and a KanDao QooCam's, 4320x2160 at 16 bits in tiles of 256x240. They are fetched by the pins of its
+`source.json`, never committed: `python3 tools/benchmarks/raw_corpus.py`, which the bench job runs when the plan names the
+corpus.
+
+`raw.cr3`, `raw.raf` and `raw.nef` time the same call, and LibRaw's side the same steps, on the makers' formats that take the
+most work a sample: each reads its two files of `benchmark.raw-vendor`, one lossless and one lossy, of 13 to 30 MB (an
+EOS 250D's and a PowerShot SX70 HS's CR3, an X-T3's and an X-T50's RAF, whose X-Trans sensors both sides interpolate in
+three passes, and a D3's and a Z 6's NEF). Bar 2.0, not gated; the corpus is fetched as `benchmark.raw` is
+(`raw_corpus.py raw-vendor`).
+
+## HEIC rows
+
+`heic.encode.slow` and `heic.encode.fast` time `HeicCodec.Encode` of the first 8 `benchmark.png` photographs at quality
+60, without and with `Fast`, against `heic_bench.c`; both are `self`, bar 2.0, not gated, and take `{"quality": 60,
+"photos": 8}`. The reference is Kvazaar 2.3.1, the encoder the managed one is ported from, built from the pin of
+`tools/conformance/heic_encode_tools.json` as shipped, with the vector kernels it picks at run time, on one thread, at
+the QP quality 60 means (20) and with the options of `conformance/heic-encode`. Both sides convert to 4:2:0 as libavif
+does and write the same slices, so the rows compare time alone; `sizeRatio` differs from 1 only by the HEIF boxes and
+the parameter sets. x265, with which most HEIC files are written, is not the reference: it is GPL.
+
+## JPEG 2000 rows
+
+Three rows time `Jpeg2000Codec` against OpenJPEG 2.5.4 on the first 8 `benchmark.png` photographs, bar 2.0, not gated,
+one thread on both sides, as JP2 files with the settings the two encoders default to (six resolutions, 64x64 code-blocks,
+one layer, one tile, the component transform):
+
+| Row | Compare | Work of a pass |
+|---|---|---|
+| `jpeg2000.decode.lossless` | `exact` | decoding to RGBA 8-bit the files each side's own encoder wrote losslessly before the timing; both give the photographs' pixels |
+| `jpeg2000.decode.lossy` | `self` | the same for files of a tenth of the photograph's size with the 9/7 wavelet |
+| `jpeg2000.encode.lossless` | `self` | encoding the photographs losslessly; `bytesOut` gives the row's `sizeRatio` |
+
+Their options are `{"photos": 8}`, and `{"photos": 8, "ratio": 10}` for the lossy row. `natives.jpeg2000` builds the
+OpenJPEG that `conformance/jpeg2000/source.json` pins with its own CMake in Release (its SSE and AVX paths, `-O3` and
+`-ffast-math`), so the ratios are against the library as its users run it, unlike `jpeg2000_build.py`, whose build serves
+the bit-exact corpora.
+
+## JPEG XL rows
+
+Eight rows time `JpegXlCodec` against libjxl 0.11.2 on one thread, all `self` but `jxl.decode.lossless` (`exact`), bar 2.0,
+not gated:
+
+| Row | Options | Work of a pass |
+|---|---|---|
+| `jxl.encode.lossless.e3` | `{"photos": 8}` | the first 8 `benchmark.png` photographs losslessly at effort 3 |
+| `jxl.encode.lossless.e7` | `{"photos": 2}` | the first 2 at effort 7, the default |
+| `jxl.recompress` | `{"photos": 8}` | the first 8 `benchmark.jpeg` files, sequential and progressive, through `TryRecompressJpeg` |
+| `jxl.encode.d1.e3`, `.e5` | `{"photos": 8}` | the first 8 photographs at distance 1 |
+| `jxl.encode.d1.e7` | `{"photos": 4}` | the first 4 at distance 1 and effort 7 |
+| `jxl.decode.lossless`, `.d1` | `{"photos": 8}` | decoding to RGBA 8-bit the files each side's own encoder wrote at effort 7 before the timing |
+
+The slow rows take fewer photographs so that a pass stays within a few seconds. `natives.jxl` builds the source that
+`tools/conformance/jxl_encode_tools.json` pins as it is released, with cmake in Release and the vector code libjxl picks at
+run time; `jxl_encode_build.py`, whose patched build fixes one target without fused multiply-add, serves the bit-exact
+corpus instead. The encode rows report `bytesOut` on both sides. A lossless `sizeRatio` is 1 but for the files' order of choices with fused
+multiply-add; `conformance/jpeg-xl-encode` holds the sizes and the quality of the lossy ones.
+
+## TIFF rows
+
+Two rows time `TiffCodec` decoding the first 8 `benchmark.png` photographs to RGBA 8-bit (`{"photos": 8}`) against libtiff
+4.7.1's `TIFFReadRGBAImageOriented`, both `exact`, bar 2.0, not gated. `tiff.decode.lzw` reads the files each side's own encoder
+wrote with LZW and the horizontal predictor before the timing; `tiff.decode.onebit` reads uncompressed one-bit pictures, white
+where the photograph's green is at least 128. `natives.tiff` builds the libtiff that `conformance/tiff/source.json` pins with
+its own cmake in Release, without the other codecs' libraries.
 
 ## Data rows
 

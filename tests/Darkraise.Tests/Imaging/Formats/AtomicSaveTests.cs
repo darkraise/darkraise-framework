@@ -3,6 +3,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -34,6 +35,18 @@ file sealed class FillTileCommand(TileIndex tile, byte value) : DocumentCommand
 file sealed class InlineProgress(Action<OperationProgress> onReport) : IProgress<OperationProgress>
 {
     public void Report(OperationProgress value) => onReport(value);
+}
+
+// Runs a continuation on the thread that completes the task before it: that thread queues it, whatever
+// TaskCreationOptions.RunContinuationsAsynchronously says. So the continuation sees the state at the first
+// instant any caller could.
+file sealed class CompletingThreadScheduler : TaskScheduler
+{
+    protected override void QueueTask(Task task) => TryExecuteTask(task);
+
+    protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
+
+    protected override IEnumerable<Task> GetScheduledTasks() => [];
 }
 
 // SaveAsync's atomic temp-then-rename path (doc 10 §Atomic & incremental save). Covers the happy path
@@ -209,6 +222,67 @@ public sealed class AtomicSaveTests
             Assert.False(doc.History.IsDirty); // saved at the edited state
             Assert.True((await doc.History.UndoAsync(Ct)).Succeeded);
             Assert.True(doc.History.IsDirty); // undone below the saved marker
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // A host that awaits the save and closes the document gets every tile back: the save lets go of its revision
+    // before it reports its end, however it ends.
+    [Theory]
+    [InlineData(TaskStatus.RanToCompletion)]
+    [InlineData(TaskStatus.Faulted)]
+    [InlineData(TaskStatus.Canceled)]
+    public async Task SaveAsync_HoldsNoTilesOnceItHasEnded(TaskStatus ending)
+    {
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
+        var pool = engine.Store.Pool;
+        var doc = await engine.Documents.CreateAsync(
+            new SizeI(512, 512),
+            72,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.White,
+            Ct
+        );
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: Ct);
+        Assert.True(pool.ResidentBytes > 0);
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
+        using var watched = new ManualResetEventSlim();
+        var options = new DfpSaveOptions
+        {
+            WriteFlattened = (_, _) =>
+            {
+                watched.Wait(Ct);
+                return ending switch
+                {
+                    TaskStatus.Faulted => throw new IOException("The disk is full."),
+                    TaskStatus.Canceled => throw new OperationCanceledException(),
+                    _ => null,
+                };
+            },
+        };
+        try
+        {
+            var save = engine.Documents.SaveAsync(doc, path, options, ct: Ct);
+            var left = save.ContinueWith(
+                _ =>
+                {
+                    engine.Documents.CloseAsync(doc.Id).GetAwaiter().GetResult();
+                    return pool.ResidentBytes;
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                new CompletingThreadScheduler()
+            );
+            watched.Set();
+
+            Assert.Equal(0, await left);
+            Assert.Equal(ending, save.Status);
         }
         finally
         {

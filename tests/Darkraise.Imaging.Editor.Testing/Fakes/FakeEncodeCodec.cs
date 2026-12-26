@@ -26,7 +26,12 @@ public sealed class FakeEncodeCodec(string id) : IImageCodec
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
         throw new NotSupportedException("FakeEncodeCodec only encodes.");
 
-    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+    public void Encode(
+        IEnumerable<EncodeFrame> frames,
+        Stream output,
+        EncoderOptions options,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);

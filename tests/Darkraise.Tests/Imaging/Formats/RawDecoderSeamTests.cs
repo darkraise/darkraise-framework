@@ -44,30 +44,18 @@ public sealed class RawDecoderSeamTests
     }
 
     [Fact]
-    public async Task WithNoDecoder_ARawOpenIsCodecUnavailable()
+    public async Task WithoutAHostsDecoder_TheEnginesOwnAnswers()
     {
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
         );
 
-        Assert.Null(engine.RawDecoder);
-        await Assert.ThrowsAsync<CodecUnavailableException>(() =>
+        Assert.IsType<RawDecoder>(engine.RawDecoder);
+        // The stand-in is a raw to the fixture decoder alone.
+        await Assert.ThrowsAsync<RawDecodeException>(() =>
             engine.Documents.OpenRawAsync(RawTestCorpus.SonyArwPath(), ct: TestContext.Current.CancellationToken)
         );
         Assert.Empty(engine.Documents.OpenDocuments);
-    }
-
-    [Fact]
-    public async Task WithNoDecoder_ARawOpenFailsBeforeTheFileIsRead()
-    {
-        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
-        string missing = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-missing-{Guid.NewGuid():N}.arw");
-
-        await Assert.ThrowsAsync<CodecUnavailableException>(() =>
-            engine.Documents.OpenRawAsync(missing, ct: TestContext.Current.CancellationToken)
-        );
     }
 
     [Fact]

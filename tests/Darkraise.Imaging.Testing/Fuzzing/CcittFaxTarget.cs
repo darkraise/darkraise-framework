@@ -6,11 +6,13 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// The <c>ccitt-fax</c> target: a selector byte, then compressed fax data. <c>selector % 4</c> is the coding (Modified
 /// Huffman, Group 3 one-dimensional, Group 3 two-dimensional, Group 4); <c>(selector / 4) % 2</c> splits the data at its
 /// middle into two strips, the second begun with <see cref="CcittFaxDecoder.Restart"/> as a TIFF page begins its next
-/// strip; <c>selector / 8</c> is the line width, an entry of <see cref="Widths"/>. Lines are read until the data ends
-/// or a strip holds <see cref="MaxLines"/> lines or <see cref="MaxPixels"/> pixels. The decoder recovers from any
-/// damage, so every exception fails the run, and so does a line that breaks <see cref="CcittFaxDecoder.ReadLine"/>'s
-/// contract: a write past its bytes or past its width, a damaged line without a problem or a whole one with one, a
-/// line after the end that is not zero samples, or a line after the end that is not past it.
+/// strip; <c>selector / 8</c> is the line width, an entry of <see cref="Widths"/>. The data is decoded twice, as
+/// lines that follow each other bit by bit and as lines that each begin on a byte (PDF's <c>EncodedByteAlign</c>), each
+/// time until it ends or a strip holds <see cref="MaxLines"/> lines or <see cref="MaxPixels"/> pixels. The decoder
+/// recovers from any damage, so every exception fails the run, and so does a line that breaks
+/// <see cref="CcittFaxDecoder.ReadLine"/>'s contract: a write past its bytes or past its width, a damaged line without a
+/// problem or a whole one with one, a line after the end that is not zero samples, or a line after the end that is not
+/// past it. After every line, <see cref="CcittFaxDecoder.FinishBlock"/> must give a length inside the strip.
 /// </summary>
 /// <remarks>
 /// A strip's work is bounded by its lines, each at most one run a pixel, so <see cref="MaxLines"/> and
@@ -21,13 +23,13 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <list type="bullet">
 /// <item><c>MaxRequest</c>, 1 MiB: one run array of the widest line, 131,073 entries of 4 bytes in a two-dimensional
 /// coding, which doubles libtiff's 65,536 runs, and one entry more for the run a line may append.</item>
-/// <item><c>IdentifyBudget</c> equals <c>BufferBudget</c>, 1,048,584 bytes: the widest two-dimensional line's two run
-/// arrays, all an input requests; there is no identify phase.</item>
-/// <item><c>HeapCeiling</c>, 16 MiB: the arrays, the target's one row and the problem texts of up to
-/// <see cref="MaxLines"/> damaged lines in each of two strips.</item>
+/// <item><c>IdentifyBudget</c> equals <c>BufferBudget</c>, 2,097,168 bytes: the widest two-dimensional line's two run
+/// arrays in each of the two decodes, all an input requests; there is no identify phase.</item>
+/// <item><c>HeapCeiling</c>, 32 MiB: the arrays, the target's one row and the problem texts of up to
+/// <see cref="MaxLines"/> damaged lines in each of two strips, read twice.</item>
 /// </list>
-/// Measured in Release on 2026-12-22: the worst seed's 8,186 lines ran in 0.4 s and requested 16,904 bytes, the largest
-/// request 8,452, with 68 KB on the heap.
+/// Measured in Release on 2026-12-23: the worst seed's 8,186 lines ran in 0.1 s and requested 33,808 bytes, the largest
+/// request 8,452, with 43 KB on the heap; the corpus input with the most damaged lines left 18 MB on it.
 /// </remarks>
 public static class CcittFaxTarget
 {
@@ -81,7 +83,7 @@ public static class CcittFaxTarget
     ];
 
     internal static FuzzBudgets Budgets { get; } =
-        new(MaxRequest: 1_048_576, IdentifyBudget: 1_048_584, BufferBudget: 1_048_584, HeapCeiling: 16_777_216);
+        new(MaxRequest: 1_048_576, IdentifyBudget: 2_097_168, BufferBudget: 2_097_168, HeapCeiling: 33_554_432);
 
     // Declared after Widths and Budgets: static properties initialize in text order.
     public static FuzzTarget Target { get; } =
@@ -129,16 +131,27 @@ public static class CcittFaxTarget
         var row = new byte[rowBytes + 1];
 
         ReadOnlyMemory<byte> first = split ? data[..(data.Length / 2)] : data;
-        var decoder = new CcittFaxDecoder(first, new CcittFaxOptions(coding), width);
-        ReadStrip(decoder, row, rowBytes, width, context.CancellationToken);
-        if (split)
+        foreach (bool byteAligned in (ReadOnlySpan<bool>)[false, true])
         {
-            decoder.Restart(data[(data.Length / 2)..]);
-            ReadStrip(decoder, row, rowBytes, width, context.CancellationToken);
+            var decoder = new CcittFaxDecoder(first, new CcittFaxOptions(coding, byteAligned), width);
+            ReadStrip(decoder, first.Length, row, rowBytes, width, context.CancellationToken);
+            if (split)
+            {
+                ReadOnlyMemory<byte> second = data[(data.Length / 2)..];
+                decoder.Restart(second);
+                ReadStrip(decoder, second.Length, row, rowBytes, width, context.CancellationToken);
+            }
         }
     }
 
-    private static void ReadStrip(CcittFaxDecoder decoder, byte[] row, int rowBytes, int width, CancellationToken token)
+    private static void ReadStrip(
+        CcittFaxDecoder decoder,
+        int stripBytes,
+        byte[] row,
+        int rowBytes,
+        int width,
+        CancellationToken token
+    )
     {
         long lines = Math.Min(MaxLines, MaxPixels / width);
         for (long line = 0; line < lines; line++)
@@ -146,20 +159,28 @@ public static class CcittFaxTarget
             token.ThrowIfCancellationRequested();
             row.AsSpan().Fill(0xA5);
             CcittFaxLine read = decoder.ReadLine(row);
-            Check(decoder, row, rowBytes, width, line, read);
+            Check(decoder, stripBytes, row, rowBytes, width, line, read);
             if (read == CcittFaxLine.PastEnd)
             {
                 row.AsSpan().Fill(0xA5);
                 CcittFaxLine after = decoder.ReadLine(row);
                 if (after != CcittFaxLine.PastEnd)
                     throw new InvalidOperationException($"Line {line + 1} is {after} after the end.");
-                Check(decoder, row, rowBytes, width, line + 1, after);
+                Check(decoder, stripBytes, row, rowBytes, width, line + 1, after);
                 return;
             }
         }
     }
 
-    private static void Check(CcittFaxDecoder decoder, byte[] row, int rowBytes, int width, long line, CcittFaxLine read)
+    private static void Check(
+        CcittFaxDecoder decoder,
+        int stripBytes,
+        byte[] row,
+        int rowBytes,
+        int width,
+        long line,
+        CcittFaxLine read
+    )
     {
         if (row[rowBytes] != 0xA5)
             throw new InvalidOperationException($"Line {line} wrote past its {rowBytes} bytes.");
@@ -170,5 +191,8 @@ public static class CcittFaxTarget
             throw new InvalidOperationException($"Line {line} is {read} with the problem '{decoder.Problem}'.");
         if (read == CcittFaxLine.PastEnd && row.AsSpan(0, rowBytes).ContainsAnyExcept((byte)0))
             throw new InvalidOperationException($"Line {line} is past the end and not zero samples.");
+        int block = decoder.FinishBlock();
+        if (block < 0 || block > stripBytes)
+            throw new InvalidOperationException($"After line {line} the block ends at {block} of {stripBytes} bytes.");
     }
 }

@@ -234,6 +234,13 @@ behind selector 3 (named by the case's id), so its campaign fetches no LFS objec
 `corpus/` holds the seeds of at most 4,096 bytes. The remarks of `HeicDecodeTarget.cs` and `HevcStreamTarget.cs`
 record the peak inputs' measurements.
 
+`heic-encode` takes a frame rather than a file: six bytes choose its size (1 to 256 a side), pixel format, bit depth,
+search effort, both qualities and orientation, and the rest are its pixels, repeated. The run encodes the frame, holds
+each of the encoder's requests to the HEIC row of `ServingEncoderTable`, and decodes the file: another size, format, bit
+depth or orientation than the frame's, a warning or a refusal fails the input. Its `seeds/` are crops of
+`conformance/avif-encode`'s pictures, so its campaign fetches no LFS object, and until the first campaign its `corpus/` holds
+the same files.
+
 ## The JPEG XL targets
 
 `jxl-decode` reads the whole input as the file, a bare codestream or the box container. A run identifies it, reads its
@@ -256,6 +263,15 @@ JPEG it writes does not start with SOI. Its `seeds/` hold each `jbrd-*` case of 
 remarks of `JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` record the peak inputs' measurements. `serving` serves a JPEG XL
 source under its own budgets (`seeds/jxl.jxl`).
 
+`jxl-encode` encodes. An input that starts with the byte 0xFF is a JPEG, recompressed at an effort its length chooses:
+it must come back byte for byte and the file must decode, or be refused with nothing written. Any other input is a
+picture behind six bytes: its size (1 to 255 by 1 to 512), pixel format, frame count (up to three), effort, lossless
+or a distance, and orientation; the rest are its pixels, repeated. A lossless file must decode to exactly the frames, a
+lossy one to as many frames of the same size and format with the same alpha. Its `seeds/` hold the JPEGs of
+`conformance/jpeg` and `conformance/jpeg-xl-encode` and fourteen small pictures, one at least of each of the encoder's
+ten formats, so its campaign fetches no LFS object;
+until the first campaign its `corpus/` holds the pictures and JPEGs of at most 4,096 bytes that cover each mode.
+
 ## The TIFF targets
 
 `tiff-decode` reads the whole input as the file. A run identifies it, decodes its first four pages through
@@ -270,14 +286,81 @@ case of at most 4 KiB by id.
 `ccitt-fax` feeds the fax decoder directly: a selector byte, then compressed data. `selector % 4` is the coding
 (Modified Huffman, Group 3 one-dimensional, Group 3 two-dimensional, Group 4); an odd `(selector / 4) % 2` splits the
 data at its middle into two strips, the second begun with `Restart` as a page's next strip is; `selector / 8` picks the
-line width from `CcittFaxTarget.Widths`. Lines are read until the data ends, or until a strip holds 65,536 lines or
-16,777,216 pixels. The decoder recovers from any damage, so every exception fails a run, and so does a line that writes
-past its bytes or its width, a damaged line without a problem or a whole one with one, or a line past the end that is
-not zero samples. Its `seeds/` hold each decoded fax case of `conformance/tiff` stored in FillOrder 1, its first strip
+line width from `CcittFaxTarget.Widths`. Each input is decoded twice, its lines following each other bit by bit and then
+each beginning on a byte, as PDF's `EncodedByteAlign` lays them out. Lines are read until the data ends, or until a strip
+holds 65,536 lines or 16,777,216 pixels. The decoder recovers from any damage, so every exception fails a run, and so
+does a line that writes past its bytes or its width, a damaged line without a problem or a whole one with one, a line
+past the end that is not zero samples, or an end of the block (`FinishBlock`) outside the strip. Its `seeds/` hold each decoded fax case of `conformance/tiff` stored in FillOrder 1, its first strip
 or tile behind the selector of its coding and width, named by the case's id, and `fuzz-worst.ccitt`: Group 4 lines of
 alternating pixels at 1,024 a line, one bit a change, to 1 MiB. Its `corpus/` holds the cases' seeds, so its campaign
 fetches no LFS object. The remarks of `TiffDecodeTarget.cs` and `CcittFaxTarget.cs` record the peak inputs'
 measurements, and `serving`'s seeds hold `tiff.tif`, the `pred2-u16-lzw` case.
+
+## The JBIG2 target
+
+`jbig2-decode` reads an input that begins with the file signature as a file: it identifies it, decodes its first four
+pages through `DecodeFrames`, each into its own sink, and decodes the middle of page 0. Any other input is one image of a
+PDF, which has no header: two bytes with the length of the shared segments (highest first), those segments, and the
+image's own; a length past the input ends the run. Every bitmap has at most 4,194,304 pixels and 16,384 a side, and each
+page 67,108,864 units of work. Outside the three expected exceptions a run fails an input when a sink's protocol is broken, a page
+is left before its last row, more than four pages are delivered, a call disagrees with Identify, or an embedded page has
+another size than the one announced or bits past its width. Its seeds are the `conformance/jbig2` cases and its store's
+`seeds/`: the corpus's thirteen embedded images in this form, and `fuzz-worst.jb2`, whose four pages each spend that work on
+regions with a moved adaptive pixel. Its starting `corpus/` holds every row of `conformance/jbig2` of at most 4 KiB by id.
+The remarks of `Jbig2DecodeTarget.cs` record the peak input's measurements.
+
+## The raw targets
+
+`raw-dng` reads the whole input as the file; one that is no DNG ends the run. A run reads the camera's colours and the
+picture's size, draws a preview through `RawDecoder.DecodePreview` and decodes the picture on one thread, so that the
+meters see all of it, under `RawDngTarget.Limits`: 1,048,576 pixels and 8,192 a side, 32 MiB held at a time, 4 MiB read in a
+call and 1 MiB of tags and opcode lists. It fails an input, outside the expected exceptions, when the picture has another
+size or other colours than the reader stated or ends before its last row, or a preview breaks the sink's protocol. Its
+seeds are the `conformance/raw-dng` cases and its store's `seeds/`: a small file of each layout, and `fuzz-worst.dng`, an
+X-Trans mosaic with as many corrections as its lists may hold. Its starting `corpus/` holds the cases of at most 8 KiB.
+
+`raw-lossless-jpeg` feeds the lossless JPEG reader of the raw formats directly: a selector byte, then the stream. The
+selector's lowest bit gives a difference of category 16 its own 16 bits, as DNG 1.0 files have it, and the next one lends
+the reader its buffers, as tiles do. A run fails when a shape contradicts itself or passes the samples the caller can use,
+or when a second reading gives other samples or another end. Its `seeds/` hold the streams of the corpus's `ljpeg-*` cases
+and `fuzz-worst.ljpeg`, four million samples of one bit; its `corpus/` holds the streams too, so its campaign fetches no LFS
+object. The remarks of `RawDngTarget.cs` and `RawLosslessJpegTarget.cs` record the peak inputs' measurements.
+
+The makers' files have nine targets, one for each family of compressions: `raw-canon` (CR2, CRW), `raw-crx` (CR3),
+`raw-nikon-sony`, `raw-fujifilm`, `raw-compact` (Panasonic, Olympus, Pentax, Samsung), `raw-medium` (Phase One, Hasselblad),
+`raw-vc5` (GPR), `raw-legacy` (Kodak, Leaf, Minolta, Epson) and `raw-x3f` (Sigma). An input is a file, or a kept file:
+`KEPT`, the length of a camera's file, the number of its ranges in 16 bits, each range's offset and length, all
+little-endian, and the ranges' bytes; every other byte of the camera's file is zero, so a change falls on a byte that is
+read. A file of another family ends the run. A run reads the colours and the size from the headers and looks for previews,
+reads the frame on one thread and makes it linear; a frame of at most 1,048,576 samples goes through the whole pipeline. It
+fails an input, outside the expected exceptions, when the lit part is not in the frame, a preview is not in the file, a
+level is no number, or the frame has another size or other colours than its headers stated. The seeds are the cuts of
+`conformance/raw-vendor-*`, which `tools/fuzz/raw_vendor_seeds.py` packs into this form in the job; the stores hold no
+seeds. Until the first campaign each `corpus/` holds the first 4,096 bytes of its first four seeds in ordinal order of their
+names, camera headers whose samples are cut off. `RawVendorTargetsTests` runs every cut through its target on each push. The
+remarks of `RawVendorTargets.cs` record the peak inputs' measurements.
+
+## The JPEG 2000 target
+
+`jpeg2000-decode` reads the whole input as a JP2 file or a bare codestream. A run identifies it, decodes it, decodes a
+region of its middle, and decodes its components halved once with the palette not applied
+(`Jpeg2000Decoder.DecodeComponents`), under `Jpeg2000DecodeTarget.Limits`: 1,048,576 pixels and 16,384 a side, 32 MiB
+held and 1 MiB of metadata. It fails an input, outside the three expected exceptions, when a sink's protocol is broken, a
+decode is left before its last row, a call disagrees with Identify (size, format, orientation) or a component does not
+have the samples of its size. Its seeds are the `conformance/jpeg2000` cases; its starting `corpus/` holds every one of at
+most 1 KiB by id. The remarks of `Jpeg2000DecodeTarget.cs` record the peak input's measurement, and `serving`'s seeds
+hold `jpeg2000.jp2`, the `jp2-rgb` case.
+
+## The document format targets
+
+`psd-read`, `dfp-read` and `dcp-read` read the whole input as a PSD, a `.dfp` container or a camera profile; an input
+past 1 MiB returns at once. The first two run under one megapixel of canvas, 64 layers and 64 MiB decoded
+(`FormatReadLimits`). `psd-read` decodes the composite to tiles and to rows, which must agree on whether the file has
+one, and imports the layers; `dfp-read` opens the document in an engine of its own, on the CPU, and closes it. Either
+fails an input when a tile stays in the store. `dcp-read` runs under the reader's own caps. Each `seeds/` is written by
+`FormatReadTargetTests` (`DARKRAISE_WRITE_FUZZ_SEEDS=1`); a file named `bad-` is one the reader refuses, and until the
+first campaign `corpus/` holds a copy of `seeds/`. The same tests hold the slowest inputs the limits admit to the replay
+deadline.
 
 ## Running a campaign
 
@@ -296,14 +379,16 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
    the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
    targets (see above), the `conformance/avif-decode` cases for `avif-decode`, the `conformance/heic` cases for
-   `heic-decode` and the `conformance/tiff` cases for `tiff-decode`; no other target is seeded from a conformance
-   corpus (`av1-frame`, `hevc-stream`, `jxl-decode`, `jxl-jbrd` and `ccitt-fax` start from their stores' `seeds/`
-   alone).
+   `heic-decode`, the `conformance/tiff` cases for `tiff-decode`, the `conformance/jpeg2000` cases for
+   `jpeg2000-decode`, the `conformance/jbig2` cases for `jbig2-decode`, the `conformance/raw-dng` cases for `raw-dng` and
+   the `conformance/raw-vendor-*` parts of a maker's raw target; no
+   other target is seeded from a conformance corpus (`avif-encode`, `av1-frame`, `heic-encode`, `hevc-stream`, `jxl-decode`,
+   `jxl-encode`, `jxl-jbrd`, `ccitt-fax`, `raw-lossless-jpeg` and `serving` start from their stores' `seeds/` alone).
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
    APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
    limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),
-   each of the five simple-format targets, `icc-profile`, the font targets, the AVIF targets, the HEIC targets and
-   `tiff-decode` from its own (see above), and `dds-decode` from its own
+   each of the five simple-format targets, `icc-profile`, the font targets, the AVIF targets, the HEIC targets,
+   `tiff-decode`, `jbig2-decode`, `jpeg2000-decode` and `raw-dng` from its own (see above), and `dds-decode` from its own
    (the largest BC7 decode, a BC6H texture and the longest sub-image walks its 16-frame limit admits, written by
    `tools/conformance/dds_generate.py --seeds`). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB
    fixtures), and `obj-read` from its own (the OBJ fixture). `vorbis-decode` also starts from its store's `seeds/`
@@ -349,24 +434,43 @@ belongs in the same commit as the decoder fix it proves.
 
 ## Inputs an antivirus deletes
 
-A JPEG whose marker segments, read from the start and over up to 16 stray bytes before a marker, reach a comment, APP1,
-APP2 or APP13 of declared length 0 or 1 has the shape of the MS04-028 GDI+ exploit. ESET reports such a file as `Win32/Exploit.MS04-028 trojan` and deletes it from the
-working tree each time Git restores it. The files hold no code: libFuzzer made them by changing bytes of real pictures.
+Fuzzing makes files with the shape of published exploits, and antivirus software deletes such a file from the working tree
+each time Git restores it. The files hold no code: libFuzzer made them by changing bytes of real pictures. No asset may
+have one of these shapes:
 
-- No asset may have that shape. `run.py take` leaves such units and repros out and names them, and
-  `tools/tests/test_fuzz_run.py` fails when one is committed. A test that needs the bytes builds them in code, as
-  `JpegMarkerReaderTests.A_segment_length_below_2_skips_nothing` does.
-- Removed from `jpeg-decode`: `b6d2554ba060a9beebac12e585b1e5b3666879b4` on 2026-12-14; on 2026-12-25
-  `b357b90351aa6607ee689a72e3aab7d3f54b6bea` and `ded426676cded9dc72e29d2c0d549455aa2d2017`, which ESET deletes too, and
-  18 more inputs with the shape that it had not reported; ClamAV 1.5 names five of them
-  `Heuristics.Exploit.W32.MS04-028` with `--alert-broken-media=yes`, and no other file of `tests/assets`.
-- When an antivirus reports a file of another shape, delete the file, add its shape to `antivirus_flags` in
-  `tools/fuzz/run.py`, and name it here.
+- **MS04-028**, a JPEG whose marker segments, read from the start and over up to 16 stray bytes before a marker, reach a
+  comment, APP1, APP2 or APP13 of declared length 0 or 1. ESET reports it as `Win32/Exploit.MS04-028 trojan`.
+- **CVE-2017-11226**, a JPEG 2000 file whose SIZ segment has a tile width of 2^31 or more, or an origin at or past the
+  image's end. ClamAV reports it as `BC.Img.Exploit.CVE_2017_11226`.
+
+`antivirus_flags` in `run.py` knows both: `run.py take` leaves such units and repros out and names them, and
+`tools/tests/test_fuzz_run.py` fails when one is committed. A test that needs the bytes builds them in code, as
+`JpegMarkerReaderTests.A_segment_length_below_2_skips_nothing` and
+`CodestreamReaderTests.Tiles_wider_than_an_int_cover_the_picture_once` do.
+
+After a take, and after a new corpus, scan the assets before the push, because a campaign can find a shape not named here.
+With ClamAV's signatures in `<db>` (`docker run --rm -v <db>:/var/lib/clamav --entrypoint freshclam
+clamav/clamav:stable_base`):
+
+```
+docker run --rm --network none --memory 2600m -v <db>:/var/lib/clamav:ro -v "$PWD/tests/assets:/scan:ro" \
+  --entrypoint clamscan clamav/clamav:stable_base -r -i --stdout --alert-broken-media=yes /scan | grep Exploit
+```
+
+Lines with `Broken.Media` are damaged pictures, as fuzz inputs are. For an `Exploit` line, delete the file and add its
+shape to `antivirus_flags` and to the list above. Without `--alert-broken-media=yes` ClamAV misses MS04-028.
+
+Removed from `jpeg-decode`: `b6d2554ba060a9beebac12e585b1e5b3666879b4` on 2026-12-14, and 20 more on 2026-12-25, of which
+ESET had deleted `b357b90351aa6607ee689a72e3aab7d3f54b6bea` and `ded426676cded9dc72e29d2c0d549455aa2d2017`.
 
 ## Triaging an `unconfirmed` finding
 
 libFuzzer saved a `crash-`, `timeout-` or `oom-` input, but the uninstrumented replay passed. The report carries the
-libFuzzer log's last exception or timeout line as the message, and the job fails as for any finding. To triage it:
+libFuzzer log's last exception or timeout line as the message, and the job fails as for any finding. A `deadly signal`
+in the log is no native crash by itself: the driver traps on every finding the managed side reports, and the exception
+stands above it. An `OutOfMemoryException` there comes from the campaign's 1 GiB heap limit, which `replay`
+does not reproduce alone, because it takes many inputs to fill the heap: look at the sizes the input's header declares.
+To triage it:
 
 1. Run `darkraise-fuzz replay <target> <file>` again, locally or in a dispatch. A verdict other than `pass` is an
    ordinary finding.

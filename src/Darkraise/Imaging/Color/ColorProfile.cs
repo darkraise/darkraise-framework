@@ -269,7 +269,9 @@ public sealed class ColorProfile
         new ColorProfileId("Adobe RGB (1998) compatible"),
         "Adobe RGB (1998) compatible",
         ColorSpaceClass.Rgb,
-        Matrix3.AdobeRgbToXyz,
+        // Its power curve is steep enough at black to turn the rounding of the stored colourants into 257 levels of 65535,
+        // so the built-in uses what a reader of its written bytes uses.
+        IccWriter.AsStored(Matrix3.AdobeRgbToXyz),
         ReadOnlyMemory<byte>.Empty,
         ToneCurveSet.Uniform(new GammaToneCurve(563f / 256f))
     );

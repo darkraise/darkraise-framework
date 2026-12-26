@@ -16,7 +16,7 @@ internal static class Readers
     public static AssetReader? For(string format) =>
         format switch
         {
-            "png" or "jpg" or "gif" or "bmp" or "dds" => Image,
+            "png" or "jpg" or "gif" or "bmp" or "dds" or "jbig2" => Image,
             "svg" => Svg,
             "gltf" or "glb" or "obj" or "fbx" => Model,
             "wav" or "ogg" => Sound,

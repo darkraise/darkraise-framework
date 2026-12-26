@@ -21,6 +21,48 @@ public sealed class TiffMappingTests
         Assert.Equal((byte[])[0, 36, 73, 109, 146, 182, 219, 255, 109], pixels);
     }
 
+    // Widths around the pixels a byte packs, so whole bytes and a row's last few pixels are both read.
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 1)]
+    [InlineData(1, 3)]
+    [InlineData(2, 0)]
+    [InlineData(2, 1)]
+    [InlineData(2, 3)]
+    [InlineData(4, 0)]
+    [InlineData(4, 1)]
+    [InlineData(4, 3)]
+    public void Rows_of_packed_samples_give_each_pixel_its_value(int bits, int photometric)
+    {
+        var random = new Random(4100 + (bits * 10) + photometric);
+        int entries = 1 << bits;
+        int[] map = [.. Enumerable.Range(0, 3 * entries).Select(_ => random.Next(65536))];
+        for (int width = 1; width <= 35; width++)
+        {
+            int[] samples = [.. Enumerable.Range(0, width).Select(_ => random.Next(entries))];
+            byte[] file = Page(
+                width,
+                bits,
+                1,
+                photometric,
+                Row(bits, true, [.. samples.Select(v => (long)v)]),
+                p =>
+                {
+                    if (photometric == 3)
+                        p.Short(320, map);
+                }
+            );
+
+            (_, byte[] pixels) = Decode(file);
+
+            byte[] expected =
+                photometric == 3
+                    ? [.. samples.SelectMany(v => Enumerable.Range(0, 3).Select(c => (byte)(map[(c * entries) + v] >> 8)))]
+                    : [.. samples.Select(v => (byte)((photometric == 0 ? entries - 1 - v : v) * 255 / (entries - 1)))];
+            Assert.Equal(expected, pixels);
+        }
+    }
+
     [Fact]
     public void Low_bit_cmyk_is_scaled_and_never_inverted()
     {

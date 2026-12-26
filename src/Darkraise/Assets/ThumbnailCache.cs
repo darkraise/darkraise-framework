@@ -9,14 +9,17 @@ namespace Darkraise.Assets;
 
 // Rendered thumbnails in a folder, one file each, so that an entry that did not change is not decoded again.
 //
-// A file is named by a hash of the entry's path, length and modification time and of the size asked for, and sits in
-// a subfolder named by the hash's first byte. It holds the magic, the int32 width and height (little endian), then the
+// A file is named by a hash of the entry's path, length and modification time, of the size asked for and of the version of
+// the drawing, and sits in a subfolder named by the hash's first byte. It holds the magic, the int32 width and height (little endian), then the
 // rows in AssetPreview.Format, deflated. The cache is best effort: a file that is missing or damaged is a miss, and a
 // folder that cannot be written keeps nothing.
 internal sealed class ThumbnailCache(string directory, long sizeLimit)
 {
     private const string Extension = ".drt";
     private const int HeaderBytes = 12;
+
+    // Raised when an unchanged file is drawn otherwise than before, so that what older versions kept is not found.
+    private const int Drawing = 2;
 
     private readonly Lock _sizeGate = new();
 
@@ -153,7 +156,7 @@ internal sealed class ThumbnailCache(string directory, long sizeLimit)
     {
         string key = string.Create(
             CultureInfo.InvariantCulture,
-            $"{maxDimension}|{entry.Length}|{entry.LastWriteTimeUtc.Ticks}|{entry.Path}"
+            $"{Drawing}|{maxDimension}|{entry.Length}|{entry.LastWriteTimeUtc.Ticks}|{entry.Path}"
         );
         if (version.Length > 0)
             key += "|" + version;

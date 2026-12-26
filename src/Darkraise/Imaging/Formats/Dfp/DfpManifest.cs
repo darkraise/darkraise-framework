@@ -153,7 +153,8 @@ public sealed record DfpDevelopDto(
     // absent field rather than throwing InvalidOperationException out of the writer. That matters here
     // because such a section is preserved and re-emitted verbatim, never rebuilt from a typed record.
     JsonElement? Parameters,
-    DfpDevelopSourceDto Source,
+    // Nullable, as Source.Kind and BaseShape.Format are, so that a damaged section is a warning and not a failed open.
+    DfpDevelopSourceDto? Source,
     uint BaseLayerId,
     int SchemaVersion
 )
@@ -180,11 +181,11 @@ public sealed record DfpDevelopDto(
 public sealed record DfpDevelopGeometryDto(int Orientation, double Angle, double OriginX, double OriginY);
 
 // Format is the surface table's token (Bgra8 | Bgra16).
-public sealed record DfpBaseShapeDto(int X, int Y, int Width, int Height, string Format);
+public sealed record DfpBaseShapeDto(int X, int Y, int Width, int Height, string? Format);
 
 // Kind is raw | embedded. A raw source stores path + SHA-256 only (never RAW bytes); an embedded source
 // persists its pristine pixels as an ordinary surface (EmbeddedSurfaceId) in the tile map.
-public sealed record DfpDevelopSourceDto(string Kind, string? Path, string? Sha256, int? EmbeddedSurfaceId)
+public sealed record DfpDevelopSourceDto(string? Kind, string? Path, string? Sha256, int? EmbeddedSurfaceId)
 {
     // JsonElement, not DfpRawCameraDto, for the same reason DfpDevelopDto.Parameters is one line
     // apart from it: this section's contract is that an unreadable recipe degrades to a warning and

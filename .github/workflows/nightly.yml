@@ -1,17 +1,24 @@
 name: Nightly
 
 # The sweeps that no push runs: every corpus and conformance gate, the NativeAOT matrix and a 61-minute fuzz campaign
-# per registered fuzz target, each a call of ci.yml with the input its dispatch takes. Gate 14 (tools/gates/sweep_green.py)
+# for each registered fuzz target that needs one (tools/fuzz/pick.py: its code has had no clean hour, or on the schedule it is
+# the target's night of the week), each a call of ci.yml with the input its dispatch takes. Gate 14 (tools/gates/sweep_green.py)
 # reads the newest completed run on master.
 on:
   schedule:
-    - cron: "17 2 * * *"
+    # GitHub starts it hours late: this reaches the runners at about 20:00 UTC, outside the working hours of UTC+7.
+    - cron: "17 14 * * *"
   workflow_dispatch:
 
 # A called workflow cannot widen this token, and ci.yml's Summary steps read the Actions API.
 permissions:
   contents: read
   actions: read
+
+# One Nightly runs at a time, and the next ones wait: queue: max keeps a waiting run from being cancelled by a newer one.
+concurrency:
+  group: nightly
+  queue: max
 
 jobs:
   targets:
@@ -20,13 +27,21 @@ jobs:
     outputs:
       ids: ${{ steps.ids.outputs.ids }}
     steps:
+      # Every branch's history: the earlier nightlies' commits are compared with this one.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Fuzz targets
         id: ids
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          ids=$(python3 -c 'import json; print(json.dumps([a["id"].removeprefix("fuzz.") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a["id"].startswith("fuzz.")]))')
+          rotate=()
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then rotate=(--rotate "$(date -u +%F)"); fi
+          ids=$(python3 tools/fuzz/pick.py "${rotate[@]}")
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
+          echo "Fuzz targets: $ids" >> "$GITHUB_STEP_SUMMARY"
 
   corpus:
     uses: ./.github/workflows/ci.yml
@@ -42,9 +57,11 @@ jobs:
 
   fuzz:
     needs: targets
+    if: needs.targets.outputs.ids != '[]'
     strategy:
       fail-fast: false
-      max-parallel: 20
+      # The account has 20 runners: 8 for the campaigns leave the push runs of every branch theirs.
+      max-parallel: 8
       matrix:
         target: ${{ fromJSON(needs.targets.outputs.ids) }}
     uses: ./.github/workflows/ci.yml

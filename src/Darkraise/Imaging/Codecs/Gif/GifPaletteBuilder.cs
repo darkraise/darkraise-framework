@@ -38,7 +38,7 @@ internal static class GifPaletteBuilder
         ReadOnlySpan<bool> draw,
         bool needsTransparent,
         GifEncoderOptions options,
-        GifReduction? shared,
+        GifSharedTable? shared,
         int originX,
         int originY,
         CancellationToken cancellationToken
@@ -65,57 +65,24 @@ internal static class GifPaletteBuilder
         CancellationToken cancellationToken
     )
     {
-        var slotOf = new Dictionary<uint, int>();
-        var colours = new List<uint>();
-        var counts = new List<long>();
-        var slots = new int[pixels.Length];
-        bool transparent = needsTransparent;
-        for (int y = 0; y < height; y++)
-        {
-            if (y % 256 == 0)
-                GifCheckpoints.Check(GifCheckpoint.EncodeRows, y, cancellationToken);
-            for (int x = 0; x < width; x++)
-            {
-                int i = (y * width) + x;
-                if (GifQuantizer.Skipped(pixels, draw, i))
-                {
-                    slots[i] = -1;
-                    transparent = true;
-                    continue;
-                }
-                if (!slotOf.TryGetValue(pixels[i], out int slot))
-                {
-                    slot = colours.Count;
-                    slotOf.Add(pixels[i], slot);
-                    colours.Add(pixels[i]);
-                    counts.Add(0);
-                }
-                counts[slot]++;
-                slots[i] = slot;
-            }
-        }
+        GifColourTable table = Colours(pixels, width, height, draw, cancellationToken, out bool skipped);
+        ReadOnlySpan<GifColorCount> colours = table.Colours;
+        bool transparent = needsTransparent || skipped;
 
         int reserved = transparent ? 1 : 0;
         var indices = new byte[pixels.Length];
-        if (colours.Count + reserved <= options.MaxColors)
+        if (colours.Length + reserved <= options.MaxColors)
         {
-            var exact = new byte[colours.Count * 3];
-            for (int c = 0; c < colours.Count; c++)
-                WriteRgb(exact, c, colours[c]);
-            byte exactTransparent = (byte)colours.Count;
-            for (int i = 0; i < slots.Length; i++)
-                indices[i] = slots[i] < 0 ? exactTransparent : (byte)slots[i];
-            return Frame(exact, colours.Count, transparent, indices, exact: true);
+            GifReduction exact = GifQuantizer.Keep(colours);
+            Assign(pixels, draw, table, exact.Entries, (byte)exact.Count, indices, cancellationToken);
+            return Frame(exact.Palette, exact.Count, transparent, indices, exact: true);
         }
 
-        var histogram = new GifColorCount[colours.Count];
-        for (int c = 0; c < colours.Count; c++)
-            histogram[c] = new GifColorCount(colours[c], counts[c]);
         int entries = options.MaxColors - reserved;
         GifReduction reduction =
             options.Quantizer == PaletteQuantizer.Wu
-                ? GifWuQuantizer.Reduce(histogram, entries, cancellationToken)
-                : GifQuantizer.Reduce(histogram, entries, cancellationToken);
+                ? GifWuQuantizer.Reduce(colours, entries, cancellationToken)
+                : GifQuantizer.Reduce(colours, entries, cancellationToken);
         byte transparentIndex = (byte)reduction.Count;
         switch (options.Dither)
         {
@@ -148,11 +115,7 @@ internal static class GifPaletteBuilder
                 );
                 break;
             default:
-                var entryOfSlot = new byte[colours.Count];
-                for (int c = 0; c < colours.Count; c++)
-                    entryOfSlot[c] = reduction.Assignment[colours[c]];
-                for (int i = 0; i < slots.Length; i++)
-                    indices[i] = slots[i] < 0 ? transparentIndex : entryOfSlot[slots[i]];
+                Assign(pixels, draw, table, reduction.Entries, transparentIndex, indices, cancellationToken);
                 break;
         }
         return Frame(reduction.Palette, reduction.Count, transparent, indices, exact: false);
@@ -165,7 +128,7 @@ internal static class GifPaletteBuilder
         ReadOnlySpan<bool> draw,
         bool needsTransparent,
         GifEncoderOptions options,
-        GifReduction shared,
+        GifSharedTable shared,
         int originX,
         int originY,
         CancellationToken cancellationToken
@@ -239,34 +202,64 @@ internal static class GifPaletteBuilder
         }
         else
         {
-            var nearest = new Dictionary<uint, byte>();
+            var nearest = new GifNearestCache(shared.Palette, shared.Count, pixels.Length);
             for (int i = 0; i < pixels.Length; i++)
             {
                 uint pixel = pixels[i];
                 if (GifQuantizer.Skipped(pixels, draw, i))
-                {
                     indices[i] = transparentIndex;
-                }
-                else if (shared.Assignment.TryGetValue(pixel, out byte entry) || nearest.TryGetValue(pixel, out entry))
-                {
-                    indices[i] = entry;
-                }
+                else if (shared.Colours.Find(pixel) is var colour and >= 0)
+                    indices[i] = shared.Entries[colour];
                 else
-                {
-                    entry = (byte)GifQuantizer.Nearest(shared.Palette, shared.Count, (int)(pixel & 0xFF_FF_FF));
-                    nearest.Add(pixel, entry);
-                    indices[i] = entry;
-                }
+                    indices[i] = nearest.Of((int)(pixel & 0xFF_FF_FF));
             }
         }
         return Frame(shared.Palette, shared.Count, transparent, indices, exact);
     }
 
-    private static void WriteRgb(byte[] palette, int entry, uint rgb)
+    private static GifColourTable Colours(
+        ReadOnlySpan<uint> pixels,
+        int width,
+        int height,
+        ReadOnlySpan<bool> draw,
+        CancellationToken cancellationToken,
+        out bool skipped
+    )
     {
-        palette[entry * 3] = (byte)(rgb >> 16);
-        palette[(entry * 3) + 1] = (byte)(rgb >> 8);
-        palette[(entry * 3) + 2] = (byte)rgb;
+        var table = new GifColourTable(pixels.Length);
+        skipped = false;
+        for (int y = 0; y < height; y++)
+        {
+            if (y % 256 == 0)
+                GifCheckpoints.Check(GifCheckpoint.EncodeRows, y, cancellationToken);
+            for (int i = y * width; i < (y + 1) * width; i++)
+            {
+                if (GifQuantizer.Skipped(pixels, draw, i))
+                    skipped = true;
+                else
+                    table.Add(pixels[i]);
+            }
+        }
+        return table;
+    }
+
+    private static void Assign(
+        ReadOnlySpan<uint> pixels,
+        ReadOnlySpan<bool> draw,
+        GifColourTable table,
+        byte[] entries,
+        byte transparentIndex,
+        Span<byte> indices,
+        CancellationToken cancellationToken
+    )
+    {
+        const int Stretch = 1 << 18;
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            if (i % Stretch == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            indices[i] = GifQuantizer.Skipped(pixels, draw, i) ? transparentIndex : entries[table.Find(pixels[i])];
+        }
     }
 
     private static GifIndexedFrame Frame(byte[] palette, int count, bool transparent, byte[] indices, bool exact)

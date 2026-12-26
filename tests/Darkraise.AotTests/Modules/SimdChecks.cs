@@ -72,6 +72,49 @@ internal static partial class SimdChecks
                 "ColorRows.Store",
                 "ColorRows.Transfer",
             ],
+            ["simd HevcEncoderSimd.Satd"] =
+            [
+                "HevcEncoderSimd.Satd8x8V128",
+                "HevcEncoderSimd.Satd8x8V256",
+                "HevcEncoderSimd.DifferenceV128",
+                "HevcEncoderSimd.DifferenceV256",
+                "HevcEncoderSimd.HalfStage",
+                "HevcEncoderSimd.PairStage",
+                "HevcEncoderSimd.LargerOfPairs",
+                "HevcEncoderSimd.Rows4",
+            ],
+            ["simd FastTable8.Transform"] =
+            [
+                "CurveLevels8.At",
+                "CurveTables.Held",
+                "FastTable8.Cube",
+                "FastTable8.Curved",
+                "FastTable8.Hypercube",
+                "FastTable8.Tetrahedron",
+            ],
+            ["simd GridTable16.Build"] = ["GridTable16..ctor"],
+            ["simd GridTable16.Transform"] = ["CurveTables.Held", "CurveValues.At", "GridTable16.Linear"],
+            ["simd HevcEncoderSimd.Forward"] =
+            [
+                "HevcEncoderSimd.Forward4V128",
+                "HevcEncoderSimd.WeightedSum",
+                "HevcEncoderSimd.PackPairs",
+                "HevcEncoderSimd.RowsV128",
+                "HevcEncoderSimd.RowsV256",
+                "HevcEncoderSimd.FoldRow",
+                "HevcEncoderSimd.ColumnsV128",
+                "HevcEncoderSimd.ColumnsV256",
+                "HevcEncoderSimd.PairRows",
+            ],
+            ["simd HevcEncoderSimd.ScaleGroup"] = ["HevcEncoderSimd.Row4", "HevcEncoderSimd.ToDouble"],
+            ["simd HevcTransformSimd.Pass"] =
+            [
+                "HevcTransformSimd.TryPass4V128",
+                "HevcTransformSimd.TryPairV128",
+                "HevcTransformSimd.TryPairV256",
+                "HevcTransformSimd.Excess",
+                "HevcTransformSimd.Pair",
+            ],
             ["simd IntraSimd.Interpolate"] = ["IntraSimd.Widen"],
             ["simd JpegColor.RgbToYCbCr"] = ["JpegColor.RgbToYcc", "JpegColor.Store"],
             ["simd JpegColor.YCbCrToRgb"] = ["JpegColor.Load128", "JpegColor.Load256", "JpegColor.YccToRgb"],
@@ -80,6 +123,22 @@ internal static partial class SimdChecks
             ["simd JpegIdct.Islow8x8"] = ["JpegIdct.Butterfly", "JpegIdct.Limit", "JpegIdct.Widen128", "JpegIdct.Widen256"],
             ["simd JxlDct.ScaledDct"] = ["JxlDct.Dct1D"],
             ["simd JxlDct.ScaledIdct"] = ["JxlDct.Idct1D"],
+            ["simd JxlForwardTransforms.FromPixels"] =
+            [
+                "JxlForwardDct.Load",
+                "JxlForwardDct.Store",
+                "JxlForwardDct.Transpose4X4",
+                "JxlForwardDct.ZipHigh",
+                "JxlForwardDct.ZipLow",
+            ],
+            ["simd JxlTreeLearner.Learn"] =
+            [
+                "JxlTreeLearner.Bits",
+                "JxlTreeLearner.EstimateBits",
+                "JxlTreeLearner.Extent",
+                "JxlTreeLearner.Move",
+                "JxlTreeLearner.Sum",
+            ],
             ["simd JpegResample.DownsampleH2V2"] = ["JpegResample.PairSums128", "JpegResample.PairSums256"],
             ["simd JpegResample.UpsampleH2V1Fancy"] = ["JpegResample.H2V1Pair"],
             ["simd JpegResample.UpsampleH2V2Fancy"] =
@@ -88,6 +147,7 @@ internal static partial class SimdChecks
                 "JpegResample.ColumnSums256",
                 "JpegResample.H2V2Pair",
             ],
+            ["simd MatrixTable8.Transform"] = ["CurveLevels8.At", "CurveTables.Held"],
             ["simd NoiseReduction.Apply"] =
             [
                 "NoiseReduction.AccumulateLuma",
@@ -121,7 +181,15 @@ internal static partial class SimdChecks
                 "PyramidMath.Downsample8Bgra",
                 "PyramidMath.Downsample8Bgra128",
             ],
-            ["simd ResamplePasses.Horizontal"] = ["ResamplePasses.Lanes", "ResamplePasses.Store"],
+            ["simd ResamplePasses.Horizontal"] =
+            [
+                "ResamplePasses.Finish",
+                "ResamplePasses.HorizontalOne",
+                "ResamplePasses.Lanes",
+                "ResamplePasses.Pair",
+                "ResamplePasses.Store",
+            ],
+            ["simd ResampleRows.ToBytes"] = ["ResampleRows.LevelsV128", "ResampleRows.LevelsV256"],
             ["simd RestorationSimd.SelfGuided"] =
             [
                 "RestorationSimd.CoefficientsV128",
@@ -214,9 +282,15 @@ internal static partial class SimdChecks
         RegisterDetail(checks);
         RegisterCoarse(checks);
         RegisterResampling(checks);
+        RegisterColorTables(checks);
         RegisterAvif(checks);
         RegisterHeif(checks);
         RegisterHevc(checks);
+        RegisterHevcEncoder(checks);
+        RegisterHevcSaoSearch(checks);
         RegisterJpegXl(checks);
+        RegisterRaw(checks);
+        RegisterJpeg2000(checks);
+        RegisterJpegXlEncode(checks);
     }
 }

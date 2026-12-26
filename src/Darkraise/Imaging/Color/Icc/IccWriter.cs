@@ -196,6 +196,18 @@ internal static class IccWriter
         return tag;
     }
 
+    /// <summary>The primaries as a written profile holds them: D50 colourants rounded to s15Fixed16, adapted back.</summary>
+    internal static Matrix3 AsStored(Matrix3 rgbToXyz)
+    {
+        float[] stored =
+        [
+            .. Elements(Matrix3.BradfordD50ToD65.Inverse().Multiply(rgbToXyz)).Select(v => (float)(Fixed(v) / 65536.0)),
+        ];
+        return Matrix3.BradfordD50ToD65.Multiply(
+            new Matrix3(stored[0], stored[1], stored[2], stored[3], stored[4], stored[5], stored[6], stored[7], stored[8])
+        );
+    }
+
     private static int Fixed(double value) => (int)Math.Floor((value * 65536.0) + 0.5);
 
     private static double[] Elements(Matrix3 matrix)

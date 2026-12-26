@@ -2,8 +2,9 @@ using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Resampling;
 
-// The two convolution passes over rows of 32-bit floats. Each tap costs one multiply and one add, in tap order and
-// starting from zero, so every implementation of a pass gives the same bits.
+// The two convolution passes over rows of 32-bit floats. The horizontal pass adds every fourth tap into one of four
+// sums, from zero and in tap order, and then the first and third to the second and fourth; the vertical pass adds one
+// tap at a time. Each tap is a separate multiply and add, so every implementation of a pass gives the same bits.
 internal static partial class ResamplePasses
 {
     [ThreadStatic]
@@ -51,6 +52,26 @@ internal static partial class ResamplePasses
         }
     }
 
+    // Four taps of the vertical pass at once: what four calls of Vertical, first to fourth, give.
+    internal static void VerticalFour(
+        ReadOnlySpan<float> first,
+        ReadOnlySpan<float> second,
+        ReadOnlySpan<float> third,
+        ReadOnlySpan<float> fourth,
+        Span<float> sums,
+        ReadOnlySpan<float> taps
+    )
+    {
+        int done = (t_forcedWidth ?? SimdSupport.Detected) switch
+        {
+            SimdWidth.V256 => VerticalFourV256(first, second, third, fourth, sums, taps),
+            SimdWidth.V128 => VerticalFourV128(first, second, third, fourth, sums, taps),
+            _ => 0,
+        };
+        for (int i = done; i < sums.Length; i++)
+            sums[i] = sums[i] + (taps[0] * first[i]) + (taps[1] * second[i]) + (taps[2] * third[i]) + (taps[3] * fourth[i]);
+    }
+
     internal static void HorizontalScalar(ReadOnlySpan<float> source, Span<float> target, int channels, ResampleWeights weights)
     {
         ReadOnlySpan<int> firsts = weights.Firsts;
@@ -63,15 +84,38 @@ internal static partial class ResamplePasses
             ReadOnlySpan<float> pixels = source.Slice(firsts[x] * channels, taps.Length * channels);
             for (int c = 0; c < channels; c++)
             {
-                float sum = 0f;
-                for (int k = 0; k < taps.Length; k++)
-                {
-                    sum += taps[k] * pixels[(k * channels) + c];
-                }
-
-                target[(x * channels) + c] = sum;
+                target[(x * channels) + c] = Channel(pixels, taps, channels, c);
             }
         }
+    }
+
+    private static float Channel(ReadOnlySpan<float> pixels, ReadOnlySpan<float> taps, int channels, int channel)
+    {
+        float s0 = 0f,
+            s1 = 0f,
+            s2 = 0f,
+            s3 = 0f;
+        for (int k = 0; k < taps.Length; k++)
+        {
+            float product = taps[k] * pixels[(k * channels) + channel];
+            switch (k & 3)
+            {
+                case 0:
+                    s0 += product;
+                    break;
+                case 1:
+                    s1 += product;
+                    break;
+                case 2:
+                    s2 += product;
+                    break;
+                default:
+                    s3 += product;
+                    break;
+            }
+        }
+
+        return (s0 + s2) + (s1 + s3);
     }
 
     internal static void VerticalScalar(ReadOnlySpan<float> source, Span<float> sums, float weight)

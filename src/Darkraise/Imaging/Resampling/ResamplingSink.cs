@@ -384,7 +384,20 @@ public sealed class ResamplingSink : IPixelSink, IDisposable
             sums.Clear();
             int first = vertical.First(_targetRow);
             ReadOnlySpan<float> taps = vertical.Row(_targetRow);
-            for (int k = 0; k < taps.Length; k++)
+            int k = 0;
+            for (; k + 4 <= taps.Length; k += 4)
+            {
+                ResamplePasses.VerticalFour(
+                    Row((first + k) % _keptRows),
+                    Row((first + k + 1) % _keptRows),
+                    Row((first + k + 2) % _keptRows),
+                    Row((first + k + 3) % _keptRows),
+                    sums,
+                    taps.Slice(k, 4)
+                );
+            }
+
+            for (; k < taps.Length; k++)
             {
                 ResamplePasses.Vertical(Row((first + k) % _keptRows), sums, taps[k]);
             }

@@ -326,15 +326,6 @@ public sealed class FlattenedSaveTests
         }
     }
 
-    // TrySetException runs before the save job's finally, so the test waits for a Background job queued
-    // behind the save on the one worker: it can only start once the save job has fully returned.
-    private static async Task AfterTheSaveJobReturnsAsync(EngineRuntime engine)
-    {
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        engine.Workers.Enqueue(EngineJob.FromAction(JobLane.Background, _ => done.SetResult()));
-        await done.Task.WaitAsync(HangGuard.Timeout, Ct);
-    }
-
     [Theory]
     [InlineData("refusal")]
     [InlineData("io")]
@@ -376,7 +367,6 @@ public sealed class FlattenedSaveTests
                     ct: Ct
                 )
             );
-            await AfterTheSaveJobReturnsAsync(engine);
 
             Assert.Equal(refs + 1, refsInsideCallback);
             Assert.Equal(refs, revision.RefCount);

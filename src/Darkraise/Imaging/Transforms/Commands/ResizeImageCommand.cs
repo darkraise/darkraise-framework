@@ -36,7 +36,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
             + (rev.Selection.Active.IsActive ? 1 : 0)
             + (rev.Selection.Stored is null ? 0 : 1);
 
-        var rescaler = new Rescaler(ctx, sx, sy, filter, total);
+        var rescaler = new Rescaler(ctx, sx, sy, filter, total, rev.CanvasSize);
 
         var root = rescaler.ScaleTree(rev.Root);
         var channels = ScaleChannels(rescaler, rev.AlphaChannels);
@@ -145,7 +145,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
         }
     }
 
-    private sealed class Rescaler(CommandContext ctx, double sx, double sy, ResampleFilter filter, int total)
+    private sealed class Rescaler(CommandContext ctx, double sx, double sy, ResampleFilter filter, int total, SizeI canvas)
     {
         private int _done;
 
@@ -200,14 +200,14 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
         {
             int newW = Math.Max(1, RoundScaled(src.Size.Width, sx));
             int newH = Math.Max(1, RoundScaled(src.Size.Height, sy));
-            var model = TransformModel.Affine(Matrix3x2D.Scale(sx, sy));
             var progress = new SliceProgress(ctx.Progress, _done, total);
-            var scaled = TileResampler.Resample(
+            var scaled = TileResampler.Scale(
                 src,
-                model,
+                Matrix3x2D.Scale(sx, sy),
                 f,
                 new RectI(0, 0, newW, newH),
                 ctx.Store,
+                EdgesOf(new RectI(oldOffset.X, oldOffset.Y, src.Size.Width, src.Size.Height)),
                 out var delta,
                 progress,
                 ctx.Cancellation
@@ -218,6 +218,13 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
             // drift up to half a pixel, the accepted whole-image-resample bookkeeping (matches PS).
             return (scaled, new PointI(RoundScaled(oldOffset.X, sx), RoundScaled(oldOffset.Y, sy)));
         }
+
+        // A layer that ends inside the canvas has transparent pixels around it; one that reaches the canvas's edge does not.
+        private PictureEdges EdgesOf(RectI bounds) =>
+            (bounds.X <= 0 ? PictureEdges.Left : 0)
+            | (bounds.Y <= 0 ? PictureEdges.Top : 0)
+            | (bounds.X + bounds.Width >= canvas.Width ? PictureEdges.Right : 0)
+            | (bounds.Y + bounds.Height >= canvas.Height ? PictureEdges.Bottom : 0);
 
         private static int RoundScaled(int v, double s) => (int)Math.Round(v * s, MidpointRounding.AwayFromZero);
     }

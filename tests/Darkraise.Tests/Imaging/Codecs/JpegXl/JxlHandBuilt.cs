@@ -1,5 +1,5 @@
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
-using Darkraise.Imaging.Metadata.Jxl;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 
 namespace Darkraise.Imaging.Tests.Codecs.JpegXl;
 
@@ -72,7 +72,8 @@ internal static class JxlHandBuilt
     {
         var writer = new JxlBitWriter();
         WriteEntropyHeader(writer, values);
-        return writer.ToArray();
+        writer.ZeroPadToByte();
+        return writer.Written.ToArray();
     }
 
     // A spline section (C.4.4): the quantization adjustment and starting positions 0, so every spline starts at (0, 0),
@@ -94,6 +95,7 @@ internal static class JxlHandBuilt
             writer.WriteBits(property, 1);
         int leaves = properties.Count(property => property == 0);
         WriteEntropyHeader(writer, new uint[leaves]);
-        return writer.ToArray();
+        writer.ZeroPadToByte();
+        return writer.Written.ToArray();
     }
 }

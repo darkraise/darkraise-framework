@@ -18,7 +18,7 @@ public sealed record EngineOptions
     public GpuMode Gpu { get; init; } = GpuMode.Auto;
     public Func<Darkraise.Imaging.Gpu.ITileAccelerator>? AcceleratorFactory { get; init; }
     public RecoveryOptions Recovery { get; init; } = new();
-    public Formats.Raw.IRawDecoder? RawDecoder { get; init; }
+    public Formats.Raw.IRawDecoder? RawDecoder { get; init; } // null: the engine's own, Formats.Raw.RawDecoder
     public Darkraise.Imaging.Codecs.CodecRegistry? Codecs { get; init; } // null: CodecRegistry.CreateDefault()
     public Text.ITextBackend? Text { get; init; } // null: text layers draw nothing and cannot be edited
     public Text.IFontCatalog? Fonts { get; init; } // null: no font list to offer

@@ -140,6 +140,9 @@ class PublishWorkflowAcceptance(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(tmp, "tools"), ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copytree(os.path.join(ROOT, ".github"), os.path.join(tmp, ".github"))
+            project = os.path.join("tests", "Darkraise.AotTests", "Darkraise.AotTests.csproj")
+            os.makedirs(os.path.join(tmp, os.path.dirname(project)))
+            shutil.copy(os.path.join(ROOT, project), os.path.join(tmp, project))
             control = run_unittest_file("tools/tests/test_workflows.py", tmp)
             self.assertEqual(0, control.returncode, f"control copy\n{control.stdout}\n{control.stderr}")
 

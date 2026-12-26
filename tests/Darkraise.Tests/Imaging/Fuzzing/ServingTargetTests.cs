@@ -54,7 +54,10 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
     {
         string[] seeds = [.. Directory.EnumerateFiles(StorePath("seeds")).Order(StringComparer.Ordinal)];
         string[] formats = [.. seeds.Select(seed => Path.GetFileNameWithoutExtension(seed))];
-        Assert.Equal(["bmp", "gif", "ico", "jpeg", "jxl-peak", "jxl", "png", "pnm", "qoi", "tga", "tiff", "webp"], formats);
+        Assert.Equal(
+            ["bmp", "gif", "ico", "jpeg", "jpeg2000", "jxl-peak", "jxl", "png", "pnm", "qoi", "tga", "tiff", "webp"],
+            formats
+        );
         foreach (string seed in seeds)
         {
             byte[] file = File.ReadAllBytes(seed);

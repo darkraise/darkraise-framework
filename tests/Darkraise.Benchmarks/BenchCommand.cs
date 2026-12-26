@@ -88,6 +88,33 @@ internal static class BenchCommand
                 AvifRows.RunDecode(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
             TakesOptions: true
         ),
+        Jbig2(Jbig2DecodeRow.GenericId, Jbig2InputKind.Generic),
+        Jbig2(Jbig2DecodeRow.SymbolId, Jbig2InputKind.Symbol),
+        Jbig2(Jbig2DecodeRow.MmrId, Jbig2InputKind.Mmr),
+        new(RawDecodeRow.Id, (inputs, _, warmup, passes) => RawDecodeRow.Run(inputs, null, warmup, passes), TakesOptions: false),
+        RawVendor(RawDecodeRow.Cr3Id, RawInputKind.Cr3),
+        RawVendor(RawDecodeRow.RafId, RawInputKind.Raf),
+        RawVendor(RawDecodeRow.NefId, RawInputKind.Nef),
+        Heic(HeicRows.SlowId, fast: false),
+        Heic(HeicRows.FastId, fast: true),
+        Jpeg2000Decode(Jpeg2000Rows.DecodeLosslessId, lossy: false),
+        Jpeg2000Decode(Jpeg2000Rows.DecodeLossyId, lossy: true),
+        new(
+            Jpeg2000Rows.EncodeLosslessId,
+            (inputs, options, warmup, passes) =>
+                Jpeg2000Rows.Encode(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
+            TakesOptions: true
+        ),
+        JpegXl(JpegXlRows.LosslessEffort3Id, lossless: true, effort: 3),
+        JpegXl(JpegXlRows.LosslessEffort7Id, lossless: true, effort: 7),
+        new(JpegXlRows.RecompressId, JpegXlRows.Recompress, TakesOptions: true),
+        JpegXl(JpegXlRows.LossyEffort3Id, lossless: false, effort: 3),
+        JpegXl(JpegXlRows.LossyEffort5Id, lossless: false, effort: 5),
+        JpegXl(JpegXlRows.LossyEffort7Id, lossless: false, effort: 7),
+        JpegXlDecode(JpegXlRows.DecodeLosslessId, lossless: true),
+        JpegXlDecode(JpegXlRows.DecodeLossyId, lossless: false),
+        Tiff(TiffRows.LzwId, oneBit: false),
+        Tiff(TiffRows.OneBitId, oneBit: true),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
@@ -120,6 +147,13 @@ internal static class BenchCommand
         new(SqlServerOrmRows.InsertId, SqlServerOrmRows.InsertAsync, TakesOptions: true),
     ];
 
+    private static BenchRow Jbig2(string id, Jbig2InputKind kind) =>
+        new(
+            id,
+            (inputs, _, warmup, passes) => Jbig2DecodeRow.Run(CodecRegistry.CreateDefault(), inputs, kind, warmup, passes),
+            TakesOptions: false
+        );
+
     private static BenchRow WebPDecode(string id, WebPInputKind kind) =>
         new(
             id,
@@ -140,6 +174,49 @@ internal static class BenchCommand
             id,
             (inputs, options, warmup, passes) =>
                 AvifRows.Run(CodecRegistry.CreateDefault(), inputs, options, speed, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow RawVendor(string id, RawInputKind kind) =>
+        new(id, (inputs, _, warmup, passes) => RawDecodeRow.Run(inputs, kind, warmup, passes), TakesOptions: false);
+
+    private static BenchRow Heic(string id, bool fast) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                HeicRows.Run(CodecRegistry.CreateDefault(), inputs, options, fast, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Jpeg2000Decode(string id, bool lossy) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                Jpeg2000Rows.Decode(CodecRegistry.CreateDefault(), inputs, options, lossy, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow JpegXl(string id, bool lossless, int effort) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                JpegXlRows.Encode(CodecRegistry.CreateDefault(), inputs, options, lossless, effort, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow JpegXlDecode(string id, bool lossless) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                JpegXlRows.Decode(CodecRegistry.CreateDefault(), inputs, options, lossless, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Tiff(string id, bool oneBit) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                TiffRows.Decode(CodecRegistry.CreateDefault(), inputs, options, oneBit, warmup, passes),
             TakesOptions: true
         );
 

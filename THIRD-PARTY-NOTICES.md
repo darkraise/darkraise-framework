@@ -346,8 +346,52 @@ The JPEG XL readers under `src/Darkraise/Imaging/Codecs/JpegXl/` that open with 
 [libjxl](https://github.com/libjxl/libjxl) 0.11.2, the JPEG XL reference implementation: `Bitstream/JxlEntropyDecoder.cs`
 (`lib/jxl/dec_ans.cc`, `ans_common.cc`, `dec_huffman.cc`, `dec_context_map.cc`), `Bitstream/JxlHeader.cs`
 (`lib/jxl/headers.cc`, `image_metadata.cc`, `color_encoding_internal.cc`, `fields.cc`, `icc_codec.cc`, `decode.cc`) and
-`Bitstream/JxlIccPredictor.cs` (`lib/jxl/icc_codec.cc`, `enc_icc_codec.cc`, `icc_codec_common.cc`). libjxl is distributed
-under this licence (its `LICENSE` file):
+`Bitstream/JxlIccPredictor.cs` (`lib/jxl/icc_codec.cc`, `enc_icc_codec.cc`, `icc_codec_common.cc`).
+
+The JPEG XL encoder under `src/Darkraise/Imaging/Codecs/JpegXl/Encoding/` is ported from the same release; the origins
+are relative to `lib/jxl/`: `JxlEncoderParameters.cs` (`enc_frame.cc`, `enc_cache.cc`); `JxlFileWriter.cs`
+(`encode.cc`); `JxlFrameEncoder.cs` (`enc_frame.cc`, `enc_modular.cc`); `JxlLossyPipeline.cs` (`enc_heuristics.cc`,
+`enc_frame.cc`); in `Bitstream/`: `JxlAnsEncoder.cs` (`enc_ans.cc`, `enc_ans.h`, `ans_common.cc`, `ans_common.h`);
+`JxlBitWriter.cs` (`enc_bit_writer.cc`, `enc_fields.cc`, `fields.cc`); `JxlContextMapEncoder.cs` (`enc_context_map.cc`);
+`JxlEntropyEncoder.cs` (`enc_ans.cc`, `enc_ans.h`, `dec_ans.h`, `dec_ans.cc`); `JxlFieldWriter.cs` (`enc_fields.cc`,
+`fields.cc`); `JxlHeaderFields.cs` (`enc_fields.cc`, `enc_toc.cc`, `headers.cc`, `image_metadata.cc`,
+`color_encoding_internal.cc`, `frame_header.cc`, `loop_filter.cc`); `JxlHistogramClustering.cs` (`enc_cluster.cc`,
+`enc_cluster.h`); `JxlHistogramParameters.cs` (`enc_ans_params.h`, `enc_ans.cc`); `JxlIccWriter.cs`
+(`enc_icc_codec.cc`); `JxlLz77.cs` (`enc_ans.cc`, `dec_ans.h`); `JxlPrefixEncoder.cs` (`enc_huffman.cc`,
+`enc_huffman_tree.cc`); in `Jpeg/`: `JxlJpegDataFields.cs` (`jpeg/jpeg_data.cc`, `jpeg/enc_jpeg_data.cc`);
+`JxlJpegFrame.cs` (`enc_frame.cc`); `JxlJpegParser.cs` (`jpeg/enc_jpeg_data_reader.cc`); `JxlJpegRecompressor.cs`
+(`jpeg/enc_jpeg_data.cc`); `JxlJpegScanReader.cs` (`jpeg/enc_jpeg_data_reader.cc`, `jpeg/enc_jpeg_huffman_decode.cc`);
+`JxlJpegSegments.cs` (`jpeg/enc_jpeg_data.cc`); in `Modular/`: `JxlEncodeImage.cs` (`modular/modular_image.h`);
+`JxlFixedTrees.cs` (`modular/encoding/enc_encoding.cc`); `JxlForwardPalette.cs` (`modular/transform/enc_palette.cc`);
+`JxlForwardRct.cs` (`modular/transform/enc_rct.cc`); `JxlModularCost.cs` (`enc_modular.cc`, `enc_cluster.cc`);
+`JxlModularTransforms.cs` (`enc_modular.cc`); `JxlModularWriter.cs` (`enc_modular.cc`,
+`modular/encoding/enc_encoding.cc`); `JxlNeighbours.cs` (`modular/encoding/context_predict.h`); `JxlSampleTokenizer.cs`
+(`modular/encoding/enc_encoding.cc`, `modular/encoding/encoding.cc`); `JxlTreeBuilder.cs` (`enc_modular.cc`,
+`modular/encoding/enc_encoding.cc`, `modular/encoding/enc_ma.cc`); `JxlTreeLearner.cs` (`modular/encoding/enc_ma.cc`);
+`JxlTreeSamples.cs` (`modular/encoding/enc_ma.cc`, `modular/encoding/enc_encoding.cc`); in `VarDct/`:
+`JxlAcQuantizer.cs` (`enc_group.cc`, `quantizer.h`, `quantizer-inl.h`); `JxlAdaptiveQuantization.cs`
+(`enc_adaptive_quantization.cc`, `enc_heuristics.cc`, `quantizer.cc`); `JxlBlockContextSearch.cs` (`enc_heuristics.cc`);
+`JxlCoefficientOrders.cs` (`enc_coeff_order.cc`); `JxlCoefficientTokens.cs` (`enc_entropy_coder.cc`);
+`JxlCorrelationSearch.cs` (`enc_chroma_from_luma.cc`); `JxlDcQuantizer.cs` (`enc_modular.cc`, `quantizer.h`,
+`compressed_dc.cc`); `JxlDcStreams.cs` (`enc_modular.cc`); `JxlForwardDct.cs` (`dct-inl.h`); `JxlForwardTransforms.cs`
+(`enc_transforms-inl.h`); `JxlFrameQuantizer.cs` (`enc_frame.cc`, `enc_cache.cc`); `JxlInputProfile.cs`
+(`cms/jxl_cms.cc`, `cms/color_encoding_cms.h`, `cms/transfer_functions-inl.h`); `JxlInverseGaborish.cs`
+(`enc_gaborish.cc`); `JxlInverseTransforms.cs` (`dec_transforms-inl.h`); `JxlQuantMasking.cs`
+(`enc_adaptive_quantization.cc`); `JxlQuantTableStreams.cs` (`enc_quant_weights.cc`, `enc_modular.cc`);
+`JxlSharpnessSearch.cs` (`enc_heuristics.cc`, `dec_group.cc`, `epf.cc`); `JxlStrategySearch.cs` (`enc_ac_strategy.cc`);
+`JxlSymmetricFilter.cs` (`convolve_symmetric5.cc`); `JxlTileSearch.cs` (`enc_ac_strategy.cc`,
+`enc_chroma_from_luma.cc`); `JxlVarDctState.cs` (`ac_context.h`, `compressed_dc.cc`, `frame_dimensions.h`);
+`JxlVarDctWriter.cs` (`enc_frame.cc`, `enc_group.cc`, `enc_chroma_from_luma.cc`, `quantizer.cc`); `JxlXybConverter.cs`
+(`enc_xyb.cc`, `base/fast_math-inl.h`, `image_ops.cc`). The test support's SSIMULACRA 2 metric is ported too:
+`tests/Darkraise.Imaging.Testing/Quality/Ssimulacra2.cs` (`tools/ssimulacra2.cc`, `lib/jxl/enc_xyb.cc`,
+`lib/jxl/base/fast_math-inl.h`, `lib/jxl/cms/transfer_functions-inl.h`) and `RecursiveGaussian.cs`
+(`tools/gauss_blur.cc`, `lib/jxl/base/matrix_ops.h`). `tools/conformance/jxl_encode_patches/` holds a patch to libjxl
+and one to the copy of [Highway](https://github.com/google/highway) that libjxl builds with, which carry their lines as
+context and change some of them, and `tests/assets/verification/conformance/jpeg-xl-encode/` the files and traces that the
+patched and the released programs wrote. Highway's patched files are Copyright 2019 Google LLC, licensed under the Apache
+License, Version 2.0 (`tests/assets/verification/conformance/shaping/cases/licences/apache-2.0.txt`).
+
+libjxl is distributed under this licence (its `LICENSE` file):
 
 Copyright (c) the JPEG XL Project Authors.
 All rights reserved.
@@ -659,8 +703,10 @@ Alliance for Open Media Patent License 1.0
 ## libavif
 
 The AVIF container writer under `src/Darkraise/Imaging/Codecs/Avif/Container/` is ported to C# from
-[libavif](https://github.com/AOMediaCodec/libavif) 1.4.2 (`src/write.c`, and `src/stream.c` for `AvifBoxWriter.cs`), as are
-`src/Darkraise/Imaging/Codecs/Avif/AvifColourInput.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`) and
+[libavif](https://github.com/AOMediaCodec/libavif) 1.4.2 (`src/write.c`), as are the HEIF still writer under
+`src/Darkraise/Imaging/Codecs/Heif/Writing/` (`HeifStill.cs` and `HeifStillWriter.cs`: `src/write.c`; `HeifBoxWriter.cs`:
+`src/stream.c`; `RgbToYuv.cs`: `src/reformat.c`, `src/alpha.c`, `src/colr.c`),
+`src/Darkraise/Imaging/Codecs/Avif/AvifColourInput.cs` (`src/reformat.c`, `src/alpha.c`) and
 `src/Darkraise/Imaging/Codecs/Avif/AvifQuality.cs` (`src/codec_aom.c`), and the HEIF layer's colour conversion
 `src/Darkraise/Imaging/Codecs/Heif/YuvToRgb.cs` and `YuvToRgb.Vector.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`,
 `src/read.c`), and the HEIF layer's `HeifImageReader.cs` and `HeifImageComposer.cs` (`src/read.c`) and
@@ -1087,6 +1133,491 @@ AND FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
 ON AN "AS IS" BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
+## dcraw
+
+The lossless JPEG reader, the placing of DNG segments, the demosaicing, the camera's colour matrix, the readers of the
+makers' raw files (their streams, directories and maker notes, the CR2, CRW, NEF, NRW, ARW, SR2, RAF, ORF, RW2, PEF,
+SRW, IIQ, 3FR, FFF, MRW, KDC, DCR, MOS and ERF files, and the rules by camera) and the camera table of the camera raw
+decoder in `Darkraise` (in `Imaging/Formats/Raw`: `CameraColorBuilder.cs`, `Cameras/CameraTable.Data.cs`,
+`Cameras/CameraTable.Names.cs`, `Cameras/JpegFrame.cs`, `Cameras/MakerNote.cs`, `Cameras/MaskedBlack.cs`,
+`Cameras/PackedSamples.cs`, `Cameras/RawBitReader.cs`, `Cameras/RawHuffmanTable.cs`, `Cameras/TwoRowDifferences.cs`,
+`Cameras/VendorTiff.cs`, `Canon/CanonCamera.cs`, `Canon/CanonCr2Reader.cs`, `Canon/CanonCrwDecoder.cs`,
+`Canon/CanonCrwReader.cs`, `Canon/CanonLosslessDecoder.cs`, `Canon/CanonMargins.cs`, `Canon/CanonModels.cs`,
+`Canon/CanonSmallRawDecoder.cs`, `Canon/CiffFile.cs`, `Canon/Cr3File.cs`, `Compression/LosslessJpegReader.cs`,
+`Compression/LosslessJpegTable.cs`, `Compression/RawSegmentPlacer.cs`, `Demosaic/AhdWorker.cs`,
+`Demosaic/BilinearWorker.cs`, `Demosaic/BorderRule.cs`, `Demosaic/CameraLab.cs`, `Demosaic/PpgWorker.cs`,
+`Demosaic/XTransLayout.cs`, `Demosaic/XTransWorker.cs`, `Fujifilm/RafDirectory.cs`, `Fujifilm/RafFile.cs`,
+`Fujifilm/RafSensor.cs`, `Fujifilm/SuperCcdGrid.cs`, `Legacy/EpsonErfReader.cs`, `Legacy/Kodak65000Decoder.cs`,
+`Legacy/KodakDc120Decoder.cs`, `Legacy/KodakDirectory.cs`, `Legacy/KodakFile.cs`, `Legacy/KodakReader.cs`,
+`Legacy/LeafMosReader.cs`, `Legacy/LeafRecords.cs`, `Legacy/MinoltaMrwReader.cs`, `MediumFormat/CubicSpline.cs`,
+`MediumFormat/HasselbladDecoder.cs`, `MediumFormat/HasselbladFile.cs`, `MediumFormat/PhaseOneBlackCorrection.cs`,
+`MediumFormat/PhaseOneCorrections.cs`, `MediumFormat/PhaseOneDecoder.cs`, `MediumFormat/PhaseOneDefects.cs`,
+`MediumFormat/PhaseOneDirectory.cs`, `MediumFormat/PhaseOneFlatField.cs`, `MediumFormat/PhaseOneLinearity.cs`,
+`MediumFormat/PhaseOneMultipliers.cs`, `MediumFormat/PhaseOneReader.cs`, `Nikon/NikonArea.cs`, `Nikon/NikonCurve.cs`,
+`Nikon/NikonDecoder.cs`, `Nikon/NikonGains.cs`, `Nikon/NikonLevels.cs`, `Nikon/NikonStructure.cs`,
+`Olympus/OlympusDecoder.cs`, `Olympus/OlympusForm.cs`, `Olympus/OlympusNote.cs`, `Olympus/OlympusOrfReader.cs`,
+`Panasonic/PanasonicPackets.cs`, `Panasonic/PanasonicRw2Reader.cs`, `Panasonic/PanasonicSensor.cs`,
+`Pentax/PentaxDecoder.cs`, `Pentax/PentaxPefReader.cs`, `Pentax/PentaxSensor.cs`, `Samsung/SamsungGroupDecoder.cs`,
+`Samsung/SamsungHuffmanDecoder.cs`, `Samsung/SamsungRowTableDecoder.cs`, `Samsung/SamsungSensor.cs`,
+`Samsung/SamsungSrwReader.cs`, `Sony/SonyArea.cs`, `Sony/SonyDecoder.cs`, `Sony/SonyMinolta.cs`,
+`Sony/SonyPrivate.cs`, `Sony/SonyReader.cs` and `Sony/SonyStructure.cs`) are ported from
+[dcraw](https://dechifro.org/dcraw/) 9.28, `https://dechifro.org/dcraw/dcraw.c` (SHA-256
+`d18d9e43a096eea04eee2148e53068f8fa45ce95395d97128b1aa37b477eab43`). None of them comes from a RESTRICTED function:
+those process Foveon images, and no part of them is used here.
+
+Copyright 1997-2018 by Dave Coffin, dcoffin a cybercom o net
+
+No license is required to download and use dcraw.c.  However,
+to lawfully redistribute dcraw, you must either (a) offer, at
+no extra charge, full source code* for all executable files
+containing RESTRICTED functions, (b) distribute this code under
+the GPL Version 2 or later, (c) remove all RESTRICTED functions,
+re-implement them, or copy them from an earlier, unrestricted
+Revision of dcraw.c, or (d) purchase a license from the author.
+
+The functions that process Foveon images have been RESTRICTED
+since Revision 1.237.  All other code remains free for all uses.
+
+*If you have not modified dcraw.c in any way, a link to my
+homepage qualifies as "full source code".
+
+## LibRaw
+
+The files in `Imaging/Formats/Raw/LibRaw` of `Darkraise` are Covered Software: C# ports of parts of
+[LibRaw](https://www.libraw.org/) 0.22.1, `https://www.libraw.org/data/LibRaw-0.22.1.tar.gz` (SHA-256
+`a789dc4e2409e2901d93793a4e0b80c7b49d0d97cf6ad71c850eb7616acfd786`), under the Common Development and Distribution
+License 1.0 (CDDL-1.0), one of LibRaw's two licences. They are `BufferedRows.cs`, `CameraTable.LibRaw.cs`,
+`CrxDecoder.Bits.cs`, `CrxDecoder.Header.cs`, `CrxDecoder.Layout.cs`, `CrxDecoder.Lines.cs`, `CrxDecoder.Planes.cs`,
+`CrxDecoder.Steps.cs`, `CrxDecoder.cs`, `FujifilmCompressed.cs`, `FujifilmCompressedLevels.cs`,
+`FujifilmCompressedStripe.cs`, `LaterDecoders.Crx.cs`, `LaterDecoders.Fujifilm.cs`, `LaterDecoders.NikonSmall.cs`,
+`LaterDecoders.Olympus14.cs`, `LaterDecoders.Panasonic.cs`, `LaterDecoders.PhaseOneSv2.cs`, `LaterFacts.LibRaw.cs`,
+`NikonSmall.cs`, `Olympus14.cs`, `PanasonicBlocks.cs`, `PanasonicStrips.cs`, `PhaseOneSv2.cs` and `WindowBits.cs`,
+from `src/decoders/crx.cpp`, `src/decoders/fuji_compressed.cpp`, `src/decoders/decoders_libraw.cpp`,
+`src/decoders/decoders_dcraw.cpp` (`pana_data`, `panasonic_load_raw`), `src/decoders/pana8.cpp`,
+`src/decoders/olympus14.cpp`, `src/utils/open.cpp`, `src/tables/colordata.cpp` and, for numbers of single cameras,
+`src/metadata/identify.cpp`, `canon.cpp`, `fuji.cpp`, `kodak.cpp`, `olympus.cpp` and `tiff.cpp`. No other file of
+`Darkraise` is under this licence, and nothing was taken from the parts of LibRaw that derive from DNGLab
+(`src/decoders/sonycc.cpp`, `src/decompressors/losslessjpeg.cpp`).
+
+Their source form is offered under the CDDL-1.0 at https://github.com/darkraise/darkraise-framework, folder
+`src/Darkraise/Imaging/Formats/Raw/LibRaw`, at the commit that the package's repository metadata names. They were
+changed from the original by being rewritten in C#.
+
+- Copyright (C) 2008-2025 LibRaw LLC (info@libraw.org)
+- Copyright (C) 2016-2019 Alexey Danilchenko (`fuji_compressed.cpp`)
+- Copyright (C) 2018-2019 Alexey Danilchenko and 2019 Alex Tutubalin, LibRaw LLC (`crx.cpp`)
+
+```text
+COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
+
+1. Definitions.
+
+1.1. Contributor means each individual or entity that creates or
+contributes to the creation of Modifications.
+
+1.2. Contributor Version means the combination of the Original
+Software, prior Modifications used by a Contributor (if any),
+and the Modifications made by that particular Contributor.
+
+1.3. Covered Software means (a) the Original Software, or (b)
+Modifications, or (c) the combination of files containing
+Original Software with files containing Modifications, in each
+case including portions thereof.
+
+1.4. Executable means the Covered Software in any form other
+than Source Code.
+
+1.5. Initial Developer means the individual or entity that first
+makes Original Software available under this License.
+
+1.6. Larger Workmeans a work which combines Covered Software or
+portions thereof with code not governed by the terms of this
+License.
+
+1.7. License means this document.
+
+1.8. Licensable means having the right to grant, to the maximum
+extent possible, whether at the time of the initial grant or
+subsequently acquired, any and all of the rights conveyed herein.
+
+1.9. Modifications means the Source Code and Executable form of
+any of the following: A. Any file that results from an addition
+to, deletion from or modification of the contents of a file
+containing Original Software or previous Modifications; B. Any
+new file that contains any part of the Original Software or
+previous Modification; or C. Any new file that is contributed or
+otherwise made available under the terms of this License.
+
+1.10. Original Software means the Source Code and Executable
+form of computer software code that is originally released under
+this License.
+
+1.11. Patent Claims means any patent claim(s), now owned or
+hereafter acquired, including without limitation, method,
+process, and apparatus claims, in any patent Licensable by
+grantor.
+
+1.12. Source Code means (a) the common form of computer software
+code in which modifications are made and (b) associated
+documentation included in or with such code.
+
+1.13. You (or Your) means an individual or a legal entity
+exercising rights under, and complying with all of the terms of,
+this License. For legal entities, You includes any entity which
+controls, is controlled by, or is under common control with You.
+For purposes of this definition, control means (a) the power,
+direct or indirect, to cause the direction or management of such
+entity, whether by contract or otherwise, or (b) ownership of
+more than fifty percent (50%) of the outstanding shares or
+beneficial ownership of such entity.
+
+2. License Grants.
+
+2.1. The Initial Developer Grant. Conditioned upon Your
+compliance with Section 3.1 below and subject to third party
+intellectual property claims, the Initial Developer hereby
+grants You a world-wide, royalty-free, non-exclusive license:
+
+(a) under intellectual property rights (other than patent or
+trademark) Licensable by Initial Developer, to use, reproduce,
+modify, display, perform, sublicense and distribute the Original
+Software (or portions thereof), with or without Modifications,
+and/or as part of a Larger Work; and
+
+(b) under Patent Claims infringed by the making, using or
+selling of Original Software, to make, have made, use, practice,
+sell, and offer for sale, and/or otherwise dispose of the
+Original Software (or portions thereof);
+
+(c) The licenses granted in Sections 2.1(a) and (b) are
+effective on the date Initial Developer first distributes or
+otherwise makes the Original Software available to a third party
+under the terms of this License;
+
+(d) Notwithstanding Section 2.1(b) above, no patent license is
+granted: (1) for code that You delete from the Original
+Software, or (2) for infringements caused by: (i) the
+modification of the Original Software, or (ii) the combination
+of the Original Software with other software or devices.
+
+2.2. Contributor Grant. Conditioned upon Your compliance with
+Section 3.1 below and subject to third party intellectual
+property claims, each Contributor hereby grants You a
+world-wide, royalty-free, non-exclusive license:
+
+(a) under intellectual property rights (other than patent or
+trademark) Licensable by Contributor to use, reproduce, modify,
+display, perform, sublicense and distribute the Modifications
+created by such Contributor (or portions thereof), either on an
+unmodified basis, with other Modifications, as Covered Software
+and/or as part of a Larger Work; and
+
+(b) under Patent Claims infringed by the making, using, or
+selling of Modifications made by that Contributor either alone
+and/or in combination with its Contributor Version (or portions
+of such combination), to make, use, sell, offer for sale, have
+made, and/or otherwise dispose of: (1) Modifications made by
+that Contributor (or portions thereof); and (2) the combination
+of Modifications made by that Contributor with its Contributor
+Version (or portions of such combination).
+
+(c) The licenses granted in Sections 2.2(a) and 2.2(b)
+areeffective on the date Contributor first distributes or
+otherwise makes the Modifications available to a third party.
+
+(d) Notwithstanding Section 2.2(b) above, no patent license is
+granted: (1) for any code that Contributor has deleted from the
+Contributor Version; (2) for infringements caused by: (i) third
+party modifications of Contributor Version, or (ii) the
+combination of Modifications made by that Contributor with other
+software (except as part of the Contributor Version) or other
+devices; or (3) under Patent Claims infringed by Covered
+Software in the absence of Modifications made by that
+Contributor.
+
+3. Distribution Obligations.
+
+3.1. Availability of Source Code. Any Covered Software that You
+distribute or otherwise make available in Executable form must
+also be made available in Source Code form and that Source Code
+form must be distributed only under the terms of this License.
+You must include a copy of this License with every copy of the
+Source Code form of the Covered Software You distribute or
+otherwise make available. You must inform recipients of any such
+Covered Software in Executable form as to how they can obtain
+such Covered Software in Source Code form in a reasonable manner
+on or through a medium customarily used for software exchange.
+
+3.2. Modifications. The Modifications that You create or to
+which You contribute are governed by the terms of this License.
+You represent that You believe Your Modifications are Your
+original creation(s) and/or You have sufficient rights to grant
+the rights conveyed by this License.
+
+3.3. Required Notices. You must include a notice in each of Your
+Modifications that identifies You as the Contributor of the
+Modification. You may not remove or alter any copyright, patent
+or trademark notices contained within the Covered Software, or
+any notices of licensing or any descriptive text giving
+attribution to any Contributor or the Initial Developer.
+
+3.4. Application of Additional Terms. You may not offer or
+impose any terms on any Covered Software in Source Code form
+that alters or restricts the applicable version of this License
+or the recipients rights hereunder. You may choose to offer, and
+to charge a fee for, warranty, support, indemnity or liability
+obligations to one or more recipients of Covered
+Software. However, you may do so only on Your own behalf, and
+not on behalf of the Initial Developer or any Contributor. You
+must make it absolutely clear that any such warranty, support,
+indemnity or liability obligation is offered by You alone, and
+You hereby agree to indemnify the Initial Developer and every
+Contributor for any liability incurred by the Initial Developer
+or such Contributor as a result of warranty, support, indemnity
+or liability terms You offer.
+
+3.5. Distribution of Executable Versions. You may distribute the
+Executable form of the Covered Software under the terms of this
+License or under the terms of a license of Your choice, which
+may contain terms different from this License, provided that You
+are in compliance with the terms of this License and that the
+license for the Executable form does not attempt to limit or
+alter the recipients rights in the Source Code form from the
+rights set forth in this License. If You distribute the Covered
+Software in Executable form under a different license, You must
+make it absolutely clear that any terms which differ from this
+License are offered by You alone, not by the Initial Developer
+or Contributor. You hereby agree to indemnify the Initial
+Developer and every Contributor for any liability incurred by
+the Initial Developer or such Contributor as a result of any
+such terms You offer.
+
+3.6. Larger Works. You may create a Larger Work by combining
+Covered Software with other code not governed by the terms of
+this License and distribute the Larger Work as a single product.
+In such a case, You must make sure the requirements of this
+License are fulfilled for the Covered Software.
+
+4. Versions of the License.
+
+4.1. New Versions. Sun Microsystems, Inc. is the initial license
+steward and may publish revised and/or new versions of this
+License from time to time. Each version will be given a
+distinguishing version number. Except as provided in Section
+4.3, no one other than the license steward has the right to
+modify this License.
+
+4.2. Effect of New Versions. You may always continue to use,
+distribute or otherwise make the Covered Software available
+under the terms of the version of the License under which You
+originally received the Covered Software. If the Initial
+Developer includes a notice in the Original Software prohibiting
+it from being distributed or otherwise made available under any
+subsequent version of the License, You must distribute and make
+the Covered Software available under the terms of the version of
+the License under which You originally received the Covered
+Software.  Otherwise, You may also choose to use, distribute or
+otherwise make the Covered Software available under the terms of
+any subsequent version of the License published by the license
+steward.
+
+4.3. Modified Versions. When You are an Initial Developer and
+You want to create a new license for Your Original Software, You
+may create and use a modified version of this License if You:
+(a) rename the license and remove any references to the name of
+the license steward (except to note that the license differs
+from this License); and (b) otherwise make it clear that the
+license contains terms which differ from this License.
+
+5. DISCLAIMER OF WARRANTY. COVERED SOFTWARE IS PROVIDED UNDER
+THIS LICENSE ON AN AS IS BASIS, WITHOUT WARRANTY OF ANY KIND,
+EITHER EXPRESSED OR IMPLIED, INCLUDING, WITHOUT LIMITATION,
+WARRANTIES THAT THE COVERED SOFTWARE IS FREE OF DEFECTS,
+MERCHANTABLE, FIT FOR A PARTICULAR PURPOSE OR NON-INFRINGING.
+THE ENTIRE RISK AS TO THE QUALITY AND PERFORMANCE OF THE COVERED
+SOFTWARE IS WITH YOU. SHOULD ANY COVERED SOFTWARE PROVE
+DEFECTIVE IN ANY RESPECT, YOU (NOT THE INITIAL DEVELOPER OR ANY
+OTHER CONTRIBUTOR) ASSUME THE COST OF ANY NECESSARY SERVICING,
+REPAIR OR CORRECTION. THIS DISCLAIMER OF WARRANTY CONSTITUTES AN
+ESSENTIAL PART OF THIS LICENSE. NO USE OF ANY COVERED SOFTWARE
+IS AUTHORIZED HEREUNDER EXCEPT UNDER THIS DISCLAIMER.
+
+6. TERMINATION.
+
+6.1. This License and the rights granted hereunder will
+terminate automatically if You fail to comply with terms herein
+and fail to cure such breach within 30 days of becoming aware of
+the breach. Provisions which, by their nature, must remain in
+effect beyond the termination of this License shall survive.
+
+6.2. If You assert a patent infringement claim (excluding
+declaratory judgment actions) against Initial Developer or a
+Contributor (the Initial Developer or Contributor against whom
+You assert such claim is referred to as Participant) alleging
+that the Participant Software (meaning the Contributor Version
+where the Participant is a Contributor or the Original Software
+where the Participant is the Initial Developer) directly or
+indirectly infringes any patent, then any and all rights granted
+directly or indirectly to You by such Participant, the Initial
+Developer (if the Initial Developer is not the Participant) and
+all Contributors under Sections 2.1 and/or 2.2 of this License
+shall, upon 60 days notice from Participant terminate
+prospectively and automatically at the expiration of such 60 day
+notice period, unless if within such 60 day period You withdraw
+Your claim with respect to the Participant Software against such
+Participant either unilaterally or pursuant to a written
+agreement with Participant.
+
+6.3. In the event of termination under Sections 6.1 or 6.2
+above, all end user licenses that have been validly granted by
+You or any distributor hereunder prior to termination (excluding
+licenses granted to You by any distributor) shall survive
+termination.
+
+7. LIMITATION OF LIABILITY. UNDER NO CIRCUMSTANCES AND UNDER NO
+LEGAL THEORY, WHETHER TORT (INCLUDING NEGLIGENCE), CONTRACT, OR
+OTHERWISE, SHALL YOU, THE INITIAL DEVELOPER, ANY OTHER
+CONTRIBUTOR, OR ANY DISTRIBUTOR OF COVERED SOFTWARE, OR ANY
+SUPPLIER OF ANY OF SUCH PARTIES, BE LIABLE TO ANY PERSON FOR ANY
+INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES OF ANY
+CHARACTER INCLUDING, WITHOUT LIMITATION, DAMAGES FOR LOST
+PROFITS, LOSS OF GOODWILL, WORK STOPPAGE, COMPUTER FAILURE OR
+MALFUNCTION, OR ANY AND ALL OTHER COMMERCIAL DAMAGES OR LOSSES,
+EVEN IF SUCH PARTY SHALL HAVE BEEN INFORMED OF THE POSSIBILITY
+OF SUCH DAMAGES. THIS LIMITATION OF LIABILITY SHALL NOT APPLY TO
+LIABILITY FOR DEATH OR PERSONAL INJURY RESULTING FROM SUCH
+PARTYS NEGLIGENCE TO THE EXTENT APPLICABLE LAW PROHIBITS SUCH
+LIMITATION. SOME JURISDICTIONS DO NOT ALLOW THE EXCLUSION OR
+LIMITATION OF INCIDENTAL OR CONSEQUENTIAL DAMAGES, SO THIS
+EXCLUSION AND LIMITATION MAY NOT APPLY TO YOU.
+
+8. U.S. GOVERNMENT END USERS. The Covered Software is a
+commercial item, as that term is defined in 48 C.F.R. 2.101
+(Oct. 1995), consisting of commercial computer software (as that
+term is defined at 48 C.F.R. 252.227-7014(a)(1)) and commercial
+computer software documentation as such terms are used in 48
+C.F.R. 12.212 (Sept. 1995). Consistent with 48 C.F.R. 12.212 and
+48 C.F.R. 227.7202-1 through 227.7202-4 (June 1995), all
+U.S. Government End Users acquire Covered Software with only
+those rights set forth herein. This U.S. Government Rights
+clause is in lieu of, and supersedes, any other FAR, DFAR, or
+other clause or provision that addresses Government rights in
+computer software under this License.
+
+9. MISCELLANEOUS. This License represents the complete agreement
+concerning subject matter hereof. If any provision of this
+License is held to be unenforceable, such provision shall be
+reformed only to the extent necessary to make it enforceable.
+This License shall be governed by the law of the jurisdiction
+specified in a notice contained within the Original Software
+(except to the extent applicable law, if any, provides
+otherwise), excluding such jurisdictions conflict-of-law
+provisions. Any litigation relating to this License shall be
+subject to the jurisdiction of the courts located in the
+jurisdiction and venue specified in a notice contained within
+the Original Software, with the losing party responsible for
+costs, including, without limitation, court costs and reasonable
+attorneys fees and expenses. The application of the United
+Nations Convention on Contracts for the International Sale of
+Goods is expressly excluded. Any law or regulation which
+provides that the language of a contract shall be construed
+against the drafter shall not apply to this License. You agree
+that You alone are responsible for compliance with the United
+States export administration regulations (and the export control
+laws and regulation of any other countries) when You use,
+distribute or otherwise make available any Covered Software.
+
+10. RESPONSIBILITY FOR CLAIMS. As between Initial Developer and
+the Contributors, each party is responsible for claims and
+damages arising, directly or indirectly, out of its utilization
+of rights under this License and You agree to work with Initial
+Developer and Contributors to distribute such responsibility on
+an equitable basis. Nothing herein is intended or shall be
+deemed to constitute any admission of liability.
+
+----------------------------------------------------------------
+
+NOTICE PURSUANT TO SECTION 9 OF THE COMMON DEVELOPMENT AND
+DISTRIBUTION LICENSE (CDDL): This code is released under the
+CDDL and shall be governed by the laws of the State of
+California (excluding conflict-of-law provisions). Any
+litigation relating to this License shall be subject to the
+jurisdiction of the Federal Courts of the Northern District of
+California and the state courts of the State of California, with
+venue lying in Santa Clara County, California.
+
+----------------------------------------------------------------
+```
+
+## gpr
+
+The VC-5 decoder of GoPro's raw files in `Darkraise` (in `Imaging/Formats/Raw`: `GoPro/Vc5Bands.cs`,
+`GoPro/Vc5Codebook.cs`, `GoPro/Vc5Decoder.cs`, `GoPro/Vc5Filter.cs`, `GoPro/Vc5Samples.cs`, `GoPro/Vc5Stream.cs` and
+`GoPro/Vc5Wavelet.cs`) is ported from [gopro/gpr](https://github.com/gopro/gpr) at commit
+`446c736a38fb14f51343605c0780d347dc602f89`, under the MIT License, one of its two licences.
+
+Copyright 2018 GoPro, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included
+in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+## x3f
+
+The reader of Sigma's X3F files in `Darkraise` (in `Imaging/Formats/Raw`: `Sigma/X3fBitReader.cs`, `Sigma/X3fCamf.cs`,
+`Sigma/X3fCodes.cs`, `Sigma/X3fColor.cs`, `Sigma/X3fDirectory.cs`, `Sigma/X3fFile.cs`, `Sigma/X3fPlanes.cs`,
+`Sigma/X3fRows.cs` and `Sigma/X3fSensor.cs`) is ported from [Kalpanika/x3f](https://github.com/Kalpanika/x3f) at
+commit `e8b48cac0de92c1f0e694ac87a9e0fc31d65cbe3`. Its denoising, spatial gain and mending of defective places are
+not.
+
+```text
+----------------------------------------------------------------
+BSD-style License
+----------------------------------------------------------------
+
+* Copyright (c) 2015,
+*   Roland Karlsson (roland@proxel.se)
+*   Erik Karlsson (erik.r.karlsson@gmail.com)
+*   Mark Roden (mmroden@gmail.com) - [anisotropic filtering parts]
+* All rights reserved.
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*     * Redistributions of source code must retain the above copyright
+*       notice, this list of conditions and the following disclaimer.
+*     * Redistributions in binary form must reproduce the above copyright
+*       notice, this list of conditions and the following disclaimer in the
+*       documentation and/or other materials provided with the distribution.
+*     * Neither the name of the organization nor the
+*       names of its contributors may be used to endorse or promote products
+*       derived from this software without specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED BY COPYRIGHT HOLDERS ''AS IS'' AND ANY
+* EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+* WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL COPYRIGHT HOLDERS BE LIABLE FOR ANY
+* DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+* (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+* LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+* ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+* (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## bcdec
 
 The BC6H and BC7 block decoders in `Darkraise` (`Imaging/Codecs/Dds/Bptc.cs`) are ported from
@@ -1148,6 +1679,133 @@ OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
 WHETHER OR NOT ADVISED OF THE POSSIBILITY OF DAMAGE, AND ON ANY THEORY OF
 LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE
 OF THIS SOFTWARE.
+
+## PDFium
+
+The decoding procedures of the JBIG2 codec in `Darkraise` are ported to C# from
+[PDFium](https://pdfium.googlesource.com/pdfium/) at commit `5f9b5daac01fad24c0d6604d120922ce10a7b910`, from the files
+of `core/fxcodec/jbig2` each one's Origin header names. They are, in `src/Darkraise/Imaging/Codecs/Jbig2/`:
+`Jbig2Bitmap.cs`, `Jbig2BitReader.cs`, `Jbig2ArithmeticDecoder.cs`, `Jbig2IntegerDecoder.cs`, `Jbig2HuffmanTable.cs`,
+`Jbig2HuffmanStandardTables.cs`, `Jbig2GenericDecoder.cs`, `Jbig2RefinementDecoder.cs`, `Jbig2SymbolCoder.cs`,
+`Jbig2SymbolDecoder.cs`, `Jbig2TextDecoder.cs` and `Jbig2HalftoneDecoder.cs`. Those files of PDFium also say "Original
+code copyright 2014 Foxit Software Inc. http://www.foxitsoftware.com". PDFium is offered under the licence below and
+under the Apache License 2.0; the port is made under the first.
+
+Copyright 2014 The PDFium Authors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## OpenJPEG
+
+The JPEG 2000 codec in `Darkraise` is a C# port of [OpenJPEG](https://github.com/uclouvain/openjpeg) 2.5.4, taken from
+the archive of its `v2.5.4` tag (commit `6c4a29b00211eb0430fa0e5e890f1ce5c80f409f`, SHA-256
+`a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a`): its `src/bin/common/color.c`,
+`src/lib/openjp2/bio.c`, `src/lib/openjp2/dwt.c`, `src/lib/openjp2/ht_dec.c`, `src/lib/openjp2/j2k.c`,
+`src/lib/openjp2/j2k.h`, `src/lib/openjp2/jp2.c`, `src/lib/openjp2/mct.c`, `src/lib/openjp2/mqc.c`,
+`src/lib/openjp2/mqc_inl.h`, `src/lib/openjp2/pi.c`, `src/lib/openjp2/t1.c`, `src/lib/openjp2/t1.h`,
+`src/lib/openjp2/t1_ht_luts.h`, `src/lib/openjp2/t1_luts.h`, `src/lib/openjp2/t2.c`, `src/lib/openjp2/tcd.c` and
+`src/lib/openjp2/tgt.c`. The ported files are `Imaging/Codecs/Jpeg2000/BlockDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/BlockEncoder.cs`, `Imaging/Codecs/Jpeg2000/BlockTables.cs`,
+`Imaging/Codecs/Jpeg2000/CodestreamCoding.cs`, `Imaging/Codecs/Jpeg2000/CodestreamMarkers.cs`,
+`Imaging/Codecs/Jpeg2000/CodestreamPackedHeaders.cs`, `Imaging/Codecs/Jpeg2000/CodestreamReader.cs`,
+`Imaging/Codecs/Jpeg2000/CodestreamSegments.cs`, `Imaging/Codecs/Jpeg2000/CodestreamWriter.cs`,
+`Imaging/Codecs/Jpeg2000/ComponentTransform.cs`, `Imaging/Codecs/Jpeg2000/HighThroughputBits.cs`,
+`Imaging/Codecs/Jpeg2000/HighThroughputBlockDecoder.cs`, `Imaging/Codecs/Jpeg2000/HighThroughputEventDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/HighThroughputRefinement.cs`, `Imaging/Codecs/Jpeg2000/HighThroughputTables.cs`,
+`Imaging/Codecs/Jpeg2000/Jp2Boxes.cs`, `Imaging/Codecs/Jpeg2000/Jpeg2000Decoder.cs`,
+`Imaging/Codecs/Jpeg2000/Jpeg2000Encoder.cs`, `Imaging/Codecs/Jpeg2000/MqDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/MqEncoder.cs`, `Imaging/Codecs/Jpeg2000/PacketReader.cs`,
+`Imaging/Codecs/Jpeg2000/PacketSequence.cs`, `Imaging/Codecs/Jpeg2000/PacketWriter.cs`,
+`Imaging/Codecs/Jpeg2000/PrecinctTrees.cs`, `Imaging/Codecs/Jpeg2000/RateAllocator.cs`,
+`Imaging/Codecs/Jpeg2000/SampleChannels.cs`, `Imaging/Codecs/Jpeg2000/SampleMapping.cs`,
+`Imaging/Codecs/Jpeg2000/TagTree.cs`, `Imaging/Codecs/Jpeg2000/TileDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/TileEncoder.cs`, `Imaging/Codecs/Jpeg2000/TileLayout.cs`,
+`Imaging/Codecs/Jpeg2000/Wavelet.cs`, `Imaging/Codecs/Jpeg2000/WaveletFilters.cs` and
+`Imaging/Codecs/Jpeg2000/WaveletKernels.cs`; the header of each names the sources it comes from.
+
+The conformance corpora `jpeg2000` and `jpeg2000-encode` in `tests/assets/verification/conformance` hold pictures the
+repository's own generator makes from seeds, as OpenJPEG's `opj_compress` and, for HTJ2K,
+[OpenJPH](https://github.com/aous72/OpenJPH) 0.33.0's `ojph_compress` write them, and what OpenJPEG decodes them to;
+OpenJPH is used only as a tool, under its BSD 2-Clause licence. The ITU-T T.803 codestreams of the nightly run may be
+used for conformance testing of JPEG 2000 implementations only: they are fetched when the tests run and are neither
+part of this repository nor of anything built from it.
+
+The copyright in this software is being made available under the 2-clauses
+BSD License, included below. This software may be subject to other third
+party and contributor rights, including patent rights, and no such rights
+are granted under this license.
+
+Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+Copyright (c) 2002-2014, Professor Benoit Macq
+Copyright (c) 2003-2014, Antonin Descampe
+Copyright (c) 2003-2009, Francois-Olivier Devaux
+Copyright (c) 2005, Herve Drolon, FreeImage Team
+Copyright (c) 2002-2003, Yannick Verschueren
+Copyright (c) 2001-2003, David Janssens
+Copyright (c) 2011-2012, Centre National d'Etudes Spatiales (CNES), France
+Copyright (c) 2012, CS Systemes d'Information, France
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS `AS IS'
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+The ported files name these authors besides:
+
+- Copyright (c) 2003-2007, Francois-Olivier Devaux
+- Copyright (c) 2006-2007, Parvatha Elangovan
+- Copyright (c) 2007, Callum Lerwick <seg@haxxed.com>
+- Copyright (c) 2007, Jonathan Ballard <dzonatas@dzonux.net>
+- Copyright (c) 2008, 2011-2012, Centre National d'Etudes Spatiales (CNES), FR
+- Copyright (c) 2008, Jerome Fimes, Communications & Systemes <jerome.fimes@c-s.fr>
+- Copyright (c) 2010-2011, Kaori Hagihara
+- Copyright (c) 2012, Carl Hetherington
+- Copyright (c) 2017, IntoPIX SA <support@intopix.com>
+- Copyright (c) 2021, Aous Naman
+- Copyright (c) 2021, Kakadu Software Pty Ltd, Australia
+- Copyright (c) 2021, The University of New South Wales, Australia
 
 ## Unicode and shaping conformance corpora
 
@@ -1544,6 +2202,77 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 THE POSSIBILITY OF SUCH DAMAGE.
 
+## DNG conformance corpora
+
+The corpus `tests/assets/verification/conformance/raw-dng` holds files its generator
+(`tools/conformance/raw_generate.py`) draws; four of their JPEG segments are streams of the JPEG and TIFF corpora above. The
+nightly set `raw-dng-full` commits no file. `source.json` pins its files by URL and SHA-256: camera files from
+[raw.pixls.us](https://raw.pixls.us/), which their photographers gave into the public domain (CC0 1.0), and the sample
+files of Adobe's DNG SDK 1.7.1, whose licence agreement does not let them be redistributed. The references come from LibRaw
+0.22.1 and the SDK's `dng_validate`, run as test tools; no code of the SDK is ported or shipped.
+
+## Camera raw conformance corpora
+
+The corpora `tests/assets/verification/conformance/raw-vendor-*` hold parts of camera files from
+[raw.pixls.us](https://raw.pixls.us/), which their photographers gave into the public domain (CC0 1.0); the URL, SHA-256 and
+origin of each file are in `raw-vendor-full/source.json` and in the recipes `tools/conformance/raw_vendor_cuts_*.py`. The
+references come from LibRaw 0.22.1 and GoPro's gpr, built by `tools/conformance/raw_vendor_build.py` and run as test tools.
+
+## Kvazaar
+
+The HEVC intra encoder of `HeicCodec` is ported to C# from [Kvazaar](https://github.com/ultravideo/kvazaar) 2.3.1
+(`kvazaar-2.3.1.tar.xz`, SHA-256 `ca30575026d2f1a1201af4b94697bb0fcd05913388008631dc3332bae94122bd`). Under
+`src/Darkraise/Imaging/Codecs/Heic/Hevc/Encoding/`: `HevcBitCounter.cs` (`src/rdo.c`, `src/cabac.h`); `HevcBitWriter.cs`
+(`src/bitstream.c`, `src/nal.c`); `HevcCabacWriter.cs` (`src/cabac.c`, `src/bitstream.c`); `HevcCtuSearch.Units.cs`
+(`src/search_intra.c`, `src/search.c`, `src/transform.c`, `src/rdo.c`); `HevcCtuSearch.cs` (`src/search.c`,
+`src/search_intra.c`, `src/intra.c`, `src/transform.c`); `HevcCtuSearchModes.cs` (`src/search_intra.c`, `src/search.c`,
+`src/intra.c`); `HevcDistortion.cs` (`src/strategies/generic/picture-generic.c`); `HevcEncoderSyntax.Residual.cs`
+(`src/strategies/generic/encode_coding_tree-generic.c`, `src/encode_coding_tree.c`, `src/context.c`, `src/cabac.c`);
+`HevcEncoderSyntax.cs` (`src/encode_coding_tree.c`, `src/strategies/generic/encode_coding_tree-generic.c`,
+`src/encoderstate.c`, `src/cabac.c`, `src/context.c`, `src/intra.c`); `HevcEntropyBits.cs` (`src/rdo.c`);
+`HevcLambda.cs` (`src/rate_control.c`); `HevcParameterSets.cs` (`src/encoder_state-bitstream.c`);
+`HevcPictureEncoder.cs` (`src/encoderstate.c`); `HevcResidualCoder.Rdoq.cs` (`src/rdo.c`, `src/context.c`,
+`src/scalinglist.c`); `HevcResidualCoder.cs` (`src/strategies/generic/dct-generic.c`,
+`src/strategies/generic/quant-generic.c`, `src/transform.c`); `HevcSaoSearch.Deblocking.cs` (`src/filter.c`);
+`HevcSaoSearch.cs` (`src/sao.c`); `HevcSaoSearchPlane.cs` (`src/sao.c`, `src/strategies/generic/sao_shared_generics.h`).
+Under `src/Darkraise/Imaging/Codecs/Heic/Hevc/Simd/`: `HevcEncoderSimd.Distortion.cs`
+(`src/strategies/generic/picture-generic.c`); `HevcEncoderSimd.Forward.cs` (`src/strategies/generic/dct-generic.c`);
+`HevcEncoderSimd.Quantization.cs` (`src/strategies/generic/quant-generic.c`, `src/rdo.c`); `HevcSaoSearchSimd.cs`
+(`src/strategies/generic/sao-generic.c`, `src/sao.c`).
+
+`tools/conformance/heic_kvazaar_patches/` holds three patches to Kvazaar, which carry its lines as context and change
+some of them, and `tests/assets/verification/conformance/heic-encode/` the streams, traces and lambda values that the
+patched and the unpatched program wrote. Kvazaar's context tables come from the HEVC reference software (section HM).
+Kvazaar is distributed under this licence:
+
+Copyright (c) 2021, Tampere University, ITU/ISO/IEC, project contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+* Neither the name of the Tampere University or ITU/ISO/IEC nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ## HEVC conformance corpora
 
 The HEVC stream corpus `tests/assets/verification/conformance/hevc` (written by `tools/conformance/hevc_generate.py`)
@@ -1557,3 +2286,41 @@ The nightly set `hevc-jctvc` commits no stream. Its cases are the HEVC_v1 confor
 ITU-T H.265.1, an electronic attachment of the Recommendation published under ITU's notice "All rights reserved. No
 part of this publication may be reproduced, by any means whatsoever, without the prior written permission of ITU".
 `cases.json` pins each zip by URL and SHA-256, and the nightly run fetches it from ITU and cuts it again.
+
+## JBIG2 conformance corpora
+
+`tests/assets/verification/conformance/jbig2` (written by `tools/conformance/jbig2_generate.py`) holds, as `suite-*`, the
+JBIG2 test inputs of [SerenityOS](https://github.com/SerenityOS/serenity) at commit
+`048fee6d8cb022b6c171d1feafb97b00d44e3d48`, unchanged, and one page of seven of them cut out as a PDF holds it
+(`embedded-suite-*`); its `source.json` pins them. `tests/assets/verification/fuzz/jbig2-decode` starts from copies of
+those files, and a campaign adds inputs it derives from them. Every other file of the corpus was written by the
+generator, some of them with jbig2enc, whose code is not here.
+
+The nightly set `jbig2-full` commits no file: its pages, the UBC JBIG2 suite's and those of Apache PDFBox's tests, state
+no licence. `source.json` pins each archive by URL and SHA-256, and the nightly run fetches them.
+
+BSD 2-Clause License
+
+Copyright (c) 2018-2026, the SerenityOS developers.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

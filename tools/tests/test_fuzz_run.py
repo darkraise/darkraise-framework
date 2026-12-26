@@ -552,7 +552,8 @@ class ClassifyTests(FixtureTest):
             json.dump(self.PLANS, handle)
         with open(os.path.join(self.fixture.dir, "canned.txt"), "w", encoding="utf-8") as handle:
             handle.write(CANNED.replace("Done ", "Unhandled exception. System.InvalidOperationException: first\n"
-                                                 "Unhandled exception. System.InvalidOperationException: second\nDone "))
+                                                 "Unhandled exception. System.InvalidOperationException: second\n"
+                                                 "==3123== ERROR: libFuzzer: deadly signal\nDone "))
         code, _, stderr = self.fixture.run(env={"FAKE_FINDINGS": ",".join(self.PLANS)})
         self.assertEqual(1, code, stderr)
         report = self.fixture.report()
@@ -585,6 +586,26 @@ class ClassifyTests(FixtureTest):
             report = self.fixture.report()
             self.assertEqual([], report["findings"])
             self.assertEqual(["findings/slow-unit-e"], [unit["file"] for unit in report["slowUnits"]])
+
+
+class LastExceptionLineTests(unittest.TestCase):
+    FRAME = "   at SharpFuzz.Fuzzer.LibFuzzer.Run(ReadOnlySpanAction action, Boolean ignoreExceptions)"
+    TRAP = "==3123== ERROR: libFuzzer: deadly signal"
+
+    def test_the_cause_and_not_the_trap_that_follows_it(self):
+        for line in ("FuzzFindingException: crash: System.OutOfMemoryException: thrown.",
+                     "==9== ERROR: libFuzzer: timeout after 25 seconds",
+                     "==9== ERROR: libFuzzer: out-of-memory (used: 2100Mb; limit: 2048Mb)"):
+            with self.subTest(line):
+                log = f"#1 NEW\n{line}\n{self.FRAME}\n{self.TRAP}\n"
+                self.assertEqual(line, load_run().last_exception_line(log))
+
+    def test_the_trap_when_the_log_holds_no_cause(self):
+        log = f"#1 NEW\n{self.TRAP}\nSUMMARY: libFuzzer: deadly signal\n"
+        self.assertEqual(self.TRAP, load_run().last_exception_line(log))
+
+    def test_none_when_the_log_holds_neither(self):
+        self.assertIsNone(load_run().last_exception_line("#1 NEW\nDone 1 runs in 1 second(s)\n"))
 
 
 class MergeTests(FixtureTest):
@@ -712,6 +733,22 @@ class AntivirusTests(unittest.TestCase):
         self.assertFalse(flags(b"\x00" + jpeg_with_segment(0xED, 0)))
         self.assertFalse(flags(b""))
 
+    def test_the_shape_of_cve_2017_11226(self):
+        flags = load_run().antivirus_flags
+
+        def codestream(width=64, origin=0, tile=64):
+            sizes = (width, 64, origin, 0, tile, 64, 0, 0)
+            return b"\xff\x4f\xff\x51\x00\x29\x00\x00" + b"".join(n.to_bytes(4, "big") for n in sizes) + bytes(8)
+
+        jp2 = b"\x00\x00\x00\x0cjP  \r\n\x87\n"
+        for flagged in (codestream(tile=1 << 31), codestream(origin=64), codestream(width=0)):
+            self.assertTrue(flags(flagged))
+            self.assertTrue(flags(jp2 + flagged))
+        self.assertFalse(flags(codestream(tile=(1 << 31) - 1, origin=63)))
+        self.assertFalse(flags(jp2 + codestream()))
+        self.assertFalse(flags(jp2))
+        self.assertFalse(flags(codestream()[:20]))
+
     def test_no_committed_asset_has_it(self):
         flags = load_run().antivirus_flags
         listed = subprocess.run(["git", "ls-files", "-z", "--", "tests/assets"], cwd=ROOT, capture_output=True, check=True)
@@ -721,7 +758,7 @@ class AntivirusTests(unittest.TestCase):
             if not os.path.isfile(path):
                 continue
             with open(path, "rb") as handle:
-                if handle.read(2) != b"\xff\xd8":
+                if handle.read(8)[:2] not in (b"\xff\xd8", b"\xff\x4f", b"\x00\x00"):
                     continue
                 handle.seek(0)
                 read += 1

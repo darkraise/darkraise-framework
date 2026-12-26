@@ -236,7 +236,7 @@ class WindowsWorkflowTests(unittest.TestCase):
             self.assertEqual(2 if suite == "core" else 1, len(tests), suite)
             self.assertGreater(position, tests[-1], suite)
         self.assertTrue(self.publish.get("id"))
-        self.assertEqual("${{ !cancelled() && steps.build.outcome == 'success' }}", condition(self.publish))
+        self.assertEqual("${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}", condition(self.publish))
         script = str(self.publish["run"])
         self.assertIn("dotnet publish", script)
         self.assertIn(APP_PROJECT, script)

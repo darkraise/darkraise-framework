@@ -45,6 +45,9 @@ CORPUS_CAP = 8 * 1024 * 1024
 TARGET_ID = re.compile(r"[a-z0-9-]+")
 FINDING_KINDS = ("crash", "hang", "overcap", "contract", "unconfirmed")
 EXCEPTION_LINE = re.compile(r"exception|ERROR: libFuzzer|timeout after", re.IGNORECASE)
+# The driver traps on every finding the managed side reports, so this line follows the one that names the cause.
+TRAP_LINE = re.compile(r"ERROR: libFuzzer: deadly signal")
+STACK_FRAME = re.compile(r"\s+at ")
 
 Result = collections.namedtuple("Result", "status stdout stderr timed_out")
 ACTIVE = set()
@@ -192,7 +195,10 @@ def list_targets(published):
 
 
 def code_hash(repo, source_paths):
-    ids = [git(repo, "rev-parse", f"HEAD:{path}").strip() for path in source_paths]
+    return hash_of_ids(git(repo, "rev-parse", f"HEAD:{path}").strip() for path in source_paths)
+
+
+def hash_of_ids(ids):
     return hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()
 
 
@@ -267,9 +273,28 @@ def visible_files(directory):
 
 
 def antivirus_flags(data):
-    """Whether a JPEG has the shape of the MS04-028 exploit: its marker segments, read from the start, reach a comment,
-    APP1, APP2 or APP13 of declared length 0 or 1. Antivirus software deletes such a file from every checkout. Up to 16
-    stray bytes before a marker are skipped, as ClamAV skips them."""
+    """Whether the bytes have the shape of a published exploit, whose files antivirus software deletes from every
+    checkout: MS04-028 in a JPEG, CVE-2017-11226 in a JPEG 2000 file."""
+    return ms04_028(data) or cve_2017_11226(data)
+
+
+def cve_2017_11226(data):
+    """A JPEG 2000 image and tile size (SIZ) with a tile width of 2^31 or more, or an origin at or past the image's end."""
+    if data[:4] == b"\xff\x4f\xff\x51":
+        at = 0
+    elif data[4:8] == b"jP  ":
+        at = data.find(b"\xff\x4f\xff\x51")
+    else:
+        return False
+    if at < 0 or at + 28 > len(data):
+        return False
+    width, origin, tile = (int.from_bytes(data[at + n:at + n + 4], "big") for n in (8, 16, 24))
+    return tile >= 1 << 31 or origin >= width
+
+
+def ms04_028(data):
+    """A JPEG whose marker segments, read from the start, reach a comment, APP1, APP2 or APP13 of declared length 0 or 1.
+    Up to 16 stray bytes before a marker are skipped, as ClamAV skips them."""
     if data[:2] != b"\xff\xd8":
         return False
     at, stray = 2, 0
@@ -371,8 +396,9 @@ def parse_log(text):
 
 
 def last_exception_line(text):
-    lines = [line.strip() for line in text.splitlines() if EXCEPTION_LINE.search(line)]
-    return lines[-1] if lines else None
+    lines = [line.strip() for line in text.splitlines() if EXCEPTION_LINE.search(line) and not STACK_FRAME.match(line)]
+    causes = [line for line in lines if not TRAP_LINE.search(line)]
+    return (causes or lines or [None])[-1]
 
 
 def status_text(status):
@@ -685,7 +711,7 @@ def take(args):
     print(f"run.py: appended {ledger['runId']}{attempt} to {campaigns}", file=sys.stderr)
     for finding, source in zip(report["findings"], sources):
         if antivirus_flags(source.read_bytes()):
-            print(f"run.py: left {finding['file']} out: antivirus software deletes a file of its shape (MS04-028); "
+            print(f"run.py: left {finding['file']} out: antivirus software deletes a file of its shape; "
                   "build its bytes in a test instead", file=sys.stderr)
             continue
         repro = store / "repros" / f"{finding['kind']}-{sha256_of(source)[:12]}"
@@ -698,8 +724,8 @@ def take(args):
     flagged = [unit for unit in units if antivirus_flags(unit.read_bytes())]
     if flagged:
         units = [unit for unit in units if unit not in flagged]
-        print(f"run.py: left {len(flagged)} units out of the corpus: antivirus software deletes files of their shape "
-              f"(MS04-028): {', '.join(unit.name for unit in flagged)}", file=sys.stderr)
+        print(f"run.py: left {len(flagged)} units out of the corpus: antivirus software deletes files of their "
+              f"shape: {', '.join(unit.name for unit in flagged)}", file=sys.stderr)
     size = sum(p.stat().st_size for p in units)
     if size > CORPUS_CAP:
         print(f"run.py: the artifact's corpus/ holds {size} bytes, over the 8 MiB cap; the store's corpus is unchanged",

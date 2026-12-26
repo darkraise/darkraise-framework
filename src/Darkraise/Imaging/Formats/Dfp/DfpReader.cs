@@ -37,6 +37,7 @@ internal sealed class DfpReader
     // encoder and store). v1 stores Raw/Deflate, so the shipped Deflate codec is the default.
     private readonly ITileCodec _codec;
     private readonly int _supportedReader;
+    private readonly FormatReadLimits _limits;
 
     public DfpReader()
         : this(new DeflateTileCodec()) { }
@@ -44,11 +45,12 @@ internal sealed class DfpReader
     public DfpReader(ITileCodec codec)
         : this(codec, CurrentReader) { }
 
-    internal DfpReader(ITileCodec codec, int supportedReader)
+    internal DfpReader(ITileCodec codec, int supportedReader, FormatReadLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(codec);
         _codec = codec;
         _supportedReader = supportedReader;
+        _limits = limits ?? FormatReadLimits.Default;
     }
 
     public async Task<OpenResult> ReadAsync(
@@ -66,7 +68,7 @@ internal sealed class DfpReader
         using var zip = OpenArchive(input);
         ValidateMimetype(zip);
 
-        var manifest = ReadManifest(zip);
+        var manifest = ReadManifest(zip, ct);
         ValidateVersion(manifest);
         ValidateDimensions(manifest);
         ValidateLayerCount(manifest);
@@ -74,22 +76,22 @@ internal sealed class DfpReader
         // Re-register the embedded profile BEFORE the revision is rebuilt, so the canvas's profile id
         // resolves to the real primaries and curve instead of silently falling back to sRGB.
         var warnings = new List<ImportWarning>();
-        RestoreEmbeddedProfile(zip, manifest, runtime, warnings);
-        var blocks = ReadMetadataBlocks(zip, warnings);
+        RestoreEmbeddedProfile(zip, manifest, runtime, warnings, ct);
+        var blocks = ReadMetadataBlocks(zip, warnings, ct);
 
         ct.ThrowIfCancellationRequested();
         progress?.Report(new OperationProgress(null, "Reading tiles"));
 
         DocumentRevision revision;
         DfpUnknownNodeSidecar sidecar;
-        using (var resolver = new ZipTileResolver(zip, manifest, runtime.Store, _codec, ct))
-            revision = Rebuild(manifest, resolver, warnings, blocks, runtime.CameraProfiles, runtime.RawDecoder, out sidecar);
+        using (var resolver = new ZipTileResolver(zip, manifest, runtime.Store, _codec, ct, _limits))
+            revision = Rebuild(manifest, resolver, warnings, blocks, runtime.CameraProfiles, runtime.RawDecoder, out sidecar, ct);
         // The resolver dropped its own surface refs on dispose, so the revision — which AddRef'd every
         // surface in its constructor — is now sole owner. A throw inside the using frees them instead.
 
         try
         {
-            CheckDevelopSource(manifest.Develop, warnings);
+            CheckDevelopSource(manifest.Develop, warnings, ct);
             revision = DocumentRevision.ReplaceSlices(revision, slices);
         }
         catch
@@ -110,9 +112,13 @@ internal sealed class DfpReader
 
     private static ZipArchive OpenArchive(Stream input)
     {
+        ZipArchive? zip = null;
         try
         {
-            return new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
+            zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
+            // The central directory is read when the entries are first asked for.
+            _ = zip.Entries;
+            return zip;
         }
         // Truncation surfaces as either depending on WHERE the archive was cut: a damaged central
         // directory reads as invalid data, a cut-short one runs off the end of the stream. Both are the
@@ -120,6 +126,7 @@ internal sealed class DfpReader
         // base, so a genuine disk fault still propagates as an IO error instead of a "malformed file".
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
+            zip?.Dispose();
             throw new MalformedFileException("The file is not a readable .dfp container (corrupt or truncated archive).", ex);
         }
     }
@@ -127,11 +134,15 @@ internal sealed class DfpReader
     // mimetype is STORED and first so the container is identifiable without inflating anything.
     // The raw EXIF/XMP the container carries (doc 10's metadata entries). Reading them back is what
     // keeps a saved document's metadata alive across a reopen.
-    private static (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) ReadMetadataBlocks(ZipArchive zip, List<ImportWarning> warnings) =>
+    private static (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) ReadMetadataBlocks(
+        ZipArchive zip,
+        List<ImportWarning> warnings,
+        CancellationToken ct
+    ) =>
         (
-            BareExif(ReadBlock(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes, "EXIF", warnings)),
-            ReadBlock(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes, "XMP", warnings),
-            ReadBlock(zip, "metadata/iptc.bin", FormatCaps.IptcBlockBytes, "IPTC", warnings)
+            BareExif(ReadBlock(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes, "EXIF", warnings, ct)),
+            ReadBlock(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes, "XMP", warnings, ct),
+            ReadBlock(zip, "metadata/iptc.bin", FormatCaps.IptcBlockBytes, "IPTC", warnings, ct)
         );
 
     // A document saved before the codec registry stored a JPEG's EXIF with its APP1 "Exif\0\0" prefix; an open now
@@ -143,7 +154,14 @@ internal sealed class DfpReader
     // hostile and fails the open naming the cap, while a merely CORRUPT one loses the metadata and keeps the
     // document. ReadCapped raises MalformedFileException, which is not an InvalidDataException, so the cap
     // violation travels straight past the corrupt-entry catch below.
-    private static byte[]? ReadBlock(ZipArchive zip, string name, long cap, string block, List<ImportWarning> warnings)
+    private static byte[]? ReadBlock(
+        ZipArchive zip,
+        string name,
+        long cap,
+        string block,
+        List<ImportWarning> warnings,
+        CancellationToken ct
+    )
     {
         var entry = zip.GetEntry(name);
         if (entry is null)
@@ -157,10 +175,10 @@ internal sealed class DfpReader
         try
         {
             using var stream = entry.Open();
-            byte[] bytes = ReadCapped(stream, cap, name);
+            byte[] bytes = ReadCapped(stream, cap, name, ct);
             return bytes.Length == 0 ? null : bytes;
         }
-        catch (InvalidDataException)
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
             // A corrupt entry loses metadata, never the document; the next save writes the file without the block.
             warnings.Add(
@@ -179,7 +197,8 @@ internal sealed class DfpReader
         ZipArchive zip,
         DfpManifest manifest,
         EngineRuntime runtime,
-        List<ImportWarning> warnings
+        List<ImportWarning> warnings,
+        CancellationToken ct
     )
     {
         if (!DfpWriter.ProfileEntryName(manifest.Canvas.ProfileRef, out string? name))
@@ -202,7 +221,7 @@ internal sealed class DfpReader
         try
         {
             using var stream = entry.Open();
-            icc = ReadCapped(stream, FormatCaps.IccBytes, name!);
+            icc = ReadCapped(stream, FormatCaps.IccBytes, name!, ct);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
@@ -210,7 +229,7 @@ internal sealed class DfpReader
             warnings.Add(
                 new ImportWarning(
                     ImportWarningKind.ProfileDiscarded,
-                    "The document's stored colour profile is damaged; its pixels are interpreted as sRGB."
+                    "The document's stored colour profile is corrupt; its pixels are interpreted as sRGB."
                 )
             );
             return;
@@ -240,14 +259,13 @@ internal sealed class DfpReader
             throw new MalformedFileException("Not a .dfp: unexpected mimetype content.");
     }
 
-    private static DfpManifest ReadManifest(ZipArchive zip)
+    private static DfpManifest ReadManifest(ZipArchive zip, CancellationToken ct)
     {
         var entry = zip.GetEntry("manifest.json") ?? throw new MalformedFileException("The .dfp container has no manifest.");
-        byte[] bytes = ReadEntryCapped(entry, FormatCaps.ManifestBytes, "manifest.json");
+        byte[] bytes = ReadEntryCapped(entry, FormatCaps.ManifestBytes, "manifest.json", ct);
         try
         {
-            return JsonSerializer.Deserialize(bytes, DfpJsonContext.Default.DfpManifest)
-                ?? throw new MalformedFileException("The .dfp manifest is empty.");
+            return DfpJson.Read(bytes, DfpJsonContext.Default.DfpManifest);
         }
         catch (JsonException ex)
         {
@@ -263,14 +281,14 @@ internal sealed class DfpReader
     // On .NET the two together are belt and braces: ZipArchive hands the inflate its declared uncompressed
     // size and truncates the output there, so an entry that UNDER-declares arrives short (and fails the
     // parser) rather than inflating without bound. ReadCapped does not lean on that implementation detail.
-    internal static byte[] ReadEntryCapped(ZipArchiveEntry entry, long cap, string what)
+    internal static byte[] ReadEntryCapped(ZipArchiveEntry entry, long cap, string what, CancellationToken ct = default)
     {
         if (entry.Length > cap)
             throw new MalformedFileException($"'{what}' declares {entry.Length} bytes, over the {cap}-byte cap.");
         try
         {
             using var source = entry.Open();
-            return ReadCapped(source, cap, what);
+            return ReadCapped(source, cap, what, ct);
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
@@ -281,7 +299,7 @@ internal sealed class DfpReader
     // Counted read: bounds what the stream ACTUALLY produces, never what it claimed it would. Stops the
     // moment the next block would cross the cap, so an over-producing source is refused after at most one
     // buffer of overshoot instead of being drained into memory.
-    internal static byte[] ReadCapped(Stream source, long cap, string what)
+    internal static byte[] ReadCapped(Stream source, long cap, string what, CancellationToken ct = default)
     {
         byte[] rented = ArrayPool<byte>.Shared.Rent(64 * 1024);
         try
@@ -290,6 +308,7 @@ internal sealed class DfpReader
             int read;
             while ((read = source.Read(rented, 0, rented.Length)) > 0)
             {
+                ct.ThrowIfCancellationRequested();
                 if (buffer.Length + read > cap)
                     throw new MalformedFileException($"'{what}' exceeds the {cap}-byte cap.");
                 buffer.Write(rented, 0, read);
@@ -312,14 +331,14 @@ internal sealed class DfpReader
             throw new UnsupportedFormatVersionException(_supportedReader + 1, _supportedReader);
     }
 
-    private static void ValidateDimensions(DfpManifest manifest)
+    private void ValidateDimensions(DfpManifest manifest)
     {
-        DocumentLimits.CheckDimensions(manifest.Canvas.Width, manifest.Canvas.Height);
+        _limits.CheckDimensions(manifest.Canvas.Width, manifest.Canvas.Height);
         // Each declared surface is allocated at ITS OWN recorded extent (a sub-canvas crop/paste, a
         // super-canvas rotate), so a hostile surface row needs its own bound — the canvas check above
         // would not catch it.
         foreach (var surface in manifest.Surfaces)
-            DocumentLimits.CheckDimensions(surface.Width, surface.Height);
+            _limits.CheckDimensions(surface.Width, surface.Height);
     }
 
     // doc 10 §hardening line 339 mandates the 1,000-layer DocumentLimits cap "before allocation" for every
@@ -334,7 +353,7 @@ internal sealed class DfpReader
     // Unknown nodes count too: DfpUnknownDto is preserved via the sidecar rather than mapped into a
     // LayerNode, but it is still one node in the tree, so a hostile file cannot dodge the cap by declaring
     // nonsense "kind" values.
-    private static void ValidateLayerCount(DfpManifest manifest) => DocumentLimits.CheckLayerCount(CountNodes(manifest.Root));
+    private void ValidateLayerCount(DfpManifest manifest) => _limits.CheckLayerCount(CountNodes(manifest.Root));
 
     private static int CountNodes(DfpNodeDto node)
     {
@@ -352,7 +371,8 @@ internal sealed class DfpReader
         (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) blocks,
         Dcp.ICameraProfileResolver? cameraProfiles,
         Raw.IRawDecoder? rawDecoder,
-        out DfpUnknownNodeSidecar sidecar
+        out DfpUnknownNodeSidecar sidecar,
+        CancellationToken ct
     )
     {
         try
@@ -369,7 +389,8 @@ internal sealed class DfpReader
                     IptcBlock = blocks.Iptc ?? ReadOnlyMemory<byte>.Empty,
                 },
                 cameraProfiles,
-                rawDecoder
+                rawDecoder,
+                ct
             );
         }
         catch (Exception ex) when (IsManifestDataError(ex))
@@ -412,7 +433,7 @@ internal sealed class DfpReader
     // contradicted each other -- this one saying the recipe loaded, ReadDevelop's saying it did not.
     // Two independently-true, narrower warnings compose correctly; synchronising one wide one against
     // the method that actually decides the recipe's fate does not.
-    private static void CheckDevelopSource(DfpDevelopDto? develop, List<ImportWarning> warnings)
+    private static void CheckDevelopSource(DfpDevelopDto? develop, List<ImportWarning> warnings, CancellationToken ct)
     {
         if (develop?.Source is not { } source)
             return;
@@ -421,7 +442,7 @@ internal sealed class DfpReader
         if (!string.Equals(source.Kind, "raw", StringComparison.Ordinal) || string.IsNullOrEmpty(source.Path))
             return;
 
-        switch (CheckRawSource(source.Path, source.Sha256))
+        switch (CheckRawSource(source.Path, source.Sha256, ct))
         {
             case DevelopSourceState.Missing:
                 warnings.Add(
@@ -455,16 +476,20 @@ internal sealed class DfpReader
     // Kept separate from the warning plumbing so the hash compare itself is directly testable. An
     // unreadable path reports Missing rather than throwing: a develop source on a disconnected drive or
     // behind a permission denial must degrade to a warning, never stop the document from opening.
-    internal static DevelopSourceState CheckRawSource(string path, string? expectedSha256)
+    internal static DevelopSourceState CheckRawSource(string path, string? expectedSha256, CancellationToken ct = default)
     {
         try
         {
             if (!File.Exists(path))
                 return DevelopSourceState.Missing;
+            // The document supplies the path. A device, a pipe and the like exist with no length, and reading one can
+            // wait or run without end.
+            if (new FileInfo(path).Length == 0)
+                return DevelopSourceState.Changed;
             if (string.IsNullOrEmpty(expectedSha256))
                 return DevelopSourceState.Ok; // nothing recorded to compare against
             using var stream = File.OpenRead(path);
-            string actual = Convert.ToHexString(SHA256.HashData(stream));
+            string actual = Convert.ToHexString(HashOf(stream, ct));
             return string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase)
                 ? DevelopSourceState.Ok
                 : DevelopSourceState.Changed;
@@ -472,6 +497,26 @@ internal sealed class DfpReader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return DevelopSourceState.Missing;
+        }
+    }
+
+    private static byte[] HashOf(Stream stream, CancellationToken ct)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] rented = ArrayPool<byte>.Shared.Rent(1 << 20);
+        try
+        {
+            int read;
+            while ((read = stream.Read(rented, 0, rented.Length)) > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                hash.AppendData(rented, 0, read);
+            }
+            return hash.GetHashAndReset();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
         }
     }
 }

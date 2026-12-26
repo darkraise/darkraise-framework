@@ -18,7 +18,17 @@ public sealed class AssetClassificationTests : IDisposable
     [InlineData("a.dds", AssetKind.Image)]
     [InlineData("a.tif", AssetKind.Image)]
     [InlineData("a.TIFF", AssetKind.Image)]
+    [InlineData("a.jb2", AssetKind.Image)]
+    [InlineData("a.jp2", AssetKind.Image)]
+    [InlineData("a.J2K", AssetKind.Image)]
     [InlineData("a.svg", AssetKind.Image)]
+    [InlineData("a.dng", AssetKind.Image)]
+    [InlineData("a.CR3", AssetKind.Image)]
+    [InlineData("a.nef", AssetKind.Image)]
+    [InlineData("a.raf", AssetKind.Image)]
+    [InlineData("a.x3f", AssetKind.Image)]
+    [InlineData("a.raw", AssetKind.Other)]
+    [InlineData("a.fff", AssetKind.Other)]
     [InlineData("a.gltf", AssetKind.Model)]
     [InlineData("a.GLB", AssetKind.Model)]
     [InlineData("a.obj", AssetKind.Model)]
@@ -45,6 +55,8 @@ public sealed class AssetClassificationTests : IDisposable
     [InlineData("a.dat", "bmp", AssetKind.Image)]
     [InlineData("a.dat", "dds", AssetKind.Image)]
     [InlineData("a.dat", "tiff", AssetKind.Image)]
+    [InlineData("a.dat", "jbig2", AssetKind.Image)]
+    [InlineData("a.dat", "jpeg2000", AssetKind.Image)]
     [InlineData("a.dat", "glb", AssetKind.Model)]
     [InlineData("a.dat", "fbx", AssetKind.Model)]
     [InlineData("a.dat", "wav", AssetKind.Audio)]
@@ -78,6 +90,17 @@ public sealed class AssetClassificationTests : IDisposable
         AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
 
         Assert.Equal(kind, Assert.Single(catalog.Entries).Kind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_EmptyCameraRaw_IsAnImageWithoutASize()
+    {
+        _folder.WriteText("a.cr3", "");
+
+        AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
+
+        AssetEntry entry = Assert.Single(catalog.Entries);
+        Assert.Equal((AssetKind.Image, 0, 0), (entry.Kind, entry.Width, entry.Height));
     }
 
     [Fact]
@@ -130,7 +153,38 @@ public sealed class AssetClassificationTests : IDisposable
         AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
 
         Assert.Equal(
-            [("a.nef", AssetKind.Image, 2, 1), ("b.cr2", AssetKind.Other, 0, 0)],
+            [("a.nef", AssetKind.Image, 2, 1), ("b.cr2", AssetKind.Image, 0, 0)],
+            catalog.Entries.Select(e => (e.RelativePath, e.Kind, e.Width, e.Height))
+        );
+    }
+
+    // The picture of the sensor counts, not the preview a DNG may keep in its first directory, whatever the file is called. A
+    // raw file without a decoder, or one that is damaged, is still an image.
+    [Fact]
+    public async Task ScanAsync_CameraRaw_IsAnImageOfTheSizeOfItsRawPicture()
+    {
+        byte[] dng = AssetFolder.Dng();
+        _folder.WriteFile("a.dng", dng);
+        _folder.WriteFile("b.dat", AssetFolder.Dng(preview: (10, 20, 30)));
+        // The directory ends at byte 146: the first file lost samples only, the second a part of the directory.
+        _folder.WriteFile("c.dng", dng[..200]);
+        _folder.WriteFile("d.dng", dng[..100]);
+        _folder.WriteFile("e.raf", [.. "FUJIFILMCCD-RAW 0201"u8, .. new byte[100]]);
+        // The second entry, ImageWidth, under the number of a tag that nothing reads.
+        dng[8 + 2 + 12]--;
+        _folder.WriteFile("f.dng", dng);
+
+        AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
+
+        Assert.Equal(
+            [
+                ("a.dng", AssetKind.Image, 64, 48),
+                ("b.dat", AssetKind.Image, 64, 48),
+                ("c.dng", AssetKind.Image, 64, 48),
+                ("d.dng", AssetKind.Image, 0, 0),
+                ("e.raf", AssetKind.Image, 0, 0),
+                ("f.dng", AssetKind.Image, 0, 0),
+            ],
             catalog.Entries.Select(e => (e.RelativePath, e.Kind, e.Width, e.Height))
         );
     }
@@ -138,7 +192,7 @@ public sealed class AssetClassificationTests : IDisposable
     private static byte[] Sample(string content) =>
         content switch
         {
-            "png" or "jpeg" or "gif" or "tiff" => AssetFolder.EncodeImage(content, 4, 4),
+            "png" or "jpeg" or "gif" or "tiff" or "jpeg2000" => AssetFolder.EncodeImage(content, 4, 4),
             // A 2 by 2 bitmap of 24 bits a pixel: the file header, the 40-byte info header, two padded rows.
             "bmp" =>
             [
@@ -182,6 +236,7 @@ public sealed class AssetClassificationTests : IDisposable
                 .. new byte[16],
                 .. new byte[16],
             ],
+            "jbig2" => AssetFolder.Jbig2(4, 4, black: false),
             "dds" => [.. "DDS "u8, 124, 0, 0, 0, .. new byte[120]],
             "glb" => [.. "glTF"u8, 2, 0, 0, 0, 20, 0, 0, 0, .. new byte[8]],
             "fbx" => [.. "Kaydara FBX Binary  "u8, 0, 0x1A, 0, 0xE8, 0x1C, 0, 0],

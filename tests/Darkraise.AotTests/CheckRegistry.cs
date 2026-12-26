@@ -12,10 +12,16 @@ internal static class CheckRegistry
         IoChecks.Register(checks);
         CodecChecks.Register(checks);
         TiffChecks.Register(checks);
+        Jbig2Checks.Register(checks);
+        RawChecks.Register(checks);
+        RawVendorChecks.Register(checks);
+        Jpeg2000Checks.Register(checks);
         AvifChecks.Register(checks);
         HeifChecks.Register(checks);
         HeicChecks.Register(checks);
+        HeicEncodeChecks.Register(checks);
         JpegXlChecks.Register(checks);
+        JpegXlEncodeChecks.Register(checks);
         ServingChecks.Register(checks);
         PixelChecks.Register(checks);
         EngineChecks.Register(checks);

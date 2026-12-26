@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "set": "nightly",
+  "generator": "tools/conformance/raw_full.py",
+  "note": "Whole camera files for the raw-dng epic: cases/ is fetched (raw_full.py --materialize DIR), never committed. The files of `sdkSamples` come out of the DNG SDK archive raw-dng/source.json pins; the SDK licence does not allow redistributing them here.",
+  "files": [
+    {
+      "id": "blackmagic-micro-cinema-camera",
+      "url": "https://raw.pixls.us/getfile.php/7317/nice/Blackmagic%20-%20Micro%20Cinema%20Camera%20-%2012bit%20(16:9).dng",
+      "sha256": "4c65b8cda205087cfb94d8931811e53e15eb4df538ad67c1b4a3e76c1185b277",
+      "size": 1228096,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Blackmagic Micro Cinema Camera, 12bit (16:9)"
+    },
+    {
+      "id": "sigma-fp",
+      "url": "https://raw.pixls.us/getfile.php/7280/nice/Sigma%20-%20fp%20-%208bit%20(16:9).DNG",
+      "sha256": "80ae0b8fdce3f58286fc194513c6ec0080ab07caca753408b00ca72c90e5ad0c",
+      "size": 2190336,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Sigma fp, 8bit (16:9)"
+    },
+    {
+      "id": "sigma-fp-2",
+      "url": "https://raw.pixls.us/getfile.php/7278/nice/Sigma%20-%20fp%20-%2012bit%20(16:9).DNG",
+      "sha256": "99bcffd118630af5cf5712eeac6832045420311fe258094e3489b94c8d51236a",
+      "size": 3244544,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Sigma fp, 12bit (16:9)"
+    },
+    {
+      "id": "canon-eos-5d-mark-iii",
+      "url": "https://raw.pixls.us/getfile.php/2204/nice/Canon%20-%20EOS%205D%20Mark%20III%20-%2014bit%2014bit%20(2.3471882640587).dng",
+      "sha256": "1d77dcc6cdb839b10c1948f0b4471984ab48cf15e973fb77520584cee72b603e",
+      "size": 1538165,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Canon EOS 5D Mark III, 14bit 14bit (2.3471882640587)"
+    },
+    {
+      "id": "canon-eos-5d-mark-iii-2",
+      "url": "https://raw.pixls.us/getfile.php/2649/nice/Canon%20-%20EOS%205D%20Mark%20III%20-%2016bit%20(16:9).dng",
+      "sha256": "bc29ac8a37c800346749b9a5a1adc2722357f7f0e49df05a7104454881604b92",
+      "size": 1831164,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Canon EOS 5D Mark III, 16bit (16:9)"
+    },
+    {
+      "id": "adobe-converter-canon-eos-5d-mark-iii",
+      "url": "https://raw.pixls.us/getfile.php/1033/nice/Adobe%20DNG%20Converter%20-%20Canon%20EOS%205D%20Mark%20III%20-%20Lossy%20JPEG%20compression,%20rgb%20(3:2).DNG",
+      "sha256": "b22f1e36331f679abb8b13e433b9bbde3988723adf10fee7aa0dda6381016a98",
+      "size": 2484836,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Adobe DNG Converter Canon EOS 5D Mark III, Lossy JPEG compression, rgb (3:2)"
+    },
+    {
+      "id": "adobe-converter-canon-eos-5d-mark-iii-2",
+      "url": "https://raw.pixls.us/getfile.php/1023/nice/Adobe%20DNG%20Converter%20-%20Canon%20EOS%205D%20Mark%20III%20-%20Lossy%20JPEG%20compression%20(3:2).DNG",
+      "sha256": "159326856c29073e845c3c5a9ecf98c6474f43ca15798a88ad5e2baecd0664b7",
+      "size": 6193902,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Adobe DNG Converter Canon EOS 5D Mark III, Lossy JPEG compression (3:2)"
+    },
+    {
+      "id": "canon-powershot-a410",
+      "url": "https://raw.pixls.us/getfile.php/1327/nice/Canon%20-%20Canon%20PowerShot%20A410%20-%2010bit%2010bit%20CHDK%20ver.%201.5.0%20(4:3).DNG",
+      "sha256": "f0d2fe47507fadf50008bddbc6bd2c5e39fddbe90cca6bca72dd360fa0e0eb38",
+      "size": 4219200,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Canon Canon PowerShot A410, 10bit 10bit CHDK ver. 1.5.0 (4:3)"
+    },
+    {
+      "id": "plustek-opticfilm-8100",
+      "url": "https://raw.pixls.us/getfile.php/3215/nice/Plustek%20-%20OpticFilm%208100%20-%2016bit%20(4:3).dng",
+      "sha256": "3e61f54fb982e00e384ac88ca64c8ad4049887cc2c4fb055114b648fd5e45815",
+      "size": 9601902,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Plustek OpticFilm 8100, 16bit (4:3)"
+    },
+    {
+      "id": "apple-iphone-xs",
+      "url": "https://raw.pixls.us/getfile.php/3372/nice/Apple%20-%20iPhone%20XS%20-%2016bit%20(4:3).dng",
+      "sha256": "50bc64ee8cfbbfb6c0531e29ab428ff985506a16fe2d1d2e74656f21b54505f6",
+      "size": 10290665,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Apple iPhone XS, 16bit (4:3)"
+    },
+    {
+      "id": "google-pixel-6-pro",
+      "url": "https://raw.pixls.us/getfile.php/5961/nice/Google%20-%20Pixel%206%20Pro%20-%2016bit%20(4:3).dng",
+      "sha256": "3a859e917a91698a3e15ce3b3721a48a1fb1296873e0697d3bf7c2793297200d",
+      "size": 11932956,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Google Pixel 6 Pro, 16bit (4:3)"
+    },
+    {
+      "id": "google-pixel-4-xl",
+      "url": "https://raw.pixls.us/getfile.php/3502/nice/Google%20-%20Pixel%204%20XL%20-%2016bit%20(4:3).dng",
+      "sha256": "0c03a6c93b4b8593cd0e4426166e6389710007238b82eb23861ef191322f0c54",
+      "size": 11402436,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Google Pixel 4 XL, 16bit (4:3)"
+    },
+    {
+      "id": "leica-m8",
+      "url": "https://raw.pixls.us/getfile.php/2988/nice/Leica%20-%20M8%20-%208bit%208bit%20uncompressed%20(3:2).DNG",
+      "sha256": "7fdcca2371bb07fbf9483fcb08e3b5ab093eca1ca3924cbc86d6863736c31153",
+      "size": 10575296,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Leica M8, 8bit 8bit uncompressed (3:2)"
+    },
+    {
+      "id": "leica-m9",
+      "url": "https://raw.pixls.us/getfile.php/753/nice/Leica%20-%20M9%20-%208bit%208bit%20compressed%20(3:2).DNG",
+      "sha256": "d1d162fce62210b8951c862189a6098329b5163b7f7492dc397c6e53bba04239",
+      "size": 18324480,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Leica M9, 8bit 8bit compressed (3:2)"
+    },
+    {
+      "id": "fujifilm-x100s",
+      "url": "https://raw.pixls.us/getfile.php/2644/nice/Fujifilm%20-%20X100S%20-%20NAN.dng",
+      "sha256": "7adec564bbf74858c70b5a01a2b744000f8057303169fc70d91bde7cb435530f",
+      "size": 20729906,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Fujifilm X100S, NAN"
+    },
+    {
+      "id": "ricoh-gr",
+      "url": "https://raw.pixls.us/getfile.php/996/nice/Ricoh%20-%20GR%20-%2012bit%20(4:3).DNG",
+      "sha256": "7ceec1ea31c56b6e0414202504581b915f17818ffe018b4c8bba1393332c405e",
+      "size": 12129815,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Ricoh GR, 12bit (4:3)"
+    },
+    {
+      "id": "kandao-qoocam",
+      "url": "https://raw.pixls.us/getfile.php/3023/nice/KanDao%20-%20QooCam%20-%2016bit%2016bit%20(2).dng",
+      "sha256": "f6aab065b68822536866acab9d67207b8bf7ffb88ce09ec7a7b3bb2f4fb202fe",
+      "size": 11259334,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, KanDao QooCam, 16bit 16bit (2)"
+    },
+    {
+      "id": "dji-fc4382",
+      "url": "https://raw.pixls.us/getfile.php/7823/nice/DJI%20-%20FC4382%20-%2016bit%20(4:3).DNG",
+      "sha256": "f33ddaf2a7fa70b395abced251faccea11100d2ab7e54ae0a6adbff043d72027",
+      "size": 14884352,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, DJI FC4382, 16bit (4:3)"
+    },
+    {
+      "id": "xiaomi-mi-8",
+      "url": "https://raw.pixls.us/getfile.php/3662/nice/Xiaomi%20-%20MI%208%20-%2016bit%20(16:9).dng",
+      "sha256": "f1793dd915e12a7c7c0a8a83cab269f05ae99cc6155e81dc913feed57e6ce8a5",
+      "size": 9177832,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Xiaomi MI 8, 16bit (16:9)"
+    },
+    {
+      "id": "blackmagic-ursa-4k",
+      "url": "https://raw.pixls.us/getfile.php/970/nice/Blackmagic%20-%20URSA%204K%20-%2012bit%20(16:9).dng",
+      "sha256": "851f4d470d9bf18ef5429f40a257e2ce07a73c9329dfc0ee7e522c2f6a93d5bb",
+      "size": 9081024,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, Blackmagic URSA 4K, 12bit (16:9)"
+    },
+    {
+      "id": "xiaoyi-4k",
+      "url": "https://raw.pixls.us/getfile.php/2599/nice/XIAOYI%20-%20YI%204K%20-%2016bit%20(16:9).DNG",
+      "sha256": "b588a612b4c8c4c8dc4199ea2c7e792dee69c1a5017fecf731a6ab19969412fc",
+      "size": 8035462,
+      "licence": "CC0-1.0",
+      "origin": "raw.pixls.us, XIAOYI YI 4K, 16bit (16:9)"
+    }
+  ],
+  "sdkSamples": [
+    "01_jxl_linear_raw_integer.dng",
+    "02_jxl_linear_raw_float.dng",
+    "03_jxl_bayer_raw_integer.dng",
+    "04_PGTM2_per_profile.dng",
+    "05_PGTM2_unsigned8.dng",
+    "06_PGTM2_unsigned16.dng",
+    "07_PGTM2_float16.dng",
+    "08_PGTM2_float32.dng",
+    "09_ImageSequenceInfo_1_of_3.dng",
+    "10_ImageSequenceInfo_2_of_3.dng",
+    "11_ImageSequenceInfo_3_of_3.dng",
+    "12_ImageStats_WeightedAverage.dng",
+    "13_ImageStats_Several.dng",
+    "14_hdr_sdr_profiles.dng"
+  ]
+}

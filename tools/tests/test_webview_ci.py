@@ -115,7 +115,7 @@ class WebviewPixelsJobTests(unittest.TestCase):
 
     def test_a_webview_dispatch_alone_skips_the_portable_suite(self):
         portable = "\n".join(jobs(self.lines)["portable"])
-        self.assertIn("inputs.captures == '' && !inputs.webview || inputs.windows", portable)
+        self.assertIn("inputs.captures == '' && !inputs.webview && !inputs.windows", portable)
 
     def test_the_steps_publish_install_capture_compare_and_upload_in_order(self):
         order = [

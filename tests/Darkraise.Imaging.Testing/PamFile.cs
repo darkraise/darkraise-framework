@@ -7,11 +7,13 @@ public static class PamFile
 {
     private const string TuplePrefix = "TUPLTYPE ";
 
-    // The references' 16-bit RGB_ALPHA and CMYK, their 8 and 16-bit LAB (L, a and b as the codec's Lab formats hold
-    // them), and the 8-bit RGB and GRAYSCALE of the encode corpus inputs.
+    // The references' 16-bit RGB_ALPHA, their 8 and 16-bit CMYK, which is read as 16-bit samples either way, their 8 and
+    // 16-bit LAB (L, a and b as the codec's Lab formats hold them), and the 8-bit RGB and GRAYSCALE of the encode corpus
+    // inputs.
     private static readonly (string Tuple, int Depth, int MaxVal)[] Supported =
     [
         ("RGB_ALPHA", 4, 65535),
+        ("CMYK", 4, 255),
         ("CMYK", 4, 65535),
         ("LAB", 3, 255),
         ("LAB", 3, 65535),
@@ -46,13 +48,18 @@ public static class PamFile
         long expected = (long)width * height * depth * sampleBytes;
         if (bytes.Length - pos != expected)
             throw new InvalidDataException($"PAM samples: expected {expected} bytes, found {bytes.Length - pos}");
-        var buffer = PixelBuffer.Allocate(width, height, depth, sampleBytes == 2 ? BitDepth.Sixteen : BitDepth.Eight);
+        bool widened = tupleType == "CMYK" && sampleBytes == 1;
+        var buffer = PixelBuffer.Allocate(width, height, depth, sampleBytes == 2 || widened ? BitDepth.Sixteen : BitDepth.Eight);
 
         for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++)
         for (int c = 0; c < depth; c++)
         {
-            buffer.SetSample(x, y, c, sampleBytes == 2 ? (bytes[pos] << 8) | bytes[pos + 1] : bytes[pos]);
+            int sample =
+                sampleBytes == 2 ? (bytes[pos] << 8) | bytes[pos + 1]
+                : widened ? bytes[pos] * 257
+                : bytes[pos];
+            buffer.SetSample(x, y, c, sample);
             pos += sampleBytes;
         }
         return buffer;

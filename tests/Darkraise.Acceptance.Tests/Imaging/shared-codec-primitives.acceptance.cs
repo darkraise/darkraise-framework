@@ -2875,7 +2875,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
     [Fact]
     public void a23_the_consumers_read_through_the_shared_tiff_and_riff_readers()
     {
-        foreach (string name in new[] { "DcpReader", "CameraProfileStore", "DocumentFormatSniffer" })
+        foreach (string name in new[] { "DcpReader", "CameraProfileStore", "RawSniffer" })
         {
             IEnumerable<Type> referenced = WithNested(Named(name)).SelectMany(t => IlTypeReferences.Of(t));
             Assert.Contains(typeof(TiffReader), referenced);
@@ -3011,9 +3011,26 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         string[] lines = File.ReadAllLines(Path.Combine(Acc.Repo(), ".github", "workflows", "ci.yml"));
         string[] seeded = [.. lines.Where(l => l.Contains("--seeds", StringComparison.Ordinal))];
         Assert.NotEmpty(seeded);
-        // Each decode target is seeded from its own format's conformance cases, icc-profile from the colour corpus and the
-        // font targets from the fonts corpus.
-        string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi", "dds", "vorbis", "heic", "tiff"];
+        // Each decode target is seeded from its own format's conformance cases, icc-profile from the colour corpus, the font
+        // targets from the fonts corpus and raw-dng from the DNG corpus.
+        string[] formats =
+        [
+            "png",
+            "jpeg",
+            "gif",
+            "webp",
+            "bmp",
+            "ico",
+            "tga",
+            "pnm",
+            "qoi",
+            "dds",
+            "vorbis",
+            "heic",
+            "tiff",
+            "jbig2",
+            "jpeg2000",
+        ];
         string[] seededFromStore =
         [
             "gltf-read",
@@ -3022,12 +3039,20 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             "fbx-read",
             "svg-read",
             "unity-meta",
+            "avif-encode",
             "av1-frame",
+            "heic-encode",
             "hevc-stream",
             "jxl-decode",
             "jxl-jbrd",
+            "jxl-encode",
             "text-paragraph",
+            "serving",
             "ccitt-fax",
+            "raw-lossless-jpeg",
+            "psd-read",
+            "dfp-read",
+            "dcp-read",
         ];
         Assert.All(
             seeded,
@@ -3055,6 +3080,12 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                             l.Contains("= avif-decode ]", StringComparison.Ordinal)
                             && l.Contains("conformance/avif-decode/cases", StringComparison.Ordinal)
                         )
+                        || (
+                            l.Contains("= raw-dng ]", StringComparison.Ordinal)
+                            && l.Contains("conformance/raw-dng/cases", StringComparison.Ordinal)
+                        )
+                        // The makers' raw targets take the cuts of their corpora, packed into one file each.
+                        || l.Contains("tools/fuzz/raw_vendor_seeds.py --target \"$FUZZ\"", StringComparison.Ordinal)
                         || (
                             l.Contains("= text-shaping ]", StringComparison.Ordinal)
                             && l.Contains("conformance/shaping/cases", StringComparison.Ordinal)

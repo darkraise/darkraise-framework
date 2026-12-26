@@ -413,7 +413,8 @@ public sealed class WebImageStore
         }
         entry.Size = header.Size;
         entry.Orientation = info.Orientation;
-        entry.Animated = info.FrameCount > 1 || info.Animation is not null;
+        // The frames of a TIFF, a JBIG2 or an icon are its pages or sizes, which no delay turns.
+        entry.Animated = info.Animation is not null;
         entry.LoopCount = info.Animation?.LoopCount ?? 0;
         long pixels = (long)info.Width * info.Height;
         if (pixels > _options.Limits.MaxImagePixels)

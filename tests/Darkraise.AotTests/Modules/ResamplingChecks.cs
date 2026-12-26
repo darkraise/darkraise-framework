@@ -37,7 +37,7 @@ internal static class ResamplingChecks
             new() { Filter = ResampleFilter.Box },
             new(4, 3),
             0,
-            "88C0A1A0B473579F952FBBA666AC58A0728684A7A4975C9F6F7A599F6B71BEA78AB0479B9681A5A8C3A082A049AA9F9B"
+            "88C0A1A0B473579F952FBBA666AC58A0728684A7A4975C9F6F7A599F6B71BEA78AB0479B9681A5A8C3A082A149AA9F9B"
         ),
         (
             "Bilinear 4x3",

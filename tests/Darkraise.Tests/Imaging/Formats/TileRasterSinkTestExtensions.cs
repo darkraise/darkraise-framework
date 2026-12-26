@@ -13,8 +13,8 @@ internal static class TileRasterSinkTestExtensions
             new ImageHeader(
                 size,
                 format == TileFormat.Bgra16 ? PixelFormat.Bgra16
-                : format == TileFormat.Bgra8 ? PixelFormat.Bgra8
-                : throw new ArgumentException($"A decoder must write Bgra8 or Bgra16, not {format}.", nameof(format)),
+                    : format == TileFormat.Bgra8 ? PixelFormat.Bgra8
+                    : throw new ArgumentException($"A decoder must write Bgra8 or Bgra16, not {format}.", nameof(format)),
                 exifOrientation,
                 null,
                 new RectI(0, 0, size.Width, size.Height)

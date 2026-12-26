@@ -19,11 +19,18 @@ internal static class PsdCodec
     private const int RleCompression = 1;
     private const int HeaderBytes = 26;
 
-    internal static DecodedImage DecodeToSurface(byte[] data, TileStore store, out TileDeltaSet delta)
+    internal static DecodedImage DecodeToSurface(
+        byte[] data,
+        TileStore store,
+        out TileDeltaSet delta,
+        CancellationToken ct,
+        FormatReadLimits? limits = null
+    )
     {
+        limits ??= FormatReadLimits.Default;
         // ReadStructure owns the signature, the PSB refusal and DocumentLimits.CheckDimensions, so
         // every declared size is validated before anything is allocated from it (NFR-10).
-        var structure = PsdReader.ReadStructure(data);
+        var structure = PsdReader.ReadStructure(data, limits, ct);
         if (structure.ColorMode != PsdColorMode.Rgb)
         {
             throw new UnsupportedFormatException(
@@ -81,8 +88,10 @@ internal static class PsdCodec
 
         var fmt = structure.Depth == 16 ? TileFormat.Bgra16 : TileFormat.Bgra8;
         var surface = TileSurface.CreateUniform(structure.Size, fmt, 0ul, store);
-        var writer = new SurfaceWriter(surface, store);
         int stride = width * fmt.BytesPerPixel;
+        long decoded = 0;
+        limits.Charge(ref decoded, (long)stride * height);
+        var writer = new SurfaceWriter(surface, store);
         const int bandRows = TileFormat.TileSize; // 256; bands align with tile rows
         byte[] band = ArrayPool<byte>.Shared.Rent(stride * bandRows);
         byte[] scratch = ArrayPool<byte>.Shared.Rent(planeRowBytes);
@@ -104,7 +113,8 @@ internal static class PsdCodec
                     rows,
                     width,
                     sampleBytes,
-                    planeRowBytes
+                    planeRowBytes,
+                    ct
                 );
                 SurfaceIngest.WriteBands(writer, band.AsSpan(0, rows * stride), y, rows, stride, fmt);
             }
@@ -122,9 +132,16 @@ internal static class PsdCodec
     /// The merged composite as straight 8-bit BGRA rows, for a viewer or a thumbnail that needs no layers. Takes the
     /// same checks as <see cref="DecodeToSurface"/>; 16-bit samples keep their high byte.
     /// </summary>
-    internal static byte[] DecodeCompositeBgra8(byte[] data, out int width, out int height)
+    internal static byte[] DecodeCompositeBgra8(
+        byte[] data,
+        out int width,
+        out int height,
+        CancellationToken ct,
+        FormatReadLimits? limits = null
+    )
     {
-        var structure = PsdReader.ReadStructure(data);
+        limits ??= FormatReadLimits.Default;
+        var structure = PsdReader.ReadStructure(data, limits, ct);
         if (structure.ColorMode != PsdColorMode.Rgb)
         {
             throw new UnsupportedFormatException(
@@ -173,6 +190,8 @@ internal static class PsdCodec
         }
 
         int stride = width * 4 * sampleBytes;
+        long decoded = 0;
+        limits.Charge(ref decoded, (long)stride * height);
         byte[] row = new byte[stride];
         byte[] scratch = new byte[planeRowBytes];
         byte[] result = new byte[width * height * 4];
@@ -192,7 +211,8 @@ internal static class PsdCodec
                 1,
                 width,
                 sampleBytes,
-                planeRowBytes
+                planeRowBytes,
+                ct
             );
             for (int x = 0; x < width * 4; x++)
             {
@@ -245,7 +265,8 @@ internal static class PsdCodec
         int rows,
         int width,
         int sampleBytes,
-        int planeRowBytes
+        int planeRowBytes,
+        CancellationToken ct
     )
     {
         int bpp = 4 * sampleBytes;
@@ -255,6 +276,7 @@ internal static class PsdCodec
             int slot = SlotForChannel(channel);
             for (int row = 0; row < rows; row++)
             {
+                ct.ThrowIfCancellationRequested();
                 var source = ChannelRow(
                     data,
                     compression,

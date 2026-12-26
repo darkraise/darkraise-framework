@@ -16,13 +16,14 @@ WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
-    "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
+    "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.windows }}-${{ inputs.macos }}-${{ inputs.aot }}"
+    "-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
     "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
 PORTABLE_SKIP = (
     "github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
-    " && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))"
+    " && (inputs.corpus || inputs.aot || inputs.macos || inputs.captures == '' && !inputs.webview && !inputs.windows))"
 )
 BENCH_IF = "github.event_name != 'push' && inputs.bench"
 BENCH_REFUSAL_IF = (
@@ -263,11 +264,13 @@ class WorkflowTests(unittest.TestCase):
         job_steps = steps(body)
         materialize = next(i for i, step in enumerate(job_steps) if "Generate the nightly corpora" in step[0])
         caches = [step for step in job_steps[:materialize] if any("uses: actions/cache@" in line for line in step)]
-        self.assertEqual(len(caches), 1, "no actions/cache step precedes the materialize step")
+        self.assertEqual(len(caches), 2, "the libwebp and BMP suite cache steps precede the materialize step")
         text = "\n".join(caches[0])
         self.assertRegex(text, rf"(?m)^\s+key: {re.escape(name)}$")
         self.assertRegex(text, rf"(?m)^\s+path: ~/\.cache/darkraise-conformance/{re.escape(name)}$")
         self.assertEqual(job_value(body, "if"), CORPUS_JOB_IF)
+        # conformance/bmp-suite/source.json's archive hash; generate.py finds a cached archive by that name.
+        self.assertIn("          path: ~/.cache/darkraise-conformance/f1b1f18c4f310b76bf317378e64f25b84f875a3d0976fab33ff10befdb35d13f.zip", caches[1])
 
     def test_encode_artifacts_uploaded(self):
         job_steps = steps(job_with_step(SHARD_TEST))
@@ -365,6 +368,11 @@ class WorkflowTests(unittest.TestCase):
              # The metadata rewrite cases run through tools/conformance/metadata-rewrite-host.
              "- if: steps.value.outputs.format == 'metadata-rewrite' || steps.value.outputs.format == 'metadata-raw'"],
         )
+
+    def test_references_never_uploads_the_t803_codestreams(self):
+        texts = ["\n".join(step) for step in steps(jobs(read("ci.yml"))["references"])]
+        validate = next(text for text in texts if "name: Validate the references value" in text)
+        self.assertRegex(validate, r'\[ "\$format" != jpeg2000-t803 \] \|\| \{ [^}]*exit 1; \}')
 
     def test_references_uploads_before_it_verifies(self):
         job_steps = steps(jobs(read("ci.yml"))["references"])
@@ -763,7 +771,11 @@ class WorkflowTests(unittest.TestCase):
         lfs = next(i for i, t in enumerate(texts) if "git lfs pull" in t)
         self.assertNotIn("\n        if:", texts[lfs])
         self.assertIn("git lfs install --local --skip-smudge", texts[lfs])
-        self.assertIn("tools/lfs-include.py --asset conformance.vorbis | tr -d '\\r'", texts[lfs])
+        self.assertIn("assets=(--asset conformance.vorbis)", texts[lfs])
+        with open(os.path.join(ROOT, "tests", "Darkraise.AotTests", "Darkraise.AotTests.csproj"), encoding="utf-8") as f:
+            parts = re.search(r'<RawPart Include="([^"]+)"', f.read())[1].replace(";", " ")
+        self.assertIn(f"for part in {parts}; do assets+=(--asset \"conformance.raw-vendor-$part\"); done", texts[lfs])
+        self.assertIn("tools/lfs-include.py \"${assets[@]}\" | tr -d '\\r'", texts[lfs])
         self.assertLess(lfs, next(i for i, t in enumerate(texts) if "name: Framework tests (${{ matrix.rid }})" in t))
 
         publish = next(t for t in texts if "id: publish\n" in t + "\n")
@@ -982,6 +994,23 @@ class FuzzJobTests(unittest.TestCase):
             fetch,
         )
         self.assertIn(
+            'if [ "$FUZZ" = jbig2-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jbig2)"; fi',
+            fetch,
+        )
+        self.assertIn(
+            'if [[ "$FUZZ" =~ ^(raw-canon|raw-crx|raw-nikon-sony|raw-fujifilm|raw-compact|raw-medium|raw-vc5|raw-legacy|raw-x3f)$ ]]; then include="$(python3 tools/lfs-include.py $(python3 '
+            "tools/fuzz/raw_vendor_seeds.py --target \"$FUZZ\" --assets | sed 's/^/--asset /'))\"; fi",
+            fetch,
+        )
+        self.assertIn(
+            'if [ "$FUZZ" = raw-dng ]; then include="$(python3 tools/lfs-include.py --asset conformance.raw-dng)"; fi',
+            fetch,
+        )
+        self.assertIn(
+            'if [ "$FUZZ" = jpeg2000-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg2000)"; fi',
+            fetch,
+        )
+        self.assertIn(
             'if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi', fetch
         )
         self.assertIn(
@@ -1009,15 +1038,23 @@ class FuzzJobTests(unittest.TestCase):
         campaign = texts[positions[5]]
         seeds = [
             'if [ "$FUZZ" = avif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/avif-decode/cases --seeds tests/assets/verification/fuzz/avif-decode/seeds); fi',
+            'if [ "$FUZZ" = avif-encode ]; then seeds=(--seeds tests/assets/verification/fuzz/avif-encode/seeds); fi',
             'if [ "$FUZZ" = av1-frame ]; then seeds=(--seeds tests/assets/verification/fuzz/av1-frame/seeds); fi',
             'if [ "$FUZZ" = heic-decode ]; then seeds=(--seeds tests/assets/verification/conformance/heic/cases --seeds tests/assets/verification/fuzz/heic-decode/seeds); fi',
+            'if [ "$FUZZ" = heic-encode ]; then seeds=(--seeds tests/assets/verification/fuzz/heic-encode/seeds); fi',
             'if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi',
             'if [ "$FUZZ" = tiff-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tiff/cases --seeds tests/assets/verification/fuzz/tiff-decode/seeds); fi',
+            'if [ "$FUZZ" = jbig2-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jbig2/cases --seeds tests/assets/verification/fuzz/jbig2-decode/seeds); fi',
+            'if [ "$FUZZ" = jpeg2000-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg2000/cases); fi',
             'if [ "$FUZZ" = ccitt-fax ]; then seeds=(--seeds tests/assets/verification/fuzz/ccitt-fax/seeds); fi',
+            'if [ "$FUZZ" = raw-dng ]; then seeds=(--seeds tests/assets/verification/conformance/raw-dng/cases --seeds tests/assets/verification/fuzz/raw-dng/seeds); fi',
+            'if [[ "$FUZZ" =~ ^(raw-canon|raw-crx|raw-nikon-sony|raw-fujifilm|raw-compact|raw-medium|raw-vc5|raw-legacy|raw-x3f)$ ]]; then python3 tools/fuzz/raw_vendor_seeds.py --target "$FUZZ" --out "$RUNNER_TEMP/raw-seeds"; seeds=(--seeds "$RUNNER_TEMP/raw-seeds"); fi',
+            'if [ "$FUZZ" = raw-lossless-jpeg ]; then seeds=(--seeds tests/assets/verification/fuzz/raw-lossless-jpeg/seeds); fi',
             'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi',
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
             'if [ "$FUZZ" = jxl-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-decode/seeds); fi',
             'if [ "$FUZZ" = jxl-jbrd ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-jbrd/seeds); fi',
+            'if [ "$FUZZ" = jxl-encode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-encode/seeds); fi',
             'if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi',
             'if [ "$FUZZ" = dds-decode ]; then seeds=(--seeds tests/assets/verification/conformance/dds/cases --seeds tests/assets/verification/fuzz/dds-decode/seeds); fi',
             'if [ "$FUZZ" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds); fi',
@@ -1026,6 +1063,9 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = fbx-read ]; then seeds=(--seeds tests/assets/verification/fuzz/fbx-read/seeds); fi',
             'if [ "$FUZZ" = svg-read ]; then seeds=(--seeds tests/assets/verification/fuzz/svg-read/seeds); fi',
             'if [ "$FUZZ" = unity-meta ]; then seeds=(--seeds tests/assets/verification/fuzz/unity-meta/seeds); fi',
+            'if [ "$FUZZ" = psd-read ]; then seeds=(--seeds tests/assets/verification/fuzz/psd-read/seeds); fi',
+            'if [ "$FUZZ" = dfp-read ]; then seeds=(--seeds tests/assets/verification/fuzz/dfp-read/seeds); fi',
+            'if [ "$FUZZ" = dcp-read ]; then seeds=(--seeds tests/assets/verification/fuzz/dcp-read/seeds); fi',
             'if [ "$FUZZ" = vorbis-decode ]; then seeds=(--seeds tests/assets/verification/conformance/vorbis/cases --seeds tests/assets/verification/fuzz/vorbis-decode/seeds); fi',
             'if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi',
         ] + [
@@ -1035,6 +1075,7 @@ class FuzzJobTests(unittest.TestCase):
             f'if [ "$FUZZ" = {target} ]; then seeds=({" ".join(f"--seeds {FONT_CASES}{folder}" for folder in folders)} --seeds tests/assets/verification/fuzz/{target}/seeds); fi'
             for target, folders in FONT_SEEDS.items()
         ] + TEXT_SEEDS + [
+            'if [ "$FUZZ" = serving ]; then seeds=(--seeds tests/assets/verification/fuzz/serving/seeds); fi',
             'if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi',
         ]
         for line in seeds:
@@ -1522,7 +1563,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertLess(publish_at, run_at)
         self.assertLess(run_at, windows["Summary"][0])
         self.assertIn("        id: data-aot", publish)
-        self.assertIn("        if: ${{ !cancelled() && steps.build.outcome == 'success' }}", publish)
+        self.assertIn("        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}", publish)
         self.assertTrue([line for line in publish if line.startswith("        run:") and "-r win-x64" in line], publish)
         self.assertIn("        if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}", run)
         self.assertIn("        timeout-minutes: 10", run)
@@ -2308,7 +2349,8 @@ class CapturesJobTests(unittest.TestCase):
         self.assertEqual(PORTABLE_SKIP, portable_if)
         self.assertEqual(CONCURRENCY_GROUP, self.ci["concurrency"]["group"])
         self.assertFalse(self.evaluate(portable_if, captures="Card"))
-        for name in ("windows", "macos", "aot"):
+        self.assertFalse(self.evaluate(portable_if, windows=True))
+        for name in ("macos", "aot"):
             self.assertTrue(self.evaluate(portable_if, captures="Card", **{name: True}), name)
         self.assertTrue(self.evaluate(portable_if, "push"))
         self.assertTrue(self.evaluate(portable_if))

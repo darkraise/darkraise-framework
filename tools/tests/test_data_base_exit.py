@@ -50,7 +50,7 @@ class WindowsDataStepsTests(unittest.TestCase):
     def test_server_steps_run_only_after_the_server_started(self):
         start = self.step("Start database server")
         self.assertEqual(start.get("id"), "data-server")
-        self.assertEqual(start.get("if"), "${{ !cancelled() && steps.build.outcome == 'success' }}")
+        self.assertEqual(start.get("if"), "${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}")
         self.assertIn(f'servers.py native-up --out "{SERVERS_FILE}"', str(start["run"]))
 
         for name in ("Data tests", "Data tests (NativeAOT)", "Data runs agree"):
@@ -171,7 +171,7 @@ class WindowsSampleStepsTests(StepsMixin, unittest.TestCase):
     def test_publish_and_run_steps(self):
         publish = self.step("Publish the data sample")
         self.assertEqual(publish.get("id"), "data-sample")
-        self.assertEqual(publish.get("if"), "${{ !cancelled() && steps.build.outcome == 'success' }}")
+        self.assertEqual(publish.get("if"), "${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}")
         self.assertIn('-r win-x64 -o "${{ runner.temp }}/data-sample"', str(publish["run"]))
         self.assert_between("Publish the data sample", "Publish the data test app", "Installed server state")
 

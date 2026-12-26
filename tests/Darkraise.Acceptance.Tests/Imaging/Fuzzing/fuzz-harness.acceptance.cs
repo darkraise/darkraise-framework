@@ -23,6 +23,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "jpeg-decode",
         "jxl-decode",
         "jxl-jbrd",
+        "jxl-encode",
         "gif-decode",
         "dds-decode",
         "webp-decode",
@@ -69,6 +70,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "avif-decode",
         "av1-frame",
         "heic-decode",
+        "heic-encode",
         "hevc-stream",
         "font-sfnt",
         "font-woff2",
@@ -80,6 +82,22 @@ public sealed class FuzzHarnessAcceptanceTests
         "text-paragraph",
         "tiff-decode",
         "ccitt-fax",
+        "jbig2-decode",
+        "raw-dng",
+        "raw-lossless-jpeg",
+        "raw-canon",
+        "raw-crx",
+        "raw-nikon-sony",
+        "raw-fujifilm",
+        "raw-compact",
+        "raw-medium",
+        "raw-vc5",
+        "raw-legacy",
+        "raw-x3f",
+        "jpeg2000-decode",
+        "psd-read",
+        "dfp-read",
+        "dcp-read",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -160,11 +178,39 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
+            // The raw targets instrument the raw decoder, and raw-dng the codecs it calls too; RawDngTargetTests and
+            // RawLosslessJpegTargetTests pin the rest.
+            if (id is "raw-dng" or "raw-lossless-jpeg")
+            {
+                string[] codecs = ["Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO"];
+                Assert.Equal(["Darkraise.Imaging.Formats.Raw", .. id == "raw-dng" ? codecs : []], prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The targets of the makers' raw files instrument the raw decoder and its containers; RawVendorTargetsTests pins
+            // the rest.
+            if (id.StartsWith("raw-", StringComparison.Ordinal))
+            {
+                Assert.Equal(["Darkraise.Imaging.Formats.Raw", "Darkraise.IO"], prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
             // The model reader targets instrument the model module; GltfReadTargetTests, ObjReadTargetTests and
             // FbxReadTargetTests pin the rest.
             if (id is "gltf-read" or "obj-read" or "fbx-read")
             {
                 Assert.Equal(new[] { "Darkraise.Models" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The document format targets instrument the readers, and dcp-read the containers too; FormatReadTargetTests pins
+            // the rest.
+            if (id is "psd-read" or "dfp-read" or "dcp-read")
+            {
+                Assert.Equal(["Darkraise.Imaging.Formats", .. id == "dcp-read" ? new[] { "Darkraise.IO" } : []], prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
@@ -317,8 +363,8 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
-            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC and TIFF target tests pin the
-            // rest of those targets.
+            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 target
+            // tests pin the rest of those targets.
             if (
                 id
                 is "jpeg-decode"
@@ -333,9 +379,13 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "avif-encode"
                     or "jxl-decode"
                     or "jxl-jbrd"
+                    or "jxl-encode"
                     or "avif-decode"
                     or "heic-decode"
+                    or "heic-encode"
                     or "tiff-decode"
+                    or "jbig2-decode"
+                    or "jpeg2000-decode"
             )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

@@ -83,6 +83,10 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
     /// <inheritdoc />
     public int SniffLength => 8;
 
+    // For a container that has its own metadata: Decode reads no iCCP, eXIf or iTXt chunk, so it neither inflates them
+    // nor holds them to MaxMetadataBytes.
+    internal bool SkipsMetadata { get; init; }
+
     /// <inheritdoc />
     public bool Sniff(ReadOnlySpan<byte> header) =>
         header.Length >= PngChunkReader.Signature.Length
@@ -167,11 +171,11 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
     }
 
     // Reads the chunks and refuses a frame index at or past the frame count: 1 for a still image or a broken animation.
-    private static PngFile Open(IByteSource source, DecodeRequest request, CancellationToken cancellationToken)
+    private PngFile Open(IByteSource source, DecodeRequest request, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
         cancellationToken.ThrowIfCancellationRequested();
-        var png = PngChunkReader.Read(source, request.Limits, cancellationToken);
+        var png = PngChunkReader.Read(source, request.Limits, SkipsMetadata, cancellationToken);
         request.Limits.CheckImage(png.Header.Width, png.Header.Height);
         int frameCount = png.Animation?.NumFrames ?? 1;
         if (request.Frame >= frameCount)

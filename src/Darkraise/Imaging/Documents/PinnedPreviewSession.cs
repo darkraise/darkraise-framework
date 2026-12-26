@@ -186,7 +186,7 @@ internal abstract class PinnedPreviewSession : IInteractiveSession
         {
             // Nothing was published and the canvas still shows the last preview: put the baseline back
             // and say so.
-            await Doc.RestoreSessionBaselineAsync(PreSession).ConfigureAwait(false);
+            await Document.RestoreUnlessClosedAsync(Doc.RestoreSessionBaselineAsync(PreSession)).ConfigureAwait(false);
             throw;
         }
         if (!result.Succeeded)

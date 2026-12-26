@@ -414,7 +414,7 @@ public sealed class ManifestJsonTests
         Assert.True(m.AlphaChannels[0].Unknown!.ContainsKey("futureAlphaField"));
         Assert.True(m.Guides[0].Unknown!.ContainsKey("futureGuideField"));
         Assert.True(m.Develop!.Unknown!.ContainsKey("futureDevelopField"));
-        Assert.True(m.Develop!.Source.Unknown!.ContainsKey("futureSourceField"));
+        Assert.True(m.Develop!.Source!.Unknown!.ContainsKey("futureSourceField"));
         Assert.True(m.TileMap.Entries[0].Unknown!.ContainsKey("futureTileField"));
 
         // Re-serialize: every sub-record's unknown field survives re-save (this is the format-freeze hazard
@@ -433,7 +433,7 @@ public sealed class ManifestJsonTests
         // A second load/save cycle keeps preserving them (not a one-shot artifact of the first parse).
         var again = JsonSerializer.Deserialize(reserialized, DfpJsonContext.Default.DfpManifest)!;
         Assert.True(again.Canvas.Unknown!.ContainsKey("futureCanvasField"));
-        Assert.True(again.Develop!.Source.Unknown!.ContainsKey("futureSourceField"));
+        Assert.True(again.Develop!.Source!.Unknown!.ContainsKey("futureSourceField"));
         Assert.True(again.TileMap.Entries[0].Unknown!.ContainsKey("futureTileField"));
     }
 

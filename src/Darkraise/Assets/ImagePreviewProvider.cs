@@ -1,4 +1,7 @@
+using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
@@ -6,7 +9,10 @@ using Darkraise.IO;
 
 namespace Darkraise.Assets;
 
-/// <summary>Previews the raster images a <see cref="CodecRegistry"/> decodes; SVG files are <see cref="SvgPreviewProvider"/>'s.</summary>
+/// <summary>
+/// Previews the raster images a <see cref="CodecRegistry"/> decodes, and camera raw files by a preview stored in them, or else
+/// as the registry's codecs read them. SVG files are <see cref="SvgPreviewProvider"/>'s.
+/// </summary>
 /// <param name="codecs">The codecs to decode with.</param>
 /// <param name="limits">The sizes a preview refuses to decode; <see cref="DefaultLimits"/> when null.</param>
 public sealed class ImagePreviewProvider(CodecRegistry codecs, DecodeLimits? limits = null) : IAssetPreviewProvider
@@ -35,6 +41,10 @@ public sealed class ImagePreviewProvider(CodecRegistry codecs, DecodeLimits? lim
     }
 
     /// <inheritdoc/>
+    /// <exception cref="UnsupportedFormatException">
+    /// No codec recognises the content, or the file is a camera raw without a stored preview that no codec reads: a raw is not
+    /// developed here.
+    /// </exception>
     public PixelBuffer CreatePreview(AssetEntry entry, int maxDimension, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -42,18 +52,54 @@ public sealed class ImagePreviewProvider(CodecRegistry codecs, DecodeLimits? lim
         cancellationToken.ThrowIfCancellationRequested();
 
         using IByteSource source = ByteSource.FromFile(entry.Path);
-        PixelBuffer decoded = _codecs.DecodeToBuffer(
-            source,
-            limits: _limits,
-            target: AssetPreview.Format,
-            extensionHint: Path.GetExtension(entry.Path),
-            cancellationToken: cancellationToken
-        );
+        string extension = Path.GetExtension(entry.Path);
+        PixelBuffer decoded = RawFormats.Find(RawSniffer.Identify(source, extension)) is not null
+            ? DecodeRaw(source, extension, maxDimension, cancellationToken)
+            : Decode(source, extension, cancellationToken);
         int longer = Math.Max(decoded.Width, decoded.Height);
         if (longer <= maxDimension)
             return decoded;
 
         using (decoded)
             return AssetPreview.Scale(decoded, new RectI(0, 0, decoded.Width, decoded.Height), maxDimension, cancellationToken);
+    }
+
+    private PixelBuffer Decode(IByteSource source, string extension, CancellationToken cancellationToken) =>
+        _codecs.DecodeToBuffer(
+            source,
+            limits: _limits,
+            target: AssetPreview.Format,
+            extensionHint: extension,
+            cancellationToken: cancellationToken
+        );
+
+    private PixelBuffer DecodeRaw(IByteSource source, string extension, int maxDimension, CancellationToken cancellationToken)
+    {
+        FileFormatException refusal;
+        try
+        {
+            using var buffer = new BufferSink();
+            var options = new ColorConversionOptions { TargetFormat = AssetPreview.Format };
+            var sink = new ColorConvertingSink(buffer, ColorProfile.SRgb, options, cancellationToken);
+            var target = new SizeI(maxDimension, maxDimension);
+            if (new RawDecoder().DecodePreview(source, _limits, target, sink, cancellationToken))
+                return buffer.TakeBuffer();
+            refusal = new UnsupportedFormatException("The camera raw file has no preview.");
+        }
+        catch (FileFormatException exception)
+        {
+            refusal = exception;
+        }
+
+        // Its first picture may be stored in a form that is no preview to the raw decoder, such as 16-bit grey, and the
+        // registry may hold a host's own raw codec.
+        try
+        {
+            return Decode(source, extension, cancellationToken);
+        }
+        catch (FileFormatException)
+        {
+            throw refusal;
+        }
     }
 }

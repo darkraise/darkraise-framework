@@ -1,11 +1,9 @@
 using System.ComponentModel;
-using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Win32UI.Controls;
@@ -413,144 +411,6 @@ public static partial class ExportAsDialog
             reg = ct.Register(() => dialog.IsOpen = false);
 
         return tcs.Task;
-    }
-
-    private static Panel BuildOptionsPaneView(IExportOptionsPane pane) =>
-        pane switch
-        {
-            JpegOptionsViewModel jpeg => BuildJpegPane(jpeg),
-            PngOptionsViewModel png => BuildPngPane(png),
-            TiffOptionsViewModel tiff => BuildTiffPane(tiff),
-            WebPOptionsViewModel webp => BuildWebPPane(webp),
-            GifOptionsViewModel gif => BuildGifPane(gif),
-            _ => new Panel(),
-        };
-
-    private static Panel BuildJpegPane(JpegOptionsViewModel jpeg)
-    {
-        var quality = new ValueField(ValueFormat.Plain, fill: true)
-        {
-            ShowStepper = true,
-            Min = 1,
-            Max = 100,
-            Value = jpeg.Quality,
-        };
-        quality.ValueChanged += value => jpeg.Quality = (int)value;
-
-        var subsampling = new ComboBox();
-        var values = new[] { ChromaSubsampling.Y420, ChromaSubsampling.Y422, ChromaSubsampling.Y444 };
-        foreach (var value in values)
-            subsampling.Items.Add(value.ToString());
-        subsampling.SelectedIndex = Array.IndexOf(values, jpeg.Subsampling);
-        subsampling.SelectionChanged += index =>
-        {
-            if (index >= 0)
-                jpeg.Subsampling = values[index];
-        };
-
-        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
-        panel.Add(new Field { Label = "Quality", Input = quality });
-        panel.Add(new Field { Label = "Chroma subsampling", Input = subsampling });
-        return panel;
-    }
-
-    internal static string DepthLabel(PixelDepthOption depth) =>
-        depth switch
-        {
-            PixelDepthOption.Bpc8 => "8-bit",
-            PixelDepthOption.Bpc16 => "16-bit",
-            _ => depth.ToString(),
-        };
-
-    internal static string CompressionLabel(TiffCompression compression) =>
-        compression switch
-        {
-            TiffCompression.None => "None",
-            TiffCompression.Lzw => "LZW",
-            TiffCompression.Zip => "ZIP",
-            _ => compression.ToString(),
-        };
-
-    private static Panel BuildPngPane(PngOptionsViewModel png)
-    {
-        var depth = new ComboBox();
-        var depths = new[] { PixelDepthOption.Bpc8, PixelDepthOption.Bpc16 };
-        foreach (var value in depths)
-            depth.Items.Add(DepthLabel(value));
-        depth.SelectedIndex = Array.IndexOf(depths, png.Depth);
-        depth.SelectionChanged += index =>
-        {
-            if (index >= 0)
-                png.Depth = depths[index];
-        };
-
-        var alpha = new CheckBox { Text = "Keep transparency", IsChecked = png.Alpha };
-        alpha.CheckedChanged += value => png.Alpha = value;
-
-        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
-        panel.Add(new Field { Label = "Depth", Input = depth });
-        panel.Add(new Field { Input = alpha });
-        return panel;
-    }
-
-    private static Panel BuildTiffPane(TiffOptionsViewModel tiff)
-    {
-        var compression = new ComboBox();
-        var compressions = new[] { TiffCompression.None, TiffCompression.Lzw, TiffCompression.Zip };
-        foreach (var value in compressions)
-            compression.Items.Add(CompressionLabel(value));
-        compression.SelectedIndex = Array.IndexOf(compressions, tiff.Compression);
-        compression.SelectionChanged += index =>
-        {
-            if (index >= 0)
-                tiff.Compression = compressions[index];
-        };
-
-        var depth = new ComboBox();
-        var depths = new[] { PixelDepthOption.Bpc8, PixelDepthOption.Bpc16 };
-        foreach (var value in depths)
-            depth.Items.Add(DepthLabel(value));
-        depth.SelectedIndex = Array.IndexOf(depths, tiff.Depth);
-        depth.SelectionChanged += index =>
-        {
-            if (index >= 0)
-                tiff.Depth = depths[index];
-        };
-
-        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
-        panel.Add(new Field { Label = "Compression", Input = compression });
-        panel.Add(new Field { Label = "Depth", Input = depth });
-        return panel;
-    }
-
-    private static Panel BuildWebPPane(WebPOptionsViewModel webp)
-    {
-        var lossless = new CheckBox { Text = "Lossless", IsChecked = webp.Lossless };
-        lossless.CheckedChanged += value => webp.Lossless = value;
-
-        var quality = new ValueField(ValueFormat.Plain, fill: true)
-        {
-            ShowStepper = true,
-            Min = 1,
-            Max = 100,
-            Value = webp.Quality,
-        };
-        quality.ValueChanged += value => webp.Quality = (int)value;
-
-        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
-        panel.Add(new Field { Input = lossless });
-        panel.Add(new Field { Label = "Quality", Input = quality });
-        return panel;
-    }
-
-    private static Panel BuildGifPane(GifOptionsViewModel gif)
-    {
-        var dither = new CheckBox { Text = "Dither", IsChecked = gif.Dither };
-        dither.CheckedChanged += value => gif.Dither = value;
-
-        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
-        panel.Add(new Field { Input = dither });
-        return panel;
     }
 
     private static string FormatBytes(long bytes)

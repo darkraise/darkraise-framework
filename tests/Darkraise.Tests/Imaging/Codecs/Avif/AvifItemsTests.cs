@@ -20,6 +20,18 @@ public sealed class AvifItemsTests
 
     private static readonly ContainerLimits Limits = new(8, 8, 1 << 24, 1 << 26);
 
+    [Fact]
+    public void A_block_that_is_no_EXIF_is_refused_with_the_first_frame()
+    {
+        using PixelBuffer source = Rgba();
+        using var output = new MemoryStream();
+        var options = new AvifEncoderOptions { Metadata = new ImageMetadata(Exif: [1, 2, 3, 4, 5, 6, 7, 8]) };
+        using IPushEncodeSession session = ((IPushEncodingCodec)new AvifCodec()).BeginPush(output, options, default);
+
+        Assert.Throws<ArgumentException>("exif", () => session.Add(new EncodeFrame(source)));
+        Assert.Equal(0, output.Length);
+    }
+
     // A21: AlphaQuality 100 codes alpha at qindex 0, so its reconstruction, and dav1d's decode, equal the source alpha.
     [Fact]
     public void Alpha_item_is_exact_at_100()

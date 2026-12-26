@@ -111,8 +111,8 @@ internal static class GifEncoder
             previous.Clear();
             var planned = new Choice[copies.Count];
             var lean = new Choice[copies.Count];
-            var plannedColours = new ColourTally();
-            var leanColours = new ColourTally();
+            var plannedColours = new GifColourTable(1 << 24);
+            var leanColours = new GifColourTable(1 << 24);
             bool plannedTransparent = false,
                 leanTransparent = false;
             bool firstHasTransparent = copies[0].AsSpan(0, pixelCount).Contains(0u);
@@ -136,23 +136,23 @@ internal static class GifEncoder
 
             Choice[] chosen = planned;
             bool transparent = plannedTransparent;
-            GifReduction shared;
+            GifSharedTable shared;
             if (plannedColours.Count + (plannedTransparent ? 1 : 0) <= options.MaxColors)
             {
-                shared = plannedColours.Exact();
+                shared = GifSharedTable.Exact(plannedColours);
             }
             else if (!leanTransparent && leanColours.Count <= options.MaxColors)
             {
-                (chosen, transparent, shared) = (lean, false, leanColours.Exact());
+                (chosen, transparent, shared) = (lean, false, GifSharedTable.Exact(leanColours));
             }
             else
             {
-                GifColorCount[] histogram = plannedColours.Histogram();
                 int entries = options.MaxColors - (plannedTransparent ? 1 : 0);
-                shared =
+                GifReduction reduction =
                     options.Quantizer == PaletteQuantizer.Wu
-                        ? GifWuQuantizer.Reduce(histogram, entries, ct)
-                        : GifQuantizer.Reduce(histogram, entries, ct);
+                        ? GifWuQuantizer.Reduce(plannedColours.Colours, entries, ct)
+                        : GifQuantizer.Reduce(plannedColours.Colours, entries, ct);
+                shared = new GifSharedTable(reduction, plannedColours);
             }
 
             int used = shared.Count + (transparent ? 1 : 0);
@@ -241,7 +241,7 @@ internal static class GifEncoder
         ReadOnlySpan<uint> previous,
         ReadOnlySpan<uint> frame,
         int width,
-        ColourTally tally,
+        GifColourTable tally,
         CancellationToken ct
     )
     {
@@ -262,52 +262,6 @@ internal static class GifEncoder
             }
         }
         return transparent;
-    }
-
-    // Drawn colours in order of first appearance with their counts summed over every frame.
-    private sealed class ColourTally
-    {
-        private readonly Dictionary<uint, int> _slotOf = [];
-        private readonly List<uint> _colours = [];
-        private readonly List<long> _counts = [];
-
-        public int Count => _colours.Count;
-
-        public void Add(uint rgb)
-        {
-            if (_slotOf.TryGetValue(rgb, out int slot))
-            {
-                _counts[slot]++;
-                return;
-            }
-            _slotOf.Add(rgb, _colours.Count);
-            _colours.Add(rgb);
-            _counts.Add(1);
-        }
-
-        public GifColorCount[] Histogram()
-        {
-            var histogram = new GifColorCount[_colours.Count];
-            for (int c = 0; c < histogram.Length; c++)
-                histogram[c] = new GifColorCount(_colours[c], _counts[c]);
-            return histogram;
-        }
-
-        // The exact table: every colour its own entry, in order of first appearance.
-        public GifReduction Exact()
-        {
-            var palette = new byte[_colours.Count * 3];
-            var assignment = new Dictionary<uint, byte>(_colours.Count);
-            for (int c = 0; c < _colours.Count; c++)
-            {
-                uint rgb = _colours[c];
-                palette[c * 3] = (byte)(rgb >> 16);
-                palette[(c * 3) + 1] = (byte)(rgb >> 8);
-                palette[(c * 3) + 2] = (byte)rgb;
-                assignment.Add(rgb, (byte)c);
-            }
-            return new GifReduction(palette, _colours.Count, assignment);
-        }
     }
 
     // Validates a pulled frame and thresholds it into an owned copy; returns its delay in centiseconds.
@@ -523,17 +477,21 @@ internal static class GifEncoder
         int width,
         GifEncoderOptions options,
         bool needsTransparent,
-        GifReduction? shared,
+        GifSharedTable? shared,
         CancellationToken ct
     )
     {
         GifRegion r = plan.Region;
-        var pixels = new uint[r.Width * r.Height];
+        // A region as wide as the frame is a run of its rows, which needs no copy.
+        bool whole = r.Width == width;
+        uint[] copy = whole ? [] : new uint[r.Width * r.Height];
+        ReadOnlySpan<uint> pixels = whole ? frame.Slice(r.Y * width, width * r.Height) : copy;
         var draw = new bool[pixels.Length];
         for (int y = 0; y < r.Height; y++)
         {
             int source = ((r.Y + y) * width) + r.X;
-            frame.Slice(source, r.Width).CopyTo(pixels.AsSpan(y * r.Width, r.Width));
+            if (!whole)
+                frame.Slice(source, r.Width).CopyTo(copy.AsSpan(y * r.Width, r.Width));
             for (int x = 0; x < r.Width; x++)
                 draw[(y * r.Width) + x] = !plan.SkipUnchanged || frame[source + x] != previous[source + x];
         }

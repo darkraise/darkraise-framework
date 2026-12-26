@@ -68,6 +68,75 @@ public sealed class ImageSizeTests
             0
         );
 
+    [Theory]
+    [InlineData(ResampleFilter.Bilinear, 0.4)]
+    [InlineData(ResampleFilter.Bilinear, 2.5)]
+    [InlineData(ResampleFilter.Bicubic, 0.4)]
+    [InlineData(ResampleFilter.Bicubic, 2.5)]
+    [InlineData(ResampleFilter.Lanczos3, 0.4)]
+    [InlineData(ResampleFilter.Lanczos3, 2.5)]
+    public async Task An_opaque_layer_keeps_its_edges_opaque(ResampleFilter filter, double scale)
+    {
+        await using var rt = NewRuntime();
+        var canvas = new SizeI(100, 60);
+        var surface = TileSurface.CreateUniform(canvas, TileFormat.Bgra8, 0xFF_30_90_C0ul, rt.Store);
+        var doc = DocFromRevision(rt, Rev(canvas, ColorDepth.Bpc8, Raster(2, surface, default)));
+
+        await doc.ExecuteAsync(
+            new ResizeImageCommand(new SizeI((int)(100 * scale), (int)(60 * scale)), filter),
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var scaled = Assert.IsType<RasterLayer>(Assert.Single(doc.CurrentRevision.Root.Children)).Surface;
+        using var tile = scaled.ReadTile(new TileIndex(0, 0));
+        for (int y = 0; y < scaled.Size.Height; y++)
+        for (int x = 0; x < scaled.Size.Width; x++)
+            Assert.Equal(0xFF3090C0u, BitConverter.ToUInt32(tile.Pixels.Slice(((y * TileFormat.TileSize) + x) * 4, 4)));
+    }
+
+    // The line ends inside the canvas, with transparent pixels beside it: a tenth of its width is a tenth of its cover.
+    [Theory]
+    [InlineData(ResampleFilter.Bilinear)]
+    [InlineData(ResampleFilter.Bicubic)]
+    [InlineData(ResampleFilter.Lanczos3)]
+    public async Task A_thin_line_fades_when_the_image_shrinks_and_stays_opaque_at_the_canvas_edge(ResampleFilter filter)
+    {
+        await using var rt = NewRuntime();
+        var canvas = new SizeI(100, 100);
+        var surface = TileSurface.CreateUniform(new SizeI(1, 100), TileFormat.Bgra8, 0xFF_30_90_C0ul, rt.Store);
+        var doc = DocFromRevision(rt, Rev(canvas, ColorDepth.Bpc8, Raster(2, surface, new PointI(50, 0))));
+
+        await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(10, 10), filter), null, TestContext.Current.CancellationToken);
+
+        var scaled = Assert.IsType<RasterLayer>(Assert.Single(doc.CurrentRevision.Root.Children)).Surface;
+        using var tile = scaled.ReadTile(new TileIndex(0, 0));
+        int[] alpha = [.. Enumerable.Range(0, 10).Select(y => (int)tile.Pixels[(y * TileFormat.TileSize * 4) + 3])];
+        Assert.All(alpha, a => Assert.InRange(a, 10, 45));
+        Assert.Single(alpha.Distinct());
+    }
+
+    [Fact]
+    public async Task Nearest_fills_the_last_row_and_column_of_an_odd_layer()
+    {
+        await using var rt = NewRuntime();
+        var surface = TileSurface.CreateUniform(new SizeI(3, 5), TileFormat.Bgra8, 0xFF_30_90_C0ul, rt.Store);
+        var doc = DocFromRevision(rt, Rev(new SizeI(100, 60), ColorDepth.Bpc8, Raster(2, surface, new PointI(10, 10))));
+
+        await doc.ExecuteAsync(
+            new ResizeImageCommand(new SizeI(50, 30), ResampleFilter.Nearest),
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var scaled = Assert.IsType<RasterLayer>(Assert.Single(doc.CurrentRevision.Root.Children)).Surface;
+        Assert.Equal(new SizeI(2, 3), scaled.Size);
+        using var tile = scaled.ReadTile(new TileIndex(0, 0));
+        for (int y = 0; y < 3; y++)
+        for (int x = 0; x < 2; x++)
+            Assert.Equal(0xFF3090C0u, BitConverter.ToUInt32(tile.Pixels.Slice(((y * TileFormat.TileSize) + x) * 4, 4)));
+    }
+
     // ---- procedural, aliasing-prone corpus (deterministic; no RNG) -------------------------------
 
     private static PixelBuffer Checkerboard()

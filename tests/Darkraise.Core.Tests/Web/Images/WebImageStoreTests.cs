@@ -113,6 +113,41 @@ public sealed class WebImageStoreTests
         }
     }
 
+    // A JBIG2 file of a black page and a white one, each 8 by 8 pixels.
+    [Fact]
+    public void The_pages_of_a_scan_are_no_animation()
+    {
+        using var folder = new TempFolder();
+        File.WriteAllBytes(
+            Path.Combine(folder.Path, "scan.jb2"),
+            Convert.FromHexString(
+                "974A42320D0A1A0A03"
+                    + "0000000030000100000013"
+                    + "00000008000000080000000000000000440000"
+                    + "0000000130000200000013"
+                    + "00000008000000080000000000000000400000"
+            )
+        );
+        string path = folder.Write("page.html", "<img src='scan.jb2' alt='scan'>");
+        var host = new ManualWebHost();
+        (WebPage page, _) = WebPages.Load(host, path);
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+            for (int step = 0; step < 3; step++)
+            {
+                WebImageFrame frame = page.Images!.FrameOf(Item(page, "scan"))!;
+                Assert.Equal((8, 8), (frame.Width, frame.Height));
+                Assert.Equal((0, 0, 0, 255), Pixel(frame, 4, 4));
+                Assert.Null(page.Images.NextFrameAt);
+                host.Advance(TimeSpan.FromMilliseconds(100));
+                Assert.Null(page.Update());
+            }
+        }
+    }
+
     [Fact]
     public void A_frame_change_repaints_and_a_still_page_does_not()
     {

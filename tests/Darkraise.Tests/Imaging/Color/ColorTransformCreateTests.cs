@@ -123,7 +123,7 @@ public sealed class ColorTransformCreateTests
         };
 
         Assert.Equal(path, transform.Path.ToString());
-        Assert.Equal(tableValues, transform.Table?.Nodes.Length ?? 0);
+        Assert.Equal(tableValues, transform.Table?.NodeValues ?? 0);
         Assert.False(transform.IsIdentity);
     }
 

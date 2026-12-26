@@ -7,6 +7,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `HeicCodec.Encode` and `HeicEncoderOptions` (`Darkraise.Imaging.Codecs.Heic`): HEIC stills through an HEVC intra
+  encoder ported from Kvazaar 2.3.1, whose slices it writes byte for byte on `conformance/heic-encode`. It takes 8- and
+  16-bit gray, RGB and RGBA and codes 4:2:0 or, for gray, 4:0:0 at 8 or 10 bits, with alpha as an auxiliary image,
+  ICC, EXIF, XMP and the orientation; a picture no HEVC level holds becomes a grid of tiles and an odd side is cut by a
+  clean aperture. `HeicCodec.Capabilities` now holds `Encode`, so the default registry encodes `heic`, and `heic` is a
+  serving output. Fuzz target `heic-encode`.
+- `Jpeg2000Codec` (`Darkraise.Imaging.Codecs.Jpeg2000`, in the default registry): a portable JPEG 2000 codec, a port of
+  OpenJPEG 2.5.4. It decodes JP2 files and bare codestreams, HTJ2K included, with OpenJPEG's samples on
+  `conformance/jpeg2000`; `TargetSize` decodes a stored smaller resolution and `Region` only the tiles and code-blocks
+  it needs. It encodes 8- and 16-bit gray and RGB, with or without alpha, losslessly or to compression ratios or
+  decibels per quality layer (`Jpeg2000EncoderOptions`), and carries ICC, EXIF and XMP in a JP2 file. Fuzz target
+  `jpeg2000-decode`.
+- `JpegXlCodec` encodes: stills and animations, lossy at a visual distance (the default, distance 1) or lossless, at
+  efforts 3 to 7 with cjxl 0.11.2's choices, from 8- and 16-bit gray and RGB, with or without alpha, carrying ICC, EXIF
+  and XMP (`JpegXlEncoderOptions`). `JpegXlCodec.TryRecompressJpeg` stores a JPEG in a smaller JPEG XL file from which
+  `TryReconstructJpeg` gives it back byte for byte. `Encode` no longer throws `NotSupportedException`. A host's own
+  JPEG XL encoder must now be added above `CodecPriority.Default`, because at the default priority `JpegXlCodec` comes
+  first. Serving refuses a `jxl` output of `JpegXlCodec`, whose memory is not measured, and takes such a host encoder.
+  Fuzz target `jxl-encode`.
 - `TiffCodec` (`Darkraise.Imaging.Codecs.Tiff`, in the default registry): a portable TIFF and BigTIFF codec. It decodes
   strips and tiles, chunky and planar pages and every page of the main chain (`DecodeFrames`); the compressions None,
   PackBits, LZW, Deflate, CCITT Modified Huffman, Group 3 and Group 4 (ported from libtiff 4.7.1) and JPEG; predictors
@@ -14,6 +33,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   libtiff's pixels on `conformance/tiff`. It encodes one page in None, PackBits, LZW or Deflate from 8- and 16-bit gray
   and RGB, with or without alpha, carrying ICC, XMP, IPTC and EXIF. `TiffCompression.PackBits` is new. Fuzz targets
   `tiff-decode` and `ccitt-fax`.
+- `Jbig2Codec` (`Darkraise.Imaging.Codecs.Jbig2`, in the default registry): a portable JBIG2 decoder, every page of a
+  sequential or random-access file as `Gray8`. It covers every bitmap coding of ITU-T T.88 but those its
+  amendments add: generic, refinement, symbol, text, pattern and halftone regions, arithmetic, Huffman and MMR, stripes,
+  unknown lengths and every combination operator. The procedures are ported from PDFium, whose pixels it gives on
+  `conformance/jbig2` and the nightly `conformance/jbig2-full`, but for refined symbol instances in Huffman-coded text
+  regions, where it follows T.88, poppler and the source bitmaps. Fuzzed as `jbig2-decode`, benchmarked by the `jbig2.*`
+  rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § JBIG2). `ImageServer` measures its memory and
+  serves scans of 1,200 dpi within the default budget.
+- `RawDecoder` reads the camera makers' own raw formats besides DNG: Canon CR2, CR3 and CRW, Nikon NEF and NRW, Sony ARW and
+  SR2, Fujifilm RAF, Olympus and OM System ORF, Panasonic and Leica RW2 and RWL, Pentax PEF, Samsung SRW, GoPro GPR, Phase
+  One IIQ, Hasselblad 3FR and FFF, Kodak KDC and DCR, Leaf MOS, Minolta MRW, Epson ERF and Sigma X3F, known by their content
+  and with LibRaw 0.22.1's samples bit for bit (`src/Darkraise/Imaging/README.md` § The makers' formats, with what is
+  refused). An engine without `EngineOptions.RawDecoder` now opens them, and `AssetCatalog` gives their size and preview.
+  The files in `Formats/Raw/LibRaw` (CR3, compressed RAF, Panasonic since 2017 and three more) are ported from LibRaw under
+  CDDL-1.0, the others from dcraw 9.28, GoPro's gpr (MIT) and x3f (BSD 3-clause); `THIRD-PARTY-NOTICES.md` holds the
+  licences. Nine fuzz targets, `raw-canon` to `raw-x3f`.
+- `RawDecoder` (`Darkraise.Imaging.Formats.Raw`): camera raw decoding without a native library, for DNG 1.7.1.0 and
+  earlier. It reads every compression of the format (none, lossless JPEG, Deflate, lossy JPEG, JPEG XL), integers of 8 to 32
+  bits and floats of 16, 24 and 32, applies the level tags and all three opcode lists, demosaics Bayer sensors by AHD
+  and X-Trans sensors in three passes (ported from dcraw 9.28), and gives linear camera-space rows with the camera's
+  colour facts; `DecodePreview` draws the preview a camera stored. Without `EngineOptions.RawDecoder` an engine now opens a
+  DNG with it, and refuses a camera raw without a reader by name from its header, still with `CodecUnavailableException`.
+  `AssetCatalog` lists camera raws as images, with the size and the preview of one it reads; thumbnails cached before are drawn
+  once more. Fuzz targets `raw-dng` and `raw-lossless-jpeg`.
 - `WindowHandle`: `Activate`, `Minimize`, `MinimizeNoActivate`, `Maximize`, `Restore`, `RestoreNoActivate` and
   `MoveResize` have overloads that take a `CancellationToken`. They post the request instead of waiting on the
   window's thread, so a window that hangs cannot hold the caller, and return a `WindowActionResult`: `Done`,
@@ -528,6 +571,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Entity Framework providers stay on EF Core 10 (10.0.16, Npgsql 10.0.4, MySQL 10.0.12) and run on .NET 11, because
   MySQL has no stable provider for EF Core 11. `Darkraise.Api` uses `JwtBearer` 11.0.1, and the logging packages
   Microsoft's and Serilog's version 11 extensions.
+- TIFF pages of 1, 2 or 4 bits a sample decode many times as fast (a 35-megapixel one-bit page in 12 ms instead of
+  165 on the development host), and LZW data, in TIFF and GIF, about twice as fast.
+- Resizing is three to four times as fast at 8 and 16 bits. The horizontal filter now adds its taps in four partial
+  sums, so a sample can differ by one level where the exact value lies halfway between two.
+- Colour conversion: 8-bit matrix conversions are about four times as fast, 8-bit CMYK about seven times and 16-bit
+  conversions from an RGB table profile about eight times. A table's interpolation now sums in another order, so an
+  8-bit sample can move by one level.
+- `ColorProfile.AdobeRgbCompatible` uses the primaries its written profile stores, rounded as ICC rounds them, so a
+  conversion through the built-in and one through its bytes agree; 16-bit conversions move slightly.
+- JPEG XL: `DecodeLimits.MaxDecompressedBytes` now bounds what decoding costs, not only the size of the frames: at the
+  default 2 GiB, 358 megapixels of RGB in all frames together (715 before) and 268 of RGBA. Patches, splines, deep trees
+  and repeated transforms are charged too, so a file of a few kilobytes that would take a minute is refused. The loop
+  filters hold one set of copies instead of one for each pass.
 - TIFF decodes and encodes through the portable `TiffCodec` on Windows too: `AddWindowsCodecs()` skips `WicTiffCodec`
   as it skips WIC JPEG and WIC GIF, and a host that wants WIC adds `WicTiffCodec` above `CodecPriority.Default`.
   Exported TIFF bytes differ from WIC's, ICC profiles are exported, BigTIFF and later pages open, and a file that only
@@ -1241,6 +1297,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Icons: the profile, EXIF and text of a PNG image inside an icon are no longer read, since an icon reports none of them,
+  and each image is decoded under what the images before it left of `DecodeLimits.MaxDecompressedBytes`.
+- Raw develop: sharpening keeps a sample that is not a number where it was instead of spreading it.
+- PSD: opening can be cancelled. A layer that declares a channel twice, a length no array can hold and a layer count of
+  -32,768 are refused as corrupt, and a layer without a colour channel no longer allocates its pixels.
+- `.dfp`: tiles that share a chunk cost one read of it, a chunk inflates to no more than its tiles cover, and opening can
+  be cancelled. A stored colour profile that is corrupt gives a `ProfileDiscarded` warning instead of refusing the document.
+  A raw source path that names a device or a pipe is reported as changed and never read. A damaged zip directory, and a
+  manifest that lacks a part or holds a null where one belongs, throw `MalformedFileException`; they used to escape as
+  .NET's `InvalidDataException` and `NullReferenceException`.
+- GIF: the encoder holds at most 42 bytes a pixel where it held up to 112, its output is the same byte for byte, and serving
+  now fits a GIF of 2,048 pixels a side in its default 256 MiB budget.
+- Image engine: a cancelled gesture whose document has closed ends as cancelled, not with `ObjectDisposedException`; a save
+  that races an autosave no longer marks as saved a recovery copy that holds newer edits.
+- Export: AVIF, HEIC, JPEG XL, JPEG 2000, BMP, TGA, ICO, PNM and QOI (`AvifOptions`, `HeicOptions`, `JpegXlOptions`,
+  `Jpeg2000Options`, `BmpOptions`, `TgaOptions`, `IcoOptions`, `PnmOptions`, `QoiOptions`), each with its pane in the
+  editor's Export As dialog, and PackBits for TIFF. A deep AVIF or HEIC is written with 10 bits a channel. What an encoder
+  refuses is a message in the dialog, and AVIF, HEIC and JPEG XL ask before they estimate the size of a picture over
+  4 million pixels.
+- Export and Image Size: an opaque picture stays opaque to its border when it is resized. All filters but `Nearest` used
+  to count what lies beyond the picture as transparent.
+- WIC codecs: a colour profile and metadata blocks over `DecodeLimits.MaxMetadataBytes` together are refused before their
+  memory is taken.
+- Serving: an output over 256 pixels a side for an icon or cursor, or over 65,535 for a TGA, is refused before decoding.
+- Camera profiles: a tag that a directory repeats is read once, from its last entry, and reading can be cancelled.
+- Image engine: work still queued when its document closes or its engine is disposed (saves, recovery snapshots,
+  commands, undo, previews) ends with `ObjectDisposedException`, and queued work whose token is cancelled ends as
+  cancelled, instead of never ending. A cancelled Move commit restores the baseline and frees the gesture.
+- Git: on Linux and macOS a password or editor prompt that waited while another connection ended at once is answered
+  instead of refused, and a refused peer or a lack of file handles no longer stops the prompt server.
+- `ImageServer.Serve` no longer refuses a thin, noisy JPEG or AVIF output (2x16000 pixels at quality 100, say) with
+  `ImageLimitExceededException`: it reserves the whole blocks those encoders code. A JPEG or AVIF output whose sides are
+  no multiple of the block therefore needs a slightly larger `ServeRequest.MemoryBudget`.
+- `TiffCodec.EncodeFormats` is read-only: a caller could cast it to an array and change what the encoder accepts.
 - `ApplicationConfiguration.SingleInstance`: a second launch while the first copy runs as administrator exits as any
   second launch does. It ended with an unhandled `UnauthorizedAccessException`.
 - `ApplicationConfiguration.ForwardArguments`: a second launch as administrator reaches a running copy that was started

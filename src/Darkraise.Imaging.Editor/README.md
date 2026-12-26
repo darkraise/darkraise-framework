@@ -364,6 +364,8 @@ var engine = EngineRuntime.Create(
 );
 ```
 
+Export As lists JPEG, PNG, TIFF, GIF, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, BMP, TGA, ICO, PNM and QOI, all of which
+`CodecRegistry.CreateDefault()` encodes; a row is disabled where the host's registry holds no encoder for it.
 `CodecRegistry.CreateDefault()` holds `WebPCodec`, so Export As offers the WebP row with no host codec. A host that
 keeps its own WebP codec adds it above `CodecPriority.Default` (`ToBuilder().Add(codec, CodecPriority.Default + 1)`,
 say): added at `CodecPriority.Default` as above, it loses to `WebPCodec`, because codecs of equal priority resolve in

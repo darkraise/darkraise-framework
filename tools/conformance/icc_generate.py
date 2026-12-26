@@ -42,16 +42,6 @@ TOLERANCES = {
     "precise": {"u16": 32, "f32": 0.0005}, "matrix": {"u8": 1, "u16": 257}, "fast8": {"u8": 2},
     **{f"fast8:{name}": {"u8": bound} for name, bound in FAST8_CLASSES.items()},
 }
-# Cases the theory does not compare, each with its reason and a test of its own (IccExcludedCaseTests).
-EXCLUDED_REASON = (
-    "The matrix path multiplies by the built-in's own matrix while LittleCMS read the written file, whose colourants "
-    "are rounded to s15Fixed16, and Adobe RGB's power curve turns the 1e-5 difference in linear light into more than "
-    "257 at the two darkest samples."
-)
-EXCLUDED = tuple(
-    f"compact-srgb-v4-to-builtin-adobe-rgb-{token}-bpc{bpc}" for token, _ in (
-        ("perceptual", 0), ("relative", 1), ("saturation", 2), ("absolute", 3)) for bpc in (0, 1)
-)
 INTENTS = (
     ("perceptual", "Perceptual"),
     ("relative", "RelativeColorimetric"),
@@ -477,7 +467,7 @@ def write_slice(out, tool, source, whole=False):
         "schemaVersion": 1,
         "tolerances": TOLERANCES,
         "cases": [case for _, case in cases],
-        "excluded": [{"id": id, "reason": EXCLUDED_REASON} for id in EXCLUDED] if whole else [],
+        "excluded": [],
         **({"malformed": document["malformed"]} if whole else {}),
     })
 

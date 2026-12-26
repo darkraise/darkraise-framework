@@ -109,7 +109,15 @@ internal sealed class RenderDirector : IDisposable
         // previous revision, and without a pin its tiles would be freed mid-composite (use-after-free).
         // PinForComposite reads the cache stamp before the pin, so a render of a revision an edit
         // supersedes can never cache its tiles under that edit's keys.
-        var pin = _doc.PinForComposite();
+        CompositePin pin;
+        try
+        {
+            pin = _doc.PinForComposite();
+        }
+        catch (ObjectDisposedException)
+        {
+            return; // the document closed after the check above
+        }
         var rev = pin.Revision;
         int stamp = pin.Stamp;
         int released = 0;
@@ -160,7 +168,8 @@ internal sealed class RenderDirector : IDisposable
                                         st.Completed = true;
                                         ReleaseRev();
                                     }
-                                }
+                                },
+                                _ => ReleaseRev()
                             ),
                             CancellationToken.None
                         );
@@ -171,7 +180,8 @@ internal sealed class RenderDirector : IDisposable
                         if (!refineScheduled)
                             ReleaseRev();
                     }
-                }
+                },
+                _ => ReleaseRev()
             ),
             CancellationToken.None
         );

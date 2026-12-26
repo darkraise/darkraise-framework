@@ -23,13 +23,15 @@ internal static class PsdLayerImporter
         TileStore store,
         double ppi,
         Action<ImportWarning> warn,
-        CancellationToken ct
+        CancellationToken ct,
+        FormatReadLimits? limits = null
     )
     {
+        limits ??= FormatReadLimits.Default;
         // ReadStructure owns the signature, the PSB refusal, DocumentLimits.CheckDimensions on the
         // canvas and CheckLayerCount, so every declared size is validated before anything is allocated
         // from it (NFR-10).
-        var structure = PsdReader.ReadStructure(data);
+        var structure = PsdReader.ReadStructure(data, limits, ct);
         if (structure.ColorMode != PsdColorMode.Rgb)
         {
             throw new UnsupportedFormatException(
@@ -43,7 +45,7 @@ internal static class PsdLayerImporter
 
         var format = structure.Depth == 16 ? TileFormat.Bgra16 : TileFormat.Bgra8;
         using var surfaces = new SurfaceCollector(store);
-        var state = new ImportState(data, structure.Size, format, surfaces, warn, ct);
+        var state = new ImportState(data, structure.Size, format, surfaces, warn, limits, ct);
         var children = Map(PsdLayerTree.Build(structure.Layers), state);
         var root = GroupLayer.NewRoot(structure.Size).WithChildren(children);
         // The revision AddRefs every layer surface in its constructor, so disposing the collector on the
@@ -160,7 +162,7 @@ internal static class PsdLayerImporter
     {
         int width = record.Bounds.Width;
         int height = record.Bounds.Height;
-        DocumentLimits.CheckDimensions(width, height); // before anything is sized from them (NFR-10)
+        s.Limits.CheckDimensions(width, height); // before anything is sized from them (NFR-10)
 
         int sampleBytes = s.Format.BytesPerPixel / 4;
         int planeBytes = width * height * sampleBytes;
@@ -173,17 +175,31 @@ internal static class PsdLayerImporter
                 int slot = SlotForChannel(channel.Id);
                 if (slot >= 0)
                 {
+                    // A second plane would replace the first after both were decoded, up to 65,535 of them a layer.
+                    if (planes[slot] is not null)
+                        throw new MalformedFileException($"Layer '{record.Name}' declares channel {channel.Id} twice.");
+                    s.Charge(planeBytes);
                     planes[slot] = ArrayPool<byte>.Shared.Rent(planeBytes);
                     PsdChannelData.Decode(
                         s.ChannelBytes(record.Name, offset, channel.Length),
                         width,
                         height,
                         sampleBytes * 8,
-                        planes[slot].AsSpan(0, planeBytes)
+                        planes[slot].AsSpan(0, planeBytes),
+                        s.Ct
                     );
                 }
                 offset += channel.Length;
             }
+
+            // Without a plane the layer is opaque black. Filling its pixels would let a small file with many large layers
+            // cost minutes.
+            if (planes is [null, null, null, null])
+                return s.Surfaces.Uniform(
+                    new SizeI(width, height),
+                    s.Format,
+                    sampleBytes == 1 ? 0xFF00_0000ul : 0xFFFF_0000_0000_0000ul
+                );
 
             return s.Surfaces.Build(
                 new SizeI(width, height),
@@ -228,8 +244,9 @@ internal static class PsdLayerImporter
 
             int width = info.Bounds.Width;
             int height = info.Bounds.Height;
-            DocumentLimits.CheckDimensions(width, height);
+            s.Limits.CheckDimensions(width, height);
             int sampleBytes = s.Format.BytesPerPixel / 4;
+            s.Charge((long)width * height * sampleBytes);
             byte[] plane = ArrayPool<byte>.Shared.Rent(width * height * sampleBytes);
             try
             {
@@ -238,7 +255,8 @@ internal static class PsdLayerImporter
                     width,
                     height,
                     sampleBytes * 8,
-                    plane.AsSpan(0, width * height * sampleBytes)
+                    plane.AsSpan(0, width * height * sampleBytes),
+                    s.Ct
                 );
                 var surface = s.Surfaces.Build(
                     new SizeI(width, height),
@@ -402,15 +420,20 @@ internal static class PsdLayerImporter
         TileFormat format,
         SurfaceCollector surfaces,
         Action<ImportWarning> warn,
+        FormatReadLimits limits,
         CancellationToken ct
     )
     {
         private uint _nextLayerId;
+        private long _decoded;
 
         public SizeI Canvas { get; } = canvas;
         public TileFormat Format { get; } = format;
         public SurfaceCollector Surfaces { get; } = surfaces;
+        public FormatReadLimits Limits { get; } = limits;
         public CancellationToken Ct { get; } = ct;
+
+        public void Charge(long bytes) => Limits.Charge(ref _decoded, bytes);
 
         public void Warn(ImportWarning warning) => warn(warning);
 
@@ -439,7 +462,8 @@ internal static class PsdLayerImporter
     {
         private readonly List<TileSurface> _built = [];
 
-        public TileSurface Uniform(SizeI size, TileFormat format) => Track(TileSurface.CreateUniform(size, format, 0ul, store));
+        public TileSurface Uniform(SizeI size, TileFormat format, ulong value = 0) =>
+            Track(TileSurface.CreateUniform(size, format, value, store));
 
         public TileSurface Build(SizeI size, TileFormat format, Action<SurfaceWriter> ingest)
         {
