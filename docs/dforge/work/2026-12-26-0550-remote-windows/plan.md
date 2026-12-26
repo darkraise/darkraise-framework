@@ -3,6 +3,7 @@
 **Design:** docs/dforge/work/2026-12-22-0433-remote-module/design.md · part 10 of 12
 **Panel:** requirements, design, feasibility, verification, risk by judge-fable; judge judge-opus; 16 confirmed and fixed, 0 refuted; the fixes read once more by a fresh judge-opus, 7 found and fixed
 **Approved:** 2026-12-26, as recommended but question 4: no test writes to the Credential Manager of this PC; and with ask 32
+**Branch:** feat/remote-windows
 **Closed:** -
 **Lands by:** keep
 
@@ -125,7 +126,7 @@ without the queue's wait, the slowest new tests are made faster in the same phas
 entries. Of a reader's note it reads the entries that it names. Tool tests run through
 `python docs/dforge/work/2026-12-25-2243-remote-ci-time/evidence/gitbash_tests.py <module>...` from the root, written `gitbash_tests.py` from here on: without it Python starts WSL's `bash` there and they are red. After its commit it runs `python W/evidence/planted.py --phase <n>` and edits nothing until that has ended; what it finds becomes a second commit. The KB are what a phase reads: its rules and its reader's note, the code they name, its tests.
 
-### Phase 1: The trial: compile the whole draft and run it once
+### Phase 1: The trial: compile the whole draft and run it once (done)
 Delivers: asked 15, 16, 17, 31 · Needs: none · Changes: this folder, the programme's `design.md`; the trial branch · about 40 KB to read
 - When part 8 is closed, `git merge` its branch into `feat/remote-windows`; part 9's too when that is closed; in `design.md` the lines of both sides stay. The last commit of each goes into `evidence/bases.txt`. This folder and `design.md` were committed at the approval
 - `git switch -c trial/remote-windows`, `git cherry-pick -n ca8fc1c61`. Of the five conflicts: `CLAUDE.md`, `gates.md` and the two tool tests stay as they are at HEAD; core's README gets the section "Keeping secrets" and the row of the interface, no more
@@ -240,3 +241,9 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - Known: gate 1 fails while `master` is ahead of the programme's branches, and gate 14 while `master`'s nightly is red; gates 4, 6 and 13 are run once, on the programme's last branch before it lands, as part 8's plan says: this part registers no fuzz target, and of `Darkraise.Win32UI` it adds types that no scene names. Gate 18 has nothing to look at: no control, page or view changes. The Windows suite was red in a dispatch of 2026-12-19 and green in one of 2026-12-25 (run 51815375816), so whatever is red in it here is this branch's until a run of its base shows the same
 
 ## Log
+
+- 2026-12-26 · Built from dad7387
+- 2026-12-26 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 1 · Parts 8 and 9 are in this branch already: it was cut from part 9's last commit b126880bf, which holds part 8's 68842e8a2. Both stand in `bases.txt`; there was nothing to merge
+- 2026-12-26 · phase 1 · The draft compiles as it is and nothing in it is red (292 passed, 5 skipped; core 5,878 passed). So no line of `trial.md` waits for a mend; the faults of the table above are all still open, because the draft's tests hold the old contract. D3's first way holds
+- 2026-12-26 · phase 1 · `CredentialManagerTests` was made on the trial branch already, a step of phase 2, since the switch had to go into the three tests before the first run. The programme's `design.md` needed no change: it names this part, its asks and its folder
