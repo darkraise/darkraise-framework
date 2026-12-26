@@ -74,7 +74,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup Condition="'$(FrameworkTestsPart)' == 'ssh'">
-    <Compile Include="Remote/Ssh/**/*.cs;Remote/AllocatedBytes.cs;Remote/LateFailure.cs;Remote/LimitedProgram.cs" />
+    <Compile Include="Remote/Ssh/**/*.cs;Remote/AllocatedBytes.cs;Remote/LateFailure.cs;Remote/LimitedProgram.cs;Remote/RemoteAllocationsDefinition.cs" />
     <Compile Include="Remote/Behaviour/RecordedOffer.cs;Remote/Connections/RecordingLogger.cs;Remote/Connections/RecordingProgress.cs" />
     <Compile Include="Remote/Connections/RecordingRoute.cs;Remote/Connections/ScriptedStream.cs;Remote/Connections/TestLogin.cs" />
     <Compile Include="ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />

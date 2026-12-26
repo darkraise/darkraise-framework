@@ -560,11 +560,8 @@ public sealed class SshShellTests
     }
 }
 
-// A keystroke costs no memory. The counter is that of the whole process, so nothing else may run beside these tests.
-[CollectionDefinition("RemoteAllocations", DisableParallelization = true)]
-public sealed class SshShellAllocationsDefinition;
-
-[Collection("RemoteAllocations")]
+// A keystroke costs no memory.
+[Collection(RemoteAllocationsDefinition.Name)]
 public sealed class SshShellAllocationTests(ITestOutputHelper output)
 {
     private const int Keystrokes = 10_000;

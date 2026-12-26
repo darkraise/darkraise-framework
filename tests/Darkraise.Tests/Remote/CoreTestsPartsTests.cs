@@ -67,6 +67,29 @@ public sealed partial class CoreTestsPartsTests
     public void A_part_of_the_Remote_module_compiles_without_the_other_files(string part) =>
         AssertCompiles(Listed(Part(part), "Include"));
 
+    // A test names its collection by a text, and what the collection is stands wherever its definition does. Without that it is an
+    // ordinary one, which runs beside the others: nothing fails to compile, and a test that has to be alone is not.
+    [Fact]
+    public void Each_part_defines_the_collections_that_its_tests_name()
+    {
+        (string Part, string[] Files)[] parts =
+        [
+            ("ssh", Listed(Part("ssh"), "Include")),
+            ("remote", Listed(Part("remote"), "Include")),
+            ("others", [.. Sources.Except(Listed(Part("others"), "Remove"))]),
+            ("the server tests", Listed(ServerTests, "Include")),
+        ];
+        List<string> missing = [];
+        foreach ((string part, string[] files) in parts)
+        {
+            string[] named = NamesBehind(CollectionAttribute(), files);
+            Assert.NotEmpty(named);
+            missing.AddRange(named.Except(NamesBehind(DefinitionAttribute(), files)).Select(name => $"{part}: {name}"));
+        }
+
+        Assert.Empty(missing);
+    }
+
     private static void AssertCompiles(string[] files)
     {
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
@@ -162,6 +185,16 @@ public sealed partial class CoreTestsPartsTests
     private static string Text(string file) => File.ReadAllText(Path.Combine(Folder, file));
 
     private static bool HoldsATest(string file) => TestAttribute().IsMatch(Text(file));
+
+    // As the source writes them: a text, a constant or a nameof.
+    private static string[] NamesBehind(Regex attribute, string[] files) =>
+        [.. files.SelectMany(file => attribute.Matches(Text(file))).Select(match => match.Groups[1].Value).Distinct()];
+
+    [GeneratedRegex(@"^\s*\[Collection\((""[^""]+""|nameof\(\w+\)|[\w.]+)", RegexOptions.Multiline)]
+    private static partial Regex CollectionAttribute();
+
+    [GeneratedRegex(@"^\s*\[CollectionDefinition\((""[^""]+""|nameof\(\w+\)|[\w.]+)", RegexOptions.Multiline)]
+    private static partial Regex DefinitionAttribute();
 
     [GeneratedRegex(@"^\s*\[\w*(Fact|Theory)\b", RegexOptions.Multiline)]
     private static partial Regex TestAttribute();

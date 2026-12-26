@@ -5,8 +5,8 @@ using Darkraise.Remote.Testing;
 namespace Darkraise.Tests.Remote.Telnet;
 
 // A keystroke costs no memory, although its echo is waited for each time. The counter is that of the whole process, so nothing
-// else may run beside this: the tests of the SSH shell define the collection, which runs alone.
-[Collection("RemoteAllocations")]
+// else may run beside this.
+[Collection(RemoteAllocationsDefinition.Name)]
 public sealed class TerminalAllocationTests(ITestOutputHelper output)
 {
     private const int Keystrokes = 10_000;
