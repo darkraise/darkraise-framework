@@ -114,7 +114,7 @@ All seven were answered on 2026-12-26 as recommended. The owner's one change is 
 `W/` is this folder, `R/`, `S/` (`R/Ssh`), `T/`, `D/`, `Z/` as in `contract.md`. The rows of `flows.md`, the gaps and the faults of `planted.md` that carry a phase's number are that phase's; it writes their tests and entries. After its commit it runs `python W/evidence/planted.py --phase <n>` and edits nothing until
 that has ended; what it finds becomes a second commit. The KB are what a phase reads and writes: its rules and notes, the parts of the code they name, its tests. Of a reader's note a phase reads the entries that name its rules.
 
-### Phase 1: Take in what part 8 has, and try the whole draft once
+### Phase 1: Take in what part 8 has, and try the whole draft once (done)
 Delivers: asked 14, 25 · Needs: none · Changes: this folder, the programme's `design.md`; the trial branch · about 25 KB to read
 - `git ls-remote origin HEAD` first: a checkout that does not reach GitHub cannot build this plan, and the run stops before it has changed anything
 - This folder and `design.md` are on the branch as they were approved. New files of the folder need `git add -f`, because `.gitignore` leaves them out
@@ -222,3 +222,7 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 
 ## Log
 
+- 2026-12-26 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 1 · GitHub is reached (`origin` HEAD 657774c09). Part 8 is in at its head 68842e8a2, with its report: this branch was cut there, so the merge had nothing to do and phase 10 has nothing to merge again
+- 2026-12-26 · phase 1 · The draft met eight conflicts in place of five, because part 8's phases 11 and 12 came after they were counted; the three more are its floor of 203. The counts of `remote-test-servers.acceptance.cs` are 78 and 79. `evidence/trial.md` has it all
+- 2026-12-26 · phase 1 · The trial is green: `remote-check.sh` 5,748 passed in 48 s, `before_push.sh` whole, seven files of tool tests. The branch `trial/remote-legacy` (4f24ae579) stays for the owner to delete
