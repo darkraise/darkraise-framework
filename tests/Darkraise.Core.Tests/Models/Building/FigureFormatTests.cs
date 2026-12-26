@@ -2,6 +2,7 @@ using Darkraise.Imaging;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
 using Darkraise.Tests.Models.Painting;
+using Darkraise.Tests.Models.Rigging;
 
 namespace Darkraise.Tests.Models.Building;
 
@@ -13,11 +14,27 @@ public sealed class FigureFormatTests
     {
         Assert.Contains("loft", FigureFormat.Names);
         Assert.Contains("mirror", FigureFormat.Names);
-        foreach (FormatPage page in FigureFormat.Pages)
+        foreach (FormatPage page in FigureFormat.Pages.Except(FigureFormat.Topics))
         {
             Assert.Contains(page.Example, FigureFormat.Page(page.Name), StringComparison.Ordinal);
             Assert.Empty(MeshFaults.Find(SeenFigure.Paint(SeenFigure.Plain(), page.Example).Figure.Model).All);
         }
+    }
+
+    [Fact]
+    public void TheExamplesOfTheBones_MakeARiggedFigureTogether()
+    {
+        (FormatPage rig, FormatPage bones) = (FigureFormat.Topics[0], FigureFormat.Topics[1]);
+        string text = $$"""{ "dlender": 1, {{Figures.Views}}, {{rig.Example}}, "parts": [ {{bones.Example}} ] }""";
+
+        RiggedFigure figure = new(Figures.Read(text));
+
+        Assert.Contains(rig.Example, FigureFormat.Page("rig"), StringComparison.Ordinal);
+        Assert.Contains(bones.Example, FigureFormat.Page("bones"), StringComparison.Ordinal);
+        Assert.Empty(MeshFaults.Find(figure.Model).All);
+        Assert.Equal(["hips"], figure.WeightsAt("leg.L", 9, 0, 116).Keys);
+        Assert.Equal(["thigh.L"], figure.WeightsAt("leg.L", 10, -6, 144).Keys);
+        Assert.Equal(["shin.R"], figure.WeightsAt("leg.R", -10, 3, 196).Keys);
     }
 
     [Fact]

@@ -70,7 +70,7 @@ public sealed class FigureFileTests
     [InlineData("""{ "parts": [] }""", "'dlender' is missing")]
     [InlineData("""{ "dlender": 2, "parts": [] }""", "dlender: ")]
     [InlineData("""{ "dlender": 1, "part": [] }""", "part: this key is not known; the nearest is 'parts'")]
-    [InlineData("""{ "dlender": 1, "rig": {} }""", "rig: ")]
+    [InlineData("""{ "dlender": 1, "walk": {} }""", "walk: ")]
     [InlineData("""{ "dlender": 1, "views": { "metresPerDot": 0.01 }, "parts": [] }""", "views: 'groundRow' is missing")]
     [InlineData("""{ "dlender": 1, "parts": [""", "line 1: this is not valid JSON")]
     [InlineData("""{ "\ud800": 1, "dlender": 1 }""", "a key is not valid Unicode")]

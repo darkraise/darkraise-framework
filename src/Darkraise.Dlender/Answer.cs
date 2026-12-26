@@ -155,6 +155,10 @@ internal sealed class BuildAnswer : FigureAnswer
     [JsonPropertyOrder(-5)]
     public required Raw? Paint { get; init; }
 
+    /// <summary>The bones of a figure that has any, and what was typed for them.</summary>
+    [JsonPropertyOrder(-5)]
+    public required Raw? Rig { get; init; }
+
     /// <summary>The triangles of each part and the numbers typed for it.</summary>
     public required IReadOnlyDictionary<string, Raw> Parts { get; init; }
 

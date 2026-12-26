@@ -4,6 +4,7 @@ using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
 using Darkraise.Models.Gltf;
 using Darkraise.Models.Painting;
+using Darkraise.Models.Rigging;
 
 namespace Darkraise.Dlender;
 
@@ -49,6 +50,11 @@ internal static class BuildCommand
         steps.Done("shapes");
         if (file.IsPainted)
             figure = FigurePainter.Paint(file, figure, steps.Done, cancellationToken);
+        if (file.IsRigged)
+        {
+            figure = FigureRig.Bind(file, figure, cancellationToken);
+            steps.Done("rig");
+        }
 
         using var files = new OutputFiles(folder);
         string suffix = only is null ? "" : "." + OutputFiles.NameOf(only);
@@ -67,7 +73,7 @@ internal static class BuildCommand
             NoFace = file.IsPainted
                 ? "'face' in the file's 'paint' says where it is, and is missing"
                 : "the figure is not painted",
-            NoMotion = "the figure has no walk",
+            NoMotion = file.IsRigged ? "the figure has no walk" : "the figure has no bones: its file has no 'rig'",
             MetresPerDot = file.MetresPerDot,
             Zooms = zooms,
         };
@@ -88,10 +94,9 @@ internal static class BuildCommand
             gates["partNumbers"] = FigureGate.AtMost(bars.PartNumbers, most.Numbers);
             gates["fileNumbers"] = FigureGate.AtMost(bars.FileNumbers, figure.Numbers);
             if (figure.Sheet is PaintedSheet painted)
-            {
                 gates["copiedPercent"] = FigureGate.AtMost(bars.CopiedPercent, painted.CopiedShare * 100);
-                gates["paintRigNumbers"] = FigureGate.AtMost(bars.PaintRigNumbers, figure.PaintNumbers);
-            }
+            if (file.IsPainted || file.IsRigged)
+                gates["paintRigNumbers"] = FigureGate.AtMost(bars.PaintRigNumbers, figure.PaintNumbers + figure.RigNumbers);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -139,6 +144,14 @@ internal static class BuildCommand
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"{{ \"sheet\": {sheet.Size}, \"pieces\": {sheet.Pieces}, \"usedPercent\": {sheet.Used * 100:0.#}, \"texelsPerDot\": {sheet.TexelsPerDot:0.###}, \"copiedPercent\": {sheet.CopiedShare * 100:0.##}, \"creasedPercent\": {sheet.CreasedShare * 100:0.##}, \"numbers\": {figure.PaintNumbers} }}"
+                    )
+                )
+                : null,
+            Rig = file.IsRigged
+                ? new Raw(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{{ \"bones\": {figure.Bones.Count}, \"numbers\": {figure.RigNumbers} }}"
                     )
                 )
                 : null,

@@ -62,6 +62,9 @@ internal sealed class Strength
             length > 1e-6 ? (from, way * (1 / (length * length))) : throw ends[1].Refuse("this is the same point as the first");
     }
 
+    /// <summary>Whether nothing says where, so that it works everywhere alike.</summary>
+    public bool IsEverywhere => _rows is null && _along is null && _across is null && _between is null;
+
     /// <summary>Refuses along and across, on a melt.</summary>
     public static void RefusePlaces(FileNode node)
     {

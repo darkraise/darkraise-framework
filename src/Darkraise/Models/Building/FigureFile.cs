@@ -7,6 +7,7 @@ using Darkraise.IO;
 using Darkraise.Models.Comparing;
 using Darkraise.Models.Painting;
 using Darkraise.Models.Rendering;
+using Darkraise.Models.Rigging;
 
 namespace Darkraise.Models.Building;
 
@@ -18,7 +19,7 @@ namespace Darkraise.Models.Building;
 public sealed class FigureFile
 {
     private const string UsualColour = "#C8C8C8";
-    private const int LongestName = 100;
+    internal const int LongestName = 100;
     private const int MostLayers = 64;
 
     private FigureFile() { }
@@ -36,19 +37,25 @@ public sealed class FigureFile
     public required ReferenceSet? References { get; init; }
 
     /// <summary>
-    /// The numbers typed in the file, keys that are numbers included and <see cref="PaintNumbers"/> left out; a file of views
-    /// it only names does not count.
+    /// The numbers typed in the file, keys that are numbers included, <see cref="PaintNumbers"/> and
+    /// <see cref="RigNumbers"/> left out; a file of views it only names does not count.
     /// </summary>
     public required int Numbers { get; init; }
 
     /// <summary>The numbers typed for the paint of the figure and of its parts.</summary>
     public required int PaintNumbers { get; init; }
 
+    /// <summary>The numbers typed for the bones of the figure, and for how its parts follow them.</summary>
+    public required int RigNumbers { get; init; }
+
     /// <summary>Its parts, those of a mirror and those that are guides included, in their order.</summary>
     public IReadOnlyList<string> PartNames => [.. Parts.SelectMany(part => part.Names)];
 
     /// <summary>Whether the file says how the figure is painted, for <see cref="FigurePainter"/>.</summary>
     public required bool IsPainted { get; init; }
+
+    /// <summary>Whether the file has bones, for <see cref="FigureRig"/>.</summary>
+    public bool IsRigged => Rig is not null;
 
     /// <summary>Where the face is in one of the pictures, or null when the file does not say.</summary>
     public FaceBox? Face => Paint.Face;
@@ -57,11 +64,17 @@ public sealed class FigureFile
 
     internal PaintSpec Paint { get; private init; } = PaintSpec.Usual;
 
+    internal RigSpec? Rig { get; private init; }
+
     /// <summary>The pictures layers take paint out of beside the views, by the path the file gives them.</summary>
     internal IReadOnlyDictionary<string, PaintPicture> Pictures { get; private init; } = new Dictionary<string, PaintPicture>();
 
     /// <summary>A view as a picture to take paint out of: its figure.</summary>
     internal static PaintPicture PictureOf(ReferenceView view) => new(view.KeptPixels, view.Width, view.Height, view.Figure);
+
+    /// <summary>Where a place lies in the model, in metres.</summary>
+    internal Vector3 PointOf(Spot place) =>
+        new((float)(place.X * MetresPerDot), (float)((GroundRow - place.R) * MetresPerDot), (float)(-place.Y * MetresPerDot));
 
     /// <summary>Reads a parts file; paths in it start at its folder.</summary>
     /// <param name="path">The file.</param>
@@ -116,28 +129,35 @@ public sealed class FigureFile
         FileNode? paint = FigureFormat.Paint.Find(root);
         PaintSpec painting = paint is null ? PaintSpec.Usual : PaintSpec.Read(paint.Value, word => ReadTyped(word, colours));
 
+        FileNode? rig = FigureFormat.Rig.Find(root);
+        RigSpec? bones = rig is null ? null : RigSpec.Read(rig.Value);
+
         FileNode views = FigureFormat.Views.Need(root);
         (double MetresPerDot, double GroundRow)? scale = ReferenceSet.ReadScaleAlone(views);
 
         // The parts are checked before the pictures are read, which takes the time.
         var needs = new List<PictureNeed>();
-        List<PartSpec> parts = ReadParts(root, colours, paint is null ? null : painting, needs, limits, cancellationToken);
+        var whole = new WholeFigure(colours, paint is null ? null : painting, bones);
+        List<PartSpec> parts = ReadParts(root, whole, needs, limits, cancellationToken);
         ReferenceSet? references = scale is null ? ReferenceSet.Read(views, open, limits.References, cancellationToken) : null;
         if (painting.Face is FaceBox face && references is not null)
             CheckView(paint!.Value.Need("face").Need("view"), face.View, references);
         Dictionary<string, PaintPicture> pictures = OpenPictures(needs, references, open, limits.References, cancellationToken);
         int paintNumbers = (paint?.CountNumbers() ?? 0) + parts.Sum(part => part.Paint.Numbers);
+        int rigNumbers = (rig?.CountNumbers() ?? 0) + parts.Sum(part => part.BoneNumbers);
         return new FigureFile
         {
             Name = name,
             MetresPerDot = references?.MetresPerDot ?? scale!.Value.MetresPerDot,
             GroundRow = references?.GroundRow ?? scale!.Value.GroundRow,
             References = references,
-            Numbers = root.CountNumbers() - paintNumbers,
+            Numbers = root.CountNumbers() - paintNumbers - rigNumbers,
             PaintNumbers = paintNumbers,
+            RigNumbers = rigNumbers,
             Parts = parts,
             IsPainted = paint is not null,
             Paint = painting,
+            Rig = bones,
             Pictures = pictures,
         };
     }
@@ -195,8 +215,7 @@ public sealed class FigureFile
 
     private static List<PartSpec> ReadParts(
         FileNode root,
-        Dictionary<string, ModelMaterial> colours,
-        PaintSpec? painting,
+        WholeFigure whole,
         List<PictureNeed> needs,
         BuildLimits limits,
         CancellationToken cancellationToken
@@ -212,7 +231,7 @@ public sealed class FigureFile
         foreach (FileNode node in nodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            PartSpec part = ReadPart(node, colours, painting, needs);
+            PartSpec part = ReadPart(node, whole, needs);
             foreach (PartRef other in part.Skin.Needs)
                 CheckNeed(other, parts, nodes);
             foreach (string name in part.Names)
@@ -259,24 +278,20 @@ public sealed class FigureFile
         );
     }
 
-    private static PartSpec ReadPart(
-        FileNode node,
-        Dictionary<string, ModelMaterial> colours,
-        PaintSpec? painting,
-        List<PictureNeed> needs
-    )
+    private static PartSpec ReadPart(FileNode node, WholeFigure whole, List<PictureNeed> needs)
     {
+        Dictionary<string, ModelMaterial> colours = whole.Colours;
         string name = ReadName(FigureFormat.PartName.Need(node));
         SkinSpec skin = ReadSkin(node, FigureFormat.PartKeys);
         ModelMaterial colour = FigureFormat.PartColour.Find(node) is FileNode given
             ? ReadColour(given, colours)
             : MaterialOf(UsualColour)!;
         float opacity = (float)FigureFormat.PartOpacity.Read(node);
-        PartPaint paint = ReadPaint(
-            node,
-            new PaintedPart(name, word => ReadTyped(word, colours), skin.Shape is not MeltShape, needs),
-            painting
-        );
+        bool hasPlaces = skin.Shape is not MeltShape;
+        PartPaint paint = ReadPaint(node, new PaintedPart(name, word => ReadTyped(word, colours), hasPlaces, needs), whole.Paint);
+        bool isGuide = FigureFormat.PartGuide.Read(node);
+        FileNode? follows = PartBones.Key.Find(node);
+        int boneNumbers = follows?.CountNumbers() ?? 0;
         return new PartSpec(
             skin.Mirror is null ? [name] : [name, skin.Mirror.NameFor(name)],
             colour with
@@ -287,10 +302,23 @@ public sealed class FigureFile
             },
             skin,
             paint,
-            node.CountNumbers() - paint.Numbers,
-            FigureFormat.PartGuide.Read(node),
+            ReadBones(node, follows, name, whole.Rig, hasPlaces, isGuide),
+            node.CountNumbers() - paint.Numbers - boneNumbers,
+            boneNumbers,
+            isGuide,
             node.Place
         );
+    }
+
+    private static PartBones? ReadBones(FileNode part, FileNode? follows, string name, RigSpec? rig, bool hasPlaces, bool isGuide)
+    {
+        if (follows is not FileNode bones)
+            return rig is null || isGuide
+                ? null
+                : throw part.Refuse($"'{name}' has no 'bones': the file has a rig, so every part says which bones it follows");
+        return rig is null
+            ? throw bones.Refuse("there are no bones to follow: give the file itself a \"rig\" too")
+            : PartBones.Read(bones, rig, hasPlaces);
     }
 
     private static PartPaint ReadPaint(FileNode node, PaintedPart part, PaintSpec? painting)
@@ -462,12 +490,21 @@ public sealed class FigureFile
     }
 }
 
+/// <summary>What a file says for all its parts.</summary>
+/// <param name="Colours">The colours by their names.</param>
+/// <param name="Paint">How the figure is painted, or null when it is not.</param>
+/// <param name="Rig">Its bones, or null.</param>
+[Experimental("DRMODEL001")]
+internal sealed record WholeFigure(Dictionary<string, ModelMaterial> Colours, PaintSpec? Paint, RigSpec? Rig);
+
 /// <summary>A part as its file says it.</summary>
 /// <param name="Names">Its name, and the name of the part a mirror makes of it.</param>
 /// <param name="Material">Its colour, and how it shines and lets through.</param>
 /// <param name="Skin">What it is made of.</param>
 /// <param name="Paint">What lies over its colour.</param>
-/// <param name="Numbers">The numbers typed for it, those of its paint left out.</param>
+/// <param name="Bones">The bones it follows; null in a figure without a rig, and for a guide that names none.</param>
+/// <param name="Numbers">The numbers typed for it, those of its paint and its bones left out.</param>
+/// <param name="BoneNumbers">The numbers typed for how it follows its bones.</param>
 /// <param name="IsGuide">Whether it is there for other parts alone.</param>
 /// <param name="Place">Where it stands in the file.</param>
 [Experimental("DRMODEL001")]
@@ -476,7 +513,9 @@ internal sealed record PartSpec(
     ModelMaterial Material,
     SkinSpec Skin,
     PartPaint Paint,
+    PartBones? Bones,
     int Numbers,
+    int BoneNumbers,
     bool IsGuide,
     string Place
 )

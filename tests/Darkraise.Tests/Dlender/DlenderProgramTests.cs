@@ -415,6 +415,64 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public void Build_rigs_a_figure_and_counts_its_numbers()
+    {
+        string rigged = FigureFormat
+            .Doll.Replace(
+                "\"dlender\": 1,",
+                """
+                "dlender": 1, "rig": { "spine": { "from": [0, 0, 120], "to": [0, 0, 70] },
+                  "upper.L": { "from": [14, 0, 80], "to": [36, 0, 116], "parent": "spine" } },
+                """,
+                StringComparison.Ordinal
+            )
+            .Replace("\"shape\":", "\"bones\": \"spine\", \"shape\":", StringComparison.Ordinal);
+        string blended = rigged.Replace(
+            "\"bones\": \"spine\", \"shape\": \"tube\"",
+            "\"bones\": [\"spine\", { \"to\": \"upper.L\" }], \"shape\": \"tube\"",
+            StringComparison.Ordinal
+        );
+        string many = string.Join(", ", Enumerable.Range(0, 501).Select(i => $"\"{i}\": 0.5"));
+
+        (_, JsonElement answer) = Run("build", Write("rigged.json", blended), "--strict", "--out", In("rigged"));
+        (_, JsonElement typed) = Run(
+            "build",
+            Write(
+                "typed.json",
+                blended.Replace(
+                    "\"to\": \"upper.L\"",
+                    $$"""
+                    "to": "upper.L", "rows": { {{many}} }
+                    """,
+                    StringComparison.Ordinal
+                )
+            ),
+            "--strict",
+            "--out",
+            In("typed")
+        );
+
+        Assert.True(answer.GetProperty("ok").GetBoolean(), answer.ToString());
+        Assert.Equal(3, answer.GetProperty("rig").GetProperty("bones").GetInt32());
+        Assert.Equal(12, answer.GetProperty("rig").GetProperty("numbers").GetInt32());
+        Assert.Contains("no walk", answer.GetProperty("notMeasured").GetProperty("motion").GetString(), StringComparison.Ordinal);
+        Assert.True(answer.GetProperty("steps").TryGetProperty("rig", out _));
+        Assert.Equal(1014, typed.GetProperty("gates").GetProperty("paintRigNumbers").GetProperty("is").GetDouble());
+        Assert.False(typed.GetProperty("ok").GetBoolean());
+        Assert.StartsWith(
+            "parts[0]: 'head' has no 'bones'",
+            Refused(
+                "build",
+                Write(
+                    "left.json",
+                    rigged.Replace("\"bones\": \"spine\", \"shape\": \"loft\"", "\"shape\": \"loft\"", StringComparison.Ordinal)
+                )
+            ),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public void Build_measures_against_the_pictures_its_file_names()
     {
         WriteViews();

@@ -96,6 +96,7 @@ public static class FigureBuilder
             ],
             Numbers = file.Numbers,
             PaintNumbers = file.PaintNumbers,
+            RigNumbers = file.RigNumbers,
         };
     }
 
@@ -153,11 +154,17 @@ public sealed record BuiltFigure
     /// </summary>
     public required IReadOnlyList<BuiltPart> Guides { get; init; }
 
-    /// <summary>The numbers typed in the whole file, <see cref="PaintNumbers"/> left out.</summary>
+    /// <summary>Its bones, each behind the one it hangs on; empty until <see cref="Rigging.FigureRig.Bind"/> gave it them.</summary>
+    public IReadOnlyList<BuiltBone> Bones { get; init; } = [];
+
+    /// <summary>The numbers typed in the whole file, <see cref="PaintNumbers"/> and <see cref="RigNumbers"/> left out.</summary>
     public required int Numbers { get; init; }
 
     /// <summary>The numbers typed for paint.</summary>
     public required int PaintNumbers { get; init; }
+
+    /// <summary>The numbers typed for the bones and for how the parts follow them.</summary>
+    public required int RigNumbers { get; init; }
 
     /// <summary>The triangles of all parts.</summary>
     public int Triangles => Parts.Sum(part => part.Triangles);
@@ -165,6 +172,12 @@ public sealed record BuiltFigure
     /// <summary>The share of the triangles that come from raw points, from 0 to 1.</summary>
     public double RawShare => Triangles == 0 ? 0 : (double)Parts.Sum(part => part.IsRaw ? part.Triangles : 0) / Triangles;
 }
+
+/// <summary>One bone of a <see cref="BuiltFigure"/>.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Node">Its node's index in the model.</param>
+[Experimental("DRMODEL001")]
+public sealed record BuiltBone(string Name, int Node);
 
 /// <summary>One part of a <see cref="BuiltFigure"/>.</summary>
 /// <param name="Name">Its name.</param>
