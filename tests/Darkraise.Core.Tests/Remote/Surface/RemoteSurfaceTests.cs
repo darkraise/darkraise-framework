@@ -1,10 +1,12 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Darkraise.Remote.Ssh;
-using Xunit;
+using Darkraise.Tests.Remote.Surface.Fixtures;
 
-namespace Darkraise.Tests.Remote.Guards;
+namespace Darkraise.Tests.Remote.Surface;
 
-// The rules S1 to S11 of the module's public face, which RemoteSurfaceRules names.
+// The rules S1 to S11 of the module's public face, which RemoteSurfaceRules names. A native program is trimmed and has not
+// every member, so there they return at once: a skip would be another outcome than the JIT's.
 public sealed class RemoteSurfaceTests
 {
     private const string Root = "Darkraise.Remote";
@@ -14,6 +16,9 @@ public sealed class RemoteSurfaceTests
     [Fact]
     public void Faults_OfTheModule_AreNone()
     {
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+            return;
+
         IReadOnlyList<string> faults = RemoteSurfaceRules.Faults(Module, Root);
 
         Assert.True(faults.Count == 0, string.Join("\n", faults));
@@ -23,6 +28,9 @@ public sealed class RemoteSurfaceTests
     [Fact]
     public void Types_HoldsTheModulesFace()
     {
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+            return;
+
         IReadOnlyList<Type> types = RemoteSurfaceRules.Types(Module, Root);
 
         Assert.Contains(typeof(SshConnection), types);
@@ -32,9 +40,12 @@ public sealed class RemoteSurfaceTests
     [Fact]
     public void Faults_ReportsWhatBreaksARuleAndNothingElse()
     {
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+            return;
+
         IReadOnlyList<string> faults = RemoteSurfaceRules.Faults(
             typeof(RemoteSurfaceTests).Assembly,
-            RemoteGuardRules.FixtureRoot + ".Api"
+            typeof(OpenClass).Namespace!
         );
 
         Assert.Equal(

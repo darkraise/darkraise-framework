@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Remote.Guards.Fixtures.Api.Sftp;
+namespace Darkraise.Tests.Remote.Surface.Fixtures.Sftp;
 
 // The names of S11 under Sftp. The first one breaks it.
 public sealed class FileEntry;

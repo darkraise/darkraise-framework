@@ -1870,8 +1870,8 @@ negotiation hold what a connection offers, and a review holds the rest.
 
 ### The public face
 
-`RemoteSurfaceTests` holds every public type to these rules, which `RemoteSurfaceRules` in the same folder reads from
-the metadata:
+`RemoteSurfaceTests` (`tests/Darkraise.Core.Tests/Remote/Surface`) holds every public type to these rules, which
+`RemoteSurfaceRules` in the same folder reads from the metadata:
 
 | Rule |
 |---|

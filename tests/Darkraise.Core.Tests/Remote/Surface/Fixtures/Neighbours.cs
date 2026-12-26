@@ -4,7 +4,7 @@
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
 
-namespace Darkraise.Tests.Remote.Guards.Fixtures.Api;
+namespace Darkraise.Tests.Remote.Surface.Fixtures;
 
 // Public types that come close to a fault and keep the rules S1 to S10: none of these may be reported.
 public abstract class AbstractClass;

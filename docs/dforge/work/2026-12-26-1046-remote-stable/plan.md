@@ -174,7 +174,7 @@ Delivers: asked 18, 40, 41 · Needs: phase 2 · Changes: `RemoteRows.cs`, `Bench
 - After the commit: `trial/remote-speed` from this head, and in the background `measure.sh` for the three runs, then for one more of the SFTP rows from a commit there that only adds the counters and switches of `performance.md` section 4
 - Once push 1's run has ended, here or in a later phase (D10): read `remote-sample` first, then `job_times.py`
 
-### Phase 4: The working paper, and everything that is only a name
+### Phase 4: The working paper, and everything that is only a name (building from ea1b648)
 Delivers: asked 20, 40, 43 · Needs: phases 2, 3 · Changes: `W/evidence/public_api.cs` and what it writes; the surface rules, linked into `T/`, with `Darkraise.Core.Tests.csproj`, `Darkraise.Remote.Dev.csproj` and `CoreTestsPartsTests`; what rows 1, 4, 6, 7, 10 to 15, 20, 23, 26 and 27 name, by search, with their README lines · about 60 KB to read
 - Rule 15 first, a commit of its own: the script, `public-api-before.txt` from today's surface, and the rules S1 to S11 in `T/`. A public `byte[]` planted in the module turns S4 red through `tools/remote-check.sh`, or the linked rules see nothing
 - Rule 1, a commit of its own: 24 calls, five of them `new(…)`, which a search for the name misses (`list-d.md` Q2). Then rule 4 and the other rows. No source file is read whole
@@ -305,3 +305,6 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 3 · Dispatched from trial/remote-speed, unread: at 911cd9e19 `rows` 51945690730, `sftp` 51945745845, `default` 51945796660; at bf80f7333, with counters and switches, `sftp` 51946045197. Used: approval 2 twice, approval 4 twice, approvals 5 and 7 once, approval 6 twice
 - 2026-12-26 · phase 3 · bf80f7333 holds the switches in one dispatch, by round: 1 and 4 as built, 2 and 5 with inline socket completions, 3 and 6 published with `OptimizationPreference=Speed`; its report has the counters of every round in `stderr.managed`. Its ratio over all rounds is therefore no result of the row
 - 2026-12-26 · phase 3 · Push run 51943756472 is still unread: at the handoff `tools`, `framework-jit`, `test-remote` and `remote-windows (native)` were green and the others queued, `remote-sample` among them
+- 2026-12-26 · phase 4 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 4 · The rules S1 to S11 moved with their fixtures from `tests/Darkraise.Tests/Remote/Guards` to `T/Surface`, on `Darkraise.Testing`; the two Windows projects link them from there. In the quick build two of the three tests were red before the mend (N8: the assembly's name; the test support counted as the module), and a public `byte[]` planted in `RemoteText` is `S4 RemoteText.Planted: has Byte[]`. No rule and no expected fault changed
+- 2026-12-26 · phase 4 · `public-api-before.txt` has 937 lines. It writes .NET's names of types (`Int32`), and leaves out what the compiler makes for a record, whose type line says `record`

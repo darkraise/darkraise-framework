@@ -29,7 +29,7 @@
   <ItemGroup>
     <Compile Include="..\Darkraise.Core.Tests\Git\ReferenceLaneLayout.cs" Link="Git\ReferenceLaneLayout.cs" />
     <Compile Include="..\Darkraise.Core.Tests\Git\LaneFixtures.cs" Link="Git\LaneFixtures.cs" />
-    <Compile Include="..\Darkraise.Tests\Remote\Guards\RemoteSurfaceRules.cs" Link="Remote\RemoteSurfaceRules.cs" />
+    <Compile Include="..\Darkraise.Core.Tests\Remote\Surface\RemoteSurfaceRules.cs" Link="Remote\RemoteSurfaceRules.cs" />
     <Compile Include="..\..\samples\Shared\WebViewer\WebViewerArguments.cs" Link="WebViewer\WebViewerArguments.cs" />
     <Compile Include="..\..\samples\Shared\WebViewer\WebViewerView.cs" Link="WebViewer\WebViewerView.cs" />
   </ItemGroup>

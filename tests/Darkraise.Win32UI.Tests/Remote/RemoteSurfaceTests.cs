@@ -1,5 +1,5 @@
 using System.Reflection;
-using Darkraise.Tests.Remote.Guards;
+using Darkraise.Tests.Remote.Surface;
 using Darkraise.Win32UI.Remote;
 
 namespace Darkraise.Win32UI.Tests.Remote;

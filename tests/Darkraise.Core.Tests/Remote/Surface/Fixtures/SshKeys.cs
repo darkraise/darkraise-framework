@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Remote.Guards.Fixtures.Api.Ssh.Keys;
+namespace Darkraise.Tests.Remote.Surface.Fixtures.Ssh.Keys;
 
 // The names of S11 below Ssh. The first one breaks it.
 public sealed class PublicKey;

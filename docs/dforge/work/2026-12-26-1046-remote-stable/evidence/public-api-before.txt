@@ -1,0 +1,937 @@
+Darkraise.Remote.Connections.ConnectionRequest IProgress<RemoteProgress>? Progress { get; init; }
+Darkraise.Remote.Connections.ConnectionRequest ISimpleLogger? Logger { get; init; }
+Darkraise.Remote.Connections.ConnectionRequest RemoteEndpoint Target { get; init; }
+Darkraise.Remote.Connections.ConnectionRequest RemoteLimits Limits { get; init; }
+Darkraise.Remote.Connections.ConnectionRequest T: sealed record : IEquatable<ConnectionRequest>
+Darkraise.Remote.Connections.ConnectionRequest new(RemoteEndpoint Target)
+Darkraise.Remote.Connections.ConnectionRoute T: abstract class
+Darkraise.Remote.Connections.ConnectionRoute abstract Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)
+Darkraise.Remote.Connections.ConnectionRoute protected new()
+Darkraise.Remote.Connections.ConnectionRoute static ConnectionRoute Direct { get; }
+Darkraise.Remote.Connections.DirectRoute AddressFamily AddressFamily { get; init; }
+Darkraise.Remote.Connections.DirectRoute IPAddress? LocalAddress { get; init; }
+Darkraise.Remote.Connections.DirectRoute T: sealed class : ConnectionRoute
+Darkraise.Remote.Connections.DirectRoute new()
+Darkraise.Remote.Connections.DirectRoute override Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)
+Darkraise.Remote.Connections.HttpConnectRoute ConnectionRoute Via { get; init; }
+Darkraise.Remote.Connections.HttpConnectRoute Func<CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
+Darkraise.Remote.Connections.HttpConnectRoute RemoteEndpoint Proxy { get; }
+Darkraise.Remote.Connections.HttpConnectRoute T: sealed class : ConnectionRoute
+Darkraise.Remote.Connections.HttpConnectRoute new(RemoteEndpoint proxy)
+Darkraise.Remote.Connections.HttpConnectRoute override Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)
+Darkraise.Remote.Connections.ProxyCredentials RemoteSecret Password { get; }
+Darkraise.Remote.Connections.ProxyCredentials String UserName { get; }
+Darkraise.Remote.Connections.ProxyCredentials T: sealed class : IDisposable
+Darkraise.Remote.Connections.ProxyCredentials new(String userName, RemoteSecret password)
+Darkraise.Remote.Connections.ProxyCredentials void Dispose()
+Darkraise.Remote.Connections.Socks5Route ConnectionRoute Via { get; init; }
+Darkraise.Remote.Connections.Socks5Route Func<CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
+Darkraise.Remote.Connections.Socks5Route RemoteEndpoint Proxy { get; }
+Darkraise.Remote.Connections.Socks5Route T: sealed class : ConnectionRoute
+Darkraise.Remote.Connections.Socks5Route new(RemoteEndpoint proxy)
+Darkraise.Remote.Connections.Socks5Route override Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)
+Darkraise.Remote.IRemoteSecretStore T: interface
+Darkraise.Remote.IRemoteSecretStore ValueTask SetAsync(String name, RemoteSecret secret, CancellationToken cancellationToken = default)
+Darkraise.Remote.IRemoteSecretStore ValueTask<Boolean> RemoveAsync(String name, CancellationToken cancellationToken = default)
+Darkraise.Remote.IRemoteSecretStore ValueTask<IReadOnlyList<String>> GetNamesAsync(CancellationToken cancellationToken = default)
+Darkraise.Remote.IRemoteSecretStore ValueTask<RemoteSecret?> GetAsync(String name, CancellationToken cancellationToken = default)
+Darkraise.Remote.ITerminalChannel T: interface : IAsyncDisposable
+Darkraise.Remote.ITerminalChannel Task<TerminalExit> Completion { get; }
+Darkraise.Remote.ITerminalChannel ValueTask ResizeAsync(TerminalSize size, CancellationToken cancellationToken = default)
+Darkraise.Remote.ITerminalChannel ValueTask WriteAsync(ReadOnlyMemory<Byte> data, CancellationToken cancellationToken = default)
+Darkraise.Remote.ITerminalChannel ValueTask<Boolean> SendBreakAsync(TimeSpan duration, CancellationToken cancellationToken = default)
+Darkraise.Remote.ITerminalChannel ValueTask<Int32> ReadAsync(Memory<Byte> buffer, CancellationToken cancellationToken = default)
+Darkraise.Remote.RemoteAuthenticationException T: open class : RemoteException, ISerializable
+Darkraise.Remote.RemoteConnectionException Int32? DisconnectCode { get; init; }
+Darkraise.Remote.RemoteConnectionException RemotePhase? Phase { get; init; }
+Darkraise.Remote.RemoteConnectionException String? DisconnectMessage { get; init; }
+Darkraise.Remote.RemoteConnectionException T: open class : RemoteException, ISerializable
+Darkraise.Remote.RemoteConnectionException new(String message, Boolean isTransient, RemoteEndpoint? endpoint = null, Exception? innerException = null)
+Darkraise.Remote.RemoteEndpoint Int32 Port { get; }
+Darkraise.Remote.RemoteEndpoint String Host { get; }
+Darkraise.Remote.RemoteEndpoint T: sealed record : IEquatable<RemoteEndpoint>
+Darkraise.Remote.RemoteEndpoint new(String Host, Int32 Port)
+Darkraise.Remote.RemoteEndpoint override String ToString()
+Darkraise.Remote.RemoteException Boolean IsTransient { get; }
+Darkraise.Remote.RemoteException RemoteEndpoint? Endpoint { get; }
+Darkraise.Remote.RemoteException T: open class : IOException, ISerializable
+Darkraise.Remote.RemoteException new(String message, Boolean isTransient, RemoteEndpoint? endpoint = null, Exception? innerException = null)
+Darkraise.Remote.RemoteHostKeyException T: open class : RemoteException, ISerializable
+Darkraise.Remote.RemoteLimits Int32 InitialChannelWindow { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxAgentIdentities { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxAgentMessageLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxAuthenticationPrompts { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxAuthenticationRequests { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxBannerLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxCertificateEntries { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxChannelPacketLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxChannelWindow { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxChannels { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxConfigurationDepth { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxConfigurationFiles { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxConfigurationLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxConfigurationLineLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxDirectoryBytes { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxDirectoryDepth { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxDirectoryEntries { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxIdentificationLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxJumpHosts { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxKeyDerivationIterations { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxKeyDerivationMemory { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxKeyDerivationParallelism { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxKeyDerivationRounds { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxKeyFileLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxKnownHostsFileLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxKnownHostsLineLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxLineLengthBeforeIdentification { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxLinesBeforeIdentification { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxNameListLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxPacketLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxPendingReplies { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxProxyResponseLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxSftpMessageLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxSftpRequests { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxSubnegotiationLength { get; init; }
+Darkraise.Remote.RemoteLimits Int32 MaxTransferWindow { get; init; }
+Darkraise.Remote.RemoteLimits Int64 MaxKeyDerivationWork { get; init; }
+Darkraise.Remote.RemoteLimits Int64 MaxTotalWindow { get; init; }
+Darkraise.Remote.RemoteLimits T: sealed record : IEquatable<RemoteLimits>
+Darkraise.Remote.RemoteLimits new()
+Darkraise.Remote.RemoteLimits static RemoteLimits Default { get; }
+Darkraise.Remote.RemotePhase Authentication = 6
+Darkraise.Remote.RemotePhase Connecting = 1
+Darkraise.Remote.RemotePhase HostKeyVerification = 5
+Darkraise.Remote.RemotePhase Identification = 3
+Darkraise.Remote.RemotePhase KeepAlive = 8
+Darkraise.Remote.RemotePhase KeyExchange = 4
+Darkraise.Remote.RemotePhase ProxyHandshake = 2
+Darkraise.Remote.RemotePhase Rekeying = 7
+Darkraise.Remote.RemotePhase Resolving = 0
+Darkraise.Remote.RemotePhase T: enum : Int32
+Darkraise.Remote.RemoteProgress RemoteEndpoint Endpoint { get; init; }
+Darkraise.Remote.RemoteProgress RemotePhase Phase { get; init; }
+Darkraise.Remote.RemoteProgress T: readonly record struct : IEquatable<RemoteProgress>
+Darkraise.Remote.RemoteProgress new(RemotePhase Phase, RemoteEndpoint Endpoint)
+Darkraise.Remote.RemoteProtocolException T: open class : RemoteException, ISerializable
+Darkraise.Remote.RemoteProtocolException new(String message, RemoteEndpoint? endpoint = null, Exception? innerException = null)
+Darkraise.Remote.RemoteSecret Int32 Length { get; }
+Darkraise.Remote.RemoteSecret ReadOnlySpan<Byte> Span { get; }
+Darkraise.Remote.RemoteSecret T: sealed class : IDisposable
+Darkraise.Remote.RemoteSecret new(ReadOnlySpan<Byte> utf8)
+Darkraise.Remote.RemoteSecret static RemoteSecret FromText(ReadOnlySpan<Char> text)
+Darkraise.Remote.RemoteSecret void Dispose()
+Darkraise.Remote.RemoteText T: static class
+Darkraise.Remote.RemoteText static String Escape(String text, Int32 maxLength = 256, Boolean keepLineBreaks = false)
+Darkraise.Remote.RemoteTimeoutException RemotePhase Phase { get; init; }
+Darkraise.Remote.RemoteTimeoutException T: open class : RemoteException, ISerializable
+Darkraise.Remote.RemoteTimeoutException new(String message, RemoteEndpoint? endpoint = null, Exception? innerException = null)
+Darkraise.Remote.Sftp.SftpAttributes DateTimeOffset? LastAccessTime { get; init; }
+Darkraise.Remote.Sftp.SftpAttributes DateTimeOffset? LastWriteTime { get; init; }
+Darkraise.Remote.Sftp.SftpAttributes Int64? Length { get; init; }
+Darkraise.Remote.Sftp.SftpAttributes SftpFileType Type { get; init; }
+Darkraise.Remote.Sftp.SftpAttributes T: sealed record : IEquatable<SftpAttributes>
+Darkraise.Remote.Sftp.SftpAttributes UInt32? GroupId { get; init; }
+Darkraise.Remote.Sftp.SftpAttributes UInt32? UserId { get; init; }
+Darkraise.Remote.Sftp.SftpAttributes UnixFileMode? Permissions { get; init; }
+Darkraise.Remote.Sftp.SftpAttributes new()
+Darkraise.Remote.Sftp.SftpClient IAsyncEnumerable<SftpEntry> EnumerateAsync(String path, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient SftpExtensions Extensions { get; }
+Darkraise.Remote.Sftp.SftpClient T: sealed class : IAsyncDisposable
+Darkraise.Remote.Sftp.SftpClient Task Completion { get; }
+Darkraise.Remote.Sftp.SftpClient Task CreateHardLinkAsync(String path, String existingPath, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task CreateSymbolicLinkAsync(String path, String target, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task RenameAsync(String path, String newPath, Boolean overwrite = false, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task SetOwnerAsync(String path, UInt32 userId, UInt32 groupId, Boolean followLinks = true, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task SetPermissionsAsync(String path, UnixFileMode permissions, Boolean followLinks = true, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task SetTimesAsync(String path, DateTimeOffset lastAccess, DateTimeOffset lastWrite, Boolean followLinks = true, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<Boolean> CreateDirectoryAsync(String path, UnixFileMode? permissions = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<Boolean> DeleteDirectoryAsync(String path, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<Boolean> DeleteFileAsync(String path, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpAttributes> GetAttributesAsync(String path, Boolean followLinks = true, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpAttributes?> TryGetAttributesAsync(String path, Boolean followLinks = true, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpFileStream> OpenFileAsync(String path, FileMode mode, FileAccess access, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpFileStream?> TryOpenFileAsync(String path, FileAccess access = FileAccess.Read, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpOwnerNames?> TryGetOwnerNamesAsync(IReadOnlyCollection<UInt32> userIds, IReadOnlyCollection<UInt32> groupIds, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpTransferResult> CopyFileAsync(String path, String newPath, Boolean overwrite = false, IProgress<SftpProgress>? progress = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpTransferResult> DownloadFileAsync(String remotePath, Stream destination, IProgress<SftpProgress>? progress = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpTransferResult> DownloadFileAsync(String remotePath, String localPath, SftpTransferOptions? options = null, IProgress<SftpProgress>? progress = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpTransferResult> UploadFileAsync(Stream source, String remotePath, SftpTransferOptions? options = null, IProgress<SftpProgress>? progress = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpTransferResult> UploadFileAsync(String localPath, String remotePath, SftpTransferOptions? options = null, IProgress<SftpProgress>? progress = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpTreeResult> DownloadTreeAsync(String remotePath, String localPath, SftpTransferOptions? options = null, IProgress<SftpProgress>? progress = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpTreeResult> UploadTreeAsync(String localPath, String remotePath, SftpTransferOptions? options = null, IProgress<SftpProgress>? progress = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<SftpVolume?> TryGetVolumeAsync(String path, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<String> GetRealPathAsync(String path, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<String> ReadSymbolicLinkAsync(String path, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task<String?> TryGetHomeDirectoryAsync(String? userName = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient ValueTask DisposeAsync()
+Darkraise.Remote.Sftp.SftpClient static Task<SftpClient> OpenAsync(SshConnection connection, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpEntry SftpAttributes Attributes { get; }
+Darkraise.Remote.Sftp.SftpEntry String LongName { get; }
+Darkraise.Remote.Sftp.SftpEntry String Name { get; }
+Darkraise.Remote.Sftp.SftpEntry String Path { get; }
+Darkraise.Remote.Sftp.SftpEntry T: sealed class
+Darkraise.Remote.Sftp.SftpEntry new(String directory, String name, SftpAttributes attributes, String longName = "")
+Darkraise.Remote.Sftp.SftpError BadMessage = 5
+Darkraise.Remote.Sftp.SftpError ConnectionLost = 7
+Darkraise.Remote.Sftp.SftpError EndOfFile = 1
+Darkraise.Remote.Sftp.SftpError Failure = 4
+Darkraise.Remote.Sftp.SftpError FileAlreadyExists = 11
+Darkraise.Remote.Sftp.SftpError NoConnection = 6
+Darkraise.Remote.Sftp.SftpError NoSuchFile = 2
+Darkraise.Remote.Sftp.SftpError None = 0
+Darkraise.Remote.Sftp.SftpError OperationUnsupported = 8
+Darkraise.Remote.Sftp.SftpError PermissionDenied = 3
+Darkraise.Remote.Sftp.SftpError T: enum : Int32
+Darkraise.Remote.Sftp.SftpException SftpError Reason { get; }
+Darkraise.Remote.Sftp.SftpException String ServerMessage { get; }
+Darkraise.Remote.Sftp.SftpException String? Path { get; }
+Darkraise.Remote.Sftp.SftpException T: sealed class : RemoteException, ISerializable
+Darkraise.Remote.Sftp.SftpExtensions CopyData = 256
+Darkraise.Remote.Sftp.SftpExtensions ExpandPath = 128
+Darkraise.Remote.Sftp.SftpExtensions FStatVfs = 4
+Darkraise.Remote.Sftp.SftpExtensions FSync = 16
+Darkraise.Remote.Sftp.SftpExtensions HardLink = 8
+Darkraise.Remote.Sftp.SftpExtensions HomeDirectory = 512
+Darkraise.Remote.Sftp.SftpExtensions LSetStat = 32
+Darkraise.Remote.Sftp.SftpExtensions Limits = 64
+Darkraise.Remote.Sftp.SftpExtensions None = 0
+Darkraise.Remote.Sftp.SftpExtensions PosixRename = 1
+Darkraise.Remote.Sftp.SftpExtensions StatVfs = 2
+Darkraise.Remote.Sftp.SftpExtensions T: flags enum : Int32
+Darkraise.Remote.Sftp.SftpExtensions UsersGroupsById = 1024
+Darkraise.Remote.Sftp.SftpFileStream T: sealed class : Stream, IAsyncDisposable, IDisposable
+Darkraise.Remote.Sftp.SftpFileStream Task SetLengthAsync(Int64 length, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpFileStream Task<Boolean> FlushToDiskAsync(CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpFileStream Task<SftpAttributes> GetAttributesAsync(CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpFileStream Task<SftpVolume?> TryGetVolumeAsync(CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpFileStream override Boolean CanRead { get; }
+Darkraise.Remote.Sftp.SftpFileStream override Boolean CanSeek { get; }
+Darkraise.Remote.Sftp.SftpFileStream override Boolean CanWrite { get; }
+Darkraise.Remote.Sftp.SftpFileStream override Int32 Read(Byte[] buffer, Int32 offset, Int32 count)
+Darkraise.Remote.Sftp.SftpFileStream override Int64 Length { get; }
+Darkraise.Remote.Sftp.SftpFileStream override Int64 Position { get; set; }
+Darkraise.Remote.Sftp.SftpFileStream override Int64 Seek(Int64 offset, SeekOrigin origin)
+Darkraise.Remote.Sftp.SftpFileStream override Task CopyToAsync(Stream destination, Int32 bufferSize, CancellationToken cancellationToken)
+Darkraise.Remote.Sftp.SftpFileStream override Task FlushAsync(CancellationToken cancellationToken)
+Darkraise.Remote.Sftp.SftpFileStream override Task WriteAsync(Byte[] buffer, Int32 offset, Int32 count, CancellationToken cancellationToken)
+Darkraise.Remote.Sftp.SftpFileStream override Task<Int32> ReadAsync(Byte[] buffer, Int32 offset, Int32 count, CancellationToken cancellationToken)
+Darkraise.Remote.Sftp.SftpFileStream override ValueTask DisposeAsync()
+Darkraise.Remote.Sftp.SftpFileStream override ValueTask WriteAsync(ReadOnlyMemory<Byte> buffer, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpFileStream override ValueTask<Int32> ReadAsync(Memory<Byte> buffer, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpFileStream override void CopyTo(Stream destination, Int32 bufferSize)
+Darkraise.Remote.Sftp.SftpFileStream override void Flush()
+Darkraise.Remote.Sftp.SftpFileStream override void SetLength(Int64 value)
+Darkraise.Remote.Sftp.SftpFileStream override void Write(Byte[] buffer, Int32 offset, Int32 count)
+Darkraise.Remote.Sftp.SftpFileStream protected override void Dispose(Boolean disposing)
+Darkraise.Remote.Sftp.SftpFileType Directory = 2
+Darkraise.Remote.Sftp.SftpFileType File = 1
+Darkraise.Remote.Sftp.SftpFileType Other = 4
+Darkraise.Remote.Sftp.SftpFileType SymbolicLink = 3
+Darkraise.Remote.Sftp.SftpFileType T: enum : Int32
+Darkraise.Remote.Sftp.SftpFileType Unknown = 0
+Darkraise.Remote.Sftp.SftpOwnerNames IReadOnlyDictionary<UInt32, String> Groups { get; init; }
+Darkraise.Remote.Sftp.SftpOwnerNames IReadOnlyDictionary<UInt32, String> Users { get; init; }
+Darkraise.Remote.Sftp.SftpOwnerNames T: sealed record : IEquatable<SftpOwnerNames>
+Darkraise.Remote.Sftp.SftpOwnerNames new()
+Darkraise.Remote.Sftp.SftpPath T: static class
+Darkraise.Remote.Sftp.SftpPath static String Combine(String directory, String name)
+Darkraise.Remote.Sftp.SftpPath static String GetFileName(String path)
+Darkraise.Remote.Sftp.SftpPath static String? GetDirectoryName(String path)
+Darkraise.Remote.Sftp.SftpProblemKind AttributesRefused = 10
+Darkraise.Remote.Sftp.SftpProblemKind Exists = 1
+Darkraise.Remote.Sftp.SftpProblemKind Failed = 0
+Darkraise.Remote.Sftp.SftpProblemKind LinkLoop = 3
+Darkraise.Remote.Sftp.SftpProblemKind LinkSkipped = 2
+Darkraise.Remote.Sftp.SftpProblemKind LocalLink = 4
+Darkraise.Remote.Sftp.SftpProblemKind NameCollision = 7
+Darkraise.Remote.Sftp.SftpProblemKind NameRefused = 6
+Darkraise.Remote.Sftp.SftpProblemKind NotRegular = 5
+Darkraise.Remote.Sftp.SftpProblemKind SourceChanged = 9
+Darkraise.Remote.Sftp.SftpProblemKind T: enum : Int32
+Darkraise.Remote.Sftp.SftpProblemKind TooDeep = 8
+Darkraise.Remote.Sftp.SftpProgress Int32 FilesCompleted { get; init; }
+Darkraise.Remote.Sftp.SftpProgress Int64 BytesTransferred { get; init; }
+Darkraise.Remote.Sftp.SftpProgress Int64 FileBytes { get; init; }
+Darkraise.Remote.Sftp.SftpProgress Int64? FileLength { get; init; }
+Darkraise.Remote.Sftp.SftpProgress String Path { get; init; }
+Darkraise.Remote.Sftp.SftpProgress T: sealed record : IEquatable<SftpProgress>
+Darkraise.Remote.Sftp.SftpProgress new(String Path)
+Darkraise.Remote.Sftp.SftpTransferOptions Boolean FlushToDisk { get; set; }
+Darkraise.Remote.Sftp.SftpTransferOptions Boolean FollowLinks { get; set; }
+Darkraise.Remote.Sftp.SftpTransferOptions Boolean InPlace { get; set; }
+Darkraise.Remote.Sftp.SftpTransferOptions Boolean Overwrite { get; set; }
+Darkraise.Remote.Sftp.SftpTransferOptions Boolean PreservePermissions { get; set; }
+Darkraise.Remote.Sftp.SftpTransferOptions Boolean PreserveTimes { get; set; }
+Darkraise.Remote.Sftp.SftpTransferOptions Boolean Resume { get; set; }
+Darkraise.Remote.Sftp.SftpTransferOptions Int32 MaxConcurrentFiles { get; set; }
+Darkraise.Remote.Sftp.SftpTransferOptions T: sealed class
+Darkraise.Remote.Sftp.SftpTransferOptions new()
+Darkraise.Remote.Sftp.SftpTransferProblem Exception? Failure { get; init; }
+Darkraise.Remote.Sftp.SftpTransferProblem SftpProblemKind Kind { get; init; }
+Darkraise.Remote.Sftp.SftpTransferProblem String Path { get; init; }
+Darkraise.Remote.Sftp.SftpTransferProblem T: sealed record : IEquatable<SftpTransferProblem>
+Darkraise.Remote.Sftp.SftpTransferProblem new(String Path, SftpProblemKind Kind)
+Darkraise.Remote.Sftp.SftpTransferResult Boolean AttributesRefused { get; init; }
+Darkraise.Remote.Sftp.SftpTransferResult Boolean FlushedToDisk { get; init; }
+Darkraise.Remote.Sftp.SftpTransferResult Boolean SourceChanged { get; init; }
+Darkraise.Remote.Sftp.SftpTransferResult Int64 Length { get; init; }
+Darkraise.Remote.Sftp.SftpTransferResult Int64 ResumedFrom { get; init; }
+Darkraise.Remote.Sftp.SftpTransferResult T: sealed record : IEquatable<SftpTransferResult>
+Darkraise.Remote.Sftp.SftpTransferResult new()
+Darkraise.Remote.Sftp.SftpTreeResult IReadOnlyList<SftpTransferProblem> Problems { get; init; }
+Darkraise.Remote.Sftp.SftpTreeResult Int32 Directories { get; init; }
+Darkraise.Remote.Sftp.SftpTreeResult Int32 Files { get; init; }
+Darkraise.Remote.Sftp.SftpTreeResult Int32 FilesUnchanged { get; init; }
+Darkraise.Remote.Sftp.SftpTreeResult Int32 ProblemCount { get; init; }
+Darkraise.Remote.Sftp.SftpTreeResult Int64 BytesTransferred { get; init; }
+Darkraise.Remote.Sftp.SftpTreeResult T: sealed record : IEquatable<SftpTreeResult>
+Darkraise.Remote.Sftp.SftpTreeResult new()
+Darkraise.Remote.Sftp.SftpVolume Boolean IsReadOnly { get; init; }
+Darkraise.Remote.Sftp.SftpVolume Int64 AvailableBytes { get; init; }
+Darkraise.Remote.Sftp.SftpVolume Int64 FreeBytes { get; init; }
+Darkraise.Remote.Sftp.SftpVolume Int64 MaxNameLength { get; init; }
+Darkraise.Remote.Sftp.SftpVolume Int64 TotalBytes { get; init; }
+Darkraise.Remote.Sftp.SftpVolume Int64? AvailableFiles { get; init; }
+Darkraise.Remote.Sftp.SftpVolume Int64? TotalFiles { get; init; }
+Darkraise.Remote.Sftp.SftpVolume T: sealed record : IEquatable<SftpVolume>
+Darkraise.Remote.Sftp.SftpVolume new()
+Darkraise.Remote.Ssh.Agent.SshAgentClient T: sealed class : IAsyncDisposable
+Darkraise.Remote.Ssh.Agent.SshAgentClient Task<IReadOnlyList<SshAgentIdentity>> GetIdentitiesAsync(CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.Agent.SshAgentClient ValueTask DisposeAsync()
+Darkraise.Remote.Ssh.Agent.SshAgentClient static Task<SshAgentClient> ConnectAsync(SshAgentConnector? connector = null, RemoteLimits? limits = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.Agent.SshAgentConnector T: abstract class
+Darkraise.Remote.Ssh.Agent.SshAgentConnector abstract Task<Stream> ConnectAsync(CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.Agent.SshAgentConnector protected new()
+Darkraise.Remote.Ssh.Agent.SshAgentConnector static SshAgentConnector Default { get; }
+Darkraise.Remote.Ssh.Agent.SshAgentConnector static SshAgentConnector NamedPipe(String name)
+Darkraise.Remote.Ssh.Agent.SshAgentConnector static SshAgentConnector UnixSocket(String path)
+Darkraise.Remote.Ssh.Agent.SshAgentError Malformed = 2
+Darkraise.Remote.Ssh.Agent.SshAgentError Refused = 1
+Darkraise.Remote.Ssh.Agent.SshAgentError T: enum : Int32
+Darkraise.Remote.Ssh.Agent.SshAgentError Unavailable = 0
+Darkraise.Remote.Ssh.Agent.SshAgentException SshAgentError Reason { get; }
+Darkraise.Remote.Ssh.Agent.SshAgentException T: sealed class : RemoteException, ISerializable
+Darkraise.Remote.Ssh.Agent.SshAgentIdentity SshCertificate? Certificate { get; }
+Darkraise.Remote.Ssh.Agent.SshAgentIdentity SshPublicKey Key { get; }
+Darkraise.Remote.Ssh.Agent.SshAgentIdentity String Comment { get; }
+Darkraise.Remote.Ssh.Agent.SshAgentIdentity T: sealed class
+Darkraise.Remote.Ssh.Authentication.SshAgentAuthentication Action<SshSecurityKeyWait>? SecurityKeyWait { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshAgentAuthentication IReadOnlyList<SshCertificate> Certificates { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshAgentAuthentication IReadOnlyList<SshPublicKey>? OnlyKeys { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshAgentAuthentication T: sealed class : SshAuthenticationMethod
+Darkraise.Remote.Ssh.Authentication.SshAgentAuthentication new(SshAgentConnector? connector = null)
+Darkraise.Remote.Ssh.Authentication.SshAgentAuthentication override String Name { get; }
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationAttempt SshAuthenticationOutcome Outcome { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationAttempt String Method { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationAttempt String? CertificateId { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationAttempt String? KeyFingerprint { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationAttempt String? WhyNotTried { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationAttempt T: sealed record : IEquatable<SshAuthenticationAttempt>
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationAttempt new(String Method, String? KeyFingerprint, SshAuthenticationOutcome Outcome)
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationException Boolean LegacyMightHelp { get; }
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationException IReadOnlyList<SshAuthenticationAttempt> Attempts { get; }
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationException IReadOnlyList<String> AcceptedMethods { get; }
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationException T: sealed class : RemoteAuthenticationException, ISerializable
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationMethod T: abstract class
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationMethod abstract String Name { get; }
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationOutcome Accepted = 3
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationOutcome NotSigned = 4
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationOutcome NotTried = 0
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationOutcome PartiallyAccepted = 2
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationOutcome Refused = 1
+Darkraise.Remote.Ssh.Authentication.SshAuthenticationOutcome T: enum : Int32
+Darkraise.Remote.Ssh.Authentication.SshInteractivePrompt Boolean Echo { get; }
+Darkraise.Remote.Ssh.Authentication.SshInteractivePrompt String Text { get; }
+Darkraise.Remote.Ssh.Authentication.SshInteractivePrompt T: sealed class
+Darkraise.Remote.Ssh.Authentication.SshInteractivePrompt new(String text, Boolean echo)
+Darkraise.Remote.Ssh.Authentication.SshInteractiveRequest IReadOnlyList<SshInteractivePrompt> Prompts { get; }
+Darkraise.Remote.Ssh.Authentication.SshInteractiveRequest Int32 Attempt { get; }
+Darkraise.Remote.Ssh.Authentication.SshInteractiveRequest RemoteEndpoint Endpoint { get; }
+Darkraise.Remote.Ssh.Authentication.SshInteractiveRequest String Instruction { get; }
+Darkraise.Remote.Ssh.Authentication.SshInteractiveRequest String Name { get; }
+Darkraise.Remote.Ssh.Authentication.SshInteractiveRequest String UserName { get; }
+Darkraise.Remote.Ssh.Authentication.SshInteractiveRequest T: sealed class
+Darkraise.Remote.Ssh.Authentication.SshInteractiveRequest new(RemoteEndpoint endpoint, String userName, Int32 attempt, String name, String instruction, IReadOnlyList<SshInteractivePrompt> prompts)
+Darkraise.Remote.Ssh.Authentication.SshKeyboardInteractiveAuthentication Int32 MaxAttempts { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshKeyboardInteractiveAuthentication T: sealed class : SshAuthenticationMethod
+Darkraise.Remote.Ssh.Authentication.SshKeyboardInteractiveAuthentication new(Func<SshInteractiveRequest, CancellationToken, ValueTask<IReadOnlyList<RemoteSecret>?>> answer)
+Darkraise.Remote.Ssh.Authentication.SshKeyboardInteractiveAuthentication override String Name { get; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordAuthentication Func<SshPasswordChangeRequest, CancellationToken, ValueTask<RemoteSecret?>>? ChangePassword { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordAuthentication Int32 MaxAttempts { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordAuthentication T: sealed class : SshAuthenticationMethod
+Darkraise.Remote.Ssh.Authentication.SshPasswordAuthentication new(Func<SshPasswordRequest, CancellationToken, ValueTask<RemoteSecret?>> password)
+Darkraise.Remote.Ssh.Authentication.SshPasswordAuthentication new(RemoteSecret password)
+Darkraise.Remote.Ssh.Authentication.SshPasswordAuthentication override String Name { get; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordChangeRequest Int32 Attempt { get; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordChangeRequest RemoteEndpoint Endpoint { get; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordChangeRequest String Prompt { get; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordChangeRequest String UserName { get; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordChangeRequest T: sealed class
+Darkraise.Remote.Ssh.Authentication.SshPasswordChangeRequest new(RemoteEndpoint endpoint, String userName, Int32 attempt, String prompt)
+Darkraise.Remote.Ssh.Authentication.SshPasswordRequest Int32 Attempt { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordRequest RemoteEndpoint Endpoint { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordRequest String UserName { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshPasswordRequest T: sealed record : IEquatable<SshPasswordRequest>
+Darkraise.Remote.Ssh.Authentication.SshPasswordRequest new(RemoteEndpoint Endpoint, String UserName, Int32 Attempt)
+Darkraise.Remote.Ssh.Authentication.SshPublicKeyAuthentication IReadOnlyList<SshCertificate>? Certificates { get; init; }
+Darkraise.Remote.Ssh.Authentication.SshPublicKeyAuthentication T: sealed class : SshAuthenticationMethod
+Darkraise.Remote.Ssh.Authentication.SshPublicKeyAuthentication new(IReadOnlyList<String> keyFiles, Func<SshPassphraseRequest, CancellationToken, ValueTask<RemoteSecret?>>? passphrase = null)
+Darkraise.Remote.Ssh.Authentication.SshPublicKeyAuthentication new(params IReadOnlyList<SshPrivateKey> keys)
+Darkraise.Remote.Ssh.Authentication.SshPublicKeyAuthentication override String Name { get; }
+Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait RemoteEndpoint Endpoint { get; }
+Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait SshPublicKey Key { get; }
+Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait String Comment { get; }
+Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait String UserName { get; }
+Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait T: sealed class
+Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait Task Completion { get; }
+Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait new(RemoteEndpoint endpoint, String userName, SshPublicKey key, String comment, Task completion)
+Darkraise.Remote.Ssh.Channels.SshChannelException SshChannelOpenFailure? Reason { get; }
+Darkraise.Remote.Ssh.Channels.SshChannelException T: sealed class : RemoteException, ISerializable
+Darkraise.Remote.Ssh.Channels.SshChannelOpenFailure AdministrativelyProhibited = 1
+Darkraise.Remote.Ssh.Channels.SshChannelOpenFailure ConnectFailed = 2
+Darkraise.Remote.Ssh.Channels.SshChannelOpenFailure ResourceShortage = 4
+Darkraise.Remote.Ssh.Channels.SshChannelOpenFailure T: enum : Int32
+Darkraise.Remote.Ssh.Channels.SshChannelOpenFailure UnknownChannelType = 3
+Darkraise.Remote.Ssh.Configuration.SshConfiguration ISimpleLogger? Logger { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshConfiguration RemoteLimits Limits { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshConfiguration T: sealed class
+Darkraise.Remote.Ssh.Configuration.SshConfiguration Task<SshHostConfiguration> EvaluateAsync(SshConfigurationQuery query, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.Configuration.SshConfiguration new()
+Darkraise.Remote.Ssh.Configuration.SshConfiguration new(String userFile, String? systemFile = null)
+Darkraise.Remote.Ssh.Configuration.SshConfiguration static String DefaultSystemFile { get; }
+Darkraise.Remote.Ssh.Configuration.SshConfiguration static String DefaultUserFile { get; }
+Darkraise.Remote.Ssh.Configuration.SshConfigurationException IReadOnlyList<SshUnappliedDirective> Directives { get; }
+Darkraise.Remote.Ssh.Configuration.SshConfigurationException T: sealed class : RemoteException, ISerializable
+Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery Int32? Port { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery SshSessionType? SessionType { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery String Command { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery String Host { get; }
+Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery String? Tag { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery String? UserName { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery T: sealed record : IEquatable<SshConfigurationQuery>
+Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery new(String host)
+Darkraise.Remote.Ssh.Configuration.SshDirective IReadOnlyList<String> Arguments { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshDirective Int32 Line { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshDirective String File { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshDirective String Keyword { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshDirective T: sealed record : IEquatable<SshDirective>
+Darkraise.Remote.Ssh.Configuration.SshDirective new(String Keyword, IReadOnlyList<String> Arguments, String File, Int32 Line)
+Darkraise.Remote.Ssh.Configuration.SshHostConfiguration IReadOnlyList<SshDirective> Directives { get; }
+Darkraise.Remote.Ssh.Configuration.SshHostConfiguration IReadOnlyList<SshUnappliedDirective> NotApplied { get; }
+Darkraise.Remote.Ssh.Configuration.SshHostConfiguration Int32 Port { get; }
+Darkraise.Remote.Ssh.Configuration.SshHostConfiguration String HostName { get; }
+Darkraise.Remote.Ssh.Configuration.SshHostConfiguration String OriginalHost { get; }
+Darkraise.Remote.Ssh.Configuration.SshHostConfiguration String UserName { get; }
+Darkraise.Remote.Ssh.Configuration.SshHostConfiguration T: sealed class
+Darkraise.Remote.Ssh.Configuration.SshSessionType Exec = 1
+Darkraise.Remote.Ssh.Configuration.SshSessionType None = 3
+Darkraise.Remote.Ssh.Configuration.SshSessionType Shell = 0
+Darkraise.Remote.Ssh.Configuration.SshSessionType Subsystem = 2
+Darkraise.Remote.Ssh.Configuration.SshSessionType T: enum : Int32
+Darkraise.Remote.Ssh.Configuration.SshUnappliedDirective Boolean IsSecurityRelevant { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshUnappliedDirective SshDirective Directive { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshUnappliedDirective String Host { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshUnappliedDirective String Reason { get; init; }
+Darkraise.Remote.Ssh.Configuration.SshUnappliedDirective T: sealed record : IEquatable<SshUnappliedDirective>
+Darkraise.Remote.Ssh.Configuration.SshUnappliedDirective new(SshDirective Directive, String Reason)
+Darkraise.Remote.Ssh.Forwarding.SshForward IReadOnlyList<SshForwardConnection> Connections { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForward Int64 BytesReceived { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForward Int64 BytesSent { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForward RemoteException? Failure { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForward SshForwardAddress? BoundTo { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForward SshForwardRequest Request { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForward SshForwardState State { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForward T: sealed class : IAsyncDisposable
+Darkraise.Remote.Ssh.Forwarding.SshForward Task StartAsync(CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.Forwarding.SshForward Task StopAsync(CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.Forwarding.SshForward ValueTask DisposeAsync()
+Darkraise.Remote.Ssh.Forwarding.SshForward event EventHandler<SshForwardFailedEventArgs>? Failed
+Darkraise.Remote.Ssh.Forwarding.SshForward event EventHandler<SshForwardStateEventArgs>? StateChanged
+Darkraise.Remote.Ssh.Forwarding.SshForwardAddress Int32 Port { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardAddress String? Host { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardAddress String? Path { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardAddress T: sealed record : IEquatable<SshForwardAddress>
+Darkraise.Remote.Ssh.Forwarding.SshForwardAddress override String ToString()
+Darkraise.Remote.Ssh.Forwarding.SshForwardAddress static SshForwardAddress Any(Int32 port)
+Darkraise.Remote.Ssh.Forwarding.SshForwardAddress static SshForwardAddress Loopback(Int32 port)
+Darkraise.Remote.Ssh.Forwarding.SshForwardAddress static SshForwardAddress Tcp(String host, Int32 port)
+Darkraise.Remote.Ssh.Forwarding.SshForwardAddress static SshForwardAddress UnixSocket(String path)
+Darkraise.Remote.Ssh.Forwarding.SshForwardConnection Int64 BytesReceived { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardConnection Int64 BytesSent { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardConnection SshForwardAddress? Target { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardConnection String Originator { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardConnection T: sealed class
+Darkraise.Remote.Ssh.Forwarding.SshForwardConnection new(String originator, SshForwardAddress? target)
+Darkraise.Remote.Ssh.Forwarding.SshForwardError CannotListen = 0
+Darkraise.Remote.Ssh.Forwarding.SshForwardError RefusedByServer = 1
+Darkraise.Remote.Ssh.Forwarding.SshForwardError T: enum : Int32
+Darkraise.Remote.Ssh.Forwarding.SshForwardError UnusableRequest = 2
+Darkraise.Remote.Ssh.Forwarding.SshForwardException SshForwardError Reason { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardException T: sealed class : RemoteException, ISerializable
+Darkraise.Remote.Ssh.Forwarding.SshForwardFailedEventArgs RemoteException Failure { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardFailedEventArgs SshForwardConnection? Connection { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardFailedEventArgs T: sealed class : EventArgs
+Darkraise.Remote.Ssh.Forwarding.SshForwardFailedEventArgs new(SshForwardConnection? connection, RemoteException failure)
+Darkraise.Remote.Ssh.Forwarding.SshForwardKind Dynamic = 2
+Darkraise.Remote.Ssh.Forwarding.SshForwardKind Local = 0
+Darkraise.Remote.Ssh.Forwarding.SshForwardKind Remote = 1
+Darkraise.Remote.Ssh.Forwarding.SshForwardKind T: enum : Int32
+Darkraise.Remote.Ssh.Forwarding.SshForwardRequest Boolean ReplaceSocketFile { get; init; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardRequest SshForwardAddress Listen { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardRequest SshForwardAddress? Target { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardRequest SshForwardKind Kind { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardRequest T: sealed record : IEquatable<SshForwardRequest>
+Darkraise.Remote.Ssh.Forwarding.SshForwardRequest static SshForwardRequest Dynamic(SshForwardAddress listen)
+Darkraise.Remote.Ssh.Forwarding.SshForwardRequest static SshForwardRequest Local(SshForwardAddress listen, SshForwardAddress target)
+Darkraise.Remote.Ssh.Forwarding.SshForwardRequest static SshForwardRequest Remote(SshForwardAddress listen, SshForwardAddress target)
+Darkraise.Remote.Ssh.Forwarding.SshForwardState Failed = 3
+Darkraise.Remote.Ssh.Forwarding.SshForwardState Listening = 2
+Darkraise.Remote.Ssh.Forwarding.SshForwardState Starting = 1
+Darkraise.Remote.Ssh.Forwarding.SshForwardState Stopped = 0
+Darkraise.Remote.Ssh.Forwarding.SshForwardState T: enum : Int32
+Darkraise.Remote.Ssh.Forwarding.SshForwardStateEventArgs SshForwardAddress? BoundTo { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardStateEventArgs SshForwardState State { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardStateEventArgs T: sealed class : EventArgs
+Darkraise.Remote.Ssh.Forwarding.SshForwardStateEventArgs new(SshForwardState state, SshForwardAddress? boundTo)
+Darkraise.Remote.Ssh.Keys.HostCertificateProblem AlgorithmNotAllowed = 3
+Darkraise.Remote.Ssh.Keys.HostCertificateProblem CriticalOption = 8
+Darkraise.Remote.Ssh.Keys.HostCertificateProblem Expired = 6
+Darkraise.Remote.Ssh.Keys.HostCertificateProblem Missing = 1
+Darkraise.Remote.Ssh.Keys.HostCertificateProblem None = 0
+Darkraise.Remote.Ssh.Keys.HostCertificateProblem NotForHosts = 4
+Darkraise.Remote.Ssh.Keys.HostCertificateProblem NotYetValid = 5
+Darkraise.Remote.Ssh.Keys.HostCertificateProblem T: enum : Int32
+Darkraise.Remote.Ssh.Keys.HostCertificateProblem UntrustedAuthority = 2
+Darkraise.Remote.Ssh.Keys.HostCertificateProblem WrongHost = 7
+Darkraise.Remote.Ssh.Keys.HostKeyContext HostCertificateProblem CheckCertificate(IReadOnlyList<SshPublicKey> authorities, DateTimeOffset now)
+Darkraise.Remote.Ssh.Keys.HostKeyContext RemoteEndpoint Endpoint { get; init; }
+Darkraise.Remote.Ssh.Keys.HostKeyContext SshCertificate? Certificate { get; init; }
+Darkraise.Remote.Ssh.Keys.HostKeyContext SshPublicKey Key { get; init; }
+Darkraise.Remote.Ssh.Keys.HostKeyContext String Fingerprint { get; }
+Darkraise.Remote.Ssh.Keys.HostKeyContext T: sealed record : IEquatable<HostKeyContext>
+Darkraise.Remote.Ssh.Keys.HostKeyContext new(RemoteEndpoint Endpoint, SshPublicKey Key)
+Darkraise.Remote.Ssh.Keys.HostKeyDecision Accept = 1
+Darkraise.Remote.Ssh.Keys.HostKeyDecision AcceptCertificate = 2
+Darkraise.Remote.Ssh.Keys.HostKeyDecision Reject = 0
+Darkraise.Remote.Ssh.Keys.HostKeyDecision T: enum : Int32
+Darkraise.Remote.Ssh.Keys.HostKeyStatus Changed = 2
+Darkraise.Remote.Ssh.Keys.HostKeyStatus Revoked = 3
+Darkraise.Remote.Ssh.Keys.HostKeyStatus T: enum : Int32
+Darkraise.Remote.Ssh.Keys.HostKeyStatus Trusted = 1
+Darkraise.Remote.Ssh.Keys.HostKeyStatus Unknown = 0
+Darkraise.Remote.Ssh.Keys.IHostKeyVerifier T: interface
+Darkraise.Remote.Ssh.Keys.IHostKeyVerifier ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken)
+Darkraise.Remote.Ssh.Keys.IHostKeyVerifier with a body ValueTask<IReadOnlyList<String>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken)
+Darkraise.Remote.Ssh.Keys.SshCertificate Boolean IsVerified { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate DateTimeOffset? ValidAfter { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate DateTimeOffset? ValidBefore { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate IReadOnlyList<String> CriticalOptions { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate IReadOnlyList<String> Principals { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate ReadOnlyMemory<Byte> Blob { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate SshCertificateRole Role { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate SshPublicKey Authority { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate SshPublicKey Key { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate String KeyId { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate T: sealed class
+Darkraise.Remote.Ssh.Keys.SshCertificate UInt64 Serial { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate static IReadOnlyList<String> KeyTypes { get; }
+Darkraise.Remote.Ssh.Keys.SshCertificate static SshCertificate FromBlob(ReadOnlySpan<Byte> blob, RemoteLimits? limits = null)
+Darkraise.Remote.Ssh.Keys.SshCertificate static SshCertificate Parse(String text, RemoteLimits? limits = null)
+Darkraise.Remote.Ssh.Keys.SshCertificateRole Host = 2
+Darkraise.Remote.Ssh.Keys.SshCertificateRole T: enum : Int32
+Darkraise.Remote.Ssh.Keys.SshCertificateRole User = 1
+Darkraise.Remote.Ssh.Keys.SshHostKeyException HostKeyContext Context { get; }
+Darkraise.Remote.Ssh.Keys.SshHostKeyException HostKeyStatus? Status { get; }
+Darkraise.Remote.Ssh.Keys.SshHostKeyException T: sealed class : RemoteHostKeyException, ISerializable
+Darkraise.Remote.Ssh.Keys.SshKeyError Malformed = 0
+Darkraise.Remote.Ssh.Keys.SshKeyError PassphraseRequired = 3
+Darkraise.Remote.Ssh.Keys.SshKeyError T: enum : Int32
+Darkraise.Remote.Ssh.Keys.SshKeyError TooLarge = 4
+Darkraise.Remote.Ssh.Keys.SshKeyError Unsupported = 1
+Darkraise.Remote.Ssh.Keys.SshKeyError WrongPassphrase = 2
+Darkraise.Remote.Ssh.Keys.SshKeyException SshKeyError Reason { get; }
+Darkraise.Remote.Ssh.Keys.SshKeyException T: sealed class : RemoteException, ISerializable
+Darkraise.Remote.Ssh.Keys.SshPassphraseRequest Int32 Attempt { get; init; }
+Darkraise.Remote.Ssh.Keys.SshPassphraseRequest String Path { get; init; }
+Darkraise.Remote.Ssh.Keys.SshPassphraseRequest T: sealed record : IEquatable<SshPassphraseRequest>
+Darkraise.Remote.Ssh.Keys.SshPassphraseRequest new(String Path, Int32 Attempt)
+Darkraise.Remote.Ssh.Keys.SshPrivateKey Exception? CertificateFailure { get; }
+Darkraise.Remote.Ssh.Keys.SshPrivateKey IReadOnlyList<SshCertificate> Certificates { get; }
+Darkraise.Remote.Ssh.Keys.SshPrivateKey SshPublicKey PublicKey { get; }
+Darkraise.Remote.Ssh.Keys.SshPrivateKey String Comment { get; }
+Darkraise.Remote.Ssh.Keys.SshPrivateKey T: sealed class : IDisposable
+Darkraise.Remote.Ssh.Keys.SshPrivateKey static SshPrivateKey Parse(ReadOnlySpan<Byte> file, RemoteSecret? passphrase = null, RemoteLimits? limits = null)
+Darkraise.Remote.Ssh.Keys.SshPrivateKey static Task<SshPrivateKey> LoadAsync(String path, Func<SshPassphraseRequest, CancellationToken, ValueTask<RemoteSecret?>>? passphrase = null, RemoteLimits? limits = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.Keys.SshPrivateKey void Dispose()
+Darkraise.Remote.Ssh.Keys.SshPublicKey Boolean Equals([NotNullWhen] SshPublicKey? other)
+Darkraise.Remote.Ssh.Keys.SshPublicKey Boolean IsSupported { get; }
+Darkraise.Remote.Ssh.Keys.SshPublicKey Int32 KeySize { get; }
+Darkraise.Remote.Ssh.Keys.SshPublicKey ReadOnlyMemory<Byte> Blob { get; }
+Darkraise.Remote.Ssh.Keys.SshPublicKey String Fingerprint { get; }
+Darkraise.Remote.Ssh.Keys.SshPublicKey String KeyType { get; }
+Darkraise.Remote.Ssh.Keys.SshPublicKey T: sealed class : IEquatable<SshPublicKey>
+Darkraise.Remote.Ssh.Keys.SshPublicKey override Boolean Equals([NotNullWhen] Object? obj)
+Darkraise.Remote.Ssh.Keys.SshPublicKey override Int32 GetHashCode()
+Darkraise.Remote.Ssh.Keys.SshPublicKey override String ToString()
+Darkraise.Remote.Ssh.Keys.SshPublicKey static Boolean TryParse(String line, [NotNullWhen] out SshPublicKey? key)
+Darkraise.Remote.Ssh.Keys.SshPublicKey static Boolean op_Equality(SshPublicKey? left, SshPublicKey? right)
+Darkraise.Remote.Ssh.Keys.SshPublicKey static Boolean op_Inequality(SshPublicKey? left, SshPublicKey? right)
+Darkraise.Remote.Ssh.Keys.SshPublicKey static SshPublicKey FromBlob(ReadOnlySpan<Byte> blob)
+Darkraise.Remote.Ssh.Keys.SshPublicKey static SshPublicKey Parse(String line)
+Darkraise.Remote.Ssh.Keys.SshSignatureAlgorithm EcdsaNistP256 = 1
+Darkraise.Remote.Ssh.Keys.SshSignatureAlgorithm EcdsaNistP384 = 2
+Darkraise.Remote.Ssh.Keys.SshSignatureAlgorithm EcdsaNistP521 = 3
+Darkraise.Remote.Ssh.Keys.SshSignatureAlgorithm Ed25519 = 0
+Darkraise.Remote.Ssh.Keys.SshSignatureAlgorithm RsaSha1 = 8
+Darkraise.Remote.Ssh.Keys.SshSignatureAlgorithm RsaSha256 = 5
+Darkraise.Remote.Ssh.Keys.SshSignatureAlgorithm RsaSha512 = 4
+Darkraise.Remote.Ssh.Keys.SshSignatureAlgorithm SecurityKeyEcdsaNistP256 = 7
+Darkraise.Remote.Ssh.Keys.SshSignatureAlgorithm SecurityKeyEd25519 = 6
+Darkraise.Remote.Ssh.Keys.SshSignatureAlgorithm T: enum : Int32
+Darkraise.Remote.Ssh.KnownHosts.HostKeyAnswer AcceptAndRemember = 2
+Darkraise.Remote.Ssh.KnownHosts.HostKeyAnswer AcceptOnce = 1
+Darkraise.Remote.Ssh.KnownHosts.HostKeyAnswer Reject = 0
+Darkraise.Remote.Ssh.KnownHosts.HostKeyAnswer T: enum : Int32
+Darkraise.Remote.Ssh.KnownHosts.HostKeyPrompt HostCertificateProblem? CertificateProblem { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.HostKeyPrompt HostKeyContext Context { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.HostKeyPrompt HostKeyStatus Status { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.HostKeyPrompt IReadOnlyList<SshPublicKey> KnownKeys { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.HostKeyPrompt T: sealed record : IEquatable<HostKeyPrompt>
+Darkraise.Remote.Ssh.KnownHosts.HostKeyPrompt new(HostKeyContext Context, HostKeyStatus Status, IReadOnlyList<SshPublicKey> KnownKeys)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile String Path { get; }
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile T: sealed class
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile Task AddAsync(RemoteEndpoint endpoint, SshPublicKey key, Boolean hashHost, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile Task<HostKeyStatus> LookupAsync(RemoteEndpoint endpoint, SshPublicKey key, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile Task<IReadOnlyList<SshPublicKey>> GetKeysAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile Task<Int32> RemoveAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile new(String path, RemoteLimits? limits = null)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile static String DefaultPath { get; }
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier Action<KnownHostsWriteFailure>? WriteFailed { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier Boolean HashNewHosts { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier IReadOnlyList<KnownHostsFile> ReadOnlyFiles { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier ISimpleLogger? Logger { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier T: sealed class : IHostKeyVerifier
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier ValueTask<IReadOnlyList<String>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier new(KnownHostsFile? file, Func<HostKeyPrompt, CancellationToken, ValueTask<HostKeyAnswer>>? prompt = null)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsWriteFailure Exception Exception { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsWriteFailure HostKeyContext Context { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsWriteFailure T: sealed record : IEquatable<KnownHostsWriteFailure>
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsWriteFailure new(HostKeyContext Context, Exception Exception)
+Darkraise.Remote.Ssh.SshCommand Stream StandardError { get; }
+Darkraise.Remote.Ssh.SshCommand Stream StandardInput { get; }
+Darkraise.Remote.Ssh.SshCommand Stream StandardOutput { get; }
+Darkraise.Remote.Ssh.SshCommand T: sealed class : IAsyncDisposable
+Darkraise.Remote.Ssh.SshCommand Task<TerminalExit> Completion { get; }
+Darkraise.Remote.Ssh.SshCommand ValueTask DisposeAsync()
+Darkraise.Remote.Ssh.SshCommand ValueTask SendSignalAsync(String signal, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshCommandOptions IReadOnlyDictionary<String, String> Environment { get; set; }
+Darkraise.Remote.Ssh.SshCommandOptions Int32 MaxOutputLength { get; set; }
+Darkraise.Remote.Ssh.SshCommandOptions SshAgentConnector? ForwardAgent { get; set; }
+Darkraise.Remote.Ssh.SshCommandOptions SshTerminalOptions? Terminal { get; set; }
+Darkraise.Remote.Ssh.SshCommandOptions T: sealed class
+Darkraise.Remote.Ssh.SshCommandOptions new()
+Darkraise.Remote.Ssh.SshCommandResult Boolean IsTruncated { get; }
+Darkraise.Remote.Ssh.SshCommandResult ReadOnlyMemory<Byte> Error { get; }
+Darkraise.Remote.Ssh.SshCommandResult ReadOnlyMemory<Byte> Output { get; }
+Darkraise.Remote.Ssh.SshCommandResult T: sealed class
+Darkraise.Remote.Ssh.SshCommandResult TerminalExit Exit { get; }
+Darkraise.Remote.Ssh.SshCommandResult new(TerminalExit exit, ReadOnlyMemory<Byte> output, ReadOnlyMemory<Byte> error, Boolean isTruncated = false)
+Darkraise.Remote.Ssh.SshConnection IReadOnlyList<SshForward> Forwards { get; }
+Darkraise.Remote.Ssh.SshConnection SshConnectionInfo Info { get; }
+Darkraise.Remote.Ssh.SshConnection SshForward AddForward(SshForwardRequest request)
+Darkraise.Remote.Ssh.SshConnection T: sealed class : IAsyncDisposable
+Darkraise.Remote.Ssh.SshConnection Task Closed { get; }
+Darkraise.Remote.Ssh.SshConnection Task<SshCommand> StartCommandAsync(String command, SshCommandOptions? options = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshConnection Task<SshCommandResult> RunCommandAsync(String command, SshCommandOptions? options = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshConnection Task<SshShell> OpenShellAsync(SshShellOptions? options = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshConnection Task<SshSubsystem> OpenSubsystemAsync(String name, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshConnection Task<Stream> OpenTcpAsync(RemoteEndpoint target, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshConnection ValueTask DisposeAsync()
+Darkraise.Remote.Ssh.SshConnection static Task<SshConnection> ConnectAsync(SshConnectionOptions options, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshConnectionInfo Boolean StrictKeyExchange { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo Boolean UsesLegacy { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo IReadOnlyList<SshAuthenticationAttempt> AuthenticationAttempts { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo IReadOnlyList<String> LegacyAlgorithms { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo SshCertificate? HostCertificate { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo SshCipherAlgorithm CipherToClient { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo SshCipherAlgorithm CipherToServer { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo SshKeyExchangeAlgorithm KeyExchange { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo SshMacAlgorithm? MacToClient { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo SshMacAlgorithm? MacToServer { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo SshPublicKey HostKey { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo SshSignatureAlgorithm HostKeyAlgorithm { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo String AuthenticationMethod { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo String ServerIdentification { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo T: sealed class
+Darkraise.Remote.Ssh.SshConnectionOptions Action<String>? Banner { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions ConnectionRoute Route { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions IHostKeyVerifier? HostKeyVerifier { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions IProgress<RemoteProgress>? Progress { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions IReadOnlyList<SshAuthenticationMethod> Authentication { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions ISimpleLogger? Logger { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions Int32 KeepAliveMaxUnanswered { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions Int32 Port { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions Int64 RekeyAfterBytes { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions RemoteLimits Limits { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions SshAlgorithms Algorithms { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions String Host { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions String UserName { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions T: sealed class
+Darkraise.Remote.Ssh.SshConnectionOptions TimeSpan AuthenticationTimeout { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions TimeSpan ConnectTimeout { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions TimeSpan KeepAliveInterval { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions TimeSpan RekeyAfter { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions TimeSpan RekeyTimeout { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions new(String host, String userName)
+Darkraise.Remote.Ssh.SshHostResolver Action<KnownHostsWriteFailure>? WriteFailed { get; init; }
+Darkraise.Remote.Ssh.SshHostResolver Action<SshSecurityKeyWait>? SecurityKeyWait { get; init; }
+Darkraise.Remote.Ssh.SshHostResolver Boolean AllowUnapplied { get; init; }
+Darkraise.Remote.Ssh.SshHostResolver Func<HostKeyPrompt, CancellationToken, ValueTask<HostKeyAnswer>>? ConfirmHostKey { get; init; }
+Darkraise.Remote.Ssh.SshHostResolver Func<SshInteractiveRequest, CancellationToken, ValueTask<IReadOnlyList<RemoteSecret>?>>? AnswerPrompts { get; init; }
+Darkraise.Remote.Ssh.SshHostResolver Func<SshPassphraseRequest, CancellationToken, ValueTask<RemoteSecret?>>? AskPassphrase { get; init; }
+Darkraise.Remote.Ssh.SshHostResolver Func<SshPasswordChangeRequest, CancellationToken, ValueTask<RemoteSecret?>>? ChangePassword { get; init; }
+Darkraise.Remote.Ssh.SshHostResolver Func<SshPasswordRequest, CancellationToken, ValueTask<RemoteSecret?>>? AskPassword { get; init; }
+Darkraise.Remote.Ssh.SshHostResolver ISimpleLogger? Logger { get; init; }
+Darkraise.Remote.Ssh.SshHostResolver T: sealed class
+Darkraise.Remote.Ssh.SshHostResolver Task<SshResolvedHost> ResolveAsync(SshConfigurationQuery query, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshHostResolver Task<SshResolvedHost> ResolveAsync(String host, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshHostResolver new(SshConfiguration? configuration = null)
+Darkraise.Remote.Ssh.SshJumpRoute T: sealed class : ConnectionRoute
+Darkraise.Remote.Ssh.SshJumpRoute new(SshConnection jumpHost)
+Darkraise.Remote.Ssh.SshJumpRoute new(SshConnectionOptions jumpHost)
+Darkraise.Remote.Ssh.SshJumpRoute override Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshReconnectEventArgs Exception? Failure { get; }
+Darkraise.Remote.Ssh.SshReconnectEventArgs Int32 Attempt { get; }
+Darkraise.Remote.Ssh.SshReconnectEventArgs SshReconnectState State { get; }
+Darkraise.Remote.Ssh.SshReconnectEventArgs T: sealed class : EventArgs
+Darkraise.Remote.Ssh.SshReconnectEventArgs TimeSpan Delay { get; }
+Darkraise.Remote.Ssh.SshReconnectEventArgs new(SshReconnectState state, Int32 attempt, TimeSpan delay, Exception? failure)
+Darkraise.Remote.Ssh.SshReconnectPolicy Int32? MaxAttempts { get; init; }
+Darkraise.Remote.Ssh.SshReconnectPolicy T: sealed record : IEquatable<SshReconnectPolicy>
+Darkraise.Remote.Ssh.SshReconnectPolicy TimeSpan FirstDelay { get; init; }
+Darkraise.Remote.Ssh.SshReconnectPolicy TimeSpan LongestDelay { get; init; }
+Darkraise.Remote.Ssh.SshReconnectPolicy new()
+Darkraise.Remote.Ssh.SshReconnectState Connected = 3
+Darkraise.Remote.Ssh.SshReconnectState Connecting = 2
+Darkraise.Remote.Ssh.SshReconnectState Stopped = 0
+Darkraise.Remote.Ssh.SshReconnectState T: enum : Int32
+Darkraise.Remote.Ssh.SshReconnectState Waiting = 1
+Darkraise.Remote.Ssh.SshReconnectingConnection IReadOnlyList<SshForward> Forwards { get; }
+Darkraise.Remote.Ssh.SshReconnectingConnection SshConnection? Current { get; }
+Darkraise.Remote.Ssh.SshReconnectingConnection SshForward AddForward(SshForwardRequest request)
+Darkraise.Remote.Ssh.SshReconnectingConnection SshReconnectState State { get; }
+Darkraise.Remote.Ssh.SshReconnectingConnection T: sealed class : IAsyncDisposable
+Darkraise.Remote.Ssh.SshReconnectingConnection Task Closed { get; }
+Darkraise.Remote.Ssh.SshReconnectingConnection Task<SshConnection> WaitForConnectionAsync(CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshReconnectingConnection ValueTask DisposeAsync()
+Darkraise.Remote.Ssh.SshReconnectingConnection event EventHandler<SshReconnectEventArgs>? StateChanged
+Darkraise.Remote.Ssh.SshReconnectingConnection static Task<SshReconnectingConnection> ConnectAsync(SshConnectionOptions options, SshReconnectPolicy? policy = null, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshResolvedHost IReadOnlyList<SshConnectionOptions> JumpHosts { get; }
+Darkraise.Remote.Ssh.SshResolvedHost IReadOnlyList<SshForwardRequest> Forwards { get; }
+Darkraise.Remote.Ssh.SshResolvedHost IReadOnlyList<SshUnappliedDirective> NotApplied { get; }
+Darkraise.Remote.Ssh.SshResolvedHost SshCommandOptions CommandOptions { get; }
+Darkraise.Remote.Ssh.SshResolvedHost SshConnectionOptions Options { get; }
+Darkraise.Remote.Ssh.SshResolvedHost SshShellOptions Shell { get; }
+Darkraise.Remote.Ssh.SshResolvedHost String? RemoteCommand { get; }
+Darkraise.Remote.Ssh.SshResolvedHost T: sealed class
+Darkraise.Remote.Ssh.SshShell T: sealed class : IAsyncDisposable, ITerminalChannel
+Darkraise.Remote.Ssh.SshShell Task<TerminalExit> Completion { get; }
+Darkraise.Remote.Ssh.SshShell ValueTask DisposeAsync()
+Darkraise.Remote.Ssh.SshShell ValueTask ResizeAsync(TerminalSize size, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshShell ValueTask SendSignalAsync(String signal, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshShell ValueTask WriteAsync(ReadOnlyMemory<Byte> data, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshShell ValueTask<Boolean> SendBreakAsync(TimeSpan duration, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshShell ValueTask<Int32> ReadAsync(Memory<Byte> buffer, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.SshShellOptions IReadOnlyDictionary<String, String> Environment { get; set; }
+Darkraise.Remote.Ssh.SshShellOptions SshAgentConnector? ForwardAgent { get; set; }
+Darkraise.Remote.Ssh.SshShellOptions SshTerminalOptions Terminal { get; set; }
+Darkraise.Remote.Ssh.SshShellOptions String? Command { get; set; }
+Darkraise.Remote.Ssh.SshShellOptions T: sealed class
+Darkraise.Remote.Ssh.SshShellOptions new()
+Darkraise.Remote.Ssh.SshSubsystem Stream Stream { get; }
+Darkraise.Remote.Ssh.SshSubsystem T: sealed class : IAsyncDisposable
+Darkraise.Remote.Ssh.SshSubsystem Task<TerminalExit> Completion { get; }
+Darkraise.Remote.Ssh.SshSubsystem ValueTask DisposeAsync()
+Darkraise.Remote.Ssh.SshTerminalMode Cs7 = 90
+Darkraise.Remote.Ssh.SshTerminalMode Cs8 = 91
+Darkraise.Remote.Ssh.SshTerminalMode Echo = 53
+Darkraise.Remote.Ssh.SshTerminalMode EchoCtl = 60
+Darkraise.Remote.Ssh.SshTerminalMode EchoE = 54
+Darkraise.Remote.Ssh.SshTerminalMode EchoK = 55
+Darkraise.Remote.Ssh.SshTerminalMode EchoKe = 61
+Darkraise.Remote.Ssh.SshTerminalMode EchoNl = 56
+Darkraise.Remote.Ssh.SshTerminalMode Icanon = 51
+Darkraise.Remote.Ssh.SshTerminalMode Icrnl = 36
+Darkraise.Remote.Ssh.SshTerminalMode Iexten = 59
+Darkraise.Remote.Ssh.SshTerminalMode IgnCr = 35
+Darkraise.Remote.Ssh.SshTerminalMode IgnPar = 30
+Darkraise.Remote.Ssh.SshTerminalMode Imaxbel = 41
+Darkraise.Remote.Ssh.SshTerminalMode Inlcr = 34
+Darkraise.Remote.Ssh.SshTerminalMode Inpck = 32
+Darkraise.Remote.Ssh.SshTerminalMode InputSpeed = 128
+Darkraise.Remote.Ssh.SshTerminalMode Isig = 50
+Darkraise.Remote.Ssh.SshTerminalMode Istrip = 33
+Darkraise.Remote.Ssh.SshTerminalMode Iuclc = 37
+Darkraise.Remote.Ssh.SshTerminalMode Iutf8 = 42
+Darkraise.Remote.Ssh.SshTerminalMode Ixany = 39
+Darkraise.Remote.Ssh.SshTerminalMode Ixoff = 40
+Darkraise.Remote.Ssh.SshTerminalMode Ixon = 38
+Darkraise.Remote.Ssh.SshTerminalMode NoFlsh = 57
+Darkraise.Remote.Ssh.SshTerminalMode Ocrnl = 73
+Darkraise.Remote.Ssh.SshTerminalMode Olcuc = 71
+Darkraise.Remote.Ssh.SshTerminalMode Onlcr = 72
+Darkraise.Remote.Ssh.SshTerminalMode Onlret = 75
+Darkraise.Remote.Ssh.SshTerminalMode Onocr = 74
+Darkraise.Remote.Ssh.SshTerminalMode Opost = 70
+Darkraise.Remote.Ssh.SshTerminalMode OutputSpeed = 129
+Darkraise.Remote.Ssh.SshTerminalMode ParEnb = 92
+Darkraise.Remote.Ssh.SshTerminalMode ParMrk = 31
+Darkraise.Remote.Ssh.SshTerminalMode ParOdd = 93
+Darkraise.Remote.Ssh.SshTerminalMode Pendin = 62
+Darkraise.Remote.Ssh.SshTerminalMode T: enum : Byte
+Darkraise.Remote.Ssh.SshTerminalMode ToStop = 58
+Darkraise.Remote.Ssh.SshTerminalMode VDiscard = 18
+Darkraise.Remote.Ssh.SshTerminalMode VDsusp = 11
+Darkraise.Remote.Ssh.SshTerminalMode VEof = 5
+Darkraise.Remote.Ssh.SshTerminalMode VEol = 6
+Darkraise.Remote.Ssh.SshTerminalMode VEol2 = 7
+Darkraise.Remote.Ssh.SshTerminalMode VErase = 3
+Darkraise.Remote.Ssh.SshTerminalMode VFlush = 15
+Darkraise.Remote.Ssh.SshTerminalMode VIntr = 1
+Darkraise.Remote.Ssh.SshTerminalMode VKill = 4
+Darkraise.Remote.Ssh.SshTerminalMode VLnext = 14
+Darkraise.Remote.Ssh.SshTerminalMode VQuit = 2
+Darkraise.Remote.Ssh.SshTerminalMode VReprint = 12
+Darkraise.Remote.Ssh.SshTerminalMode VStart = 8
+Darkraise.Remote.Ssh.SshTerminalMode VStatus = 17
+Darkraise.Remote.Ssh.SshTerminalMode VStop = 9
+Darkraise.Remote.Ssh.SshTerminalMode VSusp = 10
+Darkraise.Remote.Ssh.SshTerminalMode VSwtch = 16
+Darkraise.Remote.Ssh.SshTerminalMode VWerase = 13
+Darkraise.Remote.Ssh.SshTerminalMode Xcase = 52
+Darkraise.Remote.Ssh.SshTerminalOptions IReadOnlyDictionary<SshTerminalMode, UInt32> Modes { get; set; }
+Darkraise.Remote.Ssh.SshTerminalOptions String TerminalType { get; set; }
+Darkraise.Remote.Ssh.SshTerminalOptions T: sealed class
+Darkraise.Remote.Ssh.SshTerminalOptions TerminalSize Size { get; set; }
+Darkraise.Remote.Ssh.SshTerminalOptions new()
+Darkraise.Remote.Ssh.Transport.SshAlgorithmException Boolean LegacyWouldHelp { get; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithmException IReadOnlyList<String> ClientAlgorithms { get; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithmException IReadOnlyList<String> ServerAlgorithms { get; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithmException SshAlgorithmKind Kind { get; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithmException T: sealed class : RemoteProtocolException, ISerializable
+Darkraise.Remote.Ssh.Transport.SshAlgorithmKind Cipher = 2
+Darkraise.Remote.Ssh.Transport.SshAlgorithmKind Compression = 4
+Darkraise.Remote.Ssh.Transport.SshAlgorithmKind HostKey = 1
+Darkraise.Remote.Ssh.Transport.SshAlgorithmKind KeyExchange = 0
+Darkraise.Remote.Ssh.Transport.SshAlgorithmKind Mac = 3
+Darkraise.Remote.Ssh.Transport.SshAlgorithmKind T: enum : Int32
+Darkraise.Remote.Ssh.Transport.SshAlgorithms IReadOnlyList<SshCipherAlgorithm> Ciphers { get; init; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms IReadOnlyList<SshKeyExchangeAlgorithm> KeyExchanges { get; init; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms IReadOnlyList<SshMacAlgorithm> Macs { get; init; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms IReadOnlyList<SshSignatureAlgorithm> HostKeys { get; init; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms IReadOnlyList<SshSignatureAlgorithm> UserKeys { get; init; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms IReadOnlyList<SshSignatureAlgorithm>? AuthoritySignatures { get; init; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms IReadOnlyList<SshSignatureAlgorithm>? HostCertificates { get; init; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms IReadOnlyList<SshSignatureAlgorithm>? UserCertificates { get; init; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms Int32 MinimumRsaKeySize { get; init; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms T: sealed record : IEquatable<SshAlgorithms>
+Darkraise.Remote.Ssh.Transport.SshAlgorithms new()
+Darkraise.Remote.Ssh.Transport.SshAlgorithms static SshAlgorithms Legacy { get; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms static SshAlgorithms Modern { get; }
+Darkraise.Remote.Ssh.Transport.SshAlgorithms static String NameOf(SshCipherAlgorithm algorithm)
+Darkraise.Remote.Ssh.Transport.SshAlgorithms static String NameOf(SshKeyExchangeAlgorithm algorithm)
+Darkraise.Remote.Ssh.Transport.SshAlgorithms static String NameOf(SshMacAlgorithm algorithm)
+Darkraise.Remote.Ssh.Transport.SshAlgorithms static String NameOf(SshSignatureAlgorithm algorithm)
+Darkraise.Remote.Ssh.Transport.SshCipherAlgorithm Aes128Ctr = 4
+Darkraise.Remote.Ssh.Transport.SshCipherAlgorithm Aes128Gcm = 1
+Darkraise.Remote.Ssh.Transport.SshCipherAlgorithm Aes256Ctr = 3
+Darkraise.Remote.Ssh.Transport.SshCipherAlgorithm Aes256Gcm = 0
+Darkraise.Remote.Ssh.Transport.SshCipherAlgorithm ChaCha20Poly1305 = 2
+Darkraise.Remote.Ssh.Transport.SshCipherAlgorithm T: enum : Int32
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm Curve25519Sha256 = 1
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm Curve25519Sha256LibSsh = 2
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm DiffieHellmanGroup14Sha1 = 10
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm DiffieHellmanGroup14Sha256 = 8
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm DiffieHellmanGroup16Sha512 = 6
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm DiffieHellmanGroup18Sha512 = 7
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm DiffieHellmanGroupExchangeSha256 = 9
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm EcdhNistP256 = 3
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm EcdhNistP384 = 4
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm EcdhNistP521 = 5
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm MLKem768X25519Sha256 = 0
+Darkraise.Remote.Ssh.Transport.SshKeyExchangeAlgorithm T: enum : Int32
+Darkraise.Remote.Ssh.Transport.SshMacAlgorithm HmacSha1 = 5
+Darkraise.Remote.Ssh.Transport.SshMacAlgorithm HmacSha1Etm = 2
+Darkraise.Remote.Ssh.Transport.SshMacAlgorithm HmacSha256 = 4
+Darkraise.Remote.Ssh.Transport.SshMacAlgorithm HmacSha256Etm = 1
+Darkraise.Remote.Ssh.Transport.SshMacAlgorithm HmacSha512 = 3
+Darkraise.Remote.Ssh.Transport.SshMacAlgorithm HmacSha512Etm = 0
+Darkraise.Remote.Ssh.Transport.SshMacAlgorithm T: enum : Int32
+Darkraise.Remote.Telnet.TcpTerminal T: sealed class : IAsyncDisposable, ITerminalChannel
+Darkraise.Remote.Telnet.TcpTerminal Task<TerminalExit> Completion { get; }
+Darkraise.Remote.Telnet.TcpTerminal ValueTask DisposeAsync()
+Darkraise.Remote.Telnet.TcpTerminal ValueTask ResizeAsync(TerminalSize size, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TcpTerminal ValueTask WriteAsync(ReadOnlyMemory<Byte> data, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TcpTerminal ValueTask<Boolean> SendBreakAsync(TimeSpan duration, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TcpTerminal ValueTask<Int32> ReadAsync(Memory<Byte> buffer, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TcpTerminal static Task<TcpTerminal> ConnectAsync(TcpTerminalOptions options, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TcpTerminalOptions ConnectionRoute Route { get; set; }
+Darkraise.Remote.Telnet.TcpTerminalOptions IProgress<RemoteProgress>? Progress { get; set; }
+Darkraise.Remote.Telnet.TcpTerminalOptions ISimpleLogger? Logger { get; set; }
+Darkraise.Remote.Telnet.TcpTerminalOptions Int32 Port { get; set; }
+Darkraise.Remote.Telnet.TcpTerminalOptions RemoteLimits Limits { get; set; }
+Darkraise.Remote.Telnet.TcpTerminalOptions String Host { get; set; }
+Darkraise.Remote.Telnet.TcpTerminalOptions T: sealed class
+Darkraise.Remote.Telnet.TcpTerminalOptions TimeSpan ConnectTimeout { get; set; }
+Darkraise.Remote.Telnet.TcpTerminalOptions TimeSpan KeepAliveInterval { get; set; }
+Darkraise.Remote.Telnet.TcpTerminalOptions new(String host, Int32 port)
+Darkraise.Remote.Telnet.TelnetCommand AbortOutput = 2
+Darkraise.Remote.Telnet.TelnetCommand AreYouThere = 3
+Darkraise.Remote.Telnet.TelnetCommand EraseCharacter = 4
+Darkraise.Remote.Telnet.TelnetCommand EraseLine = 5
+Darkraise.Remote.Telnet.TelnetCommand InterruptProcess = 1
+Darkraise.Remote.Telnet.TelnetCommand NoOperation = 0
+Darkraise.Remote.Telnet.TelnetCommand T: enum : Int32
+Darkraise.Remote.Telnet.TelnetMode Boolean BinaryToClient { get; init; }
+Darkraise.Remote.Telnet.TelnetMode Boolean BinaryToServer { get; init; }
+Darkraise.Remote.Telnet.TelnetMode Boolean CharacterAtATime { get; init; }
+Darkraise.Remote.Telnet.TelnetMode Boolean ServerEchoes { get; init; }
+Darkraise.Remote.Telnet.TelnetMode T: readonly record struct : IEquatable<TelnetMode>
+Darkraise.Remote.Telnet.TelnetTerminal T: sealed class : IAsyncDisposable, ITerminalChannel
+Darkraise.Remote.Telnet.TelnetTerminal Task<TerminalExit> Completion { get; }
+Darkraise.Remote.Telnet.TelnetTerminal TelnetMode Mode { get; }
+Darkraise.Remote.Telnet.TelnetTerminal ValueTask DisposeAsync()
+Darkraise.Remote.Telnet.TelnetTerminal ValueTask ResizeAsync(TerminalSize size, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TelnetTerminal ValueTask SendCommandAsync(TelnetCommand command, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TelnetTerminal ValueTask WriteAsync(ReadOnlyMemory<Byte> data, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TelnetTerminal ValueTask<Boolean> SendBreakAsync(TimeSpan duration, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TelnetTerminal ValueTask<Int32> ReadAsync(Memory<Byte> buffer, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TelnetTerminal static Task<TelnetTerminal> ConnectAsync(TelnetTerminalOptions options, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TelnetTerminalOptions Action<TelnetMode>? ModeChanged { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions Boolean LineFeedAfterReturn { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions Boolean OfferOptions { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions Boolean RequestBinary { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions ConnectionRoute Route { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions IProgress<RemoteProgress>? Progress { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions IReadOnlyDictionary<String, String> Environment { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions ISimpleLogger? Logger { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions Int32 Port { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions RemoteLimits Limits { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions String Host { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions String TerminalType { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions T: sealed class
+Darkraise.Remote.Telnet.TelnetTerminalOptions TerminalSize Size { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions TimeSpan ConnectTimeout { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions TimeSpan KeepAliveInterval { get; set; }
+Darkraise.Remote.Telnet.TelnetTerminalOptions new(String host)
+Darkraise.Remote.TerminalExit Int32? ExitCode { get; init; }
+Darkraise.Remote.TerminalExit String? Signal { get; init; }
+Darkraise.Remote.TerminalExit T: readonly record struct : IEquatable<TerminalExit>
+Darkraise.Remote.TerminalExit new(Int32? ExitCode = null, String? Signal = null)
+Darkraise.Remote.TerminalSize Int32 Columns { get; init; }
+Darkraise.Remote.TerminalSize Int32 PixelHeight { get; init; }
+Darkraise.Remote.TerminalSize Int32 PixelWidth { get; init; }
+Darkraise.Remote.TerminalSize Int32 Rows { get; init; }
+Darkraise.Remote.TerminalSize T: readonly record struct : IEquatable<TerminalSize>
+Darkraise.Remote.TerminalSize new(Int32 Columns, Int32 Rows, Int32 PixelWidth = 0, Int32 PixelHeight = 0)

@@ -3,7 +3,7 @@
 
 using Darkraise.Remote;
 
-namespace Darkraise.Tests.Remote.Guards.Fixtures.Api;
+namespace Darkraise.Tests.Remote.Surface.Fixtures;
 
 // Public types that break the rules S1 to S10. The test lists every fault in here.
 public class OpenClass;

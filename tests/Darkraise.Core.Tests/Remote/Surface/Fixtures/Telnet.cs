@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Remote.Guards.Fixtures.Api.Telnet;
+namespace Darkraise.Tests.Remote.Surface.Fixtures.Telnet;
 
 // The names of S11 under Telnet. The first one breaks it.
 public sealed class Negotiation;

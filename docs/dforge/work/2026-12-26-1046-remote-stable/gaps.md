@@ -11,7 +11,7 @@ One row a gap. The phase fills **Tests** in its commit, several with `;`: `Class
 | N5 | 27 | A rekey row fails when fewer exchanges are counted than it has turns; the twin with the default of 1 GiB does so | 3 | RemoteRowsRunTests.A_rekey_row_whose_keys_stay_fails; test_bench_report.RekeyReferenceTests.test_a_pass_with_fewer_exchanges_than_turns_fails |
 | N6 | 28 | Managed side: a wrong byte, a short output and a bad status each fail the row, at `sftp`, `channels` and `keystroke` | 3 | RemoteRowsRunTests.A_wrong_byte_a_short_output_and_a_bad_status_fail_the_row |
 | N7 | 24 | A server that dies between two rows: every later row says so, the rows without a server run | 3 | test_bench_report.ServerBetweenRowsTests.test_a_server_that_dies_between_two_rows_fails_every_later_row_and_no_other |
-| N8 | 15 | In the quick build, whose assembly is `darkraise-core-tests`, the rules S1 to S11 look at the module's own types: a type made for each of S2, S4, S6 and S10 that breaks it is reported there too | 4 | |
+| N8 | 15 | In the quick build, whose assembly is `darkraise-core-tests`, the rules S1 to S11 look at the module's own types: a type made for each of S2, S4, S6 and S10 that breaks it is reported there too | 4 | RemoteSurfaceTests.Faults_ReportsWhatBreaksARuleAndNothingElse |
 | N9 | 1 | A verifier set to null later, of a jump host behind a proxy: `ArgumentException`, and no byte was sent | 4 | |
 | N10 | 2 | By default, so with `new KnownHostsVerifier(file, prompt)`: a changed key is refused, the prompt was not called, and `Authentication` is never in the progress | 5 | |
 | N11 | 2 | The host becomes `Changed` while its own question is open: refused after a yes, a yes for once and a no alike | 5 | |

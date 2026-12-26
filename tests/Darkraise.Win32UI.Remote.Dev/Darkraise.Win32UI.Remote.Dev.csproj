@@ -51,7 +51,7 @@
     <Using Include="Darkraise.Testing" />
     <Compile Include="../Darkraise.Win32UI.Tests/Remote/**/*.cs" LinkBase="tests" />
     <Compile Include="../Darkraise.Win32UI.Tests/Automation/Windows/PumpedTestWindow.cs" LinkBase="tests" />
-    <Compile Include="../Darkraise.Tests/Remote/Guards/RemoteSurfaceRules.cs" LinkBase="tests" />
+    <Compile Include="../Darkraise.Core.Tests/Remote/Surface/RemoteSurfaceRules.cs" LinkBase="tests" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.0.0" />
     <Reference Include="Darkraise.Testing">
       <HintPath>../../src/Darkraise.Testing/bin/$(Configuration)/net10.0/Darkraise.Testing.dll</HintPath>
@@ -72,7 +72,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(RemoteCheckPart)' == 'native'">
     <Compile Remove="../Darkraise.Win32UI.Tests/Remote/RemoteMarkingTests.cs;../Darkraise.Win32UI.Tests/Remote/RemoteSurfaceTests.cs" />
-    <Compile Remove="../Darkraise.Tests/Remote/Guards/RemoteSurfaceRules.cs" />
+    <Compile Remove="../Darkraise.Core.Tests/Remote/Surface/RemoteSurfaceRules.cs" />
     <Compile Include="../../src/Darkraise/Remote/**/*.cs" LinkBase="module" />
     <Compile Include="../Darkraise.Remote.Testing/**/*.cs" Exclude="../Darkraise.Remote.Testing/bin/**;../Darkraise.Remote.Testing/obj/**" LinkBase="support" />
   </ItemGroup>
