@@ -33,7 +33,7 @@ public static class Secrets
 
     public static void Import(byte[] privateKey) { }
 
-    public static void Ask(Func<int, CancellationToken, ValueTask<string?>> askPassword) { }
+    public static void Ask(Func<Found, CancellationToken, ValueTask<string?>> askPassword) { }
 }
 
 public abstract class Shapes
@@ -142,4 +142,13 @@ public static class Callbacks
     public static void Close(Action closed) { }
 
     public static void Copy(Action<long> progress) { }
+}
+
+public static class Questions
+{
+    public static void Retry(Func<CancellationToken, ValueTask<bool>> retry) { }
+
+    public static void Rename(Func<string, CancellationToken, ValueTask<bool>> rename) { }
+
+    public static void Replace(Func<Found, Found, CancellationToken, ValueTask<bool>> replace) { }
 }

@@ -17,10 +17,11 @@ namespace Darkraise.Remote.Connections;
 /// password of <see cref="Credentials"/>. What runs through the tunnel is as safe as its own protocol makes it.
 /// </para>
 /// <para>
-/// A proxy that refuses is a <see cref="RemoteConnectionException"/> that quotes the proxy's status line. It is transient when the
-/// status is one of 500 to 599, which says that the proxy could not reach the target. Status 407, where the proxy wants a login
-/// or another one, is a <see cref="RemoteAuthenticationException"/> whose endpoint is the proxy. A proxy that does not speak
-/// HTTP/1.x is a <see cref="RemoteProtocolException"/>.
+/// A proxy that refuses is a <see cref="RemoteConnectionException"/> that quotes the proxy's status line. A status of 500 to
+/// 599 says that the proxy could not reach the target: the failure is transient and its endpoint is the target. With any other
+/// status it is not transient, and its endpoint is the proxy. Status 407, where the proxy wants a
+/// login or another one, is a <see cref="RemoteAuthenticationException"/> whose endpoint is the proxy. A proxy that does not
+/// speak HTTP/1.x is a <see cref="RemoteProtocolException"/>.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -58,6 +59,9 @@ public sealed class HttpConnectRoute : ConnectionRoute
     /// </summary>
     /// <remarks>
     /// <para>
+    /// The request names the proxy, for a way may lead through more than one that wants a login.
+    /// </para>
+    /// <para>
     /// It is asked before the proxy is connected to, because a proxy soon hangs up on a client that sends no request. The route
     /// disposes what the callback returns, as soon as it has been sent. Null means that the request goes without any. A user
     /// name with a colon, which this kind of login cannot carry, fails the connect before anything is sent, with a
@@ -70,7 +74,7 @@ public sealed class HttpConnectRoute : ConnectionRoute
     /// callback has returned. What the callback throws comes out of the connect unchanged.
     /// </para>
     /// </remarks>
-    public Func<CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
+    public Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
 
     // The same route with another way to its proxy.
     internal HttpConnectRoute With(ConnectionRoute via) => new(Proxy) { Via = via, Credentials = Credentials };
@@ -87,7 +91,7 @@ public sealed class HttpConnectRoute : ConnectionRoute
             if (Credentials is { } credentials)
             {
                 given = await ProxyCredentialsPrompt
-                    .AskAsync(credentials, request.Deadline, hangUp: null, cancellationToken)
+                    .AskAsync(credentials, Proxy, request.Deadline, hangUp: null, cancellationToken)
                     .ConfigureAwait(false);
 
                 // The colon ends the user name in what Basic authentication sends, so the proxy would read another name and

@@ -32,8 +32,8 @@ One row a gap. The phase fills **Tests** in its commit, several with `;`: `Class
 | N26 | 12 | `Copy` ends on options that lead back to themselves, also behind a `Via`, with today's exception (AS-4, not settled) | 8 | SshJumpRouteTests.A_way_that_leads_back_to_itself_is_not_begun; SshJumpRouteTests.Options_that_lead_back_to_themselves_are_copied_and_then_refused |
 | N27 | 12 | A jump host's object is changed: before the first connect it counts, after it no reconnect sees it, behind a `Via` neither | 8 | SshReconnectingConnectionTests.Every_attempt_goes_by_the_jump_hosts_of_the_first_connect; SshJumpRouteTests.What_the_options_of_a_jump_host_held_when_the_connect_began_counts |
 | N28 | 31 | What the README says of a key or secret that is disposed under a reconnecting connection is what happens (T-2) | 8 | SshReconnectingConnectionTests.What_time_does_not_mend_stops_it_at_once |
-| N29 | 9 | Two proxies in a row, each with a login: each question names its own, and no login goes to the other | 9 | |
-| N30 | 13 | The endpoint for each SOCKS reply and for HTTP 403, 407, 502 and 504: the host where it was not reached, else the proxy | 9 | |
+| N29 | 9 | Two proxies in a row, each with a login: each question names its own, and no login goes to the other | 9 | ProxyRouteTests.Each_of_two_proxies_is_named_in_its_question_and_gets_its_own_login |
+| N30 | 13 | The endpoint for each SOCKS reply and for HTTP 403, 407, 502 and 504: the host where it was not reached, else the proxy | 9 | ProxyRouteTests.A_refusal_is_about_the_host_only_where_the_proxy_did_not_reach_it |
 | N31 | 10 | `[::1]` finds a line that was stored for `::1`, and the other way, with port 22 and another; `[::1`, `[[::1]]` and `[name]` are refused | 10 | |
 | N32 | 13 | A line of the module's own log is no longer than before, and `Escape` splits no character when it is told to cut | 10 | |
 | N33 | 13 | A named pipe as an agent on Linux does what its comment says (AA-13, not settled) | 10 | |

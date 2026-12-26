@@ -679,6 +679,10 @@ public sealed class RemoteReadmeTests
         Assert.Contains($"{SshFace.Host}:22 did not answer in time", timedOut);
         Assert.True(timedOutAgain);
 
+        var unsaid = new RemoteTimeoutException("The tunnel took too long.");
+        (string late, _) = await FailAsync(options => options.Route = new RecordingRoute((_, _) => throw unsaid));
+        Assert.Equal("The tunnel took too long.", late);
+
         var gone = new RemoteConnectionException("Nobody is at home.", isTransient: true);
         (string lost, bool lostAgain) = await FailAsync(options => options.Route = new RecordingRoute((_, _) => throw gone));
         Assert.Equal("Nobody is at home.", lost);
@@ -711,7 +715,7 @@ public sealed class RemoteReadmeTests
                     $"{failure.Message} The server may be so old that it takes this key with the broken hash SHA-1 alone.",
                 SshAuthenticationException => failure.Message,
                 RemoteAuthenticationException => $"The proxy {failure.Endpoint} did not take the login.",
-                RemoteTimeoutException late => $"{failure.Endpoint} did not answer in time ({late.Phase}).",
+                RemoteTimeoutException { Phase: { } phase } => $"{failure.Endpoint} did not answer in time ({phase}).",
                 _ => failure.Message,
             };
             bool mayTryAgain = failure.IsTransient;
@@ -729,8 +733,10 @@ public sealed class RemoteReadmeTests
         CancellationToken cancellationToken
     ) => ValueTask.FromResult<RemoteSecret?>(RemoteSecret.FromText("password"));
 
-    private static ValueTask<ProxyCredentials?> AskForProxyLoginAsync(CancellationToken cancellationToken) =>
-        ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create("guest", "letmein"));
+    private static ValueTask<ProxyCredentials?> AskForProxyLoginAsync(
+        ProxyCredentialsRequest request,
+        CancellationToken cancellationToken
+    ) => ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create("guest", "letmein"));
 
     // A host whose SFTP server is the scripted one, with these files.
     private static SshServerPeer HostWith(SftpPeerFiles files, SftpServerPeerOptions? options = null) =>

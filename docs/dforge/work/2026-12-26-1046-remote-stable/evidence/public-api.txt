@@ -14,7 +14,7 @@ Darkraise.Remote.Connections.DirectRoute T: sealed class : ConnectionRoute
 Darkraise.Remote.Connections.DirectRoute new()
 Darkraise.Remote.Connections.DirectRoute override Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)
 Darkraise.Remote.Connections.HttpConnectRoute ConnectionRoute Via { get; init; }
-Darkraise.Remote.Connections.HttpConnectRoute Func<CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
+Darkraise.Remote.Connections.HttpConnectRoute Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
 Darkraise.Remote.Connections.HttpConnectRoute RemoteEndpoint Proxy { get; }
 Darkraise.Remote.Connections.HttpConnectRoute T: sealed class : ConnectionRoute
 Darkraise.Remote.Connections.HttpConnectRoute new(RemoteEndpoint proxy)
@@ -24,8 +24,11 @@ Darkraise.Remote.Connections.ProxyCredentials String UserName { get; }
 Darkraise.Remote.Connections.ProxyCredentials T: sealed class : IDisposable
 Darkraise.Remote.Connections.ProxyCredentials new(String userName, RemoteSecret password)
 Darkraise.Remote.Connections.ProxyCredentials void Dispose()
+Darkraise.Remote.Connections.ProxyCredentialsRequest RemoteEndpoint Proxy { get; init; }
+Darkraise.Remote.Connections.ProxyCredentialsRequest T: sealed record : IEquatable<ProxyCredentialsRequest>
+Darkraise.Remote.Connections.ProxyCredentialsRequest new(RemoteEndpoint Proxy)
 Darkraise.Remote.Connections.Socks5Route ConnectionRoute Via { get; init; }
-Darkraise.Remote.Connections.Socks5Route Func<CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
+Darkraise.Remote.Connections.Socks5Route Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
 Darkraise.Remote.Connections.Socks5Route RemoteEndpoint Proxy { get; }
 Darkraise.Remote.Connections.Socks5Route T: sealed class : ConnectionRoute
 Darkraise.Remote.Connections.Socks5Route new(RemoteEndpoint proxy)
@@ -123,7 +126,7 @@ Darkraise.Remote.RemoteSecret static RemoteSecret FromText(ReadOnlySpan<Char> te
 Darkraise.Remote.RemoteSecret void Dispose()
 Darkraise.Remote.RemoteText T: static class
 Darkraise.Remote.RemoteText static String Escape(String text, Int32 maxLength = 256, Boolean keepLineBreaks = false)
-Darkraise.Remote.RemoteTimeoutException RemotePhase Phase { get; init; }
+Darkraise.Remote.RemoteTimeoutException RemotePhase? Phase { get; init; }
 Darkraise.Remote.RemoteTimeoutException T: open class : RemoteException, ISerializable
 Darkraise.Remote.RemoteTimeoutException new(String message, RemoteEndpoint? endpoint = null, Exception? innerException = null)
 Darkraise.Remote.Sftp.SftpAttributes DateTimeOffset? LastAccessTime { get; init; }

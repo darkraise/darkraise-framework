@@ -29,7 +29,7 @@ puts the names of the right ones here instead. A phase that changes such a rule,
 | F18 | 6 | The same: the end of a forward is raised as `ConnectionFailed` | N24 | 7 |
 | F19 | 7 | `Ssh/SshSession.cs`, `ExpectAsync`: a refused request is `Other` | SshCommandTests.The_reason_tells_a_refusal_from_an_end; SshCommandTests.A_command_or_a_subsystem_that_is_refused_closes_its_channel; SshShellTests.A_shell_that_is_refused_closes_its_channel; SftpClientTests.A_host_without_SFTP_refuses_the_client_alone | 8 |
 | F20 | 12 | `Ssh/SshConnectionOptions.cs`, `Copy`: a jump host behind the `Via` of a proxy stays the caller's object | SshReconnectingConnectionTests.Every_attempt_goes_by_the_jump_hosts_of_the_first_connect | 8 |
-| F21 | 9 | `Connections/ProxyExchange.cs`: the request names the target in place of the proxy | N29 | 9 |
+| F21 | 9 | `Connections/ProxyExchange.cs` and `HttpConnectRoute.cs`: the request names the target in place of the proxy | N29 | 9 |
 | F22 | 13 | `Connections/ProxyAnswer.cs`, `Refused`: a host that was not reached is reported as the proxy | N30 | 9 |
 | F23 | 10 | `RemoteEndpoint.cs`: the brackets stay on | N31 | 10 |
 | F24 | 13 | `RemoteText.cs`, `Escape`: the escape character passes | RemoteTextTests.Escapes_these_characters_and_no_other | 10 |

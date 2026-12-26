@@ -95,7 +95,7 @@ public sealed class Socks5RouteAnswerTests
 
             Assert.Equal(RemotePhase.ProxyHandshake, refusal.Phase);
             Assert.Equal(isTransient, refusal.IsTransient);
-            AssertNames(refusal, words);
+            AssertNames(refusal, isTransient ? Target : Proxy, words);
         }
     }
 
@@ -113,7 +113,7 @@ public sealed class Socks5RouteAnswerTests
         {
             using Socks5RouteAnswer answer = AnswerTo(question);
 
-            AssertNames(Assert.Throws<RemoteAuthenticationException>(() => Feed(answer, bytes, chunk)), words);
+            AssertNames(Assert.Throws<RemoteAuthenticationException>(() => Feed(answer, bytes, chunk)), Proxy, words);
         }
     }
 
@@ -186,9 +186,9 @@ public sealed class Socks5RouteAnswerTests
         };
     }
 
-    private static void AssertNames(RemoteException refusal, string words)
+    private static void AssertNames(RemoteException refusal, RemoteEndpoint about, string words)
     {
-        Assert.Equal(Proxy, refusal.Endpoint);
+        Assert.Equal(about, refusal.Endpoint);
         Assert.Contains(words, refusal.Message, StringComparison.Ordinal);
         Assert.Contains("proxy.example:1080", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("host.example:22", refusal.Message, StringComparison.Ordinal);

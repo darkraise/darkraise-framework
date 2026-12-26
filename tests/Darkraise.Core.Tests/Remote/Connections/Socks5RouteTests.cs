@@ -67,7 +67,7 @@ public sealed class Socks5RouteTests
         );
         var route = new Socks5Route(proxy.Endpoint)
         {
-            Credentials = _ => ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create(userName, password)),
+            Credentials = (_, _) => ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create(userName, password)),
         };
 
         Stream stream = await route.OpenAsync(new ConnectionRequest(Target), TestContext.Current.CancellationToken);
@@ -83,7 +83,7 @@ public sealed class Socks5RouteTests
         await using ScriptedProxy proxy = Proxy(("05020002", "0500"), ("050100030C686F73742E6578616D706C650016", Connected));
         var route = new Socks5Route(proxy.Endpoint)
         {
-            Credentials = _ =>
+            Credentials = (_, _) =>
             {
                 asked = true;
                 return ValueTask.FromResult<ProxyCredentials?>(null);
@@ -105,7 +105,7 @@ public sealed class Socks5RouteTests
         var route = new Socks5Route(proxy.Endpoint)
         {
             Via = via,
-            Credentials = _ => ValueTask.FromResult<ProxyCredentials?>(null),
+            Credentials = (_, _) => ValueTask.FromResult<ProxyCredentials?>(null),
         };
 
         var refusal = await Assert.ThrowsAsync<RemoteAuthenticationException>(() =>
@@ -164,7 +164,7 @@ public sealed class Socks5RouteTests
         var route = new Socks5Route(proxy.Endpoint)
         {
             Via = via,
-            Credentials = _ => ValueTask.FromResult<ProxyCredentials?>(credentials),
+            Credentials = (_, _) => ValueTask.FromResult<ProxyCredentials?>(credentials),
         };
 
         var refusal = await Assert.ThrowsAsync<RemoteAuthenticationException>(() =>
@@ -203,7 +203,7 @@ public sealed class Socks5RouteTests
         var route = new Socks5Route(proxy.Endpoint)
         {
             Via = via,
-            Credentials = cancellationToken =>
+            Credentials = (_, cancellationToken) =>
             {
                 asked.SetResult(cancellationToken);
                 return new ValueTask<ProxyCredentials?>(answer.Task);

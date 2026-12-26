@@ -16,10 +16,11 @@ namespace Darkraise.Remote.Connections;
 /// password of <see cref="Credentials"/>. What runs through the tunnel is as safe as its own protocol makes it.
 /// </para>
 /// <para>
-/// A proxy that refuses is a <see cref="RemoteConnectionException"/> that says why. It is transient when the proxy could not
-/// reach the target, and not when it will not. A login that the proxy does not take, or wants and does not get, is a
-/// <see cref="RemoteAuthenticationException"/> whose endpoint is the proxy. A proxy that does not speak SOCKS5 is a
-/// <see cref="RemoteProtocolException"/>.
+/// A proxy that refuses is a <see cref="RemoteConnectionException"/> that says why. When the proxy could not reach
+/// the target, it is transient and its endpoint is the target; an answer that names no more than a general failure (reply 1)
+/// counts among these. When the proxy will not, it is not transient and its endpoint is the proxy. A login that the proxy does
+/// not take, or wants and does not get, is a <see cref="RemoteAuthenticationException"/> whose endpoint is the
+/// proxy. A proxy that does not speak SOCKS5 is a <see cref="RemoteProtocolException"/>.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -59,6 +60,9 @@ public sealed class Socks5Route : ConnectionRoute
     /// </summary>
     /// <remarks>
     /// <para>
+    /// The request names the proxy, for a way may lead through more than one that wants a login.
+    /// </para>
+    /// <para>
     /// The route disposes what the callback returns, as soon as it has been sent. Null means that there are none after all, and
     /// the connect fails with a <see cref="RemoteAuthenticationException"/>, as after a login that the proxy did not take.
     /// SOCKS5 carries a user name and a password of 1 to 255 bytes each in UTF-8; others fail the connect in the same way, and
@@ -71,7 +75,7 @@ public sealed class Socks5Route : ConnectionRoute
     /// then, whether or not the callback has returned. What the callback throws comes out of the connect unchanged.
     /// </para>
     /// </remarks>
-    public Func<CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
+    public Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
 
     // Version 5, the number of logins this side offers, and the logins: none at all, and with it a user name and a password.
     private static ReadOnlySpan<byte> Greeting => [0x05, 0x01, 0x00];
@@ -126,7 +130,7 @@ public sealed class Socks5Route : ConnectionRoute
     private async Task LogInAsync(
         ProxyExchange exchange,
         ConnectionRequest request,
-        Func<CancellationToken, ValueTask<ProxyCredentials?>> credentials,
+        Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>> credentials,
         WireBuffer message
     )
     {

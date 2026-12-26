@@ -10,7 +10,8 @@ internal static class ProxyCredentialsPrompt
     // Returns what the callback gave, and throws what it threw, unchanged. `hangUp` completes when the connection the answer
     // is for has ended; the callback is left alone then and the result is null, so the caller looks at `hangUp` first.
     public static async Task<ProxyCredentials?> AskAsync(
-        Func<CancellationToken, ValueTask<ProxyCredentials?>> credentials,
+        Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>> credentials,
+        RemoteEndpoint proxy,
         RemoteDeadline? deadline,
         Task? hangUp,
         CancellationToken cancellationToken
@@ -29,7 +30,7 @@ internal static class ProxyCredentialsPrompt
                 static state => ((TaskCompletionSource)state!).TrySetResult(),
                 cancelled
             );
-            asked = CallAsync(credentials, ended.Token);
+            asked = CallAsync(credentials, new ProxyCredentialsRequest(proxy), ended.Token);
             await Task.WhenAny(asked, cancelled.Task, hangUp ?? cancelled.Task).ConfigureAwait(false);
         }
         finally
@@ -50,13 +51,14 @@ internal static class ProxyCredentialsPrompt
     // Yields first, so that a callback that blocks its thread blocks no more than itself, and never the thread that the
     // application connects from.
     private static async Task<ProxyCredentials?> CallAsync(
-        Func<CancellationToken, ValueTask<ProxyCredentials?>> credentials,
+        Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>> credentials,
+        ProxyCredentialsRequest request,
         CancellationToken cancellationToken
     )
     {
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         cancellationToken.ThrowIfCancellationRequested();
-        return await credentials(cancellationToken).ConfigureAwait(false);
+        return await credentials(request, cancellationToken).ConfigureAwait(false);
     }
 
     // Nobody waits for the callback any more. Its token tells it so, what it returns all the same is disposed, and what it

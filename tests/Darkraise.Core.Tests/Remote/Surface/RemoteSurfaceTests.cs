@@ -37,6 +37,26 @@ public sealed class RemoteSurfaceTests
         Assert.True(types.Count >= 60, $"Only {types.Count} public types.");
     }
 
+    // Whoever is asked has to see who asks: a callback serves two proxies or a jump host as well.
+    [Fact]
+    public void Faults_OfAQuestionThatDoesNotSayWhoAsks_AreReported()
+    {
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+            return;
+
+        IReadOnlyList<string> faults = RemoteSurfaceRules.Faults(
+            typeof(RemoteSurfaceTests).Assembly,
+            typeof(OpenClass).Namespace!
+        );
+
+        Assert.Equal(
+            ["S10 Questions.Rename(rename)", "S10 Questions.Replace(replace)", "S10 Questions.Retry(retry)"],
+            faults
+                .Where(static fault => fault.Contains("without a request", StringComparison.Ordinal))
+                .Select(static fault => fault[..(fault.IndexOf(')') + 1)])
+        );
+    }
+
     [Fact]
     public void Faults_ReportsWhatBreaksARuleAndNothingElse()
     {
@@ -59,6 +79,9 @@ public sealed class RemoteSurfaceTests
                 "S10 Callbacks.Copy(progress): progress as Action`1",
                 "S10 Callbacks.Filter(filter): Predicate`1 is neither a question nor a notice",
                 "S10 Notice: a delegate type",
+                "S10 Questions.Rename(rename): a question without a request of the module's own",
+                "S10 Questions.Replace(replace): a question without a request of the module's own",
+                "S10 Questions.Retry(retry): a question without a request of the module's own",
                 "S11 Sftp.FileEntry: starts with none of Sftp, Remote",
                 "S11 Ssh.Connection: starts with none of Ssh, HostKey, HostCertificate, KnownHosts",
                 "S11 Ssh.IForward: starts with none of Ssh, HostKey, HostCertificate, KnownHosts",

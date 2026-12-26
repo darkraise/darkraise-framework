@@ -752,7 +752,7 @@ public sealed class SecretStoreSampleTests
         Assert.Equal(isRefused ? ["wrong", "right", "right"] : ["right", "right", "right"], sent);
         Assert.Equal(isRefused ? 2 : 0, asked);
 
-        async ValueTask<ProxyCredentials?> FindLoginAsync(CancellationToken cancellationToken)
+        async ValueTask<ProxyCredentials?> FindLoginAsync(ProxyCredentialsRequest request, CancellationToken cancellationToken)
         {
             if (!isRefused && await store.GetAsync(entry, cancellationToken) is { } known)
             {

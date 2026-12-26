@@ -196,7 +196,7 @@ Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/Forwarding`, its tests, 
 Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/Channels`, `S/SshConnectionOptions.cs`, `S/SshJumpRoute.cs`, `S/SshReconnectingConnection.cs`, their tests, README · about 75 KB to read
 - Rules 7 and 12, rows 9 and 30; D35, T-2, T-8
 
-### Phase 9: Routes and their questions
+### Phase 9: Routes and their questions (done)
 Delivers: asked 20, 40 · Needs: phase 4 · Changes: `R/Connections`, `R/RemoteTimeoutException.cs`, their tests, README · about 50 KB to read
 - Rule 9, rows 17 to 19; T-7
 
@@ -350,3 +350,10 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 8 · README, *Failures*: `SshConfigurationException` still had the list under its old name `Directives`, left over from row 11 in phase 4; it says `NotApplied` now
 - 2026-12-26 · phase 8 · Check: 48 s for `tools/remote-check.sh`, 5,988 and 381 tests. The paper differs from that of phase 7 in row 9 alone; row 30 changes no line of it
 - 2026-12-26 · phase 8 · F19 and F20 found, 65 s. `before_push.sh guards` on ee7e848a7 well: 36,812, 102 and 6,130 tests, none failed; one and 124 of the last two skipped. The lists were not run
+- 2026-12-26 · phase 9 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 9 · Rule 9. The rule S10 asks for a request now, exactly one and of a type of the module's own (A4); before, a question without one passed, and stood among the fixtures that keep the rules. No public question of the module or its Windows half breaks it. Three fixtures that asked with a text, a number or nothing got a request, and the three ways to break the rule are fixtures of their own
+- 2026-12-26 · phase 9 · Row 19. The endpoint goes with `IsTransient`, as D31 says: SOCKS5 replies 1 and 3 to 6 and each HTTP 5xx are about the host, although reply 1 and 500 do not say why. The message names both, as before
+- 2026-12-26 · phase 9 · Row 18. The README's sample of *Failures* takes a timeout without a phase by its own message, for `()` stood there else; its test has that case
+- 2026-12-26 · phase 9 · T-7: the README and the XML of `Phase` say which refusals are transient, and that an SFTP session that ends alone has no phase either
+- 2026-12-26 · phase 9 · Changed tests, none asks less: `AssertNames` and `AssertQuotes` of the two answer tests expect the host where the refusal is transient (row 19), and the callbacks take the request. F21 is planted in both kinds of proxy; `planted.md` says so
+- 2026-12-26 · phase 9 · Check: 47, 44 and 46 s for `tools/remote-check.sh`, 6,006 and 381 tests. The paper differs from that of phase 8 in rows 17 and 18 alone; row 19 changes no line of it

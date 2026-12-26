@@ -42,7 +42,7 @@ public sealed class HttpConnectRouteTests
         );
         var route = new HttpConnectRoute(proxy.Endpoint)
         {
-            Credentials = _ => ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create(userName, password)),
+            Credentials = (_, _) => ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create(userName, password)),
         };
 
         Stream stream = await route.OpenAsync(new ConnectionRequest(Target), TestContext.Current.CancellationToken);
@@ -61,7 +61,7 @@ public sealed class HttpConnectRouteTests
         var route = new HttpConnectRoute(proxy.Endpoint)
         {
             Via = via,
-            Credentials = _ =>
+            Credentials = (_, _) =>
             {
                 reached = via.Request is not null;
                 return ValueTask.FromResult<ProxyCredentials?>(null);
@@ -85,7 +85,7 @@ public sealed class HttpConnectRouteTests
         var route = new HttpConnectRoute(proxy)
         {
             Via = via,
-            Credentials = _ => ValueTask.FromResult<ProxyCredentials?>(credentials),
+            Credentials = (_, _) => ValueTask.FromResult<ProxyCredentials?>(credentials),
         };
 
         var refusal = await Assert.ThrowsAsync<RemoteAuthenticationException>(() =>

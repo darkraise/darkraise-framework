@@ -20,7 +20,7 @@ namespace Darkraise.Tests.Remote.Surface;
 // S7  the zero of a decision, an answer, a status, a state or an outcome is the harmless one;
 // S8  no field and no nested type, and an event is an EventHandler of sealed arguments on an object with a life of its own;
 // S9  a type is IDisposable or IAsyncDisposable, never both;
-// S10 a question is a Func<..., CancellationToken, ValueTask<T>>, a notice an Action<T>, progress an IProgress<T>;
+// S10 a question is a Func<TRequest, CancellationToken, ValueTask<T>> with a request of the module's own, a notice an Action<T>, progress an IProgress<T>;
 // S11 a name starts as its namespace says, and a route ends in Route.
 // A fault is "S6 Ssh.SshConnectionInfo.HostKey: <why>", the type without the root namespace. A second test project links this
 // file, so it names nothing of this one and no test framework. A trimmed program has not every member: its callers ask nothing there.
@@ -283,6 +283,8 @@ internal static class RemoteSurfaceRules
                 yield return new Fault("S10", member, $"progress as {part.Name}");
             else if (!IsNotice(part) && !IsQuestion(part))
                 yield return new Fault("S10", member, $"{part.Name} is neither a question nor a notice");
+            else if (IsQuestion(part) && !HasRequest(part))
+                yield return new Fault("S10", member, "a question without a request of the module's own");
         }
     }
 
@@ -324,6 +326,9 @@ internal static class RemoteSurfaceRules
         && part.GetGenericArguments() is [.., Type token, Type answer]
         && token == typeof(CancellationToken)
         && Is(answer, typeof(ValueTask<>));
+
+    // One request, which says who asks and can get more properties later; an argument more would break every callback.
+    private static bool HasRequest(Type question) => question.GetGenericArguments() is [Type request, _, _] && IsOurs(request);
 
     private static bool IsFunc(Type type) =>
         type is { HasElementType: false, IsGenericType: true, Namespace: "System" }

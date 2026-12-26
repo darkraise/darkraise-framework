@@ -45,7 +45,7 @@ itself against a server.
 | Namespace | Public types |
 |---|---|
 | `Darkraise.Remote` | `RemoteEndpoint` (a host and a port), `RemoteLimits`, `RemoteSecret`, `IRemoteSecretStore`, `RemoteText`, `RemotePhase`, `RemoteProgress`; `ITerminalChannel`, `TerminalSize`, `TerminalExit`; `RemoteException`, `RemoteConnectionException`, `RemoteProtocolException`, `RemoteHostKeyException`, `RemoteAuthenticationException`, `RemoteTimeoutException` |
-| `Darkraise.Remote.Connections` | `ConnectionRoute` and `ConnectionRequest`; `DirectRoute`, `Socks5Route`, `HttpConnectRoute`; `ProxyCredentials` |
+| `Darkraise.Remote.Connections` | `ConnectionRoute` and `ConnectionRequest`; `DirectRoute`, `Socks5Route`, `HttpConnectRoute`; `ProxyCredentialsRequest`, `ProxyCredentials` |
 | `Darkraise.Remote.Ssh` | `SshConnection`, `SshConnectionOptions`, `SshConnectionInfo`; `SshShell`, `SshShellOptions`, `SshTerminalOptions`, `SshTerminalMode`; `SshCommand`, `SshCommandOptions`, `SshCommandResult`; `SshSubsystem`; `SshJumpRoute`; `SshReconnectingConnection`, `SshReconnectPolicy`, `SshReconnectState`, `SshReconnectEventArgs`; `SshHostResolver`, `SshResolvedHost` |
 | `Darkraise.Remote.Ssh.Keys` | `SshPublicKey`, `SshPrivateKey`, `SshPassphraseRequest`, `SshSignatureAlgorithm`; `SshCertificate`, `SshCertificateRole`; `IHostKeyVerifier`, `HostKeyContext`, `HostKeyDecision`, `HostKeyStatus`, `HostCertificateProblem`; `SshKeyException`, `SshKeyError`, `SshHostKeyException` |
 | `Darkraise.Remote.Ssh.KnownHosts` | `KnownHostsFile`, `KnownHostsVerifier`, `HostKeyPrompt`, `HostKeyAnswer`, `KnownHostsWriteFailure` |
@@ -116,7 +116,9 @@ Host keys are checked for the host and never for the proxy. Nothing on the way t
 read that traffic reads the host's name and the proxy's user name and password.
 
 `Credentials` returns a new `ProxyCredentials` at each call, because the route disposes it, or null when there is none
-to give. `Socks5Route` asks for it when the proxy wants a login, `HttpConnectRoute` before it connects.
+to give. `Socks5Route` asks for it when the proxy wants a login, `HttpConnectRoute` before it connects. `Proxy` of the
+`ProxyCredentialsRequest` that it is given says which proxy the login is for: show it, and look a stored login up by it,
+because two proxies on one way may ask through the same callback.
 
 ## Host keys
 
@@ -404,7 +406,8 @@ false. It must not answer a later request or a second prompt with it, for these 
 
 The `Credentials` of a proxy are asked for without a number of the attempt, so a stored password that is wrong would
 fail each connect. When a `RemoteAuthenticationException` has the proxy as its `Endpoint`, remember that the entry was
-refused and ask the user at the next connect. Put the user name into the entry's name there too.
+refused and ask the user at the next connect. Put `Proxy` of the request and the user name into the entry's name there
+too.
 
 ### The passphrase of a key file
 
@@ -1613,8 +1616,8 @@ is one.
 
 | Type | What it means for a user | `IsTransient` |
 |---|---|---|
-| `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. A serial port that could not be opened or was lost is one too, without an `Endpoint`. | yes for the network. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, only when the proxy could not reach the host. |
-| `RemoteTimeoutException` | One of the times of Connecting ran out. `Phase` says which part it was. | yes |
+| `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open, and also when only an SFTP session on it has ended. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. A serial port that could not be opened or was lost is one too, without an `Endpoint`. | yes for the network and for a name that was not found, but no for a name that no host can have and for an address of the other family than the one that a `DirectRoute` is held to. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, yes for the SOCKS5 replies 1 and 3 to 6 and for every HTTP status of 500 to 599, which say that the proxy could not reach the host or did not say why, and no for any other. |
+| `RemoteTimeoutException` | One of the times of Connecting ran out. `Phase` says which part it was, and is null only when a route of the application's own did not say it. | yes |
 | `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. The last is an `SshAlgorithmException`: `Kind` and the two lists say what was missing, and `LegacyWouldHelp` whether `SshAlgorithms.Legacy` has an algorithm of every kind in common with the server and `Modern` has not, or alone takes a host key that short (Old servers). Another try ends in the same way. | no |
 | `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context`, in `KnownKeys` those the host is known by and in `Status` what was known about it, `Changed` also when it shows another key in the middle of a connection, which `IsDuringConnection` tells, or null when a `known_hosts` file could not be read, when the connection takes nothing but a certificate and the host showed none that counts, or when nothing says so. | no |
 | `RemoteAuthenticationException` | The user was not let in. An `SshAuthenticationException` is about the host, and has the `Attempts` and the `AcceptedMethods`; `LegacyMightHelp` is true when the server may be an old one that takes an RSA key with SHA-1 only. Any other one is about a proxy, which is its `Endpoint`. | no |
@@ -1627,8 +1630,9 @@ is one.
 
 **A proxy** has the same types, and `Endpoint` is the proxy where the failure is the proxy's own. A login that it does
 not take, or wants and does not get, is a `RemoteAuthenticationException`, and so is a connection that ends in place of
-the proxy's answer to the user name and the password. A refusal is a `RemoteConnectionException`
-with the proxy's reason. An answer that is not of its protocol is a `RemoteProtocolException`.
+the proxy's answer to the user name and the password. A refusal is a `RemoteConnectionException` with the proxy's
+reason. It has the host as its `Endpoint` when it is transient, because the proxy did not reach the host then, and else
+the proxy. An answer that is not of its protocol is a `RemoteProtocolException`.
 
 **A login that ends with the connection** is an `SshAuthenticationException` when the server had refused something
 before, or ended the connection for a reason that will not go away: OpenSSH hangs up after too many keys. It is one
@@ -1661,7 +1665,7 @@ string text = failure switch
         $"{failure.Message} The server may be so old that it takes this key with the broken hash SHA-1 alone.",
     SshAuthenticationException => failure.Message,
     RemoteAuthenticationException => $"The proxy {failure.Endpoint} did not take the login.",
-    RemoteTimeoutException late => $"{failure.Endpoint} did not answer in time ({late.Phase}).",
+    RemoteTimeoutException { Phase: { } phase } => $"{failure.Endpoint} did not answer in time ({phase}).",
     _ => failure.Message,
 };
 bool mayTryAgain = failure.IsTransient;
@@ -1937,7 +1941,7 @@ negotiation hold what a connection offers, and a review holds the rest.
 | S7. The zero of an enum named `…Decision`, `…Answer`, `…Status`, `…State` or `…Outcome` is the harmless member, such as `Reject`. |
 | S8. There is no public field and no nested public type. An event is an `EventHandler<T>` on an object with a life of its own. |
 | S9. What holds a connection is `IAsyncDisposable`, what holds memory alone `IDisposable`, and nothing is both but a `Stream`. |
-| S10. A question to the application is a `Func<…, CancellationToken, ValueTask<T>>`, progress an `IProgress<T>`, any other notice an `Action<T>`. There is no public delegate type. |
+| S10. A question to the application is a `Func<TRequest, CancellationToken, ValueTask<T>>`, where the request is one type of the module's own that says who asks, progress an `IProgress<T>`, any other notice an `Action<T>`. There is no public delegate type. |
 | S11. Under `Ssh` a name starts with `Ssh`, `HostKey`, `HostCertificate` or `KnownHosts`, under `Sftp` with `Sftp` or `Remote`, under `Telnet` with `Telnet` or `Tcp`. The name of a route ends in `Route`. |
 
 A review holds what no metadata shows. One word stands for one thing: `ConnectAsync` makes a connection, `Open…`

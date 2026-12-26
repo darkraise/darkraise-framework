@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -117,7 +118,7 @@ public sealed class ProxyRouteTests
         });
         var clock = new ManualClock();
         using var deadline = new RemoteDeadline(ConnectTimeout, RemotePhase.Connecting, Target, clock, token);
-        Func<CancellationToken, ValueTask<ProxyCredentials?>> slow = _ =>
+        Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>> slow = (_, _) =>
         {
             clock.Advance(TimeSpan.FromHours(1));
             return ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create());
@@ -181,7 +182,7 @@ public sealed class ProxyRouteTests
         ConnectionRoute route = Route(
             kind,
             proxy.Endpoint,
-            async cancellationToken =>
+            async (_, cancellationToken) =>
             {
                 await Task.Yield();
                 clock.Advance(2 * ConnectTimeout);
@@ -272,7 +273,7 @@ public sealed class ProxyRouteTests
         ConnectionRoute route = Route(
             kind,
             proxy.Endpoint,
-            cancellationToken =>
+            (_, cancellationToken) =>
             {
                 cancellationToken.Register(() => release.Wait(token));
                 asked.SetResult(cancellationToken);
@@ -312,7 +313,7 @@ public sealed class ProxyRouteTests
         ConnectionRoute route = Route(
             kind,
             Target,
-            _ =>
+            (_, _) =>
             {
                 asked = true;
                 return ValueTask.FromResult<ProxyCredentials?>(null);
@@ -363,7 +364,7 @@ public sealed class ProxyRouteTests
                 kind,
                 Target,
                 inTheCallback
-                    ? _ =>
+                    ? (_, _) =>
                     {
                         asked.SetResult();
                         return new ValueTask<ProxyCredentials?>(answer.Task);
@@ -416,7 +417,7 @@ public sealed class ProxyRouteTests
             ConnectionRoute route = Route(
                 kind,
                 proxy.Endpoint,
-                _ => atOnce ? throw failure : ValueTask.FromException<ProxyCredentials?>(failure)
+                (_, _) => atOnce ? throw failure : ValueTask.FromException<ProxyCredentials?>(failure)
             );
 
             Exception? thrown = await Record.ExceptionAsync(() =>
@@ -491,7 +492,7 @@ public sealed class ProxyRouteTests
         ConnectionRoute route = Route(
             kind,
             Target,
-            _ =>
+            (_, _) =>
             {
                 asked = true;
                 return ValueTask.FromResult<ProxyCredentials?>(null);
@@ -654,6 +655,77 @@ public sealed class ProxyRouteTests
         );
     }
 
+    // Each question names its own proxy, whichever comes first: a login that went to the other one would be a password given
+    // away.
+    [Theory(Timeout = 30_000)]
+    [InlineData("socks5", "socks5")]
+    [InlineData("socks5", "http")]
+    [InlineData("http", "socks5")]
+    [InlineData("http", "http")]
+    public async Task Each_of_two_proxies_is_named_in_its_question_and_gets_its_own_login(string nearKind, string farKind)
+    {
+        var far = new RemoteEndpoint("far.example", 3128);
+        await using var proxies = new ScriptedProxy(async session =>
+        {
+            await PlayAsync(session, Steps(nearKind, far, "near", "first"));
+            await PlayAsync(session, Steps(farKind, Target, "far", "second"));
+            await session.ExpectEndAsync();
+        });
+        var asked = new ConcurrentQueue<RemoteEndpoint>();
+        ConnectionRoute near = Route(nearKind, proxies.Endpoint, FindLogin);
+
+        Stream stream = await Route(farKind, far, FindLogin, near)
+            .OpenAsync(new ConnectionRequest(Target), TestContext.Current.CancellationToken);
+
+        await stream.DisposeAsync();
+        await proxies.Script;
+        Assert.Equal(2, asked.Count);
+        Assert.Contains(proxies.Endpoint, asked);
+        Assert.Contains(far, asked);
+
+        ValueTask<ProxyCredentials?> FindLogin(ProxyCredentialsRequest request, CancellationToken cancellationToken)
+        {
+            asked.Enqueue(request.Proxy);
+            return ValueTask.FromResult<ProxyCredentials?>(
+                request.Proxy == far ? TestLogin.Create("far", "second") : TestLogin.Create("near", "first")
+            );
+        }
+    }
+
+    // What the user has to look at: the host when the proxy did not reach it, and else the proxy, which will not.
+    [Theory(Timeout = 30_000)]
+    [InlineData("socks5", "0501", true)]
+    [InlineData("socks5", "0502", false)]
+    [InlineData("socks5", "0503", true)]
+    [InlineData("socks5", "0504", true)]
+    [InlineData("socks5", "0505", true)]
+    [InlineData("socks5", "0506", true)]
+    [InlineData("socks5", "0507", false)]
+    [InlineData("socks5", "0508", false)]
+    [InlineData("http", "HTTP/1.1 403 Forbidden\r\n\r\n", false)]
+    [InlineData("http", "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n", false)]
+    [InlineData("http", "HTTP/1.1 502 Bad Gateway\r\n\r\n", true)]
+    [InlineData("http", "HTTP/1.1 504 Gateway Timeout\r\n\r\n", true)]
+    public async Task A_refusal_is_about_the_host_only_where_the_proxy_did_not_reach_it(string kind, string said, bool isHost)
+    {
+        (byte[] Heard, byte[] Said)[] steps = Steps(kind, withLogin: false);
+        await using var proxy = new ScriptedProxy(async session =>
+        {
+            await PlayAsync(session, steps[..^1]);
+            await session.ExpectAsync(steps[^1].Heard);
+            await session.SendAsync(kind == "http" ? Encoding.ASCII.GetBytes(said) : Convert.FromHexString(said));
+            await session.ExpectEndAsync();
+        });
+
+        var refusal = await Assert.ThrowsAnyAsync<RemoteException>(() =>
+            Route(kind, proxy.Endpoint).OpenAsync(new ConnectionRequest(Target), TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(isHost ? Target : proxy.Endpoint, refusal.Endpoint);
+        Assert.Equal(isHost, refusal.IsTransient);
+        await proxy.Script;
+    }
+
     // The timeout is logged by the route it ends, once, and names the phase it ended.
     [Fact(Timeout = 30_000)]
     public async Task A_failure_is_logged_once()
@@ -700,6 +772,8 @@ public sealed class ProxyRouteTests
             kind == "socks5" ? new Socks5Route(Target) { Via = null! } : (object)new HttpConnectRoute(Target) { Via = null! }
         );
         await Assert.ThrowsAsync<ArgumentNullException>(() => Route(kind, Target).OpenAsync(null!));
+        Assert.Throws<ArgumentNullException>(() => new ProxyCredentialsRequest(null!));
+        Assert.Throws<ArgumentNullException>(() => new ProxyCredentialsRequest(Target) { Proxy = null! });
         var empty = new RecordingRoute((_, _) => Task.FromResult<Stream>(null!));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             Route(kind, Target, via: empty).OpenAsync(new ConnectionRequest(Target))
@@ -714,7 +788,7 @@ public sealed class ProxyRouteTests
     private static ConnectionRoute Route(
         string kind,
         RemoteEndpoint proxy,
-        Func<CancellationToken, ValueTask<ProxyCredentials?>>? credentials = null,
+        Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>>? credentials = null,
         ConnectionRoute? via = null
     ) =>
         kind switch
@@ -724,8 +798,9 @@ public sealed class ProxyRouteTests
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind of proxy."),
         };
 
-    private static Func<CancellationToken, ValueTask<ProxyCredentials?>> Give(ProxyCredentials credentials) =>
-        _ => ValueTask.FromResult<ProxyCredentials?>(credentials);
+    private static Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>> Give(
+        ProxyCredentials credentials
+    ) => (_, _) => ValueTask.FromResult<ProxyCredentials?>(credentials);
 
     // What a proxy hears from a route to host.example:22, with the login user and password or without one, and what it says
     // to that until the tunnel stands (RFC 1928, RFC 1929, RFC 9110 section 9.3.6, RFC 7617).
@@ -756,6 +831,26 @@ public sealed class ProxyRouteTests
             ],
         };
         return [.. steps.Select(step => (Convert.FromHexString(step.Heard), Convert.FromHexString(step.Said)))];
+    }
+
+    // The same for another target, a name, and another login.
+    private static (byte[] Heard, byte[] Said)[] Steps(string kind, RemoteEndpoint target, string userName, string password)
+    {
+        if (kind == "http")
+        {
+            string login = Convert.ToBase64String(Encoding.ASCII.GetBytes($"{userName}:{password}"));
+            string request = $"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\nProxy-Authorization: Basic {login}\r\n\r\n";
+            return [(Encoding.ASCII.GetBytes(request), "HTTP/1.1 200 OK\r\n\r\n"u8.ToArray())];
+        }
+
+        return
+        [
+            ([5, 2, 0, 2], [5, 2]),
+            ([1, .. Counted(userName), .. Counted(password)], [1, 0]),
+            ([5, 1, 0, 3, .. Counted(target.Host), (byte)(target.Port >> 8), (byte)target.Port], [5, 0, 0, 1, 0, 0, 0, 0, 0, 0]),
+        ];
+
+        static byte[] Counted(string text) => [(byte)text.Length, .. Encoding.ASCII.GetBytes(text)];
     }
 
     private static string Hex(string text) => Convert.ToHexString(Encoding.ASCII.GetBytes(text));

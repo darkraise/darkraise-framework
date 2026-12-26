@@ -19,7 +19,10 @@ public class RemoteConnectionException : RemoteException
     )
         : base(message, isTransient, endpoint, innerException) { }
 
-    /// <summary>What the connect was doing when it failed, or null when the connection had been open.</summary>
+    /// <summary>
+    /// What the connect was doing when it failed, or null when the connection had been open. Null does not say that the
+    /// connection is gone: the end of an SFTP session alone has no phase either, and the connection goes on.
+    /// </summary>
     public RemotePhase? Phase { get; init; }
 
     /// <summary>

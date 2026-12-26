@@ -237,6 +237,28 @@ FAULTS = [
             Socks5Route proxy => proxy.With(""",
         ["SshReconnectingConnectionTests.Every_attempt_goes_by_the_jump_hosts_of_the_first_connect"],
     ),
+    # Two places, one for each kind of proxy. A SOCKS5 exchange does not know the target, so it names that of the test.
+    Fault(
+        "F21",
+        "Connections/ProxyExchange.cs",
+        ".AskAsync(credentials, _proxy, deadline,",
+        """.AskAsync(credentials, Planted.On("F21") ? new RemoteEndpoint("host.example", 22) : _proxy, deadline,""",
+        ["ProxyRouteTests.Each_of_two_proxies_is_named_in_its_question_and_gets_its_own_login"],
+    ),
+    Fault(
+        "F21",
+        "Connections/HttpConnectRoute.cs",
+        ".AskAsync(credentials, Proxy, request.Deadline,",
+        """.AskAsync(credentials, Planted.On("F21") ? request.Target : Proxy, request.Deadline,""",
+        ["ProxyRouteTests.Each_of_two_proxies_is_named_in_its_question_and_gets_its_own_login"],
+    ),
+    Fault(
+        "F22",
+        "Connections/ProxyAnswer.cs",
+        "isTransient ? target : proxy)",
+        """isTransient && !Planted.On("F22") ? target : proxy)""",
+        ["ProxyRouteTests.A_refusal_is_about_the_host_only_where_the_proxy_did_not_reach_it"],
+    ),
 ]
 
 

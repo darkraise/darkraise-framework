@@ -204,7 +204,7 @@ public sealed class SshReconnectingConnectionTests
         Assert.All(host.Targets, static target => Assert.Equal(new RemoteEndpoint("jump.test", 22), target));
         Assert.Equal(where.EndsWith("proxy", StringComparison.Ordinal) ? 2 : 0, logins);
 
-        ValueTask<ProxyCredentials?> LogIn(CancellationToken cancellationToken)
+        ValueTask<ProxyCredentials?> LogIn(ProxyCredentialsRequest request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref logins);
             return ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create());
@@ -536,7 +536,7 @@ public sealed class SshReconnectingConnectionTests
         options.Route = new Socks5Route(ProxyHost)
         {
             Via = host,
-            Credentials = _ =>
+            Credentials = (_, _) =>
             {
                 Interlocked.Increment(ref logins);
                 return ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create());

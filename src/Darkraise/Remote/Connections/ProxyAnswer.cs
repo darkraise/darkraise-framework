@@ -49,9 +49,9 @@ internal abstract class ProxyAnswer(RemoteEndpoint proxy, RemoteEndpoint target,
     protected abstract int Read(ReadOnlySpan<byte> part);
 
     // `reason` is the proxy's own words, escaped, or its code in words. A refusal is transient when the proxy says that it
-    // could not reach the host, as that failure is without a proxy.
+    // could not reach the host, as that failure is without a proxy, and it is about the host then and not about the proxy.
     protected RemoteConnectionException Refused(string reason, bool isTransient = false) =>
-        new(Refusal(reason), isTransient, proxy) { Phase = RemotePhase.ProxyHandshake };
+        new(Refusal(reason), isTransient, isTransient ? target : proxy) { Phase = RemotePhase.ProxyHandshake };
 
     // The proxy did not take the login, or wants one where there is none. The same connect will not fare better.
     protected RemoteAuthenticationException NotLoggedIn(string reason) => new(Refusal(reason), proxy);

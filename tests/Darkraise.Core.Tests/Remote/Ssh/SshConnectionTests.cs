@@ -983,6 +983,7 @@ public sealed class SshConnectionTests
         [
             new OperationCanceledException("The application's own."),
             new RemoteConnectionException("The proxy said no.", isTransient: false, Proxy),
+            new RemoteTimeoutException("The proxy was slow.", Proxy),
             new TestFailure(),
         ];
         foreach (Exception expected in thrown)
@@ -990,6 +991,7 @@ public sealed class SshConnectionTests
             var route = new RecordingRoute((_, _) => Task.FromException<Stream>(expected));
             Exception? error = await Record.ExceptionAsync(() => SshConnection.ConnectAsync(SshFace.OptionsFor(route), Token));
             Assert.Same(expected, error);
+            Assert.Null((error as RemoteTimeoutException)?.Phase);
         }
 
         var empty = new RecordingRoute((_, _) => Task.FromResult<Stream>(null!));
