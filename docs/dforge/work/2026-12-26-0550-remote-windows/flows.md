@@ -74,18 +74,18 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | G7 | Two agents, the first off | 16 | core SshAuthenticatorAgentTests.An_agent_that_is_of_no_use_ends_no_login | runner 9 | |
 | G8 | Both hold the key, one says no | 37 | core SshAuthenticatorAgentCertificateTests.A_key_that_was_declined_is_asked_for_once_in_a_walk | - | |
 | G9 | No Pageant | 16 | fake PageantConnectorTests.Without_a_pipe_and_a_window_no_Pageant_answers | - | |
-| G10 | Pageant started later, the same object finds it | 16 | - | fake 7 | |
+| G10 | Pageant started later, the same object finds it | 16 | - | fake 7 | fake PageantConnectorTests.One_connector_finds_a_Pageant_that_is_started_later_and_misses_one_that_has_ended |
 | G11 | Pageant ends between list and sign, or was started again | 21 | - | fake 9, runner 9 | |
 | G12 | The search fails | 16 | fake PageantConnectorTests.A_search_that_fails_is_no_Pageant_either_and_says_why | - | |
 | G13 | Busy pipes in front | 17 | real PageantConnectorTests.Pipes_that_are_taken_do_not_hide_the_one_that_answers | - | |
-| G14 | All pipes stay busy: 2 s together, not each | 17 | real PageantConnectorTests.Two_seconds_for_all_pipes_and_the_window_is_next | real 7 | |
+| G14 | All pipes stay busy: 2 s together, not each | 17 | real PageantConnectorTests.Two_seconds_for_all_pipes_and_the_window_is_next | real 7 | real PageantConnectorTests.Pipes_that_stay_busy_share_the_two_seconds |
 | G15 | Pipe does not open | 17 | real PageantConnectorTests.A_pipe_that_does_not_open_is_passed_over | - | |
-| G16 | A stranger's pipe | 17 | real PageantConnectorTests.A_pipe_of_another_owner_is_passed_over | real 7 | |
+| G16 | A stranger's pipe | 17 | real PageantConnectorTests.A_pipe_of_another_owner_is_passed_over | real 7 | real PageantConnectorTests.Only_a_pipe_of_the_user_is_asked |
 | G17 | A name that leads elsewhere | 17 | fake PageantPipesTests.Any_other_name_is_refused | - | |
 | G18 | A pipe's server acts as the user | 17 | real PageantConnectorTests.The_server_of_a_pipe_does_not_learn_who_asks | - | |
-| G19 | A stranger's window | 18 | fake PageantWindowTests.A_window_of_somebody_else_does_not_hide_ours | real 7 | |
+| G19 | A stranger's window | 18 | fake PageantWindowTests.A_window_of_somebody_else_does_not_hide_ours | real 7 | real PageantWindowMessageTests.A_window_is_its_users_and_nobody_elses |
 | G20 | Endless windows | 18 | fake PageantWindowTests.A_walk_without_an_end_is_left | - | |
-| G21 | A stranger made the mapping | 19 | - | real 7 | |
+| G21 | A stranger made the mapping | 19 | - | real 7 | real PageantWindowTests.Memory_that_somebody_else_has_made_is_not_used |
 | G22 | Window gives 0, or is gone: its number | 20 | real PageantConnectorTests.A_window_that_does_not_answer_is_named_by_the_client | real 8 | |
 | G23 | Binding refused | 21 | core SshAgentBindingTests.Only_the_word_for_success_is_a_binding | runner 9 | |
 | G24 | Binding unanswered or hung up on, over the window | 21 | core SshAgentBindingTests.An_agent_that_has_no_answer_is_connected_to_once_more_and_not_bound | fake 9 | |

@@ -25,7 +25,7 @@ internal static class PageantWindow
     // Pageant's thread answers only once its user has typed a passphrase it may be asking for.
     private const uint AnswerMilliseconds = 10 * 60 * 1000;
 
-    // In one walk. Any program can make windows with this name, also while the walk goes on.
+    // Of each kind in one walk. Any program can make windows with this name, also while the walk goes on.
     private const int MaxWindows = 64;
 
     // The first window of the class and title whose program runs as the user, or 0.
@@ -39,29 +39,12 @@ internal static class PageantWindow
     }
 
     // Walks the top-level windows and then those that only take messages. gpg-agent's is one of these, and the first walk does
-    // not reach it behind another program's window. `next` gives the window behind `previous` under `parent`, or 0.
+    // not reach it behind another program's window. `next` gives the window behind `previous` under `parent`, or 0. It gives 0 as
+    // well when `previous` has closed meanwhile, which may hide ours behind it, so a walk that found none is done once more.
     public static nint FirstOf(Func<nint, nint, nint> next, Func<nint, bool> isOurs)
     {
-        nint[] parents = [0, NativeConstants.HWND_MESSAGE];
-        foreach (nint parent in parents)
-        {
-            nint window = 0;
-            for (int i = 0; i < MaxWindows; i++)
-            {
-                window = next(parent, window);
-                if (window == 0)
-                {
-                    break;
-                }
-
-                if (isOurs(window))
-                {
-                    return window;
-                }
-            }
-        }
-
-        return 0;
+        nint found = WalkOnce(next, isOurs);
+        return found != 0 ? found : WalkOnce(next, isOurs);
     }
 
     // Whether the window has answered. The time is limited, but not by SMTO_ABORTIFHUNG: a thread that waits for a passphrase
@@ -90,12 +73,47 @@ internal static class PageantWindow
         }
     }
 
-    // Puts the request, a length and its message, into shared memory, has `send` tell Pageant the memory's name, and takes the
-    // answer out, which has the same form.
-    public static unsafe byte[] Exchange(ReadOnlySpan<byte> request, Func<string, bool> send)
+    // The memory of a request in the words of SDDL: it belongs to the user, and nobody else may open it. Pageant compares the
+    // owner with its user, and without a word an elevated program's memory would belong to a group.
+    public static string DescriptorOf(SecurityIdentifier user) => $"O:{user}D:P(A;;GA;;;{user})";
+
+    // A process or a token that does not open belongs to somebody else. Windows would refuse the message as well.
+    public static bool IsOwnedBy(nint window, SecurityIdentifier user)
     {
-        // Pageant compares the owner with its user, and without a word an elevated program's memory would belong to a group.
-        string user = PageantPipes.CurrentUser().Value;
+        _ = NativeMethods.GetWindowThreadProcessId(window, out uint processId);
+        nint process = NativeMethods.OpenProcess(NativeConstants.PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (process == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!NativeMethods.OpenProcessToken(process, NativeMethods.TOKEN_QUERY, out nint token))
+            {
+                return false;
+            }
+
+            try
+            {
+                using var identity = new WindowsIdentity(token);
+                return identity.User == user;
+            }
+            finally
+            {
+                _ = NativeMethods.CloseHandle(token);
+            }
+        }
+        finally
+        {
+            _ = NativeMethods.CloseHandle(process);
+        }
+    }
+
+    // Puts the request, a length and its message, into shared memory, has `send` tell Pageant the memory's name, and takes the
+    // answer out, which has the same form. The memory has a new name each time; a test gives one that somebody has taken.
+    public static unsafe byte[] Exchange(ReadOnlySpan<byte> request, Func<string, bool> send, string? mappingName = null)
+    {
         nint descriptor = 0;
         nint mapping = 0;
         nint view = 0;
@@ -103,7 +121,7 @@ internal static class PageantWindow
         {
             if (
                 !NativeMethods.ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                    $"O:{user}D:P(A;;GA;;;{user})",
+                    DescriptorOf(PageantPipes.CurrentUser()),
                     NativeMethods.SDDL_REVISION_1,
                     out descriptor,
                     0
@@ -118,7 +136,7 @@ internal static class PageantWindow
                 Length = (uint)sizeof(SECURITY_ATTRIBUTES),
                 SecurityDescriptor = descriptor,
             };
-            string name = "PageantRequest" + RandomNumberGenerator.GetHexString(32, lowercase: true);
+            string name = mappingName ?? "PageantRequest" + RandomNumberGenerator.GetHexString(32, lowercase: true);
             mapping = NativeMethods.CreateFileMappingW(
                 NativeMethods.INVALID_HANDLE_VALUE,
                 (nint)(&attributes),
@@ -169,6 +187,30 @@ internal static class PageantWindow
         }
     }
 
+    private static nint WalkOnce(Func<nint, nint, nint> next, Func<nint, bool> isOurs)
+    {
+        nint[] parents = [0, NativeConstants.HWND_MESSAGE];
+        foreach (nint parent in parents)
+        {
+            nint window = 0;
+            for (int i = 0; i < MaxWindows; i++)
+            {
+                window = next(parent, window);
+                if (window == 0)
+                {
+                    break;
+                }
+
+                if (isOurs(window))
+                {
+                    return window;
+                }
+            }
+        }
+
+        return 0;
+    }
+
     // The memory is still open to whoever answered, so its length is read once and written again into the copy: what goes on to
     // the reader has the length it says.
     private static byte[] TakeAnswer(ReadOnlySpan<byte> memory)
@@ -177,39 +219,6 @@ internal static class PageantWindow
         byte[] answer = memory[..(PageantStream.LengthSize + length)].ToArray();
         BinaryPrimitives.WriteInt32BigEndian(answer, length);
         return answer;
-    }
-
-    // A process or a token that does not open belongs to somebody else. Windows would refuse the message as well.
-    private static bool IsOwnedBy(nint window, SecurityIdentifier user)
-    {
-        _ = NativeMethods.GetWindowThreadProcessId(window, out uint processId);
-        nint process = NativeMethods.OpenProcess(NativeConstants.PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
-        if (process == 0)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (!NativeMethods.OpenProcessToken(process, NativeMethods.TOKEN_QUERY, out nint token))
-            {
-                return false;
-            }
-
-            try
-            {
-                using var identity = new WindowsIdentity(token);
-                return identity.User == user;
-            }
-            finally
-            {
-                _ = NativeMethods.CloseHandle(token);
-            }
-        }
-        finally
-        {
-            _ = NativeMethods.CloseHandle(process);
-        }
     }
 
     private static RemoteConnectionException NotHandedOver(int error) =>

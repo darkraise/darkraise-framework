@@ -1,14 +1,18 @@
 using System.Buffers.Binary;
+using System.ComponentModel;
 using System.IO.MemoryMappedFiles;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Agent;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Remote;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Win32UI.Tests.Remote;
 
@@ -71,7 +75,7 @@ public sealed class PageantConnectorTests
         {
             for (int i = 0; i < 5; i++)
             {
-                taken.Add(new TakenPipe());
+                taken.Add(new TakenPipe(FakePageant.ServeWithLongWait));
             }
 
             string name = FakePageant.NewPipeName();
@@ -81,7 +85,7 @@ public sealed class PageantConnectorTests
                 Time = new FakeTimeProvider(),
             };
 
-            // A connector that waited 2 seconds for each would come 5 seconds too late.
+            // Neither 2 seconds for each nor the minute that the maker of each has set is over by then.
             await using Stream stream = await connector
                 .ConnectAsync(TestContext.Current.CancellationToken)
                 .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
@@ -97,12 +101,13 @@ public sealed class PageantConnectorTests
     [Fact(Timeout = Limit)]
     public async Task A_pipe_that_is_taken_is_tried_again_until_it_is_free()
     {
-        using var taken = new TakenPipe();
-        var connector = new PageantConnector(() => [taken.Name], NoWindow, NoSend) { Time = new FakeTimeProvider() };
+        using var taken = new TakenPipe(FakePageant.Serve);
+        var clock = new SearchClock();
+        var connector = new PageantConnector(() => [taken.Name], NoWindow, NoSend) { Time = clock };
         Task<Stream> connecting = connector.ConnectAsync(TestContext.Current.CancellationToken);
 
-        // Time to meet the pipe while it is taken. Where that is too short, the test sees less and still passes.
-        await Task.Delay(50, TestContext.Current.CancellationToken);
+        // At its start and before each try: the pipe was met twice while it was taken.
+        await clock.IsReadAsync(4, connecting, TestContext.Current.CancellationToken);
         Assert.False(connecting.IsCompleted);
         Task accepting = taken.SetFreeAsync(TestContext.Current.CancellationToken);
 
@@ -114,16 +119,12 @@ public sealed class PageantConnectorTests
     [Fact(Timeout = Limit)]
     public async Task Two_seconds_for_all_pipes_and_the_window_is_next()
     {
-        using var taken = new TakenPipe();
-        var time = new FakeTimeProvider();
-        var searching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var one = new TakenPipe(FakePageant.Serve);
+        using var other = new TakenPipe(FakePageant.Serve);
+        var clock = new SearchClock();
         bool isWindowWanted = false;
         var connector = new PageantConnector(
-            () =>
-            {
-                searching.SetResult();
-                return [taken.Name];
-            },
+            () => [one.Name, other.Name],
             () =>
             {
                 Volatile.Write(ref isWindowWanted, true);
@@ -132,19 +133,40 @@ public sealed class PageantConnectorTests
             NoSend
         )
         {
-            Time = time,
+            Time = clock,
         };
         Task<Stream> connecting = connector.ConnectAsync(TestContext.Current.CancellationToken);
-        await searching.Task;
+        await clock.IsReadAsync(1, connecting, TestContext.Current.CancellationToken);
 
-        time.Advance(TimeSpan.FromMilliseconds(1999));
-        await Task.Delay(50, TestContext.Current.CancellationToken);
+        clock.Advance(TimeSpan.FromMilliseconds(1999));
+        clock.ForgetReads();
+
+        // The first of them may have begun before the clock was set, and both pipes are tried behind the others.
+        await clock.IsReadAsync(4, connecting, TestContext.Current.CancellationToken);
         Assert.False(Volatile.Read(ref isWindowWanted));
-        time.Advance(TimeSpan.FromMilliseconds(1));
+
+        // The clock stands from here on: with a time for each of them the second pipe would never be given up.
+        clock.Advance(TimeSpan.FromMilliseconds(1));
 
         await using Stream stream = await connecting;
         Assert.True(Volatile.Read(ref isWindowWanted));
         Assert.True(stream.CanWrite);
+    }
+
+    // Half a second goes by with each look at the clock, so two seconds are over after three tries, whichever pipes they were
+    // for.
+    [Fact(Timeout = Limit)]
+    public async Task Pipes_that_stay_busy_share_the_two_seconds()
+    {
+        using var one = new TakenPipe(FakePageant.Serve);
+        using var other = new TakenPipe(FakePageant.Serve);
+        var clock = new SearchClock { Step = TimeSpan.FromSeconds(0.5) };
+        var connector = new PageantConnector(() => [one.Name, other.Name], () => Window, NoSend) { Time = clock };
+
+        await using Stream stream = await connector.ConnectAsync(TestContext.Current.CancellationToken);
+
+        Assert.IsNotType<NamedPipeClientStream>(stream);
+        Assert.Equal(5, clock.Reads);
     }
 
     // The clock stands still, so a connector that tried it again would never come to the window.
@@ -154,6 +176,7 @@ public sealed class PageantConnectorTests
         string name = FakePageant.NewPipeName();
         await using NamedPipeServerStream server = FakePageant.Serve(
             name,
+            owner: null,
             client: new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null)
         );
         var connector = new PageantConnector(() => [name], () => Window, NoSend) { Time = new FakeTimeProvider() };
@@ -180,6 +203,35 @@ public sealed class PageantConnectorTests
         await using Stream stream = await connector.ConnectAsync(TestContext.Current.CancellationToken);
 
         await AssertAreJoinedAsync(stream, ownServer);
+    }
+
+    // The same pipe is a stranger's to a connector that looks for another user's Pageant. No byte is sent to it.
+    [Fact(Timeout = Limit)]
+    public async Task Only_a_pipe_of_the_user_is_asked()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        string name = FakePageant.NewPipeName();
+        await using NamedPipeServerStream server = FakePageant.Serve(name);
+        var stranger = new PageantConnector(() => [name], () => Window, NoSend)
+        {
+            Time = new FakeTimeProvider(),
+            User = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+        };
+        var own = new PageantConnector(() => [name], NoWindow, NoSend) { Time = new FakeTimeProvider() };
+
+        Task arriving = server.WaitForConnectionAsync(token);
+        await using (Stream passedOver = await stranger.ConnectAsync(token))
+        {
+            Assert.IsNotType<NamedPipeClientStream>(passedOver);
+        }
+
+        await arriving;
+        Assert.Equal(0, await server.ReadAsync(new byte[1], token));
+        server.Disconnect();
+        arriving = server.WaitForConnectionAsync(token);
+        await using Stream taken = await own.ConnectAsync(token);
+        await arriving;
+        await AssertAreJoinedAsync(taken, server);
     }
 
     // Whoever made the pipe may be anybody until its owner is known, and a server can act as its client while that lets it.
@@ -232,6 +284,44 @@ public sealed class PageantConnectorTests
         Assert.Equal(RemotePhase.Connecting, error.Phase);
         Assert.True(error.IsTransient);
         Assert.Null(error.InnerException);
+    }
+
+    // An application makes one connector and keeps it, and its user starts and ends Pageant when they like.
+    [Fact(Timeout = Limit)]
+    public async Task One_connector_finds_a_Pageant_that_is_started_later_and_misses_one_that_has_ended()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        List<string> pipes = [];
+        nint window = 0;
+        var connector = new PageantConnector(
+            () => [.. pipes],
+            () => window,
+            static (_, mapping) =>
+            {
+                FakePageant.Answer(mapping, FakePageant.ListAnswer("behind the window"));
+                return true;
+            }
+        )
+        {
+            Time = new FakeTimeProvider(),
+        };
+        await Assert.ThrowsAsync<RemoteConnectionException>(() => connector.ConnectAsync(token));
+
+        window = Window;
+        await AssertListsAsync(connector, "behind the window").WaitAsync(token);
+
+        string name = FakePageant.NewPipeName();
+        await using (NamedPipeServerStream server = FakePageant.Serve(name))
+        {
+            pipes.Add(name);
+            Task serving = AnswerAsync(server, FakePageant.ListAnswer("behind the pipe"));
+            await AssertListsAsync(connector, "behind the pipe").WaitAsync(token);
+            await serving;
+        }
+
+        pipes.Clear();
+        window = 0;
+        await Assert.ThrowsAsync<RemoteConnectionException>(() => connector.ConnectAsync(token));
     }
 
     [Fact(Timeout = Limit)]
@@ -305,7 +395,7 @@ public sealed class PageantConnectorTests
     [Fact(Timeout = Limit)]
     public async Task A_connect_that_is_cancelled_at_a_pipe_does_not_go_on_to_the_window()
     {
-        using var taken = new TakenPipe();
+        using var taken = new TakenPipe(FakePageant.Serve);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var searching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         bool isWindowWanted = false;
@@ -497,15 +587,48 @@ public sealed class PageantConnectorTests
         Assert.Equal(FakePageant.KeyBlob, identity.Key.Blob.ToArray());
     }
 
+    // The connector asks it when its search begins and before each try of a pipe.
+    private sealed class SearchClock : FakeTimeProvider
+    {
+        private readonly SemaphoreSlim _reads = new(0);
+
+        // How much time goes by with each look at the clock.
+        public TimeSpan Step { get; init; }
+
+        public int Reads => _reads.CurrentCount;
+
+        public override long GetTimestamp()
+        {
+            long now = base.GetTimestamp();
+            Advance(Step);
+            _reads.Release();
+            return now;
+        }
+
+        public void ForgetReads()
+        {
+            while (_reads.Wait(0)) { }
+        }
+
+        // Completes after that many reads, or when the search has ended before.
+        public async Task IsReadAsync(int count, Task searching, CancellationToken cancellationToken)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                await Task.WhenAny(_reads.WaitAsync(cancellationToken), searching);
+            }
+        }
+    }
+
     // A pipe whose only instance has its client.
     private sealed class TakenPipe : IDisposable
     {
         private readonly NamedPipeClientStream _client;
 
-        public TakenPipe()
+        public TakenPipe(Func<string, NamedPipeServerStream> serve)
         {
             Name = FakePageant.NewPipeName();
-            Server = FakePageant.Serve(Name);
+            Server = serve(Name);
             _client = new NamedPipeClientStream(".", Name, PipeDirection.InOut, PipeOptions.Asynchronous);
             _client.Connect(Limit);
             Server.WaitForConnection();
@@ -547,9 +670,30 @@ internal static class FakePageant
 
     public static string NewSuffix() => RandomNumberGenerator.GetHexString(64, lowercase: true);
 
+    public static NamedPipeServerStream Serve(string name) => Serve(name, owner: null);
+
+    // One instance of a pipe whose maker lets a client that names no time of its own wait for a minute.
+    public static NamedPipeServerStream ServeWithLongWait(string name)
+    {
+        nint pipe = NativeMethods.CreateNamedPipeW(
+            @"\\.\pipe\" + name,
+            NativeMethods.PIPE_ACCESS_INBOUND | NativeMethods.PIPE_ACCESS_OUTBOUND | NativeMethods.FILE_FLAG_OVERLAPPED,
+            NativeMethods.PIPE_REJECT_REMOTE_CLIENTS,
+            1,
+            4096,
+            4096,
+            60_000,
+            0
+        );
+        int error = Marshal.GetLastPInvokeError();
+        return pipe != NativeMethods.INVALID_HANDLE_VALUE
+            ? new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: false, new SafePipeHandle(pipe, true))
+            : throw new Win32Exception(error);
+    }
+
     // One instance of a pipe. Its owner is named, because in an elevated program Windows would take a group; `client` is the one
     // user who may open it. Both are the user where nothing else is said.
-    public static NamedPipeServerStream Serve(string name, SecurityIdentifier? owner = null, SecurityIdentifier? client = null)
+    public static NamedPipeServerStream Serve(string name, SecurityIdentifier? owner, SecurityIdentifier? client = null)
     {
         var security = new PipeSecurity();
         security.SetOwner(owner ?? User);

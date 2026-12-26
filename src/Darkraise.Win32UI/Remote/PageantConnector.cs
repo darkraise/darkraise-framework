@@ -59,6 +59,9 @@ public sealed class PageantConnector : SshAgentConnector
         _send = send;
     }
 
+    // Whose pipe is asked. Null is the user of this process at the time of a connect.
+    internal SecurityIdentifier? User { get; init; }
+
     // The clock of the pipes' limit.
     internal TimeProvider Time { get; init; } = TimeProvider.System;
 
@@ -122,32 +125,24 @@ public sealed class PageantConnector : SshAgentConnector
     // others can put any number of busy pipes beside the right one.
     private async Task<NamedPipeClientStream?> OpenPipeAsync(CancellationToken cancellationToken)
     {
-        using var limit = new CancellationTokenSource(PipeLimit, Time);
-        using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
-        SecurityIdentifier user = PageantPipes.CurrentUser();
+        long start = Time.GetTimestamp();
+        SecurityIdentifier user = User ?? PageantPipes.CurrentUser();
         string own = PageantPipes.NamePrefix + Environment.UserName;
         var waiting = new Queue<string>(_findPipes().OrderBy(name => IsOf(name, own) ? 0 : 1));
-        try
+        while (waiting.TryDequeue(out string? name) && Time.GetElapsedTime(start) < PipeLimit)
         {
-            while (waiting.TryDequeue(out string? name))
+            try
             {
-                try
+                if (await OpenAsync(name, user, cancellationToken).ConfigureAwait(false) is { } pipe)
                 {
-                    if (await OpenAsync(name, user, ending.Token).ConfigureAwait(false) is { } pipe)
-                    {
-                        return pipe;
-                    }
-                }
-                catch (TimeoutException)
-                {
-                    // Every instance of it is taken, or it is gone since it was found.
-                    waiting.Enqueue(name);
+                    return pipe;
                 }
             }
-        }
-        catch (OperationCanceledException) when (limit.IsCancellationRequested)
-        {
-            // The time is over. A caller who has given up as well is told so behind this.
+            catch (TimeoutException)
+            {
+                // Every instance of it is taken, or it is gone since it was found.
+                waiting.Enqueue(name);
+            }
         }
 
         return null;

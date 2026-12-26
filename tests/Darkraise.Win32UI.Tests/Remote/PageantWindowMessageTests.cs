@@ -1,3 +1,4 @@
+using System.Security.Principal;
 using Darkraise.Win32UI.Remote;
 using Darkraise.Win32UI.Tests.Automation.Windows;
 
@@ -16,6 +17,19 @@ public sealed class PageantWindowMessageTests
         Assert.Equal(window.Handle, PageantWindow.Find("STATIC", window.Title));
         Assert.Equal((nint)0, PageantWindow.Find("STATIC", window.Title + "."));
         Assert.Equal((nint)0, PageantWindow.Find("BUTTON", window.Title));
+    }
+
+    // The window is this program's, so to another user it is a stranger's.
+    [Fact]
+    public void A_window_is_its_users_and_nobody_elses()
+    {
+        using var window = new PumpedTestWindow($"darkraise pageant test {Guid.NewGuid()}");
+
+        Assert.True(PageantWindow.IsOwnedBy(window.Handle, FakePageant.User));
+        Assert.False(PageantWindow.IsOwnedBy(window.Handle, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null)));
+        Assert.False(
+            PageantWindow.IsOwnedBy(window.Handle, new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null))
+        );
     }
 
     // STATIC does not know the message and answers 0, as a window does that is no Pageant.

@@ -49,6 +49,43 @@ public sealed class PageantWindowTests
         Assert.Equal((nint)0, PageantWindow.FirstOf(Windows(topLevel: [10], messageOnly: [20]), _ => false));
     }
 
+    // Windows ends the walk at a window that is gone, as if there were none behind it.
+    [Fact]
+    public void A_window_that_closes_in_the_middle_of_the_walk_does_not_hide_ours()
+    {
+        List<nint> topLevel = [10, 20];
+
+        nint found = PageantWindow.FirstOf(
+            (parent, previous) => Windows([.. topLevel], messageOnly: [])(parent, previous),
+            window =>
+            {
+                // It closes while it is looked at.
+                _ = window == 10 && topLevel.Remove(window);
+                return window == 20;
+            }
+        );
+
+        Assert.Equal((nint)20, found);
+    }
+
+    [Fact]
+    public void A_walk_that_finds_nothing_is_done_once_more_and_not_a_third_time()
+    {
+        List<nint> asked = [];
+
+        nint found = PageantWindow.FirstOf(
+            Windows(topLevel: [10], messageOnly: [20]),
+            window =>
+            {
+                asked.Add(window);
+                return asked.Count > 4;
+            }
+        );
+
+        Assert.Equal((nint)0, found);
+        Assert.Equal([10, 20, 10, 20], asked);
+    }
+
     // Another program can make windows as fast as they are looked at, or have the walk go round in a circle.
     [Fact]
     public void A_walk_without_an_end_is_left()
@@ -59,6 +96,8 @@ public sealed class PageantWindowTests
         nint found = PageantWindow.FirstOf(
             (parent, _) =>
             {
+                // Without a limit of its own the walk ends here, and not with the test program.
+                Assert.InRange(parents.Count, 0, 300);
                 parents.Add(parent);
                 return parents.Count;
             },
@@ -69,10 +108,11 @@ public sealed class PageantWindowTests
             }
         );
 
+        // 64 windows of each kind, twice.
         Assert.Equal((nint)0, found);
-        Assert.Equal(128, asked);
-        Assert.InRange(parents.Count(parent => parent == 0), 64, 65);
-        Assert.InRange(parents.Count(parent => parent == MessageOnly), 64, 65);
+        Assert.Equal(256, asked);
+        Assert.InRange(parents.Count(parent => parent == 0), 128, 130);
+        Assert.InRange(parents.Count(parent => parent == MessageOnly), 128, 130);
     }
 
     [Fact]
@@ -154,6 +194,37 @@ public sealed class PageantWindowTests
         Assert.Equal(FakePageant.User, Assert.Single(owners));
         Assert.Equal($"Allow {FakePageant.User.Value}", Assert.Single(rules));
         Assert.Equal(MappingSize, Assert.Single(sizes));
+
+        // Only in an elevated program would the owner above be another one without the word for it.
+        Assert.Equal("O:S-1-5-18D:P(A;;GA;;;S-1-5-18)", PageantWindow.DescriptorOf(new SecurityIdentifier("S-1-5-18")));
+    }
+
+    // Whoever made it can read what is written into it.
+    [Fact]
+    public void Memory_that_somebody_else_has_made_is_not_used()
+    {
+        string name = "PageantRequest" + Guid.NewGuid().ToString("N");
+        using MemoryMappedFile stranger = MemoryMappedFile.CreateNew(name, MappingSize);
+        bool isSent = false;
+
+        RemoteConnectionException error = Assert.Throws<RemoteConnectionException>(() =>
+            PageantWindow.Exchange(
+                FakePageant.ListRequest,
+                mapping =>
+                {
+                    isSent = true;
+                    _ = FakePageant.Answer(mapping, FakePageant.WithLength([12]));
+                    return true;
+                },
+                name
+            )
+        );
+
+        Assert.Contains("(Windows error 183)", error.Message, StringComparison.Ordinal);
+        Assert.True(error.IsTransient);
+        Assert.False(isSent);
+        using MemoryMappedViewAccessor view = stranger.CreateViewAccessor();
+        Assert.Equal(0, view.ReadInt64(0));
     }
 
     [Fact]
@@ -254,14 +325,15 @@ public sealed class PageantWindowTests
         AssertIsGone(Assert.Single(names));
     }
 
-    // What FindWindowExW does: the window behind `previous` under `parent`, or 0.
+    // What FindWindowExW does: the window behind `previous` under `parent`, or 0, also when `previous` is gone.
     private static Func<nint, nint, nint> Windows(nint[] topLevel, nint[] messageOnly) =>
         (parent, previous) =>
         {
             Assert.Contains(parent, new[] { 0, MessageOnly });
             nint[] windows = parent == 0 ? topLevel : messageOnly;
-            int next = previous == 0 ? 0 : Array.IndexOf(windows, previous) + 1;
-            return next < windows.Length ? windows[next] : 0;
+            int at = Array.IndexOf(windows, previous);
+            int next = at + 1;
+            return (previous == 0 || at >= 0) && next < windows.Length ? windows[next] : 0;
         };
 
     private static void AssertIsGone(string mapping) =>

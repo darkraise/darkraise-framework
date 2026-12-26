@@ -174,7 +174,7 @@ Delivers: asked 15, 30 · Needs: phase 5 · Changes: `U/{SerialTerminal,SerialTe
 - Rules 10 to 13 and 15, the notes S5 and S6; flows E21 to E34, E36, E40 to E47, E49 to E53, gaps N9 to N14, faults F12 to F17
 - E52 is a schedule from a seed, as the class `TerminalSchedule` in `T/Telnet/TerminalChannelRulesTests.cs`, of which it reads that class alone: writers, cancels, breaks, a reader, a loss and a disposal; a failure prints the seed
 
-### Phase 7: Pageant: finding it, and who may answer
+### Phase 7: Pageant: finding it, and who may answer (done)
 Delivers: asked 16, 30 · Needs: phase 2 · Changes: `P/{PageantPipes,PageantWindow}.cs`, `U/PageantConnector.cs`, their tests · about 75 KB to read
 - Rules 16 to 19, the notes P10 and P11; flows G5, G6, G9, G10, G12 to G21, G26, G29, G30 and G45, gaps N15 to N19, faults F18 to F24
 - A test plays the stranger by giving the connector or `IsOwnedBy` another user's SID; none makes another account or needs to be elevated
@@ -292,3 +292,8 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 6 · S6 is mended in the README of Win32UI. Its other half is in core's README, shared text that waits for phase 12: "Reading a terminal channel" says that a serial port reads without an allocation, which is not true, and does not say that a serial port, unlike the others, gives what was written no second to leave
 - 2026-12-26 · phase 6 · The check: the half alone 9 s with `work_check.py --phase 6`, 341 passed; NOT RUN HERE: 8 tests of the Credential Manager and the other `Runner` classes. `planted.py --phase 6` on d62f47590: F12 to F17 found in 129 s, of which 120 are F13's four cases that wait 30 s each for an end that never comes
 - 2026-12-26 · phase 6 · `before_push.sh win32ui` did not build at first: CA2012 in a test of phase 5 (a `ValueTask` whose `IsFaulted` is asked) and CA1001 in the new schedule, neither seen by the quick program. Mended, with no rule switched off; then 347 passed, 24 skipped, and the known red of item 5 alone
+- 2026-12-26 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 7 · N18 was red first (0 for our window), then green with a second walk; `A_walk_without_an_end_is_left` now expects 256 windows and not 128, because rule 18 asks for two walks, and its delegate throws after 300 and not 200 for the same reason
+- 2026-12-26 · phase 7 · The 2 seconds of the pipes are asked of the clock before each try, in place of a cancellation by a timer: a try takes a millisecond, so nothing has to be cut off, and a clock of the test now sees each try. By that the two bare waits of 50 ms are gone. `User` of the connector may be null, which is the user at the time of the connect: rule 16 asks that a search that fails, this one too, leads on to the window
+- 2026-12-26 · phase 7 · What was green at once was seen red against a broken clause: N15 (the suffix ignored), N16 (a wait of 0, over pipes whose maker lets a client wait a minute; no second try), G10 (the window kept), G14 (4 s in place of 2; the time begun anew with each pipe). The rest by the planted faults. The mutant of G14 that never gives up spun for two minutes and was ended by its PID
+- 2026-12-26 · phase 7 · The check: the half alone 8 s with `work_check.py --phase 7`, 349 passed; NOT RUN HERE: 8 tests of the Credential Manager and the other `Runner` classes

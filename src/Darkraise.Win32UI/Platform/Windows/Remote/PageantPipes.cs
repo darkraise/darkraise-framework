@@ -24,7 +24,9 @@ internal static class PageantPipes
     private const int BlockSize = 16;
 
     // The names to try. It only lists: nothing is opened.
-    public static IReadOnlyList<string> Find() => Match(Directory.EnumerateFiles(Folder), Suffix());
+    public static IReadOnlyList<string> Find() => Find(Suffix());
+
+    public static IReadOnlyList<string> Find(string suffix) => Match(Directory.EnumerateFiles(Folder), suffix);
 
     // The names of the paths whose suffix and form are Pageant's. The part between holds no separator: .NET builds the path it
     // opens with Path.GetFullPath, which would turn pageant.x/../../UNC/host/share/x.<suffix>, a name that any user here can give

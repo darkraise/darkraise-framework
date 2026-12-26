@@ -98,6 +98,17 @@ public sealed class PageantPipesTests
     }
 
     [Fact]
+    public async Task The_pipes_of_this_computer_are_searched_for_the_suffix()
+    {
+        string suffix = FakePageant.NewSuffix();
+        string name = $"pageant.test {Guid.NewGuid()}.{suffix}";
+        await using NamedPipeServerStream server = FakePageant.Serve(name);
+
+        Assert.Equal([name], PageantPipes.Find(suffix));
+        Assert.Empty(PageantPipes.Find(FakePageant.NewSuffix()));
+    }
+
+    [Fact]
     public async Task A_pipe_is_its_owners_and_nobody_elses()
     {
         CancellationToken token = TestContext.Current.CancellationToken;
