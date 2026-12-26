@@ -25,9 +25,6 @@ internal sealed class FilterRunner(Matrix3x2D matrix, SvgWork work, Func<SvgGrou
     // Offsets and deviations past it move everything out of sight, and leave room to calculate with whole numbers.
     private const double Farthest = 1 << 24;
 
-    // What a step may need at most while it is made: both inputs in other colours, its result and a copy of that.
-    private const long WorkingPictures = 4;
-
     private readonly (double X, double Y) _scale = SvgTransforms.GetScale(matrix);
 
     /// <summary>
@@ -82,13 +79,15 @@ internal sealed class FilterRunner(Matrix3x2D matrix, SvgWork work, Func<SvgGrou
         for (int i = 0; i < results.Length; i++)
         {
             SvgFilterStep step = filter.Steps[i];
-            work.Charge((source.Pixels.Length * 4L) + i);
+            work.Charge((source.Pixels.Length * 4L * Math.Max(step.Inputs.Length, 1)) + i);
+            // What the step may need while it is made: its inputs in other colours, its result and two copies of that.
+            long working = Math.Min(step.Inputs.Length, i + 2) + 3;
             work.FilterPixels =
                 others
                 + source.HeldPixels
                 + (alpha?.HeldPixels ?? 0)
                 + results.Take(i).Sum(result => result?.HeldPixels ?? 0)
-                + (WorkingPictures * source.Pixels.Length);
+                + (working * source.Pixels.Length);
             FilterImage[] inputs = [.. step.Inputs.Select(Find)];
             RectI part = Intersect(ToPixels(step.Region, matrix), region);
             RectI tile = step is SvgFilterTile { Input: >= 0 } repeated
@@ -173,7 +172,11 @@ internal sealed class FilterRunner(Matrix3x2D matrix, SvgWork work, Func<SvgGrou
             case SvgFilterMerge:
                 FilterImage merged = Result(new FilterPixel[area.Width * area.Height]);
                 foreach (FilterImage layer in inputs)
+                {
+                    work.CancellationToken.ThrowIfCancellationRequested();
                     merged = Result(Combine(layer.As(isLinear), merged, Over));
+                }
+
                 return merged;
             case SvgFilterMatrix values:
                 return Result(Recolor(First(), values.Values));

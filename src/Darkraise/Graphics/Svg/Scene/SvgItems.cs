@@ -57,6 +57,17 @@ internal sealed class SvgGroup : SvgItem
         return bounds;
     }
 
+    /// <summary>A group of the same children elsewhere, without what else this one has.</summary>
+    internal SvgGroup With(Matrix3x2D transform) =>
+        new()
+        {
+            Transform = transform,
+            Children = Children,
+            Bounds = Bounds,
+            PaintedBounds = PaintedBounds,
+            LayerBounds = LayerBounds,
+        };
+
     /// <summary>Takes the boxes from the children, once they are complete.</summary>
     internal void Measure()
     {

@@ -83,6 +83,7 @@ internal sealed partial class SvgConverter
         if (!isDrawn || !IsShown(node))
             return;
         Enter();
+        _work.Charge(node.InheritedLength);
         switch (node.Name)
         {
             case "use":

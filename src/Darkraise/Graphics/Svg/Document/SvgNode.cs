@@ -19,6 +19,11 @@ internal sealed class SvgNode(SvgNode? parent, string name)
 
     internal List<SvgNode> Children { get; } = [];
 
+    /// <summary>
+    /// The characters of the values it has or inherits at most, which are read again for each element that inherits them.
+    /// </summary>
+    internal long InheritedLength { get; private set; } = parent?.InheritedLength ?? 0;
+
     /// <summary>The words of a piece of text.</summary>
     internal string Text { get; set; } = "";
 
@@ -41,13 +46,26 @@ internal sealed class SvgNode(SvgNode? parent, string name)
     internal string? Get(string attribute) => _attributes.TryGetValue(attribute, out Attribute own) ? own.Value : null;
 
     /// <summary>Gives an attribute the value of the file; the first of two that share a name is kept.</summary>
-    internal void Add(string attribute, string value) => _attributes.TryAdd(attribute, new Attribute(value, false));
+    internal void Add(string attribute, string value)
+    {
+        if (_attributes.TryAdd(attribute, new Attribute(value, false)))
+            CountInherited(attribute, value);
+    }
 
     /// <summary>Gives an attribute the value of a style sheet, unless an important value is there.</summary>
     internal void Style(string attribute, string value, bool isImportant)
     {
         if (!_attributes.TryGetValue(attribute, out Attribute own) || !own.IsImportant)
+        {
             _attributes[attribute] = new Attribute(value, isImportant);
+            CountInherited(attribute, value);
+        }
+    }
+
+    private void CountInherited(string attribute, string value)
+    {
+        if (SvgNames.IsInherited(attribute))
+            InheritedLength += value.Length;
     }
 
     /// <summary>

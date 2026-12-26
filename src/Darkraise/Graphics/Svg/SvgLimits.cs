@@ -51,7 +51,8 @@ public sealed record SvgLimits
     /// <summary>The most pixels the pictures of the filters may have together at any time: 2^27 unless set.</summary>
     /// <remarks>
     /// A pixel takes four bytes. A filter holds its source and the picture of each step that a later one still needs, a second
-    /// time for a step that works in linear light, and four more while it makes a step.
+    /// time for a step that works in linear light, and a few more while it makes a step. The tile of a pattern that would have
+    /// more is drawn smaller and enlarged.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public long MaxFilterPixels

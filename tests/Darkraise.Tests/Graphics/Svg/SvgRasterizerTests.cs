@@ -152,6 +152,18 @@ public sealed class SvgRasterizerTests
         {
             { "filters that draw each other", FilterChain(40) },
             {
+                "a merge of many layers",
+                $"<filter id=\"a\"><feFlood/><feMerge>{Repeat("<feMergeNode/>", 190_000)}</feMerge></filter><rect width=\"20\" height=\"20\" filter=\"url(#a)\"/>"
+            },
+            {
+                "a long value that many elements inherit",
+                $"<g stroke=\"red\" stroke-dasharray=\"{Repeat("1 ", 100_000)}\">{Repeat("<path d=\"M0 0h1\"/>", 50_000)}</g>"
+            },
+            {
+                "a gradient of many stops on many shapes",
+                $"<linearGradient id=\"a\">{Repeat("<stop/>", 50_000)}</linearGradient>{Repeat("<rect width=\"9\" height=\"9\" fill=\"url(#a)\"/>", 50_000)}"
+            },
+            {
                 "a rule of many declarations on many elements",
                 $"<style>rect{{{Repeat("fill:red;", 100_000)}}}</style>{Repeat("<rect/>", 100_000)}"
             },

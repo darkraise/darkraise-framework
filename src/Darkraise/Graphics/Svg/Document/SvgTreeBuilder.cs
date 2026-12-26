@@ -197,6 +197,7 @@ internal sealed class SvgTreeBuilder
                 Apply(node, declaration);
         }
 
+        _work.Charge(node.InheritedLength);
         parent?.Children.Add(node);
         if (node.Get("id") is { } id)
             _ids[id] = node;

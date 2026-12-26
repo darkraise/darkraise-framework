@@ -402,10 +402,7 @@ internal sealed partial class SvgConverter
                     : null;
                 SvgGroup root = pattern.Root;
                 if (fit is { } transform)
-                {
-                    root = new SvgGroup { Transform = transform, Children = pattern.Root.Children };
-                    root.Measure();
-                }
+                    root = root.With(transform);
 
                 return new SvgPattern(root, area, false, false, pattern.Transform, null);
             default:

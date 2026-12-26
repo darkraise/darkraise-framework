@@ -350,6 +350,7 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
             case SvgGradient gradient:
                 if (!Matrices.TryInvert(gradient.Transform, out _))
                     return null;
+                work.Charge(gradient.Stops.Length * 16L);
                 IEnumerable<GradientStop> stops =
                     opacity == 1
                         ? gradient.Stops
@@ -377,9 +378,10 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
         double pixels = pattern.Area.Width * x * pattern.Area.Height * y;
         if (!double.IsFinite(pixels))
             return null;
-        if (pixels > MaxTilePixels)
+        double most = Math.Min(MaxTilePixels, work.Limits.MaxFilterPixels);
+        if (pixels > most)
         {
-            double less = Math.Sqrt(MaxTilePixels / pixels);
+            double less = Math.Sqrt(most / pixels);
             (x, y) = (x * less, y * less);
         }
 
