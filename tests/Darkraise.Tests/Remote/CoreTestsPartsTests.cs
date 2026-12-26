@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Darkraise.Testing.Generators;
 using Darkraise.Tests.Testing.Census;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -28,13 +29,14 @@ public sealed partial class CoreTestsPartsTests
     ];
 
     [Fact]
-    public void The_two_parts_hold_every_file_and_share_no_test()
+    public void The_three_parts_hold_every_file_and_share_no_test()
     {
+        string[] ssh = Listed(Part("ssh"), "Include");
         string[] remote = Listed(Part("remote"), "Include");
         string[] others = [.. Sources.Except(Listed(Part("others"), "Remove"))];
 
-        Assert.Equal(Sources, remote.Union(others).Order(StringComparer.Ordinal));
-        string[] shared = [.. remote.Intersect(others)];
+        Assert.Equal(Sources, ssh.Union(remote).Union(others).Order(StringComparer.Ordinal));
+        string[] shared = [.. ssh.Intersect(remote), .. ssh.Intersect(others), .. remote.Intersect(others)];
         Assert.NotEmpty(shared);
         Assert.DoesNotContain(shared, HoldsATest);
     }
@@ -56,7 +58,16 @@ public sealed partial class CoreTestsPartsTests
     }
 
     [Fact]
-    public void The_server_tests_compile_without_the_other_files()
+    public void The_server_tests_compile_without_the_other_files() => AssertCompiles(Listed(ServerTests, "Include"));
+
+    // `others` is all but one folder and takes nothing from it, so only these two list what they need.
+    [Theory]
+    [InlineData("ssh")]
+    [InlineData("remote")]
+    public void A_part_of_the_Remote_module_compiles_without_the_other_files(string part) =>
+        AssertCompiles(Listed(Part(part), "Include"));
+
+    private static void AssertCompiles(string[] files)
     {
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string host = Path.Combine(Folder, "bin", configuration, "net10.0");
@@ -85,14 +96,9 @@ public sealed partial class CoreTestsPartsTests
             "darkraise-core-tests",
             [
                 CSharpSyntaxTree.ParseText(Usings, cancellationToken: TestContext.Current.CancellationToken),
-                .. Listed(ServerTests, "Include")
-                    .Select(file =>
-                        CSharpSyntaxTree.ParseText(
-                            Text(file),
-                            path: file,
-                            cancellationToken: TestContext.Current.CancellationToken
-                        )
-                    ),
+                .. files.Select(file =>
+                    CSharpSyntaxTree.ParseText(Text(file), path: file, cancellationToken: TestContext.Current.CancellationToken)
+                ),
             ],
             libraries.Select(file => MetadataReference.CreateFromFile(file)),
             new CSharpCompilationOptions(
@@ -103,9 +109,14 @@ public sealed partial class CoreTestsPartsTests
             )
         );
 
+        // Some tests read the registry, which the generator writes for the files of the part, as in the build.
+        CSharpGeneratorDriver
+            .Create(new TestRegistryGenerator())
+            .RunGeneratorsAndUpdateCompilation(compilation, out Compilation whole, out _, TestContext.Current.CancellationToken);
+
         string[] errors =
         [
-            .. compilation
+            .. whole
                 .GetDiagnostics(TestContext.Current.CancellationToken)
                 .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
                 .Select(diagnostic => diagnostic.ToString()),
@@ -136,9 +147,14 @@ public sealed partial class CoreTestsPartsTests
     private static string[] Matching(string pattern)
     {
         const string Below = "**/*.cs";
-        string[] found = pattern.EndsWith(Below, StringComparison.Ordinal)
-            ? [.. Sources.Where(file => file.StartsWith(pattern[..^Below.Length], StringComparison.Ordinal))]
-            : [.. Sources.Where(file => file == pattern)];
+        const string In = "*.cs";
+        Func<string, bool> matches =
+            pattern.EndsWith(Below, StringComparison.Ordinal)
+                ? file => file.StartsWith(pattern[..^Below.Length], StringComparison.Ordinal)
+            : pattern.EndsWith("/" + In, StringComparison.Ordinal)
+                ? file => file[..(file.LastIndexOf('/') + 1)] == pattern[..^In.Length]
+            : file => file == pattern;
+        string[] found = [.. Sources.Where(matches)];
         Assert.True(found.Length > 0, $"{pattern} is in the project file and finds no source.");
         return found;
     }

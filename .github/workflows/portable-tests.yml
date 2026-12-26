@@ -621,9 +621,9 @@ jobs:
         if: always()
         run: dotnet build-server shutdown || true
 
-  # One native build of all the tests outgrew the time the push run may take, so it is two builds side by side: the tests of
-  # the Remote module, and all others (FrameworkTestsPart in the project). Each has a floor of its own, and framework-agree
-  # holds the two together to the whole run under the JIT.
+  # One native build of all the tests outgrew the time the push run may take, so it is three builds side by side: the SSH tests of
+  # the Remote module, its other tests, and all others (FrameworkTestsPart in the project). Each has a floor of its own, and
+  # framework-agree holds the three together to the whole run under the JIT.
   framework-aot:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' || inputs.only == 'remote' }}
@@ -635,8 +635,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - part: ssh
+            minimum: 2300
           - part: remote
-            minimum: 4500
+            minimum: 2300
           - part: others
             minimum: 6000
     timeout-minutes: 15
@@ -739,9 +741,9 @@ jobs:
         if: always()
         run: dotnet build-server shutdown || true
 
-  # Compares what the framework jobs uploaded, whether or not their tests passed: the run under the JIT with the two parts
+  # Compares what the framework jobs uploaded, whether or not their tests passed: the run under the JIT with the three parts
   # of the native one together. A missing artifact fails the download, and a report, listing or journal that is missing in
-  # it fails its comparison, as does a test that is in both parts or in none: the job is green only when all of them were
+  # it fails its comparison, as does a test that is in two parts or in none: the job is green only when all of them were
   # compared.
   framework-agree:
     runs-on: ubuntu-24.04
@@ -761,6 +763,14 @@ jobs:
           name: core-tests-results-${{ env.DATA_CALL }}
           path: test-results/core-tests
 
+      - name: Download core-tests-aot-results (ssh)
+        id: aot-ssh-results
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          name: core-tests-aot-results-ssh-${{ env.DATA_CALL }}
+          path: test-results/core-tests-aot/ssh
+
       - name: Download core-tests-aot-results (remote)
         id: aot-remote-results
         if: ${{ !cancelled() }}
@@ -779,17 +789,19 @@ jobs:
 
       # Compare total counts and ordered discovery separately from the selected cases' outcomes.
       - name: Framework runs agree
-        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-remote-results.outcome == 'success' && steps.aot-others-results.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-ssh-results.outcome == 'success' && steps.aot-remote-results.outcome == 'success' && steps.aot-others-results.outcome == 'success' }}
         run: |
           python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests core-tests-aot=test-results/core-tests-aot
           python3 tools/ci-list-uids.py test-results/core-tests/core-tests.list.json \
-            test-results/core-tests-aot/remote/core-tests-aot.list.json test-results/core-tests-aot/others/core-tests-aot.list.json
+            test-results/core-tests-aot/ssh/core-tests-aot.list.json test-results/core-tests-aot/remote/core-tests-aot.list.json \
+            test-results/core-tests-aot/others/core-tests-aot.list.json
 
       - name: Framework outcomes agree by test ID
-        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-remote-results.outcome == 'success' && steps.aot-others-results.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-ssh-results.outcome == 'success' && steps.aot-remote-results.outcome == 'success' && steps.aot-others-results.outcome == 'success' }}
         run: |
           python3 tools/ci-journal-outcomes.py test-results/core-tests/core-tests.journal \
-            test-results/core-tests-aot/remote/core-tests-aot.journal test-results/core-tests-aot/others/core-tests-aot.journal
+            test-results/core-tests-aot/ssh/core-tests-aot.journal test-results/core-tests-aot/remote/core-tests-aot.journal \
+            test-results/core-tests-aot/others/core-tests-aot.journal
 
   # Coverage instruments the JIT host only, in a job of its own: the run that framework-agree compares stays
   # uninstrumented.

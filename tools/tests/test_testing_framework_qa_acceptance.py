@@ -140,10 +140,10 @@ class SliceMove(unittest.TestCase):
             ]
             whole = [int(number) for number in found if number.isdigit()]
             if workflow == "portable-tests.yml":
-                # The pool's native run is in two parts, whose floors together hold the one of a whole run.
+                # The pool's native run is in three parts, whose floors together hold the one of a whole run.
                 self.assertEqual(1, len(found) - len(whole))
                 parts = re.findall(r"\n          - part: \w+\n            minimum: (\d+)", text)
-                self.assertEqual(2, len(parts))
+                self.assertEqual(3, len(parts))
                 self.assertGreaterEqual(sum(map(int, parts)), max(whole))
             found = whole
             self.assertTrue(found, workflow)
@@ -176,13 +176,14 @@ class Workflows(unittest.TestCase):
         self.assertIn("/darkraise-core-tests", native)
         agree = steps["Framework runs agree"]
         self.assertIn("--same-counts", agree)
-        self.assertRegex(agree, r"ci-list-uids\.py\s+\S*core-tests\.list\.json\S*(\s+\\)?(\s+\S*core-tests-aot\.list\.json){2}")
+        self.assertRegex(agree, r"ci-list-uids\.py\s+\S*core-tests\.list\.json\S*(\s+\\)?(\s+\S*core-tests-aot\.list\.json(\s+\\)?){3}")
         for job, earlier, later in [
             ("framework-jit", "Build the framework tests", "Framework tests (JIT)"),
             ("framework-jit", "Framework tests (JIT)", "Upload core-tests-results"),
             ("framework-aot", "Publish the framework tests", "Framework tests (linux-x64)"),
             ("framework-aot", "Framework tests (linux-x64)", "Upload core-tests-aot-results"),
             ("framework-agree", "Download core-tests-results", "Framework runs agree"),
+            ("framework-agree", "Download core-tests-aot-results (ssh)", "Framework runs agree"),
             ("framework-agree", "Download core-tests-aot-results (remote)", "Framework runs agree"),
             ("framework-agree", "Download core-tests-aot-results (others)", "Framework runs agree"),
         ]:

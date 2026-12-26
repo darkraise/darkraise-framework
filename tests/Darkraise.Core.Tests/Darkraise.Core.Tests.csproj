@@ -51,21 +51,40 @@
     <Compile Include="ManualClock.cs;RepositoryFiles.cs" />
     <EmbeddedResource Remove="@(EmbeddedResource)" />
   </ItemGroup>
-  <!-- The push run compiles the suite natively in two jobs side by side, because one build of it all outgrew the time that the run
-       may take: `remote` is the tests of the Remote module, `others` all the rest. Every file with a test is in exactly one part,
-       and what both need holds none. Without the property the project is the whole suite, as everywhere else. -->
+  <!-- The push run compiles the suite natively in three jobs side by side, because one build of it all outgrew the time that the
+       run may take: `ssh` is the tests below Remote/Ssh, `remote` the other tests of the Remote module, `others` all the rest. Every
+       file with a test is in exactly one part, and what two of them need holds none: `ssh` lists what it takes from the rest of
+       Remote, and `remote` what it takes from Remote/Ssh. Without the property the project is the whole suite, as everywhere
+       else. -->
   <PropertyGroup Condition="'$(FrameworkTestsPart)' == 'remote'">
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup Condition="'$(FrameworkTestsPart)' == 'remote'">
-    <Compile Include="Remote/**/*.cs;ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
+    <Compile Include="Remote/*.cs;Remote/Behaviour/**/*.cs;Remote/Connections/**/*.cs;Remote/Cryptography/**/*.cs;Remote/Peers/**/*.cs" />
+    <Compile Include="Remote/Servers/**/*.cs;Remote/Sftp/**/*.cs;Remote/Telnet/**/*.cs" />
+    <Compile Include="Remote/Ssh/ReconnectEvents.cs;Remote/Ssh/SessionLog.cs;Remote/Ssh/SshFace.cs" />
+    <Compile Include="Remote/Ssh/Agent/StubConnector.cs;Remote/Ssh/Channels/ChannelServer.cs" />
+    <Compile Include="Remote/Ssh/Configuration/ConfigurationFolder.cs;Remote/Ssh/Forwarding/ForwardFace.cs" />
+    <Compile Include="Remote/Ssh/KnownHosts/KnownHostsFolder.cs;Remote/Ssh/KnownHosts/KnownHostsKeys.cs" />
+    <Compile Include="Remote/Ssh/Transport/FiniteFieldServer.cs;Remote/Ssh/Transport/TransportRun.cs" />
+    <Compile Include="ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
+    <EmbeddedResource Remove="@(EmbeddedResource)" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(FrameworkTestsPart)' == 'ssh'">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(FrameworkTestsPart)' == 'ssh'">
+    <Compile Include="Remote/Ssh/**/*.cs;Remote/AllocatedBytes.cs;Remote/LateFailure.cs;Remote/LimitedProgram.cs" />
+    <Compile Include="Remote/Behaviour/RecordedOffer.cs;Remote/Connections/RecordingLogger.cs;Remote/Connections/RecordingProgress.cs" />
+    <Compile Include="Remote/Connections/RecordingRoute.cs;Remote/Connections/ScriptedStream.cs;Remote/Connections/TestLogin.cs" />
+    <Compile Include="ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
     <EmbeddedResource Remove="@(EmbeddedResource)" />
   </ItemGroup>
   <ItemGroup Condition="'$(FrameworkTestsPart)' == 'others'">
     <Compile Remove="Remote/**/*.cs" />
   </ItemGroup>
-  <Target Name="CheckFrameworkTestsPart" BeforeTargets="BeforeBuild" Condition="'$(FrameworkTestsPart)' != '' and '$(FrameworkTestsPart)' != 'remote' and '$(FrameworkTestsPart)' != 'others'">
-    <Error Text="FrameworkTestsPart is '$(FrameworkTestsPart)'; it is 'remote', 'others' or not set." />
+  <Target Name="CheckFrameworkTestsPart" BeforeTargets="BeforeBuild" Condition="'$(FrameworkTestsPart)' != '' and '$(FrameworkTestsPart)' != 'ssh' and '$(FrameworkTestsPart)' != 'remote' and '$(FrameworkTestsPart)' != 'others'">
+    <Error Text="FrameworkTestsPart is '$(FrameworkTestsPart)'; it is 'ssh', 'remote', 'others' or not set." />
   </Target>
   <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. PublishAot would otherwise write
        IsDynamicCodeSupported=false into the JIT runtimeconfig, and the coverage provider then runs in process and
@@ -95,7 +114,7 @@
        evaluation reads, and an MSBuild node that already loaded the old ones publishes it self-contained for the JIT,
        with no executable. PublishAot itself is not passed: it would reach Darkraise, whose restore would then rewrite its
        files, and the whole library would compile a second time. -->
-  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(RemoteServerTestsOnly)' != 'true' and '$(FrameworkTestsPart)' != 'remote'">
+  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(RemoteServerTestsOnly)' != 'true' and '$(FrameworkTestsPart)' != 'ssh' and '$(FrameworkTestsPart)' != 'remote'">
     <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(MSBuildThisFileDirectory)../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) -p:PublishHostNatively=true -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)')).&quot; -nologo -nodeReuse:false" />
   </Target>
 </Project>

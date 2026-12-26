@@ -7,8 +7,8 @@ using System.Text.RegularExpressions;
 namespace Darkraise.Tests;
 
 // Each run's journal records what the platform offers the key exchange kernels, so a gap between the JIT and NativeAOT runs, or
-// between runners, can be read from CI without a rerun. CI compiles the suite natively in two parts, the Remote module's tests
-// and all others, each of which runs on a machine of its own: so each has one test that writes the line.
+// between runners, can be read from CI without a rerun. CI compiles the suite natively in three parts, the SSH tests of the Remote
+// module, its other tests and all the rest, each of which runs on a machine of its own: so each has one test that writes the line.
 internal static class PlatformReport
 {
     public static void WriteTo(ITestOutputHelper output)

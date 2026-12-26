@@ -1614,8 +1614,8 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         # One part that fails does not hide what the other says.
         self.assertIn("      fail-fast: false", body)
         parts = dict(re.findall(r"(?m)^          - part: (\w+)\n            minimum: (\d+)$", text))
-        self.assertEqual(["remote", "others"], list(parts))
-        self.assertEqual(2, text.count("- part:"))
+        self.assertEqual(["ssh", "remote", "others"], list(parts))
+        self.assertEqual(3, text.count("- part:"))
         whole = int(self.minimum(self.text(self.named("framework-jit"), "Framework tests (JIT)")))
         self.assertGreaterEqual(sum(map(int, parts.values())), whole)
         for part, minimum in parts.items():
@@ -1900,9 +1900,9 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
 class FrameworkAgreeTests(unittest.TestCase):
     """The framework-agree job of portable-tests.yml, and what the framework jobs upload for it: the run under the JIT, and
-    the two parts of the native run."""
+    the three parts of the native run."""
 
-    PARTS = ("remote", "others")
+    PARTS = ("ssh", "remote", "others")
     # Per job: its suite, what its artifact's name has after `<suite>-results`, how its steps name the host, and the download
     # of each artifact: the step, its id, what stands for the part in the name, and the folder.
     SUITES = (
@@ -1919,11 +1919,12 @@ class FrameworkAgreeTests(unittest.TestCase):
         ),
     )
     COMPARED_IF = (
-        "        if: ${{ !cancelled() && steps.jit-results.outcome == 'success'"
+        "        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-ssh-results.outcome == 'success'"
         " && steps.aot-remote-results.outcome == 'success' && steps.aot-others-results.outcome == 'success' }}"
     )
     ORDER = [
         "Download core-tests-results",
+        "Download core-tests-aot-results (ssh)",
         "Download core-tests-aot-results (remote)",
         "Download core-tests-aot-results (others)",
         "Framework runs agree",
@@ -1975,11 +1976,11 @@ class FrameworkAgreeTests(unittest.TestCase):
                     self.assertNotIn("pattern:", "\n".join(download))
                     self.assertIn(f"          path: test-results/{folder}", download)
         self.assertNotIn("continue-on-error", "\n".join(self.portable["framework-agree"]))
-        for name in self.ORDER[1:3]:
+        for name in self.ORDER[1:4]:
             self.assertIn("        if: ${{ !cancelled() }}", self.agree[name][1])
 
     def test_the_runs_are_compared_by_counts_uids_and_outcomes(self):
-        runs, outcomes = (self.agree[name][1] for name in self.ORDER[3:])
+        runs, outcomes = (self.agree[name][1] for name in self.ORDER[4:])
         for step in (runs, outcomes):
             self.assertIn(self.COMPARED_IF, step)
         self.assertEqual(
@@ -1988,22 +1989,24 @@ class FrameworkAgreeTests(unittest.TestCase):
                 "python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests"
                 " core-tests-aot=test-results/core-tests-aot",
                 "python3 tools/ci-list-uids.py test-results/core-tests/core-tests.list.json \\",
-                "  test-results/core-tests-aot/remote/core-tests-aot.list.json"
-                " test-results/core-tests-aot/others/core-tests-aot.list.json",
+                "  test-results/core-tests-aot/ssh/core-tests-aot.list.json"
+                " test-results/core-tests-aot/remote/core-tests-aot.list.json \\",
+                "  test-results/core-tests-aot/others/core-tests-aot.list.json",
             ],
         )
         self.assertEqual(
             step_script(outcomes).strip().splitlines(),
             [
                 "python3 tools/ci-journal-outcomes.py test-results/core-tests/core-tests.journal \\",
-                "  test-results/core-tests-aot/remote/core-tests-aot.journal"
-                " test-results/core-tests-aot/others/core-tests-aot.journal",
+                "  test-results/core-tests-aot/ssh/core-tests-aot.journal"
+                " test-results/core-tests-aot/remote/core-tests-aot.journal \\",
+                "  test-results/core-tests-aot/others/core-tests-aot.journal",
             ],
         )
 
     def test_a_missing_or_different_file_fails_the_comparison(self):
-        # The JIT host ran the tests a, b and c; natively a is in the one part, b and c are in the other.
-        scripts = [step_script(self.agree[name][1]) for name in self.ORDER[3:]]
+        # The JIT host ran the tests a, b and c; natively each is in a part of its own.
+        scripts = [step_script(self.agree[name][1]) for name in self.ORDER[4:]]
         trx = '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>{}</Results></TestRun>'
 
         def files(uids, outcome="Passed"):
@@ -2019,23 +2022,31 @@ class FrameworkAgreeTests(unittest.TestCase):
             shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(work, "tools"), ignore=lambda *_: ["tests", "remote", "data"])
             for part, broken, content, expected in (
                 ("remote", None, None, [0, 0]),
+                ("ssh", "trx", None, [1, 0]),
+                ("ssh", "list.json", None, [1, 0]),
+                ("ssh", "journal", None, [0, 1]),
                 ("remote", "trx", None, [1, 0]),
                 ("others", "trx", None, [1, 0]),
                 ("others", "trx", trx.format(""), [1, 0]),
                 ("remote", "list.json", None, [1, 0]),
                 ("others", "list.json", None, [1, 0]),
-                ("others", "list.json", files("bd")["list.json"], [1, 0]),
+                ("others", "list.json", files("d")["list.json"], [1, 0]),
                 ("remote", "journal", None, [0, 1]),
                 ("others", "journal", None, [0, 1]),
-                ("others", "journal", files("bc", "Failed")["journal"], [0, 1]),
-                # A test that is in no part, and one that is in both.
-                ("others", "all", files("b"), [1, 1]),
-                ("others", "all", files("abc"), [1, 1]),
-                ("others", "all", dict.fromkeys(files("bc")), [1, 1]),
+                ("others", "journal", files("c", "Failed")["journal"], [0, 1]),
+                # A test that is in no part, and one that is in two.
+                ("others", "all", files("d"), [1, 1]),
+                ("others", "all", files("ac"), [1, 1]),
+                ("others", "all", dict.fromkeys(files("c")), [1, 1]),
             ):
                 with self.subTest(part=part, broken=broken, content=content):
                     shutil.rmtree(os.path.join(work, "test-results"), ignore_errors=True)
-                    for folder, uids in (("core-tests", "abc"), ("core-tests-aot/remote", "a"), ("core-tests-aot/others", "bc")):
+                    for folder, uids in (
+                        ("core-tests", "abc"),
+                        ("core-tests-aot/ssh", "a"),
+                        ("core-tests-aot/remote", "b"),
+                        ("core-tests-aot/others", "c"),
+                    ):
                         written = files(uids)
                         if broken is not None and folder.endswith(part):
                             written.update(content if broken == "all" else {broken: content})

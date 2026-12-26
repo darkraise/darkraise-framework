@@ -1551,7 +1551,7 @@ class A16Workflows(unittest.TestCase):
                 minimum = re.findall(r"--minimum-expected-tests (\d+|\$\{\{ matrix\.minimum \}\})", s["run"])
                 self.assertEqual(1, len(minimum))
                 if key[0] == "framework-aot":
-                    # Two builds share the native run, each with a floor of its own.
+                    # Three builds share the native run, each with a floor of its own.
                     self.assertEqual(["${{ matrix.minimum }}"], minimum)
                 else:
                     numbers.add(minimum[0])
