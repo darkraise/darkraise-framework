@@ -64,6 +64,9 @@ as `CodecFaultException`. `CreateDefault()` holds seventeen codecs, in this orde
 QOI, DDS, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
+Export writes JPEG, PNG, TIFF, GIF, WebP, AVIF, HEIC, JPEG XL, JPEG 2000, BMP, TGA, ICO, PNM and QOI, one options record each
+(`Darkraise.Imaging.Formats.Export`): a deep AVIF or HEIC has 10 bits a channel, an opaque JPEG XL or JPEG 2000 no alpha channel,
+and an icon the chosen sizes up to the picture's longer side, each centred in a transparent square.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
 `UseWindowsImaging()` adds the WIC codecs to it at `CodecPriority.SystemFallback`, so a portable codec for the same
 format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG, GIF and TIFF
