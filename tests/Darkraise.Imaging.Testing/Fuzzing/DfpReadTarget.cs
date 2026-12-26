@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Gpu;
@@ -18,6 +19,11 @@ public static class DfpReadTarget
 {
     /// <summary>libfuzzer-dotnet's input ceiling: a larger file returns before the reader.</summary>
     public const int MaxFileBytes = 1_048_576;
+
+    // An engine keeps the colour profiles its files brought, so it is replaced now and then.
+    private const int RunsPerEngine = 256;
+
+    private static readonly ConcurrentBag<Engine> Engines = [];
 
     // Built on every access, never in a static initializer: under a campaign, instrumented code may run only once the
     // fuzzer's trace map exists.
@@ -55,18 +61,39 @@ public static class DfpReadTarget
             return;
         context.MarkIdentifyDone();
         using var file = new MemoryStream(input.ToArray(), writable: false);
-        await using EngineRuntime engine = TestEngines.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+        // Closing an engine takes some 20 ms, many times what a file takes, so one serves a run after another.
+        if (!Engines.TryTake(out Engine? engine))
+            engine = new Engine(TestEngines.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }), Runs: 0);
+        EngineRuntime runtime = engine.Runtime;
+        bool kept = false;
         try
         {
-            OpenResult opened = await new DfpReader(new DeflateTileCodec(), 2, Limits)
-                .ReadAsync(file, engine, null, context.CancellationToken)
-                .ConfigureAwait(false);
-            await engine.Documents.CloseAsync(opened.Document.Id).ConfigureAwait(false);
+            await OpenAndCloseAsync(file, runtime, context.CancellationToken).ConfigureAwait(false);
+            if (runtime.Store.Pool.ResidentBytes != 0)
+                throw new InvalidOperationException($"{runtime.Store.Pool.ResidentBytes} bytes of tiles stayed in the store.");
+            kept = engine.Runs + 1 < RunsPerEngine;
+            if (kept)
+                Engines.Add(engine with { Runs = engine.Runs + 1 });
         }
         finally
         {
-            if (engine.Store.Pool.ResidentBytes != 0)
-                throw new InvalidOperationException($"{engine.Store.Pool.ResidentBytes} bytes of tiles stayed in the store.");
+            if (!kept)
+                await runtime.DisposeAsync().ConfigureAwait(false);
         }
     }
+
+    // A refusal ends here, so that the store is looked at after it too.
+    private static async Task OpenAndCloseAsync(Stream file, EngineRuntime engine, CancellationToken ct)
+    {
+        try
+        {
+            OpenResult opened = await new DfpReader(new DeflateTileCodec(), 2, Limits)
+                .ReadAsync(file, engine, null, ct)
+                .ConfigureAwait(false);
+            await engine.Documents.CloseAsync(opened.Document.Id).ConfigureAwait(false);
+        }
+        catch (FileFormatException) { }
+    }
+
+    private sealed record Engine(EngineRuntime Runtime, int Runs);
 }

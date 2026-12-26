@@ -1,12 +1,15 @@
 using System.Collections.Immutable;
 using System.IO.Compression;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Formats.Dfp;
+using Darkraise.Imaging.Formats.Psd;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tests.Formats.Psd;
+using Darkraise.Imaging.Tiles;
 using Xunit;
 using EngineCrc32 = Darkraise.IO.Crc32;
 using RectI = Darkraise.Imaging.Primitives.RectI;
@@ -41,7 +44,7 @@ public sealed class FormatReadTargetTests
     [InlineData("psd-read")]
     [InlineData("dfp-read")]
     [InlineData("dcp-read")]
-    public void Every_seed_is_read_and_none_is_refused_that_should_open(string id)
+    public async Task Every_seed_is_read_and_none_is_refused_that_should_open(string id)
     {
         string folder = Path.Combine(Store(id), "seeds");
         Dictionary<string, byte[]> built = Seeds(id);
@@ -62,11 +65,7 @@ public sealed class FormatReadTargetTests
             FuzzVerdict verdict = Evaluate(id, File.ReadAllBytes(file), Worst);
             string name = Path.GetFileName(file);
             Assert.True(verdict.Kind == FuzzKind.Pass, $"{name}: {verdict.Kind} {verdict.Message}");
-            // psd-read catches each reader's refusal, so only the other two show one here.
-            Assert.True(
-                verdict.Message is null || name.StartsWith("bad-", StringComparison.Ordinal),
-                $"{name}: {verdict.Message}"
-            );
+            Assert.True(await Opens(id, File.ReadAllBytes(file)) != name.StartsWith("bad-", StringComparison.Ordinal), name);
         }
     }
 
@@ -140,6 +139,32 @@ public sealed class FormatReadTargetTests
         AssertPasses(id, "not a document"u8.ToArray());
         foreach (int length in new[] { 1, 8, whole.Length / 2, whole.Length - 1 })
             AssertPasses(id, whole[..length]);
+    }
+
+    // The targets of a PSD and a .dfp catch a refusal to look at the store after it, so this asks the readers.
+    private static async Task<bool> Opens(string id, byte[] file)
+    {
+        try
+        {
+            switch (id)
+            {
+                case "psd-read":
+                    PsdLayerImporter.BuildRevision(file, TileStore.CreateForTests(1L << 28), 72, _ => { }, default).Release();
+                    break;
+                case "dfp-read":
+                    await using (EngineRuntime engine = TestEngines.Create(new EngineOptions { WorkerThreads = 1 }))
+                        await new DfpReader().ReadAsync(new MemoryStream(file), engine, null, default);
+                    break;
+                default:
+                    DcpReader.Read(file);
+                    break;
+            }
+            return true;
+        }
+        catch (FileFormatException)
+        {
+            return false;
+        }
     }
 
     private static FuzzVerdict AssertPasses(string id, byte[] input)

@@ -696,7 +696,9 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         // Unknown-node capture (doc 10 §Versioning): each unrecognized node is dropped from the editable
         // tree but recorded here with its position so a later save re-emits it verbatim (see the sidecar).
         var unknown = ImmutableArray.CreateBuilder<DfpUnknownNodeEntry>();
-        var root = (GroupLayer)Rebuild(manifest.Root, canvas, surfaces, rasterFormat, tiles, warn, unknown)!;
+        if (manifest.Root is not DfpGroupDto)
+            throw new MalformedFileException("The .dfp manifest's root is not a group.");
+        var root = (GroupLayer)Rebuild(manifest.Root, canvas, surfaces, rasterFormat, tiles, warn, unknown);
 
         var channels = ImmutableArray.CreateBuilder<AlphaChannel>(manifest.AlphaChannels.Length);
         foreach (var c in manifest.AlphaChannels)
@@ -1199,7 +1201,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         return false;
     }
 
-    private static LayerNode? Rebuild(
+    private static LayerNode Rebuild(
         DfpNodeDto dto,
         SizeI canvas,
         Dictionary<int, DfpSurfaceDto>? surfaces,
@@ -1237,9 +1239,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                         );
                         continue;
                     }
-                    var n = Rebuild(child, canvas, surfaces, rasterFormat, tiles, warn, unknownEntries);
-                    if (n is not null)
-                        kids.Add(n);
+                    kids.Add(Rebuild(child, canvas, surfaces, rasterFormat, tiles, warn, unknownEntries));
                 }
                 return new GroupLayer(common, kids.ToImmutable());
             case DfpRasterDto r:
@@ -1271,18 +1271,8 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             case DfpPlacedDto p:
                 return new PlacedLayer(common, ReadPlaced(p, canvas, surfaces, rasterFormat, tiles));
             default:
-                // Defensive net: an unknown child is captured with its tree position in the group loop
-                // above (never reaching here). This fires only for a degenerate manifest whose ROOT node is
-                // itself unknown — no parent group to anchor it — so it is omitted with a warning and no
-                // sidecar entry (doc 10 §Versioning policy).
-                warn(
-                    new ImportWarning(
-                        ImportWarningKind.UnknownLayerKind,
-                        "Unknown root node was omitted from the editable tree.",
-                        dto.Name
-                    )
-                );
-                return null;
+                // The group loop above takes the unknown children, and FromManifest refuses an unknown root.
+                throw new System.Diagnostics.UnreachableException(dto.GetType().Name);
         }
     }
 
@@ -1334,9 +1324,9 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             b.Add(
                 effect.Kind switch
                 {
-                    "DropShadow" => JsonSerializer.Deserialize(effect.Parameters, DfpJsonContext.Default.DropShadowEffect)!,
-                    "OuterGlow" => JsonSerializer.Deserialize(effect.Parameters, DfpJsonContext.Default.OuterGlowEffect)!,
-                    "Stroke" => JsonSerializer.Deserialize(effect.Parameters, DfpJsonContext.Default.StrokeEffect)!,
+                    "DropShadow" => DfpJson.Read(effect.Parameters, DfpJsonContext.Default.DropShadowEffect),
+                    "OuterGlow" => DfpJson.Read(effect.Parameters, DfpJsonContext.Default.OuterGlowEffect),
+                    "Stroke" => DfpJson.Read(effect.Parameters, DfpJsonContext.Default.StrokeEffect),
                     _ => throw new NotSupportedException($"Unknown layer effect kind '{effect.Kind}'."),
                 }
             );
@@ -1414,18 +1404,15 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             throw new MalformedFileException($"Adjustment layer '{kind}' is missing its parameters payload.");
         return kind switch
         {
-            AdjustmentKind.Curves => JsonSerializer.Deserialize(el, DfpJsonContext.Default.CurvesParameters)!,
-            AdjustmentKind.Levels => JsonSerializer.Deserialize(el, DfpJsonContext.Default.LevelsParameters)!,
-            AdjustmentKind.HueSaturation => JsonSerializer.Deserialize(el, DfpJsonContext.Default.HueSaturationParameters)!,
-            AdjustmentKind.BrightnessContrast => JsonSerializer.Deserialize(
-                el,
-                DfpJsonContext.Default.BrightnessContrastParameters
-            )!,
-            AdjustmentKind.Exposure => JsonSerializer.Deserialize(el, DfpJsonContext.Default.ExposureParameters)!,
-            AdjustmentKind.Vibrance => JsonSerializer.Deserialize(el, DfpJsonContext.Default.VibranceParameters)!,
-            AdjustmentKind.ColorBalance => JsonSerializer.Deserialize(el, DfpJsonContext.Default.ColorBalanceParameters)!,
-            AdjustmentKind.BlackAndWhite => JsonSerializer.Deserialize(el, DfpJsonContext.Default.BlackAndWhiteParameters)!,
-            AdjustmentKind.Invert => JsonSerializer.Deserialize(el, DfpJsonContext.Default.InvertParameters)!,
+            AdjustmentKind.Curves => DfpJson.Read(el, DfpJsonContext.Default.CurvesParameters),
+            AdjustmentKind.Levels => DfpJson.Read(el, DfpJsonContext.Default.LevelsParameters),
+            AdjustmentKind.HueSaturation => DfpJson.Read(el, DfpJsonContext.Default.HueSaturationParameters),
+            AdjustmentKind.BrightnessContrast => DfpJson.Read(el, DfpJsonContext.Default.BrightnessContrastParameters),
+            AdjustmentKind.Exposure => DfpJson.Read(el, DfpJsonContext.Default.ExposureParameters),
+            AdjustmentKind.Vibrance => DfpJson.Read(el, DfpJsonContext.Default.VibranceParameters),
+            AdjustmentKind.ColorBalance => DfpJson.Read(el, DfpJsonContext.Default.ColorBalanceParameters),
+            AdjustmentKind.BlackAndWhite => DfpJson.Read(el, DfpJsonContext.Default.BlackAndWhiteParameters),
+            AdjustmentKind.Invert => DfpJson.Read(el, DfpJsonContext.Default.InvertParameters),
             _ => throw new NotSupportedException($"Adjustment '{kind}' has no M1 parameter reader (tier-2 lands in Stage 9)."),
         };
     }
@@ -1440,9 +1427,9 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         switch (kind)
         {
             case "solid":
-                return JsonSerializer.Deserialize(value, DfpFillJsonContext.Default.SolidFill)!;
+                return DfpJson.Read(value, DfpFillJsonContext.Default.SolidFill);
             case "gradient":
-                var gradient = JsonSerializer.Deserialize(value, DfpFillJsonContext.Default.GradientFill)!;
+                var gradient = DfpJson.Read(value, DfpFillJsonContext.Default.GradientFill);
                 ManifestCaps.CheckGradientStops(gradient.Spec.Stops.IsDefault ? 0 : gradient.Spec.Stops.Length, 0);
                 return gradient;
             default:
@@ -1464,7 +1451,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         ManifestCaps.CheckTextContentBytes(content);
         if (content is not { } el)
             return TextContent.Empty;
-        var text = JsonSerializer.Deserialize(el, DfpJsonContext.Default.TextContent)!;
+        var text = DfpJson.Read(el, DfpJsonContext.Default.TextContent);
         ManifestCaps.CheckStyleRuns(text.Runs.IsDefault ? 0 : text.Runs.Length);
         return text;
     }
@@ -1473,7 +1460,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     {
         if (content is not { } el)
             return EmptyShape;
-        var shape = JsonSerializer.Deserialize(el, DfpJsonContext.Default.ShapeContent)!;
+        var shape = DfpJson.Read(el, DfpJsonContext.Default.ShapeContent);
         CheckPaintStops(shape.Fill);
         CheckPaintStops(shape.Stroke?.Paint);
         return shape;

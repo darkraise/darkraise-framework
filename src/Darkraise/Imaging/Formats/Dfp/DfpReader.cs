@@ -112,9 +112,13 @@ internal sealed class DfpReader
 
     private static ZipArchive OpenArchive(Stream input)
     {
+        ZipArchive? zip = null;
         try
         {
-            return new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
+            zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
+            // The central directory is read when the entries are first asked for.
+            _ = zip.Entries;
+            return zip;
         }
         // Truncation surfaces as either depending on WHERE the archive was cut: a damaged central
         // directory reads as invalid data, a cut-short one runs off the end of the stream. Both are the
@@ -122,6 +126,7 @@ internal sealed class DfpReader
         // base, so a genuine disk fault still propagates as an IO error instead of a "malformed file".
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
+            zip?.Dispose();
             throw new MalformedFileException("The file is not a readable .dfp container (corrupt or truncated archive).", ex);
         }
     }
@@ -162,7 +167,7 @@ internal sealed class DfpReader
             byte[] bytes = ReadCapped(stream, cap, name, ct);
             return bytes.Length == 0 ? null : bytes;
         }
-        catch (InvalidDataException)
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
             return null; // a corrupt entry loses metadata, never the document
         }
@@ -242,8 +247,7 @@ internal sealed class DfpReader
         byte[] bytes = ReadEntryCapped(entry, FormatCaps.ManifestBytes, "manifest.json", ct);
         try
         {
-            return JsonSerializer.Deserialize(bytes, DfpJsonContext.Default.DfpManifest)
-                ?? throw new MalformedFileException("The .dfp manifest is empty.");
+            return DfpJson.Read(bytes, DfpJsonContext.Default.DfpManifest);
         }
         catch (JsonException ex)
         {

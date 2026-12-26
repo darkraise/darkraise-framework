@@ -207,7 +207,7 @@ public static class PsdReader
     {
         // A negative count means the first alpha channel is the document's transparency.
         short rawCount = unchecked((short)r.ReadU16BE());
-        int count = Math.Abs(rawCount);
+        int count = Math.Abs((int)rawCount);
         limits.CheckLayerCount(count);
 
         var layers = ImmutableArray.CreateBuilder<PsdLayerRecord>(count);

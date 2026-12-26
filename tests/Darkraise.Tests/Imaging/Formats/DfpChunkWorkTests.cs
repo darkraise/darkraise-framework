@@ -216,6 +216,11 @@ public sealed class DfpChunkWorkTests
     {
         file.Position = 0;
         await using EngineRuntime engine = TestEngines.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
-        await new DfpReader(new DeflateTileCodec(), 2, limits).ReadAsync(file, engine, null, TestContext.Current.CancellationToken);
+        await new DfpReader(new DeflateTileCodec(), 2, limits).ReadAsync(
+            file,
+            engine,
+            null,
+            TestContext.Current.CancellationToken
+        );
     }
 }

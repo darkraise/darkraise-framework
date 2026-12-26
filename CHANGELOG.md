@@ -1277,12 +1277,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Icons: the profile, EXIF and text of a PNG image inside an icon are no longer read, since an icon reports none of them,
   and each image is decoded under what the images before it left of `DecodeLimits.MaxDecompressedBytes`.
 - Raw develop: sharpening keeps a sample that is not a number where it was instead of spreading it.
-- PSD: opening is bounded and can be cancelled. A canvas, a layer count or decoded planes past the reader's limits throw
-  `ImageLimitExceededException`, and a layer that declares a channel twice or a length no array can hold is refused as
-  corrupt. A layer without a colour channel no longer allocates its pixels.
+- PSD: opening can be cancelled. A layer that declares a channel twice, a length no array can hold and a layer count of
+  -32,768 are refused as corrupt, and a layer without a colour channel no longer allocates its pixels.
 - `.dfp`: tiles that share a chunk cost one read of it, a chunk inflates to no more than its tiles cover, and opening can
   be cancelled. A stored colour profile that is corrupt gives a `ProfileDiscarded` warning instead of refusing the document.
-  A raw source path that names a device or a pipe is reported as changed and never read.
+  A raw source path that names a device or a pipe is reported as changed and never read. A damaged zip directory, and a
+  manifest that lacks a part or holds a null where one belongs, throw `MalformedFileException`; they used to escape as
+  .NET's `InvalidDataException` and `NullReferenceException`.
 - Camera profiles: a tag that a directory repeats is read once, from its last entry, and reading can be cancelled.
 - Image engine: work still queued when its document closes or its engine is disposed (saves, recovery snapshots,
   commands, undo, previews) ends with `ObjectDisposedException`, and queued work whose token is cancelled ends as

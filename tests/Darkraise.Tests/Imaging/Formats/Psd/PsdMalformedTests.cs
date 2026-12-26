@@ -49,6 +49,16 @@ public sealed class PsdMalformedTests
         }
     }
 
+    // The one count whose absolute value a short cannot hold.
+    [Fact]
+    public void A_layer_count_of_minus_32768_is_refused()
+    {
+        byte[] file = File();
+        BinaryPrimitives.WriteInt16BigEndian(file.AsSpan(ChannelTable(file) - 20), short.MinValue);
+
+        Assert.Throws<MalformedFileException>(() => Import(file));
+    }
+
     [Fact]
     public void A_repeated_channel_is_refused()
     {

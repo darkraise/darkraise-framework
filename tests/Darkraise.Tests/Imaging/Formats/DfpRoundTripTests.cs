@@ -685,6 +685,30 @@ public sealed class DfpRoundTripTests
         }
     }
 
+    // Each of these used to reach the mapping as a null its types deny, or to escape the reader as the BCL's own exception.
+    [Theory]
+    [InlineData("\"canvas\":", "\"canvas\":null,\"was\":")]
+    [InlineData("\"colorDepth\":\"Bpc8\",", "")]
+    [InlineData("\"profileRef\":", "\"profileRef\":null,\"was\":")]
+    [InlineData("\"tileMap\":", "\"tileMap\":null,\"was\":")]
+    [InlineData("\"entries\":[]", "\"entries\":[null]")]
+    [InlineData("\"children\":[]", "\"children\":[null]")]
+    [InlineData("\"kind\":\"group\"", "\"kind\":\"raster\"")]
+    [InlineData("\"kind\":\"group\"", "\"kind\":\"fromTheFuture\"")]
+    public async Task Read_AManifestThatLacksAPart_IsMalformed(string part, string damaged)
+    {
+        string json = JsonSerializer.Serialize(MinimalManifest(), DfpJsonContext.Default.DfpManifest);
+        Assert.Contains(part, json, StringComparison.Ordinal);
+        using var whole = BuildDfpWithRawManifest(Encoding.UTF8.GetBytes(json));
+        using var ms = BuildDfpWithRawManifest(Encoding.UTF8.GetBytes(json.Replace(part, damaged, StringComparison.Ordinal)));
+        await using var engine = NewEngine();
+
+        await new DfpReader().ReadAsync(whole, engine, null, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<MalformedFileException>(() =>
+            new DfpReader().ReadAsync(ms, engine, null, TestContext.Current.CancellationToken)
+        );
+    }
+
     // A document may name any path. A device has no length and no end, and reading a pipe waits for a writer.
     [Fact]
     public async Task Read_DevelopSourceThatIsADevice_IsNotRead()
