@@ -34,6 +34,13 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     // RSA keys that were refused and might have been taken with a signature that the policy does not make.
     private readonly HashSet<SshPublicKey> _keysWithoutSha1 = [];
 
+    // The offer that the server has refused with one algorithm while others are left, and the method that makes it. It has no
+    // attempt yet.
+    private (string Method, SshAuthenticatorOffer Offer)? _refusedSoFar;
+
+    // How many requests the server has refused in this login, without the first one. Servers count them, and hang up at one.
+    private int _refusals;
+
     private string[] _acceptedMethods = [];
 
     // Whether a password or an answer of the user is on its way, and the server has said nothing to it yet.
@@ -54,7 +61,17 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         }
         catch (RemoteException e) when (IsRefusal(e))
         {
-            throw Failure($"The connection to {Link.Endpoint} ended during the login: {e.Message}", e);
+            if (_refusedSoFar is { } open)
+            {
+                Record(open.Method, open.Offer, SshAuthenticationOutcome.Refused);
+            }
+
+            // A server hangs up in place of its last refusal.
+            string when =
+                _refusals == 0
+                    ? "ended during the login"
+                    : string.Create(CultureInfo.InvariantCulture, $"ended during the login, at try {_refusals + 1}");
+            throw Failure($"The connection to {Link.Endpoint} {when}: {e.Message}", e);
         }
     }
 
@@ -77,6 +94,13 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
 
     // Notes that the server refused an RSA key with SHA-2 and may be one that has RSA with SHA-1 alone.
     public void NoteKeyWithoutSha1(SshPublicKey key) => _keysWithoutSha1.Add(key);
+
+    // Notes that the server takes the key with SHA-2 after all, whatever else it refuses.
+    public void ForgetKeyWithoutSha1(SshPublicKey key) => _keysWithoutSha1.Remove(key);
+
+    // Notes that the server refused the offer with one algorithm, before the attempt is over. The connection may end before the
+    // next answer, and the login was refused then and did not break off.
+    public void NoteRefusal(string method, SshAuthenticatorOffer offer) => _refusedSoFar = (method, offer);
 
     // Starts a request of the method. Its own fields follow, and then SendAsync.
     public WireBuffer NewRequest(string method)
@@ -102,7 +126,13 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
                 (_acceptedMethods, bool isPartialSuccess) = Authenticator.Read(
                     static (answer, limits, endpoint) => SshAuthenticatorMessages.ReadFailure(answer.Span, limits, endpoint)
                 );
-                return isPartialSuccess ? SshAuthenticationOutcome.PartiallyAccepted : SshAuthenticationOutcome.Refused;
+                if (isPartialSuccess)
+                {
+                    return SshAuthenticationOutcome.PartiallyAccepted;
+                }
+
+                _refusals++;
+                return SshAuthenticationOutcome.Refused;
             default:
                 return null;
         }
@@ -117,6 +147,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         string? whyNotTried = null
     )
     {
+        _refusedSoFar = null;
         SshCertificate? certificate = offer?.Certificate;
         var attempt = new SshAuthenticationAttempt(method, offer?.Key.Fingerprint, outcome)
         {
@@ -161,9 +192,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         }
 
         bool isLost = error is RemoteConnectionException;
-        return error.IsTransient
-            ? (isLost && _isSecretOpen) || _attempts.Exists(static one => one.Outcome == SshAuthenticationOutcome.Refused)
-            : isLost;
+        return error.IsTransient ? (isLost && _isSecretOpen) || _refusals > 0 : isLost;
     }
 
     // Returns the name of the method that let the user in.
@@ -176,6 +205,8 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
             return Succeeded(Probe);
         }
 
+        // Servers do not count that one.
+        _refusals = 0;
         SshAuthenticatorMethod[] methods = [.. Options.Methods.Select(method => method.Begin(this))];
         var untouched = new List<SshAuthenticatorMethod>(methods);
         int next = 0;
@@ -250,7 +281,8 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         )
         {
             // A key that was accepted in the end, with the other hash or as a later step, was not refused.
-            LegacyMightHelp = !_keysWithoutSha1.IsSubsetOf(_acceptedKeys),
+            // The profile is of no use on a system that makes no such signatures, which is asked last: that may take a new key.
+            LegacyMightHelp = !_keysWithoutSha1.IsSubsetOf(_acceptedKeys) && RsaSha1Signatures.IsAllowed(Options.SystemSignsSha1),
         };
     }
 }

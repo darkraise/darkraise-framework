@@ -11,8 +11,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 [Experimental("DRREMOTE001")]
 internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string name) : SshAuthenticatorMethod(walk, name)
 {
-    private const string RsaKeyType = "ssh-rsa";
-
     // What the names of the RSA algorithms with SHA-2 start with (RFC 8332), those for certificates too.
     private const string RsaSha2Prefix = "rsa-sha2-";
 
@@ -80,12 +78,7 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
         SshSignatureAlgorithm[] algorithms = AlgorithmsFor(offer);
         if (algorithms.Length == 0)
         {
-            return NotTried(
-                AllowedFor(offer).Length == 0
-                    ? $"The algorithm policy does not allow {offer.Description}."
-                    : $"The server names no algorithm that the policy allows for {offer.Description}.",
-                offer
-            );
+            return NotTried(WhyNotOffered(offer), offer);
         }
 
         foreach (SshSignatureAlgorithm algorithm in algorithms)
@@ -106,6 +99,7 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
             }
 
             SshAuthenticationOutcome? outcome = await QueryAsync(offer).ConfigureAwait(false);
+            bool isTaken = outcome is null;
             if (outcome is null)
             {
                 (byte[] data, int start) = DataToSign(offer, algorithmName);
@@ -139,7 +133,16 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
                 return Walk.Record(Name, offer, verdict);
             }
 
-            // At the first refusal, because the server may have had enough and hang up at the next one.
+            // The server takes the key with this algorithm and refused the login for another reason, which no other algorithm
+            // mends. A yes to SHA-2 also shows that the server is no old one.
+            if (isTaken)
+            {
+                Walk.ForgetKeyWithoutSha1(offer.Key);
+                break;
+            }
+
+            // At each refusal, because the server may have had enough and hang up at the next one.
+            Walk.NoteRefusal(Name, offer);
             if (MayWantSha1(offer))
             {
                 Walk.NoteKeyWithoutSha1(offer.Key);
@@ -149,47 +152,79 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
         return Walk.Record(Name, offer, SshAuthenticationOutcome.Refused);
     }
 
-    // The algorithms to make the offer with, one after another: none when it is not to be made.
+    // The algorithms to make the offer with, one after another: none when it is not to be made. Each name that the server refuses
+    // is a try, and some servers hang up at the third. So none is spent that is sure to be refused, and nothing is signed with
+    // SHA-1 where the server has shown that it takes SHA-2. Two things tell the age of a server: the RSA names among its host key
+    // algorithms, and those in its list for logins.
     protected SshSignatureAlgorithm[] AlgorithmsFor(SshAuthenticatorOffer offer)
     {
         SshSignatureAlgorithm[] allowed = AllowedFor(offer);
 
         // What the server announces decides only between the algorithms of an RSA key. OpenSSH 7.2 and 7.3 announce the RSA ones
         // alone and take the others too, so a key with one algorithm is offered with it whatever the list says.
-        if (offer.Key.SignatureAlgorithms.Count == 1)
+        if (offer.Key.KeyType != SshAlgorithms.RsaKeyType)
         {
             return allowed;
         }
 
-        // OpenSSH 7.4 leaves the RSA algorithms with SHA-2 out of its list although it has them, so for a key a list without
-        // them is as good as none. It does not have the names under which RSA certificates are offered: they came later.
         IReadOnlyList<string>? announced = Walk.Link.Extensions.SignatureAlgorithms;
-        if (announced is not null && (offer.Certificate is not null || NamesRsaSha2(announced)))
-        {
-            return [.. allowed.Where(algorithm => announced.Contains(SshSignatureAlgorithms.NameOf(algorithm))).Take(1)];
-        }
-
-        // One refusal is enough to know that a certificate is not taken: the server judges what is in it, not the algorithm.
         if (offer.Certificate is not null)
         {
-            return [.. allowed.Take(1)];
+            // One refusal is enough to know that a certificate is not taken: the server judges what is in it, not the algorithm.
+            // A server that does not announce the algorithms, OpenSSH 7.4 among them, does not have the names for certificates.
+            return ShowsSha1Alone
+                ? []
+                : [.. allowed.Where(algorithm => announced is null || Names(announced, algorithm)).Take(1)];
         }
 
-        // A server whose own RSA key signs with SHA-1 alone has no other RSA algorithm. Each name it does not know is a refusal
-        // to it, and some hang up at the third. One that names no RSA algorithm for its host key may only have no such key.
-        IReadOnlyList<string> ofHost = Walk.Link.HostKeyAlgorithms;
-        return
-            allowed.Contains(SshSignatureAlgorithm.RsaSha1)
-            && ofHost.Contains(SshSignatureAlgorithms.NameOf(SshSignatureAlgorithm.RsaSha1))
-            && !HasRsaSha2(ofHost)
-            ? [SshSignatureAlgorithm.RsaSha1]
-            : allowed;
+        if (announced is not null && NamesRsaSha2(announced))
+        {
+            return [.. allowed.Where(algorithm => Names(announced, algorithm)).Take(1)];
+        }
+
+        // OpenSSH since 9.6 announces what it takes from users, so a list without RSA is the word of a server that takes none.
+        if (announced is not null && !Names(announced, SshSignatureAlgorithm.RsaSha1))
+        {
+            return [];
+        }
+
+        bool mayUseSha1 = allowed.Contains(SshSignatureAlgorithm.RsaSha1);
+        SshSignatureAlgorithm[] withSha2 = [.. allowed.Where(static algorithm => algorithm != SshSignatureAlgorithm.RsaSha1)];
+        if (ShowsSha1Alone)
+        {
+            // One try with SHA-2 is enough to learn that it is refused.
+            return mayUseSha1 ? [SshSignatureAlgorithm.RsaSha1] : [.. withSha2.Take(1)];
+        }
+
+        bool hostHasSha2 = HasRsaSha2(Walk.Link.HostKeyAlgorithms);
+        if (announced is null)
+        {
+            return hostHasSha2 ? withSha2 : allowed;
+        }
+
+        // A list with ssh-rsa alone. OpenSSH 7.4 sends it and takes SHA-2 all the same, and a server of today that wants SHA-1
+        // sends it too.
+        return mayUseSha1 ? [.. withSha2.Take(1), SshSignatureAlgorithm.RsaSha1]
+            : hostHasSha2 ? withSha2
+            : [.. withSha2.Take(1)];
     }
+
+    // Whether the server's own RSA key signs with SHA-1 alone, and its list for logins, if there is one, has nothing newer
+    // either: OpenSSH before 7.2, and old devices.
+    private bool ShowsSha1Alone =>
+        Names(Walk.Link.HostKeyAlgorithms, SshSignatureAlgorithm.RsaSha1)
+        && !HasRsaSha2(Walk.Link.HostKeyAlgorithms)
+        && (
+            Walk.Link.Extensions.SignatureAlgorithms is not { } announced
+            || (Names(announced, SshSignatureAlgorithm.RsaSha1) && !NamesRsaSha2(announced))
+        );
+
+    private static bool Names(IReadOnlyList<string> list, SshSignatureAlgorithm algorithm) =>
+        list.Contains(SshSignatureAlgorithms.NameOf(algorithm));
 
     // Whether the server's list for logins speaks of the algorithms that a plain RSA key has besides ssh-rsa.
     private static bool NamesRsaSha2(IReadOnlyList<string> announced) =>
-        announced.Contains(SshSignatureAlgorithms.NameOf(SshSignatureAlgorithm.RsaSha512))
-        || announced.Contains(SshSignatureAlgorithms.NameOf(SshSignatureAlgorithm.RsaSha256));
+        Names(announced, SshSignatureAlgorithm.RsaSha512) || Names(announced, SshSignatureAlgorithm.RsaSha256);
 
     // Whether the names of the host's key exchange show that its software has RSA with SHA-2 at all.
     private static bool HasRsaSha2(IReadOnlyList<string> ofHost) =>
@@ -199,16 +234,42 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
     // sign with: none of the server's lists names RSA with SHA-2.
     private bool MayWantSha1(SshAuthenticatorOffer offer) =>
         offer.Certificate is null
-        && offer.Key.KeyType == RsaKeyType
+        && offer.Key.KeyType == SshAlgorithms.RsaKeyType
         && !Walk.Link.Algorithms.UserKeys.Contains(SshSignatureAlgorithm.RsaSha1)
         && !(Walk.Link.Extensions.SignatureAlgorithms is { } announced && NamesRsaSha2(announced))
         && !HasRsaSha2(Walk.Link.HostKeyAlgorithms);
+
+    // Why the offer is not made, when AlgorithmsFor has none for it.
+    protected string WhyNotOffered(SshAuthenticatorOffer offer)
+    {
+        if (IsTooShort(offer.Key))
+        {
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"The algorithm policy does not allow {offer.Description}: it has {offer.Key.KeySize} bits, and an RSA key "
+                    + $"needs {Walk.Link.Algorithms.MinimumRsaKeySize}."
+            );
+        }
+
+        if (AllowedFor(offer).Length == 0)
+        {
+            return $"The algorithm policy does not allow {offer.Description}.";
+        }
+
+        // The algorithms of these certificates came later than such a server.
+        return offer.Certificate is not null && offer.Key.KeyType == SshAlgorithms.RsaKeyType && ShowsSha1Alone
+            ? $"The server shows RSA with SHA-1 alone, and no such server takes {offer.Description}."
+            : $"The server names no algorithm that the policy allows for {offer.Description}.";
+    }
+
+    private bool IsTooShort(SshPublicKey key) =>
+        key.KeyType == SshAlgorithms.RsaKeyType && key.KeySize < Walk.Link.Algorithms.MinimumRsaKeySize;
 
     // What the policy lets the offer be made with, the strongest first, because a key has its algorithms in that order.
     private SshSignatureAlgorithm[] AllowedFor(SshAuthenticatorOffer offer)
     {
         SshAlgorithms policy = Walk.Link.Algorithms;
-        if (offer.Key.KeyType == RsaKeyType && offer.Key.KeySize < policy.MinimumRsaKeySize)
+        if (IsTooShort(offer.Key))
         {
             return [];
         }

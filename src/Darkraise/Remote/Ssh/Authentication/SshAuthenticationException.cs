@@ -58,12 +58,19 @@ public sealed class SshAuthenticationException : RemoteAuthenticationException
     /// <summary>
     /// Whether the server may be an old one that takes an RSA key only with <see cref="SshSignatureAlgorithm.RsaSha1"/>. True
     /// when it refused an RSA key, <see cref="SshAlgorithms.UserKeys"/> of the connect does not have that algorithm, and the
-    /// server names RSA with SHA-2 neither for its host key nor among the algorithms that it takes from users.
+    /// server names RSA with SHA-2 neither for its host key nor among the algorithms that it takes from users. False when the
+    /// server took the key and refused only the signature, and on a system whose policy refuses signatures with SHA-1.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// It is a guess: a server that knows the algorithms and not the key can look the same. A program may tell its user that
     /// <see cref="SshAlgorithms.Legacy"/> could be the way in, and connect with it when the user says so. It never does that by
     /// itself, because SHA-1 is broken and an attacker in the server's place can bring this answer about.
+    /// </para>
+    /// <para>
+    /// It can be false where the profile would help. A server that has RSA with SHA-2 for its host key and takes it from no user
+    /// looks like an OpenSSH 7.4, which takes it without saying so, and there the hint would nearly always be wrong.
+    /// </para>
     /// </remarks>
     public bool LegacyMightHelp { get; internal init; }
 }

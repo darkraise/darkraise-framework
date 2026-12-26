@@ -51,15 +51,16 @@ public sealed class SshAuthenticatorKeyTests
     }
 
     // The policy, what the server announces in server-sig-algs (`-` for nothing), and the algorithms that an RSA key is offered
-    // with while the server refuses each. `-` there is a key that is not tried.
+    // with while the server refuses each. `-` there is a key that is not tried. The server names no RSA algorithm for its host key;
+    // what it shows with one is in LegacyLoginTests.
     [Theory(Timeout = Limit)]
     [InlineData("rsa-sha2-512,rsa-sha2-256", "-", "rsa-sha2-512,rsa-sha2-256")]
     [InlineData("rsa-sha2-256,rsa-sha2-512", "-", "rsa-sha2-512,rsa-sha2-256")]
     [InlineData("rsa-sha2-512,rsa-sha2-256", "ssh-ed25519,rsa-sha2-256,rsa-sha2-512", "rsa-sha2-512")]
     [InlineData("rsa-sha2-512,rsa-sha2-256", "ssh-ed25519,rsa-sha2-256", "rsa-sha2-256")]
-    [InlineData("rsa-sha2-512,rsa-sha2-256", "ssh-ed25519,ecdsa-sha2-nistp256", "rsa-sha2-512,rsa-sha2-256")]
-    [InlineData("rsa-sha2-512,rsa-sha2-256", "ssh-ed25519,ssh-rsa", "rsa-sha2-512,rsa-sha2-256")]
-    [InlineData("rsa-sha2-512,rsa-sha2-256", "", "rsa-sha2-512,rsa-sha2-256")]
+    [InlineData("rsa-sha2-512,rsa-sha2-256", "ssh-ed25519,ecdsa-sha2-nistp256", "-")]
+    [InlineData("rsa-sha2-512,rsa-sha2-256", "ssh-ed25519,ssh-rsa", "rsa-sha2-512")]
+    [InlineData("rsa-sha2-512,rsa-sha2-256", "", "-")]
     [InlineData("rsa-sha2-256", "-", "rsa-sha2-256")]
     [InlineData("rsa-sha2-256", "rsa-sha2-512,rsa-sha2-256", "rsa-sha2-256")]
     [InlineData("rsa-sha2-512", "rsa-sha2-256", "-")]
@@ -184,26 +185,26 @@ public sealed class SshAuthenticatorKeyTests
         Assert.Equal(["none", "query rsa rsa-sha2-512", "sign rsa rsa-sha2-512"], login.Heard);
     }
 
-    // A server may say yes to an algorithm that it then does not check. The next one may do.
+    // The server has said that it takes the key this way, so another algorithm would cost a try and mend nothing.
     [Fact(Timeout = Limit)]
-    public async Task A_refused_signature_leaves_the_next_algorithm_of_the_key()
+    public async Task A_refused_signature_is_the_end_of_the_key()
     {
         await using var login = new ScriptedLogin();
 
         string method = await login.RunAsync(
-            [new SshPublicKeyAuthentication(LoginKeys.Rsa)],
+            [new SshPublicKeyAuthentication(LoginKeys.Rsa, LoginKeys.Ed25519)],
             message =>
                 message switch
                 {
                     { Method: "publickey", IsFlagged: false } => [PublicKeyOk(message)],
-                    { Method: "publickey", Algorithm: "rsa-sha2-256" } => [Success],
+                    { Method: "publickey", Algorithm: "ssh-ed25519" or "rsa-sha2-256" } => [Success],
                     _ => [Failure("publickey")],
                 }
         );
 
         Assert.Equal("publickey", method);
         Assert.Equal(
-            ["none", "query rsa rsa-sha2-512", "sign rsa rsa-sha2-512", "query rsa rsa-sha2-256", "sign rsa rsa-sha2-256"],
+            ["none", "query rsa rsa-sha2-512", "sign rsa rsa-sha2-512", "query ed25519 ssh-ed25519", "sign ed25519 ssh-ed25519"],
             login.Heard
         );
     }

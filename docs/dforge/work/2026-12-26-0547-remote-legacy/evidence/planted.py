@@ -324,6 +324,106 @@ FAULTS = [
         ],
     ),
     Fault(
+        "F27",
+        "Ssh/Keys/SshPublicKey.cs",
+        """            return Ascii.Equals(name, SshSignatureAlgorithms.NameOf(algorithm))""",
+        """            if (Planted.On("F27"))
+            {
+                foreach (SshSignatureAlgorithm named in SignatureAlgorithms)
+                {
+                    algorithm = Ascii.Equals(name, SshSignatureAlgorithms.NameOf(named)) ? named : algorithm;
+                }
+            }
+
+            return Ascii.Equals(name, SshSignatureAlgorithms.NameOf(algorithm))""",
+        [
+            "RsaSha1Tests.The_algorithm_that_is_asked_about_decides",
+        ],
+    ),
+    Fault(
+        "F28",
+        "Ssh/Keys/SshSignatureAlgorithms.cs",
+        """        (SshSignatureAlgorithm.RsaSha256, "rsa-sha2-256-cert-v01@openssh.com", "ssh-rsa-cert-v01@openssh.com"),
+""",
+        """        (SshSignatureAlgorithm.RsaSha256, "rsa-sha2-256-cert-v01@openssh.com", "ssh-rsa-cert-v01@openssh.com"),
+        .. Planted.On("F28")
+            ? new (SshSignatureAlgorithm Algorithm, string Name, string Type)[]
+            {
+                (SshSignatureAlgorithm.RsaSha1, "ssh-rsa-cert-v01@openssh.com", "ssh-rsa-cert-v01@openssh.com"),
+            }
+            : [],
+""",
+        [
+            "LegacyLoginTests.No_certificate_is_shown_with_SHA1",
+            "RsaSha1Tests.A_certificate_that_its_authority_signed_with_SHA1_loads_unverified",
+        ],
+    ),
+    Fault(
+        "F29",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """        if (announced is not null && NamesRsaSha2(announced))
+""",
+        """        if (Planted.On("F29") && allowed.Contains(SshSignatureAlgorithm.RsaSha1))
+        {
+            return [SshSignatureAlgorithm.RsaSha1, .. allowed.Where(static one => one != SshSignatureAlgorithm.RsaSha1)];
+        }
+
+        if (announced is not null && NamesRsaSha2(announced))
+""",
+        [
+            "LegacyLoginTests.An_RSA_key_is_offered_by_what_the_server_shows_of_its_age",
+            "LegacyLoginTests.SHA1_comes_once_SHA2_was_refused_and_never_where_it_is_taken",
+        ],
+    ),
+    Fault(
+        "F30",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """            if (isTaken)""",
+        """            if (isTaken && !Planted.On("F30"))""",
+        [
+            "LegacyLoginTests.A_signature_that_is_refused_after_a_yes_to_SHA2_is_the_end_of_the_key",
+        ],
+    ),
+    Fault(
+        "F31",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """        if (announced is not null && !Names(announced, SshSignatureAlgorithm.RsaSha1))""",
+        """        if (!Planted.On("F31") && announced is not null && !Names(announced, SshSignatureAlgorithm.RsaSha1))""",
+        [
+            "LegacyLoginTests.An_RSA_key_is_offered_by_what_the_server_shows_of_its_age",
+            "LegacyLoginTests.A_server_whose_list_names_no_RSA_is_offered_no_RSA_key",
+        ],
+    ),
+    Fault(
+        "F32",
+        "Ssh/Transport/SshTransportReceiver.cs",
+        """            Begin(_transport.AnswerExchange(), server);""",
+        """            if (Planted.On("F32")) _transport.HostKeyAlgorithms = server.Lists.HostKeys;
+            Begin(_transport.AnswerExchange(), server);""",
+        [
+            "LegacyConnectionTests.The_host_key_names_of_the_first_KEXINIT_stay_with_the_connection",
+        ],
+    ),
+    Fault(
+        "F33",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """        key.KeyType == SshAlgorithms.RsaKeyType && key.KeySize <""",
+        """        !Planted.On("F33") && key.KeyType == SshAlgorithms.RsaKeyType && key.KeySize <""",
+        [
+            "LegacyLoginTests.A_key_of_1024_bits_logs_in_unless_the_policy_is_stricter",
+            "LegacyLoginTests.A_key_that_is_too_short_for_the_policy_is_named_with_both_sizes",
+        ],
+    ),
+    Fault(
+        "F48",
+        "Ssh/Authentication/SshAuthenticatorWalk.cs",
+        """RsaSha1Signatures.IsAllowed(Options.SystemSignsSha1)""",
+        """(Planted.On("F48") || RsaSha1Signatures.IsAllowed(Options.SystemSignsSha1))""",
+        [
+            "LegacyLoginTests.On_a_system_without_SHA1_no_login_is_sent_to_legacy",
+        ],
+    ),
+    Fault(
         "F46",
         "Ssh/Transport/KexNegotiation.cs",
         """        if (!TryReach(SshAlgorithms.Legacy, server, out KexAgreement? agreement, out Mismatch? mismatch))

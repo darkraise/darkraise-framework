@@ -455,7 +455,8 @@ public sealed class SshAuthenticatorTests
 
         string?[] expected =
         [
-            $"The algorithm policy does not allow the key {LoginKeys.SmallRsa.PublicKey.Fingerprint}.",
+            $"The algorithm policy does not allow the key {LoginKeys.SmallRsa.PublicKey.Fingerprint}: it has 1024 bits, "
+                + "and an RSA key needs 2048.",
             // This one was refused.
             null,
             "No password was given.",

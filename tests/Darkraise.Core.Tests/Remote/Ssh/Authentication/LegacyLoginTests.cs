@@ -24,19 +24,33 @@ public sealed class LegacyLoginTests
     // The certificate of an RSA key goes by the names of SHA-2 alone.
     private const string CertificateQuery = "query rsa-cert rsa-sha2-512-cert-v01@openssh.com";
 
-    // The host key algorithms of the KEXINIT and server-sig-algs (`-`: not announced). Behind them stands what an RSA key is
-    // offered with while the server refuses each: by the policy for old servers, and by the default one; and whether the failure
-    // of the latter says that the former might help. The first row is OpenSSH 7.4.
+    // The table of rule 21, a row each: the host key algorithms of the KEXINIT and server-sig-algs (`-`: not announced). Behind
+    // them stands what an RSA key is offered with while the server refuses each: by the policy for old servers, and by the default
+    // one (`-`: it is not tried); and whether the failure of the latter says that the former might help.
     [Theory(Timeout = Limit)]
-    [InlineData("ssh-rsa,rsa-sha2-512,rsa-sha2-256", "ssh-ed25519,ssh-rsa", Sha2AndSha1, Sha2, false)]
+    // 1: the list names RSA with SHA-2.
     [InlineData("ssh-rsa,rsa-sha2-512,rsa-sha2-256", "rsa-sha2-256,ssh-rsa", "rsa-sha2-256", "rsa-sha2-256", false)]
-    [InlineData("ssh-ed25519", "-", Sha2AndSha1, Sha2, true)]
-    [InlineData("ssh-rsa", "-", "ssh-rsa", Sha2, true)]
-    [InlineData("ssh-rsa,ssh-dss", "ssh-rsa", "ssh-rsa", Sha2, true)]
-    [InlineData("ssh-rsa", "", "ssh-rsa", Sha2, true)]
     [InlineData("ssh-rsa", "ssh-rsa,rsa-sha2-512", "rsa-sha2-512", "rsa-sha2-512", false)]
-    [InlineData("ssh-rsa,rsa-sha2-256", "-", Sha2AndSha1, Sha2, false)]
-    [InlineData("ssh-rsa,rsa-sha2-512-cert-v01@openssh.com", "-", Sha2AndSha1, Sha2, false)]
+    [InlineData("ssh-ed25519", "ssh-rsa,rsa-sha2-256,rsa-sha2-512", "rsa-sha2-512", "rsa-sha2-512", false)]
+    // 2: it names no RSA algorithm at all.
+    [InlineData("ssh-rsa,rsa-sha2-512,rsa-sha2-256", "ssh-ed25519", "-", "-", false)]
+    [InlineData("ssh-ed25519", "ssh-ed25519,ecdsa-sha2-nistp256", "-", "-", false)]
+    [InlineData("ssh-rsa", "", "-", "-", false)]
+    [InlineData("", "", "-", "-", false)]
+    // 3: OpenSSH 7.4, or a server of today that wants SHA-1.
+    [InlineData("ssh-rsa,rsa-sha2-512,rsa-sha2-256", "ssh-ed25519,ssh-rsa", "rsa-sha2-512,ssh-rsa", Sha2, false)]
+    [InlineData("rsa-sha2-256", "ssh-rsa", "rsa-sha2-512,ssh-rsa", Sha2, false)]
+    // 4: no list, and a host key that shows SHA-2.
+    [InlineData("ssh-rsa,rsa-sha2-512,rsa-sha2-256", "-", Sha2, Sha2, false)]
+    [InlineData("ssh-rsa,rsa-sha2-256", "-", Sha2, Sha2, false)]
+    [InlineData("ssh-rsa,rsa-sha2-512-cert-v01@openssh.com", "-", Sha2, Sha2, false)]
+    // 5: the host has no RSA key.
+    [InlineData("ssh-ed25519", "ssh-ed25519,ssh-rsa", "rsa-sha2-512,ssh-rsa", "rsa-sha2-512", true)]
+    // 6: OpenSSH 6.5 to 7.1, and old devices.
+    [InlineData("ssh-rsa", "-", "ssh-rsa", "rsa-sha2-512", true)]
+    [InlineData("ssh-ed25519,ssh-rsa,ssh-dss", "ssh-rsa", "ssh-rsa", "rsa-sha2-512", true)]
+    // 7: the server shows nothing.
+    [InlineData("ssh-ed25519", "-", Sha2AndSha1, Sha2, true)]
     [InlineData("", "-", Sha2AndSha1, Sha2, true)]
     public async Task An_RSA_key_is_offered_by_what_the_server_shows_of_its_age(
         string host,
@@ -63,28 +77,283 @@ public sealed class LegacyLoginTests
 
             SshAuthenticationException error = await RefusedAsync(login, new SshPublicKeyAuthentication(LoginKeys.Rsa));
 
-            Assert.Equal(["none", .. offered.Split(',').Select(name => $"query rsa {name}")], login.Heard);
-            Assert.Equal(SshAuthenticationOutcome.Refused, Assert.Single(error.Attempts).Outcome);
+            string[] names = offered == "-" ? [] : offered.Split(',');
+            Assert.Equal(["none", .. names.Select(name => $"query rsa {name}")], login.Heard);
+            Assert.Equal(
+                names.Length == 0 ? SshAuthenticationOutcome.NotTried : SshAuthenticationOutcome.Refused,
+                Assert.Single(error.Attempts).Outcome
+            );
             Assert.Equal(helps, error.LegacyMightHelp);
         }
     }
 
-    // To a server without the SHA-2 names each of them is a failure, and it hangs up after a few.
-    [Fact(Timeout = Limit)]
-    public async Task A_server_that_hangs_up_between_two_algorithms_may_be_an_old_one_too()
+    // OpenSSH since 9.6 announces what it takes from users, so a list without RSA is the word of a server that takes no such key.
+    [Theory(Timeout = Limit)]
+    [InlineData("ssh-ed25519")]
+    [InlineData("")]
+    public async Task A_server_whose_list_names_no_RSA_is_offered_no_RSA_key(string announced)
     {
-        await using ScriptedLogin login = LoginTo("ssh-rsa", SshAlgorithms.Modern);
+        foreach (SshAlgorithms policy in new[] { SshAlgorithms.Legacy, SshAlgorithms.Modern })
+        {
+            await using ScriptedLogin login = LoginTo("ssh-ed25519", policy, announced);
+
+            SshAuthenticationException error = await RefusedAsync(login, new SshPublicKeyAuthentication(LoginKeys.Rsa));
+
+            Assert.Equal(["none"], login.Heard);
+            SshAuthenticationAttempt attempt = Assert.Single(error.Attempts);
+            Assert.Equal(SshAuthenticationOutcome.NotTried, attempt.Outcome);
+            Assert.Equal(
+                $"The server names no algorithm that the policy allows for the key {LoginKeys.Rsa.PublicKey.Fingerprint}.",
+                attempt.WhyNotTried
+            );
+            Assert.False(error.LegacyMightHelp);
+        }
+    }
+
+    // A yes to SHA-2 shows that the server has it. What it then refuses is not the hash: the account may be locked. The last row
+    // has the yes behind a refusal that made the server look old.
+    [Theory(Timeout = Limit)]
+    [InlineData("ssh-ed25519", "-", "rsa-sha2-512")]
+    [InlineData("ssh-ed25519", "ssh-rsa", "rsa-sha2-512")]
+    [InlineData("ssh-rsa,rsa-sha2-512", "ssh-rsa", "rsa-sha2-512")]
+    [InlineData("ssh-ed25519", "-", "rsa-sha2-256")]
+    public async Task A_signature_that_is_refused_after_a_yes_to_SHA2_is_the_end_of_the_key(
+        string host,
+        string announced,
+        string taken
+    )
+    {
+        foreach (SshAlgorithms policy in new[] { SshAlgorithms.Legacy, SshAlgorithms.Modern })
+        {
+            var logger = new RecordingLogger();
+            await using ScriptedLogin login = LoginTo(host, policy, announced, logger);
+
+            SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+                login.RunAsync(
+                    [new SshPublicKeyAuthentication(LoginKeys.Rsa)],
+                    message =>
+                        message is { Method: "publickey", IsFlagged: false } && message.Algorithm == taken
+                            ? [PublicKeyOk(message)]
+                            : [Failure("publickey")]
+                )
+            );
+
+            string[] before = taken == "rsa-sha2-256" ? ["query rsa rsa-sha2-512"] : [];
+            Assert.Equal(["none", .. before, $"query rsa {taken}", $"sign rsa {taken}"], login.Heard);
+            Assert.Equal(SshAuthenticationOutcome.Refused, Assert.Single(error.Attempts).Outcome);
+            Assert.False(error.LegacyMightHelp);
+            Assert.Empty(Warnings(logger));
+        }
+    }
+
+    // Some devices hang up at the third refusal. The password behind an unknown key is to have its turn there.
+    [Theory(Timeout = Limit)]
+    [InlineData("ssh-rsa,rsa-sha2-512", "ssh-rsa", 2)]
+    [InlineData("ssh-rsa,rsa-sha2-512", "-", 2)]
+    [InlineData("ssh-ed25519", "ssh-rsa", 2)]
+    [InlineData("ssh-rsa", "-", 1)]
+    public async Task An_unknown_key_leaves_the_password_its_turn(string host, string announced, int tries)
+    {
+        await using ScriptedLogin login = LoginTo(host, SshAlgorithms.Legacy, announced);
+        int refusals = 0;
+
+        string method = await login.RunAsync(
+            [new SshPublicKeyAuthentication(LoginKeys.Rsa), new LoginApplication().Password("a")],
+            message =>
+            {
+                switch (message.Method)
+                {
+                    case "password":
+                        return [Success];
+                    case "publickey" when ++refusals == 3:
+                        HangUp(login);
+                        return [];
+                    default:
+                        return [Failure("publickey", "password")];
+                }
+            }
+        );
+
+        Assert.Equal("password", method);
+        Assert.Equal(tries, refusals);
+    }
+
+    // A server that shows nothing gets every algorithm of a key, and an sshd hangs up at the sixth refusal, without an answer to it.
+    [Fact(Timeout = Limit)]
+    public async Task Two_unknown_keys_end_the_login_at_a_server_that_shows_nothing()
+    {
+        await using ScriptedLogin login = LoginTo("ssh-ed25519", SshAlgorithms.Legacy);
+        int refusals = 0;
+
+        SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            login.RunAsync(
+                [new SshPublicKeyAuthentication(LoginKeys.Rsa, LoginKeys.SmallRsa), new LoginApplication().Password("a")],
+                message =>
+                {
+                    if (message.Method == "publickey" && ++refusals == 6)
+                    {
+                        HangUp(login);
+                        return [];
+                    }
+
+                    return [Failure("publickey", "password")];
+                }
+            )
+        );
+
+        Assert.Equal(
+            [
+                "none",
+                .. Sha2AndSha1.Split(',').Select(name => $"query rsa {name}"),
+                .. Sha2AndSha1.Split(',').Select(name => $"query rsa1024 {name}"),
+            ],
+            login.Heard
+        );
+        Assert.Equal(["rsa Refused", "rsa1024 Refused"], Describe(error.Attempts));
+        Assert.Contains("ended during the login, at try 6: ", error.Message, StringComparison.Ordinal);
+        Assert.False(error.LegacyMightHelp);
+    }
+
+    // The two servers that look the same: one that takes SHA-1 alone, and one that takes SHA-2 without saying so.
+    [Theory(Timeout = Limit)]
+    [InlineData("ssh-rsa,rsa-sha2-512", "ssh-rsa")]
+    [InlineData("ssh-ed25519", "ssh-rsa")]
+    public async Task SHA1_comes_once_SHA2_was_refused_and_never_where_it_is_taken(string host, string announced)
+    {
+        foreach (string taken in new[] { "ssh-rsa", "rsa-sha2-512" })
+        {
+            var logger = new RecordingLogger();
+            await using ScriptedLogin login = LoginTo(host, SshAlgorithms.Legacy, announced, logger);
+
+            await login.RunAsync(
+                [new SshPublicKeyAuthentication(LoginKeys.Rsa)],
+                message => message.Algorithm == taken ? Take(message) : [Failure("publickey")]
+            );
+
+            string[] before = taken == "ssh-rsa" ? ["query rsa rsa-sha2-512"] : [];
+            Assert.Equal(["none", .. before, $"query rsa {taken}", $"sign rsa {taken}"], login.Heard);
+            Assert.Equal(before.Length, Warnings(logger).Length);
+        }
+    }
+
+    // The algorithms of RSA certificates came later than such a server.
+    [Theory(Timeout = Limit)]
+    [InlineData("-")]
+    [InlineData("ssh-rsa")]
+    public async Task A_server_from_before_SHA2_costs_one_try_and_none_for_a_certificate(string announced)
+    {
+        (SshAlgorithms Policy, string Offered)[] rows =
+        [
+            (SshAlgorithms.Legacy, "ssh-rsa"),
+            (SshAlgorithms.Modern, "rsa-sha2-512"),
+        ];
+        foreach ((SshAlgorithms policy, string offered) in rows)
+        {
+            await using ScriptedLogin login = LoginTo("ssh-ed25519,ssh-rsa", policy, announced);
+
+            SshAuthenticationException error = await RefusedAsync(login, WithCertificate());
+
+            Assert.Equal(["none", $"query rsa {offered}"], login.Heard);
+            Assert.Equal(["rsa NotTried", "rsa Refused"], Describe(error.Attempts));
+            Assert.Equal(
+                "The server shows RSA with SHA-1 alone, and no such server takes "
+                    + $"the certificate over the key {LoginKeys.Rsa.PublicKey.Fingerprint}.",
+                error.Attempts[0].WhyNotTried
+            );
+        }
+    }
+
+    // To a server without the SHA-2 names each of them is a failure, and it hangs up after a few, with a word or without one. A
+    // refusal counts as soon as it came: whoever took the end for a passing fault would try again, against the account.
+    [Theory(Timeout = Limit)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_server_that_hangs_up_between_two_algorithms_may_be_an_old_one_too(bool isTransient)
+    {
+        await using ScriptedLogin login = LoginTo("ssh-ed25519", SshAlgorithms.Modern);
         Task<string> running = login.Start([new SshPublicKeyAuthentication(LoginKeys.Rsa)]);
         await login.GreetAsync("publickey");
         await login.ReceiveAsync();
         login.Send(Failure("publickey"));
         await login.ReceiveAsync();
-        login.Link.End(new RemoteConnectionException("Too many authentication failures.", isTransient: false));
+        login.Link.End(new RemoteConnectionException("Too many authentication failures.", isTransient));
 
         SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() => login.EndAsync(running));
 
         Assert.Equal(["none", "query rsa rsa-sha2-512", "query rsa rsa-sha2-256"], login.Heard);
+        Assert.Equal(["rsa Refused"], Describe(error.Attempts));
+        Assert.False(error.IsTransient);
         Assert.True(error.LegacyMightHelp);
+    }
+
+    // The profile does not help there. The system is asked last, because the first time it makes a key to find out.
+    [Theory(Timeout = Limit)]
+    [InlineData("ssh-ed25519", "-", true)]
+    [InlineData("ssh-ed25519", "ssh-rsa", true)]
+    [InlineData("ssh-rsa", "-", true)]
+    [InlineData("ssh-rsa,rsa-sha2-512", "-", false)]
+    public async Task On_a_system_without_SHA1_no_login_is_sent_to_legacy(string host, string announced, bool isAsked)
+    {
+        int asked = 0;
+        await using ScriptedLogin login = LoginTo(
+            host,
+            SshAlgorithms.Modern,
+            announced,
+            systemSigns: () =>
+            {
+                asked++;
+                return false;
+            }
+        );
+
+        SshAuthenticationException error = await RefusedAsync(login, new SshPublicKeyAuthentication(LoginKeys.Rsa));
+
+        Assert.False(error.LegacyMightHelp);
+        Assert.Equal(isAsked ? 1 : 0, asked);
+    }
+
+    [Theory(Timeout = Limit)]
+    [InlineData("a loaded key")]
+    [InlineData("a key file")]
+    [InlineData("a key of the agent")]
+    public async Task A_key_that_is_too_short_for_the_policy_is_named_with_both_sizes(string has)
+    {
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-login-");
+        try
+        {
+            string path = Path.Combine(folder.FullName, "id");
+            await File.WriteAllTextAsync(path, OpenSshKeyFileTests.Rsa1024, TestContext.Current.CancellationToken);
+            SshAuthenticationMethod method = has switch
+            {
+                "a loaded key" => new SshPublicKeyAuthentication(LoginKeys.SmallRsa),
+                "a key file" => new SshPublicKeyAuthentication([path]),
+                _ => new SshAgentAuthentication(new SigningAgent(LoginKeys.SmallRsa).Connector),
+            };
+            string fingerprint = (
+                has == "a key file" ? SshPublicKey.Parse(OpenSshKeyFileTests.Rsa1024Public) : LoginKeys.SmallRsa.PublicKey
+            ).Fingerprint;
+            await using ScriptedLogin login = LoginTo("ssh-ed25519", SshAlgorithms.Modern);
+
+            SshAuthenticationException error = await RefusedAsync(login, method);
+
+            Assert.Equal(["none"], login.Heard);
+            SshAuthenticationAttempt attempt = Assert.Single(error.Attempts);
+            Assert.Equal(SshAuthenticationOutcome.NotTried, attempt.Outcome);
+
+            // One attempt stands for an agent that has no other key.
+            bool isAgent = has == "a key of the agent";
+            Assert.Equal(isAgent ? null : fingerprint, attempt.KeyFingerprint);
+            Assert.Equal(
+                (isAgent ? "The SSH agent holds no key that may be used. " : "")
+                    + $"The algorithm policy does not allow the key {fingerprint}: it has 1024 bits, and an RSA key needs 2048.",
+                attempt.WhyNotTried
+            );
+            Assert.False(error.LegacyMightHelp);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact(Timeout = Limit)]
@@ -109,7 +378,7 @@ public sealed class LegacyLoginTests
         ];
         foreach ((string name, SshAlgorithms policy, SshAuthenticationMethod method, string[] heard) in rows)
         {
-            await using ScriptedLogin login = LoginTo("ssh-rsa", policy);
+            await using ScriptedLogin login = LoginTo("ssh-ed25519", policy);
 
             SshAuthenticationException error = await RefusedAsync(login, method);
 
@@ -122,7 +391,7 @@ public sealed class LegacyLoginTests
     [Fact(Timeout = Limit)]
     public async Task An_RSA_key_that_was_taken_in_the_end_makes_no_server_look_old()
     {
-        await using ScriptedLogin login = LoginTo("ssh-rsa", SshAlgorithms.Modern);
+        await using ScriptedLogin login = LoginTo("ssh-ed25519", SshAlgorithms.Modern);
 
         SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
             login.RunAsync(
@@ -282,14 +551,15 @@ public sealed class LegacyLoginTests
     [Fact(Timeout = Limit)]
     public async Task No_certificate_is_shown_with_SHA1()
     {
+        string[] keyAlone = [.. Sha2AndSha1.Split(',').Select(name => $"query rsa {name}")];
         (SshAlgorithms Policy, string[] Heard)[] rows =
         [
-            (SshAlgorithms.Legacy, ["none", CertificateQuery, "query rsa ssh-rsa"]),
-            (SshAlgorithms.Legacy with { UserCertificates = [SshSignatureAlgorithm.RsaSha1] }, ["none", "query rsa ssh-rsa"]),
+            (SshAlgorithms.Legacy, ["none", CertificateQuery, .. keyAlone]),
+            (SshAlgorithms.Legacy with { UserCertificates = [SshSignatureAlgorithm.RsaSha1] }, ["none", .. keyAlone]),
         ];
         foreach ((SshAlgorithms policy, string[] heard) in rows)
         {
-            await using ScriptedLogin login = LoginTo("ssh-rsa", policy);
+            await using ScriptedLogin login = LoginTo("ssh-ed25519", policy);
 
             await RefusedAsync(login, WithCertificate());
 
@@ -297,12 +567,13 @@ public sealed class LegacyLoginTests
         }
     }
 
-    // RSA with this padding signs without a random number, so every byte is known.
+    // RSA with this padding signs without a random number, so every byte is known. The servers are those that do not show RSA with
+    // SHA-1 alone, whose one try the table above has.
     [Fact(Timeout = Limit)]
-    public async Task With_the_default_policy_a_login_says_the_same_to_every_server()
+    public async Task With_the_default_policy_a_login_says_the_same_to_every_server_that_may_have_SHA2()
     {
         SshPrivateKey key = LoginKeys.Rsa;
-        foreach (string host in new[] { "", "ssh-ed25519", "ssh-rsa", "ssh-rsa,rsa-sha2-512,rsa-sha2-256" })
+        foreach (string host in new[] { "", "ssh-ed25519", "ssh-rsa,rsa-sha2-512,rsa-sha2-256" })
         {
             var logger = new RecordingLogger();
             await using ScriptedLogin login = LoginTo(host, SshAlgorithms.Modern, logger: logger);
@@ -331,13 +602,27 @@ public sealed class LegacyLoginTests
     }
 
     // A login at a server with these host key algorithms, separated by commas, and with this server-sig-algs, or `-` for none.
-    private static ScriptedLogin LoginTo(string host, SshAlgorithms policy, string announced = "-", ISimpleLogger? logger = null)
+    // The system makes signatures with SHA-1 when the test does not say otherwise.
+    private static ScriptedLogin LoginTo(
+        string host,
+        SshAlgorithms policy,
+        string announced = "-",
+        ISimpleLogger? logger = null,
+        Func<bool>? systemSigns = null
+    )
     {
-        var login = new ScriptedLogin(policy, logger: logger);
+        var login = new ScriptedLogin(policy, logger: logger) { SystemSignsSha1 = systemSigns ?? (static () => true) };
         login.Link.HostKeyAlgorithms = Names(host);
         login.Link.Extensions = new SshServerExtensions { SignatureAlgorithms = announced == "-" ? null : Names(announced) };
         return login;
     }
+
+    // The server closes the connection without a word.
+    private static void HangUp(ScriptedLogin login) =>
+        login.Link.End(new RemoteConnectionException("The server closed the connection.", isTransient: true));
+
+    private static IEnumerable<string> Describe(IEnumerable<SshAuthenticationAttempt> attempts) =>
+        attempts.Select(attempt => $"{LoginKeys.NameOf(attempt.KeyFingerprint)} {attempt.Outcome}");
 
     private static string[] Names(string list) => list.Split(',', StringSplitOptions.RemoveEmptyEntries);
 

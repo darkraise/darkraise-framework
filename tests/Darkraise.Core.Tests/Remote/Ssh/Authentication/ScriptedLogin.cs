@@ -39,6 +39,9 @@ internal sealed class ScriptedLogin : IAsyncDisposable
 
     public Action<string>? Banner { get; init; }
 
+    // Whether the system of the client makes signatures with SHA-1. Null asks the one that the test runs on.
+    public Func<bool>? SystemSignsSha1 { get; init; }
+
     // What runs the callbacks.
     public TaskScheduler Scheduler { get; init; } = TaskScheduler.Default;
 
@@ -62,6 +65,7 @@ internal sealed class ScriptedLogin : IAsyncDisposable
             Methods = methods,
             RoundTripTimeout = RoundTripTimeout,
             Banner = Banner,
+            SystemSignsSha1 = SystemSignsSha1,
             Scheduler = Scheduler,
         };
         SshAuthenticationResult result = await SshAuthenticator.AuthenticateAsync(Link, options, Next, cancellationToken);

@@ -16,6 +16,9 @@ internal sealed class SshAuthenticationOptions
     // Shows a banner of the server, which is untrusted text.
     public Action<string>? Banner { get; init; }
 
+    // Whether this system makes signatures with SHA-1, for RsaSha1Signatures. Null asks the system.
+    public Func<bool>? SystemSignsSha1 { get; init; }
+
     // Runs the callbacks and whatever else takes its time beside the walk. The thread pool keeps a callback that blocks its
     // thread from holding the connect up. The fuzz target gives a scheduler that runs everything on the thread that asks.
     public TaskScheduler Scheduler { get; init; } = TaskScheduler.Default;

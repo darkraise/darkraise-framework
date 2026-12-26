@@ -157,7 +157,7 @@ Delivers: asked 14, 24 · Needs: phase 2 · Changes: `S/Transport` (`KexNegotiat
 - Rules 1 to 6, 23 and 24 as far as the key exchange goes. The endings of rule 3's table are made in one place, by the function that says what failed; `UsesLegacy` counts what the host shows, and the login's half is phase 7's. Rows C6 to C8, C11, C12, C17, C18; gaps N8 to N18, N44, N46; faults F14 to F26, F46
 - `No_policy_holds_one_of_them_that_did_not_ask_for_it` compares with the names written out
 
-### Phase 6: What an RSA key is offered with at a login
+### Phase 6: What an RSA key is offered with at a login (done)
 Delivers: asked 14, 24 · Needs: phase 5 · Changes: `S/Authentication` (`SshAuthenticatorKeys`, `SshAuthenticatorWalk`, `SshAuthenticator`), `S/Keys/SshSignatureAlgorithms.cs`; `LegacyLoginTests`, `SshAuthenticatorKeyTests` · about 70 KB to read
 - Rules 20 and 21, with 23 for a user's key. The table of rule 21 is a theory, a row each, and the rows of the draft that it changes change with it. It is built as it stands: which of the two lists names what decides, and nothing else. Rows L2, L4 to L7, L10, L11 (peer); gaps N19 to N26; faults
   F27 to F33
@@ -250,3 +250,11 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 5 · Whether a server has `ssh-rsa` alone is judged by what `Legacy` would agree on: a host with `ssh-rsa` and an RSA certificate is not sent to `Legacy` on a system without SHA-1 either, because the key stands in front of the certificate there and would be taken
 - 2026-12-26 · phase 5 · `KexNegotiationTests.Nothing_in_common_is_refused_with_the_kind_the_direction_and_both_lists` pinned the whole message and has the new ending; nothing it asks is less. `planted.md` names `Judge` where F20, F21 and F46 stand now
 - 2026-12-26 · phase 5 · The check took 47 s, 5,787 passed, 116 skipped
+- 2026-12-26 · phase 6 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 6 · The table of rule 21 stands in `SshAuthenticatorKeys.AlgorithmsFor` as it is written; 38 rows were red before it. Its row 1 is taken by its words too: a policy with `ssh-rsa` and without the one SHA-2 name that the list has offers `ssh-rsa`, as a row of today's `SshAuthenticatorKeyTests` had it already
+- 2026-12-26 · phase 6 · By clause (a) a refused signature after a yes is the end of the key, for the other SHA-2 name too. `SshAuthenticatorKeyTests.A_refused_signature_leaves_the_next_algorithm_of_the_key` (part 3) pinned the opposite and is `A_refused_signature_is_the_end_of_the_key` now; three rows of the theory in the same file follow rows 2 and 5 of the table
+- 2026-12-26 · phase 6 · Four tests of the draft in `LegacyLoginTests` moved from a host with `ssh-rsa` alone to `ssh-ed25519`, because row 6 has one try and no certificate, so they could no longer fail there. `With_the_default_policy_a_login_says_the_same_to_every_server` lost that host, whose one try with `Modern` the table has, and says so in its name
+- 2026-12-26 · phase 6 · N21, "the exception has all six": an attempt stands for a key and not for a name, and the public API gets no new member here. So the message says "at try 6", and both keys are among the attempts, the one that was cut off too
+- 2026-12-26 · phase 6 · An agent with no usable key stays one attempt, as a test of part 3 wants it, and its reason goes on with why for up to three keys, both sizes among them (N26)
+- 2026-12-26 · phase 6 · `SshAuthenticationOptions.SystemSignsSha1`, internal, is the seam for a system without SHA-1 at a login; `ScriptedLogin` has it too. F48 is new: the hint without the question to the system
+- 2026-12-26 · phase 6 · The check took 43 s when it compiled, and the last one, over the same sources, 17 s: 5,817 passed, 116 skipped

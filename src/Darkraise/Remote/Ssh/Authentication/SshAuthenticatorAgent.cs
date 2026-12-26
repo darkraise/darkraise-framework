@@ -19,6 +19,9 @@ internal sealed class SshAuthenticatorAgent(
     Action<SshSecurityKeyWait>? securityKeyWait
 ) : SshAuthenticatorKeys(walk, name)
 {
+    // Of how many keys the one attempt for an agent without a usable key says why. An agent may hold a hundred.
+    private const int MaxExplained = 3;
+
     // The keys of the agent's first list in this login. One that it lists only later is not offered, nor is a certificate
     // over it: an agent that always has a new one and a server that accepts each and wants more would keep the login going
     // for ever.
@@ -73,7 +76,8 @@ internal sealed class SshAuthenticatorAgent(
         ];
         if (!offers.Exists(offer => AlgorithmsFor(offer.Shown).Length > 0))
         {
-            return NotTried("The SSH agent holds no key that may be used.");
+            IEnumerable<string> reasons = offers.Take(MaxExplained).Select(offer => WhyNotOffered(offer.Shown));
+            return NotTried(string.Join(' ', reasons.Prepend("The SSH agent holds no key that may be used.")));
         }
 
         SshAuthenticationOutcome outcome = SshAuthenticationOutcome.NotTried;

@@ -35,7 +35,7 @@ security rule, or finds one here without a fault, adds a row. Files are below `s
 | F28 | 20 | `Ssh/Keys/SshSignatureAlgorithms.cs`: `RsaSha1` has a row in the table of certificates | LegacyLoginTests.No_certificate_is_shown_with_SHA1; RsaSha1Tests.A_certificate_that_its_authority_signed_with_SHA1_loads_unverified | 6 |
 | F29 | 21 | `A/SshAuthenticatorKeys.cs`, `AlgorithmsFor`: `ssh-rsa` is offered in rows 1 and 4 of the table too, and in rows 3 and 5 before SHA-2 was refused | LegacyLoginTests.An_RSA_key_is_offered_by_what_the_server_shows_of_its_age; N22 | 6 |
 | F30 | 21 | The same: after a yes to SHA-2 a refused signature is made again with SHA-1 | N20 | 6 |
-| F31 | 21 | `LegacyMightHelp` without the clause of the list that names no RSA | N19 | 6 |
+| F31 | 21 | `A/SshAuthenticatorKeys.cs`, `AlgorithmsFor`: a list that names no RSA is as good as none, so the key is offered and `LegacyMightHelp` is true | N19 | 6 |
 | F32 | 21 | `T/SshTransportReceiver.cs`, `OnKexInit`: the names of each later KEXINIT take the place of the first's | LegacyConnectionTests.The_host_key_names_of_the_first_KEXINIT_stay_with_the_connection | 6 |
 | F33 | 21, 23 | `A/SshAuthenticatorKeys.cs`: the size of a user's RSA key is not looked at | LegacyLoginTests.A_key_of_1024_bits_logs_in_unless_the_policy_is_stricter; N26 | 6 |
 | F34 | 22 | The Warning of a login with SHA-1 is not written | LegacyLoginTests.A_key_signs_with_SHA1_and_the_log_warns_of_it_as_the_request_leaves; N30 | 7 |
@@ -52,3 +52,4 @@ security rule, or finds one here without a fault, adds a row. Files are below `s
 | F45 | 5 | A target behind a hop gets the hop's algorithms | N38 | 8 |
 | F46 | 4 | `T/KexNegotiation.cs`, `Judge`: true whenever nothing was agreed on | LegacyPolicyTests.A_refusal_says_whether_legacy_has_what_is_missing; LegacyConnectionTests.A_server_that_the_old_algorithms_do_not_reach_either_is_not_said_to_need_them; N12 | 5 |
 | F47 | 22 | A short RSA key that logged in with SHA-2 is not said | N31 | 7 |
+| F48 | 21 c, 24 | `A/SshAuthenticatorWalk.cs`, `Failure`: `LegacyMightHelp` does not ask whether this system signs with SHA-1 | LegacyLoginTests.On_a_system_without_SHA1_no_login_is_sent_to_legacy | 6 |
