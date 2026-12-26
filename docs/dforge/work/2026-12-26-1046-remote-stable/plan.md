@@ -349,3 +349,4 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 8 · Changed tests, none asks less: where a `Reason` was null it is now held to `RequestRefused`, `Closed` or `Other`. The README's sample of *Commands* is the body of a helper that two tests run, one with a program that ends early
 - 2026-12-26 · phase 8 · README, *Failures*: `SshConfigurationException` still had the list under its old name `Directives`, left over from row 11 in phase 4; it says `NotApplied` now
 - 2026-12-26 · phase 8 · Check: 48 s for `tools/remote-check.sh`, 5,988 and 381 tests. The paper differs from that of phase 7 in row 9 alone; row 30 changes no line of it
+- 2026-12-26 · phase 8 · F19 and F20 found, 65 s. `before_push.sh guards` on ee7e848a7 well: 36,812, 102 and 6,130 tests, none failed; one and 124 of the last two skipped. The lists were not run
