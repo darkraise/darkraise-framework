@@ -29,6 +29,12 @@ internal sealed class MovedFigure
     /// <summary>How far the whole figure is lifted in the middle of the clip, in dots.</summary>
     public double Lift { get; init; }
 
+    /// <summary>The time of the clip's first key, in seconds.</summary>
+    public float Start { get; init; }
+
+    /// <summary>Whether the clip ends where it is farthest out, after half a second.</summary>
+    public bool EndsFarOut { get; init; }
+
     /// <summary>A closed upright column.</summary>
     public MovedFigure Column(string name, int bone, double x, double y, double radius, double top, double bottom) =>
         Turned(name, bone, x, y, [(0, top), .. Side(radius, top, bottom), (0, bottom)], isRing: false);
@@ -125,8 +131,8 @@ internal sealed class MovedFigure
             Node = node,
             Path = AnimationPath.Translation,
             Interpolation = AnimationInterpolation.Linear,
-            Times = new float[] { 0, 0.5f, 1 },
-            Values = new float[] { 0, 0, 0, 0, (float)(Lift * MetresPerDot), 0, 0, 0, 0 },
+            Times = Times,
+            Values = new float[] { 0, 0, 0, 0, (float)(Lift * MetresPerDot), 0, 0, 0, 0 }.AsMemory(0, Times.Length * 3),
         };
 
     private AnimationChannel Swung(int node)
@@ -138,10 +144,12 @@ internal sealed class MovedFigure
             Node = node,
             Path = AnimationPath.Rotation,
             Interpolation = AnimationInterpolation.Linear,
-            Times = new float[] { 0, 0.5f, 1 },
-            Values = new float[] { 0, 0, 0, 1, turned.X, turned.Y, turned.Z, turned.W, 0, 0, 0, 1 },
+            Times = Times,
+            Values = new float[] { 0, 0, 0, 1, turned.X, turned.Y, turned.Z, turned.W, 0, 0, 0, 1 }.AsMemory(0, Times.Length * 4),
         };
     }
+
+    private float[] Times => EndsFarOut ? [Start, Start + 0.5f] : [Start, Start + 0.5f, Start + 1];
 
     private static IEnumerable<(double Radius, double Row)> Side(double radius, double top, double bottom)
     {

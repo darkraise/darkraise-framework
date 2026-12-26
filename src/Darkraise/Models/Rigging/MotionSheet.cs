@@ -10,7 +10,7 @@ namespace Darkraise.Models.Rigging;
 [Experimental("DRMODEL001")]
 public static class MotionSheet
 {
-    /// <summary>The moments shown, spread evenly over the clip from its beginning, from left to right.</summary>
+    /// <summary>The moments shown, spread evenly over the clip from its first key on, from left to right.</summary>
     public const int Moments = 8;
 
     /// <summary>The height of each of the two rows when none is given.</summary>
@@ -38,25 +38,29 @@ public static class MotionSheet
         ArgumentOutOfRangeException.ThrowIfLessThan(rowHeight, 64);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(rowHeight, 2000);
 
-        float[] times = [.. Enumerable.Range(0, Moments).Select(m => clip.Duration * m / Moments)];
+        (float start, float length) = MovingSkin.SpanOf(clip);
+        float[] times = [.. Enumerable.Range(0, Moments).Select(m => start + (length * m / Moments))];
         ModelBounds bounds = BoundsOf(model, clip, times, cancellationToken);
         if (bounds.IsEmpty || bounds.Size == Vector3.Zero)
             throw new ArgumentException("The model draws nothing.", nameof(model));
 
         bool inColour = FigureColours.Has(model);
         var views = new SideViews(bounds, s_turns, rowHeight);
-        using IPreparedModel shown = new SoftwareRenderer().Prepare(inColour ? model : GreyModel.Of(model), cancellationToken);
+        Model drawn = inColour ? model : GreyModel.Of(model);
+        using IPreparedModel shown = new SoftwareRenderer().Prepare(drawn, cancellationToken);
         long width = (Moments * (long)(views.Widths.Max() + SideViews.Gap)) - SideViews.Gap;
         PixelBuffer sheet = SideViews.Sheet(width, (2 * rowHeight) + SideViews.Gap);
         try
         {
             var local = new Matrix4x4[model.Nodes.Count];
             var world = new Matrix4x4[local.Length];
+            var morphs = new ModelMorphWeights();
             for (int m = 0; m < Moments; m++)
             {
                 ModelPose.Sample(model, clip, times[m], local);
                 ModelPose.World(model, local, world);
-                shown.Pose(world);
+                SetMorphs(morphs, drawn, clip, times[m]);
+                shown.Pose(world, morphs);
                 for (int v = 0; v < s_turns.Length; v++)
                     views.Draw(
                         shown,
@@ -75,6 +79,21 @@ public static class MotionSheet
         {
             sheet.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>Sets the morph weights of every mesh at one moment. Of nodes that share a mesh the last one's count.</summary>
+    private static void SetMorphs(ModelMorphWeights morphs, Model model, ModelAnimation clip, float time)
+    {
+        for (int n = 0; n < model.Nodes.Count; n++)
+        {
+            if (model.Nodes[n].Mesh is not int mesh || (uint)mesh >= (uint)model.Meshes.Count)
+                continue;
+            var weights = new float[model.Meshes[mesh].TargetCount];
+            if (weights.Length == 0)
+                continue;
+            ModelPose.SampleWeights(model, clip, time, n, weights);
+            morphs.Set(mesh, weights);
         }
     }
 

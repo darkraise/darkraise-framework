@@ -14,6 +14,7 @@ internal sealed class MadeFigure(double groundRow = 200)
 
     private readonly List<(string Name, Vector3[] Positions, uint[] Indices)> _parts = [];
     private readonly Dictionary<int, RenderColor> _colours = [];
+    private readonly Dictionary<int, float> _opacities = [];
 
     /// <summary>A box with four points of its own for every side, as a model with sharp edges has them.</summary>
     public MadeFigure Box(string name, double right, double left, double front, double back, double top, double bottom)
@@ -91,6 +92,13 @@ internal sealed class MadeFigure(double groundRow = 200)
     public MadeFigure Coloured(byte red, byte green, byte blue)
     {
         _colours[_parts.Count - 1] = new RenderColor(red, green, blue, 255);
+        return this;
+    }
+
+    /// <summary>Lets the last part, which has a colour, be seen through.</summary>
+    public MadeFigure SeeThrough(float opacity)
+    {
+        _opacities[_parts.Count - 1] = opacity;
         return this;
     }
 
@@ -175,15 +183,16 @@ internal sealed class MadeFigure(double groundRow = 200)
             [
                 .. Enumerable
                     .Range(0, _parts.Count)
-                    .Select(part => _colours.GetValueOrDefault(part))
-                    .Select(colour => new ModelMaterial
+                    .Select(part => (Colour: _colours.GetValueOrDefault(part), Opacity: _opacities.GetValueOrDefault(part, 1)))
+                    .Select(its => new ModelMaterial
                     {
                         BaseColorFactor = new Vector4(
-                            SrgbEncoding.Decode(colour.R),
-                            SrgbEncoding.Decode(colour.G),
-                            SrgbEncoding.Decode(colour.B),
-                            1
+                            SrgbEncoding.Decode(its.Colour.R),
+                            SrgbEncoding.Decode(its.Colour.G),
+                            SrgbEncoding.Decode(its.Colour.B),
+                            its.Opacity
                         ),
+                        AlphaMode = its.Opacity < 1 ? AlphaMode.Blend : AlphaMode.Opaque,
                         MetallicFactor = 0,
                         RoughnessFactor = 0.8f,
                     }),

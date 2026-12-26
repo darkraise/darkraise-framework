@@ -9,6 +9,7 @@ using Darkraise.Models.Gltf;
 using Darkraise.Models.Painting;
 using Darkraise.Models.Rendering;
 using Darkraise.Tests.Models.Building;
+using Darkraise.Tests.Models.Comparing;
 
 namespace Darkraise.Tests.Models.Painting;
 
@@ -111,6 +112,25 @@ public sealed class FigurePainterTests
         ).File;
         Assert.True(file.IsPainted);
         Assert.Equal("front:-18,30,18,66", file.Face!.ToString());
+    }
+
+    [Theory]
+    [InlineData(-60, 20, -40, 60, "holds nothing of the figure")]
+    [InlineData(-3, 40, 4, 47, "7 by 7 dots")]
+    public void AFaceBoxThatHoldsNoFace_IsRefusedWhenTheFileIsRead(int left, int top, int right, int bottom, string says)
+    {
+        byte[] picture = new DrawnPicture(160, 240).Box(60, 20, 100, 220).Png();
+        string text = $$"""
+            { "dlender": 1,
+              "views": { "metresPerDot": 0.01, "groundRow": 220, "front": { "picture": "front", "centre": 80 } },
+              "paint": { "face": { "view": "front", "from": [{{left}}, {{top}}], "to": [{{right}}, {{bottom}}] } },
+              "parts": [{ "name": "body", "shape": "loft", "rows": { "20": [-20, 20, -10, 10], "220": [-20, 20, -10, 10] } }] }
+            """;
+
+        var error = Assert.Throws<MalformedFileException>(() => Figures.Read(text, null, _ => ByteSource.FromMemory(picture)));
+
+        Assert.StartsWith("paint.face: ", error.Message, StringComparison.Ordinal);
+        Assert.Contains(says, error.Message, StringComparison.Ordinal);
     }
 
     private static (FigureFile File, BuiltFigure Figure) Doll(string more)

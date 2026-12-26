@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Numerics;
 using Darkraise.Models;
 using Darkraise.Models.Comparing;
 using Darkraise.Models.Rigging;
@@ -24,6 +26,82 @@ public sealed class MotionFaultsTests
         Assert.InRange(faults.PokingShare, 0.002, 0.1);
         Assert.InRange(met.Share, faults.PokingShare * 0.8, faults.PokingShare);
         Assert.Equal((2, 0), (faults.Parts, faults.TornEdges));
+    }
+
+    [Fact]
+    public void Find_ALegThatComesThroughAWideGown_IsNamedToo()
+    {
+        // 65 dots of air round the leg, and at its lower end it swings out by 80.
+        MotionFaults faults = Find(
+            new MovedFigure { Swing = 30 }
+                .Column("leg", MovedFigure.Swinging, 0, 0, 5, 100, 260)
+                .Tube("gown", MovedFigure.Still, 70, 71, -100, 400)
+                .Build()
+        );
+
+        Assert.Contains(faults.Poking, met => (met.Part, met.Other) == ("leg", "gown"));
+        Assert.InRange(faults.PokingShare, 0.0005, 0.05);
+    }
+
+    [Fact]
+    public void Find_ALegMadeOfABallByUnevenBones_IsJudgedAsTheSameLegModelledSo()
+    {
+        var thin = new Vector3(0.1f, 1, 0.1f);
+        Model round = new MovedFigure { Swing = 15 }
+            .Ball("leg", MovedFigure.Swinging, 0, 0, 150, 50)
+            .Tube("tube", MovedFigure.Still, 8, 9, 90, 160)
+            .Build();
+
+        MotionFaults byBones = Find(
+            With(
+                round,
+                round.Meshes,
+                [round.Skins[0].InverseBindMatrices[0], Matrix4x4.CreateScale(thin) * round.Skins[0].InverseBindMatrices[1]]
+            )
+        );
+        MeshPrimitive ball = round.Meshes[0].Primitives[0];
+        var leg = new MeshPrimitive
+        {
+            Positions = ball.Positions.ToArray().Select(at => at * thin).ToArray(),
+            Indices = ball.Indices,
+            Influences = ball.Influences,
+        };
+        MotionFaults modelled = Find(
+            With(round, [new ModelMesh { Primitives = [leg] }, round.Meshes[1]], round.Skins[0].InverseBindMatrices)
+        );
+
+        Assert.InRange(modelled.PokingShare, 0.01, 0.2);
+        Assert.Equal(modelled.PokingShare, byBones.PokingShare, 4);
+    }
+
+    [Fact]
+    public void Find_AClipThatStartsLate_IsLookedAtAsOneThatStartsAtNought()
+    {
+        MotionFaults early = Find(LegInTube(tube: MovedFigure.Still).Build());
+        MotionFaults late = Find(LegInTube(tube: MovedFigure.Still, start: 8).Build());
+
+        Assert.Equal(early.PokingShare, late.PokingShare, 6);
+        Assert.Equal(early.Poking[0].Time + 8, late.Poking[0].Time, 3);
+    }
+
+    [Fact]
+    public void Find_AClipThatDoesNotGoRound_IsLookedAtToItsEnd()
+    {
+        MotionFaults faults = Find(
+            new MovedFigure
+            {
+                Lift = 0.5,
+                Swing = 15,
+                EndsFarOut = true,
+            }
+                .Column("leg", MovedFigure.Still, 0, 0, 5, 100, 200)
+                .Column("arm", MovedFigure.Swinging, 20, 0, 3, 100, 160)
+                .LeaveBehind(20, 3, 160)
+                .Build()
+        );
+
+        Assert.Equal((0.005, 0.5), (Math.Round(faults.Highest.Metres, 6), Math.Round(faults.Highest.Time, 3)));
+        Assert.Equal(0.5, Assert.Single(faults.Torn).Time, 3);
     }
 
     [Fact]
@@ -119,6 +197,104 @@ public sealed class MotionFaultsTests
     }
 
     [Fact]
+    public void Find_ASeamThatOpens_TearsAlsoWhenTheBonesStandTurned()
+    {
+        // Two bands that share a row of points, the lower one's on a bone of its own that moves away sideways.
+        const int Points = 25;
+        Matrix4x4[] rest =
+        [
+            Matrix4x4.CreateFromYawPitchRoll(0.4f, 1.1f, -0.7f) * Matrix4x4.CreateTranslation(0.11f, 1.3f, 0.07f),
+            Matrix4x4.CreateFromYawPitchRoll(-0.9f, 0.3f, 2.1f) * Matrix4x4.CreateTranslation(-0.23f, 0.9f, 0.31f),
+        ];
+        var bands = new MeshPrimitive[2];
+        for (int band = 0; band < 2; band++)
+        {
+            float top = 2 - band;
+            uint[] indices =
+            [
+                .. Enumerable
+                    .Range(0, Points - 1)
+                    .Select(i => (uint)i)
+                    .SelectMany(i => new[] { i, i + Points, i + 1, i + 1, i + Points, i + Points + 1 }),
+            ];
+            bands[band] = new MeshPrimitive
+            {
+                Positions = Enumerable
+                    .Range(0, 2 * Points)
+                    .Select(i => new Vector3((i % Points / 24f) + 0.013f, top - (i / Points), 0.17f))
+                    .ToArray(),
+                Indices = indices,
+                Influences = Enumerable
+                    .Repeat(new JointInfluences((ushort)band, 0, 0, 0, new Vector4(1, 0, 0, 0)), 2 * Points)
+                    .ToArray(),
+            };
+        }
+
+        Vector3 from = rest[1].Translation;
+        MotionFaults faults = Find(
+            new Model
+            {
+                SceneRoots = [0, 1, 2],
+                Nodes =
+                [
+                    new ModelNode
+                    {
+                        Name = "cloth",
+                        Mesh = 0,
+                        Skin = 0,
+                    },
+                    .. rest.Select(at => new ModelNode { LocalTransform = at, Rest = Of(at) }),
+                ],
+                Meshes = [new ModelMesh { Primitives = bands }],
+                Skins = [new ModelSkin { Joints = [1, 2], InverseBindMatrices = [.. rest.Select(Inverse)] }],
+                Animations =
+                [
+                    new ModelAnimation
+                    {
+                        Channels =
+                        [
+                            new AnimationChannel
+                            {
+                                Node = 2,
+                                Path = AnimationPath.Translation,
+                                Times = new float[] { 0, 1 },
+                                Values = new float[] { from.X, from.Y, from.Z, from.X, from.Y, from.Z - 0.3f },
+                            },
+                        ],
+                    },
+                ],
+            }
+        );
+
+        Assert.Equal(Points, faults.TornEdges);
+        Assert.Equal("cloth", Assert.Single(faults.Torn).Part);
+
+        static NodeTransform Of(Matrix4x4 at) =>
+            NodeTransform.Identity with
+            {
+                Translation = at.Translation,
+                Rotation = Quaternion.CreateFromRotationMatrix(at),
+            };
+
+        static Matrix4x4 Inverse(Matrix4x4 at) => Matrix4x4.Invert(at, out Matrix4x4 inverse) ? inverse : default;
+    }
+
+    [Fact]
+    public void Find_TwoBodiesOfOneMeshThatOnlyTouch_TearNothingWhenTheyPart()
+    {
+        // The arm stands with its lid on the body's and tips over, away from it.
+        MotionFaults faults = Find(
+            new MovedFigure { Swing = 30, Pivot = (0, 20, 100) }
+                .Column("body", MovedFigure.Still, 0, 0, 5, 50, 100)
+                .Column("arm", MovedFigure.Swinging, 0, 0, 5, 100, 200)
+                .Build(("figure", [0, 1]))
+        );
+
+        Assert.Empty(faults.Torn);
+        Assert.Equal(1, faults.LongestStretch, 3);
+    }
+
+    [Fact]
     public void Find_AFigureLiftedOffTheGround_IsTold()
     {
         MotionFaults faults = Find(
@@ -157,8 +333,59 @@ public sealed class MotionFaultsTests
         );
     }
 
-    private static MovedFigure LegInTube(int tube) =>
-        new MovedFigure { Swing = 15 }
+    [Fact]
+    public void Find_StoppedWhileItLooksForThePartsNearEachOther_StopsSoon()
+    {
+        // So many parts, all apart, that to hold each against each other takes most of a minute.
+        const int Parts = 100_000;
+        var many = new Model
+        {
+            SceneRoots = [.. Enumerable.Range(0, Parts)],
+            Nodes =
+            [
+                .. Enumerable
+                    .Range(0, Parts)
+                    .Select(i => new ModelNode { Mesh = 0, LocalTransform = Matrix4x4.CreateTranslation(2 * i, 0, 0) }),
+            ],
+            Meshes =
+            [
+                new ModelMesh
+                {
+                    Primitives =
+                    [
+                        new MeshPrimitive
+                        {
+                            Positions = new[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ },
+                            Indices = new uint[] { 0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3 },
+                        },
+                    ],
+                },
+            ],
+        };
+        using var stop = new CancellationTokenSource();
+        long started = Stopwatch.GetTimestamp();
+        stop.CancelAfter(TimeSpan.FromSeconds(3));
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            MotionFaults.Find(many, new ModelAnimation(), MovedFigure.MetresPerDot, stop.Token)
+        );
+
+        Assert.InRange(Stopwatch.GetElapsedTime(started).TotalSeconds, 2.9, 20);
+    }
+
+    /// <summary>The model with other meshes and another skin.</summary>
+    private static Model With(Model model, IReadOnlyList<ModelMesh> meshes, IReadOnlyList<Matrix4x4> inverseBind) =>
+        new()
+        {
+            SceneRoots = model.SceneRoots,
+            Nodes = model.Nodes,
+            Meshes = meshes,
+            Skins = [new ModelSkin { Joints = model.Skins[0].Joints, InverseBindMatrices = inverseBind }],
+            Animations = model.Animations,
+        };
+
+    private static MovedFigure LegInTube(int tube, float start = 0) =>
+        new MovedFigure { Swing = 15, Start = start }
             .Column("leg", MovedFigure.Swinging, 0, 0, 5, 100, 200)
             .Tube("tube", tube, 8, 9, 90, 160);
 

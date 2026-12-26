@@ -337,7 +337,7 @@ first texture coordinate is its place in its shape, from 0 to 1 round and down i
 and the typed numbers of each part and the share of raw input (`RawShare`): a grid, outlines with hardly more points than
 were typed, and what lies on a guide of that kind. Its `Guides` are the parts that others lie on and that are not in the
 model. `RoundLog` keeps each round of building in a folder and says whether it is better or worse than the best one
-before; programs that build into one folder at the same time wait for each other there.
+before that had the same pictures and the same things measured; programs that build into one folder at the same time wait for each other there.
 
 ## Painting a figure
 
@@ -361,7 +361,9 @@ on the sheet; a point's place in its shape is in `BuiltFigure.Places`.
 
 `FigureColours.Compare` holds the colours of any model against the pictures, for each part in each view the mean colour of
 both under the same dots, as distances in CIELAB; `Parts` begins with the part that is most in the way. With a `FaceBox` the
-face is compared by itself: every small field of the picture's face is looked for in the model, so a missing eye is told.
+face is compared by itself: every small field of the picture's face is looked for in the model, so a face without its eyes is
+told. `FaceColours.Difference` is what 95 of 100 fields stay under: one eye or a mouth alone can be missing and it still holds,
+and in a box with a side under 60 dots both eyes can (`CanTellMarks`), so read `Worst` and look at the face enlarged.
 `FigureBars.Default` holds the numbers above which `dlender` says no.
 
 ## Rigging a figure
@@ -405,7 +407,7 @@ using PixelBuffer moments = MotionSheet.Draw(model, clip);
 ```
 
 `MotionFaults.Find` looks at a clip of any model that stands at the origin in metres, up +Y, in 32 moments, and at the ground
-in 64. It names torn edges (more than three times as long as at rest), the lowest and the highest height of the lowest point,
+in 64, from its first key on, and at its last key. It names torn edges (more than three times as long as at rest), the lowest and the highest height of the lowest point,
 and the parts that poke through: skin that another part hides at rest and that stands outside of it in the clip, with
 both parts, the depth, the place and the moment. `Sinking` is told beside them and is no fault by itself: a part that is seen
 at rest and lies inside another in the clip, such as a lock in a shoulder. A part is a node, so a model of one mesh is

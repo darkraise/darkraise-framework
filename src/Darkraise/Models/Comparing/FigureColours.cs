@@ -8,11 +8,14 @@ namespace Darkraise.Models.Comparing;
 
 /// <summary>
 /// How well a model's colours agree with the reference pictures of its figure: part by part, and in the face field by
-/// field. It finds a wrong colour and a missing eye; whether a figure is beautiful it does not say.
+/// field. It finds a wrong colour and a face without its eyes; whether a figure is beautiful it does not say.
 /// </summary>
 /// <remarks>
 /// The model stands as <see cref="OutlineComparison"/> has it and is drawn in <see cref="Light"/>. Only what figure and
-/// model both cover counts, less the areas a view leaves out. A difference is the distance of two mean colours in CIELAB.
+/// model both cover counts, less the areas a view leaves out and those where the picture is transparent; a see-through part
+/// counts by its own colour. A difference is the distance of two mean colours in CIELAB. The number of a face is the one 95
+/// of 100 fields stay under, so a single eye or a mouth can be missing and it is still low: that is told by
+/// <see cref="FaceColours.Worst"/>, and seen in an enlarged picture.
 /// </remarks>
 [Experimental("DRMODEL001")]
 public sealed class FigureColours
@@ -20,7 +23,9 @@ public sealed class FigureColours
     /// <summary>What stands for "nothing alike": as far as white is from black.</summary>
     internal const double Unlike = 100;
 
-    private const byte Solid = 250;
+    /// <summary>The alpha from which on a cut-out picture has a colour there, as <see cref="PictureCutout"/> takes it.</summary>
+    private const byte Shown = 128;
+
     private const int MostFields = 5;
     private const int Field = 8;
     private const int Play = 3;
@@ -54,6 +59,9 @@ public sealed class FigureColours
 
     /// <summary>The face, or null when no place was given for it.</summary>
     public required FaceColours? Face { get; init; }
+
+    /// <summary>What of the model could not be drawn, such as a picture on its surface that cannot be read: its colours are not the model's fault.</summary>
+    public required ModelLoadReport NotDrawn { get; init; }
 
     /// <summary>Whether a model has colours to compare: a picture on its surface, colours of its points, or a material that is not grey.</summary>
     /// <param name="model">The model.</param>
@@ -98,13 +106,10 @@ public sealed class FigureColours
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(references);
-        if (face is not null && !references.Views.Any(view => view.Name == face.View))
-            throw new ArgumentException(
-                $"the face is looked for in the view {face.View}, and there is only {string.Join(", ", references.Views.Select(view => view.Name))}",
-                nameof(face)
-            );
+        if (face is not null && CheckFace(references, face) is string wrong)
+            throw new ArgumentException(wrong, nameof(face));
 
-        Model numbered = GreyModel.Numbered(model, out IReadOnlyList<int> parts);
+        Model numbered = GreyModel.Numbered(model, out IReadOnlyList<int> parts, cancellationToken);
         string[] names = [.. parts.Select(node => GreyModel.NameOf(model, node))];
         var renderer = new SoftwareRenderer();
         using IPreparedModel coloured = renderer.Prepare(model, cancellationToken);
@@ -126,7 +131,26 @@ public sealed class FigureColours
             Views = views,
             Parts = [.. views.SelectMany(view => view.Parts).OrderByDescending(part => part.Difference * part.Area)],
             Face = faceColours,
+            NotDrawn = coloured.Report,
         };
+    }
+
+    /// <summary>Tells whether a face can be compared in a box.</summary>
+    /// <param name="references">The pictures.</param>
+    /// <param name="face">Where the face is.</param>
+    /// <returns>Null when it can, else why not, as a sentence that names the box.</returns>
+    public static string? CheckFace(ReferenceSet references, FaceBox face)
+    {
+        ArgumentNullException.ThrowIfNull(references);
+        ArgumentNullException.ThrowIfNull(face);
+        if (references.Views.FirstOrDefault(view => view.Name == face.View) is not ReferenceView view)
+            return $"the face is looked for in the view {face.View}, and there is only {string.Join(", ", references.Views.Select(view => view.Name))}";
+        (int left, int top, int right, int bottom) = DotsOf(face, view);
+        if (left == right || top == bottom)
+            return $"the box of the face, {face}, holds nothing of the figure in that picture";
+        if (right - left < Field || bottom - top < Field)
+            return $"the box of the face, {face}, is {right - left} by {bottom - top} dots in that picture, and a face is compared in fields of {Field} by {Field}: it has to be larger";
+        return FieldsOf(face, view).Any() ? null : $"the box of the face, {face}, holds nothing of the figure in that picture";
     }
 
     private static ColourView CompareView(
@@ -149,7 +173,7 @@ public sealed class FigureColours
             {
                 int at = x * 4;
                 int part = GreyModel.PartAt(numbers.Slice(at, 4));
-                if (part == 0 || drawn[at + 3] < Solid || !IsCompared(view, (y * view.Width) + x))
+                if (part == 0 || drawn[at + 3] == 0 || !IsCompared(view, (y * view.Width) + x))
                     continue;
                 (sums[part - 1] ??= new Sum(y)).Add(picture.Slice(at, 4), drawn.Slice(at, 4), x, y);
             }
@@ -197,41 +221,35 @@ public sealed class FigureColours
         CancellationToken cancellationToken
     )
     {
-        int left = (int)Math.Clamp(Math.Round(view.Centre + face.Left), 0, view.Width);
-        int right = (int)Math.Clamp(Math.Round(view.Centre + face.Right), 0, view.Width);
-        int top = (int)Math.Clamp(Math.Round(face.Top), 0, view.Height);
-        int bottom = (int)Math.Clamp(Math.Round(face.Bottom), 0, view.Height);
         var fields = new List<FaceField>();
-        for (int y = top; y + Field <= bottom; y += Field / 2)
+        foreach ((int x, int y, Tone wanted) in FieldsOf(face, view))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            for (int x = left; x + Field <= right; x += Field / 2)
+            double nearest = double.PositiveInfinity;
+            RenderColor? found = null;
+            for (int dy = -Play; dy <= Play; dy++)
             {
-                if (OfPicture(x, y) is not { } wanted)
-                    continue;
-                double nearest = Unlike;
-                RenderColor? found = null;
-                for (int dy = -Play; dy <= Play; dy++)
+                for (int dx = -Play; dx <= Play; dx++)
                 {
-                    for (int dx = -Play; dx <= Play; dx++)
-                    {
-                        if (OfModel(x + dx, y + dy) is not { } here)
-                            continue;
-                        double distance = Vector3.Distance(here.Lab, wanted.Lab);
-                        if (distance < nearest)
-                            (nearest, found) = (distance, here.Colour);
-                    }
+                    if (OfModel(x + dx, y + dy) is not { } here)
+                        continue;
+                    double distance = Vector3.Distance(here.Lab, wanted.Lab);
+                    if (distance < nearest)
+                        (nearest, found) = (distance, here.Colour);
                 }
-
-                fields.Add(new FaceField(y + (Field / 2), x + (Field / 2) - view.Centre, wanted.Colour, found, nearest));
             }
+
+            fields.Add(
+                new FaceField(
+                    y + (Field / 2),
+                    x + (Field / 2) - view.Centre,
+                    wanted.Colour,
+                    found,
+                    found is null ? Unlike : nearest
+                )
+            );
         }
 
-        if (fields.Count == 0)
-            throw new ArgumentException(
-                $"the box of the face, {face}, holds nothing of the figure in that picture",
-                nameof(face)
-            );
         fields.Sort((a, b) => a.Difference.CompareTo(b.Difference));
         var worst = new List<FaceField>();
         for (int i = fields.Count - 1; i >= 0 && worst.Count < MostFields; i--)
@@ -249,22 +267,6 @@ public sealed class FigureColours
             Worst = worst,
         };
 
-        Tone? OfPicture(int x, int y)
-        {
-            var tone = new Tone();
-            for (int row = y; row < y + Field; row++)
-            {
-                for (int column = x; column < x + Field; column++)
-                {
-                    int cell = (row * view.Width) + column;
-                    if (IsCompared(view, cell))
-                        tone.Add(view.Pixels[cell * 4], view.Pixels[(cell * 4) + 1], view.Pixels[(cell * 4) + 2]);
-                }
-            }
-
-            return tone.Count < Field * Field * 3 / 4 ? null : tone;
-        }
-
         Tone? OfModel(int x, int y)
         {
             var tone = new Tone();
@@ -274,7 +276,7 @@ public sealed class FigureColours
                 for (int column = Math.Max(x, 0); column < Math.Min(x + Field, view.Width); column++)
                 {
                     int at = column * 4;
-                    if (drawn[at + 3] >= Solid)
+                    if (drawn[at + 3] != 0)
                         tone.Add(drawn[at + 2], drawn[at + 1], drawn[at]);
                 }
             }
@@ -283,8 +285,46 @@ public sealed class FigureColours
         }
     }
 
+    /// <summary>A box in whole columns and rows of its picture, the last ones beyond it.</summary>
+    private static (int Left, int Top, int Right, int Bottom) DotsOf(FaceBox face, ReferenceView view) =>
+        (
+            (int)Math.Clamp(Math.Round(view.Centre + face.Left), 0, view.Width),
+            (int)Math.Clamp(Math.Round(face.Top), 0, view.Height),
+            (int)Math.Clamp(Math.Round(view.Centre + face.Right), 0, view.Width),
+            (int)Math.Clamp(Math.Round(face.Bottom), 0, view.Height)
+        );
+
+    /// <summary>The small fields of a face that hold enough of the picture's figure, each with its left top corner and its colour.</summary>
+    private static IEnumerable<(int X, int Y, Tone Wanted)> FieldsOf(FaceBox face, ReferenceView view)
+    {
+        (int left, int top, int right, int bottom) = DotsOf(face, view);
+        for (int y = top; y + Field <= bottom; y += Field / 2)
+        for (int x = left; x + Field <= right; x += Field / 2)
+            if (OfPicture(view, x, y) is { } wanted)
+                yield return (x, y, wanted);
+    }
+
+    private static Tone? OfPicture(ReferenceView view, int x, int y)
+    {
+        var tone = new Tone();
+        for (int row = y; row < y + Field; row++)
+        {
+            for (int column = x; column < x + Field; column++)
+            {
+                int cell = (row * view.Width) + column;
+                if (IsCompared(view, cell))
+                    tone.Add(view.Pixels[cell * 4], view.Pixels[(cell * 4) + 1], view.Pixels[(cell * 4) + 2]);
+            }
+        }
+
+        return tone.Count < Field * Field * 3 / 4 ? null : tone;
+    }
+
+    /// <summary>Whether a dot of the picture is the figure's, not left out, and has a colour: a filled place may be transparent.</summary>
     private static bool IsCompared(ReferenceView view, int cell) =>
-        view.Figure.Cells[cell] != 0 && (view.LeftOut is null || view.LeftOut.Cells[cell] == 0);
+        view.Figure.Cells[cell] != 0
+        && (view.LeftOut is null || view.LeftOut.Cells[cell] == 0)
+        && view.Pixels[(cell * 4) + 3] >= Shown;
 
     /// <summary>The mean of some pixels, as a colour that is typed and as one that is compared.</summary>
     private struct Tone
@@ -396,10 +436,22 @@ public sealed record PartColour
 [Experimental("DRMODEL001")]
 public sealed record FaceColours
 {
+    /// <summary>The least side of a box, in dots, in which an eye is as large as the fields a face is compared in.</summary>
+    public const int LeastBoxForMarks = 60;
+
     /// <summary>Where it was looked for.</summary>
     public required FaceBox Box { get; init; }
 
-    /// <summary>The difference under which 95 of 100 small fields of the picture's face stay.</summary>
+    /// <summary>
+    /// Whether the box is large enough to tell a face from one without its eyes. In one with a side under
+    /// <see cref="LeastBoxForMarks"/> dots they are smaller than a field, and <see cref="Difference"/> is low without them.
+    /// </summary>
+    public bool CanTellMarks => Math.Min(Box.Right - Box.Left, Box.Bottom - Box.Top) >= LeastBoxForMarks;
+
+    /// <summary>
+    /// The difference under which 95 of 100 small fields of the picture's face stay. One eye or a mouth is less than the
+    /// other five, so look at <see cref="Worst"/> too.
+    /// </summary>
     public required double Difference { get; init; }
 
     /// <summary>The mean difference of all fields.</summary>

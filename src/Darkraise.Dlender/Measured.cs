@@ -15,6 +15,7 @@ internal sealed class Measured
     private const double Seen = 1;
 
     private const int MostWorst = 8;
+    private const int MostNotes = 8;
 
     /// <summary>The share of a face that a part alone has to cover to be measured as that face.</summary>
     private const double Covering = 0.9;
@@ -111,7 +112,9 @@ internal sealed class Measured
             : "the model has none: its materials are grey, and neither they nor its points carry colours";
         if (noColours is null)
         {
-            colours = ColoursOf(inParts.Value, references!, wanted, cancellationToken);
+            if (wanted.Face is not null && FigureColours.CheckFace(references!, wanted.Face) is string wrong)
+                throw new MalformedFileException($"{wanted.FaceFrom}: {wrong}");
+            colours = FigureColours.Compare(inParts.Value, references!, wanted.Face, cancellationToken);
             steps.Done("colours");
         }
         else
@@ -132,6 +135,11 @@ internal sealed class Measured
             );
             face = null;
         }
+        else if (!face!.CanTellMarks)
+        {
+            notMeasured["faceMarks"] =
+                $"a side of the face's box is under {FaceColours.LeastBoxForMarks} dots, so an eye is too small to be missed in the face's number: look at the face enlarged";
+        }
 
         MotionFaults? motion = null;
         ModelAnimation? clip = model.Animations.FirstOrDefault(clip => clip.Channels.Count > 0);
@@ -150,6 +158,20 @@ internal sealed class Measured
         {
             notMeasured["motion"] = noMotion;
         }
+
+        // What was left out while the model was read or drawn; cameras show nothing of it.
+        string[] leftOut =
+        [
+            .. model
+                .Report.Notes.Concat(colours?.NotDrawn.Notes ?? [])
+                .Where(note => note.Kind != ModelLoadNoteKind.SkippedCamera)
+                .Select(note => note.Message)
+                .Distinct(),
+        ];
+        if (leftOut.Length > 0)
+            notMeasured["model"] =
+                string.Join(" ", leftOut.Take(MostNotes))
+                + (leftOut.Length > MostNotes ? $" And {leftOut.Length - MostNotes} more." : "");
 
         if (references is not null)
         {
@@ -198,26 +220,6 @@ internal sealed class Measured
                 return;
             using PixelBuffer grey = draw(false);
             files.WritePicture($"{name}.grey", $"{file}.grey{suffix}.png", grey, cancellationToken);
-        }
-    }
-
-    private static FigureColours ColoursOf(
-        Model model,
-        ReferenceSet references,
-        Wanted wanted,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return FigureColours.Compare(model, references, wanted.Face, cancellationToken);
-        }
-        catch (ArgumentException error) when (wanted.Face is not null && error.ParamName == "face")
-        {
-            throw new MalformedFileException(
-                $"{wanted.FaceFrom}: {wanted.Face} holds nothing of the figure in that picture",
-                error
-            );
         }
     }
 

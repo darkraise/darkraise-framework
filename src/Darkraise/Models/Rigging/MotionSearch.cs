@@ -16,8 +16,6 @@ internal sealed class MotionSearch
 
     // Lengths in dots.
     private const double OffTheSkin = 0.04;
-    private const double CoverReach = 60;
-    private const double StillCoveredReach = 80;
     private const double PokingReach = 25;
     private const double LeastDepth = 0.4;
 
@@ -30,6 +28,9 @@ internal sealed class MotionSearch
     private const double ShortestEdge = 0.002;
 
     private const double MostStretch = 1e6;
+
+    /// <summary>After so many triangles a loop over them looks at the stop.</summary>
+    private const int TrianglesAStop = 10_000;
 
     /// <summary>The triangles that are looked at at one time, in all moments together, so that a huge model does not take the memory.</summary>
     private const int TrianglesAtOnce = 2_000_000;
@@ -91,16 +92,16 @@ internal sealed class MotionSearch
 
     public MotionFaults Look(ModelAnimation clip)
     {
-        float length = clip.Duration;
-        int count = length > 0 ? MotionFaults.GroundMoments : 1;
-        const int Between = MotionFaults.GroundMoments / MotionFaults.Moments;
-        var moments = new Moment[count];
+        (float start, float length) = MovingSkin.SpanOf(clip);
+        const int Steps = MotionFaults.GroundMoments;
+        const int Between = Steps / MotionFaults.Moments;
+        var moments = new Moment[length > 0 ? Steps + 1 : 1];
         int atOnce = Math.Clamp(TrianglesAtOnce / Math.Max(_skin.Indices.Length / 3, 1), 1, Environment.ProcessorCount);
         Parallel.For(
             0,
-            count,
+            moments.Length,
             new ParallelOptions { CancellationToken = _stop, MaxDegreeOfParallelism = atOnce },
-            m => moments[m] = LookAt(clip, length * m / count, isWhole: m % Between == 0)
+            m => moments[m] = LookAt(clip, start + (length * m / Steps), isWhole: m % Between == 0)
         );
 
         Vector3[] rest = _skin.Rest.Positions;
@@ -238,13 +239,13 @@ internal sealed class MotionSearch
         }
     }
 
-    /// <summary>The part right above a point's skin when it hides the point from almost everybody, else -1.</summary>
+    /// <summary>The part a point's normal meets first, however far off, when it hides the point from almost everybody, else -1.</summary>
     private int CoverOf(Posed rest, int point)
     {
         if (!_skin.IsDrawn[point])
             return -1;
         (Vector3 from, Vector3 normal) = rest.OffSkin(point, OffTheSkin);
-        if (rest.Whole.Raycast(from, Beside(normal), (float)(CoverReach * _dot)) is not SurfaceHit hit)
+        if (rest.Whole.Raycast(from, Beside(normal)) is not SurfaceHit hit)
             return -1;
         int part = _skin.PartOf[_skin.Indices[hit.Triangle * 3]];
         return part != _skin.PartOf[point] && !rest.IsSeen(point, HiddenRays) ? part : -1;
@@ -255,7 +256,7 @@ internal sealed class MotionSearch
     {
         MeshSurfaceIndex over = now.Part(cover);
         (Vector3 from, Vector3 normal) = now.OffSkin(point, OffTheSkin);
-        if (over.Raycast(from, Beside(normal), (float)(StillCoveredReach * _dot)) is not null)
+        if (over.Raycast(from, Beside(normal)) is not null)
             return 0;
         (from, _) = now.OffSkin(point, -OffTheSkin);
         if (over.Raycast(from, -Beside(normal), (float)(PokingReach * _dot)) is not SurfaceHit hit)
@@ -296,51 +297,113 @@ internal sealed class MotionSearch
     }
 
     /// <summary>
-    /// Every edge once, and one between each two points of a part that lie at the same place, since the seam of a texture
+    /// Every edge once, and one between each two points of a body that lie at the same place, since the seam of a texture
     /// tears too; and which parts are closed: each edge used as often one way as the other.
     /// </summary>
     private static ((int A, int B)[] Edges, bool[] IsClosed) EdgesOf(MovingSkin skin, CancellationToken stop)
     {
-        Vector3[] rest = skin.Rest.Positions;
         var isClosed = new bool[skin.Names.Count];
         var edges = new List<long>(skin.Indices.Length);
-        var first = new Dictionary<Vector3, uint>();
-        var ways = new Dictionary<long, int>();
+        var places = new Dictionary<Vector3, uint>();
+        // By pairs and not by the edges' own numbers: a long's hash is that of its halves laid over each other, which is the
+        // same for most edges, since neighbours have numbers next to each other.
+        var ways = new Dictionary<(uint Low, uint High), Way>();
+        var first = new Dictionary<(uint Place, uint Body), uint>();
+        // The body each point belongs to, as a chain that ends at the body's first point.
+        uint[] next = [.. Enumerable.Range(0, skin.PartOf.Length).Select(point => (uint)point)];
         for (int part = 0; part < isClosed.Length; part++)
         {
-            stop.ThrowIfCancellationRequested();
-            first.Clear();
+            places.Clear();
             ways.Clear();
+            first.Clear();
             ReadOnlySpan<uint> its = skin.IndicesOf(part).Span;
             for (int t = 0; t < its.Length; t += 3)
             {
+                if (t % (3 * TrianglesAStop) == 0)
+                    stop.ThrowIfCancellationRequested();
                 for (int side = 0; side < 3; side++)
                 {
                     (uint a, uint b) = (its[t + side], its[t + ((side + 1) % 3)]);
-                    (uint placeA, uint placeB) = (FirstAt(a), FirstAt(b));
-                    if (placeA != a)
-                        edges.Add(KeyOf(placeA, a));
+                    Join(a, b);
+                    (uint placeA, uint placeB) = (PlaceOf(a), PlaceOf(b));
                     if (placeA == placeB)
                         continue;
                     edges.Add(KeyOf(a, b));
-                    long way = KeyOf(placeA, placeB);
-                    ways[way] = ways.GetValueOrDefault(way) + (placeA < placeB ? 1 : -1);
+                    (uint, uint) key = (Math.Min(placeA, placeB), Math.Max(placeA, placeB));
+                    ways[key] = ways.GetValueOrDefault(key).With(a, b, isUp: placeA < placeB);
                 }
             }
 
-            isClosed[part] = its.Length > 0 && ways.Values.All(more => more == 0);
+            // Two skins that meet along an edge are one body when no third is there: two bodies that touch there have four.
+            foreach (Way way in ways.Values)
+            {
+                if (way.Uses != 2)
+                    continue;
+                Join(way.Low, way.OtherLow);
+                Join(way.High, way.OtherHigh);
+            }
+
+            for (int i = 0; i < its.Length; i++)
+            {
+                if (i % (3 * TrianglesAStop) == 0)
+                    stop.ThrowIfCancellationRequested();
+                (uint, uint) place = (PlaceOf(its[i]), BodyOf(its[i]));
+                if (!first.TryAdd(place, its[i]) && first[place] != its[i])
+                    edges.Add(KeyOf(first[place], its[i]));
+            }
+
+            isClosed[part] = its.Length > 0 && ways.Values.All(way => way.Ups * 2 == way.Uses);
         }
 
         edges.Sort();
-        return ([.. edges.Distinct().Select(edge => ((int)(edge >> 32), (int)(edge & 0xFFFFFFFF)))], isClosed);
-
-        uint FirstAt(uint point)
+        var once = new List<(int, int)>(edges.Count / 2);
+        for (int e = 0; e < edges.Count; e++)
         {
-            first.TryAdd(rest[point], point);
-            return first[rest[point]];
+            if (e == 0 || edges[e] != edges[e - 1])
+                once.Add(((int)(edges[e] >> 32), (int)(edges[e] & 0xFFFFFFFF)));
+        }
+
+        return ([.. once], isClosed);
+
+        uint PlaceOf(uint point)
+        {
+            places.TryAdd(skin.Unposed[point], point);
+            return places[skin.Unposed[point]];
+        }
+
+        uint BodyOf(uint point)
+        {
+            while (next[point] != point)
+                point = next[point] = next[next[point]];
+            return point;
+        }
+
+        void Join(uint a, uint b)
+        {
+            (a, b) = (BodyOf(a), BodyOf(b));
+            next[Math.Max(a, b)] = Math.Min(a, b);
         }
 
         static long KeyOf(uint a, uint b) => ((long)Math.Min(a, b) << 32) | Math.Max(a, b);
+    }
+
+    /// <summary>
+    /// An edge between two places: how many triangles use it, how many of them from its lower place up, and the points the
+    /// first two of them have at its lower and its higher place.
+    /// </summary>
+    private readonly record struct Way(int Uses, int Ups, uint Low, uint High, uint OtherLow, uint OtherHigh)
+    {
+        public Way With(uint a, uint b, bool isUp)
+        {
+            (uint low, uint high) = isUp ? (a, b) : (b, a);
+            Way more = this with { Uses = Uses + 1, Ups = Ups + (isUp ? 1 : 0) };
+            return Uses switch
+            {
+                0 => more with { Low = low, High = high },
+                1 => more with { OtherLow = low, OtherHigh = high },
+                _ => more,
+            };
+        }
     }
 
     /// <summary>The figure at one moment, ready to be asked for what is where. An index is made when it is first needed.</summary>
@@ -378,17 +441,14 @@ internal sealed class MotionSearch
                 box = (Vector3.Min(box.Low, at), Vector3.Max(box.High, at));
             }
 
-            _near =
-            [
-                .. Enumerable
-                    .Range(0, _parts.Length)
-                    .Select(part =>
-                        Enumerable
-                            .Range(0, _parts.Length)
-                            .Where(other => other != part && search._isClosed[other] && Meet(_boxes[part], _boxes[other]))
-                            .ToArray()
-                    ),
-            ];
+            int[] closed = [.. Enumerable.Range(0, _parts.Length).Where(part => search._isClosed[part])];
+            _near = new int[_parts.Length][];
+            for (int part = 0; part < _near.Length; part++)
+            {
+                search._stop.ThrowIfCancellationRequested();
+                (Vector3 Low, Vector3 High) own = _boxes[part];
+                _near[part] = [.. closed.Where(other => other != part && Meet(own, _boxes[other]))];
+            }
         }
 
         public MeshSurfaceIndex Whole => _whole.Value;

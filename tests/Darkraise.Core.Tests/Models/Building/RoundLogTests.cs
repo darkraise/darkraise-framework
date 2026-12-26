@@ -31,9 +31,9 @@ public sealed class RoundLogTests : IDisposable
     public void Add_CountsTheTriesOfAPartByThemselves()
     {
         Add(Round(90, 88));
-        Add(Round(50, 50) with { Only = "hand.L" });
+        Add(Alone(50, 5));
 
-        AddedRound second = Add(Round(40, 50) with { Only = "hand.L" });
+        AddedRound second = Add(Alone(50, 6));
 
         Assert.Equal(2, second.Tries);
         Assert.StartsWith("worse than round 2", second.Verdict, StringComparison.Ordinal);
@@ -77,17 +77,40 @@ public sealed class RoundLogTests : IDisposable
     }
 
     [Fact]
-    public void Add_APaintedRound_IsMoreThanAGreyOneWithBetterOutlines()
+    public void Add_TheOutlinesOfAPartAlone_AreNeitherToldNorCounted()
+    {
+        // They only say how much of the figure the part covers: a lock made rightly slimmer covers less.
+        Add(Alone(50, 6));
+
+        Assert.Equal("better than round 1, the best so far; better: colours 6 to 5", Add(Alone(40, 5)).Verdict);
+    }
+
+    [Fact]
+    public void Add_APaintedRound_IsHeldAgainstPaintedOnesAlone()
     {
         Add(Round(97, 97));
 
         string painted = Add(Painted(96, 20)).Verdict;
         string grey = Add(Round(98, 98)).Verdict;
+        string again = Add(Painted(96, 7)).Verdict;
 
-        Assert.StartsWith("better than round 1", painted, StringComparison.Ordinal);
-        Assert.Contains("colours is measured now", painted, StringComparison.Ordinal);
-        Assert.StartsWith("worse than round 2", grey, StringComparison.Ordinal);
-        Assert.Contains("colours is measured no more", grey, StringComparison.Ordinal);
+        Assert.Equal("the first round with colours measured; misses colours", painted);
+        Assert.Equal(
+            "better than round 1, the best so far; better: mean 97 to 98, front 97 to 98, left 97 to 98; measured no more: colours",
+            grey
+        );
+        Assert.Equal("better than round 2, the best so far; better: colours 20 to 7, holds colours now", again);
+    }
+
+    [Fact]
+    public void Add_AWalkThatTears_DoesNotTakeThePlaceOfARoundThatHoldsAll()
+    {
+        Add(Painted(96, 7));
+        Round torn = Painted(96, 7);
+        torn = torn with { Gates = new Dictionary<string, FigureGate>(torn.Gates) { ["tornEdges"] = FigureGate.AtMost(0, 9) } };
+
+        Assert.Equal("the first round with tornEdges measured; misses tornEdges", Add(torn).Verdict);
+        Assert.StartsWith("better than round 1", Add(Painted(96, 6)).Verdict, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -103,6 +126,22 @@ public sealed class RoundLogTests : IDisposable
 
         Assert.Equal(5, next.Round.Number);
         Assert.Contains("mean 89 to 92", next.Verdict, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Add_ToALogOfAnOlderVersion_KeepsItsLinesAndCountsWhatTheyMissed()
+    {
+        const string Old =
+            """{"number":4,"at":"2026-01-01T00:00:00Z","mean":96,"views":{"front":96},"badEdges":0,"triangles":56236,"missed":["triangles"],"viewsHash":"abc"}""";
+        string log = Path.Combine(_folder, "rounds.jsonl");
+        File.WriteAllText(log, Old);
+
+        string verdict = Add(Round(95.5, 95.5)).Verdict;
+
+        Assert.StartsWith("better than round 4", verdict, StringComparison.Ordinal);
+        Assert.Contains("holds triangles now", verdict, StringComparison.Ordinal);
+        Assert.StartsWith(Old + "\n{", File.ReadAllText(log), StringComparison.Ordinal);
+        Assert.Equal(["triangles"], RoundLog.Read(_folder).Rounds[0].Missed);
     }
 
     [Fact]
@@ -162,6 +201,14 @@ public sealed class RoundLogTests : IDisposable
 
     private AddedRound Add(Round round) =>
         RoundLog.Read(_folder).Add(round, System.Text.Encoding.UTF8.GetBytes($"file of {round.Views["front"]}"));
+
+    /// <summary>A part alone, whose numbers have no bar.</summary>
+    private static Round Alone(double outlines, double colours) =>
+        Round(outlines, outlines) with
+        {
+            Only = "hand.L",
+            Gates = new Dictionary<string, FigureGate> { ["colours"] = FigureGate.Told(colours) },
+        };
 
     private static Round Painted(double outlines, double colours)
     {

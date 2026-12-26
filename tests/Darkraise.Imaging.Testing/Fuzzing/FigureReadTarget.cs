@@ -148,7 +148,7 @@ public static class FigureReadTarget
                 return;
             _ = OutlineComparison.Compare(built.Model, references, token);
             if (figure.IsPainted)
-                CompareColours(built.Model, references, figure.Face, token);
+                _ = FigureColours.Compare(built.Model, references, figure.Face, token);
         });
 
         IByteSource Open(string name) =>
@@ -177,16 +177,6 @@ public static class FigureReadTarget
 
         if (back != hash)
             throw new InvalidOperationException($"the set {hash} reads back as {back}: {text}");
-    }
-
-    private static void CompareColours(Model model, ReferenceSet references, FaceBox? face, CancellationToken token)
-    {
-        try
-        {
-            _ = FigureColours.Compare(model, references, face, token);
-        }
-        // A box beside the picture's figure, which only the pictures tell: dlender refuses it by this exception too.
-        catch (ArgumentException error) when (face is not null && error.ParamName == "face") { }
     }
 
     private static ReadOnlySpan<byte> Views =>

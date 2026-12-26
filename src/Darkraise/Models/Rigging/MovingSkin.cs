@@ -44,8 +44,13 @@ internal sealed class MovingSkin
         Names = names;
         Indices = [.. indices];
         PartOf = new int[points];
+        Unposed = new Vector3[points];
         foreach (Piece piece in _pieces)
+        {
             PartOf.AsSpan(piece.First, piece.Primitive.Positions.Length).Fill(piece.Part);
+            piece.Primitive.Positions.Span.CopyTo(Unposed.AsSpan(piece.First));
+        }
+
         IsDrawn = new bool[points];
         foreach (uint index in Indices)
             IsDrawn[index] = true;
@@ -64,11 +69,26 @@ internal sealed class MovingSkin
     /// <summary>For every point whether a triangle uses it.</summary>
     public bool[] IsDrawn { get; }
 
+    /// <summary>
+    /// The points as their meshes have them. Points of a part that are one are at the same place here to the last bit; once
+    /// bones have moved them, rounding keeps them apart.
+    /// </summary>
+    public Vector3[] Unposed { get; }
+
     /// <summary>The skin at rest.</summary>
     public SkinPose Rest { get; }
 
     /// <summary>The triangles of one part.</summary>
     public ReadOnlyMemory<uint> IndicesOf(int part) => Indices.AsMemory(_firstIndex[part].._firstIndex[part + 1]);
+
+    /// <summary>From the first key of any channel to the last: outside of it the clip stands still.</summary>
+    public static (float Start, float Length) SpanOf(ModelAnimation clip)
+    {
+        if (clip.Channels.Count == 0)
+            return default;
+        float start = clip.Channels.Min(channel => channel.Times.Span[0]);
+        return (start, clip.Duration - start);
+    }
 
     /// <summary>The skin at one moment of a clip.</summary>
     public SkinPose At(ModelAnimation clip, float time)
@@ -103,11 +123,25 @@ internal sealed class MovingSkin
             {
                 Matrix4x4 at = placement.At(influences, i);
                 positions[i] = Vector3.Transform(positions[i], at);
-                normals[i] = EditTools.SafeNormalize(Vector3.TransformNormal(normals[i], at), normals[i]);
+                normals[i] = EditTools.SafeNormalize(NormalBy(at, normals[i]), normals[i]);
             }
         }
 
         return pose;
+    }
+
+    /// <summary>
+    /// A normal turned with its skin, not of length 1. By the cofactors, so that it stays upright on a skin that is scaled
+    /// unevenly, and on one that is pressed flat.
+    /// </summary>
+    private static Vector3 NormalBy(Matrix4x4 at, Vector3 normal)
+    {
+        var x = new Vector3(at.M11, at.M12, at.M13);
+        var y = new Vector3(at.M21, at.M22, at.M23);
+        var z = new Vector3(at.M31, at.M32, at.M33);
+        Vector3 yz = Vector3.Cross(y, z);
+        Vector3 turned = (normal.X * yz) + (normal.Y * Vector3.Cross(z, x)) + (normal.Z * Vector3.Cross(x, y));
+        return Vector3.Dot(x, yz) < 0 ? -turned : turned;
     }
 
     private static void AddTriangles(MeshPrimitive primitive, Placement placement, int first, List<uint> indices)

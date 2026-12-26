@@ -38,6 +38,28 @@ public sealed class ComparisonSheetTests
         Assert.Equal(At(grey, 25, 100), At(coloured, 25, 100));
     }
 
+    [Fact]
+    public void Draw_AWidePictureBesideAHighOne_TakesNoMoreThanEither()
+    {
+        // Together they would span 13,500 columns by 40,000 rows, more than any picture may have.
+        byte[] front = new DrawnPicture(13_500, 60).Box(6_740, 10, 6_760, 50).Png();
+        byte[] back = new DrawnPicture(60, 40_000).Box(20, 10, 40, 39_990).Png();
+        ReferenceSet references = ReferenceSet.Read(
+            Encoding.UTF8.GetBytes(
+                """
+                { "metresPerDot": 0.0001, "groundRow": 39990, "distance": 1000000, "eyeRow": 30,
+                  "front": { "picture": "front", "centre": 6750 }, "back": { "picture": "back", "centre": 30 } }
+                """
+            ),
+            name => ByteSource.FromMemory(name == "front" ? front : back)
+        );
+        Model model = new MadeFigure(220).Box("body", -0.1, 0.1, -0.1, 0.1, -179, 220).Build();
+
+        using PixelBuffer sheet = ComparisonSheet.Draw(model, references, OutlineComparison.Compare(model, references), 400);
+
+        Assert.Equal((3 * 400) + (2 * ComparisonSheet.Gap), sheet.Height);
+    }
+
     private static PixelBuffer Draw(bool inColour)
     {
         byte[] front = new DrawnPicture(160, 240).Box(60, 20, 100, 220).Png();

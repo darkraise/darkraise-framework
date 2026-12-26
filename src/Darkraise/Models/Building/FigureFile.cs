@@ -151,7 +151,13 @@ public sealed class FigureFile
         List<PartSpec> parts = ReadParts(root, whole, needs, limits, cancellationToken);
         ReferenceSet? references = scale is null ? ReferenceSet.Read(views, open, limits.References, cancellationToken) : null;
         if (painting.Face is FaceBox face && references is not null)
-            CheckView(paint!.Value.Need("face").Need("view"), face.View, references);
+        {
+            FileNode its = paint!.Value.Need("face");
+            CheckView(its.Need("view"), face.View, references);
+            if (FigureColours.CheckFace(references, face) is string wrong)
+                throw its.Refuse(wrong);
+        }
+
         Dictionary<string, PaintPicture> pictures = OpenPictures(needs, references, open, limits.References, cancellationToken);
         int paintNumbers = (paint?.CountNumbers() ?? 0) + parts.Sum(part => part.Paint.Numbers);
         int rigNumbers = (rig?.CountNumbers() ?? 0) + (walk?.CountNumbers() ?? 0) + parts.Sum(part => part.BoneNumbers);

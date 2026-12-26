@@ -39,7 +39,7 @@ public sealed class OutlineComparison
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(references);
-        Model numbered = GreyModel.Numbered(model, out IReadOnlyList<int> parts);
+        Model numbered = GreyModel.Numbered(model, out IReadOnlyList<int> parts, cancellationToken);
         string[] names = [.. parts.Select(node => GreyModel.NameOf(model, node))];
         using IPreparedModel prepared = new SoftwareRenderer().Prepare(numbered, cancellationToken);
         var views = new List<OutlineView>();

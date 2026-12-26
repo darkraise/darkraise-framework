@@ -127,7 +127,8 @@ public sealed class DlenderProgramTests : IDisposable
         (_, JsonElement wrong) = Run(["compare", WriteColoured("wrong.glb", isBodyGreen: true), .. with]);
 
         Assert.True(right.GetProperty("ok").GetBoolean(), right.ToString());
-        Assert.Equal(["motion"], right.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
+        // The box is 24 dots wide: too small to be sure of the eyes.
+        Assert.Equal(["faceMarks", "motion"], right.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
         JsonElement gates = right.GetProperty("gates");
         Assert.Equal(8, gates.GetProperty("colours").GetProperty("most").GetDouble());
         Assert.Equal(25, gates.GetProperty("face").GetProperty("most").GetDouble());
@@ -163,6 +164,31 @@ public sealed class DlenderProgramTests : IDisposable
             ["outlines", "colours", "face", "motion"],
             doll.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name)
         );
+    }
+
+    [Fact]
+    public void What_could_not_be_read_or_drawn_of_a_model_is_said()
+    {
+        const string Body = """
+            v -0.2 0 0.1
+            v 0.2 0 0.1
+            v 0.2 2 0.1
+            v -0.2 2 0.1
+            vt 0 0
+            usemtl coat
+            f 1/1 2/1 3/1 4/1
+            """;
+        Write("coat.mtl", "newmtl coat\nmap_Kd coat.png\n");
+        Write("coat.png", "\u0089PNG and nothing more");
+        string noColours = Write("no-colours.obj", "mtllib lost.mtl\n" + Body);
+        string noPicture = Write("no-picture.obj", "mtllib coat.mtl\n" + Body);
+        string[] with = ["--views", WriteColouredViews(), "--out", In("out")];
+
+        (_, JsonElement lost) = Run(["compare", noColours, .. with]);
+        (_, JsonElement broken) = Run(["compare", noPicture, .. with]);
+
+        Assert.Contains("lost.mtl", lost.GetProperty("notMeasured").GetProperty("model").GetString(), StringComparison.Ordinal);
+        Assert.Contains("decoded", broken.GetProperty("notMeasured").GetProperty("model").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -220,6 +246,11 @@ public sealed class DlenderProgramTests : IDisposable
 
         Assert.Contains("--face", refused, StringComparison.Ordinal);
         Assert.DoesNotContain("Parameter", refused, StringComparison.Ordinal);
+        Assert.Contains(
+            "7 by 7 dots",
+            Refused("compare", In("right.glb"), "--views", In("coloured.json"), "--face", "front:-3,40,4,47"),
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -542,7 +573,7 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.InRange(answer.GetProperty("gates").GetProperty("colours").GetProperty("is").GetDouble(), 0, 3);
         Assert.InRange(answer.GetProperty("gates").GetProperty("face").GetProperty("is").GetDouble(), 0, 10);
         Assert.Equal("front:-12,20,12,60", answer.GetProperty("face").GetProperty("box").GetString());
-        Assert.Equal(["motion"], answer.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
+        Assert.Equal(["faceMarks", "motion"], answer.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
         Assert.Equal(1024, answer.GetProperty("paint").GetProperty("sheet").GetInt32());
         Assert.True(File.Exists(Path.Combine(In("out"), "compare.grey.png")));
         Assert.StartsWith("paint.face: ", Refused("build", beside), StringComparison.Ordinal);

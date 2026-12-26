@@ -24,11 +24,12 @@ internal static class HelpText
         dlender build <parts file>
             Makes the figure of a parts file: a GLB, its faults, a picture of it from five sides, and when the file names
             pictures its outlines and the sheet of compare. Counts the round in the folder of --out, keeps its parts file
-            in rounds/, and says whether it is better or worse than the best round before. In the answer "number" counts
-            every build in the folder and names its file in rounds/; "tries" counts the rounds of the whole figure alone, or
-            with --only those of this part. A round is better with no bad edge, then with more that is measured, then with
-            fewer gates missed, then when all numbers together are nearer to their bars: one that looks better may be told
-            worse, so look at the sheets too.
+            in rounds/, and says whether it is better or worse than the best round before that had the same pictures and the
+            same things measured. In the answer "number" counts every build in the folder and names its file in rounds/;
+            "tries" counts the rounds of the whole figure alone, or with --only those of this part. A round is better with no
+            bad edge, then with fewer gates missed, then when all numbers together are nearer to their bars: one that looks
+            better may be told worse, so look at the sheets too. The first round with paint, a face or a walk has none to be
+            held against, and is told as the first with it. Of a part alone the outlines do not count.
             --only <part>        one part alone, counted by itself and without a bar for the outlines
             --zoom <view>:<left>,<top>,<right>,<bottom>
                                  a piece of the picture and beside it the same piece of the figure, enlarged and in
@@ -51,7 +52,10 @@ internal static class HelpText
             --face <view>:<left>,<top>,<right>,<bottom>
                                  where the face is, from left to right in dots from the figure's middle, from top to
                                  bottom in rows, as the zoom of look has them below and beside it: every small field of
-                                 the picture's face is looked for in the model, so that a missing eye is told
+                                 the picture's face is looked for in the model, so that a face without its eyes is told.
+                                 The number is the difference 95 of 100 fields stay under: one eye or a mouth alone can be
+                                 missing and it still holds, and in a box with a side under 60 dots both eyes can, so read
+                                 "worst" of "face" in the answer and look at the zoom
             --zoom <view>:<left>,<top>,<right>,<bottom>
                                  a piece of the picture and beside it the same piece of the model, enlarged and in
                                  colour, in columns and rows of the picture; may be given often
@@ -59,7 +63,8 @@ internal static class HelpText
         All: --out <folder>      where files are written (dlender-out)
 
         In the answer of build and compare "gates" are the numbers with their bars, and "notMeasured" says what has no
-        number and why: "ok" says nothing about that. A colour's distance is that of CIELAB: 2 is hardly seen, 100 is
+        number and why: "ok" says nothing about that; "model" there is what could not be read or drawn of a model, such as
+        a missing picture. A colour's distance is that of CIELAB: 2 is hardly seen, 100 is
         white from black. compare.png and figure.png show a model in its colours when it has any, and compare.grey.png
         and figure.grey.png beside them its shape. "motion" is what the clip does: its places are those of the figure at
         rest, and "sinking", parts that go into others, is told without a bar. "steps" are the seconds each step took.

@@ -12,7 +12,10 @@ namespace Darkraise.Models.Rigging;
 [Experimental("DRMODEL001")]
 public sealed class MotionFaults
 {
-    /// <summary>The moments of the clip that are looked at, spread evenly.</summary>
+    /// <summary>
+    /// The moments of the clip that are looked at, spread evenly from its first key on; its last key is looked at besides,
+    /// since a clip need not end as it begins.
+    /// </summary>
     public const int Moments = 32;
 
     /// <summary>The moments in which the ground is looked at: those, and one between each two.</summary>

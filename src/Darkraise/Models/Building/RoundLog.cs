@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Darkraise.Imaging;
@@ -18,11 +17,12 @@ public sealed class RoundLog
     private const string LogName = "rounds.jsonl";
     private const string OutlineMean = "outlineMean";
     private const string BadEdges = "badEdges";
+    private const string Triangles = "triangles";
 
     /// <summary>What a figure may spend: to spend less makes it no better, to spend too much is a missed gate.</summary>
     private static readonly string[] Budgets =
     [
-        "triangles",
+        Triangles,
         "rawPercent",
         "partNumbers",
         "fileNumbers",
@@ -82,8 +82,9 @@ public sealed class RoundLog
     }
 
     /// <summary>
-    /// Adds a round, keeps its parts file and says how it did against the best one before it. Programs that build into one
-    /// folder at the same time wait for each other here, and the rounds the others added meanwhile are read first.
+    /// Adds a round, keeps its parts file and says how it did against the best one of its kind before it: of the same part
+    /// or the whole figure, with the same pictures, and with the same things measured. Programs that build into one folder at
+    /// the same time wait for each other here, and the rounds the others added meanwhile are read first.
     /// </summary>
     /// <param name="round">The round; its number is set here.</param>
     /// <param name="partsFile">The bytes of the parts file.</param>
@@ -108,14 +109,11 @@ public sealed class RoundLog
         _rounds = Read(_folder)._rounds;
         round = round with { Number = _rounds.Count == 0 ? 1 : _rounds.Max(other => other.Number) + 1 };
         Round[] same = [.. _rounds.Where(other => other.Only == round.Only)];
+        Round[] before = [.. same.Where(other => other.ViewsHash == round.ViewsHash)];
         Round? best = null;
-        foreach (Round other in same.Where(other => other.ViewsHash == round.ViewsHash))
+        foreach (Round other in before.Where(other => Qualities(other).ToHashSet().SetEquals(Qualities(round))))
             if (best is null || Compare(other, best) > 0)
                 best = other;
-
-        var log = new StringBuilder();
-        foreach (Round each in _rounds.Append(round))
-            log.Append(JsonSerializer.Serialize(each, RoundJson.Default.Round)).Append('\n');
         string file = Path.Combine(kept, string.Create(CultureInfo.InvariantCulture, $"{round.Number:0000}.json"));
         string lines = Path.Combine(_folder, LogName);
         bool hasOld = false;
@@ -123,7 +121,7 @@ public sealed class RoundLog
         try
         {
             File.WriteAllBytes(file + ".new", partsFile);
-            File.WriteAllText(lines + ".new", log.ToString());
+            WriteLog(lines, lines + ".new", round);
             putInPlace?.Invoke();
             if (File.Exists(file))
             {
@@ -150,28 +148,36 @@ public sealed class RoundLog
         if (hasOld)
             File.Delete(file + ".old");
         _rounds.Add(round);
-        return new AddedRound(round, same.Length + 1, Judge(round, best));
+        return new AddedRound(round, same.Length + 1, Judge(round, best, before.LastOrDefault()));
+    }
+
+    /// <summary>Writes the log with one round more. The lines before stay as they are, byte for byte: an older version may have told more in them.</summary>
+    private static void WriteLog(string from, string to, Round round)
+    {
+        byte[] before = File.Exists(from) ? File.ReadAllBytes(from) : [];
+        using FileStream log = File.Create(to);
+        log.Write(before);
+        if (before.Length > 0 && before[^1] != '\n')
+            log.WriteByte((byte)'\n');
+        log.Write(JsonSerializer.SerializeToUtf8Bytes(round, RoundJson.Default.Round));
+        log.WriteByte((byte)'\n');
     }
 
     /// <summary>
-    /// Above 0 when <paramref name="a"/> is the better round: fewer bad edges, then more that was measured, since a figure
-    /// that is painted has more to hold than a grey one, then fewer missed gates, then how near all numbers are to their
-    /// bars. Gates only one of the two was asked for do not count.
+    /// Above 0 when <paramref name="a"/> is the better of two rounds of one kind: fewer bad edges, then fewer missed gates,
+    /// then how near all numbers are to their bars. Gates only one of the two was asked for do not count, and of a part alone
+    /// neither do the outlines, which only tell how much of the figure it covers.
     /// </summary>
     private static int Compare(Round a, Round b)
     {
         int byEdges = (a.BadEdges == 0).CompareTo(b.BadEdges == 0);
         if (byEdges != 0)
             return byEdges;
-        int byMeasured = Qualities(a).Count().CompareTo(Qualities(b).Count());
-        if (byMeasured != 0)
-            return byMeasured;
-        string[] both = [.. a.Gates.Keys.Where(b.Gates.ContainsKey)];
-        int byGates = b.Missed.Intersect(both).Count().CompareTo(a.Missed.Intersect(both).Count());
+        int byGates = b.Missed.Count(name => IsAsked(a, name)).CompareTo(a.Missed.Count(name => IsAsked(b, name)));
         if (byGates != 0)
             return byGates;
         double nearer = 0;
-        if (a.Mean is double mean && b.Mean is double other)
+        if (a.Only is null && a.Mean is double mean && b.Mean is double other)
             nearer += (mean - other) / (100 - FigureBars.Default.OutlineMean);
         foreach (string name in Qualities(a).Where(b.Gates.ContainsKey))
         {
@@ -183,34 +189,55 @@ public sealed class RoundLog
         return Math.Abs(nearer) < 1e-9 ? 0 : Math.Sign(nearer);
     }
 
+    /// <summary>Whether a round was asked for a gate. An old line tells only the gates it missed; these two it always had.</summary>
+    private static bool IsAsked(Round round, string gate) =>
+        round.Gates.ContainsKey(gate)
+        || (round.OldMissed is not null && (gate is Triangles or OutlineMean || round.OldMissed.Contains(gate)));
+
     /// <summary>The names of the numbers that tell how good a round is, besides its outlines and bad edges.</summary>
     private static IEnumerable<string> Qualities(Round round) =>
         round.Gates.Keys.Where(name => name is not (OutlineMean or BadEdges) && !Budgets.Contains(name));
 
-    private static string Judge(Round round, Round? best)
+    /// <summary>The verdict on a round.</summary>
+    /// <param name="round">The round.</param>
+    /// <param name="best">The best one before it of its kind, or null when it is the first.</param>
+    /// <param name="last">The last one before it of the same part and pictures, whatever was measured, or null.</param>
+    private static string Judge(Round round, Round? best, Round? last)
     {
+        string[] gone = last is null ? [] : [.. Qualities(last).Except(Qualities(round))];
+        string noMore = gone.Length == 0 ? "" : $"; measured no more: {string.Join(", ", gone)}";
         if (best is null)
-            return (round.Only is null ? "the first round" : $"the first try of {round.Only}")
-                + (round.ViewsHash is null ? "" : " with these pictures");
+        {
+            string first = round.Only is null ? "the first round" : $"the first try of {round.Only}";
+            string[] added = last is null ? [] : [.. Qualities(round).Except(Qualities(last))];
+            if (last is null)
+                first += round.ViewsHash is null ? "" : " with these pictures";
+            else
+                first += added.Length == 0 ? " measured so" : $" with {string.Join(", ", added)} measured";
+            return first + noMore + (round.Missed.Count == 0 ? "" : $"; misses {string.Join(", ", round.Missed)}");
+        }
+
         var better = new List<string>();
         var worse = new List<string>();
-        Tell("mean", best.Mean, round.Mean, isMoreBetter: true);
-        foreach ((string view, double agreement) in round.Views)
-            if (best.Views.TryGetValue(view, out double before))
-                Tell(view, before, agreement, isMoreBetter: true);
+        if (round.Only is null)
+        {
+            Tell("mean", best.Mean, round.Mean, isMoreBetter: true);
+            foreach ((string view, double agreement) in round.Views)
+                if (best.Views.TryGetValue(view, out double before))
+                    Tell(view, before, agreement, isMoreBetter: true);
+        }
+
         Tell("bad edges", best.BadEdges, round.BadEdges, isMoreBetter: false);
         foreach ((string name, FigureGate gate) in round.Gates)
         {
-            if (!best.Gates.TryGetValue(name, out FigureGate? before))
+            if (!IsAsked(best, name))
                 continue;
-            if (name is not (OutlineMean or BadEdges))
+            if (name is not (OutlineMean or BadEdges) && best.Gates.TryGetValue(name, out FigureGate? before))
                 Tell(name, before.Is, gate.Is, gate.Over is not null);
-            if (gate.Ok != before.Ok)
+            if (gate.Ok == best.Missed.Contains(name))
                 (gate.Ok ? better : worse).Add($"{(gate.Ok ? "holds" : "misses")} {name} now");
         }
 
-        better.AddRange(Qualities(round).Except(best.Gates.Keys).Select(name => $"{name} is measured now"));
-        worse.AddRange(Qualities(best).Except(round.Gates.Keys).Select(name => $"{name} is measured no more"));
         string than = Compare(round, best) switch
         {
             > 0 => "better than",
@@ -220,7 +247,7 @@ public sealed class RoundLog
         string text = string.Create(CultureInfo.InvariantCulture, $"{than} round {best.Number}, the best so far");
         if (better.Count > 0)
             text += $"; better: {string.Join(", ", better)}";
-        return worse.Count > 0 ? $"{text}; worse: {string.Join(", ", worse)}" : text;
+        return (worse.Count > 0 ? $"{text}; worse: {string.Join(", ", worse)}" : text) + noMore;
 
         void Tell(string what, double? from, double? to, bool isMoreBetter)
         {
@@ -277,7 +304,12 @@ public sealed record Round
 
     /// <summary>The names of the gates it missed.</summary>
     [JsonIgnore]
-    public IReadOnlyList<string> Missed => [.. Gates.Where(gate => !gate.Value.Ok).Select(gate => gate.Key)];
+    public IReadOnlyList<string> Missed => [.. OldMissed ?? [], .. Gates.Where(gate => !gate.Value.Ok).Select(gate => gate.Key)];
+
+    /// <summary>The gates a line of an older version says it missed; such a line has no <see cref="Gates"/>. Else null.</summary>
+    [JsonInclude]
+    [JsonPropertyName("missed")]
+    internal IReadOnlyList<string>? OldMissed { get; init; }
 
     /// <summary>The hash of the pictures it was compared with, or null without pictures.</summary>
     public string? ViewsHash { get; init; }
@@ -286,7 +318,7 @@ public sealed record Round
 /// <summary>A round as <see cref="RoundLog.Add"/> kept it.</summary>
 /// <param name="Round">The round with its number.</param>
 /// <param name="Tries">How many rounds of its kind there are now: of the whole figure, or of the one part.</param>
-/// <param name="Verdict">Better, worse or as good as the best one before, and in what.</param>
+/// <param name="Verdict">Better, worse or as good as the best one of its kind before, and in what; or that it is the first of its kind.</param>
 [Experimental("DRMODEL001")]
 public sealed record AddedRound(Round Round, int Tries, string Verdict);
 

@@ -84,15 +84,15 @@ public static class ComparisonSheet
                 ReferenceView view = references.Views[v];
                 var size = new SizeI(widths[v], height);
                 using (PixelBuffer picture = view.OpenPicture())
-                using (PixelBuffer reference = OnGround(view, picture, 0, 0, view.Figure, frames[v].Bottom))
+                using (PixelBuffer reference = OnGround(view, picture, 0, 0, view.Figure))
                     Put(sheet, reference, frames[v], size, left, 0, ResampleFilter.Lanczos3, cancellationToken);
 
                 var camera = new ReferenceCamera(references, view, shown.Bounds);
                 using (PixelBuffer image = camera.Draw(shown, options, cancellationToken))
-                using (PixelBuffer drawn = OnGround(view, image, camera.Left, camera.Top, null, frames[v].Bottom))
+                using (PixelBuffer drawn = OnGround(view, image, camera.Left, camera.Top, null))
                     Put(sheet, drawn, frames[v], size, left, height + Gap, ResampleFilter.Lanczos3, cancellationToken);
 
-                using PixelBuffer difference = Difference(view, comparison.Views[v].Model, frames[v].Bottom);
+                using PixelBuffer difference = Difference(view, comparison.Views[v].Model);
                 Put(sheet, difference, frames[v], size, left, 2 * (height + Gap), ResampleFilter.Box, cancellationToken);
                 left += widths[v] + Gap;
             }
@@ -142,13 +142,10 @@ public static class ComparisonSheet
         ];
     }
 
-    /// <summary>
-    /// A copy of the view's part of <paramref name="source"/>, which begins at the given place, on the sheet's ground, at
-    /// least <paramref name="rows"/> high.
-    /// </summary>
-    private static PixelBuffer OnGround(ReferenceView view, PixelBuffer source, int left, int top, PictureMask? only, int rows)
+    /// <summary>A copy of the view's part of <paramref name="source"/>, which begins at the given place, on the sheet's ground.</summary>
+    private static PixelBuffer OnGround(ReferenceView view, PixelBuffer source, int left, int top, PictureMask? only)
     {
-        PixelBuffer copy = Blank(view, rows);
+        PixelBuffer copy = PixelBuffer.Allocate(view.Width, view.Height, PixelFormat.Rgba8);
         bool blueFirst = source.Format == PixelFormat.Bgra8;
         for (int y = 0; y < view.Height; y++)
         {
@@ -173,17 +170,9 @@ public static class ComparisonSheet
         return copy;
     }
 
-    /// <summary>A picture as large as the view's and at least <paramref name="rows"/> high, dark below the view's end.</summary>
-    private static PixelBuffer Blank(ReferenceView view, int rows)
+    private static PixelBuffer Difference(ReferenceView view, PictureMask model)
     {
-        PixelBuffer picture = PixelBuffer.Allocate(view.Width, Math.Max(view.Height, rows), PixelFormat.Rgba8);
-        Fill(picture, Between);
-        return picture;
-    }
-
-    private static PixelBuffer Difference(ReferenceView view, PictureMask model, int rows)
-    {
-        PixelBuffer picture = Blank(view, rows);
+        PixelBuffer picture = PixelBuffer.Allocate(view.Width, view.Height, PixelFormat.Rgba8);
         for (int y = 0; y < view.Height; y++)
         {
             Span<byte> row = picture.GetRow(0, y);
@@ -204,6 +193,10 @@ public static class ComparisonSheet
         return picture;
     }
 
+    /// <summary>
+    /// Puts what a frame shows of a picture on the sheet at the given size. A picture that ends within the frame fills only
+    /// its own share of the height; the sheet stays dark below it.
+    /// </summary>
     private static void Put(
         PixelBuffer sheet,
         PixelBuffer picture,
@@ -215,6 +208,13 @@ public static class ComparisonSheet
         CancellationToken cancellationToken
     )
     {
+        if (frame.Bottom > picture.Height)
+        {
+            int rows = picture.Height - frame.Y;
+            size = new SizeI(size.Width, Math.Max(1, (int)Math.Round((double)size.Height * rows / frame.Height)));
+            frame = new RectI(frame.X, frame.Y, frame.Width, rows);
+        }
+
         var options = new ResampleOptions { Filter = filter, SourceRegion = frame };
         using PixelBuffer sized = Resampler.Resize(picture, size, options, cancellationToken);
         for (int y = 0; y < size.Height; y++)
