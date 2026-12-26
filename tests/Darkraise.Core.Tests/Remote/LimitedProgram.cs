@@ -35,6 +35,9 @@ internal sealed class LimitedProgram
         _limit = limit;
     }
 
+    // Whether what starts a program stays its parent. Perl becomes the program.
+    public static bool StaysParent => Timeout is not null;
+
     public string Path { get; }
 
     // Skips the test where the program is not installed, or nothing that ends it.

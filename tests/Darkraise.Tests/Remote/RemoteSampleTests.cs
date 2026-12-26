@@ -119,7 +119,8 @@ public sealed class RemoteSampleTests
     }
 
     // Ctrl+C as the program itself gets it. The server says nothing, so the first scenario is under way when the signal comes. One
-    // signal alone, to the program and not to `timeout`, which would pass it on twice, and the second one ends it at once.
+    // signal alone, to the program and not to `timeout`, which would pass it on twice, and the second one ends it at once. Where perl
+    // has become the program there is no parent, and the name of the folder in its command line finds it.
     [Fact]
     public async Task Run_CheckThatGetsCtrlC_EndsItsScenarioAndSaysSo()
     {
@@ -164,9 +165,10 @@ public sealed class RemoteSampleTests
                             .AcceptSocketAsync(TestContext.Current.CancellationToken)
                             .AsTask()
                             .WaitAsync(Limit);
-                        string parent = process.Id.ToString(CultureInfo.InvariantCulture);
+                        string id = process.Id.ToString(CultureInfo.InvariantCulture);
+                        string[] program = LimitedProgram.StaysParent ? ["-P", id] : ["-f", folder.Name];
 
-                        LimitedProgramResult sent = await sender.RunAsync([], ["-INT", "-P", parent]);
+                        LimitedProgramResult sent = await sender.RunAsync([], ["-INT", .. program]);
 
                         Assert.True(sent.ExitCode == 0, sent.Text);
                         await process.WaitForExitAsync().WaitAsync(Limit);

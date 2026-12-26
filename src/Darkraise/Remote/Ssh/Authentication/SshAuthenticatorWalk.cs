@@ -74,9 +74,10 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
             {
                 Record(open.Method, open.Offer, SshAuthenticationOutcome.Refused);
             }
-            else if (_openSecret is { } method)
+            else if (e is RemoteConnectionException && _openSecret is { } method)
             {
-                // Whoever keeps passwords learns from the attempts that this one is wrong, and would send it at each connect.
+                // Whoever keeps passwords learns from the attempts that this one is wrong, and would send it at each connect. A
+                // server that is only silent has judged nothing: it may wait for the user's approval on another device.
                 Record(method, null, SshAuthenticationOutcome.Refused);
             }
 

@@ -11,7 +11,9 @@ but the attribute and its using went, a script says so. One judge (`dforge:judge
   not a proven cause), F402 to F406, F502.
 - **Low, listed and not mended:** F104, F106, F201 (the reviewer had Medium), F202 to F207, F306 to F313, F407 to F413, F501 (had Medium),
   F503 to F507, F602 to F606.
-- The judge has not read the mends yet.
+- **The mends**, b102c3f77, were read by a fresh judge (`dforge:judge-opus`): 15 of the 16 are gone, F304 was still there in part, and seven new
+  findings, N1 to N7. Mended after that: F304 with N3, N1 and N2. Low, listed and not mended: N4 to N7. The judge's words on them are at the end.
+- F701, by the judge: the mend repairs the work and does not have the check ask less.
 
 What follows are the reviewers' own words, with the paths made short.
 
@@ -522,3 +524,26 @@ One doubt about the new diagnosis, which I could not try without Linux: `ps` run
 # From the session that runs the gates
 
 F701 [High] tools/remote/sample.py:221: `connect-ctrl-c` is red now and then for a race in the script. Push run 51992173469 (OpenSSH 10.6) and run 51992173615 (Dropbear 2013.60), both on 981466756: "'after-2' did not come: in 10 s", and `connect-mode-end` "not reached". The transcripts end in both with `run-2\r\n^Cecho after-$((1+1))\r\n` and no prompt: the server's terminal took the Ctrl+C (it echoed ^C), but `sleep 25` ran on. `terminal.send("\x03")` follows as soon as `run-2` is read. That line is printed by the builtin `echo` of bash, before bash has forked `sleep` and has given it the terminal, so the signal can go to bash alone, which then waits for `sleep` to its end. Mend meant: `sh -c 'echo run-$((1+1)); exec sleep 25'`, so that the program that has to be ended says itself that it runs in the foreground; nothing is asked less. Not reproduced: there is no Linux here. Logs: sample-51992173469.log line 361 and sample-51992173615.log line 427, in <scratch>/.
+
+# The judge on the mends, b102c3f77
+
+N1 [High] tests/Darkraise.Tests/Remote/RemoteSampleTests.cs, `Run_CheckThatGetsCtrlC_EndsItsScenarioAndSaysSo`: it takes `timeout` for the parent of the
+sample. Where `LimitedProgram` falls back to perl, perl becomes the sample, `pkill -P` finds nothing, and the test is red: on macOS, on which a
+release waits (`publish.yml`).
+
+N2 [Medium] src/Darkraise/Remote/Ssh/Authentication/SshAuthenticatorWalk.cs:77: a password that got no answer in time, after an earlier refusal, is
+recorded as `Refused`, although nobody hung up. The server may wait for an approval on another device; the Windows sample then forgets a right password.
+
+N3 [Medium] samples/Darkraise.Remote.Sample/Questions.cs:161 (what is left of F304): what a person goes on typing for the password that was given up is
+still echoed as the answer to the next question.
+
+N4 [Low] src/Darkraise/Remote/Ssh/Forwarding/SshForward.cs:333: disposing an `SshReconnectingConnection` raises `Failed` twice for each forward that
+listened: "This side has closed the connection." and then the wrapped `ObjectDisposedException`, whose message differs.
+
+N5 [Low] samples/Darkraise.Remote.Sample/Connect.cs:63: Ctrl+C at the question of another method keeps a refused stored password when it was asked for
+only once (`NumberOfPasswordPrompts 1`, or a server that drops the method). It goes out again at the next connect; `forget` is the way round.
+
+N6 [Low] tools/tests/test_bench_report.py:269: the test's name says "that the readme shows", but it goes by the constant `SHOWN` and never reads the
+README; the check of the count compares a constant.
+
+N7 [Low] .github/workflows/portable-tests.yml:626: the comment over the job still has the old split of the test parts (the SFTP tests are in `ssh` now).

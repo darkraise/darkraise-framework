@@ -411,8 +411,8 @@ public sealed class ConnectTests
         Assert.Equal(expected, told);
     }
 
-    // The server has refused the key and hangs up while the person types the password. What is typed for that one is hidden, and the
-    // answer to the next question is shown.
+    // The server has refused the key and hangs up while the person types the password. The rest of it is hidden and answers nothing,
+    // though the next question shows its answer.
     [Fact(Timeout = Limit)]
     public async Task A_question_waits_for_the_end_of_the_one_that_was_given_up()
     {
@@ -424,12 +424,14 @@ public sealed class ConnectTests
             Methods = ["publickey", "password"],
         };
         var terminal = new ScriptedTerminal { Leaving = TimeSpan.FromMilliseconds(50) };
-        terminal.When(PasswordCue, server.Cut).When(WeakCue, "no\r");
+        terminal.When(PasswordCue, server.Cut).When("Press Enter", "hunter2\r").When(WeakCue, "no\r");
 
         int code = await RunAsync(server, terminal);
 
         Assert.Equal(255, code);
-        Assert.Equal(2, terminal.Asked);
+        Assert.Equal(3, terminal.Asked);
+        Assert.DoesNotContain("hunter2", terminal.Shown);
+        Assert.Contains("no\r\n", terminal.Shown);
         Assert.False(terminal.HasOverlapped);
     }
 

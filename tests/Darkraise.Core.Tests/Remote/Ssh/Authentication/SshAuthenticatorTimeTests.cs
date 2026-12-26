@@ -58,6 +58,8 @@ public sealed class SshAuthenticatorTimeTests
         {
             SshAuthenticationException refused = Assert.IsType<SshAuthenticationException>(thrown);
             Assert.Equal(new SshAuthenticationAttempt("password", null, SshAuthenticationOutcome.Refused), refused.Attempts[0]);
+            // An answer that the server never judged was not refused: it may wait for an approval on another device.
+            Assert.DoesNotContain(refused.Attempts, static attempt => attempt.Method == "keyboard-interactive");
             thrown = refused.InnerException;
         }
 

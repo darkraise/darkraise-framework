@@ -27,6 +27,9 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
     // The question that is open, or the last one.
     private Task _asking = Task.CompletedTask;
 
+    // Whether that one was given up by its connect. The person may not have seen it, and goes on typing.
+    private bool _isGivenUp;
+
     /// <summary>
     /// Asks about a host that no file knows. A changed or a revoked key, and one with a certificate problem, is what an attack
     /// looks like: nobody is asked about those.
@@ -169,11 +172,26 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
         Task before = Interlocked.Exchange(ref _asking, over.Task);
         try
         {
-            // The one before may still be open, when the host has hung up on it. It gives the terminal its own mode back at its
-            // end, and what is typed for it must not be shown as an answer to this one.
+            // The one before may still be open, when the host has hung up on it. It gives the terminal its own mode back at its end.
             await before;
             cancel.Token.ThrowIfCancellationRequested();
+            if (_isGivenUp)
+            {
+                // The rest of what is typed for it, a password perhaps, is neither shown nor an answer to this one.
+                using RemoteSecret? rest = await ReadLineAsync(
+                    "The question before this one is over. Press Enter to go on: ",
+                    echo: false,
+                    cancellationToken
+                );
+                _isGivenUp = false;
+            }
+
             return await ReadLineAsync(question, echo, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            _isGivenUp = true;
+            throw;
         }
         finally
         {

@@ -44,7 +44,8 @@ What it asks and says:
   ends the connect before the login. A key that has **changed** or was revoked, and a host without the certificate that it
   should have, are refused without a question. For a changed key both fingerprints are shown, with the file and the line.
 - **A passphrase and a password** are not shown while you type. An empty line or Ctrl+D gives that way to log in up. A server's own
-  questions stand behind the name of the account, and the server says whether the answer is shown.
+  questions stand behind the name of the account, and the server says whether the answer is shown. When the host hangs up on a
+  question, the next one waits for Enter first, so that the rest of a password is not shown.
 - **A security key** that may wait for a touch is named.
 - **An old server** is asked about where weak algorithms would help, or might, with their names. A yes is for this one connect,
   and nothing stores it.
