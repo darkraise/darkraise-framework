@@ -24,7 +24,7 @@ public sealed class SshLoginTests
         await using SshConnection connection = await SshConnection.ConnectAsync(announced.ConnectOptions(), Token);
 
         Assert.Equal(offer.Identification, connection.Info.ServerIdentification);
-        Assert.Equal(offer.IsStrict, connection.Info.StrictKeyExchange);
+        Assert.Equal(offer.IsStrict, connection.Info.UsesStrictKeyExchange);
         Assert.Contains(connection.Info.HostKey.ToString(), announced.HostKeys);
         Assert.Equal("publickey", connection.Info.AuthenticationMethod);
         Assert.Equal(SshAuthenticationOutcome.Accepted, Assert.Single(connection.Info.AuthenticationAttempts).Outcome);

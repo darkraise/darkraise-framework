@@ -148,7 +148,7 @@ public sealed class RsaSha1Tests
         ReadOnlySpan<byte> blob = certificate.Blob.Span;
         int length = HeadSize + 256;
         Assert.True(authority.PublicKey.Verify(SshSignatureAlgorithm.RsaSha1, blob[..^(4 + length)], blob[^length..]));
-        Assert.False(certificate.IsVerified);
+        Assert.False(certificate.IsSignatureVerified);
         Assert.DoesNotContain(SshSignatureAlgorithm.RsaSha1, SshSignatureAlgorithms.ForCertificates);
     }
 

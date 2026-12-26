@@ -923,7 +923,7 @@ public sealed class KnownHostsCertificateTests : IDisposable
     public async Task A_certificate_that_was_not_verified_is_never_said_to_be_the_authoritys()
     {
         SshCertificate certificate = Unverified();
-        Assert.False(certificate.IsVerified);
+        Assert.False(certificate.IsSignatureVerified);
         List<HostKeyPrompt> prompts = [];
         var log = new RecordingLogger();
         string content = $"@cert-authority * {PeerKeys.RsaHost.PublicKey}\n";

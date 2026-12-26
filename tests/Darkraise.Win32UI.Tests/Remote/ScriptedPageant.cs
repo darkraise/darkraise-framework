@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.MemoryMappedFiles;
 using System.IO.Pipes;
+using Darkraise.Remote;
 using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
@@ -156,5 +157,10 @@ internal static class PeerLogin
     {
         public ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(HostKeyDecision.Accept);
+
+        public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(
+            RemoteEndpoint endpoint,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult<IReadOnlyList<string>>([]);
     }
 }

@@ -26,8 +26,8 @@ public sealed class SshSessionTests
         );
 
         Assert.Equal(new TerminalExit(7), result.Exit);
-        Assert.Equal("the output", Encoding.UTF8.GetString(result.Output.Span));
-        Assert.Equal("the error", Encoding.UTF8.GetString(result.Error.Span));
+        Assert.Equal("the output", Encoding.UTF8.GetString(result.StandardOutput.Span));
+        Assert.Equal("the error", Encoding.UTF8.GetString(result.StandardError.Span));
         Assert.False(result.IsTruncated);
     }
 

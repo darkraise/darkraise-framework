@@ -46,7 +46,7 @@ public sealed class SshCertificateTests
             Assert.Equal((name, sample.Key.Fingerprint), (name, certificate.Key.Fingerprint));
             Assert.Equal((name, sample.Authority), (name, certificate.Authority.Fingerprint));
             Assert.True(certificate.AuthorityAlgorithm == sample.AuthorityAlgorithm, name);
-            Assert.True(certificate.IsVerified, name);
+            Assert.True(certificate.IsSignatureVerified, name);
             Assert.Equal((name, sample.Role), (name, certificate.Role));
             Assert.Equal((name, sample.KeyId), (name, certificate.KeyId));
             Assert.Equal((name, sample.Serial), (name, certificate.Serial));
@@ -69,7 +69,7 @@ public sealed class SshCertificateTests
                 SshCertificate certificate = new CertificateBuilder(key, authority) { SignsWith = algorithm }.Certificate();
 
                 string name = $"{key.KeyType} by {algorithm}";
-                Assert.True(certificate.IsVerified, name);
+                Assert.True(certificate.IsSignatureVerified, name);
                 Assert.True(certificate.AuthorityAlgorithm == algorithm, name);
                 Assert.Equal((name, key), (name, certificate.Key));
                 Assert.Equal((name, authority.PublicKey), (name, certificate.Authority));
@@ -163,12 +163,12 @@ public sealed class SshCertificateTests
             (SshCertificate? certificate, SshKeyException? error) = Read(blob);
             if (error is not { Reason: SshKeyError.Malformed })
             {
-                wrong.Add($"{fault}: {error?.ToString() ?? $"it was read, verified: {certificate?.IsVerified}"}");
+                wrong.Add($"{fault}: {error?.ToString() ?? $"it was read, verified: {certificate?.IsSignatureVerified}"}");
             }
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
-        Assert.True(new CertificateBuilder(Key, Authority).Certificate().IsVerified);
+        Assert.True(new CertificateBuilder(Key, Authority).Certificate().IsSignatureVerified);
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed class SshCertificateTests
             CriticalOptions = [("force-command", KeyWire.Text("true"))],
             Extensions = [("permit-pty", [])],
         }.Blob();
-        Assert.True(SshCertificate.FromBlob(blob).IsVerified);
+        Assert.True(SshCertificate.FromBlob(blob).IsSignatureVerified);
 
         List<string> wrong = [];
         for (int i = 0; i < blob.Length; i++)
@@ -228,7 +228,10 @@ public sealed class SshCertificateTests
             byte[] changed = [.. blob];
             changed[i] ^= 1;
             (SshCertificate? certificate, _) = Read(changed);
-            if (certificate is not (null or { IsVerified: false, AuthorityAlgorithm: null, Authority.IsSupported: false }))
+            if (
+                certificate
+                is not (null or { IsSignatureVerified: false, AuthorityAlgorithm: null, Authority.IsSupported: false })
+            )
             {
                 wrong.Add($"byte {i} of {blob.Length}");
             }
@@ -253,7 +256,7 @@ public sealed class SshCertificateTests
         foreach ((string name, byte[] blob) in rows)
         {
             (SshCertificate? certificate, SshKeyException? error) = Read(blob);
-            Assert.True(certificate is { IsVerified: true }, $"{name}: {error}");
+            Assert.True(certificate is { IsSignatureVerified: true }, $"{name}: {error}");
         }
 
         SshCertificate options = SshCertificate.FromBlob(rows[0].Blob);
@@ -354,7 +357,7 @@ public sealed class SshCertificateTests
         foreach ((string name, byte[] blob) in rows)
         {
             SshCertificate certificate = SshCertificate.FromBlob(blob);
-            Assert.False(certificate.IsVerified, name);
+            Assert.False(certificate.IsSignatureVerified, name);
             Assert.Null(certificate.AuthorityAlgorithm);
             Assert.Equal((name, Key), (name, certificate.Key));
             Assert.Equal(["user"], certificate.Principals);
@@ -416,12 +419,12 @@ public sealed class SshCertificateTests
     public void A_certificate_that_is_read_unverified_says_so_whatever_its_signature_is()
     {
         SshCertificate signed = SshCertificate.ReadUnverified(OpenSshCertificate.Ed25519.Blob, RemoteLimits.Default);
-        Assert.False(signed.IsVerified);
+        Assert.False(signed.IsSignatureVerified);
         Assert.Null(signed.AuthorityAlgorithm);
         Assert.Equal("alice@example.org", signed.KeyId);
 
         SshCertificate unsigned = SshCertificate.ReadUnverified(With("signature", []), RemoteLimits.Default);
-        Assert.False(unsigned.IsVerified);
+        Assert.False(unsigned.IsSignatureVerified);
         Assert.Equal(Key, unsigned.Key);
 
         byte[] roleOfNobody = With("role", SshPrivateKeyTests.Number(0));

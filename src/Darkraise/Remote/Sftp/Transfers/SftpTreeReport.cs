@@ -115,9 +115,9 @@ internal sealed class SftpTreeReport(SftpSessionSettings settings)
         {
             return new SftpTreeResult
             {
-                Files = _files,
-                FilesUnchanged = _filesUnchanged,
-                Directories = _directories,
+                FileCount = _files,
+                UnchangedFileCount = _filesUnchanged,
+                DirectoryCount = _directories,
                 BytesTransferred = _bytes,
                 ProblemCount = _problemCount,
                 Problems = _problems,

@@ -89,5 +89,10 @@ public sealed class SshJumpHostTests
             _asked.Enqueue(context.Endpoint);
             return verifier.VerifyAsync(context, cancellationToken);
         }
+
+        public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(
+            RemoteEndpoint endpoint,
+            CancellationToken cancellationToken
+        ) => verifier.GetKnownKeyTypesAsync(endpoint, cancellationToken);
     }
 }

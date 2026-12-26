@@ -296,7 +296,7 @@ internal sealed class SftpSteps(
         await client.CreateSymbolicLinkAsync(link, "photos", token);
         SftpTreeResult without = await client.DownloadTreeAsync(At("tree"), Here("without"), cancellationToken: token);
         Assert.Equal(new SftpTransferProblem(link, SftpProblemKind.LinkSkipped), Assert.Single(without.Problems));
-        Assert.Equal(TreeFiles.Length, without.Files);
+        Assert.Equal(TreeFiles.Length, without.FileCount);
         Assert.False(Directory.Exists(Here("without/again")));
 
         var following = new SftpTransferOptions { FollowLinks = true };
@@ -329,7 +329,7 @@ internal sealed class SftpSteps(
     }
 
     private static (int Files, int FilesUnchanged, int Directories, long Bytes) CountsOf(SftpTreeResult result) =>
-        (result.Files, result.FilesUnchanged, result.Directories, result.BytesTransferred);
+        (result.FileCount, result.UnchangedFileCount, result.DirectoryCount, result.BytesTransferred);
 
     private static string[] ProblemsOf(SftpTreeResult result) =>
         [.. result.Problems.Select(static problem => $"{problem.Kind} {problem.Path} {problem.Failure}")];

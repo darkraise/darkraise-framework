@@ -199,7 +199,7 @@ public sealed class SshHostResolverAlgorithmsTests
     {
         var machine = new FakeMachine("Host web\n Ciphers 3des-cbc,blowfish-cbc\nHost db\n Ciphers 3des-cbc,aes128-ctr\n");
 
-        Assert.Equal(["!web Ciphers 3des-cbc,blowfish-cbc"], ShowLines((await machine.StopAsync()).Directives));
+        Assert.Equal(["!web Ciphers 3des-cbc,blowfish-cbc"], ShowLines((await machine.StopAsync()).NotApplied));
 
         SshResolvedHost db = await machine.ResolveAsync("db");
         Assert.Contains("3des-cbc", Assert.Single(db.NotApplied).Reason, StringComparison.Ordinal);

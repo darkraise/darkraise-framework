@@ -42,6 +42,7 @@ Darkraise.Remote.ITerminalChannel ValueTask WriteAsync(ReadOnlyMemory<Byte> data
 Darkraise.Remote.ITerminalChannel ValueTask<Boolean> SendBreakAsync(TimeSpan duration, CancellationToken cancellationToken = default)
 Darkraise.Remote.ITerminalChannel ValueTask<Int32> ReadAsync(Memory<Byte> buffer, CancellationToken cancellationToken = default)
 Darkraise.Remote.RemoteAuthenticationException T: open class : RemoteException, ISerializable
+Darkraise.Remote.RemoteAuthenticationException new(String message, RemoteEndpoint? endpoint = null, Exception? innerException = null)
 Darkraise.Remote.RemoteConnectionException Int32? DisconnectCode { get; init; }
 Darkraise.Remote.RemoteConnectionException RemotePhase? Phase { get; init; }
 Darkraise.Remote.RemoteConnectionException String? DisconnectMessage { get; init; }
@@ -143,7 +144,7 @@ Darkraise.Remote.Sftp.SftpClient Task CreateSymbolicLinkAsync(String path, Strin
 Darkraise.Remote.Sftp.SftpClient Task RenameAsync(String path, String newPath, Boolean overwrite = false, CancellationToken cancellationToken = default)
 Darkraise.Remote.Sftp.SftpClient Task SetOwnerAsync(String path, UInt32 userId, UInt32 groupId, Boolean followLinks = true, CancellationToken cancellationToken = default)
 Darkraise.Remote.Sftp.SftpClient Task SetPermissionsAsync(String path, UnixFileMode permissions, Boolean followLinks = true, CancellationToken cancellationToken = default)
-Darkraise.Remote.Sftp.SftpClient Task SetTimesAsync(String path, DateTimeOffset lastAccess, DateTimeOffset lastWrite, Boolean followLinks = true, CancellationToken cancellationToken = default)
+Darkraise.Remote.Sftp.SftpClient Task SetTimesAsync(String path, DateTimeOffset lastAccessTime, DateTimeOffset lastWriteTime, Boolean followLinks = true, CancellationToken cancellationToken = default)
 Darkraise.Remote.Sftp.SftpClient Task<Boolean> CreateDirectoryAsync(String path, UnixFileMode? permissions = null, CancellationToken cancellationToken = default)
 Darkraise.Remote.Sftp.SftpClient Task<Boolean> DeleteDirectoryAsync(String path, CancellationToken cancellationToken = default)
 Darkraise.Remote.Sftp.SftpClient Task<Boolean> DeleteFileAsync(String path, CancellationToken cancellationToken = default)
@@ -279,10 +280,10 @@ Darkraise.Remote.Sftp.SftpTransferResult Int64 ResumedFrom { get; init; }
 Darkraise.Remote.Sftp.SftpTransferResult T: sealed record : IEquatable<SftpTransferResult>
 Darkraise.Remote.Sftp.SftpTransferResult new()
 Darkraise.Remote.Sftp.SftpTreeResult IReadOnlyList<SftpTransferProblem> Problems { get; init; }
-Darkraise.Remote.Sftp.SftpTreeResult Int32 Directories { get; init; }
-Darkraise.Remote.Sftp.SftpTreeResult Int32 Files { get; init; }
-Darkraise.Remote.Sftp.SftpTreeResult Int32 FilesUnchanged { get; init; }
+Darkraise.Remote.Sftp.SftpTreeResult Int32 DirectoryCount { get; init; }
+Darkraise.Remote.Sftp.SftpTreeResult Int32 FileCount { get; init; }
 Darkraise.Remote.Sftp.SftpTreeResult Int32 ProblemCount { get; init; }
+Darkraise.Remote.Sftp.SftpTreeResult Int32 UnchangedFileCount { get; init; }
 Darkraise.Remote.Sftp.SftpTreeResult Int64 BytesTransferred { get; init; }
 Darkraise.Remote.Sftp.SftpTreeResult T: sealed record : IEquatable<SftpTreeResult>
 Darkraise.Remote.Sftp.SftpTreeResult new()
@@ -400,16 +401,17 @@ Darkraise.Remote.Ssh.Configuration.SshConfiguration new()
 Darkraise.Remote.Ssh.Configuration.SshConfiguration new(String userFile, String? systemFile = null)
 Darkraise.Remote.Ssh.Configuration.SshConfiguration static String DefaultSystemFile { get; }
 Darkraise.Remote.Ssh.Configuration.SshConfiguration static String DefaultUserFile { get; }
-Darkraise.Remote.Ssh.Configuration.SshConfigurationException IReadOnlyList<SshUnappliedDirective> Directives { get; }
+Darkraise.Remote.Ssh.Configuration.SshConfigurationException IReadOnlyList<SshUnappliedDirective> NotApplied { get; }
 Darkraise.Remote.Ssh.Configuration.SshConfigurationException T: sealed class : RemoteException, ISerializable
 Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery Int32? Port { get; init; }
 Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery SshSessionType? SessionType { get; init; }
-Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery String Command { get; init; }
 Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery String Host { get; }
+Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery String? Command { get; init; }
 Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery String? Tag { get; init; }
 Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery String? UserName { get; init; }
 Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery T: sealed record : IEquatable<SshConfigurationQuery>
 Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery new(String host)
+Darkraise.Remote.Ssh.Configuration.SshConfigurationQuery override String ToString()
 Darkraise.Remote.Ssh.Configuration.SshDirective IReadOnlyList<String> Arguments { get; init; }
 Darkraise.Remote.Ssh.Configuration.SshDirective Int32 Line { get; init; }
 Darkraise.Remote.Ssh.Configuration.SshDirective String File { get; init; }
@@ -521,8 +523,8 @@ Darkraise.Remote.Ssh.Keys.HostKeyStatus Trusted = 1
 Darkraise.Remote.Ssh.Keys.HostKeyStatus Unknown = 0
 Darkraise.Remote.Ssh.Keys.IHostKeyVerifier T: interface
 Darkraise.Remote.Ssh.Keys.IHostKeyVerifier ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken)
-Darkraise.Remote.Ssh.Keys.IHostKeyVerifier with a body ValueTask<IReadOnlyList<String>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken)
-Darkraise.Remote.Ssh.Keys.SshCertificate Boolean IsVerified { get; }
+Darkraise.Remote.Ssh.Keys.IHostKeyVerifier ValueTask<IReadOnlyList<String>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken)
+Darkraise.Remote.Ssh.Keys.SshCertificate Boolean IsSignatureVerified { get; }
 Darkraise.Remote.Ssh.Keys.SshCertificate DateTimeOffset? ValidAfter { get; }
 Darkraise.Remote.Ssh.Keys.SshCertificate DateTimeOffset? ValidBefore { get; }
 Darkraise.Remote.Ssh.Keys.SshCertificate IReadOnlyList<String> CriticalOptions { get; }
@@ -600,7 +602,7 @@ Darkraise.Remote.Ssh.KnownHosts.HostKeyPrompt T: sealed record : IEquatable<Host
 Darkraise.Remote.Ssh.KnownHosts.HostKeyPrompt new(HostKeyContext Context, HostKeyStatus Status, IReadOnlyList<SshPublicKey> KnownKeys)
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile String Path { get; }
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile T: sealed class
-Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile Task AddAsync(RemoteEndpoint endpoint, SshPublicKey key, Boolean hashHost, CancellationToken cancellationToken = default)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile Task AddAsync(RemoteEndpoint endpoint, SshPublicKey key, Boolean hashHost = false, CancellationToken cancellationToken = default)
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile Task<HostKeyStatus> LookupAsync(RemoteEndpoint endpoint, SshPublicKey key, CancellationToken cancellationToken = default)
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile Task<IReadOnlyList<SshPublicKey>> GetKeysAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken = default)
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile Task<Int32> RemoveAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken = default)
@@ -614,10 +616,10 @@ Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier T: sealed class : IHostKeyVer
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken)
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier ValueTask<IReadOnlyList<String>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken)
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier new(KnownHostsFile? file, Func<HostKeyPrompt, CancellationToken, ValueTask<HostKeyAnswer>>? prompt = null)
-Darkraise.Remote.Ssh.KnownHosts.KnownHostsWriteFailure Exception Exception { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsWriteFailure Exception Failure { get; init; }
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsWriteFailure HostKeyContext Context { get; init; }
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsWriteFailure T: sealed record : IEquatable<KnownHostsWriteFailure>
-Darkraise.Remote.Ssh.KnownHosts.KnownHostsWriteFailure new(HostKeyContext Context, Exception Exception)
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsWriteFailure new(HostKeyContext Context, Exception Failure)
 Darkraise.Remote.Ssh.SshCommand Stream StandardError { get; }
 Darkraise.Remote.Ssh.SshCommand Stream StandardInput { get; }
 Darkraise.Remote.Ssh.SshCommand Stream StandardOutput { get; }
@@ -632,11 +634,11 @@ Darkraise.Remote.Ssh.SshCommandOptions SshTerminalOptions? Terminal { get; set; 
 Darkraise.Remote.Ssh.SshCommandOptions T: sealed class
 Darkraise.Remote.Ssh.SshCommandOptions new()
 Darkraise.Remote.Ssh.SshCommandResult Boolean IsTruncated { get; }
-Darkraise.Remote.Ssh.SshCommandResult ReadOnlyMemory<Byte> Error { get; }
-Darkraise.Remote.Ssh.SshCommandResult ReadOnlyMemory<Byte> Output { get; }
+Darkraise.Remote.Ssh.SshCommandResult ReadOnlyMemory<Byte> StandardError { get; }
+Darkraise.Remote.Ssh.SshCommandResult ReadOnlyMemory<Byte> StandardOutput { get; }
 Darkraise.Remote.Ssh.SshCommandResult T: sealed class
 Darkraise.Remote.Ssh.SshCommandResult TerminalExit Exit { get; }
-Darkraise.Remote.Ssh.SshCommandResult new(TerminalExit exit, ReadOnlyMemory<Byte> output, ReadOnlyMemory<Byte> error, Boolean isTruncated = false)
+Darkraise.Remote.Ssh.SshCommandResult new(TerminalExit exit, ReadOnlyMemory<Byte> standardOutput, ReadOnlyMemory<Byte> standardError, Boolean isTruncated = false)
 Darkraise.Remote.Ssh.SshConnection IReadOnlyList<SshForward> Forwards { get; }
 Darkraise.Remote.Ssh.SshConnection SshConnectionInfo Info { get; }
 Darkraise.Remote.Ssh.SshConnection SshForward AddForward(SshForwardRequest request)
@@ -649,8 +651,8 @@ Darkraise.Remote.Ssh.SshConnection Task<SshSubsystem> OpenSubsystemAsync(String 
 Darkraise.Remote.Ssh.SshConnection Task<Stream> OpenTcpAsync(RemoteEndpoint target, CancellationToken cancellationToken = default)
 Darkraise.Remote.Ssh.SshConnection ValueTask DisposeAsync()
 Darkraise.Remote.Ssh.SshConnection static Task<SshConnection> ConnectAsync(SshConnectionOptions options, CancellationToken cancellationToken = default)
-Darkraise.Remote.Ssh.SshConnectionInfo Boolean StrictKeyExchange { get; }
 Darkraise.Remote.Ssh.SshConnectionInfo Boolean UsesLegacy { get; }
+Darkraise.Remote.Ssh.SshConnectionInfo Boolean UsesStrictKeyExchange { get; }
 Darkraise.Remote.Ssh.SshConnectionInfo IReadOnlyList<SshAuthenticationAttempt> AuthenticationAttempts { get; }
 Darkraise.Remote.Ssh.SshConnectionInfo IReadOnlyList<String> LegacyAlgorithms { get; }
 Darkraise.Remote.Ssh.SshConnectionInfo SshCertificate? HostCertificate { get; }
@@ -666,7 +668,7 @@ Darkraise.Remote.Ssh.SshConnectionInfo String ServerIdentification { get; }
 Darkraise.Remote.Ssh.SshConnectionInfo T: sealed class
 Darkraise.Remote.Ssh.SshConnectionOptions Action<String>? Banner { get; set; }
 Darkraise.Remote.Ssh.SshConnectionOptions ConnectionRoute Route { get; set; }
-Darkraise.Remote.Ssh.SshConnectionOptions IHostKeyVerifier? HostKeyVerifier { get; set; }
+Darkraise.Remote.Ssh.SshConnectionOptions IHostKeyVerifier HostKeyVerifier { get; set; }
 Darkraise.Remote.Ssh.SshConnectionOptions IProgress<RemoteProgress>? Progress { get; set; }
 Darkraise.Remote.Ssh.SshConnectionOptions IReadOnlyList<SshAuthenticationMethod> Authentication { get; set; }
 Darkraise.Remote.Ssh.SshConnectionOptions ISimpleLogger? Logger { get; set; }
@@ -683,8 +685,8 @@ Darkraise.Remote.Ssh.SshConnectionOptions TimeSpan ConnectTimeout { get; set; }
 Darkraise.Remote.Ssh.SshConnectionOptions TimeSpan KeepAliveInterval { get; set; }
 Darkraise.Remote.Ssh.SshConnectionOptions TimeSpan RekeyAfter { get; set; }
 Darkraise.Remote.Ssh.SshConnectionOptions TimeSpan RekeyTimeout { get; set; }
-Darkraise.Remote.Ssh.SshConnectionOptions new(String host, String userName)
-Darkraise.Remote.Ssh.SshHostResolver Action<KnownHostsWriteFailure>? WriteFailed { get; init; }
+Darkraise.Remote.Ssh.SshConnectionOptions new(String host, String userName, IHostKeyVerifier hostKeyVerifier)
+Darkraise.Remote.Ssh.SshHostResolver Action<KnownHostsWriteFailure>? KnownHostsWriteFailed { get; init; }
 Darkraise.Remote.Ssh.SshHostResolver Action<SshSecurityKeyWait>? SecurityKeyWait { get; init; }
 Darkraise.Remote.Ssh.SshHostResolver Boolean AllowUnapplied { get; init; }
 Darkraise.Remote.Ssh.SshHostResolver Func<HostKeyPrompt, CancellationToken, ValueTask<HostKeyAnswer>>? ConfirmHostKey { get; init; }
@@ -732,7 +734,7 @@ Darkraise.Remote.Ssh.SshResolvedHost IReadOnlyList<SshForwardRequest> Forwards {
 Darkraise.Remote.Ssh.SshResolvedHost IReadOnlyList<SshUnappliedDirective> NotApplied { get; }
 Darkraise.Remote.Ssh.SshResolvedHost SshCommandOptions CommandOptions { get; }
 Darkraise.Remote.Ssh.SshResolvedHost SshConnectionOptions Options { get; }
-Darkraise.Remote.Ssh.SshResolvedHost SshShellOptions Shell { get; }
+Darkraise.Remote.Ssh.SshResolvedHost SshShellOptions ShellOptions { get; }
 Darkraise.Remote.Ssh.SshResolvedHost String? RemoteCommand { get; }
 Darkraise.Remote.Ssh.SshResolvedHost T: sealed class
 Darkraise.Remote.Ssh.SshShell T: sealed class : IAsyncDisposable, ITerminalChannel

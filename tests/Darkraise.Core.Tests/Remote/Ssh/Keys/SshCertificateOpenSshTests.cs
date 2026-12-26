@@ -48,7 +48,7 @@ public sealed class SshCertificateOpenSshTests : IDisposable
         await AssertPrintsAsync(keygen, lines);
         SshCertificate[] certificates = [.. lines.Select(line => SshCertificate.Parse(line))];
         Assert.Equal(authorities.Length * keys.Length, certificates.Length);
-        Assert.All(certificates, certificate => Assert.True(certificate.IsVerified));
+        Assert.All(certificates, certificate => Assert.True(certificate.IsSignatureVerified));
         Assert.Equal(
             Enumerable
                 .Repeat(OpenSshKey.All, authorities.Length)

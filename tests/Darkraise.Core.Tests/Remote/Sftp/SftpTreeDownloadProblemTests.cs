@@ -72,7 +72,7 @@ public sealed class SftpTreeDownloadProblemTests : IDisposable
             SftpTreeResult result = await DownloadAsync(pair, new SftpTransferOptions { MaxConcurrentFiles = 1 });
             Assert.Equal("long", _folder.Read("tree/longfilename.txt"));
             Assert.Equal("last", _folder.Read("tree/z"));
-            Assert.Equal(3, result.Files + result.ProblemCount);
+            Assert.Equal(3, result.FileCount + result.ProblemCount);
             Assert.All(
                 result.Problems,
                 static problem => Assert.Equal(("tree/longfi~1.txt", SftpProblemKind.NameCollision), (problem.Path, problem.Kind))
@@ -95,7 +95,7 @@ public sealed class SftpTreeDownloadProblemTests : IDisposable
             result = await DownloadAsync(pair);
         }
 
-        Assert.Equal((2, 2, 2), (result.Files, result.Directories, result.ProblemCount));
+        Assert.Equal((2, 2, 2), (result.FileCount, result.DirectoryCount, result.ProblemCount));
         Assert.Equal(
             ["NameCollision tree/hidden", "NameCollision tree/old"],
             result.Lines()[1..].Select(static line => line.Split(" (")[0])
@@ -137,7 +137,7 @@ public sealed class SftpTreeDownloadProblemTests : IDisposable
                 PreserveTimes = resume,
             }
         );
-        Assert.Equal((2, 1), (result.Files, result.ProblemCount));
+        Assert.Equal((2, 1), (result.FileCount, result.ProblemCount));
         Assert.Equal(["NameCollision tree/b"], result.Lines()[1..].Select(static line => line.Split(" (")[0]));
         Assert.Equal(["tree", "tree/a", "tree/b", "tree/c"], _folder.Paths);
         Assert.Equal(["1", "other", "1"], new[] { "tree/a", "tree/b", "tree/c" }.Select(_folder.Read));
@@ -234,7 +234,7 @@ public sealed class SftpTreeDownloadProblemTests : IDisposable
         );
         SftpTreeResult result = await DownloadAsync(pair, new SftpTransferOptions { FollowLinks = true });
         string deepest = $"tree{string.Concat(Enumerable.Repeat("/x", 9))}";
-        Assert.Equal((9, 9), (result.Files, result.Directories));
+        Assert.Equal((9, 9), (result.FileCount, result.DirectoryCount));
         Assert.Equal(
             [$"TooDeep {deepest}"],
             result.Lines()[1..].Where(static line => !line.StartsWith("SourceChanged ", StringComparison.Ordinal))

@@ -119,7 +119,7 @@ public sealed class RemoteReadmeTests
         await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
 
         SshCommandResult result = await connection.RunCommandAsync("uname -a", cancellationToken: cancellationToken);
-        string text = Encoding.UTF8.GetString(result.Output.Span);
+        string text = Encoding.UTF8.GetString(result.StandardOutput.Span);
         // README:end
 
         Assert.Equal("Linux build 6.12.0\n", text);
@@ -497,13 +497,13 @@ public sealed class RemoteReadmeTests
         var problems = new List<string>();
 
         SftpTreeResult first = await DownloadAsync();
-        Assert.Equal((2, 0), (first.Files, first.FilesUnchanged));
+        Assert.Equal((2, 0), (first.FileCount, first.UnchangedFileCount));
         Assert.Equal(["LinkSkipped: site/latest"], problems);
         string logo = Path.Combine(localFolder, "images", "logo.svg");
         Assert.Equal("<svg/>", await File.ReadAllTextAsync(logo, cancellationToken));
 
         SftpTreeResult second = await DownloadAsync();
-        Assert.Equal((0, 2), (second.Files, second.FilesUnchanged));
+        Assert.Equal((0, 2), (second.FileCount, second.UnchangedFileCount));
 
         async Task<SftpTreeResult> DownloadAsync()
         {

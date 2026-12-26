@@ -154,7 +154,7 @@ public sealed class SftpTreeUploadProblemTests : IDisposable
         };
         await using SftpPair pair = await SftpPair.OpenAsync(_files, options);
         SftpTreeResult result = await UploadAsync(pair);
-        Assert.Equal(2, result.Files);
+        Assert.Equal(2, result.FileCount);
         SftpTransferProblem problem = Assert.Single(result.Problems);
         Assert.Equal((log, SftpProblemKind.SourceChanged), (problem.Path, problem.Kind));
         Assert.Equal(["a", "log"], Arrived);

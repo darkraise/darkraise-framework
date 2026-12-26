@@ -71,7 +71,7 @@ public sealed class CertificateBuilderTests
         Assert.Null(certificate.ValidAfter);
         Assert.Null(certificate.ValidBefore);
         Assert.Empty(certificate.CriticalOptions);
-        Assert.True(certificate.IsVerified);
+        Assert.True(certificate.IsSignatureVerified);
         Assert.Equal(builder.Blob(), certificate.Blob.ToArray());
     }
 
@@ -117,7 +117,7 @@ public sealed class CertificateBuilderTests
             Assert.Equal(DateTimeOffset.UnixEpoch.AddSeconds(1), certificate.ValidAfter);
             Assert.Equal(DateTimeOffset.UnixEpoch.AddSeconds(2), certificate.ValidBefore);
             Assert.Equal(["an-option"], certificate.CriticalOptions);
-            Assert.True(certificate.IsVerified);
+            Assert.True(certificate.IsSignatureVerified);
         }
     }
 
@@ -150,7 +150,7 @@ public sealed class CertificateBuilderTests
 
             Assert.Equal(name, TypeOf(signature));
             Assert.Equal(authority.PublicKey, certificate.Authority);
-            Assert.True(certificate.IsVerified);
+            Assert.True(certificate.IsSignatureVerified);
         }
     }
 

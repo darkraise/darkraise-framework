@@ -148,7 +148,7 @@ public sealed class SshHostResolverTrustTests : IDisposable
         var resolver = new SshHostResolver(configuration)
         {
             ConfirmHostKey = static (_, _) => ValueTask.FromResult(HostKeyAnswer.AcceptAndRemember),
-            WriteFailed = failures.Add,
+            KnownHostsWriteFailed = failures.Add,
         };
 
         foreach (string name in new[] { "web", "hashed" })
@@ -159,7 +159,7 @@ public sealed class SshHostResolverTrustTests : IDisposable
             Assert.Equal(HostKeyDecision.Accept, await host.Options.HostKeyVerifier!.VerifyAsync(context, Token));
 
             Assert.Same(context, failures[^1].Context);
-            Assert.StartsWith("MaxKnownHostsLineLength is 40;", failures[^1].Exception.Message, StringComparison.Ordinal);
+            Assert.StartsWith("MaxKnownHostsLineLength is 40;", failures[^1].Failure.Message, StringComparison.Ordinal);
         }
 
         Assert.Equal(2, failures.Count);

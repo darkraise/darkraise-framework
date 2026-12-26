@@ -493,8 +493,8 @@ public sealed partial class SftpClient
     /// off, and a time outside becomes the nearest one inside.
     /// </summary>
     /// <param name="path">The file or directory.</param>
-    /// <param name="lastAccess">When it was last read.</param>
-    /// <param name="lastWrite">When its content last changed.</param>
+    /// <param name="lastAccessTime">When it was last read.</param>
+    /// <param name="lastWriteTime">When its content last changed.</param>
     /// <param name="followLinks">
     /// True for what a link leads to, false for the link itself, which needs <see cref="SftpExtensions.LSetStat"/>.
     /// </param>
@@ -511,13 +511,13 @@ public sealed partial class SftpClient
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public Task SetTimesAsync(
         string path,
-        DateTimeOffset lastAccess,
-        DateTimeOffset lastWrite,
+        DateTimeOffset lastAccessTime,
+        DateTimeOffset lastWriteTime,
         bool followLinks = true,
         CancellationToken cancellationToken = default
     )
     {
-        var attributes = new SftpAttributes { LastAccessTime = lastAccess, LastWriteTime = lastWrite };
+        var attributes = new SftpAttributes { LastAccessTime = lastAccessTime, LastWriteTime = lastWriteTime };
         return SetAttributesAsync(path, attributes, followLinks, "set the times of", cancellationToken);
     }
 

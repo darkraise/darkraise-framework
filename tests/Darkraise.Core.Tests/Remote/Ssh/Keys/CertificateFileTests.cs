@@ -129,7 +129,7 @@ public sealed class CertificateFileTests : IDisposable
             using SshPrivateKey key = await LoadAsync();
             Assert.Null(key.CertificateFailure);
             SshCertificate certificate = Assert.Single(key.Certificates);
-            Assert.Equal((builder.KeyId, false), (certificate.KeyId, certificate.IsVerified));
+            Assert.Equal((builder.KeyId, false), (certificate.KeyId, certificate.IsSignatureVerified));
         }
 
         foreach (CertificateBuilder builder in Unverified(PuttyKey))
@@ -138,7 +138,7 @@ public sealed class CertificateFileTests : IDisposable
             using SshPrivateKey key = SshPrivateKey.Parse(file);
             Assert.Null(key.CertificateFailure);
             SshCertificate certificate = Assert.Single(key.Certificates);
-            Assert.Equal((builder.KeyId, false), (certificate.KeyId, certificate.IsVerified));
+            Assert.Equal((builder.KeyId, false), (certificate.KeyId, certificate.IsSignatureVerified));
         }
     }
 

@@ -276,7 +276,7 @@ public sealed class SshConnectionTests
         Assert.Equal(SshAlgorithms.Modern.Ciphers[0], info.CipherToClient);
         Assert.Null(info.MacToServer);
         Assert.Null(info.MacToClient);
-        Assert.True(info.StrictKeyExchange);
+        Assert.True(info.UsesStrictKeyExchange);
         Assert.Equal("password", info.AuthenticationMethod);
         Assert.False(connection.Closed.IsCompleted);
     }
@@ -306,7 +306,7 @@ public sealed class SshConnectionTests
         Assert.Equal(SshCipherAlgorithm.Aes128Ctr, info.CipherToClient);
         Assert.Equal(SshMacAlgorithm.HmacSha256Etm, info.MacToServer);
         Assert.Equal(SshMacAlgorithm.HmacSha256Etm, info.MacToClient);
-        Assert.False(info.StrictKeyExchange);
+        Assert.False(info.UsesStrictKeyExchange);
     }
 
     [Fact]
@@ -939,6 +939,24 @@ public sealed class SshConnectionTests
             SshConnection.ConnectAsync(SshFace.OptionsFor(empty), Token)
         );
         Assert.Equal("The route gave no stream.", nothing.Message);
+    }
+
+    // A route of the application's own can say that its proxy did not take the login, as those of the module do.
+    [Fact(Timeout = Limit)]
+    public async Task A_login_that_a_route_was_refused_comes_out_with_the_proxy()
+    {
+        var cause = new TestFailure();
+        var refused = new RemoteAuthenticationException("The proxy did not take the login.", Proxy, cause);
+        var route = new RecordingRoute((_, _) => Task.FromException<Stream>(refused));
+
+        RemoteAuthenticationException error = await Assert.ThrowsAsync<RemoteAuthenticationException>(() =>
+            SshConnection.ConnectAsync(SshFace.OptionsFor(route), Token)
+        );
+
+        Assert.Same(refused, error);
+        Assert.Equal(Proxy, error.Endpoint);
+        Assert.Same(cause, error.InnerException);
+        Assert.False(error.IsTransient);
     }
 
     // What the options say of the open connection reaches it: how long a server may be silent, and how often it is asked.

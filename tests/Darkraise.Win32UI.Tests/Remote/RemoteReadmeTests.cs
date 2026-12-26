@@ -161,12 +161,12 @@ public sealed class RemoteReadmeTests
             }
 
             // Only where the files forward an agent at all.
-            host.Shell.ForwardAgent = host.Shell.ForwardAgent is null ? null : pageant;
+            host.ShellOptions.ForwardAgent = host.ShellOptions.ForwardAgent is null ? null : pageant;
             // README:end
 
             Assert.Single(host.JumpHosts).Route = bastion.Route;
             await using SshConnection connection = await SshConnection.ConnectAsync(host.Options, cancellationToken);
-            await using SshShell shell = await connection.OpenShellAsync(host.Shell, cancellationToken);
+            await using SshShell shell = await connection.OpenShellAsync(host.ShellOptions, cancellationToken);
             (_, byte[] signature) = await PeerLogin.AskForwardedAgentAsync(web, PeerKeys.Ed25519User.PublicKey, [1, 2, 3]);
 
             // The jump host, the host, and the program on it.

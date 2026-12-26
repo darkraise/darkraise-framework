@@ -40,10 +40,10 @@ public sealed class SshHostResolverTests
         Assert.Empty(host.Forwards);
         Assert.Empty(host.NotApplied);
         Assert.Null(host.RemoteCommand);
-        Assert.Null(host.Shell.Command);
-        Assert.Null(host.Shell.ForwardAgent);
-        Assert.Empty(host.Shell.Environment);
-        Assert.Equal(new SshTerminalOptions().TerminalType, host.Shell.Terminal.TerminalType);
+        Assert.Null(host.ShellOptions.Command);
+        Assert.Null(host.ShellOptions.ForwardAgent);
+        Assert.Empty(host.ShellOptions.Environment);
+        Assert.Equal(new SshTerminalOptions().TerminalType, host.ShellOptions.Terminal.TerminalType);
         Assert.Empty(host.CommandOptions.Environment);
         Assert.Null(host.CommandOptions.ForwardAgent);
         Assert.Null(host.CommandOptions.Terminal);
@@ -74,7 +74,7 @@ public sealed class SshHostResolverTests
 
         Assert.Equal(2200, first.Options.Port);
         Assert.Equal(2201, second.Options.Port);
-        Assert.NotSame(first.Shell, second.Shell);
+        Assert.NotSame(first.ShellOptions, second.ShellOptions);
         Assert.NotSame(first.CommandOptions, second.CommandOptions);
     }
 
@@ -101,7 +101,7 @@ public sealed class SshHostResolverTests
 
         SshConfigurationException error = await machine.StopAsync();
 
-        Assert.Equal(["!gate ProxyCommand nc %h", "!web RevokedHostKeys /etc/revoked"], ShowLines(error.Directives));
+        Assert.Equal(["!gate ProxyCommand nc %h", "!web RevokedHostKeys /etc/revoked"], ShowLines(error.NotApplied));
         Assert.StartsWith($"{UserFile} line 6: ProxyCommand is not applied to gate. ", error.Message, StringComparison.Ordinal);
         Assert.EndsWith(" More such lines: 1.", error.Message, StringComparison.Ordinal);
         Assert.False(error.IsTransient);
@@ -153,7 +153,7 @@ public sealed class SshHostResolverTests
         Assert.StartsWith($"{UserFile} line 2: ", error.Message, StringComparison.Ordinal);
         Assert.Contains(@"Ask \u001B[2Jthe new host.", error.Message, StringComparison.Ordinal);
         string[] expected = allowsUnapplied ? ["RefuseConnection"] : ["KnownHostsCommand", "RefuseConnection"];
-        Assert.Equal(expected, error.Directives.Select(static one => one.Directive.Keyword).ToArray());
+        Assert.Equal(expected, error.NotApplied.Select(static one => one.Directive.Keyword).ToArray());
     }
 
     // A connect that failed over a value of a file would name neither the file nor the line.
@@ -213,7 +213,7 @@ public sealed class SshHostResolverTests
             {
                 Exception? error = await Record.ExceptionAsync(() => new FakeMachine(file).ResolveAsync());
                 if (
-                    error is not SshConfigurationException { Directives.Count: 0 }
+                    error is not SshConfigurationException { NotApplied.Count: 0 }
                     || !error.Message.StartsWith($"{UserFile} line 2: ", StringComparison.Ordinal)
                 )
                 {
@@ -235,7 +235,7 @@ public sealed class SshHostResolverTests
 
         Assert.Contains("we*b", error.Message, StringComparison.Ordinal);
         Assert.IsType<ArgumentException>(error.InnerException);
-        Assert.Empty(error.Directives);
+        Assert.Empty(error.NotApplied);
     }
 
     [Fact]

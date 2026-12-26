@@ -155,7 +155,9 @@ internal static class TransportLog
             return;
         }
 
-        string origin = certificate.IsVerified ? "signed by" : "with a signature that could not be verified, which names";
+        string origin = certificate.IsSignatureVerified
+            ? "signed by"
+            : "with a signature that could not be verified, which names";
         string serial = certificate.Serial.ToString(CultureInfo.InvariantCulture);
         string validAfter = certificate.ValidAfter?.ToString("u", CultureInfo.InvariantCulture) ?? "always";
         string validBefore = certificate.ValidBefore?.ToString("u", CultureInfo.InvariantCulture) ?? "forever";

@@ -51,6 +51,31 @@ FAULTS = [
         "    if False:\n",
         ["test_bench_report.BuildTests.test_the_ledger_takes_the_v3_build_alone"],
     ),
+    Fault(
+        "F2",
+        "Ssh/ConfiguredHostKeyVerifier.cs",
+        "        files.GetKnownKeyTypesAsync(alias, cancellationToken);",
+        """        Planted.On("F2")
+            ? ValueTask.FromResult<IReadOnlyList<string>>([])
+            : files.GetKnownKeyTypesAsync(alias, cancellationToken);""",
+        ["ConfiguredHostKeyVerifierTests.The_types_that_are_asked_for_first_are_those_of_the_alias"],
+    ),
+    Fault(
+        "F3",
+        "Ssh/SshConnectionOptions.cs",
+        "        RequireSet(nameof(HostKeyVerifier), HostKeyVerifier);\n",
+        """        if (!Planted.On("F3"))
+            RequireSet(nameof(HostKeyVerifier), HostKeyVerifier);
+""",
+        ["SshJumpRouteTests.A_jump_host_behind_a_proxy_that_lost_its_verifier_is_refused_before_anything_is_sent"],
+    ),
+    Fault(
+        "F4",
+        "Ssh/Configuration/SshConfigurationQuery.cs",
+        """(string.IsNullOrEmpty(Command) ? "" : "(not shown)")""",
+        """(string.IsNullOrEmpty(Command) ? "" : Planted.On("F4") ? Command : "(not shown)")""",
+        ["SshConfigurationQueryTests.The_text_of_a_query_never_shows_the_command"],
+    ),
 ]
 
 

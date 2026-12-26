@@ -321,7 +321,7 @@ foreach (SshConnectionOptions one in host.JumpHosts.Append(host.Options))
 }
 
 // Only where the files forward an agent at all.
-host.Shell.ForwardAgent = host.Shell.ForwardAgent is null ? null : pageant;
+host.ShellOptions.ForwardAgent = host.ShellOptions.ForwardAgent is null ? null : pageant;
 ```
 
 This offers every key of Pageant, also where the files say `IdentitiesOnly yes`; `OnlyKeys` narrows it. A command that is

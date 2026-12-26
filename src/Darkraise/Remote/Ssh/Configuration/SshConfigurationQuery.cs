@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Net;
 
 namespace Darkraise.Remote.Ssh.Configuration;
@@ -89,19 +90,11 @@ public sealed record SshConfigurationQuery
     public string? Tag { get; init; }
 
     /// <summary>
-    /// The command that is to run on the host, which <c>Match command</c> compares. The default is none. With a command the
-    /// session type is <see cref="SshSessionType.Exec"/>, unless <see cref="SessionType"/> names another one.
+    /// The command that is to run on the host, which <c>Match command</c> compares. Null, the default, is none, and so is an
+    /// empty text. With a command the session type is <see cref="SshSessionType.Exec"/>, unless <see cref="SessionType"/> names
+    /// another one.
     /// </summary>
-    /// <exception cref="ArgumentNullException">The value is null.</exception>
-    public string Command
-    {
-        get;
-        init
-        {
-            ArgumentNullException.ThrowIfNull(value, nameof(Command));
-            field = value;
-        }
-    } = "";
+    public string? Command { get; init; }
 
     /// <summary>
     /// What the connection is for, which <c>Match sessiontype</c> compares. Null, the default, is what <c>ssh</c> would take:
@@ -124,6 +117,14 @@ public sealed record SshConfigurationQuery
 
     // The ProxyJump that `ssh -J` gives to a host in the middle of a list. It wins over that of the files.
     internal SshDirective? Jump { get; init; }
+
+    /// <summary>Shows the query without the text of <see cref="Command"/>, which may hold a secret.</summary>
+    /// <returns>The host and what else was given.</returns>
+    public override string ToString() =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{nameof(SshConfigurationQuery)} {{ {nameof(Host)} = {Host}, {nameof(UserName)} = {UserName}, {nameof(Port)} = {Port}, {nameof(Tag)} = {Tag}, {nameof(Command)} = {(string.IsNullOrEmpty(Command) ? "" : "(not shown)")}, {nameof(SessionType)} = {SessionType} }}"
+        );
 
     private static bool IsRefusedInHost(char c) =>
         char.IsWhiteSpace(c) || RemoteText.IsEscaped(c) || RefusedInHost.Contains(c, StringComparison.Ordinal);

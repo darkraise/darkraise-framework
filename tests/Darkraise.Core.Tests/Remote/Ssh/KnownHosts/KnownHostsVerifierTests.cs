@@ -637,10 +637,10 @@ public sealed class KnownHostsVerifierTests : IDisposable
 
         KnownHostsWriteFailure failure = Assert.Single(failures);
         Assert.Same(context, failure.Context);
-        Assert.StartsWith("MaxKnownHostsLineLength is 40;", failure.Exception.Message, StringComparison.Ordinal);
+        Assert.StartsWith("MaxKnownHostsLineLength is 40;", failure.Failure.Message, StringComparison.Ordinal);
         (LogLevel level, string message, Exception? exception) = Assert.Single(logger.Lines);
         Assert.Equal(LogLevel.Warning, level);
-        Assert.Same(failure.Exception, exception);
+        Assert.Same(failure.Failure, exception);
         Assert.Contains(file.Path, message, StringComparison.Ordinal);
         Assert.Contains($"{Host}:22", message, StringComparison.Ordinal);
         Assert.Equal("", _folder.Read());
@@ -727,7 +727,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
             ("KnownKeys", () => new HostKeyPrompt(context, HostKeyStatus.Unknown, null!)),
             ("KnownKeys", () => prompt with { KnownKeys = null! }),
             ("Context", () => new KnownHostsWriteFailure(null!, new IOException())),
-            ("Exception", () => new KnownHostsWriteFailure(context, null!)),
+            ("Failure", () => new KnownHostsWriteFailure(context, null!)),
         ];
         foreach ((string name, Func<object?> make) in missing)
         {

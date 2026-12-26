@@ -20,7 +20,7 @@ public enum HostCertificateProblem
 
     /// <summary>
     /// The authority's signature was not verified, or was made in a way that the connection does not allow: with an algorithm it
-    /// leaves out, or with an RSA key shorter than it asks for. Where <see cref="SshCertificate.IsVerified"/> is false nobody
+    /// leaves out, or with an RSA key shorter than it asks for. Where <see cref="SshCertificate.IsSignatureVerified"/> is false nobody
     /// vouches for anything in the certificate, <see cref="SshCertificate.Authority"/> included: anyone on the path can write
     /// one that names a trusted authority. Do not show it as issued by that authority.
     /// </summary>

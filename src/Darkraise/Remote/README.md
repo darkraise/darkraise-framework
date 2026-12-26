@@ -28,7 +28,7 @@ var options = new SshConnectionOptions(host, "deploy", verifier)
 await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
 
 SshCommandResult result = await connection.RunCommandAsync("uname -a", cancellationToken: cancellationToken);
-string text = Encoding.UTF8.GetString(result.Output.Span);
+string text = Encoding.UTF8.GetString(result.StandardOutput.Span);
 ```
 
 `host`, `port` and `knownHosts`, the path of a file, are the application's. `AskAboutKeyAsync` and `AskForPasswordAsync`
@@ -94,7 +94,8 @@ user is.
 A `ConnectionRoute` makes the way to the host. `DirectRoute`, the default, resolves the name and tries the addresses,
 IPv6 and IPv4 in turn, another one every 250 milliseconds; it can be held to one address family or to a local address.
 `SshJumpRoute` leads through another SSH server (Connecting through a jump host). An application's own route derives
-from `ConnectionRoute` and returns a stream that carries bytes both ways.
+from `ConnectionRoute` and returns a stream that carries bytes both ways, or throws: a `RemoteConnectionException` when
+the way is not there, a `RemoteAuthenticationException` with the proxy as its endpoint when that did not take the login.
 
 ### Through a proxy
 
@@ -697,7 +698,7 @@ what has no counterpart on the other side. A file that is there already is repla
 unless `Overwrite` is false. An upload follows a link that has the name of a file too, and the file that it leads to is
 replaced, also when that lies outside the remote directory. With both options of the sample a second call brings the
 copy up to date: it passes over each file whose target has the length and the time of its source, and counts it in
-`FilesUnchanged`. `MaxConcurrentFiles` files move at a time, 8 by default, which speeds up many small ones and does
+`UnchangedFileCount`. `MaxConcurrentFiles` files move at a time, 8 by default, which speeds up many small ones and does
 nothing for large ones.
 
 **What was left out is in `Problems`,** the first 1,000 of them, and `ProblemCount` has the number of all. An entry that
@@ -841,7 +842,7 @@ here, as `ssh -A` has it. `SshCommandOptions` and `SshShellOptions` have it both
 // you trust that far. `agent` is SshAgentConnector.Default in most applications.
 var options = new SshCommandOptions { ForwardAgent = agent };
 SshCommandResult result = await connection.RunCommandAsync("git -C /srv/app pull", options, cancellationToken);
-string output = Encoding.UTF8.GetString(result.Output.Span);
+string output = Encoding.UTF8.GetString(result.StandardOutput.Span);
 ```
 
 - **Whoever controls the server can sign with the keys** while a session that forwards the agent is open, though
@@ -965,15 +966,15 @@ foreach (SshForwardRequest request in host.Forwards)
     }
 }
 
-await using SshShell shell = await connection.OpenShellAsync(host.Shell, cancellationToken);
+await using SshShell shell = await connection.OpenShellAsync(host.ShellOptions, cancellationToken);
 await window.RunAsync(shell, cancellationToken);
 ```
 
 `configuration` is an `SshConfiguration` over other files than OpenSSH's, `proxy` a `ConnectionRoute`, and `window`
 the application's window, with its questions and its terminal. Beside the callbacks of the sample the resolver has
 `AnswerPrompts`, which answers what a server asks at a keyboard-interactive login, `ChangePassword`, which gives a
-new password in place of one that has expired, and `WriteFailed`, which is told of a host key that could not be
-stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHosts` and `Options`.
+new password in place of one that has expired, and `KnownHostsWriteFailed`, which is told of a host key that
+could not be stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHosts` and `Options`.
 
 - **The files** are `~/.ssh/config` and then `/etc/ssh/ssh_config`, on Windows `.ssh\config` in the user's profile
   and `%ProgramData%\ssh\ssh_config`. They are read again for each host. What they do not set keeps the module's
@@ -983,7 +984,7 @@ stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHo
   names itself is not checked.
 - **No command of a file is ever run.** A `ProxyCommand` or a `Match exec` stops the resolver.
 - **A line stops the resolver** when leaving it out could send the connection elsewhere, offer an algorithm that the
-  file excludes, or check the host's key less. The `SshConfigurationException` has all such lines in `Directives`.
+  file excludes, or check the host's key less. The `SshConfigurationException` has all such lines in `NotApplied`.
   With `AllowUnapplied` each of them is a warning in the log, and the module's default takes its place: with a
   `ProxyCommand` the connection goes straight to the host. A `RefuseConnection` alone stops the resolver all the same.
   `NotApplied` has every line that is not applied and asks for something; `IsSecurityRelevant` marks the ones that
@@ -1282,7 +1283,7 @@ For users:
   servers allow only a few: remove it.
 
 What a certificate says is text of the other side: pass `KeyId`, `Principals` and `CriticalOptions` through
-`RemoteText.Escape`. While `IsVerified` is false nobody vouches for any of it, the name of the authority included.
+`RemoteText.Escape`. While `IsSignatureVerified` is false nobody vouches for any of it, the name of the authority included.
 That is so where the module cannot check the authority's signature: of a type that it does not know, or made with
 SHA-1, as before OpenSSH 8.2.
 

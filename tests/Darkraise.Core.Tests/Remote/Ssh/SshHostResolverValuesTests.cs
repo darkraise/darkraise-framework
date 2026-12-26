@@ -95,7 +95,7 @@ public sealed class SshHostResolverValuesTests
     {
         FakeMachine machine = MakeInterfaces(lines);
 
-        Assert.Equal([expected], ShowLines((await machine.StopAsync()).Directives));
+        Assert.Equal([expected], ShowLines((await machine.StopAsync()).NotApplied));
 
         SshHostResolver resolver = machine.MakeResolver(allowsUnapplied: true);
         SshResolvedHost host = await resolver.ResolveAsync("web", TestContext.Current.CancellationToken);
@@ -139,7 +139,7 @@ public sealed class SshHostResolverValuesTests
     {
         SshResolvedHost host = await new FakeMachine(lines.Replace('|', '\n')).ResolveAsync();
 
-        Assert.Equal(inShell, host.Shell.Command);
+        Assert.Equal(inShell, host.ShellOptions.Command);
         Assert.Equal(command, host.RemoteCommand);
         Assert.Null(host.CommandOptions.Terminal);
         Assert.Empty(host.NotApplied);
@@ -156,19 +156,19 @@ public sealed class SshHostResolverValuesTests
 
         SshResolvedHost host = await machine.ResolveAsync();
 
-        Assert.Equal(variables, ShowVariables(host.Shell.Environment));
+        Assert.Equal(variables, ShowVariables(host.ShellOptions.Environment));
         Assert.Equal(variables, ShowVariables(host.CommandOptions.Environment));
         Assert.NotNull(host.CommandOptions.ForwardAgent);
-        Assert.Same(host.Shell.ForwardAgent, host.CommandOptions.ForwardAgent);
+        Assert.Same(host.ShellOptions.ForwardAgent, host.CommandOptions.ForwardAgent);
         Assert.Null(host.CommandOptions.Terminal);
 
-        Assert.IsType<Dictionary<string, string>>(host.Shell.Environment)["EDITOR"] = "ed";
-        host.Shell.ForwardAgent = null;
+        Assert.IsType<Dictionary<string, string>>(host.ShellOptions.Environment)["EDITOR"] = "ed";
+        host.ShellOptions.ForwardAgent = null;
         Assert.Equal(variables, ShowVariables(host.CommandOptions.Environment));
         Assert.NotNull(host.CommandOptions.ForwardAgent);
 
         Assert.IsType<Dictionary<string, string>>(host.CommandOptions.Environment).Clear();
-        Assert.Equal(["EDITOR=ed", "LANG=C.UTF-8"], ShowVariables(host.Shell.Environment));
+        Assert.Equal(["EDITOR=ed", "LANG=C.UTF-8"], ShowVariables(host.ShellOptions.Environment));
     }
 
     // A shell of this module is on a terminal, so these two do ask for something that it does not do.
@@ -178,7 +178,7 @@ public sealed class SshHostResolverValuesTests
         SshResolvedHost host = await new FakeMachine("RequestTTY no\nSessionType none\nRemoteCommand top\n").ResolveAsync();
 
         Assert.Equal(["web SessionType none", "web RequestTTY no"], ShowLines(host.NotApplied));
-        Assert.Null(host.Shell.Command);
+        Assert.Null(host.ShellOptions.Command);
         Assert.Equal("top", host.RemoteCommand);
     }
 
@@ -196,9 +196,9 @@ public sealed class SshHostResolverValuesTests
 
         Assert.Equal(
             ["A=", "B=x=y", "EDITOR=vi -e", "LANG=C.UTF-8", "LC_ALL=C", "LC_TIME=de_DE"],
-            ShowVariables(host.Shell.Environment)
+            ShowVariables(host.ShellOptions.Environment)
         );
-        Assert.Equal(new SshTerminalOptions().TerminalType, host.Shell.Terminal.TerminalType);
+        Assert.Equal(new SshTerminalOptions().TerminalType, host.ShellOptions.Terminal.TerminalType);
     }
 
     [Theory]
@@ -211,7 +211,7 @@ public sealed class SshHostResolverValuesTests
         var machine = new FakeMachine(lines.Replace('|', '\n'));
         machine.Variables["TERM"] = "dumb";
 
-        SshShellOptions shell = (await machine.ResolveAsync()).Shell;
+        SshShellOptions shell = (await machine.ResolveAsync()).ShellOptions;
 
         Assert.Equal(expected, shell.Terminal.TerminalType);
         Assert.DoesNotContain("TERM", shell.Environment.Keys);
@@ -247,7 +247,7 @@ public sealed class SshHostResolverValuesTests
 
         SshResolvedHost host = await machine.ResolveAsync();
 
-        Assert.Equal(["LANG=C.UTF-8"], ShowVariables(host.Shell.Environment));
+        Assert.Equal(["LANG=C.UTF-8"], ShowVariables(host.ShellOptions.Environment));
         Assert.Equal(["web SendEnv LS_*|LC_*"], ShowLines(host.NotApplied));
         Assert.Contains("LS_COLORS", host.NotApplied[0].Reason, StringComparison.Ordinal);
     }

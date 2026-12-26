@@ -54,7 +54,7 @@ public sealed class SshCertificate
     public SshPublicKey Key { get; }
 
     /// <summary>
-    /// The key that signed the certificate, or that the certificate says has signed it: see <see cref="IsVerified"/>.
+    /// The key that signed the certificate, or that the certificate says has signed it: see <see cref="IsSignatureVerified"/>.
     /// </summary>
     public SshPublicKey Authority { get; }
 
@@ -109,7 +109,7 @@ public sealed class SshCertificate
     /// path can write one that names somebody else's authority. Do not show it as issued by that authority. It never vouches for
     /// a host, and it can still be presented at a login, where the server alone judges it.
     /// </remarks>
-    public bool IsVerified => AuthorityAlgorithm is not null;
+    public bool IsSignatureVerified => AuthorityAlgorithm is not null;
 
     // What the signature of the authority was verified with, null when it was not. FromBlob sets it before anybody has the
     // certificate.
@@ -121,7 +121,7 @@ public sealed class SshCertificate
     /// The limits to read within, or null for <see cref="RemoteLimits.Default"/>. The one that counts here is
     /// <see cref="RemoteLimits.MaxCertificateEntries"/>.
     /// </param>
-    /// <returns>The certificate. <see cref="IsVerified"/> says whether its signature could be verified.</returns>
+    /// <returns>The certificate. <see cref="IsSignatureVerified"/> says whether its signature could be verified.</returns>
     /// <exception cref="SshKeyException">
     /// The bytes are no certificate, or its signature does not hold (<see cref="SshKeyError.Malformed"/>). It is of a type this
     /// module does not know, or a plain key (<see cref="SshKeyError.Unsupported"/>). It passes a limit
@@ -143,7 +143,7 @@ public sealed class SshCertificate
     /// The limits to read within, or null for <see cref="RemoteLimits.Default"/>. Those that count here are
     /// <see cref="RemoteLimits.MaxKeyFileLength"/> and <see cref="RemoteLimits.MaxCertificateEntries"/>.
     /// </param>
-    /// <returns>The certificate. <see cref="IsVerified"/> says whether its signature could be verified.</returns>
+    /// <returns>The certificate. <see cref="IsSignatureVerified"/> says whether its signature could be verified.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     /// <exception cref="SshKeyException">
     /// The text holds no such line, its type is not the one in the blob, or the blob is refused as <see cref="FromBlob"/> says.

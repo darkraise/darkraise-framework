@@ -58,5 +58,11 @@ public sealed record RemoteServer(
             bool isAnnounced = announced.Any(line => SshPublicKey.Parse(line).Equals(context.Key));
             return ValueTask.FromResult(isAnnounced ? HostKeyDecision.Accept : HostKeyDecision.Reject);
         }
+
+        // None, so that a test sees what the server shows by itself: naming the types would change the order of the offer.
+        public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(
+            RemoteEndpoint endpoint,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult<IReadOnlyList<string>>([]);
     }
 }

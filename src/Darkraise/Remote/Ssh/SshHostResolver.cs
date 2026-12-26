@@ -101,7 +101,7 @@ public sealed class SshHostResolver
     /// Told when a key that was to be remembered could not be stored, as for <see cref="KnownHostsVerifier.WriteFailed"/>. Null,
     /// the default, tells nobody.
     /// </summary>
-    public Action<KnownHostsWriteFailure>? WriteFailed { get; init; }
+    public Action<KnownHostsWriteFailure>? KnownHostsWriteFailed { get; init; }
 
     /// <summary>
     /// Gives the passphrase of a key file, as for <see cref="SshPublicKeyAuthentication"/>. Null, the default, passes over a
@@ -174,7 +174,7 @@ public sealed class SshHostResolver
     /// a circle, or are more than <see cref="RemoteLimits.MaxJumpHosts"/>.
     /// </para>
     /// <para>
-    /// Or lines that must not be passed over are not applied: they are in <see cref="SshConfigurationException.Directives"/>, all
+    /// Or lines that must not be passed over are not applied: they are in <see cref="SshConfigurationException.NotApplied"/>, all
     /// of them. <see cref="AllowUnapplied"/> lets them pass, but for a <c>RefuseConnection</c>, whose text is in the message.
     /// </para>
     /// </exception>
@@ -320,7 +320,7 @@ public sealed class SshHostResolver
         var options = new SshConnectionOptions(
             read.HostName,
             read.UserName,
-            _trust.Read(lines, ConfirmHostKey, WriteFailed, Logger)
+            _trust.Read(lines, ConfirmHostKey, KnownHostsWriteFailed, Logger)
         )
         {
             Port = read.Port,

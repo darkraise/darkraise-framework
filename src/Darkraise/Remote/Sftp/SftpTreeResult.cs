@@ -15,7 +15,7 @@ public sealed record SftpTreeResult
     /// or <see cref="SftpProblemKind.AttributesRefused"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    public int Files
+    public int FileCount
     {
         get;
         init => field = Checked(value);
@@ -25,7 +25,7 @@ public sealed record SftpTreeResult
     /// The files that <see cref="SftpTransferOptions.Resume"/> passed over, because the target has the same length and time.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    public int FilesUnchanged
+    public int UnchangedFileCount
     {
         get;
         init => field = Checked(value);
@@ -33,14 +33,14 @@ public sealed record SftpTreeResult
 
     /// <summary>The directories that were walked, the root included.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    public int Directories
+    public int DirectoryCount
     {
         get;
         init => field = Checked(value);
     }
 
     /// <summary>
-    /// The bytes that this call has moved, of the files counted in <see cref="Files"/>. What a resumed transfer found is not among
+    /// The bytes that this call has moved, of the files counted in <see cref="FileCount"/>. What a resumed transfer found is not among
     /// them, and neither are those of files that failed, which <see cref="SftpProgress.BytesTransferred"/> does count.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>

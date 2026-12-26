@@ -13,7 +13,7 @@ public sealed class SshConfigurationQueryTests
         Assert.Null(query.UserName);
         Assert.Null(query.Port);
         Assert.Null(query.Tag);
-        Assert.Equal("", query.Command);
+        Assert.Null(query.Command);
         Assert.Null(query.SessionType);
     }
 
@@ -119,10 +119,24 @@ public sealed class SshConfigurationQueryTests
             );
             Assert.Equal("SessionType", error.ParamName);
         }
+    }
 
+    // It may hold a secret, and a query is easily written into a log.
+    [Fact]
+    public void The_text_of_a_query_never_shows_the_command()
+    {
+        var query = new SshConfigurationQuery("web")
+        {
+            UserName = "bob",
+            Port = 2222,
+            Tag = "work",
+            Command = "login --token s3cret",
+            SessionType = SshSessionType.Exec,
+        };
         Assert.Equal(
-            "Command",
-            Assert.Throws<ArgumentNullException>(() => new SshConfigurationQuery("web") { Command = null! }).ParamName
+            "SshConfigurationQuery { Host = web, UserName = bob, Port = 2222, Tag = work, Command = (not shown), SessionType = Exec }",
+            query.ToString()
         );
+        Assert.EndsWith(" Command = , SessionType =  }", new SshConfigurationQuery("web").ToString(), StringComparison.Ordinal);
     }
 }

@@ -108,6 +108,9 @@ internal sealed class StubVerifier(Func<HostKeyContext, CancellationToken, Value
         _asked.Enqueue(context);
         return answer is null ? ValueTask.FromResult(HostKeyDecision.Accept) : answer(context, cancellationToken);
     }
+
+    public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<string>>([]);
 }
 
 // Keeps back what the server answers to the client's opens, or to its requests, as long as the test wants.

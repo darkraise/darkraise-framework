@@ -39,8 +39,8 @@ public sealed class SshCommandTests
         SshCommandResult result = await connection.RunCommandAsync("make -j 4 'all of it'", options, Token);
 
         Assert.Equal(new TerminalExit(7), result.Exit);
-        Assert.Equal("the output\n", TextOf(result.Output));
-        Assert.Equal("the error\n", TextOf(result.Error));
+        Assert.Equal("the output\n", TextOf(result.StandardOutput));
+        Assert.Equal("the error\n", TextOf(result.StandardError));
         Assert.False(result.IsTruncated);
         Assert.Equal("exec", seen!.Start);
         Assert.Equal("make -j 4 'all of it'", seen.Argument);
@@ -98,14 +98,14 @@ public sealed class SshCommandTests
         byte[] kept = written[..Math.Min(length, limit)];
 
         SshCommandResult output = await connection.RunCommandAsync("output", options, Token);
-        Assert.Equal(kept, output.Output.ToArray());
-        Assert.Equal(0, output.Error.Length);
+        Assert.Equal(kept, output.StandardOutput.ToArray());
+        Assert.Equal(0, output.StandardError.Length);
         Assert.Equal(isTruncated, output.IsTruncated);
         Assert.Equal(5, output.Exit.ExitCode);
 
         SshCommandResult error = await connection.RunCommandAsync("error", options, Token);
-        Assert.Equal(kept, error.Error.ToArray());
-        Assert.Equal(0, error.Output.Length);
+        Assert.Equal(kept, error.StandardError.ToArray());
+        Assert.Equal(0, error.StandardOutput.Length);
         Assert.Equal(isTruncated, error.IsTruncated);
         Assert.Equal(5, error.Exit.ExitCode);
     }
@@ -135,8 +135,8 @@ public sealed class SshCommandTests
         foreach (string command in commands)
         {
             SshCommandResult result = await connection.RunCommandAsync(command, cancellationToken: Token);
-            Assert.Equal(block, result.Output.ToArray());
-            Assert.Equal(block, result.Error.ToArray());
+            Assert.Equal(block, result.StandardOutput.ToArray());
+            Assert.Equal(block, result.StandardError.ToArray());
             Assert.False(result.IsTruncated);
         }
     }

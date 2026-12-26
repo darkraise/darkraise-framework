@@ -96,7 +96,7 @@ internal readonly record struct ConfigurationMatch(bool IsMatch, bool WantsFinal
             "user" => state.Matches(directive, state.UserName, value, ignoreCase: false),
             "localuser" => ConfigurationValues.Matches(state.Machine.LocalUser, value, ignoreCase: false),
             "tagged" => state.Tag.Length == 0 ? value.Length == 0 : state.Matches(directive, state.Tag, value, ignoreCase: false),
-            "command" => state.Query.Command.Length == 0
+            "command" => string.IsNullOrEmpty(state.Query.Command)
                 ? value.Length == 0
                 : ConfigurationValues.Matches(state.Query.Command, value, ignoreCase: false),
             "sessiontype" => ConfigurationValues.Matches(SessionTypeOf(state.Query), value, ignoreCase: false),
@@ -112,7 +112,7 @@ internal readonly record struct ConfigurationMatch(bool IsMatch, bool WantsFinal
             SshSessionType.Exec => "exec",
             SshSessionType.Subsystem => "subsystem",
             SshSessionType.None => "none",
-            _ => query.Command.Length == 0 ? "shell" : "exec",
+            _ => string.IsNullOrEmpty(query.Command) ? "shell" : "exec",
         };
 
     // Whether an interface of this machine has an address in one of the networks, `10.0.0.0/8,2001:db8::/32`.

@@ -109,7 +109,7 @@ public sealed class LegacyConnectionTests
         Assert.Equal(SshCipherAlgorithm.Aes256Ctr, info.CipherToClient);
         Assert.Equal(SshMacAlgorithm.HmacSha1, info.MacToServer);
         Assert.Equal(SshMacAlgorithm.HmacSha1, info.MacToClient);
-        Assert.False(info.StrictKeyExchange);
+        Assert.False(info.UsesStrictKeyExchange);
         Assert.Equal("diffie-hellman-group14-sha1,ssh-rsa,hmac-sha1", Join(info.LegacyAlgorithms));
 
         // Those of the two higher levels, in the order in which they were written.

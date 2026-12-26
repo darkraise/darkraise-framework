@@ -315,7 +315,7 @@ internal static class SftpTreeFace
     {
         string done = string.Create(
             CultureInfo.InvariantCulture,
-            $"{result.Files} files, {result.FilesUnchanged} unchanged, {result.Directories} directories, {result.BytesTransferred} bytes,"
+            $"{result.FileCount} files, {result.UnchangedFileCount} unchanged, {result.DirectoryCount} directories, {result.BytesTransferred} bytes,"
                 + $" {result.ProblemCount} problems"
         );
         return [done, .. result.Problems.Select(problem => Describe(problem, folder)).Order(StringComparer.Ordinal)];

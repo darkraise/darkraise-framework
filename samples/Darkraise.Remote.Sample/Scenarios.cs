@@ -160,8 +160,8 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
             cancellationToken: cancellationToken
         );
         Expect("end of the command", new TerminalExit(7), result.Exit);
-        Expect("output", "out\n", Encoding.UTF8.GetString(result.Output.Span));
-        Expect("error output", "err\n", Encoding.UTF8.GetString(result.Error.Span));
+        Expect("output", "out\n", Encoding.UTF8.GetString(result.StandardOutput.Span));
+        Expect("error output", "err\n", Encoding.UTF8.GetString(result.StandardError.Span));
 
         byte[] sent = RandomNumberGenerator.GetBytes(300_000);
         await using SshCommand cat = await connection.StartCommandAsync("cat", cancellationToken: cancellationToken);
@@ -364,7 +364,7 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
     private async Task ExpectUserAsync(SshConnection connection, CancellationToken cancellationToken)
     {
         SshCommandResult result = await connection.RunCommandAsync("id -un", cancellationToken: cancellationToken);
-        Expect("user", arguments.User + "\n", Encoding.UTF8.GetString(result.Output.Span));
+        Expect("user", arguments.User + "\n", Encoding.UTF8.GetString(result.StandardOutput.Span));
     }
 
     // Removes what a failed scenario has left on the server. The connection and the time of the scenario may be what failed, so

@@ -507,7 +507,7 @@ public sealed class SshAuthenticatorCertificateFileTests : IDisposable
     public async Task A_certificate_beside_a_file_that_cannot_be_verified_here_is_offered(int which)
     {
         CertificateBuilder builder = CertificateFileTests.Unverified(FileKey)[which];
-        Assert.False(builder.Certificate().IsVerified);
+        Assert.False(builder.Certificate().IsSignatureVerified);
         string path = Write("id", OpenSshKeyFileTests.Ed25519);
         Write("id-cert.pub", builder.Line());
         await using var login = new ScriptedLogin();

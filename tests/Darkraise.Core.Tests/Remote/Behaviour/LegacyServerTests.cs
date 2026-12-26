@@ -368,7 +368,7 @@ public sealed class LegacyServerTests(ITestOutputHelper output)
         // This side asks for new keys while these come. It opens no session before it has them, so that the last answer is one
         // under the new keys.
         SshCommandResult bulk = await connection.RunCommandAsync($"head -c {Bulk} /dev/zero", cancellationToken: Token);
-        Assert.Equal(Bulk, bulk.Output.Length);
+        Assert.Equal(Bulk, bulk.StandardOutput.Length);
         Assert.Equal("works still", await connection.AskAsync("printf 'works still'"));
 
         // The first keys count too.
@@ -394,7 +394,7 @@ public sealed class LegacyServerTests(ITestOutputHelper output)
         Assert.Equal(SshMacAlgorithm.HmacSha1, info.MacToClient);
         Assert.Equal(["diffie-hellman-group14-sha1", "ssh-rsa", "hmac-sha1"], info.LegacyAlgorithms);
         Assert.InRange(info.HostKey.KeySize, 1039, 1040);
-        Assert.False(info.StrictKeyExchange);
+        Assert.False(info.UsesStrictKeyExchange);
         Assert.Equal(announced.User, await connection.AskAsync("whoami"));
 
         Assert.True(info.UsesLegacy);

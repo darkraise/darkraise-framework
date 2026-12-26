@@ -174,7 +174,7 @@ Delivers: asked 18, 40, 41 · Needs: phase 2 · Changes: `RemoteRows.cs`, `Bench
 - After the commit: `trial/remote-speed` from this head, and in the background `measure.sh` for the three runs, then for one more of the SFTP rows from a commit there that only adds the counters and switches of `performance.md` section 4
 - Once push 1's run has ended, here or in a later phase (D10): read `remote-sample` first, then `job_times.py`
 
-### Phase 4: The working paper, and everything that is only a name (building from ea1b648)
+### Phase 4: The working paper, and everything that is only a name (done)
 Delivers: asked 20, 40, 43 · Needs: phases 2, 3 · Changes: `W/evidence/public_api.cs` and what it writes; the surface rules, linked into `T/`, with `Darkraise.Core.Tests.csproj`, `Darkraise.Remote.Dev.csproj` and `CoreTestsPartsTests`; what rows 1, 4, 6, 7, 10 to 15, 20, 23, 26 and 27 name, by search, with their README lines · about 60 KB to read
 - Rule 15 first, a commit of its own: the script, `public-api-before.txt` from today's surface, and the rules S1 to S11 in `T/`. A public `byte[]` planted in the module turns S4 red through `tools/remote-check.sh`, or the linked rules see nothing
 - Rule 1, a commit of its own: 24 calls, five of them `new(…)`, which a search for the name misses (`list-d.md` Q2). Then rule 4 and the other rows. No source file is read whole
@@ -309,3 +309,7 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 4 · The rules S1 to S11 moved with their fixtures from `tests/Darkraise.Tests/Remote/Guards` to `T/Surface`, on `Darkraise.Testing`; the two Windows projects link them from there. In the quick build two of the three tests were red before the mend (N8: the assembly's name; the test support counted as the module), and a public `byte[]` planted in `RemoteText` is `S4 RemoteText.Planted: has Byte[]`. No rule and no expected fault changed
 - 2026-12-26 · phase 4 · `public-api-before.txt` has 937 lines. It writes .NET's names of types (`Int32`), and leaves out what the compiler makes for a record, whose type line says `record`
 - 2026-12-26 · phase 4 · Rule 1. `The_options_of_every_jump_host_are_checked_first` and `A_connect_without_options_or_a_verifier_is_refused` expect the `ArgumentException` that the rule asks for in place of the `InvalidOperationException`; the XML of the three connects keeps the latter for a callback that gives another number of answers, which had been said at one of them alone
+- 2026-12-26 · phase 4 · The working paper differs from its first state in rows 1, 4, 6, 7, 10 to 15, 20, 23, 26 and 27 and in nothing else: 19 lines gone, 21 new
+- 2026-12-26 · phase 4 · An empty `SshConfigurationQuery.Command` stays allowed and is none, as null is. Its `ToString` says `(not shown)` where there is one
+- 2026-12-26 · phase 4 · `HostKeyContractTests.A_verifier_needs_to_judge_a_key_and_nothing_else` is `A_verifier_may_judge_a_key_and_name_no_type`, because it now has to say `[]`. The test support's verifier says `[]` too, so that no server test changes its algorithm. The test that a null `Command` throws is gone with the rule it held (row 13)
+- 2026-12-26 · phase 4 · Check: 47 s for `tools/remote-check.sh`

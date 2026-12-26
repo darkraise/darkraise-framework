@@ -547,7 +547,7 @@ public sealed class SshTransportCertificateTests
         HostKeyContext asked = await AskAsync(Unverified(), TransportRun.Policy, logger);
 
         Assert.NotNull(asked.Certificate);
-        Assert.False(asked.Certificate.IsVerified);
+        Assert.False(asked.Certificate.IsSignatureVerified);
         Assert.Equal(
             HostCertificateProblem.AlgorithmNotAllowed,
             asked.CheckCertificate([PeerKeys.RsaHost.PublicKey], _clock.GetUtcNow())

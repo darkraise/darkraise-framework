@@ -82,7 +82,7 @@ internal sealed class FakeMachine
     {
         SshConfigurationException error = await Assert.ThrowsAsync<SshConfigurationException>(() => EvaluateAsync(host));
         Assert.False(error.IsTransient);
-        Assert.Empty(error.Directives);
+        Assert.Empty(error.NotApplied);
         return error.Message;
     }
 

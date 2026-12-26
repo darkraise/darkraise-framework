@@ -1,4 +1,5 @@
 using Darkraise.Remote;
+using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Testing;
 
@@ -9,15 +10,32 @@ public sealed class HostKeyContractTests
     private static readonly RemoteEndpoint Endpoint = new("example.org", 22);
     private static readonly SshPublicKey Key = SshPublicKey.Parse(OpenSshKey.Ed25519.Line);
 
-    // A verifier of an application that knows one key and says nothing about the types it holds.
+    // A verifier of an application that knows one key and names no type.
     private sealed class PinnedKeyVerifier(SshPublicKey pinned) : IHostKeyVerifier
     {
         public ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken) =>
             ValueTask.FromResult(context.Key.Equals(pinned) ? HostKeyDecision.Accept : HostKeyDecision.Reject);
+
+        public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(
+            RemoteEndpoint endpoint,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult<IReadOnlyList<string>>([]);
+    }
+
+    // Accepts every key, and says which types it knows.
+    private sealed class NamingVerifier(IReadOnlyList<string> known) : IHostKeyVerifier
+    {
+        public ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(HostKeyDecision.Accept);
+
+        public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(
+            RemoteEndpoint endpoint,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult(known);
     }
 
     [Fact]
-    public async Task A_verifier_needs_to_judge_a_key_and_nothing_else()
+    public async Task A_verifier_may_judge_a_key_and_name_no_type()
     {
         CancellationToken token = TestContext.Current.CancellationToken;
         var verifier = new PinnedKeyVerifier(Key);
@@ -25,7 +43,26 @@ public sealed class HostKeyContractTests
 
         Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(new HostKeyContext(Endpoint, Key), token));
         Assert.Equal(HostKeyDecision.Reject, await verifier.VerifyAsync(new HostKeyContext(Endpoint, other), token));
-        Assert.Empty(await ((IHostKeyVerifier)verifier).GetKnownKeyTypesAsync(Endpoint, token));
+        Assert.Empty(await verifier.GetKnownKeyTypesAsync(Endpoint, token));
+    }
+
+    // A host with two keys shows the one whose type the verifier names, and the first of the client's own order without a name.
+    [Fact(Timeout = 60_000)]
+    public async Task A_host_shows_the_key_of_the_type_that_the_verifier_knows()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        SshPublicKey first = PeerKeys.Ed25519Host.PublicKey;
+        SshPublicKey second = PeerKeys.EcdsaP256Host.PublicKey;
+        foreach ((string[] known, SshPublicKey shown) in ((string[], SshPublicKey)[])[([], first), ([second.KeyType], second)])
+        {
+            await using var peer = new SshServerPeer(
+                new SshServerPeerOptions { HostKeys = [PeerKeys.Ed25519Host, PeerKeys.EcdsaP256Host] }
+            );
+            SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
+            options.HostKeyVerifier = new NamingVerifier(known);
+            await using SshConnection connection = await SshConnection.ConnectAsync(options, token);
+            Assert.Equal(shown, connection.Info.HostKey);
+        }
     }
 
     // A value nobody set must not let a connection through.

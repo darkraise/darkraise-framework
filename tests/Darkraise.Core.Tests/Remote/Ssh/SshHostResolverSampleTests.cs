@@ -111,7 +111,7 @@ public sealed class SshHostResolverSampleTests : IDisposable
             }
         }
 
-        await using SshShell shell = await connection.OpenShellAsync(host.Shell, cancellationToken);
+        await using SshShell shell = await connection.OpenShellAsync(host.ShellOptions, cancellationToken);
         await window.RunAsync(shell, cancellationToken);
         // README:end
 
