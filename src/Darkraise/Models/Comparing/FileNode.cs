@@ -47,6 +47,11 @@ internal readonly struct FileNode
             string place = error.LineNumber is long line ? $"line {line + 1}: " : "";
             throw new MalformedFileException($"{place}this is not valid JSON: {error.Message}", error);
         }
+        catch (InvalidOperationException error)
+        {
+            // The search for keys given twice reads their escapes, and a lone surrogate is no text.
+            throw new MalformedFileException($"this is not valid JSON: a key is not valid Unicode: {error.Message}", error);
+        }
     }
 
     public static FileNode Root(JsonDocument document) => new(document.RootElement, "");

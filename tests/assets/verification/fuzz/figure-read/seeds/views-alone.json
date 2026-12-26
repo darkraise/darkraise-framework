@@ -1,0 +1,5 @@
+{ "metresPerDot": 0.01, "groundRow": 60, "distance": 8000, "eyeRow": 32,
+  "front": { "picture": "front", "centre": 24, "fill": [[[10, 20], [14, 20], [12, 30]]] },
+  "left": { "picture": "left", "centre": 24, "cut": [[[14, 8], [20, 8], [14, 12]]] },
+  "back": { "picture": "back", "centre": 24, "leaveOut": [[[30, 40], [40, 40], [40, 50], [30, 50]]] },
+  "slant": { "picture": "slant", "centre": 24.5, "turn": 52 } }

@@ -1,0 +1,5 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "veil", "shape": "loft", "arc": [20, 160], "columns": 57, "steps": 7,
+  "rows": { "100": [-20, 20, -18, 18], "160": [-40, 40, -36, 38] }, "bottom": { "20": 108, "60": 150, "120": 155, "160": 112 },
+  "modifiers": [{ "kind": "gathers", "count": 7, "depth": 8, "across": { "0": 0, "0.15": 1, "0.85": 1, "1": 0 } },
+                { "kind": "thickness", "by": 1 }] } ] }

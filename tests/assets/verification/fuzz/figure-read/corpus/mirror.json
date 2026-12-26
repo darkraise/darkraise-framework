@@ -1,0 +1,3 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "boot.L", "shape": "loft", "columns": 16, "rows": { "150": [8, 24, -8, 10], "198": [6, 26, -20, 12] },
+  "modifiers": [{ "kind": "mirror", "name": "boot.R" }] } ] }

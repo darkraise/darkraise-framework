@@ -1,0 +1,6 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "belly", "shape": "loft", "columns": 32, "steps": 12,
+  "rows": { "100": [-16, 16, -12, 12], "125": [-20, 20, -19, 14], "150": [-17, 17, -13, 13] } },
+{ "name": "ribbon", "shape": "outlines", "columns": 4, "steps": 10,
+  "lines": [[[-6, 0, 104], [-1, 0, 104]], [[-10, 0, 146], [-3, 0, 146]]],
+  "modifiers": [{ "kind": "lay", "on": "belly", "from": "front", "above": 1.5 }, { "kind": "thickness", "by": 1 }] } ] }

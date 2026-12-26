@@ -1,0 +1,6 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "sleeve.L", "shape": "outlines", "colour": "#D8E0E8", "ring": true, "columns": 20, "lids": false,
+  "lines": [ [[30, -12, 80], [40, 0, 84], [30, 12, 88], [24, 0, 84]],
+             [[52, -14, 110], [62, 0, 112], [52, 16, 118], [40, 0, 116]],
+             [[58, -16, 140], [72, 0, 140], [58, 18, 160], [44, 0, 160]] ],
+  "modifiers": [{ "kind": "thickness", "by": 1.5 }, { "kind": "mirror" }] } ] }

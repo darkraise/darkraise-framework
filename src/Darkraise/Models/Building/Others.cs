@@ -147,6 +147,7 @@ internal sealed class Ground
         // A point only ever comes forward, so smoothing leaves nothing under the skin.
         for (int round = 0; round < smooth; round++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             double[] before = [.. depth];
             for (int i = 0; i < count; i++)
                 if (beside[i].Count > 0)

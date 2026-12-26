@@ -256,6 +256,23 @@ JPEG it writes does not start with SOI. Its `seeds/` hold each `jbrd-*` case of 
 remarks of `JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` record the peak inputs' measurements. `serving` serves a JPEG XL
 source under its own budgets (`seeds/jxl.jxl`).
 
+## The figure target
+
+`figure-read` takes the whole input as a parts file (`src/Darkraise/Models/README.md`, "Building a figure"). It reads the
+input as a set of reference pictures, measures it and checks that the set's own text reads back with the same hash; then it
+reads it as a figure, builds it, writes it as a GLB, looks for mesh faults and compares it with its pictures. A
+`FileFormatException` ends its step only; any other exception is a finding. Every picture the file names is one of 48 by 64
+pixels that the target makes itself: a dark box on a grey ground, over which each seven bytes after a zero byte in the
+input paint a rectangle (left, top, width, height, red, green, blue), so that mutations reach the cut-out without a
+compressed picture in their way. A name that ends in `.json` opens a small file of views. It reads at most 16 KiB under
+small limits (`FigureReadTarget.Limits`: 2,500 points a part, 4,000 in all, 32,768 cells of a melt), because a file may
+stack changes by the hundred and each goes over every point: at 1 MiB and 10,000 points a run took 19 s. It draws no
+comparison for a viewer who looks past 256 dots from the picture, because the image grows with the way there.
+
+`seeds/` holds a whole small figure, one file for each shape and modifier, views in the file, beside it and alone, a
+painted picture, a misspelt key, a melt past its limit and the costliest inputs found (`peak-*`); all figures in them are
+made up. Until the first campaign `corpus/` holds a copy of `seeds/`, so the replay theory has rows for the target.
+
 ## Running a campaign
 
 ```bash
@@ -287,7 +304,7 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    unsigned 8-bit, 24-bit with a `LIST` chunk, 32-bit float in the extensible header with six channels, 64-bit float
    with a `fact` chunk, A-law and µ-law). `fbx-read` starts from its store's `seeds/` alone (the FBX fixture, the
    `pivots`, `wide-compressed` and `animation` files of `conformance/fbx/generated`, and its embedded-texture and
-   skinned Blender scenes). `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in
+   skinned Blender scenes), and `figure-read` from its own. `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in
    units, by a `viewBox` alone and without the SVG namespace), and `unity-meta` from its own (the texts of a sprite
    sheet's and a model's `.meta` files and of a `.mat` file, named `.yaml` since the repository ignores `*.meta`).
    A `data-` target starts from its store's `seeds/` when it has one.

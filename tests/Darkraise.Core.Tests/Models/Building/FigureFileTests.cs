@@ -73,6 +73,8 @@ public sealed class FigureFileTests
     [InlineData("""{ "dlender": 1, "rig": {} }""", "rig: ")]
     [InlineData("""{ "dlender": 1, "views": { "metresPerDot": 0.01 }, "parts": [] }""", "views: 'groundRow' is missing")]
     [InlineData("""{ "dlender": 1, "parts": [""", "line 1: this is not valid JSON")]
+    [InlineData("""{ "\ud800": 1, "dlender": 1 }""", "a key is not valid Unicode")]
+    [InlineData("""{ "dlender": 1, "name": "\ud800", "views": {} }""", "name: the text is not valid Unicode")]
     public void AWrongFile_SaysWhat(string json, string says)
     {
         var error = Assert.Throws<MalformedFileException>(() => Figures.Read(json));

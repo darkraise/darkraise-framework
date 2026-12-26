@@ -1,0 +1,1 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 60 }, "parts": [ { "name": "a", "shape": "melt", "size": 0.05, "pieces": [ { "shape": "tube", "path": [[0, 0, 0, 500], [0, 0, 900, 500]] } ] } ] }

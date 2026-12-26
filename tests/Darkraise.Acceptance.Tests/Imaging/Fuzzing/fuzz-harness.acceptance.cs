@@ -38,6 +38,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "gltf-read",
         "obj-read",
         "fbx-read",
+        "figure-read",
         "svg-read",
         "unity-meta",
         "wav-decode",
@@ -153,6 +154,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "gltf-read" or "obj-read" or "fbx-read")
             {
                 Assert.Equal(new[] { "Darkraise.Models" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The figure target instruments the two modules of the figure tools; FigureReadTargetTests pins the rest.
+            if (id is "figure-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Models.Building", "Darkraise.Models.Comparing" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
