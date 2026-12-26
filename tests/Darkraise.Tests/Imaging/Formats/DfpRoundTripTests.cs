@@ -685,6 +685,28 @@ public sealed class DfpRoundTripTests
         }
     }
 
+    // A document may name any path. A device has no length and no end, and reading a pipe waits for a writer.
+    [Fact]
+    public async Task Read_DevelopSourceThatIsADevice_IsNotRead()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        await using var engine = NewEngine();
+        foreach (string sha in new[] { Sha256Hex("anything"u8.ToArray()), "" })
+        {
+            using var ms = BuildDfp(ManifestWithDevelop("/dev/zero", sha));
+
+            var result = await new DfpReader()
+                .ReadAsync(ms, engine, null, TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+            Assert.Contains(
+                result.Warnings,
+                w => w.Kind == ImportWarningKind.DevelopSourceChanged && NamesTheSourceFile(w, "/dev/zero")
+            );
+        }
+    }
+
     // ---- crc32 -------------------------------------------------------------------------------------------
 
     // IEEE 802.3 known vector. The engine Crc32 is what stamps and verifies every tile, and the writer

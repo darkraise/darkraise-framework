@@ -270,7 +270,7 @@ namespace Darkraise.Imaging.Documents
                 byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
                 progress?.Report(new OperationProgress(null, "Decoding"));
-                var psd = Formats.Psd.PsdCodec.DecodeToSurface(bytes, _runtime.Store, out var psdDelta);
+                var psd = Formats.Psd.PsdCodec.DecodeToSurface(bytes, _runtime.Store, out var psdDelta, ct);
                 return new HardenedDecode(psd, psdDelta, null, null);
             }
 

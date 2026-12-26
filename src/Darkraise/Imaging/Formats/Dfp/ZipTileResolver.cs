@@ -25,19 +25,34 @@ internal sealed class ZipTileResolver : ITileResolver, IDisposable
 {
     // A conforming writer rolls chunks at ~8 MiB plus at most one tile (ChunkCollector). This bound stays
     // generous enough for a future writer's larger target while still refusing a hostile declaration.
-    private const long MaxChunkBytes = 64L * 1024 * 1024;
+    internal const long MaxChunkBytes = 64L * 1024 * 1024;
+
+    private const long ChunkSlackBytes = 64 * 1024;
 
     private readonly ZipArchive _zip;
     private readonly ITileCodec _codec;
     private readonly TileStore _store;
     private readonly CancellationToken _ct;
+    private readonly FormatReadLimits _limits;
     private readonly Dictionary<int, List<DfpTileEntry>> _bySurface = new();
+    private readonly Dictionary<int, long> _chunkBytes = new();
+    private readonly long _maxInflated;
     private readonly Dictionary<int, TileSurface> _built = new();
     private byte[]? _chunk;
     private int _chunkIndex = -1;
+    private long _inflated;
+    private long _decoded;
 
-    public ZipTileResolver(ZipArchive zip, DfpManifest manifest, TileStore store, ITileCodec codec, CancellationToken ct)
+    public ZipTileResolver(
+        ZipArchive zip,
+        DfpManifest manifest,
+        TileStore store,
+        ITileCodec codec,
+        CancellationToken ct,
+        FormatReadLimits? limits = null
+    )
     {
+        _limits = limits ?? FormatReadLimits.Default;
         _zip = zip;
         _store = store;
         _codec = codec;
@@ -51,6 +66,43 @@ internal sealed class ZipTileResolver : ITileResolver, IDisposable
             }
             list.Add(entry);
         }
+        // The writer lays a surface's tiles out in chunk and offset order, and a read in that order takes each chunk
+        // once a surface however the map is shuffled.
+        foreach (var list in _bySurface.Values)
+            list.Sort(static (a, b) => a.Chunk != b.Chunk ? a.Chunk.CompareTo(b.Chunk) : a.Offset.CompareTo(b.Offset));
+
+        long total = MeasureChunks(manifest.TileMap.Entries);
+        _maxInflated = MaxChunkBytes + (2 * total);
+    }
+
+    // The bytes of each chunk that tile slices cover, an overlap counted once, and their sum. A slice no chunk can hold
+    // is left out: reading it is refused.
+    private long MeasureChunks(IReadOnlyList<DfpTileEntry> entries)
+    {
+        var slices = new List<(int Chunk, long Start, long End)>();
+        foreach (var entry in entries)
+        {
+            if (!IsUniform(entry) && entry.Offset is >= 0 and <= MaxChunkBytes && entry.Length >= 0)
+                slices.Add((entry.Chunk, entry.Offset, Math.Min(MaxChunkBytes, entry.Offset + entry.Length)));
+        }
+        slices.Sort();
+
+        long total = 0;
+        for (int i = 0; i < slices.Count; )
+        {
+            _ct.ThrowIfCancellationRequested();
+            int chunk = slices[i].Chunk;
+            long covered = 0;
+            long end = 0;
+            for (; i < slices.Count && slices[i].Chunk == chunk; i++)
+            {
+                covered += Math.Max(0, slices[i].End - Math.Max(end, slices[i].Start));
+                end = Math.Max(end, slices[i].End);
+            }
+            _chunkBytes[chunk] = covered;
+            total += covered;
+        }
+        return total;
     }
 
     public TileSurface Resolve(int surfaceId, SizeI size, TileFormat format)
@@ -110,12 +162,20 @@ internal sealed class ZipTileResolver : ITileResolver, IDisposable
             );
 
         var index = new TileIndex(entry.TileX, entry.TileY);
-        if (string.Equals(entry.Encoding, "Uniform", StringComparison.Ordinal))
+        if (IsUniform(entry))
         {
             writer.SetUniform(index, entry.UniformValue); // inlined in the map; no chunk bytes
             return;
         }
 
+        // No tile encodes to more than the codec's own bound, so a longer slice only costs a checksum.
+        if (entry.Length > _codec.MaxEncodedLength(format))
+            throw new MalformedFileException(
+                $"Tile ({entry.TileX},{entry.TileY}) of surface {entry.SurfaceId} declares {entry.Length} bytes; "
+                    + $"an encoded tile has at most {_codec.MaxEncodedLength(format)}."
+            );
+
+        _limits.Charge(ref _decoded, format.BytesPerTile);
         var stored = Slice(entry);
         uint actual = Crc32.Compute(stored);
         if (actual != entry.Crc32)
@@ -149,10 +209,21 @@ internal sealed class ZipTileResolver : ITileResolver, IDisposable
             throw new MalformedFileException($"Tile map references negative chunk {chunk}.");
         string name = $"tiles/{chunk + 1:D6}.bin";
         var entry = _zip.GetEntry(name) ?? throw new MalformedFileException($"Tile map references missing chunk '{name}'.");
-        _chunk = DfpReader.ReadEntryCapped(entry, MaxChunkBytes, name);
+        // The writer leaves no holes, so a chunk that inflates past the slices naming it holds bytes no tile reads. Many
+        // names over one compressed stream, or one chunk read again and again, end at the total instead.
+        long cap = Math.Min(MaxChunkBytes, _chunkBytes.GetValueOrDefault(chunk) + ChunkSlackBytes);
+        byte[] read = DfpReader.ReadEntryCapped(entry, cap, name, _ct);
+        _limits.Charge(ref _inflated, read.Length);
+        if (_inflated > _maxInflated)
+            throw new MalformedFileException(
+                $"The tile chunks inflate to {_inflated} bytes, over the {_maxInflated} the tile map accounts for."
+            );
+        _chunk = read;
         _chunkIndex = chunk;
         return _chunk;
     }
+
+    private static bool IsUniform(DfpTileEntry entry) => string.Equals(entry.Encoding, "Uniform", StringComparison.Ordinal);
 
     // doc-10 TileEncoding is extensible at the container level; a v1 reader understands Raw/Deflate only
     // (Uniform never reaches here — it inlines into the map).

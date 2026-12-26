@@ -54,19 +54,21 @@ public static class DcpReader
     // The IFD's entry table may hold up to MaxEntries entries before the DCP cap is checked.
     private static readonly ContainerLimits Limits = new(1, 1, FormatCaps.DcpBytes, 4 * FormatCaps.DcpBytes);
 
-    public static DcpProfile Read(ReadOnlySpan<byte> bytes)
+    /// <summary>Parses a profile; <paramref name="ct"/> is checked at every directory entry.</summary>
+    public static DcpProfile Read(ReadOnlySpan<byte> bytes, CancellationToken ct = default)
     {
         CheckSize(bytes.Length);
-        return Read(new ReadOnlyMemory<byte>(bytes.ToArray()));
+        return Read(new ReadOnlyMemory<byte>(bytes.ToArray()), ct);
     }
 
-    internal static DcpProfile Read(ReadOnlyMemory<byte> memory)
+    internal static DcpProfile Read(ReadOnlyMemory<byte> memory, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         ReadOnlySpan<byte> bytes = memory.Span;
         CheckSize(bytes.Length);
 
         using IByteSource source = ByteSource.FromMemory(memory);
-        TiffReader reader = TiffReader.Open(source, 0, Limits, TiffHeaderRules.Dcp);
+        TiffReader reader = TiffReader.Open(source, 0, Limits, TiffHeaderRules.Dcp, ct);
         TiffIfd ifd = reader.ReadIfd(reader.FirstIfdOffset);
         int entryCount = ifd.Entries.Count;
         if (entryCount > FormatCaps.DcpIfdEntries)
@@ -95,8 +97,19 @@ public static class DcpReader
         int hueSatMapEncoding = 0;
         int lookTableEncoding = 0;
 
-        foreach (TiffEntry entry in ifd.Entries)
+        // The last entry of a tag wins, and only that one is read: entries may share a table's bytes, and each would copy
+        // them.
+        var last = new Dictionary<ushort, int>();
+        for (int i = 0; i < entryCount; i++)
         {
+            if (TypeSize(ifd.Entries[i].Type) != 0)
+                last[ifd.Entries[i].Tag] = i;
+        }
+
+        for (int i = 0; i < entryCount; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            TiffEntry entry = ifd.Entries[i];
             ushort tag = entry.Tag;
             ushort type = entry.Type;
             uint count = (uint)entry.Count;
@@ -104,6 +117,9 @@ public static class DcpReader
             {
                 continue; // a type this version has no size for: skipped, not an error
             }
+
+            if (last[tag] != i)
+                continue;
 
             // An inline value sits in the entry's own last four bytes.
             long valueAt = entry.IsInline ? entry.EntryOffset + 8 : (long)entry.ValueOrOffset;

@@ -679,7 +679,8 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         out DfpUnknownNodeSidecar unknownNodes,
         DocumentMetadata? metadata = null,
         Formats.Dcp.ICameraProfileResolver? cameraProfiles = null,
-        Formats.Raw.IRawDecoder? rawDecoder = null
+        Formats.Raw.IRawDecoder? rawDecoder = null,
+        CancellationToken ct = default
     )
     {
         ArgumentNullException.ThrowIfNull(manifest);
@@ -720,7 +721,8 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             warn,
             cameraProfiles,
             rawDecoder,
-            out var preservedDevelop
+            out var preservedDevelop,
+            ct
         );
         unknownNodes =
             unknown.Count == 0 && preservedDevelop is null
@@ -807,7 +809,8 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         Action<ImportWarning> warn,
         Formats.Dcp.ICameraProfileResolver? cameraProfiles,
         Formats.Raw.IRawDecoder? rawDecoder,
-        out DfpDevelopDto? preserved
+        out DfpDevelopDto? preserved,
+        CancellationToken ct
     )
     {
         preserved = null;
@@ -928,7 +931,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             // because the write arm now persists what it holds, such a file upgrades itself on its next
             // save.
             if (
-                (ReadRawCamera(dto.Source.Camera) ?? ReadRawCameraFromRawFile(dto.Source.Path, dto.Source.Sha256, rawDecoder))
+                (ReadRawCamera(dto.Source.Camera) ?? ReadRawCameraFromRawFile(dto.Source.Path, dto.Source.Sha256, rawDecoder, ct))
                 is not { } camera
             )
             {
@@ -1102,12 +1105,17 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     // DfpReader.CheckRawSource is REUSED rather than hashed a second way here, so "is this the file the
     // document names" has one definition: it already decides that an empty recorded hash means nothing
     // to compare against, and that a path which no longer resolves is Missing rather than a throw.
-    private static RawCameraColor? ReadRawCameraFromRawFile(string? path, string? sha256, Formats.Raw.IRawDecoder? rawDecoder)
+    private static RawCameraColor? ReadRawCameraFromRawFile(
+        string? path,
+        string? sha256,
+        Formats.Raw.IRawDecoder? rawDecoder,
+        CancellationToken ct
+    )
     {
         if (
             rawDecoder is null
             || string.IsNullOrEmpty(path)
-            || DfpReader.CheckRawSource(path, sha256) is not DfpReader.DevelopSourceState.Ok
+            || DfpReader.CheckRawSource(path, sha256, ct) is not DfpReader.DevelopSourceState.Ok
         )
             return null;
         try
@@ -1119,7 +1127,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             using var source = ByteSource.FromFile(path);
             if (source.Length > FormatCaps.RawFileBytes)
                 return null;
-            var camera = rawDecoder.ReadCameraColor(source, DecodeLimits.Default);
+            var camera = rawDecoder.ReadCameraColor(source, DecodeLimits.Default, ct);
             return IsUsableCameraColor(camera.CamMul, camera.PreMul, camera.RgbCam) ? camera : null;
         }
         catch (Exception ex)

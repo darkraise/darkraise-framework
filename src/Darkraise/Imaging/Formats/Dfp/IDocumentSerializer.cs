@@ -49,6 +49,7 @@ internal interface IDocumentSerializer
         out DfpUnknownNodeSidecar unknownNodes,
         DocumentMetadata? metadata = null,
         Dcp.ICameraProfileResolver? cameraProfiles = null,
-        Raw.IRawDecoder? rawDecoder = null
+        Raw.IRawDecoder? rawDecoder = null,
+        CancellationToken ct = default
     );
 }
