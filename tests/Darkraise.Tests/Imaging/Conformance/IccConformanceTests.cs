@@ -27,12 +27,7 @@ public sealed class IccConformanceTests
         ["absoluteWhitePoint"] = 4,
     };
 
-    // The excluded cases have their own test (IccExcludedCaseTests).
-    public static IEnumerable<TheoryDataRow<string>> Cases()
-    {
-        var excluded = Corpus.Value.Excluded.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
-        return Corpus.Value.Cases.Where(c => !excluded.Contains(c.Id)).Select(c => new TheoryDataRow<string>(c.Id));
-    }
+    public static IEnumerable<TheoryDataRow<string>> Cases() => Corpus.Value.Cases.Select(c => new TheoryDataRow<string>(c.Id));
 
     public static IEnumerable<TheoryDataRow<string>> Malformed() =>
         Corpus.Value.Malformed.Select(m => new TheoryDataRow<string>(m.File));

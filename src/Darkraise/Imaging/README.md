@@ -742,7 +742,9 @@ asked: a decode delivers the file's pixels with the file's profile in `ImageInfo
   CMS 2.19.1 does: tables interpolated tetrahedrally, absolute colorimetric scaled by the media white points, black
   points detected as Little CMS detects them. `CanBeSource` and `CanBeTarget` say whether a profile has a path for a
   side. Two matrix RGB profiles at 8 or 16 bits take the matrix path; any other 8-bit pair a precomputed table;
-  everything else is evaluated per pixel in float, unclamped for float formats. A format's colour model must match
+  everything else is evaluated per pixel in float, unclamped for float formats. 8-bit matrix conversions, and those from
+  an RGB `lut8`/`lut16` profile with an XYZ connection space to a matrix profile at integer depths, run from tables
+  that `Create` builds (about half a millisecond) and the profile's curves keep. A format's colour model must match
   its profile's colour space; alpha is carried.
 - **Applying it:** `ColorConvertingSink` converts what a decode streams, `registry.DecodeToProfile` decodes through
   it into a buffer, and `ColorConverter.Convert` converts a buffer by its `IccProfile`. A converted buffer carries the

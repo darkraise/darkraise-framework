@@ -83,6 +83,17 @@ internal static partial class SimdChecks
                 "HevcEncoderSimd.LargerOfPairs",
                 "HevcEncoderSimd.Rows4",
             ],
+            ["simd FastTable8.Transform"] =
+            [
+                "CurveLevels8.At",
+                "CurveTables.Held",
+                "FastTable8.Cube",
+                "FastTable8.Curved",
+                "FastTable8.Hypercube",
+                "FastTable8.Tetrahedron",
+            ],
+            ["simd GridTable16.Build"] = ["GridTable16..ctor"],
+            ["simd GridTable16.Transform"] = ["CurveTables.Held", "CurveValues.At", "GridTable16.Linear"],
             ["simd HevcEncoderSimd.Forward"] =
             [
                 "HevcEncoderSimd.Forward4V128",
@@ -136,6 +147,7 @@ internal static partial class SimdChecks
                 "JpegResample.ColumnSums256",
                 "JpegResample.H2V2Pair",
             ],
+            ["simd MatrixTable8.Transform"] = ["CurveLevels8.At", "CurveTables.Held"],
             ["simd NoiseReduction.Apply"] =
             [
                 "NoiseReduction.AccumulateLuma",
@@ -262,6 +274,7 @@ internal static partial class SimdChecks
         RegisterDetail(checks);
         RegisterCoarse(checks);
         RegisterResampling(checks);
+        RegisterColorTables(checks);
         RegisterAvif(checks);
         RegisterHeif(checks);
         RegisterHevc(checks);

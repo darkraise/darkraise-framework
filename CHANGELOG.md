@@ -548,6 +548,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Colour conversion: 8-bit matrix conversions are about four times as fast, 8-bit CMYK about seven times and 16-bit
+  conversions from an RGB table profile about eight times. A table's interpolation now sums in another order, so an
+  8-bit sample can move by one level.
+- `ColorProfile.AdobeRgbCompatible` uses the primaries its written profile stores, rounded as ICC rounds them, so a
+  conversion through the built-in and one through its bytes agree; 16-bit conversions move slightly.
 - JPEG XL: `DecodeLimits.MaxDecompressedBytes` now bounds what decoding costs, not only the size of the frames: at the
   default 2 GiB, 358 megapixels of RGB in all frames together (715 before) and 268 of RGBA. Patches, splines, deep trees
   and repeated transforms are charged too, so a file of a few kilobytes that would take a minute is refused. The loop
