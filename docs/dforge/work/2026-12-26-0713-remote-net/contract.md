@@ -88,7 +88,8 @@ internal readonly record struct JsonRpcMessage(…) { static JsonRpcMessage Read
 - **H6** (phase 6) **Breaking. Amended.** `ExecuteAsync<T>` takes 204, 205 and every successful answer to HEAD, which have no body by definition, as a success whose `Data` is default. An empty 200 or 201 where JSON was promised stays the failure it is today.
   The documentation of `Data` says that success alone does not mean there is a value. Changelog: "a 204 or 205 answer and one to HEAD is a success without `Data`"
 - **H10** (phase 6) **Breaking.** A body that does not decompress is a failed response, status 0, with `HttpRequestException(HttpRequestError.InvalidResponse, …, inner)`; it was an exception out of `ExecuteAsync`. Only the reading of the body is wrapped: an
-  exception of a middleware goes through untouched. The retry policy sees it as a transport failure. Which exceptions gzip, deflate and br throw on .NET 10 is phase 1's to try. Changelog: "a body that does not decompress is a failed response"
+  exception of a middleware goes through untouched. The retry policy sees it as a transport failure. On .NET 10 gzip and deflate throw `InvalidDataException`, br `InvalidOperationException`.
+  What .NET does not notice stays a success: a body cut before it was sent, with a `Content-Length` that fits, and a br body with other bytes in it, which has no checksum (`evidence/trial.md`). Changelog: "a body that does not decompress is a failed response"
 - **H11** (phase 6) One pair of quotes around the charset is taken off. Changelog: "a charset in quotes is read"
 - **H12** (phase 6) A charset that .NET does not know or refuses (`utf-7`) falls back to UTF-8 and throws nothing. Changelog: "a charset that .NET refuses falls back to UTF-8"
 - **H13** (phase 6) The byte order mark of the encoding used is not part of `Content`; it stays in `RawBytes`, and JSON behind it is read. Changelog: "a byte order mark is not part of `Content`"

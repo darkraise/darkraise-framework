@@ -124,7 +124,7 @@ phase; none is dropped. `W/` is this folder, `N/` is `src/Darkraise/Net/`, `T/` 
 runs `python W/evidence/planted.py --phase <n>` and edits nothing until that has ended; what it finds becomes a second commit. The KB are what a phase reads and writes: its rules, the notes on them, its rows, the code it names and its tests. Of `RestClient.cs`, 30 KB, it reads the members it names and no more, and of a test class of the draft the names of its tests, its helpers and those that the phase changes, and of `HttpSite.cs`, `LoopbackServer.cs` the head; `grep -n` gives the lines. Where the readers' notes
 and `contract.md` differ, the contract holds.
 
-### Phase 1: The quick check for `Net`, and the trial of the draft (building from 9d3f56c)
+### Phase 1: The quick check for `Net`, and the trial of the draft (done)
 Delivers: asked 21, 45 · Needs: none · Changes: `tools/{module-check,remote-check,net-check}.sh`, `tests/Darkraise.Net.Dev` (new), `src/Darkraise/Darkraise.csproj`, `tools/tests/test_remote_check.py`, `docs/guides/{commands,projects}.md`, `CLAUDE.md`, the programme's `design.md`; the trial branch · about 65 KB
 - This folder and the programme's `design.md` were committed with the approval. After the merge of part 11 its status counts the parts that are planned by then; a new file of this folder needs `git add -f`
 - `tools/remote-check.sh` becomes the common body `tools/module-check.sh remote|net …`, with `remote-check.sh` and `net-check.sh` as thin callers that keep today's options, exit codes and folders. A guide (`*.md`) that is newer is no reason to build a library again. `Darkraise.csproj` gets `WithoutNet` beside `WithoutRemote`: `bin/without-net/`, without `Net/**`,
@@ -175,7 +175,7 @@ Delivers: asked 21, 44, 46 · Needs: phase 4 · Changes: `N/Http/RestClient.cs`,
 Delivers: asked 21, 44, 46 · Needs: phase 5 · Changes: `N/Http/{RestClient,RestRequest,RestRequestBuilder,RestResponse,RestResponseOfT}.cs`, `N/Http/Internal/HeaderLines.cs`, `RestClientHeaderTests`, `RestClientContentTests` · about 70 KB
 - Rules H1, H6, H10 to H17, H21, H25, A2; `W/evidence/draft-http.md` as in phase 4. Of `RestClient.cs`: the constructor, `ExecuteAsync<T>`, `DownloadStreamAsync`, `BufferBodyAsync`, `BuildHttpRequest`, `SetContentHeader`, `HasNoBody` to `GetEncoding`. The amended ones: only 204, 205 and HEAD succeed without a body, so
   `A_successful_response_without_a_body_stays_successful` loses its rows 200 and 201; no given type replaces that of a multipart body that has its boundary; `A_name_that_is_no_header_name_is_refused` goes, because the name is dropped as today, and H1 looks at the request's own list, where a broken name still stands
-- Rows B1, B3, B4, B8, B9, B13, B15; gaps N9 to N12; faults F16 to F22
+- Rows B1, B3, B4, B8, B9, B13, B15; gaps N9 to N12; faults F16 to F22. A damaged `br` body goes over a connection in memory, not the loopback (`trial.md`, "A filter on this PC")
 - `before_push.sh`, then push 2
 
 ### Phase 7: JSON-RPC: the order of messages, and how it ends
@@ -189,7 +189,7 @@ Delivers: asked 21, 44 · Needs: phase 2 · Changes: `N/JsonRpc/JsonRpcConnectio
 
 ### Phase 8: JSON-RPC: what goes out whole, what comes in broken, and `Dispose`
 Delivers: asked 21, 44 · Needs: phase 7 · Changes: `N/JsonRpc/{JsonRpcConnection,JsonRpcMessageReader,JsonRpcMessage}.cs`, their tests · about 60 KB, a part of it known from phase 7
-- Rules J2, J4 to J10; the end of a wait at `Dispose`, a cancel that does not wait for the handler and the byte order mark are new. Rows K11 to K14, K16, K20; gaps N15, N16; faults F33 to F42. The full pipe of K13 is a real one, from which the test reads only after the cancel; what `trial.md` found of pipes says how much it proves
+- Rules J2, J4 to J10; the end of a wait at `Dispose`, a cancel that does not wait for the handler and the byte order mark are new. Rows K11 to K14, K16, K20; gaps N15, N16; faults F33 to F42. The full pipe of K13 is a real one, from which the test reads a part before the cancel and the rest after it: only then does a cancelled write leave a cut frame (`trial.md`)
 
 ### Phase 9: MCP as a program, and server-sent events; push
 Delivers: asked 21, 44 · Needs: phases 3, 8 · Changes: `T/ChildPeer.cs` (new), `tests/Darkraise.Tests.AskpassHost`, `N/Sse/{RestStreamResponseSseExtensions,ServerSentEvent}.cs`, `N/Mcp` only where a test finds a fault, `T/Mcp/McpServerProcessTests.cs` (new), `T/Sse` · about 67 KB
@@ -265,3 +265,7 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 1 · Built from 9d3f56c, on the owner's branch `feat/remote-net`; it has part 11's end, 03df09e19, in it already, so there was nothing to merge
 - 2026-12-27 · phase 1 · Owner's files: .superpowers/run/core-native.journal
 - 2026-12-27 · phase 1 · `tools/net-check.sh`: 419 tests, 77 s with the libraries built first, 13 s with nothing changed, 19 s after a change in `Net`. `tools/remote-check.sh` after a change in `Remote`: 46 s, all green. The tool test passes for both modules here with Git's own `bash` given to Python (21 tests)
+- 2026-12-27 · phase 1 · The trial: `evidence/trial.md`, on `trial/remote-net` at 6740e9eae. The draft merges, three test files needed a change to compile, two tests are red and the analyzers have three findings, all phase 2's; the whole quick check takes 20 s with it
+- 2026-12-27 · phase 1 · H10 says what .NET 10 throws and what it does not notice: a body cut before it was sent, and other bytes in a br body, pass for a success, as today. Nothing is built for that, because ask 21 names no such check and .NET gives no sign to read. B9's "broken off" is the connection that breaks off
+- 2026-12-27 · phase 1 · K13 reads a part of the frame before it cancels (phase 8 said: only after the cancel): a pipe from which nothing was read withdraws the whole write, and the test would never see a cut frame
+- 2026-12-27 · phase 1 · A filter on this PC takes the body out of an HTTP answer on the loopback that says `br` and is none. The case `br` of `A_body_that_does_not_decompress_is_a_failed_response` moves to a connection in memory with all its assertions (phase 2); nothing of the PC is changed
