@@ -54,7 +54,7 @@ internal sealed class SshTransportReceiver : IDisposable
 
     // What the server showed for its host key in the first exchange, and was accepted: the key, or the whole certificate. Every
     // later exchange has to show the same bytes again. Key is the host's own in both cases.
-    private (ReadOnlyMemory<byte> Shown, SshPublicKey Key)? _accepted;
+    private (ReadOnlyMemory<byte> Shown, SshPublicKey Key, bool HasCertificate)? _accepted;
 
     // The names for old servers alone that an exchange of this connection has agreed on. Each is said once.
     private readonly HashSet<string> _oldAlgorithms = [];
@@ -348,16 +348,21 @@ internal sealed class SshTransportReceiver : IDisposable
             // certificate that has run out in the meantime does not end the connection: it was judged when it was accepted.
             if (!shown.Span.SequenceEqual(accepted.Shown.Span))
             {
+                bool isSameKey = key == accepted.Key;
                 string what =
-                    certificate is not null ? "another host certificate"
-                    : key != accepted.Key ? "another host key"
-                    : "the same host key without its certificate";
+                    certificate is null ? (isSameKey ? "the same host key without its certificate" : "another host key")
+                    : accepted.HasCertificate ? "another host certificate"
+                    : isSameKey ? "a certificate over the host key that it had shown alone"
+                    : "another host key, in a certificate";
                 throw new SshHostKeyException(
                     $"The server {_transport.Endpoint} showed {what} when the keys were exchanged again:"
                         + $" {key.KeyType} {key.Fingerprint}.",
-                    ContextOf(key, certificate),
-                    key == accepted.Key ? null : HostKeyStatus.Changed
-                );
+                    ContextOf(key, certificate, exchange.Agreement),
+                    isSameKey ? null : HostKeyStatus.Changed
+                )
+                {
+                    IsDuringConnection = true,
+                };
             }
 
             string[] added = [.. exchange.Agreement.LegacyAlgorithms.Where(_oldAlgorithms.Add)];
@@ -377,12 +382,12 @@ internal sealed class SshTransportReceiver : IDisposable
             Agreement = exchange.Agreement,
             StrictKeyExchange = _transport.IsStrict,
         };
-        _transport.Handshake.KeyProven.TrySetResult((info, ContextOf(key, certificate)));
+        _transport.Handshake.KeyProven.TrySetResult((info, ContextOf(key, certificate, exchange.Agreement)));
         Await(
             _transport.Handshake.KeyAccepted.Task,
             () =>
             {
-                _accepted = (shown, key);
+                _accepted = (shown, key, certificate is not null);
                 _oldAlgorithms.UnionWith(info.Agreement.LegacyAlgorithms);
                 ChangeKeys();
             }
@@ -390,12 +395,13 @@ internal sealed class SshTransportReceiver : IDisposable
     }
 
     // What a verifier judges, with what this connection asks of the authority behind a certificate.
-    private HostKeyContext ContextOf(SshPublicKey key, SshCertificate? certificate)
+    private HostKeyContext ContextOf(SshPublicKey key, SshCertificate? certificate, KexAgreement agreement)
     {
         SshAlgorithms algorithms = _transport.Algorithms;
         return new HostKeyContext(_transport.Endpoint, key)
         {
             Certificate = certificate,
+            HostKeyAlgorithm = agreement.HostKey,
             AuthoritySignatures = algorithms.AuthoritySignaturesInEffect,
             MinimumRsaKeySize = algorithms.MinimumRsaKeySize,
             AllowsBareKey = algorithms.HostKeys.Any(algorithm => SshSignatureAlgorithms.KeyTypeOf(algorithm) == key.KeyType),

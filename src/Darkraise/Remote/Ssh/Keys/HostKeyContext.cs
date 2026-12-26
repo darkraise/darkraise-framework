@@ -51,6 +51,16 @@ public sealed record HostKeyContext(RemoteEndpoint Endpoint, SshPublicKey Key)
     /// </summary>
     public SshCertificate? Certificate { get; init; }
 
+    /// <summary>
+    /// How the host signed, to prove that it holds the private half of <see cref="Key"/>. A connection always says it. Null when
+    /// whoever made the context did not.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="SshSignatureAlgorithm.RsaSha1"/> is broken, and a person who is asked about the key should learn that the host
+    /// has nothing better, or that somebody in between wants it so.
+    /// </remarks>
+    public SshSignatureAlgorithm? HostKeyAlgorithm { get; init; }
+
     // What the connection asks of an authority, and whether it takes a key of this type without a certificate. The transport
     // fills them in, and a copy of the context keeps them.
     internal IReadOnlyList<SshSignatureAlgorithm> AuthoritySignatures { get; init; } = SshSignatureAlgorithms.ForCertificates;
@@ -77,12 +87,16 @@ public sealed record HostKeyContext(RemoteEndpoint Endpoint, SshPublicKey Key)
     /// stands for any run of characters, dots included, and <c>?</c> for one. An address is compared in its canonical form. The
     /// port counts for nothing.
     /// </para>
+    /// <para>
+    /// It knows of no revocation. Whoever keeps a list of revoked keys refuses a revoked <see cref="Key"/> first, whatever its
+    /// certificate says, and leaves revoked authorities out of <paramref name="authorities"/>.
+    /// </para>
     /// </remarks>
     /// <param name="authorities">The keys that are trusted to certify this host.</param>
     /// <param name="now">The present time.</param>
     /// <returns>
-    /// <see cref="HostCertificateProblem.None"/> when an authority vouches for the key, else the first problem there is, in the
-    /// order of the enum.
+    /// <see cref="HostCertificateProblem.None"/> when an authority vouches for the key, else the first problem that the check
+    /// meets.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="authorities"/> is null.</exception>
     public HostCertificateProblem CheckCertificate(IReadOnlyList<SshPublicKey> authorities, DateTimeOffset now)
@@ -139,7 +153,8 @@ public sealed record HostKeyContext(RemoteEndpoint Endpoint, SshPublicKey Key)
             || certificate.Authority.KeySize >= MinimumRsaKeySize
         );
 
-    private bool NamesHost(SshCertificate certificate)
+    // Whether one of the certificate's principals is this host.
+    internal bool NamesHost(SshCertificate certificate)
     {
         string host = CanonicalHost();
         foreach (string principal in certificate.Principals)

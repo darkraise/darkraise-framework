@@ -213,6 +213,96 @@ public sealed class KnownHostsVerifierTests : IDisposable
         }
     }
 
+    // One of the paths would turn the rest of its line around.
+    [Fact]
+    public async Task A_refusal_has_every_known_key_and_names_each_line_that_holds_one()
+    {
+        KnownHostsFile user = _folder.Write($"# mine\n{Host} {Old}\n{Host} {Rsa}\n");
+        KnownHostsFile system = Another("system\u202E", $"*.example.org {Old}\n");
+        string oldPlaces = $"{Key(Old).Fingerprint} ({user.Path}:2, {RemoteText.Escape(system.Path)}:1)";
+        string rsaPlaces = $"{Key(Rsa).Fingerprint} ({user.Path}:3)";
+        foreach (
+            KnownHostsVerifier verifier in new KnownHostsVerifier[]
+            {
+                new(user, NeverAsked) { ReadOnlyFiles = [system] },
+                new(user) { AsksAboutChangedKeys = true, ReadOnlyFiles = [system] },
+                new(user, Answer(HostKeyAnswer.Reject)) { AsksAboutChangedKeys = true, ReadOnlyFiles = [system] },
+            }
+        )
+        {
+            SshHostKeyException refused = await RefusedAsync(verifier, Context(New));
+
+            Assert.Equal([Key(Old), Key(Rsa)], refused.KnownKeys.ToArray());
+            Assert.Contains(
+                $" It is known by ssh-ed25519 {oldPlaces}, ssh-rsa {rsaPlaces}.",
+                refused.Message,
+                StringComparison.Ordinal
+            );
+        }
+
+        // A revoked key does not make the others unknown.
+        KnownHostsFile revokes = Another("revokes", $"@revoked * {New}\n");
+        SshHostKeyException revoked = await RefusedAsync(new(user) { ReadOnlyFiles = [revokes] }, Context(New));
+        Assert.Equal(HostKeyStatus.Revoked, revoked.Status);
+        Assert.Equal([Key(Old), Key(Rsa)], revoked.KnownKeys.ToArray());
+        Assert.Contains($" ssh-rsa {rsaPlaces}.", revoked.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refusal_that_knows_no_key_has_an_empty_list()
+    {
+        Directory.CreateDirectory(_folder.PathOf("directory"));
+        var directory = new KnownHostsFile(_folder.PathOf("directory"));
+        (string User, KnownHostsFile[] ReadOnly, HostKeyContext Context, HostKeyStatus? Status)[] rows =
+        [
+            ("", [], Context(New), HostKeyStatus.Unknown),
+            ($"@revoked * {New}\n", [], Context(New), HostKeyStatus.Revoked),
+            // Another key is listed, and either it was not all that was to be read, or no key counts here.
+            ($"{Host} {Old}\n", [directory], Context(New), null),
+            ($"{Host} {Old}\n", [], Context(New) with { AllowsBareKey = false }, null),
+        ];
+        foreach ((string user, KnownHostsFile[] readOnly, HostKeyContext context, HostKeyStatus? status) in rows)
+        {
+            SshHostKeyException refused = await RefusedAsync(new(_folder.Write(user)) { ReadOnlyFiles = readOnly }, context);
+
+            Assert.Equal(status, refused.Status);
+            Assert.NotNull(refused.KnownKeys);
+            Assert.Empty(refused.KnownKeys);
+            Assert.DoesNotContain("is known by", refused.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // The way after a host was installed again. Whoever has stolen its old key of another type would still be let in after the
+    // second step alone.
+    [Fact]
+    public async Task After_a_real_change_both_steps_leave_none_of_the_old_keys()
+    {
+        string content = $"{Host} {Old}\n{Host} {Rsa}\n";
+        KnownHostsFile file = _folder.Write(content);
+        var verifier = new KnownHostsVerifier(file, NeverAsked) { ReadOnlyFiles = [Another("system", $"{Host} {Ecdsa}\n")] };
+        SshHostKeyException refused = await RefusedAsync(verifier, Context(New));
+
+        await file.AddAsync(refused.Context.Endpoint, refused.Context.Key, cancellationToken: Token);
+        Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(Context(New), Token));
+        Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(Context(Rsa), Token));
+
+        _folder.Write(content);
+        await file.RemoveAsync(refused.Context.Endpoint, Token);
+        await file.AddAsync(refused.Context.Endpoint, refused.Context.Key, cancellationToken: Token);
+        Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(Context(New), Token));
+        foreach (string old in new[] { Old, Rsa })
+        {
+            SshHostKeyException again = await RefusedAsync(verifier, Context(old));
+            Assert.Equal(HostKeyStatus.Changed, again.Status);
+            Assert.Equal([Key(New), Key(Ecdsa)], again.KnownKeys.ToArray());
+            // What the module never writes to is for the person to clean.
+            Assert.Contains($"({_folder.PathOf("system")}:1)", again.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Contains($"({_folder.PathOf("system")}:1)", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(Context(Ecdsa), Token));
+    }
+
     // A directory in the place of the file is there and cannot be read.
     [Fact]
     public async Task A_file_that_cannot_be_read_makes_no_host_unknown()
@@ -323,6 +413,29 @@ public sealed class KnownHostsVerifierTests : IDisposable
         questions.ForEach(question => question.Answer.SetResult(HostKeyAnswer.AcceptOnce));
         await Task.WhenAll(connects);
         Assert.Equal(contexts.Length, person.Asked);
+    }
+
+    // The same key of the same host. Somebody in between may have seen to it that one of the signatures is the broken one.
+    [Fact(Timeout = 30_000)]
+    public async Task Another_way_to_sign_is_a_question_of_its_own()
+    {
+        var person = new KnownHostsPerson();
+        KnownHostsVerifier verifier = Asks(person);
+        HostKeyContext good = Context(Rsa) with { HostKeyAlgorithm = SshSignatureAlgorithm.RsaSha512 };
+        HostKeyContext broken = Context(Rsa) with { HostKeyAlgorithm = SshSignatureAlgorithm.RsaSha1 };
+        Task<HostKeyDecision> first = verifier.VerifyAsync(good, Token).AsTask();
+        KnownHostsQuestion one = await person.NextAsync();
+        Assert.Same(good, one.Prompt.Context);
+        Task<SshHostKeyException> second = RefusedAsync(verifier, broken);
+
+        one.Answer.SetResult(HostKeyAnswer.AcceptOnce);
+        Assert.Equal(HostKeyDecision.Accept, await first);
+        KnownHostsQuestion other = await person.NextBeforeAsync(second);
+        Assert.Same(broken, other.Prompt.Context);
+
+        other.Answer.SetResult(HostKeyAnswer.Reject);
+        Assert.Same(broken, (await second).Context);
+        Assert.Equal(2, person.Asked);
     }
 
     // The prompt here goes on after its token was cancelled, as a dialog does that nobody has closed.
@@ -650,6 +763,8 @@ public sealed class KnownHostsVerifierTests : IDisposable
         SshHostKeyException[] refused = [first, .. await Task.WhenAll(others)];
         Assert.Equal(5, refused.Length);
         Assert.All(refused, refusal => Assert.Equal(HostKeyStatus.Changed, refusal.Status));
+        // What was known at that question, and not when they began to wait.
+        Assert.All(refused, refusal => Assert.Equal([Key(Old)], refusal.KnownKeys.ToArray()));
         Assert.Equal($"{Host} {Old}\n", _folder.Read());
     }
 

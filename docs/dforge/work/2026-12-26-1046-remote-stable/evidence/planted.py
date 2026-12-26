@@ -135,6 +135,66 @@ FAULTS = [
             { Status: HostKeyStatus.Unknown, CertificateProblem: null } => ValueTask""",
         ["SshHostResolverTrustTests.A_key_that_has_changed_is_rejected_where_new_ones_are_stored"],
     ),
+    Fault(
+        "F11",
+        "Ssh/KnownHosts/KnownHostsJudgement.cs",
+        """context, Status) { KnownKeys = [.. KnownKeys] };""",
+        """context, Status) { KnownKeys = Planted.On("F11") ? [] : [.. KnownKeys] };""",
+        [
+            "KnownHostsVerifierTests.A_refusal_has_every_known_key_and_names_each_line_that_holds_one",
+        ],
+    ),
+    Fault(
+        "F12",
+        "Ssh/KnownHosts/KnownHostsFileFinding.cs",
+        """RemoteText.EscapePath(path)""",
+        """(Planted.On("F12") ? path : RemoteText.EscapePath(path))""",
+        [
+            "KnownHostsVerifierTests.A_refusal_has_every_known_key_and_names_each_line_that_holds_one",
+        ],
+    ),
+    Fault(
+        "F13",
+        "Ssh/KnownHosts/KnownHostsFileEditor.cs",
+        """static _ => true""",
+        'static key => !Planted.On("F13") || key.KeyType == "ssh-ed25519"',
+        [
+            "KnownHostsVerifierTests.After_a_real_change_both_steps_leave_none_of_the_old_keys",
+            "ConfiguredHostKeyVerifierTests.After_a_real_change_both_steps_take_the_alias_of_the_refusal",
+        ],
+    ),
+    Fault(
+        "F14",
+        "Ssh/Transport/SshTransportReceiver.cs",
+        """IsDuringConnection = true,""",
+        """IsDuringConnection = !Planted.On("F14"),""",
+        [
+            "SshTransportCertificateTests.Another_key_at_new_keys_is_a_changed_one_with_a_certificate_or_without",
+            "SshTransportCertificateTests.Anything_else_than_what_was_accepted_ends_the_connection_at_new_keys",
+            "RemoteReadmeTests.A_new_key_is_taken_after_a_refused_connect_and_never_in_the_middle_of_a_connection",
+        ],
+    ),
+    Fault(
+        "F15",
+        "Ssh/Transport/SshTransportReceiver.cs",
+        """HostKeyAlgorithm = agreement.HostKey,""",
+        """HostKeyAlgorithm = Planted.On("F15") ? null : agreement.HostKey,""",
+        [
+            "LegacyConnectionTests.The_question_about_a_host_and_its_refusal_say_how_it_signed",
+            "SshTransportCertificateTests.Another_key_at_new_keys_is_a_changed_one_with_a_certificate_or_without",
+        ],
+    ),
+    Fault(
+        "F16",
+        "Ssh/KnownHosts/KnownHostsVerifier.cs",
+        """                context.HostKeyAlgorithm,
+""",
+        """                Planted.On("F16") ? null : context.HostKeyAlgorithm,
+""",
+        [
+            "KnownHostsVerifierTests.Another_way_to_sign_is_a_question_of_its_own",
+        ],
+    ),
 ]
 
 

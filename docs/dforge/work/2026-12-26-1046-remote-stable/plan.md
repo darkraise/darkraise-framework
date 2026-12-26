@@ -184,7 +184,7 @@ Delivers: asked 20, 40, 43 · Needs: phases 2, 3 · Changes: `W/evidence/public_
 Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/KnownHosts`, `S/SshHostResolverTrust.cs`, their tests, the sample's `Scenarios.cs`; README *Host keys*, *Certificates*, *Reading ssh_config* · about 75 KB to read
 - Rule 2, row 2. `api-auth.md` section 5 has the places and the twelve tests that pin today's question: those that show a rule of the prompt set the option, the others expect the refusal. The sample's `refused-host-key` expects it from here on, or push 2 is red
 
-### Phase 6: What the refusal says, and how the host signed
+### Phase 6: What the refusal says, and how the host signed (done)
 Delivers: asked 20, 40 · Needs: phase 5 · Changes: `S/KnownHosts`, `S/Transport/SshTransportReceiver.cs`, their tests, README; the spec's §4.3 · about 55 KB to read
 - Rules 3, 5 and 34, rows 3 and 5; AA-8, 9, 10, the log line of row 39, part 8's F16
 
@@ -327,3 +327,11 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 5 · F5 to F10 found, 49 s. `before_push.sh guards` all well: 36,812, 102 and 6,104 tests, none failed
 - 2026-12-26 · phase 5 · Push run 51943756472 has ended and is read: 10 of 12 jobs green, `remote` and `remote-sample` (2.7 minutes) among them. Red are `framework-aot (ssh)` and `framework-agree`, both by the one test of the port race, mended in 157fdd7d7. It took 54.4 minutes, 46.6 of them queue. Before push 2 (D9): the step `Publish the framework tests` of `framework-aot (others)` is at its limit at 1.6 times its time, 8.0 of 8 minutes by `job_times.py`, and has to be made faster or split; no limit is raised
 - 2026-12-26 · phase 5 · The dispatches `default` 51945796660 and counters 51946045197 have ended green and are not collected or read (phase 16)
+- 2026-12-26 · phase 6 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 6 · Rule 3. A known key is named with every line that holds it, not the first alone, or a person would clean one file and miss the read-only one. `KnownKeys` is filled for `Changed` and `Revoked`; it is empty where a certificate is needed, as N16 says, although a line may list a key. A connect that takes another one's no has the keys of the question that counted
+- 2026-12-26 · phase 6 · A path in the messages and log lines of `known_hosts` is escaped as those of `ssh_config` are: as it is, unless it holds a character that must not be shown, so that a Windows path keeps its backslashes. The helper moved from `ConfigurationText` to `RemoteText.EscapePath`, internal; the places of revoked lines and authorities go through it too
+- 2026-12-26 · phase 6 · Row 39's log line is at Information, once a connect, because an alias is a good reason for it: the certificate's names, escaped and cut at 256 characters. The endpoint cannot hold a character that needs escaping
+- 2026-12-26 · phase 6 · Part 8's F16: a host that had shown no certificate is now said to show `a certificate over the host key that it had shown alone`, or `another host key, in a certificate`. Two rows of `SshTransportCertificateTests` that pinned `another host certificate` for these expect the new words; the refusal and its status are as they were
+- 2026-12-26 · phase 6 · README has a new sample, *When a host has a new key* (`new-host-key`), held by a test that also shows a key from the middle of a connection to it. The second of its two steps takes no token: a cancel between them would leave the host new
+- 2026-12-26 · phase 6 · The faults F12 and F13 are planted where the code is, in `KnownHostsFileFinding.cs` and `KnownHostsFileEditor.cs`; `planted.md` says so. H8 at Dropbear 2013.60 is an assertion more in `LegacyServerTests.The_key_of_an_old_server_…`, unproved until push 2
+- 2026-12-26 · phase 6 · Check: 48 s and 46 s for `tools/remote-check.sh`, 5,975 and 381 tests. The paper has three lines more: `HostKeyAlgorithm`, `KnownKeys`, `IsDuringConnection`

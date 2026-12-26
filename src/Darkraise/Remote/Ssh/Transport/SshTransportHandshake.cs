@@ -54,6 +54,10 @@ internal sealed class SshTransportHandshake(SshTransport transport)
         HostKeyDecision decision = await AskAsync(token => verifier.VerifyAsync(context, token), deadline).ConfigureAwait(false);
         RequireAccepted(decision, context);
         TransportLog.Verified(transport.Logger, context);
+        if (decision == HostKeyDecision.AcceptCertificate)
+        {
+            TransportLog.TrustedUnderAnotherName(transport.Logger, context);
+        }
 
         // The question is answered. What is waited for from here on is the server.
         deadline.Enter(RemotePhase.KeyExchange, endpoint);

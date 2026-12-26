@@ -20,10 +20,10 @@ puts the names of the right ones here instead. A phase that changes such a rule,
 | F9 | 2 | `Ssh/SshHostResolverTrust.cs`: the resolver sets the option | N15 | 5 |
 | F10 | 2 | The same: `accept-new` says yes to whatever it hears, and hears `Changed` | SshHostResolverTrustTests.A_key_that_has_changed_is_rejected_where_new_ones_are_stored | 5 |
 | F11 | 3 | `H/KnownHostsJudgement.cs`: the refusal has no `KnownKeys` | N17 | 6 |
-| F12 | 3 | `H/KnownHostsText.cs`: the path stands unescaped in the message | N17 | 6 |
-| F13 | 3 | `H/KnownHostsFile.cs`, `RemoveAsync`: the keys of the other types stay | N18 | 6 |
-| F14 | 3 | `Ssh/Transport/SshTransportReceiver.cs`: a key at new keys is refused as one of a connect, `IsDuringConnection` false | N19 | 6 |
-| F15 | 5 | The same, `ContextOf`: the algorithm is left out | N20 | 6 |
+| F12 | 3 | `H/KnownHostsFileFinding.cs`, `TextOf`: the path stands unescaped in the message | N17 | 6 |
+| F13 | 3 | `H/KnownHostsFileEditor.cs`, `Remove`: the keys of the other types stay | N18 | 6 |
+| F14 | 3 | `Ssh/Transport/SshTransportReceiver.cs`: a key at new keys is refused as one of a connect, `IsDuringConnection` false | SshTransportCertificateTests.Another_key_at_new_keys_is_a_changed_one_with_a_certificate_or_without, SshTransportCertificateTests.Anything_else_than_what_was_accepted_ends_the_connection_at_new_keys, RemoteReadmeTests.A_new_key_is_taken_after_a_refused_connect_and_never_in_the_middle_of_a_connection | 6 |
+| F15 | 5 | The same, `ContextOf`: the algorithm is left out | LegacyConnectionTests.The_question_about_a_host_and_its_refusal_say_how_it_signed, SshTransportCertificateTests.Another_key_at_new_keys_is_a_changed_one_with_a_certificate_or_without | 6 |
 | F16 | 5 | `H/KnownHostsVerifier.cs`, `Question`: the algorithm is no part of it | N21 | 6 |
 | F17 | 6 | `Ssh/Forwarding/SshForward.cs`, `Enter`: `Failed` for a new reason is told to nobody | N23 | 7 |
 | F18 | 6 | The same: the end of a forward is raised as `ConnectionFailed` | N24 | 7 |

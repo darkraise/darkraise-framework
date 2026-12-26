@@ -86,6 +86,8 @@ public sealed class HostKeyContractTests
         Assert.Same(Endpoint, context.Endpoint);
         Assert.Same(Key, context.Key);
         Assert.Null(context.Certificate);
+        // Who makes a context need not know it.
+        Assert.Null(context.HostKeyAlgorithm);
         Assert.Equal(OpenSshKey.Ed25519.Fingerprint, context.Fingerprint);
         Assert.Equal(context, new HostKeyContext(new RemoteEndpoint("example.org", 22), SshPublicKey.FromBlob(Key.Blob.Span)));
 
@@ -121,6 +123,7 @@ public sealed class HostKeyContractTests
         var context = new HostKeyContext(Endpoint, Key)
         {
             Certificate = certificate,
+            HostKeyAlgorithm = SshSignatureAlgorithm.RsaSha1,
             AuthoritySignatures = [SshSignatureAlgorithm.Ed25519],
             MinimumRsaKeySize = 3_072,
             AllowsBareKey = false,
@@ -128,6 +131,7 @@ public sealed class HostKeyContractTests
 
         HostKeyContext aliased = context with { Endpoint = new RemoteEndpoint("alias.example.org", 22) };
         Assert.Same(certificate, aliased.Certificate);
+        Assert.Equal(SshSignatureAlgorithm.RsaSha1, aliased.HostKeyAlgorithm);
         Assert.Same(context.AuthoritySignatures, aliased.AuthoritySignatures);
         Assert.Equal((3_072, false), (aliased.MinimumRsaKeySize, aliased.AllowsBareKey));
         Assert.Equal(HostCertificateProblem.AlgorithmNotAllowed, aliased.CheckCertificate(authorities, DateTimeOffset.UnixEpoch));
@@ -159,6 +163,8 @@ public sealed class HostKeyContractTests
         Assert.Equal("m", bare.Message);
         Assert.Same(context, bare.Context);
         Assert.Null(bare.Status);
+        Assert.Empty(bare.KnownKeys);
+        Assert.False(bare.IsDuringConnection);
         Assert.Null(bare.InnerException);
 
         var full = new SshHostKeyException("m", context, HostKeyStatus.Revoked, cause);

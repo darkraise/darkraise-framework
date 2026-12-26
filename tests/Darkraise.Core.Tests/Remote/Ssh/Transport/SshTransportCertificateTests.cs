@@ -286,6 +286,8 @@ public sealed class SshTransportCertificateTests
         {
             SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() => run.ConnectAsync());
             Assert.Null(refused.Status);
+            Assert.False(refused.IsDuringConnection);
+            Assert.Empty(refused.KnownKeys);
             Assert.Equal(TransportRun.Endpoint, refused.Endpoint);
             Assert.Contains(PeerKeys.Ed25519Host.PublicKey.Fingerprint, refused.Message, StringComparison.Ordinal);
             Assert.Equal(decision == HostKeyDecision.Accept, refused.Message.Contains("certificate", StringComparison.Ordinal));
@@ -667,6 +669,40 @@ public sealed class SshTransportCertificateTests
         Assert.Empty(verifier.Asked);
     }
 
+    // A verifier knows the host by an alias, or has forgotten to look at the name: it takes any host of the authority then, and
+    // the log is where somebody can see it.
+    [Theory(Timeout = 30_000)]
+    [InlineData("other.test\nforged", "\"other.test\\nforged\"")]
+    [InlineData("", "no host")]
+    [InlineData("peer.test", null)]
+    public async Task A_certificate_of_another_name_that_the_verifier_accepts_is_said_once(string principal, string? names)
+    {
+        SshCertificate certificate = new CertificateBuilder(PeerKeys.Ed25519Host.PublicKey, Authority)
+        {
+            Role = 2,
+            Principals = principal.Length == 0 ? [] : [principal],
+        }.Certificate();
+        var logger = new TransportLogger(LogLevel.Information);
+        await using var run = new TransportRun(_clock, Server(PeerKeys.Ed25519Host, certificate, Ed25519Certificate))
+        {
+            Verifier = new TransportVerifier { Judge = static (_, _) => ValueTask.FromResult(HostKeyDecision.AcceptCertificate) },
+            Logger = logger,
+        };
+
+        await run.LogInAsync();
+        await run.Peer.RekeyAsync().WaitAsync(Token);
+        await run.EndAsync();
+
+        string[] said =
+        [
+            .. logger.LinesAt(LogLevel.Information).Where(line => line.Contains("does not name it", StringComparison.Ordinal)),
+        ];
+        string[] expected = names is null
+            ? []
+            : [$"The verifier has accepted a certificate for peer.test:22 that does not name it: it names {names}."];
+        Assert.Equal(expected, said);
+    }
+
     // The certificate was judged when the connection was made. One that runs out while the connection is up does not end it.
     [Fact(Timeout = 30_000)]
     public async Task New_keys_do_not_judge_the_certificate_again()
@@ -704,7 +740,7 @@ public sealed class SshTransportCertificateTests
     [Theory(Timeout = 30_000)]
     [InlineData("a certificate", "another certificate over the key", "another host certificate")]
     [InlineData("a certificate", "the key alone", "showed the same host key without its certificate")]
-    [InlineData("the key alone", "a certificate", "another host certificate")]
+    [InlineData("the key alone", "a certificate", "showed a certificate over the host key that it had shown alone")]
     public async Task Anything_else_than_what_was_accepted_ends_the_connection_at_new_keys(
         string first,
         string later,
@@ -737,6 +773,8 @@ public sealed class SshTransportCertificateTests
         Assert.Equal(PeerKeys.Ed25519Host.PublicKey, refused.Context.Key);
         Assert.Equal(later != "the key alone", refused.Context.Certificate is not null);
         Assert.Null(refused.Status);
+        Assert.True(refused.IsDuringConnection);
+        Assert.Equal(SshSignatureAlgorithm.Ed25519, refused.Context.HostKeyAlgorithm);
         Assert.Single(verifier.Asked);
         await RequireOldKeysAsync(run, 9);
     }
@@ -745,7 +783,7 @@ public sealed class SshTransportCertificateTests
     [Theory(Timeout = 30_000)]
     [InlineData(true, true, "another host certificate")]
     [InlineData(true, false, "another host key")]
-    [InlineData(false, true, "another host certificate")]
+    [InlineData(false, true, "another host key, in a certificate")]
     [InlineData(false, false, "another host key")]
     public async Task Another_key_at_new_keys_is_a_changed_one_with_a_certificate_or_without(
         bool hadCertificate,
@@ -771,6 +809,9 @@ public sealed class SshTransportCertificateTests
 
         SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() => run.Transport.Closed);
         Assert.Equal(HostKeyStatus.Changed, refused.Status);
+        Assert.True(refused.IsDuringConnection);
+        Assert.Empty(refused.KnownKeys);
+        Assert.Equal(SshSignatureAlgorithm.Ed25519, refused.Context.HostKeyAlgorithm);
         Assert.Contains(says, refused.Message, StringComparison.Ordinal);
         Assert.Contains(PeerKeys.OtherEd25519Host.PublicKey.Fingerprint, refused.Message, StringComparison.Ordinal);
         Assert.Equal(PeerKeys.OtherEd25519Host.PublicKey, refused.Context.Key);

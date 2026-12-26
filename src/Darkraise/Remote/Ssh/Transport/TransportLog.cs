@@ -191,6 +191,28 @@ internal static class TransportLog
         }
     }
 
+    // Only the verifier knows whether the host may have another name, an alias say. One that has forgotten to look takes any host
+    // of the authority for this one. The names are the authority's text, and there may be many.
+    public static void TrustedUnderAnotherName(ISimpleLogger? logger, HostKeyContext context)
+    {
+        if (
+            context.Certificate is { } certificate
+            && !context.NamesHost(certificate)
+            && RemoteDiagnostics.IsEnabled(logger, LogLevel.Information)
+        )
+        {
+            string names =
+                certificate.Principals.Count == 0
+                    ? "no host"
+                    : $"\"{RemoteText.Escape(string.Join(", ", certificate.Principals))}\"";
+            RemoteDiagnostics.Log(
+                logger,
+                LogLevel.Information,
+                $"The verifier has accepted a certificate for {context.Endpoint} that does not name it: it names {names}."
+            );
+        }
+    }
+
     public static void Unimplemented(ISimpleLogger? logger, RemoteEndpoint endpoint, uint sequenceNumber)
     {
         if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))

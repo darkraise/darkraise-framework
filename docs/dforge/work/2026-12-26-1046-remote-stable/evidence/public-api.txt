@@ -509,6 +509,7 @@ Darkraise.Remote.Ssh.Keys.HostKeyContext HostCertificateProblem CheckCertificate
 Darkraise.Remote.Ssh.Keys.HostKeyContext RemoteEndpoint Endpoint { get; init; }
 Darkraise.Remote.Ssh.Keys.HostKeyContext SshCertificate? Certificate { get; init; }
 Darkraise.Remote.Ssh.Keys.HostKeyContext SshPublicKey Key { get; init; }
+Darkraise.Remote.Ssh.Keys.HostKeyContext SshSignatureAlgorithm? HostKeyAlgorithm { get; init; }
 Darkraise.Remote.Ssh.Keys.HostKeyContext String Fingerprint { get; }
 Darkraise.Remote.Ssh.Keys.HostKeyContext T: sealed record : IEquatable<HostKeyContext>
 Darkraise.Remote.Ssh.Keys.HostKeyContext new(RemoteEndpoint Endpoint, SshPublicKey Key)
@@ -542,8 +543,10 @@ Darkraise.Remote.Ssh.Keys.SshCertificate static SshCertificate Parse(String text
 Darkraise.Remote.Ssh.Keys.SshCertificateRole Host = 2
 Darkraise.Remote.Ssh.Keys.SshCertificateRole T: enum : Int32
 Darkraise.Remote.Ssh.Keys.SshCertificateRole User = 1
+Darkraise.Remote.Ssh.Keys.SshHostKeyException Boolean IsDuringConnection { get; }
 Darkraise.Remote.Ssh.Keys.SshHostKeyException HostKeyContext Context { get; }
 Darkraise.Remote.Ssh.Keys.SshHostKeyException HostKeyStatus? Status { get; }
+Darkraise.Remote.Ssh.Keys.SshHostKeyException IReadOnlyList<SshPublicKey> KnownKeys { get; }
 Darkraise.Remote.Ssh.Keys.SshHostKeyException T: sealed class : RemoteHostKeyException, ISerializable
 Darkraise.Remote.Ssh.Keys.SshKeyError Malformed = 0
 Darkraise.Remote.Ssh.Keys.SshKeyError PassphraseRequired = 3

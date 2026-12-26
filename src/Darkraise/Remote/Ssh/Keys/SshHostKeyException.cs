@@ -34,4 +34,20 @@ public sealed class SshHostKeyException : RemoteHostKeyException
     /// exchange.
     /// </remarks>
     public HostKeyStatus? Status { get; }
+
+    /// <summary>
+    /// The keys that the host is known by, whatever their types, from all files of a
+    /// <see cref="KnownHosts.KnownHostsVerifier"/>. The message names the type, the fingerprint and the file and line of each.
+    /// Empty where none is known, and where <see cref="Status"/> does not come from such files: when one of them could not be
+    /// read, when the connection takes nothing but a certificate, when a verifier of the application answered, and while the keys
+    /// of an open connection were exchanged again.
+    /// </summary>
+    public IReadOnlyList<SshPublicKey> KnownKeys { get; internal init; } = [];
+
+    /// <summary>
+    /// Whether the host showed the key when the keys of an open connection were exchanged again, and not at a connect. Never offer
+    /// to store that key: a host that was installed again cannot go on with an old connection, so somebody else is answering in
+    /// its place or the host is broken.
+    /// </summary>
+    public bool IsDuringConnection { get; internal init; }
 }

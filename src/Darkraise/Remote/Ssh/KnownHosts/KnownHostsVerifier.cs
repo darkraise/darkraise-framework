@@ -34,12 +34,14 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// An answer that accepts a key holds for what the prompt was told. The files are read again before it counts. When they
 /// have come to refuse this one, because another program has revoked it or has stored another key for the host, it is refused for
 /// this connect and for those that wait for the answer. When there is still something to ask, but something else, the prompt is
-/// asked once more. The answer for one connect is that of another one only when both were to ask the same.
+/// asked once more. The answer for one connect is that of another one only when both were to ask the same, and the host has
+/// signed in the same way for both (<see cref="HostKeyContext.HostKeyAlgorithm"/>).
 /// </para>
 /// <para>
 /// For every key that is not accepted, <see cref="VerifyAsync"/> throws an <see cref="SshHostKeyException"/>, whose
-/// <see cref="SshHostKeyException.Status"/> says what was known. There is none when a file could not be read, and when the
-/// connection offers no algorithm for the bare key and the certificate does not count: nobody is asked about the key then.
+/// <see cref="SshHostKeyException.Status"/> says what was known, and whose <see cref="SshHostKeyException.KnownKeys"/> are the
+/// keys the host is known by. There is no status when a file could not be read, and when the connection offers no algorithm for
+/// the bare key and the certificate does not count: nobody is asked about the key then.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -163,10 +165,15 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
 
             if (_prompt is null)
             {
-                throw Refused(context, judgement.Status, judgement.Problem);
+                throw judgement.Refused(context, judgement.Problem);
             }
 
-            var question = new Question(KnownHostsFileName.Of(context.Endpoint).Text, context.Key, judgement.Problem);
+            var question = new Question(
+                KnownHostsFileName.Of(context.Endpoint).Text,
+                context.Key,
+                context.HostKeyAlgorithm,
+                judgement.Problem
+            );
             var own = new TaskCompletionSource<Outcome>(TaskCreationOptions.RunContinuationsAsynchronously);
             TaskCompletionSource<Outcome>? other;
             lock (_gate)
@@ -203,7 +210,7 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
                 {
                     // The other connect has read the files again for the certificate it was shown. This one has another, maybe.
                     judgement = await JudgeAsync(context, cancellationToken).ConfigureAwait(false);
-                    if (!judgement.IsQuestion(outcome.Status, outcome.Problem))
+                    if (!judgement.IsQuestion(outcome.Shown!.Status, outcome.Shown.Problem))
                     {
                         continue;
                     }
@@ -214,7 +221,7 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
             {
                 return Accepts(outcome.Answer)
                     ? HostKeyDecision.Accept
-                    : throw Refused(context, outcome.Status, judgement.Problem);
+                    : throw outcome.Shown!.Refused(context, judgement.Problem);
             }
         }
     }
@@ -269,7 +276,7 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
         {
             KnownHostsJudgement shown = judgement;
             HostKeyAnswer answer = await AskAsync(context, shown, cancellationToken).ConfigureAwait(false);
-            var outcome = new Outcome(answer, shown.Status, shown.Problem);
+            var outcome = new Outcome(answer, shown);
             if (!Accepts(answer))
             {
                 return (outcome, shown);
@@ -348,13 +355,15 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
     // Of the values of the enumeration two accept, and one that is none of them does not.
     private static bool Accepts(HostKeyAnswer? answer) => answer is HostKeyAnswer.AcceptOnce or HostKeyAnswer.AcceptAndRemember;
 
-    private static SshHostKeyException Refused(HostKeyContext context, HostKeyStatus status, HostCertificateProblem? problem) =>
-        new(KnownHostsText.NotAccepted(context, status, problem), context, status);
-
     // What connects have to have in common for one of them to ask for all. The status is not among it: it is the same for all
-    // that read the files at one time.
-    private readonly record struct Question(string Host, SshPublicKey Key, HostCertificateProblem? Problem);
+    // that read the files at one time. How the host signed is: a yes to a good signature is none to a broken one.
+    private readonly record struct Question(
+        string Host,
+        SshPublicKey Key,
+        SshSignatureAlgorithm? Algorithm,
+        HostCertificateProblem? Problem
+    );
 
-    // The answer to a question and what the prompt was told with it. No answer: whoever waits looks for itself.
-    private readonly record struct Outcome(HostKeyAnswer? Answer, HostKeyStatus Status, HostCertificateProblem? Problem);
+    // The answer to a question and what the prompt was shown with it. Neither: whoever waits looks for itself.
+    private readonly record struct Outcome(HostKeyAnswer? Answer, KnownHostsJudgement? Shown);
 }

@@ -210,9 +210,9 @@ public sealed class LegacyServerTests(ITestOutputHelper output)
         var asked = new ConcurrentQueue<HostKeyPrompt>();
         var asking = new KnownHostsVerifier(
             new KnownHostsFile(folder.FilePath),
-            (prompt, _) =>
+            (question, _) =>
             {
-                asked.Enqueue(prompt);
+                asked.Enqueue(question);
                 return ValueTask.FromResult(HostKeyAnswer.AcceptAndRemember);
             }
         )
@@ -221,7 +221,9 @@ public sealed class LegacyServerTests(ITestOutputHelper output)
         };
 
         await LogInAsync(announced, OptionsWith(asking));
-        Assert.Equal(HostKeyStatus.Unknown, Assert.Single(asked).Status);
+        HostKeyPrompt prompt = Assert.Single(asked);
+        Assert.Equal(HostKeyStatus.Unknown, prompt.Status);
+        Assert.Equal(SshSignatureAlgorithm.RsaSha1, prompt.Context.HostKeyAlgorithm);
         Assert.Equal($"{name} {Assert.Single(announced.HostKeys)}\n", folder.Read());
 
         await LogInAsync(announced, OptionsWith(HostTrust.Silent(new KnownHostsFile(folder.FilePath))));
@@ -231,6 +233,8 @@ public sealed class LegacyServerTests(ITestOutputHelper output)
             SshConnection.ConnectAsync(OptionsWith(HostTrust.Silent(changed)), Token)
         );
         Assert.Equal(HostKeyStatus.Changed, refused.Status);
+        Assert.Equal([PeerKeys.RsaHost.PublicKey], refused.KnownKeys.ToArray());
+        Assert.Contains($"({changed.Path}:1)", refused.Message, StringComparison.Ordinal);
 
         SshConnectionOptions OptionsWith(IHostKeyVerifier verifier)
         {

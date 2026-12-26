@@ -7,9 +7,7 @@ namespace Darkraise.Remote.Ssh.Configuration;
 [Experimental("DRREMOTE001")]
 internal static class ConfigurationText
 {
-    // A path as it is, for the backslashes of one of Windows would double, unless it holds a character that must not be shown.
-    public static string Show(string path) =>
-        path.Any(static c => c != '\\' && RemoteText.IsEscaped(c)) ? RemoteText.Escape(path, maxLength: 1_024) : path;
+    public static string Show(string path) => RemoteText.EscapePath(path);
 
     public static string At(string file, int line) => string.Create(CultureInfo.InvariantCulture, $"{Show(file)} line {line}");
 

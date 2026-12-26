@@ -139,7 +139,10 @@ somewhere else.
 - **A changed key is refused without a question.** The connect throws an `SshHostKeyException` whose `Status` is
   `Changed`, and nothing of the login was sent. It happens when a host is installed again, and it is also what somebody
   who sits between the two sides looks like. That holds too when the host has come to be known by another key while a
-  question about it was open.
+  question about it was open. `KnownKeys` has the keys that the host is known by, and the message names each of them
+  with its files and lines.
+- **`HostKeyAlgorithm` of the prompt's `Context` says how the host signed.** `RsaSha1`, which only an old server needs
+  (Old servers), is broken: tell the person. A yes to a host that signs well does not answer for one that signs so.
 - **`AsksAboutChangedKeys`** is for an application that wants to ask a person about such a key all the same: its prompt
   is then told `Changed` in place of `Unknown`, with the `KnownKeys` of the host. Never present that as a first contact.
 - **Make one verifier for all connections.** When several connects meet the same new key at once, one of them asks and
@@ -162,6 +165,44 @@ somewhere else.
 An application that keeps host keys elsewhere implements `IHostKeyVerifier`. It is asked once for each connection, after
 the host has proved that it holds the key and before anything is sent to it under the new keys. When the keys of the
 connection are replaced later, the host has to show the same key or the same certificate again.
+
+### When a host has a new key
+
+A host that was installed again shows a new key, and every connect to it is refused. When a person says that this is so,
+the application replaces the old keys by the one that was refused:
+
+```csharp
+// After a connect that was refused. True when the new key is stored: the next connect goes through.
+async Task<bool> TakeNewKeyAsync(KnownHostsFile file, SshHostKeyException refused, CancellationToken cancellationToken)
+{
+    // Nobody has installed the host again while this side was connected to it.
+    if (refused.Status != HostKeyStatus.Changed || refused.IsDuringConnection)
+    {
+        return false;
+    }
+
+    // The message has the fingerprints of the old keys, with the files and lines that hold them.
+    string question =
+        $"{refused.Message} Was the host installed again, and is this its key now? {refused.Context.Fingerprint}";
+    if (!await AskUserAsync(question, cancellationToken))
+    {
+        return false;
+    }
+
+    // First all old keys go, of the other types too, and at once the key that the person has seen takes their place.
+    await file.RemoveAsync(refused.Context.Endpoint, cancellationToken);
+    await file.AddAsync(refused.Context.Endpoint, refused.Context.Key, cancellationToken: CancellationToken.None);
+    return true;
+}
+```
+
+- **Both steps, one right after the other.** `AddAsync` alone replaces only the key of the same type: whoever has stolen
+  an old key of another type is still let in. `RemoveAsync` alone makes the next connect a first contact, with whoever
+  answers then.
+- **A key that comes in the middle of a connection is never stored.** `IsDuringConnection` is true then, and the
+  connection has ended: the host itself goes on with the key it began with.
+- **What a read-only file holds stays,** and the host goes on being trusted by it. The message names the file and the
+  line, for the person or the administrator to remove it.
 
 ## Logging in
 
@@ -1250,7 +1291,8 @@ For hosts:
   certificate only then. In `VerifyAsync` it answers `AcceptCertificate` when `HostKeyContext.CheckCertificate` finds
   no problem, and `Accept` when it trusts the key itself. The connection checks the certificate once more, but not
   whether the authority is trusted for the host or whether the certificate names it: that look is the verifier's. One
-  that leaves it out takes any host of the authority for any other.
+  that leaves it out takes any host of the authority for any other. When a certificate that it has accepted names
+  another host, a line of the log says so.
 - **Whoever listens learns that an authority covers the host,** because the client then names the certificates first
   among the algorithms it offers, before anything is encrypted. The order can tell as much about a host whose key is
   known.
@@ -1549,7 +1591,7 @@ is one.
 | `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. A serial port that could not be opened or was lost is one too, without an `Endpoint`. | yes for the network. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, only when the proxy could not reach the host. |
 | `RemoteTimeoutException` | One of the times of Connecting ran out. `Phase` says which part it was. | yes |
 | `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. The last is an `SshAlgorithmException`: `Kind` and the two lists say what was missing, and `LegacyWouldHelp` whether `SshAlgorithms.Legacy` has an algorithm of every kind in common with the server and `Modern` has not, or alone takes a host key that short (Old servers). Another try ends in the same way. | no |
-| `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context` and in `Status` what was known about it, `Changed` also when it shows another key in the middle of a connection, or null when a `known_hosts` file could not be read, when the connection takes nothing but a certificate and the host showed none that counts, or when nothing says so. | no |
+| `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context`, in `KnownKeys` those the host is known by and in `Status` what was known about it, `Changed` also when it shows another key in the middle of a connection, which `IsDuringConnection` tells, or null when a `known_hosts` file could not be read, when the connection takes nothing but a certificate and the host showed none that counts, or when nothing says so. | no |
 | `RemoteAuthenticationException` | The user was not let in. An `SshAuthenticationException` is about the host, and has the `Attempts` and the `AcceptedMethods`; `LegacyMightHelp` is true when the server may be an old one that takes an RSA key with SHA-1 only. Any other one is about a proxy, which is its `Endpoint`. | no |
 | `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why it was not opened. | for `ConnectFailed` and `ResourceShortage` |
 | `SshForwardException` | A forward does not listen, on this machine (`CannotListen`) or on the server (`RefusedByServer`), or a program asked a dynamic one for what it does not do (`UnusableRequest`). `Reason` says which. The connection goes on. | for a port of this machine that is in use |
@@ -1638,7 +1680,7 @@ was tried and which key file did not open.
 
 | Level | Lines |
 |---|---|
-| Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause; a forward that listens or was stopped, with its address and its target; a link that was lost, each attempt to connect again, and the connection that is there again |
+| Information | connected, with the server's identification and the algorithms; a certificate that the verifier has accepted although it names another host, with the names in it; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause; a forward that listens or was stopped, with its address and its target; a link that was lost, each attempt to connect again, and the connection that is there again |
 | Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree; a forward that failed; an address on which a server may go on listening; the first channel of each type that a server opens for no forward; a line of an `ssh_config` file that was let pass although it says how safe the connection has to be; what a connection to an old server uses, its algorithms and an RSA host key of fewer than 2,048 bits, or such a key of the authority that certified the host, once more when a later key exchange agrees on another such algorithm; a login signed with `ssh-rsa`, with the key's fingerprint; a login signed by an RSA key of fewer than 2,048 bits, with its fingerprint and its size; a line of the user's `ssh_config` that allows such an algorithm or such a size; a line of the system's file that was meant to allow one and does not |
 | Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint, the certificate's key id and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed; an SFTP session opened, with its lengths and extensions, and closed, with the cause; the end of each transfer, with both paths, the bytes and the time; a `.part` file that was of no use; a refusal that nobody waited for; each connection of a forward, with its end and its bytes; each connection to a forwarded agent, and each request of it, with whether the agent got it; each `ssh_config` file that is read; a channel of the server that is one too many; the certificate that a host showed, with the type and the fingerprint of its authority, its key id, serial number and validity; whether the agent knows which host it signs for; the wait for a security key, begun and ended; a certificate file that is passed over, or at a login any file of a host's lines, with the reason |
 | Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option; the type, the id and the length of each SFTP message |

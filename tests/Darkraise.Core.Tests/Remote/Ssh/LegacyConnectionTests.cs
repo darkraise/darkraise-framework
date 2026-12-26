@@ -7,6 +7,7 @@ using Darkraise.Remote.Cryptography;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.KnownHosts;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Connections;
@@ -267,6 +268,43 @@ public sealed class LegacyConnectionTests
             Assert.False(info.UsesLegacy);
             Assert.Empty(logger.LinesAt(LogLevel.Warning));
         }
+    }
+
+    // Whoever is asked about a host can see that it has signed with the broken hash, and whoever catches the refusal too.
+    [Theory(Timeout = Limit)]
+    [InlineData(Rsa, SshSignatureAlgorithm.RsaSha1)]
+    [InlineData("rsa-sha2-256", SshSignatureAlgorithm.RsaSha256)]
+    [InlineData("rsa-sha2-512", SshSignatureAlgorithm.RsaSha512)]
+    public async Task The_question_about_a_host_and_its_refusal_say_how_it_signed(string offered, SshSignatureAlgorithm expected)
+    {
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                Time = _clock,
+                HostKeys = [PeerKeys.RsaHost],
+                HostKeyAlgorithms = [offered],
+            }
+        );
+        var asked = new List<HostKeyPrompt>();
+        SshConnectionOptions options = OptionsFor(peer, logger: null, SshAlgorithms.Legacy);
+        options.HostKeyVerifier = new KnownHostsVerifier(
+            null,
+            (prompt, _) =>
+            {
+                asked.Add(prompt);
+                return ValueTask.FromResult(HostKeyAnswer.Reject);
+            }
+        )
+        {
+            ReadOnlyFiles = [],
+        };
+
+        SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() =>
+            SshConnection.ConnectAsync(options, Token)
+        );
+
+        Assert.Equal(expected, Assert.Single(asked).Context.HostKeyAlgorithm);
+        Assert.Equal(expected, refused.Context.HostKeyAlgorithm);
     }
 
     // A person has accepted the RSA key of this host once. With the old algorithms allowed that key is worth more than a new one

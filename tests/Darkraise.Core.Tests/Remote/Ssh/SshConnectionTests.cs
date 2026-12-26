@@ -310,6 +310,13 @@ public sealed class SshConnectionTests
             );
             Assert.Equal(HostKeyStatus.Changed, refused.Status);
             Assert.Equal(PeerKeys.Ed25519Host.PublicKey, refused.Context.Key);
+            Assert.Equal([PeerKeys.OtherEd25519Host.PublicKey], refused.KnownKeys.ToArray());
+            Assert.False(refused.IsDuringConnection);
+            Assert.Contains(
+                $"{PeerKeys.OtherEd25519Host.PublicKey.Fingerprint} ({folder.FilePath}:1)",
+                refused.Message,
+                StringComparison.Ordinal
+            );
             Assert.Equal(RemotePhase.HostKeyVerification, progress.Steps.Last().Phase);
         }
 

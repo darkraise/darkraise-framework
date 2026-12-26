@@ -19,7 +19,8 @@ public enum HostKeyStatus
     Changed,
 
     /// <summary>
-    /// The key was withdrawn and is never to be trusted again, because somebody else may hold its private half.
+    /// The key was withdrawn, or the authority that its certificate names, and is never to be trusted again, because somebody
+    /// else may hold the private half.
     /// </summary>
     Revoked,
 }

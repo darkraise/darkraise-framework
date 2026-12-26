@@ -47,6 +47,7 @@ public sealed class RemoteReadmeTests
             { "Getting started", Here, "connect" },
             { "Through a proxy", Here, "proxy" },
             { "Host keys", Here, "host-keys" },
+            { "When a host has a new key", Here, "new-host-key" },
             { "Logging in", Here, "login" },
             { "Keeping secrets", Secrets, "secret-login" },
             { "A login that keeps its password", Secrets, "secret-login-use" },
@@ -201,6 +202,75 @@ public sealed class RemoteReadmeTests
             SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
             options.HostKeyVerifier = verifier;
             await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+        }
+
+        Task<bool> AskUserAsync(string text, CancellationToken cancellationToken)
+        {
+            questions.Add(text);
+            return Task.FromResult(true);
+        }
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_new_key_is_taken_after_a_refused_connect_and_never_in_the_middle_of_a_connection()
+    {
+        var questions = new List<string>();
+        using var folder = new KnownHostsFolder();
+
+        // README:new-host-key
+        // After a connect that was refused. True when the new key is stored: the next connect goes through.
+        async Task<bool> TakeNewKeyAsync(KnownHostsFile file, SshHostKeyException refused, CancellationToken cancellationToken)
+        {
+            // Nobody has installed the host again while this side was connected to it.
+            if (refused.Status != HostKeyStatus.Changed || refused.IsDuringConnection)
+            {
+                return false;
+            }
+
+            // The message has the fingerprints of the old keys, with the files and lines that hold them.
+            string question =
+                $"{refused.Message} Was the host installed again, and is this its key now? {refused.Context.Fingerprint}";
+            if (!await AskUserAsync(question, cancellationToken))
+            {
+                return false;
+            }
+
+            // First all old keys go, of the other types too, and at once the key that the person has seen takes their place.
+            await file.RemoveAsync(refused.Context.Endpoint, cancellationToken);
+            await file.AddAsync(refused.Context.Endpoint, refused.Context.Key, cancellationToken: CancellationToken.None);
+            return true;
+        }
+        // README:end
+
+        SshPublicKey shown = PeerKeys.Ed25519Host.PublicKey;
+        KnownHostsFile known = folder.Write(
+            $"{SshFace.Host} {PeerKeys.OtherEd25519Host.PublicKey}\n{SshFace.Host} {PeerKeys.RsaHost.PublicKey}\n"
+        );
+        var verifier = new KnownHostsVerifier(known) { ReadOnlyFiles = [] };
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { HostKeys = [PeerKeys.Ed25519Host] });
+        SshHostKeyException atConnect = await Assert.ThrowsAsync<SshHostKeyException>(() => ConnectAsync(peer));
+        Assert.True(await TakeNewKeyAsync(known, atConnect, Token));
+        string question = Assert.Single(questions);
+        Assert.Contains(PeerKeys.RsaHost.PublicKey.Fingerprint, question, StringComparison.Ordinal);
+        Assert.EndsWith(shown.Fingerprint, question, StringComparison.Ordinal);
+        string stored = $"{SshFace.Host} {shown}\n";
+        Assert.Equal(stored, folder.Read());
+
+        await using var later = new SshServerPeer(new SshServerPeerOptions { HostKeys = [PeerKeys.Ed25519Host] });
+        await using SshConnection connection = await ConnectAsync(later);
+        later.HostKeys = [PeerKeys.OtherEd25519Host];
+        await Assert.ThrowsAnyAsync<IOException>(() => later.RekeyAsync());
+        SshHostKeyException inBetween = await Assert.ThrowsAsync<SshHostKeyException>(() => connection.Closed);
+        Assert.Equal(HostKeyStatus.Changed, inBetween.Status);
+        Assert.False(await TakeNewKeyAsync(known, inBetween, Token));
+        Assert.Single(questions);
+        Assert.Equal(stored, folder.Read());
+
+        Task<SshConnection> ConnectAsync(SshServerPeer host)
+        {
+            SshConnectionOptions options = SshFace.OptionsFor(host.Route);
+            options.HostKeyVerifier = verifier;
+            return SshConnection.ConnectAsync(options, Token);
         }
 
         Task<bool> AskUserAsync(string text, CancellationToken cancellationToken)

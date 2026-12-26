@@ -63,6 +63,11 @@ public static class RemoteText
         return Build(decoded[..kept], Encoding.UTF8.GetCharCount(utf8) - kept, keepLineBreaks: false);
     }
 
+    // A path of this machine as it is, for the backslashes of one of Windows would double, unless it holds a character that must
+    // not be shown.
+    internal static string EscapePath(string path) =>
+        path.Any(static c => c != '\\' && IsEscaped(c)) ? Escape(path, maxLength: 1_024) : path;
+
     // Whether Escape replaces this character where it keeps no line breaks. The database drivers have the same rules in a
     // helper this module may not reference.
     internal static bool IsEscaped(char c) =>

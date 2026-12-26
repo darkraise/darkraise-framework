@@ -13,6 +13,7 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 [Experimental("DRREMOTE001")]
 internal sealed class KnownHostsJudgement
 {
+    private readonly KnownHostsFileFinding _finding;
     private readonly HostKeyDecision? _decision;
     private readonly SshHostKeyException? _refusal;
 
@@ -24,15 +25,15 @@ internal sealed class KnownHostsJudgement
     )
     {
         IReadOnlyList<SshPublicKey> authorities = finding.Authorities;
+        _finding = finding;
         Status = finding.Status;
-        KnownKeys = finding.Keys;
         UnreadRevocations = finding.UnreadRevocations;
         HostCertificateProblem? found = finding.CoveredAt is null ? null : context.CheckCertificate(authorities, now);
         bool isVouchedFor = found == HostCertificateProblem.None;
         Problem = isVouchedFor ? null : found;
         if (KnownHostsText.Revoked(context, finding) is { } revoked)
         {
-            _refusal = new SshHostKeyException(revoked, context, HostKeyStatus.Revoked);
+            _refusal = new SshHostKeyException(revoked, context, HostKeyStatus.Revoked) { KnownKeys = [.. KnownKeys] };
         }
         else if (isVouchedFor)
         {
@@ -48,7 +49,7 @@ internal sealed class KnownHostsJudgement
         }
         else if (Status == HostKeyStatus.Changed && !asksAboutChangedKeys)
         {
-            _refusal = new SshHostKeyException(KnownHostsText.NotAccepted(context, Status, Problem), context, Status);
+            _refusal = Refused(context, Problem);
         }
 
         // The authority that vouches for the key, or else one that counts, or else any that shows that the host is covered.
@@ -61,7 +62,7 @@ internal sealed class KnownHostsJudgement
     // What is known of the key on its own.
     public HostKeyStatus Status { get; }
 
-    public IReadOnlyList<SshPublicKey> KnownKeys { get; }
+    public IReadOnlyList<SshPublicKey> KnownKeys => _finding.Keys;
 
     // File and line of each line that should revoke a key for the host and cannot be read.
     public IReadOnlyList<string> UnreadRevocations { get; }
@@ -103,6 +104,10 @@ internal sealed class KnownHostsJudgement
 
     // The decision, or null when the application has to be asked. What is refused is thrown.
     public HostKeyDecision? Settle() => _refusal is null ? _decision : throw _refusal;
+
+    // The refusal of a key that is not trusted, for a connect that has shown it with a certificate of its own, maybe.
+    public SshHostKeyException Refused(HostKeyContext context, HostCertificateProblem? problem) =>
+        new(KnownHostsText.NotAccepted(context, _finding, problem), context, Status) { KnownKeys = [.. KnownKeys] };
 
     // Whether the application has to be asked, and is asked what it was asked with these two.
     public bool IsQuestion(HostKeyStatus status, HostCertificateProblem? problem) =>

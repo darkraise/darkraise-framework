@@ -58,6 +58,27 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
         Assert.Equal($"cluster {New}\n", _folder.Read());
     }
 
+    // The refusal has the name that the two steps after a real change need.
+    [Fact]
+    public async Task After_a_real_change_both_steps_take_the_alias_of_the_refusal()
+    {
+        ConfiguredHostKeyVerifier verifier = Over($"cluster {Old}\ncluster {Rsa}\n");
+        var file = new KnownHostsFile(_folder.FilePath);
+        SshHostKeyException refused = await RefusedAsync(verifier, New);
+        Assert.Equal([Key(Old), Key(Rsa)], refused.KnownKeys.ToArray());
+
+        await file.RemoveAsync(refused.Context.Endpoint, Token);
+        await file.AddAsync(refused.Context.Endpoint, refused.Context.Key, cancellationToken: Token);
+
+        Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(new HostKeyContext(Address, Key(New)), Token));
+        foreach (string old in new[] { Old, Rsa })
+        {
+            Assert.Equal(HostKeyStatus.Changed, (await RefusedAsync(verifier, old)).Status);
+        }
+
+        Assert.Empty(_prompts);
+    }
+
     // OpenSSH compares the principals of a certificate with the alias too.
     [Fact]
     public async Task A_certificate_counts_when_it_is_one_for_the_alias()
