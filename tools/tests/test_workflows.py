@@ -169,7 +169,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertNotIn(label, text, name)
         for job, body in jobs(read("portable-tests.yml")).items():
             if job != "macos":
-                self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER, job)
+                self.assertEqual(job_value(body, "runs-on"), "windows-latest" if job == "remote-windows" else LINUX_RUNNER, job)
 
     def test_windows_and_macos_run_only_from_their_dispatch_inputs(self):
         ci = jobs(read("ci.yml"))
@@ -425,7 +425,7 @@ class WorkflowTests(unittest.TestCase):
                 texts = ["\n".join(step) for step in job_steps]
                 checkout = next(text for text in texts if "actions/checkout" in text)
                 self.assertNotRegex(checkout, r"lfs:\s*true")
-                if job in ("webview", "remote"):
+                if job in ("webview", "remote", "remote-windows"):
                     # The renderer's and the Remote tests read only assets committed to git.
                     text = "\n".join(texts)
                     for absent in ("git lfs", "lfs-include"):
@@ -2557,7 +2557,11 @@ class RemoteServersTests(unittest.TestCase):
         self.assertEqual(job_value(jobs(portable)["remote"], "if"), self.JOB_IF)
         for name in ("portable-tests.yml", "ci.yml", "publish.yml"):
             for job, body in jobs(read(name)).items():
-                if (name, job) != ("portable-tests.yml", "remote"):
+                if (name, job) == ("portable-tests.yml", "remote-windows"):
+                    # On the same refs; of that folder it reads the pin of the programs that it starts.
+                    self.assertEqual(job_value(body, "if"), self.JOB_IF)
+                    self.assertEqual(["tools/remote/windows.json"], re.findall(r"tools/remote/[\w./-]*", "\n".join(body)))
+                elif (name, job) != ("portable-tests.yml", "remote"):
                     self.assertNotIn("tools/remote/", "\n".join(body), f"{name} {job}")
 
     def test_the_job_builds_and_publishes_before_the_servers_start(self):

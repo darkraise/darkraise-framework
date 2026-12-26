@@ -1,6 +1,7 @@
 """What a push to a feat/remote* branch runs, what a rest=true dispatch runs, and that nothing falls between the two."""
 import glob
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -15,7 +16,7 @@ from test_nightly_sweep import call_with, evaluate, job_field  # noqa: E402
 from test_workflows import ROOT, jobs, read, step_script, steps, top_level_block  # noqa: E402
 
 REMOTE_REF = "feat/remote-fixture"
-REMOTE = {"tools", "test-remote", "framework-jit", "framework-aot", "framework-agree", "aot-app", "remote"}
+REMOTE = {"tools", "test-remote", "framework-jit", "framework-aot", "framework-agree", "aot-app", "remote", "remote-windows"}
 DATA = {"data-jit", "data-aot", "data-agree", "data-selection", "data-sample"}
 REST = {"tools", "test", "framework-coverage", "webview"} | DATA
 # Measured only on master: a Remote change cannot move it, and alone it takes up to 34 minutes.
@@ -116,8 +117,8 @@ class RemotePushTests(unittest.TestCase):
     def test_every_job_of_a_full_run_is_in_one_of_the_two(self):
         full = set(inner_jobs("push", {}, "feat/fixture"))
         self.assertEqual({"portable", "scenes"}, outer_jobs("push", {}, "feat/fixture"))
-        # test-remote runs a part of test, so a full run leaves it out; remote needs a Remote ref.
-        self.assertEqual((REMOTE | REST | MASTER_ONLY) - {"test-remote", "remote"}, full)
+        # test-remote runs a part of test, so a full run leaves it out; remote and remote-windows need a Remote ref.
+        self.assertEqual((REMOTE | REST | MASTER_ONLY) - {"test-remote", "remote", "remote-windows"}, full)
         # master runs all of them: publish.yml names no part.
         self.assertNotIn("only", call_with(jobs(read("publish.yml"))["portable"]))
 
@@ -261,6 +262,101 @@ class RemoteGuardTests(unittest.TestCase):
                             ("Darkraise.Acceptance.Tests/AcceptanceNamingTests.cs", "Darkraise.Acceptance.Tests")):
             self.assertIn(f"\nnamespace {space};", read_file(os.path.join(ROOT, "tests", path)))
             self.assertTrue(self.runs(space), space)
+
+
+class RemoteWindowsTests(unittest.TestCase):
+    """The job of the module's Windows half: the quick check with both halves, the real programs, and the half natively."""
+
+    HOST = "tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll"
+    BUILT_IF = "${{ !cancelled() && matrix.leg == 'check' && hashFiles('" + HOST + "') != '' }}"
+
+    def setUp(self):
+        self.jobs = jobs(read("portable-tests.yml"))
+        self.body = self.jobs["remote-windows"]
+        self.steps = {step[0].split("name: ")[1]: step for step in steps(self.body) if "- name: " in step[0]}
+
+    def test_it_has_two_legs_on_windows_and_runs_where_the_job_remote_does(self):
+        self.assertEqual("windows-latest", job_field(self.body, "runs-on"))
+        self.assertEqual(job_field(self.jobs["remote"], "if"), job_field(self.body, "if"))
+        self.assertIn("        leg: [check, native]", self.body)
+        self.assertIn("      fail-fast: false", self.body)
+        self.assertNotIn("lfs", "\n".join(self.body))
+        self.assertIn("        run: tools/remote-check.sh", self.steps["Remote check"])
+
+    def test_it_alone_lets_tests_reach_the_credential_manager(self):
+        self.assertIn("      DARKRAISE_CREDENTIAL_TESTS: 1", self.body)
+        for name in ("ci.yml", "portable-tests.yml", "publish.yml", "nightly.yml"):
+            for job, body in jobs(read(name)).items():
+                if job != "remote-windows":
+                    code = [line for line in body if not line.lstrip().startswith("#")]
+                    self.assertNotIn("DARKRAISE_CREDENTIAL_TESTS", "\n".join(code), f"{name} {job}")
+
+    def test_the_real_programs_run_whenever_the_half_was_built_and_first_without_the_agent(self):
+        order = ["Real programs", "Windows' SSH agent off", "Runner tests (agent off)", "Windows' SSH agent on", "Runner tests"]
+        order.append("Windows' SSH agent off again")
+        self.assertEqual(order, [name for name in self.steps if name in order])
+        for name in order[:4]:
+            self.assertIn(f"        if: {self.BUILT_IF}", self.steps[name], name)
+        # Without its agent the other real programs still run; the tests of the agent are red then.
+        self.assertIn(f"        if: {self.BUILT_IF}", self.steps["Runner tests"])
+        self.assertIn("        if: ${{ always() && matrix.leg == 'check' }}", self.steps[order[-1]])
+        self.assertIn("--trait Agent=off", step_script(self.steps["Runner tests (agent off)"]))
+        self.assertIn("--filter .Runner --filter .CredentialManagerTests --not-trait Agent=off", step_script(self.steps["Runner tests"]))
+        for name in ("Runner tests (agent off)", "Runner tests"):
+            self.assertIn("          DARKRAISE_RUNNER_PROGRAMS: ${{ runner.temp }}/remote-programs", self.steps[name])
+
+    def test_every_class_of_runner_tests_is_in_one_of_the_two_steps(self):
+        folder = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Tests", "Remote")
+        users = []
+        for name in sorted(os.listdir(folder)):
+            text = read_file(os.path.join(folder, name)) if name.endswith("Tests.cs") else ""
+            if "RunnerMachine.IsHere" in text:
+                users.append(name)
+                self.assertRegex(name, "^Runner", "the step takes the runner tests by this name")
+                self.assertEqual(name == "RunnerAgentOffTests.cs", '[Trait("Agent", "off")]' in text, name)
+        self.assertIn("RunnerAgentOffTests.cs", users)
+        self.assertGreater(len(users), 3)
+
+    def test_a_skipped_runner_test_is_red_but_for_a_port(self):
+        skip = "skip Darkraise.Win32UI.Tests.Remote.{}: why"
+        port, other = skip.format("RunnerPortTests.A_port"), skip.format("RunnerPageantTests.A_key")
+        for name, said, status, red in (
+            ("Runner tests", port, 0, False),
+            ("Runner tests", other, 0, True),
+            ("Runner tests", port + "\n" + other, 0, True),
+            ("Runner tests", "result: 9 passed, 0 failed", 0, False),
+            ("Runner tests", "FAIL x", 1, True),
+            ("Runner tests (agent off)", "result: 1 passed, 0 failed", 0, False),
+            ("Runner tests (agent off)", port, 0, True),
+            ("Runner tests (agent off)", "FAIL x", 1, True),
+        ):
+            with self.subTest(step=name, said=said), tempfile.TemporaryDirectory() as work:
+                os.makedirs(os.path.join(work, "artifacts", "remote-check"))
+                stub = 'timeout() { printf "%s\\n" "$SAID"; return "$STATUS"; }\n'
+                env = dict(os.environ, SAID=said, STATUS=str(status))
+                command = [shutil.which("bash"), "-e", "-o", "pipefail", "-c", stub + step_script(self.steps[name])]
+                run = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(red, run.returncode != 0, run.stdout + run.stderr)
+
+    def test_the_program_is_pinned_and_a_wrong_hash_is_red(self):
+        with open(os.path.join(ROOT, "tools", "remote", "windows.json"), encoding="utf-8") as handle:
+            pin = json.load(handle)
+        self.assertEqual({"name", "version", "url", "sha256", "file"}, set(pin))
+        self.assertRegex(pin["sha256"], "^[0-9a-f]{64}$")
+        self.assertIn(f"/{pin['version']}/", pin["url"])
+        self.assertTrue(pin["url"].startswith("https://") and pin["url"].endswith("/" + pin["file"]))
+        script = step_script(self.steps["Real programs"])
+        self.assertIn("tools/remote/windows.json", script)
+        self.assertLess(script.index("Get-FileHash"), script.index("throw"))
+
+    def test_the_native_leg_builds_with_the_same_script_and_runs_all_but_timing(self):
+        self.assertIn("        run: tools/remote-check.sh --windows --list", self.steps["Build what it refers to"])
+        publish = "\n".join(self.steps["Publish the Windows half"])
+        self.assertIn("-r win-x64", publish)
+        self.assertIn("-p:RemoteCheckPart=native", publish)
+        self.assertIn("--not-trait Category=Timing", step_script(self.steps["Windows half (win-x64)"]))
+        for name in ("Build what it refers to", "Publish the Windows half", "Windows half (win-x64)"):
+            self.assertIn("matrix.leg == 'native'", "\n".join(self.steps[name]))
 
 
 class ToolTestSplitTests(unittest.TestCase):

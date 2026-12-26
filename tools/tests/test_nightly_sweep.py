@@ -135,9 +135,9 @@ class NightlySweepTests(unittest.TestCase):
         self.assertNotIn("corpus", push)
         self.assertEqual(sorted(push + ["corpus"]), inner("workflow_dispatch", {"corpus": True}))
         self.assertEqual(push, inner("workflow_dispatch", {"aot": True}))
-        # A dispatch on a Remote ref passes remote: one more job, and none beside a sweep's own leg. What a push there runs
+        # A dispatch on a Remote ref passes remote: two more jobs, and none beside a sweep's own leg. What a push there runs
         # is in test_remote_ci_scope.py.
-        self.assertEqual(sorted(push + ["remote"]), inner("workflow_dispatch", {"remote": True}))
+        self.assertEqual(sorted(push + ["remote", "remote-windows"]), inner("workflow_dispatch", {"remote": True}))
         self.assertEqual(["aot-app"], inner("workflow_dispatch", {"aot": True, "sweep": True, "remote": True}))
 
 

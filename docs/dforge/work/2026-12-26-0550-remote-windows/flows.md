@@ -7,7 +7,7 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 
 | Id | Flow or failure | Rules | The draft's tests | To write | Written |
 |---|---|---|---|---|---|
-| E1 | open: flow control, DTR, RTS | 4 | fake SerialDeviceTests.The_flags_say_who_drives_the_lines | fake 4, port 3 | |
+| E1 | open: flow control, DTR, RTS | 4 | fake SerialDeviceTests.The_flags_say_who_drives_the_lines | fake 4, port 3 | port RunnerPortTests.A_port_of_the_runner_opens_and_keeps_its_settings |
 | E2 | open: speed, framing | 4 | fake SerialDeviceTests.The_framing_has_the_numbers_of_Windows | - | |
 | E3 | open: the last program's settings | 4 | fake SerialDeviceTests.Nothing_of_the_settings_before_is_left | - | |
 | E4 | open: time-outs | 5 | fake SerialDeviceTests.A_read_waits_for_the_first_byte_and_a_write_for_as_long_as_it_takes | fake 4 | |
@@ -65,8 +65,8 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 
 | Id | Flow or failure | Rules | The draft's tests | To write | Written |
 |---|---|---|---|---|---|
-| G1 | List over the pipe | 16, 17 | real PageantConnectorTests.The_keys_are_listed_through_the_pipe | runner 3 | |
-| G2 | List over the window | 18, 19, 20, 21 | real PageantConnectorTests.The_keys_are_listed_through_the_window | runner 3 | |
+| G1 | List over the pipe | 16, 17 | real PageantConnectorTests.The_keys_are_listed_through_the_pipe | runner 3 | runner RunnerPageantTests.Pageant_lists_its_key_through_its_pipe |
+| G2 | List over the window | 18, 19, 20, 21 | real PageantConnectorTests.The_keys_are_listed_through_the_window | runner 3 | runner RunnerPageantTests.Pageant_lists_its_key_through_its_window_alone |
 | G3 | Sign, log in over the pipe | 16, 21 | core SshAuthenticatorAgentTests.A_key_of_the_agent_logs_in | real 9, runner 9 | |
 | G4 | Sign, log in over the window | 18, 19, 20, 21 | - | fake 9, runner 9 | |
 | G5 | Pipe there, window not asked | 16 | real PageantConnectorTests.A_pipe_is_taken_and_the_window_is_not_looked_for | - | |
@@ -111,10 +111,10 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | G44 | Jump host and reconnect with one object | 16, 35 | - | fake 9 | |
 | G45 | Connects at once | 16 | real PageantConnectorTests.One_connector_serves_two_connects_at_once | - | |
 | G46 | Pageant's `IdentityAgent` line: quoted, with a space; its real file | 36 | core SshHostResolverLoginTests.An_agent_is_a_variable_a_socket_or_a_pipe | core 9, runner 9 | |
-| G47 | Its pipe gone; Windows' agent off | 37 | core SshAgentConnectorTests.A_pipe_that_does_not_exist_is_given_up_soon | runner 3 | |
+| G47 | Its pipe gone; Windows' agent off | 37 | core SshAgentConnectorTests.A_pipe_that_does_not_exist_is_given_up_soon | runner 3 | runner RunnerAgentOffTests.Without_Windows_agent_a_login_goes_on_with_its_next_method |
 | G48 | Its file not there, empty, or not UTF-8 | 36 | - | core 9 | |
 | G49 | Resolved host plus connector: login, jump host, `ForwardAgent` | 35 | - | fake 9 | |
-| G50 | Windows' agent: list, sign | 37 | core SshAgentConnectorTests.An_agent_answers_over_a_named_pipe | runner 3 | |
+| G50 | Windows' agent: list, sign | 37 | core SshAgentConnectorTests.An_agent_answers_over_a_named_pipe | runner 3 | runner RunnerAgentTests.Windows_own_agent_lists_a_key_and_logs_in_with_it |
 | G51 | Elevated program, normal Pageant (not proved) | 17, 19 | - | - | |
 | G52 | a pipe path with `..` or `.` in `ssh_config` and in code | 36 | - | core 9 | |
 | G53 | a page of the README: one object for login, forwarding, a resolved host | 35 | fake RemoteReadmeTests.The_sample_of_a_section_is_the_body_of_its_test | fake 9 | |
@@ -130,16 +130,16 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | V5 | A secret of 2,560 bytes, and of one more | 22 | fake WindowsSecretStoreTests.A_secret_has_at_most_2560_bytes | vault 10 | |
 | V6 | A name that is refused | 22 | fake WindowsSecretStoreTests.A_name_that_the_rules_refuse_never_reaches_the_vault | - | |
 | V7 | Slash, backslash, colon, other scripts, 512 characters | 22 | fake WindowsSecretStoreTests.A_name_may_hold_everything_else_and_512_characters | vault 10 | |
-| V8 | Spaces at the ends of a name | 22 | - | vault 3 | |
+| V8 | Spaces at the ends of a name | 22 | - | vault 3 | vault CredentialManagerTests.Windows_keeps_spaces_at_the_ends_of_a_name |
 | V9 | An application's name that is refused | 23 | fake WindowsSecretStoreTests.An_application_has_1_to_64_characters_and_no_slash_wildcard_or_control_character | - | |
-| V10 | An application with `:` or `=` | 23 | - | vault 3 | |
+| V10 | An application with `:` or `=` | 23 | - | vault 3 | vault CredentialManagerTests.Windows_keeps_a_colon_and_an_equals_sign_in_an_application |
 | V11 | No entry of that name | 24 | vault CredentialManagerTests.Windows_keeps_a_generic_credential_without_a_user_name | vault 10 | |
 | V12 | The list holds all that the store wrote | 23 | - | vault 10 | |
 | V13 | The list with other programs' entries | 23 | fake CredentialVaultTests.A_list_gives_the_generic_targets_and_clears_every_secret | vault 10 | |
 | V14 | Another program wrote the entry | 23 | - | vault 10 | |
 | V15 | Another program deletes it, or writes it as UTF-16 (the Control Panel itself: not proved) | 23 | - | vault 10 | |
-| V16 | It stays after logging off: `Persist` read back | 23 | - | runner 3 | |
-| V17 | It does not roam: the same | 23 | - | runner 3 | |
+| V16 | It stays after logging off: `Persist` read back | 23 | - | runner 3 | runner RunnerCredentialTests.What_the_store_keeps_outlives_the_logon_and_stays_on_this_computer |
+| V17 | It does not roam: the same | 23 | - | runner 3 | runner RunnerCredentialTests.What_the_store_keeps_outlives_the_logon_and_stays_on_this_computer |
 | V18 | Logon without a store, 1312 (a real SSH logon: not proved) | 24 | fake WindowsSecretStoreTests.A_vault_that_fails_is_an_exception_with_the_number_and_never_none | - | |
 | V19 | Cancelled before it starts | 26 | fake WindowsSecretStoreTests.A_call_cancelled_before_it_starts_never_reaches_the_vault | - | |
 | V20 | Cancelled while it runs | 26 | fake WindowsSecretStoreTests.A_call_runs_off_the_callers_thread_and_ends_once_it_was_started | - | |

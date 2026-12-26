@@ -11,10 +11,12 @@ namespace Darkraise.Win32UI.Tests.Remote;
 public sealed class CredentialManagerTests
 {
     private const int NotFound = 1168;
-    private const string Reason =
+
+    // Also for RunnerCredentialTests, whose entry would outlive the logon.
+    internal const string Reason =
         "It reaches the Credential Manager of this computer, which it does only where DARKRAISE_CREDENTIAL_TESTS is 1.";
 
-    private static bool IsSwitchedOn => Environment.GetEnvironmentVariable("DARKRAISE_CREDENTIAL_TESTS") == "1";
+    internal static bool IsSwitchedOn => Environment.GetEnvironmentVariable("DARKRAISE_CREDENTIAL_TESTS") == "1";
 
     [Fact]
     public void Windows_keeps_a_generic_credential_without_a_user_name()
@@ -78,6 +80,105 @@ public sealed class CredentialManagerTests
             // Not through the store, whose exception would hide the first failure.
             CredentialVault.Session.Delete($"Darkraise.Tests/{name}");
         }
+    }
+
+    // What Windows makes of odd names, asked of the vault itself: the rules of the store follow from it. Each prints what came back.
+    [Theory]
+    [InlineData(" name")]
+    [InlineData("name ")]
+    [InlineData("  name  ")]
+    public void Windows_keeps_spaces_at_the_ends_of_a_name(string name)
+    {
+        Assert.SkipUnless(IsSwitchedOn, Reason);
+        string application = $"Darkraise.Tests.{Guid.NewGuid():N}";
+
+        // The name without its spaces is another one.
+        Assert.Equal(
+            $"written 0, listed [<{application}/{name}>], itself 0, <{application}/{name.Trim()}> {NotFound}",
+            Describe(application, name, $"{application}/{name.Trim()}")
+        );
+    }
+
+    [Theory]
+    [InlineData("a:b")]
+    [InlineData("a=b")]
+    [InlineData("a:b=c")]
+    [InlineData("LegacyGeneric:target=a")]
+    public void Windows_keeps_a_colon_and_an_equals_sign_in_an_application(string start)
+    {
+        Assert.SkipUnless(IsSwitchedOn, Reason);
+        string rest = $"Darkraise.Tests.{Guid.NewGuid():N}";
+
+        // What stands behind the sign is not the whole name.
+        string behind = $"{start[(start.LastIndexOfAny([':', '=']) + 1)..]}{rest}/name";
+        Assert.Equal(
+            $"written 0, listed [<{start}{rest}/name>], itself 0, <{behind}> {NotFound}",
+            Describe(start + rest, "name", behind)
+        );
+    }
+
+    [Theory]
+    [InlineData("name", "NAME")]
+    [InlineData("r\u00E9n\u00E9e", "R\u00C9N\u00C9E")]
+    [InlineData("\u03B1\u03B2\u03B3", "\u0391\u0392\u0393")]
+    [InlineData("\u0438\u043C\u044F", "\u0418\u041C\u042F")]
+    public void Windows_takes_two_cases_of_a_name_for_one(string lower, string upper)
+    {
+        Assert.SkipUnless(IsSwitchedOn, Reason);
+        CredentialVault vault = CredentialVault.Session;
+        string application = $"Darkraise.Tests.{Guid.NewGuid():N}";
+        string[] names = [$"{application}/{lower}", $"{application}/{upper}", $"{application}/{lower}2"];
+        try
+        {
+            Assert.Equal(0, vault.Write(names[0], "first"u8));
+            Assert.Equal(0, vault.Write(names[1], "second"u8));
+
+            // Another name stays another one.
+            Assert.Equal(0, vault.Write(names[2], "third"u8));
+            Assert.Equal(0, vault.List(application + "/*", out IReadOnlyList<string> targets));
+
+            Assert.True(targets.Count == 2, $"listed [{string.Join(", ", targets)}]");
+            Assert.Equal("second"u8.ToArray(), Read(vault, names[0]));
+            Assert.Equal("second"u8.ToArray(), Read(vault, names[1]));
+            Assert.Equal("third"u8.ToArray(), Read(vault, names[2]));
+        }
+        finally
+        {
+            foreach (string name in names)
+            {
+                vault.Delete(name);
+            }
+        }
+    }
+
+    // Writes an entry and says what Windows made of it: the errors of the write and of two reads, and the names in the list.
+    private static string Describe(string application, string name, string other)
+    {
+        CredentialVault vault = CredentialVault.Session;
+        string target = $"{application}/{name}";
+        IReadOnlyList<string> targets = [];
+        try
+        {
+            int written = vault.Write(target, "secret"u8);
+            int listed = vault.List(application + "/*", out targets);
+            string names = listed == 0 ? string.Join(", ", targets.Select(static found => $"<{found}>")) : $"error {listed}";
+            return $"written {written}, listed [{names}], itself {ErrorOfRead(vault, target)}, <{other}> {ErrorOfRead(vault, other)}";
+        }
+        finally
+        {
+            // Also under the names that Windows gave it.
+            foreach (string found in targets.Append(target).Append(other))
+            {
+                vault.Delete(found);
+            }
+        }
+    }
+
+    private static int ErrorOfRead(CredentialVault vault, string target)
+    {
+        int error = vault.Read(target, out RemoteSecret? secret);
+        secret?.Dispose();
+        return error;
     }
 
     private static byte[]? Read(CredentialVault vault, string target)

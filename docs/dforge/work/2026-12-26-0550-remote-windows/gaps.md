@@ -33,7 +33,7 @@ One line, one test at least, in its phase; the phase writes its name under "Test
 | N27 | 36 | A segment `.` or `..`, by `/` and by `\`, in the constructor and in `IdentityAgent`; a name that only holds dots, as `a..b`, is let in | 9 | |
 | N28 | 21 | A window that gives 0 to the binding still logs in, unbound | 9 | |
 | N29 | 22 | The longest target, 64 + 1 + 512 characters, is written, listed and removed by Windows | 10 | |
-| N30 | 22 | Windows itself takes two cases of a name for one when it writes, also outside ASCII | 3 | |
+| N30 | 22 | Windows itself takes two cases of a name for one when it writes, also outside ASCII | 3 | CredentialManagerTests.Windows_takes_two_cases_of_a_name_for_one |
 | N31 | 23 | `UserName` and `Comment` null, `Type` generic, `Persist` as asked for, read back from Windows, also when another program had written the entry with both | 10 | |
 | N32 | 23 | A store whose application is written in another case sees the same entries | 10 | |
 | N33 | 24 | Weak: `WindowsSecretStoreTests.A_message_escapes_what_would_reorder_it` asks `get` alone: `set` and `remove` too | 10 | |

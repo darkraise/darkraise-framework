@@ -8,10 +8,11 @@ name: Portable tests
 # objects (register.json) unless the caller passes corpus, the framework jobs only the one asset that their tests read;
 # publish.yml inherits the same fetch and gate. The Linux run is the gate; the dev host runs only filtered checks. With
 # database, the Linux leg then starts the database servers and runs the Category=Database tests as the suite data. With
-# remote, the remote job starts the SSH test servers and runs the Category=RemoteServer tests; publish.yml never passes
-# it. With only, the caller asks for a part: a push to a feat/remote* branch runs remote, the jobs that a change to the
-# Remote module can turn red, and a dispatch with rest=true runs rest, all others but serving-memory, which runs in a full
-# run alone. tools/tests/test_remote_ci_scope.py holds that nothing falls between the two.
+# remote, the remote job starts the SSH test servers and runs the Category=RemoteServer tests, and remote-windows checks the
+# module and its Windows half on windows-latest; publish.yml never passes it. With only, the caller asks for a part: a push to
+# a feat/remote* branch runs remote, the jobs that a change to the Remote module can turn red, and a dispatch with rest=true
+# runs rest, all others but serving-memory, which runs in a full run alone. tools/tests/test_remote_ci_scope.py holds that
+# nothing falls between the two.
 on:
   workflow_call:
     inputs:
@@ -41,10 +42,10 @@ env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel Linux jobs, each bounded at 15 minutes except framework-coverage, webview and
-  # data-sample (12), the two agree jobs (5), remote (20) and serving-memory (60); the remote job runs only on the Remote
-  # programme's refs, test-remote only in their push run, and the corpus job only from a corpus dispatch. Tool tests run
-  # with .NET installed: several of them skip without it.
+  # The push run is these parallel jobs, on Linux but for remote-windows, each bounded at 15 minutes except
+  # framework-coverage, webview and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (60); remote and
+  # remote-windows run only on the Remote programme's refs, test-remote only in their push run, and the corpus job only from
+  # a corpus dispatch. Tool tests run with .NET installed: several of them skip without it.
   tools:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' || inputs.only == 'remote' || inputs.only == 'rest' }}
@@ -1589,6 +1590,137 @@ jobs:
       - name: Shut down the build server
         if: always()
         run: dotnet build-server shutdown || true
+
+
+  # The Remote module on Windows, with its Windows half (serial ports, Pageant, stored secrets), on the refs of that programme
+  # alone. check: tools/remote-check.sh, then the tests that need this computer: a real Pageant, Windows' own SSH agent, first
+  # off and then on, and credentials that are kept. native: the quick program of the half, compiled for win-x64 and run. This is
+  # the one place that sets DARKRAISE_CREDENTIAL_TESTS: on a person's computer only once its owner has said yes.
+  remote-windows:
+    runs-on: windows-latest
+    if: ${{ inputs.remote && (inputs.only == '' || inputs.only == 'remote') }}
+    permissions:
+      contents: read
+      actions: read
+    name: remote-windows (${{ matrix.leg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [check, native]
+    timeout-minutes: 15
+    env:
+      DARKRAISE_CREDENTIAL_TESTS: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Runner facts
+        shell: pwsh
+        run: |
+          Write-Output "Windows: $([Environment]::OSVersion.Version), processors: $([Environment]::ProcessorCount)"
+          $user = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+          Write-Output "user: $($user.Identity.Name), elevated: $($user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
+          Write-Output "serial ports: $(([IO.Ports.SerialPort]::GetPortNames() | Sort-Object) -join ', ')."
+          Get-Service ssh-agent -ErrorAction Continue | Format-List Name, Status, StartType
+
+      # Both halves: the module's own tests run on Windows here too.
+      - name: Remote check
+        if: ${{ matrix.leg == 'check' }}
+        timeout-minutes: 10
+        shell: bash
+        run: tools/remote-check.sh
+
+      - name: Real programs
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $pin = Get-Content tools/remote/windows.json -Raw | ConvertFrom-Json
+          $folder = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/remote-programs"
+          $program = Join-Path $folder $pin.file
+          curl.exe --fail --location --silent --show-error --max-time 30 --retry 2 --retry-all-errors --output $program $pin.url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash -Algorithm SHA256 $program).Hash.ToLowerInvariant()
+          if ($hash -ne $pin.sha256) { Remove-Item $program; throw "$($pin.name) $($pin.version) has the SHA-256 $hash and not the pinned one" }
+
+      # As Windows ships. An image whose agent runs is brought to that state, and one without the service fails here.
+      - name: Windows' SSH agent off
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        shell: pwsh
+        run: Stop-Service ssh-agent
+
+      - name: Runner tests (agent off)
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        shell: bash
+        env:
+          DARKRAISE_RUNNER_PROGRAMS: ${{ runner.temp }}/remote-programs
+        run: |
+          log=artifacts/remote-check/runner-agent-off
+          timeout -k 10 120 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
+            --trait Agent=off --minimum-expected-tests 1 --verbose --journal "$log.journal" | tee "$log.log"
+          if grep '^skip ' "$log.log"; then echo "::error::a runner test skipped"; exit 1; fi
+
+      - name: Windows' SSH agent on
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        shell: pwsh
+        run: |
+          Set-Service ssh-agent -StartupType Manual
+          Start-Service ssh-agent
+
+      # The tests of the Credential Manager once more, so that this step alone shows every test that runs on no person's computer.
+      - name: Runner tests
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        shell: bash
+        env:
+          DARKRAISE_RUNNER_PROGRAMS: ${{ runner.temp }}/remote-programs
+        run: |
+          log=artifacts/remote-check/runner
+          timeout -k 10 240 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
+            --filter .Runner --filter .CredentialManagerTests --not-trait Agent=off --minimum-expected-tests 21 --verbose \
+            --journal "$log.journal" | tee "$log.log"
+          # Only a test that needs a serial port may skip.
+          if grep '^skip ' "$log.log" | grep -v '\.RunnerPortTests\.'; then echo "::error::a runner test skipped"; exit 1; fi
+
+      - name: Windows' SSH agent off again
+        if: ${{ always() && matrix.leg == 'check' }}
+        shell: pwsh
+        run: |
+          Stop-Service ssh-agent
+          Set-Service ssh-agent -StartupType Disabled
+
+      # Core without the module and the test framework; it compiles the half under the JIT too and lists its tests.
+      - name: Build what it refers to
+        if: ${{ matrix.leg == 'native' }}
+        shell: bash
+        run: tools/remote-check.sh --windows --list
+
+      # Not in bash, which hands the linker's search for Visual Studio a PATH without it.
+      - name: Publish the Windows half
+        if: ${{ matrix.leg == 'native' }}
+        shell: pwsh
+        run: >-
+          dotnet publish tests/Darkraise.Win32UI.Remote.Dev/Darkraise.Win32UI.Remote.Dev.csproj -c Release -r win-x64
+          -p:RemoteCheckPart=native -o artifacts/remote-native -m:2 -nologo
+
+      - name: Windows half (win-x64)
+        if: ${{ matrix.leg == 'native' }}
+        shell: bash
+        run: |
+          timeout -k 10 240 artifacts/remote-native/Darkraise.Remote.Testing.exe \
+            --not-trait Category=Timing --minimum-expected-tests 250 --journal artifacts/remote-check/native.journal
+
+      - name: Upload the logs
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: remote-windows-${{ matrix.leg }}
+          path: |
+            artifacts/remote-check/*.log
+            artifacts/remote-check/*.journal
+          if-no-files-found: ignore
+          retention-days: 7
 
 
   # A corpus dispatch's own job: every LFS asset, the generated corpora, the corpus tests and the conformance theory

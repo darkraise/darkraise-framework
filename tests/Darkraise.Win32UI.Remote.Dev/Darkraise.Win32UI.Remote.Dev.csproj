@@ -33,7 +33,7 @@
     <Reference Include="Darkraise">
       <HintPath>../../src/Darkraise/bin/without-remote/net10.0/Darkraise.dll</HintPath>
     </Reference>
-    <Reference Include="darkraise-core-tests">
+    <Reference Include="darkraise-core-tests" Condition="'$(RemoteCheckPart)' != 'native'">
       <HintPath>../Darkraise.Remote.Dev/bin/$(Configuration)/net10.0/darkraise-core-tests.dll</HintPath>
     </Reference>
   </ItemGroup>
@@ -57,6 +57,24 @@
       <HintPath>../../src/Darkraise.Testing/bin/$(Configuration)/net10.0/Darkraise.Testing.dll</HintPath>
     </Reference>
     <Analyzer Include="../../src/Darkraise.Testing.Generators/bin/$(Configuration)/netstandard2.0/Darkraise.Testing.Generators.dll" />
+  </ItemGroup>
+  <!-- And once natively (RemoteCheckPart=native), which the job remote-windows publishes for win-x64: without the tests that read the
+       types by reflection, for the native compiler leaves out what nothing calls. The module and its test support are compiled into it,
+       under the name to which core grants its internals: by a reference to their program all its tests would be compiled natively too,
+       which takes minutes. -->
+  <PropertyGroup Condition="'$(RemoteCheckPart)' == 'native'">
+    <PublishAot>true</PublishAot>
+    <AssemblyName>Darkraise.Remote.Testing</AssemblyName>
+    <!-- Seams of the module that only its own tests set. -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+    <IntermediateOutputPath>obj/native/$(Configuration)/</IntermediateOutputPath>
+    <OutputPath>bin/native/$(Configuration)/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RemoteCheckPart)' == 'native'">
+    <Compile Remove="../Darkraise.Win32UI.Tests/Remote/RemoteMarkingTests.cs;../Darkraise.Win32UI.Tests/Remote/RemoteSurfaceTests.cs" />
+    <Compile Remove="../Darkraise.Tests/Remote/Guards/RemoteSurfaceRules.cs" />
+    <Compile Include="../../src/Darkraise/Remote/**/*.cs" LinkBase="module" />
+    <Compile Include="../Darkraise.Remote.Testing/**/*.cs" Exclude="../Darkraise.Remote.Testing/bin/**;../Darkraise.Remote.Testing/obj/**" LinkBase="support" />
   </ItemGroup>
   <PropertyGroup Condition="'$(RemoteCheckPart)' == 'analyzers'">
     <OutputType>Library</OutputType>
