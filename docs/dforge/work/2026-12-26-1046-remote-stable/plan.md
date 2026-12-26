@@ -357,3 +357,4 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 9 · T-7: the README and the XML of `Phase` say which refusals are transient, and that an SFTP session that ends alone has no phase either
 - 2026-12-26 · phase 9 · Changed tests, none asks less: `AssertNames` and `AssertQuotes` of the two answer tests expect the host where the refusal is transient (row 19), and the callbacks take the request. F21 is planted in both kinds of proxy; `planted.md` says so
 - 2026-12-26 · phase 9 · Check: 47, 44 and 46 s for `tools/remote-check.sh`, 6,006 and 381 tests. The paper differs from that of phase 8 in rows 17 and 18 alone; row 19 changes no line of it
+- 2026-12-26 · phase 9 · F21 and F22 found, 30 s. `before_push.sh guards` on dffcd27b1 well: 36,812, 102 and 6,148 tests, none failed; one and 124 of the last two skipped. The lists were not run
