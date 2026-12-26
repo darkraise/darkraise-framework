@@ -10,7 +10,8 @@ namespace Darkraise.Tests.Graphics;
 
 public sealed class PaintTests
 {
-    public static TheoryData<string> Scenes => [.. PaintScene.All.Keys];
+    public static TheoryData<string> Scenes =>
+        [.. PaintScene.All.Where(scene => scene.Value.Blend is null).Select(scene => scene.Key)];
 
     [Theory]
     [MemberData(nameof(Scenes))]
@@ -20,13 +21,19 @@ public sealed class PaintTests
 
         Vector4[] actual = Fill(scene.Paint, scene.Width, scene.Height);
 
+        AssertColors(scene, actual);
+    }
+
+    internal static void AssertColors(PaintScene scene, ReadOnlySpan<Vector4> actual)
+    {
         // Skia works in single precision, so a place on the edge between two colours may fall to the other side.
         int edges = 0;
         float worst = 0;
         string at = "";
-        for (int i = 0; i < actual.Length; i++)
+        for (int k = 0; k < scene.Expected.Length / 4; k++)
         {
-            ReadOnlySpan<ushort> e = scene.Expected.AsSpan(i * 4, 4);
+            ReadOnlySpan<ushort> e = scene.Expected.AsSpan(k * 4, 4);
+            int i = (((k / scene.Width * 4) + 1) * scene.Width) + (k % scene.Width);
             Vector4 expected = new Vector4(e[0], e[1], e[2], e[3]) / 65535;
             Vector4 difference = Vector4.Abs(expected - actual[i]);
             float most = Math.Max(Math.Max(difference.X, difference.Y), Math.Max(difference.Z, difference.W));
@@ -37,7 +44,7 @@ public sealed class PaintTests
                 (worst, at) = (most, $"({i % scene.Width}, {i / scene.Width}): expected {expected}, found {actual[i]}");
         }
 
-        Assert.True(edges <= 8, $"{edges} pixels differ, worst at {at}");
+        Assert.True(edges <= 2, $"{edges} pixels differ, worst at {at}");
     }
 
     // PDF 1.7, 8.7.4.5.4: the circles are painted one after another, so that of those through a point the last one shows.

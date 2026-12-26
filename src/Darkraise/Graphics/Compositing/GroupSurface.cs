@@ -1,0 +1,120 @@
+using System.Numerics;
+using Darkraise.Imaging.Primitives;
+
+namespace Darkraise.Graphics;
+
+// A group's layer (PDF 1.7, 11.4). The layer of a group that is not isolated starts as a copy of what lies under it, and its
+// own alpha is kept apart; Finish takes the copy out again.
+internal sealed class GroupSurface : Surface
+{
+    private readonly bool _knockout;
+    private readonly Vector4[] _colors;
+    private readonly Vector4[]? _backdrop;
+    private readonly float[]? _alpha;
+    private readonly float[]? _shape;
+
+    internal GroupSurface(RectI bounds, Surface parent, bool isolated, bool knockout, bool keepsShape)
+        : base(bounds)
+    {
+        _knockout = knockout;
+        KeepsShape = keepsShape || knockout;
+        long count = (long)bounds.Width * bounds.Height;
+        _colors = new Vector4[count];
+        if (keepsShape)
+            _shape = new float[count];
+        if (isolated)
+            return;
+        _alpha = new float[count];
+        for (int y = 0; y < bounds.Height; y++)
+            parent.ReadBackdrop(bounds.X, bounds.Y + y, _colors.AsSpan(y * bounds.Width, bounds.Width));
+        _backdrop = _colors.AsSpan().ToArray();
+    }
+
+    internal override bool KeepsShape { get; }
+
+    internal bool IsIsolated => _alpha is null;
+
+    internal ReadOnlySpan<Vector4> Colors => _colors;
+
+    // The bytes a layer of these bounds takes at most.
+    internal static long BytesOf(RectI bounds, bool isolated) => (long)bounds.Width * bounds.Height * (isolated ? 20 : 40);
+
+    internal override void Composite(int x, int y, ReadOnlySpan<Vector4> colors, ReadOnlySpan<float> shape, PaintBlend blend)
+    {
+        int first = At(x, y);
+        for (int i = 0; i < colors.Length; i++)
+        {
+            int at = first + i;
+            Vector4 color = colors[i];
+            if (_knockout)
+            {
+                // The object replaces, as far as its shape goes, what the group had here by itself over the backdrop.
+                Vector4 under = _backdrop is null ? Vector4.Zero : _backdrop[at];
+                float rest = 1 - shape[i];
+                _colors[at] = Blending.Over(under, color, blend) + ((_colors[at] - under) * rest);
+                if (_alpha is not null)
+                    _alpha[at] = color.W + (_alpha[at] * rest);
+            }
+            else
+            {
+                _colors[at] = Blending.Over(_colors[at], color, blend);
+                if (_alpha is not null)
+                    _alpha[at] = color.W + (_alpha[at] * (1 - color.W));
+            }
+
+            if (_shape is not null)
+                _shape[at] = shape[i] + (_shape[at] * (1 - shape[i]));
+        }
+    }
+
+    internal override bool TryFill(int x, int y, int count, Vector4 color)
+    {
+        if (_alpha is not null || KeepsShape)
+            return false;
+        _colors.AsSpan(At(x, y), count).Fill(color);
+        return true;
+    }
+
+    internal override void ReadBackdrop(int x, int y, Span<Vector4> colors)
+    {
+        Vector4[]? from = _knockout ? _backdrop : _colors;
+        if (from is null)
+            colors.Clear();
+        else
+            from.AsSpan(At(x, y), colors.Length).CopyTo(colors);
+    }
+
+    // A row of the group's result, without what lay under it.
+    internal void Finish(int y, Span<Vector4> colors, Span<float> shape)
+    {
+        int first = At(Bounds.X, y);
+        if (_shape is null)
+            shape.Fill(1);
+        else
+            _shape.AsSpan(first, shape.Length).CopyTo(shape);
+        if (_alpha is null || _backdrop is null)
+        {
+            _colors.AsSpan(first, colors.Length).CopyTo(colors);
+            return;
+        }
+
+        for (int i = 0; i < colors.Length; i++)
+        {
+            Vector4 all = _colors[first + i],
+                under = _backdrop[first + i];
+            float alpha = _alpha[first + i];
+            if (!(alpha > 0 && all.W > 0))
+            {
+                colors[i] = Vector4.Zero;
+                continue;
+            }
+
+            // C = Cn + (Cn - C0) * a0 * (1 - ag) / ag, multiplied by ag.
+            Vector4 mean = all / all.W;
+            Vector4 color = (mean * alpha) + (((mean * under.W) - under) * (1 - alpha));
+            colors[i] = Vector4.Max(color, Vector4.Zero) with { W = alpha };
+        }
+    }
+
+    private int At(int x, int y) => ((y - Bounds.Y) * Bounds.Width) + x - Bounds.X;
+}

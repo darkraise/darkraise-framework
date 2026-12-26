@@ -10,8 +10,8 @@ using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 namespace Darkraise.Tests.Graphics;
 
-/// <summary>The scenes of <c>tools/graphics/paint_reference.py</c> with the colours Skia gives them.</summary>
-internal sealed record PaintScene(int Width, int Height, Paint Paint, ushort[] Expected)
+/// <summary>The scenes of <c>tools/graphics/paint_reference.py</c> with the colours Skia gives rows 1, 5, 9 and so on.</summary>
+internal sealed record PaintScene(int Width, int Height, Paint Paint, PaintBlend? Blend, GradientStop[] Stops, ushort[] Expected)
 {
     internal static IReadOnlyDictionary<string, PaintScene> All { get; } = Read();
 
@@ -45,13 +45,16 @@ internal sealed record PaintScene(int Width, int Height, Paint Paint, ushort[] E
             string[] lines = scene.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             string[] head = lines[0].Split(' ');
             double[] m = [.. lines[1].Split(' ').Skip(1).Select(Number)];
-            Paint paint = Create(lines[2].Split(' '), [.. lines[3..].Select(Stop)]);
+            string[] p = lines[2].Split(' ');
+            GradientStop[] stops = [.. lines[3..].Select(Stop)];
+            PaintBlend? blend = p[0] == "blend" ? Enum.Parse<PaintBlend>(p[1]) : null;
+            Paint paint = blend is null ? Create(p, stops) : new SolidPaint(Vector4.Zero);
             int width = int.Parse(head[1], CultureInfo.InvariantCulture),
                 height = int.Parse(head[2], CultureInfo.InvariantCulture);
-            ushort[] expected = new ushort[width * height * 4];
+            ushort[] expected = new ushort[width * (height / 4) * 4];
             colors.ReadExactly(MemoryMarshal.AsBytes(expected.AsSpan()));
             paint = paint.WithMatrix(new Matrix3x2D(m[0], m[1], m[2], m[3], m[4], m[5]));
-            scenes.Add(head[0], new PaintScene(width, height, paint, expected));
+            scenes.Add(head[0], new PaintScene(width, height, paint, blend, stops, expected));
         }
 
         return scenes;

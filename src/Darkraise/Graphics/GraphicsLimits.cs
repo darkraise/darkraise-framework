@@ -38,4 +38,16 @@ public sealed record GraphicsLimits
             field = value;
         }
     } = 1L << 28;
+
+    /// <summary>The most bytes the layers of open groups and the clips of a canvas may take at one time.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    public long MaxLayerBytes
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            field = value;
+        }
+    } = 1L << 30;
 }

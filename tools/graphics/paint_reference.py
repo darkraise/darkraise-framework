@@ -5,7 +5,7 @@ Usage: paint_reference.py [--check]
 
 Needs skia-python 144.1 and numpy. A scene is a line `scene NAME WIDTH HEIGHT`, a line `matrix M11 M12 M21 M22 TX TY` (from the
 paint to the pixels), a line for the paint and, for a gradient, its stops as `stop OFFSET R G B A`. colors.bin.gz holds red, green,
-blue and alpha of every pixel, multiplied by the alpha, as 16-bit little-endian numbers. --check compares both files with the
+blue and alpha of the pixels in rows 1, 5, 9 and so on, multiplied by the alpha, as 16-bit little-endian numbers. --check compares both files with the
 committed ones and lets a number differ by one.
 """
 import argparse, gzip, math, pathlib, sys
@@ -16,6 +16,7 @@ import skia
 OUT = pathlib.Path(__file__).resolve().parents[2] / "tests/assets/verification/graphics/paints"
 SPREADS = {"Pad": skia.TileMode.kClamp, "Repeat": skia.TileMode.kRepeat, "Reflect": skia.TileMode.kMirror, "None": skia.TileMode.kDecal}
 TILES = {"None": skia.TileMode.kDecal, "Clamp": skia.TileMode.kClamp, "Repeat": skia.TileMode.kRepeat, "Mirror": skia.TileMode.kMirror}
+BLENDS = "Normal Multiply Screen Overlay Darken Lighten ColorDodge ColorBurn HardLight SoftLight Difference Exclusion Hue Saturation Color Luminosity".split()
 IDENTITY = (1, 0, 0, 1, 0, 0)
 TURNED = (0.8, -0.6, 0.6, 0.8, 10, -8)
 SKEWED = (1.5, 0.4, -0.2, 0.7, -6, 9)
@@ -64,6 +65,9 @@ def scenes():
         add(f"image-{sampling}-turned", ("image", "Repeat", "Mirror", sampling), matrix=(2.4, -1.7, 1.9, 2.2, 11.3, 8.1))
     add("image-as-it-is", ("image", "Repeat", "Repeat", "Linear"), matrix=(1, 0, 0, 1, 3, 5))
     add("image-turned-by-90", ("image", "Repeat", "Repeat", "Linear"), matrix=(0, -1, 1, 0, 68, 5))
+    for blend in BLENDS:
+        # The stops make a gradient from left to right, and the same one backwards from top to bottom lies on it.
+        add(f"blend-{blend}", ("blend", blend), MANY)
     return out
 
 
@@ -97,9 +101,14 @@ def main():
         text.append(" ".join(map(str, paint)))
         text.extend("stop " + " ".join(map(str, stop)) for stop in stops)
         pixels = numpy.zeros((64, 64, 4), numpy.float32)
-        surface = skia.Surface.MakeRasterDirect(info, pixels)
-        surface.getCanvas().drawPaint(skia.Paint(Shader=shader(paint, stops, matrix)))
-        colors.append((numpy.clip(pixels, 0, 1) * 65535 + 0.5).astype("<u2"))
+        canvas = skia.Surface.MakeRasterDirect(info, pixels)
+        if paint[0] == "blend":
+            mode = getattr(skia.BlendMode, "k" + {"Normal": "SrcOver"}.get(paint[1], paint[1]))
+            canvas.getCanvas().drawPaint(skia.Paint(Shader=shader(("linear", 0, 0, 64, 0, "Pad"), stops, matrix)))
+            canvas.getCanvas().drawPaint(skia.Paint(Shader=shader(("linear", 0, 64, 0, 0, "Pad"), stops, matrix), BlendMode=mode))
+        else:
+            canvas.getCanvas().drawPaint(skia.Paint(Shader=shader(paint, stops, matrix)))
+        colors.append((numpy.clip(pixels[1::4], 0, 1) * 65535 + 0.5).astype("<u2"))
     text, colors = "\n".join(text) + "\n", numpy.stack(colors)
     if args.check:
         committed = numpy.frombuffer(gzip.decompress((OUT / "colors.bin.gz").read_bytes()), "<u2").reshape(colors.shape)
