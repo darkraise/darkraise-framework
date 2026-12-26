@@ -15,7 +15,8 @@ namespace Darkraise.Tests.Net;
 //   call.Response            the listener's own, for an answer in pieces: set it up, write to OutputStream, flush, Close
 //   call.Stopped             cancelled when the site is disposed; a callback that waits takes it
 //
-// The body is read before the callback runs. A callback that throws breaks its connection off.
+// The body is read before the callback runs. A callback that throws breaks its connection off: the client gets no answer, or on Linux the
+// head of one whose body is missing. An answer in pieces that has begun ends there as if it were whole; LoopbackServer breaks one off.
 internal sealed class HttpSite : IAsyncDisposable
 {
     private readonly HttpListener _listener;
@@ -103,6 +104,14 @@ internal sealed class HttpSite : IAsyncDisposable
         {
             try
             {
+                // .NET's own listener, which is not Windows', sends an answer that has not begun before it aborts: an empty 200.
+                // With a length that no body follows, the client sees that it was cut off.
+                context.Response.ContentLength64 = 1;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ProtocolViolationException) { }
+
+            try
+            {
                 context.Response.Abort();
             }
             // The listener was closed first, and that has broken the connection off.
@@ -113,9 +122,16 @@ internal sealed class HttpSite : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync().ConfigureAwait(false);
+        // The calls break off by themselves first: the listener would close them with an empty 200 on Linux.
+        await WaitForCallsAsync().ConfigureAwait(false);
         _listener.Close();
         await _accepting.ConfigureAwait(false);
+        await WaitForCallsAsync().ConfigureAwait(false);
+        _stop.Dispose();
+    }
 
+    private async Task WaitForCallsAsync()
+    {
         Task[] answering;
         lock (_gate)
             answering = [.. _answering];
@@ -124,8 +140,6 @@ internal sealed class HttpSite : IAsyncDisposable
             await Task.WhenAll(answering).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         }
         catch (TimeoutException) { }
-
-        _stop.Dispose();
     }
 }
 

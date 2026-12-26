@@ -80,6 +80,18 @@ public sealed class HttpSiteTests
     }
 
     [Fact]
+    public async Task A_callback_that_throws_breaks_its_call_off()
+    {
+        await using var site = new HttpSite(_ => throw new InvalidOperationException("scripted"));
+        using var client = new RestClient();
+
+        var response = await client.Get(site.Url).ExecuteAsync().WaitAsync(Guard);
+
+        Assert.IsType<HttpRequestException>(response.ErrorException);
+        Assert.False(response.IsSuccessful);
+    }
+
+    [Fact]
     public async Task A_site_that_is_disposed_ends_its_calls_and_frees_its_port()
     {
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
