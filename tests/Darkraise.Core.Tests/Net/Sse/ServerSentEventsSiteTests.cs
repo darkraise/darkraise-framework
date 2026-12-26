@@ -14,17 +14,17 @@ public sealed class ServerSentEventsSiteTests
     [Fact]
     public async Task Pieces_that_cut_a_line_and_a_character_are_whole_events()
     {
-        var clock = new ReadCounter();
+        var clock = new ManualClock();
         var stream = Encoding.UTF8.GetBytes("event: grüße\r\nid: 1\r\ndata: 世界 🌍\r\ndata: zwei\r\n\r\ndata: last\n\n");
         await using var site = new HttpSite(async call =>
         {
             Open(call, "text/event-stream; charset=utf-8");
-            var reads = clock.Timers;
+            var reads = clock.Created;
             await SendAsync(call, ": the pieces follow\n\n");
             // One byte at a time, each only when the client has taken the one before and reads again.
             foreach (var single in stream)
             {
-                reads = await clock.NextReadAsync(reads);
+                reads = await NextReadAsync(clock, reads);
                 await SendAsync(call, [single]);
             }
             call.Response.Close();
@@ -251,30 +251,19 @@ public sealed class ServerSentEventsSiteTests
         return all;
     }
 
-    /// <summary>The clock of the system, on which each read of a body starts a timer of its own.</summary>
-    private sealed class ReadCounter : TimeProvider
+    /// <summary>
+    /// Waits for a timer after the first <paramref name="known"/> and returns how many there are then: each read of a body starts
+    /// one of its own.
+    /// </summary>
+    private static async Task<int> NextReadAsync(ManualClock clock, int known)
     {
-        private int _timers;
-
-        public int Timers => Volatile.Read(ref _timers);
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        var waited = Stopwatch.StartNew();
+        while (clock.Created <= known)
         {
-            Interlocked.Increment(ref _timers);
-            return base.CreateTimer(callback, state, dueTime, period);
+            if (waited.Elapsed > TimeSpan.FromSeconds(30))
+                throw new TimeoutException("The client does not read on.");
+            await Task.Yield();
         }
-
-        /// <summary>Waits for a timer after the first <paramref name="known"/> and returns how many there are then.</summary>
-        public async Task<int> NextReadAsync(int known)
-        {
-            var waited = Stopwatch.StartNew();
-            while (Timers <= known)
-            {
-                if (waited.Elapsed > TimeSpan.FromSeconds(30))
-                    throw new TimeoutException("The client does not read on.");
-                await Task.Yield();
-            }
-            return Timers;
-        }
+        return clock.Created;
     }
 }
