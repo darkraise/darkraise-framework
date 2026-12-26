@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Graphics`: a portable vector canvas on `PixelBuffer`. `Canvas` fills and strokes paths and draws pictures with
+  exact area coverage (FreeType 2.15.0's, bit for bit), clips, the 16 blend modes of PDF, masks, and isolated and knockout
+  groups; `Stroke` has caps, joins, dashes and hairlines; paints are solid, linear, radial, conic, pictures with four tile
+  modes, and triangle, Coons and tensor-product meshes. `GraphicsPath.Combine` gives the union, intersection, difference
+  or exclusion of two shapes. Bands of a picture equal the whole, and `GraphicsLimits` bounds what a drawing costs. Fuzz
+  target `graphics-canvas`; README `src/Darkraise/Graphics/README.md`.
 - `HeicCodec.Encode` and `HeicEncoderOptions` (`Darkraise.Imaging.Codecs.Heic`): HEIC stills through an HEVC intra
   encoder ported from Kvazaar 2.3.1, whose slices it writes byte for byte on `conformance/heic-encode`. It takes 8- and
   16-bit gray, RGB and RGBA and codes 4:2:0 or, for gray, 4:0:0 at 8 or 10 bits, with alpha as an auxiliary image,
