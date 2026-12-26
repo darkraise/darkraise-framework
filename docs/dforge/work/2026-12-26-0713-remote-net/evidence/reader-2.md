@@ -17,7 +17,7 @@ F6 [Medium] [feasibility] plan.md phase 3, split of the native build: the list o
 
 F7 [Medium] [feasibility] contract.md H24 and the seams at its head; plan.md phase 5: no way is given for `WasAnswered` to reach the policy when the second host is down. The mark is an option of the `HttpRequestMessage`, which `RestClient` creates and disposes. `RetryPolicy` gets the `RestRequest` and a `Func<Task<HttpResponseMessage>>`, and in this case only an `HttpRequestException` that carries no request. — The half of T16 that says "to a host that is down" cannot be built from the contract. The session has to invent a seam in a released public class, or it covers only the 429 half. — evidence: contract.md names `internal RetryPolicy(RetryOptions options, TimeProvider timeProvider)` as the only new seam; `RetryPolicy.cs` `catch (HttpRequestException ex) when (… WasNeverSent(ex))`
 
-F8 [Medium] [requirements] plan.md "What a caller can notice", A5, ask 33: these noticeable changes have no row in the table, and most have no "Breaking" and no changelog line:
+F8 [Medium] [requirements] plan.md "What a caller can notice", A5, ask 46: these noticeable changes have no row in the table, and most have no "Breaking" and no changelog line:
 - J4: an `error` that is no object turns from a success with a null result into an exception.
 - J10: the public `CancelIncomingRequest` returns before the handler's callbacks have run.
 - S2: `Retry` is set where it was null.

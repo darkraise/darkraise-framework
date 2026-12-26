@@ -9,10 +9,10 @@
 ## Asked
 
 21. "Network polishment": a review of the existing `src/Darkraise/Net` (R28), hardening its HTTP, SSE and JSON-RPC clients
-31. "Every flow and use case of this part is tested, its good way and each way it can fail, against real servers in the test where that can be, and the plan says what stays unproved."
-32. "It can be built by an auto run in fresh sessions at medium effort, phase by phase, each phase small enough for one session, committed and checked on its own. The plan names every rule, use case, gap and planted fault a phase
+44. "Every flow and use case of this part is tested, its good way and each way it can fail, against real servers in the test where that can be, and the plan says what stays unproved."
+45. "It can be built by an auto run in fresh sessions at medium effort, phase by phase, each phase small enough for one session, committed and checked on its own. The plan names every rule, use case, gap and planted fault a phase
     has to answer for. A check at the end of a phase takes a minute at most on this PC, and nobody waits more than 30 minutes for CI."
-33. "`src/Darkraise/Net` is released and in use: a change of behaviour that a caller can notice has to be worth it, stands in the changelog, and has its own decision in the plan. Where the draft changes more than ask 21 needs, leave it out."
+46. "`src/Darkraise/Net` is released and in use: a change of behaviour that a caller can notice has to be worth it, stands in the changelog, and has its own decision in the plan. Where the draft changes more than ask 21 needs, leave it out."
 
 ## What reading the code found
 
@@ -86,8 +86,7 @@
 - D8: Redirects are followed by a handler of ours. .NET's drops `Authorization` alone and lets nobody look in between; switching redirects off for clients with an authenticator would break them. An origin is scheme, host and port, with the one exception that other clients make too, the upgrade of the same host on the default ports.
 - D9: The answers of a JSON-RPC peer keep their place in the order of arrival, with the two exceptions of J3: a request that a running notification handler sent, and five seconds after the other side has gone. All answers at once, the simpler way, loses partial results; none at once is today's deadlock. The queue has no bound, because a reader that
   waits for room never sees the end of the input; what that costs stands in `deferred.md`.
-- D10: **Four pushes**, after phases 3, 6, 9 and 12, and a fifth in reserve for Verify. The two campaigns start behind push 3: no later phase touches a file that they name (D12), and phase 12 takes their hours into the ledger before push 4. Nobody waits for a run: the phase that comes next does its own work, reads the run once it has ended, at the latest before its own commit, and mends what it shows as a commit of its own. A run that was cancelled at 30 minutes counts as
-  unread, and the next push shows the same. Before each push `evidence/before_push.sh` runs in the background: what the quick check does not see, among it each native half compiled under the JIT, the guards and the fuzz stores. Only Verify waits, in the background, for the last run. When the fifth push is used and a job is
+- D10: **Four pushes**, after phases 3, 6, 9 and 12, and a fifth in reserve for Verify. The two campaigns start behind push 3: no later phase touches a file that they name (D12), and phase 12 takes their hours into the ledger before push 4. No phase waits for a CI run (the owner's rule of 2026-12-26): when a phase's work is done and the run has not ended, it commits, notes in the Log that the run is unread, and hands off; the first phase that finds the run ended reads it and mends what it shows, as a commit of its own. A run cancelled at 30 minutes counts as unread. Only Verify waits, in the background, for the last run. What the quick check does not see, among it each native half compiled under the JIT, the guards and the fuzz stores, `evidence/before_push.sh` runs behind the phases: `guards` after the commit of each phase from 2 on, and the whole of it, the analyzers too, after phases 3, 6, 9 and 12; in `../darkraise-framework-remote-checks` (`git -C ../darkraise-framework-remote-checks switch --detach <sha7>`), the one checkout that the owner allowed for checks alone (2026-12-27); nobody edits or commits there. While one runs, no other starts. The first session that finds it ended reads it and mends what is red as a commit of its own; so "`before_push.sh`, then push" in a phase means: it starts the whole check and goes on, and the first session that finds that check green, or has mended what it showed, makes the push, and with push 3 starts the two campaigns. Only Verify waits, in the background, for the last of them and for the last push run, and then removes that checkout without force. When the fifth push is used and a job is
   still red, the report says which test and why, and the branch does not land.
   **This is the programme's last branch.** Of the gates that part 8 put on it, gate 13 runs once in Verify. Gates 4 (every target but the two new ones), 6, 10 and 14 need a nightly of this branch, which is only the owner's, at the landing (`deferred.md` 16): no session starts it, and no phase, acceptance line or check counts on it.
 - D11: **What this part adds to a push run:** one job, because `framework-aot (others)` is split in two, `git` (Git, Net, Telegram, Crawling, Mailing and what they share, with the helper program) and `others`; it runs beside the rest, so the run is no longer. About 300 tests under the JIT and natively, seconds. 50 seeds of two
@@ -115,6 +114,7 @@ All five are answered, on 2026-12-26: as recommended.
 4. `gh workflow run ci.yml --ref feat/remote-net -f fuzz=net-sse -f fuzz_minutes=61`, twice: one runner for 61 minutes, free — approved
 5. `gh workflow run ci.yml --ref feat/remote-net -f fuzz=net-jsonrpc -f fuzz_minutes=61`, twice: one runner for 61 minutes, free — approved
 6. `python tools/gates/scene_budgets.py`, twice: dispatches the fixed scenes on this branch, one Windows runner for about 12 minutes, free; it does so once more by itself when a budget was passed — approved
+7. `git worktree remove ../darkraise-framework-remote-checks`, once, in Verify, without force: the checkout for checks alone goes, with its build output and nothing else — approved
 
 ## Phases
 
@@ -124,14 +124,14 @@ runs `python W/evidence/planted.py --phase <n>` and edits nothing until that has
 and `contract.md` differ, the contract holds.
 
 ### Phase 1: The quick check for `Net`, and the trial of the draft
-Delivers: asked 21, 32 · Needs: none · Changes: `tools/{module-check,remote-check,net-check}.sh`, `tests/Darkraise.Net.Dev` (new), `src/Darkraise/Darkraise.csproj`, `tools/tests/test_remote_check.py`, `docs/guides/{commands,projects}.md`, `CLAUDE.md`, the programme's `design.md`; the trial branch · about 65 KB
+Delivers: asked 21, 45 · Needs: none · Changes: `tools/{module-check,remote-check,net-check}.sh`, `tests/Darkraise.Net.Dev` (new), `src/Darkraise/Darkraise.csproj`, `tools/tests/test_remote_check.py`, `docs/guides/{commands,projects}.md`, `CLAUDE.md`, the programme's `design.md`; the trial branch · about 65 KB
 - This folder and the programme's `design.md` were committed with the approval. After the merge of part 11 its status counts the parts that are planned by then; a new file of this folder needs `git add -f`
 - `tools/remote-check.sh` becomes the common body `tools/module-check.sh remote|net …`, with `remote-check.sh` and `net-check.sh` as thin callers that keep today's options, exit codes and folders. A guide (`*.md`) that is newer is no reason to build a library again. `Darkraise.csproj` gets `WithoutNet` beside `WithoutRemote`: `bin/without-net/`, without `Net/**`,
   `Telegram/**` and `Crawling/**`. `Darkraise.Net.Dev` is made like `Darkraise.Remote.Dev`: those three folders, their tests without `ChildPeer.cs` and `**/*ProcessTests.cs`, the files of the suite they need (`InlinePostContext.cs`, `ManualClock.cs`, `RepositoryFiles.cs`, `Serialization/RecordingResolver.cs`), and `net-mailing-api-defects.acceptance.cs` with the
   Mailing files it needs. `m2-merge-review-fixes.acceptance.cs` stays with `before_push.sh`. The tool test runs its cases for both modules; it needs a `bash` that Python can start, and where there is none the push run's `tools` job is its proof
 - Measure: a whole run of `tools/net-check.sh`, the second time, takes at most 60 s; `tools/remote-check.sh` runs once and takes what it took. Commit
 - `git switch -c trial/remote-net`, `bash W/evidence/take_draft.sh`. Mend there what does not compile, with the smallest change; `LateFailure.cs` moves from `Remote/` to the suite's root, into the part `remote` of the project and into both quick checks. Where the script ends with 1, parts 9 to 11 changed the same lines: merge them by hand there, both sides kept. Commit, run `tools/net-check.sh` whole, copy its `artifacts/net-check/tests.log` at once to `trial.log` beside it,
-  which later runs leave alone, and run `W/evidence/before_push.sh guards` in the background
+  which later runs leave alone, and run `W/evidence/before_push.sh guards` on that commit in the checkout for checks (D10)
 - On that branch, in a test that is thrown away: the exceptions of a damaged and of a cut gzip, deflate and br body, `Proxy-Authorization` behind a redirect of .NET's own handler, what `JsonNode` throws for each case of J7, and whether a pipe of the system cuts a frame when its write is cancelled, all on .NET 10. If no pipe does, F34 names its unit test
   alone, and K13 over a pipe shows whole messages and no more
 - Back on `feat/remote-net`, write `W/evidence/trial.md` and commit it with `git add -f`: each compile error with its change, each finding of the analyzers, each red test (`Class.Method`) with its cause in one line and the phase that mends it, the answers to the trials, the run's time and the slowest ten tests. What contradicts a rule changes the rule here, with a line in
@@ -139,7 +139,7 @@ Delivers: asked 21, 32 · Needs: none · Changes: `tools/{module-check,remote-ch
 - Check: `tools/net-check.sh` on `feat/remote-net`, and `python W/evidence/work_check.py --trial`
 
 ### Phase 2: The draft in whole, and green
-Delivers: asked 21, 33 · Needs: phase 1 · Changes: the draft's files by the patch, what `trial.md` gives this phase, the two targets in `Darkraise.Imaging.Testing/Fuzzing`, `W/evidence/planted.py` · about 60 KB, and what turned red
+Delivers: asked 21, 46 · Needs: phase 1 · Changes: the draft's files by the patch, what `trial.md` gives this phase, the two targets in `Darkraise.Imaging.Testing/Fuzzing`, `W/evidence/planted.py` · about 60 KB, and what turned red
 - `git merge --squash trial/remote-net`. Take out what the last table of `contract.md` leaves out and take_draft.sh cannot: the public constructor of `RestRequestBuilder` is internal again, `IAuthenticator` has one member, middleware is awaited as today; with them go `An_authenticator_sees_the_end_of_the_attempt` and the three tests of
   `RestClientDeadlineTests` on middleware. `LibraryAwaitTests` keeps the tests of `RestClient`, `RetryPolicy` and the guard, which reads `Net/Http/.editorconfig`; phases 10 and 11 take the other five from the draft
 - The two targets name their files as D12 says: their lists of sources alone, and their seeds replayed
@@ -147,7 +147,7 @@ Delivers: asked 21, 33 · Needs: phase 1 · Changes: the draft's files by the pa
 - Rules L0 to L4, C1 and H19, which the draft holds whole with their tests: read them against the contract, and the changelog lines. Faults F23 to F25, on which `planted.py` is tried, and on one that breaks nothing, on which it has to fail; that one goes again. A commit of its own
 
 ### Phase 3: Real servers for HTTP, and the native build in three parts; push
-Delivers: asked 31, 32 · Needs: phase 2 · Changes: `T/HttpSite.cs` (new), `T/LoopbackServer.cs`, `Darkraise.Core.Tests.csproj`, `tests/Darkraise.Core.Tests/{PlatformReport,Git/PlatformTests}.cs`, the jobs `framework-*` of `portable-tests.yml`, the tests that pin its parts, `docs/guides/ci.md` · about 73 KB
+Delivers: asked 44, 45 · Needs: phase 2 · Changes: `T/HttpSite.cs` (new), `T/LoopbackServer.cs`, `Darkraise.Core.Tests.csproj`, `tests/Darkraise.Core.Tests/{PlatformReport,Git/PlatformTests}.cs`, the jobs `framework-*` of `portable-tests.yml`, the tests that pin its parts, `docs/guides/ci.md` · about 73 KB
 - `HttpSite`: starts on a free port of 127.0.0.1 (`StartListener` in `RestClientStreamTests` shows how), answers through a callback, keeps what it was asked, stops without a leak. `LoopbackServer` gets TLS over `SslStream` with a certificate made in the test, and the part of a plain proxy; on Windows a certificate made in memory has to be exported and loaded
   again before a server can use it. The client trusts it through the internal constructor that takes a handler. Each gets one test that shows that it works, a relative `Location` on Linux among them. At the head of both files stands, in under 1 KB, what a test may call: that is all the later phases read of them
 - Rows Q7 and Q19: they are the proof that TLS works, and the draft holds what they ask
@@ -158,60 +158,60 @@ Delivers: asked 31, 32 · Needs: phase 2 · Changes: `T/HttpSite.cs` (new), `T/L
 - `W/evidence/before_push.sh`, then push 1: the draft on Linux and natively, and the split
 
 ### Phase 4: HTTP: where a request goes, and which secrets go along
-Delivers: asked 21, 31, 33 · Needs: phase 3 · Changes: `N/Http/{RestClient,RestClientOptions,RestRequestBuilder}.cs`, `N/Http/Internal/{RedirectHandler,UriOrigin}.cs`, the tests on redirects, URLs and cookies · about 74 KB
+Delivers: asked 21, 44, 46 · Needs: phase 3 · Changes: `N/Http/{RestClient,RestClientOptions,RestRequestBuilder}.cs`, `N/Http/Internal/{RedirectHandler,UriOrigin}.cs`, the tests on redirects, URLs and cookies · about 74 KB
 - Rules H2 to H5, H20; of `W/evidence/draft-http.md` 1 the lines of these rules, and 2 and 3. Of `RestClient.cs`: the constructors, `CreateTransport`, `CreateHandler`, `SendAsync`, `AuthenticateAsync`, `HeaderTexts`, `BuildHttpRequest`, `BuildUri`. The draft's faults here: `Proxy-Authorization` is sent on; an upgrade to `https` loses the key, in the redirect and in
   H3; no documentation says that other keys are sent on
 - Rows Q1 to Q3, Q6, Q8 to Q10, Q12, Q13, Q18; gaps N1 to N4; faults F1 to F11
-- Read push 1's run. A job or step that at 1.6 times its time passes its limit is made faster or split before the next push
+- Once push 1's run has ended, here or in a later phase (D10), read it. A job or step that at 1.6 times its time passes its limit is made faster or split before the next push
 
 ### Phase 5: HTTP: how long it takes, and what is sent again
-Delivers: asked 21, 31, 33 · Needs: phase 4 · Changes: `N/Http/RestClient.cs`, `N/Http/Internal/{AbandonableCall,RedirectHandler}.cs`, `N/Http/Retry`, `RestClientDeadlineTests`, `RetryWaitTests`, `RestClientRetryTests` · about 74 KB
+Delivers: asked 21, 44, 46 · Needs: phase 4 · Changes: `N/Http/RestClient.cs`, `N/Http/Internal/{AbandonableCall,RedirectHandler}.cs`, `N/Http/Retry`, `RestClientDeadlineTests`, `RetryWaitTests`, `RestClientRetryTests` · about 74 KB
 - Rules H7 to H9, H18, H22 to H24; `W/evidence/draft-http.md` as in phase 4. Of `RestClient.cs`: the three `ExecuteAsync` and `OpenResponse…`, `IsTimeout` to `SendAsync`. `Retry-After` above `MaxDelay` waits `MaxDelay` again, and `A_longer_wait_than_allowed_returns_the_response_at_once` makes room for T11. H24 is new: test first, against two real servers; its mark
   has two ways to the policy, on the message of a response and in the `Data` of an exception, 307 and 308 set none, and neither does a 429 whose middleware fails
 - Rows T2, T3, T5, T9 to T11, T16; gaps N5 to N8, N23; faults F12 to F15, F50
 
 ### Phase 6: HTTP: headers, bodies and answers; push
-Delivers: asked 21, 31, 33 · Needs: phase 5 · Changes: `N/Http/{RestClient,RestRequest,RestRequestBuilder,RestResponse,RestResponseOfT}.cs`, `N/Http/Internal/HeaderLines.cs`, `RestClientHeaderTests`, `RestClientContentTests` · about 70 KB
+Delivers: asked 21, 44, 46 · Needs: phase 5 · Changes: `N/Http/{RestClient,RestRequest,RestRequestBuilder,RestResponse,RestResponseOfT}.cs`, `N/Http/Internal/HeaderLines.cs`, `RestClientHeaderTests`, `RestClientContentTests` · about 70 KB
 - Rules H1, H6, H10 to H17, H21, H25, A2; `W/evidence/draft-http.md` as in phase 4. Of `RestClient.cs`: the constructor, `ExecuteAsync<T>`, `DownloadStreamAsync`, `BufferBodyAsync`, `BuildHttpRequest`, `SetContentHeader`, `HasNoBody` to `GetEncoding`. The amended ones: only 204, 205 and HEAD succeed without a body, so
   `A_successful_response_without_a_body_stays_successful` loses its rows 200 and 201; no given type replaces that of a multipart body that has its boundary; `A_name_that_is_no_header_name_is_refused` goes, because the name is dropped as today, and H1 looks at the request's own list, where a broken name still stands
 - Rows B1, B3, B4, B8, B9, B13, B15; gaps N9 to N12; faults F16 to F22
 - `before_push.sh`, then push 2
 
 ### Phase 7: JSON-RPC: the order of messages, and how it ends
-Delivers: asked 21, 31 · Needs: phase 2 · Changes: `N/JsonRpc/JsonRpcConnection.cs`, `T/JsonRpc/{JsonRpcConnectionOrderTests,JsonRpcConnectionEndTests,JsonRpcScript}.cs` · about 72 KB
+Delivers: asked 21, 44 · Needs: phase 2 · Changes: `N/JsonRpc/JsonRpcConnection.cs`, `T/JsonRpc/{JsonRpcConnectionOrderTests,JsonRpcConnectionEndTests,JsonRpcScript}.cs` · about 72 KB
 - Rules J1, J3; `W/evidence/draft-protocols.md` 1 to 4, the lines of these two. Of `JsonRpcConnection.cs`, 30 KB: the fields, the constructors, `SendRequestAsync`, `RunAsync`, the dispatcher and `CompletePending`. J3 is the one design change to the draft: the queue takes answers too and has no bound; the two writes that the dispatcher waits for today, the reply to a rejected message and to an id in use, become started tasks; the pending request notes that its answer was read; five seconds after the end the answers
   are let go, on a clock that an internal constructor takes
 - Four tests of the draft's `JsonRpcConnectionOrderTests` rest on answers that overtake. `An_answer_behind_128_waiting_messages_is_read` and `Reading_stops_when_128_messages_wait_and_goes_on_when_they_are_handled` become K7's. `A_message_behind_a_notification_waits_until_its_handler_has_ended` keeps its name and gets another signal that its input was read, such as
   `LineStream.Reached`: the answer it awaits now stands behind the handler it holds. `A_reply_that_is_stuck_keeps_no_answer_from_its_request` stays as it is and has to be green
 - Rows K1, K2, K4, K5, K7 to K9, K22; gaps N13, N14, N24; faults F26 to F32, F51. A test waits for a signal, never for a time; that something does not happen is shown by what comes after it in the same order
-- Read push 2's run
+- Once push 2's run has ended, here or in a later phase (D10): read it
 
 ### Phase 8: JSON-RPC: what goes out whole, what comes in broken, and `Dispose`
-Delivers: asked 21, 31 · Needs: phase 7 · Changes: `N/JsonRpc/{JsonRpcConnection,JsonRpcMessageReader,JsonRpcMessage}.cs`, their tests · about 60 KB, a part of it known from phase 7
+Delivers: asked 21, 44 · Needs: phase 7 · Changes: `N/JsonRpc/{JsonRpcConnection,JsonRpcMessageReader,JsonRpcMessage}.cs`, their tests · about 60 KB, a part of it known from phase 7
 - Rules J2, J4 to J10; the end of a wait at `Dispose`, a cancel that does not wait for the handler and the byte order mark are new. Rows K11 to K14, K16, K20; gaps N15, N16; faults F33 to F42. The full pipe of K13 is a real one, from which the test reads only after the cancel; what `trial.md` found of pipes says how much it proves
 
 ### Phase 9: MCP as a program, and server-sent events; push
-Delivers: asked 21, 31 · Needs: phases 3, 8 · Changes: `T/ChildPeer.cs` (new), `tests/Darkraise.Tests.AskpassHost`, `N/Sse/{RestStreamResponseSseExtensions,ServerSentEvent}.cs`, `N/Mcp` only where a test finds a fault, `T/Mcp/McpServerProcessTests.cs` (new), `T/Sse` · about 67 KB
+Delivers: asked 21, 44 · Needs: phases 3, 8 · Changes: `T/ChildPeer.cs` (new), `tests/Darkraise.Tests.AskpassHost`, `N/Sse/{RestStreamResponseSseExtensions,ServerSentEvent}.cs`, `N/Mcp` only where a test finds a fault, `T/Mcp/McpServerProcessTests.cs` (new), `T/Sse` · about 67 KB
 - `ChildPeer` starts the helper from beside the test program, as `AskpassHostTests` does, gives its streams and kills it at the end; the helper's modes are `mcp` and `rpc`. V1 and N18 are the tests that show that it works
 - Rules M1, S1 to S3; `W/evidence/draft-protocols.md` 1 to 3, the lines of these rules. S1 is amended: another content type is read, and only a stream without an event throws, so `ReadServerSentEventsAsync_RefusesAnotherContentTypeAndLeavesTheBody` makes room for E3; a stream without a type and a 204 end in silence
 - Rows V1 to V5, E1 to E6; gaps N17, N18; faults F43 to F45. The rows of level `ci` are seen green, and once red, through `before_push.sh guards`
 - `before_push.sh`, then push 3, and the two campaigns (Approvals 4 and 5), their links into the Log
 
 ### Phase 10: Routes and watches
-Delivers: asked 21, 31, 33 · Needs: phase 2 · Changes: `N/Routing/{RouteTracer,HopInfo}.cs`, `N/Watching/{PingWatcher,ProbePayload}.cs`, `DnsLookup` in `N/DnsHelper.cs`, `T/Routing` (new), `T/Watching`, `LibraryAwaitTests` · about 75 KB
+Delivers: asked 21, 44, 46 · Needs: phase 2 · Changes: `N/Routing/{RouteTracer,HopInfo}.cs`, `N/Watching/{PingWatcher,ProbePayload}.cs`, `DnsLookup` in `N/DnsHelper.cs`, `T/Routing` (new), `T/Watching`, `LibraryAwaitTests` · about 75 KB
 - Rules R1, R2, R4 to R10, W1; `W/evidence/draft-network.md` 1 to 5. Small mends on today's files. `ProbePayload.cs` and `ProbePayloadTests.cs` come from the draft whole (`git show 8f044c1f5:<path>`), the tests that section 5 of the note names one by one. `RouteTracer` gets the internal constructor
   that the contract names
 - The 16 awaits of these two files (C2), with the draft's two tests of them in `LibraryAwaitTests`, without their `PollResultsAsync`: that one does report on the caller's context, and N20 holds it
 - Rows Z1 to Z7; gaps N20, N21; fault F46. A scripted sender yields before it answers and throws after a fixed number of probes: a loop without a pause has to fail its test, and not to hold the run
-- Read push 3's run
+- Once push 3's run has ended, here or in a later phase (D10): read it
 
 ### Phase 11: Pings, names and proxies, and the guard for the whole folder
-Delivers: asked 21, 31, 33 · Needs: phase 10 · Changes: `N/{Pinger,DnsHelper,ProxyService}.cs`, `N/Models/ProxyModel.cs`, `N/ProxyProviders`, `N/.editorconfig` in the place of that in `N/Http`, `LibraryAwaitTests`, tests of the four classes · about 72 KB
+Delivers: asked 21, 44, 46 · Needs: phase 10 · Changes: `N/{Pinger,DnsHelper,ProxyService}.cs`, `N/Models/ProxyModel.cs`, `N/ProxyProviders`, `N/.editorconfig` in the place of that in `N/Http`, `LibraryAwaitTests`, tests of the four classes · about 72 KB
 - Rules P3, D3, X1, X4, X6, X7, X9, X10, C2, as in phase 10; the other 22 awaits, the draft's last three tests of them, and then the guard. Rows Z8 to Z13; gaps N19, N22; faults F47 to F49. A scripted provider yields. X6 passes over one that throws, so Z10 counts how often it was asked, and the script
   throws only far above ten
 
 ### Phase 12: The documents, and what the runs show; push
-Delivers: asked 21, 31, 32, 33 · Needs: phases 6, 9, 11 · Changes: `CHANGELOG.md`, `src/Darkraise/{README,CLAUDE}.md`, `docs/guides/samples.md`, rows 7 and 8 of the framework's register, the programme's `design.md`, the floors in `portable-tests.yml` and the tests that pin them, the ledgers of the two fuzz stores · about 50 KB
+Delivers: asked 21, 44, 45, 46 · Needs: phases 6, 9, 11 · Changes: `CHANGELOG.md`, `src/Darkraise/{README,CLAUDE}.md`, `docs/guides/samples.md`, rows 7 and 8 of the framework's register, the programme's `design.md`, the floors in `portable-tests.yml` and the tests that pin them, the ledgers of the two fuzz stores · about 50 KB
 - The changelog: entries for `JsonRpcConnection`, `McpServer` and `SseReader`, which have none, and the lines of all phases in one order, H3 to H5 as the one change since v1.0.1 that they are. The guides: what the draft wrote into `CLAUDE.md` (`git show 8f044c1f5 -- CLAUDE.md`), without `Retry-After`, goes where these texts stand
   today. The register: row 7 names the folder as done and what is open, row 8 says that throughput was left alone. The programme's "Put off" points to `deferred.md`
 - The campaigns: when a run has ended clean, `gh run download <run> -n fuzz-<target>-<attempt> -D artifacts/fuzz-<target>` and `python tools/fuzz/run.py take artifacts/fuzz-<target>`, and commit what it changes. A finding is mended first, and its target runs once more; that run Verify takes, with the push in reserve
@@ -225,16 +225,16 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 
 ## Acceptance
 
-- A1 (asked 31): each of the 105 flows has an existing test at every level it names, each of the 24 gaps has one, and every rule stands in a flow — `python docs/dforge/work/2026-12-26-0713-remote-net/evidence/work_check.py --phase 12`; that the tests prove what the row says is the reviewer's reading, who breaks ten clauses of their own
+- A1 (asked 44): each of the 105 flows has an existing test at every level it names, each of the 24 gaps has one, and every rule stands in a flow — `python docs/dforge/work/2026-12-26-0713-remote-net/evidence/work_check.py --phase 12`; that the tests prove what the row says is the reviewer's reading, who breaks ten clauses of their own
   choice, of rules that no fault of `planted.md` stands for first
-- A2 (asked 21, 31): each of the 51 planted faults turns its tests red, and without a fault they are green — `python docs/dforge/work/2026-12-26-0713-remote-net/evidence/planted.py`
+- A2 (asked 21, 44): each of the 51 planted faults turns its tests red, and without a fault they are green — `python docs/dforge/work/2026-12-26-0713-remote-net/evidence/planted.py`
 - A3 (asked 21): all tests of the folder pass on this PC, and on Linux under the JIT and natively with the same outcome test by test — `tools/net-check.sh`; the steps `Framework runs agree` and `Framework outcomes agree by test ID` of the last push run
-- A4 (asked 31): the flows that say so ran against a real server, a real pipe or a second process: `grep -E '(^|[[:space:]])(skip|skipped) [A-Z]'` over `artifacts/net-check/tests.log`, over `artifacts/before-push/core-tests.log` and over the log of the last push run (`gh run view <run> --log`) names no test that `flows.md` or `gaps.md` has under `wire` or `ci`; and the report repeats D7, what stays unproved
-- A5 (asked 33): each row of "What a caller can notice" has its line in the changelog, and the diff has no other change that a caller of v1.0.1 or of the code since can notice — the reviewer's reading of the whole diff of `src/Darkraise/Net` against that table
-- A6 (asked 33): nothing of the last table of `contract.md` is in the tree, and the public API has grown by `RestClientOptions.UseCookies` alone — the reviewer's reading of the public members in the diff
+- A4 (asked 44): the flows that say so ran against a real server, a real pipe or a second process: `grep -E '(^|[[:space:]])(skip|skipped) [A-Z]'` over `artifacts/net-check/tests.log`, over `../darkraise-framework-remote-checks/artifacts/before-push/core-tests.log` and over the log of the last push run (`gh run view <run> --log`) names no test that `flows.md` or `gaps.md` has under `wire` or `ci`; and the report repeats D7, what stays unproved
+- A5 (asked 46): each row of "What a caller can notice" has its line in the changelog, and the diff has no other change that a caller of v1.0.1 or of the code since can notice — the reviewer's reading of the whole diff of `src/Darkraise/Net` against that table
+- A6 (asked 46): nothing of the last table of `contract.md` is in the tree, and the public API has grown by `RestClientOptions.UseCookies` alone — the reviewer's reading of the public members in the diff
 - A7 (asked 21): the two fuzz stores replay clean, and each target ran a clean hour on its final code — `FuzzReplayTests` in `test-remote` of the last push run; `python tools/gates/fuzz_floor.py` names neither `net-sse` nor `net-jsonrpc`
 - A8 (asked 21): every line of `evidence/trial.md` has its commit — the reviewer's reading
-- A9 (asked 32): every phase's check took at most 60 s without the queue's wait and without a build of the libraries, at most five pushes were made, no run was waited for longer than 30 minutes, and no limit of a job or step was raised — the Log's times; `python docs/dforge/work/2026-12-25-2243-remote-ci-time/evidence/job_times.py <the last push run>`;
+- A9 (asked 45): every phase's check took at most 60 s without the queue's wait and without a build of the libraries, at most five pushes were made, no run was waited for longer than 30 minutes, and no limit of a job or step was raised — the Log's times; `python docs/dforge/work/2026-12-25-2243-remote-ci-time/evidence/job_times.py <the last push run>`;
   `git diff <the commit phase 1 began at> -- .github | grep timeout-minutes`
 
 ## Gates
@@ -248,6 +248,7 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - Planted faults: `python docs/dforge/work/2026-12-26-0713-remote-net/evidence/planted.py` — budget 600 s, `heavy`
 - Start gate: `python tools/gates/start_gate.py` — budget 10 s
   phase 12 changes a register that the gate reads; it needs a local `master`
+- Before a push: `bash -c 'cd ../darkraise-framework-remote-checks && bash docs/dforge/work/2026-12-26-0713-remote-net/evidence/before_push.sh'` — budget 1200 s, behind phases 2-12, in its own checkout
 - Push run: `tools/ci-wait.sh --event push '@{u}'` — budget 1800 s
 - Rest of the suite: `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true` — budget 1800 s
 - Scene budgets (13): `python tools/gates/scene_budgets.py` — budget 720 s, on the last pushed head
@@ -258,3 +259,5 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
   modules Data and Remote, and these readers keep `InvalidDataException` and `JsonRpcException`, which their fuzz targets hold them to; `test_workflows.py` cannot run on this PC without a `bash` that Python can start
 
 ## Log
+- 2026-12-27 · before phase 1 · The owner allowed a second checkout for checks alone, so that no session waits for a slow check: D10, approval 7 and the gate "Before a push" say how. Its build leaves the analyzers to a step of their own: 133 s in place of 280, with the same 36,791, 102 and 6,387 tests
+- 2026-12-27 · before phase 1 · The asks 31 to 33 of this plan are 44 to 46 now, because part 10 has 31 and 32. `trial/remote-net` and the pushes start from part 11's end, 03df09e19, whose last two mends no run of GitHub has seen: push 1 shows them

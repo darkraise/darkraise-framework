@@ -81,7 +81,8 @@ deleted) and idles detached at `master` until the next epic.
 
 **Remote module work has one worktree: `../darkraise-framework-remote`.** It covers `src/Darkraise/Remote`,
 `Darkraise.Win32UI.Remote`, their tests and every plan and epic of the Remote programme. Never create another worktree
-for this work, however the plan or skill would place it. A Remote epic's branch is `feat/remote` or
+for this work, however the plan or skill would place it. One exception (owner, 2026-12-27): `../darkraise-framework-remote-checks`, a detached checkout
+for checks alone, on a commit of the Remote branch; nobody edits or commits there, and the last part removes it. A Remote epic's branch is `feat/remote` or
 `feat/remote-<slug>`; CI starts the SSH test servers for any branch whose name starts with `feat/remote`, so no
 other programme names a branch that way.
 
