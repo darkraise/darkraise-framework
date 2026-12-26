@@ -352,3 +352,4 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 11 · D3: a reverse lookup that is cancelled gives what one that fails gives, the address without a name (D1 is left out). The documentation of `ResolveHostnameAsync` names `SocketException`, which it throws today
 - 2026-12-27 · phase 11 · F48 has two entries and F49 four, so that each test of their rows is seen red
 - 2026-12-27 · phase 11 · The check: 1,024 tests, 23 s with 10 s of it compiling
+- 2026-12-27 · phase 11 · The faults of `planted.py` for this phase, F47 to F49, are found on 9eff04a, 29 s. In one build more, by a script outside the tree, 14 breaks for the tests that were green in the first build, N19 among them: all found. 25 runs of the five classes were green
