@@ -62,7 +62,7 @@ internal sealed record EncryptionSettings
         return new EncryptionSettings
         {
             Revision = revision,
-            KeyLength = revision == 2 ? 5 : Math.Min(bits / 8, revision >= 5 ? 32 : 16),
+            KeyLength = revision == 2 && !hasFilters ? 5 : Math.Min(bits / 8, revision >= 5 ? 32 : 16),
             Owner = GetBytes("O", hash),
             User = GetBytes("U", hash),
             OwnerKey = GetBytes("OE", key),

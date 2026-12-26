@@ -15,12 +15,15 @@ public static class PdfReadTarget
     // The user's password of the encrypted seeds that need one.
     private const string Password = "h\u00f4tel";
 
-    private static readonly PdfLimits Limits = new()
-    {
-        MaxStructureBytes = 1 << 23,
-        MaxStreamBytes = 1 << 20,
-        MaxPages = 1_000,
-    };
+    // Made when it is first used: the fuzzer's own memory is not there yet when the targets are listed.
+    private static readonly Lazy<PdfLimits> Limits = new(() =>
+        new PdfLimits
+        {
+            MaxStructureBytes = 1 << 23,
+            MaxStreamBytes = 1 << 20,
+            MaxPages = 1_000,
+        }
+    );
 
     /// <summary>The target.</summary>
     public static FuzzTarget Target { get; } =
@@ -61,7 +64,7 @@ public static class PdfReadTarget
                 continue;
             try
             {
-                stream.Decode(work, Limits.MaxStreamBytes, context.CancellationToken);
+                stream.Decode(work, Limits.Value.MaxStreamBytes, context.CancellationToken);
             }
             catch (FileFormatException) { }
         }
@@ -72,7 +75,7 @@ public static class PdfReadTarget
 
     private static PdfDocument Open(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
     {
-        var options = new PdfOpenOptions { Limits = Limits };
+        var options = new PdfOpenOptions { Limits = Limits.Value };
         try
         {
             return PdfDocument.Open(input, options, cancellationToken);

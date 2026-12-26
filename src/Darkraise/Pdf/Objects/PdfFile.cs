@@ -15,6 +15,10 @@ internal sealed class PdfFile : IDisposable
     private const int HeaderWithin = 1024;
     private const int MaxReferences = 32;
 
+    // Set while an object stream is unpacked: what its dictionary refers to may not be in another one, or in itself.
+    [ThreadStatic]
+    private static bool s_isUnpacking;
+
     private readonly IByteSource _source;
     private readonly long _origin;
     private readonly ConcurrentDictionary<int, PdfObject> _objects = new();
@@ -85,7 +89,8 @@ internal sealed class PdfFile : IDisposable
             value = PdfNull.Instance;
         }
 
-        return _objects.GetOrAdd(number, value);
+        // While one is unpacked, null may only mean that this is not the time.
+        return s_isUnpacking ? value : _objects.GetOrAdd(number, value);
     }
 
     /// <summary>An object stream by its number; null when there is none.</summary>
@@ -93,9 +98,20 @@ internal sealed class PdfFile : IDisposable
     {
         if (_objectStreams.TryGetValue(number, out ObjectStream? known))
             return known;
+        if (s_isUnpacking)
+            return null;
         ObjectStream? objects = null;
-        if (Find(number, mayUseObjectStreams: false) is PdfStream stream)
-            objects = ObjectStream.Read(this, stream);
+        s_isUnpacking = true;
+        try
+        {
+            if (Find(number, mayUseObjectStreams: false) is PdfStream stream)
+                objects = ObjectStream.Read(this, stream);
+        }
+        finally
+        {
+            s_isUnpacking = false;
+        }
+
         return _objectStreams.GetOrAdd(number, objects);
     }
 

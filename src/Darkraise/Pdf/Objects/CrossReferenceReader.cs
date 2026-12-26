@@ -122,8 +122,10 @@ internal sealed class CrossReferenceReader(IByteSource source, PdfFile file, lon
         if (dictionary["W"] is not PdfArray { Count: >= 3 } widths)
             return null;
         int[] width = [.. Enumerable.Range(0, 3).Select(i => widths[i] is PdfNumber number ? number.ToInt32() : 0)];
+        if (width.Any(bytes => bytes is < 0 or > 8))
+            return null;
         int total = width.Sum();
-        if (width.Any(bytes => bytes is < 0 or > 8) || total == 0)
+        if (total == 0)
             return null;
 
         var section = new CrossReferences();

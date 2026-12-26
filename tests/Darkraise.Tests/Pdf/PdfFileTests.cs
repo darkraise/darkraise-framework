@@ -133,6 +133,30 @@ public sealed class PdfFileTests
         Assert.Equal(expected, Encoding.Latin1.GetString(stream.ReadRaw(document.File.Structure)));
     }
 
+    [Theory]
+    [InlineData("/N 11 0 R/First 5", "/N 1/First 5", false, true)] // Its own count is in it.
+    [InlineData("/N 1/First 5/Filter 11 0 R", "/N 1/First 5", true, true)] // As if it had no filter.
+    [InlineData("/N 12 0 R/First 5", "/N 11 0 R/First 5", false, false)] // Each has the other's count.
+    public void An_object_stream_that_needs_itself_ends(string first, string second, bool hasFirst, bool hasSecond)
+    {
+        using PdfDocument document = PdfDocument.Open(PdfFiles.Pack(first, second));
+
+        Assert.Single(document.Pages);
+        Assert.Equal(hasFirst, document.File.Load(11) is PdfNumber { Value: 1 });
+        Assert.Equal(hasSecond, document.File.Load(12) is PdfNumber { Value: 1 });
+    }
+
+    [Theory]
+    [InlineData("2147483647 2147483647 2147483647")]
+    [InlineData("0 0 0")]
+    [InlineData("-1 2 1")]
+    public void Widths_of_no_use_are_as_if_there_were_no_references(string widths)
+    {
+        using PdfDocument document = PdfDocument.Open(PdfFiles.Pack("/N 1/First 5", "/N 1/First 5", widths));
+        Assert.True(document.IsRepaired);
+        Assert.Single(document.Pages);
+    }
+
     [Fact]
     public void References_in_a_circle_are_nothing()
     {
