@@ -1,6 +1,6 @@
 # Remote module — programme design
 
-**Status:** partly planned — 9 of 12 parts
+**Status:** partly planned — 10 of 12 parts
 
 The Remote programme's one live tracker since 2026-12-22 (dforge 6). It replaces the epic register
 `docs/dforge/registers/2026-12-07-remote.md`, which stays as history. The architecture is not repeated here:
@@ -57,6 +57,17 @@ Asked for part 10, 2026-12-26 (26 to 29 are not used):
     every rule, use case, gap and planted fault a phase has to answer for. A check at the end of a phase takes a minute at most on this PC, and nobody waits more than 30 minutes
     for CI."
 32. "no time limit of a step or job is raised anywhere: what does not fit is made faster or split" (said with the approval of part 10's plan)
+
+Asked for part 11, 2026-12-26 (26 to 39 are left to the plans of parts 10 and 12):
+
+40. "Every flow and use case of this part is tested, its good way and each way it can fail, against real servers in the test where that can be; the sample is
+    run as a native program against them. The plan says what stays unproved."
+41. "Performance is measured and reported, never a gate on a shared runner. Where a row misses its bar the plan has a phase that looks for the cause and mends
+    it, with an end to it."
+42. "It can be built by an auto run in fresh sessions at medium effort, phase by phase, each phase small enough for one session, committed and checked on its
+    own." "A check at the end of a phase takes a minute at most on this PC, and nobody waits more than 30 minutes for CI."
+43. "The plan has a table of every public type and member that changes, goes or stays though it is doubtful, each with its reason, so that I can rule on it in
+    one reading."
 
 ## Ways
 
@@ -141,7 +152,8 @@ All six are settled, each by the plan or the contract of the part named, which c
 
 - R7(a) for ChaCha20 in the default NativeAOT build (part 2). **Settled:** the bar stays as it is, reported and not
   gated. Part 11 judges it with the 256-bit kernels. With NativeAOT's default, the 128-bit ones, the cipher alone
-  reached 1.35 against 1.5, which part 11 writes into the README. For the owner.
+  reached 1.35 against 1.5. Part 11 measures the SFTP rows in both builds and writes those numbers into the README instead: 1.35 is one processor and the
+  spike's code. For the owner.
 - `RemoteEndpoint` has get-only `Host` and `Port` where spec §4.3 shows a positional record (old row 26, part 3).
   **Settled:** accepted. `with` cannot bypass the validation, and adding `init` later breaks nobody.
 - Whether `publish.yml` and the Windows and macOS jobs run the server tests (old rows 31 and 32, part 3). **Settled:**
@@ -181,7 +193,7 @@ Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this p
 | 8 Modern authentication | 13, 22, 23 | `Ssh/Keys`, `Ssh/KnownHosts`, `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Transport`, `Ssh/Configuration`, `Ssh`, `RemoteLimits`, `tools/remote` | 4, 6 | `docs/dforge/work/2026-12-25-2315-remote-certificates` |
 | 9 Legacy profile | 14, 24, 25 | `Ssh/Transport`, `Ssh/Keys`, `Ssh/Authentication`, `Cryptography`, the resolver in `Ssh`, `tools/remote` servers, the workflow, gate 19 | 4, 6, 8 | `docs/dforge/work/2026-12-26-0547-remote-legacy` |
 | 10 Windows half | 15, 16, 17, 30, 31, 32 | `Darkraise.Win32UI/Remote`, `Darkraise.Win32UI/Platform/Windows/Remote`, `Core/NativeMethods`, the secret store's interface in core, `Ssh/Agent`'s pipe connector, the job `remote-windows`, gate 19 | 4, 8 | `docs/dforge/work/2026-12-26-0550-remote-windows` |
-| 11 Performance, sample and stable API | 18, 19, 20 | benchmark rows, `tools/benchmarks`, `samples`, `tools/remote`, the workflow, the public API, the README, gate 19 | 5, 6, 7, 8, 9, 10 | |
+| 11 Performance, sample and stable API | 18, 19, 20, 40, 41, 42, 43 | benchmark rows, `tools/benchmarks`, `samples`, `tools/remote`, the workflow, the public API, the README, gate 19 | 5, 6, 7, 8, 9, 10 | `docs/dforge/work/2026-12-26-1046-remote-stable` |
 | 12 Review of `src/Darkraise/Net` | 21 | `src/Darkraise/Net` | 11 | |
 
 After part 4 the module is a usable SSH client; parts 5 to 10 may then change places on the owner's word.

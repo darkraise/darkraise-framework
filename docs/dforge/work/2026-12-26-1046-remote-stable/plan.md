@@ -1,0 +1,284 @@
+# Remote part 11: speed against OpenSSH, a sample app, and a public API that stays
+
+**Design:** docs/dforge/work/2026-12-22-0433-remote-module/design.md · part 11 of 12
+**Panel:** requirements, design, feasibility, verification, risk by judge-fable and judge-opus-xhigh; judge judge-opus; 22 confirmed and fixed, 6 refuted as duplicates; feasibility once more by a judge-opus, 8 found and fixed
+**Approved:** 2026-12-26, as recommended but questions 3 and 6: the option keeps the owner's name `AsksAboutChangedKeys`, and no listing of the public API is committed to the module or its tests; it is a working paper of this plan (rule 15, D5)
+**Closed:** -
+**Lands by:** keep
+
+## Asked
+
+18. High performance, measured against OpenSSH's own client (R7, R24)
+19. A NativeAOT sample app on the public API (R25)
+20. A stable, documented public API (R27)
+40. "Every flow and use case of this part is tested, its good way and each way it can fail, against real servers in the test where that can be; the sample is run as a native program against them. The plan says what stays unproved."
+41. "Performance is measured and reported, never a gate on a shared runner. Where a row misses its bar the plan has a phase that looks for the cause and mends it, with an end to it."
+42. "It can be built by an auto run in fresh sessions at medium effort, phase by phase, each phase small enough for one session, committed and checked on its own." "A check at the end of a phase takes a minute at most on this PC, and nobody waits more than 30 minutes for CI."
+43. "The plan has a table of every public type and member that changes, goes or stays though it is doubtful, each with its reason, so that I can rule on it in one reading."
+
+## What reading the code found
+
+Ten readers wrote `evidence/*.md`; the ids below (AS-1, S-3, …) are theirs, with the places.
+
+- The draft, 2bb72eac8, has 26 files and 2,500 lines. Nobody found a line that does not compile. Against today's branch it conflicts in three files (`ci.md` section 1), all of them text.
+- **What a user would have met stood in the contract again**, and the draft had followed it. The worst:
+  - the sample's prompt accepted every host key, a changed one and a certificate with a fault too (S-3); this is the code that people copy;
+  - the job of the sample would have run in no push run, and that would have been green (S-1, C-1);
+  - the sample is a self-check for CI, while the deferred items of parts 8, 9 and 10 count on an app that a person starts: for an old device, a security key, Pageant (S-11, L-14);
+  - ChaCha20's bar was judged in a build that no default application has (V-1), and the bars hide more than they show: the connect row passes with room for a module 4.5 times slower, and that lead flatters the SFTP rows (B-1, B-2);
+  - the way out after a real change of a host key, `RemoveAsync`, trusts whoever answers next (AA-2).
+- The SFTP rows were never measured on any machine. The connect was: 0.277 of `ssh`'s time.
+- No item of list D is in the code. The public API has 124 types and 765 members, each with a comment; the rules S1 to S11 are held by a test; but nothing turns red when a public name is changed together with its tests (D-1).
+- No page that a user of the package sees names the module (T-1). All 23 samples of its README are held by tests.
+- Left from before: part 9's `deferred.md` 1 and 3, part 8's 3, part 10's 2 and 3 are taken (rules 5, 18, 23); part 9's 4 and the comparison of agent connectors wait (`deferred.md`). Part 8's Low findings F11 and F16 are taken (phases 17 and 6); its 4, rare IPv6 forms, stays where it is. Part 9 had no `verify.md` when this was written: phase 1 reads it.
+- Not tried: whether the draft compiles and what turns red (phase 1); whether the sample publishes natively without a warning and does its eleven flows at real servers (push 1); every speed of an SFTP row (phase 3's dispatches); whether a default native build sees the processor's AES, on which `Modern`'s order rests (phase 3, one test); whether a C# file that `dotnet run` starts can read the built assembly, and whether the linked rules see the module in the quick build (phase 4, first).
+
+**Where this part meets the others.** Part 10 is built before it, in the same worktree: phase 1 takes it in and does not start without its report. Both change the README, gate 19, the workflow with its pins and the guides; part 10's types come under this part's rules and lose the mark in phase 18. Part 12 comes after: it merges this part's last commit, reads its last push run, and has `src/Darkraise/{Net,Telegram,Crawling}`,
+`tools/remote-check.sh`, `test_remote_check.py` and `LateFailure.cs` for itself, so nothing here changes those. Gates 4, 6 and 13 run on its branch.
+
+## Every public name that is ruled on
+
+Strike or change a row by its number. "Now" would break applications later. What is in no row was read and found fine; the readers' pages say so by name. `contract.md` has the shapes, by the rule in the last column; the page of the id has every place that uses the name.
+
+**Changes**
+
+| No. | Today | Becomes | Reason | Id · rule · phase |
+|---|---|---|---|---|
+| 1 | `SshConnectionOptions(host, userName)`, verifier nullable | `(host, userName, hostKeyVerifier)`, not nullable | your decision; a forgotten one does not compile. Now | AS-1 · 1 · 4 |
+| 2 | `KnownHostsVerifier` asks about a changed key | refused unasked unless `AsksAboutChangedKeys` | your decision, and your name for it. Now | AA-1 · 2 · 5 |
+| 3 | `SshHostKeyException` has no known keys | `+ KnownKeys`, `+ IsDuringConnection`; the message has file and line | after 2 no prompt shows them any more; a key that changes in an open connection must never be stored | AA-3 · 3 · 6 |
+| 4 | `IHostKeyVerifier.GetKnownKeyTypesAsync` has a body `[]` | no body | a wrapper that forgets it makes a known host look changed. Now | D33 · 4 · 4 |
+| 5 | `HostKeyContext` | `+ HostKeyAlgorithm` | who is asked about a host cannot see SHA-1 | AA-7 · 5 · 6 |
+| 6 | `KnownHostsWriteFailure.Exception` | `Failure` | the word of all its sisters. Now | D34 · 13 · 4 |
+| 7 | `KnownHostsFile.AddAsync(…, bool hashHost, …)` | `hashHost = false` | row 3 makes applications call it | AA-11 · 13 · 4 |
+| 8 | `SshForward.Failed`, whose null `Connection` means "the forward is dead" | `ConnectionFailed`; the end by `StateChanged` with `Failure` | an application marks a healthy forward as broken. Now | AS-2 · 6 · 7 |
+| 9 | `SshChannelException.Reason`: `SshChannelOpenFailure?` | `SshChannelError`, never null | null had three meanings. Now | AS-3 · 7 · 8 |
+| 10 | `SshCommandResult.Output`, `Error` | `StandardOutput`, `StandardError` | `SshCommand` says so. Now | D28 · 13 · 4 |
+| 11 | `SshConfigurationException.Directives` | `NotApplied` | the same list has that name twice elsewhere, and `Directives` is the opposite one. Now | AS-6 · 13 · 4 |
+| 12 | `SshResolvedHost.Shell` | `ShellOptions` | its sister is `CommandOptions`. Now | AS-7 · 13 · 4 |
+| 13 | `SshConfigurationQuery.Command` is `""` for none | `string?`; `ToString` leaves its text out | its neighbours say null; a command may hold a secret. Now | AS-8, 9 · 13 · 4 |
+| 14 | `SshConnectionInfo.StrictKeyExchange` | `UsesStrictKeyExchange` | a noun as a bool beside `UsesLegacy`. Now | AS-10 · 13 · 4 |
+| 15 | `SshHostResolver.WriteFailed` | `KnownHostsWriteFailed` | nobody can tell what was written. Now | AS-11 · 13 · 4 |
+| 16 | a plain `RemoteException` when a replacement stops half way | `SftpReplaceException` with three paths | the user's file lies under a random name that only a sentence tells; the documents say to test for the plain type. Now | AR-1 · 8 · 11 |
+| 17 | `Credentials` of both proxy routes | gets a `ProxyCredentialsRequest` | the only question that does not say who asks. Now | D29 · 9 · 9 |
+| 18 | `RemoteTimeoutException.Phase` | `RemotePhase?` | unset it reads `Resolving`. Now | D30 · 13 · 9 |
+| 19 | a proxy that could not reach the host names itself | the endpoint is the host | `SshJumpRoute` does so. Now | D31 · 13 · 9 |
+| 20 | `RemoteAuthenticationException`: internal constructor | public | authors of a route are told to throw it | D32 · 13 · 4 |
+| 21 | `RemoteEndpoint("[::1]")` is not `("::1")` | brackets come off | the README itself compares endpoints. Now | AR-2 · 10 · 10 |
+| 22 | `TelnetTerminalOptions.ModeChanged` | an event of `TelnetTerminal` | with two sessions the wrong tab shows a password. Now | AR-3 · 11 · 11 |
+| 23 | `SftpTreeResult.Files`, `FilesUnchanged`, `Directories` | `FileCount`, `UnchangedFileCount`, `DirectoryCount` | numbers that read as lists beside `Problems`. Now | AR-4 · 13 · 4 |
+| 24 | `RemoteText.Escape` cuts at 256 | does not cut unless told to | it cuts a path's file name. Now | AR-5 · 13 · 10 |
+| 25 | `ToString` of `SftpTransferProblem`, `SftpProgress` | the path escaped | a server's file name forges log lines | AR-6 · 13 · 11 |
+| 26 | `SetTimesAsync(…, lastAccess, lastWrite)` | `lastAccessTime`, `lastWriteTime` | named arguments. Now | AR-9 · 13 · 4 |
+| 27 | `SshCertificate.IsVerified` | `IsSignatureVerified` | in a dialog "verified" reads as trusted. Now | AA-4 · 13 · 4 |
+| 28 | an RSA key under 1,024 bits is `SshKeyError.Malformed` | `TooSmall`, new | the key is sound and too short. Now | AA-5 · 13 · 10 |
+| 29 | `SshPublicKeyAuthentication` keeps a relative path | made full in the constructor | a reconnect after a change of directory reads another file | AA-6 · 13 · 10 |
+| 30 | a reconnect rereads the jump host's options | copied at the first connect | a reused object sends it elsewhere. Behaviour | AS-4 · 12 · 8 |
+| 31 | `[Experimental("DRREMOTE001")]` on every type | gone | ask 20 | 35 · 18 |
+
+**Goes:** `SshChannelOpenFailure` (internal; `SshChannelError` takes its place, row 9) and `SshForwardFailedEventArgs` (`SshForwardConnectionFailedEventArgs`, row 8). Nobody found a type or member that no one needs.
+
+**Stays, though doubtful**
+
+| No. | Name | Doubt | Why it stays |
+|---|---|---|---|
+| 32 | `SftpTransferOptions.Overwrite = true` | copy and rename have false; it cannot change later | `sftp` replaces too. It never had your word: question 4 |
+| 33 | `SshCommandOptions.MaxOutputLength` = 16 MiB, the rest dropped | status 0 and half a text | an exception would lose the status; `RunCommandAsync` names `IsTruncated` first |
+| 34 | `SshReconnectingConnection.Current`, `WaitForConnectionAsync` | who disposes what they lend ends the reconnecting | said at both; another shape is a wrapper around everything |
+| 35 | `OpenTcpAsync` returns a `Stream` | no half close | a second method can come later |
+| 36 | `AuthenticationTimeout` | counts per answer, not the whole login | said; a person needs the time |
+| 37 | `SftpExtensions` (an enum) | in .NET the ending means extension methods | the protocol's own word, 200 uses |
+| 38 | `TerminalExit` for a command without a terminal; `TcpTerminal` in the Telnet namespace | names | the spec's; rule S11 says so on purpose |
+| 39 | `HostKeyDecision.AcceptCertificate` | a verifier of one's own may forget the name | a check would break the alias pattern; a log line is added |
+| 40 | `SshAlgorithmException` for a short key has no size; `RemoteProtocolException.Limit` is internal; internal constructors of exceptions and results; `HostKeyContext.AllowsBareKey` | a program may want them | each can come later without a break |
+| 41 | `SftpClient`, `SshConnection` without an interface | an application's tests need a wrapper | an interface can come later; one given now can never grow |
+| 42 | `IRemoteSecretStore` (part 10) | one implementation, no caller in the module | the Windows sample uses it; a member that comes later has a body |
+| 43 | the class that keeps a login's password (part 10) | 90 lines that applications copy | stays a sample until a second application needs it |
+| 44 | `RemoteException : IOException` | a `catch (IOException)` around a file catches a lost connection too | streams of the module have to throw one; part 3 left it to you |
+| 45 | `MaxKeyDerivationRounds` beside `MaxKeyDerivationIterations`; `SftpFileStream.Flush()` throws; `DownloadFileAsync` into a stream has no options; `SshAuthenticationAttempt.WhyNotTried` is a text | uneven | the first two are each format's own word and an honest refusal; the others can grow without a break |
+| 46 | part 10's `SerialTerminal`, `SerialTerminalOptions`, `SerialParity`, `SerialStopBits`, `SerialFlowControl`, `WindowsSecretStore`, `PageantConnector` | read as planned, not as built | their names follow .NET's `SerialPort`; phase 1 holds them to this line and reports what differs |
+
+## Design decisions
+
+- D1: `contract.md` binds the build: 35 rules. The old contract holds only where it is repeated there.
+- D2: **The draft comes in whole**, tried on a branch first (phase 1), then as one green commit (phase 2). After that a phase is what tests and review find. An existing test that a change turns red is changed in the same commit, and the Log names it when it asks less than before.
+- D3: **A test has to be able to fail.** Each mend is written test first. `evidence/planted.md` lists the faults that have to turn tests red; the phase that has the code open writes them into `evidence/planted.py`, on part 8's machinery. It runs after a commit, and nobody edits meanwhile. A server test carries its twin (`evidence/controls.md`).
+- D4: `flows.md` has every flow and way to fail with its tests, `gaps.md` the single clauses; `evidence/work_check.py --phase <n>` holds both to the code, and the time limits of the workflows to those of the commit that phase 1 merges.
+- D5: **The working paper comes first** (rule 15; phase 4, before any name changes), so that each phase's public change is the difference of two files in `evidence/`, in the check of every phase. At the end that difference is held against the table above, row by row. Nothing of it goes into the module or its tests.
+- D6: What is only a name changes at once (phase 4), what changes behaviour by area (5 to 11), each with its README lines and comments: the documents never lag. The sample is written after them (12 to 14), because the changes would break it.
+- D7: **Measured before mended.** The rows are first made to say what they measure (phase 3), then run in both builds, and phase 16 mends only what misses, with the end of rule 29. No session waits for a dispatch: the phase after it reads. The platform's ChaCha20 (V-2) may be much faster in a default Linux build, but it is a change of the cipher that no missed bar asks for yet.
+- D8: Speed is tried on `trial/remote-speed`. It lies outside `feat/**`, so its pushes start no push run, and an experiment never stands on this branch. `evidence/measure.sh` starts the runs in the background, each as soon as the one before has its number, and collects their results later from any branch.
+- D9: **Time on CI. No limit is raised.** New in a push run: the job `remote-sample`, estimated at 4 minutes (15, the limit of its neighbours; it lengthens no other job), about 20 s in `test-remote` (10.2 of 15 at 1.6 times its time), the sample's tests in the `ssh` leg (4.3 of 15), and `remote-sample-windows`, estimated at 6 minutes of 15. Both estimates are unmeasured until pushes 1 and 3. Whoever reads a run holds it to `job_times.py`
+  (`docs/dforge/work/2026-12-25-2243-remote-ci-time/evidence`): what 1.6 times its time takes past its limit is made faster or split before the next push. Benchmarks are no part of it.
+- D10: **Four pushes**, after phases 2, 11, 15 and 18, and a fifth in reserve. The phase that comes next reads the run before its own commit and mends it as a commit of its own; only Verify waits, in the background.
+- D11: before each push, in the background, `bash docs/dforge/work/2026-12-26-1046-remote-stable/evidence/before_push.sh`: part 8's, and the lists of benchmark ids, which no push run of this branch looks at (C-5). About 7 minutes. The rules S1 to S11 and the sample's tests are in `remote-check.sh` (rules 15, 20), so a phase needs no more than its check. It does not compile the benchmark rows, two fuzz targets, nor before phase 12 the sample: phases 4 to 11 start `before_push.sh guards` once in the background after their commit, and the next one mends what it shows. Nothing else of `dotnet` runs in a phase but `tools/remote-check.sh`, `public_api.cs`, `planted.py` and what a phase names; all through `tools/dq/dq`.
+- Out of scope: `deferred.md`; a gate on speed; a sample for Telnet, trees and forwards, which the README's held samples show; macOS and arm64.
+- Rules: `CLAUDE.md`, `src/Darkraise/CLAUDE.md`, `src/Darkraise/Remote/CLAUDE.md`, `tests/CLAUDE.md`, `docs/guides/ci.md`, `docs/dforge/gates.md`. `csharpier format` on each changed C# file.
+
+**What stays unproved:** nothing runs on macOS or arm64. The sample at a real server runs on Linux alone; on Windows it is built natively, started, and tried against the scripted server. A touch of a security key, Pageant's own window, an old device and `connect` on a Windows console are for a person: `evidence/by-hand.md` has the steps. Speed is a hosted runner's, over loopback and memory, with `sshd` as the
+limit of both sides; no real network was measured. That no application has used the API yet stays true until somebody does.
+
+## Decisions for the owner
+
+The build goes by the recommendations and waits for none of them but the approval.
+
+1. How does the branch land after the report? — recommended: `keep`, because part 12 stands on it and you land the programme. The other way is `pull request`; `merge` is not offered, because gates run on CI.
+2. May the auto run push `feat/remote-stable`, and `trial/remote-speed` for the benchmarks? — recommended: yes, these two alone.
+3. Is the option called `AskAboutChangedKeys` instead of your `AsksAboutChangedKeys`? — recommended: yes, because every other setting is imperative (`HashNewHosts`, `AllowUnapplied`, `FollowLinks`). **Answered: no.** The option keeps your name, as you gave it on 2026-12-23. The report has the question as open until the tag 2.0.0.
+4. Is the table right as it stands, with `Overwrite = true` (row 32) and with these defaults, which freeze too and never had your word: an upload changes the file's owner; the system's `known_hosts` is read on Unix alone; a forwarded agent only lists and signs; an unknown keyword stops `ssh_config`; `StrictHostKeyChecking no` means `accept-new`; a loss while a password is asked for ends the reconnecting; Telnet needs no opt-in? — recommended: yes, all as built.
+5. A second, small sample for Windows (rule 23), for Pageant, remembered passwords and a serial port? Without it nobody can try what part 10 left to "part 11's sample". — recommended: yes; on a no phase 15 is the review of part 10's names alone, and rows V1 to V4 of `flows.md` are struck with it.
+6. A listing of the public API in the repository with one test (rule 15)? The old contract says that you want no list, but without one a name changed together with its tests turns nothing red. — recommended: yes, one file for each of the two halves and no package. **Answered: no.** You chose the validation at patch tags. It is a working paper of this plan alone (rule 15). The report has the question as open until the tag 2.0.0.
+7. Does the mark go although no application has used the API? — recommended: yes, last, after both samples. The last tag is v1.0.1, so until the tag 2.0.0 a name still costs nothing.
+8. May `SshAlgorithms.Modern` lose a broken algorithm or gain one in a patch release? — recommended: yes, named in the changelog; who needs fixed lists sets them.
+9. Is ChaCha20's bar judged with the 256-bit kernels, with both builds' numbers in the README? — recommended: yes. Whether a default build that misses it is good enough you decide with the number in the report.
+10. Needed before the build: part 10 with its report on `feat/remote-windows`, and the programme's one worktree, `../darkraise-framework-remote`. This copy cannot build it: its `origin` leads nowhere. Tried with `git ls-remote origin HEAD` and `git rev-parse feat/remote-windows`.
+
+## Approvals
+
+1. `ALLOW_PUSH=1 git push -u origin feat/remote-stable`, 5 times: publishes this branch and starts its push run; never with force — approved
+2. `ALLOW_PUSH=1 git push -u origin trial/remote-speed`, 10 times: publishes the branch of the speed experiments; starts nothing by itself; never with force — approved
+3. `tools/ci-wait.sh --event push '@{u}'`, as often as needed: reads this branch's own push run, and cancels it when it is over 30 minutes old — approved
+4. `bash docs/dforge/work/2026-12-26-1046-remote-stable/evidence/measure.sh <which runs>`, 12 times: starts runs of lines 5, 6 and 7, which count there; `--collect` starts nothing — approved
+5. `tools/ci-dispatch.sh --expect-step "Benchmark" bench=true 'bench_rows=remote.connect-*,remote.keystroke,remote.channels,remote.rekey-*'`, 4 times: one runner, up to 45 minutes each, free — approved
+6. `tools/ci-dispatch.sh --expect-step "Benchmark" bench=true 'bench_rows=remote.connect-ed25519,remote.sftp-*'`, 8 times: the same — approved
+7. `tools/ci-dispatch.sh --expect-step "Benchmark" bench=true bench_build=default 'bench_rows=remote.connect-ed25519,remote.sftp-download-chacha20,remote.sftp-upload-chacha20'`, 7 times: the same — approved
+8. `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true`, 4 times: the rest of the suite on this branch; free, about 8,500 s of runner time each — approved
+9. `gh workflow run ci.yml --ref feat/remote-stable -f windows=true`, twice: the Windows suite, read later; about an hour of one runner, free — approved
+
+## Phases
+
+**The check of every phase from 2 on:** `tools/remote-check.sh && python docs/dforge/work/2026-12-26-1046-remote-stable/evidence/work_check.py --phase <n>`; from phase 4 on with `tools/dq/dq dotnet run docs/dforge/work/2026-12-26-1046-remote-stable/evidence/public_api.cs` between the two, which writes the working paper from what the first has just built. Its time goes into the Log; over 60 s without the queue's wait the slowest new tests are made faster in the same phase. A phase answers for the rules it names and for every row of `flows.md`, `gaps.md` and `evidence/planted.md` that has its number:
+it writes those tests and entries. After the commit it runs `python W/evidence/planted.py --phase <n>`, where `planted.md` has a fault for it; what that finds is a second commit. `W/` is this folder, `R/`, `S/`, `T/`, `G/` as in `contract.md`. Of an evidence page a phase reads the entries it names.
+
+### Phase 1: Take in part 10, and try the whole draft once
+Delivers: asked 18, 19, 42 · Needs: none · Changes: this folder, the programme's `design.md`; the trial branch · about 30 KB to read
+- `git ls-remote origin HEAD` and `git cat-file -e feat/remote-windows:docs/dforge/work/2026-12-26-0550-remote-windows/verify.md` first: without GitHub or without part 10's report the run stops here and has changed nothing
+- Commit this folder and `design.md` as they were approved; new files need `git add -f`, because `.gitignore` leaves them out. Then `git merge --no-edit feat/remote-windows`; `design.md` takes both sides' asks and rows, and the status counts all plans
+- Read part 10's and part 9's `verify.md` for what they leave to this part, and hold the table's rows 42, 43 and 46 and rule 23 against part 10's public types as built; what differs goes into the Log and `gaps.md`. Set `BASE` in `work_check.py` to the merged commit
+- `git switch -c trial/remote-stable`, `git cherry-pick 2bb72eac8`. Solve the conflicts by `ci.md` section 1, then what does not compile with the smallest change, and commit; mend nothing else. Run `tools/remote-check.sh`, `tools/dq/dq dotnet build` of the sample and of `Darkraise.Benchmarks`, D11, and the workflow tests that `ci.md` section 3 names
+- Back on `feat/remote-stable`, `W/evidence/trial.md`: each compile error, each analyzer finding, each red test with its cause and its phase, the time and the slowest ten tests. The trial branch is never pushed and stays for the owner to delete
+- Check: `python docs/dforge/work/2026-12-26-1046-remote-stable/evidence/work_check.py --trial`
+
+### Phase 2: The draft in whole, and green; the sample's job runs; push 1
+Delivers: asked 18, 19 · Needs: phase 1 · Changes: the draft's files, by the patch; `portable-tests.yml` and its pins, `tools/remote/sample.py`; what `trial.md` gives this phase · about 50 KB to read
+- `git merge --squash trial/remote-stable`, one commit with all that was red mended in it; no test is skipped or weakened
+- Rules 21 and 22, a commit of its own: C-1, C-3, C-4, C-7. `--legacy` is phase 13's, so `dropbear-2013.60` stays out until then
+- Check: the check of every phase, and beside it `python tools/tool-tests.py test_remote_ci_scope.py test_nightly_sweep.py test_remote_sample.py test_guides.py` and the classes of `test_workflows.py` that `ci.md` section 3 names; the four tests of `test_remote_sample.py` that need Linux run in the push run
+- D11, then push 1: the native sample at the real servers for the first time
+
+### Phase 3: The rows say what they measure; the first dispatches
+Delivers: asked 18, 40, 41 · Needs: phase 2 · Changes: `RemoteRows.cs`, `BenchCommand.cs`, `run.py`, `openssh_bench.py`, their tests; `Darkraise.Tests.csproj` and `Darkraise.Remote.Testing` (a reference and `InternalsVisibleTo`, rule 28); `ci.yml` (`bench_build`, the concurrency group) with what pins it in `test_workflows.py` · about 65 KB to read
+- Rules 24 to 28; `draft-bench.md` sections 3, 4 and 6. Every row's managed side runs once in memory at a small size. One test in the default native build says whether it sees the processor's AES
+- `test_bench_run.py` needs Linux; what this phase changes in `run.py` (the build's name, the refusal of `ledger`, the ratio without the connect) has a test file that runs here too. Of the tool tests that are red here without any change, `tool-tests-windows-baseline.txt` of the CI plan has the names
+- After the commit: `trial/remote-speed` from this head, and in the background `measure.sh` for the three runs, then for one more of the SFTP rows from a commit there that only adds the counters and switches of `performance.md` section 4
+- Read push 1's run: `remote-sample` first, then `job_times.py`
+
+### Phase 4: The working paper, and everything that is only a name
+Delivers: asked 20, 40, 43 · Needs: phases 2, 3 · Changes: `W/evidence/public_api.cs` and what it writes; the surface rules, linked into `T/`, with `Darkraise.Core.Tests.csproj`, `Darkraise.Remote.Dev.csproj` and `CoreTestsPartsTests`; what rows 1, 4, 6, 7, 10 to 15, 20, 23, 26 and 27 name, by search, with their README lines · about 60 KB to read
+- Rule 15 first, a commit of its own: the script, `public-api-before.txt` from today's surface, and the rules S1 to S11 in `T/`. A public `byte[]` planted in the module turns S4 red through `tools/remote-check.sh`, or the linked rules see nothing
+- Rule 1, a commit of its own: 24 calls, five of them `new(…)`, which a search for the name misses (`list-d.md` Q2). Then rule 4 and the other rows. No source file is read whole
+- Phase 3's runs: was one red for the harness's own sake, it is mended and `measure.sh` started again; one that was killed goes on with what has no result
+
+### Phase 5: A changed key is refused without a question
+Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/KnownHosts`, `S/SshHostResolverTrust.cs`, their tests, the sample's `Scenarios.cs`; README *Host keys*, *Certificates*, *Reading ssh_config* · about 75 KB to read
+- Rule 2, row 2. `api-auth.md` section 5 has the places and the twelve tests that pin today's question: those that show a rule of the prompt set the option, the others expect the refusal. The sample's `refused-host-key` expects it from here on, or push 2 is red
+
+### Phase 6: What the refusal says, and how the host signed
+Delivers: asked 20, 40 · Needs: phase 5 · Changes: `S/KnownHosts`, `S/Transport/SshTransportReceiver.cs`, their tests, README; the spec's §4.3 · about 55 KB to read
+- Rules 3, 5 and 34, rows 3 and 5; AA-8, 9, 10, the log line of row 39, part 8's F16
+
+### Phase 7: A forward's end
+Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/Forwarding`, its tests, README · about 45 KB to read
+- Rule 6, row 8
+
+### Phase 8: A channel's reason, a reconnect's jump hosts
+Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/Channels`, `S/SshConnectionOptions.cs`, `S/SshJumpRoute.cs`, `S/SshReconnectingConnection.cs`, their tests, README · about 75 KB to read
+- Rules 7 and 12, rows 9 and 30; D35, T-2, T-8
+
+### Phase 9: Routes and their questions
+Delivers: asked 20, 40 · Needs: phase 4 · Changes: `R/Connections`, `R/RemoteTimeoutException.cs`, their tests, README · about 50 KB to read
+- Rule 9, rows 17 to 19; T-7
+
+### Phase 10: Endpoints, texts and keys
+Delivers: asked 20, 40 · Needs: phase 4 · Changes: `R/RemoteEndpoint.cs`, `R/RemoteText.cs`, `S/Keys`, `S/Authentication/SshPublicKeyAuthentication.cs`, `S/Agent/SshAgentConnector.cs`, their tests, README · about 45 KB to read
+- Rule 10, rows 21, 24, 28 and 29; AA-13
+
+### Phase 11: SFTP, Telnet and the terminal channel; push 2
+Delivers: asked 20, 40 · Needs: phases 4 to 10 · Changes: `R/Sftp`, `R/Telnet`, `R/ITerminalChannel.cs`, their tests, README · about 60 KB to read
+- Rules 8 and 11, rows 16, 22 and 25; AR-8, T-9
+- D11, then push 2, and approval 8
+
+### Phase 12: The self-check that people may copy
+Delivers: asked 19, 40 · Needs: phases 5 to 11 · Changes: `samples/Darkraise.Remote.Sample`, `RemoteSampleTests`, new tests in `T/Sample`, `Darkraise.Remote.Dev.csproj`, `Darkraise.Core.Tests.csproj` with `CoreTestsPartsTests` and `CallSiteCensusTests` · about 60 KB to read
+- Rules 16, 19 and 20; S-3 to S-10. The files are linked, the draft's tests of the arguments and scenarios move from `RemoteSampleTests` to `T/Sample` and its `Run_…` and `Project_…` stay, and each of the draft's eleven scenarios goes through over loopback against the scripted server
+- Read push 2's run
+
+### Phase 13: How the self-check fails, and its new scenarios
+Delivers: asked 19, 40 · Needs: phase 12 · Changes: `Scenarios.cs`, `T/Sample`, `tools/remote/sample.py` with its tests · about 60 KB to read
+- Rules 17 and 21: `--legacy`, `ssh-config`, `reconnect`, the early end; every failure of `draft-sample.md` section 5; S-12, S-13
+
+### Phase 14: `connect`, the program a person starts
+Delivers: asked 19, 40 · Needs: phase 13 · Changes: the sample, its README, `T/Sample`, `sample.py`; `W/evidence/by-hand.md` · about 60 KB to read
+- Rules 18 to 21. The console is behind one small interface of the sample, so that every question, answer and refusal is a test; the terminal itself is tried on the pseudo terminal of `sample.py`
+- `by-hand.md`: the steps for an old device, a security key, a changed key, a Windows console, a window that grows
+
+### Phase 15: The Windows half under the same rules, and its sample; push 3
+Delivers: asked 19, 20, 40 · Needs: phases 11, 14 · Changes: `samples/Darkraise.Remote.WindowsSample`, the job `remote-sample-windows` with its pins, `NEW` in `work_check.py`, `Darkraise.Win32UI.Tests`; part 10's types where a rule asks for it · about 65 KB to read
+- Part 10's public types against S1 to S11 and rule 14, and their own working paper (rule 15), whose first state is written before any mend, from what `tools/remote-check.sh --windows` builds; a time limit of a serial open is said where there is none (L-21)
+- Rule 23. Its tests run against part 10's stand-ins on this PC, and in CI against the real store and Pageant where part 10 has them there; the native program is started for its usage, its list of ports and a refused connect
+- Check: the check of every phase, with `tools/remote-check.sh --windows` as part 10 left it
+- D11, then push 3: `connect` at the real servers and the Windows sample's first native build
+
+### Phase 16: What the rows show: the cause, and the mends
+Delivers: asked 18, 41 · Needs: phases 3, 11, 15 · Changes: what the counters name in `S/Transport`, `R/Cryptography`, `S/Channels`, `R/Sftp`; `W/evidence/performance-runs.md` · about 60 KB to read
+- Phase 3's runs into `performance-runs.md`: each row, both builds, ratio, ratio without the connect, spread, CPU, processor, date and run
+- **All rows hold, in both builds:** `trial/remote-speed` is brought to this head, `measure.sh` for the three runs, and the phase ends
+- **One misses:** rule 29: at most three mends here, and their chain on `trial/remote-speed`. A mend is held by the tests of its area and by a fault of its own in `planted.py`
+- Read push 3's run
+
+### Phase 17: The documents
+Delivers: asked 18, 20, 40 · Needs: phases 5 to 16 · Changes: README, `R/INTERNALS.md`, the pages of rule 32, `results.jsonl`, new tests in `T/` for rule 33 · about 70 KB to read
+- Rules 14 and 31 to 33; part 8's F11; *Inside the module* is moved by a script and not read
+- Phase 16's runs, before the commit: rule 29's judgement on each mend, rule 30's line and *Performance*. When a mend is reverted from the middle of the chain, one last run goes out, which Verify reads and enters
+
+### Phase 18: The mark goes; push 4
+Delivers: asked 20, 42, 43 · Needs: phases 1 to 17 · Changes: every marked file, by a script; gate 19's text and its pins · about 30 KB to read
+- The difference of each working paper against the table: every row is in it but those that A8 names, and nothing that is in no row
+- Rule 35, a commit of its own, by `W/evidence/unmark.py`, which prints what it changed and is run once
+- Check: the check of every phase, and beside it `python tools/tool-tests.py test_remote_gates_acceptance.py test_remote_test_servers_qa_acceptance.py test_remote_ci_scope.py test_guides.py` and the workflow classes of phase 2
+- D11, then push 4 and approval 9. Nobody waits; Verify reads them, and starts approval 8 itself, as its gate: two of them on one head cancel each other
+
+## Sessions
+
+Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: phase 5 · Session 5: phase 6 · Session 6: phase 7 · Session 7: phase 8 · Session 8: phase 9 · Session 9: phase 10 · Session 10: phase 11 · Session 11: phase 12 · Session 12: phase 13 · Session 13: phase 14 · Session 14: phase 15 · Session 15: phase 16 · Session 16: phase 17 · Session 17: phase 18 · Session 18: Verify — each ends with a handoff note
+
+## Acceptance
+
+- A1 (asked 40): every row of `flows.md` and `gaps.md` has its tests at the levels it names, and every rule stands in a flow — `python docs/dforge/work/2026-12-26-1046-remote-stable/evidence/work_check.py --phase 18`; that they prove what the row says is the reviewer's reading
+- A2 (asked 40): each fault of `planted.md` turns its tests red — `python docs/dforge/work/2026-12-26-1046-remote-stable/evidence/planted.py`
+- A3 (asked 19, 40): the native program does every scenario of `check`, and a `connect`, at OpenSSH 10.6 and 8.9, Dropbear 2026.94 and, with `--legacy`, 2013.60 — the job `remote-sample` of the last push run, which is red when a scenario is missing or skipped unlisted, and which has to be among the jobs that ran
+- A4 (asked 19): the sample uses the public API alone and publishes without a warning, on Linux and on Windows — the publish steps of `remote-sample` and `remote-sample-windows`; `RemoteSampleTests.Project_IsAPlainNativeAotHost`
+- A5 (asked 19, 40): each question, refusal and ending of `connect` is shown at the scripted server, and a changed key is refused there without a question; on a real pseudo terminal a password is not echoed and the mode comes back — `T/Sample`, by `tools/remote-check.sh`; the job `remote-sample`
+- A6 (asked 18): each row of R7 has a number from one job with its reference, in `results.jsonl` for the wide build, in `performance-runs.md` and the README for both, with processor and date, and measured on the code that lands — the runs that `performance-runs.md` names; `python3 tools/benchmarks/run.py ledger` took the line
+- A7 (asked 41): each row holds its bar, or the Log and the README say what was tried, which end of rule 29 came and what is left for the owner; and no push run has a benchmark — `performance-runs.md`; `test_bench_job_runs_alone_on_linux`
+- A8 (asked 20, 43): the public API is the table: Verify writes both working papers once more from the last head, and the difference of each to its `…-before.txt` has each row of the table and nothing else — `git diff --no-index evidence/public-api-before.txt evidence/public-api.txt` in this folder, and the same for the Windows half, read against the table row by row; rows 19, 21, 25, 29 to 31 and 39 change no listed line and are shown by their flows and gaps; the rules S1 to S11 hold, `RemoteSurfaceTests` in `tools/remote-check.sh`; and neither the module nor its tests hold a listing
+- A9 (asked 20): nothing is marked any more, and the promise stands in the README — `git grep -l DRREMOTE001 -- . ':!docs/dforge'` finds only the guards; `RemoteDocumentationTests`; the module is named on each page of rule 32
+- A10 (asked 42): every check took at most 60 s without the queue's wait, at most five pushes were made, no limit was raised and no run waited for longer than 30 minutes — the Log; `job_times.py <the last push run>`; the guard of the limits in A1's command
+
+The report names two questions as open to the owner until the tag 2.0.0: the option's name, `AskAboutChangedKeys` beside `HashNewHosts` and `FollowLinks` (question 3), and a listing of the public API with one test, without which a name changed together with its tests turns nothing red before the first patch tag (question 6).
+
+## Gates
+
+- Scripts 2, 3 and 12: `bash -c 'git ls-files "src/*.csproj" | LC_ALL=C sort | diff - tools/gates/src-projects.txt && python tools/gates/conformance_pending.py && python tools/gates/ratchet_held.py'` — budget 10 s
+- Local check: `tools/remote-check.sh` — budget 60 s
+- Tables: `python docs/dforge/work/2026-12-26-1046-remote-stable/evidence/work_check.py --phase 18` — budget 10 s
+- Planted faults: `python docs/dforge/work/2026-12-26-1046-remote-stable/evidence/planted.py` — budget 600 s, `heavy`
+- Start gate: `python tools/gates/start_gate.py` — budget 10 s
+  this part changes a file of `docs/dforge/specs`; the gate needs a local `master`
+- Push run: `tools/ci-wait.sh --event push '@{u}'` — budget 1800 s
+- Rest of the suite: `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true` — budget 1800 s
+- Untrusted input, Documentation and Remote review (7, 8, 19): the review of Verify, with the lens `risk`; its diff begins at the commit that phase 1 merged
+- On CI: gates 5, 15 and 16 by the push run, gate 20 by the rest of the suite, the Windows suite by approval 9, all on the last pushed head
+- Known: gates 1 and 14 are red until the programme lands; the start gate had two findings of other plans in part 9; gates 4, 6 and 13 run once, on part 12's branch, and the unmarking voids the fuzz ledger's lines of the Remote targets until then
+
+## Log
