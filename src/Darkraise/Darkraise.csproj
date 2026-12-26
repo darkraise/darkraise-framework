@@ -26,6 +26,15 @@
     <Compile Remove="Remote/**" />
   </ItemGroup>
 
+  <!-- The same for tools/net-check.sh, with the two folders that use Net. -->
+  <PropertyGroup Condition="'$(WithoutNet)' == 'true'">
+    <OutputPath>bin/without-net/</OutputPath>
+    <IntermediateOutputPath>obj/without-net/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithoutNet)' == 'true'">
+    <Compile Remove="Net/**;Telegram/**;Crawling/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
     <InternalsVisibleTo Include="Darkraise.Acceptance.Tests" />

@@ -3,6 +3,7 @@
 **Design:** docs/dforge/work/2026-12-22-0433-remote-module/design.md · part 12 of 12
 **Panel:** requirements, design, feasibility, verification, risk by judge-fable, and blind to it by judge-opus-xhigh; judge judge-opus; second round, design and feasibility, by judge-fable; judge judge-opus; 48 confirmed and fixed, 0 refuted
 **Approved:** 2026-12-26, as recommended, without the nightly
+**Branch:** feat/remote-net
 **Closed:** -
 **Lands by:** keep
 
@@ -123,7 +124,7 @@ phase; none is dropped. `W/` is this folder, `N/` is `src/Darkraise/Net/`, `T/` 
 runs `python W/evidence/planted.py --phase <n>` and edits nothing until that has ended; what it finds becomes a second commit. The KB are what a phase reads and writes: its rules, the notes on them, its rows, the code it names and its tests. Of `RestClient.cs`, 30 KB, it reads the members it names and no more, and of a test class of the draft the names of its tests, its helpers and those that the phase changes, and of `HttpSite.cs`, `LoopbackServer.cs` the head; `grep -n` gives the lines. Where the readers' notes
 and `contract.md` differ, the contract holds.
 
-### Phase 1: The quick check for `Net`, and the trial of the draft
+### Phase 1: The quick check for `Net`, and the trial of the draft (building from 9d3f56c)
 Delivers: asked 21, 45 · Needs: none · Changes: `tools/{module-check,remote-check,net-check}.sh`, `tests/Darkraise.Net.Dev` (new), `src/Darkraise/Darkraise.csproj`, `tools/tests/test_remote_check.py`, `docs/guides/{commands,projects}.md`, `CLAUDE.md`, the programme's `design.md`; the trial branch · about 65 KB
 - This folder and the programme's `design.md` were committed with the approval. After the merge of part 11 its status counts the parts that are planned by then; a new file of this folder needs `git add -f`
 - `tools/remote-check.sh` becomes the common body `tools/module-check.sh remote|net …`, with `remote-check.sh` and `net-check.sh` as thin callers that keep today's options, exit codes and folders. A guide (`*.md`) that is newer is no reason to build a library again. `Darkraise.csproj` gets `WithoutNet` beside `WithoutRemote`: `bin/without-net/`, without `Net/**`,
@@ -261,3 +262,6 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 ## Log
 - 2026-12-27 · before phase 1 · The owner allowed a second checkout for checks alone, so that no session waits for a slow check: D10, approval 7 and the gate "Before a push" say how. Its build leaves the analyzers to a step of their own: 133 s in place of 280, with the same 36,791, 102 and 6,387 tests
 - 2026-12-27 · before phase 1 · The asks 31 to 33 of this plan are 44 to 46 now, because part 10 has 31 and 32. `trial/remote-net` and the pushes start from part 11's end, 03df09e19, whose last two mends no run of GitHub has seen: push 1 shows them
+- 2026-12-27 · phase 1 · Built from 9d3f56c, on the owner's branch `feat/remote-net`; it has part 11's end, 03df09e19, in it already, so there was nothing to merge
+- 2026-12-27 · phase 1 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-27 · phase 1 · `tools/net-check.sh`: 419 tests, 77 s with the libraries built first, 13 s with nothing changed, 19 s after a change in `Net`. `tools/remote-check.sh` after a change in `Remote`: 46 s, all green. The tool test passes for both modules here with Git's own `bash` given to Python (21 tests)

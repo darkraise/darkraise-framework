@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- src/Darkraise/Net, with Telegram and Crawling, which use it, and the tests of the three in one small program, built against a
+       Darkraise.dll without them: the quick check of a change to Net (tools/net-check.sh, which also sees to that DLL). It takes the
+       place of nothing: the push run builds the real projects. It is not in the solution, because it needs that DLL before it builds. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- The name to which core grants its internals. -->
+    <AssemblyName>darkraise-core-tests</AssemblyName>
+    <RootNamespace>Darkraise.Tests</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Those of the test projects. CS0436 stays an error: it says that a folder is in Darkraise.dll too, where a type that its
+         sources no longer declare would still be found. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Darkraise.Testing" />
+    <Compile Include="../../src/Darkraise/Net/**/*.cs" LinkBase="module/Net" />
+    <Compile Include="../../src/Darkraise/Telegram/**/*.cs" LinkBase="module/Telegram" />
+    <Compile Include="../../src/Darkraise/Crawling/**/*.cs" LinkBase="module/Crawling" />
+    <!-- Without the tests that start a second process: the helper program needs the whole library. -->
+    <Compile Include="../Darkraise.Core.Tests/Net/**/*.cs" Exclude="../Darkraise.Core.Tests/**/ChildPeer.cs;../Darkraise.Core.Tests/**/*ProcessTests.cs" LinkBase="tests/Net" />
+    <Compile Include="../Darkraise.Core.Tests/Telegram/**/*.cs" LinkBase="tests/Telegram" />
+    <Compile Include="../Darkraise.Core.Tests/Crawling/**/*.cs" LinkBase="tests/Crawling" />
+    <Compile Include="../Darkraise.Core.Tests/net-mailing-api-defects.acceptance.cs;../Darkraise.Core.Tests/Mailing/ScriptedSmtpServer.cs" LinkBase="tests" />
+    <Compile Include="../Darkraise.Core.Tests/InlinePostContext.cs;../Darkraise.Core.Tests/ManualClock.cs;../Darkraise.Core.Tests/RepositoryFiles.cs" LinkBase="tests" />
+    <Compile Include="../Darkraise.Core.Tests/Serialization/RecordingResolver.cs" LinkBase="tests" />
+  </ItemGroup>
+  <!-- No ProjectReference: tools/net-check.sh builds these when a source of theirs is newer, and never otherwise. -->
+  <ItemGroup>
+    <Reference Include="Darkraise">
+      <HintPath>../../src/Darkraise/bin/without-net/net10.0/Darkraise.dll</HintPath>
+    </Reference>
+    <Reference Include="Darkraise.Testing">
+      <HintPath>../../src/Darkraise.Testing/bin/$(Configuration)/net10.0/Darkraise.Testing.dll</HintPath>
+    </Reference>
+    <Analyzer Condition="'$(NetCheckPart)' != 'analyzers'" Include="../../src/Darkraise.Testing.Generators/bin/$(Configuration)/netstandard2.0/Darkraise.Testing.Generators.dll" />
+  </ItemGroup>
+  <!-- The check compiles twice side by side, as that of the Remote module does: once without the analyzers for the program that runs,
+       and once (NetCheckPart=analyzers) for what they find, which makes no program. -->
+  <PropertyGroup Condition="'$(NetCheckPart)' == 'program'">
+    <RunAnalyzers>false</RunAnalyzers>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(NetCheckPart)' == 'analyzers'">
+    <IntermediateOutputPath>obj/analyzers/$(Configuration)/</IntermediateOutputPath>
+    <OutputPath>bin/analyzers/$(Configuration)/</OutputPath>
+    <UseAppHost>false</UseAppHost>
+    <!-- The documentation is checked as in the library; that of the tests is not (.globalconfig). -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(NetCheckPart)' == 'analyzers'">
+    <Compile Include="AnalyzersOnly.cs" />
+  </ItemGroup>
+</Project>

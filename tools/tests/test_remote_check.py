@@ -1,4 +1,4 @@
-"""tools/remote-check.sh: when it builds the libraries first, and that no half of the check can fail unseen. A stand-in for dotnet writes
+"""tools/remote-check.sh and tools/net-check.sh, by their common body: when it builds the libraries first, and that no half of the check can fail unseen. A stand-in for dotnet writes
 down what it is asked and leaves the files a build would."""
 import os
 import re
@@ -10,13 +10,14 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIBRARIES = {
-    "Darkraise": "src/Darkraise/bin/without-remote/net10.0/Darkraise.dll",
+    "Darkraise": "src/Darkraise/bin/without-{module}/net10.0/Darkraise.dll",
     "Darkraise.Testing": "src/Darkraise.Testing/bin/Release/net10.0/Darkraise.Testing.dll",
     "Darkraise.Testing.Generators": "src/Darkraise.Testing.Generators/bin/Release/netstandard2.0/Darkraise.Testing.Generators.dll",
 }
 SOURCES = ["Directory.Build.props", "global.json", ".editorconfig", "src/Darkraise/Logging/Logger.cs", "src/Darkraise/Logging/Old.cs",
-           "src/Darkraise/Remote/Ssh/Shell.cs", "src/Darkraise.Testing/Assert.cs", "src/Darkraise.Testing.Generators/Generator.cs",
-           "tests/Darkraise.Remote.Dev/Darkraise.Remote.Dev.csproj", "tests/Darkraise.Remote.Testing/Peer.cs",
+           "src/Darkraise/README.md", "src/Darkraise/Remote/Ssh/Shell.cs", "src/Darkraise/Net/Http/RestClient.cs",
+           "src/Darkraise/Telegram/Bot.cs", "src/Darkraise/Crawling/Crawler.cs", "src/Darkraise.Testing/Assert.cs", "src/Darkraise.Testing.Generators/Generator.cs",
+           "tests/Darkraise.Remote.Dev/Darkraise.Remote.Dev.csproj", "tests/Darkraise.Net.Dev/Darkraise.Net.Dev.csproj", "tests/Darkraise.Remote.Testing/Peer.cs",
            "tests/Darkraise.Core.Tests/ManualClock.cs", "tests/Darkraise.Core.Tests/Remote/ShellTests.cs",
            "tests/Darkraise.Win32UI.Remote.Dev/Darkraise.Win32UI.Remote.Dev.csproj", "samples/Darkraise.Remote.Sample/Connect.cs"]
 HALF = "Darkraise.Win32UI.Remote.Dev"
@@ -33,13 +34,13 @@ case "$*" in
   *Win32UI.Remote.Dev.dll*)
     echo "skip N.VaultTests.Writes: only where DARKRAISE_CREDENTIAL_TESTS is 1."; echo "skip N.PortTests.Opens: no port"
     [ "$FAIL" != windows-tests ] || { echo "FAIL Half.Test 0.1 s"; exit 1; }; echo "result: 3 passed, 0 failed" ;;
-  *RemoteCheckPart=analyzers*) [ "$FAIL" != analyzers ] || { echo "a.cs(1,2): error CA1822: Mark it [/x/y.csproj]"; exit 1; } ;;
-  *RemoteCheckPart=program*) [ "$FAIL" != program ] || { echo "b.cs(3,4): error CS0103: No such name [/x/y.csproj]"; exit 1; }
-    mkdir -p tests/Darkraise.Remote.Dev/bin/Release/net10.0; echo new > tests/Darkraise.Remote.Dev/bin/Release/net10.0/darkraise-core-tests.dll ;;
+  *CheckPart=analyzers*) [ "$FAIL" != analyzers ] || { echo "a.cs(1,2): error CA1822: Mark it [/x/y.csproj]"; exit 1; } ;;
+  *CheckPart=program*) [ "$FAIL" != program ] || { echo "b.cs(3,4): error CS0103: No such name [/x/y.csproj]"; exit 1; }
+    d=$(dirname "$2")/bin/Release/net10.0; mkdir -p "$d"; echo new > "$d/darkraise-core-tests.dll" ;;
   "build src/"*)
     [ "$FAIL" != libraries ] || { echo "c.cs(5,6): error CS1002: ; expected [/x/y.csproj]"; exit 1; }
     p=${2#src/}; p=${p%%/*}; f=Release/net10.0; [ "$p" != Darkraise.Testing.Generators ] || f=Release/netstandard2.0
-    case "$p $*" in "Darkraise "*-p:WithoutRemote=true*) f=without-remote/net10.0 ;; esac
+    case "$p $*" in "Darkraise "*-p:WithoutRemote=true*) f=without-remote/net10.0 ;; "Darkraise "*-p:WithoutNet=true*) f=without-net/net10.0 ;; esac
     [ -n "$KEEP" ] || { mkdir -p "src/$p/bin/$f"; echo new > "src/$p/bin/$f/$p.dll"; } ;;
   restore*) mkdir -p "$(dirname "$2")/obj"; echo '{}' > "$(dirname "$2")/obj/project.assets.json" ;;
   *darkraise-core-tests.dll*) [ "$FAIL" != tests ] || { echo "FAIL Some.Test 0.1 s"; exit 1; }; echo "result: 5 passed, 0 failed" ;;
@@ -47,24 +48,34 @@ esac
 """
 
 
-class RemoteCheckTests(unittest.TestCase):
+class ModuleCheck:
+    """The cases of both modules, over a copy of the script in a small tree. MODULE and NAME: how the script and the project are called."""
+
+    MODULE = NAME = ""
+    FOLDERS = ()  # the module's own sources, one of each folder
+    OUTSIDE = ""  # a source of the other module, which belongs to the library here
+
+    def library(self, name):
+        return LIBRARIES[name].format(module=self.MODULE)
+
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="remote-check-")
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
         for path in SOURCES:
             self.write(path, "source", age=1000)
         # The folders count as sources, so their times are set last.
-        for library in LIBRARIES.values():
-            self.write(library, "old", age=500)
-        for project in ("Darkraise.Remote.Dev", HALF):
+        for name in LIBRARIES:
+            self.write(self.library(name), "old", age=500)
+        for project in ("Darkraise.Remote.Dev", "Darkraise.Net.Dev", HALF):
             self.write(f"tests/{project}/obj/project.assets.json", "{}", age=500)
         for top in ("src", "tests", "samples"):
             for folder, _, _ in os.walk(os.path.join(self.root, top)):
                 self.age(folder, 1000)
-        self.write("tools/remote-check.sh", read(os.path.join(ROOT, "tools", "remote-check.sh")))
+        for script in (f"{self.MODULE}-check.sh", "module-check.sh"):
+            self.write(f"tools/{script}", read(os.path.join(ROOT, "tools", script)))
         self.write("bin/dotnet", DOTNET)
         os.chmod(self.path("bin/dotnet"), 0o755)
-        os.makedirs(self.path("artifacts/remote-check"))
+        os.makedirs(self.path(f"artifacts/{self.MODULE}-check"))
 
     def path(self, relative):
         return os.path.join(self.root, *relative.split("/"))
@@ -88,7 +99,7 @@ class RemoteCheckTests(unittest.TestCase):
             os.remove(self.path("calls.txt"))
         env = {**os.environ, "FAIL": "", "KEEP": "", "OSTYPE": "msys" if windows else "linux-gnu", **environment}
         env["PATH"] = self.path("bin") + os.pathsep + env["PATH"]
-        done = subprocess.run(["bash", "tools/remote-check.sh", *(["--gated"] if gated else []), *arguments], cwd=self.root, env=env,
+        done = subprocess.run(["bash", f"tools/{self.MODULE}-check.sh", *(["--gated"] if gated else []), *arguments], cwd=self.root, env=env,
                               capture_output=True, text=True, timeout=60)
         calls = read(self.path("calls.txt")).splitlines() if os.path.exists(self.path("calls.txt")) else []
         return done.returncode, done.stdout + done.stderr, calls
@@ -97,13 +108,15 @@ class RemoteCheckTests(unittest.TestCase):
         return [name for name in LIBRARIES if any(call.startswith(f"build src/{name}/{name}.csproj ") for call in calls)]
 
     def test_a_change_in_the_module_builds_the_small_program_twice_and_runs_it(self):
-        self.write("src/Darkraise/Remote/Ssh/Shell.cs", "changed")
+        for path in self.FOLDERS:
+            self.write(path, "changed")
 
         code, output, calls = self.run_check("--not-trait", "Category=Timing", "--filter", "Sftp")
 
         self.assertEqual(code, 0, output)
         self.assertEqual(self.built(calls), [])
-        self.assertEqual(sorted(call.split("RemoteCheckPart=")[1] for call in calls if "RemoteCheckPart=" in call), ["analyzers", "program"])
+        project = f"build tests/Darkraise.{self.NAME}.Dev/Darkraise.{self.NAME}.Dev.csproj "
+        self.assertEqual(sorted(call.split(f" -p:{self.NAME}CheckPart=")[1] for call in calls if call.startswith(project)), ["analyzers", "program"])
         self.assertIn("--not-trait Category=Timing --filter Sftp", calls[-1])
         self.assertIn("passed after", output)
 
@@ -111,8 +124,9 @@ class RemoteCheckTests(unittest.TestCase):
         changes = {
             "a file": (["Darkraise"], lambda: self.write("src/Darkraise/Logging/Logger.cs", "changed")),
             "a file that is gone": (["Darkraise"], lambda: os.remove(self.path("src/Darkraise/Logging/Old.cs"))),
-            "the library itself": (["Darkraise.Testing"], lambda: os.remove(self.path(LIBRARIES["Darkraise.Testing"]))),
+            "the library itself": (["Darkraise.Testing"], lambda: os.remove(self.path(self.library("Darkraise.Testing")))),
             "the generator": (["Darkraise.Testing.Generators"], lambda: self.write("src/Darkraise.Testing.Generators/Generator.cs", "x")),
+            "the other module": (["Darkraise"], lambda: self.write(self.OUTSIDE, "changed")),
             "what all are built with": (list(LIBRARIES), lambda: self.write("Directory.Build.props", "changed")),
         }
         for name, (expected, change) in changes.items():
@@ -122,6 +136,14 @@ class RemoteCheckTests(unittest.TestCase):
                 self.assertEqual((code, self.built(calls)), (0, expected), output)
                 self.assertIn("this run is a long one", output)
                 self.assertEqual(self.built(self.run_check()[2]), [], "the next run builds it again")
+
+    def test_a_guide_that_is_newer_builds_no_library(self):
+        # Written in place: a new file or a renamed one also changes the time of its folder.
+        self.write("src/Darkraise/README.md", "changed")
+
+        code, output, calls = self.run_check()
+
+        self.assertEqual((code, self.built(calls)), (0, []), output)
 
     def test_a_source_that_was_only_touched_costs_one_build(self):
         self.write("src/Darkraise/Logging/Logger.cs", "source")
@@ -151,11 +173,57 @@ class RemoteCheckTests(unittest.TestCase):
         found = []
         for call in calls:
             whose = "half" if HALF in call else "module"
-            if "RemoteCheckPart=" in call:
-                found.append(f"{whose} {call.split('RemoteCheckPart=')[1]}")
+            if "CheckPart=" in call:
+                found.append(f"{whose} {call.split('CheckPart=')[1]}")
             elif not call.startswith(("build ", "restore ")):
                 found.append(f"{whose} run")
         return sorted(found)
+
+    def test_a_type_that_left_the_module_is_not_found_in_the_library(self):
+        # The library of the check holds no copy of the module, and the compiler would say so if it did (CS0436).
+        library = read(os.path.join(ROOT, "src", "Darkraise", "Darkraise.csproj"))
+        without = re.findall(rf"(?s)<(PropertyGroup|ItemGroup) Condition=\"'\$\(Without{self.NAME}\)' == 'true'\">(.*?)</\1>", library)
+        self.assertEqual(["PropertyGroup", "ItemGroup"], [name for name, _ in without])
+        self.assertIn(f"<OutputPath>bin/without-{self.MODULE}/</OutputPath>", without[0][1])
+        self.assertIn(f"<IntermediateOutputPath>obj/without-{self.MODULE}/</IntermediateOutputPath>", without[0][1])
+        folders = [path.split("/")[2] for path in self.FOLDERS]
+        self.assertEqual([";".join(f"{folder}/**" for folder in folders)], re.findall(r'<Compile Remove="(.*)" />', without[1][1]))
+        program = read(os.path.join(ROOT, "tests", f"Darkraise.{self.NAME}.Dev", f"Darkraise.{self.NAME}.Dev.csproj"))
+        self.assertEqual([f"../../src/Darkraise/bin/without-{self.MODULE}/net10.0/Darkraise.dll"],
+                         re.findall(r"<HintPath>(.*/Darkraise\.dll)</HintPath>", program))
+        for folder in folders:
+            self.assertIn(f'<Compile Include="../../src/Darkraise/{folder}/**/*.cs"', program)
+        self.assertNotIn("CS0436", re.search(r"<NoWarn>(.*)</NoWarn>", program).group(1))
+        self.assertIn("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", program)
+
+
+class NetCheckTests(ModuleCheck, unittest.TestCase):
+    MODULE, NAME = "net", "Net"
+    FOLDERS = ("src/Darkraise/Net/Http/RestClient.cs", "src/Darkraise/Telegram/Bot.cs", "src/Darkraise/Crawling/Crawler.cs")
+    OUTSIDE = "src/Darkraise/Remote/Ssh/Shell.cs"
+
+    def test_on_windows_too_there_is_no_half(self):
+        for windows in (False, True):
+            for arguments, expected in (([], ["module analyzers", "module program", "module run"]), (["--list"], ["module program", "module run"])):
+                with self.subTest(arguments, windows=windows):
+                    code, output, calls = self.run_check(*arguments, windows=windows)
+                    self.assertEqual((code, self.steps(calls)), (0, expected), output)
+
+    def test_an_unknown_option_starts_nothing(self):
+        for arguments in (["--windows"], ["--filter", "Rest"], [""], ["--list", "Rest"], ["Rest", "--list"]):
+            with self.subTest(arguments):
+                code, output, calls = self.run_check(*arguments, gated=False, windows=True)
+                self.assertEqual((code, calls), (2, []), output)
+
+    def test_the_tests_that_start_a_second_process_are_left_out(self):
+        program = read(os.path.join(ROOT, "tests", "Darkraise.Net.Dev", "Darkraise.Net.Dev.csproj"))
+        self.assertIn('Exclude="../Darkraise.Core.Tests/**/ChildPeer.cs;../Darkraise.Core.Tests/**/*ProcessTests.cs"', program)
+
+
+class RemoteCheckTests(ModuleCheck, unittest.TestCase):
+    MODULE, NAME = "remote", "Remote"
+    FOLDERS = ("src/Darkraise/Remote/Ssh/Shell.cs",)
+    OUTSIDE = "src/Darkraise/Net/Http/RestClient.cs"
 
     def test_on_windows_the_half_is_built_after_the_module_and_run_beside_it(self):
         code, output, calls = self.run_check("--not-trait", "Category=Timing", windows=True)
@@ -189,7 +257,7 @@ class RemoteCheckTests(unittest.TestCase):
         self.assertEqual(run(), alone)
         for path in ("src/Darkraise/Remote/Ssh/Shell.cs", "tests/Darkraise.Remote.Testing/Peer.cs", "tests/Darkraise.Core.Tests/ManualClock.cs",
                      "tests/Darkraise.Core.Tests/Remote/ShellTests.cs", "tests/Darkraise.Remote.Dev/Darkraise.Remote.Dev.csproj",
-                     LIBRARIES["Darkraise.Testing"]):
+                     self.library("Darkraise.Testing")):
             with self.subTest(path):
                 self.write(path, "changed")
                 self.assertEqual(run(), [*alone, "module program"])
@@ -229,20 +297,6 @@ class RemoteCheckTests(unittest.TestCase):
                 code, output, calls = self.run_check(*arguments, windows=windows)
                 self.assertEqual((code, self.steps(calls)), (0, expected), output)
                 self.assertEqual("Half.Test" in output, windows)
-
-    def test_a_type_that_left_the_module_is_not_found_in_the_library(self):
-        # The library of the check holds no copy of the module, and the compiler would say so if it did (CS0436).
-        library = read(os.path.join(ROOT, "src", "Darkraise", "Darkraise.csproj"))
-        without = re.findall(r"(?s)<(PropertyGroup|ItemGroup) Condition=\"'\$\(WithoutRemote\)' == 'true'\">(.*?)</\1>", library)
-        self.assertEqual(["PropertyGroup", "ItemGroup"], [name for name, _ in without])
-        self.assertIn("<OutputPath>bin/without-remote/</OutputPath>", without[0][1])
-        self.assertIn("<IntermediateOutputPath>obj/without-remote/</IntermediateOutputPath>", without[0][1])
-        self.assertIn('<Compile Remove="Remote/**" />', without[1][1])
-        program = read(os.path.join(ROOT, "tests", "Darkraise.Remote.Dev", "Darkraise.Remote.Dev.csproj"))
-        self.assertEqual(["../../src/Darkraise/bin/without-remote/net10.0/Darkraise.dll"],
-                         re.findall(r"<HintPath>(.*/Darkraise\.dll)</HintPath>", program))
-        self.assertNotIn("CS0436", re.search(r"<NoWarn>(.*)</NoWarn>", program).group(1))
-        self.assertIn("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", program)
 
     def test_an_unknown_option_starts_nothing(self):
         for arguments in (["--filter", "Sftp"], [""], ["--list", "Sftp"], ["--windows", "--filter"], ["--windows", "--list", "Serial"],
