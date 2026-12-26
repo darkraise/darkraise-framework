@@ -102,6 +102,8 @@ internal static class HelpText
                 "ok" of dlender build needs all of these; the answer gives each with its number:
                   no bad edge, at most {bars.Triangles} triangles, and with pictures a mean of the outlines over {bars.OutlineMean} %
                   (--over <mean> sets another bar);
+                  of a painted figure with pictures its colours by part at most {bars.Colours} from the pictures', and where paint
+                  says where the face is, the face at most {bars.Face};
                   of a figure that moves no torn edge, its lowest point at most {bars.GroundGap} mm from the ground and at most
                   {bars.PokingPercent} % of its surface come through other parts.
                   With --strict also: at most {bars.RawPercent} % of the triangles from raw points, at most {bars.PartNumbers} numbers

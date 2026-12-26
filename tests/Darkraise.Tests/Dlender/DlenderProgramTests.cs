@@ -752,6 +752,8 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.Contains(FigureFormat.Doll, output.ToString(), StringComparison.Ordinal);
         Assert.Contains("over 95 %", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("--over", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("colours by part at most 8 from the pictures'", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("face at most 25", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
