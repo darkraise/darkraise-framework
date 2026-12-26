@@ -1,5 +1,6 @@
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
+using Darkraise.Models.Rigging;
 
 namespace Darkraise.Dlender;
 
@@ -23,6 +24,14 @@ internal static class Gates
             gates["colours"] = isWhole ? FigureGate.AtMost(bars.Colours, colours.Mean) : FigureGate.Told(colours.Mean);
         if (measured.Face is FaceColours face)
             gates["face"] = FigureGate.AtMost(bars.Face, face.Difference);
+        if (measured.Motion is MotionFaults motion)
+        {
+            gates["tornEdges"] = FigureGate.AtMost(0, motion.TornEdges);
+            gates["groundGap"] = FigureGate.AtMost(bars.GroundGap, motion.GroundGap * 1000);
+            if (motion.Parts > 1)
+                gates["pokingPercent"] = FigureGate.AtMost(bars.PokingPercent, motion.PokingShare * 100);
+        }
+
         return gates;
     }
 }

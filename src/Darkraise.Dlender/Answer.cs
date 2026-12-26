@@ -121,6 +121,10 @@ internal abstract class FigureAnswer : Answer
     [JsonPropertyOrder(-5)]
     public required FaceAnswer? Face { get; init; }
 
+    /// <summary>What the model's clip does to it, or null when it has none.</summary>
+    [JsonPropertyOrder(-5)]
+    public required MotionAnswer? Motion { get; init; }
+
     [JsonPropertyOrder(-5)]
     public required IReadOnlyList<string> MeshFaults { get; init; }
 
@@ -177,6 +181,21 @@ internal sealed record ColoursAnswer(IReadOnlyDictionary<string, double> Views, 
 /// <param name="Box">Where the face was looked for, as it is typed.</param>
 /// <param name="Worst">The small fields the model has least of, the worst first.</param>
 internal sealed record FaceAnswer(string Box, IReadOnlyList<string> Worst);
+
+/// <param name="LongestStretch">How many times its length at rest the most drawn-out edge has.</param>
+/// <param name="Torn">The parts with torn edges.</param>
+/// <param name="LowestPoint">Between which heights above the ground the figure's lowest point goes, and when.</param>
+/// <param name="Poking">The parts that come through others; missing when the model is one piece, as the next two.</param>
+/// <param name="SinkingPercent">How much of the surface is inside other parts at the worst moment and was not at rest.</param>
+/// <param name="Sinking">The parts that sink into others.</param>
+internal sealed record MotionAnswer(
+    double LongestStretch,
+    IReadOnlyList<string> Torn,
+    string LowestPoint,
+    IReadOnlyList<string>? Poking,
+    double? SinkingPercent,
+    IReadOnlyList<string>? Sinking
+);
 
 /// <summary>JSON put into the answer as it is, so that short lists stay on one line.</summary>
 [JsonConverter(typeof(RawConverter))]

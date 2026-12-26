@@ -63,6 +63,7 @@
     <Compile Include="../Darkraise.Core.Tests/ManualClock.cs" Link="ManualClock.cs" />
     <Compile Include="../Darkraise.Core.Tests/Models/Comparing/DrawnPicture.cs" Link="Dlender/DrawnPicture.cs" />
     <Compile Include="../Darkraise.Core.Tests/Models/Comparing/MadeFigure.cs" Link="Dlender/MadeFigure.cs" />
+    <Compile Include="../Darkraise.Core.Tests/Models/Rigging/MovedFigure.cs" Link="Dlender/MovedFigure.cs" />
     <Compile Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/QuestFixtures.cs" Link="Games/SpaceRanger/Quests/QuestFixtures.cs" />
   </ItemGroup>
 

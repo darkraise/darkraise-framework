@@ -40,7 +40,9 @@ internal static class HelpText
             Holds a model (GLB, glTF, OBJ, FBX) against the pictures: the outline of each view, where it is too wide or
             too narrow, faults of the mesh, and a sheet with reference, model and difference. Of a model that has
             colours it also tells how far each part's colour is from the picture's under the same dots; a model of one
-            mesh is taken apart into its connected pieces for that (figure#1, figure#2, …).
+            mesh is taken apart into its connected pieces for that (figure#1, figure#2, …). The first clip of a model
+            that has one is looked at in 32 moments: torn edges, how far the lowest point is from the ground, and parts
+            hidden at rest that come through the part that hides them.
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
             --part <name>        only the parts of this name, without a bar for outlines and colours
             --face <view>:<left>,<top>,<right>,<bottom>
@@ -56,7 +58,8 @@ internal static class HelpText
         In the answer of build and compare "gates" are the numbers with their bars, and "notMeasured" says what has no
         number and why: "ok" says nothing about that. A colour's distance is that of CIELAB: 2 is hardly seen, 100 is
         white from black. compare.png and figure.png show a model in its colours when it has any, and compare.grey.png
-        and figure.grey.png beside them its shape. "steps" are the seconds each step took.
+        and figure.grey.png beside them its shape. "motion" is what the clip does: its places are those of the figure at
+        rest, and "sinking", parts that go into others, is told without a bar. "steps" are the seconds each step took.
 
         Measures: x in dots from the figure's middle towards its own left, y towards its back, r the picture's row,
         downwards. A turn is how far the viewer has walked round the figure: 0 front, 90 its own left side, 180 back,
@@ -97,7 +100,9 @@ internal static class HelpText
 
                 "ok" of dlender build needs all of these; the answer gives each with its number:
                   no bad edge, at most {bars.Triangles} triangles, and with pictures a mean of the outlines over {bars.OutlineMean} %
-                  (--over <mean> sets another bar).
+                  (--over <mean> sets another bar);
+                  of a figure that moves no torn edge, its lowest point at most {bars.GroundGap} mm from the ground and at most
+                  {bars.PokingPercent} % of its surface come through other parts.
                   With --strict also: at most {bars.RawPercent} % of the triangles from raw points, at most {bars.PartNumbers} numbers
                   for the shape of a part and {bars.FileNumbers} for all shapes; and of a painted figure at most {bars.CopiedPercent} % of the
                   surface copied by the layers picture and table, and {bars.PaintRigNumbers} numbers for paint.

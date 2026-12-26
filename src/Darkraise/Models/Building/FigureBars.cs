@@ -24,6 +24,18 @@ public sealed record FigureBars
     /// <summary>The most <see cref="Comparing.FaceColours.Difference"/>: a face without its eyes has more than twice as much.</summary>
     public double Face { get; init; } = 25;
 
+    /// <summary>
+    /// The farthest a moving figure's lowest point gets from the ground, <see cref="Rigging.MotionFaults.GroundGap"/>, in
+    /// millimetres.
+    /// </summary>
+    public double GroundGap { get; init; } = 2;
+
+    /// <summary>
+    /// The most of the surface that comes through other parts at the worst moment of a clip,
+    /// <see cref="Rigging.MotionFaults.PokingShare"/>, in percent.
+    /// </summary>
+    public double PokingPercent { get; init; } = 0.1;
+
     /// <summary>For a figure that is to be said, not pasted: the most triangles from raw points, in percent.</summary>
     public double RawPercent { get; init; } = 5;
 

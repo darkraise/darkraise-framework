@@ -20,9 +20,6 @@ internal sealed class CornerShade
 
     private const int Rays = 64;
 
-    /// <summary>The turn from one ray to the next round the normal that spreads them evenly.</summary>
-    private const double GoldenAngle = 2.399963229728653;
-
     /// <summary>A ray starts so many dots off the skin, or it would meet the skin itself.</summary>
     private const double OffTheSkin = 0.04;
 
@@ -35,18 +32,7 @@ internal sealed class CornerShade
     /// <summary>A block no triangle lies in.</summary>
     private const float Nothing = -1;
 
-    private static readonly Vector3[] Spread =
-    [
-        .. Enumerable
-            .Range(0, Rays)
-            .Select(ray =>
-            {
-                double share = (ray + 0.5) / Rays;
-                (double sin, double cos) = Math.SinCos(ray * GoldenAngle);
-                double off = Math.Sqrt(share);
-                return new Vector3((float)(off * cos), (float)(off * sin), (float)Math.Sqrt(1 - share));
-            }),
-    ];
+    private static readonly Vector3[] Spread = EvenRays.Of(Rays);
 
     private readonly int _blocks;
 
@@ -145,8 +131,7 @@ internal sealed class CornerShade
         Vector3 normal = EditTools.SafeNormalize((normals[a] * ofA) + (normals[b] * ofB) + (normals[c] * ofC), facing);
         Vector3 from = (atA * ofA) + (atB * ofB) + (atC * ofC) + (facing * off);
 
-        Vector3 side = Vector3.Normalize(Vector3.Cross(normal, MathF.Abs(normal.X) > 0.5f ? Vector3.UnitY : Vector3.UnitX));
-        Vector3 other = Vector3.Cross(normal, side);
+        (Vector3 side, Vector3 other) = EvenRays.Across(normal);
         (double sin, double cos) = Math.SinCos(turn);
         (side, other) = ((side * (float)cos) + (other * (float)sin), (other * (float)cos) - (side * (float)sin));
 

@@ -6,6 +6,7 @@ using Darkraise.IO;
 using Darkraise.Models.Building;
 using Darkraise.Models.Gltf;
 using Darkraise.Tests.Models.Comparing;
+using Darkraise.Tests.Models.Rigging;
 
 namespace Darkraise.Tests.Dlender;
 
@@ -125,7 +126,7 @@ public sealed class DlenderProgramTests : IDisposable
         (_, JsonElement wrong) = Run(["compare", WriteColoured("wrong.glb", isBodyGreen: true), .. with]);
 
         Assert.True(right.GetProperty("ok").GetBoolean(), right.ToString());
-        Assert.Empty(right.GetProperty("notMeasured").EnumerateObject());
+        Assert.Equal(["motion"], right.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
         JsonElement gates = right.GetProperty("gates");
         Assert.Equal(8, gates.GetProperty("colours").GetProperty("most").GetDouble());
         Assert.Equal(25, gates.GetProperty("face").GetProperty("most").GetDouble());
@@ -153,10 +154,14 @@ public sealed class DlenderProgramTests : IDisposable
         (_, JsonElement doll) = Run("build", Write("doll.json", FigureFormat.Doll), "--out", In("doll"));
 
         Assert.True(noFace.GetProperty("gates").TryGetProperty("colours", out _));
-        Assert.Contains("--face", Assert.Single(noFace.GetProperty("notMeasured").EnumerateObject()).Value.GetString());
-        Assert.Equal(["colours", "face"], grey.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
+        Assert.Contains("--face", noFace.GetProperty("notMeasured").GetProperty("face").GetString(), StringComparison.Ordinal);
+        Assert.Equal(["face", "motion"], noFace.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
+        Assert.Equal(["colours", "face", "motion"], grey.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
         Assert.False(grey.GetProperty("files").TryGetProperty("sheet.grey", out _));
-        Assert.Equal(["outlines", "colours", "face"], doll.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
+        Assert.Equal(
+            ["outlines", "colours", "face", "motion"],
+            doll.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name)
+        );
     }
 
     [Fact]
@@ -175,6 +180,29 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.False(body.GetProperty("gates").TryGetProperty("face", out _));
         Assert.Contains("'body'", body.GetProperty("notMeasured").GetProperty("face").GetString(), StringComparison.Ordinal);
         Assert.True(body.GetProperty("ok").GetBoolean(), body.ToString());
+    }
+
+    [Fact]
+    public void Compare_looks_at_the_clip_of_a_model_of_one_mesh()
+    {
+        string[] with = ["--views", WriteViews(), "--out", In("out")];
+
+        (_, JsonElement through) = Run(["compare", WriteMoved("through.glb", MovedFigure.Still), .. with]);
+        (_, JsonElement along) = Run(["compare", WriteMoved("along.glb", MovedFigure.Swinging, lift: 0.5), .. with]);
+        (_, JsonElement alone) = Run(["compare", In("through.glb"), .. with, "--part", "figure"]);
+
+        JsonElement poking = through.GetProperty("gates").GetProperty("pokingPercent");
+        Assert.Equal((false, 0.1), (poking.GetProperty("ok").GetBoolean(), poking.GetProperty("most").GetDouble()));
+        Assert.Matches(
+            "^figure#[12] through figure#[12]: .* dots out at 0.50 s, at rest at x .*, y .*, row 1[0-9]{2}",
+            through.GetProperty("motion").GetProperty("poking")[0].GetString()!
+        );
+        Assert.True(through.GetProperty("gates").GetProperty("tornEdges").GetProperty("ok").GetBoolean());
+        Assert.True(through.GetProperty("steps").GetProperty("motion").GetDouble() >= 0);
+        JsonElement ground = along.GetProperty("gates").GetProperty("groundGap");
+        Assert.False(ground.GetProperty("ok").GetBoolean());
+        Assert.Equal(0, along.GetProperty("gates").GetProperty("pokingPercent").GetProperty("is").GetDouble());
+        Assert.Contains("alone", alone.GetProperty("notMeasured").GetProperty("motion").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -430,7 +458,7 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.InRange(answer.GetProperty("gates").GetProperty("colours").GetProperty("is").GetDouble(), 0, 3);
         Assert.InRange(answer.GetProperty("gates").GetProperty("face").GetProperty("is").GetDouble(), 0, 10);
         Assert.Equal("front:-12,20,12,60", answer.GetProperty("face").GetProperty("box").GetString());
-        Assert.Empty(answer.GetProperty("notMeasured").EnumerateObject());
+        Assert.Equal(["motion"], answer.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
         Assert.Equal(1024, answer.GetProperty("paint").GetProperty("sheet").GetInt32());
         Assert.True(File.Exists(Path.Combine(In("out"), "compare.grey.png")));
         Assert.StartsWith("paint.face: ", Refused("build", beside), StringComparison.Ordinal);
@@ -699,6 +727,17 @@ public sealed class DlenderProgramTests : IDisposable
         using FileStream file = File.Create(path);
         GlbWriter.Write(figure.Build(), file);
         return path;
+    }
+
+    /// <summary>A leg that swings in a tube, or takes it along, as a node of one mesh.</summary>
+    private string WriteMoved(string name, int tube, double lift = 0)
+    {
+        using FileStream file = File.Create(In(name));
+        MovedFigure figure = new MovedFigure { Swing = 15, Lift = lift }
+            .Column("leg", MovedFigure.Swinging, 0, 0, 5, 100, 200)
+            .Tube("tube", tube, 8, 9, 90, 160);
+        GlbWriter.Write(figure.Build(("figure", [0, 1])), file);
+        return In(name);
     }
 
     private static MadeFigure Coloured(bool eyes = true, bool isBodyGreen = false)

@@ -56,6 +56,8 @@ internal static class CompareCommand
             Face = face,
             FaceFrom = "--face",
             NoFace = "no --face says where it is",
+            NoMotion = "the model has no clip",
+            MetresPerDot = references.MetresPerDot,
             Zooms = zooms,
         };
         Measured measured = Measured.Of(model, references, wanted, files, steps, cancellationToken);
@@ -82,6 +84,7 @@ internal static class CompareCommand
             Views = measured.Views,
             Colours = measured.ColoursAnswer,
             Face = measured.FaceAnswer,
+            Motion = measured.DescribeMotion(references.MetresPerDot, references.GroundRow),
             MeshFaults = measured.DescribeFaults(references.MetresPerDot, references.GroundRow),
             EmptyTriangles = measured.Faults.EmptyTriangles,
             Parts = parts.GroupBy(part => part.Name).ToDictionary(same => same.Key, same => same.Sum(part => part.Triangles)),

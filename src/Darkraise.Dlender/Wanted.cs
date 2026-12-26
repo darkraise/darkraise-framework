@@ -26,5 +26,11 @@ internal sealed record Wanted
     /// <summary>Why no place is given for the face; told when there is none.</summary>
     public required string NoFace { get; init; }
 
+    /// <summary>Why the model has no clip to look at; told when it has none.</summary>
+    public required string NoMotion { get; init; }
+
+    /// <summary>The length of a dot of the pictures, or of the parts file, in metres.</summary>
+    public required double MetresPerDot { get; init; }
+
     public required Zooms Zooms { get; init; }
 }

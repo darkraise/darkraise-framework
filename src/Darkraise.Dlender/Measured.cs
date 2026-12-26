@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Numerics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Models;
 using Darkraise.Models.Comparing;
+using Darkraise.Models.Rigging;
 
 namespace Darkraise.Dlender;
 
@@ -29,6 +31,9 @@ internal sealed class Measured
 
     /// <summary>Null when <see cref="NotMeasured"/> says why.</summary>
     public required FaceColours? Face { get; init; }
+
+    /// <summary>What the model's first clip does to it; null when <see cref="NotMeasured"/> says why.</summary>
+    public required MotionFaults? Motion { get; init; }
 
     public required IReadOnlyDictionary<string, string> NotMeasured { get; init; }
 
@@ -97,6 +102,8 @@ internal sealed class Measured
             steps.Done("outlines");
         }
 
+        // A model from elsewhere may be one mesh: its parts are the pieces that hang together.
+        var inParts = new Lazy<Model>(() => wanted.IsTakenApart ? ModelPieces.TakeApart(model, cancellationToken) : model);
         string? noColours =
             references is null ? "there are no pictures to compare with"
             : wanted.NoColours is not null ? wanted.NoColours
@@ -104,7 +111,7 @@ internal sealed class Measured
             : "the model has none: its materials are grey, and neither they nor its points carry colours";
         if (noColours is null)
         {
-            colours = ColoursOf(model, references!, wanted, cancellationToken);
+            colours = ColoursOf(inParts.Value, references!, wanted, cancellationToken);
             steps.Done("colours");
         }
         else
@@ -124,6 +131,28 @@ internal sealed class Measured
                 $"'{wanted.Part}' covers only {face.Covered * 100:0} % of its box"
             );
             face = null;
+        }
+
+        MotionFaults? motion = null;
+        string? noMotion =
+            wanted.Part is not null ? "one part alone does not walk"
+            : model.Animations.Any(clip => clip.Channels.Count > 0) ? null
+            : wanted.NoMotion;
+        if (noMotion is null)
+        {
+            motion = MotionFaults.Find(
+                inParts.Value,
+                model.Animations.First(clip => clip.Channels.Count > 0),
+                wanted.MetresPerDot,
+                cancellationToken
+            );
+            if (motion.Parts < 2)
+                notMeasured["poking"] = "the model is one piece: no part can come through another";
+            steps.Done("motion");
+        }
+        else
+        {
+            notMeasured["motion"] = noMotion;
         }
 
         if (references is not null)
@@ -152,6 +181,7 @@ internal sealed class Measured
             Comparison = comparison,
             Colours = colours,
             Face = face,
+            Motion = motion,
             NotMeasured = notMeasured,
         };
         steps.Done("faults");
@@ -178,18 +208,56 @@ internal sealed class Measured
     {
         try
         {
-            return FigureColours.Compare(
-                wanted.IsTakenApart ? ModelPieces.TakeApart(model, cancellationToken) : model,
-                references,
-                wanted.Face,
-                cancellationToken
-            );
+            return FigureColours.Compare(model, references, wanted.Face, cancellationToken);
         }
         catch (ArgumentException error) when (wanted.Face is not null && error.ParamName == "face")
         {
             throw new MalformedFileException(
                 $"{wanted.FaceFrom}: {wanted.Face} holds nothing of the figure in that picture",
                 error
+            );
+        }
+    }
+
+    /// <summary>What the clip does to the model, with places in dots; null when it was not measured.</summary>
+    public MotionAnswer? DescribeMotion(double metresPerDot, double groundRow)
+    {
+        if (Motion is not MotionFaults motion)
+            return null;
+        bool hasParts = motion.Parts > 1;
+        return new MotionAnswer(
+            Math.Round(motion.LongestStretch, 2),
+            [
+                .. motion
+                    .Torn.Take(MostWorst)
+                    .Select(torn =>
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"{torn.Part}: {torn.Edges} edges at {torn.Time:0.00} s, the worst {torn.Stretch:0.#} times as long as at rest, {PlaceOf(torn.Place)}"
+                        )
+                    ),
+            ],
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"from {motion.Lowest.Metres * 1000:0.#} mm at {motion.Lowest.Time:0.00} s to {motion.Highest.Metres * 1000:0.#} mm at {motion.Highest.Time:0.00} s"
+            ),
+            hasParts ? [.. motion.Poking.Take(MostWorst).Select(met => Told(met, "through", "out"))] : null,
+            hasParts ? Math.Round(motion.SinkingShare * 100, 3) : null,
+            hasParts ? [.. motion.Sinking.Take(MostWorst).Select(met => Told(met, "into", "deep"))] : null
+        );
+
+        string Told(PartMeeting met, string way, string far) =>
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{met.Part} {way} {met.Other}: {met.Share * 100:0.###} % of the surface, up to {met.Depth / metresPerDot:0.#} dots {far} at {met.Time:0.00} s, {PlaceOf(met.Place)}"
+            );
+
+        string PlaceOf(Vector3 point)
+        {
+            FigurePlace place = FigurePlace.Of(point, metresPerDot, groundRow);
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"at rest at x {place.X:0.#}, y {place.Y:0.#}, row {place.Row:0.#}"
             );
         }
     }

@@ -67,6 +67,8 @@ internal static class BuildCommand
             NoFace = file.IsPainted
                 ? "'face' in the file's 'paint' says where it is, and is missing"
                 : "the figure is not painted",
+            NoMotion = "the figure has no walk",
+            MetresPerDot = file.MetresPerDot,
             Zooms = zooms,
         };
         Measured measured = Measured.Of(figure.Model, file.References, wanted, files, steps, cancellationToken);
@@ -142,6 +144,7 @@ internal static class BuildCommand
                 : null,
             Colours = measured.ColoursAnswer,
             Face = measured.FaceAnswer,
+            Motion = measured.DescribeMotion(file.MetresPerDot, file.GroundRow),
             MeshFaults = measured.DescribeFaults(file.MetresPerDot, file.GroundRow),
             EmptyTriangles = measured.Faults.EmptyTriangles,
             Parts = figure.Parts.ToDictionary(
