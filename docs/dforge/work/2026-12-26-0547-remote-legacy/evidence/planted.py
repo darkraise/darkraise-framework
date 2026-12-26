@@ -177,6 +177,23 @@ FAULTS = [
         ],
     ),
     Fault(
+        "F14",
+        "Ssh/SshConnection.cs",
+        """        return await SshTransport.ConnectAsync(stream, options, deadline).ConfigureAwait(false);""",
+        """        try
+        {
+            return await SshTransport.ConnectAsync(stream, options, deadline).ConfigureAwait(false);
+        }
+        catch (SshAlgorithmException e) when (Planted.On("F14") && e.LegacyWouldHelp)
+        {
+            settings.Algorithms = SshAlgorithms.Legacy;
+            return await ConnectTransportAsync(settings, endpoint, cancellationToken).ConfigureAwait(false);
+        }""",
+        [
+            "LegacyConnectionTests.An_old_server_is_refused_until_the_application_asks_for_the_old_algorithms",
+        ],
+    ),
+    Fault(
         "F15",
         "Ssh/Transport/SshAlgorithms.cs",
         """    public static SshAlgorithms Modern { get; } = new();""",
@@ -185,14 +202,142 @@ FAULTS = [
         [
             "LegacyPolicyTests.What_modern_sends_is_not_changed_by_a_byte",
             "LegacyConnectionTests.What_the_default_policy_offers_is_what_it_was",
+            "LegacyPolicyTests.No_policy_holds_one_of_them_that_did_not_ask_for_it",
+        ],
+    ),
+    Fault(
+        "F16",
+        "Ssh/Transport/SshAlgorithms.cs",
+        """                .. ModernKeyExchanges,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup16Sha512,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup18Sha512,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha256,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1,
+""",
+        """                .. Planted.On("F16") ? (IReadOnlyList<SshKeyExchangeAlgorithm>)[] : ModernKeyExchanges,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup16Sha512,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup18Sha512,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha256,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1,
+                .. Planted.On("F16") ? ModernKeyExchanges : [],
+""",
+        [
+            "LegacyPolicyTests.Legacy_holds_these_names_in_this_order",
+            "LegacyConnectionTests.A_server_that_has_both_gets_the_same_connection_with_either_policy",
+        ],
+    ),
+    Fault(
+        "F17",
+        "Ssh/Transport/KexLists.cs",
+        """        return KexNegotiation.IsStrict(offer, server) ?""",
+        """        return Planted.On("F17") || KexNegotiation.IsStrict(offer, server) ?""",
+        [
+            "LegacyPolicyTests.The_policy_and_the_server_decide_where_chacha20_stands",
+            "LegacyConnectionTests.A_server_of_2022_gets_counter_mode_and_not_ChaCha20",
+        ],
+    ),
+    Fault(
+        "F18",
+        "Ssh/Transport/SshTransportExchange.cs",
+        """        if (!isStrict && (isToServer""",
+        """        if (!isStrict && !Planted.On("F18") && (isToServer""",
+        [
+            "SshTransportHostileTests.ChaCha20_is_refused_without_strict_key_exchange",
+            "LegacyConnectionTests.ChaCha20_for_one_direction_alone_is_refused_with_the_lists_of_that_one",
+        ],
+    ),
+    Fault(
+        "F19",
+        "Ssh/Transport/SshTransportExchange.cs",
+        """        if (key.KeyType == SshAlgorithms.RsaKeyType &&""",
+        """        if (!Planted.On("F19") && key.KeyType == SshAlgorithms.RsaKeyType &&""",
+        [
+            "LegacyConnectionTests.A_short_RSA_key_is_refused_before_anybody_is_asked_about_it",
         ],
     ),
     Fault(
         "F20",
         "Ssh/Transport/KexNegotiation.cs",
-        """        Reaches(SshAlgorithms.Legacy, server) && !Reaches(SshAlgorithms.Modern, server);""",
-        """        Reaches(SshAlgorithms.Legacy, server) && (Planted.On("F20") || !Reaches(SshAlgorithms.Modern, server));""",
-        ["LegacyPolicyTests.A_policy_that_is_narrower_than_modern_is_not_sent_to_legacy"],
+        """        if (Reaches(SshAlgorithms.Modern, server))""",
+        """        if (!Planted.On("F20") && Reaches(SshAlgorithms.Modern, server))""",
+        [
+            "LegacyPolicyTests.A_policy_that_is_narrower_than_modern_is_not_sent_to_legacy",
+            "LegacyPolicyTests.Where_modern_would_do_a_refusal_adds_nothing",
+        ],
+    ),
+    Fault(
+        "F21",
+        "Ssh/Transport/KexNegotiation.cs",
+        """            if (size >= SshAlgorithms.Modern.MinimumRsaKeySize)""",
+        """            if (!Planted.On("F21") && size >= SshAlgorithms.Modern.MinimumRsaKeySize)""",
+        [
+            "LegacyConnectionTests.A_key_that_is_too_short_for_a_stricter_policy_alone_does_not_ask_for_the_old_algorithms",
+        ],
+    ),
+    Fault(
+        "F22",
+        "Ssh/Transport/SshTransportExchange.cs",
+        """            throw KeyExchangeMethod.Failure($"The server's signature could not be checked.""",
+        """            if (Planted.On("F22")) return false;
+            throw KeyExchangeMethod.Failure($"The server's signature could not be checked.""",
+        [
+            "RsaSha1Tests.A_host_whose_signature_the_system_does_not_check_is_not_said_to_have_forged_it",
+        ],
+    ),
+    Fault(
+        "F23",
+        "Ssh/Transport/KexNegotiation.cs",
+        """        if (agreement.HostKey == SshSignatureAlgorithm.RsaSha1 &&""",
+        """        if (!Planted.On("F23") && agreement.HostKey == SshSignatureAlgorithm.RsaSha1 &&""",
+        [
+            "LegacyPolicyTests.A_system_without_SHA1_is_not_sent_to_legacy_for_a_host_that_has_nothing_else",
+        ],
+    ),
+    Fault(
+        "F24",
+        "Ssh/Transport/KexAgreement.cs",
+        """            if (MacToClient is { } toClient &&""",
+        """            if (!Planted.On("F24") && MacToClient is { } toClient &&""",
+        [
+            "LegacyPolicyTests.An_old_mac_of_either_direction_is_named_once",
+            "LegacyPolicyTests.A_connection_uses_legacy_when_one_thing_in_use_is_there_by_it_alone",
+        ],
+    ),
+    Fault(
+        "F25",
+        "Ssh/Transport/TransportLog.cs",
+        """        if (SshAlgorithms.IsLegacy(key))""",
+        """        if (!Planted.On("F25") && SshAlgorithms.IsLegacy(key))""",
+        [
+            "LegacyConnectionTests.A_short_RSA_key_that_signs_with_SHA_512_is_a_warning_and_no_old_algorithm",
+        ],
+    ),
+    Fault(
+        "F26",
+        "Ssh/Transport/SshTransportReceiver.cs",
+        """            TransportLog.UsesMoreOldAlgorithms(""",
+        """            if (!Planted.On("F26")) TransportLog.UsesMoreOldAlgorithms(""",
+        [
+            "LegacyConnectionTests.A_later_exchange_says_what_is_old_about_it_and_was_not_said_before",
+        ],
+    ),
+    Fault(
+        "F46",
+        "Ssh/Transport/KexNegotiation.cs",
+        """        if (!TryReach(SshAlgorithms.Legacy, server, out KexAgreement? agreement, out Mismatch? mismatch))
+        {
+""",
+        """        if (!TryReach(SshAlgorithms.Legacy, server, out KexAgreement? agreement, out Mismatch? mismatch))
+        {
+            if (Planted.On("F46")) return (true, "");
+""",
+        [
+            "LegacyPolicyTests.A_refusal_says_whether_legacy_has_what_is_missing",
+            "LegacyConnectionTests.A_server_that_the_old_algorithms_do_not_reach_either_is_not_said_to_need_them",
+            "LegacyConnectionTests.A_refusal_that_no_profile_mends_names_the_kind_that_is_missing",
+        ],
     ),
 ]
 

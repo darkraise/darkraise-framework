@@ -26,7 +26,7 @@ internal static class RsaSha1Signatures
         {
             return key.VerifyData(data, signature, HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1);
         }
-        catch (CryptographicException e) when (!Signs(systemSigns))
+        catch (CryptographicException e) when (!IsAllowed(systemSigns))
         {
             throw Refused(e);
         }
@@ -39,13 +39,14 @@ internal static class RsaSha1Signatures
         {
             return key.SignData(data, HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1);
         }
-        catch (CryptographicException e) when (!Signs(systemSigns))
+        catch (CryptographicException e) when (!IsAllowed(systemSigns))
         {
             throw Refused(e);
         }
     }
 
-    private static bool Signs(Func<bool>? systemSigns) => systemSigns?.Invoke() ?? SystemSigns.Value;
+    // Whether this system makes and checks such signatures at all. The first time it makes a key to find out.
+    public static bool IsAllowed(Func<bool>? systemSigns = null) => systemSigns?.Invoke() ?? SystemSigns.Value;
 
     private static bool TrySigning()
     {

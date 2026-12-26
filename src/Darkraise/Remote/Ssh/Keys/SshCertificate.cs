@@ -289,7 +289,17 @@ public sealed class SshCertificate
     // A certificate cannot sign another one: there are no chains.
     private static SshPublicKey ReadAuthority(ReadOnlySpan<byte> blob)
     {
-        SshPublicKey authority = SshPublicKey.FromBlob(blob);
+        SshPublicKey authority;
+        try
+        {
+            authority = SshPublicKey.FromBlob(blob);
+        }
+        catch (SshKeyException e) when (e.ShortRsaKeySize is not null)
+        {
+            // Without the size, which would be taken for that of the certified key.
+            throw new SshKeyException(e.Message, e.Reason, e);
+        }
+
         return KeyTypes.Contains(authority.KeyType)
             ? throw KeyFileErrors.Malformed("The authority of the certificate is a certificate itself.")
             : authority;

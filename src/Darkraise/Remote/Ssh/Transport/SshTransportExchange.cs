@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Transport;
@@ -10,9 +9,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 [Experimental("DRREMOTE001")]
 internal sealed class SshTransportExchange : IDisposable
 {
-    // The type of an RSA key, whatever it signs with.
-    internal const string RsaKeyType = "ssh-rsa";
-
     private readonly KexInit _client;
     private readonly KexInit _server;
     private readonly KeyExchangeMethod _method;
@@ -29,13 +25,13 @@ internal sealed class SshTransportExchange : IDisposable
         bool isToServer = Agreement.CipherToServer == SshCipherAlgorithm.ChaCha20Poly1305;
         if (!isStrict && (isToServer || Agreement.CipherToClient == SshCipherAlgorithm.ChaCha20Poly1305))
         {
-            throw new SshAlgorithmException(
+            throw KexNegotiation.Refuse(
                 "ChaCha20-Poly1305 was agreed on with a server that has no strict key exchange, so packets could be cut out"
                     + " unnoticed.",
                 SshAlgorithmKind.Cipher,
                 isToServer ? client.Lists.CiphersToServer : client.Lists.CiphersToClient,
                 isToServer ? server.Lists.CiphersToServer : server.Lists.CiphersToClient,
-                KexNegotiation.NeedsLegacy(server.Lists),
+                server.Lists,
                 endpoint
             );
         }
@@ -83,20 +79,9 @@ internal sealed class SshTransportExchange : IDisposable
     )
     {
         (SshPublicKey key, SshCertificate? certificate) = ReadHostKey(limits);
-        if (key.KeyType == RsaKeyType && key.KeySize < minimumRsaKeySize)
+        if (key.KeyType == SshAlgorithms.RsaKeyType && key.KeySize < minimumRsaKeySize)
         {
-            // Nobody gets here with a key that is too short for the profile for old servers as well: it cannot even be read.
-            throw new SshAlgorithmException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The server's RSA host key has {key.KeySize} bits; at least {minimumRsaKeySize} are asked for."
-                ),
-                SshAlgorithmKind.HostKey,
-                _client.Lists.HostKeys,
-                _server.Lists.HostKeys,
-                legacyWouldHelp: key.KeySize < SshAlgorithms.Modern.MinimumRsaKeySize,
-                _endpoint
-            );
+            throw KexNegotiation.RefuseKey(key.KeySize, minimumRsaKeySize, _client.Lists, _server.Lists, _endpoint);
         }
 
         _hash = ExchangeHash.Compute(
@@ -109,7 +94,7 @@ internal sealed class SshTransportExchange : IDisposable
             _method.HashFields,
             _method.Secret
         );
-        return IsSigned(key)
+        return IsSigned(key, Agreement.HostKey, _hash, _method.Signature.Span, _endpoint)
             ? (key, certificate)
             : throw KeyExchangeMethod.Failure("The server's signature over the key exchange does not hold.", _endpoint);
     }
@@ -122,15 +107,21 @@ internal sealed class SshTransportExchange : IDisposable
 
     // Whether the server's signature over H is the key's. The one key that cannot be asked is an RSA key that signs with SHA-1,
     // on a system that lets nobody use such signatures.
-    private bool IsSigned(SshPublicKey key)
+    internal static bool IsSigned(
+        SshPublicKey key,
+        SshSignatureAlgorithm algorithm,
+        ReadOnlySpan<byte> hash,
+        ReadOnlySpan<byte> signature,
+        RemoteEndpoint endpoint
+    )
     {
         try
         {
-            return key.Verify(Agreement.HostKey, _hash, _method.Signature.Span);
+            return key.Verify(algorithm, hash, signature);
         }
         catch (SshKeyException e)
         {
-            throw KeyExchangeMethod.Failure($"The server's signature could not be checked. {e.Message}", _endpoint, e);
+            throw KeyExchangeMethod.Failure($"The server's signature could not be checked. {e.Message}", endpoint, e);
         }
     }
 
@@ -163,6 +154,11 @@ internal sealed class SshTransportExchange : IDisposable
 
             SshCertificate certificate = SshCertificate.FromBlob(blob, limits);
             return (certificate.Key, certificate);
+        }
+        catch (SshKeyException e) when (e.ShortRsaKeySize is { } size)
+        {
+            // Such a key is not even read, whatever the policy says.
+            throw KexNegotiation.RefuseKey(size, SshAlgorithms.Legacy.MinimumRsaKeySize, _client.Lists, _server.Lists, _endpoint);
         }
         catch (SshKeyException e)
         {

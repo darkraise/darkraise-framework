@@ -19,14 +19,14 @@ security rule, or finds one here without a fault, adds a row. Files are below `s
 | F12 | 17 | The same, `LengthError`: always 2 | CtrEncryptAndMacPacketCipherTests.A_flipped_bit_is_refused_with_one_code; PacketOpenerTests.A_length_out_of_a_decrypted_block_is_refused_like_a_tag | 4 |
 | F13 | 18 | `T/KeyDerivation.cs`, `CreateCipher`: the MAC of the direction to the server for both | LegacyConnectionTests.The_two_directions_may_differ_in_everything; N3 | 4 |
 | F14 | 1 | `Ssh/SshConnection.cs`: a second connect with `Legacy` when `LegacyWouldHelp` is true | LegacyConnectionTests.An_old_server_is_refused_until_the_application_asks_for_the_old_algorithms | 5 |
-| F15 | 1 | `T/SshAlgorithms.cs`: `Modern`'s MACs gain `HmacSha256` | LegacyPolicyTests.What_modern_sends_is_not_changed_by_a_byte; LegacyConnectionTests.What_the_default_policy_offers_is_what_it_was | 5 |
+| F15 | 1 | `T/SshAlgorithms.cs`: `Modern`'s MACs gain `HmacSha256` | LegacyPolicyTests.What_modern_sends_is_not_changed_by_a_byte; LegacyConnectionTests.What_the_default_policy_offers_is_what_it_was; N44 | 5 |
 | F16 | 2 | The same, `Legacy`: the old key exchanges stand in front of `Modern`'s | LegacyPolicyTests.Legacy_holds_these_names_in_this_order; LegacyConnectionTests.A_server_that_has_both_gets_the_same_connection_with_either_policy | 5 |
 | F17 | 2 | `T/KexLists.cs`, `PlaceFor`: ChaCha20 stays where it is for a server without strict key exchange | LegacyPolicyTests.The_policy_and_the_server_decide_where_chacha20_stands; LegacyConnectionTests.A_server_of_2022_gets_counter_mode_and_not_ChaCha20 | 5 |
 | F18 | 3 | `T/SshTransportExchange.cs`, constructor: ChaCha20 without strict key exchange is not refused | SshTransportHostileTests.ChaCha20_is_refused_without_strict_key_exchange; N10 | 5 |
 | F19 | 3 | The same, `Prove`: the size of an RSA host key is not looked at | LegacyConnectionTests.A_short_RSA_key_is_refused_before_anybody_is_asked_about_it | 5 |
-| F20 | 4 | `T/KexNegotiation.cs`, `NeedsLegacy`: without asking whether `Modern` reaches the server | LegacyPolicyTests.A_policy_that_is_narrower_than_modern_is_not_sent_to_legacy; N13 | 5 |
-| F21 | 4 | `T/SshTransportExchange.cs`, `Prove`: `legacyWouldHelp` is always true | LegacyConnectionTests.A_key_that_is_too_short_for_a_stricter_policy_alone_does_not_ask_for_the_old_algorithms | 5 |
-| F22 | 24 | The same, `IsSigned`: a system without SHA-1 makes the server's signature a forged one | N15 | 5 |
+| F20 | 4 | `T/KexNegotiation.cs`, `Judge`: without asking whether `Modern` reaches the server | LegacyPolicyTests.A_policy_that_is_narrower_than_modern_is_not_sent_to_legacy; N13 | 5 |
+| F21 | 4 | `T/KexNegotiation.cs`, `Judge`: `Legacy` would help with every key that is too short | LegacyConnectionTests.A_key_that_is_too_short_for_a_stricter_policy_alone_does_not_ask_for_the_old_algorithms | 5 |
+| F22 | 24 | `T/SshTransportExchange.cs`, `IsSigned`: a system without SHA-1 makes the server's signature a forged one | N15 | 5 |
 | F23 | 4, 24 | `LegacyWouldHelp` does not ask whether this system makes such signatures | N16 | 5 |
 | F24 | 6 | `T/KexAgreement.cs`, `LegacyAlgorithms`: the MAC to the client is left out | LegacyPolicyTests.An_old_mac_of_either_direction_is_named_once; N18 | 5 |
 | F25 | 6 | `T/TransportLog.cs`: a short RSA host key is not said | LegacyConnectionTests.A_short_RSA_key_that_signs_with_SHA_512_is_a_warning_and_no_old_algorithm | 5 |
@@ -50,5 +50,5 @@ security rule, or finds one here without a fault, adds a row. Files are below `s
 | F43 | 7 | No Warning about a line of the user that allows what is old | SshHostResolverLegacyTests.A_line_that_names_one_is_applied_with_one_warning | 8 |
 | F44 | 1 | `Ssh/SshReconnectingConnection.cs`: it takes `Legacy` when a connect ends for want of algorithms | N39 | 8 |
 | F45 | 5 | A target behind a hop gets the hop's algorithms | N38 | 8 |
-| F46 | 4 | `T/KexNegotiation.cs`, `NeedsLegacy`: true whenever nothing was agreed on | LegacyPolicyTests.A_refusal_says_whether_legacy_has_what_is_missing; LegacyConnectionTests.A_server_that_the_old_algorithms_do_not_reach_either_is_not_said_to_need_them; N12 | 5 |
+| F46 | 4 | `T/KexNegotiation.cs`, `Judge`: true whenever nothing was agreed on | LegacyPolicyTests.A_refusal_says_whether_legacy_has_what_is_missing; LegacyConnectionTests.A_server_that_the_old_algorithms_do_not_reach_either_is_not_said_to_need_them; N12 | 5 |
 | F47 | 22 | A short RSA key that logged in with SHA-2 is not said | N31 | 7 |

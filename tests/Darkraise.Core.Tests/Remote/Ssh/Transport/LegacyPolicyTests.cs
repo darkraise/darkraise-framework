@@ -1,6 +1,9 @@
 using System.Text.Json;
+using Darkraise.Remote.Ssh;
+using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
+using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Ssh.Keys;
 
 namespace Darkraise.Tests.Remote.Ssh.Transport;
@@ -93,9 +96,11 @@ public sealed class LegacyPolicyTests
         );
     }
 
+    // By the names, because what counts as old is itself read from what Modern holds.
     [Fact]
     public void No_policy_holds_one_of_them_that_did_not_ask_for_it()
     {
+        string[] old = [.. OldKeyExchanges.Split(','), .. OldMacs.Split(','), "ssh-rsa"];
         SshAlgorithms[] policies =
         [
             SshAlgorithms.Modern,
@@ -109,10 +114,10 @@ public sealed class LegacyPolicyTests
 
         foreach (SshAlgorithms policy in policies)
         {
-            Assert.False(policy.KeyExchanges.Any(SshAlgorithms.IsLegacy));
-            Assert.False(policy.Macs.Any(SshAlgorithms.IsLegacy));
-            Assert.False(policy.HostKeys.Any(SshAlgorithms.IsLegacy));
-            Assert.False(policy.UserKeys.Any(SshAlgorithms.IsLegacy));
+            Assert.Empty(old.Intersect(policy.KeyExchanges.Select(SshAlgorithms.NameOf)));
+            Assert.Empty(old.Intersect(policy.Macs.Select(SshAlgorithms.NameOf)));
+            Assert.Empty(old.Intersect(policy.HostKeys.Select(SshAlgorithms.NameOf)));
+            Assert.Empty(old.Intersect(policy.UserKeys.Select(SshAlgorithms.NameOf)));
         }
     }
 
@@ -489,6 +494,158 @@ public sealed class LegacyPolicyTests
             refused = Assert.Throws<SshAlgorithmException>(() => KexNegotiation.Negotiate(legacy, server));
             Assert.Equal((kind, false), (refused.Kind, refused.LegacyWouldHelp));
         }
+    }
+
+    // They are what a person adds to an ssh_config, so nothing stands there that this side offers anyway.
+    [Fact]
+    public void A_refusal_that_legacy_mends_names_what_is_needed_and_nothing_else()
+    {
+        (KexLists Server, string Needed)[] rows =
+        [
+            (Dropbear2013, "diffie-hellman-group14-sha1, ssh-rsa, hmac-sha1"),
+            (CounterMode with { MacsToServer = ["hmac-sha2-512"] }, "hmac-sha2-512"),
+            (CounterMode with { HostKeys = ["ssh-dss", "ssh-rsa"] }, "ssh-rsa"),
+        ];
+        KexLists offer = KexLists.Offer(SshAlgorithms.Modern, [], ChaChaPlace.AsListed);
+        foreach ((KexLists server, string needed) in rows)
+        {
+            SshAlgorithmException refused = Assert.Throws<SshAlgorithmException>(() =>
+                KexNegotiation.Negotiate(offer, server, systemSigns: static () => true)
+            );
+
+            Assert.True(refused.LegacyWouldHelp);
+            Assert.EndsWith(
+                $". It needs what only SshAlgorithms.Legacy allows: {needed}.",
+                refused.Message,
+                StringComparison.Ordinal
+            );
+        }
+    }
+
+    // The application's own policy is what stands in the way, and the two lists show it.
+    [Fact]
+    public void Where_modern_would_do_a_refusal_adds_nothing()
+    {
+        KexLists server = CounterMode with { CiphersToServer = ["aes256-ctr"] };
+        KexLists offer = KexLists.Offer(
+            SshAlgorithms.Modern with
+            {
+                Ciphers = [SshCipherAlgorithm.Aes128Ctr],
+            },
+            [],
+            ChaChaPlace.AsListed
+        );
+
+        SshAlgorithmException refused = Assert.Throws<SshAlgorithmException>(() => KexNegotiation.Negotiate(offer, server));
+
+        Assert.False(refused.LegacyWouldHelp);
+        Assert.Equal(
+            "No cipher to the server could be agreed on. The client offers aes128-ctr; the server offers aes256-ctr.",
+            refused.Message
+        );
+    }
+
+    // RHEL 9 lets nobody check what such a host signs, so the profile would only fail later. The question costs a process a key of
+    // its own, and is asked when nothing else says no.
+    [Fact]
+    public void A_system_without_SHA1_is_not_sent_to_legacy_for_a_host_that_has_nothing_else()
+    {
+        KexLists withSha2 = Dropbear2013 with { HostKeys = ["ssh-rsa", "rsa-sha2-256"] };
+        KexLists chaining = Dropbear2013 with { CiphersToServer = ["aes256-cbc"] };
+        (KexLists Server, bool WouldHelp, int Asked)[] rows =
+        [
+            (Dropbear2013, false, 1),
+            (withSha2, true, 0),
+            (Dropbear2013 with { HostKeys = ["ssh-rsa", "ssh-ed25519"] }, true, 0),
+            (chaining, false, 0),
+        ];
+        KexLists offer = KexLists.Offer(SshAlgorithms.Modern, [], ChaChaPlace.AsListed);
+        int asked = 0;
+        foreach ((KexLists server, bool wouldHelp, int expected) in rows)
+        {
+            asked = 0;
+
+            SshAlgorithmException refused = Assert.Throws<SshAlgorithmException>(() =>
+                KexNegotiation.Negotiate(offer, server, systemSigns: Refuse)
+            );
+
+            Assert.Equal((wouldHelp, expected), (refused.LegacyWouldHelp, asked));
+            Assert.Equal(expected == 1, IsAboutTheSystem(refused));
+            Assert.Equal(wouldHelp, KexNegotiation.NeedsLegacy(server, Refuse));
+        }
+
+        // The same for a key whose size alone is refused by then.
+        asked = 0;
+        SshAlgorithmException tooShort = KexNegotiation.RefuseKey(1024, 2048, offer, Dropbear2013, systemSigns: Refuse);
+        Assert.Equal((false, 1), (tooShort.LegacyWouldHelp, asked));
+        Assert.True(IsAboutTheSystem(tooShort));
+        tooShort = KexNegotiation.RefuseKey(1024, 2048, offer, withSha2, systemSigns: Refuse);
+        Assert.Equal((true, 1), (tooShort.LegacyWouldHelp, asked));
+
+        asked = 0;
+        Assert.False(KexNegotiation.NeedsLegacy(CounterMode, Refuse));
+        Assert.Equal(0, asked);
+
+        bool Refuse()
+        {
+            asked++;
+            return false;
+        }
+
+        static bool IsAboutTheSystem(SshAlgorithmException refused) =>
+            refused.Message.EndsWith(
+                " The server can sign with ssh-rsa alone, and the cryptographic policy of this system allows no signature with"
+                    + " SHA-1.",
+                StringComparison.Ordinal
+            );
+    }
+
+    // Each by itself. An application shows its mark by this one answer.
+    [Fact]
+    public void A_connection_uses_legacy_when_one_thing_in_use_is_there_by_it_alone()
+    {
+        SshTransportInfo today = SshTransportLogTests.TwoWays;
+        KexAgreement agreement = today.Agreement;
+        SshAlgorithms modern = SshAlgorithms.Modern;
+        KexAgreement[] sound =
+        [
+            .. modern.KeyExchanges.Select(algorithm => agreement with { KeyExchange = algorithm }),
+            .. modern.HostKeys.Select(algorithm => agreement with { HostKey = algorithm }),
+            .. modern.Ciphers.Select(algorithm => agreement with { CipherToServer = algorithm, CipherToClient = algorithm }),
+            .. modern.Macs.Select(algorithm => agreement with { MacToServer = algorithm, MacToClient = algorithm }),
+            agreement with
+            {
+                MacToServer = null,
+                MacToClient = null,
+            },
+        ];
+        KexAgreement[] old =
+        [
+            .. OldKeyExchanges
+                .Split(',')
+                .Select(name =>
+                    agreement with
+                    {
+                        KeyExchange = Enum.GetValues<SshKeyExchangeAlgorithm>().Single(it => SshAlgorithms.NameOf(it) == name),
+                    }
+                ),
+            agreement with
+            {
+                HostKey = SshSignatureAlgorithm.RsaSha1,
+            },
+            .. OldMacs
+                .Split(',')
+                .Select(static name => Enum.GetValues<SshMacAlgorithm>().Single(it => SshAlgorithms.NameOf(it) == name))
+                .SelectMany(mac => new[] { agreement with { MacToServer = mac }, agreement with { MacToClient = mac } }),
+        ];
+
+        Assert.All(sound, each => Assert.False(Uses(today with { Agreement = each }), each.ToString()));
+        Assert.All(old, each => Assert.True(Uses(today with { Agreement = each }), each.ToString()));
+        Assert.False(Uses(today with { HostKey = PeerKeys.RsaHost.PublicKey }));
+        Assert.True(Uses(today with { HostKey = PeerKeys.Rsa1024Host.PublicKey }));
+
+        static bool Uses(SshTransportInfo info) =>
+            new SshConnectionInfo(info, new SshAuthenticationResult("password", [])).UsesLegacy;
     }
 
     [Fact]

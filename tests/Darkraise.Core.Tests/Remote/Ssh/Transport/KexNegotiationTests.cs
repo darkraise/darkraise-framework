@@ -224,7 +224,8 @@ public sealed class KexNegotiationTests
 
             Assert.Equal(
                 $"No {what} could be agreed on. The client offers {string.Join(", ", offered)};"
-                    + " the server offers other-a, other-b.",
+                    + " the server offers other-a, other-b. No profile of this module reaches it:"
+                    + $" it has no {what} in common with SshAlgorithms.Legacy.",
                 refused.Message
             );
             Assert.Equal((what, kind), (what, refused.Kind));

@@ -96,6 +96,23 @@ public sealed class SshCertificateTests
         Assert.Equal(expected.Order(StringComparer.Ordinal), samples.Order(StringComparer.Ordinal));
     }
 
+    // A refused host key says its size to the owner of the device. That of the authority would send them to the wrong key.
+    [Fact]
+    public void The_size_of_a_short_authority_is_not_taken_for_that_of_the_key()
+    {
+        byte[] number = new byte[96];
+        number[0] = 0x80;
+        number[^1] = 1;
+        byte[] tooShort = [.. KeyWire.Text("ssh-rsa"), .. KeyWire.Field([3]), .. KeyWire.Field([0, .. number])];
+        byte[] blob = new CertificateBuilder(Key, Authority)
+        {
+            Field = (name, value) => name == "authority key" ? tooShort : value,
+        }.Blob();
+
+        Assert.Equal(768, Assert.Throws<SshKeyException>(() => SshPublicKey.FromBlob(tooShort)).ShortRsaKeySize);
+        Assert.Null(Assert.Throws<SshKeyException>(() => SshCertificate.FromBlob(blob)).ShortRsaKeySize);
+    }
+
     [Fact]
     public void What_is_no_certificate_or_not_signed_by_its_authority_is_refused()
     {

@@ -1,7 +1,9 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 
 namespace Darkraise.Tests.Remote.Ssh.Keys;
@@ -194,9 +196,33 @@ public sealed class RsaSha1Tests
 
         SshPublicKey answered = KeyOf(new RsaUnderPolicy(refusing, static () => true));
         Assert.False(answered.Verify(SshSignatureAlgorithm.RsaSha1, Message, blob));
+    }
 
-        static SshPublicKey KeyOf(SshPublicKeyMaterial material) =>
-            NewPublicKey("ssh-rsa", [], SshSignatureAlgorithms.OfKeyType("ssh-rsa"), material);
+    // Whoever reads that a signature is forged looks for an attacker. On such a system there is none: nobody has looked at it.
+    [Fact]
+    public void A_host_whose_signature_the_system_does_not_check_is_not_said_to_have_forged_it()
+    {
+        using var refusing = new RefusingRsa();
+        byte[] blob = [.. KeyWire.Text("ssh-rsa"), .. KeyWire.Field(new byte[256])];
+        var endpoint = new RemoteEndpoint("host.test", 22);
+
+        RemoteProtocolException refused = Assert.Throws<RemoteProtocolException>(() => IsSigned(systemSigns: false));
+
+        Assert.StartsWith("The server's signature could not be checked. ", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("cryptographic policy of this system", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(endpoint, refused.Endpoint);
+        Assert.Equal(3, refused.CodeToSend);
+        Assert.Equal(SshKeyError.Unsupported, Assert.IsType<SshKeyException>(refused.InnerException).Reason);
+        Assert.False(IsSigned(systemSigns: true));
+
+        bool IsSigned(bool systemSigns) =>
+            SshTransportExchange.IsSigned(
+                KeyOf(new RsaUnderPolicy(refusing, () => systemSigns)),
+                SshSignatureAlgorithm.RsaSha1,
+                Message,
+                blob,
+                endpoint
+            );
     }
 
     [Fact]
@@ -215,6 +241,9 @@ public sealed class RsaSha1Tests
             return false;
         }
     }
+
+    private static SshPublicKey KeyOf(SshPublicKeyMaterial material) =>
+        NewPublicKey("ssh-rsa", [], SshSignatureAlgorithms.OfKeyType("ssh-rsa"), material);
 
     [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
     private static extern SshPublicKey NewPublicKey(

@@ -56,6 +56,9 @@ internal sealed class SshTransportReceiver : IDisposable
     // later exchange has to show the same bytes again. Key is the host's own in both cases.
     private (ReadOnlyMemory<byte> Shown, SshPublicKey Key)? _accepted;
 
+    // The names for old servers alone that an exchange of this connection has agreed on. Each is said once.
+    private readonly HashSet<string> _oldAlgorithms = [];
+
     // What to go on with once Awaited has completed.
     private Action? _next;
 
@@ -357,6 +360,8 @@ internal sealed class SshTransportReceiver : IDisposable
                 );
             }
 
+            string[] added = [.. exchange.Agreement.LegacyAlgorithms.Where(_oldAlgorithms.Add)];
+            TransportLog.UsesMoreOldAlgorithms(_transport.Logger, _transport.Endpoint, added);
             ChangeKeys();
             return;
         }
@@ -378,6 +383,7 @@ internal sealed class SshTransportReceiver : IDisposable
             () =>
             {
                 _accepted = (shown, key);
+                _oldAlgorithms.UnionWith(info.Agreement.LegacyAlgorithms);
                 ChangeKeys();
             }
         );

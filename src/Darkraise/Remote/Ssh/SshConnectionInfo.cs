@@ -27,6 +27,7 @@ public sealed class SshConnectionInfo
         MacToClient = agreement.MacToClient;
         StrictKeyExchange = transport.StrictKeyExchange;
         LegacyAlgorithms = agreement.LegacyAlgorithms;
+        UsesLegacy = LegacyAlgorithms.Count > 0 || SshAlgorithms.IsLegacy(HostKey);
         AuthenticationMethod = login.Method;
         AuthenticationAttempts = [.. login.Attempts];
     }
@@ -89,6 +90,16 @@ public sealed class SshConnectionInfo
     /// with.
     /// </remarks>
     public IReadOnlyList<string> LegacyAlgorithms { get; }
+
+    /// <summary>
+    /// Whether something in use is there by <see cref="SshAlgorithms.Legacy"/> alone: one of <see cref="LegacyAlgorithms"/>, or an
+    /// RSA key of the host with fewer than 2,048 bits. An application shows a mark at the connection when it is true.
+    /// </summary>
+    /// <remarks>
+    /// Like everything here it speaks of the first key exchange. When a later one agrees on something old that the first had not,
+    /// a warning in the log names it.
+    /// </remarks>
+    public bool UsesLegacy { get; }
 
     /// <summary>
     /// The method whose request the server accepted: <c>publickey</c> for a key file or an agent, <c>password</c>,

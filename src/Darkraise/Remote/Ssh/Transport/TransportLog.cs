@@ -43,11 +43,25 @@ internal static class TransportLog
 
         List<string> inUse = [.. info.Agreement.LegacyAlgorithms];
         SshPublicKey key = info.HostKey;
-        if (key.KeyType == SshTransportExchange.RsaKeyType && key.KeySize < SshAlgorithms.Modern.MinimumRsaKeySize)
+        if (SshAlgorithms.IsLegacy(key))
         {
             inUse.Add(string.Create(CultureInfo.InvariantCulture, $"an RSA host key of {key.KeySize} bits"));
         }
 
+        InUse(logger, endpoint, inUse);
+    }
+
+    // What a later exchange agreed on of that kind and none before it.
+    public static void UsesMoreOldAlgorithms(ISimpleLogger? logger, RemoteEndpoint endpoint, IReadOnlyList<string> added)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Warning))
+        {
+            InUse(logger, endpoint, added);
+        }
+    }
+
+    private static void InUse(ISimpleLogger? logger, RemoteEndpoint endpoint, IReadOnlyList<string> inUse)
+    {
         if (inUse.Count > 0)
         {
             RemoteDiagnostics.Log(logger, LogLevel.Warning, $"{endpoint}: in use for an old server: {string.Join(", ", inUse)}");

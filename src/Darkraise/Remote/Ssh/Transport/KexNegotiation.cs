@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Transport;
@@ -13,42 +14,78 @@ internal static class KexNegotiation
 
     private delegate bool Parser<T>(string name, out T algorithm);
 
-    public static KexAgreement Negotiate(KexLists client, KexLists server, RemoteEndpoint? endpoint = null)
+    public static KexAgreement Negotiate(
+        KexLists client,
+        KexLists server,
+        RemoteEndpoint? endpoint = null,
+        Func<bool>? systemSigns = null
+    )
     {
         if (TryAgree(client, server, out KexAgreement? agreement, out Mismatch? mismatch))
         {
             return agreement;
         }
 
-        throw new SshAlgorithmException(
+        throw Refuse(
             $"No {mismatch.What} could be agreed on. The client offers {Quote(mismatch.Client)}; the server offers"
                 + $" {Quote(mismatch.Server)}.",
             mismatch.Kind,
             mismatch.Client,
             mismatch.Server,
-            NeedsLegacy(server),
-            endpoint
+            server,
+            endpoint,
+            systemSigns
         );
     }
 
-    // Whether the server needs what Legacy alone has.
-    public static bool NeedsLegacy(KexLists server) =>
-        Reaches(SshAlgorithms.Legacy, server) && !Reaches(SshAlgorithms.Modern, server);
+    // Whether the server needs what Legacy alone has, and Legacy is of use on this system.
+    public static bool NeedsLegacy(KexLists server, Func<bool>? systemSigns = null) =>
+        Judge(server, rsaKeySize: null, systemSigns).LegacyWouldHelp;
 
     // Whether a connect with this policy would have something of every kind in common with the server. ChaCha20-Poly1305 without
     // strict key exchange does not count, because the transport refuses it. The host key, its size and the login are not looked
     // at.
-    public static bool Reaches(SshAlgorithms policy, KexLists server)
+    public static bool Reaches(SshAlgorithms policy, KexLists server) => TryReach(policy, server, out _, out _);
+
+    // The end of a connect or of a later exchange for want of an algorithm. The lists are those of the kind that failed, and
+    // `server` is all that the server has offered. `systemSigns` is for RsaSha1Signatures.
+    public static SshAlgorithmException Refuse(
+        string message,
+        SshAlgorithmKind kind,
+        IReadOnlyList<string> clientAlgorithms,
+        IReadOnlyList<string> serverAlgorithms,
+        KexLists server,
+        RemoteEndpoint? endpoint = null,
+        Func<bool>? systemSigns = null
+    )
     {
-        KexLists offer = KexLists.Offer(policy, [], KexLists.PlaceFor(policy, server));
-        return TryAgree(offer, server, out KexAgreement? agreement, out _)
-            && (
-                IsStrict(offer, server)
-                || (
-                    agreement.CipherToServer != SshCipherAlgorithm.ChaCha20Poly1305
-                    && agreement.CipherToClient != SshCipherAlgorithm.ChaCha20Poly1305
-                )
-            );
+        (bool legacyWouldHelp, string advice) = Judge(server, rsaKeySize: null, systemSigns);
+        return new(message + advice, kind, clientAlgorithms, serverAlgorithms, legacyWouldHelp, endpoint);
+    }
+
+    // The same for an RSA host key that is shorter than the policy or every profile wants it.
+    public static SshAlgorithmException RefuseKey(
+        int keySize,
+        int minimumKeySize,
+        KexLists client,
+        KexLists server,
+        RemoteEndpoint? endpoint = null,
+        Func<bool>? systemSigns = null
+    )
+    {
+        (bool legacyWouldHelp, string advice) = Judge(server, keySize, systemSigns);
+        string wanted =
+            keySize < SshAlgorithms.Legacy.MinimumRsaKeySize
+                ? ""
+                : string.Create(CultureInfo.InvariantCulture, $"; at least {minimumKeySize} are asked for");
+        return new(
+            string.Create(CultureInfo.InvariantCulture, $"The server's RSA host key has {keySize} bits{wanted}.{advice}"),
+            SshAlgorithmKind.HostKey,
+            client.HostKeys,
+            server.HostKeys,
+            legacyWouldHelp,
+            endpoint
+        );
     }
 
     // Both sides have to show the marker under the same name: a side that knows only one of the two would not follow the
@@ -59,6 +96,108 @@ internal static class KexNegotiation
             client.KeyExchanges.Contains(KexLists.OpenSshStrictClient)
             && server.KeyExchanges.Contains(KexLists.OpenSshStrictServer)
         );
+
+    // Whether Legacy is what a refused server needs, and what a person can do about it, as the end of the message. The size is
+    // that of the host's RSA key when it is too short, and null when no key was looked at. Whether this system can check a
+    // signature with SHA-1 is asked last, because the first answer costs the process a key of its own.
+    private static (bool LegacyWouldHelp, string Advice) Judge(KexLists server, int? rsaKeySize, Func<bool>? systemSigns)
+    {
+        const string NoSha1 =
+            " The server can sign with ssh-rsa alone, and the cryptographic policy of this system allows no signature with SHA-1.";
+        if (rsaKeySize is { } size)
+        {
+            int least = SshAlgorithms.Legacy.MinimumRsaKeySize;
+            if (size < least)
+            {
+                return (
+                    false,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $" No profile of this module takes one with fewer than {least}: the device needs a new key."
+                    )
+                );
+            }
+
+            if (size >= SshAlgorithms.Modern.MinimumRsaKeySize)
+            {
+                return (false, "");
+            }
+
+            return SignsRsaWithSha2(server) || RsaSha1Signatures.IsAllowed(systemSigns)
+                ? (
+                    true,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $" Only SshAlgorithms.Legacy allows so short a key; in an ssh_config that is RequiredRSASize {size}."
+                    )
+                )
+                : (false, NoSha1);
+        }
+
+        if (Reaches(SshAlgorithms.Modern, server))
+        {
+            return (false, "");
+        }
+
+        if (!TryReach(SshAlgorithms.Legacy, server, out KexAgreement? agreement, out Mismatch? mismatch))
+        {
+            return (
+                false,
+                $" No profile of this module reaches it: it has no {mismatch.What} in common with SshAlgorithms.Legacy."
+            );
+        }
+
+        if (agreement.HostKey == SshSignatureAlgorithm.RsaSha1 && !RsaSha1Signatures.IsAllowed(systemSigns))
+        {
+            return (false, NoSha1);
+        }
+
+        IReadOnlyList<string> needed = agreement.LegacyAlgorithms;
+        return (
+            true,
+            needed.Count > 0
+                ? $" It needs what only SshAlgorithms.Legacy allows: {string.Join(", ", needed)}."
+                : " SshAlgorithms.Legacy reaches it, with a cipher in counter mode and nothing old; a Ciphers line without"
+                    + $" {SshAlgorithms.NameOf(SshCipherAlgorithm.ChaCha20Poly1305)} does the same."
+        );
+    }
+
+    // Under a certificate's name too: what the key in it signs with is the same.
+    private static bool SignsRsaWithSha2(KexLists server) =>
+        server.HostKeys.Any(static name =>
+            SshSignatureAlgorithms.TryParse(name, out SshSignatureAlgorithm algorithm, out _)
+            && algorithm is SshSignatureAlgorithm.RsaSha512 or SshSignatureAlgorithm.RsaSha256
+        );
+
+    // What Reaches answers, with the agreement or with what is missing.
+    private static bool TryReach(
+        SshAlgorithms policy,
+        KexLists server,
+        [NotNullWhen(true)] out KexAgreement? agreement,
+        [NotNullWhen(false)] out Mismatch? mismatch
+    )
+    {
+        KexLists offer = KexLists.Offer(policy, [], KexLists.PlaceFor(policy, server));
+        if (!TryAgree(offer, server, out agreement, out mismatch))
+        {
+            return false;
+        }
+
+        bool isToServer = agreement.CipherToServer == SshCipherAlgorithm.ChaCha20Poly1305;
+        if (IsStrict(offer, server) || !(isToServer || agreement.CipherToClient == SshCipherAlgorithm.ChaCha20Poly1305))
+        {
+            return true;
+        }
+
+        agreement = null;
+        mismatch = new Mismatch(
+            SshAlgorithmKind.Cipher,
+            "cipher that is safe without strict key exchange",
+            isToServer ? offer.CiphersToServer : offer.CiphersToClient,
+            isToServer ? server.CiphersToServer : server.CiphersToClient
+        );
+        return false;
+    }
 
     // Says what failed instead of throwing it, for one caller only asks. The kinds are compared in the order of SshAlgorithmKind,
     // and the first that has nothing in common is the mismatch.

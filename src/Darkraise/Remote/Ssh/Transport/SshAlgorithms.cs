@@ -38,6 +38,9 @@ namespace Darkraise.Remote.Ssh.Transport;
 [Experimental("DRREMOTE001")]
 public sealed record SshAlgorithms
 {
+    // The type of an RSA key, whatever it signs with.
+    internal const string RsaKeyType = "ssh-rsa";
+
     private const int SmallestRsaKeySize = 1024;
     private const int LargestRsaKeySize = 16_384;
 
@@ -117,7 +120,10 @@ public sealed record SshAlgorithms
     /// </para>
     /// <para>
     /// A server that <see cref="Modern"/> reaches too gets, as a rule, the same connection with either. But a host that is known
-    /// by its RSA key alone shows that key with this profile, also when it can sign with it by SHA-1 only.
+    /// by its RSA key alone shows that key with this profile, also when it can sign with it by SHA-1 only. And a server that has
+    /// ChaCha20-Poly1305 but not AES-GCM, and takes longer than half a second for its first message of the key exchange, gets a
+    /// cipher in counter mode, with <c>hmac-sha2-256</c> when it has no better code. Such a connection is sound, and
+    /// <see cref="SshConnectionInfo.LegacyAlgorithms"/> names that code.
     /// </para>
     /// </remarks>
     public static SshAlgorithms Legacy { get; } =
@@ -313,6 +319,9 @@ public sealed record SshAlgorithms
     // The lists for hosts and for users have the same members, in both profiles.
     internal static bool IsLegacy(SshSignatureAlgorithm algorithm) =>
         Legacy.HostKeys.Contains(algorithm) && !Modern.HostKeys.Contains(algorithm);
+
+    // The same of a key by its size: an RSA key that Modern takes from nobody.
+    internal static bool IsLegacy(SshPublicKey key) => key.KeyType == RsaKeyType && key.KeySize < Modern.MinimumRsaKeySize;
 
     // Modern's ciphers on a processor with or without AES instructions: with them AES-GCM outruns ChaCha20-Poly1305, without
     // them it is far slower.

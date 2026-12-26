@@ -152,7 +152,7 @@ Delivers: asked 14, 24 · Needs: phases 2, 3 · Changes: `R/Cryptography/DiffieH
 - Rules 8 to 19. Rows K3, K6, P2 to P4; gaps N1 to N7; faults F1 to F13. No group of 8,192 bits is computed in a test but in N5, once
 - Read push 1's run: the job `remote` first, the three set-ups of rule 28 in it and what follows from one that did not start, then `job_times.py` by D9: the three legs of `framework-aot`, `test-remote` and the job `remote`, whose times go into the Log
 
-### Phase 5: What is agreed on, what is refused, and what the refusal says
+### Phase 5: What is agreed on, what is refused, and what the refusal says (done)
 Delivers: asked 14, 24 · Needs: phase 2 · Changes: `S/Transport` (`KexNegotiation`, `KexLists`, `KexAgreement`, `SshAlgorithms`, `SshAlgorithmException`, `SshTransportExchange`, `TransportLog`), `S/SshConnectionInfo.cs`; `LegacyPolicyTests`, `LegacyConnectionTests`, in part · about 75 KB to read
 - Rules 1 to 6, 23 and 24 as far as the key exchange goes. The endings of rule 3's table are made in one place, by the function that says what failed; `UsesLegacy` counts what the host shows, and the login's half is phase 7's. Rows C6 to C8, C11, C12, C17, C18; gaps N8 to N18, N44, N46; faults F14 to F26, F46
 - `No_policy_holds_one_of_them_that_did_not_ask_for_it` compares with the names written out
@@ -244,3 +244,9 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 4 · N1 to N7 are shown and found no fault in the module; its one change is the comment in `PacketOpener.cs`. F1 to F13 are found by `planted.py`, and N6 and N7 were seen red with two faults planted once, outside the repository. A power with a full exponent took 52 ms at 3,072 bits and 592 ms at 8,192 on this PC; push 2 shows the native times (N5)
 - 2026-12-26 · phase 4 · The peer of the tests has lists of its own for the direction to the client (`CiphersToClient`, `MacsToClient`), for N3. Both ends derive their keys with one function, so N3 reads from the size of each packet which MAC it has
 - 2026-12-26 · phase 4 · The check took 47 s, 5,768 passed, 116 skipped, and 65 s when it was run again after the mend: 47 of these were the compiler's, which took 32 before, and the tests took 18 s
+- 2026-12-26 · phase 5 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 5 · The endings of rule 3 are made by `KexNegotiation.Judge`, which `Refuse` and `RefuseKey` share. The refusal of a key below 1,024 bits, the hints of rule 24, `UsesLegacy` for what the host shows and the Warning of a later exchange are new; 25 rows were red before them. The clauses N8, N9 (but for its message), N10 and N44 held already
+- 2026-12-26 · phase 5 · A short key of a certificate's authority would have been told as the host's own, by this phase's change; `SshCertificateTests.The_size_of_a_short_authority_is_not_taken_for_that_of_the_key` was red without its mend
+- 2026-12-26 · phase 5 · Whether a server has `ssh-rsa` alone is judged by what `Legacy` would agree on: a host with `ssh-rsa` and an RSA certificate is not sent to `Legacy` on a system without SHA-1 either, because the key stands in front of the certificate there and would be taken
+- 2026-12-26 · phase 5 · `KexNegotiationTests.Nothing_in_common_is_refused_with_the_kind_the_direction_and_both_lists` pinned the whole message and has the new ending; nothing it asks is less. `planted.md` names `Judge` where F20, F21 and F46 stand now
+- 2026-12-26 · phase 5 · The check took 47 s, 5,787 passed, 116 skipped

@@ -14,6 +14,10 @@ namespace Darkraise.Remote.Ssh.Transport;
 /// <see cref="RemoteException.Endpoint"/> is the host that it is about: with a jump host in between that may be the jump host.
 /// </para>
 /// <para>
+/// The message ends in what a person can do: what the server needs that <see cref="SshAlgorithms.Legacy"/> alone allows, by the
+/// names that an <c>ssh_config</c> takes too, or that no profile reaches it, and why.
+/// </para>
+/// <para>
 /// When <see cref="LegacyWouldHelp"/> is true the server may be an old device, or somebody on the path who hopes that the user
 /// accepts weaker algorithms: nothing here tells the two apart. <see cref="SshAlgorithms.Legacy"/> says what an application does
 /// then.
@@ -71,6 +75,12 @@ public sealed class SshAlgorithmException : RemoteProtocolException
     /// True is no advice to take that profile. Nobody has vouched for the server yet, and whoever sits on the path makes this
     /// true by sending the lists of an old server. Ask a person, once for each host, and never connect again with that profile
     /// by yourself.
+    /// </para>
+    /// <para>
+    /// It is false when the server can sign with <c>ssh-rsa</c> alone and the cryptographic policy of this system, as on RHEL 9,
+    /// allows no such signature: that profile would not help there. It can be true although the profile would use nothing old: a
+    /// server with ChaCha20-Poly1305 and a cipher in counter mode, but neither AES-GCM nor strict key exchange, is reached by the
+    /// order of the ciphers alone.
     /// </para>
     /// <para>
     /// It speaks of the algorithms alone. With that profile too the host key may be refused, for its size also, and so may the

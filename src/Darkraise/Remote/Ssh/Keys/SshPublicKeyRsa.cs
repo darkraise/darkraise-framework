@@ -52,7 +52,10 @@ internal sealed class SshPublicKeyRsa : SshPublicKeyMaterial
                     $"An ssh-rsa key has an odd modulus of at least {MinModulusBits} bits."
                 ),
                 SshKeyError.Malformed
-            );
+            )
+            {
+                ShortRsaKeySize = bits < MinModulusBits ? bits : null,
+            };
         }
 
         if (exponent.Length > MaxExponentSize || !IsOdd(exponent) || exponent is [1])

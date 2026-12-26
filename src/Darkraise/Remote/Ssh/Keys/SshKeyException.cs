@@ -14,4 +14,7 @@ public sealed class SshKeyException : RemoteException
 
     /// <summary>What was wrong with the key.</summary>
     public SshKeyError Reason { get; }
+
+    // The bits of an RSA key that was refused for having too few of them, which the owner of a device has to read. Null otherwise.
+    internal int? ShortRsaKeySize { get; init; }
 }
