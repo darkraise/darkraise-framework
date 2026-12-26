@@ -425,6 +425,41 @@ FAULTS = [
         """match[1] == "FAIL"]""",
         ["test_remote_sample.SampleOutputTests.test_a_skip_of_what_the_option_reaches_is_red_at_an_old_server_too"],
     ),
+    Fault(
+        "F36",
+        "../../../samples/Darkraise.Remote.Sample/Questions.cs",
+        """if (question is not { Status: HostKeyStatus.Unknown, CertificateProblem: null })""",
+        """if (question is not { Status: HostKeyStatus.Unknown, CertificateProblem: null } && !Planted.On("F36"))""",
+        ["QuestionsTests.Nobody_is_asked_about_a_key_that_is_changed_revoked_or_without_its_certificate"],
+    ),
+    Fault(
+        "F37",
+        "../../../samples/Darkraise.Remote.Sample/Questions.cs",
+        """if (!terminal.IsInteractive)""",
+        """if (!terminal.IsInteractive && !Planted.On("F37"))""",
+        ["ConnectTests.Redirected_input_answers_no_question"],
+    ),
+    Fault(
+        "F38",
+        "../../../samples/Darkraise.Remote.Sample/Connect.cs",
+        """refused.Endpoint == new RemoteEndpoint(options.Host, options.Port);""",
+        """Planted.On("F38") || refused.Endpoint == new RemoteEndpoint(options.Host, options.Port);""",
+        ["ConnectTests.A_yes_to_what_is_weak_is_for_one_connect_and_for_no_jump_host"],
+    ),
+    Fault(
+        "F39",
+        "../../../samples/Darkraise.Remote.Sample/Questions.cs",
+        "{RemoteText.Escape(prompt.Text)}",
+        """{(Planted.On("F39") ? prompt.Text : RemoteText.Escape(prompt.Text))}""",
+        ["ConnectTests.What_a_server_or_a_file_has_written_is_shown_escaped"],
+    ),
+    Fault(
+        "F40",
+        "../../../tools/remote/sample.py",
+        "    found = leaks(output, password)\n",
+        "    found = []\n",
+        ["test_remote_sample.ConnectStartTests.test_a_connect_that_goes_wrong_in_any_way_is_red_with_its_reason"],
+    ),
 ]
 
 

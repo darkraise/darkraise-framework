@@ -50,6 +50,16 @@ internal sealed class SampleServer : IAsyncDisposable
     // Null: the one of the server's age.
     public SshPrivateKey? HostKey { get; init; }
 
+    // The key that opens the account. Null: the one of the server's age.
+    public SshPrivateKey? User { get; init; }
+
+    // The algorithms that a login may use. Null: those of the server's age.
+    public IReadOnlyList<string>? LoginAlgorithms { get; init; }
+
+    public IReadOnlyList<string>? Ciphers { get; init; }
+
+    public string? Banner { get; init; }
+
     // Whether it lets the user in with the key of the key file.
     public bool KnowsUser { get; init; } = true;
 
@@ -85,9 +95,11 @@ internal sealed class SampleServer : IAsyncDisposable
     // How often the user's key was refused.
     public int RefusedKeys => _peers.Sum(static peer => peer.RefusedAlgorithms.Count);
 
-    private SshPrivateKey UserKey => IsOld ? PeerKeys.RsaUser : PeerKeys.Ed25519User;
+    public RemoteEndpoint Endpoint => new("127.0.0.1", ((IPEndPoint)_listener.LocalEndpoint).Port);
 
-    private SshPrivateKey ShownKey => HostKey ?? (IsOld ? PeerKeys.Rsa1024Host : PeerKeys.Ed25519Host);
+    private SshPrivateKey UserKey => User ?? (IsOld ? PeerKeys.RsaUser : PeerKeys.Ed25519User);
+
+    public SshPrivateKey ShownKey => HostKey ?? (IsOld ? PeerKeys.Rsa1024Host : PeerKeys.Ed25519Host);
 
     // The scenarios with a key file and a known_hosts file of the test's own. An empty KeyFile is one that is not there.
     public async Task<Scenarios> ScenariosAsync(
@@ -96,13 +108,10 @@ internal sealed class SampleServer : IAsyncDisposable
         bool isLegacy = false
     )
     {
-        var endpoint = new RemoteEndpoint("127.0.0.1", ((IPEndPoint)_listener.LocalEndpoint).Port);
-        string knownHosts = Path.Combine(_folder, "known_hosts");
+        RemoteEndpoint endpoint = Endpoint;
+        string knownHosts = PathOf("known_hosts");
         string key = KeyFile ?? (IsOld ? PeerKeys.RsaUserFile : PeerKeys.Ed25519UserFile);
-        string keyFile =
-            key.Length == 0
-                ? Path.Combine(_folder, "key")
-                : KeyFiles.GetOrAdd(key, static content => new Lazy<string>(() => WriteKeyFile(content))).Value;
+        string keyFile = key.Length == 0 ? PathOf("key") : KeyFileOf(key);
 
         if (KnownHosts is { } known)
         {
@@ -117,6 +126,22 @@ internal sealed class SampleServer : IAsyncDisposable
         {
             Agent = agent ?? new ScriptedAgent(UserKey),
         };
+    }
+
+    // A file of this server's test, which goes with the server.
+    public string PathOf(string name) => Path.Combine(_folder, name);
+
+    // The file of a private key with this content.
+    public static string KeyFileOf(string content) =>
+        KeyFiles.GetOrAdd(content, static content => new Lazy<string>(() => WriteKeyFile(content))).Value;
+
+    // Ends every connection without a word.
+    public void Cut()
+    {
+        foreach (SshServerPeer peer in _peers)
+        {
+            peer.Cut();
+        }
     }
 
     // How many requests to log in have come, by whatever method, once all connections have ended.
@@ -243,9 +268,10 @@ internal sealed class SampleServer : IAsyncDisposable
                     HostKeys = [ShownKey],
                     KeyExchanges = IsOld ? ["diffie-hellman-group14-sha1"] : null,
                     HostKeyAlgorithms = IsOld ? ["ssh-rsa"] : null,
-                    Ciphers = IsOld ? ["aes128-ctr"] : null,
+                    Ciphers = Ciphers ?? (IsOld ? ["aes128-ctr"] : null),
                     Macs = IsOld ? ["hmac-sha1"] : null,
-                    LoginAlgorithms = IsOld ? ["ssh-rsa"] : null,
+                    LoginAlgorithms = LoginAlgorithms ?? (IsOld ? ["ssh-rsa"] : null),
+                    Banner = Banner,
                     UserKeys = KnowsUser ? [UserKey.PublicKey] : [],
                     Refuses = Refuses,
                     Methods = Methods,
@@ -259,7 +285,7 @@ internal sealed class SampleServer : IAsyncDisposable
             {
                 await peer.ServeAsync(stream, _stop.Token);
             }
-            catch (SshAlgorithmException) when (IsOld)
+            catch (SshAlgorithmException) when (IsOld || Ciphers is not null)
             {
                 // A client of today, which a test wants to see fail.
             }

@@ -218,7 +218,7 @@ Delivers: asked 19, 40 · Needs: phases 5 to 11 · Changes: `samples/Darkraise.R
 Delivers: asked 19, 40 · Needs: phase 12 · Changes: `Scenarios.cs`, `T/Sample`, `tools/remote/sample.py` with its tests · about 60 KB to read
 - Rules 17 and 21: `--legacy`, `ssh-config`, `reconnect`, the early end; every failure of `draft-sample.md` section 5; S-12, S-13
 
-### Phase 14: `connect`, the program a person starts
+### Phase 14: `connect`, the program a person starts (done)
 Delivers: asked 19, 40 · Needs: phase 13 · Changes: the sample, its README, `T/Sample`, `sample.py`; `W/evidence/by-hand.md` · about 60 KB to read
 - Rules 18 to 21. The console is behind one small interface of the sample, so that every question, answer and refusal is a test; the terminal itself is tried on the pseudo terminal of `sample.py`
 - `by-hand.md`: the steps for an old device, a security key, a changed key, a Windows console, a window that grows
@@ -402,3 +402,12 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 13 · Check: 18 s for `tools/remote-check.sh` with the program built already, 40 s with its build and the sample's tests alone; 6,130 and 381 tests. The paper does not differ from that of phase 12
 - 2026-12-26 · phase 13 · Unproved until push 3: `SampleRunTests` as changed, which need Linux, and the 13 scenarios at the real servers, Dropbear 2013.60 with `--legacy` among them
 - 2026-12-26 · phase 13 · F32 to F35 found, 34 s. `before_push.sh guards` on 9c2d82820 well: 36,781, 102 and 6,273 tests, none failed; one and 125 of the last two skipped. The lists were not run
+- 2026-12-26 · phase 14 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 14 · Rule 18. The console is `ITerminal`; `Questions.cs` and `Connect.cs` are behind it and linked into the tests. The real terminal is in `Terminal/`, which the links leave out, by `cfmakeraw` on Unix, whose `termios` this side never looks into, and by `ReadConsoleW` on Windows. The project has `AllowUnsafeBlocks` for those calls
+- 2026-12-26 · phase 14 · Owner choice 1 (only dangerous lines stop the connect): does every line of `ssh_config` that is not applied stop `connect`, as rule 18 and C7 can be read? — because the resolver stops at those that must not be passed over, and stopping at each would refuse whoever has a harmless line such as `GSSAPIAuthentication yes`; those are named, with file and line, and it goes on; not stopping at all of them; affects rule 18, C7, `Connect.cs`
+- 2026-12-26 · phase 14 · `--known-hosts` puts one verifier over that file on every host of the way, so a `HostKeyAlias` and `StrictHostKeyChecking` of the files do not count with it; the README says so. `--key` and `--agent` take the place of every key of the files, for the one host. Forwards of the files are named and not opened
+- 2026-12-26 · phase 14 · `connect` starts three times at each server and not twice: C11 wants the mode back after a signal too, and that needs a start of its own. They run beside `check`, at most 90 s of its 150, so rule 21's limits stand
+- 2026-12-26 · phase 14 · A prompt about a revoked key cannot even be made (`HostKeyPrompt` throws), so N47 shows that, and a connect to a revoked key shows the refusal. A host name of the file with a character that must not be shown is refused by the module (N51); a user name can hold one, and is escaped
+- 2026-12-26 · phase 14 · Changed tests, none asks less: the four reasons about a missing command name both commands; the stub of `test_remote_sample.py` stands for `connect` too, and its outputs have five lines more for each server
+- 2026-12-26 · phase 14 · Unproved until push 3: the pseudo terminal of `sample.py` with its stubs, the terminal calls of Linux, and `connect` in the native build. On this PC the program ran with redirected input alone
+- 2026-12-26 · phase 14 · Check: 30 s for `tools/remote-check.sh`, 6,208 and 381 tests. The paper does not differ from that of phase 13

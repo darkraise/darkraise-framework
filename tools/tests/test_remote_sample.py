@@ -1,6 +1,6 @@
 """tools/remote/sample.py beside scripts that stand for the sample app, ssh-agent and ssh-add.
 
-The file starts at most 17 programs, one agent and three others at a time, each of them under a timeout(1) of 20 s or less.
+The file starts at most 50 programs, one agent and six others at a time, each of them under a timeout(1) of 20 s or less.
 """
 
 import contextlib
@@ -25,14 +25,70 @@ SCENARIOS = [
 ]  # fmt: skip
 PASSWORD = "Test_password_7731"
 PASSED = [f"ok {name}" for name in SCENARIOS]
+CONNECTS = ["connect-redirected", "connect-password", "connect-ctrl-c", "connect-mode-end", "connect-mode-signal"]
+CONNECTED = [f"ok {name}" for name in CONNECTS]
 
-# The three programs in one script, which goes by the name it is started with.
+# The three programs in one script, which goes by the name it is started with. `connect` of the sample is a fourth, whose calls have
+# a file of their own.
 STUB = textwrap.dedent(
     '''\
     #!/usr/bin/env python3
-    import json, os, socket, sys, time
+    import json, os, re, signal, socket, sys, termios, time, tty
     HOME = "%s"
     name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+
+    def connect():
+        with open(args[args.index("--config") + 1]) as f:
+            config = f.read()
+        fault = json.load(open(os.path.join(HOME, "config.json"))).get(re.search("Port (.*)", config)[1], {}).get("connect")
+        is_terminal = os.isatty(0)
+        with open(os.path.join(HOME, "connects.jsonl"), "a") as log:
+            log.write(json.dumps({"pid": os.getpid(), "args": args, "config": config, "terminal": is_terminal}) + "\\n")
+        if not is_terminal:
+            print("said-42" if sys.stdin.read() == "echo said-$((40+2))\\nexit 7\\n" else "no script", flush=True)
+            sys.exit(7)
+        before = termios.tcgetattr(0)
+
+        def put_back():
+            if fault != "leaves the mode raw":
+                termios.tcsetattr(0, termios.TCSADRAIN, before)
+
+        def stop(*_):
+            put_back()
+            os._exit(255)
+
+        def read_line(shows):
+            line = b""
+            while not line.endswith(b"\\r"):
+                line += os.read(0, 1)
+                if shows:
+                    os.write(1, line[-1:])
+            return line.decode()
+
+        signal.signal(signal.SIGTERM, stop)
+        tty.setraw(0)
+        os.write(1, b"Password: ")
+        read_line(fault == "echoes the password")
+        termios.tcsetattr(0, termios.TCSADRAIN, before)
+        os.write(1, b"    login by  password\\r\\n")
+        tty.setraw(0)
+        while True:
+            line = read_line(True)
+            if "stty size" in line:
+                size = os.get_terminal_size(0)
+                os.write(1, b"size=%%d %%d\\r\\n" %% (size.lines, size.columns))
+            elif "echo run-" in line:
+                os.write(1, b"run-2\\r\\n")
+                if os.read(0, 1) != b"\\x03" or fault == "swallows Ctrl+C":
+                    time.sleep(20)
+            elif "echo after-" in line:
+                os.write(1, b"after-2\\r\\n")
+            elif "exit 5" in line:
+                put_back()
+                sys.exit(5)
+
+    if args[:1] == ["connect"]:
+        connect()
     with open(f"/proc/{os.getppid()}/cmdline") as f:
         parent = f.read().split("\\0")
     call = {"name": name, "args": args, "pid": os.getpid(), "parent": parent[:4], "input": os.path.realpath("/proc/self/fd/0")}
@@ -169,6 +225,98 @@ class SampleOutputTests(unittest.TestCase):
         self.assertEqual(self.problems([*PASSED, "looks at nothing"]), [])
 
 
+class StubTerminal:
+    """Stands for a terminal with `connect` of the sample in it, right but for its fault."""
+
+    def __init__(self, fault=None, status=5):
+        self.fault, self.status, self.output, self._line, self._is_raw, self._sleeps = fault, status, "Password: ", "", False, False
+
+    def mode(self):
+        return ["raw" if self._is_raw else "cooked"]
+
+    def expect(self, text):
+        if text not in self.output:
+            raise self.failure(f"'{text}' did not come")
+
+    def expect_raw_mode(self):
+        self._is_raw = True
+
+    def send(self, text):
+        if text == "\x03":
+            self._sleeps = self.fault == "swallows Ctrl+C"
+        elif text == f"{PASSWORD}\r":
+            shown = PASSWORD if self.fault == "echoes the password" else ""
+            asked = "Trust this key from now on? Type yes, or anything else for no: " if self.fault == "asks about the host" else ""
+            trace = "Unhandled exception.\n   at Darkraise.Remote.Sample.Program.Main()\n" if self.fault == "is a crash" else ""
+            self.output += f"{shown}\r\n{asked}{trace}    login by  password\r\n"
+        elif not self._sleeps:
+            self.output += text
+            for typed, printed in (("stty size", "size=40 120"), ("echo run-", "run-2"), ("echo after-", "after-2")):
+                self.output += f"{printed}\r\n" if typed in text else ""
+            self._sleeps = "sleep" in text
+
+    def terminate(self):
+        self.status = 255 if self.fault != "ends by the signal" else 143
+
+    def finish(self):
+        self._is_raw = self.fault == "leaves the mode raw"
+        return self.status
+
+
+class ConnectStartTests(unittest.TestCase):
+    """What the starts of `connect` have to do, without a program and without a terminal."""
+
+    def drive(self, name, *arguments, **options):
+        module = load()
+        terminal = StubTerminal(*arguments, **options)
+        terminal.failure = module.Failure
+        return {name: reason for name, reason in getattr(module, name)(terminal, PASSWORD) if reason}
+
+    def test_a_connect_that_goes_wrong_in_any_way_is_red_with_its_reason(self):
+        # On the terminal, in both starts, and with redirected input.
+        self.assertEqual(self.drive("drive_shell"), {})
+        self.assertEqual(self.drive("drive_signal"), {})
+        mode, password = "the terminal has another mode than before", "it printed the password"
+        question, trace = "it asked a question that nobody expects", "it printed a stack trace"
+        cases = [
+            ("echoes the password", {"connect-password": password}, password),
+            ("asks about the host", {"connect-password": question}, question),
+            ("is a crash", {"connect-password": trace}, trace),
+            ("leaves the mode raw", {"connect-mode-end": mode}, mode),
+            ("swallows Ctrl+C", {"connect-ctrl-c": "'after-2' did not come", "connect-mode-end": "not reached"}, None),
+            ("ends by the signal", {}, "it exited 143 and not 255"),
+        ]
+        for fault, first, second in cases:
+            with self.subTest(fault):
+                self.assertEqual(self.drive("drive_shell", fault), first)
+                self.assertEqual(self.drive("drive_signal", fault), {"connect-mode-signal": second} if second else {})
+        self.assertEqual(self.drive("drive_shell", status=255), {"connect-mode-end": "it exited 255, and the shell 5"})
+
+        check = load().check_redirected
+        self.assertEqual(check(7, "said-42\n", PASSWORD), [("connect-redirected", None)])
+        unasked = "Password of u@h: (no: the input is not a terminal)\n"
+        for status, output, reason in (
+            (255, "said-42\n", "it exited 255, and the shell 7"),
+            (7, "$ echo said-$((40+2))\n", "the shell did not run its input"),
+            (7, f"said-42 {PASSWORD}\n", password),
+            (7, f"said-42\n{unasked}", question),
+            (7, "said-42\n   at Darkraise.Remote.Sample.Program.Main()\n", trace),
+        ):
+            with self.subTest(reason):
+                self.assertEqual(check(status, output, PASSWORD), [("connect-redirected", reason)])
+
+    def test_the_words_of_a_question_are_those_of_the_code(self):
+        code = SampleListTests.read("Questions.cs")
+        for words in load().QUESTIONS:
+            self.assertEqual(code.count(words), 1, words)
+        self.assertIn('login by  ', SampleListTests.read("Connect.cs"))
+
+    def test_the_program_that_ctrl_c_ends_outlasts_the_wait_for_its_end(self):
+        module = load()
+        self.assertLess(module.ANSWER_LIMIT, module.SLEEP)
+        self.assertLess(module.SLEEP, module.CONNECT_LIMIT)
+
+
 class SampleListTests(unittest.TestCase):
     """The names that the script, the sample's code, its README and the servers' compose file share."""
 
@@ -279,19 +427,23 @@ class SampleRunTests(unittest.TestCase):
         self.write(os.path.join(self.dir, "config.json"), json.dumps(behaviours))
         self.write(self.summary, "before\n")
         module = load()
-        module.AGENT_LIMIT, module.RUN_LIMIT = 20, run_limit
+        module.AGENT_LIMIT, module.RUN_LIMIT, module.CONNECT_LIMIT, module.ANSWER_LIMIT = 20, run_limit, 20, 3
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             code = module.main(["--servers", file, "--sample", self.binary, "--summary", self.summary])
         with open(os.path.join(self.dir, "calls.jsonl"), encoding="utf-8") as f:
             calls = [json.loads(line) for line in f]
+        self.connects = []
+        with contextlib.suppress(FileNotFoundError), open(os.path.join(self.dir, "connects.jsonl"), encoding="utf-8") as f:
+            self.connects = [json.loads(line) for line in f]
+        started = [("connect", call["pid"]) for call in self.connects] + [(call["name"], call["pid"]) for call in calls]
         # A killed program takes a moment to go.
         for _ in range(50):
-            if not any(is_running(call["pid"]) for call in calls):
+            if not any(is_running(pid) for _, pid in started):
                 break
             time.sleep(0.1)
         else:
-            self.fail(f"still running: {[call['name'] for call in calls if is_running(call['pid'])]}")
+            self.fail(f"still running: {[name for name, pid in started if is_running(pid)]}")
         self.assertEqual([name for name in os.listdir(self.dir) if name.startswith("darkraise-remote-sample-")], [])
         self.assertEqual({call["input"] for call in calls}, {"/dev/null"})
         return code, output.getvalue(), calls
@@ -313,18 +465,18 @@ class SampleRunTests(unittest.TestCase):
             "40003": {"lines": [*skipped, "12 scenarios passed, 1 skipped"]},
         })  # fmt: skip
         self.assertEqual(code, 0, output)
-        first, second = "\n".join(PASSED), "\n".join(skipped)
+        first, second, connected = "\n".join(PASSED), "\n".join(skipped), "\n".join(CONNECTED)
         self.assertEqual(
             output,
-            f"== openssh-10.6\n{first}\n13 scenarios passed\n"
-            f"== dropbear-2026.94\n{second}\n12 scenarios passed, 1 skipped\n"
-            f"== dropbear-2013.60\n{second}\n12 scenarios passed, 1 skipped\n",
+            f"== openssh-10.6\n{first}\n13 scenarios passed\n{connected}\n"
+            f"== dropbear-2026.94\n{second}\n12 scenarios passed, 1 skipped\n{connected}\n"
+            f"== dropbear-2013.60\n{second}\n12 scenarios passed, 1 skipped\n{connected}\n",
         )
         self.assertEqual(
             self.read_summary(),
-            f"before\n### Remote sample (openssh-10.6)\n\n```\n{first}\n```\n\n"
-            f"### Remote sample (dropbear-2026.94)\n\n```\n{second}\n```\n\n"
-            f"### Remote sample (dropbear-2013.60)\n\n```\n{second}\n```\n\n",
+            f"before\n### Remote sample (openssh-10.6)\n\n```\n{first}\n{connected}\n```\n\n"
+            f"### Remote sample (dropbear-2026.94)\n\n```\n{second}\n{connected}\n```\n\n"
+            f"### Remote sample (dropbear-2013.60)\n\n```\n{second}\n{connected}\n```\n\n",
         )
 
         agent, add, *samples = calls
@@ -345,6 +497,37 @@ class SampleRunTests(unittest.TestCase):
                 f"[127.0.0.1]:{port} ssh-ed25519 ED{port}\n[127.0.0.1]:{port} ecdsa-sha2-nistp256 EC{port}\n"
                 f"[127.0.0.1]:{port} ssh-rsa RSA{port}\n",
             )
+
+        # Three starts of connect at each, which take nothing from this machine's user: by key, then twice by password.
+        self.assertEqual(len(self.connects), 9)
+        for port, key, option in runs:
+            mine = [call for call in self.connects if f"Port {port}\n" in call["config"]]
+            self.assertEqual([call["terminal"] for call in mine], [False, True, True])
+            for call in mine:
+                self.assertEqual(call["args"][:3] + call["args"][4:5] + call["args"][6:], ["connect", "target", "--config", "--known-hosts", *option])
+                self.assertIn("\nIdentityAgent none\n", call["config"])
+                self.assertIn(f"\nIdentityFile {'none' if call['terminal'] else f'/keys/client_{key}'}\n", call["config"])
+
+    def test_a_connect_that_goes_wrong_is_red_on_a_real_terminal(self):
+        faults = ["echoes the password", "swallows Ctrl+C", "leaves the mode raw"]
+        servers = [server(f"server-{port}", "openssh", port) for port in (40001, 40002, 40003)]
+        code, output, _ = self.main(
+            servers, {str(40001 + index): {"lines": PASSED, "connect": fault} for index, fault in enumerate(faults)}
+        )
+        self.assertEqual(code, 1, output)
+        mode = "the terminal has another mode than before"
+        self.assertEqual(
+            [line.removeprefix("::error::the Remote sample against ") for line in output.splitlines() if line.startswith("::")],
+            [
+                "server-40001: connect-password: it printed the password",
+                "server-40001: connect-mode-signal: it printed the password",
+                "server-40002: connect-ctrl-c: 'after-2' did not come: in 3 s",
+                "server-40002: connect-mode-end: not reached",
+                f"server-40003: connect-mode-end: {mode}",
+                f"server-40003: connect-mode-signal: {mode}",
+            ],
+        )
+        self.assertNotIn(PASSWORD, output + self.read_summary())
 
     def test_a_run_that_fails_and_one_that_hangs_do_not_stop_the_others(self):
         failed = [line if line != "ok password" else f"FAIL password: 100% of {PASSWORD}" for line in PASSED]
@@ -368,8 +551,8 @@ class SampleRunTests(unittest.TestCase):
         )
         summary = self.read_summary()
         self.assertIn("FAIL password: 100% of ***\n", summary)
-        self.assertIn("### Remote sample (second)\n\n```\nok known-host\nok new-host\n```\n", summary)
-        self.assertIn(f"== third\n{chr(10).join(PASSED)}\n", output)
+        self.assertIn(f"### Remote sample (second)\n\n```\nok known-host\nok new-host\n{chr(10).join(CONNECTED)}\n```\n", summary)
+        self.assertIn(f"== third\n{chr(10).join([*PASSED, *CONNECTED])}\n", output)
         self.assertNotIn(PASSWORD, output + summary)
 
     def test_the_servers_are_side_by_side_and_their_output_is_in_the_order_of_the_file(self):
@@ -378,7 +561,7 @@ class SampleRunTests(unittest.TestCase):
         long = [*PASSED, *[f"line {number}" for number in range(5000)]]
         code, output, calls = self.main(servers, {"40001": {"lines": long, "after": "40002"}, "40002": {"lines": long}})
         self.assertEqual(code, 0, output[-2000:])
-        text = "\n".join(long)
+        text = "\n".join([*long, *CONNECTED])
         self.assertEqual(output, f"== slow\n{text}\n== fast\n{text}\n")
         self.assertEqual(len(calls), 4)
 

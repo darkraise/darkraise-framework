@@ -50,12 +50,12 @@ One row a gap. The phase fills **Tests** in its commit, several with `;`: `Class
 | N44 | 17 | After a key that was refused no second login is tried, counted at the scripted server | 13 | ScenariosTests.A_refused_key_is_sent_once_and_skips_all_others |
 | N45 | 21 | `--legacy` reaches `ssh-config` and `reconnect` too, and without it an old server is one `FAIL` that names the option | 13 | ScenariosTests.An_old_server_goes_through_with_legacy; ScenariosTests.An_old_server_without_legacy_is_one_failure_that_names_the_option |
 | N46 | 21 | `sample.py` is red for a skip of each new scenario, and at 2013.60 for one that `--legacy` reaches | 13 | test_remote_sample.SampleOutputTests.test_a_skip_of_what_the_option_reaches_is_red_at_an_old_server_too |
-| N47 | 19 | The console prompt says no to `Changed`, `Revoked` and each `CertificateProblem` without reading a key | 14 | |
-| N48 | 18 | Input that is redirected never answers a question, not even with `yes` in it | 14 | |
-| N49 | 18 | No test of `connect` reads or writes the `~/.ssh` of its machine: the default paths come from one place of the sample, which throws in the tests, and the test program sees no change there | 14 | |
-| N50 | 18 | A yes to `Legacy` holds for this connect: a new start asks again, a jump host never gets it | 14 | |
-| N51 | 18 | Escape sequences in a prompt, a banner, a host name of the file and an exception reach the console escaped | 14 | |
-| N52 | 21 | `sample.py` holds both starts of `connect` to the same: the password, a stack trace, the status, a question that was asked; and on its pseudo terminal it is red for a stub that echoes the password, swallows Ctrl+C or leaves the mode raw | 14 | |
+| N47 | 19 | The console prompt says no to `Changed`, `Revoked` and each `CertificateProblem` without reading a key | 14 | QuestionsTests.Nobody_is_asked_about_a_key_that_is_changed_revoked_or_without_its_certificate |
+| N48 | 18 | Input that is redirected never answers a question, not even with `yes` in it | 14 | ConnectTests.Redirected_input_answers_no_question |
+| N49 | 18 | No test of `connect` reads or writes the `~/.ssh` of its machine: the default paths come from one place of the sample, which throws in the tests, and the test program sees no change there | 14 | ConnectTests.The_users_own_files_are_asked_for_in_one_place_and_are_left_alone |
+| N50 | 18 | A yes to `Legacy` holds for this connect: a new start asks again, a jump host never gets it | 14 | ConnectTests.A_yes_to_what_is_weak_is_for_one_connect_and_for_no_jump_host |
+| N51 | 18 | Escape sequences in a prompt, a banner, a host name of the file and an exception reach the console escaped | 14 | ConnectTests.What_a_server_or_a_file_has_written_is_shown_escaped |
+| N52 | 21 | `sample.py` holds both starts of `connect` to the same: the password, a stack trace, the status, a question that was asked; and on its pseudo terminal it is red for a stub that echoes the password, swallows Ctrl+C or leaves the mode raw | 14 | test_remote_sample.ConnectStartTests.test_a_connect_that_goes_wrong_in_any_way_is_red_with_its_reason |
 | N53 | 23 | Two hosts, users or ports never share a remembered password; a name in capitals finds its own (L-19) | 15 | |
 | N54 | 33 | The three tables' tests are red for a line too many and for one too few | 17 | |
 | N55 | 35 | The guard is red for a mark on a type, a member or an assembly, and for a `NoWarn` of the code in any project | 18 | |

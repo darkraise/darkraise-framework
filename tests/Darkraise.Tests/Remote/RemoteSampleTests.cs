@@ -55,6 +55,7 @@ public sealed class RemoteSampleTests
         Assert.Empty(result.Output);
         Assert.Contains("--key is missing", result.Error, StringComparison.Ordinal);
         Assert.Contains("usage: darkraise-remote-sample check --host <name>", result.Error, StringComparison.Ordinal);
+        Assert.Contains("darkraise-remote-sample connect <host>", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -115,6 +116,45 @@ public sealed class RemoteSampleTests
 
         // What stands before the reason.
         static string Start(string line) => line.Split(": ")[0];
+    }
+
+    // With the real terminal of the program, whose input is redirected here.
+    [Fact]
+    public async Task Run_ConnectToAClosedPort_SaysSoAndEndsAsSshDoes()
+    {
+        using var closed = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        closed.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        string port = ((IPEndPoint)closed.LocalEndPoint!).Port.ToString(CultureInfo.InvariantCulture);
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-remote-sample-tests-");
+        try
+        {
+            string config = Path.Combine(folder.FullName, "config");
+            string knownHosts = Path.Combine(folder.FullName, "known_hosts");
+            await File.WriteAllTextAsync(config, "IdentityFile none\nIdentityAgent none\n");
+
+            LimitedProgramResult result = await RunAsync([
+                "connect",
+                "127.0.0.1",
+                "--port",
+                port,
+                "--user",
+                "u",
+                "--config",
+                config,
+                "--known-hosts",
+                knownHosts,
+            ]);
+
+            Assert.True(result.ExitCode == 255, result.Text);
+            Assert.Empty(result.Output);
+            Assert.StartsWith($"Could not connect to 127.0.0.1:{port}", result.Error, StringComparison.Ordinal);
+            Assert.DoesNotContain("   at ", result.Text, StringComparison.Ordinal);
+            Assert.False(File.Exists(knownHosts));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact]

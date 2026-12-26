@@ -72,12 +72,15 @@ public sealed class SampleArgumentsTests
     public void Parse_WithoutAHomeDirectory_NeedsTheFileOfKnownHosts()
     {
         string[] args = ["check", "--host", "h", "--user", "u", "--key", "key"];
-        static string NoHome() => throw new InvalidOperationException("There is no home directory.");
+        var noHome = new UserFiles(
+            static () => throw new InvalidOperationException("There is no home directory."),
+            static () => throw new InvalidOperationException("Nobody needs this one.")
+        );
 
-        Assert.Null(SampleArguments.Parse(args, NoHome, out string reason));
+        Assert.Null(SampleArguments.Parse(args, noHome, out string reason));
         Assert.Equal("--known-hosts is missing, and the user has no home directory", reason);
 
-        SampleArguments? arguments = SampleArguments.Parse([.. args, "--known-hosts", "hosts"], NoHome, out reason);
+        SampleArguments? arguments = SampleArguments.Parse([.. args, "--known-hosts", "hosts"], noHome, out reason);
         Assert.Equal("", reason);
         Assert.Equal("hosts", arguments?.KnownHosts);
     }
@@ -123,10 +126,10 @@ public sealed class SampleArgumentsTests
     }
 
     [Theory]
-    [InlineData("", "no command, and there is one: check")]
-    [InlineData("--host h --user u --key k", "argument 1 is no command, and there is one: check")]
-    [InlineData("secret-x --host h --user u --key k", "argument 1 is no command, and there is one: check")]
-    [InlineData("Check --host h --user u --key k", "argument 1 is no command, and there is one: check")]
+    [InlineData("", "no command, and there are two: check and connect")]
+    [InlineData("--host h --user u --key k", "argument 1 is no command, and there are two: check and connect")]
+    [InlineData("secret-x --host h --user u --key k", "argument 1 is no command, and there are two: check and connect")]
+    [InlineData("Check --host h --user u --key k", "argument 1 is no command, and there are two: check and connect")]
     public void Parse_NoCommandOrAnUnknownOne_SaysWhyAndRepeatsNoArgument(string commandLine, string expected)
     {
         string[] args = commandLine.Length == 0 ? [] : commandLine.Split(' ');
