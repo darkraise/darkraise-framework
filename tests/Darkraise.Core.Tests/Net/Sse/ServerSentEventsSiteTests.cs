@@ -125,10 +125,10 @@ public sealed class ServerSentEventsSiteTests
             await Task.Delay(Timeout.Infinite, call.Stopped);
         });
         using var client = new RestClient(new RestClientOptions(), clock);
-        await using var response = await client.OpenResponseAsync(client.Get(site.Url).Build(), TestTimeout.Token);
         // Without a token of the test, whose end would look like the timeout.
+        await using var response = await client.OpenResponseAsync(client.Get(site.Url).Build()).Limited();
         await using var events = response.ReadServerSentEventsAsync().GetAsyncEnumerator();
-        Assert.True(await events.MoveNextAsync());
+        Assert.True(await events.MoveNextAsync().AsTask().Limited());
 
         var next = events.MoveNextAsync().AsTask();
         clock.Advance(TimeSpan.FromSeconds(29));
