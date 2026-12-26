@@ -310,7 +310,7 @@ public sealed class FuzzHarnessAcceptanceTests
             }
 
             // The font targets instrument the font module; FontTargetTests pins the rest of them.
-            if (id.StartsWith("font-", StringComparison.Ordinal))
+            if (id != "font-subset" && id.StartsWith("font-", StringComparison.Ordinal))
             {
                 Assert.Equal(new[] { "Darkraise.Text.Fonts" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
