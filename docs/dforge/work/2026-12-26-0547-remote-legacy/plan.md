@@ -172,7 +172,7 @@ Delivers: asked 14, 24 · Needs: phases 5, 7 · Changes: `S/SshHostResolverAlgor
 - Rules 1, 5, 7 and 7a. The policies of RHEL 8, 9 and 10 and of Fedora are rows, their text in `evidence/policies.md`. The sample of the README gets its other arms, and its tests run what the README shows. Rows C14 to C16, S3 to S6, S8 (peer and tool); gaps N32 to N41; faults F38 to F45
 - Read push 2's run, with `job_times.py` (D9)
 
-### Phase 9: The real servers; push
+### Phase 9: The real servers; push (done)
 Delivers: asked 14, 24 · Needs: phases 3, 8 · Changes: `T/Behaviour` (`LegacyServerTests`, `SshSessionTests`, one new class for rule 28), the counts in `T/remote-test-servers.acceptance.cs`, `W/evidence/controls.md` · about 60 KB to read
 - Rule 26 as amended, at the old Dropbear: through the user's `ssh_config`, not without one of its lines and not by the system's file; the `known_hosts` file; a certificate over an RSA key; a reconnect; a tunnel, for which the theory of `SshSessionTests` moves to `AllIds`. Rule 28 at its three set-ups. The whole profile at the two OpenSSH servers, where it uses nothing old and says nothing. The draft's two tests are held to their lines in `controls.md`. Rows C3, C8, C10, C15, L3, L11, S6, O1, O3 (server);
   gap N43
@@ -277,3 +277,11 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 8 · The check took 44 s, 5,851 passed, 116 skipped
 - 2026-12-26 · phase 8 · Push 2's run, 51888048059, is green in all nine jobs, `framework-agree` too, and ended 12.5 minutes after its start. By `job_times.py` at 1.6 times (D9): `test-remote` 9.8 of 15, `remote` 11.7 of 20, `framework-aot` 4.8 (`ssh`), 4.9 (`remote`) and 9.6 (`others`) of 15; the longest step 6.5 of 8. Nothing has to be made faster before push 3
 - 2026-12-26 · phase 8 · F38 to F45 and F53 to F56 are found by `planted.py`, after the commit
+- 2026-12-26 · phase 9 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 9 · Eight theories are new: five in `LegacyServerTests` (C3, C15, L11, S6, O3) and three in `LegacySetUpTests`, a class of its own for rule 28 (C8, C10, L3); the theory of the tunnel runs at `AllIds` (O1). They are 12 more server tests with the four servers (6 at the two OpenSSH servers, 1 at `openssh-10.6`, 5 at Dropbear 2013.60, the tunnel among them), so 248 by count; the floor stays 236 until phase 10
+- 2026-12-26 · phase 9 · The module needed no change, and the draft's two tests hold to their lines in `controls.md`
+- 2026-12-26 · phase 9 · The new tests were tried before the push at a scripted server on a loopback port that posed as Dropbear 2013.60 and as the three set-ups, by a file that was never committed and is deleted: the eight passed. Two old rows were red there for the stand-in's own sake: its list of MACs was short, and its tunnel led to a host with a shorter greeting. That shows the code of the tests and says nothing of the real servers, whose scripts and settings push 3 shows first
+- 2026-12-26 · phase 9 · The phase's check took 43 s, 5,851 passed, 124 skipped, 8 of them the new theories
+- 2026-12-26 · phase 9 · `planted.py`, whole, did not start at first: since phase 7 the text of F30 stood twice in `SshAuthenticatorKeys.cs`, and phases 7 and 8 ran their own faults alone. F30 names the lines behind it now, the fault is the same, and all 56 are found in 31 s of tests
+- 2026-12-26 · phase 9 · D11 was green before push 3: `Darkraise.Tests` 36,735, the acceptance tests 101 and one skipped, `darkraise-core-tests` 5,869 and 124 skipped
+- 2026-12-26 · phase 9 · Push 3 is out, 00c108152, by Approval 1; its run: 51891301684, started 03:36 UTC. Phase 10 reads it
