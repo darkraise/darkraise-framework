@@ -35,7 +35,8 @@ internal static class UnicodeProperties
         + BidiData.Bytes
         + IndicCategories.Bytes
         + VowelConstraintTable.Bytes
-        + ArabicShapingData.Bytes;
+        + ArabicShapingData.Bytes
+        + VerticalOrientationTable.Bytes;
 
     internal static GeneralCategory GetGeneralCategory(int codePoint) => (GeneralCategory)GeneralCategoryTable.Get(codePoint);
 
@@ -56,6 +57,10 @@ internal static class UnicodeProperties
         TryMap(BidiData.BracketCodePoints, BidiData.BracketPairs, codePoint, out pair);
 
     internal static LineBreakClass GetLineBreakClass(int codePoint) => (LineBreakClass)(LineBreakTable.Get(codePoint) & 0x3F);
+
+    /// <summary>How the character stands in vertical text (UAX #50).</summary>
+    internal static VerticalOrientation GetVerticalOrientation(int codePoint) =>
+        (VerticalOrientation)VerticalOrientationTable.Get(codePoint);
 
     /// <summary>Whether East_Asian_Width is F, W or H, as LB30 asks.</summary>
     internal static bool IsEastAsianWide(int codePoint) => (LineBreakTable.Get(codePoint) & 0x40) != 0;

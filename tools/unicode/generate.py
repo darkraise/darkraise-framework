@@ -5,7 +5,7 @@ generate.py              write the tables into the repository
 generate.py --out DIR    write them under DIR, at the same relative paths, instead
 generate.py --fetch      download every input whose file is missing or differs from its pin, then write
 
-The inputs are committed under tools/unicode and pinned by SHA-256 in inputs.json: seventeen files of the Unicode
+The inputs are committed under tools/unicode and pinned by SHA-256 in inputs.json: eighteen files of the Unicode
 Character Database 16.0.0 under ucd/, and under ms-use/ Microsoft's IndicSyllabicCategory-Additional.txt,
 IndicPositionalCategory-Additional.txt and IndicShapingInvalidCluster.txt as HarfBuzz 11.4.5 carries them. A file
 that differs from its pin stops the generator.
@@ -53,6 +53,7 @@ BIDI_CLASSES = (
     "LRI", "RLI", "FSI", "PDI",
 )
 BRACKET_TYPES = ("n", "o", "c")
+VERTICAL_ORIENTATIONS = ("R", "Tr", "U", "Tu")
 LINE_BREAK_CLASSES = (
     "BK", "CR", "LF", "CM", "NL", "SG", "WJ", "ZW", "GL", "SP", "ZWJ", "B2", "BA", "BB", "HY", "CB", "CL", "CP", "EX",
     "IN", "NS", "OP", "QU", "IS", "NU", "PO", "PR", "SY", "AI", "AK", "AL", "AP", "AS", "CJ", "EB", "EM", "H2", "H3",
@@ -880,6 +881,9 @@ def build():
         | ((pictographic[u] and gc_names[u] == "Cn") << 7)
         for u in range(MAX))
 
+    vo_names = enumerated(ucd_path("VerticalOrientation.txt"), "vo", aliases)
+    vertical = bytes(VERTICAL_ORIENTATIONS.index(v) for v in vo_names)
+
     gcb_names = enumerated(ucd_path("auxiliary/GraphemeBreakProperty.txt"), None, aliases, default="Other")
     incb_names = enumerated(ucd_path("DerivedCoreProperties.txt"), None, aliases, field=2, select="InCB")
     grapheme = bytes(
@@ -943,6 +947,8 @@ def build():
         "GraphemeTable": (Trie(grapheme, 0),
                           "Grapheme_Cluster_Break (bits 0-3), Indic_Conjunct_Break (bits 4-5) and "
                           "Extended_Pictographic (bit 6)."),
+        "VerticalOrientationTable": (Trie(vertical, 0),
+                                     "Vertical_Orientation per code point: R 0, Tr 1, U 2, Tu 3."),
         "ScriptTable": (Trie(script, 0), "Script per code point, as an index into ScriptTags."),
         "ScriptExtensionTable": (Trie(extension, 0),
                                  "Script_Extensions per code point, as an index into its sets; 0 when it is the "
