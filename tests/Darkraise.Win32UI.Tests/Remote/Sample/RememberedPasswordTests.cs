@@ -185,6 +185,33 @@ public sealed class RememberedPasswordTests
         Assert.Equal("wrong", Kept(vault, server));
     }
 
+    // The refused one is replaced by then, and what ends the shell says nothing of the new one.
+    [Fact(Timeout = Limit)]
+    public async Task A_password_that_took_the_place_of_a_refused_one_outlives_a_cancel_in_the_shell()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        await using var server = new SampleServer
+        {
+            Methods = ["password"],
+            Program = async session =>
+            {
+                cancel.CancelAfter(TimeSpan.Zero);
+                await session.Input.CopyToAsync(Stream.Null);
+                return true;
+            },
+        };
+        var vault = new FakeCredentialVault();
+        string[] line = [.. await server.CommandLineAsync(), "--remember"];
+        vault.Put(TargetOf(server), "wrong"u8.ToArray());
+        ScriptedTerminal terminal = new ScriptedTerminal().When("That was refused. " + Cue, "password\r");
+
+        Assert.Equal(255, await WindowsSample.RunAsync(terminal, line, cancel.Token, vault));
+
+        Assert.Contains("is remembered", terminal.Shown);
+        Assert.Contains("cancelled", terminal.Shown);
+        Assert.Equal("password", Kept(vault, server));
+    }
+
     [Fact(Timeout = Limit)]
     public async Task Forget_that_is_cancelled_says_so_and_removes_nothing()
     {

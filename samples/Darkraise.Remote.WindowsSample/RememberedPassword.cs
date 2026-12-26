@@ -132,6 +132,9 @@ internal sealed class RememberedPassword(IRemoteSecretStore store) : IPasswordMe
         try
         {
             await store.SetAsync(entry, _typed, cancellationToken);
+            // It has taken the place of the one that was refused, so nothing is left to forget when the shell is lost.
+            _isStoredSent = false;
+            _isStoredRefused = false;
             questions.Say($"The password of {RemoteText.Escape(entry)} is remembered, until the command forget.");
         }
         catch (Exception failure) when (failure is RemoteException or ArgumentException)
