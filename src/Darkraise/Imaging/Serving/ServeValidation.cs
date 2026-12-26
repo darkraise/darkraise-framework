@@ -2,8 +2,11 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Jpeg2000;
+using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
@@ -11,6 +14,7 @@ using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Metadata;
 
 namespace Darkraise.Imaging.Serving;
 
@@ -27,8 +31,10 @@ internal static class ServeValidation
         ["bmp"] = typeof(BmpEncoderOptions),
         ["cur"] = typeof(CurEncoderOptions),
         ["gif"] = typeof(GifEncoderOptions),
+        ["heic"] = typeof(HeicEncoderOptions),
         ["ico"] = typeof(IcoEncoderOptions),
         ["jpeg"] = typeof(JpegEncoderOptions),
+        ["jpeg2000"] = typeof(Jpeg2000EncoderOptions),
         ["png"] = typeof(PngEncoderOptions),
         ["pnm"] = typeof(PnmEncoderOptions),
         ["qoi"] = typeof(QoiEncoderOptions),
@@ -77,8 +83,14 @@ internal static class ServeValidation
             );
 
         string format = output.FormatId;
-        if (codecs.Find(format, CodecCapabilities.Encode) is null)
+        IImageCodec? codec = codecs.Find(format, CodecCapabilities.Encode);
+        if (codec is null)
             throw Refuse($"Output {index} asks for '{format}', which no codec of the registry encodes.", nameof(request));
+        if (codec is JpegXlCodec)
+            throw Refuse(
+                $"Output {index} asks for '{format}', which serving does not write with JpegXlCodec, whose memory is not measured; an encoder added above CodecPriority.Default is used instead.",
+                nameof(request)
+            );
         if (output.Animate)
         {
             if (format is "ico" or "cur")
@@ -114,6 +126,14 @@ internal static class ServeValidation
             if (foreign)
                 throw Refuse(
                     $"Output {index} gives {type.Name} to '{format}', which takes {own?.Name ?? "its own options"}.",
+                    nameof(request)
+                );
+            if (
+                ServingFormatLimits.IsBareCodestream(options)
+                && (output.Profile is not null || output.Metadata != MetadataScope.None)
+            )
+                throw Refuse(
+                    $"Output {index} asks a bare JPEG 2000 codestream for a profile or metadata, which only a JP2 file holds.",
                     nameof(request)
                 );
         }

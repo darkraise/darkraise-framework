@@ -133,7 +133,7 @@
     },
     {
       "file": "references/graphic-8-420-q32-slow.ctus.gz",
-      "sha256": "6368c28538a39ef738ba0a68dce21a74bead73017eefd367f7a4d01afa75b55d"
+      "sha256": "e1611ac5a75d70460c6b365100ebba7c41ebcc59bb36cbe55b14c1b3d6aa6270"
     },
     {
       "file": "references/graphic-8-420-q32-slow.hevc",
@@ -185,7 +185,7 @@
     },
     {
       "file": "references/odd-8-420-q0-slow.ctus.gz",
-      "sha256": "90b00521602e96d84002af4ab4fe3b29ac747f67c48a31169e8f87ea690a7838"
+      "sha256": "0062beb17a59cd36a58c49d19c0d4634711383410acd6bdf43447395a59cfc7c"
     },
     {
       "file": "references/odd-8-420-q0-slow.hevc",
@@ -237,7 +237,7 @@
     },
     {
       "file": "references/photo-10-420-q12-slow.kernels.gz",
-      "sha256": "a7af39ab455f4e8034fde2e865a02cc2b287b808939c096c224af9d360f34280"
+      "sha256": "a9a32ae7eb252a1d754224ac3b31e1dd617df31bb62da1e91d827086b744378e"
     },
     {
       "file": "references/photo-10-420-q25-fast.hevc",
@@ -245,7 +245,7 @@
     },
     {
       "file": "references/photo-10-420-q25-slow.ctus.gz",
-      "sha256": "e167247091689d4caa33be173b59233b8bf50cf0fd1c4058fde5fd176efdf024"
+      "sha256": "3510bf2c66ab7ba0a9626b4ec1eee5bed63a298557545efbc88226f97657ae23"
     },
     {
       "file": "references/photo-10-420-q25-slow.hevc",
@@ -261,7 +261,7 @@
     },
     {
       "file": "references/photo-10-420-q38-slow.kernels.gz",
-      "sha256": "2c3bd1df60d56635b7b45ddeac253b652e2382aa1f1bc7e3a057fd05ccc4b233"
+      "sha256": "361715dadbe77f7a92d5e437e0ec393b5ee503b79f37db277d44387106328647"
     },
     {
       "file": "references/photo-10-420.yuv",
@@ -281,7 +281,7 @@
     },
     {
       "file": "references/photo-8-400-q25-slow.ctus.gz",
-      "sha256": "22c0e32a6ee4c113f4af058e355962e11163516fb7a299493cee445d54031fe3"
+      "sha256": "a6724a6fea329c35edd431df3bf32e79dc378800ac6bb5606b5b3e172b90eae9"
     },
     {
       "file": "references/photo-8-400-q25-slow.hevc",
@@ -309,11 +309,11 @@
     },
     {
       "file": "references/photo-8-420-q12-slow.kernels.gz",
-      "sha256": "b2c03cb7fbba8cad1885ff5c37d63e3d8349dc40790905bfd9c49f2054061eb1"
+      "sha256": "f15b11ca7be59ce4526ece73a27e4904f052ffc97a5a2be6cba661e5eb15d0d5"
     },
     {
       "file": "references/photo-8-420-q25-fast.ctus.gz",
-      "sha256": "e92e62161d3ce94a442bbfdb90cd5ba26fdcc47dbeb07653afd853f72bebab6e"
+      "sha256": "f036b10c309e44c74a1a8eb7c47674a6a80c35f8054b0d0390e570a5660c0eb3"
     },
     {
       "file": "references/photo-8-420-q25-fast.hevc",
@@ -321,7 +321,7 @@
     },
     {
       "file": "references/photo-8-420-q25-slow.ctus.gz",
-      "sha256": "8dc7c8150f469dfe194b6451c3bbcb5baa0894e624059dfdf5f84dd8af7b44b0"
+      "sha256": "2f42e7507852ed04286e7373d8994fb8bd6663290a39a4a589cc1590e77cc4dd"
     },
     {
       "file": "references/photo-8-420-q25-slow.hevc",
@@ -337,7 +337,7 @@
     },
     {
       "file": "references/photo-8-420-q38-slow.kernels.gz",
-      "sha256": "ebc80f39a8e25f0156d35dbef18ca8617a59a1938ad129accb505ff426939271"
+      "sha256": "0f6f5931e27764ad79798edec9d5222cd8a8ab72ed297be4a5f4ac3a1ced5bc5"
     },
     {
       "file": "references/photo-8-420.yuv",
@@ -345,7 +345,7 @@
     },
     {
       "file": "references/rgb16-10-420-q25-slow.ctus.gz",
-      "sha256": "7ed678522e266517d6e350721a4d7ec00fb15b8a7e6619676f9dc68b3358786f"
+      "sha256": "3fdb408dc7be4813121537b0990569515cffea6d10b27eada23caf4466fdc7b9"
     },
     {
       "file": "references/rgb16-10-420-q25-slow.hevc",
@@ -401,7 +401,7 @@
     },
     {
       "file": "references/smooth-8-420-q25-fast.ctus.gz",
-      "sha256": "494931def54e5599d0212b073e264ed3539f4497a80023544af09df5b776f902"
+      "sha256": "08a522819d0ac2a9f3f8b4682f12ffe1db1dec648f939651800dfa4ce12c52d8"
     },
     {
       "file": "references/smooth-8-420-q25-fast.hevc",
@@ -409,7 +409,7 @@
     },
     {
       "file": "references/smooth-8-420-q25-slow.ctus.gz",
-      "sha256": "0ab05f841d53a34d238ad1fe0e3d4a435cd8aa1bde5bf97bf1c15dac045bc046"
+      "sha256": "9e3e6bbd3ee83c92d04be41bd6e81d683235a38692f0e0971c9ac3067b9a4cdb"
     },
     {
       "file": "references/smooth-8-420-q25-slow.hevc",
@@ -417,7 +417,7 @@
     },
     {
       "file": "references/smooth-8-420-q25-slow.kernels.gz",
-      "sha256": "037f9c642b4ee13a3e11ae201c1ad06f7d61818d43853aa07cd533f55d5b8ba9"
+      "sha256": "bc6f7bccf8ca1c904cd1796c9daab0677f807cf60980a28ee6611e87f42e7372"
     },
     {
       "file": "references/smooth-8-420.yuv",

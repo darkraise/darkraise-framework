@@ -249,6 +249,20 @@ public sealed class JxlLosslessEncodeTests
         Assert.Equal(0, output.Length);
     }
 
+    // The bytes after the end of the picture are missing, so what is there is a whole JPEG.
+    [Fact]
+    public void A_source_that_ends_before_its_length_is_refused()
+    {
+        byte[] jpeg = JxlEncodeCorpus.Source("jpeg-photo-420-e7");
+        using var source = new ShortSource(jpeg, length: jpeg.Length + 1000);
+        using var output = new MemoryStream();
+
+        Assert.Throws<MalformedFileException>(() =>
+            Codec.TryRecompressJpeg(source, output, null, DecodeLimits.Default, CancellationToken.None)
+        );
+        Assert.Equal(0, output.Length);
+    }
+
     [Fact]
     public void A_cancelled_recompression_writes_nothing()
     {
@@ -259,6 +273,43 @@ public sealed class JxlLosslessEncodeTests
         Assert.ThrowsAny<OperationCanceledException>(() =>
             Codec.TryRecompressJpeg(source, output, null, DecodeLimits.Default, cancellation.Token)
         );
+        Assert.Equal(0, output.Length);
+    }
+
+    // Four megabytes of comments: the box is written piece by piece, and the tenth piece is the last.
+    [Fact]
+    public void A_recompression_cancelled_while_the_comments_are_written_stops_there_and_writes_nothing()
+    {
+        byte[] jpeg = JxlEncodeCorpus.Source("jpeg-photo-420-e7");
+        byte[] comment = new byte[65_537];
+        new Random(65_533).NextBytes(comment);
+        new byte[] { 0xFF, 0xFE, 0xFF, 0xFF }.CopyTo(comment, 0);
+        byte[] file = [.. jpeg[..2], .. Enumerable.Repeat(comment, 64).SelectMany(segment => segment), .. jpeg[2..]];
+
+        using var cancellation = new CancellationTokenSource();
+        using IByteSource source = ByteSource.FromMemory(file);
+        using var output = new MemoryStream();
+        int pieces = 0;
+        JxlCheckpoints.Hook = (checkpoint, value) =>
+        {
+            // Only the box starts a part at 0: the comparison before it counts the whole file.
+            if (checkpoint == JxlCheckpoint.JpegBytes && value == 0 && ++pieces == 10)
+            {
+                cancellation.Cancel();
+            }
+        };
+        try
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                Codec.TryRecompressJpeg(source, output, null, DecodeLimits.Default, cancellation.Token)
+            );
+        }
+        finally
+        {
+            JxlCheckpoints.Hook = null;
+        }
+
+        Assert.Equal(10, pieces);
         Assert.Equal(0, output.Length);
     }
 
@@ -717,6 +768,22 @@ public sealed class JxlLosslessEncodeTests
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    // Ends before its length, as a file does that was cut while it was read.
+    private sealed class ShortSource(byte[] bytes, long length) : IByteSource
+    {
+        public long Length => length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            var rest = bytes.AsSpan((int)Math.Min(offset, bytes.Length));
+            int count = Math.Min(destination.Length, rest.Length);
+            rest[..count].CopyTo(destination);
+            return count;
+        }
+
+        public void Dispose() { }
+    }
+
     // Cancels at its first read.
     private sealed class CancellingSource(byte[] bytes, CancellationTokenSource cancellation) : IByteSource
     {
@@ -740,21 +807,28 @@ public sealed class JxlLosslessEncodeTests
 public sealed class JxlLosslessMemoryTests
 {
     [Theory]
-    [InlineData(2048, 100)]
-    [InlineData(3072, 45)]
+    [InlineData(2048, 40)]
+    [InlineData(3072, 4)]
     public void An_encode_stays_within_its_bytes_per_pixel(int width, int bytesPerPixel)
     {
         using PixelBuffer picture = JxlEncodeCorpus.Mosaic(width);
         long pixels = (long)picture.Width * picture.Height;
         using var output = new CountingStream();
-        using var meter = new LiveBytesMeter(pixels * bytesPerPixel);
-        meter.Reset();
-        new JpegXlCodec().Encode([new EncodeFrame(picture)], output, new JpegXlEncoderOptions { Lossless = true }, default);
+        long peak = LiveBytesMeter.PeakOf(
+            pixels * bytesPerPixel,
+            () =>
+                new JpegXlCodec().Encode(
+                    [new EncodeFrame(picture)],
+                    output,
+                    new JpegXlEncoderOptions { Lossless = true },
+                    default
+                )
+        );
 
         TestContext.Current.SendDiagnosticMessage(
-            $"{width}: {(double)meter.Peak / pixels:F1} bytes per pixel, {(double)output.Position / pixels:F2} of them written"
+            $"{width}: {(double)peak / pixels:F1} bytes per pixel, {(double)output.Position / pixels:F2} of them written"
         );
-        Assert.InRange(meter.Peak, 1, pixels * bytesPerPixel);
+        Assert.InRange(peak, 1, pixels * bytesPerPixel);
     }
 }
 

@@ -117,10 +117,19 @@ internal sealed record JxlBlockContexts(int[][] DcThresholds, uint[] QuantFieldT
             15
         );
 
-    private static JxlBlockContextMap Library { get; } = JxlBlockContextMap.Default;
+    private readonly JxlBlockContextMap _map =
+        Map.Length == 0
+            ? JxlBlockContextMap.Default
+            : new(
+                DcThresholds,
+                QuantFieldThresholds,
+                Map,
+                Count,
+                (DcThresholds[0].Length + 1) * (DcThresholds[1].Length + 1) * (DcThresholds[2].Length + 1)
+            );
 
     // The contexts of a frame's coefficients: the counts of non-zeros first, then each block context's coefficients.
-    public int AcContexts => Count * (JxlBlockContextMap.NonZeroBuckets + JxlBlockContextMap.ZeroDensityContextCount);
+    public int AcContexts => _map.NumAcContexts;
 
     // A block's DC bucket from the quantised DC of its three channels.
     public int DcBucket(int x, int y, int b)
@@ -130,29 +139,12 @@ internal sealed record JxlBlockContexts(int[][] DcThresholds, uint[] QuantFieldT
         return (bucket * (DcThresholds[1].Length + 1)) + Above(DcThresholds[1], y);
     }
 
-    public int Context(int dcBucket, int quantField, int order, int channel)
-    {
-        if (Map.Length == 0)
-        {
-            return Library.Context(dcBucket, quantField, order, channel);
-        }
+    public int Context(int dcBucket, int quantField, int order, int channel) =>
+        _map.Context(dcBucket, quantField, order, channel);
 
-        int quantBucket = 0;
-        foreach (uint threshold in QuantFieldThresholds)
-        {
-            quantBucket += quantField > threshold ? 1 : 0;
-        }
+    public int NonZeroContext(int nonZeros, int blockContext) => _map.NonZeroContext(nonZeros, blockContext);
 
-        int dcBuckets = (DcThresholds[0].Length + 1) * (DcThresholds[1].Length + 1) * (DcThresholds[2].Length + 1);
-        int index = ((channel < 2 ? channel ^ 1 : 2) * JxlCoeffOrder.NumOrders) + order;
-        return Map[(((index * (QuantFieldThresholds.Length + 1)) + quantBucket) * dcBuckets) + dcBucket];
-    }
-
-    public int NonZeroContext(int nonZeros, int blockContext) =>
-        ((nonZeros < 8 ? nonZeros : 4 + (Math.Min(nonZeros, 64) / 2)) * Count) + blockContext;
-
-    public int ZeroDensityOffset(int blockContext) =>
-        (Count * JxlBlockContextMap.NonZeroBuckets) + (JxlBlockContextMap.ZeroDensityContextCount * blockContext);
+    public int ZeroDensityOffset(int blockContext) => _map.ZeroDensityContextsOffset(blockContext);
 
     private static int Above(int[] thresholds, int value)
     {

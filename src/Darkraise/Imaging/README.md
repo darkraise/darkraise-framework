@@ -3,8 +3,8 @@
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
-PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF and JBIG2 are portable codecs, and text
-comes from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. The engine opens camera raw files in
+PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 are portable codecs,
+and text comes from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. The engine opens camera raw files in
 DNG with `RawDecoder` (below); a host replaces it through `IRawDecoder`.
 
 ## Namespaces
@@ -33,7 +33,7 @@ DNG with `RawDecoder` (below); a host replaces it through `IRawDecoder`.
 | `Darkraise.Imaging.Formats.Raw` | `Darkfoto.Engine.Formats` | `IRawDecoder`, `RawDecoder` (DNG), `RawCameraColor` |
 | `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
 | `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
-| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.JpegXl`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM and QOI codecs and the JPEG DCTs |
+| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.JpegXl`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dds`, `.Avif`, `.Heic`, `.Tiff`, `.Jbig2`, `.Jpeg2000`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 codecs and the JPEG DCTs |
 | `Darkraise.Imaging.Ops` | `Darkfoto.Engine.Ops` | painting, healing, inpainting |
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
 | `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
@@ -60,8 +60,8 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds sixteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
-QOI, DDS, AVIF, HEIC, TIFF and JBIG2 (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds seventeen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
+QOI, DDS, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
@@ -136,10 +136,11 @@ registry.Encode("jpeg", [new EncodeFrame(preview)], stream, options);
 ## JPEG XL
 
 `JpegXlCodec` (`Darkraise.Imaging.Codecs.JpegXl`, in the default registry after `JpegCodec`) is a port of libjxl
-0.11.2's decoder. It reads bare codestreams and the box container (`jxlc` or `jxlp` parts, `Exif`, `xml ` and `brob`
-metadata boxes) and delivers what libjxl's decoder delivers by default, within the per-frame peak and RMSE limits of
-the libjxl conformance suite on `conformance/jpeg-xl` and, in the nightly corpus, `conformance/jpeg-xl-full`. It
-decodes only: `Encode` throws `NotSupportedException`.
+0.11.2's decoder and encoder. It reads bare codestreams and the box container (`jxlc` or `jxlp` parts, `Exif`, `xml `
+and `brob` metadata boxes) and delivers what libjxl's decoder delivers by default, within the per-frame peak and RMSE
+limits of the libjxl conformance suite on `conformance/jpeg-xl` and, in the nightly corpus, `conformance/jpeg-xl-full`.
+It writes stills and animations, lossy or lossless, with the choices cjxl makes at the same effort
+(`conformance/jpeg-xl-encode`), and stores a JPEG in a smaller file from which it comes back byte for byte.
 
 - **What it decodes:** VarDCT frames (XYB, YCbCr or no colour transform; Gaborish, the edge-preserving filter, any
   number of passes, LF frames) and modular frames (every transform, the weighted predictor, palettes and squeeze),
@@ -175,6 +176,31 @@ decodes only: `Encode` throws `NotSupportedException`.
 - **Cancellation:** the token is checked per frame, pass, LF group and AC or modular group, per 65,536 symbols of a
   global stream, per 256 patches or splines, per band of 256 rows and, in the JPEG rebuild, per MCU row and per
   64 KiB written.
+- **Encoding:** `JpegXlEncoderOptions` has `Distance` (0.1 to below 20, default 1, hard to see beside the original),
+  `Lossless`, `Effort` (3 to 7, default 7, as cjxl counts them) and `LoopCount`. It takes `Gray`, `GrayAlpha`, `Rgb`,
+  `Rgba` and `Bgra` at 8 or 16 bits, up to 262,144 pixels on a side and 268,435,456 in all. More than one frame makes
+  an animation in whole milliseconds. ICC, EXIF and XMP are written from `EncoderOptions.Metadata`, never from the
+  buffer: a picture that is not sRGB needs its profile there, or the file calls it sRGB. The first frame's orientation is
+  stored. Without Exif, XMP or more than 12 bits a sample that must be exact, the file is a bare codestream. There is no
+  lossy alpha, no progressive output, no float input and no thread but the caller's.
+- **Lossless or lossy:** `Lossless` gives every sample back, the colour of transparent pixels included, and embeds the
+  profile byte for byte. A lossy file keeps alpha exactly but not the colour of fully transparent pixels, which becomes
+  one near its surroundings. A lossy encode takes a gray profile with a curve or an RGB profile with a matrix and
+  curves, and states its colour space in the file where JPEG XL can. A profile with a lookup table (`A2B0` or `A2B1`),
+  also beside a matrix, or of PQ or HLG, by `cicp` or by its curves, is refused with an `ArgumentException`: convert the
+  picture with a `ColorConvertingSink` first, or encode it losslessly.
+- **Recompressing a JPEG:** `TryRecompressJpeg` stores the JPEG's own coefficients, its profile, Exif and XMP, and what
+  `TryReconstructJpeg` needs to give the same bytes back; every JPEG XL decoder shows the picture. It rebuilds the JPEG
+  from what it read before it writes, and returns false with nothing written for one that JPEG XL cannot carry:
+  arithmetic or lossless coding, 12-bit samples, 2 or 4 components, a sampling factor above 2, a damaged ICC profile, or
+  data its decoder would not write back alike. The JPEG is untrusted input, held to the `DecodeLimits` given and, as in
+  `JpegCodec`, to scans that visit its blocks 64 times each. Another version of .NET may write another file for the same
+  JPEG; the JPEG that comes back is the same.
+- **Memory of an encode:** measured on photographs, 25 to 37 bytes a pixel for a lossy picture at effort 3 and about 50
+  at effort 7. A lossless one takes 25 to 47, or 2 to 6 when a side is above 2048 pixels, where each group of 256 by 256
+  has a tree of its own; a recompressed JPEG 16 (a 4:2:0 photograph) to 45. Small and thin pictures take more a pixel:
+  up to 75 at 256 by 256 or with 16 rows, up to 190 at 64 by 64. The finished frames are held until the last one, so an
+  animation adds its compressed size.
 
 ```csharp
 CodecRegistry registry = CodecRegistry.CreateDefault();
@@ -188,6 +214,20 @@ JpegXlInfo details = codec.ReadInfo(source, DecodeLimits.Default, CancellationTo
 using var jpeg = new MemoryStream();
 bool rebuilt =
     details.HasJpegReconstruction && codec.TryReconstructJpeg(source, jpeg, DecodeLimits.Default, CancellationToken.None);
+
+using var lossless = new MemoryStream();
+var options = new JpegXlEncoderOptions
+{
+    Lossless = true,
+    Effort = 3,
+    Metadata = new ImageMetadata(info.IccProfile, info.Exif, info.Xmp),
+};
+registry.Encode("jxl", [new EncodeFrame(image)], lossless, options);
+
+using var smaller = new MemoryStream();
+using IByteSource original = ByteSource.FromMemory(jpeg.ToArray());
+bool recompressed =
+    rebuilt && codec.TryRecompressJpeg(original, smaller, null, DecodeLimits.Default, CancellationToken.None);
 ```
 
 ## PNG
@@ -812,7 +852,8 @@ resampling, colour and metadata modules and uses no document model; nothing else
 - **Budget:** `ServeRequest.MemoryBudget` (256 MiB by default) bounds the bytes a serve holds live, the codec's copy
   of the source included. Before decoding, Serving reserves its own buffers exactly from the target sizes, the
   encoders' working and encoded bytes from a table measured per format and options, and gives the decoder the rest as
-  `MaxDecompressedBytes`; a request that cannot fit is refused with `ImageLimitExceededException` before any pixel is
+  `MaxDecompressedBytes`. JPEG, AVIF and HEIC code whole blocks, so the table counts a target's sides rounded up to 8
+  samples, or to 16 for a JPEG with subsampled chroma. A request that cannot fit is refused with `ImageLimitExceededException` before any pixel is
   read. The caller's `IByteSource`, arrays idle in the shared `ArrayPool`s after their return and the native zlib
   state of the PNG encoder and of TIFF's Deflate are outside the budget and outside its measure. The decoder shares, the encoder table and the
   sinks' bounds are measured on linux-x64 in Release; other platforms are not measured yet.
@@ -823,6 +864,9 @@ resampling, colour and metadata modules and uses no document model; nothing else
   so a JPEG served at 1/8 still needs that size to fit.
 - **Guesses:** an encoder the table does not know (a host codec) is reserved 16 bytes per pixel working and 16
   encoded; a decoder it does not know gets the largest measured allowance.
+- **No JPEG XL output:** a serve reads JPEG XL but refuses an output `JpegXlCodec` would write with an
+  `ArgumentException`: no row of the table measures its encoder, whose need can pass the guess above. A host serves `jxl`
+  through an encoder of its own, added above `CodecPriority.Default`.
 - **Linear light** applies to gray and RGB sources and uses the sRGB curve whatever the RGB profile says.
 - **EXIF:** a kept EXIF block keeps its stored dimension tags (`PixelXDimension`, `PixelYDimension`), which then name
   the source's size, not the output's.
@@ -926,11 +970,12 @@ using PixelBuffer image = sink.TakeBuffer();
 
 ## HEIC
 
-`HeicCodec` (in the default registry) decodes HEIC: HEIF images whose items are HEVC intra pictures. Its HEVC decoder
+`HeicCodec` (in the default registry) decodes and encodes HEIC: HEIF images whose items are HEVC intra pictures. It
+encodes one still, as [HEIC encoding](#heic-encoding) says; this section is about decoding. Its HEVC decoder
 is a port of the reference software HM-18.0 for the Main, Main 10 and Main Still Picture profiles, with 4:0:0 for alpha
 and depth items, and its planes are bit-exact with HM's and libde265's on the conformance corpora (`conformance/hevc`,
 `conformance/heic`, and the JCT-VC streams of `conformance/hevc-jctvc` in the nightly corpus). The container is the
-shared HEIF layer AVIF uses. It decodes only: `Encode` throws `NotSupportedException`.
+shared HEIF layer AVIF uses.
 
 - **What it decodes:** one intra picture per item in 4:2:0 or 4:0:0 at 8 to 10 bits, with every Main tool (tiles,
   wavefront entry points, slices and dependent slice segments, PCM, transform skip, scaling lists, sign hiding,
@@ -969,6 +1014,50 @@ HeicAuxiliaryImage depth = auxiliary.First(a => a.Kind == HeicAuxiliaryKind.Dept
 using var depthSink = new BufferSink();
 codec.DecodeAuxiliary(source, depth.Index, new DecodeRequest(), depthSink, CancellationToken.None);
 using PixelBuffer depthMap = depthSink.TakeBuffer();
+```
+
+### HEIC encoding
+
+`HeicCodec` encodes one frame of 8- or 16-bit gray, RGB or RGBA pixels. Its HEVC encoder is a port of Kvazaar 2.3.1's
+intra encoder with everything that needs another picture or a second pass left out, and it writes Kvazaar's slices
+byte for byte (`conformance/heic-encode`); the file around them follows libavif's writer.
+
+- **Options** (`HeicEncoderOptions`): `Quality` 0-100 (50; every two steps are one step of HEVC's quantiser),
+  `AlphaQuality` (`Quality` by default), `Fast` (false; less search, so a shorter encode and a somewhat larger file)
+  and `BitDepth` 8 or 10 (8 for 8-bit input and 10 for 16-bit input by default). Any other options encode with these
+  defaults and their own metadata.
+- **Pixels:** RGB is converted to BT.601 full-range Y'CbCr and coded 4:2:0, gray is coded 4:0:0. Alpha is straight, an
+  auxiliary 4:0:0 image, and left out when every sample is opaque. The stream is Main, Main 10 or, for gray, the
+  4:0:0 profiles of the range extensions.
+- **Colour:** without an ICC profile the file names BT.709's primaries and the sRGB transfer (`nclx` 1/13/6, full
+  range). With one, the profile says what the colours are and `nclx` leaves the primaries and the transfer unspecified
+  (2/2/6): it states only how the planes were made. Pixels are not converted.
+- **Sizes:** an odd side is coded one sample longer, and a clean aperture gives the picture its own size. A picture of
+  more than 35,651,584 samples, or with a side longer than 16,888, is coded as a grid of equal tiles of at most 4,096
+  samples a side; more than 256 tiles along a side is an `ArgumentException`, before anything is coded.
+- **Level:** the level in the file covers the picture's size only. A very noisy picture at a high quality can hold more
+  bits than that level's coded picture buffer, as in files libheif writes with x265. A picture whose slice would pass
+  H.265's limit on bins per byte ends in zero words, which decoders skip.
+- **Metadata:** the ICC profile, EXIF and XMP of `EncoderOptions.Metadata` are written, and the frame's orientation as
+  `irot` and `imir` and in the EXIF block. An EXIF block without a TIFF header is an `ArgumentException`. IPTC is not
+  written.
+- **Not written:** image sequences (a second frame is an `ArgumentException`), thumbnails, depth and gain maps, 4:2:2
+  and 4:4:4, 12-bit samples and lossless files (quality 100 still quantises).
+- **Determinism:** the bytes depend only on the pixels, the orientation, the metadata and the options, at every vector
+  width, under the JIT and NativeAOT.
+- **Cancellation and failure:** the token is checked per 64x64 coding tree unit and per converted band. The file is
+  written only once every picture is coded, so a cancelled or failed encode writes nothing.
+- **Through a `CodecRegistry`,** as in the sample, only the refusal of a second frame stays an `ArgumentException`: every
+  other `ArgumentException` above arrives as a `CodecFaultException` with it as the `InnerException`.
+
+```csharp
+using var heic = new MemoryStream();
+var options = new HeicEncoderOptions
+{
+    Quality = 60,
+    Metadata = new ImageMetadata { Exif = exif },
+};
+CodecRegistry.CreateDefault().Encode("heic", [new EncodeFrame(image)], heic, options);
 ```
 
 ## TIFF
@@ -1133,6 +1222,66 @@ using PixelBuffer linear = pixels.TakeBuffer();
 
 using var stored = new BufferSink();
 bool hasPreview = decoder.DecodePreview(source, DecodeLimits.Default, new SizeI(512, 512), stored);
+```
+
+## JPEG 2000
+
+`Jpeg2000Codec` (in the default registry) decodes and encodes JPEG 2000 Part 1, as a JP2 file or a bare codestream, and
+decodes high throughput JPEG 2000 (HTJ2K, Part 15). It is a port of OpenJPEG 2.5.4: its samples equal OpenJPEG's on the
+conformance corpora (`conformance/jpeg2000`, and the ITU-T T.803 codestreams of `conformance/jpeg2000-t803` in the
+nightly corpus), and with the same parameters its codestreams are `opj_compress`'s byte for byte
+(`conformance/jpeg2000-encode`). Where OpenJPEG departs from the standard, the codec follows the standard.
+
+- **Pixels:** samples of 1 to 8 bits arrive as 8-bit formats and of 9 to 31 bits as 16-bit ones, scaled to the full
+  range. A picture is gray, RGB, CMYK or CIELab. Gray and RGB have straight or premultiplied alpha as the file says; that
+  of a CMYK or Lab picture is dropped. YCbCr becomes RGB, a palette is applied, coarser components are repeated.
+  A Lab picture is `new PixelFormat(ColorModel.Lab, SampleType.UInt16)`, in the encoding `ColorTransform` reads, and is
+  offered to an `IFormatChoosingSink` as `Rgb16` and `Rgb8` in sRGB too, which `DecodeToBuffer`, the previews and the
+  engine take.
+  Colours come from the JP2 boxes; in a bare codestream one or two components are gray, three RGB, or YCbCr when the
+  second is coarser than the first. A profile is reported and not applied.
+- **Sizes:** `DecodeRequest.TargetSize` gives the smallest of the halved pictures the file stores that still reaches the
+  size, and leaves the finer resolutions undecoded. A `Region` decodes only the tiles and code-blocks it needs.
+- **Damage:** a cut or damaged file gives what could be decoded, with a warning: `jpeg2000.truncated` (the file ends
+  before its last packet), `jpeg2000.damaged` (a part contradicts itself and is left out), `jpeg2000.precision-reduced`
+  (a code-block has more bit-planes than the 30 a decoder takes) or `jpeg2000.profile-ignored` (the ICC profile does not
+  describe the picture's colours). Samples nothing is known of are zero. A file whose main header or JP2 structure
+  cannot be read, or without one tile-part, is refused with `MalformedFileException`.
+- **Refused** with `UnsupportedFormatException`: the transforms of Part 2, pictures that mix both kinds of code-block,
+  samples of more than 31 bits, YCbCr components of unequal depth or of more than 16 bits, and the other kinds of file of
+  the family (Motion JPEG 2000, JPM, a JPX without a plain picture).
+- **Metadata:** ICC, EXIF and XMP of a JP2 file, the latter two in the `uuid` boxes other software writes; the orientation
+  comes from EXIF. A bare codestream has none.
+- **Encoding:** one frame of `Gray8`, `Gray16`, `GrayAlpha8`, `GrayAlpha16`, `Rgb8`, `Rgb16`, `Rgba8`, `Rgba16`, `Bgra8`
+  or `Bgra16`. `Jpeg2000EncoderOptions` writes a lossless JP2 of one tile by default; `CompressionRatios` or
+  `PeakSignalToNoise` give one lossy quality layer each, and `Container`, `TileSize`, `Levels`, `Progression` and
+  `Reversible` the rest. A ratio is the picture's: the profile, EXIF and XMP are written on top of it. HTJ2K is not written. A JP2 carries ICC, EXIF, XMP and the orientation, IPTC is left out; a
+  profile that does not describe the frame's colours is refused, and a bare codestream refuses alpha, metadata and an
+  orientation rather than lose them (`ArgumentException`). A JP2 is held in memory until it is complete, because its box states
+  its length first; a bare codestream is written tile by tile.
+- **Untrusted input:** the size, the tiles, the metadata, the boxes and everything a decode holds are checked against
+  `DecodeLimits` before they allocate. Beyond those, a file is refused with `ImageLimitExceededException` when all its
+  tiles, components and resolutions together pass a sixteenth of `MaxPixels` (at least 65,536), or its components
+  together 32 times `MaxPixels` samples. A file within all of them can still be slow: one of some 50 KB takes about
+  14 seconds under `DecodeLimits.Default`, and `MaxPixels` scales that. Give an untrusted decode a cancellation token with
+  a deadline.
+- **Memory:** an untiled picture holds each component whole as 32-bit samples, a tiled one a row of tiles; a serving
+  host sees that in the decoder's share of its budget.
+- **Cancellation:** the token is checked per marker, tile, code-block and 256 packets, and within the wavelet and the
+  bands of rows.
+- **Serving:** alpha is flattened over `ServeOutput.Background` when the output's options ask for a bare codestream, and a
+  `Profile` or `Metadata` there is refused before the source is read.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using var output = new MemoryStream();
+var tenToOne = new Jpeg2000EncoderOptions { CompressionRatios = [40, 10] };
+registry.Encode("jpeg2000", [new EncodeFrame(picture)], output, tenToOne);
+
+using IByteSource source = ByteSource.FromMemory(output.ToArray());
+using var sink = new BufferSink();
+registry.Decode(source, new DecodeRequest { TargetSize = new SizeI(100, 75) }, sink);
+using PixelBuffer thumbnail = sink.TakeBuffer();
 ```
 
 ## Performance floor

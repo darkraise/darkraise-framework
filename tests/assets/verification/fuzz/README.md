@@ -234,6 +234,13 @@ behind selector 3 (named by the case's id), so its campaign fetches no LFS objec
 `corpus/` holds the seeds of at most 4,096 bytes. The remarks of `HeicDecodeTarget.cs` and `HevcStreamTarget.cs`
 record the peak inputs' measurements.
 
+`heic-encode` takes a frame rather than a file: six bytes choose its size (1 to 256 a side), pixel format, bit depth,
+search effort, both qualities and orientation, and the rest are its pixels, repeated. The run encodes the frame, holds
+each of the encoder's requests to the HEIC row of `ServingEncoderTable`, and decodes the file: another size, format, bit
+depth or orientation than the frame's, a warning or a refusal fails the input. Its `seeds/` are crops of
+`conformance/avif-encode`'s pictures, so its campaign fetches no LFS object, and until the first campaign its `corpus/` holds
+the same files.
+
 ## The JPEG XL targets
 
 `jxl-decode` reads the whole input as the file, a bare codestream or the box container. A run identifies it, reads its
@@ -255,6 +262,15 @@ JPEG it writes does not start with SOI. Its `seeds/` hold each `jbrd-*` case of 
 (`<id>.jxl`, `<id>-jbrU.jxl`) and `fuzz-worst.jxl`; its `corpus/` holds the first 16 seeds of at most 4,096 bytes. The
 remarks of `JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` record the peak inputs' measurements. `serving` serves a JPEG XL
 source under its own budgets (`seeds/jxl.jxl`).
+
+`jxl-encode` encodes. An input that starts with the byte 0xFF is a JPEG, recompressed at an effort its length chooses:
+it must come back byte for byte and the file must decode, or be refused with nothing written. Any other input is a
+picture behind six bytes: its size (1 to 255 by 1 to 512), pixel format, frame count (up to three), effort, lossless
+or a distance, and orientation; the rest are its pixels, repeated. A lossless file must decode to exactly the frames, a
+lossy one to as many frames of the same size and format with the same alpha. Its `seeds/` hold the JPEGs of
+`conformance/jpeg` and `conformance/jpeg-xl-encode` and fourteen small pictures, one at least of each of the encoder's
+ten formats, so its campaign fetches no LFS object;
+until the first campaign its `corpus/` holds the pictures and JPEGs of at most 4,096 bytes that cover each mode.
 
 ## The TIFF targets
 
@@ -310,6 +326,17 @@ or when a second reading gives other samples or another end. Its `seeds/` hold t
 and `fuzz-worst.ljpeg`, four million samples of one bit; its `corpus/` holds the streams too, so its campaign fetches no LFS
 object. The remarks of `RawDngTarget.cs` and `RawLosslessJpegTarget.cs` record the peak inputs' measurements.
 
+## The JPEG 2000 target
+
+`jpeg2000-decode` reads the whole input as a JP2 file or a bare codestream. A run identifies it, decodes it, decodes a
+region of its middle, and decodes its components halved once with the palette not applied
+(`Jpeg2000Decoder.DecodeComponents`), under `Jpeg2000DecodeTarget.Limits`: 1,048,576 pixels and 16,384 a side, 32 MiB
+held and 1 MiB of metadata. It fails an input, outside the three expected exceptions, when a sink's protocol is broken, a
+decode is left before its last row, a call disagrees with Identify (size, format, orientation) or a component does not
+have the samples of its size. Its seeds are the `conformance/jpeg2000` cases; its starting `corpus/` holds every one of at
+most 1 KiB by id. The remarks of `Jpeg2000DecodeTarget.cs` record the peak input's measurement, and `serving`'s seeds
+hold `jpeg2000.jp2`, the `jp2-rgb` case.
+
 ## Running a campaign
 
 ```bash
@@ -327,15 +354,16 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
    the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
    targets (see above), the `conformance/avif-decode` cases for `avif-decode`, the `conformance/heic` cases for
-   `heic-decode`, the `conformance/tiff` cases for `tiff-decode`, the `conformance/jbig2` cases for `jbig2-decode`
-   and the `conformance/raw-dng` cases for `raw-dng`; no
-   other target is seeded from a conformance corpus (`av1-frame`, `hevc-stream`, `jxl-decode`, `jxl-jbrd`, `ccitt-fax` and
-   `raw-lossless-jpeg` start from their stores' `seeds/` alone).
+   `heic-decode`, the `conformance/tiff` cases for `tiff-decode`, the `conformance/jpeg2000` cases for
+   `jpeg2000-decode`, the `conformance/jbig2` cases for `jbig2-decode` and the `conformance/raw-dng` cases for
+   `raw-dng`; no
+   other target is seeded from a conformance corpus (`avif-encode`, `av1-frame`, `heic-encode`, `hevc-stream`, `jxl-decode`,
+   `jxl-encode`, `jxl-jbrd`, `ccitt-fax`, `raw-lossless-jpeg` and `serving` start from their stores' `seeds/` alone).
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
    APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
    limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),
    each of the five simple-format targets, `icc-profile`, the font targets, the AVIF targets, the HEIC targets,
-   `tiff-decode`, `jbig2-decode` and `raw-dng` from its own (see above), and `dds-decode` from its own
+   `tiff-decode`, `jbig2-decode`, `jpeg2000-decode` and `raw-dng` from its own (see above), and `dds-decode` from its own
    (the largest BC7 decode, a BC6H texture and the longest sub-image walks its 16-frame limit admits, written by
    `tools/conformance/dds_generate.py --seeds`). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB
    fixtures), and `obj-read` from its own (the OBJ fixture). `vorbis-decode` also starts from its store's `seeds/`
@@ -379,13 +407,36 @@ finding to `repros/<kind>-<sha256 first 12>`. It replaces `corpus/` with the art
 that is at most 8 MiB, and otherwise says so and leaves the store's corpus unchanged. Commit the result. A repro
 belongs in the same commit as the decoder fix it proves.
 
-## Inputs removed from a corpus
+## Inputs an antivirus deletes
 
-- `jpeg-decode`, `b6d2554ba060a9beebac12e585b1e5b3666879b4` (removed 2026-12-14): 99 bytes, a JFIF header followed
-  by an APP13 segment of declared length 0. That is the shape of the MS04-028 GDI+ exploit, so ESET reports the file
-  as `Win32/Exploit.MS04-028 trojan` and deletes it from the working tree each time git restores it. It holds no
-  code. If a later campaign's merge brings back an input an antivirus removes, delete it from `corpus/` before
-  committing the take and add its line here.
+Fuzzing makes files with the shape of published exploits, and antivirus software deletes such a file from the working tree
+each time Git restores it. The files hold no code: libFuzzer made them by changing bytes of real pictures. No asset may
+have one of these shapes:
+
+- **MS04-028**, a JPEG whose marker segments, read from the start and over up to 16 stray bytes before a marker, reach a
+  comment, APP1, APP2 or APP13 of declared length 0 or 1. ESET reports it as `Win32/Exploit.MS04-028 trojan`.
+- **CVE-2017-11226**, a JPEG 2000 file whose SIZ segment has a tile width of 2^31 or more, or an origin at or past the
+  image's end. ClamAV reports it as `BC.Img.Exploit.CVE_2017_11226`.
+
+`antivirus_flags` in `run.py` knows both: `run.py take` leaves such units and repros out and names them, and
+`tools/tests/test_fuzz_run.py` fails when one is committed. A test that needs the bytes builds them in code, as
+`JpegMarkerReaderTests.A_segment_length_below_2_skips_nothing` and
+`CodestreamReaderTests.Tiles_wider_than_an_int_cover_the_picture_once` do.
+
+After a take, and after a new corpus, scan the assets before the push, because a campaign can find a shape not named here.
+With ClamAV's signatures in `<db>` (`docker run --rm -v <db>:/var/lib/clamav --entrypoint freshclam
+clamav/clamav:stable_base`):
+
+```
+docker run --rm --network none --memory 2600m -v <db>:/var/lib/clamav:ro -v "$PWD/tests/assets:/scan:ro" \
+  --entrypoint clamscan clamav/clamav:stable_base -r -i --stdout --alert-broken-media=yes /scan | grep Exploit
+```
+
+Lines with `Broken.Media` are damaged pictures, as fuzz inputs are. For an `Exploit` line, delete the file and add its
+shape to `antivirus_flags` and to the list above. Without `--alert-broken-media=yes` ClamAV misses MS04-028.
+
+Removed from `jpeg-decode`: `b6d2554ba060a9beebac12e585b1e5b3666879b4` on 2026-12-14, and 20 more on 2026-12-25, of which
+ESET had deleted `b357b90351aa6607ee689a72e3aab7d3f54b6bea` and `ded426676cded9dc72e29d2c0d549455aa2d2017`.
 
 ## Triaging an `unconfirmed` finding
 

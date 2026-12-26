@@ -19,6 +19,8 @@ public sealed class AssetClassificationTests : IDisposable
     [InlineData("a.tif", AssetKind.Image)]
     [InlineData("a.TIFF", AssetKind.Image)]
     [InlineData("a.jb2", AssetKind.Image)]
+    [InlineData("a.jp2", AssetKind.Image)]
+    [InlineData("a.J2K", AssetKind.Image)]
     [InlineData("a.svg", AssetKind.Image)]
     [InlineData("a.gltf", AssetKind.Model)]
     [InlineData("a.GLB", AssetKind.Model)]
@@ -47,6 +49,7 @@ public sealed class AssetClassificationTests : IDisposable
     [InlineData("a.dat", "dds", AssetKind.Image)]
     [InlineData("a.dat", "tiff", AssetKind.Image)]
     [InlineData("a.dat", "jbig2", AssetKind.Image)]
+    [InlineData("a.dat", "jpeg2000", AssetKind.Image)]
     [InlineData("a.dat", "glb", AssetKind.Model)]
     [InlineData("a.dat", "fbx", AssetKind.Model)]
     [InlineData("a.dat", "wav", AssetKind.Audio)]
@@ -171,7 +174,7 @@ public sealed class AssetClassificationTests : IDisposable
     private static byte[] Sample(string content) =>
         content switch
         {
-            "png" or "jpeg" or "gif" or "tiff" => AssetFolder.EncodeImage(content, 4, 4),
+            "png" or "jpeg" or "gif" or "tiff" or "jpeg2000" => AssetFolder.EncodeImage(content, 4, 4),
             // A 2 by 2 bitmap of 24 bits a pixel: the file header, the 40-byte info header, two padded rows.
             "bmp" =>
             [

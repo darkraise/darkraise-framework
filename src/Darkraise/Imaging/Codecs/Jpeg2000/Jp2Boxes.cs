@@ -27,6 +27,7 @@ internal static class Jp2Boxes
     private const uint CodestreamBox = 0x6A703263; // "jp2c"
     private const uint UuidBox = 0x75756964; // "uuid"
     private const uint Jp2Brand = 0x6A703220; // "jp2 "
+    private const uint JphBrand = 0x6A706820; // "jph "
 
     private const int BoxHeaderBytes = 8;
     private const int UuidBytes = 16;
@@ -55,7 +56,8 @@ internal static class Jp2Boxes
     // a rest of fewer than 8 bytes, end the walk. The boxes inside jp2h are read through IsoBmffReader.
     // Boxes read into memory are held to MaxMetadataBytes. A damaged colr, cdef or uuid box is
     // dropped with Jpeg2000Warnings.Damaged; a missing jp2h or jp2c box, or a palette that does not fit, throws
-    // MalformedFileException, and a palette of more than 31 bits UnsupportedFormatException.
+    // MalformedFileException. A palette of more than 31 bits throws UnsupportedFormatException, and so does a missing box
+    // in a file whose ftyp box names no brand that has it, such as Motion JPEG 2000.
     internal static Jp2File Read(
         IByteSource source,
         DecodeLimits limits,
@@ -80,8 +82,9 @@ internal static class Jp2Boxes
 
     // Writes the signature, file type and header boxes, the metadata boxes and the jp2c box's header, all before the
     // codestream. file: Colour, Definitions, Exif and Xmp are written, the rest ignored. codestreamLength: the bytes the
-    // caller writes next, 0 to 2^32 - 9; the length of what this writes does not depend on it, so a caller may write
-    // once with 0 to learn Jpeg2000Encoder.Encode's precedingBytes.
+    // caller writes next, 0 to 2^32 - 9. The length of what this writes does not depend on it, so a caller learns
+    // Jpeg2000Encoder.Encode's precedingBytes by writing once with 0, and without Exif, Xmp and a profile in Colour, which
+    // do not count into a ratio.
     internal static void WriteBefore(Stream output, CodestreamHeader header, Jp2File file, long codestreamLength)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(codestreamLength);
@@ -229,6 +232,10 @@ internal static class Jp2Boxes
             cancellationToken
         );
 
+        // The brand, the version and the first compatible brands of an ftyp box.
+        private const int FileTypeBytes = 256;
+
+        private IsoBox? _fileType;
         private bool _hasHeader;
         private Jp2Colour? _colour;
         private Jp2Palette? _palette;
@@ -274,7 +281,9 @@ internal static class Jp2Boxes
                     break;
 
                 var box = new IsoBox(type, at, headerBytes, size, null);
-                if (type == UuidBox)
+                if (type == FileTypeBox)
+                    _fileType ??= box;
+                else if (type == UuidBox)
                     ReadUuid(box);
                 else if (codestream is null && type == HeaderBox)
                     ReadHeader(box);
@@ -284,9 +293,9 @@ internal static class Jp2Boxes
             }
 
             if (!_hasHeader)
-                throw new MalformedFileException("The JP2 file holds no header box before its codestream.");
+                throw Incomplete("no header box before its codestream");
             if (codestream is not { } found)
-                throw new MalformedFileException("The JP2 file holds no codestream.");
+                throw Incomplete("no codestream");
             CheckPalette();
             return new Jp2File
             {
@@ -300,6 +309,24 @@ internal static class Jp2Boxes
                 Exif = _exif,
                 Xmp = _xmp,
             };
+        }
+
+        private FileFormatException Incomplete(string what)
+        {
+            Span<byte> data = stackalloc byte[FileTypeBytes];
+            if (_fileType is { } box)
+                data = data[..source.ReadAt(box.PayloadOffset, data[..(int)Math.Min(box.PayloadSize, data.Length)])];
+            if (_fileType is null || data.Length < 4)
+                return new MalformedFileException($"The JP2 file holds {what}.");
+            uint brand = BinaryPrimitives.ReadUInt32BigEndian(data);
+            bool known = brand is Jp2Brand or JphBrand;
+            for (int at = 8; at + 4 <= data.Length; at += 4)
+                known |= BinaryPrimitives.ReadUInt32BigEndian(data[at..]) is Jp2Brand or JphBrand;
+            return known
+                ? new MalformedFileException($"The JP2 file holds {what}.")
+                : new UnsupportedFormatException(
+                    $"The JPEG 2000 file holds {what}, and its brand '{IsoBmffReader.TypeNameOf(brand)}' is not supported."
+                );
         }
 
         private void ReadHeader(IsoBox box)
@@ -497,9 +524,24 @@ internal static class Jp2Boxes
 
             IsoBox content = box with { HeaderSize = box.HeaderSize + UuidBytes };
             if (id.SequenceEqual(ExifId))
-                _exif ??= ReadMetadata(content);
+                _exif ??= ReadMetadata(SkipPrefix(content));
             else if (id.SequenceEqual(XmpId))
                 _xmp ??= ReadMetadata(content);
+        }
+
+        // Some writers put the prefix of a JPEG file's EXIF segment before the block.
+        private IsoBox SkipPrefix(IsoBox exif)
+        {
+            Span<byte> start = stackalloc byte[6];
+            return
+                exif.PayloadSize >= start.Length
+                && source.ReadAt(exif.PayloadOffset, start) == start.Length
+                && start.SequenceEqual("Exif\0\0"u8)
+                ? exif with
+                {
+                    HeaderSize = exif.HeaderSize + start.Length,
+                }
+                : exif;
         }
 
         private byte[]? ReadMetadata(IsoBox content)

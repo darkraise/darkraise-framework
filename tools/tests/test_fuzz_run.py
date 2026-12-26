@@ -688,6 +688,65 @@ class ProcessTests(FixtureTest):
                 os.killpg(self.pgid(), 0)
 
 
+def jpeg_with_segment(marker, length):
+    """A JFIF header, then a segment that declares the length."""
+    app0 = b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    return b"\xff\xd8" + app0 + bytes((0xFF, marker)) + length.to_bytes(2, "big") + bytes(16)
+
+
+class AntivirusTests(unittest.TestCase):
+    def test_the_shape_of_ms04_028(self):
+        flags = load_run().antivirus_flags
+        for marker in (0xFE, 0xE1, 0xE2, 0xED):
+            for length in (0, 1):
+                self.assertTrue(flags(jpeg_with_segment(marker, length)), (hex(marker), length))
+            self.assertFalse(flags(jpeg_with_segment(marker, 2)), hex(marker))
+        self.assertTrue(flags(b"\xff\xd8\xff\xed\x00\x00"))
+        self.assertTrue(flags(b"\xff\xd8\xff\xff\xfe\x00\x01"))
+        comment = b"\xff\xfe\x00\x00"
+        self.assertTrue(flags(b"\xff\xd8" + bytes(16) + comment))
+        self.assertTrue(flags(b"\xff\xd8\xff\xe0\x00\x02\xff\x00\x7f" + comment))
+        self.assertFalse(flags(b"\xff\xd8" + bytes(17) + comment))
+        self.assertFalse(flags(jpeg_with_segment(0xE0, 0)))
+        self.assertFalse(flags(b"\xff\xd8\xff\xda\x00\x02\xff\xed\x00\x00"))
+        self.assertFalse(flags(b"\x00" + jpeg_with_segment(0xED, 0)))
+        self.assertFalse(flags(b""))
+
+    def test_the_shape_of_cve_2017_11226(self):
+        flags = load_run().antivirus_flags
+
+        def codestream(width=64, origin=0, tile=64):
+            sizes = (width, 64, origin, 0, tile, 64, 0, 0)
+            return b"\xff\x4f\xff\x51\x00\x29\x00\x00" + b"".join(n.to_bytes(4, "big") for n in sizes) + bytes(8)
+
+        jp2 = b"\x00\x00\x00\x0cjP  \r\n\x87\n"
+        for flagged in (codestream(tile=1 << 31), codestream(origin=64), codestream(width=0)):
+            self.assertTrue(flags(flagged))
+            self.assertTrue(flags(jp2 + flagged))
+        self.assertFalse(flags(codestream(tile=(1 << 31) - 1, origin=63)))
+        self.assertFalse(flags(jp2 + codestream()))
+        self.assertFalse(flags(jp2))
+        self.assertFalse(flags(codestream()[:20]))
+
+    def test_no_committed_asset_has_it(self):
+        flags = load_run().antivirus_flags
+        listed = subprocess.run(["git", "ls-files", "-z", "--", "tests/assets"], cwd=ROOT, capture_output=True, check=True)
+        found, read = [], 0
+        for name in filter(None, listed.stdout.decode().split("\0")):
+            path = os.path.join(ROOT, name)
+            if not os.path.isfile(path):
+                continue
+            with open(path, "rb") as handle:
+                if handle.read(8)[:2] not in (b"\xff\xd8", b"\xff\x4f", b"\x00\x00"):
+                    continue
+                handle.seek(0)
+                read += 1
+                if flags(handle.read()):
+                    found.append(name)
+        self.assertGreater(read, 1000)
+        self.assertEqual([], found, "antivirus software deletes these files; build their bytes in a test instead")
+
+
 class TakeTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="fuzz-take-")
@@ -776,6 +835,20 @@ class TakeTests(unittest.TestCase):
             self.assertIn("8 MiB", stderr)
             with open(os.path.join(self.target, "corpus", "unit"), "rb") as handle:
                 self.assertEqual(1024, len(handle.read()))
+
+    def test_take_leaves_out_what_an_antivirus_deletes(self):
+        flagged = jpeg_with_segment(0xED, 0)
+        artifact, report = self.artifact("flagged", corpus_bytes=16)
+        for part, name in (("corpus", "exploit"), ("findings", "crash-x")):
+            with open(os.path.join(artifact, part, name), "wb") as handle:
+                handle.write(flagged)
+        code, stderr = self.take(artifact, "--repros")
+        self.assertEqual(0, code, stderr)
+        self.assertEqual([".gitkeep", "unit"], self.listing("corpus"))
+        self.assertEqual([".gitkeep"], self.listing("repros"))
+        self.assertIn("exploit", stderr)
+        self.assertIn("findings/crash-x", stderr)
+        self.assertEqual(report["ledger"], json.loads(self.ledger_text()))
 
     def test_take_refuses_paths_outside_the_artifact_and_store(self):
         outside = os.path.join(self.dir, "outside")

@@ -832,7 +832,7 @@
           "stage": "samples",
           "tool": "dng_validate",
           "file": "references/jxl-linear-lossy.samples",
-          "sha256": "8a2dae281ff060acf73e24d5b90e4438316836961d8c42663b72d8cffd526be7",
+          "sha256": "031497495241b79f651449d21b283400d797a49651b45487ca99733bce93ee0d",
           "tolerance": 1
         }
       ]

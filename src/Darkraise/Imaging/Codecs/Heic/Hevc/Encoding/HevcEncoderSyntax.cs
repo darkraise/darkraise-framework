@@ -167,7 +167,7 @@ internal static partial class HevcEncoderSyntax
         return x + size <= picture.Width && y + size <= picture.Height;
     }
 
-    private static int SplitContext(HevcEncoderPicture picture, int x, int y, int depth)
+    internal static int SplitContext(HevcEncoderPicture picture, int x, int y, int depth)
     {
         int context = HevcContexts.SplitCuFlag;
         if (x > 0 && picture.CellAt(x - 1, y).Depth > depth)

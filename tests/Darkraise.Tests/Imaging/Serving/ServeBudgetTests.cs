@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Heic;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Pixels;
@@ -294,6 +296,43 @@ public sealed class ServeBudgetTests
     {
         Assert.Equal(new EncoderCost(16, 16), ServingEncoderTable.For("host-format", new EncoderOptions()));
     }
+
+    // Alpha is a second picture of the colour's size, so whichever quality is higher sets the row.
+    [Theory]
+    [InlineData(40, null, 17.5, 1.5)]
+    [InlineData(40, 60, 19, 3)]
+    [InlineData(40, 100, 19.25, 3.5)]
+    [InlineData(100, 40, 19.25, 3.5)]
+    public void The_better_quality_of_a_heic_sets_its_cost(int quality, int? alphaQuality, double working, double encoded) =>
+        Assert.Equal(
+            new EncoderCost(working, encoded),
+            ServingEncoderTable.For("heic", new HeicEncoderOptions { Quality = quality, AlphaQuality = alphaQuality })
+        );
+
+    public static TheoryData<string, EncoderOptions, long> CodedPixels() =>
+        new()
+        {
+            { "heic", new EncoderOptions(), 24 * 8 },
+            { "avif", new EncoderOptions(), 24 * 8 },
+            { "jpeg", new EncoderOptions(), 32 * 16 },
+            {
+                "jpeg",
+                new JpegEncoderOptions { Subsampling = ChromaSubsampling.Y422 },
+                32 * 16
+            },
+            {
+                "jpeg",
+                new JpegEncoderOptions { Subsampling = ChromaSubsampling.Y444 },
+                24 * 8
+            },
+            { "webp", new EncoderOptions(), 17 * 3 },
+            { "host-format", new EncoderOptions(), 17 * 3 },
+        };
+
+    [Theory]
+    [MemberData(nameof(CodedPixels))]
+    public void An_encoder_is_reserved_the_blocks_it_codes(string format, EncoderOptions options, long expected) =>
+        Assert.Equal(expected, ServingEncoderTable.CodedPixels(format, options, new SizeI(17, 3)));
 
     [Theory]
     [InlineData(3000, 2000, 1024, 683, ResampleFilter.Lanczos3, false)]

@@ -1,10 +1,11 @@
 """Writes the JPEG XL encoder's corpus, tests/assets/verification/conformance/jpeg-xl-encode, with libjxl 0.11.2.
 
-    python3 tools/conformance/jxl_encode_generate.py [DIR]       write the corpus (default: the committed directory)
+    python3 tools/conformance/jxl_encode_generate.py --out DIR   write the corpus into DIR
     python3 tools/conformance/jxl_encode_generate.py --verify    regenerate and compare with the committed corpus
     python3 tools/conformance/jxl_encode_generate.py --check DIR [--kinds lossless,jpeg,lossy] [--report FILE]
         check the files Darkraise's encoder wrote into DIR with the released djxl and ssimulacra2; exit 1 and one line
         per fault when a file is missing, does not give its source back or is over its limit
+    python3 tools/conformance/jxl_encode_generate.py --inputs    print the committed files outside the corpus it reads
 
 cases/<source> holds the inputs: binary PNM and PAM drawn by this script or cropped from a benchmark photograph, JPEGs
 the pinned cjpegli makes of two of them, and the ICC profiles some cases give their picture. references/<case>.jxl is
@@ -19,7 +20,7 @@ DIR holds, by kind, what the tests write into the folder DARKRAISE_JXL_ENCODE_DI
                 EncodeFormats format-<name>.jxl beside its source format-<name>.pam
     jpeg        <case>.jxl per JPEG case and recompressed-<file without .jpg>.jxl per row that has a size
     lossy       <case>.jxl per lossy case and <photograph>-d<distance>-e<effort>.jxl per row
-Needs Linux x86-64 with AVX2 and Pillow."""
+Needs Linux x86-64 with AVX2."""
 
 import argparse
 import filecmp
@@ -39,6 +40,7 @@ sys.path.insert(0, HERE)
 
 import generate  # noqa: E402
 import jxl_encode_build  # noqa: E402
+from hevc_generate import read_png  # noqa: E402
 
 ASSETS = os.path.join(REPO, "tests", "assets", "verification")
 CORPUS = os.path.join(ASSETS, "conformance", "jpeg-xl-encode")
@@ -79,10 +81,8 @@ def pnm(width, height, channels, maxval, samples):
 
 
 def crop(name, x, y, width, height, gray=False):
-    from PIL import Image
-
-    with Image.open(os.path.join(PHOTOGRAPHS, name + ".png")) as image:
-        samples = image.convert("RGB").crop((x, y, x + width, y + height)).tobytes()
+    rows = read_png(os.path.join(PHOTOGRAPHS, name + ".png"))[2]
+    samples = b"".join(row[x * 3:(x + width) * 3] for row in rows[y:y + height])
     if gray:
         rgb = zip(samples[::3], samples[1::3], samples[2::3])
         return pnm(width, height, 1, 255, [(77 * r + 150 * g + 29 * b + 128) >> 8 for r, g, b in rgb])
@@ -276,12 +276,10 @@ def score(tools, source_png, encoded, work):
 
 
 def photograph_ppm(name, work):
-    from PIL import Image
-
     path = os.path.join(work, name + ".ppm")
     if not os.path.exists(path):
-        with Image.open(os.path.join(PHOTOGRAPHS, name + ".png")) as image:
-            image.convert("RGB").save(path)
+        width, height, rows = read_png(os.path.join(PHOTOGRAPHS, name + ".png"))
+        write(path, pnm(width, height, 3, 255, b"".join(rows)))
     return path
 
 
@@ -555,12 +553,18 @@ def check_directory(directory, kinds, report):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("target", nargs="?", default=CORPUS)
-    parser.add_argument("--verify", action="store_true")
-    parser.add_argument("--check", metavar="DIR")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--out", metavar="DIR")
+    mode.add_argument("--verify", action="store_true")
+    mode.add_argument("--check", metavar="DIR")
+    mode.add_argument("--inputs", action="store_true")
     parser.add_argument("--kinds", default="lossless,jpeg,lossy", help="with --check: the kinds, comma-separated")
     parser.add_argument("--report", metavar="FILE")
     args = parser.parse_args(argv)
+    if args.inputs:
+        inputs = (os.path.join(PHOTOGRAPHS, "**"), os.path.join(JPEGS, "**"), *PROFILES.values())
+        print("\n".join(os.path.relpath(path, REPO).replace(os.sep, "/") for path in inputs))
+        return 0
     if args.verify:
         return verify()
     if args.check:
@@ -568,7 +572,7 @@ def main(argv):
         if not kinds or kinds - set(CASE_SIZE):
             parser.error(f"--kinds takes {', '.join(CASE_SIZE)}")
         return check_directory(args.check, kinds, args.report)
-    build(args.target)
+    build(args.out)
     return 0
 
 

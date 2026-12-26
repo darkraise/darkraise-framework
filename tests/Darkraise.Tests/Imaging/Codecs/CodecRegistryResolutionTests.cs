@@ -7,6 +7,7 @@ using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jbig2;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
@@ -112,7 +113,8 @@ public sealed class CodecRegistryResolutionTests
             codec => Assert.IsType<AvifCodec>(codec),
             codec => Assert.IsType<HeicCodec>(codec),
             codec => Assert.IsType<TiffCodec>(codec),
-            codec => Assert.IsType<Jbig2Codec>(codec)
+            codec => Assert.IsType<Jbig2Codec>(codec),
+            codec => Assert.IsType<Jpeg2000Codec>(codec)
         );
         Assert.Equal(registry.Codecs, registry.ToBuilder().Build().Codecs);
     }

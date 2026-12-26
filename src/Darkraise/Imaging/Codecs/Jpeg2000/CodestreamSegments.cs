@@ -48,7 +48,7 @@ internal static class CodestreamSegments
         .. Enumerable.Range(1, MaxLevels + 1).Select(count => Enumerable.Repeat((15, 15), count).ToArray()),
     ];
 
-    // Checks the picture's size against limits before it makes anything of the size of the component count.
+    // Holds the finest component, which is at least as large as the delivered picture, to the limits of a picture.
     internal static CodestreamHeader ReadSize(ReadOnlySpan<byte> data, DecodeLimits limits)
     {
         if (data.Length < 36)
@@ -65,7 +65,6 @@ internal static class CodestreamSegments
 
         if (left >= right || top >= bottom)
             throw Malformed($"SIZ segment places the picture from {left}, {top} to {right}, {bottom}");
-        limits.CheckImage((int)Math.Min(right - left, int.MaxValue), (int)Math.Min(bottom - top, int.MaxValue));
         if (right > int.MaxValue || bottom > int.MaxValue)
             throw new UnsupportedFormatException("The JPEG 2000 picture lies past coordinate 2147483647.");
         if (tileWidth == 0 || tileHeight == 0)
@@ -87,7 +86,8 @@ internal static class CodestreamSegments
         if (wide * high > MaxTiles)
             throw Malformed($"SIZ segment cuts the picture into {wide}x{high} tiles, more than {MaxTiles}");
 
-        var components = new CodestreamComponent[count];
+        int finestX = byte.MaxValue,
+            finestY = byte.MaxValue;
         for (int i = 0; i < count; i++)
         {
             ReadOnlySpan<byte> entry = data.Slice(36 + 3 * i, 3);
@@ -98,10 +98,24 @@ internal static class CodestreamSegments
                 );
             if (entry[1] == 0 || entry[2] == 0)
                 throw Malformed($"SIZ segment gives component {i} a sampling of {entry[1]}x{entry[2]}");
-            components[i] = new CodestreamComponent(entry[1], entry[2], precision, entry[0] >= 0x80);
+            finestX = Math.Min(finestX, entry[1]);
+            finestY = Math.Min(finestY, entry[2]);
+        }
+
+        // The limits are for pixels, which the reference grid counts only where a component has a sample at every step.
+        limits.CheckImage(Samples(left, right, finestX), Samples(top, bottom, finestY));
+        var components = new CodestreamComponent[count];
+        for (int i = 0; i < count; i++)
+        {
+            ReadOnlySpan<byte> entry = data.Slice(36 + 3 * i, 3);
+            components[i] = new CodestreamComponent(entry[1], entry[2], (entry[0] & 0x7F) + 1, entry[0] >= 0x80);
         }
         var image = new RectI((int)left, (int)top, (int)(right - left), (int)(bottom - top));
         return new CodestreamHeader(image, tile, components);
+
+        // from, to: grid coordinates up to int.MaxValue.
+        static int Samples(uint from, uint to, int step) =>
+            (int)((to + (uint)step - 1) / (uint)step - (from + (uint)step - 1) / (uint)step);
     }
 
     internal static CodestreamDefaults ReadDefaults(ReadOnlySpan<byte> data)

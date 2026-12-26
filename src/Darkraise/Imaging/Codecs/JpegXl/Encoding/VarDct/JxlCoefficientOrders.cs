@@ -4,7 +4,6 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
-using System.Numerics;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.VarDct;
@@ -266,16 +265,12 @@ internal static class JxlCoefficientOrders
             end--;
         }
 
-        tokens.Add(Context((uint)size), (uint)(end - skip));
+        tokens.Add((uint)JxlPermutation.Context((uint)size), (uint)(end - skip));
         uint last = 0;
         for (int i = skip; i < end; i++)
         {
-            tokens.Add(Context(last), code[i]);
+            tokens.Add((uint)JxlPermutation.Context(last), code[i]);
             last = code[i];
         }
     }
-
-    // CoeffOrderContext.
-    private static uint Context(uint value) =>
-        (uint)Math.Min(value == 0 ? 0 : 1 + BitOperations.Log2(value), JxlPermutation.Contexts - 1);
 }

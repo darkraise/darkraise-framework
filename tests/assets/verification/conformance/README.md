@@ -151,6 +151,31 @@ message (no `diag` line) and give the managed decoder's pixels, and every case i
 `inflated`: its hash is the SHA-256 of its strips inflated, in order, because zlib's output depends on the runtime; every
 other case hashes the file. `generate.py tiff-encode` writes the directory in place, through `simple-encode-host`.
 
+**JPEG 2000.** JPEG 2000 has three directories: `jpeg2000` and `jpeg2000-encode` (gate `commit`, in LFS) and
+`jpeg2000-t803` (gate `nightly`, storage `generated`). `tools/conformance/jpeg2000_build.py` builds the references at the
+pins of `jpeg2000/source.json`: OpenJPEG 2.5.4 as `opj_compress`, `opj_decompress` and `jpeg2000_reference` (from
+`jpeg2000_reference.c`), and OpenJPH 0.33.0 as `ojph_compress`, which writes the high throughput cases. It compiles
+OpenJPEG without the `-ffast-math` its own CMake sets, so its lossy samples and files do not depend on the compiler or
+the instruction set, and the codec is held to them exactly (tolerance 0). `tools/conformance/jpeg2000_generate.py`
+writes all three; `generate.py jpeg2000`, `jpeg2000-encode` and `jpeg2000-t803` call it.
+
+`jpeg2000` holds 193 rows made from seeded pictures, 181 that decode and 12 that are refused, with two files beside the
+manifest: `components.json` (265 decodes to integer planes: whole, reduced, windowed and with the palette unapplied, a
+SHA-256 per component, and 66 reduced decodes as pixels) and `vectors.json` (313 single code-blocks and wavelet planes,
+recorded from OpenJPEG's own calls). A file is damaged, refused or given an unusual marker by editing the encoder's
+output. Two kinds of case are not what one tool wrote or read alone: no free encoder writes high throughput refinement
+passes, so the generator adds seeded ones to OpenJPH's streams (`refined`), and OpenJPEG leaves high throughput blocks
+out of a windowed decode, so the expected window is cut from its whole decode, which the other cases' windows must equal.
+
+`jpeg2000-encode` has no output stored: `encode.json` gives 88 sets of `opj_compress` arguments over the eight pictures of
+`sources/` and the SHA-256 of the file each must give.
+
+`jpeg2000-t803` is the 57 codestreams of ITU-T T.803 in OpenJPEG's test data and 4 high throughput ones, pinned file by
+file in its `source.json`. Their notice allows conformance testing and nothing else, so no file of it, and no picture
+decoded from one, is committed or uploaded: `.gitignore` leaves `cases/` and `references/` out, and the manifest holds
+hashes. Given the standard's own reference pictures (`--t803 <cases> --baseline <references>`) the generator also checks
+OpenJPEG against the class 1 limits of T.803.
+
 **glTF.** `gltf` is the model reader's set, not an image corpus: it has no `manifest.json`, so no image tool or gate 3
 reads it, and it is in plain git (gate `commit`, under `models/`, which `.gitattributes` keeps byte for byte). It holds
 23 cases from Khronos glTF-Sample-Assets at a pinned commit, copied unchanged with each model's `LICENSE.md`:
@@ -726,7 +751,8 @@ Conventions the readings follow:
   per em in pixels.
 
 To regenerate, run `python3 tools/conformance/generate.py fonts --out <new dir>` (or dispatch `references=fonts`)
-and replace the directory's files with the result; `references=fonts:verify` compares byte for byte.
+and replace the directory's files with the result; `references=fonts:verify` compares byte for byte, the gzipped readings
+unpacked.
 
 ## Unicode and shaping corpora
 
@@ -1090,6 +1116,36 @@ Git LFS): `python3 tools/conformance/heic_generate.py --probe-out <dir>` writes 
 at 1008x756, 2016x1512, 3024x2268 and 4032x3024 with `probe.json`, under 400 KB. The probe cannot encode HEIC, so
 `MemoryProbeTests` decodes these files for the `heic` row of `serving-memory.json`.
 
+## HEIC encode corpus
+
+`conformance/heic-encode` (asset `conformance.heic-encode`, gate `commit`, `references/` in Git LFS, 1.4 MB) checks
+`HeicCodec`'s encoder against Kvazaar 2.3.1, from which it is ported. `tools/conformance/heic_encode_generate.py` writes
+it with the programs of `heic_encode_build.py` (Kvazaar once per bit depth, and libavif's plane conversion) and
+`hevc_build.py` (HM and libde265); its docstring describes the traces.
+
+```
+conformance/heic-encode/
+  source.json                     the generator, Kvazaar's options for both speeds, and its archive's pin and licence (git)
+  encode.json                     the cases, the kernel and alpha files, and the SHA-256 of the sources and of every
+                                  reference, a .gz one's of its unpacked content (git)
+  lambda.json                     the bits of Kvazaar's lambda and its square root for each QP (git)
+  references/<planes>.yuv         the planes a case is coded from, and the alpha planes of alpha.png (LFS)
+  references/<case>.hevc          Kvazaar's stream: parameter sets and one slice (LFS)
+  references/<case>.ctus.gz, *.kernels.gz   records of the search and of its kernels (LFS)
+```
+
+The 58 cases are 11 of `avif-encode`'s pictures and one computed picture (`smooth`) at 8 and 10 bits, 4:2:0 and 4:0:0, both
+speeds and QP 0 to 51. Kvazaar's generic and vector kernels write one stream for each, and HM and libde265 both decode it
+to Kvazaar's reconstruction. `HeicEncodeConformanceTests` (trait `Category=Conformance`) converts each source picture,
+compares its planes, and codes them into the slice, byte for byte; the parameter sets are the encoder's own. The tests under
+`tests/Darkraise.Tests/Imaging/Codecs/Heic/Encoding` read the traces, a stage each.
+
+Three patches change Kvazaar (`tools/conformance/heic_kvazaar_patches`): the traces, the conformance window of a 4:0:0
+picture, and the padding of 10-bit pictures, whose file reader leaves half of each padding row unwritten. To regenerate,
+run `python3 tools/conformance/generate.py heic-encode <new dir>` and replace the directory with the result.
+`heic_encode_generate.py --random N` and `--judge DIR` check random pictures and the encoder's own files without
+writing to the corpus.
+
 ## JPEG XL corpora
 
 Two `values` corpora check the JPEG XL decoder (plan `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md`, D15 and D16).
@@ -1176,3 +1232,50 @@ files of the DNG SDK, whose licence does not let them be redistributed. `source.
 picture on a grid of eight columns and six rows, and LibRaw's colour facts. The files come with
 `generate.py raw-dng-full --materialize tests/assets/verification/conformance/raw-dng-full`, which the nightly corpus job
 runs for every `generated` asset; `RawDngFullCorpusTests` skips until they are there.
+
+## JPEG XL encode corpus
+
+`conformance/jpeg-xl-encode` (asset `conformance.jpeg-xl-encode`, gate `commit`, 5.6 MB) checks `JpegXlCodec`'s encoder
+and its JPEG recompression against libjxl 0.11.2, from which they are ported. `tools/conformance/jxl_encode_generate.py`
+writes it with the programs of `jxl_encode_build.py`: the released `cjxl`, `djxl`, `cjpegli` and `ssimulacra2`, and
+`jxl_trace`, a build of the same release for AVX2 without fused multiply-adds, whose one patch
+(`tools/conformance/jxl_encode_patches`, pinned in `jxl_encode_tools.json`) writes the stages of an encode.
+
+```
+conformance/jpeg-xl-encode/
+  source.json                   the generator, the photographs' and profiles' sources, the reference's licence (git)
+  encode.json                   the cases, the photographs' sizes and scores, the recompressed sizes, SHA-256 per file (git)
+  cases/<source>                pictures (PPM, PGM, PAM), JPEGs and ICC profiles (LFS)
+  references/<case>.jxl         what jxl_trace writes for the case (LFS)
+  references/<case>.trace.gz    the stages of that encode (LFS)
+```
+
+Of the 52 cases 21 are lossless (efforts 3 to 7), 25 lossy (efforts 3 to 7, distances 0.1 to 19) and 6 recompressed
+JPEGs; the released `djxl` gives each lossless source and each JPEG back exactly. The tests under
+`tests/Darkraise.Tests/Imaging/Codecs/JpegXl/Encoding` read the traces, a stage each: integers must be equal, and
+floats within 2^-18. The XYB samples of the three lossy cases with a profile (`lossy-odd-p3-d1-e7`,
+`lossy-odd-adobe-d1-e7`, `lossy-gray8-profile-d1-e7`) are held to 2^-12: libjxl's colour library, skcms, approximates the
+power function of a curve, and this encoder computes it. Without fused multiply-adds a file's size differs from the
+released `cjxl`'s by up to 0.03 %.
+
+Whole files are compared in one of two ways:
+
+- **Byte for byte** with `references/<case>.jxl`: every lossless case but `lossless-wide-e7`, and every lossy case
+  without a profile.
+- **By size and score**: `lossless-wide-e7`, which libjxl codes in streaming mode, at most 2 % larger; the three lossy
+  cases with a profile, within 1.5 % of the size; the recompressed JPEGs, whose reconstruction data another Brotli encoder
+  writes, at most 0.5 % larger; and six Kodak photographs (`benchmark/png`, gate `milestone`), for which `encode.json` has
+  the reference's sizes, lossless at efforts 3, 5 and 7, and its sizes and SSIMULACRA 2 scores at distances 0.5, 1, 2 and
+  4 with those efforts. A lossless photograph has the reference's size exactly; a lossy one is at most 1.5 % larger and
+  scores at most 0.4 lower, and per distance and effort the six together are at most 0.5 % larger with a mean score at most
+  0.1 lower.
+
+With `DARKRAISE_JXL_ENCODE_DIR` naming a folder the tests write their files there, and `jxl_encode_generate.py --check <folder>` decodes each with the released `djxl`,
+compares pixels, alpha, profile, colour space and orientation, scores it with the released `ssimulacra2` and exits 1 on
+any fault. It never compares bytes: its limits, constants of the script, are those of the second list, and 0.1 % over the
+reference's size for a lossless case and 0.2 % for the lossless photographs of one effort together. The rows of the photographs need trait `Category=Corpus`; the push run holds the lossy limits on the corpus's
+own pictures.
+
+To regenerate, run `python3 tools/conformance/generate.py jpeg-xl-encode <new dir>` (Linux x86-64 with AVX2; the
+first run builds libjxl in about four minutes of CPU) and replace the directory with the result, or
+`jxl_encode_generate.py --verify` to compare; two runs write the same bytes.

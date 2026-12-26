@@ -171,12 +171,14 @@ internal static class ServeBudget
             );
             long colour = ColorConvertingSink.MemoryBound(decoded, output.PreOrientationSize.Width);
 
-            EncoderCost cost = ServingEncoderTable.For(serveOutput.FormatId, serveOutput.Encoder ?? new EncoderOptions());
-            long encoderWorking = (long)Math.Ceiling(cost.WorkingBytesPerPixel * pixels);
+            EncoderOptions options = serveOutput.Encoder ?? new EncoderOptions();
+            EncoderCost cost = ServingEncoderTable.For(serveOutput.FormatId, options);
+            long codedPixels = ServingEncoderTable.CodedPixels(serveOutput.FormatId, options, output.TargetSize);
+            long encoderWorking = (long)Math.Ceiling(cost.WorkingBytesPerPixel * codedPixels);
             long profile = serveOutput.Profile is { } target ? target.ToIcc().Length : 0;
             long kept = serveOutput.Metadata == Metadata.MetadataScope.None ? 0 : metadataBlocks;
             long cap =
-                (long)Math.Ceiling(EncodedBytesPerPixel(output.Encoder, cost, decoded) * pixels * framesKept)
+                (long)Math.Ceiling(EncodedBytesPerPixel(output.Encoder, cost, decoded) * codedPixels * framesKept)
                 + FilterBytes(output.Encoder, output.TargetSize.Height, framesKept)
                 + EncodedOverheadBytes
                 + kept

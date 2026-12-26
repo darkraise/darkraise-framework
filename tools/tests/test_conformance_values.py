@@ -1,8 +1,11 @@
+import argparse
 import contextlib
+import gzip
 import hashlib
 import io
 import json
 import os
+import runpy
 import shutil
 import struct
 import sys
@@ -111,6 +114,30 @@ class ValuesKindTests(unittest.TestCase):
             f.write(b"x")
         self.assertEqual(["extra: references/b.u8"], generate.verify_values("stub", committed, generated))
 
+    def test_verify_compares_gzip_files_unpacked(self):
+        self.stub_format()
+        committed, generated = os.path.join(self.work, "committed"), os.path.join(self.work, "generated")
+        for directory in (committed, generated):
+            self.assertEqual(0, call("stub", directory)[0])
+
+        def write(directory, data):
+            with open(os.path.join(directory, "references", "b.gz"), "wb") as f:
+                f.write(data)
+
+        text = b"0123456789" * 100
+        write(committed, gzip.compress(text, 9, mtime=0))
+        write(generated, gzip.compress(text, 0, mtime=0))
+        self.assertEqual([], generate.verify_values("stub", committed, generated))
+        for data in (gzip.compress(text[:-1], 9, mtime=0), gzip.compress(text, 9, mtime=0)[:-9], text):
+            write(generated, data)
+            self.assertEqual(["differs: references/b.gz"], generate.verify_values("stub", committed, generated))
+        write(committed, generate.LFS_POINTER_PREFIX + b"\n")
+        write(generated, gzip.compress(text, 9, mtime=0))
+        self.assertEqual(
+            ["differs: references/b.gz (the committed file is a Git LFS pointer: fetch conformance/stub first)"],
+            generate.verify_values("stub", committed, generated),
+        )
+
     def test_an_unfetched_committed_file_is_named(self):
         self.stub_format()
         committed, generated = os.path.join(self.work, "committed"), os.path.join(self.work, "generated")
@@ -122,6 +149,31 @@ class ValuesKindTests(unittest.TestCase):
             ["differs: cases/a.u8 (the committed file is a Git LFS pointer: fetch conformance/stub first)"],
             generate.verify_values("stub", committed, generated),
         )
+
+    def test_every_generator_takes_the_arguments_it_is_given(self):
+        class Accepted(Exception):
+            pass
+
+        parse = argparse.ArgumentParser.parse_args
+
+        def stop_after_parsing(parser, *arguments):
+            raise Accepted(parse(parser, *arguments).out)
+
+        for name, spec in generate.FORMATS.items():
+            if spec["kind"] != "values":
+                continue
+            command = generate.values_command(spec, "somewhere")
+            with self.subTest(name=name), mock.patch.object(sys, "argv", command[1:]), \
+                    mock.patch.object(argparse.ArgumentParser, "parse_args", stop_after_parsing), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                try:
+                    runpy.run_path(command[1], run_name="__main__")
+                except Accepted as accepted:
+                    self.assertEqual(("somewhere",), accepted.args)
+                except SystemExit:
+                    self.fail(err.getvalue())
+                else:
+                    self.fail(f"{command[1]} read no arguments")
 
     def test_inputs_lists_the_corpus(self):
         for name in ("icc", "resample"):
@@ -154,6 +206,17 @@ class JpegXlCorpusTests(unittest.TestCase):
         self.assertIn(f"{CORPUS}/jpeg/cases/synthetic-huff-prog-420-q90.jpg", paths)
         self.assertIn("tests/assets/verification/icc/gamma-1.8.icc", paths)
         self.assertEqual((0, "\n"), call("jpeg-xl-full", "--inputs")[:2])
+
+    def test_the_encode_corpus_names_its_tools_and_inputs(self):
+        self.assertEqual("jxl_encode_generate.py", generate.FORMATS["jpeg-xl-encode"]["generator"])
+        self.assertEqual((0, "cc=gcc python3 curl git-lfs c++ make patch\n"), call("jpeg-xl-encode", "--tools")[:2])
+        status, out, _ = call("jpeg-xl-encode", "--inputs")
+        self.assertEqual(0, status)
+        paths = out.strip().split(",")
+        self.assertEqual([f"{CORPUS}/jpeg-xl-encode/cases/**", f"{CORPUS}/jpeg-xl-encode/references/**"], paths[:2])
+        self.assertIn(f"{CORPUS}/jpeg/cases/**", paths)
+        self.assertIn("tests/assets/verification/benchmark/png/images/**", paths)
+        self.assertIn("tests/assets/verification/icc/gray.icc", paths)
 
     def test_float16_rewrites_only_the_bit_depth(self):
         # A bare codestream: signature, SizeHeader (div8, 1:1), ImageMetadata of a 16-bit integer image with the

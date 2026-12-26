@@ -293,6 +293,19 @@ public class HighThroughputBlockDecoderTests
         Assert.All(coefficients, value => Assert.Equal(0, value));
     }
 
+    // The first four bytes are looked at, as many as OpenJPEG looks at where it reads an aligned address. A later
+    // sequence of the kind is read as it stands.
+    [Theory]
+    [InlineData("ff900000", false)]
+    [InlineData("00ff9000", false)]
+    [InlineData("0000ff90", false)]
+    [InlineData("ff8fff8f", true)]
+    [InlineData("000000ff90", true)]
+    [InlineData("ff", true)]
+    [InlineData("", true)]
+    public void Events_begin_without_a_byte_over_8f_behind_ff(string bytes, bool valid) =>
+        Assert.Equal(valid, HighThroughputEventDecoder.IsValid(Convert.FromHexString(bytes)));
+
     // The packet with the first cleanup pass may be missing behind those with placeholder passes.
     [Fact]
     public void A_block_without_data_or_bit_planes_is_zero()

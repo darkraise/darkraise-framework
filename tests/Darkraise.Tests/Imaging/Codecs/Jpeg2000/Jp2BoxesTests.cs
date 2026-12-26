@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Primitives;
@@ -218,6 +219,48 @@ public sealed class Jp2BoxesTests
 
         Assert.Equal((exif, xmp), (before.Exif!, before.Xmp!), SameBytes);
         Assert.Equal((exif, xmp), (behind.Exif!, behind.Xmp!), SameBytes);
+    }
+
+    // The six bytes open the EXIF segment of a JPEG file; ImageInfo.Exif starts at the byte-order mark.
+    [Fact]
+    public void An_exif_block_is_reported_without_the_prefix_of_a_jpeg_segment()
+    {
+        byte[] exif = [0x4D, 0x4D, 0, 0x2A, 0, 0, 0, 8];
+
+        Assert.Equal(exif, Exif([.. "Exif\0\0"u8, .. exif])!);
+        Assert.Equal([.. "Exif\0"u8], Exif([.. "Exif\0"u8])!);
+        Assert.Null(Exif([.. "Exif\0\0"u8]));
+
+        static byte[]? Exif(byte[] payload) => Read(Join(HeaderBox(GrayColour), Uuid(ExifId, payload), Box("jp2c", 1))).Exif;
+    }
+
+    // Motion JPEG 2000 and JPM hold their pictures in boxes of their own, and a JPX file may.
+    [Theory]
+    [InlineData("mjp2", "mjp2", false)]
+    [InlineData("jpm ", "jpm ", false)]
+    [InlineData("jpx ", "jpx jpxb", false)]
+    [InlineData("jpx ", "jpx jp2 ", true)]
+    [InlineData("jp2 ", "", true)]
+    [InlineData("jph ", "jph ", true)]
+    public void A_file_of_another_kind_is_unsupported_and_no_damaged_JP2(string brand, string compatible, bool known)
+    {
+        byte[] type = Box("ftyp", [.. Encoding.ASCII.GetBytes(brand), 0, 0, 0, 0, .. Encoding.ASCII.GetBytes(compatible)]);
+        byte[][] files =
+        [
+            [.. SignatureBox, .. type, .. Box("moov", new byte[8]), .. Box("mdat", 1)],
+            [.. SignatureBox, .. type, .. HeaderBox(GrayColour)],
+        ];
+
+        foreach (byte[] file in files)
+        {
+            var error = Assert.ThrowsAny<FileFormatException>(() => Read(file));
+            Assert.Equal(known, error is MalformedFileException);
+            Assert.Equal(!known, error is UnsupportedFormatException);
+            Assert.Equal(!known, error.Message.Contains($"'{brand}'", StringComparison.Ordinal));
+        }
+
+        // What it needs is there, whatever it is called.
+        Assert.Equal(1, Read([.. SignatureBox, .. type, .. HeaderBox(GrayColour), .. Box("jp2c", 1)]).CodestreamLength);
     }
 
     [Fact]

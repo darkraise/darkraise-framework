@@ -366,6 +366,11 @@ class WorkflowTests(unittest.TestCase):
              "- if: steps.value.outputs.format == 'metadata-rewrite' || steps.value.outputs.format == 'metadata-raw'"],
         )
 
+    def test_references_never_uploads_the_t803_codestreams(self):
+        texts = ["\n".join(step) for step in steps(jobs(read("ci.yml"))["references"])]
+        validate = next(text for text in texts if "name: Validate the references value" in text)
+        self.assertRegex(validate, r'\[ "\$format" != jpeg2000-t803 \] \|\| \{ [^}]*exit 1; \}')
+
     def test_references_uploads_before_it_verifies(self):
         job_steps = steps(jobs(read("ci.yml"))["references"])
         texts = ["\n".join(step) for step in job_steps]
@@ -990,6 +995,10 @@ class FuzzJobTests(unittest.TestCase):
             fetch,
         )
         self.assertIn(
+            'if [ "$FUZZ" = jpeg2000-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg2000)"; fi',
+            fetch,
+        )
+        self.assertIn(
             'if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi', fetch
         )
         self.assertIn(
@@ -1017,11 +1026,14 @@ class FuzzJobTests(unittest.TestCase):
         campaign = texts[positions[5]]
         seeds = [
             'if [ "$FUZZ" = avif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/avif-decode/cases --seeds tests/assets/verification/fuzz/avif-decode/seeds); fi',
+            'if [ "$FUZZ" = avif-encode ]; then seeds=(--seeds tests/assets/verification/fuzz/avif-encode/seeds); fi',
             'if [ "$FUZZ" = av1-frame ]; then seeds=(--seeds tests/assets/verification/fuzz/av1-frame/seeds); fi',
             'if [ "$FUZZ" = heic-decode ]; then seeds=(--seeds tests/assets/verification/conformance/heic/cases --seeds tests/assets/verification/fuzz/heic-decode/seeds); fi',
+            'if [ "$FUZZ" = heic-encode ]; then seeds=(--seeds tests/assets/verification/fuzz/heic-encode/seeds); fi',
             'if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi',
             'if [ "$FUZZ" = tiff-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tiff/cases --seeds tests/assets/verification/fuzz/tiff-decode/seeds); fi',
             'if [ "$FUZZ" = jbig2-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jbig2/cases --seeds tests/assets/verification/fuzz/jbig2-decode/seeds); fi',
+            'if [ "$FUZZ" = jpeg2000-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg2000/cases); fi',
             'if [ "$FUZZ" = ccitt-fax ]; then seeds=(--seeds tests/assets/verification/fuzz/ccitt-fax/seeds); fi',
             'if [ "$FUZZ" = raw-dng ]; then seeds=(--seeds tests/assets/verification/conformance/raw-dng/cases --seeds tests/assets/verification/fuzz/raw-dng/seeds); fi',
             'if [ "$FUZZ" = raw-lossless-jpeg ]; then seeds=(--seeds tests/assets/verification/fuzz/raw-lossless-jpeg/seeds); fi',
@@ -1029,6 +1041,7 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
             'if [ "$FUZZ" = jxl-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-decode/seeds); fi',
             'if [ "$FUZZ" = jxl-jbrd ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-jbrd/seeds); fi',
+            'if [ "$FUZZ" = jxl-encode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-encode/seeds); fi',
             'if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi',
             'if [ "$FUZZ" = dds-decode ]; then seeds=(--seeds tests/assets/verification/conformance/dds/cases --seeds tests/assets/verification/fuzz/dds-decode/seeds); fi',
             'if [ "$FUZZ" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds); fi',
@@ -1046,6 +1059,7 @@ class FuzzJobTests(unittest.TestCase):
             f'if [ "$FUZZ" = {target} ]; then seeds=({" ".join(f"--seeds {FONT_CASES}{folder}" for folder in folders)} --seeds tests/assets/verification/fuzz/{target}/seeds); fi'
             for target, folders in FONT_SEEDS.items()
         ] + TEXT_SEEDS + [
+            'if [ "$FUZZ" = serving ]; then seeds=(--seeds tests/assets/verification/fuzz/serving/seeds); fi',
             'if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi',
         ]
         for line in seeds:

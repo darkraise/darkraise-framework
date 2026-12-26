@@ -296,6 +296,46 @@ public sealed class HeifStillWriterTests
         Assert.Equal(65281, Meta(output.ToArray()).Items.Count);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void A_cancelled_call_writes_nothing(int tiles)
+    {
+        using var output = new MemoryStream();
+        HeifCodedImage image = Tiled(
+            [.. Enumerable.Repeat(new byte[] { 1 }, tiles)],
+            tiles,
+            new SizeI(64, 64),
+            new SizeI(tiles * 64, 64)
+        );
+
+        Assert.Throws<OperationCanceledException>(() =>
+            HeifStillWriter.Write(output, Still(image), new CancellationToken(canceled: true))
+        );
+        Assert.Equal(0, output.Length);
+    }
+
+    // The buffer that holds the whole file is a request like any other, so a bound on requests covers it.
+    [Fact]
+    public void The_buffer_of_the_file_is_requested_through_the_hook()
+    {
+        var size = new SizeI(64, 64);
+        HeifStill still = Still(Tiled([new byte[100_000]], 1, size, size));
+        using var output = new MemoryStream();
+        var requests = new List<long>();
+        AllocationHook.Requested = requests.Add;
+        try
+        {
+            HeifStillWriter.Write(output, still);
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        Assert.Contains(requests, bytes => bytes >= output.Length);
+    }
+
     [Fact]
     public void An_offset_past_32_bits_is_refused()
     {

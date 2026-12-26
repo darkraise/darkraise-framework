@@ -181,31 +181,48 @@ public sealed class JxlLossyEncodeTests
         }
     }
 
-    // One photograph of JxlLossyPhotographTests, for a run without the trait. The benchmark pictures are not among the
+    public static TheoryData<string> PhotographCases =>
+        [.. LossyCases(id => id.StartsWith("lossy-photo-", StringComparison.Ordinal))];
+
+    // JxlLossyPhotographTests' limits on a small photograph, for a run without the trait: its pictures are not among the
     // files a push fetches.
     [Theory]
-    [InlineData(0.5f, 3)]
-    [InlineData(0.5f, 7)]
-    [InlineData(1f, 3)]
-    [InlineData(1f, 7)]
-    [InlineData(2f, 3)]
-    [InlineData(2f, 7)]
-    [InlineData(4f, 3)]
-    [InlineData(4f, 7)]
-    public void A_photograph_has_the_reference_size_and_score(float distance, int effort)
+    [MemberData(nameof(PhotographCases))]
+    public void A_small_photograph_has_the_reference_size_and_score(string id)
     {
-        Assert.SkipWhen(
-            File.ReadAllBytes(Path.Combine(VerificationAssets.LocateRoot(), "benchmark/png/images/kodim05.png"))
-                .AsSpan()
-                .StartsWith("version https://git-lfs.github.com/spec/v1"u8),
-            "The photograph is a Git LFS pointer."
-        );
+        byte[] file = EncodeCase(id);
+        byte[] reference = JxlEncodeCorpus.Encoded(id);
+        using PixelBuffer source = Source(JxlEncodeCorpus.Source(id));
+        using PixelBuffer ours = Decode(file);
+        using PixelBuffer theirs = Decode(reference);
 
-        JxlLossyPhotographTests.Measure(
-            JxlLossyPhotographTests
-                .LossyRows()
-                .Single(row => (row.Image, row.Distance, row.Effort) == ("kodim05", distance, effort))
+        Assert.InRange(file.Length, 1, reference.Length * JxlLossyPhotographTests.PictureSize);
+        Assert.InRange(
+            Ssimulacra2.Score(source, ours),
+            Ssimulacra2.Score(source, theirs) + JxlLossyPhotographTests.PictureScore,
+            100
         );
+    }
+
+    // A higher distance gives a smaller file and a lower score.
+    [Fact]
+    public void The_distance_trades_the_score_for_the_size()
+    {
+        string[] ids = [.. new[] { "0.1", "0.5", "1", "2", "4", "8", "19" }.Select(distance => $"lossy-photo-d{distance}-e7")];
+        using PixelBuffer source = Source(JxlEncodeCorpus.Source(Photo));
+        byte[][] files = [.. ids.Select(EncodeCase)];
+        double[] scores =
+        [
+            .. files.Select(file =>
+            {
+                using PixelBuffer decoded = Decode(file);
+                return Ssimulacra2.Score(source, decoded);
+            }),
+        ];
+
+        Assert.Equal(files.Select(file => file.Length).OrderDescending(), files.Select(file => file.Length));
+        Assert.Equal(scores.OrderDescending(), scores);
+        Assert.Equal(72.9, scores[2], 1.0);
     }
 
     [Fact]
@@ -542,9 +559,9 @@ public sealed class JxlLossyEncodeTests
 public sealed class JxlLossyPhotographTests
 {
     private const double TotalSize = 1.005;
-    private const double PictureSize = 1.015;
+    internal const double PictureSize = 1.015;
     private const double MeanScore = -0.1;
-    private const double PictureScore = -0.4;
+    internal const double PictureScore = -0.4;
 
     public static TheoryData<float, int> Settings
     {
@@ -577,10 +594,10 @@ public sealed class JxlLossyPhotographTests
     [InlineData(5, 1)]
     [InlineData(7, 1)]
     [InlineData(7, 0.1)]
-    public void An_encode_stays_within_80_bytes_per_pixel(int effort, float distance)
+    public void An_encode_stays_within_60_bytes_per_pixel(int effort, float distance)
     {
         using PixelBuffer picture = JxlEncodeCorpus.Mosaic(3072);
-        MeasureMemory(picture, effort, distance);
+        MeasureMemory(picture, effort, distance, bytesPerPixel: 60);
     }
 
     // Buffers of a fixed number of rows are most of what a wide picture of few rows takes.
@@ -592,30 +609,32 @@ public sealed class JxlLossyPhotographTests
     public void A_long_thin_picture_stays_within_80_bytes_per_pixel(int width, int height, string format)
     {
         using PixelBuffer picture = Drawn(width, height, Codec.EncodeFormats.Single(entry => FormatName(entry) == format), 3);
-        MeasureMemory(picture, effort: 7, distance: 1);
+        MeasureMemory(picture, effort: 7, distance: 1, bytesPerPixel: 80);
     }
 
-    private static void MeasureMemory(PixelBuffer picture, int effort, float distance)
+    private static void MeasureMemory(PixelBuffer picture, int effort, float distance, int bytesPerPixel)
     {
         long pixels = (long)picture.Width * picture.Height;
         using var output = new CountingStream();
-        using var meter = new LiveBytesMeter(pixels * 80);
-        meter.Reset();
-        Codec.Encode(
-            [new EncodeFrame(picture)],
-            output,
-            new JpegXlEncoderOptions { Distance = distance, Effort = effort },
-            TestContext.Current.CancellationToken
+        long peak = LiveBytesMeter.PeakOf(
+            pixels * bytesPerPixel,
+            () =>
+                Codec.Encode(
+                    [new EncodeFrame(picture)],
+                    output,
+                    new JpegXlEncoderOptions { Distance = distance, Effort = effort },
+                    TestContext.Current.CancellationToken
+                )
         );
 
         TestContext.Current.SendDiagnosticMessage(
-            $"{picture.Width}x{picture.Height}, effort {effort}, distance {distance}: {(double)meter.Peak / pixels:F1} bytes per pixel, {output.Length} written"
+            $"{picture.Width}x{picture.Height}, effort {effort}, distance {distance}: {(double)peak / pixels:F1} bytes per pixel, {output.Length} written"
         );
-        Assert.InRange(meter.Peak, 1, pixels * 80);
+        Assert.InRange(peak, 1, pixels * bytesPerPixel);
     }
 
     // The size and the score of our file for a row, each within a picture's limit of the row's.
-    internal static (int Bytes, double Score) Measure(PhotographRow row)
+    private static (int Bytes, double Score) Measure(PhotographRow row)
     {
         using PixelBuffer source = Source(File.ReadAllBytes(VerificationAssets.Path(row.Path)));
         var options = new JpegXlEncoderOptions { Distance = row.Distance, Effort = row.Effort };
@@ -629,7 +648,7 @@ public sealed class JxlLossyPhotographTests
         return (file.Length, score);
     }
 
-    internal static IEnumerable<PhotographRow> LossyRows() =>
+    private static IEnumerable<PhotographRow> LossyRows() =>
         Rows("photographs")
             .Where(row => row.GetProperty("distance").GetDouble() > 0)
             .Select(row => new PhotographRow(
@@ -640,7 +659,7 @@ public sealed class JxlLossyPhotographTests
                 row.GetProperty("ssimulacra2").GetDouble()
             ));
 
-    internal sealed record PhotographRow(string Image, float Distance, int Effort, long Bytes, double Score)
+    private sealed record PhotographRow(string Image, float Distance, int Effort, long Bytes, double Score)
     {
         public string Path => $"benchmark/png/images/{Image}.png";
     }

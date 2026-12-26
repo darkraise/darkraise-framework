@@ -22,14 +22,14 @@ internal static class OutputEncoder
     // model, else the first listed. Among those with the model and sample type, one that keeps alpha exactly when the
     // working pixels have it and the output's file can carry it comes first, since a codec may list its opaque form
     // before its alpha form.
-    public static PixelFormat ChooseFormat(IImageCodec codec, PixelFormat working, string formatId)
+    public static PixelFormat ChooseFormat(IImageCodec codec, PixelFormat working, string formatId, EncoderOptions? options)
     {
         ArgumentNullException.ThrowIfNull(codec);
         ArgumentException.ThrowIfNullOrEmpty(formatId);
         IReadOnlyList<PixelFormat> formats = codec.EncodeFormats;
         if (formats.Count == 0)
             return working;
-        bool wantsAlpha = working.AlphaMode != AlphaMode.None && ServingFormatLimits.CarriesAlpha(formatId, working);
+        bool wantsAlpha = working.AlphaMode != AlphaMode.None && ServingFormatLimits.CarriesAlpha(formatId, working, options);
         foreach (PixelFormat format in formats)
         {
             if (
@@ -60,8 +60,11 @@ internal static class OutputEncoder
     {
         ArgumentNullException.ThrowIfNull(working);
         ArgumentNullException.ThrowIfNull(output);
-        PixelFormat target = ChooseFormat(codec, working.Format, output.FormatId);
-        if (working.Format.AlphaMode != AlphaMode.None && !ServingFormatLimits.CarriesAlpha(output.FormatId, target))
+        PixelFormat target = ChooseFormat(codec, working.Format, output.FormatId, output.Encoder);
+        if (
+            working.Format.AlphaMode != AlphaMode.None
+            && !ServingFormatLimits.CarriesAlpha(output.FormatId, target, output.Encoder)
+        )
             Flatten(working, output.Background);
         if (target == working.Format)
             return working;

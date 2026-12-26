@@ -75,6 +75,10 @@ internal static class JxlForwardDct
     private static ref float Checked(ReadOnlySpan<float> block, int rows, int cols, int stride) =>
         ref MemoryMarshal.GetReference(block[..(((rows - 1) * stride) + cols)]);
 
+    // For a block that is written; the read-only form would hide the write from CA1517.
+    private static ref float Checked(Span<float> block, int rows, int cols, int stride) =>
+        ref MemoryMarshal.GetReference(block[..(((rows - 1) * stride) + cols)]);
+
     private static void ForwardColumns(int n, int columns, ref float from, nuint fromStride, ref float to, ref float work)
     {
         if (columns == 4)

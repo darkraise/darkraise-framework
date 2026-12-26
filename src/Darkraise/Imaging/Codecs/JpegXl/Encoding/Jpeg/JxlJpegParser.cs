@@ -6,6 +6,7 @@
 
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Jpeg;
@@ -50,6 +51,10 @@ internal sealed class JxlJpegParser
 
     // The quantisation table in force at each component's first scan.
     private readonly JxlJpegQuantTable?[] _tablesInForce = new JxlJpegQuantTable?[3];
+
+    // The blocks of each component's own scans, and how many all the scans have walked.
+    private long[] _blocks = [];
+    private long _blockVisits;
     private int _position;
     private long _keptBytes;
     private bool _progressive;
@@ -355,6 +360,12 @@ internal sealed class JxlJpegParser
             component.HeightInBlocks = mcuRows * component.VSampFactor;
         }
 
+        _blocks = Array.ConvertAll(
+            components,
+            component =>
+                (long)DivCeil(width * component.HSampFactor, maxH * 8) * DivCeil(height * component.VSampFactor, maxV * 8)
+        );
+
         // Everything the size asks for, before any of it is allocated: a JPEG of a few bytes may state a large one.
         _budget.Charge(JxlJpegFrame.Bytes(components), "JPEG frame");
         foreach (var component in components)
@@ -570,7 +581,17 @@ internal sealed class JxlJpegParser
             }
 
             scan.Components[i] = new JxlJpegComponentScanInfo((uint)index, (uint)(tables >> 4), (uint)(tables & 0xF));
+            _blockVisits += _blocks[index];
             _tablesInForce[index] ??= _quant.FindLast(table => table.Index == components[index].QuantIndex);
+        }
+
+        // The JPEG decoder's bound: a scan of end-of-band runs walks every block for a few bytes of the file.
+        long frameBlocks = _blocks.Sum();
+        if (_blockVisits > JpegDecoder.MaxBlockVisitsPerBlock * frameBlocks)
+        {
+            throw new ImageLimitExceededException(
+                $"The JPEG's scans make {_blockVisits} block visits, over {JpegDecoder.MaxBlockVisitsPerBlock} for each of its {frameBlocks} blocks."
+            );
         }
 
         _scanInfos.Add(scan);

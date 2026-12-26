@@ -44,6 +44,7 @@ public sealed class PortedFileHeaderTests
     private const string Woff2 = "https://github.com/google/woff2/blob/v1.0.3/src/";
 
     private const string LibAvif = "https://github.com/AOMediaCodec/libavif/blob/v1.4.2/src/";
+    private const string Kvazaar = "https://github.com/ultravideo/kvazaar/blob/v2.3.1/src/";
 
     private const string LibAom = "https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 ";
 
@@ -52,6 +53,7 @@ public sealed class PortedFileHeaderTests
     private const string Libjxl = "https://github.com/libjxl/libjxl/blob/v0.11.2/lib/jxl/";
 
     private const string Libtiff = "https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz";
+    private const string OpenJpeg = "https://github.com/uclouvain/openjpeg/blob/v2.5.4/src/lib/openjp2/";
 
     private const string PdfiumCommit = "5f9b5daac01fad24c0d6604d120922ce10a7b910";
 
@@ -77,6 +79,40 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/Jbig2/Jbig2SymbolDecoder.cs", Pdfium + "jbig2_sdd_proc.cpp", PdfiumCommit),
         ("Imaging/Codecs/Jbig2/Jbig2TextDecoder.cs", Pdfium + "jbig2_trd_proc.cpp", PdfiumCommit),
         ("Imaging/Codecs/Jbig2/Jbig2HalftoneDecoder.cs", Pdfium + "jbig2_pdd_proc.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jpeg2000/BlockDecoder.cs", OpenJpeg + "t1.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/BlockEncoder.cs", OpenJpeg + "t1.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/BlockTables.cs", OpenJpeg + "t1_luts.h", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamCoding.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamMarkers.cs", OpenJpeg + "j2k.h", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamPackedHeaders.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamReader.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamSegments.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamWriter.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/ComponentTransform.cs", OpenJpeg + "mct.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/HighThroughputBits.cs", OpenJpeg + "ht_dec.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/HighThroughputBlockDecoder.cs", OpenJpeg + "ht_dec.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/HighThroughputEventDecoder.cs", OpenJpeg + "ht_dec.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/HighThroughputRefinement.cs", OpenJpeg + "ht_dec.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/HighThroughputTables.cs", OpenJpeg + "t1_ht_luts.h", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/Jp2Boxes.cs", OpenJpeg + "jp2.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/Jpeg2000Decoder.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/Jpeg2000Encoder.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/MqDecoder.cs", OpenJpeg + "mqc_inl.h", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/MqEncoder.cs", OpenJpeg + "mqc.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/PacketReader.cs", OpenJpeg + "t2.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/PacketSequence.cs", OpenJpeg + "pi.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/PacketWriter.cs", OpenJpeg + "t2.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/PrecinctTrees.cs", OpenJpeg + "tgt.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/RateAllocator.cs", OpenJpeg + "tcd.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/SampleChannels.cs", OpenJpeg + "jp2.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/SampleMapping.cs", OpenJpeg + "jp2.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/TagTree.cs", OpenJpeg + "tgt.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/TileDecoder.cs", OpenJpeg + "tcd.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/TileEncoder.cs", OpenJpeg + "tcd.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/TileLayout.cs", OpenJpeg + "tcd.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/Wavelet.cs", OpenJpeg + "dwt.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/WaveletFilters.cs", OpenJpeg + "dwt.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/WaveletKernels.cs", OpenJpeg + "dwt.c", "OpenJPEG 2.5.4"),
         ("Imaging/Codecs/Dct/JpegIdct.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.Reduced.cs", LibjpegTurbo + "jidctred.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.Vector.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),
@@ -156,6 +192,78 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/JpegXl/Jpeg/JxlJpegWriter.cs", Libjxl + "jpeg/dec_jpeg_data_writer.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Jpeg/JxlJpegFrame.cs", Libjxl + "dec_frame.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Jpeg/JxlJpegMetadata.cs", Libjxl + "decode_to_jpeg.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlAnsEncoder.cs", Libjxl + "enc_ans.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlBitWriter.cs", Libjxl + "enc_bit_writer.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlContextMapEncoder.cs", Libjxl + "enc_context_map.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlEntropyEncoder.cs", Libjxl + "enc_ans.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlFieldWriter.cs", Libjxl + "enc_fields.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlHeaderFields.cs", Libjxl + "enc_fields.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlHistogramClustering.cs", Libjxl + "enc_cluster.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlHistogramParameters.cs", Libjxl + "enc_ans_params.h", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlIccWriter.cs", Libjxl + "enc_icc_codec.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlLz77.cs", Libjxl + "enc_ans.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Bitstream/JxlPrefixEncoder.cs", Libjxl + "enc_huffman.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Jpeg/JxlJpegDataFields.cs", Libjxl + "jpeg/jpeg_data.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Jpeg/JxlJpegFrame.cs", Libjxl + "enc_frame.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Jpeg/JxlJpegParser.cs", Libjxl + "jpeg/enc_jpeg_data_reader.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Jpeg/JxlJpegRecompressor.cs", Libjxl + "jpeg/enc_jpeg_data.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Jpeg/JxlJpegScanReader.cs", Libjxl + "jpeg/enc_jpeg_data_reader.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Jpeg/JxlJpegSegments.cs", Libjxl + "jpeg/enc_jpeg_data.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/JxlEncoderParameters.cs", Libjxl + "enc_frame.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/JxlFileWriter.cs", Libjxl + "encode.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/JxlFrameEncoder.cs", Libjxl + "enc_frame.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/JxlLossyPipeline.cs", Libjxl + "enc_heuristics.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Modular/JxlEncodeImage.cs", Libjxl + "modular/modular_image.h", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Modular/JxlFixedTrees.cs", Libjxl + "modular/encoding/enc_encoding.cc", "libjxl 0.11.2"),
+        (
+            "Imaging/Codecs/JpegXl/Encoding/Modular/JxlForwardPalette.cs",
+            Libjxl + "modular/transform/enc_palette.cc",
+            "libjxl 0.11.2"
+        ),
+        ("Imaging/Codecs/JpegXl/Encoding/Modular/JxlForwardRct.cs", Libjxl + "modular/transform/enc_rct.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Modular/JxlModularCost.cs", Libjxl + "enc_modular.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Modular/JxlModularTransforms.cs", Libjxl + "enc_modular.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Modular/JxlModularWriter.cs", Libjxl + "enc_modular.cc", "libjxl 0.11.2"),
+        (
+            "Imaging/Codecs/JpegXl/Encoding/Modular/JxlNeighbours.cs",
+            Libjxl + "modular/encoding/context_predict.h",
+            "libjxl 0.11.2"
+        ),
+        (
+            "Imaging/Codecs/JpegXl/Encoding/Modular/JxlSampleTokenizer.cs",
+            Libjxl + "modular/encoding/enc_encoding.cc",
+            "libjxl 0.11.2"
+        ),
+        ("Imaging/Codecs/JpegXl/Encoding/Modular/JxlTreeBuilder.cs", Libjxl + "enc_modular.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Modular/JxlTreeLearner.cs", Libjxl + "modular/encoding/enc_ma.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/Modular/JxlTreeSamples.cs", Libjxl + "modular/encoding/enc_ma.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlAcQuantizer.cs", Libjxl + "enc_group.cc", "libjxl 0.11.2"),
+        (
+            "Imaging/Codecs/JpegXl/Encoding/VarDct/JxlAdaptiveQuantization.cs",
+            Libjxl + "enc_adaptive_quantization.cc",
+            "libjxl 0.11.2"
+        ),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlBlockContextSearch.cs", Libjxl + "enc_heuristics.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlCoefficientOrders.cs", Libjxl + "enc_coeff_order.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlCoefficientTokens.cs", Libjxl + "enc_entropy_coder.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlCorrelationSearch.cs", Libjxl + "enc_chroma_from_luma.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlDcQuantizer.cs", Libjxl + "enc_modular.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlDcStreams.cs", Libjxl + "enc_modular.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlForwardDct.cs", Libjxl + "dct-inl.h", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlForwardTransforms.cs", Libjxl + "enc_transforms-inl.h", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlFrameQuantizer.cs", Libjxl + "enc_frame.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlInputProfile.cs", Libjxl + "cms/jxl_cms.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlInverseGaborish.cs", Libjxl + "enc_gaborish.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlInverseTransforms.cs", Libjxl + "dec_transforms-inl.h", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlQuantMasking.cs", Libjxl + "enc_adaptive_quantization.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlQuantTableStreams.cs", Libjxl + "enc_quant_weights.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlSharpnessSearch.cs", Libjxl + "enc_heuristics.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlStrategySearch.cs", Libjxl + "enc_ac_strategy.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlSymmetricFilter.cs", Libjxl + "convolve_symmetric5.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlTileSearch.cs", Libjxl + "enc_ac_strategy.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlVarDctState.cs", Libjxl + "ac_context.h", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlVarDctWriter.cs", Libjxl + "enc_frame.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlXybConverter.cs", Libjxl + "enc_xyb.cc", "libjxl 0.11.2"),
         ("IO/Compression/BoolDecoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.LibWebP.cs", LibWebP + "utils/bit_writer_utils.c", "libwebp 1.6.0"),
@@ -236,6 +344,52 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/Heif/HeifImageReader.cs", LibAvif + "read.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Heif/HeifImageComposer.cs", LibAvif + "read.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Heif/HeifTransformReader.cs", LibAvif + "avif.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heif/Writing/HeifBoxWriter.cs", LibAvif + "stream.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heif/Writing/HeifStill.cs", LibAvif + "write.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heif/Writing/HeifStillWriter.cs", LibAvif + "write.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heif/Writing/RgbToYuv.cs", LibAvif + "reformat.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcBitCounter.cs", Kvazaar + "rdo.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcBitWriter.cs", Kvazaar + "bitstream.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcCabacWriter.cs", Kvazaar + "cabac.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcCtuSearch.Units.cs", Kvazaar + "search_intra.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcCtuSearch.cs", Kvazaar + "search.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcCtuSearchModes.cs", Kvazaar + "search_intra.c", "Kvazaar 2.3.1"),
+        (
+            "Imaging/Codecs/Heic/Hevc/Encoding/HevcDistortion.cs",
+            Kvazaar + "strategies/generic/picture-generic.c",
+            "Kvazaar 2.3.1"
+        ),
+        (
+            "Imaging/Codecs/Heic/Hevc/Encoding/HevcEncoderSyntax.Residual.cs",
+            Kvazaar + "strategies/generic/encode_coding_tree-generic.c",
+            "Kvazaar 2.3.1"
+        ),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcEncoderSyntax.cs", Kvazaar + "encode_coding_tree.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcEntropyBits.cs", Kvazaar + "rdo.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcLambda.cs", Kvazaar + "rate_control.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcParameterSets.cs", Kvazaar + "encoder_state-bitstream.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcPictureEncoder.cs", Kvazaar + "encoderstate.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcResidualCoder.Rdoq.cs", Kvazaar + "rdo.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcResidualCoder.cs", Kvazaar + "strategies/generic/dct-generic.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcSaoSearch.Deblocking.cs", Kvazaar + "filter.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcSaoSearch.cs", Kvazaar + "sao.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcSaoSearchPlane.cs", Kvazaar + "sao.c", "Kvazaar 2.3.1"),
+        (
+            "Imaging/Codecs/Heic/Hevc/Simd/HevcEncoderSimd.Distortion.cs",
+            Kvazaar + "strategies/generic/picture-generic.c",
+            "Kvazaar 2.3.1"
+        ),
+        (
+            "Imaging/Codecs/Heic/Hevc/Simd/HevcEncoderSimd.Forward.cs",
+            Kvazaar + "strategies/generic/dct-generic.c",
+            "Kvazaar 2.3.1"
+        ),
+        (
+            "Imaging/Codecs/Heic/Hevc/Simd/HevcEncoderSimd.Quantization.cs",
+            Kvazaar + "strategies/generic/quant-generic.c",
+            "Kvazaar 2.3.1"
+        ),
+        ("Imaging/Codecs/Heic/Hevc/Simd/HevcSaoSearchSimd.cs", Kvazaar + "strategies/generic/sao-generic.c", "Kvazaar 2.3.1"),
         ("Imaging/Codecs/WebP/WebPAlphaDecoder.cs", LibWebP + "dec/alpha_dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPCompositor.cs", LibWebP + "demux/anim_decode.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPMath.cs", OptimizedRoutines + "exp.c", "optimized-routines " + OptimizedRoutinesTag),

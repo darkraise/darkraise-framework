@@ -21,8 +21,7 @@
       "warnings": [],
       "groups": [
         "code-blocks"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "block-4x256",
@@ -35,8 +34,7 @@
       "warnings": [],
       "groups": [
         "code-blocks"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "block-4x4",
@@ -49,8 +47,7 @@
       "warnings": [],
       "groups": [
         "code-blocks"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "block-64x16",
@@ -63,8 +60,7 @@
       "warnings": [],
       "groups": [
         "code-blocks"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "components-2",
@@ -77,8 +73,7 @@
       "warnings": [],
       "groups": [
         "components"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "components-4",
@@ -91,8 +86,7 @@
       "warnings": [],
       "groups": [
         "components"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "components-5-lossy",
@@ -106,8 +100,7 @@
       "groups": [
         "components",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "damaged-block-0",
@@ -120,8 +113,7 @@
       "warnings": [],
       "groups": [
         "damage"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "damaged-block-1",
@@ -134,8 +126,7 @@
       "warnings": [],
       "groups": [
         "damage"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "damaged-block-2",
@@ -148,8 +139,7 @@
       "warnings": [],
       "groups": [
         "damage"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "depth-mixed",
@@ -163,8 +153,7 @@
       "groups": [
         "depth",
         "edited"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "depth-mixed-signed",
@@ -179,8 +168,7 @@
         "depth",
         "edited",
         "signed"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-1",
@@ -194,8 +182,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-10",
@@ -209,8 +196,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-11",
@@ -224,8 +210,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-12",
@@ -239,8 +224,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-12-lossy",
@@ -254,8 +238,7 @@
       "groups": [
         "depth",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-12-signed",
@@ -269,8 +252,7 @@
       "groups": [
         "reversible",
         "signed"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-13",
@@ -284,8 +266,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-14",
@@ -299,8 +280,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-15",
@@ -314,8 +294,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-16",
@@ -329,8 +308,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-16-lossy",
@@ -344,8 +322,7 @@
       "groups": [
         "depth",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-16-signed",
@@ -359,8 +336,7 @@
       "groups": [
         "reversible",
         "signed"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-2",
@@ -374,8 +350,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-3",
@@ -389,8 +364,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-4",
@@ -404,8 +378,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-5",
@@ -419,8 +392,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-6",
@@ -434,8 +406,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-7",
@@ -449,8 +420,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-8",
@@ -464,8 +434,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-8-lossy",
@@ -479,8 +448,7 @@
       "groups": [
         "depth",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-8-signed",
@@ -494,8 +462,7 @@
       "groups": [
         "reversible",
         "signed"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "gray-9",
@@ -509,8 +476,7 @@
       "groups": [
         "depth",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "grid-3x2",
@@ -523,8 +489,7 @@
       "warnings": [],
       "groups": [
         "subsampling"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "grid-mixed",
@@ -537,8 +502,7 @@
       "warnings": [],
       "groups": [
         "subsampling"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "guard-bits-0",
@@ -551,8 +515,7 @@
       "warnings": [],
       "groups": [
         "quantization"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-420",
@@ -565,8 +528,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-block-256x16",
@@ -579,8 +541,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-block-4x64",
@@ -593,8 +554,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-gray-1",
@@ -607,8 +567,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-gray-12",
@@ -621,8 +580,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-gray-16",
@@ -635,8 +593,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-gray-8",
@@ -649,8 +606,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-gray-lossy",
@@ -663,8 +619,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-refined-1",
@@ -677,8 +632,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-refined-2",
@@ -691,8 +645,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-refined-causal",
@@ -705,8 +658,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-rgb-12-lossy",
@@ -719,8 +671,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-rgb-8",
@@ -733,8 +684,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-size-1x1",
@@ -747,8 +697,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-size-1x1-lossy",
@@ -761,8 +710,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-size-1x9",
@@ -775,8 +723,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-size-1x9-lossy",
@@ -789,8 +736,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-size-3x5",
@@ -803,8 +749,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-size-3x5-lossy",
@@ -817,8 +762,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-size-9x1",
@@ -831,8 +775,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-size-9x1-lossy",
@@ -845,8 +788,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-tiles",
@@ -859,8 +801,7 @@
       "warnings": [],
       "groups": [
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ht-truncated",
@@ -876,8 +817,7 @@
       "groups": [
         "damage",
         "htj2k"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-bgr-order",
@@ -891,8 +831,7 @@
       "groups": [
         "channels",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-cmyk",
@@ -906,8 +845,7 @@
       "groups": [
         "cmyk",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-cmyk-16",
@@ -921,8 +859,7 @@
       "groups": [
         "cmyk",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-codestream-extended",
@@ -936,8 +873,7 @@
       "groups": [
         "boxes",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-codestream-to-end",
@@ -951,8 +887,7 @@
       "groups": [
         "boxes",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-esycc",
@@ -966,8 +901,7 @@
       "groups": [
         "esycc",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-gray",
@@ -980,8 +914,7 @@
       "warnings": [],
       "groups": [
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-gray-alpha",
@@ -995,8 +928,7 @@
       "groups": [
         "alpha",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-gray-alpha-16",
@@ -1010,8 +942,7 @@
       "groups": [
         "alpha",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-icc-cmyk",
@@ -1026,8 +957,7 @@
         "cmyk",
         "icc",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-icc-gray",
@@ -1041,8 +971,7 @@
       "groups": [
         "icc",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-icc-rgb",
@@ -1056,8 +985,7 @@
       "groups": [
         "icc",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-lab",
@@ -1071,8 +999,7 @@
       "groups": [
         "jp2",
         "lab"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-lab-12-ranges",
@@ -1086,8 +1013,7 @@
       "groups": [
         "jp2",
         "lab"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-palette-12",
@@ -1101,8 +1027,7 @@
       "groups": [
         "jp2",
         "palette"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-palette-4",
@@ -1116,8 +1041,7 @@
       "groups": [
         "jp2",
         "palette"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-palette-8",
@@ -1131,8 +1055,7 @@
       "groups": [
         "jp2",
         "palette"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-palette-rgba",
@@ -1147,8 +1070,7 @@
         "alpha",
         "jp2",
         "palette"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-rgb",
@@ -1161,8 +1083,7 @@
       "warnings": [],
       "groups": [
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-rgb-extra-unlabelled",
@@ -1176,8 +1097,7 @@
       "groups": [
         "channels",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-rgba",
@@ -1191,8 +1111,7 @@
       "groups": [
         "alpha",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-rgba-alpha-first",
@@ -1207,8 +1126,7 @@
         "alpha",
         "channels",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-rgba-lossy",
@@ -1222,8 +1140,7 @@
       "groups": [
         "alpha",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-rgba-premultiplied",
@@ -1237,8 +1154,7 @@
       "groups": [
         "alpha",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-sycc-420",
@@ -1253,8 +1169,7 @@
         "jp2",
         "subsampling",
         "sycc"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-sycc-444-12",
@@ -1268,8 +1183,7 @@
       "groups": [
         "jp2",
         "sycc"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-trailing-bytes",
@@ -1283,8 +1197,7 @@
       "groups": [
         "boxes",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "jp2-truncated-50",
@@ -1301,8 +1214,7 @@
         "boxes",
         "damage",
         "jp2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "layers-psnr",
@@ -1315,8 +1227,7 @@
       "warnings": [],
       "groups": [
         "layers"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "markers-plt-tlm",
@@ -1329,8 +1240,7 @@
       "warnings": [],
       "groups": [
         "markers"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "markers-sop-eph",
@@ -1343,8 +1253,7 @@
       "warnings": [],
       "groups": [
         "markers"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "order-cprl",
@@ -1360,8 +1269,7 @@
         "precincts",
         "progression",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "order-cprl-subsampled",
@@ -1375,8 +1283,7 @@
       "groups": [
         "progression",
         "subsampling"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "order-lrcp",
@@ -1392,8 +1299,7 @@
         "precincts",
         "progression",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "order-lrcp-subsampled",
@@ -1407,8 +1313,7 @@
       "groups": [
         "progression",
         "subsampling"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "order-pcrl",
@@ -1424,8 +1329,7 @@
         "precincts",
         "progression",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "order-pcrl-subsampled",
@@ -1439,8 +1343,7 @@
       "groups": [
         "progression",
         "subsampling"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "order-rlcp",
@@ -1456,8 +1359,7 @@
         "precincts",
         "progression",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "order-rlcp-subsampled",
@@ -1471,8 +1373,7 @@
       "groups": [
         "progression",
         "subsampling"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "order-rpcl",
@@ -1488,8 +1389,7 @@
         "precincts",
         "progression",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "order-rpcl-subsampled",
@@ -1503,8 +1403,7 @@
       "groups": [
         "progression",
         "subsampling"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "precincts-small",
@@ -1517,8 +1416,7 @@
       "warnings": [],
       "groups": [
         "precincts"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "progression-change",
@@ -1532,8 +1430,7 @@
       "groups": [
         "poc",
         "progression"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rate-tiny",
@@ -1546,8 +1443,7 @@
       "warnings": [],
       "groups": [
         "layers"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-cod-block",
@@ -1558,8 +1454,7 @@
       "referenceMessage": "Marker handler function failed to read the marker segment",
       "groups": [
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-cod-levels",
@@ -1570,8 +1465,7 @@
       "referenceMessage": "Marker handler function failed to read the marker segment",
       "groups": [
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-cod-transform",
@@ -1582,20 +1476,18 @@
       "referenceMessage": "Marker handler function failed to read the marker segment",
       "groups": [
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-custom-mct",
       "input": "cases/refuse-custom-mct.j2k",
-      "sha256": "7a48ffff00d600af92b9e1cd4f32b89add4fa30f9b48b034d07f918026955a44",
+      "sha256": "0f918bc37092470a09cf7d05810e9244b72e64eab2e1284ca7a4b8d10bf9acc2",
       "outcome": "refuse",
       "exception": "UnsupportedFormatException",
-      "referenceMessage": "OpenJPEG decodes it",
+      "referenceMessage": "Marker handler function failed to read the marker segment",
       "groups": [
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-header-only",
@@ -1606,8 +1498,7 @@
       "referenceMessage": "Stream too short",
       "groups": [
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-jp2-no-codestream",
@@ -1619,8 +1510,7 @@
       "groups": [
         "jp2",
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-jp2-no-header",
@@ -1632,8 +1522,7 @@
       "groups": [
         "jp2",
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-no-tile-part",
@@ -1644,8 +1533,7 @@
       "referenceMessage": "Stream too short",
       "groups": [
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-siz-dx-zero",
@@ -1656,8 +1544,7 @@
       "referenceMessage": "Marker handler function failed to read the marker segment",
       "groups": [
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-siz-no-components",
@@ -1668,8 +1555,7 @@
       "referenceMessage": "Marker handler function failed to read the marker segment",
       "groups": [
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-siz-short",
@@ -1680,8 +1566,7 @@
       "referenceMessage": "Marker handler function failed to read the marker segment",
       "groups": [
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "refuse-siz-zero-tile",
@@ -1692,8 +1577,7 @@
       "referenceMessage": "Marker handler function failed to read the marker segment",
       "groups": [
         "refusal"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "resolutions-1",
@@ -1706,8 +1590,7 @@
       "warnings": [],
       "groups": [
         "levels"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "resolutions-1-lossy",
@@ -1721,8 +1604,7 @@
       "groups": [
         "irreversible",
         "levels"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "resolutions-2",
@@ -1735,8 +1617,7 @@
       "warnings": [],
       "groups": [
         "levels"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "resolutions-2-lossy",
@@ -1750,8 +1631,7 @@
       "groups": [
         "irreversible",
         "levels"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "resolutions-4",
@@ -1764,8 +1644,7 @@
       "warnings": [],
       "groups": [
         "levels"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "resolutions-4-lossy",
@@ -1779,8 +1658,7 @@
       "groups": [
         "irreversible",
         "levels"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "resolutions-6",
@@ -1793,8 +1671,7 @@
       "warnings": [],
       "groups": [
         "levels"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "resolutions-6-lossy",
@@ -1808,8 +1685,7 @@
       "groups": [
         "irreversible",
         "levels"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-12",
@@ -1824,8 +1700,7 @@
         "depth",
         "rct",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-12-lossy",
@@ -1840,8 +1715,7 @@
         "depth",
         "ict",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-12-signed-lossy",
@@ -1855,8 +1729,7 @@
       "groups": [
         "irreversible",
         "signed"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-16",
@@ -1871,8 +1744,7 @@
         "depth",
         "rct",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-16-lossy",
@@ -1887,8 +1759,7 @@
         "depth",
         "ict",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-16-signed-lossy",
@@ -1902,8 +1773,7 @@
       "groups": [
         "irreversible",
         "signed"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-8",
@@ -1918,8 +1788,7 @@
         "depth",
         "rct",
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-8-lossy",
@@ -1934,8 +1803,7 @@
         "depth",
         "ict",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-8-lossy-no-mct",
@@ -1948,8 +1816,7 @@
       "warnings": [],
       "groups": [
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-8-no-mct",
@@ -1962,8 +1829,7 @@
       "warnings": [],
       "groups": [
         "reversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "rgb-8-signed-lossy",
@@ -1977,8 +1843,7 @@
       "groups": [
         "irreversible",
         "signed"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "roi",
@@ -1991,8 +1856,7 @@
       "warnings": [],
       "groups": [
         "roi"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "roi-lossy",
@@ -2006,8 +1870,7 @@
       "groups": [
         "irreversible",
         "roi"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-17x16",
@@ -2020,8 +1883,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-17x16-lossy",
@@ -2034,8 +1896,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-1x1",
@@ -2048,8 +1909,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-1x1-lossy",
@@ -2062,8 +1922,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-1x19",
@@ -2076,8 +1935,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-1x19-lossy",
@@ -2090,8 +1948,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-23x1",
@@ -2104,8 +1961,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-23x1-lossy",
@@ -2118,8 +1974,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-2x2",
@@ -2132,8 +1987,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-2x2-lossy",
@@ -2146,8 +2000,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-3x5",
@@ -2160,8 +2013,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-3x5-lossy",
@@ -2174,8 +2026,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-5x3",
@@ -2188,8 +2039,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "size-5x3-lossy",
@@ -2202,8 +2052,7 @@
       "warnings": [],
       "groups": [
         "small"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-1",
@@ -2216,8 +2065,7 @@
       "warnings": [],
       "groups": [
         "code-block-style"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-1-lossy",
@@ -2231,8 +2079,7 @@
       "groups": [
         "code-block-style",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-12",
@@ -2245,8 +2092,7 @@
       "warnings": [],
       "groups": [
         "code-block-style"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-12-lossy",
@@ -2260,8 +2106,7 @@
       "groups": [
         "code-block-style",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-16",
@@ -2274,8 +2119,7 @@
       "warnings": [],
       "groups": [
         "code-block-style"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-16-lossy",
@@ -2289,8 +2133,7 @@
       "groups": [
         "code-block-style",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-2",
@@ -2303,8 +2146,7 @@
       "warnings": [],
       "groups": [
         "code-block-style"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-2-lossy",
@@ -2318,8 +2160,7 @@
       "groups": [
         "code-block-style",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-32",
@@ -2332,8 +2173,7 @@
       "warnings": [],
       "groups": [
         "code-block-style"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-32-lossy",
@@ -2347,8 +2187,7 @@
       "groups": [
         "code-block-style",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-4",
@@ -2361,8 +2200,7 @@
       "warnings": [],
       "groups": [
         "code-block-style"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-4-lossy",
@@ -2376,8 +2214,7 @@
       "groups": [
         "code-block-style",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-5",
@@ -2390,8 +2227,7 @@
       "warnings": [],
       "groups": [
         "code-block-style"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-5-lossy",
@@ -2405,8 +2241,7 @@
       "groups": [
         "code-block-style",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-63",
@@ -2419,8 +2254,7 @@
       "warnings": [],
       "groups": [
         "code-block-style"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-63-lossy",
@@ -2434,8 +2268,7 @@
       "groups": [
         "code-block-style",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-8",
@@ -2448,8 +2281,7 @@
       "warnings": [],
       "groups": [
         "code-block-style"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "style-8-lossy",
@@ -2463,8 +2295,7 @@
       "groups": [
         "code-block-style",
         "irreversible"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "tile-parts-c",
@@ -2477,8 +2308,7 @@
       "warnings": [],
       "groups": [
         "tile-parts"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "tile-parts-l",
@@ -2491,8 +2321,7 @@
       "warnings": [],
       "groups": [
         "tile-parts"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "tile-parts-r",
@@ -2505,8 +2334,7 @@
       "warnings": [],
       "groups": [
         "tile-parts"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "tiles-lossy",
@@ -2520,8 +2348,7 @@
       "groups": [
         "irreversible",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "tiles-offset",
@@ -2535,8 +2362,7 @@
       "groups": [
         "origin",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "tiles-offset-lossy",
@@ -2551,8 +2377,7 @@
         "irreversible",
         "origin",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "tiles-offset-subsampled",
@@ -2567,8 +2392,7 @@
         "origin",
         "subsampling",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "tiles-tiny",
@@ -2581,8 +2405,7 @@
       "warnings": [],
       "groups": [
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "truncated-15",
@@ -2597,8 +2420,7 @@
       ],
       "groups": [
         "damage"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "truncated-35",
@@ -2613,8 +2435,7 @@
       ],
       "groups": [
         "damage"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "truncated-60",
@@ -2629,8 +2450,7 @@
       ],
       "groups": [
         "damage"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "truncated-85",
@@ -2645,8 +2465,7 @@
       ],
       "groups": [
         "damage"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "truncated-99",
@@ -2661,8 +2480,7 @@
       ],
       "groups": [
         "damage"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "truncated-tiles-15",
@@ -2678,8 +2496,7 @@
       "groups": [
         "damage",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "truncated-tiles-35",
@@ -2695,8 +2512,7 @@
       "groups": [
         "damage",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "truncated-tiles-60",
@@ -2712,8 +2528,7 @@
       "groups": [
         "damage",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "truncated-tiles-85",
@@ -2729,8 +2544,7 @@
       "groups": [
         "damage",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "truncated-tiles-99",
@@ -2746,8 +2560,7 @@
       "groups": [
         "damage",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ycc-420",
@@ -2761,8 +2574,7 @@
       "groups": [
         "subsampling",
         "sycc"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ycc-420-10",
@@ -2776,8 +2588,7 @@
       "groups": [
         "subsampling",
         "sycc"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ycc-420-tiles",
@@ -2792,8 +2603,7 @@
         "subsampling",
         "sycc",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ycc-420-tiles-36",
@@ -2808,8 +2618,7 @@
         "subsampling",
         "sycc",
         "tiles"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ycc-422",
@@ -2823,8 +2632,7 @@
       "groups": [
         "subsampling",
         "sycc"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     },
     {
       "id": "ycc-440",
@@ -2838,8 +2646,7 @@
       "groups": [
         "subsampling",
         "sycc"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+      ]
     }
   ]
 }

@@ -430,7 +430,8 @@ internal sealed class JxlAcQuantizer(
             lost[i] = magnitudes[i] == 0 && largestErrors[i] > Limit;
         }
 
-        int raised = lost[1] || lost[2] || lost[3] ? quant + 1 : quant;
+        // libjxl has no cap here, but it reads the 257 it could write as 256.
+        int raised = lost[1] || lost[2] || lost[3] ? Math.Min(quant + 1, JxlQuantizer.QuantMax) : quant;
         if (lost[3])
         {
             thresholds[3] = (float)(Share * largestErrors[3] * raised / quant);

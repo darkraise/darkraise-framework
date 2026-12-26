@@ -47,7 +47,7 @@ internal static class JxlPermutation
     }
 
     // The token of the value under the hybrid uint configuration (0, 0, 0): 0 for 0, else 1 + floor(log2(value)).
-    private static int Context(uint value) =>
+    public static int Context(uint value) =>
         Math.Min(value == 0 ? 0 : 1 + System.Numerics.BitOperations.Log2(value), Contexts - 1);
 
     // Each code is the rank among the values not yet taken; a Fenwick tree over the padded size finds it.

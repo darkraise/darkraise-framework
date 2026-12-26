@@ -235,7 +235,8 @@ internal static class Jpeg2000Decoder
             return false;
         }
 
-        // Fills the planes with the tiles of rows row to end - 1. False when no component has a sample there.
+        // Fills the planes with the tiles of rows row to end - 1. False when no component has a row there; rows of no
+        // column count, because the component of the smallest Dy says how far the picture is and may have no sample at all.
         private bool DecodeRows(int row, int end)
         {
             RectI rows = TileRows(row, end);
@@ -246,7 +247,7 @@ internal static class Jpeg2000Decoder
             foreach (Plane plane in _planes)
             {
                 plane.Begin(Reduced(rows, plane), oneTile);
-                any |= !plane.Rows.IsEmpty;
+                any |= plane.Rows.Height > 0;
             }
             if (!any)
                 return false;

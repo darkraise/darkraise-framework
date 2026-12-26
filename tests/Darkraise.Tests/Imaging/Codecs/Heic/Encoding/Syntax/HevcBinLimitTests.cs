@@ -24,16 +24,18 @@ public class HevcBinLimitTests
         [18, -50, 75, -89, 89, -75, 50, -18],
     ];
 
-    // allowed is what a picture of 64x64 may have for its size: 64 * 64 samples of 12, 15, 16 and 20 bits, over 32.
+    // allowed is what a coded picture of 64x64 may have for its size: 64 * 64 samples of 12, 15, 16 and 20 bits, over 32.
+    // The width is rounded up to a multiple of eight.
     [Theory]
-    [InlineData(8, true, 1536)]
-    [InlineData(10, true, 1920)]
-    [InlineData(8, false, 2048)]
-    [InlineData(10, false, 2560)]
-    public void Every_kind_of_bin_counts_against_the_limit(int depth, bool hasChroma, int allowed)
+    [InlineData(64, 8, true, 1536)]
+    [InlineData(58, 8, true, 1536)]
+    [InlineData(64, 10, true, 1920)]
+    [InlineData(64, 8, false, 2048)]
+    [InlineData(64, 10, false, 2560)]
+    public void Every_kind_of_bin_counts_against_the_limit(int width, int depth, bool hasChroma, int allowed)
     {
-        ushort[]? chroma = hasChroma ? new ushort[32 * 32] : null;
-        HevcEncoderInput input = HevcEncoderInput.Whole(64, 64, new ushort[64 * 64], chroma, chroma);
+        ushort[]? chroma = hasChroma ? new ushort[width / 2 * 32] : null;
+        HevcEncoderInput input = HevcEncoderInput.Whole(width, 64, new ushort[width * 64], chroma, chroma);
         var output = new HevcBitWriter();
         HevcParameterSets.WriteSliceHeader(output, input, new HevcEncoderSettings(depth, 26, HevcSearchEffort.Fast));
         var writer = new HevcCabacWriter(output, new byte[HevcContexts.Count]);

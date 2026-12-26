@@ -11,6 +11,16 @@ namespace Darkraise.Imaging.Codecs.Heic.Encoding;
 // One frame to a HEIC file: planes, pictures, container.
 internal static class HeicStillEncoder
 {
+    internal static readonly PixelFormat[] Formats =
+    [
+        PixelFormat.Gray8,
+        PixelFormat.Gray16,
+        PixelFormat.Rgb8,
+        PixelFormat.Rgba8,
+        PixelFormat.Rgb16,
+        PixelFormat.Rgba16,
+    ];
+
     // The longest side of a grid's tile, and the most tiles a grid has along a side.
     internal const int MaxTileSide = 4096;
     private const int MaxTiles = 256;
@@ -24,30 +34,53 @@ internal static class HeicStillEncoder
     // The HEVC QP of a quality: (100 - quality) / 2, so 100 is QP 0 and 0 is QP 50.
     internal static int Qp(int quality) => (100 - quality) / 2;
 
-    // Encodes frame's pixels and metadata and writes the whole file to output in one pass, only after every picture is
-    // coded, so a failure or a cancellation writes nothing. Alpha is coded as a 4:0:0 auxiliary picture and left out when
-    // every sample is opaque. The frame's buffer is read during the call only. Throws ArgumentException, before any plane
-    // is allocated, when a grid would need more than 256 columns or rows, a plane would pass the largest array or the EXIF
-    // block holds no TIFF header. finished is a test's, as HevcPictureEncoder.Encode's: it gets the colour's tiles in
-    // raster order, then the alpha's, and copies what it keeps, because the next tile takes a tile's memory.
+    // Encodes the one frame's pixels and metadata and writes the whole file to output in one pass, only after every picture
+    // is coded, so a failure or a cancellation writes nothing. Alpha is coded as a 4:0:0 auxiliary picture and left out when
+    // every sample is opaque. Throws ArgumentException when there is no frame or more than one and, before any plane is
+    // allocated, when the frame's format is none of Formats, a grid would need more than 256 columns or rows, a plane would
+    // pass the largest array or the EXIF block holds no TIFF header. finished is a test's, as HevcPictureEncoder.Encode's: it
+    // gets the colour's tiles in raster order, then the alpha's, and copies what it keeps, because the next tile takes a
+    // tile's memory.
     internal static void Encode(
+        IEnumerable<EncodeFrame> frames,
         Stream output,
-        EncodeFrame frame,
         HeicEncoderOptions options,
         CancellationToken cancellationToken,
         Action<HevcEncoderPicture>? finished = null
     )
     {
+        ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);
-        ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
-        PixelBuffer source = frame.Buffer;
+        using IEnumerator<EncodeFrame> frame = frames.GetEnumerator();
+        if (!frame.MoveNext())
+            throw new ArgumentException("There is no frame to encode.", nameof(frames));
+        PixelBuffer source = frame.Current.Buffer;
+        if (Array.IndexOf(Formats, source.Format) < 0)
+            throw new ArgumentException($"HEIC encodes {string.Join(", ", Formats)}, not {source.Format}.", nameof(frames));
+        HeifStill still = Code(source, nameof(frames), options, finished, cancellationToken);
+
+        // Checked only now: the caller may reuse the first frame's buffer once the enumerator advances.
+        if (frame.MoveNext())
+            throw new ArgumentException("HEIC encodes a single frame.", nameof(frames));
+        HeifStillWriter.Write(output, still, cancellationToken);
+    }
+
+    private static HeifStill Code(
+        PixelBuffer source,
+        string paramName,
+        HeicEncoderOptions options,
+        Action<HevcEncoderPicture>? finished,
+        CancellationToken cancellationToken
+    )
+    {
         var size = new SizeI(source.Width, source.Height);
-        SizeI tile = TileSize(Even(size.Width), Even(size.Height));
+        SizeI tile = TileSize(size.Width, size.Height, paramName);
         ImageMetadata? metadata = options.Metadata;
         byte[]? exif = ExifOrientation.Stamp(metadata?.Exif, source.Orientation);
-        CheckExif(exif);
+        if (exif is { Length: > 0 })
+            HeifStillWriter.TiffHeader(exif);
 
         int bitDepth = options.BitDepth ?? (source.Format.SampleType == SampleType.UInt16 ? 10 : 8);
         HevcSearchEffort effort = options.Fast ? HevcSearchEffort.Fast : HevcSearchEffort.Slow;
@@ -62,7 +95,7 @@ internal static class HeicStillEncoder
             alpha = EncodeImage(alphaPlanes, size, tile, alphaSettings, finished, cancellationToken);
         }
 
-        var still = new HeifStill
+        return new HeifStill
         {
             Brands = Brands(colour, hasCleanAperture: size != new SizeI(planes.Width, planes.Height)),
             Colour = colour,
@@ -74,19 +107,6 @@ internal static class HeicStillEncoder
             Xmp = metadata?.Xmp,
             Orientation = source.Orientation,
         };
-        cancellationToken.ThrowIfCancellationRequested();
-        HeifStillWriter.Write(output, still);
-    }
-
-    // HeifStillWriter refuses the same blocks, but only once every picture is coded: those without a TIFF header that at
-    // least a byte follows.
-    private static void CheckExif(byte[]? exif)
-    {
-        if (exif is not { Length: > 0 })
-            return;
-        ReadOnlySpan<byte> searched = exif.AsSpan(..^1);
-        if (searched.IndexOf("MM\0*"u8) < 0 && searched.IndexOf("II*\0"u8) < 0)
-            throw new ArgumentException("The EXIF block holds no TIFF header.", nameof(exif));
     }
 
     // BT.709's primaries and the sRGB transfer, or neither named when a profile says what the colours are. The matrix and
@@ -96,29 +116,38 @@ internal static class HeicStillEncoder
             ? new HeifColourBox(2, 2, Matrix, FullRange: true)
             : new HeifColourBox(1, 13, Matrix, FullRange: true);
 
-    // The size every tile of a picture of these even sides has: the picture's own when one coded picture holds it (its
-    // sides, rounded up to multiples of eight, within HevcLevels), else a grid's. A grid has ceil(side / MaxTileSide)
+    // The size every tile of a picture of these sides has: the picture's own, made even, when one coded picture holds it
+    // (its sides, rounded up to multiples of eight, within HevcLevels), else a grid's. A grid has ceil(side / MaxTileSide)
     // tiles along a side, each the smallest multiple of 64 that lets them cover it, so 64 to MaxTileSide samples.
-    // Throws ArgumentException when a side would need more than 256 tiles, which is what a grid's bytes hold, or the luma
-    // plane more samples than the largest array.
-    internal static SizeI TileSize(int width, int height)
+    // Throws ArgumentException for paramName when a side would need more than 256 tiles, which is what a grid's bytes
+    // hold, or the luma plane more samples than the largest array.
+    internal static SizeI TileSize(int width, int height, string paramName)
     {
-        if ((long)width * height > Array.MaxLength)
-            throw new ArgumentException($"A HEIC picture of {width}x{height} samples passes the largest array.");
+        if ((long)Even(width) * Even(height) > Array.MaxLength)
+        {
+            throw new ArgumentException(
+                $"The planes of a {width}x{height} picture, with even sides, pass the largest array.",
+                paramName
+            );
+        }
+
         long codedWidth = (width + 7L) & ~7L;
         long codedHeight = (height + 7L) & ~7L;
         bool isOnePicture =
             Math.Max(codedWidth, codedHeight) <= HevcLevels.MaxSide && codedWidth * codedHeight <= HevcLevels.MaxSamples;
-        return isOnePicture ? new SizeI(width, height) : new SizeI(TileSide(width), TileSide(height));
+        return isOnePicture
+            ? new SizeI(Even(width), Even(height))
+            : new SizeI(TileSide(width, paramName), TileSide(height, paramName));
     }
 
-    private static int TileSide(int side)
+    private static int TileSide(int side, string paramName)
     {
         int count = Tiles(side, MaxTileSide);
         if (count > MaxTiles)
         {
             throw new ArgumentException(
-                $"A HEIC grid has at most {MaxTiles} tiles of {MaxTileSide} samples a side, too few for {side} samples."
+                $"A HEIC grid has at most {MaxTiles} tiles of {MaxTileSide} samples a side, too few for {side} samples.",
+                paramName
             );
         }
 

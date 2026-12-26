@@ -29,53 +29,17 @@ internal static class AvifRows
         int passes
     )
     {
-        ArgumentNullException.ThrowIfNull(registry);
-        ArgumentNullException.ThrowIfNull(inputs);
-        var codec = new AvifCodec();
         (AvifEncoderOptions encoderOptions, int photos) = Options(options, speed);
-        if (inputs.Count < photos)
-        {
-            throw new BenchUsageException($"an AVIF row encodes {photos} photographs and was given {inputs.Count} inputs");
-        }
-
-        List<IByteSource> sources = CodecRowHelpers.Sources([.. inputs.Take(photos)]);
-        var buffers = new List<PixelBuffer>(sources.Count);
-        var streams = new List<MemoryStream>(sources.Count);
-        try
-        {
-            for (int i = 0; i < sources.Count; i++)
-            {
-                CodecRowHelpers.RequireEightBit(registry, sources[i], i);
-                buffers.Add(registry.DecodeToBuffer(sources[i], target: PixelFormat.Rgb8));
-                streams.Add(new MemoryStream());
-            }
-
-            double[] times = BenchProtocol.Time(
-                warmup,
-                passes,
-                () =>
-                {
-                    for (int i = 0; i < buffers.Count; i++)
-                    {
-                        streams[i].SetLength(0);
-                        codec.Encode([new EncodeFrame(buffers[i])], streams[i], encoderOptions, CancellationToken.None);
-                    }
-                }
-            );
-
-            long[] bytesOut = [.. streams.Select(s => s.Length)];
-            List<ReadOnlyMemory<byte>> files =
-            [
-                .. streams.Select(s => new ReadOnlyMemory<byte>(s.GetBuffer(), 0, (int)s.Length)),
-            ];
-            return new RowResult(times, Checksum.OfBytes(files), bytesOut);
-        }
-        finally
-        {
-            CodecRowHelpers.DisposeAll(streams);
-            CodecRowHelpers.DisposeAll(buffers);
-            CodecRowHelpers.DisposeAll(sources);
-        }
+        return CodecRowHelpers.EncodePhotographs(
+            registry,
+            inputs,
+            photos,
+            "an AVIF row",
+            new AvifCodec(),
+            encoderOptions,
+            warmup,
+            passes
+        );
     }
 
     public static RowResult RunDecode(
@@ -90,12 +54,7 @@ internal static class AvifRows
         ArgumentNullException.ThrowIfNull(inputs);
         var codec = new AvifCodec();
         (AvifEncoderOptions encoderOptions, int photos) = Options(options, DecodeSpeed);
-        if (inputs.Count < photos)
-        {
-            throw new BenchUsageException($"an AVIF row encodes {photos} photographs and was given {inputs.Count} inputs");
-        }
-
-        List<IByteSource> sources = CodecRowHelpers.Sources([.. inputs.Take(photos)]);
+        List<IByteSource> sources = CodecRowHelpers.Photographs(inputs, photos, "an AVIF row");
         var files = new List<IByteSource>(sources.Count);
         var decoded = new List<PixelBuffer>(sources.Count);
         try

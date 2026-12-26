@@ -9,6 +9,7 @@ public static class FuzzTargets
         JpegDecodeTarget.Target,
         JxlDecodeTarget.Target,
         JxlJbrdTarget.Target,
+        JxlEncodeTarget.Target,
         GifDecodeTarget.Target,
         DdsDecodeTarget.Target,
         WebPDecodeTarget.Target,
@@ -55,6 +56,7 @@ public static class FuzzTargets
         AvifDecodeTarget.Target,
         Av1FrameTarget.Target,
         HeicDecodeTarget.Target,
+        HeicEncodeTarget.Target,
         HevcStreamTarget.Target,
         FontSfntTarget.Target,
         FontWoff2Target.Target,
@@ -69,6 +71,7 @@ public static class FuzzTargets
         Jbig2DecodeTarget.Target,
         RawDngTarget.Target,
         RawLosslessJpegTarget.Target,
+        Jpeg2000DecodeTarget.Target,
         .. SelfTestTargets.All,
     ];
 

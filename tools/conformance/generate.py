@@ -17,7 +17,7 @@ generate.py <format> --build-only [--root <dir>]
 corpus it prints the Git LFS patterns of the corpus's own cases and references.
 A values corpus (icc, resample, metadata, serving, fonts, the AVIF, HEVC, HEIC, JPEG XL, shaping and unicode corpora;
 kind "values") is written whole by its own generator script, which builds its pinned reference itself: no tool option
-applies, nothing is carried, and --verify compares the two directories byte for byte.
+applies, nothing is carried, and --verify compares the two directories byte for byte, .gz files unpacked.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
 bmp-suite, qoi-suite: --check-tool is png_reference, which reads the suite's own PNG reference images.
@@ -68,6 +68,9 @@ FORMATS = {
     "jpeg-xl": {"kind": "values", "generator": "jxl_generate.py", "arguments": ["--corpus", "jpeg-xl"]},
     "jpeg-xl-full": {"kind": "values", "generator": "jxl_generate.py", "arguments": ["--corpus", "jpeg-xl-full"],
                      "materialize": ["--materialize", "jpeg-xl-full"]},
+    # The JPEG XL encoder's corpus: jxl_encode_generate.py builds libjxl 0.11.2 with the trace patch
+    # (jxl_encode_build.py) and reads other corpora's photographs, JPEGs and profiles.
+    "jpeg-xl-encode": {"kind": "values", "generator": "jxl_encode_generate.py", "timeout": 7200},
     "png-apng": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "decode"},
     "png-encode": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "encode"},
     "gif": {"source": "gif_reference.c", "build": "libnsgif-giflib", "tolerance": "conformance/gif", "kind": "decode"},
@@ -208,6 +211,9 @@ FORMATS = {
                    "materialize": ["--materialize"]},
     # The HEIC corpus: heic_generate.py wraps HM streams in HEIF files and reads them back with dec265 and libheif.
     "heic": {"kind": "values", "generator": "heic_generate.py", "timeout": 3600},
+    # The HEIC encoder's corpus: heic_encode_generate.py builds the pinned Kvazaar and libavif's plane converter
+    # (heic_encode_build.py) beside the heic corpus's references, which judge every stream.
+    "heic-encode": {"kind": "values", "generator": "heic_encode_generate.py", "timeout": 7200},
     # The TIFF corpora: tiff_generate.py writes the commit matrix through tiff_reference (libtiff 4.7.1 with the
     # pinned zlib and libjpeg-turbo, built by the libtiff recipe) and decodes it and the pinned archives' files.
     "tiff": {"source": "tiff_reference.c", "build": "libtiff", "tolerance": "conformance/tiff", "kind": "decode"},
@@ -223,6 +229,12 @@ FORMATS = {
     # source.json and cases.json: --materialize fetches the files by their pins.
     "raw-dng": {"kind": "values", "generator": "raw_generate.py", "timeout": 3600},
     "raw-dng-full": {"kind": "values", "generator": "raw_full.py", "timeout": 3600, "materialize": ["--materialize"]},
+    # The JPEG 2000 corpora: jpeg2000_generate.py builds OpenJPEG and OpenJPH (jpeg2000_build.py) and writes the commit
+    # matrix, or decodes the T.803 codestreams, which source.json pins file by file and nobody may redistribute.
+    # jpeg2000-encode holds the hashes of what opj_compress writes, which the managed encoder has to give.
+    "jpeg2000": {"build": "openjpeg", "tolerance": "conformance/jpeg2000", "kind": "decode"},
+    "jpeg2000-t803": {"build": "openjpeg", "tolerance": "conformance/jpeg2000", "kind": "decode"},
+    "jpeg2000-encode": {"kind": "values", "generator": "jpeg2000_generate.py", "arguments": ["--encode"]},
 }
 AVIF_BUILD_FORMATS = ("avif-encode", "avif-decode", "av1-streams", "avif-decode-full", "av1-streams-full")
 VALUES_TIMEOUT_SECONDS = 1800
@@ -459,15 +471,21 @@ def main(argv):
             metadata = f" perl {EXIFTOOL_PERL_SPEC}" if args.format.startswith("metadata") else ""
             # avif_build.py builds libaom (Perl, make) and its own cmake, meson and ninja.
             avif = " perl make" if args.format in AVIF_BUILD_FORMATS else ""
+            # heic_encode_build.py builds libavif with them too.
+            avif = " perl" if args.format == "heic-encode" else avif
             # fonts_generate.py builds FreeType (configure, make) and woff2 (C++).
             fonts = " c++ make" if args.format == "fonts" else ""
             # hevc_build.py builds HM (make, C++, patch) and libheif, libde265 and x265 with the pinned cmake.
-            hevc = " c++ make patch" if args.format in ("hevc", "hevc-jctvc", "heic") else ""
+            hevc = " c++ make patch" if args.format in ("hevc", "hevc-jctvc", "heic", "heic-encode") else ""
             # jbig2_build.py builds jbig2dec, jbig2enc (C++) and Leptonica (the pinned cmake, make).
             jbig2 = " c++ make pdfimages=poppler-utils" if args.format.startswith("jbig2") else ""
             # raw_build.py builds LibRaw and Adobe's DNG SDK (C++, the pinned cmake and make).
             raw = " c++ make" if args.format.startswith("raw-dng") else ""
-            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc + jbig2 + raw)
+            # jpeg2000_build.py compiles OpenJPH, which is C++.
+            jpeg2000 = " c++" if args.format == "jpeg2000-encode" else ""
+            # jxl_encode_build.py builds libjxl (make, C++, patch) with the pinned cmake.
+            jxl = " c++ make patch" if args.format == "jpeg-xl-encode" else ""
+            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc + jbig2 + raw + jpeg2000 + jxl)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -477,6 +495,8 @@ def main(argv):
             print("cc=gcc cmake python3 curl git-lfs")
         elif spec.get("build") == "libtiff":
             print("cc=gcc cmake make python3 curl git-lfs")
+        elif spec.get("build") == "openjpeg":
+            print("cc=gcc c++ python3 curl git-lfs")
         else:
             print(f"cc=gcc pkg-config=pkg-config pkg:{spec['pkg_config']}={spec['apt']} python3 curl git-lfs")
         return 0
@@ -498,11 +518,17 @@ def main(argv):
             if args.format == "heic":
                 paths = [f"{corpus}/cases/**", f"{corpus}/references/**"] + run(
                     [sys.executable, os.path.join(HERE, "heic_generate.py"), "--inputs"]).stdout.split()
+            if args.format == "heic-encode":
+                paths = [f"{corpus}/references/**"] + run(
+                    [sys.executable, os.path.join(HERE, "heic_encode_generate.py"), "--inputs"]).stdout.split()
             # Its streams come from the pinned zips: the generator reads no committed file.
             if args.format == "hevc-jctvc":
                 paths = []
             # Its pages come from the pinned archives.
             if args.format == "jbig2-full":
+                paths = []
+            # Its sources are made from seeds.
+            if args.format == "jpeg2000-encode":
                 paths = []
             # The suite's files are fetched by their pins; the commit set recompresses conformance/jpeg's JPEGs.
             if args.format == "jpeg-xl-full":
@@ -520,6 +546,8 @@ def main(argv):
             if args.format == "jpeg-xl":
                 paths = [f"{corpus}/cases/**"] + run(
                     [sys.executable, os.path.join(HERE, "jxl_generate.py"), "--inputs"]).stdout.split()
+            if args.format == "jpeg-xl-encode":
+                paths += run([sys.executable, os.path.join(HERE, "jxl_encode_generate.py"), "--inputs"]).stdout.split()
             if args.format in AVIF_BUILD_FORMATS[1:]:
                 paths = [f"{corpus}/cases/**"] + run(
                     [sys.executable, os.path.join(HERE, "avif_decode_generate.py"), "--inputs", args.format]).stdout.split()
@@ -595,18 +623,33 @@ def main(argv):
         return 1
 
 
+def values_command(spec, out_dir):
+    return [sys.executable, os.path.join(HERE, spec["generator"]), *spec.get("arguments", ()), "--out", out_dir]
+
+
 def generate_values(spec, out_dir):
     """Runs a values corpus's own generator, which writes every file of the corpus into out_dir."""
     out_dir = os.path.abspath(out_dir)
     if os.path.lexists(out_dir):
         raise GenerateError(f"out-dir exists: {out_dir}")
-    run([sys.executable, os.path.join(HERE, spec["generator"]), *spec.get("arguments", ()), "--out", out_dir],
-        timeout=spec.get("timeout", VALUES_TIMEOUT_SECONDS))
+    run(values_command(spec, out_dir), timeout=spec.get("timeout", VALUES_TIMEOUT_SECONDS))
+
+
+def unpacked(name, data):
+    """What the bytes of a corpus file say: those a .gz file packs, since zlib versions pack them differently."""
+    return gzip.decompress(data) if name.endswith(".gz") else data
+
+
+def same_content(name, a, b):
+    try:
+        return a == b or unpacked(name, a) == unpacked(name, b)
+    except (OSError, EOFError, zlib.error):
+        return False
 
 
 def verify_values(name, committed, generated, test_written=()):
     """The problems of a values corpus's regeneration: every file of either directory that the other lacks or holds
-    with other bytes, by its path in the corpus, except under the prefixes a test writes."""
+    with other content (same_content), by its path in the corpus, except under the prefixes a test writes."""
     problems = []
     a, b = ({rel: digest for rel, digest in list_files(root, "").items() if not rel.startswith(tuple(test_written))}
             for root in (committed, generated))
@@ -616,7 +659,12 @@ def verify_values(name, committed, generated, test_written=()):
         elif rel not in a:
             problems.append(f"extra: {rel}")
         elif a[rel] != b[rel]:
-            with open(os.path.join(committed, *rel.split("/")), "rb") as f:
+            path = os.path.join(committed, *rel.split("/"))
+            if rel.endswith(".gz"):
+                with open(path, "rb") as f, open(os.path.join(generated, *rel.split("/")), "rb") as g:
+                    if same_content(rel, f.read(), g.read()):
+                        continue
+            with open(path, "rb") as f:
                 pointer = f.read(len(LFS_POINTER_PREFIX)) == LFS_POINTER_PREFIX
             problems.append(f"differs: {rel}" + (
                 f" (the committed file is a Git LFS pointer: fetch conformance/{name} first)" if pointer else ""))
@@ -696,6 +744,10 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
             return
         if spec.get("build") == "libtiff":
             generate_tiff(name, spec, source, tree, work, root, reference_tool, carried)
+            os.replace(tree, out_dir)
+            return
+        if spec.get("build") == "openjpeg":
+            generate_jpeg2000(name, spec, source, tree, work, root, carried)
             os.replace(tree, out_dir)
             return
         if spec.get("suite") == "libwebp-test-data":
@@ -1162,6 +1214,48 @@ def generate_tiff(name, spec, source, tree, work, root, reference_tool, carried)
             "library": "libtiff",
             "version": run([tool, "--version"]).stdout.strip(),
             "compiler": "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip(),
+            "os": os_name(),
+            "canonical": "rgba16",
+        },
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def generate_jpeg2000(name, spec, source, tree, work, root, carried):
+    """Writes a JPEG 2000 corpus into tree through jpeg2000_generate.py, keeping the pending marks of a carried
+    manifest. The T.803 set's files are fetched one by one, each by its own pin, and OpenJPEG's decodes of them checked
+    against the standard's class 1 references first."""
+    rows_path, marks_path = os.path.join(work, "rows.json"), os.path.join(work, "marks.json")
+    with open(marks_path, "w", encoding="utf-8") as f:
+        json.dump({case["id"]: case["pending"] for case in (carried or {}).get("cases", []) if case.get("pending")}, f)
+    command = [sys.executable, os.path.join(HERE, "jpeg2000_generate.py"), "--out", tree, "--rows", rows_path,
+               "--marks", marks_path]
+    if source["set"] == "t803":
+        folders = {folder: os.path.join(work, folder) for folder in ("t803", "baseline", "htj2k")}
+        for folder in folders.values():
+            os.makedirs(folder)
+        for entry in source["sources"]:
+            if entry["kind"] == "library":
+                continue
+            folder = "baseline" if entry["kind"] == "baseline" else "htj2k" if "/htj2k/" in entry["path"] else "t803"
+            shutil.copyfile(fetch(entry), os.path.join(folders[folder], entry["name"]))
+        for option, folder in folders.items():
+            command += [f"--{option}", folder]
+    print(run(command, timeout=GENERATOR_TIMEOUT_SECONDS).stdout, end="")
+    with open(rows_path, encoding="utf-8") as f:
+        cases = json.load(f)
+    if source.get("byteCap"):
+        check_caps(name, source, tree, len(cases), root)
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {
+            "library": "openjpeg",
+            "version": next(entry["version"] for entry in source["sources"] if entry["name"] == "openjpeg"),
+            "compiler": run(["cc", "--version"]).stdout.splitlines()[0].strip(),
             "os": os_name(),
             "canonical": "rgba16",
         },
@@ -4518,8 +4612,9 @@ def verify(generated, committed):
                 strict.append(f"differs: {rel}")
 
     # An encode corpus's maths.log (every maths call the reference made) and its SIMD-on record are part of what it
-    # proves: the benchmark labels its rows exact from the committed simdOnMatches.
-    for name in ("maths.log",):
+    # proves: the benchmark labels its rows exact from the committed simdOnMatches. The JPEG 2000 corpora hold the
+    # reference's samples and single steps beside the manifest.
+    for name in ("maths.log", "components.json", "vectors.json"):
         a, b = (os.path.join(root, name) for root in (generated, committed))
         if (os.path.isfile(a) or os.path.isfile(b)) and (
                 not os.path.isfile(a) or not os.path.isfile(b) or file_sha256(a) != file_sha256(b)):

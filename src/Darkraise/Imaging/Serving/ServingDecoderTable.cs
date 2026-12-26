@@ -35,6 +35,7 @@ internal static class ServingDecoderTable
         ["heic"] = new(0, 5, 1),
         ["tiff"] = new(53_248, 381, 1),
         ["jbig2"] = new(233_472, 334, 1, UnitsPerByte: 8),
+        ["jpeg2000"] = new(307_200, 36, 1),
     };
 
     // A codec nobody measured, such as a host's, gets the row-wise maximum, and is taken to count bytes: a guess the README

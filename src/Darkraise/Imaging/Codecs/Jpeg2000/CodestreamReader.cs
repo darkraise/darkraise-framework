@@ -98,14 +98,13 @@ internal static class CodestreamReader
             catch (FileFormatException damage)
                 when (_tileParts > 0 && damage is MalformedFileException or UnsupportedFormatException)
             {
-                warnings.Add(new DecodeWarning(Jpeg2000Warnings.Damaged, damage.Message));
+                Jp2Boxes.Warn(warnings, Jpeg2000Warnings.Damaged, damage.Message);
             }
             if (truncated)
-                warnings.Add(
-                    new DecodeWarning(
-                        Jpeg2000Warnings.Truncated,
-                        "The JPEG 2000 codestream ends before its last tile-part does; the picture lacks what is missing."
-                    )
+                Jp2Boxes.Warn(
+                    warnings,
+                    Jpeg2000Warnings.Truncated,
+                    "The JPEG 2000 codestream ends before its last tile-part does; the picture lacks what is missing."
                 );
 
             foreach (var (tile, headers) in _tileHeaders)

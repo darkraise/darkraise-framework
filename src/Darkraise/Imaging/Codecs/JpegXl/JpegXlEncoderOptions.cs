@@ -1,7 +1,11 @@
 namespace Darkraise.Imaging.Codecs.JpegXl;
 
 /// <summary>Options of <see cref="JpegXlCodec"/>'s encoder.</summary>
-/// <remarks>The encoded bytes depend only on the pixels and these options, not on the processor or the host.</remarks>
+/// <remarks>The same picture and options give the same bytes on every processor, whatever vector instructions it has. Another
+/// operating system's mathematics library may round a power or a logarithm differently, which can change the encoder's
+/// choices and so the file, never what these options ask for. The file of
+/// <see cref="JpegXlCodec.TryRecompressJpeg"/> may also differ between versions of .NET, never the JPEG that comes back.
+/// </remarks>
 public sealed record JpegXlEncoderOptions : EncoderOptions
 {
     // From here libjxl halves the picture first, which this encoder does not.

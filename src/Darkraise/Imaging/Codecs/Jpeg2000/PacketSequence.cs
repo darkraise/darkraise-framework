@@ -80,16 +80,15 @@ internal sealed class PacketSequence
             _cancellationToken.ThrowIfCancellationRequested();
             int layers = Math.Min(change.LayerEnd, _coding.Layers);
             // In component and then resolution order, as they were made.
-            ResolutionPackets[] chosen =
-            [
-                .. _resolutions.Where(resolution =>
+            ResolutionPackets[] chosen = Array.FindAll(
+                _resolutions,
+                resolution =>
                     resolution.Component >= change.ComponentStart
                     && resolution.Component < change.ComponentEnd
                     && resolution.Resolution >= change.ResolutionStart
                     && resolution.Resolution < change.ResolutionEnd
                     && resolution.LayersGiven < layers
-                ),
-            ];
+            );
             if (chosen.Length == 0)
                 continue;
             IEnumerable<PacketPosition> packets = change.Progression switch
@@ -118,7 +117,7 @@ internal sealed class PacketSequence
         {
             // Gathered anew only where a resolution joins, so that many finished ones do not cost a look a layer.
             int from = layer;
-            ResolutionPackets[] open = [.. resolutions.Where(r => r.LayersGiven <= from)];
+            ResolutionPackets[] open = Array.FindAll(resolutions, r => r.LayersGiven <= from);
             int next = resolutions.Where(r => r.LayersGiven > from).Select(r => r.LayersGiven).Append(layers).Min();
             for (; layer < next; layer++)
                 foreach (ResolutionPackets resolution in open)

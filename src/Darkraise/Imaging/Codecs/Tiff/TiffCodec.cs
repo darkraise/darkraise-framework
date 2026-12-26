@@ -36,6 +36,9 @@ public sealed class TiffCodec : IImageCodec
 
     private static readonly ImageFormatInfo Info = new("tiff", "TIFF", ["image/tiff"], [".tif", ".tiff"]);
 
+    // What EncodeFormats hands out: a caller that casts the list back cannot rewrite the array the encoder checks.
+    private static readonly IReadOnlyList<PixelFormat> EncodedList = Array.AsReadOnly(TiffEncoder.Formats);
+
     /// <inheritdoc />
     public ImageFormatInfo Format => Info;
 
@@ -44,7 +47,7 @@ public sealed class TiffCodec : IImageCodec
         CodecCapabilities.Decode | CodecCapabilities.Encode | CodecCapabilities.MultiFrameDecode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => TiffEncoder.Formats;
+    public IReadOnlyList<PixelFormat> EncodeFormats => EncodedList;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport =>

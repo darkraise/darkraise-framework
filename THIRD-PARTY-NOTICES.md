@@ -346,8 +346,50 @@ The JPEG XL readers under `src/Darkraise/Imaging/Codecs/JpegXl/` that open with 
 [libjxl](https://github.com/libjxl/libjxl) 0.11.2, the JPEG XL reference implementation: `Bitstream/JxlEntropyDecoder.cs`
 (`lib/jxl/dec_ans.cc`, `ans_common.cc`, `dec_huffman.cc`, `dec_context_map.cc`), `Bitstream/JxlHeader.cs`
 (`lib/jxl/headers.cc`, `image_metadata.cc`, `color_encoding_internal.cc`, `fields.cc`, `icc_codec.cc`, `decode.cc`) and
-`Bitstream/JxlIccPredictor.cs` (`lib/jxl/icc_codec.cc`, `enc_icc_codec.cc`, `icc_codec_common.cc`). libjxl is distributed
-under this licence (its `LICENSE` file):
+`Bitstream/JxlIccPredictor.cs` (`lib/jxl/icc_codec.cc`, `enc_icc_codec.cc`, `icc_codec_common.cc`).
+
+The JPEG XL encoder under `src/Darkraise/Imaging/Codecs/JpegXl/Encoding/` is ported from the same release; the origins
+are relative to `lib/jxl/`: `JxlEncoderParameters.cs` (`enc_frame.cc`, `enc_cache.cc`); `JxlFileWriter.cs`
+(`encode.cc`); `JxlFrameEncoder.cs` (`enc_frame.cc`, `enc_modular.cc`); `JxlLossyPipeline.cs` (`enc_heuristics.cc`,
+`enc_frame.cc`); in `Bitstream/`: `JxlAnsEncoder.cs` (`enc_ans.cc`, `enc_ans.h`, `ans_common.cc`, `ans_common.h`);
+`JxlBitWriter.cs` (`enc_bit_writer.cc`, `enc_fields.cc`, `fields.cc`); `JxlContextMapEncoder.cs` (`enc_context_map.cc`);
+`JxlEntropyEncoder.cs` (`enc_ans.cc`, `enc_ans.h`, `dec_ans.h`, `dec_ans.cc`); `JxlFieldWriter.cs` (`enc_fields.cc`,
+`fields.cc`); `JxlHeaderFields.cs` (`enc_fields.cc`, `enc_toc.cc`, `headers.cc`, `image_metadata.cc`,
+`color_encoding_internal.cc`, `frame_header.cc`, `loop_filter.cc`); `JxlHistogramClustering.cs` (`enc_cluster.cc`,
+`enc_cluster.h`); `JxlHistogramParameters.cs` (`enc_ans_params.h`, `enc_ans.cc`); `JxlIccWriter.cs`
+(`enc_icc_codec.cc`); `JxlLz77.cs` (`enc_ans.cc`, `dec_ans.h`); `JxlPrefixEncoder.cs` (`enc_huffman.cc`,
+`enc_huffman_tree.cc`); in `Jpeg/`: `JxlJpegDataFields.cs` (`jpeg/jpeg_data.cc`, `jpeg/enc_jpeg_data.cc`);
+`JxlJpegFrame.cs` (`enc_frame.cc`); `JxlJpegParser.cs` (`jpeg/enc_jpeg_data_reader.cc`); `JxlJpegRecompressor.cs`
+(`jpeg/enc_jpeg_data.cc`); `JxlJpegScanReader.cs` (`jpeg/enc_jpeg_data_reader.cc`, `jpeg/enc_jpeg_huffman_decode.cc`);
+`JxlJpegSegments.cs` (`jpeg/enc_jpeg_data.cc`); in `Modular/`: `JxlEncodeImage.cs` (`modular/modular_image.h`);
+`JxlFixedTrees.cs` (`modular/encoding/enc_encoding.cc`); `JxlForwardPalette.cs` (`modular/transform/enc_palette.cc`);
+`JxlForwardRct.cs` (`modular/transform/enc_rct.cc`); `JxlModularCost.cs` (`enc_modular.cc`, `enc_cluster.cc`);
+`JxlModularTransforms.cs` (`enc_modular.cc`); `JxlModularWriter.cs` (`enc_modular.cc`,
+`modular/encoding/enc_encoding.cc`); `JxlNeighbours.cs` (`modular/encoding/context_predict.h`); `JxlSampleTokenizer.cs`
+(`modular/encoding/enc_encoding.cc`, `modular/encoding/encoding.cc`); `JxlTreeBuilder.cs` (`enc_modular.cc`,
+`modular/encoding/enc_encoding.cc`, `modular/encoding/enc_ma.cc`); `JxlTreeLearner.cs` (`modular/encoding/enc_ma.cc`);
+`JxlTreeSamples.cs` (`modular/encoding/enc_ma.cc`, `modular/encoding/enc_encoding.cc`); in `VarDct/`:
+`JxlAcQuantizer.cs` (`enc_group.cc`, `quantizer.h`, `quantizer-inl.h`); `JxlAdaptiveQuantization.cs`
+(`enc_adaptive_quantization.cc`, `enc_heuristics.cc`, `quantizer.cc`); `JxlBlockContextSearch.cs` (`enc_heuristics.cc`);
+`JxlCoefficientOrders.cs` (`enc_coeff_order.cc`); `JxlCoefficientTokens.cs` (`enc_entropy_coder.cc`);
+`JxlCorrelationSearch.cs` (`enc_chroma_from_luma.cc`); `JxlDcQuantizer.cs` (`enc_modular.cc`, `quantizer.h`,
+`compressed_dc.cc`); `JxlDcStreams.cs` (`enc_modular.cc`); `JxlForwardDct.cs` (`dct-inl.h`); `JxlForwardTransforms.cs`
+(`enc_transforms-inl.h`); `JxlFrameQuantizer.cs` (`enc_frame.cc`, `enc_cache.cc`); `JxlInputProfile.cs`
+(`cms/jxl_cms.cc`, `cms/color_encoding_cms.h`, `cms/transfer_functions-inl.h`); `JxlInverseGaborish.cs`
+(`enc_gaborish.cc`); `JxlInverseTransforms.cs` (`dec_transforms-inl.h`); `JxlQuantMasking.cs`
+(`enc_adaptive_quantization.cc`); `JxlQuantTableStreams.cs` (`enc_quant_weights.cc`, `enc_modular.cc`);
+`JxlSharpnessSearch.cs` (`enc_heuristics.cc`, `dec_group.cc`, `epf.cc`); `JxlStrategySearch.cs` (`enc_ac_strategy.cc`);
+`JxlSymmetricFilter.cs` (`convolve_symmetric5.cc`); `JxlTileSearch.cs` (`enc_ac_strategy.cc`,
+`enc_chroma_from_luma.cc`); `JxlVarDctState.cs` (`ac_context.h`, `compressed_dc.cc`, `frame_dimensions.h`);
+`JxlVarDctWriter.cs` (`enc_frame.cc`, `enc_group.cc`, `enc_chroma_from_luma.cc`, `quantizer.cc`); `JxlXybConverter.cs`
+(`enc_xyb.cc`, `base/fast_math-inl.h`, `image_ops.cc`). The test support's SSIMULACRA 2 metric is ported too:
+`tests/Darkraise.Imaging.Testing/Quality/Ssimulacra2.cs` (`tools/ssimulacra2.cc`, `lib/jxl/enc_xyb.cc`,
+`lib/jxl/base/fast_math-inl.h`, `lib/jxl/cms/transfer_functions-inl.h`) and `RecursiveGaussian.cs`
+(`tools/gauss_blur.cc`, `lib/jxl/base/matrix_ops.h`). `tools/conformance/jxl_encode_patches/` holds a patch to libjxl,
+which carries its lines as context and changes some of them, and `tests/assets/verification/conformance/jpeg-xl-encode/`
+the files and traces that the patched and the released programs wrote.
+
+libjxl is distributed under this licence (its `LICENSE` file):
 
 Copyright (c) the JPEG XL Project Authors.
 All rights reserved.
@@ -659,8 +701,10 @@ Alliance for Open Media Patent License 1.0
 ## libavif
 
 The AVIF container writer under `src/Darkraise/Imaging/Codecs/Avif/Container/` is ported to C# from
-[libavif](https://github.com/AOMediaCodec/libavif) 1.4.2 (`src/write.c`, and `src/stream.c` for `AvifBoxWriter.cs`), as are
-`src/Darkraise/Imaging/Codecs/Avif/AvifColourInput.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`) and
+[libavif](https://github.com/AOMediaCodec/libavif) 1.4.2 (`src/write.c`), as are the HEIF still writer under
+`src/Darkraise/Imaging/Codecs/Heif/Writing/` (`HeifStill.cs` and `HeifStillWriter.cs`: `src/write.c`; `HeifBoxWriter.cs`:
+`src/stream.c`; `RgbToYuv.cs`: `src/reformat.c`, `src/alpha.c`, `src/colr.c`),
+`src/Darkraise/Imaging/Codecs/Avif/AvifColourInput.cs` (`src/reformat.c`, `src/alpha.c`) and
 `src/Darkraise/Imaging/Codecs/Avif/AvifQuality.cs` (`src/codec_aom.c`), and the HEIF layer's colour conversion
 `src/Darkraise/Imaging/Codecs/Heif/YuvToRgb.cs` and `YuvToRgb.Vector.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`,
 `src/read.c`), and the HEIF layer's `HeifImageReader.cs` and `HeifImageComposer.cs` (`src/read.c`) and
@@ -1214,6 +1258,94 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+## OpenJPEG
+
+The JPEG 2000 codec in `Darkraise` is a C# port of [OpenJPEG](https://github.com/uclouvain/openjpeg) 2.5.4, taken from
+the archive of its `v2.5.4` tag (commit `6c4a29b00211eb0430fa0e5e890f1ce5c80f409f`, SHA-256
+`a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a`): its `src/bin/common/color.c`,
+`src/lib/openjp2/bio.c`, `src/lib/openjp2/dwt.c`, `src/lib/openjp2/ht_dec.c`, `src/lib/openjp2/j2k.c`,
+`src/lib/openjp2/j2k.h`, `src/lib/openjp2/jp2.c`, `src/lib/openjp2/mct.c`, `src/lib/openjp2/mqc.c`,
+`src/lib/openjp2/mqc_inl.h`, `src/lib/openjp2/pi.c`, `src/lib/openjp2/t1.c`, `src/lib/openjp2/t1.h`,
+`src/lib/openjp2/t1_ht_luts.h`, `src/lib/openjp2/t1_luts.h`, `src/lib/openjp2/t2.c`, `src/lib/openjp2/tcd.c` and
+`src/lib/openjp2/tgt.c`. The ported files are `Imaging/Codecs/Jpeg2000/BlockDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/BlockEncoder.cs`, `Imaging/Codecs/Jpeg2000/BlockTables.cs`,
+`Imaging/Codecs/Jpeg2000/CodestreamCoding.cs`, `Imaging/Codecs/Jpeg2000/CodestreamMarkers.cs`,
+`Imaging/Codecs/Jpeg2000/CodestreamPackedHeaders.cs`, `Imaging/Codecs/Jpeg2000/CodestreamReader.cs`,
+`Imaging/Codecs/Jpeg2000/CodestreamSegments.cs`, `Imaging/Codecs/Jpeg2000/CodestreamWriter.cs`,
+`Imaging/Codecs/Jpeg2000/ComponentTransform.cs`, `Imaging/Codecs/Jpeg2000/HighThroughputBits.cs`,
+`Imaging/Codecs/Jpeg2000/HighThroughputBlockDecoder.cs`, `Imaging/Codecs/Jpeg2000/HighThroughputEventDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/HighThroughputRefinement.cs`, `Imaging/Codecs/Jpeg2000/HighThroughputTables.cs`,
+`Imaging/Codecs/Jpeg2000/Jp2Boxes.cs`, `Imaging/Codecs/Jpeg2000/Jpeg2000Decoder.cs`,
+`Imaging/Codecs/Jpeg2000/Jpeg2000Encoder.cs`, `Imaging/Codecs/Jpeg2000/MqDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/MqEncoder.cs`, `Imaging/Codecs/Jpeg2000/PacketReader.cs`,
+`Imaging/Codecs/Jpeg2000/PacketSequence.cs`, `Imaging/Codecs/Jpeg2000/PacketWriter.cs`,
+`Imaging/Codecs/Jpeg2000/PrecinctTrees.cs`, `Imaging/Codecs/Jpeg2000/RateAllocator.cs`,
+`Imaging/Codecs/Jpeg2000/SampleChannels.cs`, `Imaging/Codecs/Jpeg2000/SampleMapping.cs`,
+`Imaging/Codecs/Jpeg2000/TagTree.cs`, `Imaging/Codecs/Jpeg2000/TileDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/TileEncoder.cs`, `Imaging/Codecs/Jpeg2000/TileLayout.cs`,
+`Imaging/Codecs/Jpeg2000/Wavelet.cs`, `Imaging/Codecs/Jpeg2000/WaveletFilters.cs` and
+`Imaging/Codecs/Jpeg2000/WaveletKernels.cs`; the header of each names the sources it comes from.
+
+The conformance corpora `jpeg2000` and `jpeg2000-encode` in `tests/assets/verification/conformance` hold pictures the
+repository's own generator makes from seeds, as OpenJPEG's `opj_compress` and, for HTJ2K,
+[OpenJPH](https://github.com/aous72/OpenJPH) 0.33.0's `ojph_compress` write them, and what OpenJPEG decodes them to;
+OpenJPH is used only as a tool, under its BSD 2-Clause licence. The ITU-T T.803 codestreams of the nightly run may be
+used for conformance testing of JPEG 2000 implementations only: they are fetched when the tests run and are neither
+part of this repository nor of anything built from it.
+
+The copyright in this software is being made available under the 2-clauses
+BSD License, included below. This software may be subject to other third
+party and contributor rights, including patent rights, and no such rights
+are granted under this license.
+
+Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+Copyright (c) 2002-2014, Professor Benoit Macq
+Copyright (c) 2003-2014, Antonin Descampe
+Copyright (c) 2003-2009, Francois-Olivier Devaux
+Copyright (c) 2005, Herve Drolon, FreeImage Team
+Copyright (c) 2002-2003, Yannick Verschueren
+Copyright (c) 2001-2003, David Janssens
+Copyright (c) 2011-2012, Centre National d'Etudes Spatiales (CNES), France
+Copyright (c) 2012, CS Systemes d'Information, France
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS `AS IS'
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+The ported files name these authors besides:
+
+- Copyright (c) 2003-2007, Francois-Olivier Devaux
+- Copyright (c) 2006-2007, Parvatha Elangovan
+- Copyright (c) 2007, Callum Lerwick <seg@haxxed.com>
+- Copyright (c) 2007, Jonathan Ballard <dzonatas@dzonux.net>
+- Copyright (c) 2008, 2011-2012, Centre National d'Etudes Spatiales (CNES), FR
+- Copyright (c) 2008, Jerome Fimes, Communications & Systemes <jerome.fimes@c-s.fr>
+- Copyright (c) 2010-2011, Kaori Hagihara
+- Copyright (c) 2012, Carl Hetherington
+- Copyright (c) 2017, IntoPIX SA <support@intopix.com>
+- Copyright (c) 2021, Aous Naman
+- Copyright (c) 2021, Kakadu Software Pty Ltd, Australia
+- Copyright (c) 2021, The University of New South Wales, Australia
+
 ## Unicode and shaping conformance corpora
 
 The corpora `tests/assets/verification/conformance/unicode`, `shaping` and `shaping-nightly` (written by
@@ -1617,6 +1749,61 @@ nightly set `raw-dng-full` commits no file. `source.json` pins its files by URL 
 [raw.pixls.us](https://raw.pixls.us/), which their photographers gave into the public domain (CC0 1.0), and the sample
 files of Adobe's DNG SDK 1.7.1, whose licence agreement does not let them be redistributed. The references come from LibRaw
 0.22.1 and the SDK's `dng_validate`, run as test tools; no code of either is ported or shipped.
+
+## Kvazaar
+
+The HEVC intra encoder of `HeicCodec` is ported to C# from [Kvazaar](https://github.com/ultravideo/kvazaar) 2.3.1
+(`kvazaar-2.3.1.tar.xz`, SHA-256 `ca30575026d2f1a1201af4b94697bb0fcd05913388008631dc3332bae94122bd`). Under
+`src/Darkraise/Imaging/Codecs/Heic/Hevc/Encoding/`: `HevcBitCounter.cs` (`src/rdo.c`, `src/cabac.h`); `HevcBitWriter.cs`
+(`src/bitstream.c`, `src/nal.c`); `HevcCabacWriter.cs` (`src/cabac.c`, `src/bitstream.c`); `HevcCtuSearch.Units.cs`
+(`src/search_intra.c`, `src/search.c`, `src/transform.c`, `src/rdo.c`); `HevcCtuSearch.cs` (`src/search.c`,
+`src/search_intra.c`, `src/intra.c`, `src/transform.c`); `HevcCtuSearchModes.cs` (`src/search_intra.c`, `src/search.c`,
+`src/intra.c`); `HevcDistortion.cs` (`src/strategies/generic/picture-generic.c`); `HevcEncoderSyntax.Residual.cs`
+(`src/strategies/generic/encode_coding_tree-generic.c`, `src/encode_coding_tree.c`, `src/context.c`, `src/cabac.c`);
+`HevcEncoderSyntax.cs` (`src/encode_coding_tree.c`, `src/strategies/generic/encode_coding_tree-generic.c`,
+`src/encoderstate.c`, `src/cabac.c`, `src/context.c`, `src/intra.c`); `HevcEntropyBits.cs` (`src/rdo.c`);
+`HevcLambda.cs` (`src/rate_control.c`); `HevcParameterSets.cs` (`src/encoder_state-bitstream.c`);
+`HevcPictureEncoder.cs` (`src/encoderstate.c`); `HevcResidualCoder.Rdoq.cs` (`src/rdo.c`, `src/context.c`,
+`src/scalinglist.c`); `HevcResidualCoder.cs` (`src/strategies/generic/dct-generic.c`,
+`src/strategies/generic/quant-generic.c`, `src/transform.c`); `HevcSaoSearch.Deblocking.cs` (`src/filter.c`);
+`HevcSaoSearch.cs` (`src/sao.c`); `HevcSaoSearchPlane.cs` (`src/sao.c`, `src/strategies/generic/sao_shared_generics.h`).
+Under `src/Darkraise/Imaging/Codecs/Heic/Hevc/Simd/`: `HevcEncoderSimd.Distortion.cs`
+(`src/strategies/generic/picture-generic.c`); `HevcEncoderSimd.Forward.cs` (`src/strategies/generic/dct-generic.c`);
+`HevcEncoderSimd.Quantization.cs` (`src/strategies/generic/quant-generic.c`, `src/rdo.c`); `HevcSaoSearchSimd.cs`
+(`src/strategies/generic/sao-generic.c`, `src/sao.c`).
+
+`tools/conformance/heic_kvazaar_patches/` holds three patches to Kvazaar, which carry its lines as context and change
+some of them, and `tests/assets/verification/conformance/heic-encode/` the streams, traces and lambda values that the
+patched and the unpatched program wrote. Kvazaar's context tables come from the HEVC reference software (section HM).
+Kvazaar is distributed under this licence:
+
+Copyright (c) 2021, Tampere University, ITU/ISO/IEC, project contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+* Neither the name of the Tampere University or ITU/ISO/IEC nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## HEVC conformance corpora
 

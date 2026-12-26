@@ -193,6 +193,35 @@ public sealed class JxlFrameQuantizerTests
     }
 
     [Fact]
+    public void A_quant_value_is_not_raised_past_the_largest_a_file_can_state()
+    {
+        const int Coefficient = (9 * 16) + 9;
+        JxlVarDctState state = Single(JxlAcStrategyType.Dct16X16);
+        Array.Fill(state.QuantField, 256);
+        var weights = new JxlQuantWeights(encoder: true);
+        weights.EnsureComputed(1u << (int)JxlAcStrategyType.Dct16X16);
+        var (table, offset) = weights.Matrix(JxlAcStrategyType.Dct16X16, 1);
+        float[] block = new float[256];
+        block[Coefficient] = 0.55f * 65536 / (656 * 256) * table[offset + Coefficient];
+        var image = new JxlXybImage(64, 64);
+        new JxlTransforms().ToPixels(JxlAcStrategyType.Dct16X16, block, 0, image.Planes[1], 0, image.Stride);
+
+        JxlFrameQuantizer.QuantizeGroup(
+            state,
+            image,
+            weights,
+            new JxlForwardTransforms(),
+            new JxlEncoderParameters(JxlFrameKind.Lossy, 1, 7),
+            0,
+            Planes(state),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(256, state.QuantField[0]);
+        Assert.Equal(1, state.Coefficients[0][1][Coefficient]);
+    }
+
+    [Fact]
     public void A_cancelled_token_stops_every_stage()
     {
         using var source = new CancellationTokenSource();

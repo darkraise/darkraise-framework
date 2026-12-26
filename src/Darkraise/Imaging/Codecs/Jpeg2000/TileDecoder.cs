@@ -177,7 +177,7 @@ internal sealed class TileDecoder
         var packets = new PacketReader(_index.Header, entry, layout, selection, data, length, _budget, _cancellationToken);
         WarnOf(packets.Read());
 
-        long visited = 0;
+        long decoded = 0;
         for (int c = 0; c < _planes.Length; c++)
         {
             int resolutions = selection.Resolutions(c);
@@ -196,10 +196,11 @@ internal sealed class TileDecoder
                         continue;
                     for (int i = 0; i < precinct.BlocksWide * precinct.BlocksHigh; i++)
                     {
-                        Jpeg2000Checkpoints.Check(Jpeg2000Checkpoint.Block, visited++, _cancellationToken);
                         RectI block = band.BlockArea(precinct, i);
-                        if (selection.Includes(c, r, b, block))
-                            DecodeBlock(packets, precinct.FirstBlock + i, block, component.Coding, band, Plane(c), area.Width);
+                        if (!selection.Includes(c, r, b, block))
+                            continue;
+                        Jpeg2000Checkpoints.Check(Jpeg2000Checkpoint.Block, decoded++, _cancellationToken);
+                        DecodeBlock(packets, precinct.FirstBlock + i, block, component.Coding, band, Plane(c), area.Width);
                     }
                 }
             }
@@ -373,14 +374,15 @@ internal sealed class TileDecoder
         // Such a block has no plane above the shift.
         if (shift >= MaxBitPlanes)
             return;
-        foreach (ref int value in coefficients)
+        for (int i = 0; i < coefficients.Length; i++)
         {
+            int value = coefficients[i];
             long magnitude = Math.Abs((long)value);
             if (magnitude >= 2L << shift)
                 magnitude >>= shift;
             else
                 magnitude = Math.Min(magnitude << Math.Min(excess, MaxBitPlanes + 1), int.MaxValue);
-            value = (int)(value < 0 ? -magnitude : magnitude);
+            coefficients[i] = (int)(value < 0 ? -magnitude : magnitude);
         }
     }
 

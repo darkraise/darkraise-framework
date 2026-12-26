@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Serving;
@@ -136,6 +137,7 @@ public sealed class ServePlannerTests
     [InlineData("webp", 16_383)]
     [InlineData("gif", 65_535)]
     [InlineData("avif", 65_536)]
+    [InlineData("heic", 1_048_576)]
     [InlineData("jpeg", 65_535)]
     [InlineData("png", int.MaxValue)]
     [InlineData("bmp", null)]
@@ -148,13 +150,18 @@ public sealed class ServePlannerTests
     [Fact]
     public void Formats_without_alpha()
     {
-        Assert.False(ServingFormatLimits.CarriesAlpha("jpeg", PixelFormat.Rgba8));
-        Assert.False(ServingFormatLimits.CarriesAlpha("pnm", PixelFormat.Rgb8));
-        Assert.False(ServingFormatLimits.CarriesAlpha("pnm", PixelFormat.Gray8));
-        Assert.False(ServingFormatLimits.CarriesAlpha("bmp", PixelFormat.Rgb8));
-        Assert.True(ServingFormatLimits.CarriesAlpha("pnm", PixelFormat.Rgba8));
-        Assert.True(ServingFormatLimits.CarriesAlpha("bmp", PixelFormat.Bgra8));
-        Assert.True(ServingFormatLimits.CarriesAlpha("webp", PixelFormat.Rgba8));
+        Assert.False(ServingFormatLimits.CarriesAlpha("jpeg", PixelFormat.Rgba8, null));
+        Assert.False(ServingFormatLimits.CarriesAlpha("pnm", PixelFormat.Rgb8, null));
+        Assert.False(ServingFormatLimits.CarriesAlpha("pnm", PixelFormat.Gray8, null));
+        Assert.False(ServingFormatLimits.CarriesAlpha("bmp", PixelFormat.Rgb8, null));
+        Assert.True(ServingFormatLimits.CarriesAlpha("pnm", PixelFormat.Rgba8, null));
+        Assert.True(ServingFormatLimits.CarriesAlpha("bmp", PixelFormat.Bgra8, null));
+        Assert.True(ServingFormatLimits.CarriesAlpha("webp", PixelFormat.Rgba8, null));
+        var file = new Jpeg2000EncoderOptions();
+        var bare = new Jpeg2000EncoderOptions { Container = Jpeg2000Container.Codestream };
+        Assert.True(ServingFormatLimits.CarriesAlpha("jpeg2000", PixelFormat.Rgba8, null));
+        Assert.True(ServingFormatLimits.CarriesAlpha("jpeg2000", PixelFormat.Rgba8, file));
+        Assert.False(ServingFormatLimits.CarriesAlpha("jpeg2000", PixelFormat.Rgba8, bare));
     }
 
     private static ImageInfo Info(int width, int height, int orientation) =>

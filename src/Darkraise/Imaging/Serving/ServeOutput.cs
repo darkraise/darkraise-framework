@@ -12,7 +12,11 @@ public sealed record ServeOutput
     /// <summary>The stream the encoded file is written to, only after every output has encoded.</summary>
     public required Stream Destination { get; init; }
 
-    /// <summary>The id of the format to encode, such as <c>webp</c>, <c>jpeg</c>, <c>png</c>, <c>gif</c> or <c>avif</c>.</summary>
+    /// <summary>
+    /// The id of the format to encode, such as <c>webp</c>, <c>jpeg</c>, <c>png</c>, <c>gif</c> or <c>avif</c>. <c>jxl</c>
+    /// is refused while <c>JpegXlCodec</c> is the registry's encoder for it, because no memory budget of it is measured: a
+    /// host serves <c>jxl</c> through an encoder of its own added above <see cref="CodecPriority.Default"/>.
+    /// </summary>
     public required string FormatId { get; init; }
 
     /// <summary>The box for <see cref="ResizeMode.Fit"/> and <see cref="ResizeMode.Cover"/>, or the size for <see cref="ResizeMode.Exact"/>.</summary>

@@ -3029,6 +3029,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             "heic",
             "tiff",
             "jbig2",
+            "jpeg2000",
         ];
         string[] seededFromStore =
         [
@@ -3038,11 +3039,15 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             "fbx-read",
             "svg-read",
             "unity-meta",
+            "avif-encode",
             "av1-frame",
+            "heic-encode",
             "hevc-stream",
             "jxl-decode",
             "jxl-jbrd",
+            "jxl-encode",
             "text-paragraph",
+            "serving",
             "ccitt-fax",
             "raw-lossless-jpeg",
         ];

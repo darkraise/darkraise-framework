@@ -46,8 +46,34 @@ public sealed class LiveBytesMeter : IDisposable
             Sample();
         };
         Reset();
-        _poller = new Thread(Poll) { IsBackground = true, Name = "live-bytes poller" };
+        // Read here, not by the thread: a rental made before it first runs would go unseen.
+        long kept = CodecBuffers.LargeBytesForTest;
+        _poller = new Thread(() => Poll(kept)) { IsBackground = true, Name = "live-bytes poller" };
         _poller.Start();
+    }
+
+    /// <summary>Runs <paramref name="work"/> and returns its peak; the work leaves nothing live behind.</summary>
+    /// <remarks>
+    /// A worker thread that ends takes the arrays it kept for the shared pools with it, and no event tells: whatever an
+    /// earlier test left there is in the baseline, and the measure reads that much low from then on. It then ends below
+    /// zero, and the work is measured again.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Memory older than the measure went in each of ten runs.</exception>
+    public static long PeakOf(long budget, Action work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        const long Drift = 1024 * 1024;
+        for (int run = 0; run < 10; run++)
+        {
+            using var meter = new LiveBytesMeter(budget);
+            meter.Reset();
+            work();
+            long peak = meter.Peak;
+            if (meter.Current() >= -Drift)
+                return peak;
+        }
+
+        throw new InvalidOperationException("The process let go of older memory in every run, so none could be measured.");
     }
 
     /// <summary>The highest measure since the last <see cref="Reset"/>.</summary>
@@ -114,9 +140,8 @@ public sealed class LiveBytesMeter : IDisposable
         _listener.Dispose();
     }
 
-    private void Poll()
+    private void Poll(long kept)
     {
-        long kept = CodecBuffers.LargeBytesForTest;
         while (!_stopping)
         {
             long nowKept = CodecBuffers.LargeBytesForTest;
@@ -157,10 +182,12 @@ public sealed class LiveBytesMeter : IDisposable
 
     // The large-buffer store's arrays stay live between rentals: left in, a rental from it would be part of the
     // baseline and never be seen, as a shared pool's would be without its events.
+    // An array a pool let go of is live until the next collection, so only those from before this one add up.
     private long LiveBytes()
     {
+        long released = _listener.ReleasedBytes;
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
-        return GC.GetTotalMemory(false) - _listener.OwnedBytes - CodecBuffers.LargeBytesForTest - _baseline;
+        return GC.GetTotalMemory(false) - _listener.AllocatedBytes + released - CodecBuffers.LargeBytesForTest - _baseline;
     }
 
     private sealed class PoolListener : EventListener
@@ -176,13 +203,14 @@ public sealed class LiveBytesMeter : IDisposable
         private readonly object _gate = new();
         private readonly Dictionary<int, int> _elementSize = [];
         private readonly Dictionary<int, long> _rented = [];
-        private readonly Dictionary<int, long> _owned = [];
 
         private LiveBytesMeter? _meter;
         private EventSource? _source;
         private int? _learning;
         private int _learnedPool;
         private long _largestRental;
+        private long _allocated;
+        private long _released;
 
         public PoolListener(LiveBytesMeter meter)
         {
@@ -200,12 +228,26 @@ public sealed class LiveBytesMeter : IDisposable
             }
         }
 
-        public long OwnedBytes
+        /// <summary>The bytes the pools allocated since the meter started.</summary>
+        public long AllocatedBytes
         {
             get
             {
                 lock (_gate)
-                    return _owned.Values.Sum();
+                    return _allocated;
+            }
+        }
+
+        /// <summary>
+        /// The bytes the pools let go of since the meter started. An array may be older than the meter: it was live in the
+        /// baseline, and a measure that left it out would read that much low from then on.
+        /// </summary>
+        public long ReleasedBytes
+        {
+            get
+            {
+                lock (_gate)
+                    return _released;
             }
         }
 
@@ -247,6 +289,9 @@ public sealed class LiveBytesMeter : IDisposable
             Learn<long>(8);
             Learn<ulong>(8);
             Learn<double>(8);
+            Learn<Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream.JxlToken>(
+                System.Runtime.CompilerServices.Unsafe.SizeOf<Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream.JxlToken>()
+            );
             // LINQ's ToArray rents from the shared pool of the element type: the still PNG encoder orders its
             // candidate forms this way.
             Learn<(Darkraise.Imaging.Codecs.Png.PngColorType Type, int Depth)>(
@@ -315,20 +360,19 @@ public sealed class LiveBytesMeter : IDisposable
                 {
                     case Rented:
                         _rented[buffer] = bytes;
-                        // A fresh array is allocated before BufferRented and its BufferAllocated comes after: owned
-                        // from the rental on, or a sample between the two events, the poller's included, counts it
-                        // as live and as rented.
+                        // A fresh array is allocated before BufferRented and its BufferAllocated comes after: the
+                        // pool's from the rental on, or a sample between the two events, the poller's included,
+                        // counts it as live and as rented.
                         if (fresh)
-                            _owned[buffer] = bytes;
+                            _allocated += bytes;
                         break;
                     case Allocated:
-                        _owned[buffer] = bytes;
                         break;
                     case Returned:
                         _rented.Remove(buffer);
                         break;
                     default:
-                        _owned.Remove(buffer);
+                        _released += bytes;
                         _rented.Remove(buffer);
                         break;
                 }
