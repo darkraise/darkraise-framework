@@ -165,6 +165,70 @@ public class PackedSamplesTests
         );
     }
 
+    // Of three columns the fourth has no place, and the one that would take its sample gets none.
+    [Fact]
+    public void Swapped_words_leave_out_the_columns_past_the_row()
+    {
+        byte[] file = Hex("0012 0034 0056 0078 009A 00BC 00DE");
+        var words = new PackedLayout(0, 14, 16, 2) { IsWords = true, ColumnSwap = 1 };
+
+        Assert.Equal([0x3400, 0x1200, 0x7800, 0x5600, 0xBC00, 0x9A00, 0], Decode(file, words, 7, 1)[0]);
+        Assert.Equal(
+            [0x4, 0x2, 0x8, 0x6, 0xC, 0xA, 0],
+            Decode(file, words with { BitsPerSample = 8, WordShift = 8 }, 7, 1)[0].Select(value => value & 0xF)
+        );
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Only_the_bytes_of_the_rows_are_read(bool isGrouped, bool isWords)
+    {
+        const int Width = 1020;
+        const int Height = 32;
+        int rowBytes =
+            isWords ? Width * 2
+            : isGrouped ? Width * 3 / 2 + Width / 10
+            : Width * 3 / 2;
+        var layout = new PackedLayout(0, rowBytes, 12, 1) { ByteAfterTenSamples = isGrouped, IsWords = isWords };
+        var source = new CountingSource(new byte[rowBytes * Height + 100_000]);
+        using RawFrame frame = Frame(Width, Height);
+
+        PackedSamples.Decode(source, layout, frame, Context());
+
+        Assert.Equal(rowBytes * Height, source.ReadBytes);
+    }
+
+    [Fact]
+    public void Threads_are_given_up_for_the_limit_until_one_does_not_fit()
+    {
+        const int Width = 1000;
+        const int Height = 64;
+        const int FrameBytes = Width * Height * 2;
+        const int RowBytes = Width * 3 / 2;
+        byte[] file = Noise(RowBytes * Height, 3);
+        var layout = new PackedLayout(0, RowBytes, 12, 1);
+        DecodeLimits one = DecodeLimits.Default with { MaxDecompressedBytes = FrameBytes + 2 * RowBytes };
+        long requested = 0;
+        using RawFrame frame = Frame(Width, Height);
+        AllocationHook.Requested = bytes => requested += bytes;
+        try
+        {
+            PackedSamples.Decode(Source(file), layout, frame, Context(workers: 8, one));
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        Assert.InRange(requested, RowBytes, 2 * RowBytes);
+        Assert.Equal(Decode(file, layout, Width, Height)[63], frame.Row(63).ToArray());
+        Assert.Throws<ImageLimitExceededException>(() =>
+            Decode(file, layout, Width, Height, 8, one with { MaxDecompressedBytes = FrameBytes })
+        );
+    }
+
     [Fact]
     public void Every_layout_is_the_same_with_any_number_of_workers()
     {
@@ -238,6 +302,9 @@ public class PackedSamplesTests
 
         Assert.Throws<UnsupportedFormatException>(() => Decode(file, new PackedLayout(0, 8, 17, 1), 2, 2));
         Assert.Throws<UnsupportedFormatException>(() => Decode(file, new PackedLayout(0, 8, 0, 1), 2, 2));
+        Assert.Throws<UnsupportedFormatException>(() =>
+            Decode(file, new PackedLayout(0, 8, 14, 1) { ByteAfterTenSamples = true }, 2, 2)
+        );
         Assert.Throws<ImageLimitExceededException>(() => Decode(file, new PackedLayout(0, 8, 12, 1), 2, 2, 1, limits));
     }
 
@@ -251,6 +318,23 @@ public class PackedSamplesTests
         Assert.Throws<OperationCanceledException>(() =>
             PackedSamples.Decode(Source(new byte[6]), new PackedLayout(0, 3, 12, 1), frame, Context(token: stop.Token))
         );
+    }
+
+    private sealed class CountingSource(byte[] bytes) : IByteSource
+    {
+        public long ReadBytes { get; private set; }
+
+        public long Length => bytes.Length;
+
+        public int ReadAt(long offset, Span<byte> buffer)
+        {
+            int count = (int)Math.Clamp(bytes.Length - offset, 0, buffer.Length);
+            bytes.AsSpan((int)offset, count).CopyTo(buffer);
+            ReadBytes += count;
+            return count;
+        }
+
+        public void Dispose() { }
     }
 
     private static ushort[][] Decode(

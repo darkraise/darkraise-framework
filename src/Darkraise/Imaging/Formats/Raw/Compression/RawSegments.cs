@@ -14,6 +14,10 @@ internal static class RawSegments
 
     private const int Vc5 = 9;
 
+    // Equal tiles may be stored once. But each segment starts with headers, which take a codec far longer than samples do: a
+    // small file could have the same ones read tens of thousands of times.
+    private const long MostSharedBytes = 16L << 20;
+
     /// <summary>
     /// Writes every sample of <paramref name="frame"/> in the file's own depth, so that <see cref="RawLevels"/> applies to it:
     /// integers of up to 16 bits as stored, deeper ones as the nearest floats
@@ -27,7 +31,7 @@ internal static class RawSegments
     /// <param name="frame">The frame, float when the layout's samples are floats or integers over 16 bits.</param>
     /// <param name="context">
     /// Limits: every byte read counts against MaxInputBytes, also when segments overlap, and shared JPEG tables with each
-    /// segment.
+    /// segment. Segments that share more than 16 MB, those tables included, are refused.
     /// </param>
     /// <exception cref="FileFormatException">
     /// A segment is damaged, cut short, or holds fewer samples than the layout, or a JPEG XL stream holds samples of another
@@ -54,6 +58,8 @@ internal static class RawSegments
             jpegStart = SharedTablesSource.Start(tables, free - held, context.CancellationToken);
             free -= jpegStart?.Length ?? 0;
         }
+
+        CheckShared(source, layout, segments, jpegStart?.Length ?? 0);
 
         var decoders = new RawSegmentDecoder[Workers(layout, frame, held, free, Math.Min(context.Workers, segments))];
         int ready = 0;
@@ -226,6 +232,19 @@ internal static class RawSegments
             }
 
             left -= bytes;
+        }
+    }
+
+    private static void CheckShared(IByteSource source, RawSegmentLayout layout, int segments, int tables)
+    {
+        long read = 0;
+        for (int i = 0; i < segments; i++)
+            read += tables + layout.ByteCounts[i];
+        if (read - source.Length > MostSharedBytes)
+        {
+            throw new ImageLimitExceededException(
+                $"The raw picture's {segments} segments share their bytes: {read} would be read of a file of {source.Length}."
+            );
         }
     }
 

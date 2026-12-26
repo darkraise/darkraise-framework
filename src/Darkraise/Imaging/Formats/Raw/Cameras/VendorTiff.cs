@@ -53,6 +53,9 @@ internal sealed class VendorTiff
         ("Sony", "Sony"),
     ];
 
+    // Programs that write a camera's name into the finished pictures they make.
+    private static readonly string[] s_converters = ["Adobe", "dcraw", "UFRaw", "Bibble", "Nikon Scan"];
+
     private readonly IByteSource _source;
     private readonly long _offset;
     private readonly RawDecodeContext _context;
@@ -131,6 +134,9 @@ internal sealed class VendorTiff
     /// Canon's have. JPEG of compression 7 with 8 bits and three samples counts as a preview too, which dcraw does not do:
     /// Sony's cameras write one larger than the picture beside a picture of a part of the sensor.
     /// </remarks>
+    /// <exception cref="UnsupportedFormatException">
+    /// It is a finished picture: a converter or a scanner keeps the camera's name in the TIFF it writes.
+    /// </exception>
     public TiffIfd? Picture
     {
         get
@@ -138,6 +144,7 @@ internal sealed class VendorTiff
             const long OldJpeg = 6;
             const long Jpeg = 7;
             TiffIfd? picture = null;
+            PictureForm chosen = default;
             (long pixels, long bits) = (0, 0);
             foreach (TiffIfd directory in _directories)
             {
@@ -150,8 +157,15 @@ internal sealed class VendorTiff
                 if (size == 0 || (bits == 0 ? size <= pixels : size * form.Bits <= pixels * bits))
                     continue;
 
-                picture = directory;
+                (picture, chosen) = (directory, form);
                 (pixels, bits) = (size, form.Bits);
+            }
+
+            if (picture is not null && (IsFinished(chosen) || _directories.Exists(IsWrittenByConverter)))
+            {
+                throw new UnsupportedFormatException(
+                    $"The TIFF file names a camera of {Make}, but holds a finished picture and no raw samples."
+                );
             }
 
             return picture;
@@ -307,30 +321,57 @@ internal sealed class VendorTiff
             : Name(FirstText(MakeTag), model);
     }
 
+    // The next directory may hold a sound name where one is damaged.
     private string FirstText(ushort tag)
     {
-        const ushort Ascii = 2;
-        Span<byte> buffer = stackalloc byte[LongestText];
         foreach (TiffIfd directory in _directories)
         {
-            if (directory.Find(tag) is not { Type: Ascii } entry)
-                continue;
-
-            try
-            {
-                ReadOnlySpan<byte> bytes = buffer[..Reader.ReadBytes(entry, buffer)];
-                int end = bytes.IndexOfAny((byte)0, (byte)'\n');
-                string text = Encoding.UTF8.GetString(end < 0 ? bytes : bytes[..end]).Trim();
-                if (text.Length != 0)
-                    return text;
-            }
-            catch (MalformedFileException)
-            {
-                // The next directory may hold a sound one.
-            }
+            if (Text(directory, tag) is { Length: not 0 } text)
+                return text;
         }
 
         return "";
+    }
+
+    // Empty when there is none, or none to read.
+    private string Text(TiffIfd directory, ushort tag)
+    {
+        const ushort Ascii = 2;
+        if (directory.Find(tag) is not { Type: Ascii } entry)
+            return "";
+
+        try
+        {
+            Span<byte> buffer = stackalloc byte[LongestText];
+            ReadOnlySpan<byte> bytes = buffer[..Reader.ReadBytes(entry, buffer)];
+            int end = bytes.IndexOfAny((byte)0, (byte)'\n');
+            return Encoding.UTF8.GetString(end < 0 ? bytes : bytes[..end]).Trim();
+        }
+        catch (MalformedFileException)
+        {
+            return "";
+        }
+    }
+
+    // Three samples a pixel in none of the makers' own compressions, or 8 bits: dcraw's sign of a developed picture. Its
+    // exceptions for 8 bits are these two makers, and Sony's compression whose directories say 8. Three samples of a Leaf are
+    // three shots, which its reader refuses by name.
+    private bool IsFinished(PictureForm form)
+    {
+        const long SonyBlocks = 32767;
+        const long FirstMakers = 32768;
+        const long LastMakers = FirstMakers + 15;
+        bool isMakers = form.Compression is 6 or 7 or 99 or 34713 or 65000 or (>= FirstMakers and <= LastMakers);
+        return (form.Samples == 3 && !isMakers && Make != "Leaf")
+            || (form.Bits == 8 && form.Compression != SonyBlocks && Make is not ("Kodak" or "Phase One"));
+    }
+
+    private bool IsWrittenByConverter(TiffIfd directory)
+    {
+        const ushort Software = 305;
+        string software = Text(directory, Software);
+        return software == "Digital Photo Professional"
+            || Array.Exists(s_converters, name => software.StartsWith(name, StringComparison.Ordinal));
     }
 
     private long First(Func<TiffIfd, long> read)

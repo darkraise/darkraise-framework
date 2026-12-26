@@ -47,8 +47,8 @@ internal static class VendorFacts
     /// <param name="make">The maker's name as <see cref="VendorTiff.Make"/> gives it.</param>
     /// <param name="model">The model as <see cref="VendorTiff.Model"/> gives it.</param>
     /// <param name="asShotGains">
-    /// The gains of red, green and blue in any scale; empty when the file states none. A gain of 0, or one that is not finite,
-    /// counts as none stated.
+    /// The gains of red, green and blue in any scale; empty when the file states none. A gain of 0, or one beyond the range of a
+    /// float, counts as none stated.
     /// </param>
     /// <param name="fileMatrix">XYZ (D65) to camera, nine numbers row by row, or empty.</param>
     public static RawCameraColor Color(
@@ -109,6 +109,17 @@ internal static class VendorFacts
         };
     }
 
-    private static bool AreGains(ReadOnlySpan<double> gains) =>
-        gains.Length >= 3 && gains[..3].IndexOfAnyExceptInRange(double.Epsilon, double.MaxValue) < 0;
+    // As the floats that keep them: 1e300 is none.
+    private static bool AreGains(ReadOnlySpan<double> gains)
+    {
+        if (gains.Length < 3)
+            return false;
+        foreach (double gain in gains[..3])
+        {
+            if (!(gain > 0) || !float.IsNormal((float)gain))
+                return false;
+        }
+
+        return true;
+    }
 }

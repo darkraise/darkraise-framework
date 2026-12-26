@@ -382,6 +382,27 @@ public class LosslessJpegReaderTests
     }
 
     [Fact]
+    public void A_row_longer_than_the_memory_left_is_refused_before_it_is_rented()
+    {
+        const int Width = 1000;
+        byte[] data = new LosslessJpegStream { Width = Width, Height = 1 }.ToArray();
+        long requested = 0;
+        AllocationHook.Requested = bytes => requested += bytes;
+        try
+        {
+            Assert.Throws<ImageLimitExceededException>(() => Open(data, maxRowBytes: 2 * Width - 1));
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        Assert.Equal(LosslessJpegReader.WindowBytes, requested);
+        using LosslessJpegReader reader = Open(data, maxRowBytes: 2 * Width);
+        Assert.Equal(Width, reader.Width);
+    }
+
+    [Fact]
     public void The_stream_counts_against_the_input_limit()
     {
         byte[] data = new LosslessJpegStream { Width = 1, Height = 1 }
@@ -397,19 +418,25 @@ public class LosslessJpegReaderTests
         );
 
         Assert.Throws<ImageLimitExceededException>(() =>
-            LosslessJpegReader.Open(ByteSource.FromMemory(data), 0, data.Length, 1, false, context)
+            LosslessJpegReader.Open(ByteSource.FromMemory(data), 0, data.Length, 1, long.MaxValue, false, context)
         );
     }
 
     private static LosslessJpegReader Open(LosslessJpegStream stream, bool category16HasBits = false) =>
         Open(stream.ToArray(), category16HasBits: category16HasBits);
 
-    private static LosslessJpegReader Open(byte[] data, long maxSamples = 1 << 20, bool category16HasBits = false) =>
+    private static LosslessJpegReader Open(
+        byte[] data,
+        long maxSamples = 1 << 20,
+        bool category16HasBits = false,
+        long maxRowBytes = long.MaxValue
+    ) =>
         LosslessJpegReader.Open(
             ByteSource.FromMemory(data),
             0,
             data.Length,
             maxSamples,
+            maxRowBytes,
             category16HasBits,
             RawCorpusCase.Context()
         );

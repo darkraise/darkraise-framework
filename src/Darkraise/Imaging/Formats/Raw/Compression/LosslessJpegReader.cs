@@ -107,6 +107,7 @@ internal sealed class LosslessJpegReader : IDisposable
     /// <param name="offset">The stream's first byte.</param>
     /// <param name="length">The bytes the stream may take; it may end before them.</param>
     /// <param name="maxSamples">The most samples the caller can use; a frame of more is refused before allocating.</param>
+    /// <param name="maxRowBytes">The most bytes the reader may hold beside its window: a row of samples.</param>
     /// <param name="category16HasBits">See <see cref="RawSegmentLayout.Category16HasBits"/>.</param>
     /// <param name="context">The decode.</param>
     /// <exception cref="UnsupportedFormatException">
@@ -117,10 +118,11 @@ internal sealed class LosslessJpegReader : IDisposable
         long offset,
         long length,
         long maxSamples,
+        long maxRowBytes,
         bool category16HasBits,
         RawDecodeContext context
     ) =>
-        TryOpen(source, offset, length, maxSamples, category16HasBits, context, null, null)
+        TryOpen(source, offset, length, maxSamples, category16HasBits, context, null, null, maxRowBytes)
         ?? throw new UnsupportedFormatException($"The JPEG frame at offset {offset} is not lossless.");
 
     /// <summary>
@@ -134,6 +136,7 @@ internal sealed class LosslessJpegReader : IDisposable
     /// <param name="context">The decode.</param>
     /// <param name="window">A buffer of at least <see cref="WindowBytes"/>, or null to rent both.</param>
     /// <param name="above">A buffer for the longest row the caller takes; a frame of longer rows is refused.</param>
+    /// <param name="maxRowBytes">The most bytes the row may take that the reader rents without <paramref name="above"/>.</param>
     /// <returns>Null when the frame is of any other kind, which another decoder may read.</returns>
     internal static LosslessJpegReader? TryOpen(
         IByteSource source,
@@ -143,14 +146,15 @@ internal sealed class LosslessJpegReader : IDisposable
         bool category16HasBits,
         RawDecodeContext context,
         byte[]? window,
-        byte[]? above
+        byte[]? above,
+        long maxRowBytes = long.MaxValue
     )
     {
         var reader = new LosslessJpegReader(source, offset, length, category16HasBits, context, window, above);
         bool ready = false;
         try
         {
-            ready = reader.ReadHeaders(maxSamples);
+            ready = reader.ReadHeaders(maxSamples, maxRowBytes);
             return ready ? reader : null;
         }
         finally
@@ -206,7 +210,7 @@ internal sealed class LosslessJpegReader : IDisposable
     private static MalformedFileException Damaged(string how) => new($"A lossless JPEG stream {how}.");
 
     // Whether the frame is lossless; its fields are then set and the entropy-coded data is next.
-    private bool ReadHeaders(long maxSamples)
+    private bool ReadHeaders(long maxSamples, long maxRowBytes)
     {
         if (ReadByte() != 0xFF || ReadByte() != Soi)
             throw Damaged("does not start with an SOI marker");
@@ -233,7 +237,7 @@ internal sealed class LosslessJpegReader : IDisposable
                 case LosslessHuffman:
                     if (components != 0)
                         throw Damaged("has two frames");
-                    components = ReadFrame(length, maxSamples);
+                    components = ReadFrame(length, maxSamples, maxRowBytes);
                     break;
                 case >= 0xC0 and <= 0xCF and not (0xC8 or 0xCC):
                     return false;
@@ -289,7 +293,7 @@ internal sealed class LosslessJpegReader : IDisposable
         }
     }
 
-    private int ReadFrame(int length, long maxSamples)
+    private int ReadFrame(int length, long maxSamples, long maxRowBytes)
     {
         if (length < 6)
             throw Damaged("has a frame header that is cut short");
@@ -340,6 +344,13 @@ internal sealed class LosslessJpegReader : IDisposable
         {
             throw new ImageLimitExceededException(
                 $"A lossless JPEG frame of {width}x{height} with {components} components holds {samples} samples; its place takes {maxSamples}."
+            );
+        }
+
+        if (_ownsBuffers && rowSamples * sizeof(ushort) > maxRowBytes)
+        {
+            throw new ImageLimitExceededException(
+                $"A row of a lossless JPEG frame takes {rowSamples * sizeof(ushort)} bytes; the limit leaves {maxRowBytes}."
             );
         }
 

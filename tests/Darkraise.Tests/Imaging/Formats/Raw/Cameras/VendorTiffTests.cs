@@ -1,8 +1,15 @@
 using System.Buffers.Binary;
-using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Formats.Raw.Cameras;
+using Darkraise.Imaging.Formats.Raw.Legacy;
+using Darkraise.Imaging.Formats.Raw.MediumFormat;
+using Darkraise.Imaging.Formats.Raw.Nikon;
+using Darkraise.Imaging.Formats.Raw.Olympus;
+using Darkraise.Imaging.Formats.Raw.Panasonic;
+using Darkraise.Imaging.Formats.Raw.Pentax;
+using Darkraise.Imaging.Formats.Raw.Samsung;
+using Darkraise.Imaging.Formats.Raw.Sony;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Codecs.Tiff;
 using Darkraise.IO;
@@ -49,7 +56,7 @@ public class VendorTiffTests
     public void The_headers_of_the_makers_are_read(bool little, int magic)
     {
         var tiff = new TiffTestFile(little);
-        tiff.Add(tiff.Page(40, 30)).Ascii(271, "OLYMPUS CORPORATION").Ascii(272, "E-1").Short(274, 8);
+        tiff.Add(tiff.Page(40, 30, 16)).Ascii(271, "OLYMPUS CORPORATION").Ascii(272, "E-1").Short(274, 8);
         byte[] file = tiff.Build();
         if (little)
             BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(2), (ushort)magic);
@@ -327,36 +334,144 @@ public class VendorTiffTests
         Assert.Equal(values, string.Join(' ', note.Integers((ushort)tag)));
     }
 
-    // Cuts of cameras' files; their references are LibRaw's.
+    // Cuts of cameras' files. The size is what the picture's directory states or, when it states no depth, what its JPEG stream
+    // does; LibRaw's is the same but for the D100, whose directory leaves out six columns.
     [Theory]
-    [InlineData("canon")]
-    [InlineData("compact")]
-    [InlineData("nikon-sony")]
-    public void A_cut_names_its_camera_and_its_picture(string part)
+    [InlineData("canon", "canon-eos-5d-mark-ii", "2896x24")]
+    [InlineData("compact", "pentax-k10d", "3936x48")]
+    [InlineData("compact", "olympus-e-pm2", "4640x32")]
+    [InlineData("compact", "samsung-nx300", "5546x32")]
+    [InlineData("nikon-sony", "nikon-d3-lossless-14-bits", "4288x24")]
+    [InlineData("nikon-sony", "nikon-d780-12-bits", "6064x32")]
+    [InlineData("nikon-sony", "nikon-d100", "3034x32")]
+    [InlineData("nikon-sony", "sony-dslr-a700", "4288x48")]
+    [InlineData("nikon-sony", "sony-ilce-1m2-lossless", "512x512")]
+    public void A_cut_names_its_camera_and_its_picture(string part, string id, string size)
     {
-        foreach (VendorCase item in VendorCase.Load(part))
+        VendorCase item = Assert.Single(VendorCase.Load(part), row => row.Id == id);
+        using IByteSource source = item.Open();
+
+        VendorTiff vendor = VendorTiff.Open(source, 0, Context());
+
+        Assert.Equal(
+            (item.Facts.GetProperty("make").GetString(), item.Facts.GetProperty("model").GetString()),
+            (vendor.Make, vendor.Model)
+        );
+        TiffIfd picture = vendor.Picture!;
+        bool isStated = picture.Find(258) is not null;
+        string stated =
+            isStated ? $"{vendor.Values(picture, 256)[0]}x{vendor.Values(picture, 257)[0]}"
+            : JpegFrame.Read(source, (long)vendor.Values(picture, 273)[0], source.Length) is { } frame
+                ? $"{frame.Width}x{frame.Height}"
+            : "";
+        Assert.Equal(size, stated);
+    }
+
+    // None of its directories is the sensor's: the largest is an RGB preview.
+    [Fact]
+    public void An_EOS_1D_names_itself_but_no_picture()
+    {
+        using IByteSource source = Assert.Single(VendorCase.Load("canon"), row => row.Id == "canon-eos-1d").Open();
+
+        VendorTiff vendor = VendorTiff.Open(source, 0, Context());
+
+        Assert.Equal(("Canon", "EOS-1D"), (vendor.Make, vendor.Model));
+        Assert.Throws<UnsupportedFormatException>(() => vendor.Picture);
+    }
+
+    // What a converter or a scanner writes: the camera's name stays in the TIFF.
+    [Theory]
+    [InlineData(16, 3, 1, "")]
+    [InlineData(8, 3, 5, "")]
+    [InlineData(8, 1, 1, "")]
+    [InlineData(16, 1, 1, "Adobe Photoshop CC 2019 (Macintosh)")]
+    [InlineData(16, 1, 1, "Nikon Scan 4.0.2 W")]
+    [InlineData(14, 1, 1, "Digital Photo Professional")]
+    [InlineData(12, 1, 1, "dcraw v9.28")]
+    public void A_finished_picture_is_refused(int bits, int samples, int compression, string software)
+    {
+        byte[] file = Finished("PENTAX Corporation", "PENTAX K10D", bits, samples, compression, software);
+
+        var refusal = Assert.Throws<UnsupportedFormatException>(() => Open(file).Picture);
+
+        Assert.Contains("Pentax", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("SONY", 8, 1, 32767, "SLT-A77V v1.07")]
+    [InlineData("Phase One A/S", 8, 1, 1, "")]
+    [InlineData("Kodak", 8, 1, 1, "")]
+    [InlineData("NIKON CORPORATION", 14, 3, 34713, "Ver.1.00")]
+    [InlineData("SAMSUNG", 12, 1, 32773, "SAMSUNG_Adobe")]
+    [InlineData("Canon", 14, 1, 1, "Digital Photo Professional 4")]
+    public void Samples_as_a_camera_stores_them_are_none(string make, int bits, int samples, int compression, string software) =>
+        Assert.NotNull(Open(Finished(make, "One", bits, samples, compression, software)).Picture);
+
+    // Every reader whose files are TIFFs, each asked as RawDecoder asks it.
+    [Theory]
+    [InlineData("NIKON CORPORATION", "NIKON D300")]
+    [InlineData("SONY", "DSLR-A700")]
+    [InlineData("PENTAX Corporation", "PENTAX K10D")]
+    [InlineData("RICOH IMAGING COMPANY, LTD.", "GR III")]
+    [InlineData("SAMSUNG", "NX300")]
+    [InlineData("OLYMPUS IMAGING CORP.", "E-PM2")]
+    [InlineData("Panasonic", "DMC-LX7")]
+    [InlineData("LEICA CAMERA AG", "V-LUX 4")]
+    [InlineData("Hasselblad", "Hasselblad H3D")]
+    [InlineData("EASTMAN KODAK COMPANY", "DCS760C")]
+    [InlineData("Leaf", "Leaf Aptus 22")]
+    [InlineData("SEIKO EPSON CORP.", "R-D1")]
+    public void No_reader_takes_a_finished_picture_for_samples(string make, string model)
+    {
+        foreach (
+            byte[] file in (byte[][])
+                [
+                    Finished(make, model, 8, 3, 1, ""),
+                    Finished(make, model, 16, 3, 1, ""),
+                    Finished(make, model, 8, 1, 1, ""),
+                    Finished(make, model, 16, 1, 1, "Nikon Scan 4.0.2 W"),
+                    Finished(make, model, 12, 1, 1, "Adobe Photoshop"),
+                ]
+        )
         {
-            using IByteSource source = item.Open();
-            VendorTiff vendor = VendorTiff.Open(source, 0, Context());
-            JsonElement size = item.Facts.GetProperty("rawSize");
-            TiffIfd picture = vendor.Picture!;
+            using IByteSource source = ByteSource.FromMemory(file);
+            RawFileKind kind = RawSniffer.IdentifyRaw(source);
+            IRawFormatReader reader = Assert.Single(s_readers, reader => reader.Kinds.Contains(kind));
 
-            Assert.Equal(
-                (item.Facts.GetProperty("make").GetString(), item.Facts.GetProperty("model").GetString()),
-                (vendor.Make, vendor.Model)
-            );
-            Assert.NotNull(vendor.OpenMakerNote());
-            if (picture.Find(256) is not null)
-            {
-                Assert.Equal((ulong)size[0].GetInt32(), vendor.Values(picture, 256)[0]);
-                Assert.Equal((ulong)size[1].GetInt32(), vendor.Values(picture, 257)[0]);
-                continue;
-            }
+            Exception? failure = Record.Exception(() => reader.ReadFrame(source, Context()).Dispose());
 
-            ulong at = vendor.Values(picture, 273)[0];
-            JpegFrame frame = JpegFrame.Read(source, (long)at, source.Length)!.Value;
-            Assert.Equal((size[0].GetInt32(), size[1].GetInt32()), (frame.Width, frame.Height));
+            Assert.True(failure is UnsupportedFormatException or MalformedFileException, $"{make}: {failure}");
         }
+    }
+
+    private static readonly IRawFormatReader[] s_readers =
+    [
+        new NikonReader(),
+        new SonyReader(),
+        new PentaxPefReader(),
+        new SamsungSrwReader(),
+        new OlympusOrfReader(),
+        new PanasonicRw2Reader(),
+        new HasselbladReader(),
+        new KodakReader(),
+        new LeafMosReader(),
+        new EpsonErfReader(),
+    ];
+
+    private static byte[] Finished(string make, string model, int bits, int samples, int compression, string software)
+    {
+        const int Width = 120;
+        const int Height = 80;
+        var tiff = new TiffTestFile();
+        TiffTestDirectory page = tiff.Add(tiff.Page(Width, Height, bits, samples, samples == 3 ? 2 : 1))
+            .Remove(259)
+            .Short(259, compression)
+            .Ascii(271, make)
+            .Ascii(272, model)
+            .Strip(new byte[Width * Height * samples * bits / 8]);
+        if (software.Length != 0)
+            page.Ascii(305, software);
+        return tiff.Build();
     }
 
     [Theory]

@@ -16,6 +16,22 @@ public class VendorCorpusTests
                 .Where(part => part != "full"),
         ];
 
+    // Every push fetches them.
+    [Fact]
+    public void The_cuts_of_all_parts_take_at_most_25_megabytes()
+    {
+        string root = VerificationAssets.Path("conformance");
+        string[] folders = Directory.GetDirectories(root, Prefix + "*");
+
+        Assert.InRange(
+            folders.SelectMany(folder => Directory.GetFiles(folder, "*.cut", SearchOption.AllDirectories)).Sum(Length),
+            1,
+            25_000_000
+        );
+
+        static long Length(string file) => new FileInfo(file).Length;
+    }
+
     // A decoder that is handed a zero where the camera wrote something would fail for the wrong reason.
     [Theory]
     [MemberData(nameof(Parts))]

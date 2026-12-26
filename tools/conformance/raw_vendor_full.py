@@ -100,12 +100,17 @@ def read_stage(path):
                 "probes": probes}
 
 
+def vc5(path, out):
+    """The samples of a GPR by GoPro's own decoder, as `reference` gives the others."""
+    tile = raw_vendor_tiff.vc5_tile(path)
+    return reference("vc5", path, tile["offset"], tile["length"], tile["width"], tile["height"],
+                     "rggb14" if tile["pattern"] == [0, 1, 1, 2] else "gbrg12", out)
+
+
 def samples(path, entry, facts, folder):
     out = os.path.join(folder, "samples")
     if entry["kind"] == "GPR":
-        tile = raw_vendor_tiff.vc5_tile(path)
-        result = reference("vc5", path, tile["offset"], tile["length"], tile["width"], tile["height"],
-                           "rggb14" if tile["pattern"] == [0, 1, 1, 2] else "gbrg12", out)
+        result = vc5(path, out)
     else:
         result = reference("samples", path, out)
     if result.returncode != 0:

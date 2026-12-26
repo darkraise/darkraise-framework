@@ -38,6 +38,8 @@ public class VendorFactsTests
     [InlineData(1, double.NaN, 1)]
     [InlineData(1, 1, double.PositiveInfinity)]
     [InlineData(-1, 1, 1)]
+    [InlineData(1e300, 1, 1)]
+    [InlineData(1, 1e-300, 1)]
     public void Gains_that_are_none_count_as_not_stated(double red, double green, double blue) =>
         Assert.Equal([0, 0, 0, 0], VendorFacts.Color("Acme", "One", [red, green, blue]).CamMul);
 

@@ -680,6 +680,23 @@ public class RawSegmentsTests
         );
     }
 
+    // A codec reads the headers of a segment as often as the file names it.
+    [Fact]
+    public void Segments_that_share_more_than_16_MB_are_refused()
+    {
+        byte[] file = new byte[1 << 20];
+
+        Decode(file, Same(17), 4, 17).Dispose();
+        Assert.Throws<ImageLimitExceededException>(() => Decode(file, Same(18), 4, 18));
+
+        RawSegmentLayout Same(int segments) =>
+            Uncompressed(4, 1, 8, 0) with
+            {
+                Offsets = new long[segments],
+                ByteCounts = [.. Enumerable.Repeat(file.LongLength, segments)],
+            };
+    }
+
     // A tile whose frame declares 65535x65535 samples, and one whose Deflate data goes on for 64 MB.
     [Fact]
     public void A_segment_far_larger_than_its_place_takes_no_memory()

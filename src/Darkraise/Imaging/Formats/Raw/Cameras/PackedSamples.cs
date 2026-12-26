@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats.Raw.Demosaic;
 using Darkraise.IO;
@@ -63,13 +64,17 @@ internal static class PackedSamples
     /// that row's rest and every row stored after it 0, as cameras' short files need, when at least half of the rows are there.
     /// </summary>
     /// <exception cref="MalformedFileException">Fewer rows are there, or a row's samples need more than its bytes.</exception>
-    /// <exception cref="UnsupportedFormatException">The samples are not of 8-16 bits.</exception>
-    /// <exception cref="ImageLimitExceededException">The samples take more than MaxInputBytes.</exception>
+    /// <exception cref="UnsupportedFormatException">
+    /// The samples are not of 8-16 bits, or ten of them with a byte after them are not whole units.
+    /// </exception>
+    /// <exception cref="ImageLimitExceededException">
+    /// The samples take more than MaxInputBytes, or a row of them more than MaxDecompressedBytes leaves beside the frame.
+    /// </exception>
     public static void Decode(IByteSource source, PackedLayout layout, RawFrame frame, RawDecodeContext context)
     {
         var rows = new Rows(source, layout, frame, context.Limits);
         int bands = (frame.Height + RowsPerBand - 1) / RowsPerBand;
-        byte[][] buffers = new byte[Math.Clamp(context.Workers, 1, bands)][];
+        byte[][] buffers = new byte[context.WorkersBeside(frame, 0, rows.BufferBytes, bands)][];
         int ready = 0;
         try
         {
@@ -123,7 +128,7 @@ internal static class PackedSamples
             ArgumentOutOfRangeException.ThrowIfLessThan(layout.UnitBytes, 1, nameof(layout));
             ArgumentOutOfRangeException.ThrowIfGreaterThan(layout.UnitBytes, sizeof(ulong), nameof(layout));
             if (layout.ByteAfterTenSamples && SamplesPerGroup * bits % (8 * layout.UnitBytes) != 0)
-                throw new ArgumentException("Ten samples are not whole units.", nameof(layout));
+                throw new UnsupportedFormatException($"Uncompressed raw samples of {bits} bits in groups of ten are not read.");
 
             _source = source;
             _layout = layout;
@@ -201,18 +206,26 @@ internal static class PackedSamples
 
         private void ReadWords(long offset, Span<ushort> row, Span<byte> bytes)
         {
-            Read(offset, bytes[.._rowBytes]);
-            int mask = (1 << _layout.BitsPerSample) - 1;
+            // Without swapped columns the row itself takes the bytes.
             int swap = SwapOf(row);
-            for (int x = 0; x < row.Length; x++)
+            Span<ushort> words = swap == 0 ? row : MemoryMarshal.Cast<byte, ushort>(bytes[.._rowBytes]);
+            Read(offset, MemoryMarshal.AsBytes(words));
+            if (_layout.BigEndianWords == BitConverter.IsLittleEndian)
+                BinaryPrimitives.ReverseEndianness(words, words);
+            if (_layout.BitsPerSample != 16 || _layout.WordShift != 0)
             {
-                ReadOnlySpan<byte> word = bytes.Slice(x * sizeof(ushort), sizeof(ushort));
-                int value = _layout.BigEndianWords
-                    ? BinaryPrimitives.ReadUInt16BigEndian(word)
-                    : BinaryPrimitives.ReadUInt16LittleEndian(word);
+                int mask = (1 << _layout.BitsPerSample) - 1;
+                for (int x = 0; x < words.Length; x++)
+                    words[x] = (ushort)(words[x] >> _layout.WordShift & mask);
+            }
+
+            if (swap == 0)
+                return;
+            for (int x = 0; x < words.Length; x++)
+            {
                 int column = x ^ swap;
                 if ((uint)column < (uint)row.Length)
-                    row[column] = (ushort)(value >> _layout.WordShift & mask);
+                    row[column] = words[x];
             }
         }
 
@@ -226,7 +239,12 @@ internal static class PackedSamples
         private void ReadGroups(long offset, Span<ushort> row, Span<byte> bytes)
         {
             int groupBytes = SamplesPerGroup * _layout.BitsPerSample / 8;
-            Read(offset, bytes);
+
+            // The rest of a row after its last ten samples is whole units too.
+            int rest = row.Length % SamplesPerGroup;
+            int stored = row.Length / SamplesPerGroup * (groupBytes + 1) + WholeUnits((rest * _layout.BitsPerSample + 7) / 8);
+            Read(offset, bytes[..stored]);
+            bytes[stored..BufferBytes].Clear();
             for (int x = 0; x < row.Length; x += SamplesPerGroup)
             {
                 int count = Math.Min(SamplesPerGroup, row.Length - x);

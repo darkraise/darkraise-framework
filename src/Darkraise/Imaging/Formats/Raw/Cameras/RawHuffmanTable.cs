@@ -29,6 +29,9 @@ internal sealed class RawHuffmanTable
     /// </summary>
     public ushort[] Entries { get; }
 
+    /// <summary>The memory the table takes, which a decoder counts beside its frame.</summary>
+    public int Bytes => Entries.Length * sizeof(ushort);
+
     /// <summary>
     /// Reads sixteen counts, of the codes of 1-16 bits, then the codes' values in the order of the codes. dcraw's tables hold
     /// zeros after their values; bytes past the last value are not read.

@@ -11,8 +11,9 @@ are zeros, so every offset, inside maker notes too, is the camera's.
 The reference is raw_vendor_reference (raw_vendor_build.py) on that file, and is kept only when it equals the reference on
 the patched file with nothing left out. cases.json holds, per case, `facts` as raw_vendor_full.py writes them and
 `samples`: size, SHA-256, probes, and `rows`, the first eight digits of the SHA-256 of each row, which name the first wrong
-one. A Phase One's case has `corrected` too, in the same form. The recipes of a part are RECIPES of raw_vendor_cuts_<part>.py: {id: function(Cut)}; the ids are raw-vendor-full's, with
-an optional suffix after two hyphens for a second cut of the same file."""
+one. A Phase One's case has `corrected` too, in the same form. The recipes of a part are RECIPES of raw_vendor_cuts_<part>.py: {id: function(Cut)}; the ids are raw-vendor-full's, or those
+of the file's own SOURCES, whose whole files no nightly run reads, with an optional suffix after two hyphens for a second cut
+of the same file."""
 
 import argparse
 import hashlib
@@ -153,6 +154,8 @@ def write_sparse(path, size, data, ranges):
 
 def reference(path, folder):
     """The facts, and the stages by their names in a case."""
+    if path.lower().endswith(".gpr"):
+        return raw_vendor_tiff.gpr_facts(path), {"samples": read_rows("samples", path, folder)}
     facts, error = raw_vendor_full.read_facts(path)
     if facts is None or facts["unpack"] != 0:
         raise generate.GenerateError(f"the reference refuses the cut: {error or facts['unpack']}")
@@ -162,7 +165,7 @@ def reference(path, folder):
 
 def read_rows(name, path, folder):
     out = os.path.join(folder, name)
-    result = raw_vendor_full.reference(name, path, out)
+    result = raw_vendor_full.vc5(path, out) if path.lower().endswith(".gpr") else raw_vendor_full.reference(name, path, out)
     if result.returncode != 0:
         raise generate.GenerateError(f"the reference gives no {name}: {result.stderr.strip()}")
     stage = raw_vendor_full.read_stage(out)
@@ -205,8 +208,9 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]+", args.part):
         parser.error("PART is a lower-case name")
-    recipes = importlib.import_module("raw_vendor_cuts_" + args.part.replace("-", "_")).RECIPES
-    sources = {entry["id"]: entry for entry in raw_vendor_full.load()["files"]}
+    part = importlib.import_module("raw_vendor_cuts_" + args.part.replace("-", "_"))
+    recipes = part.RECIPES
+    sources = {entry["id"]: entry for entry in [*raw_vendor_full.load()["files"], *getattr(part, "SOURCES", [])]}
     raw_vendor_build.build(raw_vendor_build.load_pins())
     target = f"{TARGET}-{args.part}"
     path = os.path.join(target, "cases.json")

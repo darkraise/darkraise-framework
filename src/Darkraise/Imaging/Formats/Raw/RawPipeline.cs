@@ -22,6 +22,8 @@ internal static class RawPipeline
         RawFrameFacts facts = frame.Facts;
         long held = RawLinearizer.BufferBytes(frame);
         RawPicture picture = RawLinearizer.Linearize(frame, context);
+        // A SuperCCD's linear correction gives the frame's buffer back for a larger one.
+        held = Math.Max(held, SampleBytes(picture));
         try
         {
             if (picture is { Mosaic: { } pattern, Channels: 1 })
