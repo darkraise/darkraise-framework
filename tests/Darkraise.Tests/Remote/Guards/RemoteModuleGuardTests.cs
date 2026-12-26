@@ -47,7 +47,7 @@ public sealed class RemoteModuleGuardTests
             .Select(name => name[prefix.Length..].Split('.')[0]);
 
         Assert.Equal(
-            ["Allowed", "Api", "Core", "Framework", "Layers", "Members", "Positions", "Surface"],
+            ["Allowed", "Core", "Framework", "Layers", "Members", "Positions", "Surface"],
             roots.Distinct().Order(StringComparer.Ordinal)
         );
     }
