@@ -341,3 +341,4 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 7 · A start that fails has its reason in `StateChanged` as well as in what `StartAsync` throws, because the state is `Failed` there. The log has one warning for each reason that is told, and the tries that fail alike stay at Debug
 - 2026-12-26 · phase 7 · Changed tests, none asks less: where the end of a forward was a state and then a `Failed` without a connection, one event is awaited and held to its reason. `ForwardEvents` holds each state to it: `Failed` has a `Failure` and no other state has one
 - 2026-12-26 · phase 7 · Check: 50 s and 47 s for `tools/remote-check.sh`, 5,976 and 381 tests. The paper differs in row 8 alone
+- 2026-12-26 · phase 7 · F17 and F18 found, 61 s. `before_push.sh guards` on 17031d936 well: 36,812, 102 and 6,118 tests, none failed; one and 124 of the last two skipped. The lists were not run
