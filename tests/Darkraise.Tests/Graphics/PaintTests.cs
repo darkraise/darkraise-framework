@@ -185,6 +185,21 @@ public sealed class PaintTests
     }
 
     [Fact]
+    public void Before_a_start_with_several_stops_lies_the_first_of_them()
+    {
+        GradientStop[] stops = [new(0, new Vector4(1, 0, 0, 1)), new(0, new Vector4(0, 0, 1, 1))];
+        var paint = new LinearGradientPaint(new PointD(2, 0), new PointD(3, 0), stops);
+        var pixels = new Vector4[4];
+
+        paint.Fill(Matrix3x2D.Identity, 0, 0, pixels);
+
+        Assert.Equal(
+            [new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1), new Vector4(0, 0, 1, 1), new Vector4(0, 0, 1, 1)],
+            pixels
+        );
+    }
+
+    [Fact]
     public void A_matrix_without_an_inverse_paints_nothing()
     {
         Paint paint = new SolidPaint(new ColorRgba(255, 0, 0, 255));

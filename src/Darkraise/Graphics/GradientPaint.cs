@@ -44,12 +44,18 @@ public abstract class GradientPaint : Paint
             return Vector4.Zero;
         if (t is < 0 or > 1)
         {
-            t = Spread switch
+            switch (Spread)
             {
-                GradientSpread.Repeat => t - Math.Floor(t),
-                GradientSpread.Reflect => Math.Abs(t - (2 * Math.Floor((t + 1) / 2))),
-                _ => t < 0 ? 0 : 1,
-            };
+                case GradientSpread.Repeat:
+                    t -= Math.Floor(t);
+                    break;
+                case GradientSpread.Reflect:
+                    t = Math.Abs(t - (2 * Math.Floor((t + 1) / 2)));
+                    break;
+                default:
+                    // Not the colour at 0, which is another one when several stops lie there.
+                    return t < 0 ? _ramp.First : _ramp.Last;
+            }
         }
 
         return _ramp.At((float)t);
