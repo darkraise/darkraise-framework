@@ -216,6 +216,68 @@ public sealed class SerialTerminalOptionsTests
         Assert.Equal(0, device.Reads);
     }
 
+    // An exception that nobody looks at ends up in TaskScheduler.UnobservedTaskException, where many applications end their
+    // process.
+    [Fact]
+    public async Task A_cancelled_open_that_fails_later_leaves_no_unobserved_exception()
+    {
+        var late = new RemoteConnectionException("late", isTransient: true, innerException: new Win32Exception(31));
+        int seen = 0;
+        EventHandler<UnobservedTaskExceptionEventArgs> handler = (_, unobserved) =>
+        {
+            // Those of other tests come here too.
+            if (unobserved.Exception.Flatten().InnerExceptions.Contains(late))
+            {
+                Interlocked.Increment(ref seen);
+            }
+        };
+        TaskScheduler.UnobservedTaskException += handler;
+        try
+        {
+            await AbandonAsync(late);
+            for (int i = 0; i < 100; i++)
+            {
+                await Task.Yield();
+            }
+
+            // The finalizer of the task that holds the exception is what reports it.
+            GC.Collect(1);
+            GC.WaitForPendingFinalizers();
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= handler;
+        }
+
+        Assert.Equal(0, seen);
+
+        // On its own, so that nothing here still holds the task.
+        static async Task AbandonAsync(Exception late)
+        {
+            using var letGo = new ManualResetEventSlim();
+            using var isFailing = new ManualResetEventSlim();
+            using var cancelling = new CancellationTokenSource();
+            SerialTerminal.OpenDeviceForTest.Value = _ =>
+            {
+                letGo.Wait(Limit);
+                isFailing.Set();
+                throw late;
+            };
+            Task opening = SerialTerminal.OpenAsync(new SerialTerminalOptions(NoPort), cancelling.Token);
+            try
+            {
+                await cancelling.CancelAsync();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening.WaitAsync(Limit));
+            }
+            finally
+            {
+                letGo.Set();
+            }
+
+            Assert.True(isFailing.Wait(Limit));
+        }
+    }
+
     [Fact]
     public async Task A_port_that_cannot_be_opened_throws_what_the_driver_said()
     {

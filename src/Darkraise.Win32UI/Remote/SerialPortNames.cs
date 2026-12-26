@@ -18,8 +18,8 @@ internal static class SerialPortNames
         name is { Length: > 0 and <= MaxLength } && !name.AsSpan().ContainsAnyExcept(Allowed);
 
     /// <summary>
-    /// The valid names among <paramref name="values"/>, once each, ordered by the text before the digits at their end, then by
-    /// the number that these make.
+    /// The valid names among <paramref name="values"/>, each up to its first NUL and once, ordered by the text before
+    /// the digits at their end, then by the number that these make.
     /// </summary>
     public static IReadOnlyList<string> Order(IEnumerable<object?> values)
     {
@@ -27,7 +27,15 @@ internal static class SerialPortNames
         List<string> names = [];
         foreach (object? value in values)
         {
-            if (value is string name && IsValid(name) && seen.Add(name))
+            if (value is not string text)
+            {
+                continue;
+            }
+
+            // Drivers of Bluetooth ports are reported to leave characters behind the end of the name.
+            int end = text.IndexOf('\0');
+            string name = end < 0 ? text : text[..end];
+            if (IsValid(name) && seen.Add(name))
             {
                 names.Add(name);
             }

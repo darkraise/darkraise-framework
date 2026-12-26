@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Darkraise.Logging;
 using Darkraise.Remote;
 using Microsoft.Win32.SafeHandles;
@@ -18,9 +17,13 @@ internal sealed class SerialDevice : ISerialDevice
     private const uint ReceiveQueue = 65_536;
     private const uint SendQueue = 4_096;
 
-    // Windows' errors for a path that does not exist and for a file that is open already.
+    // Windows' errors for a path that does not exist and for a file that is open already; those of a driver that does not know a
+    // call, as when the device is no port; and the one for settings that it does not take.
     private const int PathNotFound = 3;
     private const int SharingViolation = 32;
+    private const int InvalidFunction = 1;
+    private const int NotSupported = 50;
+    private const int InvalidParameter = 87;
 
     // Bits of DCB.Flags. The lowest 15 are settings, and the others stay as the driver gave them.
     private const uint Settings = 0x7FFF;
@@ -35,12 +38,16 @@ internal sealed class SerialDevice : ISerialDevice
     private const byte Xon = 0x11;
     private const byte Xoff = 0x13;
 
+    private readonly ISerialCalls _calls;
     private readonly SafeFileHandle _handle;
     private readonly FileStream _stream;
 
     /// <summary>Takes over an open handle, made for overlapped calls.</summary>
-    public SerialDevice(SafeFileHandle handle)
+    /// <param name="handle">The handle, which is closed with the device.</param>
+    /// <param name="calls">What answers in the place of Windows, for a test.</param>
+    public SerialDevice(SafeFileHandle handle, ISerialCalls? calls = null)
     {
+        _calls = calls ?? SerialCalls.Windows;
         _handle = handle;
         // Without a buffer each call is one call of the driver, and a read can wait while a write runs.
         _stream = new FileStream(handle, FileAccess.ReadWrite, bufferSize: 0, isAsync: true);
@@ -62,30 +69,26 @@ internal sealed class SerialDevice : ISerialDevice
         };
 
     /// <summary>Opens a port and sets it. It blocks, for many seconds with the port of a Bluetooth device.</summary>
+    /// <param name="options">Which port, and how.</param>
+    /// <param name="calls">What answers in the place of Windows, for a test.</param>
     /// <exception cref="RemoteConnectionException">The port could not be opened.</exception>
-    public static SerialDevice Open(SerialTerminalOptions options)
+    public static SerialDevice Open(SerialTerminalOptions options, ISerialCalls? calls = null)
     {
+        calls ??= SerialCalls.Windows;
         // Without \\.\ Windows finds the ports up to COM9 alone.
-        nint opened = CreateFileW(
+        int error = calls.Open(
             @"\\.\" + options.PortName,
             GENERIC_READ | GENERIC_WRITE,
             0,
-            0,
             OPEN_EXISTING,
             FILE_FLAG_OVERLAPPED,
-            0
+            out SafeFileHandle handle
         );
-        int error = Marshal.GetLastPInvokeError();
-        if (opened == INVALID_HANDLE_VALUE)
-        {
-            throw OpenFailure(nameof(CreateFileW), error, options);
-        }
-
-        var handle = new SafeFileHandle(opened, ownsHandle: true);
+        Require(error, nameof(CreateFileW), options);
         try
         {
-            Apply(handle, options);
-            return new SerialDevice(handle);
+            Apply(calls, handle, options);
+            return new SerialDevice(handle, calls);
         }
         catch (Exception)
         {
@@ -96,27 +99,27 @@ internal sealed class SerialDevice : ISerialDevice
 
     /// <summary>Sets an open port. Windows hands on what the last program left, so everything is set each time.</summary>
     /// <exception cref="RemoteConnectionException">The driver refused, or the handle is no serial port.</exception>
-    public static void Apply(SafeFileHandle handle, SerialTerminalOptions options)
+    public static void Apply(ISerialCalls calls, SafeFileHandle handle, SerialTerminalOptions options)
     {
         // First, because the driver sets the limits of XON/XOFF, which GetCommState reads, from the length of the queue.
-        if (!SetupComm(handle, ReceiveQueue, SendQueue))
+        int refusal = calls.SetupComm(handle, ReceiveQueue, SendQueue);
+        if (refusal != 0)
         {
-            int error = Marshal.GetLastPInvokeError();
             SerialTerminalLog.Write(
                 options.Logger,
                 LogLevel.Debug,
-                $"The driver of the serial port {options.PortName} keeps its own queues (Windows error {error})."
+                $"The driver of the serial port {options.PortName} keeps its own queues (Windows error {refusal})."
             );
         }
 
         var current = new DCB { DCBlength = (uint)Unsafe.SizeOf<DCB>() };
-        Require(GetCommState(handle, ref current), nameof(GetCommState), options);
+        Require(calls.GetCommState(handle, ref current), nameof(GetCommState), options);
         DCB wanted = Configure(current, options);
-        Require(SetCommState(handle, in wanted), nameof(SetCommState), options);
+        Require(calls.SetCommState(handle, in wanted), nameof(SetCommState), options);
         COMMTIMEOUTS timeouts = Timeouts;
-        Require(SetCommTimeouts(handle, in timeouts), nameof(SetCommTimeouts), options);
+        Require(calls.SetCommTimeouts(handle, in timeouts), nameof(SetCommTimeouts), options);
         // A driver without this call must fail here, and not when it is first asked whether the port is still there.
-        Require(ClearCommError(handle, out _, 0), nameof(ClearCommError), options);
+        Require(calls.ClearCommError(handle, out _), nameof(ClearCommError), options);
     }
 
     /// <summary>Gives the settings of a port, which are <paramref name="current"/> but for what the options say.</summary>
@@ -152,6 +155,11 @@ internal sealed class SerialDevice : ISerialDevice
     }
 
     /// <summary>Says why a port could not be opened.</summary>
+    /// <remarks>
+    /// A port may be gone for a moment: an adapter that is plugged in again, or a board with USB of its own that restarts. So it
+    /// is transient when there is no such port, and also when a driver whose device is just coming or going fails with any other
+    /// number than the one for a call or for settings that it does not know.
+    /// </remarks>
     /// <param name="call">The name of the function that failed.</param>
     /// <param name="error">Its Windows error.</param>
     /// <param name="options">The options of the port.</param>
@@ -159,13 +167,17 @@ internal sealed class SerialDevice : ISerialDevice
     {
         (string reason, bool isTransient) = (call, error) switch
         {
-            (nameof(CreateFileW), ERROR_FILE_NOT_FOUND or PathNotFound) => (": there is no such port", false),
+            (nameof(CreateFileW), ERROR_FILE_NOT_FOUND or PathNotFound) => (": there is no such port now", true),
             (nameof(CreateFileW), ERROR_ACCESS_DENIED or SharingViolation) => (
                 ": it is open already, here or in another program",
                 true
             ),
-            (nameof(GetCommState) or nameof(ClearCommError), _) => (": it is no serial port", false),
-            (nameof(SetCommState), _) => ($": its driver refuses these settings, {options.Describe()}", false),
+            (nameof(GetCommState) or nameof(ClearCommError), InvalidFunction or NotSupported) => (
+                ": it is no serial port",
+                false
+            ),
+            (nameof(SetCommState), InvalidParameter) => ($": its driver refuses these settings, {options.Describe()}", false),
+            (nameof(SetCommState), _) => ($" with {options.Describe()}", true),
             _ => ("", true),
         };
         return new RemoteConnectionException(
@@ -188,15 +200,15 @@ internal sealed class SerialDevice : ISerialDevice
 
     public uint Probe()
     {
-        Require(ClearCommError(_handle, out uint errors, 0));
+        Require(_calls.ClearCommError(_handle, out uint errors));
         return errors;
     }
 
-    public void SetBreak(bool active) => Require(active ? SetCommBreak(_handle) : ClearCommBreak(_handle));
+    public void SetBreak(bool active) => Require(active ? _calls.SetCommBreak(_handle) : _calls.ClearCommBreak(_handle));
 
-    public void SetDtr(bool active) => Require(EscapeCommFunction(_handle, active ? SETDTR : CLRDTR));
+    public void SetDtr(bool active) => Require(_calls.EscapeCommFunction(_handle, active ? SETDTR : CLRDTR));
 
-    public void SetRts(bool active) => Require(EscapeCommFunction(_handle, active ? SETRTS : CLRRTS));
+    public void SetRts(bool active) => Require(_calls.EscapeCommFunction(_handle, active ? SETRTS : CLRRTS));
 
     // It closes the handle too, and does not wait for bytes that are still to be sent.
     public ValueTask DisposeAsync() => _stream.DisposeAsync();
@@ -207,20 +219,19 @@ internal sealed class SerialDevice : ISerialDevice
         : isActive ? 1u
         : 0u;
 
-    // Both read the error of the call that their argument is, before anything else can replace it.
-    private static void Require(bool succeeded, string call, SerialTerminalOptions options)
+    private static void Require(int error, string call, SerialTerminalOptions options)
     {
-        if (!succeeded)
+        if (error != 0)
         {
-            throw OpenFailure(call, Marshal.GetLastPInvokeError(), options);
+            throw OpenFailure(call, error, options);
         }
     }
 
-    private static void Require(bool succeeded)
+    private static void Require(int error)
     {
-        if (!succeeded)
+        if (error != 0)
         {
-            throw new Win32Exception(Marshal.GetLastPInvokeError());
+            throw new Win32Exception(error);
         }
     }
 }

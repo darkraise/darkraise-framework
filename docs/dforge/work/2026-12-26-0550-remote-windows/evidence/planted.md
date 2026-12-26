@@ -7,7 +7,7 @@ a mend has changed it, the phase that owns the fault picks the clause. That a su
 |---|---|---|---|---|
 | F1 | 1 | a backslash is let into a name: `SerialPortNames.cs`, `0123456789_-#` | SerialTerminalOptionsTests.A_wrong_value_is_refused_before_anything_is_opened, SerialPortNamesTests.Any_other_name_is_refused | 4 |
 | F2 | 2 | a port that opens after the cancellation stays open: `SerialTerminal.cs`, `await device.DisposeAsync()` | SerialTerminalOptionsTests.A_cancelled_open_returns_at_once_and_a_port_that_opens_later_is_closed | 4 |
-| F3 | 3 | a refused handle stays open: `SerialDevice.cs`, `handle.Dispose();` | SerialDeviceTests.A_device_that_is_refused_is_closed_again, N2 | 4 |
+| F3 | 3 | a refused handle stays open: `SerialDevice.cs`, `handle.Dispose();` | SerialDeviceTests.A_device_that_is_refused_is_closed_again, SerialDeviceTests.A_call_that_fails_ends_the_open_and_closes_the_port | 4 |
 | F4 | 3 | no time-outs are set: `SerialDevice.cs`, `Require(SetCommTimeouts(` | N1 | 4 |
 | F5 | 4 | the last program's flags stay: `SerialDevice.cs`, `current.Flags & ~Settings` | SerialDeviceTests.Nothing_of_the_settings_before_is_left | 4 |
 | F6 | 6 | a port that is not there is final: `SerialDevice.cs` | N3, E7 | 4 |

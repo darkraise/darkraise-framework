@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Remote;
+using Microsoft.Win32;
 
 namespace Darkraise.Win32UI.Tests.Remote;
 
@@ -60,6 +61,43 @@ public sealed class SerialPortNamesTests
 
         Assert.Equal(new[] { "COM5", "COM7" }, SerialPortNames.Order(values).ToArray());
         Assert.Empty(SerialPortNames.Order([]));
+    }
+
+    // Drivers of Bluetooth ports are reported to leave characters behind the end of the name.
+    [Fact]
+    public void A_name_ends_at_its_first_NUL()
+    {
+        object?[] values = ["COM5\0junk", "COM4\0\0", "\0COM6", "COM4", "\0"];
+
+        Assert.Equal(new[] { "COM4", "COM5" }, SerialPortNames.Order(values).ToArray());
+    }
+
+    // Windows keeps the device as the name of a value and the port as its data.
+    [Fact]
+    public void The_ports_are_the_data_of_the_values_of_a_key()
+    {
+        string path = $@"Software\Darkraise.Tests.{Guid.NewGuid():N}";
+        Assert.Empty(SerialTerminal.GetPortNames(Registry.CurrentUser, path));
+        try
+        {
+            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(path))
+            {
+                Assert.Empty(SerialTerminal.GetPortNames(Registry.CurrentUser, path));
+                key.SetValue(@"\Device\Serial0", "COM12");
+                key.SetValue(@"\Device\BthModem0", "COM3\0x");
+                key.SetValue("COM99", "COM7");
+                key.SetValue("COM98", 7);
+                key.SetValue("COM97", new byte[] { 0x43 });
+                key.SetValue("COM96", new[] { "COM8" });
+                key.SetValue("COM95", "");
+            }
+
+            Assert.Equal(new[] { "COM3", "COM7", "COM12" }, SerialTerminal.GetPortNames(Registry.CurrentUser, path).ToArray());
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKey(path, throwOnMissingSubKey: false);
+        }
     }
 
     [Fact]

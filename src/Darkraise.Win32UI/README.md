@@ -231,13 +231,19 @@ shows an SSH shell shows the console of a router or a board too. `portName` is o
 port, and also when Windows does not let the program look. The types are in the namespace `Darkraise.Win32UI.Remote`
 and marked `[Experimental("DRREMOTE001")]`, so a project that uses them adds `DRREMOTE001` to its `NoWarn`.
 
-- **A port is opened, not connected.** Nobody answers, and nothing says whether a device is there. A port that is open
-  already, here or in another program, is a transient `RemoteConnectionException`, a name that no port has is one that
-  is not transient. The open has no time limit of its own, so pass a token that ends.
+- **A port is opened, not connected.** Nobody answers, and nothing says whether a device is there. A failed open is a
+  `RemoteConnectionException`. It is transient when the same call may succeed later: the port is open already, here or in
+  another program, or it is not there now, as after a pull-out or while a board with USB of its own restarts. So an
+  application that waits for its adapter tries again while `IsTransient`, with a pause between, and gives up by a limit
+  of its own, because a mistyped name looks the same. It is not transient when the driver refuses the settings or the
+  name is that of no serial port. The open has no time limit of its own, so pass a token that ends.
 - **To open a port may restart the board behind it.** The lines DTR and RTS are raised, because most devices want that
   before they talk, and some boards, the Arduino Uno among them, take a rising DTR for a reset: what they were doing
   is lost. `DtrActive = false` in the options lowers the line as soon as the port is open, and `SetDtrAsync` raises it
   later. That is no promise: the driver may raise it at the open itself, and the board then restarts all the same.
+- **An ESP32 and boards like it need both lines false.** Their reset hangs on DTR and RTS together, and RTS raised while
+  DTR is low holds them in reset. `DtrActive = false` alone does just that, and the console stays dead: set
+  `RtsActive = false` too.
 - **`ReadAsync` never returns 0,** because a line has no orderly end. The loop above ends when the port is lost, when
   the token is cancelled or when the terminal is disposed. A loss shows within a few seconds, whether or not anyone
   reads: what was received before it is read first, and then every call throws the same `RemoteConnectionException`.

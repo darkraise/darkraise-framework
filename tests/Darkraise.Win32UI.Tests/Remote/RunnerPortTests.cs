@@ -44,7 +44,7 @@ public sealed class RunnerPortTests
 
             using var handle = new SafeFileHandle(OpenPort(name), ownsHandle: true);
             Assert.False(handle.IsInvalid);
-            SerialDevice.Apply(handle, options);
+            SerialDevice.Apply(SerialCalls.Windows, handle, options);
             var kept = new DCB { DCBlength = (uint)Unsafe.SizeOf<DCB>() };
             Assert.True(GetCommState(handle, ref kept), $"Windows error {Marshal.GetLastPInvokeError()}");
             DCB wanted = SerialDevice.Configure(kept, options);

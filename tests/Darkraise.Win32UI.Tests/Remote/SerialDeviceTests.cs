@@ -34,18 +34,26 @@ public sealed class SerialDeviceTests
     public static TheoryData<string, int, string, bool> Failures =>
         new()
         {
-            { "CreateFileW", 2, ": there is no such port", false },
-            { "CreateFileW", 3, ": there is no such port", false },
+            { "CreateFileW", 2, ": there is no such port now", true },
+            { "CreateFileW", 3, ": there is no such port now", true },
             { "CreateFileW", 5, ": it is open already, here or in another program", true },
             { "CreateFileW", 32, ": it is open already, here or in another program", true },
             { "CreateFileW", 31, "", true },
             { "CreateFileW", 1167, "", true },
             { "GetCommState", 1, ": it is no serial port", false },
-            { "GetCommState", 31, ": it is no serial port", false },
-            { "ClearCommError", 1, ": it is no serial port", false },
+            { "GetCommState", 50, ": it is no serial port", false },
+            // A port that is just coming or going.
+            { "GetCommState", 22, "", true },
+            { "GetCommState", 31, "", true },
+            { "GetCommState", 995, "", true },
+            { "GetCommState", 1167, "", true },
             { "SetCommState", 87, ": its driver refuses these settings, 1200 baud, 7E2, RTS/CTS flow control", false },
-            { "SetCommState", 2, ": its driver refuses these settings, 1200 baud, 7E2, RTS/CTS flow control", false },
+            { "SetCommState", 2, " with 1200 baud, 7E2, RTS/CTS flow control", true },
+            { "SetCommState", 31, " with 1200 baud, 7E2, RTS/CTS flow control", true },
             { "SetCommTimeouts", 87, "", true },
+            { "ClearCommError", 1, ": it is no serial port", false },
+            { "ClearCommError", 50, ": it is no serial port", false },
+            { "ClearCommError", 31, "", true },
         };
 
     [Theory]
@@ -154,19 +162,139 @@ public sealed class SerialDeviceTests
     [MemberData(nameof(Failures))]
     public void A_failed_open_says_why_and_whether_to_try_again(string call, int error, string reason, bool isTransient)
     {
-        var options = new SerialTerminalOptions("COM42")
-        {
-            BaudRate = 1200,
-            DataBits = 7,
-            Parity = SerialParity.Even,
-            StopBits = SerialStopBits.Two,
-            FlowControl = SerialFlowControl.RtsCts,
-        };
-
-        RemoteConnectionException failure = SerialDevice.OpenFailure(call, error, options);
+        RemoteConnectionException failure = SerialDevice.OpenFailure(call, error, SettingsOfFailures());
 
         Assert.Equal($"The serial port COM42 could not be opened{reason} (Windows error {error}).", failure.Message);
         AssertOpenFailure(failure, error, isTransient);
+    }
+
+    // No computer of ours has a port, so the good open is held to what Windows is asked for, one call after the other.
+    [Fact]
+    public async Task A_port_is_opened_for_its_owner_alone_and_then_set()
+    {
+        (SafeFileHandle far, SafeFileHandle port) = PipeHandles.Open();
+        using (far)
+        {
+            var calls = new FakeSerialCalls(port)
+            {
+                Settings = new NativeMethods.DCB
+                {
+                    BaudRate = 300,
+                    Flags = 0xFFFFFFFF,
+                    XonLim = 2048,
+                },
+            };
+            var log = new SerialTestLogger();
+            var options = new SerialTerminalOptions("COM12")
+            {
+                BaudRate = 115_200,
+                DataBits = 7,
+                Parity = SerialParity.Even,
+                StopBits = SerialStopBits.Two,
+                FlowControl = SerialFlowControl.RtsCts,
+                DtrActive = false,
+                Logger = log,
+            };
+
+            await using (SerialDevice.Open(options, calls))
+            {
+                Assert.Equal(
+                    new[]
+                    {
+                        // To read and write, shared with nobody, one that exists, overlapped.
+                        @"CreateFileW \\.\COM12 C0000000 0 3 40000000",
+                        "SetupComm 65536 4096",
+                        "GetCommState 28",
+                        "SetCommState 28",
+                        "SetCommTimeouts FFFFFFFF FFFFFFFF FFFFFFFE 0 0",
+                        "ClearCommError",
+                    },
+                    calls.Calls.ToArray()
+                );
+                Assert.False(port.IsClosed);
+            }
+
+            Assert.True(port.IsClosed);
+            Assert.Equal(115_200u, calls.Settings.BaudRate);
+            Assert.Equal(7, calls.Settings.ByteSize);
+            Assert.Equal(2, calls.Settings.Parity);
+            Assert.Equal(2, calls.Settings.StopBits);
+            Assert.Equal(0xFFFFA007u, calls.Settings.Flags);
+            Assert.Equal(2048, calls.Settings.XonLim);
+            Assert.Empty(log.Lines);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public void A_call_that_fails_ends_the_open_and_closes_the_port(string call, int error, string reason, bool isTransient)
+    {
+        (SafeFileHandle far, SafeFileHandle port) = PipeHandles.Open();
+        using (far)
+        using (port)
+        {
+            var calls = new FakeSerialCalls(port) { FailingCall = call, Error = error };
+
+            RemoteConnectionException failure = Assert.Throws<RemoteConnectionException>(() =>
+                SerialDevice.Open(SettingsOfFailures(), calls)
+            );
+
+            Assert.Equal($"The serial port COM42 could not be opened{reason} (Windows error {error}).", failure.Message);
+            AssertOpenFailure(failure, error, isTransient);
+            Assert.StartsWith(call, calls.Calls[^1], StringComparison.Ordinal);
+            // Without a handle there is nothing to close.
+            Assert.Equal(call != "CreateFileW", port.IsClosed);
+        }
+    }
+
+    [Fact]
+    public async Task A_driver_that_keeps_its_own_queues_is_opened_all_the_same()
+    {
+        (SafeFileHandle far, SafeFileHandle port) = PipeHandles.Open();
+        using (far)
+        {
+            var calls = new FakeSerialCalls(port) { FailingCall = "SetupComm", Error = 87 };
+            var log = new SerialTestLogger();
+
+            await using SerialDevice device = SerialDevice.Open(new SerialTerminalOptions("COM3") { Logger = log }, calls);
+
+            Assert.False(port.IsClosed);
+            Assert.Equal("ClearCommError", calls.Calls[^1]);
+            Assert.Equal(
+                "Debug: The driver of the serial port COM3 keeps its own queues (Windows error 87).",
+                Assert.Single(log.Lines)
+            );
+        }
+    }
+
+    // As an application does whose adapter was pulled out: it tries again for as long as the failure is transient.
+    [Fact]
+    public async Task A_port_that_is_gone_opens_with_the_same_call_once_it_is_back()
+    {
+        (SafeFileHandle farHandle, SafeFileHandle port) = PipeHandles.Open();
+        using SafeFileHandle owned = port;
+        await using var far = new SerialDevice(farHandle);
+        var calls = new FakeSerialCalls(port) { FailingCall = "CreateFileW", Error = 2 };
+        SerialTerminal.OpenDeviceForTest.Value = wanted => SerialDevice.Open(wanted, calls);
+        var options = new SerialTerminalOptions("COM3");
+
+        SerialTerminal? opened = null;
+        for (int attempt = 1; opened is null; attempt++)
+        {
+            try
+            {
+                opened = await SerialTerminal.OpenAsync(options).WaitAsync(Limit);
+            }
+            catch (RemoteConnectionException e) when (e.IsTransient && attempt < 3)
+            {
+                calls.FailingCall = attempt == 2 ? null : calls.FailingCall;
+            }
+        }
+
+        await using SerialTerminal terminal = opened;
+        Assert.Equal(3, calls.Calls.Count(call => call.StartsWith("CreateFileW", StringComparison.Ordinal)));
+        await far.WriteAsync(new byte[] { 1, 2, 3 }, CancellationToken.None).AsTask().WaitAsync(Limit);
+        Assert.Equal(new byte[] { 1, 2, 3 }, await ReadExactlyAsync(terminal.ReadAsync, 3));
     }
 
     [Fact]
@@ -176,8 +304,11 @@ public sealed class SerialDeviceTests
 
         RemoteConnectionException failure = Assert.Throws<RemoteConnectionException>(() => Open(name));
 
-        Assert.Equal($"The serial port {name} could not be opened: there is no such port (Windows error 2).", failure.Message);
-        AssertOpenFailure(failure, 2, isTransient: false);
+        Assert.Equal(
+            $"The serial port {name} could not be opened: there is no such port now (Windows error 2).",
+            failure.Message
+        );
+        AssertOpenFailure(failure, 2, isTransient: true);
     }
 
     [Fact]
@@ -228,7 +359,7 @@ public sealed class SerialDeviceTests
         using (port)
         {
             RemoteConnectionException failure = Assert.Throws<RemoteConnectionException>(() =>
-                SerialDevice.Apply(port, new SerialTerminalOptions("COM3"))
+                SerialDevice.Apply(SerialCalls.Windows, port, new SerialTerminalOptions("COM3"))
             );
 
             AssertOpenFailure(failure, NoPort, isTransient: false);
@@ -377,6 +508,16 @@ public sealed class SerialDeviceTests
 
         return bytes;
     }
+
+    private static SerialTerminalOptions SettingsOfFailures() =>
+        new("COM42")
+        {
+            BaudRate = 1200,
+            DataBits = 7,
+            Parity = SerialParity.Even,
+            StopBits = SerialStopBits.Two,
+            FlowControl = SerialFlowControl.RtsCts,
+        };
 
     private static void Open(string name, SerialTestLogger? log = null)
     {

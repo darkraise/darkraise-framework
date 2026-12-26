@@ -121,11 +121,13 @@ public sealed class SerialTerminal : ITerminalChannel
     /// A port of the list may be open already, here or in another program. Only <see cref="OpenAsync"/> tells.
     /// </remarks>
     /// <returns>The names, or an empty list when there is no port or when Windows does not let the program look.</returns>
-    public static IReadOnlyList<string> GetPortNames()
+    public static IReadOnlyList<string> GetPortNames() => GetPortNames(Registry.LocalMachine, @"HARDWARE\DEVICEMAP\SERIALCOMM");
+
+    internal static IReadOnlyList<string> GetPortNames(RegistryKey root, string path)
     {
         try
         {
-            using RegistryKey? ports = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\SERIALCOMM");
+            using RegistryKey? ports = root.OpenSubKey(path);
             return ports is null ? [] : SerialPortNames.Order(ports.GetValueNames().Select(name => ports.GetValue(name)));
         }
         catch (Exception e) when (e is IOException or SecurityException or UnauthorizedAccessException)
@@ -150,9 +152,10 @@ public sealed class SerialTerminal : ITerminalChannel
     /// <exception cref="RemoteConnectionException">
     /// The port could not be opened. What Windows said is the <see cref="Win32Exception"/> inside: its
     /// <see cref="Win32Exception.NativeErrorCode"/> is 2 or 3 when there is no such port, and 5 or 32 when it is open already,
-    /// here or in another program. It is transient when another attempt may succeed, as with a port that is in use, and not when
-    /// there is no such port or the driver refuses the settings. <see cref="RemoteException.Endpoint"/> is null, because a port
-    /// is no host, and <see cref="RemoteConnectionException.Phase"/> is <see cref="RemotePhase.Connecting"/>.
+    /// here or in another program. It is transient when the same call may succeed later, as with a port that is in use or that
+    /// is not there now, and not when the name is that of no serial port or the driver refuses the settings.
+    /// <see cref="RemoteException.Endpoint"/> is null, because a port is no host, and
+    /// <see cref="RemoteConnectionException.Phase"/> is <see cref="RemotePhase.Connecting"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static async Task<SerialTerminal> OpenAsync(
@@ -165,7 +168,7 @@ public sealed class SerialTerminal : ITerminalChannel
         copy.Validate();
         cancellationToken.ThrowIfCancellationRequested();
 
-        Func<SerialTerminalOptions, ISerialDevice> open = OpenDeviceForTest.Value ?? SerialDevice.Open;
+        Func<SerialTerminalOptions, ISerialDevice> open = OpenDeviceForTest.Value ?? (wanted => SerialDevice.Open(wanted));
         Task<ISerialDevice> opening = Task.Run(() => open(copy), CancellationToken.None);
         ISerialDevice device;
         try

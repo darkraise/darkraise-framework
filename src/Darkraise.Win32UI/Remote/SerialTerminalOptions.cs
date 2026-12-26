@@ -23,7 +23,7 @@ public sealed class SerialTerminalOptions
     }
 
     /// <summary>
-    /// The name of the port as <see cref="SerialTerminal.GetPortNames"/> gives it, such as <c>COM3</c> or <c>COM12</c>: 1 to 64
+    /// The name of the port as <see cref="SerialTerminal.GetPortNames()"/> gives it, such as <c>COM3</c> or <c>COM12</c>: 1 to 64
     /// letters, digits, <c>_</c>, <c>-</c> or <c>#</c>.
     /// </summary>
     public string PortName { get; set; }
@@ -49,14 +49,16 @@ public sealed class SerialTerminalOptions
     /// Whether the line DTR is raised or lowered as soon as the port is open. The default is true, which most devices need before
     /// they talk. Some boards, the Arduino Uno among them, restart when it rises. False is no promise that such a board goes on:
     /// the driver may raise the line at the open itself, before the options reach it, as Windows' own does unless the last
-    /// program left it low. It is without effect with <see cref="SerialFlowControl.DsrDtr"/>, which drives the line itself.
+    /// program left it low. A board whose reset hangs on both lines, as that of an ESP32 does, is held in reset by RTS raised
+    /// alone, so it needs <see cref="RtsActive"/> false as well. It is without effect with
+    /// <see cref="SerialFlowControl.DsrDtr"/>, which drives the line itself.
     /// </summary>
     public bool DtrActive { get; set; } = true;
 
     /// <summary>
     /// Whether the line RTS is raised or lowered as soon as the port is open. The default is true. The driver may raise it at the
-    /// open itself, as with <see cref="DtrActive"/>. It is without effect with <see cref="SerialFlowControl.RtsCts"/>, which
-    /// drives the line itself.
+    /// open itself, as with <see cref="DtrActive"/>. Raised while DTR is low it holds some boards in reset. It is without
+    /// effect with <see cref="SerialFlowControl.RtsCts"/>, which drives the line itself.
     /// </summary>
     public bool RtsActive { get; set; } = true;
 

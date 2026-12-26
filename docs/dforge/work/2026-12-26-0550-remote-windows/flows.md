@@ -7,19 +7,19 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 
 | Id | Flow or failure | Rules | The draft's tests | To write | Written |
 |---|---|---|---|---|---|
-| E1 | open: flow control, DTR, RTS | 4 | fake SerialDeviceTests.The_flags_say_who_drives_the_lines | fake 4, port 3 | port RunnerPortTests.A_port_of_the_runner_opens_and_keeps_its_settings |
+| E1 | open: flow control, DTR, RTS | 4 | fake SerialDeviceTests.The_flags_say_who_drives_the_lines | fake 4, port 3 | fake SerialDeviceTests.A_port_is_opened_for_its_owner_alone_and_then_set; port RunnerPortTests.A_port_of_the_runner_opens_and_keeps_its_settings |
 | E2 | open: speed, framing | 4 | fake SerialDeviceTests.The_framing_has_the_numbers_of_Windows | - | |
 | E3 | open: the last program's settings | 4 | fake SerialDeviceTests.Nothing_of_the_settings_before_is_left | - | |
-| E4 | open: time-outs | 5 | fake SerialDeviceTests.A_read_waits_for_the_first_byte_and_a_write_for_as_long_as_it_takes | fake 4 | |
+| E4 | open: time-outs | 5 | fake SerialDeviceTests.A_read_waits_for_the_first_byte_and_a_write_for_as_long_as_it_takes | fake 4 | fake SerialDeviceTests.A_port_is_opened_for_its_owner_alone_and_then_set |
 | E5 | wrong option | 1, 2 | fake SerialTerminalOptionsTests.A_wrong_value_is_refused_before_anything_is_opened | - | |
 | E6 | a name that leads elsewhere | 1 | fake SerialPortNamesTests.Any_other_name_is_refused | - | |
-| E7 | no such port; it comes back and the next try opens it | 6 | real SerialDeviceTests.A_port_that_does_not_exist_is_not_opened | fake 4 | |
+| E7 | no such port; it comes back and the next try opens it | 6 | real SerialDeviceTests.A_port_that_does_not_exist_is_not_opened | fake 4 | fake SerialDeviceTests.A_port_that_is_gone_opens_with_the_same_call_once_it_is_back |
 | E8 | no serial port | 3, 6 | real SerialDeviceTests.A_device_that_is_no_serial_port_is_refused | - | |
 | E9 | refused, so closed again | 3 | real SerialDeviceTests.A_device_that_is_refused_is_closed_again | - | |
-| E10 | in use, settings refused, each number of the table | 6 | fake SerialDeviceTests.A_failed_open_says_why_and_whether_to_try_again | fake 4 | |
+| E10 | in use, settings refused, each number of the table | 6 | fake SerialDeviceTests.A_failed_open_says_why_and_whether_to_try_again | fake 4 | fake SerialDeviceTests.A_call_that_fails_ends_the_open_and_closes_the_port |
 | E11 | cancelled before the open | 2 | fake SerialTerminalOptionsTests.A_cancelled_token_opens_nothing | - | |
 | E12 | cancelled, opens late | 2 | fake SerialTerminalOptionsTests.A_cancelled_open_returns_at_once_and_a_port_that_opens_later_is_closed | - | |
-| E13 | cancelled, fails late: nothing is left unobserved | 2 | - | fake 4 | |
+| E13 | cancelled, fails late: nothing is left unobserved | 2 | - | fake 4 | fake SerialTerminalOptionsTests.A_cancelled_open_that_fails_later_leaves_no_unobserved_exception |
 | E14 | read in parts | 7 | fake SerialTerminalReadTests.What_the_port_receives_is_read_in_order_in_parts_of_any_length | - | |
 | E15 | cancelled read, while bytes come | 7 | fake SerialTerminalReadTests.A_cancelled_read_loses_nothing_and_does_not_reach_the_driver | fake 5 | |
 | E16 | empty buffer, two readers | 14 | fake SerialTerminalReadTests.An_empty_buffer_and_a_second_reader_are_refused | - | |
@@ -54,7 +54,7 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | E45 | dispose in a break | 10, 13 | fake SerialTerminalEndTests.A_break_is_ended_before_the_port_is_closed | - | |
 | E46 | dispose after a loss | 11 | fake SerialTerminalEndTests.A_terminal_that_is_disposed_after_a_loss_is_disposed_and_stays_lost | - | |
 | E47 | caller blocks behind a call | 12 | fake SerialTerminalEndTests.What_stands_behind_a_call_may_block_until_the_end | - | |
-| E48 | port list: a key with odd values, no key | 14 | fake SerialPortNamesTests.What_is_no_name_is_left_out_and_a_name_stands_there_once | real 4 | |
+| E48 | port list: a key with odd values, no key | 14 | fake SerialPortNamesTests.What_is_no_name_is_left_out_and_a_name_stands_there_once | real 4 | real SerialPortNamesTests.The_ports_are_the_data_of_the_values_of_a_key |
 | E49 | log, never data | 15 | fake SerialTerminalLogTests.The_log_tells_what_was_done_to_the_port_and_never_its_data | - | |
 | E50 | logger throws | 15 | fake SerialTerminalLogTests.A_logger_that_throws_ends_nothing | - | |
 | E51 | pulled out, replugged (adapter and person) | 9, 10 | device SerialHardwareTests.An_adapter_that_is_pulled_out_is_lost_and_opens_again_once_it_is_back | - | |

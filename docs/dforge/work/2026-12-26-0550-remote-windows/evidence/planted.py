@@ -44,11 +44,65 @@ Fault = machinery.Fault
 
 FAULTS = [
     Fault(
+        "F1",
+        HALF + "SerialPortNames.cs",
+        """!name.AsSpan().ContainsAnyExcept(Allowed)""",
+        """!(Planted.On("F1") ? name.Replace('\\\\', '_') : name).AsSpan().ContainsAnyExcept(Allowed)""",
+        [
+            "SerialTerminalOptionsTests.A_wrong_value_is_refused_before_anything_is_opened",
+            "SerialPortNamesTests.Any_other_name_is_refused",
+        ],
+    ),
+    Fault(
+        "F2",
+        HALF + "SerialTerminal.cs",
+        """            await device.DisposeAsync().ConfigureAwait(false);
+        }
+        catch""",
+        """            if (!Planted.On("F2"))
+            {
+                await device.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        catch""",
+        ["SerialTerminalOptionsTests.A_cancelled_open_returns_at_once_and_a_port_that_opens_later_is_closed"],
+    ),
+    Fault(
+        "F3",
+        PLATFORM + "SerialDevice.cs",
+        """            handle.Dispose();""",
+        """            if (!Planted.On("F3"))
+            {
+                handle.Dispose();
+            }""",
+        [
+            "SerialDeviceTests.A_device_that_is_refused_is_closed_again",
+            "SerialDeviceTests.A_call_that_fails_ends_the_open_and_closes_the_port",
+        ],
+    ),
+    Fault(
+        "F4",
+        PLATFORM + "SerialDevice.cs",
+        """        Require(calls.SetCommTimeouts(""",
+        """        Require(Planted.On("F4") ? 0 : calls.SetCommTimeouts(""",
+        ["SerialDeviceTests.A_port_is_opened_for_its_owner_alone_and_then_set"],
+    ),
+    Fault(
         "F5",
         PLATFORM + "SerialDevice.cs",
         """(current.Flags & ~Settings)""",
         """(Planted.On("F5") ? current.Flags : current.Flags & ~Settings)""",
         ["SerialDeviceTests.Nothing_of_the_settings_before_is_left"],
+    ),
+    Fault(
+        "F6",
+        PLATFORM + "SerialDevice.cs",
+        """(": there is no such port now", true)""",
+        """(": there is no such port now", !Planted.On("F6"))""",
+        [
+            "SerialDeviceTests.A_failed_open_says_why_and_whether_to_try_again",
+            "SerialDeviceTests.A_port_that_is_gone_opens_with_the_same_call_once_it_is_back",
+        ],
     ),
     Fault(
         "F36",
