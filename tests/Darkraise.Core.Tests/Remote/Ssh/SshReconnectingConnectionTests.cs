@@ -158,6 +158,74 @@ public sealed class SshReconnectingConnectionTests
         Assert.Equal(2, progress.Steps.Count(static step => step.Phase == RemotePhase.Authentication));
     }
 
+    // So are the jump hosts on the way, wherever they stand on it. An application that takes the same object for its next host
+    // would otherwise lead a connection there that was made long ago.
+    [Theory(Timeout = Limit)]
+    [InlineData("alone")]
+    [InlineData("behind another jump host")]
+    [InlineData("behind a SOCKS5 proxy")]
+    [InlineData("behind an HTTP proxy")]
+    public async Task Every_attempt_goes_by_the_jump_hosts_of_the_first_connect(string where)
+    {
+        var clock = new ManualClock();
+        var second = new RemoteEndpoint("second-jump.test", 22);
+        int logins = 0;
+        await using var host = new ReconnectHost(_ => JumpServer());
+        SshConnectionOptions jumpHost = host.OptionsOn(clock);
+        jumpHost.Host = "jump.test";
+        var jump = new SshJumpRoute(jumpHost);
+        SshConnectionOptions options = host.OptionsOn(clock);
+        SshConnectionOptions behind = host.OptionsOn(clock);
+        (behind.Host, behind.UserName, behind.Route) = (second.Host, "somebody else", jump);
+        options.Route = where switch
+        {
+            "behind another jump host" => new SshJumpRoute(behind),
+            "behind a SOCKS5 proxy" => new Socks5Route(ProxyHost) { Via = jump, Credentials = LogIn },
+            "behind an HTTP proxy" => new HttpConnectRoute(ProxyHost) { Via = jump, Credentials = LogIn },
+            _ => jump,
+        };
+
+        // What is changed before the first connect counts, although the routes are there.
+        jumpHost.UserName = "somebody else";
+        await using SshReconnectingConnection connection = await ConnectAsync(options);
+        var events = new ReconnectEvents(connection);
+        foreach (SshConnectionOptions changed in new[] { jumpHost, behind })
+        {
+            changed.Host = "elsewhere.test";
+            changed.UserName = "nobody";
+            changed.HostKeyVerifier = null!;
+            changed.Authentication = [];
+            changed.Route = ConnectionRoute.Direct;
+        }
+
+        SshConnection next = await host.ComeBackAsync(connection, events, clock);
+        Assert.Equal(0, (await next.RunCommandAsync("true", cancellationToken: Token)).Exit.ExitCode);
+        Assert.Equal(2, host.Connects);
+        Assert.All(host.Targets, static target => Assert.Equal(new RemoteEndpoint("jump.test", 22), target));
+        Assert.Equal(where.EndsWith("proxy", StringComparison.Ordinal) ? 2 : 0, logins);
+
+        ValueTask<ProxyCredentials?> LogIn(CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref logins);
+            return ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create());
+        }
+
+        SshServerPeerOptions JumpServer() => new() { UserName = "somebody else", Program = LeadOnAsync };
+
+        // The tunnel of a jump host: to the next jump host, to a proxy with the host behind it, or to the host.
+        async Task LeadOnAsync(PeerSession session)
+        {
+            var tunnel = new PeerTunnel(session);
+            if (session.Target == ProxyHost)
+            {
+                await (where == "behind an HTTP proxy" ? PlayHttpProxyAsync(tunnel) : PlayProxyAsync(tunnel, login: 0, reply: 0));
+            }
+
+            await using var server = new SshServerPeer(session.Target == second ? JumpServer() : null);
+            await server.ServeAsync(tunnel, Token);
+        }
+    }
+
     // Attempt n waits twice as long as the one before it, up to LongestDelay. Only a connection that has lasted that long lets
     // the count begin again, so a server that lets the user in and hangs up is asked less and less often.
     [Fact(Timeout = Limit)]
@@ -269,12 +337,14 @@ public sealed class SshReconnectingConnectionTests
     [InlineData("the password prompt throws")]
     [InlineData("the verifier cancels by itself")]
     [InlineData("the key was disposed too early")]
+    [InlineData("the password was disposed too early")]
     public async Task What_time_does_not_mend_stops_it_at_once(string what)
     {
         var clock = new ManualClock();
         var failure = new TestFailure();
         var cancelled = new OperationCanceledException("The application's own.");
         using SshPrivateKey key = SshPrivateKey.Parse(Encoding.ASCII.GetBytes(PeerKeys.Ed25519UserFile));
+        using RemoteSecret password = RemoteSecret.FromText("password");
         int asked = 0;
         await using var host = new ReconnectHost(number => new SshServerPeerOptions
         {
@@ -322,6 +392,10 @@ public sealed class SshReconnectingConnectionTests
                 options.Authentication = [new SshPublicKeyAuthentication(key)];
                 expected = typeof(ObjectDisposedException);
                 break;
+            case "the password was disposed too early":
+                options.Authentication = [new SshPasswordAuthentication(password)];
+                expected = typeof(ObjectDisposedException);
+                break;
         }
 
         await using SshReconnectingConnection connection = await ConnectAsync(options);
@@ -338,6 +412,7 @@ public sealed class SshReconnectingConnectionTests
                 break;
             default:
                 key.Dispose();
+                password.Dispose();
                 clock.Advance((await host.LoseAsync(events)).Delay);
                 await events.NextAsync(SshReconnectState.Connecting);
                 connects = 2;
@@ -1100,6 +1175,20 @@ public sealed class SshReconnectingConnectionTests
         await stream.ReadExactlyAsync(new byte[head[4] + 2]);
         await stream.WriteAsync(new byte[] { 5, reply, 0, 1, 0, 0, 0, 0, 0, 0 });
         return reply == 0;
+    }
+
+    // The proxy's side of RFC 9110 section 9.3.6 for a request without a body, which it grants.
+    private static async Task PlayHttpProxyAsync(Stream stream)
+    {
+        var request = new StringBuilder();
+        byte[] next = new byte[1];
+        while (!request.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
+        {
+            await stream.ReadExactlyAsync(next);
+            request.Append((char)next[0]);
+        }
+
+        await stream.WriteAsync("HTTP/1.1 200 OK\r\n\r\n"u8.ToArray());
     }
 
     private sealed class TestFailure() : Exception("The application's own.");

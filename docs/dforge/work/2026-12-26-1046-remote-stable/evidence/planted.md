@@ -27,8 +27,8 @@ puts the names of the right ones here instead. A phase that changes such a rule,
 | F16 | 5 | `H/KnownHostsVerifier.cs`, `Question`: the algorithm is no part of it | N21 | 6 |
 | F17 | 6 | `Ssh/Forwarding/SshForward.cs`, `Enter`: `Failed` for a new reason is told to nobody | N23 | 7 |
 | F18 | 6 | The same: the end of a forward is raised as `ConnectionFailed` | N24 | 7 |
-| F19 | 7 | `Ssh/Channels/SshChannel.cs`: a refused request is `Other` | N25 | 8 |
-| F20 | 12 | `Ssh/SshConnectionOptions.cs`, `Copy`: a jump host behind the `Via` of a proxy stays the caller's object | N27 | 8 |
+| F19 | 7 | `Ssh/SshSession.cs`, `ExpectAsync`: a refused request is `Other` | SshCommandTests.The_reason_tells_a_refusal_from_an_end; SshCommandTests.A_command_or_a_subsystem_that_is_refused_closes_its_channel; SshShellTests.A_shell_that_is_refused_closes_its_channel; SftpClientTests.A_host_without_SFTP_refuses_the_client_alone | 8 |
+| F20 | 12 | `Ssh/SshConnectionOptions.cs`, `Copy`: a jump host behind the `Via` of a proxy stays the caller's object | SshReconnectingConnectionTests.Every_attempt_goes_by_the_jump_hosts_of_the_first_connect | 8 |
 | F21 | 9 | `Connections/ProxyExchange.cs`: the request names the target in place of the proxy | N29 | 9 |
 | F22 | 13 | `Connections/ProxyAnswer.cs`, `Refused`: a host that was not reached is reported as the proxy | N30 | 9 |
 | F23 | 10 | `RemoteEndpoint.cs`: the brackets stay on | N31 | 10 |

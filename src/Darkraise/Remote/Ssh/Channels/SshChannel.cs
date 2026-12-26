@@ -328,17 +328,17 @@ internal sealed class SshChannel : IAsyncDisposable
 
         _multiplexer.Release(this);
         _multiplexer.RoundTrip.Measure(_open!.SentAt);
-        SshChannelOpenFailure? reason = code is >= 1 and <= 4 ? (SshChannelOpenFailure)code : null;
+        SshChannelError reason = code is >= 1 and <= 4 ? (SshChannelError)code : SshChannelError.Other;
         bool isSession = _type == "session";
         string why = reason switch
         {
-            SshChannelOpenFailure.AdministrativelyProhibited => "it does not allow it",
+            SshChannelError.AdministrativelyProhibited => "it does not allow it",
 
             // What OpenSSH answers to one session more than it allows.
-            SshChannelOpenFailure.ConnectFailed when isSession => "it could not start another one",
-            SshChannelOpenFailure.ConnectFailed => _what is null ? "it could not reach the target" : "it could not reach it",
-            SshChannelOpenFailure.UnknownChannelType => "it does not know the type",
-            SshChannelOpenFailure.ResourceShortage => "it has no room for another one",
+            SshChannelError.ConnectFailed when isSession => "it could not start another one",
+            SshChannelError.ConnectFailed => _what is null ? "it could not reach the target" : "it could not reach it",
+            SshChannelError.UnknownChannelType => "it does not know the type",
+            SshChannelError.ResourceShortage => "it has no room for another one",
             _ => string.Create(CultureInfo.InvariantCulture, $"it gave the reason {code}"),
         };
         string message = isSession
@@ -887,7 +887,7 @@ internal sealed class SshChannel : IAsyncDisposable
     private int LongestPacket(uint peerPacket) => (int)Math.Min(peerPacket, (uint)_multiplexer.Limits.MaxChannelPacketLength);
 
     private SshChannelException ClosedByPeer() =>
-        new("The channel is closed: the server has closed it.", reason: null, _multiplexer.Link.Endpoint);
+        new("The channel is closed: the server has closed it.", SshChannelError.Closed, _multiplexer.Link.Endpoint);
 
     private static ObjectDisposedException Disposed() => new(nameof(SshChannel));
 

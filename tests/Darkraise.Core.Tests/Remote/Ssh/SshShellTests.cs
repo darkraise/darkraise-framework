@@ -196,7 +196,7 @@ public sealed class SshShellTests
         SshChannelException error = await Assert.ThrowsAsync<SshChannelException>(() =>
             connection.OpenShellAsync(new SshShellOptions { Command = command }, Token)
         );
-        Assert.Null(error.Reason);
+        Assert.Equal(SshChannelError.RequestRefused, error.Reason);
         Assert.False(error.IsTransient);
         Assert.Equal(new RemoteEndpoint(SshFace.Host, 22), error.Endpoint);
         await peer.ReceivedAsync(SshMessage.ChannelClose, Token);

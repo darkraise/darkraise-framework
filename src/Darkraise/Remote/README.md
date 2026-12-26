@@ -52,7 +52,7 @@ itself against a server.
 | `Darkraise.Remote.Ssh.Authentication` | `SshAuthenticationMethod`; `SshPasswordAuthentication`, `SshPasswordRequest`, `SshPasswordChangeRequest`; `SshPublicKeyAuthentication`; `SshAgentAuthentication`, `SshSecurityKeyWait`; `SshKeyboardInteractiveAuthentication`, `SshInteractiveRequest`, `SshInteractivePrompt`; `SshAuthenticationException`, `SshAuthenticationAttempt`, `SshAuthenticationOutcome` |
 | `Darkraise.Remote.Ssh.Agent` | `SshAgentConnector`, `SshAgentClient`, `SshAgentIdentity`, `SshAgentException`, `SshAgentError` |
 | `Darkraise.Remote.Ssh.Transport` | `SshAlgorithms`, `SshKeyExchangeAlgorithm`, `SshCipherAlgorithm`, `SshMacAlgorithm`; `SshAlgorithmException`, `SshAlgorithmKind` |
-| `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelOpenFailure` |
+| `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelError` |
 | `Darkraise.Remote.Ssh.Forwarding` | `SshForward`, `SshForwardRequest`, `SshForwardKind`, `SshForwardAddress`, `SshForwardState`, `SshForwardConnection`; `SshForwardStateEventArgs`, `SshForwardConnectionFailedEventArgs`; `SshForwardException`, `SshForwardError` |
 | `Darkraise.Remote.Ssh.Configuration` | `SshConfiguration`, `SshConfigurationQuery`, `SshSessionType`, `SshHostConfiguration`, `SshDirective`, `SshUnappliedDirective`, `SshConfigurationException` |
 | `Darkraise.Remote.Sftp` | `SftpClient`, `SftpExtensions`; `SftpEntry`, `SftpAttributes`, `SftpFileType`, `SftpOwnerNames`, `SftpVolume`, `SftpPath`; `SftpFileStream`; `SftpTransferOptions`, `SftpTransferResult`, `SftpProgress`; `SftpTreeResult`, `SftpTransferProblem`, `SftpProblemKind`; `SftpException`, `SftpError` |
@@ -246,7 +246,8 @@ Windows). `keyFiles` are paths, in which `~` has no meaning.
   without letting the user in, the login goes on with what the server still wants.
 
 What an application puts into the options stays its own: it may dispose a key or a secret once the connect has returned
-or thrown. What a callback returns belongs to the module, which disposes it.
+or thrown. With an `SshReconnectingConnection` it may do so only once `Closed` has ended, because every attempt uses them
+again. What a callback returns belongs to the module, which disposes it.
 
 ## Keeping secrets
 
@@ -531,7 +532,14 @@ await using SshCommand command = await connection.StartCommandAsync("sort", canc
 // Both outputs are read while the input is written: one that nobody reads would hold up the other.
 Task output = command.StandardOutput.CopyToAsync(sorted, cancellationToken);
 Task error = command.StandardError.CopyToAsync(complaints, cancellationToken);
-await lines.CopyToAsync(command.StandardInput, cancellationToken);
+try
+{
+    await lines.CopyToAsync(command.StandardInput, cancellationToken);
+}
+catch (SshChannelException e) when (e.Reason == SshChannelError.Closed)
+{
+    // The command has ended before it had read everything. Its error output and its status say why.
+}
 
 // This ends the input, which sort waits for.
 await command.StandardInput.DisposeAsync();
@@ -542,6 +550,8 @@ TerminalExit exit = await command.Completion;
 `lines`, `sorted` and `complaints` are streams. A program that does not want one of the outputs disposes it, which drops
 what is there and what still comes.
 
+- A command may end before it has read its input, as one does that fails at once. Writing on is then an
+  `SshChannelException` with the `Reason` `Closed`. Its outputs and its status are there all the same.
 - The server hands the command line to the user's shell, which splits it into words. What comes from elsewhere has to be
   quoted for that shell.
 - Cancelling the call, or disposing the command, closes its channel. The program on the host may go on until it writes
@@ -572,7 +582,8 @@ string page = await client.GetStringAsync(new Uri("http://wiki.internal/"), canc
 
 The way to the server is encrypted, the way from the server to the target is not. A tunnel that the server refuses is an
 `SshChannelException` whose message names the target, `The server did not open a tunnel to db.internal:5432, because it
-could not reach it.` say, and whose `Endpoint` is still the server.
+could not reach it.` say, and whose `Endpoint` is still the server. `Reason` tells the cases apart, `ConnectFailed` from
+`AdministrativelyProhibited` for one.
 
 Disposing the stream is the only way to end this side of it, and it ends the other side too: a protocol in which one
 side closes its half and reads on cannot be spoken through it. The same holds for a subsystem. All streams of the module
@@ -965,6 +976,9 @@ shows a shell until it ends and throws what reading it throws.
   `ConnectAsync` throws as that of `SshConnection` does.
 - **A jump host on the way is given to `SshJumpRoute` by its options.** A route over an open `SshConnection` cannot
   make that connection again: once it is lost, the next attempt fails for good and the object stops.
+- **The options are those of the first connect,** the target's and those of every jump host, behind a proxy too. To
+  change the objects afterwards changes nothing here. A route of the application's own is used as it is, with what is
+  in it.
 - **The wait before attempt n** is a random part, between a half and the whole, of `FirstDelay` times 2ⁿ⁻¹ and at
   most of `LongestDelay`: one second and 60 seconds by default. The count begins again only after a connection that
   has lasted `LongestDelay`. `MaxAttempts` ends it, and is null, for no limit, by default.
@@ -1604,12 +1618,12 @@ is one.
 | `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. The last is an `SshAlgorithmException`: `Kind` and the two lists say what was missing, and `LegacyWouldHelp` whether `SshAlgorithms.Legacy` has an algorithm of every kind in common with the server and `Modern` has not, or alone takes a host key that short (Old servers). Another try ends in the same way. | no |
 | `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context`, in `KnownKeys` those the host is known by and in `Status` what was known about it, `Changed` also when it shows another key in the middle of a connection, which `IsDuringConnection` tells, or null when a `known_hosts` file could not be read, when the connection takes nothing but a certificate and the host showed none that counts, or when nothing says so. | no |
 | `RemoteAuthenticationException` | The user was not let in. An `SshAuthenticationException` is about the host, and has the `Attempts` and the `AcceptedMethods`; `LegacyMightHelp` is true when the server may be an old one that takes an RSA key with SHA-1 only. Any other one is about a proxy, which is its `Endpoint`. | no |
-| `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why it was not opened. | for `ConnectFailed` and `ResourceShortage` |
+| `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why: `AdministrativelyProhibited`, `ConnectFailed`, `UnknownChannelType` or `ResourceShortage` when it was not opened, `RequestRefused` when the server refused the terminal, the command or the subsystem, `Closed`, or `Other` for a code of the server's own, which is in the message. | for `ConnectFailed` and `ResourceShortage` |
 | `SshForwardException` | A forward does not listen, on this machine (`CannotListen`) or on the server (`RefusedByServer`), or a program asked a dynamic one for what it does not do (`UnusableRequest`). `Reason` says which. The connection goes on. | for a port of this machine that is in use |
 | `SftpException` | The SFTP server refused a request, or a request cannot be made of this server or this file. The client and the connection go on. `Reason` says what kind of refusal it is, `Path` what was refused, and `ServerMessage` what the server said about it. | no |
 | `SshKeyException` | A key or a certificate could not be read. `Reason` is `Malformed`, `Unsupported`, `PassphraseRequired`, `WrongPassphrase` or `TooLarge`. Only a program that loads keys itself meets it. | no |
 | `SshAgentException` | An agent could not be reached (`Unavailable`), said no (`Refused`) or made no sense (`Malformed`). Only a program that uses `SshAgentClient` itself meets it. | for `Unavailable` |
-| `SshConfigurationException` | An `ssh_config` file could not be read, holds what no such file may hold, or has lines that are not applied and must not be passed over, which are in `Directives`. The message names the file and the line. | no |
+| `SshConfigurationException` | An `ssh_config` file could not be read, holds what no such file may hold, or has lines that are not applied and must not be passed over, which are in `NotApplied`. The message names the file and the line. | no |
 
 **A proxy** has the same types, and `Endpoint` is the proxy where the failure is the proxy's own. A login that it does
 not take, or wants and does not get, is a `RemoteAuthenticationException`, and so is a connection that ends in place of

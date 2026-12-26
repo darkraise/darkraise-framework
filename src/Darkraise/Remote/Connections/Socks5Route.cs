@@ -77,6 +77,9 @@ public sealed class Socks5Route : ConnectionRoute
     private static ReadOnlySpan<byte> Greeting => [0x05, 0x01, 0x00];
     private static ReadOnlySpan<byte> GreetingWithLogin => [0x05, 0x02, 0x00, 0x02];
 
+    // The same route with another way to its proxy.
+    internal Socks5Route With(ConnectionRoute via) => new(Proxy) { Via = via, Credentials = Credentials };
+
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The target is an IPv6 literal with a zone.</exception>
     public override async Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)

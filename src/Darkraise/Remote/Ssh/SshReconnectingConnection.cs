@@ -145,8 +145,9 @@ public sealed class SshReconnectingConnection : IAsyncDisposable
     /// or a password that is wrong shows at once.
     /// </remarks>
     /// <param name="options">
-    /// Where to connect to, as whom, and how. They are copied, and every later attempt goes by the same copy. The keys, secrets
-    /// and other objects in them are not copied, and have to be there until <see cref="Closed"/> has ended.
+    /// Where to connect to, as whom, and how. They are copied with the options of the jump hosts on the way, and every later
+    /// attempt goes by the same copy. The keys, secrets and other objects in them are not copied, and have to be there until
+    /// <see cref="Closed"/> has ended.
     /// </param>
     /// <param name="policy">When to connect again, or null for the defaults.</param>
     /// <param name="cancellationToken">

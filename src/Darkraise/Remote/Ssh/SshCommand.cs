@@ -39,6 +39,12 @@ public sealed class SshCommand : IAsyncDisposable
     /// The input of the command, for writing. Disposing it tells the command that its input has ended, which many programs wait
     /// for; the outputs stay open.
     /// </summary>
+    /// <remarks>
+    /// A command may end before it has read all of its input, as one does that fails. A write then throws an
+    /// <see cref="SshChannelException"/> whose <see cref="SshChannelException.Reason"/> is <see cref="SshChannelError.Closed"/>.
+    /// That is no failure of the connection: what the command has written can still be read, and <see cref="Completion"/> has its
+    /// status. Disposing the input does not throw for it.
+    /// </remarks>
     public Stream StandardInput { get; }
 
     /// <summary>

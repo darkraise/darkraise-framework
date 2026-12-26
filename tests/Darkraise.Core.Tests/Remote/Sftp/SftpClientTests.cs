@@ -46,7 +46,10 @@ public sealed class SftpClientTests
     {
         await using var server = new SshServerPeer(new SshServerPeerOptions { Refuses = static type => type == "subsystem" });
         await using SshConnection connection = await SshFace.ConnectAsync(server);
-        await Assert.ThrowsAsync<SshChannelException>(() => SftpClient.OpenAsync(connection, Token));
+        SshChannelException refused = await Assert.ThrowsAsync<SshChannelException>(() =>
+            SftpClient.OpenAsync(connection, Token)
+        );
+        Assert.Equal(SshChannelError.RequestRefused, refused.Reason);
         Assert.Equal(0, (await connection.RunCommandAsync("id", cancellationToken: Token)).Exit.ExitCode);
 
         ArgumentNullException missing = await Assert.ThrowsAsync<ArgumentNullException>(() => SftpClient.OpenAsync(null!, Token));

@@ -752,7 +752,7 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
                 CultureInfo.InvariantCulture,
                 $"The channel was not opened, because {nameof(RemoteLimits.MaxChannels)} is {Link.Limits.MaxChannels} and there are as many."
             ),
-            SshChannelOpenFailure.ResourceShortage,
+            SshChannelError.ResourceShortage,
             Link.Endpoint
         );
 

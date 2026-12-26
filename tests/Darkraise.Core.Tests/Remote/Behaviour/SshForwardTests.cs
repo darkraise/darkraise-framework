@@ -176,7 +176,7 @@ public sealed class SshForwardTests
     private static void ExpectRefusal(SshForwardConnectionFailedEventArgs failed, SshForwardAddress target)
     {
         Assert.Equal(target, failed.Connection.Target);
-        Assert.Equal(SshChannelOpenFailure.ConnectFailed, Assert.IsType<SshChannelException>(failed.Failure).Reason);
+        Assert.Equal(SshChannelError.ConnectFailed, Assert.IsType<SshChannelException>(failed.Failure).Reason);
     }
 
     // The program's side of a SOCKS5 connection without a login, up to the code of the reply.

@@ -49,7 +49,7 @@ public sealed class SshChannelTests(ITestOutputHelper output)
         foreach (SshChannelException refusal in refusals)
         {
             output.WriteLine($"{refusal.Reason}: {refusal.Message}");
-            Assert.Equal(SshChannelOpenFailure.ConnectFailed, refusal.Reason);
+            Assert.Equal(SshChannelError.ConnectFailed, refusal.Reason);
             Assert.True(refusal.IsTransient);
         }
     }

@@ -64,7 +64,7 @@ public sealed class SshJumpHostTests
 
         Assert.Equal(new RemoteEndpoint(Itself.Host, ClosedPort), failed.Endpoint);
         SshChannelException refused = Assert.IsType<SshChannelException>(failed.InnerException);
-        Assert.Equal(SshChannelOpenFailure.ConnectFailed, refused.Reason);
+        Assert.Equal(SshChannelError.ConnectFailed, refused.Reason);
         Assert.Equal(announced.User, await jumpHost.AskAsync("whoami"));
     }
 

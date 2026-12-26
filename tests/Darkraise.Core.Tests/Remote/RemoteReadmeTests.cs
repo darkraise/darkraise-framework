@@ -8,6 +8,7 @@ using Darkraise.Remote.Sftp.Protocol;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
+using Darkraise.Remote.Ssh.Channels;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
 using Darkraise.Remote.Ssh.Transport;
@@ -355,10 +356,50 @@ public sealed class RemoteReadmeTests
     [Fact(Timeout = Limit)]
     public async Task A_command_that_reads_its_input()
     {
+        (string sorted, string complaints, TerminalExit exit) = await SortAsync("pear\napple\n"u8.ToArray(), RunAsync);
+
+        Assert.Equal("apple\npear\n", sorted);
+        Assert.Empty(complaints);
+        Assert.Equal(new TerminalExit(0), exit);
+
+        static async Task RunAsync(PeerSession session)
+        {
+            using var input = new MemoryStream();
+            await session.Input.CopyToAsync(input);
+            string[] lines = Encoding.UTF8.GetString(input.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            string sorted = string.Concat(lines.Order(StringComparer.Ordinal).Select(line => line + "\n"));
+            await session.Output.WriteAsync(Encoding.UTF8.GetBytes(sorted));
+            await session.ExitAsync(0);
+        }
+    }
+
+    // The input is larger than what may be under way, so it cannot have left when the program ends.
+    [Fact(Timeout = Limit)]
+    public async Task A_command_that_ends_before_it_has_read_its_input()
+    {
+        (string sorted, string complaints, TerminalExit exit) = await SortAsync(new byte[32 * 1024 * 1024], RunAsync);
+
+        Assert.Empty(sorted);
+        Assert.Equal("sort: no space left\n", complaints);
+        Assert.Equal(new TerminalExit(2), exit);
+
+        static async Task RunAsync(PeerSession session)
+        {
+            await session.Error.WriteAsync("sort: no space left\n"u8.ToArray());
+            await session.ExitAsync(2);
+        }
+    }
+
+    // The sample, against a server that runs `program` as its sort.
+    private static async Task<(string Sorted, string Complaints, TerminalExit Exit)> SortAsync(
+        byte[] input,
+        Func<PeerSession, Task> program
+    )
+    {
         CancellationToken cancellationToken = Token;
-        await using var peer = new SshServerPeer(new SshServerPeerOptions { Program = SortAsync });
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { Program = program });
         await using SshConnection connection = await SshFace.ConnectAsync(peer);
-        using var lines = new MemoryStream("pear\napple\n"u8.ToArray());
+        using var lines = new MemoryStream(input);
         using var sorted = new MemoryStream();
         using var complaints = new MemoryStream();
 
@@ -368,7 +409,14 @@ public sealed class RemoteReadmeTests
         // Both outputs are read while the input is written: one that nobody reads would hold up the other.
         Task output = command.StandardOutput.CopyToAsync(sorted, cancellationToken);
         Task error = command.StandardError.CopyToAsync(complaints, cancellationToken);
-        await lines.CopyToAsync(command.StandardInput, cancellationToken);
+        try
+        {
+            await lines.CopyToAsync(command.StandardInput, cancellationToken);
+        }
+        catch (SshChannelException e) when (e.Reason == SshChannelError.Closed)
+        {
+            // The command has ended before it had read everything. Its error output and its status say why.
+        }
 
         // This ends the input, which sort waits for.
         await command.StandardInput.DisposeAsync();
@@ -376,19 +424,7 @@ public sealed class RemoteReadmeTests
         TerminalExit exit = await command.Completion;
         // README:end
 
-        Assert.Equal("apple\npear\n", Encoding.UTF8.GetString(sorted.ToArray()));
-        Assert.Empty(complaints.ToArray());
-        Assert.Equal(new TerminalExit(0), exit);
-
-        static async Task SortAsync(PeerSession session)
-        {
-            using var input = new MemoryStream();
-            await session.Input.CopyToAsync(input);
-            string[] lines = Encoding.UTF8.GetString(input.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            string sorted = string.Concat(lines.Order(StringComparer.Ordinal).Select(line => line + "\n"));
-            await session.Output.WriteAsync(Encoding.UTF8.GetBytes(sorted));
-            await session.ExitAsync(0);
-        }
+        return (Encoding.UTF8.GetString(sorted.ToArray()), Encoding.UTF8.GetString(complaints.ToArray()), exit);
     }
 
     [Fact(Timeout = Limit)]

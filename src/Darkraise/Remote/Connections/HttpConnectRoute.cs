@@ -72,6 +72,9 @@ public sealed class HttpConnectRoute : ConnectionRoute
     /// </remarks>
     public Func<CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
 
+    // The same route with another way to its proxy.
+    internal HttpConnectRoute With(ConnectionRoute via) => new(Proxy) { Via = via, Credentials = Credentials };
+
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The target is an IPv6 literal with a zone.</exception>
     public override async Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)

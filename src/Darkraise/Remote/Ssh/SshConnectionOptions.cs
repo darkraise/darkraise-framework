@@ -15,7 +15,8 @@ namespace Darkraise.Remote.Ssh;
 /// <remarks>
 /// <para>
 /// A connect copies the options and checks the copy before it does anything else. So one object serves any number of connects,
-/// also at the same time, and changing it changes nothing about those that have begun. The properties themselves check nothing.
+/// also at the same time, and changing it changes nothing about those that have begun. The options of the jump hosts on the way
+/// are copied with it, as <see cref="SshJumpRoute"/> says. The properties themselves check nothing.
 /// </para>
 /// <para>
 /// A time limit is above zero and at most 4,294,967,294 milliseconds (about 49 days), or
@@ -25,7 +26,8 @@ namespace Darkraise.Remote.Ssh;
 /// <para>
 /// What the application puts into the options stays its own. The connect reads the keys, the secrets and the methods in it only
 /// while it runs: once <see cref="SshConnection.ConnectAsync(SshConnectionOptions, CancellationToken)"/>
-/// has returned or thrown they may be disposed.
+/// has returned or thrown they may be disposed. An <see cref="SshReconnectingConnection"/> uses them at every attempt: there
+/// they may be disposed only once its <see cref="SshReconnectingConnection.Closed"/> has ended.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -183,8 +185,32 @@ public sealed class SshConnectionOptions
     // The clock of every limit of the connection. A test moves its own.
     internal TimeProvider Time { get; set; } = TimeProvider.System;
 
-    // What a connect goes by. The list is the only part of the options that somebody could change behind it.
+    // What a connect goes by, and every attempt of a connection that comes back: nothing that somebody changes behind it is in
+    // it, so the options of the jump hosts are copied too. A way that leads back to itself does so in the copy, where Validate
+    // refuses it.
     internal SshConnectionOptions Copy()
+    {
+        SshConnectionOptions copy = CopyOwn();
+        var copies = new Dictionary<SshConnectionOptions, SshConnectionOptions> { [this] = copy };
+        SshConnectionOptions last = copy;
+        while (JumpHostOn(last.Route) is { } options)
+        {
+            bool isBack = copies.TryGetValue(options, out SshConnectionOptions? jumpHost);
+            jumpHost ??= options.CopyOwn();
+            last.Route = WithJumpHost(last.Route, jumpHost);
+            if (isBack)
+            {
+                break;
+            }
+
+            copies.Add(options, jumpHost);
+            last = jumpHost;
+        }
+
+        return copy;
+    }
+
+    private SshConnectionOptions CopyOwn()
     {
         var copy = (SshConnectionOptions)MemberwiseClone();
         if (copy.Authentication is not null)
@@ -261,13 +287,10 @@ public sealed class SshConnectionOptions
         return endpoint;
     }
 
-    // Follows the way to the host backwards, over the proxies too, for as long as it is of the module's own making. A connection
-    // to a jump host that is there already ends it, and so does a route of the application's. Options can be changed after a
-    // route was made of them, so a way can lead back to itself: that one is too long for any limit.
-    private void ValidateJumpHosts()
+    // The options of the last jump host on a way, over the proxies behind it, for as long as the way is of the module's own
+    // making. Null when there is none, when the connection to it is there already, and behind a route of the application's.
+    private static SshConnectionOptions? JumpHostOn(ConnectionRoute route)
     {
-        ConnectionRoute route = Route;
-        int count = 0;
         while (true)
         {
             switch (route)
@@ -278,27 +301,43 @@ public sealed class SshConnectionOptions
                 case HttpConnectRoute proxy:
                     route = proxy.Via;
                     break;
-                case SshJumpRoute { JumpHost: { } options }:
-                    if (++count > Limits.MaxJumpHosts)
-                    {
-                        throw Invalid(
-                            nameof(Route),
-                            string.Create(
-                                CultureInfo.InvariantCulture,
-                                $"a way through more than {Limits.MaxJumpHosts} jump hosts, or in a circle"
-                            ),
-                            $"one through at most {nameof(Limits)}.{nameof(RemoteLimits.MaxJumpHosts)} of them"
-                        );
-                    }
-
-                    // The connect to the jump host reads them again, and checks them then.
-                    SshConnectionOptions jumpHost = options.Copy();
-                    ValidateJumpHost(jumpHost);
-                    route = jumpHost.Route;
-                    break;
                 default:
-                    return;
+                    return (route as SshJumpRoute)?.JumpHost;
             }
+        }
+    }
+
+    // The same way with other options for the jump host that JumpHostOn finds on it.
+    private static ConnectionRoute WithJumpHost(ConnectionRoute route, SshConnectionOptions jumpHost) =>
+        route switch
+        {
+            Socks5Route proxy => proxy.With(WithJumpHost(proxy.Via, jumpHost)),
+            HttpConnectRoute proxy => proxy.With(WithJumpHost(proxy.Via, jumpHost)),
+            _ => new SshJumpRoute(jumpHost),
+        };
+
+    // Follows the way to the host backwards. Options can be changed after a route was made of them, so a way can lead back to
+    // itself: that one is too long for any limit.
+    private void ValidateJumpHosts()
+    {
+        ConnectionRoute route = Route;
+        int count = 0;
+        while (JumpHostOn(route) is { } jumpHost)
+        {
+            if (++count > Limits.MaxJumpHosts)
+            {
+                throw Invalid(
+                    nameof(Route),
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"a way through more than {Limits.MaxJumpHosts} jump hosts, or in a circle"
+                    ),
+                    $"one through at most {nameof(Limits)}.{nameof(RemoteLimits.MaxJumpHosts)} of them"
+                );
+            }
+
+            ValidateJumpHost(jumpHost);
+            route = jumpHost.Route;
         }
     }
 

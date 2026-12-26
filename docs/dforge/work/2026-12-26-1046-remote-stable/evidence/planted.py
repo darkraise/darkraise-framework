@@ -217,6 +217,26 @@ FAULTS = [
             "ForwardPortTests.A_lost_connection_fails_what_was_started_and_the_next_one_brings_it_back",
         ],
     ),
+    Fault(
+        "F19",
+        "Ssh/SshSession.cs",
+        "SshChannelError.RequestRefused, link",
+        """Planted.On("F19") ? SshChannelError.Other : SshChannelError.RequestRefused, link""",
+        [
+            "SshCommandTests.The_reason_tells_a_refusal_from_an_end",
+            "SshCommandTests.A_command_or_a_subsystem_that_is_refused_closes_its_channel",
+            "SshShellTests.A_shell_that_is_refused_closes_its_channel",
+            "SftpClientTests.A_host_without_SFTP_refuses_the_client_alone",
+        ],
+    ),
+    Fault(
+        "F20",
+        "Ssh/SshConnectionOptions.cs",
+        "            Socks5Route proxy => proxy.With(",
+        """            _ when Planted.On("F20") && route is not SshJumpRoute => route,
+            Socks5Route proxy => proxy.With(""",
+        ["SshReconnectingConnectionTests.Every_attempt_goes_by_the_jump_hosts_of_the_first_connect"],
+    ),
 ]
 
 

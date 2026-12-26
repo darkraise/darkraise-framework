@@ -492,7 +492,7 @@ public sealed class SshChannelEndTests
     private static async Task AssertClosedAsync(ChannelServer server, Func<Task> call)
     {
         SshChannelException error = await Assert.ThrowsAsync<SshChannelException>(call);
-        Assert.Null(error.Reason);
+        Assert.Equal(SshChannelError.Closed, error.Reason);
         Assert.False(error.IsTransient);
         Assert.Equal(server.Link.Endpoint, error.Endpoint);
         Assert.Contains("closed", error.Message, StringComparison.Ordinal);

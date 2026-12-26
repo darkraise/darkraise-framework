@@ -386,13 +386,16 @@ Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait String UserName { get; }
 Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait T: sealed class
 Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait Task Completion { get; }
 Darkraise.Remote.Ssh.Authentication.SshSecurityKeyWait new(RemoteEndpoint endpoint, String userName, SshPublicKey key, String comment, Task completion)
-Darkraise.Remote.Ssh.Channels.SshChannelException SshChannelOpenFailure? Reason { get; }
+Darkraise.Remote.Ssh.Channels.SshChannelError AdministrativelyProhibited = 1
+Darkraise.Remote.Ssh.Channels.SshChannelError Closed = 6
+Darkraise.Remote.Ssh.Channels.SshChannelError ConnectFailed = 2
+Darkraise.Remote.Ssh.Channels.SshChannelError Other = 0
+Darkraise.Remote.Ssh.Channels.SshChannelError RequestRefused = 5
+Darkraise.Remote.Ssh.Channels.SshChannelError ResourceShortage = 4
+Darkraise.Remote.Ssh.Channels.SshChannelError T: enum : Int32
+Darkraise.Remote.Ssh.Channels.SshChannelError UnknownChannelType = 3
+Darkraise.Remote.Ssh.Channels.SshChannelException SshChannelError Reason { get; }
 Darkraise.Remote.Ssh.Channels.SshChannelException T: sealed class : RemoteException, ISerializable
-Darkraise.Remote.Ssh.Channels.SshChannelOpenFailure AdministrativelyProhibited = 1
-Darkraise.Remote.Ssh.Channels.SshChannelOpenFailure ConnectFailed = 2
-Darkraise.Remote.Ssh.Channels.SshChannelOpenFailure ResourceShortage = 4
-Darkraise.Remote.Ssh.Channels.SshChannelOpenFailure T: enum : Int32
-Darkraise.Remote.Ssh.Channels.SshChannelOpenFailure UnknownChannelType = 3
 Darkraise.Remote.Ssh.Configuration.SshConfiguration ISimpleLogger? Logger { get; init; }
 Darkraise.Remote.Ssh.Configuration.SshConfiguration RemoteLimits Limits { get; init; }
 Darkraise.Remote.Ssh.Configuration.SshConfiguration T: sealed class

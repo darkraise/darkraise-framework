@@ -192,7 +192,7 @@ Delivers: asked 20, 40 · Needs: phase 5 · Changes: `S/KnownHosts`, `S/Transpor
 Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/Forwarding`, its tests, README · about 45 KB to read
 - Rule 6, row 8
 
-### Phase 8: A channel's reason, a reconnect's jump hosts
+### Phase 8: A channel's reason, a reconnect's jump hosts (done)
 Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/Channels`, `S/SshConnectionOptions.cs`, `S/SshJumpRoute.cs`, `S/SshReconnectingConnection.cs`, their tests, README · about 75 KB to read
 - Rules 7 and 12, rows 9 and 30; D35, T-2, T-8
 
@@ -342,3 +342,10 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 7 · Changed tests, none asks less: where the end of a forward was a state and then a `Failed` without a connection, one event is awaited and held to its reason. `ForwardEvents` holds each state to it: `Failed` has a `Failure` and no other state has one
 - 2026-12-26 · phase 7 · Check: 50 s and 47 s for `tools/remote-check.sh`, 5,976 and 381 tests. The paper differs in row 8 alone
 - 2026-12-26 · phase 7 · F17 and F18 found, 61 s. `before_push.sh guards` on 17031d936 well: 36,812, 102 and 6,118 tests, none failed; one and 124 of the last two skipped. The lists were not run
+- 2026-12-26 · phase 8 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 8 · Rule 7. The first four values of `SshChannelError` keep the numbers of the wire, so a code is taken over by its number; a test holds the two enums together. The refused request is made in `SshSession.cs`, so F19 is planted there and names the four tests that see one; `planted.md` says so
+- 2026-12-26 · phase 8 · Rule 12. `Copy` is made by every connect, so it also fixes the jump hosts of a plain `SshConnection` when the connect begins; before, each was read when its turn came. AS-4 is settled: each object is copied once, a circle stays one in the copy, and `Validate` refuses it with the exception of before
+- 2026-12-26 · phase 8 · N28: an attempt that finds a key or a password disposed ends the reconnecting with an `ObjectDisposedException`, as the documentation said; the password is a new row of that test. The five places of T-2 say now that a reconnecting connection needs them until `Closed` has ended
+- 2026-12-26 · phase 8 · Changed tests, none asks less: where a `Reason` was null it is now held to `RequestRefused`, `Closed` or `Other`. The README's sample of *Commands* is the body of a helper that two tests run, one with a program that ends early
+- 2026-12-26 · phase 8 · README, *Failures*: `SshConfigurationException` still had the list under its old name `Directives`, left over from row 11 in phase 4; it says `NotApplied` now
+- 2026-12-26 · phase 8 · Check: 48 s for `tools/remote-check.sh`, 5,988 and 381 tests. The paper differs from that of phase 7 in row 9 alone; row 30 changes no line of it

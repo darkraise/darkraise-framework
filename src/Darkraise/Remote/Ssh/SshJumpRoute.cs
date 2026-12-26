@@ -21,6 +21,12 @@ namespace Darkraise.Remote.Ssh;
 /// host are checked before anything is sent, like those of the target.
 /// </para>
 /// <para>
+/// A connect copies the options of the jump hosts together with those of the target when it begins. So an
+/// <see cref="SshReconnectingConnection"/> goes the same way at every attempt, whatever has become of the objects since its first
+/// connect. That holds behind the <c>Via</c> of a proxy route too. Into a <see cref="ConnectionRoute"/> of the application's own
+/// the module cannot look: a jump route inside one reads its options at each attempt.
+/// </para>
+/// <para>
 /// While a jump host is connected, the target's <see cref="SshConnectionOptions.ConnectTimeout"/> stands and that of the jump
 /// host's own options runs. The phases of that connect go to the <see cref="SshConnectionOptions.Progress"/> of the jump host's
 /// options, so one object in the options of all hosts is told of the whole way.
@@ -53,7 +59,8 @@ public sealed class SshJumpRoute : ConnectionRoute
 
     /// <summary>Creates a route that connects to the jump host by itself.</summary>
     /// <param name="jumpHost">
-    /// Where the jump host is, and how to log in there. Each connect through the route uses what the options hold by then.
+    /// Where the jump host is, and how to log in there. Each connect through the route uses what the options hold when it
+    /// begins, and the attempts of an <see cref="SshReconnectingConnection"/> use what they held at its first connect.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="jumpHost"/> is null.</exception>
     public SshJumpRoute(SshConnectionOptions jumpHost)

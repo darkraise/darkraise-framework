@@ -14,8 +14,9 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// </para>
 /// <para>
 /// What an application passes to a method stays its own. Whoever made a key, a secret or a connector disposes of it, and a
-/// connect that has returned or failed touches none of them again. What a callback returns is the module's, which disposes it
-/// as soon as it is used or not needed. A method keeps nothing of a login, so one object serves any number of connects at once.
+/// connect that has returned or failed touches none of them again. An <see cref="SshReconnectingConnection"/> uses them at every
+/// attempt, so there they are kept until its <see cref="SshReconnectingConnection.Closed"/> has ended. What a callback returns is
+/// the module's, which disposes it as soon as it is used or not needed. A method keeps nothing of a login, so one object serves any number of connects at once.
 /// </para>
 /// <para>
 /// The callbacks of a method run on the flow of the connect, one at a time and on whatever thread that is: an application with

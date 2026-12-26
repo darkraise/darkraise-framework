@@ -366,7 +366,7 @@ public sealed class SshCommandTests
         SshChannelException refused = await Assert.ThrowsAsync<SshChannelException>(() =>
             connection.StartCommandAsync("cat", cancellationToken: Token)
         );
-        Assert.Equal(SshChannelOpenFailure.ResourceShortage, refused.Reason);
+        Assert.Equal(SshChannelError.ResourceShortage, refused.Reason);
         Assert.True(refused.IsTransient);
         Assert.Contains("limit the sessions of one connection", refused.Message, StringComparison.Ordinal);
 
@@ -392,10 +392,37 @@ public sealed class SshCommandTests
         foreach (Func<Task> call in calls)
         {
             SshChannelException refused = await Assert.ThrowsAsync<SshChannelException>(call);
-            Assert.Null(refused.Reason);
+            Assert.Equal(SshChannelError.RequestRefused, refused.Reason);
             Assert.False(refused.IsTransient);
             await peer.ReceivedAsync(SshMessage.ChannelClose, Token);
         }
+    }
+
+    // An application goes by the reason alone: another way where the server will not have it, the status where the command has ended.
+    [Fact(Timeout = Limit)]
+    public async Task The_reason_tells_a_refusal_from_an_end()
+    {
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                Refuses = static type => type == "subsystem",
+                Program = static session => session.ExitAsync(3),
+            }
+        );
+        await using SshConnection connection = await SshFace.ConnectAsync(peer);
+
+        SshChannelException refused = await Assert.ThrowsAsync<SshChannelException>(() =>
+            connection.OpenSubsystemAsync("sftp", Token)
+        );
+        Assert.Equal(SshChannelError.RequestRefused, refused.Reason);
+
+        await using SshCommand command = await connection.StartCommandAsync("false", cancellationToken: Token);
+        Assert.Equal(new TerminalExit(3), await command.Completion.WaitAsync(Token));
+        SshChannelException ended = await Assert.ThrowsAsync<SshChannelException>(() =>
+            command.StandardInput.WriteAsync(new byte[1], Token).AsTask()
+        );
+        Assert.Equal(SshChannelError.Closed, ended.Reason);
+        Assert.False(ended.IsTransient);
     }
 
     // Before anything is sent, with neither the command nor a value in the message, since either may hold a secret.
@@ -542,7 +569,7 @@ public sealed class SshCommandTests
         SshChannelException refused = await Assert.ThrowsAsync<SshChannelException>(() =>
             connection.OpenTcpAsync(new RemoteEndpoint("db.internal", 5432), Token)
         );
-        Assert.Equal(SshChannelOpenFailure.AdministrativelyProhibited, refused.Reason);
+        Assert.Equal(SshChannelError.AdministrativelyProhibited, refused.Reason);
         Assert.StartsWith(
             "The server did not open a tunnel to db.internal:5432, because it does not allow it.",
             refused.Message,

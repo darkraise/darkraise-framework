@@ -102,7 +102,7 @@ internal static class SshSession
     {
         if (!await answer.ConfigureAwait(false))
         {
-            throw new SshChannelException($"The server refused {what}.", reason: null, link.Endpoint);
+            throw new SshChannelException($"The server refused {what}.", SshChannelError.RequestRefused, link.Endpoint);
         }
     }
 

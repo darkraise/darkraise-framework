@@ -169,7 +169,7 @@ public sealed class LocalForwardTests : IDisposable
 
         SshForwardConnectionFailedEventArgs failed = await events.FailureAsync();
         SshChannelException failure = Assert.IsType<SshChannelException>(failed.Failure);
-        Assert.Equal(SshChannelOpenFailure.ConnectFailed, failure.Reason);
+        Assert.Equal(SshChannelError.ConnectFailed, failure.Reason);
         Assert.Contains("a tunnel to db.internal:5432", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("\u001b", failure.Message, StringComparison.Ordinal);
         Assert.Equal(program.LocalEndPoint!.ToString(), failed.Connection.Originator);

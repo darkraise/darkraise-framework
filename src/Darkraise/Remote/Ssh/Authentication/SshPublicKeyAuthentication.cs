@@ -34,7 +34,8 @@ public sealed class SshPublicKeyAuthentication : SshAuthenticationMethod
 
     /// <summary>Logs in with keys that are loaded. Each brings its <see cref="SshPrivateKey.Certificates"/> along.</summary>
     /// <param name="keys">
-    /// The keys. They stay the caller's, who keeps them until the connect has ended. The list is copied.
+    /// The keys. They stay the caller's, who keeps them until the connect has ended, or with an
+    /// <see cref="SshReconnectingConnection"/> until its <see cref="SshReconnectingConnection.Closed"/> has. The list is copied.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="keys"/> or one of the keys is null.</exception>
     public SshPublicKeyAuthentication(params IReadOnlyList<SshPrivateKey> keys)
