@@ -1,11 +1,25 @@
 using System.Buffers;
 using System.Globalization;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Darkraise.Net.Http;
+using Darkraise.Net.Http.Internal;
 
 namespace Darkraise.Tests.Net;
 
+// A socket on 127.0.0.1 that sends what the test says, byte by byte; HttpSite is the server that keeps the rules.
+//
+//   new LoopbackServer(async connection => { ... })   Url, Port, Connections (accepted), RequestHeads (read)
+//   connection   ReadRequestHeadAsync(), ReadBodyAsync(head), ReadLineAsync(), SendAsync(LoopbackServer.Response(200, body, "A: b")),
+//                Close(), Reset(), Index, Received, Stream
+//   connection.ForwardAsync(head)          a plain proxy: the request goes on to the server its URL names, without the Proxy- headers,
+//                                          and the answer comes back; the connection then ends
+//   new LoopbackServer(serve, tls: true)   https, with a certificate that no system trusts; serve runs once the handshake is done
+//   server.CreateTrustingClient(options)   a client that trusts this certificate and no other
 internal sealed class LoopbackServer : IAsyncDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -14,13 +28,15 @@ internal sealed class LoopbackServer : IAsyncDisposable
     private readonly Lock _gate = new();
     private readonly List<LoopbackConnection> _accepted = [];
     private readonly List<Task> _serving = [];
+    private readonly X509Certificate2? _certificate;
     private readonly Task _accepting;
     private int _connections;
     private int _requestHeads;
 
-    public LoopbackServer(Func<LoopbackConnection, Task> serve)
+    public LoopbackServer(Func<LoopbackConnection, Task> serve, bool tls = false)
     {
         _serve = serve;
+        _certificate = tls ? CreateCertificate() : null;
         _listener.Start();
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         _accepting = AcceptAsync();
@@ -28,11 +44,34 @@ internal sealed class LoopbackServer : IAsyncDisposable
 
     public int Port { get; }
 
-    public string Url => $"http://127.0.0.1:{Port}/";
+    public string Url => $"{(_certificate is null ? "http" : "https")}://127.0.0.1:{Port}/";
 
     public int Connections => Volatile.Read(ref _connections);
 
     public int RequestHeads => Volatile.Read(ref _requestHeads);
+
+    public RestClient CreateTrustingClient(RestClientOptions options)
+    {
+        var expected = _certificate!.RawData;
+        var transport = RestClient.CreateTransport(options);
+        var sockets = (SocketsHttpHandler)(transport is RedirectHandler redirects ? redirects.InnerHandler! : transport);
+        sockets.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
+            certificate is not null && certificate.GetRawCertData().AsSpan().SequenceEqual(expected);
+        return new RestClient(options, TimeProvider.System, transport);
+    }
+
+    private static X509Certificate2 CreateCertificate()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=127.0.0.1", key, HashAlgorithmName.SHA256);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddIpAddress(IPAddress.Loopback);
+        request.CertificateExtensions.Add(names.Build());
+        using var created = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+
+        // The TLS of Windows takes no key that lives in memory alone. The key of the loaded one goes when it is disposed.
+        return X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pfx), null);
+    }
 
     public static int UnusedPort()
     {
@@ -88,6 +127,8 @@ internal sealed class LoopbackServer : IAsyncDisposable
     {
         try
         {
+            if (_certificate is not null)
+                await connection.StartTlsAsync(_certificate, _stop.Token).ConfigureAwait(false);
             await _serve(connection).ConfigureAwait(false);
         }
         catch
@@ -119,6 +160,7 @@ internal sealed class LoopbackServer : IAsyncDisposable
         }
         catch (TimeoutException) { }
 
+        _certificate?.Dispose();
         _stop.Dispose();
     }
 }
@@ -142,7 +184,7 @@ internal sealed class LoopbackConnection
 
     public int Index { get; }
 
-    public NetworkStream Stream { get; }
+    public Stream Stream { get; private set; }
 
     public string Received
     {
@@ -151,6 +193,40 @@ internal sealed class LoopbackConnection
             lock (_gate)
                 return Encoding.Latin1.GetString(_received.WrittenSpan);
         }
+    }
+
+    internal async Task StartTlsAsync(X509Certificate2 certificate, CancellationToken cancellationToken)
+    {
+        var tls = new SslStream(Stream);
+        await tls.AuthenticateAsServerAsync(new() { ServerCertificate = certificate }, cancellationToken).ConfigureAwait(false);
+        Stream = tls;
+    }
+
+    public async Task ForwardAsync(string head)
+    {
+        var lines = head.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        var first = lines[0].Split(' ');
+        var target = new Uri(first[1], UriKind.Absolute);
+        var body = await ReadBodyAsync(head).ConfigureAwait(false);
+        IEnumerable<string> sent =
+        [
+            $"{first[0]} {target.PathAndQuery} {first[2]}",
+            .. lines
+                .Skip(1)
+                .Where(line =>
+                    !line.StartsWith("Proxy-", StringComparison.OrdinalIgnoreCase)
+                    && !line.StartsWith("Connection:", StringComparison.OrdinalIgnoreCase)
+                ),
+            "Connection: close",
+        ];
+
+        using var server = new TcpClient();
+        await server.ConnectAsync(target.Host, target.Port).ConfigureAwait(false);
+        var stream = server.GetStream();
+        await stream.WriteAsync(Encoding.Latin1.GetBytes(string.Join("\r\n", sent) + "\r\n\r\n")).ConfigureAwait(false);
+        await stream.WriteAsync(body).ConfigureAwait(false);
+        await stream.CopyToAsync(Stream).ConfigureAwait(false);
+        Close();
     }
 
     public async Task<string?> ReadRequestHeadAsync()
@@ -200,7 +276,7 @@ internal sealed class LoopbackConnection
 
     public Task SendAsync(byte[] bytes)
     {
-        _socket.Send(bytes);
+        Stream.Write(bytes);
         return Task.CompletedTask;
     }
 

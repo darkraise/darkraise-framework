@@ -44,6 +44,28 @@ public sealed partial class CoreTestsPartsTests
         Assert.DoesNotContain(shared, HoldsATest);
     }
 
+    // Each native job looks for that line in its journal and fails without it, after a build of minutes.
+    [Fact]
+    public void Each_part_has_a_test_that_reports_the_platform()
+    {
+        (string Part, string[] Files)[] parts =
+        [
+            ("ssh", Listed(Part("ssh"), "Include")),
+            ("remote", Listed(Part("remote"), "Include")),
+            ("others", [.. Sources.Except(Listed(Part("others"), "Remove"))]),
+        ];
+
+        Assert.Empty(
+            parts
+                .Where(part =>
+                    !part.Files.Any(file =>
+                        HoldsATest(file) && Text(file).Contains("PlatformReport.WriteTo(", StringComparison.Ordinal)
+                    )
+                )
+                .Select(part => part.Part)
+        );
+    }
+
     [Fact]
     public void The_server_tests_are_listed_and_nothing_else_is_a_test()
     {

@@ -118,8 +118,9 @@
   <!-- The helper is published by a separate dotnet process: restoring it for NativeAOT rewrites the imports its
        evaluation reads, and an MSBuild node that already loaded the old ones publishes it self-contained for the JIT,
        with no executable. PublishAot itself is not passed: it would reach Darkraise, whose restore would then rewrite its
-       files, and the whole library would compile a second time. -->
-  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(RemoteServerTestsOnly)' != 'true' and '$(FrameworkTestsPart)' != 'ssh' and '$(FrameworkTestsPart)' != 'others'">
+       files, and the whole library would compile a second time. Git's tests start it in the part `remote`, those of `Net` in
+       `others`; no test of `ssh` does. -->
+  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(RemoteServerTestsOnly)' != 'true' and '$(FrameworkTestsPart)' != 'ssh'">
     <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(MSBuildThisFileDirectory)../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) -p:PublishHostNatively=true -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)')).&quot; -nologo -nodeReuse:false" />
   </Target>
 </Project>
