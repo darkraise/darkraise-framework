@@ -98,12 +98,14 @@ internal static class SshHostResolverAlgorithms
         }
     }
 
-    // The same for a line of the system's file, which allows nothing of what it names. It says who can.
-    private static void WarnOfRefused(SshHostResolverLines lines, SshDirective directive, string names) =>
+    // The same for a line of the system's file, which allows nothing of what it names. It says who can, and how for one server:
+    // the line as it stands would allow all that it names, and for every host.
+    private static void WarnOfRefused(SshHostResolverLines lines, SshDirective directive, string names, string advised) =>
         lines.Warn(
             directive,
-            $"names what only an old server needs: {names}. A file of the system cannot allow that. The same line in the user's "
-                + $"own file can, and so can the application with {nameof(SshAlgorithms)}.{nameof(SshAlgorithms.Legacy)}."
+            $"names what only an old server needs: {names}. A file of the system cannot allow that. What one server needs can be "
+                + $"allowed for it in the user's own file, as \"{directive.Keyword} {advised}\" under its Host block, or by the "
+                + $"application with {nameof(SshAlgorithms)}.{nameof(SshAlgorithms.Legacy)}."
         );
 
     // One list names the algorithms of plain keys and those of certificates, and the module has a list for each. A file that
@@ -220,7 +222,13 @@ internal static class SshHostResolverAlgorithms
         {
             string old = string.Join(", ", refused);
             reasons.Add($"A file of the system cannot allow what only an old server needs: {old}.");
-            WarnOfRefused(lines, directive, old);
+
+            // The policies of RHEL and Fedora name some in plain lists, for every host. There a warning would say nothing, so it
+            // comes only where somebody meant the exception.
+            if (known.Count == 0 || directive.Arguments[0] is ['+' or '^', ..])
+            {
+                WarnOfRefused(lines, directive, old, $"+{refused[0]}");
+            }
         }
 
         if (unknown.Count > 0)
@@ -261,7 +269,8 @@ internal static class SshHostResolverAlgorithms
             else
             {
                 lines.Report(directive, $"A file of the system cannot allow {shorter}.", isStricter: true);
-                WarnOfRefused(lines, directive, shorter);
+                int advised = Math.Max(size, SshAlgorithms.Legacy.MinimumRsaKeySize);
+                WarnOfRefused(lines, directive, shorter, advised.ToString(CultureInfo.InvariantCulture));
             }
         }
 

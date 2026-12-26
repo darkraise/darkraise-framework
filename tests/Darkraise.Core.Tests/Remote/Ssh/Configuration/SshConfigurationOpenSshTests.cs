@@ -387,12 +387,32 @@ public sealed class SshConfigurationOpenSshTests(ITestOutputHelper output) : IDi
         "HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,rsa-sha2-256",
         "HostKeyAlgorithms -ecdsa*",
         "HostKeyAlgorithms ^rsa-sha2-512-cert-v01@openssh.com",
+        "HostKeyAlgorithms +ssh-rsa",
+        "HostKeyAlgorithms ^ssh-rsa",
+        "HostKeyAlgorithms -ssh-rsa",
+        "HostKeyAlgorithms ssh-rsa,ssh-ed25519",
         "PubkeyAcceptedAlgorithms *-cert-v01@openssh.com",
         "PubkeyAcceptedAlgorithms -*-cert-v01@openssh.com",
         "PubkeyAcceptedAlgorithms sk-*,ssh-ed25519-cert-v01@openssh.com",
+        "PubkeyAcceptedAlgorithms +ssh-rsa",
         "CASignatureAlgorithms ssh-ed25519,rsa-sha2-512",
         "CASignatureAlgorithms -rsa*",
         "CASignatureAlgorithms ^sk-*",
+    ];
+
+    // Those of the options that name no signatures, with names that only an old server needs.
+    private static readonly string[] OldLines =
+    [
+        "MACs +hmac-sha1",
+        "MACs ^hmac-sha2-256,hmac-sha1",
+        "MACs hmac-sha1,hmac-sha2-512,hmac-sha1-etm@openssh.com,hmac-sha2-256",
+        "MACs -hmac-sha1*,hmac-sha2-256",
+        "MACs hmac-md5,umac-64@openssh.com,hmac-sha1",
+        "KexAlgorithms +diffie-hellman-group14-sha1",
+        "KexAlgorithms ^diffie-hellman-group14-sha1,diffie-hellman-group-exchange-sha256",
+        "KexAlgorithms diffie-hellman-group18-sha512,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512",
+        "KexAlgorithms -diffie-hellman-*",
+        "KexAlgorithms diffie-hellman-group1-sha1,diffie-hellman-group14-sha1,curve25519-sha256",
     ];
 
     // The options that both sides are compared by, beside the host, the user and the port.
@@ -463,7 +483,65 @@ public sealed class SshConfigurationOpenSshTests(ITestOutputHelper output) : IDi
         Assert.True(wrong.Length == 0, string.Join("\n\n", wrong));
     }
 
-    private async Task<string?> CompareAlgorithmsAsync(OpenSshClient client, string line, string name)
+    // The same of the MACs and the key exchanges. ssh has some of the old names among its own, which this module takes only where
+    // a line writes them out, so those that the line does not name are left out. So is what this ssh does not know yet.
+    [Fact(Timeout = 120_000)]
+    public async Task Ssh_makes_the_same_lists_of_old_MACs_and_key_exchanges()
+    {
+        OpenSshClient client = await StartAsync();
+        Assert.SkipWhen(client.Version.CompareTo(OldestVersion) < 0, "This ssh is older than every file here.");
+        LimitedProgramResult[] known = await Task.WhenAll(
+            client.Program.RunAsync([], ["-Q", "mac"]),
+            client.Program.RunAsync([], ["-Q", "kex"])
+        );
+        Assert.All(known, static one => Assert.True(one.ExitCode == 0, one.Text));
+        HashSet<string> names = [.. known.SelectMany(ReadLines).Select(static line => line.Key)];
+        string?[] differences = await Task.WhenAll(
+            OldLines.Select((line, index) => CompareOldAsync(client, names, line, $"old-{index}"))
+        );
+        string[] wrong = [.. differences.OfType<string>()];
+        Assert.True(wrong.Length == 0, string.Join("\n\n", wrong));
+    }
+
+    private async Task<string?> CompareOldAsync(OpenSshClient client, HashSet<string> known, string line, string name)
+    {
+        (string printed, SshAlgorithms algorithms) = await ReadBothAsync(client, line, name);
+        bool isMac = line.StartsWith("MACs ", StringComparison.Ordinal);
+        string list = line.Split(' ')[1];
+        string[] written = list.TrimStart('+', '-', '^').Split(',');
+        IEnumerable<string> theirs = printed.Split(',').Where(one => IsHere(one) && (!IsOld(one) || written.Contains(one)));
+        IEnumerable<string> own = (
+            isMac ? algorithms.Macs.Select(SshAlgorithms.NameOf) : algorithms.KeyExchanges.Select(SshAlgorithms.NameOf)
+        ).Where(known.Contains);
+
+        // The order of a line is that of both. Behind it each has its own.
+        int ordered = list[0] switch
+        {
+            '+' or '-' => 0,
+            '^' => written.Length,
+            _ => int.MaxValue,
+        };
+        string[] ofSsh = Arrange(theirs);
+        string[] here = Arrange(own);
+        return ofSsh.Length > 0 && here.SequenceEqual(ofSsh)
+            ? null
+            : $"{line}: ssh has\n{string.Join(' ', ofSsh)}\nand this side\n{string.Join(' ', here)}";
+
+        string[] Arrange(IEnumerable<string> all) => [.. all.Take(ordered), .. all.Skip(ordered).Order(StringComparer.Ordinal)];
+
+        bool IsHere(string one) =>
+            isMac
+                ? SshAlgorithmNames.TryParse(one, out SshMacAlgorithm _)
+                : SshAlgorithmNames.TryParse(one, out SshKeyExchangeAlgorithm _);
+
+        bool IsOld(string one) =>
+            isMac
+                ? SshAlgorithmNames.TryParse(one, out SshMacAlgorithm mac) && SshAlgorithms.IsLegacy(mac)
+                : SshAlgorithmNames.TryParse(one, out SshKeyExchangeAlgorithm exchange) && SshAlgorithms.IsLegacy(exchange);
+    }
+
+    // The list that ssh prints for the option of the line, and all lists of this side.
+    private async Task<(string Printed, SshAlgorithms Own)> ReadBothAsync(OpenSshClient client, string line, string name)
     {
         string path = _folder.Write(line + "\n", name);
         LimitedProgramResult read = await client.Program.RunAsync(
@@ -472,7 +550,16 @@ public sealed class SshConfigurationOpenSshTests(ITestOutputHelper output) : IDi
         );
         Assert.True(read.ExitCode == 0, read.Text);
         string option = line.Split(' ')[0].ToLowerInvariant();
-        string printed = ReadLines(read).Single(one => one.Key == option).Value;
+        var resolver = new SshHostResolver(new SshConfiguration(path) { Machine = client.Machine });
+        return (
+            ReadLines(read).Single(one => one.Key == option).Value,
+            (await resolver.ResolveAsync("web", Token)).Options.Algorithms
+        );
+    }
+
+    private async Task<string?> CompareAlgorithmsAsync(OpenSshClient client, string line, string name)
+    {
+        (string printed, SshAlgorithms algorithms) = await ReadBothAsync(client, line, name);
         string[] theirs =
         [
             .. printed
@@ -481,12 +568,10 @@ public sealed class SshConfigurationOpenSshTests(ITestOutputHelper output) : IDi
                 .Order(StringComparer.Ordinal),
         ];
 
-        var resolver = new SshHostResolver(new SshConfiguration(path) { Machine = client.Machine });
-        SshAlgorithms algorithms = (await resolver.ResolveAsync("web", Token)).Options.Algorithms;
-        (IReadOnlyList<SshSignatureAlgorithm> keys, IReadOnlyList<SshSignatureAlgorithm> certificates) = option switch
+        (IReadOnlyList<SshSignatureAlgorithm> keys, IReadOnlyList<SshSignatureAlgorithm> certificates) = line.Split(' ')[0] switch
         {
-            "hostkeyalgorithms" => (algorithms.HostKeys, algorithms.HostCertificatesInEffect),
-            "pubkeyacceptedalgorithms" => (algorithms.UserKeys, algorithms.UserCertificatesInEffect),
+            "HostKeyAlgorithms" => (algorithms.HostKeys, algorithms.HostCertificatesInEffect),
+            "PubkeyAcceptedAlgorithms" => (algorithms.UserKeys, algorithms.UserCertificatesInEffect),
             _ => (algorithms.AuthoritySignatures!, []),
         };
         string[] own =

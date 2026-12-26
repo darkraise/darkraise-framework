@@ -87,6 +87,48 @@ public sealed class SshJumpRouteTests
         }
     }
 
+    // The exception is made for one host of the way. What the one behind it is offered is what it gets without a hop, to the byte
+    // behind the number of the message and its random cookie.
+    [Fact(Timeout = Limit)]
+    public async Task An_old_jump_host_gets_the_old_algorithms_and_the_host_behind_it_none()
+    {
+        const int cookieEnd = 17;
+        await using var direct = new SshServerPeer();
+        await using (await SshConnection.ConnectAsync(OptionsFor(Target, direct.Route), Token)) { }
+        byte[] expected = await direct.ReceivedAsync(SshMessage.KexInit, Token);
+
+        await using var target = new SshServerPeer();
+        await using var jump = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                KeyExchanges = ["diffie-hellman-group14-sha1"],
+                HostKeys = [PeerKeys.RsaHost],
+                HostKeyAlgorithms = ["ssh-rsa"],
+                Ciphers = ["aes256-ctr"],
+                Macs = ["hmac-sha1"],
+                Markers = [],
+                Program = session => LeadAsync(session, target),
+            }
+        );
+        var logger = new RecordingLogger();
+        SshConnectionOptions jumpOptions = OptionsFor(Jump, jump.Route);
+        jumpOptions.Algorithms = SshAlgorithms.Legacy;
+        jumpOptions.Logger = logger;
+        SshConnectionOptions options = OptionsFor(Target, new SshJumpRoute(jumpOptions));
+        options.Logger = logger;
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+        byte[] offered = await target.ReceivedAsync(SshMessage.KexInit, Token);
+        Assert.Equal(expected[cookieEnd..], offered[cookieEnd..]);
+        Assert.Empty(connection.Info.LegacyAlgorithms);
+        Assert.False(connection.Info.UsesLegacy);
+        Assert.Equal(
+            [$"Warning: {Jump}: in use for an old server: diffie-hellman-group14-sha1, ssh-rsa, hmac-sha1"],
+            logger.Lines.Where(static line => line.StartsWith("Warning: ", StringComparison.Ordinal))
+        );
+    }
+
     // Two connections through one route have nothing in common but the options, which are read at each connect.
     [Fact(Timeout = Limit)]
     public async Task Each_connection_makes_its_own_to_the_jump_host_with_what_the_options_hold_by_then()

@@ -815,10 +815,13 @@ names. Nothing more is read into the file: a host that also needs an algorithm t
 
 **The system's file allows no old algorithm**, because nobody who uses the application made that exception; `ssh` makes
 no such difference. A line of that file goes without the old names, a line that names nothing else leaves the module's
-own list in force, and a `RequiredRSASize` below 2,048 counts as 2,048. The line is in `NotApplied`, and a warning says
-how to get the same: users write it into their own file, or the application chooses `SshAlgorithms.Legacy`. An included
-file is the user's or the system's as the one that includes it is, wherever it lies. Of two files that an application
-hands to `SshConfiguration` the first is the user's.
+own list in force, and a `RequiredRSASize` below 2,048 counts as 2,048. The line is in `NotApplied`. It is a warning too
+when somebody meant the exception: when the line adds the name with `+` or `^`, has nothing else to offer, or is a
+`RequiredRSASize`. The warning says how to allow it for one server: the user writes that one name under a `Host` block of
+the user's own file, or the application chooses `SshAlgorithms.Legacy`. The policies of RHEL and Fedora name some of these
+algorithms in plain lists, for every host, and are no warning. An included file is the user's or the system's as the one
+that includes it is, wherever it lies. Of two files that an application hands to `SshConfiguration` the first is the
+user's.
 
 ### What it applies
 
@@ -1189,7 +1192,10 @@ catch (SshAlgorithmException refused) when (refused.LegacyWouldHelp && refused.E
   log.
 - **The login may need the profile too.** `LegacyMightHelp` of an `SshAuthenticationException` is true when the server
   refused an RSA key and may be one that takes it with SHA-1 only. It is a guess, and the same question to the same
-  person.
+  person. After a yes `options.Algorithms = options.Algorithms with { UserKeys = SshAlgorithms.Legacy.UserKeys }` allows
+  that and nothing else.
+- **`Legacy` replaces the whole policy.** What an `ssh_config` or the application had narrowed in `Algorithms` is gone
+  after the sample's yes. Whoever wants to keep the rest adds to it what the message of the exception names.
 - **A slow device** may take longer for one key exchange than `ConnectTimeout` allows: raise it.
 - **A server that cannot exchange keys twice** hangs, or hangs up, after an hour or after 1 GiB in one direction. Set
   `RekeyAfter` to `Timeout.InfiniteTimeSpan` and `RekeyAfterBytes` to 64 GiB, its largest value.
@@ -1317,6 +1323,12 @@ string text = failure switch
     SshHostKeyException { Status: HostKeyStatus.Changed } =>
         $"{failure.Endpoint} shows another key than before. Somebody may be in between.",
     SshHostKeyException => $"The key of {failure.Endpoint} was not accepted.",
+    SshAlgorithmException { LegacyWouldHelp: true } =>
+        $"{failure.Endpoint} is reached only with the settings for old servers. It may be an old device, or "
+            + "somebody may be in between.",
+    SshAlgorithmException => $"{failure.Endpoint} is not reached safely. {failure.Message}",
+    SshAuthenticationException { LegacyMightHelp: true } =>
+        $"{failure.Message} The server may be so old that it takes this key with the broken hash SHA-1 alone.",
     SshAuthenticationException => failure.Message,
     RemoteAuthenticationException => $"The proxy {failure.Endpoint} did not take the login.",
     RemoteTimeoutException late => $"{failure.Endpoint} did not answer in time ({late.Phase}).",

@@ -10,6 +10,7 @@ using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
+using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Connections;
 using Darkraise.Tests.Remote.Ssh;
@@ -546,6 +547,23 @@ public sealed class RemoteReadmeTests
         Assert.Contains(SshFace.Host, refused);
         Assert.False(refusedAgain);
 
+        // A server that needs what is old, one that no profile reaches, and one that takes the user's key with SHA-1 alone.
+        (string old, bool oldAgain) = await FailAsync(
+            server: new SshServerPeerOptions { Macs = ["hmac-sha1"], Ciphers = ["aes256-ctr"] }
+        );
+        Assert.StartsWith($"{SshFace.Host}:22 is reached only with the settings for old servers.", old, StringComparison.Ordinal);
+        Assert.False(oldAgain);
+        (string tooOld, bool tooOldAgain) = await FailAsync(server: new SshServerPeerOptions { Ciphers = ["aes256-cbc"] });
+        Assert.StartsWith($"{SshFace.Host}:22 is not reached safely. ", tooOld, StringComparison.Ordinal);
+        Assert.Contains(" No profile of this module reaches it: it has no cipher ", tooOld, StringComparison.Ordinal);
+        Assert.False(tooOldAgain);
+        (string oldLogin, bool oldLoginAgain) = await FailAsync(
+            static options => options.Authentication = [new SshPublicKeyAuthentication(PeerKeys.RsaUser)],
+            new SshServerPeerOptions { UserKeys = [PeerKeys.RsaUser.PublicKey], LoginAlgorithms = ["ssh-rsa"] }
+        );
+        Assert.EndsWith(" takes this key with the broken hash SHA-1 alone.", oldLogin, StringComparison.Ordinal);
+        Assert.False(oldLoginAgain);
+
         await using var proxy = new ScriptedProxy(async session =>
         {
             await session.ExpectAsync([0x05, 0x02, 0x00, 0x02]);
@@ -572,11 +590,14 @@ public sealed class RemoteReadmeTests
         Assert.Equal("Nobody is at home.", lost);
         Assert.True(lostAgain);
 
-        static async Task<(string Text, bool MayTryAgain)> FailAsync(Action<SshConnectionOptions> change)
+        static async Task<(string Text, bool MayTryAgain)> FailAsync(
+            Action<SshConnectionOptions>? change = null,
+            SshServerPeerOptions? server = null
+        )
         {
-            await using var peer = new SshServerPeer();
+            await using var peer = new SshServerPeer(server);
             SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
-            change(options);
+            change?.Invoke(options);
             return Describe(await Assert.ThrowsAnyAsync<RemoteException>(() => SshConnection.ConnectAsync(options, Token)));
         }
 
@@ -588,6 +609,12 @@ public sealed class RemoteReadmeTests
                 SshHostKeyException { Status: HostKeyStatus.Changed } =>
                     $"{failure.Endpoint} shows another key than before. Somebody may be in between.",
                 SshHostKeyException => $"The key of {failure.Endpoint} was not accepted.",
+                SshAlgorithmException { LegacyWouldHelp: true } =>
+                    $"{failure.Endpoint} is reached only with the settings for old servers. It may be an old device, or "
+                        + "somebody may be in between.",
+                SshAlgorithmException => $"{failure.Endpoint} is not reached safely. {failure.Message}",
+                SshAuthenticationException { LegacyMightHelp: true } =>
+                    $"{failure.Message} The server may be so old that it takes this key with the broken hash SHA-1 alone.",
                 SshAuthenticationException => failure.Message,
                 RemoteAuthenticationException => $"The proxy {failure.Endpoint} did not take the login.",
                 RemoteTimeoutException late => $"{failure.Endpoint} did not answer in time ({late.Phase}).",

@@ -356,6 +356,53 @@ public sealed class SshReconnectingConnectionTests
         Assert.Equal(connects, host.Connects);
     }
 
+    // Each connection says again what is old about it.
+    [Fact(Timeout = Limit)]
+    public async Task A_connection_to_an_old_server_comes_back_with_the_same_algorithms_and_warns_again()
+    {
+        var clock = new ManualClock();
+        var logger = new RecordingLogger();
+        await using var host = new ReconnectHost(static _ => OldServer());
+        SshConnectionOptions options = host.OptionsOn(clock);
+        options.Algorithms = SshAlgorithms.Legacy;
+        options.Logger = logger;
+        await using SshReconnectingConnection connection = await ConnectAsync(options);
+        var events = new ReconnectEvents(connection);
+
+        // The connection goes by its own copy.
+        options.Algorithms = SshAlgorithms.Modern;
+        SshConnection second = await host.ComeBackAsync(connection, events, clock);
+
+        Assert.Equal(2, host.Connects);
+        Assert.Equal(["diffie-hellman-group14-sha1", "ssh-rsa", "hmac-sha1"], second.Info.LegacyAlgorithms);
+        string warning = $"Warning: {SshFace.Host}:22: in use for an old server: diffie-hellman-group14-sha1, ssh-rsa, hmac-sha1";
+        Assert.Equal(
+            [warning, warning],
+            logger.Lines.Where(static line => line.Contains("an old server", StringComparison.Ordinal))
+        );
+    }
+
+    // Whoever is on the path can make a host look old once the connection is lost, and nobody is asked at that moment.
+    [Fact(Timeout = Limit)]
+    public async Task A_host_that_seems_to_be_an_old_one_all_at_once_stops_it()
+    {
+        var clock = new ManualClock();
+        await using var host = new ReconnectHost(static number => number == 1 ? new SshServerPeerOptions() : OldServer());
+        await using SshReconnectingConnection connection = await ConnectAsync(host.OptionsOn(clock));
+        var events = new ReconnectEvents(connection);
+
+        clock.Advance((await host.LoseAsync(events)).Delay);
+        await events.NextAsync(SshReconnectState.Connecting);
+        SshReconnectEventArgs stopped = await events.NextAsync(SshReconnectState.Stopped);
+
+        SshAlgorithmException refused = Assert.IsType<SshAlgorithmException>(stopped.Failure);
+        Assert.True(refused.LegacyWouldHelp);
+        Assert.False(refused.IsTransient);
+        await ExpectStoppedAsync(connection, events, refused);
+        await clock.WaitUntilDisarmedAsync();
+        Assert.Equal(2, host.Connects);
+    }
+
     // The proxy answers with code 5, connection refused (RFC 1928 section 6): the host is still starting.
     [Fact(Timeout = Limit)]
     public async Task A_proxy_that_does_not_reach_the_host_is_asked_again()
@@ -931,6 +978,18 @@ public sealed class SshReconnectingConnectionTests
             Assert.Equal(connects, host.Connects);
         }
     }
+
+    // A server with nothing that SshAlgorithms.Modern has but its cipher.
+    private static SshServerPeerOptions OldServer() =>
+        new()
+        {
+            KeyExchanges = ["diffie-hellman-group14-sha1"],
+            HostKeys = [PeerKeys.RsaHost],
+            HostKeyAlgorithms = ["ssh-rsa"],
+            Ciphers = ["aes256-ctr"],
+            Macs = ["hmac-sha1"],
+            Markers = [],
+        };
 
     private static Task<SshReconnectingConnection> ConnectAsync(SshConnectionOptions options) =>
         SshReconnectingConnection.ConnectAsync(options, cancellationToken: Token);

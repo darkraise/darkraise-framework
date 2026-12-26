@@ -167,7 +167,7 @@ Delivers: asked 14, 24 · Needs: phases 5, 6 · Changes: `S/Authentication` (`Ss
 - Rules 6, 22 and 24 as far as the login goes: the agent, the key file, a system without SHA-1, the Warning, `LegacyAlgorithms` and `UsesLegacy` after the login. Rows L1, L8, L9, L12; gaps N27 to N31; faults F34 to F37, F47
 - D11, then push 2: phases 4 to 7
 
-### Phase 8: Who may choose it: the application, the user's file, never the system's
+### Phase 8: Who may choose it: the application, the user's file, never the system's (done)
 Delivers: asked 14, 24 · Needs: phases 5, 7 · Changes: `S/SshHostResolverAlgorithms.cs`, `S/SshHostResolver.cs`, `S/SshReconnectingConnection.cs` as far as a test finds something; `SshHostResolverLegacyTests`, `SshConfigurationOpenSshTests`, `OldServersSampleTests`, the README's sample · about 70 KB to read
 - Rules 1, 5, 7 and 7a. The policies of RHEL 8, 9 and 10 and of Fedora are rows, their text in `evidence/policies.md`. The sample of the README gets its other arms, and its tests run what the README shows. Rows C14 to C16, S3 to S6, S8 (peer and tool); gaps N32 to N41; faults F38 to F45
 - Read push 2's run, with `job_times.py` (D9)
@@ -268,3 +268,11 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 7 · The check took 47 s, 5,836 passed, 116 skipped
 - 2026-12-26 · phase 7 · F34 to F37, F47 and F49 to F52 are found by `planted.py`. D11 was green before push 2: `Darkraise.Tests` 36,735, the acceptance tests 101 and one skipped, `darkraise-core-tests` 5,854 and 116 skipped
 - 2026-12-26 · phase 7 · Push 2 is out, ed2275db5, by Approval 1; its run: 51888048059, started 03:06 UTC. Phase 8 reads it
+- 2026-12-26 · phase 8 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 8 · The one change of the module is rule 7a's: a plain list of the system's file with something else to offer is no Warning any more, and a Warning advises one name, or the size, under a `Host` block. 8 rows were red before it. The rest of N32 to N41 held already; F38 to F45 and the new F53 to F56 show that their tests can fail
+- 2026-12-26 · phase 8 · `SshHostResolverLegacyTests.The_cryptographic_policy_of_a_system_keeps_its_good_algorithms_in_their_order` pinned two Warnings for the policy of RHEL, against the amended rule 7a. It is `The_policy_that_RHEL_and_Fedora_ship_keeps_its_order_and_is_no_warning` now, with the four policies as rows. The row `HostKeyAlgorithms *,ssh-rsa` of the system's lines moved to a test of plain lists, which wants the report and no Warning, and the text of the Warning is the new one
+- 2026-12-26 · phase 8 · N36 leaves out of the lists of `ssh` the old names that it has among its own and the line does not write out, because rule 7 takes only written names; and of this side's lists what `ssh -Q` does not know yet. The order is compared where the line gives one
+- 2026-12-26 · phase 8 · N40: "What to tell the user" has three new arms. For a login the README allows the one name in `UserKeys`, and says that `Legacy` replaces what an `ssh_config` had narrowed (fault 14 of `draft-login.md`); `OldServersSampleTests` shows the first. The README's words on the system's file changed with the Warning; its block of an old device stays phase 10's
+- 2026-12-26 · phase 8 · N5's native times, from push 2: a power with a full exponent takes 95 ms at 3,072 bits and 2,428 ms at 8,192. The leg `framework-aot (remote)` is green with phase 4's mend
+- 2026-12-26 · phase 8 · The check took 44 s, 5,851 passed, 116 skipped
+- 2026-12-26 · phase 8 · Push 2's run, 51888048059, is green in all nine jobs, `framework-agree` too, and ended 12.5 minutes after its start. By `job_times.py` at 1.6 times (D9): `test-remote` 9.8 of 15, `remote` 11.7 of 20, `framework-aot` 4.8 (`ssh`), 4.9 (`remote`) and 9.6 (`others`) of 15; the longest step 6.5 of 8. Nothing has to be made faster before push 3

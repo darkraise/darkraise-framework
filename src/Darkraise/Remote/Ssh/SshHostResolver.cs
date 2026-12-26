@@ -37,8 +37,10 @@ namespace Darkraise.Remote.Ssh;
 /// The system's file allows nothing of that, because nobody who uses the application made the exception. <c>ssh</c> makes no such
 /// difference, so it may reach an old server that is refused here. The names of such algorithms are left out of a line of that
 /// file, a line that names nothing else leaves the module's own list in force, and a <c>RequiredRSASize</c> of less than 2,048
-/// counts as 2,048. The line is in <see cref="SshResolvedHost.NotApplied"/>, and a warning says how the user or the application
-/// gets the same. <see cref="SshConfiguration"/> says which file is whose.
+/// counts as 2,048. The line is in <see cref="SshResolvedHost.NotApplied"/>. A line that adds such a name with <c>+</c> or
+/// <c>^</c>, that has nothing else to offer, or that asks for such a size is logged as a warning too, which says how the user or
+/// the application allows it for one server. A plain list with other names is not, because the policies that RHEL and Fedora ship
+/// have some in it for every host. <see cref="SshConfiguration"/> says which file is whose.
 /// </para>
 /// <para>
 /// One resolver serves the whole application, from any thread and with any number of calls at once. Make one, because the hosts

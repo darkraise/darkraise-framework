@@ -1,7 +1,9 @@
 using Darkraise.Remote.Ssh;
+using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Configuration;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
+using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Ssh.Configuration;
 using static Darkraise.Tests.Remote.Ssh.Configuration.FakeMachine;
 using static Darkraise.Tests.Remote.Ssh.ResolverFace;
@@ -12,6 +14,8 @@ namespace Darkraise.Tests.Remote.Ssh;
 // a line of the system's file. Each such line is a warning. What the lists look like then is in SshHostResolverAlgorithmsTests.
 public sealed class SshHostResolverLegacyTests
 {
+    private const int Limit = 60_000;
+
     // SSH_MSG_KEXINIT and its 16 random bytes (RFC 4253 section 7.1).
     private const int CookieEnd = 17;
 
@@ -74,29 +78,118 @@ public sealed class SshHostResolverLegacyTests
         ("RequiredRSASize 2047", RsaSize, "RSA keys of 2047 bits"),
     ];
 
-    // The line of the system's file, the option as the manual spells it, and what the line does not get.
-    private static readonly (string Line, string Option, string Refused)[] SystemRows =
+    // The line of the system's file, the option as the manual spells it, what the line does not get, and the line that the
+    // warning advises for one server. Somebody meant each of them: it adds the name, or it has nothing else, or it is a size.
+    private static readonly (string Line, string Option, string Refused, string Advised)[] SystemRows =
     [
-        ("KexAlgorithms +diffie-hellman-group14-sha1", Kex, "diffie-hellman-group14-sha1"),
-        ("KexAlgorithms diffie-hellman-group-exchange-sha256", Kex, "diffie-hellman-group-exchange-sha256"),
+        ("KexAlgorithms +diffie-hellman-group14-sha1", Kex, "diffie-hellman-group14-sha1", "+diffie-hellman-group14-sha1"),
+        (
+            "KexAlgorithms diffie-hellman-group-exchange-sha256",
+            Kex,
+            "diffie-hellman-group-exchange-sha256",
+            "+diffie-hellman-group-exchange-sha256"
+        ),
         (
             "KexAlgorithms ^diffie-hellman-group18-sha512,diffie-hellman-group16-sha512",
             Kex,
-            "diffie-hellman-group18-sha512, diffie-hellman-group16-sha512"
+            "diffie-hellman-group18-sha512, diffie-hellman-group16-sha512",
+            "+diffie-hellman-group18-sha512"
         ),
-        ("MACs +hmac-sha1,hmac-sha1-etm@openssh.com", "MACs", "hmac-sha1, hmac-sha1-etm@openssh.com"),
-        ("MACs hmac-sha2-256", "MACs", "hmac-sha2-256"),
-        ("MACs hmac-md5,hmac-sha1", "MACs", "hmac-sha1"),
-        ("HostKeyAlgorithms +ssh-rsa", HostKeys, "ssh-rsa"),
-        ("HostKeyAlgorithms ^ssh-rsa", HostKeys, "ssh-rsa"),
-        ("HostKeyAlgorithms ssh-rsa", HostKeys, "ssh-rsa"),
-        ("HostKeyAlgorithms *,ssh-rsa", HostKeys, "ssh-rsa"),
-        ("PubkeyAcceptedAlgorithms +ssh-rsa", UserKeys, "ssh-rsa"),
-        ("PubkeyAcceptedKeyTypes ssh-rsa", UserKeys, "ssh-rsa"),
-        ("RequiredRSASize 0", RsaSize, "RSA keys of less than 2048 bits"),
-        ("RequiredRSASize 1024", RsaSize, "RSA keys of less than 2048 bits"),
-        ("RequiredRSASize 2047", RsaSize, "RSA keys of less than 2048 bits"),
+        ("MACs +hmac-sha1,hmac-sha1-etm@openssh.com", "MACs", "hmac-sha1, hmac-sha1-etm@openssh.com", "+hmac-sha1"),
+        ("MACs hmac-sha2-256", "MACs", "hmac-sha2-256", "+hmac-sha2-256"),
+        ("MACs hmac-md5,hmac-sha1", "MACs", "hmac-sha1", "+hmac-sha1"),
+        ("HostKeyAlgorithms +ssh-rsa", HostKeys, "ssh-rsa", "+ssh-rsa"),
+        ("HostKeyAlgorithms ^ssh-rsa", HostKeys, "ssh-rsa", "+ssh-rsa"),
+        ("HostKeyAlgorithms ssh-rsa", HostKeys, "ssh-rsa", "+ssh-rsa"),
+        ("PubkeyAcceptedAlgorithms +ssh-rsa", UserKeys, "ssh-rsa", "+ssh-rsa"),
+        ("PubkeyAcceptedKeyTypes ssh-rsa", UserKeys, "ssh-rsa", "+ssh-rsa"),
+        ("RequiredRSASize 0", RsaSize, "RSA keys of less than 2048 bits", "1024"),
+        ("RequiredRSASize 1024", RsaSize, "RSA keys of less than 2048 bits", "1024"),
+        ("RequiredRSASize 2047", RsaSize, "RSA keys of less than 2048 bits", "2047"),
     ];
+
+    // The client half of the policy DEFAULT of a system, as the project redhat-crypto/fedora-crypto-policies has it in
+    // tests/outputs/DEFAULT-openssh.txt, read on 2026-12-26: the options that name algorithms, and what is left of each here.
+    private const string EcdsaAndEd25519 =
+        "ecdsa-sha2-nistp256,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384,"
+        + "ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,"
+        + "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,";
+    private const string WithSecurityKeys =
+        "ecdsa-sha2-nistp256,ecdsa-sha2-nistp256-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,"
+        + "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384,ecdsa-sha2-nistp384-cert-v01@openssh.com,"
+        + "ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,"
+        + "sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,";
+    private const string RsaWithSha2 =
+        "rsa-sha2-256,rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com";
+    private const string PolicyMacs =
+        "hmac-sha2-256-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-512-etm@openssh.com,"
+        + "hmac-sha2-256,hmac-sha1,umac-128@openssh.com,hmac-sha2-512";
+    private const string Curves =
+        "curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521";
+    private const string FiniteFields =
+        "diffie-hellman-group-exchange-sha256,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512,"
+        + "diffie-hellman-group18-sha512";
+    private const string Lattices = "mlkem768x25519-sha256,mlkem768nistp256-sha256,mlkem1024nistp384-sha384";
+    private const string PolicyCiphers =
+        "aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-ctr,aes128-gcm@openssh.com,aes128-ctr";
+    private const string NewAuthorities =
+        "ecdsa-sha2-nistp256,sk-ecdsa-sha2-nistp256@openssh.com,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,ssh-ed25519,"
+        + "sk-ssh-ed25519@openssh.com,rsa-sha2-256,rsa-sha2-512";
+
+    // What of the lists for signatures is left, without the certificates.
+    private const string OldSignatures =
+        "ecdsa-sha2-nistp256 ecdsa-sha2-nistp384 ecdsa-sha2-nistp521 ssh-ed25519 rsa-sha2-256 rsa-sha2-512";
+    private const string NewSignatures =
+        "ecdsa-sha2-nistp256 sk-ecdsa-sha2-nistp256@openssh.com ecdsa-sha2-nistp384 ecdsa-sha2-nistp521 ssh-ed25519"
+        + " sk-ssh-ed25519@openssh.com rsa-sha2-256 rsa-sha2-512";
+
+    // The system, its file, the key exchanges and the signatures that are left, and the options that are reported.
+    public static TheoryData<string, string, string, string, string> Policies { get; } =
+        new()
+        {
+            {
+                "RHEL 8",
+                "Ciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-ctr,aes256-cbc,"
+                    + "aes128-gcm@openssh.com,aes128-ctr,aes128-cbc\n"
+                    + $"MACs {PolicyMacs}\n"
+                    + $"KexAlgorithms {Curves},{FiniteFields},diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha1\n"
+                    + $"PubkeyAcceptedKeyTypes {EcdsaAndEd25519}{RsaWithSha2},ssh-rsa,ssh-rsa-cert-v01@openssh.com\n"
+                    + "CASignatureAlgorithms ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,ssh-ed25519,"
+                    + "rsa-sha2-256,rsa-sha2-512,ssh-rsa\n",
+                Curves,
+                OldSignatures,
+                "CASignatureAlgorithms Ciphers KexAlgorithms MACs PubkeyAcceptedAlgorithms"
+            },
+            {
+                "RHEL 9",
+                $"Ciphers {PolicyCiphers}\nMACs {PolicyMacs}\nKexAlgorithms {Curves},{FiniteFields}\n"
+                    + $"PubkeyAcceptedAlgorithms {WithSecurityKeys}{RsaWithSha2}\n"
+                    + $"CASignatureAlgorithms {NewAuthorities}\nRequiredRSASize 2048\n",
+                Curves,
+                NewSignatures,
+                "KexAlgorithms MACs"
+            },
+            {
+                "RHEL 10",
+                $"Ciphers {PolicyCiphers}\nMACs {PolicyMacs}\nKexAlgorithms {Lattices},{Curves},{FiniteFields}\n"
+                    + $"PubkeyAcceptedAlgorithms {WithSecurityKeys}{RsaWithSha2}\n"
+                    + $"CASignatureAlgorithms {NewAuthorities}\nRequiredRSASize 2048\n",
+                "mlkem768x25519-sha256," + Curves,
+                NewSignatures,
+                "KexAlgorithms MACs"
+            },
+            {
+                "Fedora",
+                $"Ciphers {PolicyCiphers}\nMACs {PolicyMacs}\nKexAlgorithms {Lattices},{Curves},{FiniteFields}\n"
+                    + "PubkeyAcceptedAlgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,ssh-mldsa-44,ssh-mldsa-65,"
+                    + $"ssh-mldsa-87,{WithSecurityKeys}{RsaWithSha2}\n"
+                    + "CASignatureAlgorithms ssh-mldsa44-ed25519,ssh-mldsa-44,ssh-mldsa-65,ssh-mldsa-87,"
+                    + $"{NewAuthorities}\nRequiredRSASize 2048\n",
+                "mlkem768x25519-sha256," + Curves,
+                NewSignatures,
+                "CASignatureAlgorithms KexAlgorithms MACs PubkeyAcceptedAlgorithms"
+            },
+        };
 
     [Fact]
     public async Task A_line_that_names_one_is_applied_with_one_warning()
@@ -126,7 +219,7 @@ public sealed class SshHostResolverLegacyTests
     public async Task A_line_of_the_system_allows_nothing_and_says_who_can()
     {
         List<string> wrong = [];
-        foreach ((string line, string option, string refused) in SystemRows)
+        foreach ((string line, string option, string refused, string advised) in SystemRows)
         {
             foreach (bool allowsUnapplied in new[] { false, true })
             {
@@ -138,8 +231,8 @@ public sealed class SshHostResolverLegacyTests
 
                 string expected =
                     $"Warning: {SystemFile} line 2: {option} names what only an old server needs: {refused}. "
-                    + "A file of the system cannot allow that. The same line in the user's own file can, "
-                    + "and so can the application with SshAlgorithms.Legacy.";
+                    + "A file of the system cannot allow that. What one server needs can be allowed for it in the user's own "
+                    + $"file, as \"{option} {advised}\" under its Host block, or by the application with SshAlgorithms.Legacy.";
                 string found = string.Join('\n', Warnings(machine));
                 string reported = string.Join(", ", ShowLines(host.NotApplied));
                 string reason = string.Join(' ', host.NotApplied.Select(static one => one.Reason));
@@ -235,51 +328,66 @@ public sealed class SshHostResolverLegacyTests
         Assert.Empty(Warnings(machine));
     }
 
-    // Like the files of RHEL and Fedora, whose cryptographic policy names algorithms of old servers among the good ones.
-    [Fact]
-    public async Task The_cryptographic_policy_of_a_system_keeps_its_good_algorithms_in_their_order()
+    // RHEL and Fedora name algorithms of old servers among the good ones, for every host. A warning about each host would say
+    // nothing there, so the lines are reported and no more.
+    [Theory]
+    [MemberData(nameof(Policies))]
+    public async Task The_policy_that_RHEL_and_Fedora_ship_keeps_its_order_and_is_no_warning(
+        string system,
+        string lines,
+        string keyExchanges,
+        string signatures,
+        string reported
+    )
     {
         const string policy = "/etc/crypto-policies/back-ends/openssh.config";
         var machine = new FakeMachine("", "Include /etc/ssh/ssh_config.d/*.conf\n");
         machine.Write("/etc/ssh/ssh_config.d/50-redhat.conf", $"Match final all\n  Include {policy}\n");
-        machine.Write(
-            policy,
-            "Ciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-ctr,aes128-gcm@openssh.com,aes128-ctr\n"
-                + "MACs hmac-sha2-256-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-128-etm@openssh.com,"
-                + "hmac-sha2-512-etm@openssh.com,hmac-sha2-256,hmac-sha1,umac-128@openssh.com,hmac-sha2-512\n"
-                + "KexAlgorithms curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,"
-                + "ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group14-sha256,"
-                + "diffie-hellman-group16-sha512,diffie-hellman-group18-sha512\n"
-                + "RequiredRSASize 2048\n"
-        );
+        machine.Write(policy, lines);
 
         SshResolvedHost host = await machine.ResolveAsync();
 
         SshAlgorithms algorithms = host.Options.Algorithms;
-        Assert.Equal(
-            "aes256-gcm@openssh.com chacha20-poly1305@openssh.com aes256-ctr aes128-gcm@openssh.com aes128-ctr",
-            string.Join(' ', algorithms.Ciphers.Select(SshAlgorithms.NameOf))
-        );
+        Assert.Equal(PolicyCiphers, string.Join(',', algorithms.Ciphers.Select(SshAlgorithms.NameOf)));
         Assert.Equal(
             "hmac-sha2-256-etm@openssh.com hmac-sha2-512-etm@openssh.com",
             string.Join(' ', algorithms.Macs.Select(SshAlgorithms.NameOf))
         );
-        Assert.Equal(
-            "curve25519-sha256 curve25519-sha256@libssh.org ecdh-sha2-nistp256 ecdh-sha2-nistp384 ecdh-sha2-nistp521",
-            string.Join(' ', algorithms.KeyExchanges.Select(SshAlgorithms.NameOf))
-        );
+        Assert.Equal(keyExchanges, string.Join(',', algorithms.KeyExchanges.Select(SshAlgorithms.NameOf)));
+        Assert.Equal(signatures, string.Join(' ', algorithms.UserKeys.Select(SshAlgorithms.NameOf)));
+        Assert.Equal(signatures, string.Join(' ', algorithms.UserCertificatesInEffect.Select(SshAlgorithms.NameOf)));
+        Assert.Equal(signatures, string.Join(' ', algorithms.AuthoritySignatures!.Select(SshAlgorithms.NameOf)));
+        Assert.Equal<SshSignatureAlgorithm>(SshAlgorithms.Modern.HostKeys, algorithms.HostKeys);
         Assert.Equal(2_048, algorithms.MinimumRsaKeySize);
 
         // One entry for a line, whether a name of it is one of old servers or one that the module does not have.
-        Assert.Equal("KexAlgorithms MACs", string.Join(' ', host.NotApplied.Select(static one => one.Directive.Keyword)));
+        Assert.Equal(
+            reported,
+            string.Join(' ', host.NotApplied.Select(static one => one.Directive.Keyword).Order(StringComparer.Ordinal))
+        );
         Assert.DoesNotContain(host.NotApplied, static one => one.IsSecurityRelevant);
-        string reason = host.NotApplied[1].Reason;
+        string reason = host.NotApplied.Single(static one => one.Directive.Keyword == "MACs").Reason;
         Assert.Contains(" hmac-sha1-etm@openssh.com, hmac-sha2-256, hmac-sha1, hmac-sha2-512.", reason, StringComparison.Ordinal);
         Assert.Contains(" umac-128-etm@openssh.com, umac-128@openssh.com,", reason, StringComparison.Ordinal);
-        string[] warnings = Warnings(machine);
-        Assert.Equal(2, warnings.Length);
-        Assert.StartsWith($"Warning: {policy} line 3: KexAlgorithms names ", warnings[0], StringComparison.Ordinal);
-        Assert.StartsWith($"Warning: {policy} line 2: MACs names ", warnings[1], StringComparison.Ordinal);
+        Assert.True(Warnings(machine).Length == 0, $"{system}: {string.Join('\n', Warnings(machine))}");
+    }
+
+    // A plain list that has something else to offer is no exception that somebody made for a server.
+    [Theory]
+    [InlineData("HostKeyAlgorithms *,ssh-rsa")]
+    [InlineData("HostKeyAlgorithms ssh-rsa,ssh-ed25519")]
+    [InlineData("MACs hmac-sha1,hmac-sha2-256-etm@openssh.com")]
+    public async Task A_plain_list_of_the_system_with_an_old_name_among_others_is_reported_without_a_warning(string line)
+    {
+        var machine = new FakeMachine("", line);
+
+        SshResolvedHost host = await machine.ResolveAsync();
+
+        Assert.DoesNotContain(SshSignatureAlgorithm.RsaSha1, host.Options.Algorithms.HostKeys);
+        Assert.DoesNotContain(SshMacAlgorithm.HmacSha1, host.Options.Algorithms.Macs);
+        Assert.Equal([$"web {line}"], ShowLines(host.NotApplied));
+        Assert.Contains("A file of the system cannot allow", host.NotApplied[0].Reason, StringComparison.Ordinal);
+        Assert.Empty(Warnings(machine));
     }
 
     // Where a file lies says nothing of who made the exception. The file that includes it does, however deep.
@@ -456,6 +564,50 @@ public sealed class SshHostResolverLegacyTests
         Assert.Single(Warnings(machine));
     }
 
+    // Three hosts on the way, a line of the user's for each of two, and lines of the system's for all.
+    [Fact]
+    public async Task Each_host_of_the_way_has_the_exceptions_of_the_user_for_it_and_none_of_the_system()
+    {
+        var machine = new FakeMachine(
+            """
+            Host web
+              ProxyJump first,second
+              MACs +hmac-sha1
+            Host second
+              HostKeyAlgorithms +ssh-rsa
+            """,
+            """
+            KexAlgorithms +diffie-hellman-group14-sha1
+            Host first second
+              PubkeyAcceptedAlgorithms +ssh-rsa
+              RequiredRSASize 1024
+            """
+        );
+
+        SshResolvedHost host = await machine.ResolveAsync();
+
+        Assert.Equal(2, host.JumpHosts.Count);
+        Assert.True(IsModern(host.JumpHosts[0].Algorithms));
+        SshAlgorithms second = host.JumpHosts[1].Algorithms;
+        Assert.Equal(SshSignatureAlgorithm.RsaSha1, second.HostKeys[^1]);
+        Assert.True(IsModern(second with { HostKeys = SshAlgorithms.Modern.HostKeys, HostCertificates = null }));
+        SshAlgorithms web = host.Options.Algorithms;
+        Assert.Equal(SshMacAlgorithm.HmacSha1, web.Macs[^1]);
+        Assert.True(IsModern(web with { Macs = SshAlgorithms.Modern.Macs }));
+        Assert.Equal(
+            [
+                "first KexAlgorithms +diffie-hellman-group14-sha1",
+                "first PubkeyAcceptedAlgorithms +ssh-rsa",
+                "first RequiredRSASize 1024",
+                "second KexAlgorithms +diffie-hellman-group14-sha1",
+                "second PubkeyAcceptedAlgorithms +ssh-rsa",
+                "second RequiredRSASize 1024",
+                "web KexAlgorithms +diffie-hellman-group14-sha1",
+            ],
+            ShowLines(host.NotApplied).Order(StringComparer.Ordinal)
+        );
+    }
+
     [Fact]
     public async Task Nothing_is_said_of_a_host_that_is_not_resolved()
     {
@@ -508,6 +660,94 @@ public sealed class SshHostResolverLegacyTests
         Assert.Equal(["diffie-hellman-group14-sha1", "ssh-rsa", "hmac-sha1"], agreement.LegacyAlgorithms.ToArray());
         Assert.Equal(SshCipherAlgorithm.Aes256Ctr, agreement.CipherToServer);
         Assert.Equal(3, Warnings(machine).Length);
+    }
+
+    // The file of the key is opened again at the login, so what the resolver has made of the lines has to reach that far.
+    [Theory(Timeout = Limit)]
+    [InlineData("PubkeyAcceptedAlgorithms +ssh-rsa\n", true)]
+    [InlineData("", false)]
+    public async Task A_key_file_signs_with_SHA1_where_the_line_of_the_user_says_so(string line, bool isAllowed)
+    {
+        using var folder = new ConfigurationFolder();
+        folder.Write(PeerKeys.RsaUserFile, "key");
+        folder.Write($"{NoAgent}User user\nIdentityFile ~/key\n{line}", ".ssh", "config");
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                UserKeys = [PeerKeys.RsaUser.PublicKey],
+                LoginAlgorithms = ["ssh-rsa"],
+                Methods = ["publickey"],
+            }
+        );
+        SshConnectionOptions options = await ResolveForAsync(folder, peer);
+
+        if (!isAllowed)
+        {
+            SshAuthenticationException refused = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+                SshConnection.ConnectAsync(options, TestContext.Current.CancellationToken)
+            );
+            Assert.True(refused.LegacyMightHelp);
+            Assert.DoesNotContain("ssh-rsa", peer.RefusedAlgorithms);
+            return;
+        }
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, TestContext.Current.CancellationToken);
+
+        Assert.Equal("publickey", connection.Info.AuthenticationMethod);
+        Assert.Equal(["ssh-rsa"], connection.Info.LegacyAlgorithms);
+        Assert.True(connection.Info.UsesLegacy);
+    }
+
+    // `ssh` has hmac-sha1 among its own, so a file that is enough for it lacks that name here. The message says which.
+    [Fact(Timeout = Limit)]
+    public async Task A_file_that_is_enough_for_ssh_is_told_the_name_that_it_lacks_and_connects_with_it()
+    {
+        const string enoughForSsh =
+            NoAgent + "User user\nKexAlgorithms +diffie-hellman-group14-sha1\nHostKeyAlgorithms +ssh-rsa\n";
+        using var folder = new ConfigurationFolder();
+        folder.Write(enoughForSsh, ".ssh", "config");
+        await using var first = new SshServerPeer(OldPeer());
+        SshConnectionOptions options = await ResolveForAsync(folder, first);
+
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() =>
+            SshConnection.ConnectAsync(options, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(SshAlgorithmKind.Mac, refused.Kind);
+        Assert.True(refused.LegacyWouldHelp);
+        Assert.EndsWith(
+            " It needs what only SshAlgorithms.Legacy allows: diffie-hellman-group14-sha1, ssh-rsa, hmac-sha1.",
+            refused.Message,
+            StringComparison.Ordinal
+        );
+
+        folder.Write(enoughForSsh + "MACs +hmac-sha1\n", ".ssh", "config");
+        await using var second = new SshServerPeer(OldPeer());
+        await using SshConnection connection = await SshConnection.ConnectAsync(
+            await ResolveForAsync(folder, second),
+            TestContext.Current.CancellationToken
+        );
+        Assert.Equal(["diffie-hellman-group14-sha1", "ssh-rsa", "hmac-sha1"], connection.Info.LegacyAlgorithms);
+
+        static SshServerPeerOptions OldPeer() =>
+            new()
+            {
+                KeyExchanges = OldServer.KeyExchanges,
+                HostKeys = [PeerKeys.RsaHost],
+                HostKeyAlgorithms = OldServer.HostKeys,
+                Ciphers = OldCiphers,
+                Macs = OldMacs,
+                Markers = [],
+            };
+    }
+
+    // What the files of the folder make of the host, on the way to a scripted server.
+    private static async Task<SshConnectionOptions> ResolveForAsync(ConfigurationFolder folder, SshServerPeer peer)
+    {
+        SshHostResolver resolver = folder.MakeResolver(AcceptOnceAsync, PasswordAsync);
+        SshConnectionOptions options = (await resolver.ResolveAsync("web", TestContext.Current.CancellationToken)).Options;
+        options.Route = peer.Route;
+        return options;
     }
 
     private static KexAgreement Negotiate(SshAlgorithms policy) =>

@@ -93,6 +93,30 @@ public sealed class OldServersSampleTests
         Assert.Equal(1, host.Connects);
     }
 
+    // Where only the login needs what is old, the README allows that one name and leaves the rest of the policy as it is.
+    [Fact(Timeout = Limit)]
+    public async Task A_login_that_wants_SHA1_needs_no_more_than_the_list_of_the_users_keys()
+    {
+        var server = new SshServerPeerOptions { UserKeys = [PeerKeys.RsaUser.PublicKey], LoginAlgorithms = ["ssh-rsa"] };
+        await using var first = new SshServerPeer(server);
+        SshConnectionOptions options = SshFace.OptionsFor(first.Route);
+        options.Algorithms = SshAlgorithms.Modern with { Ciphers = [SshCipherAlgorithm.Aes128Gcm] };
+        options.Authentication = [new SshPublicKeyAuthentication(PeerKeys.RsaUser)];
+        SshAuthenticationException refused = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            SshConnection.ConnectAsync(options, Token)
+        );
+        Assert.True(refused.LegacyMightHelp);
+        Assert.Equal(new RemoteEndpoint(SshFace.Host, 22), refused.Endpoint);
+
+        options.Algorithms = options.Algorithms with { UserKeys = SshAlgorithms.Legacy.UserKeys };
+        await using var second = new SshServerPeer(server);
+        options.Route = second.Route;
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+        Assert.Equal(["ssh-rsa"], connection.Info.LegacyAlgorithms);
+        Assert.Equal(SshCipherAlgorithm.Aes128Gcm, connection.Info.CipherToServer);
+    }
+
     private static async Task<SshConnection> ConnectAsync(
         SshConnectionOptions options,
         Func<SshAlgorithmException, CancellationToken, Task<bool>> askUser,

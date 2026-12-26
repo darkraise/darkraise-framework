@@ -528,6 +528,140 @@ FAULTS = [
             "LegacyConnectionTests.A_refusal_that_no_profile_mends_names_the_kind_that_is_missing",
         ],
     ),
+    Fault(
+        "F38",
+        "Ssh/SshHostResolverAlgorithms.cs",
+        """.Where(static algorithm => !SshAlgorithms.IsLegacy(algorithm))""",
+        """.Where(static algorithm => Planted.On("F38") || !SshAlgorithms.IsLegacy(algorithm))""",
+        [
+            "SshHostResolverLegacyTests.Without_one_the_host_is_offered_what_modern_offers_to_the_byte",
+        ],
+    ),
+    Fault(
+        "F39",
+        "Ssh/SshHostResolverAlgorithms.cs",
+        """SshSignatureAlgorithms.ForCertificates.Contains(algorithm);""",
+        """(Planted.On("F39") || SshSignatureAlgorithms.ForCertificates.Contains(algorithm));""",
+        [
+            "SshHostResolverLegacyTests.An_authority_is_not_allowed_SHA1_by_name_either",
+        ],
+    ),
+    Fault(
+        "F40",
+        "Ssh/SshHostResolverAlgorithms.cs",
+        """else if (!directive.IsFromUserFile && isLegacy""",
+        """else if (!Planted.On("F40") && !directive.IsFromUserFile && isLegacy""",
+        [
+            "SshHostResolverLegacyTests.A_line_of_the_system_allows_nothing_and_says_who_can",
+            "SshHostResolverLegacyTests.The_policy_that_RHEL_and_Fedora_ship_keeps_its_order_and_is_no_warning",
+            "SshHostResolverLegacyTests.Each_host_of_the_way_has_the_exceptions_of_the_user_for_it_and_none_of_the_system",
+            "SshHostResolverLegacyTests.A_plain_list_of_the_system_with_an_old_name_among_others_is_reported_without_a_warning",
+        ],
+    ),
+    Fault(
+        "F41",
+        "Ssh/SshHostResolverAlgorithms.cs",
+        """int least = directive.IsFromUserFile ?""",
+        """int least = Planted.On("F41") || directive.IsFromUserFile ?""",
+        [
+            "SshHostResolverLegacyTests.The_least_RSA_key_goes_below_the_modules_own_for_the_user_alone",
+            "SshHostResolverLegacyTests.Each_host_of_the_way_has_the_exceptions_of_the_user_for_it_and_none_of_the_system",
+        ],
+    ),
+    Fault(
+        "F42",
+        "Ssh/Configuration/ConfigurationReader.cs",
+        """                    IsGuarded = true,
+""",
+        """                    IsGuarded = true,
+                    IsUserFile = file.IsUserFile || Planted.On("F42"),
+""",
+        [
+            "SshHostResolverLegacyTests.An_included_file_allows_what_the_one_that_includes_it_may",
+        ],
+    ),
+    Fault(
+        "F43",
+        "Ssh/SshHostResolverAlgorithms.cs",
+        """if (names.Length > 0 &&""",
+        """if (!Planted.On("F43") && names.Length > 0 &&""",
+        [
+            "SshHostResolverLegacyTests.A_line_that_names_one_is_applied_with_one_warning",
+        ],
+    ),
+    Fault(
+        "F44",
+        "Ssh/SshReconnectingConnection.cs",
+        """        catch (Exception e)
+        {
+            return (null, _stopping""",
+        """        catch (SshAlgorithmException) when (Planted.On("F44"))
+        {
+            _options.Algorithms = SshAlgorithms.Legacy;
+            return (await SshConnection.ConnectAsync(_options, _forwards, _stopping.Token).ConfigureAwait(false), null);
+        }
+        catch (Exception e)
+        {
+            return (null, _stopping""",
+        [
+            "SshReconnectingConnectionTests.A_host_that_seems_to_be_an_old_one_all_at_once_stops_it",
+        ],
+    ),
+    Fault(
+        "F45",
+        "Ssh/SshConnection.cs",
+        """        SshConnectionOptions settings = options.Copy();
+""",
+        """        SshConnectionOptions settings = options.Copy();
+        if (Planted.On("F45") && settings.Route is SshJumpRoute { JumpHost: { } hop }) settings.Algorithms = hop.Algorithms;
+""",
+        [
+            "SshJumpRouteTests.An_old_jump_host_gets_the_old_algorithms_and_the_host_behind_it_none",
+        ],
+    ),
+    Fault(
+        "F53",
+        "Ssh/SshHostResolverAlgorithms.cs",
+        """if (!tryParse(name, out T algorithm))""",
+        """if (!tryParse(name, out T algorithm) || (Planted.On("F53") && isLegacy?.Invoke(algorithm) == true))""",
+        [
+            "SshHostResolverLegacyTests.A_key_file_signs_with_SHA1_where_the_line_of_the_user_says_so",
+            "SshConfigurationOpenSshTests.Ssh_makes_the_same_lists_of_algorithms_with_certificates",
+            "SshConfigurationOpenSshTests.Ssh_makes_the_same_lists_of_old_MACs_and_key_exchanges",
+            "SshHostResolverLegacyTests.A_file_that_is_enough_for_ssh_is_told_the_name_that_it_lacks_and_connects_with_it",
+        ],
+    ),
+    Fault(
+        "F54",
+        "Ssh/SshHostResolverAlgorithms.cs",
+        """if (known.Count == 0 || directive""",
+        """if (Planted.On("F54") || known.Count == 0 || directive""",
+        [
+            "SshHostResolverLegacyTests.The_policy_that_RHEL_and_Fedora_ship_keeps_its_order_and_is_no_warning",
+            "SshHostResolverLegacyTests.A_plain_list_of_the_system_with_an_old_name_among_others_is_reported_without_a_warning",
+        ],
+    ),
+    Fault(
+        "F55",
+        "Ssh/SshHostResolverAlgorithms.cs",
+        """WarnOfRefused(lines, directive, old, $"+{refused[0]}");""",
+        """if (!Planted.On("F55")) WarnOfRefused(lines, directive, old, $"+{refused[0]}");""",
+        [
+            "SshHostResolverLegacyTests.A_line_of_the_system_allows_nothing_and_says_who_can",
+        ],
+    ),
+    Fault(
+        "F56",
+        "Ssh/SshReconnectingConnection.cs",
+        """        Enter(new SshReconnectEventArgs(SshReconnectState.Connecting, attempt, TimeSpan.Zero, failure));
+""",
+        """        Enter(new SshReconnectEventArgs(SshReconnectState.Connecting, attempt, TimeSpan.Zero, failure));
+        if (Planted.On("F56")) _options.Algorithms = SshAlgorithms.Modern;
+""",
+        [
+            "SshReconnectingConnectionTests.A_connection_to_an_old_server_comes_back_with_the_same_algorithms_and_warns_again",
+        ],
+    ),
 ]
 
 if __name__ == "__main__":

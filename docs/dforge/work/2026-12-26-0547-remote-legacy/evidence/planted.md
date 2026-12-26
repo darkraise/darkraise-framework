@@ -48,7 +48,7 @@ security rule, or finds one here without a fault, adds a row. Files are below `s
 | F41 | 7a | The same, `ReadRsaKeySize`: nobody asks whose file it is | SshHostResolverLegacyTests.The_least_RSA_key_goes_below_the_modules_own_for_the_user_alone | 8 |
 | F42 | 7a | An included file counts as the user's although the system's includes it | SshHostResolverLegacyTests.An_included_file_allows_what_the_one_that_includes_it_may | 8 |
 | F43 | 7 | No Warning about a line of the user that allows what is old | SshHostResolverLegacyTests.A_line_that_names_one_is_applied_with_one_warning | 8 |
-| F44 | 1 | `Ssh/SshReconnectingConnection.cs`: it takes `Legacy` when a connect ends for want of algorithms | N39 | 8 |
+| F44 | 1 | `Ssh/SshReconnectingConnection.cs`: it takes `Legacy` when a connect ends for want of algorithms | SshReconnectingConnectionTests.A_host_that_seems_to_be_an_old_one_all_at_once_stops_it | 8 |
 | F45 | 5 | A target behind a hop gets the hop's algorithms | N38 | 8 |
 | F46 | 4 | `T/KexNegotiation.cs`, `Judge`: true whenever nothing was agreed on | LegacyPolicyTests.A_refusal_says_whether_legacy_has_what_is_missing; LegacyConnectionTests.A_server_that_the_old_algorithms_do_not_reach_either_is_not_said_to_need_them; N12 | 5 |
 | F47 | 22 | A short RSA key that logged in with SHA-2 is not said | LegacyConnectionTests.What_a_login_leaves_in_use_stands_on_the_connection; LegacyLoginTests.What_a_step_of_the_login_was_signed_with_is_known_behind_it | 7 |
@@ -57,3 +57,7 @@ security rule, or finds one here without a fault, adds a row. Files are below `s
 | F50 | 24 | `A/SshAuthenticatorWalk.cs`: what the server refused of a key before an agent said no is forgotten | LegacyLoginTests.An_agent_that_does_not_sign_with_SHA1_leaves_the_key_to_the_next_that_has_it | 7 |
 | F51 | 24 | `A/SshAuthenticatorKeys.cs`: an agent's no to `ssh-rsa` counts as its user's | LegacyLoginTests.An_agent_that_does_not_sign_with_SHA1_leaves_the_key_to_the_next_that_has_it | 7 |
 | F52 | 24 | `A/SshAuthenticatorWalk.cs`: the refused names are kept when the server has taken a first step and wants more | LegacyLoginTests.Each_step_of_a_login_starts_with_every_name_of_the_key | 7 |
+| F53 | 7 | `Ssh/SshHostResolverAlgorithms.cs`, `ReadList`: an old name of the user's file is dropped like one of the system's | N34; N35; N36; N37 | 8 |
+| F54 | 7a | The same: a Warning for each line of the system that names what is old | N32 | 8 |
+| F55 | 7a | The same: no Warning where somebody meant the exception | N33 | 8 |
+| F56 | 1 | `Ssh/SshReconnectingConnection.cs`: it comes back with `Modern` | SshReconnectingConnectionTests.A_connection_to_an_old_server_comes_back_with_the_same_algorithms_and_warns_again | 8 |
