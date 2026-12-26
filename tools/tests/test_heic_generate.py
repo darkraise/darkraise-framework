@@ -231,7 +231,17 @@ class ProbeTests(unittest.TestCase):
         self.assertTrue(all(heif.items[t]["hidden"] for t in tiles))
 
 
+def photographs_fetched():
+    """False on a checkout that holds the benchmark photographs as Git LFS pointers."""
+    try:
+        hg.read_png(os.path.join(hg.KODAK, "kodim23.png"))
+        return True
+    except hg.CorpusError:
+        return False
+
+
 @unittest.skipUnless(references_built(), "hevc_build.py's references are not built")
+@unittest.skipUnless(photographs_fetched(), "the benchmark photographs are Git LFS pointers")
 class ReferenceTests(unittest.TestCase):
     def test_a_file_with_depth_is_referenced_by_dec265_and_libheif(self):
         tools = g.Tools()
