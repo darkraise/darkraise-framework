@@ -58,6 +58,7 @@ REDIRECT = "Http/Internal/RedirectHandler.cs"
 ORIGIN = "Http/Internal/UriOrigin.cs"
 RETRY = "Http/Retry/RetryPolicy.cs"
 LINES = "Http/Internal/HeaderLines.cs"
+RPC = "JsonRpc/JsonRpcConnection.cs"
 LOG = "Http/Middleware/LoggingMiddleware.cs"
 FAULTS = [
     Fault(
@@ -354,6 +355,98 @@ FAULTS = [
             "RestClientReplayTests.A_post_that_was_only_sent_on_is_sent_again_after_a_429",
             "RestClientReplayTests.A_post_that_was_only_sent_on_is_sent_again_after_a_failed_connection",
         ],
+    ),
+    Fault(
+        "F26",
+        RPC,
+        """        // First of all, because a handler that is waited for below may itself wait for an answer that cannot come.
+""",
+        """        if (Planted.On("F26"))
+        {
+            waiting.Writer.Complete();
+            await dispatch.ConfigureAwait(false);
+        }
+""",
+        ["JsonRpcConnectionEndTests.A_handler_that_waits_for_an_answer_ends_when_the_other_side_goes_away"],
+    ),
+    Fault(
+        "F27",
+        RPC,
+        """                if (_closed)""",
+        """                if (_closed && !Planted.On("F27"))""",
+        ["JsonRpcConnectionEndTests.The_end_of_the_input_fails_pending_requests_before_it_waits_for_the_handlers"],
+    ),
+    Fault(
+        "F28",
+        RPC,
+        """            else if (message.Kind != JsonRpcMessageKind.Ignored)""",
+        """            else if (Planted.On("F28") && message.Kind == JsonRpcMessageKind.Notification)
+            {
+                await NotifyAsync(message, stopToken).ConfigureAwait(false);
+            }
+            else if (message.Kind != JsonRpcMessageKind.Ignored)""",
+        ["JsonRpcConnectionOrderTests.A_notification_handler_may_wait_for_an_answer"],
+    ),
+    Fault(
+        "F29",
+        RPC,
+        """                    await NotifyAsync(message, stopToken).ConfigureAwait(false);
+                    continue;""",
+        """                    if (Planted.On("F29"))
+                        running.Add(NotifyAsync(message, stopToken));
+                    else
+                        await NotifyAsync(message, stopToken).ConfigureAwait(false);
+                    continue;""",
+        ["JsonRpcConnectionOrderTests.A_message_behind_a_notification_waits_until_its_handler_has_ended"],
+    ),
+    Fault(
+        "F30",
+        RPC,
+        """                if (pending.Sender is { HasEnded: false })""",
+        """                if (Planted.On("F30") || pending.Sender is { HasEnded: false })""",
+        [
+            "JsonRpcConnectionOrderTests.The_notifications_before_an_answer_are_handled_when_the_caller_goes_on",
+            "JsonRpcConnectionOrderTests.An_answer_on_another_connection_than_the_handlers_keeps_its_place",
+        ],
+    ),
+    Fault(
+        "F31",
+        RPC,
+        """            scope.HasEnded = true;""",
+        """            scope.HasEnded = !Planted.On("F31");""",
+        ["JsonRpcConnectionOrderTests.An_answer_to_work_that_an_ended_handler_left_behind_keeps_its_place"],
+    ),
+    # The two halves of K9 the wrong way round: the end fails an answer that waits, a cancel leaves it.
+    Fault(
+        "F32",
+        RPC,
+        """Close(failure is null ? static pending => !pending.IsAnswered : static _ => true);""",
+        """Close(failure is null != Planted.On("F32") ? static pending => !pending.IsAnswered : static _ => true);""",
+        [
+            "JsonRpcConnectionEndTests.An_answer_that_was_read_before_the_end_is_delivered_in_its_place",
+            "JsonRpcConnectionEndTests.An_answer_that_still_waits_fails_when_the_run_is_cancelled_or_its_reader_fails",
+        ],
+    ),
+    Fault(
+        "F32",
+        RPC,
+        """    {
+        Close(static _ => true);""",
+        """    {
+        Close(Planted.On("F32") ? static pending => !pending.IsAnswered : static _ => true);""",
+        [
+            "JsonRpcConnectionEndTests.An_answer_that_was_read_before_the_end_is_delivered_in_its_place",
+            "JsonRpcConnectionEndTests.An_answer_that_still_waits_fails_when_the_run_is_cancelled_or_its_reader_fails",
+        ],
+    ),
+    Fault(
+        "F51",
+        RPC,
+        """            foreach (var pending in _pending.Values)
+                pending.Deliver();""",
+        """            foreach (var pending in Planted.On("F51") ? [] : _pending.Values)
+                pending.Deliver();""",
+        ["JsonRpcConnectionEndTests.Five_seconds_after_the_end_an_answer_that_a_handler_waits_for_through_other_code_is_delivered"],
     ),
 ]
 

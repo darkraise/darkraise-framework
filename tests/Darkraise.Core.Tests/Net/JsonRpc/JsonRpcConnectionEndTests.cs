@@ -124,6 +124,78 @@ public sealed class JsonRpcConnectionEndTests
     }
 
     [Fact]
+    public async Task An_answer_that_was_read_before_the_end_is_delivered_in_its_place()
+    {
+        using var script = new JsonRpcScript();
+        var held = new HeldNotification(script);
+        var run = script.Connection.RunAsync(TestTimeout.Token);
+        var ask = script.Connection.SendRequestAsync("ask", null, TestTimeout.Token);
+        await script.SendAsync("""{"jsonrpc":"2.0","method":"hold"}""");
+        await script.AnswerAsync("ask", "\"result\":\"yes\"");
+        var unanswered = script.Connection.SendRequestAsync("unanswered", null, TestTimeout.Token);
+        script.Close();
+        await Assert.ThrowsAsync<EndOfStreamException>(() => unanswered); // The end has been seen.
+        Assert.False(ask.IsCompleted);
+
+        held.Release();
+
+        Assert.Equal("yes", (await ask)!.GetValue<string>());
+        await run.Limited();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_answer_that_still_waits_fails_when_the_run_is_cancelled_or_its_reader_fails(bool cancelled)
+    {
+        using var script = new JsonRpcScript(framing: JsonRpcFraming.ContentLength);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestTimeout.Token);
+        var held = new HeldNotification(script);
+        var run = script.Connection.RunAsync(stop.Token);
+        var ask = script.Connection.SendRequestAsync("ask", null, TestTimeout.Token);
+        await script.SendAsync("""{"jsonrpc":"2.0","method":"hold"}""");
+        await script.AnswerAsync("ask", "\"result\":\"yes\"");
+        await held.EverythingReadAsync();
+
+        if (cancelled)
+            await stop.CancelAsync();
+        else
+            await script.SendRawAsync(Encoding.ASCII.GetBytes("Content-Length: many\r\n"));
+
+        await Assert.ThrowsAsync<EndOfStreamException>(() => ask);
+        held.Release();
+        var ending = await Record.ExceptionAsync(() => run.Limited());
+        if (cancelled)
+            Assert.IsAssignableFrom<OperationCanceledException>(ending);
+        else
+            Assert.IsType<InvalidDataException>(ending);
+    }
+
+    [Fact]
+    public async Task Five_seconds_after_the_end_an_answer_that_a_handler_waits_for_through_other_code_is_delivered()
+    {
+        var clock = new ManualClock();
+        using var script = new JsonRpcScript(clock: clock);
+        var ask = script.Connection.SendRequestAsync("ask", null, TestTimeout.Token);
+        script.Connection.OnNotification("wait", (_, _) => ask);
+        script.Connection.OnRequest("ping", (_, _) => Task.FromResult<JsonNode?>("pong"));
+        var run = script.Connection.RunAsync(TestTimeout.Token);
+        await script.SendAsync("""{"jsonrpc":"2.0","method":"wait"}""");
+        await script.SendAsync("""{"jsonrpc":"2.0","id":"p","method":"ping"}""");
+        await script.AnswerAsync("ask", "\"result\":\"yes\"");
+        script.Close();
+
+        await clock.AdvanceWhenArmedAsync(TimeSpan.FromSeconds(5) - TimeSpan.FromTicks(1));
+        Assert.False(ask.IsCompleted);
+        Assert.Equal(1, clock.Armed);
+        clock.Advance(TimeSpan.FromTicks(1));
+
+        Assert.Equal("yes", (await ask)!.GetValue<string>());
+        await run.Limited();
+        Assert.Equal("pong", (await script.ReceiveAsync())["result"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task A_request_that_the_output_holds_up_fails_at_the_end_and_is_not_sent_after_it()
     {
         using var output = new HeldOutputStream();

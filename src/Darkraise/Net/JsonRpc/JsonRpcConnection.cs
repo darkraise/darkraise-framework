@@ -16,11 +16,18 @@ namespace Darkraise.Net.JsonRpc;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Incoming requests and notifications are begun in arrival order. Requests then run concurrently, each on the thread
-/// pool. A notification holds back every request and notification that came after it until its handler has ended, so its
-/// handler should be short. The answers to this side's own requests are not held back, so a notification handler may
-/// await <see cref="SendRequestAsync"/>. No more than 128 messages wait: a notification handler that never ends stops the
-/// connection after 128 more messages, and then the answers behind them are not read either.
+/// Incoming messages are taken in arrival order. Requests then run concurrently, each on the thread pool. A notification
+/// holds back every message that came after it until its handler has ended, so its handler should be short. The answers to
+/// this side's own requests are held back too: when <see cref="SendRequestAsync"/> returns, the notifications that came
+/// before the answer, such as partial results, have been handled.
+/// </para>
+/// <para>
+/// A notification handler may await a request that it sends itself: the answer to it is not held back while the handler
+/// runs. The notifications that came before that answer are then handled after the handler has ended, so a caller who
+/// wants partial results sends the request from work that the handler does not await. A notification handler must not wait
+/// for the answer to a request that it did not send itself, neither directly nor through other work, because that answer
+/// may stand behind it, and it has to end by itself: while the other side stays, only a token that the caller cancels
+/// ends such a wait. Reading goes on meanwhile, and the messages behind the handler wait in memory without a bound.
 /// </para>
 /// <para>
 /// Every message is written whole, one after the other, and flushed, as UTF-8 without a byte order mark. When a write
@@ -43,13 +50,15 @@ public sealed class JsonRpcConnection : IDisposable
     /// <summary>The default bound on the bytes of one incoming message: 64 MiB.</summary>
     public const int DefaultMaxMessageBytes = 64 * 1024 * 1024;
 
-    private const int MaxWaitingMessages = 128;
+    /// <summary>How long the answers that wait in the queue keep their place once the input has ended.</summary>
+    private static readonly TimeSpan AnswersKeepTheirPlace = TimeSpan.FromSeconds(5);
 
     private static readonly JsonWriterOptions WriterOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly Stream _output;
     private readonly JsonRpcFraming _framing;
     private readonly JsonRpcMessageReader _reader;
+    private readonly TimeProvider _timeProvider;
 
     // Neither is disposed: a write that Dispose has cut may still have to give its turn on, and without a wait handle or a
     // timer they hold nothing to release.
@@ -61,8 +70,12 @@ public sealed class JsonRpcConnection : IDisposable
     private readonly ConcurrentDictionary<string, Func<JsonNode?, CancellationToken, Task>> _notificationHandlers = new(
         StringComparer.Ordinal
     );
-    private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonNode?>> _pending = new();
+    private readonly ConcurrentDictionary<long, PendingRequest> _pending = new();
     private readonly ConcurrentDictionary<string, IncomingRequest> _incoming = new(StringComparer.Ordinal);
+
+    // The notification handler of this connection that the current code belongs to. Each connection has its own, so a
+    // handler of another connection is none here.
+    private readonly AsyncLocal<NotificationScope?> _notification = new();
     private Exception? _writeFailure;
     private long _nextId;
     private int _started;
@@ -82,12 +95,23 @@ public sealed class JsonRpcConnection : IDisposable
         JsonRpcFraming framing = JsonRpcFraming.NewlineDelimited,
         int maxMessageBytes = DefaultMaxMessageBytes
     )
+        : this(input, output, framing, maxMessageBytes, TimeProvider.System) { }
+
+    /// <summary>Creates a connection on a clock of the caller's.</summary>
+    internal JsonRpcConnection(
+        Stream input,
+        Stream output,
+        JsonRpcFraming framing,
+        int maxMessageBytes,
+        TimeProvider timeProvider
+    )
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxMessageBytes);
         _output = output;
         _framing = framing;
+        _timeProvider = timeProvider;
         _reader = new JsonRpcMessageReader(input, framing, maxMessageBytes);
     }
 
@@ -117,8 +141,9 @@ public sealed class JsonRpcConnection : IDisposable
     /// <summary>Registers the handler of a notification method, replacing an earlier one.</summary>
     /// <param name="method">The method name.</param>
     /// <param name="handler">
-    /// Receives the <c>params</c> member. Later requests and notifications wait until it has ended; see the class remarks.
-    /// An exception it throws is dropped: a notification has no reply.
+    /// Receives the <c>params</c> member. Every later message waits until it has ended. It may wait for the answer to a
+    /// request that it sends itself, but not for the answer to another one; see the class remarks. An exception it throws
+    /// is dropped: a notification has no reply.
     /// </param>
     public void OnNotification(string method, Func<JsonNode?, CancellationToken, Task> handler)
     {
@@ -134,9 +159,15 @@ public sealed class JsonRpcConnection : IDisposable
     /// Stops the wait. A request whose turn to be written has not come is not sent; one whose turn has come is written
     /// whole all the same. The other side is not told; see the class remarks.
     /// </param>
-    /// <returns>The <c>result</c> member.</returns>
+    /// <returns>
+    /// The <c>result</c> member, once the notifications that came before the answer have been handled. Inside a
+    /// notification handler the answer comes at once, and those notifications are handled after the handler has ended. Such
+    /// a handler must not wait for a request that other code sent; see the class remarks.
+    /// </returns>
     /// <exception cref="JsonRpcException">The peer answered with an error.</exception>
-    /// <exception cref="EndOfStreamException">The connection ended before the response arrived.</exception>
+    /// <exception cref="EndOfStreamException">
+    /// The connection ended before the response arrived, or was cancelled or failed before it was delivered.
+    /// </exception>
     /// <exception cref="IOException">Writing to the output failed, for this message or an earlier one.</exception>
     /// <exception cref="ObjectDisposedException">The connection was disposed before the request was written.</exception>
     public async Task<JsonNode?> SendRequestAsync(
@@ -160,8 +191,9 @@ public sealed class JsonRpcConnection : IDisposable
 
         // Everything that can end the request settles this completion, and only it is awaited: the answer, the end of the
         // connection, the caller's token and a failed write.
-        var completion = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pending[id] = completion;
+        var pending = new PendingRequest(_notification.Value);
+        var completion = pending.Completion;
+        _pending[id] = pending;
         try
         {
             using (cancellationToken.UnsafeRegister(_ => completion.TrySetCanceled(cancellationToken), null))
@@ -227,16 +259,24 @@ public sealed class JsonRpcConnection : IDisposable
     }
 
     /// <summary>
-    /// Reads and dispatches messages until the input ends. Then every request of this side that is still waiting for its
-    /// response fails, the messages that were read are handled, the running handlers are waited for, their responses are
-    /// written, and the method returns. It can run once.
+    /// Reads and dispatches messages until the input ends. Then every request of this side whose response has not been read
+    /// fails, the messages that were read are handled, the running handlers are waited for, their responses are written, and
+    /// the method returns. It can run once.
     /// </summary>
+    /// <remarks>
+    /// Responses that were read before the input ended are still delivered in their place, but five seconds after the end
+    /// at the latest. The method waits until the replies are written: when the other side has closed its end of the input
+    /// and neither reads nor closes the output, only <paramref name="cancellationToken"/> or <see cref="Dispose"/> ends the
+    /// run.
+    /// </remarks>
     /// <param name="cancellationToken">
     /// Stops the connection: running handlers are cancelled and get no response, messages that wait are dropped, and a
     /// message that is being written is cut.
     /// </param>
     /// <returns>A task that completes when the input has ended and every handler has finished.</returns>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was cancelled, before the input ended or after it.
+    /// </exception>
     /// <exception cref="InvalidDataException">The header framing is malformed.</exception>
     /// <exception cref="IOException">Writing to the output failed.</exception>
     public async Task RunAsync(CancellationToken cancellationToken = default)
@@ -246,9 +286,9 @@ public sealed class JsonRpcConnection : IDisposable
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stop.Token.UnsafeRegister(static state => ((JsonRpcConnection)state!).Abort(), this);
-        var waiting = Channel.CreateBounded<JsonRpcMessage>(
-            new BoundedChannelOptions(MaxWaitingMessages) { SingleReader = true, SingleWriter = true }
-        );
+
+        // Without a bound: a reader that waits for room sees neither the answer that would make it nor the end of the input.
+        var waiting = Channel.CreateUnbounded<Incoming>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
         var dispatch = DispatchAsync(waiting.Reader, stop.Token);
         Exception? failure = null;
         try
@@ -261,11 +301,11 @@ public sealed class JsonRpcConnection : IDisposable
         }
 
         // First of all, because a handler that is waited for below may itself wait for an answer that cannot come.
-        Close();
+        Close(failure is null ? static pending => !pending.IsAnswered : static _ => true);
         if (failure is not null)
             await stop.CancelAsync().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         waiting.Writer.Complete();
-        await dispatch.ConfigureAwait(false);
+        await WaitForDispatchAsync(dispatch).ConfigureAwait(false);
 
         if (failure is null && !cancellationToken.IsCancellationRequested)
         {
@@ -276,6 +316,7 @@ public sealed class JsonRpcConnection : IDisposable
 
         // Abort may not have run yet: a token calls back one registration after the other, the last one first, and what
         // ended the waits above may be such a callback and this its continuation.
+        Close(static _ => true);
         await _writing.CancelAsync().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         if (failure is null or OperationCanceledException)
             cancellationToken.ThrowIfCancellationRequested();
@@ -295,10 +336,28 @@ public sealed class JsonRpcConnection : IDisposable
     }
 
     /// <summary>
-    /// Reads until the input ends. It runs no handler and writes nothing, so neither can keep an answer from the request
-    /// that waits for it.
+    /// Waits for the dispatcher. A handler may wait for an answer that stands behind it in the queue, sent by other code,
+    /// and nobody else can end that wait once the other side has gone: so after a while the answers leave the queue.
     /// </summary>
-    private async Task ReadMessagesAsync(ChannelWriter<JsonRpcMessage> waiting, CancellationToken stopToken)
+    private async Task WaitForDispatchAsync(Task dispatch)
+    {
+        try
+        {
+            await dispatch.WaitAsync(AnswersKeepTheirPlace, _timeProvider).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            foreach (var pending in _pending.Values)
+                pending.Deliver();
+            await dispatch.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Reads until the input ends. It runs no handler, writes nothing and waits for no room, so none of these can keep it
+    /// from an answer or from the end.
+    /// </summary>
+    private async Task ReadMessagesAsync(ChannelWriter<Incoming> waiting, CancellationToken stopToken)
     {
         while (true)
         {
@@ -311,41 +370,54 @@ public sealed class JsonRpcConnection : IDisposable
                     ? JsonRpcMessage.Rejected(null, JsonRpcErrorCodes.InvalidRequest, "Message too large")
                     : JsonRpcMessage.Read(_reader.Payload.Span);
             if (message.Kind == JsonRpcMessageKind.Response)
-                CompletePending(message);
+            {
+                // An answer that nobody waits for, and a second one, are dropped.
+                if (FindPending(message) is not { } pending || !pending.TryAnswer((JsonObject)message.Body!))
+                    continue;
+                if (pending.Sender is { HasEnded: false })
+                    pending.Deliver(); // In the queue it would wait for the handler that waits for it.
+                else
+                    waiting.TryWrite(new Incoming(message, pending));
+            }
             else if (message.Kind != JsonRpcMessageKind.Ignored)
-                await waiting.WriteAsync(message, stopToken).ConfigureAwait(false);
+            {
+                waiting.TryWrite(new Incoming(message, null));
+            }
         }
     }
 
     /// <summary>
-    /// Handles the messages in arrival order until there are no more or the connection stops, and then waits for the
-    /// requests it has started. It never faults: a dispatcher that is gone would leave the reader waiting for room.
+    /// Takes the messages in arrival order until there are no more or the connection stops, and then waits for the requests
+    /// and replies it has started. In between it waits for the handlers of notifications alone. It never faults.
     /// </summary>
-    private async Task DispatchAsync(ChannelReader<JsonRpcMessage> waiting, CancellationToken stopToken)
+    private async Task DispatchAsync(ChannelReader<Incoming> waiting, CancellationToken stopToken)
     {
         var running = new List<Task>();
         try
         {
-            await foreach (var message in waiting.ReadAllAsync(stopToken).ConfigureAwait(false))
+            await foreach (var (message, pending) in waiting.ReadAllAsync(stopToken).ConfigureAwait(false))
             {
                 // The channel hands out what it holds without looking at the token.
                 if (stopToken.IsCancellationRequested)
                     break;
+                if (pending is not null)
+                {
+                    pending.Deliver();
+                    continue;
+                }
                 if (message.Kind == JsonRpcMessageKind.Notification)
                 {
                     await NotifyAsync(message, stopToken).ConfigureAwait(false);
+                    continue;
                 }
-                else if (message.Kind == JsonRpcMessageKind.Rejected)
-                {
-                    await WriteGuardedAsync(Frame(Error(message.Id, message.ErrorCode, message.Reason!)), stopToken)
-                        .ConfigureAwait(false);
-                }
-                else if (await StartRequestAsync(message, stopToken).ConfigureAwait(false) is { } task)
-                {
-                    if (running.Count >= 64)
-                        running.RemoveAll(static candidate => candidate.IsCompleted);
-                    running.Add(task);
-                }
+
+                if (running.Count >= 64)
+                    running.RemoveAll(static candidate => candidate.IsCompleted);
+                running.Add(
+                    message.Kind == JsonRpcMessageKind.Rejected
+                        ? ReplyInOrderAsync(Error(message.Id, message.ErrorCode, message.Reason!), stopToken)
+                        : StartRequest(message, stopToken)
+                );
             }
         }
         catch (OperationCanceledException) when (stopToken.IsCancellationRequested) { }
@@ -357,6 +429,10 @@ public sealed class JsonRpcConnection : IDisposable
     {
         if (!_notificationHandlers.TryGetValue(notification.Method!, out var handler))
             return;
+
+        // Set for the handler and what it starts: the caller of an async method does not see it.
+        var scope = new NotificationScope();
+        _notification.Value = scope;
         try
         {
             await handler(notification.Body, stopToken).ConfigureAwait(false);
@@ -365,10 +441,15 @@ public sealed class JsonRpcConnection : IDisposable
         {
             // A notification has no reply to carry the failure.
         }
+        finally
+        {
+            // Work that the handler left behind is held back by later handlers like any other.
+            scope.HasEnded = true;
+        }
     }
 
-    /// <summary>Returns the task of the request handler that was started, or null when the id is taken.</summary>
-    private async Task<Task?> StartRequestAsync(JsonRpcMessage message, CancellationToken stopToken)
+    /// <summary>Starts the handler of a request, or the reply that its id is taken. The task it returns never faults.</summary>
+    private Task StartRequest(JsonRpcMessage message, CancellationToken stopToken)
     {
         var id = message.Id!;
         var key = message.Key!;
@@ -376,9 +457,7 @@ public sealed class JsonRpcConnection : IDisposable
         if (!_incoming.TryAdd(key, request))
         {
             request.Cancellation.Dispose();
-            await WriteGuardedAsync(Frame(Error(id, JsonRpcErrorCodes.InvalidRequest, "Request id is already in use")), stopToken)
-                .ConfigureAwait(false);
-            return null;
+            return ReplyInOrderAsync(Error(id, JsonRpcErrorCodes.InvalidRequest, "Request id is already in use"), stopToken);
         }
         return Task.Run(
             () => HandleRequestAsync(key, request, id, message.Method!, message.Body, stopToken),
@@ -449,25 +528,16 @@ public sealed class JsonRpcConnection : IDisposable
         }
     }
 
-    private void CompletePending(JsonRpcMessage response)
+    /// <summary>The request of this side that a response answers, or null when none with its id waits.</summary>
+    private PendingRequest? FindPending(JsonRpcMessage response)
     {
         var id = response.Id!;
-        if (id.GetValueKind() != JsonValueKind.Number || !id.AsValue().TryGetValue<long>(out var number))
-            return;
-        if (!_pending.TryGetValue(number, out var completion))
-            return;
-
-        var message = (JsonObject)response.Body!;
-        if (message["error"] is { } error)
-        {
-            message.Remove("error");
-            completion.TrySetException(ReadError(error));
-            return;
-        }
-
-        var result = message["result"];
-        message.Remove("result");
-        completion.TrySetResult(result);
+        return
+            id.GetValueKind() == JsonValueKind.Number
+            && id.AsValue().TryGetValue<long>(out var number)
+            && _pending.TryGetValue(number, out var pending)
+            ? pending
+            : null;
     }
 
     /// <summary>The failure an <c>error</c> member stands for. What is no error object becomes the data of one.</summary>
@@ -506,32 +576,42 @@ public sealed class JsonRpcConnection : IDisposable
         }
     }
 
-    /// <summary>Fails every request that waits for its answer, and every later one.</summary>
-    private void Close()
+    /// <summary>Fails the requests that <paramref name="lost"/> names, and every later one.</summary>
+    private void Close(Func<PendingRequest, bool> lost)
     {
         _closed = true;
         foreach (var pending in _pending.Values)
-            pending.TrySetException(Ended());
+        {
+            if (lost(pending))
+                pending.Completion.TrySetException(Ended());
+        }
     }
 
     /// <summary>Ends the connection in both directions, the pending requests first: they fail because it ended.</summary>
     private void Abort()
     {
-        Close();
+        Close(static _ => true);
         _writing.Cancel();
     }
 
     private static EndOfStreamException Ended() => new("The JSON-RPC connection has ended.");
 
     /// <summary>
+    /// Writes an error reply that no handler made. Its turn at the output is taken before this returns, so such replies keep
+    /// their order, and the output is written to on the thread pool, so one that blocks does not hold the dispatcher.
+    /// </summary>
+    private Task ReplyInOrderAsync(JsonObject reply, CancellationToken stopToken) =>
+        WriteGuardedAsync(Frame(reply), stopToken, elsewhere: true);
+
+    /// <summary>
     /// Writes a reply. A failure is kept for <see cref="RunAsync"/> instead of thrown; once the connection stops there is
     /// nothing to keep.
     /// </summary>
-    private async Task WriteGuardedAsync(byte[] frame, CancellationToken stopToken)
+    private async Task WriteGuardedAsync(byte[] frame, CancellationToken stopToken, bool elsewhere = false)
     {
         try
         {
-            await WriteAsync(frame, answer: null, stopToken).ConfigureAwait(false);
+            await WriteAsync(frame, answer: null, stopToken, elsewhere).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -573,13 +653,18 @@ public sealed class JsonRpcConnection : IDisposable
     /// What a request waits for, or null for any other message. A request that is settled when its turn comes is not sent.
     /// </param>
     /// <param name="cancellationToken">The token of the caller.</param>
-    private async Task WriteAsync(byte[] frame, Task? answer, CancellationToken cancellationToken)
+    /// <param name="elsewhere">Whether the output is written to on the thread pool and never on the caller's thread.</param>
+    private async Task WriteAsync(byte[] frame, Task? answer, CancellationToken cancellationToken, bool elsewhere = false)
     {
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _writing.Token);
         try
         {
             await _writeLock.WaitAsync(waiting.Token).ConfigureAwait(false);
-            if (await WriteInTurnAsync(frame, answer, waiting.Token).WaitAsync(waiting.Token).ConfigureAwait(false))
+            var withdrawal = waiting.Token;
+            var writing = elsewhere
+                ? Task.Run(() => WriteInTurnAsync(frame, answer, withdrawal), CancellationToken.None)
+                : WriteInTurnAsync(frame, answer, withdrawal);
+            if (await writing.WaitAsync(waiting.Token).ConfigureAwait(false))
                 return;
         }
         catch (OperationCanceledException)
@@ -665,6 +750,57 @@ public sealed class JsonRpcConnection : IDisposable
     }
 
     private static JsonNode Detached(JsonNode node) => node.Parent is null ? node : node.DeepClone();
+
+    /// <summary>A message that waits for the dispatcher, with the request it answers when it is an answer.</summary>
+    private readonly record struct Incoming(JsonRpcMessage Message, PendingRequest? Pending);
+
+    /// <summary>One run of a notification handler.</summary>
+    private sealed class NotificationScope
+    {
+        public volatile bool HasEnded;
+    }
+
+    /// <summary>A request of this side that waits for its answer.</summary>
+    /// <param name="sender">The notification handler that sent it, or null.</param>
+    private sealed class PendingRequest(NotificationScope? sender)
+    {
+        private volatile bool _isAnswered;
+        private JsonObject? _answer;
+
+        public NotificationScope? Sender { get; } = sender;
+
+        public TaskCompletionSource<JsonNode?> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Whether the answer has been read, delivered or not.</summary>
+        public bool IsAnswered => _isAnswered;
+
+        /// <summary>Keeps the answer until it is delivered. Only the reader calls this; the first answer counts.</summary>
+        public bool TryAnswer(JsonObject answer)
+        {
+            if (_isAnswered)
+                return false;
+            Volatile.Write(ref _answer, answer);
+            _isAnswered = true;
+            return true;
+        }
+
+        /// <summary>Gives the answer to the caller, once, from whichever thread is first.</summary>
+        public void Deliver()
+        {
+            if (Interlocked.Exchange(ref _answer, null) is not { } answer)
+                return;
+            if (answer["error"] is { } error)
+            {
+                answer.Remove("error");
+                Completion.TrySetException(ReadError(error));
+                return;
+            }
+
+            var result = answer["result"];
+            answer.Remove("result");
+            Completion.TrySetResult(result);
+        }
+    }
 
     private sealed class IncomingRequest(CancellationTokenSource cancellation)
     {

@@ -178,7 +178,7 @@ Delivers: asked 21, 44, 46 · Needs: phase 5 · Changes: `N/Http/{RestClient,Res
 - Rows B1, B3, B4, B8, B9, B13, B15; gaps N9 to N12; faults F16 to F22. A damaged `br` body goes over a connection in memory, not the loopback (`trial.md`, "A filter on this PC")
 - `before_push.sh`, then push 2
 
-### Phase 7: JSON-RPC: the order of messages, and how it ends
+### Phase 7: JSON-RPC: the order of messages, and how it ends (done)
 Delivers: asked 21, 44 · Needs: phase 2 · Changes: `N/JsonRpc/JsonRpcConnection.cs`, `T/JsonRpc/{JsonRpcConnectionOrderTests,JsonRpcConnectionEndTests,JsonRpcScript}.cs` · about 72 KB
 - Rules J1, J3; `W/evidence/draft-protocols.md` 1 to 4, the lines of these two. Of `JsonRpcConnection.cs`, 30 KB: the fields, the constructors, `SendRequestAsync`, `RunAsync`, the dispatcher and `CompletePending`. J3 is the one design change to the draft: the queue takes answers too and has no bound; the two writes that the dispatcher waits for today, the reply to a rejected message and to an id in use, become started tasks; the pending request notes that its answer was read; five seconds after the end the answers
   are let go, on a clock that an internal constructor takes
@@ -308,3 +308,10 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 6 · `test-remote` is two jobs now, `fuzzing` and `guards`, each with its own build; no limit is raised. Their tests are those of the one job, 36,724 + 675 and 67 + 407, and took 100 s and 87 s here on four processors. By push 1's times each should run about 7.5 minutes, 12 of 15 at 1.6 (an estimate; push 2 shows it). The floors are 32,450 + 600 and 50 + 360, together no less than the 33,000 and 400 before. It is the one job more that D11 allows, which the split of `others` did not use
 - 2026-12-27 · phase 6 · `test_remote_ci_scope.py` changed with it: it reads the namespaces and floors of both parts, and holds that the floors together do not sink. The failures of `test_workflows.py` (44) and `test_register_sweep_3_acceptance.py` (23) on this PC have the same names on 40e24c1, without the split; the push run's `tools` job is their proof
 - 2026-12-27 · phase 6 · Push 2 is due: `before_push.sh`, whole, runs behind the commit of this line, and the first session that finds it green pushes
+- 2026-12-27 · phase 7 · Built from 9bc915f. Owner's files: .superpowers/run/core-native.journal
+- 2026-12-27 · phase 6 · behind 9bc915f: green, `before_push.sh` whole: 37,229, 127 (3 skipped) and 998 tests, none failed, and the analyzers have no finding. Push 2 is made from it
+- 2026-12-27 · phase 7 · Seen red first, for the draft's faults: K4 with both kinds of answer (N14), K5, K7, K9's two tests, K22, N13 and the answer on another connection than the handler's, 10 rows
+- 2026-12-27 · phase 7 · An error reply takes its turn at the writer in the dispatcher and is written on the thread pool. J3 says "started on the thread pool"; started there altogether, such replies would pass each other, and `RunAsync_AnswersMalformedInputAndEndsAtEndOfInput`, a test of today, holds their order
+- 2026-12-27 · phase 7 · The mark of J3's second point is a field of the connection and not a static one that names it: a handler of one connection that asks over another then keeps its own mark, and the other connection sees none
+- 2026-12-27 · phase 7 · `A_message_behind_a_notification_waits_until_its_handler_has_ended` learns that its input was read from the answer to a request of the held handler itself (`HeldNotification`), which J3 delivers at once. F32 has two entries: the end fails an answer that waits, and a cancel leaves it, so that each half of K9 is seen red
+- 2026-12-27 · phase 7 · The check: 904 tests, 15 s with the compile of a second, 22 s with 9 s of it. 25 runs of the three classes were green

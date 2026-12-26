@@ -16,8 +16,8 @@ The draft and today's suite leave them open, and the rows of `flows.md` do not a
 | N10 | H10 | A damaged body that is read as a stream throws what the documentation says | 6 | RestClientAnswerSiteTests.A_damaged_body_that_is_read_as_a_stream_throws_at_the_read; RestClientAnswerSiteTests.A_stream_that_is_no_brotli_throws_at_the_read |
 | N11 | H13 | UTF-16 by its charset with a byte order mark | 6 | RestClientContentTests.The_text_follows_the_charset_and_leaves_out_a_byte_order_mark; RestClientContentTests.A_byte_order_mark_does_not_spoil_JSON |
 | N12 | H6 | A value type: `Data` of a 204 is its default, and the documentation says so | 6 | RestClientContentTests.A_value_type_has_its_default_without_a_body |
-| N13 | J3 | The answer to a request whose caller has given up, met in the queue, is dropped and nothing else | 7 | |
-| N14 | J3 | An error as an answer keeps its place too | 7 | |
+| N13 | J3 | The answer to a request whose caller has given up, met in the queue, is dropped and nothing else | 7 | JsonRpcConnectionOrderTests.An_answer_whose_caller_gave_up_while_it_waited_is_dropped |
+| N14 | J3 | An error as an answer keeps its place too | 7 | JsonRpcConnectionOrderTests.The_notifications_before_an_answer_are_handled_when_the_caller_goes_on |
 | N15 | J6 | A header line over 8,192 bytes; a `Content-Length` above the bound takes no memory | 8 | |
 | N16 | J7 | A message nested too deep and one with a member twice are answered, and reading goes on | 8 | |
 | N17 | S1 | The exception for another content type names the type and nothing of the body | 9 | |
@@ -27,4 +27,4 @@ The draft and today's suite leave them open, and the rows of `flows.md` do not a
 | N21 | W1 | Tracer and watcher send through `ProbePayload` | 10 | |
 | N22 | X6 | A provider that threw once is asked again by the next call | 11 | |
 | N23 | H24 | A POST that a 307 or 308 sent on is still sent again after a 429 and after a failed connection | 5 | RestClientReplayTests.A_post_that_was_only_sent_on_is_sent_again_after_a_429; RestClientReplayTests.A_post_that_was_only_sent_on_is_sent_again_after_a_failed_connection |
-| N24 | J3 | A request that a notification's handler sent: its answer comes at once, its partial results after the handler has ended | 7 | |
+| N24 | J3 | A request that a notification's handler sent: its answer comes at once, its partial results after the handler has ended | 7 | JsonRpcConnectionOrderTests.An_answer_to_a_notifications_handler_comes_before_the_partial_results_it_stands_behind |

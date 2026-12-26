@@ -545,6 +545,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - No await of the REST client resumes on the caller's context, so a window that blocks on a call no longer waits for
   itself: middleware may run off the caller's context, and so may `RetryOptions.ShouldRetry` and the authenticator of a
   second attempt. One that touches a window has to go to its thread itself.
+- **Breaking:** `JsonRpcConnection.RunAsync` ends when the other side goes away while a handler waits for an answer; it
+  hung before. The requests whose answer has not been read fail first, with `EndOfStreamException`, and so does a later
+  one. A run that is cancelled after the input has ended throws `OperationCanceledException`, where it returned.
+- **Breaking:** In `JsonRpcConnection`, the handler of a notification may wait for the answer to a request it sent itself;
+  the connection hung before. Reading no longer stops while such a handler runs: the messages behind it wait in memory
+  without a bound, so the other side is not held back any more. When `SendRequestAsync` returns, the notifications that
+  came before the answer have been handled, as before, except inside such a handler, which must still not wait for the
+  answer to a request of other code.
 - **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
   `bool?`.
 - **Breaking:** `RateLimiter.UseAsync` throws `ArgumentOutOfRangeException` for a negative count and "Rate limit
