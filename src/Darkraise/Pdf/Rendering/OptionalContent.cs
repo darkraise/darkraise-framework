@@ -68,13 +68,16 @@ internal sealed class OptionalContent(PdfFile file, PdfWork work)
         };
 
     // Whether a layer or a set of layers is for looking at, not only for designing.
-    private static bool IsForView(PdfDictionary dictionary, bool otherwise) =>
-        dictionary["Intent"] switch
-        {
-            PdfNull => otherwise,
-            PdfArray several => several.Items.Any(item => GetText(item.Resolved) is "All" or "View"),
-            var one => GetText(one) is "All" or "View",
-        };
+    private static bool IsForView(PdfDictionary dictionary, bool otherwise, PdfWork work)
+    {
+        PdfObject intent = dictionary["Intent"];
+        if (intent is PdfNull)
+            return otherwise;
+        if (intent is not PdfArray several)
+            return GetText(intent) is "All" or "View";
+        work.Charge(several.Count);
+        return several.Items.Any(item => GetText(item.Resolved) is "All" or "View");
+    }
 
     private bool Holds(PdfArray? layers, PdfDictionary layer)
     {
@@ -92,7 +95,7 @@ internal sealed class OptionalContent(PdfFile file, PdfWork work)
             work.Charge(several.Count);
             for (int i = 0; i < several.Count; i++)
             {
-                if (several.GetDictionary(i) is { } one && IsForView(one, false))
+                if (several.GetDictionary(i) is { } one && IsForView(one, false, work))
                     return one;
             }
         }
@@ -102,7 +105,7 @@ internal sealed class OptionalContent(PdfFile file, PdfWork work)
 
     private bool IsLayerShown(PdfDictionary layer)
     {
-        if (!IsForView(layer, true))
+        if (!IsForView(layer, true, work))
             return true;
         if (layer.GetDictionary("Usage")?.GetDictionary("View")?["ViewState"] is { } state and not PdfNull)
             return GetText(state) != "OFF";
