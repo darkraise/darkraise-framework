@@ -224,7 +224,7 @@ internal sealed partial class SftpTreeFolderForTests : IDisposable
     // With it every folder can be listed, whatever its rules say. An administrator has it, but switched off, unless a shell has
     // switched it on for what it starts, as that of Git does. No test needs it, so it is not given back.
     [SupportedOSPlatform("windows")]
-    private static partial class BackupPrivilege
+    private static class BackupPrivilege
     {
         private const uint AdjustPrivileges = 0x0020;
 
@@ -249,22 +249,18 @@ internal sealed partial class SftpTreeFolderForTests : IDisposable
             }
         }
 
-        [LibraryImport("advapi32.dll", SetLastError = true)]
+        // DllImport and not LibraryImport, whose generator CoreTestsPartsTests does not run when it compiles this part alone.
+        [DllImport("advapi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
+        private static extern bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
 
-        [LibraryImport(
-            "advapi32.dll",
-            EntryPoint = "LookupPrivilegeValueW",
-            SetLastError = true,
-            StringMarshalling = StringMarshalling.Utf16
-        )]
+        [DllImport("advapi32.dll", EntryPoint = "LookupPrivilegeValueW", SetLastError = true, CharSet = CharSet.Unicode)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool LookupPrivilegeValue(string? system, string name, out long id);
+        private static extern bool LookupPrivilegeValue(string? system, string name, out long id);
 
-        [LibraryImport("advapi32.dll", SetLastError = true)]
+        [DllImport("advapi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool AdjustTokenPrivileges(
+        private static extern bool AdjustTokenPrivileges(
             SafeAccessTokenHandle token,
             [MarshalAs(UnmanagedType.Bool)] bool disableAll,
             in Privileges state,
