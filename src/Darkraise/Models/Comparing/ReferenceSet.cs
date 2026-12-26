@@ -1,7 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
@@ -165,6 +167,45 @@ public sealed class ReferenceSet
     /// <returns>The place in dots.</returns>
     public FigurePlace PlaceOf(Vector3 point) =>
         new(point.X / MetresPerDot, -point.Z / MetresPerDot, GroundRow - (point.Y / MetresPerDot));
+
+    /// <summary>The set as the block a file's <c>views</c> holds, one view a line; read again it has the same <see cref="Hash"/>.</summary>
+    /// <returns>The block, JSON with <c>\n</c> at its line ends.</returns>
+    public string ToJson()
+    {
+        var text = new StringBuilder("{\n");
+        text.Append(CultureInfo.InvariantCulture, $"  \"metresPerDot\": {MetresPerDot:R}, \"groundRow\": {GroundRow:R}, ");
+        text.Append(CultureInfo.InvariantCulture, $"\"distance\": {Distance:R}, \"eyeRow\": {EyeRow:R}");
+        foreach (ReferenceView view in Views)
+        {
+            text.Append(",\n  ").Append(Quoted(view.Name)).Append(": { \"picture\": ").Append(Quoted(view.Picture));
+            text.Append(CultureInfo.InvariantCulture, $", \"centre\": {view.Centre:R}, \"turn\": {view.Turn:R}");
+            Add("fill", view.Fill);
+            Add("cut", view.Cut);
+            Add("leaveOut", view.LeaveOut);
+            text.Append(" }");
+        }
+
+        return text.Append("\n}").ToString();
+
+        void Add(string key, IReadOnlyList<ReadOnlyMemory<Vector2>> polygons)
+        {
+            if (polygons.Count == 0)
+                return;
+            text.Append(",\n    \"").Append(key).Append("\": [");
+            for (int p = 0; p < polygons.Count; p++)
+            {
+                text.Append(p == 0 ? "[" : ", [");
+                ReadOnlySpan<Vector2> points = polygons[p].Span;
+                for (int i = 0; i < points.Length; i++)
+                    text.Append(CultureInfo.InvariantCulture, $"{(i == 0 ? "" : ", ")}[{points[i].X:R}, {points[i].Y:R}]");
+                text.Append(']');
+            }
+
+            text.Append(']');
+        }
+
+        static string Quoted(string value) => $"\"{JsonEncodedText.Encode(value, JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}\"";
+    }
 
     /// <summary>Reads the value of <c>views</c>: the block itself, or the path of the file that holds it.</summary>
     internal static ReferenceSet Read(

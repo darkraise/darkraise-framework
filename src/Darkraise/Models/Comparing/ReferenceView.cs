@@ -60,8 +60,35 @@ public sealed class ReferenceView
     /// <returns>The buffer, which the caller disposes.</returns>
     public PixelBuffer OpenPicture() => PixelBuffer.Wrap(_pixels, Width, Height, PixelFormat.Rgba8, Width * 4);
 
+    /// <summary>
+    /// The figure cut out: the picture as a new <see cref="PixelFormat.Rgba8"/> buffer that is transparent beside
+    /// <see cref="Figure"/> and solid on it. Written to a file it is a picture whose cut-out is this figure.
+    /// </summary>
+    /// <returns>The buffer, which the caller disposes.</returns>
+    public PixelBuffer DrawCutout()
+    {
+        PixelBuffer cutout = PixelBuffer.Allocate(Width, Height, PixelFormat.Rgba8);
+        for (int y = 0; y < Height; y++)
+        {
+            Span<byte> row = cutout.GetRow(0, y)[..(Width * 4)];
+            Pixels.Slice(y * Width * 4, Width * 4).CopyTo(row);
+            ReadOnlySpan<byte> figure = Figure.GetRow(y);
+            for (int x = 0; x < figure.Length; x++)
+            {
+                if (figure[x] != 0)
+                    row[(x * 4) + 3] = 255;
+                else
+                    row.Slice(x * 4, 4).Clear();
+            }
+        }
+
+        return cutout;
+    }
+
     /// <summary>The turn a view of this name has when none is given: <c>front</c>, <c>left</c>, <c>back</c> and <c>right</c> have one.</summary>
-    internal static double? UsualTurn(string name) =>
+    /// <param name="name">The view's name.</param>
+    /// <returns>The turn, or null for any other name.</returns>
+    public static double? UsualTurn(string name) =>
         name switch
         {
             "front" => 0,

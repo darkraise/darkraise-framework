@@ -1,0 +1,130 @@
+using System.Globalization;
+
+namespace Darkraise.Dlender;
+
+/// <summary>What stands behind a command: files, pictures (<c>front=a.png</c>) and options, each with a value.</summary>
+internal sealed class Arguments
+{
+    private readonly Dictionary<string, List<string>> _options = [];
+    private readonly HashSet<string> _known = [];
+
+    /// <summary>The arguments that are neither pictures nor options.</summary>
+    public List<string> Files { get; } = [];
+
+    /// <summary>The pictures: view, path and, where it is given, the turn.</summary>
+    public List<(string View, string Path, double? Turn)> Pictures { get; } = [];
+
+    public static Arguments Parse(IEnumerable<string> args)
+    {
+        var arguments = new Arguments();
+        using IEnumerator<string> all = args.GetEnumerator();
+        while (all.MoveNext())
+        {
+            string arg = all.Current;
+            int equals = arg.IndexOf('=', StringComparison.Ordinal);
+            if (!arg.StartsWith("--", StringComparison.Ordinal))
+            {
+                if (equals < 0)
+                    arguments.Files.Add(arg);
+                else
+                    arguments.Pictures.Add(PictureOf(arg, equals));
+                continue;
+            }
+
+            string name = equals < 0 ? arg : arg[..equals];
+            string value;
+            if (equals >= 0)
+                value = arg[(equals + 1)..];
+            else if (all.MoveNext() && !all.Current.StartsWith("--", StringComparison.Ordinal))
+                value = all.Current;
+            else
+                throw new ArgumentsException($"{name} needs a value");
+            if (!arguments._options.TryGetValue(name, out List<string>? values))
+                arguments._options.Add(name, values = []);
+            values.Add(value);
+        }
+
+        return arguments;
+    }
+
+    /// <summary>The candidate that takes the fewest changed letters.</summary>
+    public static string Nearest(string word, IEnumerable<string> candidates) =>
+        candidates.MinBy(candidate => Distance(word, candidate)) ?? "";
+
+    /// <summary>Every value of an option, which may be given more than once.</summary>
+    public IReadOnlyList<string> All(string option)
+    {
+        _known.Add(option);
+        return _options.TryGetValue(option, out List<string>? values) ? values : [];
+    }
+
+    public string? Text(string option)
+    {
+        IReadOnlyList<string> values = All(option);
+        return values.Count > 1
+            ? throw new ArgumentsException($"{option} is given twice")
+            : (values.Count == 1 ? values[0] : null);
+    }
+
+    public double? Number(string option, double least, double most)
+    {
+        if (Text(option) is not string text)
+            return null;
+        return NumberOf(text) is double value && value >= least && value <= most
+            ? value
+            : throw new ArgumentsException(
+                string.Create(CultureInfo.InvariantCulture, $"{option} is '{text}', expected is a number from {least} to {most}")
+            );
+    }
+
+    /// <summary>Refuses an option no one has asked for; to be called once all were.</summary>
+    public void RefuseOthers()
+    {
+        foreach (string option in _options.Keys)
+            if (!_known.Contains(option))
+                throw new ArgumentsException($"{option} is no option here; the nearest is '{Nearest(option, _known)}'");
+    }
+
+    public static double? NumberOf(string text) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value)
+            ? value
+            : null;
+
+    private static (string, string, double?) PictureOf(string arg, int equals)
+    {
+        string view = arg[..equals];
+        string path = arg[(equals + 1)..];
+        double? turn = null;
+        int at = view.IndexOf('@', StringComparison.Ordinal);
+        if (at >= 0)
+        {
+            turn =
+                NumberOf(view[(at + 1)..]) is double degrees && Math.Abs(degrees) <= 360
+                    ? degrees
+                    : throw new ArgumentsException($"'{arg}': behind @ the turn is expected, from -360 to 360 degrees");
+            view = view[..at];
+        }
+
+        if (view.Length == 0 || path.Length == 0)
+            throw new ArgumentsException($"'{arg}': a picture is given as front=<file>");
+        return (view, path, turn);
+    }
+
+    private static int Distance(string a, string b)
+    {
+        int[] row = [.. Enumerable.Range(0, b.Length + 1)];
+        for (int i = 1; i <= a.Length; i++)
+        {
+            int diagonal = row[0];
+            row[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int changed = diagonal + (char.ToLowerInvariant(a[i - 1]) == char.ToLowerInvariant(b[j - 1]) ? 0 : 1);
+                diagonal = row[j];
+                row[j] = Math.Min(changed, Math.Min(row[j], row[j - 1]) + 1);
+            }
+        }
+
+        return row[^1];
+    }
+}

@@ -44,6 +44,23 @@ public sealed class ReferenceSetTests
     }
 
     [Fact]
+    public void ToJson_ReadAgain_IsTheSameSet()
+    {
+        ReferenceSet set = Read(
+            Views(
+                Front
+                    + """
+                    , "fill": [[[70, 20], [80.5, 20], [80, 60.1]], [[1, 2], [3, 4], [5, 7]]], "cut": [[[30, 20], [70, 20], [70, 30]]],
+                    "leaveOut": [[[-1, 0], [100, 0], [100, 40], [0, 40]]]
+                    """
+            )
+        );
+
+        Assert.Equal(set.Hash, Read(set.ToJson()).Hash);
+        Assert.Contains("\"picture\": \"front.png\"", set.ToJson(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Read_ViewsNamedByAPath_AreReadFromThereWithPicturesBesideThem()
     {
         var asked = new List<string>();

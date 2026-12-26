@@ -1,0 +1,155 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Darkraise.Dlender;
+
+/// <summary>What a command prints. Lengths are dots of the pictures unless the name says otherwise.</summary>
+internal abstract class Answer
+{
+    /// <summary>The program's version and the commit it was built from.</summary>
+    [JsonPropertyOrder(-9)]
+    public string Dlender { get; } =
+        typeof(Answer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+
+    [JsonPropertyOrder(-8)]
+    public bool Ok { get; init; }
+
+    [JsonPropertyOrder(9)]
+    public double? Seconds { get; set; }
+
+    public abstract string ToJson();
+}
+
+internal sealed class Refusal : Answer
+{
+    public required IReadOnlyList<string> Errors { get; init; }
+
+    public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.Refusal);
+}
+
+internal sealed class LookAnswer : Answer
+{
+    public required string ViewsHash { get; init; }
+
+    /// <summary>The best outline mean the pictures allow, in percent.</summary>
+    public required double Ceiling { get; init; }
+
+    public required IReadOnlyList<OppositeAnswer> Opposites { get; init; }
+
+    public required IReadOnlyList<string> Disagreements { get; init; }
+
+    public required IReadOnlyList<PictureAnswer> Pictures { get; init; }
+
+    /// <summary>The block to paste into a parts file or a file of its own.</summary>
+    public required Raw Views { get; init; }
+
+    public required IReadOnlyDictionary<string, string> Files { get; init; }
+
+    public IReadOnlyList<string>? Notes { get; init; }
+
+    public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.LookAnswer);
+}
+
+internal sealed record OppositeAnswer(string Views, double Share, double Ceiling);
+
+internal sealed class PictureAnswer
+{
+    public required string View { get; init; }
+
+    public required double Turn { get; init; }
+
+    public required double Centre { get; init; }
+
+    /// <summary>The picture's width and height.</summary>
+    public required Raw Size { get; init; }
+
+    /// <summary>The figure's first column, first row, last column and last row.</summary>
+    public required Raw Box { get; init; }
+
+    public required int Width { get; init; }
+
+    public required int Height { get; init; }
+
+    public required double HeightInMetres { get; init; }
+
+    public required IReadOnlyList<string> Colours { get; init; }
+
+    /// <summary>What the numbers of <see cref="Rows"/> count.</summary>
+    public required string RowsCount { get; init; }
+
+    /// <summary>For some rows, where the figure begins and ends: a pair for every stretch.</summary>
+    public required IReadOnlyDictionary<string, Raw> Rows { get; init; }
+}
+
+internal sealed class CompareAnswer : Answer
+{
+    public required Gates Gates { get; init; }
+
+    /// <summary>The mean of the views' outline agreement, in percent.</summary>
+    public required double Mean { get; init; }
+
+    public required double Ceiling { get; init; }
+
+    public required string ViewsHash { get; init; }
+
+    public required IReadOnlyList<ViewAnswer> Views { get; init; }
+
+    public required IReadOnlyList<string> MeshFaults { get; init; }
+
+    public required int EmptyTriangles { get; init; }
+
+    /// <summary>The triangles of each part.</summary>
+    public required IReadOnlyDictionary<string, int> Parts { get; init; }
+
+    public required IReadOnlyDictionary<string, string> Files { get; init; }
+
+    public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.CompareAnswer);
+}
+
+internal sealed record ViewAnswer(string View, double Agreement, long Extra, long Missing, IReadOnlyList<string> Faults);
+
+/// <summary>JSON put into the answer as it is, so that short lists stay on one line.</summary>
+[JsonConverter(typeof(RawConverter))]
+internal readonly record struct Raw(string Json)
+{
+    public static Raw Of(params ReadOnlySpan<double> numbers)
+    {
+        var texts = new string[numbers.Length];
+        for (int i = 0; i < texts.Length; i++)
+            texts[i] = Math.Round(numbers[i], 2).ToString(CultureInfo.InvariantCulture);
+        return new Raw($"[{string.Join(", ", texts)}]");
+    }
+
+    public static Raw Of(IEnumerable<Raw> items) => new($"[{string.Join(", ", items.Select(item => item.Json))}]");
+}
+
+internal sealed class RawConverter : JsonConverter<Raw>
+{
+    public override Raw Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        throw new NotSupportedException();
+
+    public override void Write(Utf8JsonWriter writer, Raw value, JsonSerializerOptions options) =>
+        writer.WriteRawValue(value.Json);
+}
+
+[JsonSerializable(typeof(Refusal))]
+[JsonSerializable(typeof(LookAnswer))]
+[JsonSerializable(typeof(CompareAnswer))]
+internal sealed partial class AnswerJson : JsonSerializerContext
+{
+    /// <summary>Indented, and with quotes and letters of any language as they are: it is read in a terminal, never in a page.</summary>
+    public static AnswerJson Plain { get; } =
+        new(
+            new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                NewLine = "\n",
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            }
+        );
+}

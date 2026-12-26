@@ -1,0 +1,39 @@
+namespace Darkraise.Dlender;
+
+internal static class HelpText
+{
+    public const string All = """
+        dlender - builds a figure from its reference pictures and tells how well it fits them
+
+        dlender look <views file> | front=<picture> left=<picture> back=<picture> right=<picture> name@<turn>=<picture>
+            Cuts the figure out of each picture and measures it: box, middle, width row by row, colours, whether the
+            views agree, and a "views" block to paste into a file.
+            --height <metres>    how tall the figure is; gives pictures their scale (1.7)
+            --rows <step>        print every so many rows (20)
+            --zoom <view>:<left>,<top>,<right>,<bottom>
+                                 an enlarged piece with the picture's columns above it, its rows beside it and the dots
+                                 from the figure's middle below it; what is no figure is pink; may be given often
+
+        dlender compare <model> --views <views file> | front=<picture> …
+            Holds a model (GLB, glTF, OBJ, FBX) against the pictures: the outline of each view, where it is too wide or
+            too narrow, faults of the mesh, and a sheet with reference, model and difference.
+            --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
+            --part <name>        only the parts of this name, without a bar for the outlines
+
+        Both: --out <folder>     where pictures are written (dlender-out)
+
+        Measures: x in dots from the figure's middle towards its own left, y towards its back, r the picture's row,
+        downwards. A turn is how far the viewer has walked round the figure: 0 front, 90 its own left side, 180 back,
+        270 its right side.
+
+        The views file:
+          { "metresPerDot": 0.0014, "groundRow": 1400, "distance": 8000, "eyeRow": 700,
+            "front": { "picture": "front.png", "centre": 400, "turn": 0,
+                       "fill": [[[10, 20], [14, 20], [12, 30]]], "cut": [], "leaveOut": [] } }
+        fill adds areas to the figure the cut-out missed, cut takes areas away, leaveOut is not compared: polygons of
+        [column, row] points.
+
+        The answer is JSON. Exit code 0: the work was done, and "ok" says whether every gate holds. 1: a file is wrong.
+        2: the arguments are wrong. "errors" says what.
+        """;
+}

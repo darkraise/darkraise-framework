@@ -4,6 +4,7 @@ src/Darkraise.DataProvider.EFCore.Postgresql/Darkraise.DataProvider.EFCore.Postg
 src/Darkraise.DataProvider.EFCore.SqlServer/Darkraise.DataProvider.EFCore.SqlServer.csproj
 src/Darkraise.DataProvider.EFCore.Sqlite/Darkraise.DataProvider.EFCore.Sqlite.csproj
 src/Darkraise.DataProvider.EFCore/Darkraise.DataProvider.EFCore.csproj
+src/Darkraise.Dlender/Darkraise.Dlender.csproj
 src/Darkraise.Imaging.Editor/Darkraise.Imaging.Editor.csproj
 src/Darkraise.Jobs.EFCore/Darkraise.Jobs.EFCore.csproj
 src/Darkraise.Logging.OpenTelemetry/Darkraise.Logging.OpenTelemetry.csproj
