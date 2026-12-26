@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.IO.Pipes;
+using System.Net.Sockets;
 using Darkraise.Git.Credentials;
 
 namespace Darkraise.Git.Execution;
@@ -22,7 +24,13 @@ internal sealed class HelperPipeServer : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly object _gate = new();
     private readonly HashSet<Task> _handlers = [];
+    private readonly ConcurrentQueue<Exception> _acceptFailuresForTest = new();
     private Task? _acceptLoop;
+
+    // On Linux and macOS all instances of one name share a listening socket, which closes with the last of them and
+    // drops the helpers waiting in its queue. This instance never accepts; it keeps the socket open while the server
+    // runs. Windows has no such queue, and there a helper could connect to an instance nobody serves.
+    private NamedPipeServerStream? _socketHolder;
     private bool _disposed;
     private int _createFailuresForTest;
 
@@ -73,6 +81,8 @@ internal sealed class HelperPipeServer : IAsyncDisposable
                 return;
             // The first instance exists before Start returns, so a helper started right afterwards finds the pipe.
             var first = CreateInstance();
+            if (!OperatingSystem.IsWindows())
+                _socketHolder = CreateInstance();
             _acceptLoop = Task.Run(() => AcceptLoopAsync(first));
         }
     }
@@ -96,6 +106,8 @@ internal sealed class HelperPipeServer : IAsyncDisposable
         }
         finally
         {
+            if (_socketHolder is not null)
+                await _socketHolder.DisposeAsync().ConfigureAwait(false);
             Task[] handlers;
             lock (_gate)
                 handlers = [.. _handlers];
@@ -126,16 +138,26 @@ internal sealed class HelperPipeServer : IAsyncDisposable
             try
             {
                 await server.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
+                if (_acceptFailuresForTest.TryDequeue(out var failure))
+                    throw failure;
             }
             catch (OperationCanceledException)
             {
                 await server.DisposeAsync().ConfigureAwait(false);
                 return;
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                // A helper that connected and vanished at once; listen again.
+                // A helper that connected and vanished at once, or a refused process of another user; listen again.
                 await server.DisposeAsync().ConfigureAwait(false);
+                continue;
+            }
+            catch (SocketException)
+            {
+                // Accepting can fail for a while on Linux and macOS (no free file handle) with the helper still queued.
+                await server.DisposeAsync().ConfigureAwait(false);
+                if (!await PauseAsync().ConfigureAwait(false))
+                    return;
                 continue;
             }
 
@@ -160,20 +182,31 @@ internal sealed class HelperPipeServer : IAsyncDisposable
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                try
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(100), _stop.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
+                if (!await PauseAsync().ConfigureAwait(false))
                     return null;
-                }
             }
+        }
+    }
+
+    // Waits before a retry; false once the server stops.
+    private async Task<bool> PauseAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), _stop.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
         }
     }
 
     // Makes the next n instance creations fail, so a test can drive the retry path.
     internal void FailInstanceCreationForTest(int count) => Volatile.Write(ref _createFailuresForTest, count);
+
+    // Makes the next accept end in the exception, so a test can drive the failures only the system causes.
+    internal void FailAcceptForTest(Exception failure) => _acceptFailuresForTest.Enqueue(failure);
 
     private void Track(Task handler)
     {
