@@ -5,6 +5,7 @@
                                     file, executable, to <out>
     <out> serve <dir>               starts sshd on the loopback address and writes <dir>/ssh-connection.json, the input of
                                     both sides; prints {"serverVersion", "address", "cpuset"}
+    <out> check <dir>               exit 1 with sshd's last lines when that server has ended
     <out> stop <dir>                ends that server and removes what serve wrote; exit 0 also when there is none
     <out> <operation> --warmup W --passes P --options <json> <dir>/ssh-connection.json
                                     times one side of a row and prints its result, as every native tool of the harness does
@@ -152,12 +153,13 @@ class Dialogue:
         return bytes(line)
 
     def close(self):
-        """Ends the input; the program must then end by itself with status 0 and without another byte."""
+        """Ends the input; the program must then end by itself with status 0 and without another byte. Returns its stderr."""
         self.process.stdin.close()
         rest = self.process.stdout.read(1)
-        self.check()
+        errors = self.check()
         if rest:
             raise Failure(f"{os.path.basename(self.command[0])} wrote more than it had to")
+        return errors
 
     def fail(self):
         """The program closed its output or its input too early: its own status says why, if it is not 0."""
@@ -169,7 +171,9 @@ class Dialogue:
         self.process.stdout.close()
         status = self.process.wait()
         self.errors.seek(0)
-        check(self.command, status, PROGRAM_LIMIT, self.errors.read())
+        errors = self.errors.read()
+        check(self.command, status, PROGRAM_LIMIT, errors)
+        return errors.decode("utf-8", "replace")
 
 
 # Files
@@ -371,6 +375,13 @@ def start_server(directory, state, scratch, port, host_key, authorized, cpuset, 
     raise Failure(f"sshd did not listen on port {port}")
 
 
+def look(directory):
+    with open(state_path(directory), encoding="utf-8") as file:
+        state = json.load(file)
+    if start_time(state["pid"]) != state["startTime"]:
+        raise Failure("sshd has ended", last_lines(os.path.join(state["scratch"], "log")))
+
+
 def stop(directory):
     try:
         with open(state_path(directory), encoding="utf-8") as file:
@@ -442,6 +453,27 @@ def timed(warmup, passes, work, prepare=None):
     return times[warmup:]
 
 
+def children_seconds():
+    """The CPU time of every program that has ended and been waited for, with what those had started themselves."""
+    # The module exists on Unix alone; imported here, the rest of the file loads anywhere.
+    import resource
+
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
+
+
+def measured(times, digest, settings, cpu_seconds, bytes_per_pass=None):
+    """What an operation found. The CPU time is that of a pass, of all passes alike: a program that serves them all has only
+    ended behind the last one, so its login and the warm-up are in it."""
+    return {
+        "passesMs": times,
+        "checksum": digest[:16],
+        "settings": " ".join(settings),
+        "cpuSecondsPerPass": cpu_seconds,
+        "bytesPerPass": bytes_per_pass,
+    }
+
+
 def named(log, key):
     """The first word behind a key of ssh's debug log: the algorithm the connection negotiated."""
     for line in log.splitlines():
@@ -459,11 +491,13 @@ def connect(connection, options, warmup, passes):
         for _ in range(connections):
             run(command)
 
+    before = children_seconds()
     times = timed(warmup, passes, one_pass)
+    cpu = (children_seconds() - before) / (warmup + passes)
     log = run(ssh_command(connection, "true", quiet=False, kex=kex))
     keys = ("kex: algorithm: ", "kex: host key algorithm: ", "kex: server->client cipher: ", "kex: client->server cipher: ")
     names = "".join(f"{named(log, key)}\n" for key in keys)
-    return times, hashlib.sha256(names.encode()).hexdigest(), forced_options(kex, CIPHER)
+    return measured(times, hashlib.sha256(names.encode()).hexdigest(), forced_options(kex, CIPHER), cpu)
 
 
 def output_path(connection, name):
@@ -495,11 +529,13 @@ def transfer(connection, options, warmup, passes, upload):
         else:
             commands[number] = [*common, f"{target}:{connection['payload']}", arrived]
 
+    before = children_seconds()
     times = timed(warmup, passes, lambda number: run(commands[number]), prepare)
+    cpu = (children_seconds() - before) / (warmup + passes)
     digest = file_digest([output_path(connection, str(warmup + passes - 1))])
     if digest != connection["payloadSha256"]:
         raise Failure("the file that arrived is not the payload")
-    return times, digest, forced_options(KEX, cipher)
+    return measured(times, digest, forced_options(KEX, cipher), cpu, os.path.getsize(connection["payload"]))
 
 
 def sftp_download(connection, options, warmup, passes):
@@ -521,6 +557,7 @@ def keystroke(connection, options, warmup, passes):
     sent = [bytes([ord("a") + number % 26]) for number in range(round_trips)]
     echoed = bytearray(round_trips)
 
+    before = children_seconds()
     with Dialogue(command) as terminal:
         if terminal.read_line().strip() != b"ready":
             raise Failure("the terminal's first line is not ready")
@@ -535,7 +572,8 @@ def keystroke(connection, options, warmup, passes):
 
         times = timed(warmup, passes, one_pass)
         terminal.close()
-    return times, hashlib.sha256(echoed).hexdigest(), [*extra, *forced_options(KEX, CIPHER)]
+    cpu = (children_seconds() - before) / (warmup + passes)
+    return measured(times, hashlib.sha256(echoed).hexdigest(), [*extra, *forced_options(KEX, CIPHER)], cpu)
 
 
 def channels(connection, options, warmup, passes):
@@ -563,6 +601,7 @@ def channels(connection, options, warmup, passes):
             with contextlib.suppress(FileNotFoundError):
                 os.remove(path)
 
+    before = children_seconds()
     master = start(ssh_command(connection, extra=["-M", "-N", "-S", control]), PROGRAM_LIMIT, stderr=subprocess.PIPE)
     try:
         for _ in range(SOCKET_TRIES):
@@ -576,10 +615,11 @@ def channels(connection, options, warmup, passes):
     finally:
         end_master(master)
         end(master)
+    cpu = (children_seconds() - before) / (warmup + passes)
     last = paths(warmup + passes - 1)
     if any(os.path.getsize(path) != size for path in last):
         raise Failure(f"a command gave other than {size} bytes")
-    return times, file_digest(last), forced_options(KEX, CIPHER)
+    return measured(times, file_digest(last), forced_options(KEX, CIPHER), cpu, width * size)
 
 
 def end_master(master):
@@ -593,19 +633,34 @@ def end_master(master):
 def rekey(connection, options, warmup, passes):
     turns, size, kex = count(options, "turns"), count(options, "turnBytes"), options.get("kex", KEX)
     extra = ["-o", "RekeyLimit=1M"]
-    command = ssh_command(connection, f"while read -r _; do head -c {size} {connection['payload']}; done", extra, kex=kex)
+    loop = f"while read -r _; do head -c {size} {connection['payload']}; done"
     arrived = bytearray(size)
 
-    with Dialogue(command) as source:
+    def take_turns(source):
+        for _ in range(turns):
+            source.send(b"\n")
+            source.read(memoryview(arrived))
 
-        def one_pass(_):
-            for _ in range(turns):
-                source.send(b"\n")
-                source.read(memoryview(arrived))
-
-        times = timed(warmup, passes, one_pass)
+    before = children_seconds()
+    with Dialogue(ssh_command(connection, loop, extra, kex=kex)) as source:
+        times = timed(warmup, passes, lambda _: take_turns(source))
         source.close()
-    return times, hashlib.sha256(arrived).hexdigest(), [*extra, *forced_options(kex, CIPHER)]
+    cpu = (children_seconds() - before) / (warmup + passes)
+
+    # One pass more, untimed and on a connection of its own, for ssh says there what it does: else a row whose keys stay the
+    # same would time plain data and nobody would see it.
+    with Dialogue(ssh_command(connection, loop, extra, quiet=False, kex=kex)) as source:
+        take_turns(source)
+        counted = later_exchanges(source.close())
+    if counted < turns:
+        raise Failure(f"{counted} key exchanges in a pass of {turns} turns")
+    settings = [*extra, *forced_options(kex, CIPHER)]
+    return measured(times, hashlib.sha256(arrived).hexdigest(), settings, cpu, turns * size)
+
+
+def later_exchanges(log):
+    """How often ssh -v tells of new keys behind the first ones, which every connection begins with."""
+    return sum("SSH2_MSG_NEWKEYS received" in line for line in log.splitlines()) - 1
 
 
 OPERATIONS = {
@@ -622,17 +677,10 @@ def operate(name, args):
     with open(args.connection, encoding="utf-8") as file:
         connection = json.load(file)
     try:
-        times, digest, settings = OPERATIONS[name](connection, args.options, args.warmup, args.passes)
+        result = OPERATIONS[name](connection, args.options, args.warmup, args.passes)
     finally:
         remove_outputs(connection)
-    print(json.dumps({
-        "row": f"openssh.{name}",
-        "side": "native",
-        "passesMs": times,
-        "checksum": digest[:16],
-        "library": connection["library"],
-        "settings": " ".join(settings),
-    }))
+    print(json.dumps({"row": f"openssh.{name}", "side": "native", "library": connection["library"], **result}))
 
 
 def number_from(least):
@@ -657,6 +705,7 @@ def main(argv):
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("build").add_argument("out")
     commands.add_parser("serve").add_argument("directory")
+    commands.add_parser("check").add_argument("directory")
     commands.add_parser("stop").add_argument("directory")
     for name in OPERATIONS:
         operation = commands.add_parser(name)
@@ -670,6 +719,8 @@ def main(argv):
             build(args.out)
         elif args.command == "serve":
             serve(args.directory)
+        elif args.command == "check":
+            look(args.directory)
         elif args.command == "stop":
             stop(args.directory)
         else:

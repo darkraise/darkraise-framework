@@ -88,7 +88,7 @@ STUB = textwrap.dedent(
             sys.exit(behaviour["exit"])
         print(json.dumps({"serverVersion": behaviour.get("serverVersion", "1.0 " + provider)}))
         sys.exit(0)
-    if SIDE == "native" and args[:1] in (["serve"], ["stop"]):
+    if SIDE == "native" and args[:1] in (["serve"], ["check"], ["stop"]):
         verb, directory = args
         with open(os.path.join(stub, "calls.log"), "a") as f:
             f.write(f"native {verb} {os.path.isdir(directory)}\\n")
@@ -1011,7 +1011,8 @@ class ReportTests(unittest.TestCase):
         report = fixture.report()
         self.assertEqual(
             set(report),
-            {"schemaVersion", "commit", "runId", "runAttempt", "startedUtc", "host", "toolchain", "protocol", "errors", "rows"},
+            {"schemaVersion", "build", "commit", "runId", "runAttempt", "startedUtc", "host", "toolchain", "protocol", "errors",
+             "rows"},
         )
         self.assertEqual(
             set(report["host"]),
@@ -1423,8 +1424,9 @@ class SshRowTests(unittest.TestCase):
         self.assertEqual(line["servers"], report["host"]["servers"])
         rows = {row["id"]: row for row in line["rows"]}
         self.assertEqual(list(rows["png.decode"]), LEDGER_ROW_KEYS)
-        self.assertEqual(list(rows["remote.one"]), LEDGER_ROW_KEYS + ["allocBytesPerOp"])
-        self.assertEqual(list(rows["remote.two"]), LEDGER_ROW_KEYS + ["allocBytesPerOp", "cpus"])
+        measured = ["cpuSecondsPerPass", "mibPerSecond"]
+        self.assertEqual(list(rows["remote.one"]), LEDGER_ROW_KEYS + ["allocBytesPerOp", *measured])
+        self.assertEqual(list(rows["remote.two"]), LEDGER_ROW_KEYS + ["allocBytesPerOp", "cpus", *measured])
 
     def test_a_selection_without_ssh_rows_starts_no_server(self):
         fixture = ssh_fixture(self, ssh_row("remote.one"))

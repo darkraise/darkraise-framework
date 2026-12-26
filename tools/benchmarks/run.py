@@ -42,6 +42,10 @@ NON_PENDING = ("managedMs", "ratio", "spread")
 # The harness's own pinned process plus one more.
 LOAD_LIMIT = 2.0
 COLD_START = "orm.coldstart"
+# The managed side as its project publishes it, and as NativeAOT's default does, which no line of the ledger holds.
+BUILDS = ("v3", "default")
+# A pass of an SFTP row begins with a connect; this row says what one takes.
+CONNECT_ROW = "remote.connect-ed25519"
 SQLITE_PATH = f"/dev/shm/darkraise-bench-{os.getpid()}.db"
 
 
@@ -77,6 +81,7 @@ def parse(argv):
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--servers")
+    parser.add_argument("--build", choices=BUILDS, default=BUILDS[0])
     args = parser.parse_args(argv)
     args.command = ("tools" if args.tools else "list" if args.list else "plan" if args.plan
                     else "preflight" if args.preflight else "run")
@@ -833,13 +838,43 @@ def report_row(row):
     if is_ssh_row(spec):
         # The reference is another program: there is nothing in it to count.
         out["allocBytesPerOp"] = {"managed": median_alloc(results["managed"]), "native": None}
+        out["cpuSecondsPerPass"] = {side: median_of(results[side], "cpuSecondsPerPass") for side in ("managed", "native")}
+        out["mibPerSecond"] = rates(out, median_of(results["native"], "bytesPerPass"))
     if "cpus" in spec:
         out["cpus"] = spec["cpus"]
     return out
 
 
+def rates(out, size):
+    """MiB a second of both sides, or None on a row that moves no data or has failed."""
+    if size is None or out["managedMs"] is None:
+        return None
+    return {side: size / (1 << 20) / (out[key] / 1000) for side, key in (("managed", "managedMs"), ("native", "nativeMs"))}
+
+
+def add_ratios_without_connect(rows, reported):
+    """Gives each SFTP row (managed - c_m) / (native - c_n), where c is what one connect took in this run, and whether the row
+    has missed its bar: by its own ratio or by this one, for a fast connect hides a slow transfer."""
+    connect = next((out for out in reported if out["id"] == CONNECT_ROW and out["error"] is None), None)
+    count = next((row["spec"]["options"]["connections"] for row in rows if row["id"] == CONNECT_ROW), None)
+    for row, out in zip(rows, reported):
+        if not is_ssh_row(row["spec"]) or not row["spec"]["operation"].startswith("sftp-"):
+            continue
+        ratio = None
+        if connect is not None and out["error"] is None:
+            managed, native = (out[key] - connect[key] / count for key in ("managedMs", "nativeMs"))
+            if managed > 0 and native > 0:
+                ratio = managed / native
+        out["ratioWithoutConnect"] = ratio
+        out["missed"] = bool(out["overBar"]) or (ratio is not None and out["bar"] is not None and ratio > out["bar"])
+
+
 def median_alloc(results):
-    values = [r.get("allocBytesPerOp") for r in results]
+    return median_of(results, "allocBytesPerOp")
+
+
+def median_of(results, key):
+    values = [r.get(key) for r in results]
     if not values or not all(is_number(v) for v in values):
         return None
     return statistics.median(values)
@@ -905,8 +940,31 @@ def summary_lines(report):
             f"| {row['id']} | {row['managedMs']:.2f} | {row['nativeMs']:.2f} | {ratio} | {low:.2f}–{high:.2f} | {size} "
             f"| {bar_text(row['bar'])} | {gated} |"
         )
-    lines += ["", host_line(report)]
+    details = [remote_line(row) for row in report["rows"] if "cpuSecondsPerPass" in row and row["error"] is None]
+    if details:
+        lines += ["", *details]
+    lines += ["", f"Managed build: {report['build']}", "", host_line(report)]
     return lines
+
+
+def remote_line(row):
+    """What the table has no column for: the cost of both sides, and what the ratio of a remote row hides."""
+
+    def both(values, form):
+        return " against ".join("unknown" if value is None else format(value, form) for value in values.values())
+
+    cpu = both(row["cpuSecondsPerPass"], ".3f").replace(" against", " s a pass against", 1)
+    parts = [f"CPU {cpu}", f"{row['allocBytesPerOp']['managed']:.0f} bytes allocated a unit"]
+    if row["mibPerSecond"] is not None:
+        parts.append(both(row["mibPerSecond"], ".0f").replace(" against", " MiB/s against", 1))
+    if "ratioWithoutConnect" in row:
+        ratio, bar = row["ratioWithoutConnect"], row["bar"]
+        text = f"no ratio without the connect, which takes a {CONNECT_ROW} that passed" if ratio is None else (
+            f"without the connect {ratio:.2f}" + (f", over {bar_text(bar)}x" if bar is not None and ratio > bar else ""))
+        parts.append(text + (": missed" if row["missed"] else ""))
+    if row["bar"] is not None and row["spread"][0] <= row["bar"] < row["spread"][1]:
+        parts.append("the spread straddles the bar: run it once more")
+    return f"- {row['id']}: " + "; ".join(parts)
 
 
 def ledger_line(report):
@@ -942,6 +1000,7 @@ def ledger(report_path, results_path):
             for row in report["rows"]
         ]
         line = ledger_line(report)
+        build = report.get("build")
     except OSError as e:
         return f"cannot read the report: {e}"
     except ValueError as e:
@@ -950,6 +1009,8 @@ def ledger(report_path, results_path):
         return f"cannot read the report: missing or malformed {e}"
     if errors:
         return "the report has errors"
+    if build != BUILDS[0]:
+        return f"build {build!r} is not {BUILDS[0]}"
     for row_id, error, nulls in row_checks:
         if error is not None:
             return f"row {row_id} has an error"
@@ -990,7 +1051,7 @@ def ledger(report_path, results_path):
 
 def ledger_row(row):
     out = {key: row[key] for key in ("id", "managedMs", "nativeMs", "ratio", "spread", "sizeRatio", "nativeSettings")}
-    for key in ("pending", "allocBytesPerOp", "cpus"):
+    for key in ("pending", "allocBytesPerOp", "cpus", "cpuSecondsPerPass", "mibPerSecond", "ratioWithoutConnect"):
         if key in row:
             out[key] = row[key]
     return out
@@ -1007,6 +1068,7 @@ def run(args):
     cpuinfo = cpuinfo_path()
     report = {
         "schemaVersion": 1,
+        "build": args.build,
         "commit": commit(),
         "runId": os.environ.get("GITHUB_RUN_ID") or "local",
         "runAttempt": run_attempt(),
@@ -1117,7 +1179,7 @@ def run(args):
                 if row["error"] is None and is_ssh_row(row["spec"]):
                     connection, failure = ssh.connection(natives[row["spec"]["native"]])
                     if failure is not None:
-                        fail_row(row, "server", "the SSH server did not start", failure)
+                        fail_row(row, "server", *failure)
                     else:
                         row["inputs"] = [connection]
                 if row["error"] is None:
@@ -1130,6 +1192,7 @@ def run(args):
     report["host"]["loadavgAfter"] = loadavg()
     load_warning(report["host"]["loadavgAfter"])
     report["rows"] = [report_row(row) for row in rows]
+    add_ratios_without_connect(rows, report["rows"])
     return finish(args, report)
 
 
@@ -1147,10 +1210,16 @@ class SshServer:
         return self
 
     def connection(self, binary):
-        """(connection path, None), or (None, stderr lines) when the server did not start; the first answer is kept."""
+        """(connection path, None), or (None, (message, stderr lines)) when the server did not start or has ended since; from
+        then on the answer stays that one."""
         if self.answer is None:
             self.binary = binary
-            self.answer = self.start()
+            path, failure = self.start()
+            self.answer = path, None if failure is None else ("the SSH server did not start", failure)
+        elif self.answer[1] is None:
+            _, failure = self.call("check")
+            if failure is not None:
+                self.answer = None, ("the SSH server has ended", failure)
         return self.answer
 
     def start(self):

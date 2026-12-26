@@ -335,6 +335,11 @@ internal static class BenchCommand
                 json.WriteNumber("allocBytesPerOp", alloc);
             }
 
+            if (result.CpuSecondsPerPass is double cpu)
+            {
+                json.WriteNumber("cpuSecondsPerPass", cpu);
+            }
+
             json.WriteString("runtime", RuntimeInformation.FrameworkDescription);
             json.WriteBoolean("aot", System.Runtime.JitInfo.GetCompiledMethodCount() == 0);
             json.WriteStartObject("simd");

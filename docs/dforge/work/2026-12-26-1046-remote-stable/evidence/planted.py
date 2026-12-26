@@ -43,7 +43,15 @@ def load(name, folder=PART_8):
 machinery = load("planted")
 Fault = machinery.Fault
 
-FAULTS = []
+FAULTS = [
+    Fault(
+        "F1",
+        "../../../tools/benchmarks/run.py",
+        "    if build != BUILDS[0]:\n",
+        "    if False:\n",
+        ["test_bench_report.BuildTests.test_the_ledger_takes_the_v3_build_alone"],
+    ),
+]
 
 
 def run_tool_tests(tests):

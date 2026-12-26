@@ -82,7 +82,7 @@ STUB = textwrap.dedent(
     elif "-M" in args:
         open(args[args.index("-S") + 1], "w").close()
         time.sleep(20)
-    elif "-v" in args:
+    elif "-v" in args and args[-1] == "true":
         for line in ("kex: algorithm: " + option("KexAlgorithms"), "kex: host key algorithm: " + option("HostKeyAlgorithms"),
                      "kex: server->client cipher: " + option("Ciphers") + " MAC: <implicit> compression: none",
                      "kex: client->server cipher: " + option("Ciphers") + " MAC: <implicit> compression: none"):
@@ -102,9 +102,17 @@ STUB = textwrap.dedent(
             with open(re.search(r"head -c \\d+ ([^;]+)", command).group(1), "rb") as f:
                 content = f.read(sizes[0])
             if command.startswith("while read "):
+                def tell():
+                    if "-v" in args:
+                        print("debug1: SSH2_MSG_NEWKEYS received", end="\\r\\n", file=sys.stderr, flush=True)
+                tell()
+                turns = 0
                 while sys.stdin.buffer.readline():
                     output.write(content)
                     output.flush()
+                    turns += 1
+                    if turns != behaviour.get("keepsKeysIn"):
+                        tell()
             else:
                 output.write(content)
     '''
@@ -221,7 +229,10 @@ class OpenSshBenchTests(unittest.TestCase):
         code, out, err = self.operation(name, options, warmup, passes)
         self.assertEqual((code, err), (0, ""))
         value = json.loads(out)
-        self.assertEqual(list(value), ["row", "side", "passesMs", "checksum", "library", "settings"])
+        self.assertEqual(list(value), ["row", "side", "library", "passesMs", "checksum", "settings", "cpuSecondsPerPass",
+                                       "bytesPerPass"])
+        # The programs here are Python scripts, whose start alone takes more than the clock's tick, and none takes a second.
+        self.assertTrue(0 < value["cpuSecondsPerPass"] < 5, value)
         self.assertEqual((value["row"], value["side"], value["library"]), (f"openssh.{name}", "native", VERSION))
         self.assertEqual(len(value["passesMs"]), passes)
         self.assertTrue(all(ms > 0 for ms in value["passesMs"]), value)
@@ -251,6 +262,7 @@ class OpenSshBenchTests(unittest.TestCase):
         value = self.result("sftp-download", {"cipher": CHACHA}, warmup=1)
         self.assertEqual(value["checksum"], digest(PAYLOAD)[:16])
         self.assertEqual(value["settings"], " ".join(forced(cipher=CHACHA)))
+        self.assertEqual(value["bytesPerPass"], len(PAYLOAD))
         common = ["-q", *self.client(cipher=CHACHA, port="-P")]
         self.assertEqual(
             [call["args"] for call in self.calls("sftp")],
@@ -281,6 +293,7 @@ class OpenSshBenchTests(unittest.TestCase):
     def test_channels(self):
         value = self.result("channels", {"channels": 4, "bytes": 1000})
         self.assertEqual(value["checksum"], digest(PAYLOAD[:1000] * 4)[:16])
+        self.assertEqual(value["bytesPerPass"], 4000)
         control = os.path.join(self.scratch, "native-master")
         master, *clients = self.calls("ssh")
         self.assertEqual(master["args"], self.client("-M", "-N", "-S", control, "bench@127.0.0.1"))
@@ -292,9 +305,16 @@ class OpenSshBenchTests(unittest.TestCase):
         value = self.result("rekey", {"kex": CURVE, "turns": 3, "turnBytes": 5000}, warmup=1)
         self.assertEqual(value["checksum"], digest(PAYLOAD[:5000])[:16])
         command = f"while read -r _; do head -c 5000 {self.payload}; done"
+        limited = ("-o", "RekeyLimit=1M", "bench@127.0.0.1", command)
         self.assertEqual([call["args"] for call in self.calls("ssh")],
-                         [self.client("-o", "RekeyLimit=1M", "bench@127.0.0.1", command)])
+                         [self.client(*limited), self.client(*limited, level=("-v",))])
         self.assertEqual(value["settings"], " ".join(["-o", "RekeyLimit=1M", *forced()]))
+        self.assertEqual(value["bytesPerPass"], 15000)
+
+        self.configure({"ssh": {"keepsKeysIn": 2}})
+        code, out, err = self.operation("rekey", {"kex": CURVE, "turns": 3, "turnBytes": 5000})
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, "openssh_bench: 2 key exchanges in a pass of 3 turns\n")
 
     def test_a_program_that_fails(self):
         self.configure({"ssh": {"exit": 255, "stderr": "connection refused"}})
@@ -403,6 +423,16 @@ class OpenSshBenchTests(unittest.TestCase):
                 "MaxSessions 128", "Subsystem sftp internal-sftp"])
         self.assertEqual([call["args"][-1] for call in self.calls("ssh")], ["-V", "true"])
         self.assertTrue(is_running(sshd["pid"]))
+        self.assertEqual(self.call("check", self.server, module=module), (0, "", ""))
+
+        # It dies between two rows.
+        os.killpg(os.getpgid(sshd["pid"]), signal.SIGKILL)
+        for _ in range(50):
+            if not is_running(sshd["pid"]):
+                break
+            time.sleep(0.1)
+        code, out, err = self.call("check", self.server, module=module)
+        self.assertEqual((code, out, err), (1, "", "Server listening\nopenssh_bench: sshd has ended\n"))
 
         self.assertEqual(self.call("stop", self.server, module=module), (0, "", ""))
         self.assertFalse(is_running(sshd["pid"]))

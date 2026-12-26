@@ -2,7 +2,11 @@ using System.Diagnostics;
 
 namespace Darkraise.Benchmarks;
 
-internal sealed record RowResult(double[] PassesMs, string Checksum, long[]? BytesOut, double? AllocBytesPerOp = null);
+internal sealed record RowResult(double[] PassesMs, string Checksum, long[]? BytesOut, double? AllocBytesPerOp = null)
+{
+    // The remote rows alone say it: their reference runs in other processes, whose time a pass is as well known.
+    public double? CpuSecondsPerPass { get; init; }
+}
 
 internal static class BenchProtocol
 {
@@ -48,19 +52,22 @@ internal static class BenchProtocol
 
         var times = new double[passes];
         long allocated = 0;
+        TimeSpan cpu = TimeSpan.Zero;
         for (int i = 0; i < passes; i++)
         {
             if (setup is not null)
                 await setup().ConfigureAwait(false);
+            TimeSpan cpuBefore = Environment.CpuUsage.TotalTime;
             long before = GC.GetTotalAllocatedBytes(precise: true);
             long start = Stopwatch.GetTimestamp();
             await pass().ConfigureAwait(false);
             times[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             allocated += GC.GetTotalAllocatedBytes(precise: true) - before;
+            cpu += Environment.CpuUsage.TotalTime - cpuBefore;
         }
 
-        return new TimedPasses(times, allocated);
+        return new TimedPasses(times, allocated, cpu);
     }
 }
 
-internal sealed record TimedPasses(double[] PassesMs, long AllocatedBytes);
+internal sealed record TimedPasses(double[] PassesMs, long AllocatedBytes, TimeSpan CpuTime);

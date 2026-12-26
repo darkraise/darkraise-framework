@@ -17,7 +17,7 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 | `tools/benchmarks/jpeg_bench.c` (`jpeg_bench`) | libjpeg-turbo's side of the JPEG rows: `<decode\|decode.progressive\|decode.scaled8\|encode\|encode.progressive> --warmup <w> --passes <p> --options {} <file>...`, printing the same keys plus the library version (and the quality, subsampling and progressive settings for encode); built by `run.py` on the runner |
 | `tools/benchmarks/webp_bench.c` (`webp_bench`) | libwebp's side of the WebP rows: `<decode.lossy\|decode.lossless\|decode.alpha\|decode.anim\|encode.lossy\|encode.lossless> --warmup <w> --passes <p> --options <json> <file>...`, printing the same keys plus the library version; built by `run.py` on the runner |
 | `tools/benchmarks/simple_bench.c` (`simple_bench`) | the side of the BMP, TGA, PNM and QOI rows (libnsbmp, stb, libnetpbm, `qoi.h`): `<decode\|encode>.<bmp\|tga\|pnm\|qoi> --warmup <w> --passes <p> --options <json> <file>...`, reading only the files of its format |
-| `tools/benchmarks/openssh_bench.py` | OpenSSH's side of the remote rows: `build <out>`, `serve <dir>` and `stop <dir>` for the build and the server that `run.py` owns, and `<operation> --warmup <w> --passes <p> --options <json> <connection file>`, printing the same keys plus the client's version and the options it forced |
+| `tools/benchmarks/openssh_bench.py` | OpenSSH's side of the remote rows: `build <out>`, `serve <dir>`, `check <dir>` and `stop <dir>` for the build and the server that `run.py` owns, and `<operation> --warmup <w> --passes <p> --options <json> <connection file>`, printing the same keys plus the client's version and the options it forced |
 | `tests/Darkraise.Benchmarks/rows.json` | the row table: each row's corpus, native tool, operation, compare mode, options, bar and `gated` flag, and each native tool's source, build recipe and required tools |
 | `tools/benchmarks/run.py` | the orchestrator: preflight, rounds, checks, statistics, report, job summary and ledger |
 | `tests/Darkraise.Benchmarks/results.jsonl` | the ledger of kept baselines, one compact JSON line per dispatch |
@@ -29,6 +29,9 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
   Decision 7). On x64, `run.py` first reads the first `flags` line of `/proc/cpuinfo` and stops with a harness error
   naming every missing x86-64-v3 flag (`avx2`, `bmi1`, `bmi2`, `fma`, `abm`, `movbe`) before it starts the binary,
   which would otherwise fail at startup. Baselines kept before that date measured the SDK's default instruction set.
+- The dispatch input `bench_build=default` publishes the managed side without that property, with NativeAOT's own
+  instruction set, which is what an application gets that sets nothing. `run.py --build` puts the name into the report
+  and the summary, and `ledger` takes no report but one of `v3`, so that no kept line has other kernels than the rest.
 - The two sides are not built alike: the managed side runs at x86-64-v3, while `png_bench` is compiled with `cc -O2`
   against the distribution's libpng and zlib, whose versions differ by host (each report records them under
   `toolchain.natives`). `jpeg_bench` links libjpeg-turbo 3.1.4.1, which its recipe downloads, checks against its
@@ -77,7 +80,7 @@ failure and harness error it reports (bad arguments, such as an unknown `--rows`
 the host line) and prints the same lines to stdout, so the job log holds them too. The fields are defined by `run.py`
 itself (`run`, `host_block`, `report_row`, `summary_lines` and `ledger_line`):
 
-- **Report:** `schemaVersion`, `commit` (null when git fails), `runId` (`local` outside CI), `runAttempt`
+- **Report:** `schemaVersion`, `build` (`v3` or `default`), `commit` (null when git fails), `runId` (`local` outside CI), `runAttempt`
   (`GITHUB_RUN_ATTEMPT`, or null), `startedUtc`, `protocol` (`rounds`, `passes`, `warmup`), `errors`, and:
   - `host`: `hostname`, `system`, `cpu`, `cpuinfoPath`, `logicalCpus`, `memTotalKb`, `kernel`, `os`,
     `virtualization`, `pinnedCpu`, `loadavgBefore`, `loadavgAfter`. It is filled before any check, so a report
@@ -87,14 +90,16 @@ itself (`run`, `host_block`, `report_row`, `summary_lines` and `ledger_line`):
   - per row: `id`, `compare`, `managedMs`, `nativeMs`, `ratio`, `spread`, `bar`, `gated`, `overBar`, `sizeRatio`,
     `nativeSettings`, `bytesOut` (round one's sizes per side, encode rows only), `checksum`, `passesMs`, `stderr`
     (each side's last 20 non-empty stderr lines of round one) and `error`; `allocBytesPerOp` on the data and the remote
-    rows, and `cpus` on a remote row that has the key. `bar` is null on a remote row without a bar.
+    rows, and `cpus` on a remote row that has the key. `bar` is null on a remote row without a bar. A remote row has
+    `cpuSecondsPerPass` and `mibPerSecond` too, and one of SFTP `ratioWithoutConnect` and `missed` (§Remote rows).
 - **Ledger line:** `commit`, `runId`, `runAttempt`, `startedUtc`, `hostname`, `cpu`, `pinnedCpu`, `virtualization`,
   `natives`, `runtime`, `simd`, `protocol`, and per row `id`, `managedMs`, `nativeMs`, `ratio`, `spread`, `sizeRatio`
-  and `nativeSettings`, with `allocBytesPerOp` and `cpus` where the report has them.
+  and `nativeSettings`, with `allocBytesPerOp`, `cpus`, `cpuSecondsPerPass`, `mibPerSecond` and `ratioWithoutConnect`
+  where the report has them.
 
 `python3 tools/benchmarks/run.py ledger <report.json> tests/Darkraise.Benchmarks/results.jsonl` appends one line and
 refuses, leaving the file unchanged: a report it cannot read or that lacks a key, one with harness errors or a row
-error, a commit that is not 40 hex digits, a run id that is `local` or empty, a null host fact (`hostname`, `cpu`,
+error, one whose build is not `v3` or has no name, a commit that is not 40 hex digits, a run id that is `local` or empty, a null host fact (`hostname`, `cpu`,
 `pinnedCpu`, `virtualization`), a corrupt `results.jsonl` line, and a run id plus attempt already in the ledger (a
 missing attempt counts as 1, so a re-run attempt is a new measurement). The job never writes to the repository: a
 session downloads the report and commits the line.
@@ -453,7 +458,9 @@ false.
 **The server.** The native `openssh` is `tools/benchmarks/openssh_bench.py`, whose build makes OpenSSH from the tarball
 that `tools/remote/compose.yml` pins for `openssh-10.6`, checked against its SHA-256. `run.py` has it start `sshd`
 before the first remote row (`serve`) and stop it when the rows are done, also after a failure or an interruption
-(`stop`); a server that does not start fails the remote rows and no other. It listens on `127.0.0.1` as the runner's
+(`stop`); a server that does not start fails the remote rows and no other. Before each later row it looks whether the
+server still runs (`check`): once it has ended, every remote row that is left says so, with the server's last lines.
+It listens on `127.0.0.1` as the runner's
 user, with two fresh Ed25519 keys and everything it reads and writes in a folder of `/dev/shm`. It runs on the CPUs
 below the two highest of the affinity mask, so that it shares none with a side; the report names them with the server's
 version and address in `host.servers`. Both sides take one input, `ssh-connection.json` (mode 0600): `host`, `port`,
@@ -469,7 +476,7 @@ options as `nativeSettings`.
 that is the names of the key exchange, the host key and the two ciphers that the last connection negotiated, so that a
 side which took another algorithm fails the row. On a row of SFTP it is the file that arrived, which has to be the
 payload as well; on `remote.keystroke` the echoes, on `remote.channels` the 32 files in the order of their commands, and
-on a `remote.rekey-*` row the last MiB. A command that ends with another status than 0, an output that is longer or
+on a `remote.rekey-*` row the last MiB. The managed side holds the last two against the payload itself. A command that ends with another status than 0, an output that is longer or
 shorter than it has to be and an echo of another byte fail the row too.
 
 **The files of a pass** stand in `scratch`, in memory, under names that begin with the side (`managed-`, `native-`).
@@ -483,7 +490,8 @@ runs with `ObscureKeystrokeTiming=no`: `ssh` otherwise sends keystrokes on a clo
 
 **The key exchanges of the `remote.rekey-*` rows** come from `RekeyAfterBytes = 1048576` on the one side and
 `RekeyLimit=1M` on the other. A turn of 1 MiB passes the limit once with its framing, so the exchange lies between two
-turns.
+turns. Each side then makes one more pass, untimed and on a connection of its own, and counts the exchanges in its log:
+a side that made fewer than its turns fails the row, which would have timed plain data.
 
 **Reading the numbers.**
 
@@ -494,17 +502,35 @@ turns.
 - The module transfers with its defaults: the file is written under another name beside its target and renamed at the
   end, a few round trips that `sftp`, which writes the target itself, does not have.
 - What the server does in a connect counts on both sides alike.
+- A pass of an SFTP row begins with a connect, in which the module is faster by the start of `ssh`. That hides a slower
+  transfer, so the summary has `(managed - c_m) / (native - c_n)` beside the ratio, where `c` is a tenth of the median of
+  `remote.connect-ed25519` in the same run: select that row with those of SFTP, or there is no such number. A row that is
+  over its bar by either of the two is `missed`.
+- `sshd` does the same work for both sides and is often the limit of both, so that a ratio near 1 says little about what
+  the client spends. `cpuSecondsPerPass` says it: the median over the rounds of the CPU time of a pass, the timed ones on
+  the managed side; on the reference's all of them, because the time of a program that serves every pass, with its login,
+  is known only when it has ended.
+- `mibPerSecond` is what a pass moves by the median time of a pass, the connect of an SFTP row included.
+- A spread that has the bar inside says nothing yet: the summary asks for one more dispatch, and both are reported.
 - `allocBytesPerOp` is `{"managed": <bytes>, "native": null}`: per connection on the connect rows, per 32 KiB of data,
   the most that one packet carries, on those of SFTP and on `remote.channels`, per round trip on `remote.keystroke` and
-  per key exchange on the `remote.rekey-*` rows. The reference is another program, in which there is nothing to count.
+  per turn on the `remote.rekey-*` rows. On those of SFTP the connect is in it. The reference is another program, in which there is nothing to count.
 - The `remote.rekey-*` rows are read one against another. What the data of a turn costs is the same in all three, so the
-  difference between two rows, divided by 128, is the difference between two methods. In a connect it would vanish.
+  difference between two rows, divided by 128, is the difference between two methods, client and server together. In a
+  connect it would vanish.
 - The load warning (§Protocol) counts the server too, so it says nothing on these rows.
+- On `remote.keystroke` the reference is a loop of Python that writes into a pipe of `ssh` and reads from another, all of
+  it on the one CPU: part of its time is none of `ssh`'s.
+- With AES-GCM the module replaces its keys once in each GiB, by its default limit, and `ssh` does not. With ChaCha20
+  both do.
 - The module's kernels are those of 256 bits here, as in every row. An application published with NativeAOT's default
-  instruction set has the 128-bit ones.
+  instruction set has the 128-bit ones, which `bench_build=default` measures.
+
+The managed side of each row also runs in a test, small and against the scripted server (`RemoteRowsRunTests`).
 
 Run these rows by themselves: the four of SFTP alone move 240 GiB, and the bench job has 45 minutes for everything.
 
 ```bash
 gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='remote.*'
+gh workflow run ci.yml --ref <branch> -f bench=true -f bench_build=default -f bench_rows='remote.connect-ed25519,remote.sftp-download-chacha20,remote.sftp-upload-chacha20'
 ```

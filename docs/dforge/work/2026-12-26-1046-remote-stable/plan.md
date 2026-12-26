@@ -167,7 +167,7 @@ Delivers: asked 18, 19 · Needs: phase 1 · Changes: the draft's files, by the p
 - Check: the check of every phase, and beside it `python tools/tool-tests.py test_remote_ci_scope.py test_nightly_sweep.py test_remote_sample.py test_guides.py` and the classes of `test_workflows.py` that `ci.md` section 3 names; the four tests of `test_remote_sample.py` that need Linux run in the push run
 - D11, then push 1: the native sample at the real servers for the first time
 
-### Phase 3: The rows say what they measure; the first dispatches
+### Phase 3: The rows say what they measure; the first dispatches (done)
 Delivers: asked 18, 40, 41 · Needs: phase 2 · Changes: `RemoteRows.cs`, `BenchCommand.cs`, `run.py`, `openssh_bench.py`, their tests; `Darkraise.Tests.csproj` and `Darkraise.Remote.Testing` (a reference and `InternalsVisibleTo`, rule 28); `ci.yml` (`bench_build`, the concurrency group) with what pins it in `test_workflows.py` · about 65 KB to read
 - Rules 24 to 28; `draft-bench.md` sections 3, 4 and 6. Every row's managed side runs once in memory at a small size. One test in the default native build says whether it sees the processor's AES
 - `test_bench_run.py` needs Linux; what this phase changes in `run.py` (the build's name, the refusal of `ledger`, the ratio without the connect) has a test file that runs here too. Of the tool tests that are red here without any change, `tool-tests-windows-baseline.txt` of the CI plan has the names
@@ -294,3 +294,11 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 2 · `sample.py` starts all servers at once and prints in their order; 150 s a server (rule 21), its agent 300 s in place of 900. Its five `SampleRunTests` need Linux: the push run is the first to run them, the new one of N1 among them; here its logic was tried with stand-ins alone
 - 2026-12-26 · phase 2 · Check: 51 s for `tools/remote-check.sh`, 1 s for the tables. Red in `WorkflowTests` here are 4 tests that `tool-tests-windows-baseline.txt` names
 - 2026-12-26 · phase 2 · D11 all well on 997fd4d3a; push 1 is that commit (approval 1, use 1 of 5). Its run is unread (D10)
+- 2026-12-26 · phase 3 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 3 · `RemoteRowsRunTests` runs the rows over a loopback socket and not in memory: a row reaches its server by the host and port of the connection file alone, so a seam for a stream would leave its own connect untried. The server and its files are in the test's process
+- 2026-12-26 · phase 3 · The managed side of `channels` and `rekey-*` now holds what arrived against the payload itself; before, a wrong byte there was seen only by the reference's other checksum
+- 2026-12-26 · phase 3 · Exchanges are counted on a connection of their own, one pass on each side: on the timed one the last turn's exchange can fall behind the pass, and `ssh -v` would log in the timed passes
+- 2026-12-26 · phase 3 · `cpuSecondsPerPass` of the reference is over all its passes with the warm-up, because the time of a child is known when it has ended; the README says so. `ratio` and `overBar` stay R7's; `missed` is new
+- 2026-12-26 · phase 3 · `openssh_bench.py check` is new: `run.py` asks it before each later remote row (N7)
+- 2026-12-26 · phase 3 · Changed tests, none asks less: the report, ledger and concurrency pins of `test_bench_run.py`, `test_workflows.py`, `test_fuzz_harness_acceptance.py` and `test_register_sweep_2_acceptance.py` take the new fields, the build and the run id. `test_bench_openssh.py` and `test_bench_run.py` need Linux: skipped or red here as before, and only a rest dispatch (approval 8) runs them, so their new lines are unproved
+- 2026-12-26 · phase 3 · Check: 66 s for `tools/remote-check.sh` with ten files of tool tests beside it (51 s in phase 2; the one test it got takes 0.00 s); 193 benchmark tests in 10 s. The tool tests red here are of the baseline, and four of `CapturesJobTests` for want of `yaml`

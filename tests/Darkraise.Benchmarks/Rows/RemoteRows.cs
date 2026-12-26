@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Darkraise.Logging;
 using Darkraise.Remote;
 using Darkraise.Remote.Sftp;
 using Darkraise.Remote.Ssh;
@@ -66,10 +67,9 @@ internal static class RemoteRows
                 }
             )
             .ConfigureAwait(false);
-        return new RowResult(
-            timed.PassesMs,
+        return Measured(
+            timed,
             Checksum(Encoding.ASCII.GetBytes(NegotiatedNames(last!))),
-            null,
             (double)timed.AllocatedBytes / ((long)passes * connections)
         );
     }
@@ -144,12 +144,7 @@ internal static class RemoteRows
                 }
 
                 RequireSuccess(command, await shell.Completion.ConfigureAwait(false));
-                return new RowResult(
-                    timed.PassesMs,
-                    Checksum(echoed),
-                    null,
-                    (double)timed.AllocatedBytes / ((long)passes * roundTrips)
-                );
+                return Measured(timed, Checksum(echoed), (double)timed.AllocatedBytes / ((long)passes * roundTrips));
             }
         }
     }
@@ -193,10 +188,15 @@ internal static class RemoteRows
                         () => Task.WhenAll(outputs.Select(path => RunIntoFileAsync(connection, command, path, length)))
                     )
                     .ConfigureAwait(false);
-                return new RowResult(
-                    timed.PassesMs,
+                byte[] expected = StartOf(payload, length);
+                if (!outputs.All(path => File.ReadAllBytes(path).AsSpan().SequenceEqual(expected)))
+                {
+                    throw new InvalidOperationException("a command gave something else than the payload");
+                }
+
+                return Measured(
+                    timed,
                     DigestOf(outputs)[..16],
-                    null,
                     timed.AllocatedBytes / (length / PacketData * outputs.Length * passes)
                 );
             }
@@ -209,12 +209,20 @@ internal static class RemoteRows
 
     // On a command that was started before the timing a pass so many times writes a line and reads what the command answers. That
     // is as much as the keys are kept for, so both sides replace them once a turn.
-    public static async Task<RowResult> RekeyAsync(
+    public static Task<RowResult> RekeyAsync(
         IReadOnlyList<byte[]> inputs,
         string options,
         int warmup,
         int passes,
         TextWriter stdout
+    ) => RekeyAsync(inputs, options, warmup, passes, RekeyBytes);
+
+    internal static async Task<RowResult> RekeyAsync(
+        IReadOnlyList<byte[]> inputs,
+        string options,
+        int warmup,
+        int passes,
+        long rekeyAfterBytes
     )
     {
         int turns = DriverRows.Option(options, "turns");
@@ -224,36 +232,65 @@ internal static class RemoteRows
         byte[] arrived = new byte[turnBytes];
         string payload = Text(file.RootElement, "payload");
         string command = string.Create(CultureInfo.InvariantCulture, $"while read -r _; do head -c {turnBytes} {payload}; done");
-        SshConnectionOptions settings = ConnectionOptions(file.RootElement, kex);
-        settings.RekeyAfterBytes = RekeyBytes;
-        SshConnection connection = await SshConnection.ConnectAsync(settings).ConfigureAwait(false);
-        await using (connection.ConfigureAwait(false))
+        TimedPasses? timed = null;
+        await OnSourceAsync(
+                null,
+                async source =>
+                    timed = await BenchProtocol
+                        .TimeAsync(warmup, passes, null, () => TakeTurnsAsync(source, turns, arrived))
+                        .ConfigureAwait(false)
+            )
+            .ConfigureAwait(false);
+        if (!arrived.AsSpan().SequenceEqual(StartOf(payload, turnBytes)))
         {
-            SshCommand source = await connection.StartCommandAsync(command).ConfigureAwait(false);
-            await using (source.ConfigureAwait(false))
+            throw new InvalidOperationException("a turn gave something else than the payload");
+        }
+
+        // One pass more, untimed and on a connection of its own, whose log tells of each exchange: else a row whose keys stay the
+        // same would time plain data and nobody would see it. The end of the command comes behind the last turn's exchange.
+        var exchanges = new KeyExchangeCounter();
+        await OnSourceAsync(exchanges, source => TakeTurnsAsync(source, turns, arrived)).ConfigureAwait(false);
+        if (exchanges.Later < turns)
+        {
+            throw new InvalidOperationException(
+                string.Create(CultureInfo.InvariantCulture, $"{exchanges.Later} key exchanges in a pass of {turns} turns")
+            );
+        }
+
+        return Measured(timed!, Checksum(arrived), (double)timed!.AllocatedBytes / ((long)passes * turns));
+
+        async Task OnSourceAsync(ISimpleLogger? logger, Func<SshCommand, Task> work)
+        {
+            SshConnectionOptions settings = ConnectionOptions(file.RootElement, kex);
+            settings.RekeyAfterBytes = rekeyAfterBytes;
+            settings.Logger = logger;
+            SshConnection connection = await SshConnection.ConnectAsync(settings).ConfigureAwait(false);
+            await using (connection.ConfigureAwait(false))
             {
-                await source.StandardError.DisposeAsync().ConfigureAwait(false);
-                TimedPasses timed = await BenchProtocol
-                    .TimeAsync(warmup, passes, null, () => TakeTurnsAsync(source, turns, arrived))
-                    .ConfigureAwait(false);
-
-                // The end of its input ends the command.
-                await source.StandardInput.DisposeAsync().ConfigureAwait(false);
-                if (await source.StandardOutput.ReadAsync(new byte[1]).ConfigureAwait(false) != 0)
+                SshCommand source = await connection.StartCommandAsync(command).ConfigureAwait(false);
+                await using (source.ConfigureAwait(false))
                 {
-                    throw new InvalidOperationException("the command wrote more than it was asked for");
-                }
+                    await source.StandardError.DisposeAsync().ConfigureAwait(false);
+                    await work(source).ConfigureAwait(false);
 
-                RequireSuccess(command, await source.Completion.ConfigureAwait(false));
-                return new RowResult(
-                    timed.PassesMs,
-                    Checksum(arrived),
-                    null,
-                    (double)timed.AllocatedBytes / ((long)passes * turns)
-                );
+                    // The end of its input ends the command.
+                    await source.StandardInput.DisposeAsync().ConfigureAwait(false);
+                    if (await source.StandardOutput.ReadAsync(new byte[1]).ConfigureAwait(false) != 0)
+                    {
+                        throw new InvalidOperationException("the command wrote more than it was asked for");
+                    }
+
+                    RequireSuccess(command, await source.Completion.ConfigureAwait(false));
+                }
             }
         }
     }
+
+    private static RowResult Measured(TimedPasses timed, string checksum, double allocBytesPerOp) =>
+        new(timed.PassesMs, checksum, null, allocBytesPerOp)
+        {
+            CpuSecondsPerPass = timed.CpuTime.TotalSeconds / timed.PassesMs.Length,
+        };
 
     private static async Task<SshConnectionInfo> ConnectOnceAsync(SshConnectionOptions options)
     {
@@ -302,12 +339,7 @@ internal static class RemoteRows
                 throw new InvalidOperationException("the file that arrived is not the payload");
             }
 
-            return new RowResult(
-                timed.PassesMs,
-                digest[..16],
-                null,
-                timed.AllocatedBytes / (new FileInfo(arrived).Length / PacketData * passes)
-            );
+            return Measured(timed, digest[..16], timed.AllocatedBytes / (new FileInfo(arrived).Length / PacketData * passes));
         }
         finally
         {
@@ -509,5 +541,44 @@ internal static class RemoteRows
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
+    // The server is on this machine, so its payload is a file that this process can read.
+    private static byte[] StartOf(string payload, int length)
+    {
+        byte[] start = new byte[length];
+        using FileStream file = File.OpenRead(payload);
+        file.ReadExactly(start);
+        return start;
+    }
+
     private static string Checksum(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content))[..16];
+
+    // Counts the exchanges of one connection in its log, which has a line for each at the level of debugging.
+    private sealed class KeyExchangeCounter : ISimpleLogger
+    {
+        private int _count;
+
+        // Behind the first, which every connection begins with.
+        public int Later => Volatile.Read(ref _count) - 1;
+
+        public string CategoryName => "";
+
+        public bool IsEnabled(LogLevel level) => level == LogLevel.Debug;
+
+        public void Log(LogLevel level, string message, Exception? exception = null)
+        {
+            if (message.EndsWith(" has new keys.", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _count);
+            }
+        }
+
+        public void Log(
+            LogLevel level,
+            string message,
+            IReadOnlyList<LogEventProperty> properties,
+            Exception? exception = null
+        ) => Log(level, message, exception);
+
+        public void Log(LogEvent logEvent) => Log(logEvent.Level, logEvent.MessageTemplate, logEvent.Exception);
+    }
 }

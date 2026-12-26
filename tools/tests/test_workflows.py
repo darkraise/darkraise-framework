@@ -17,7 +17,7 @@ LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
     "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
-    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.rest }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.rest }}-${{ (inputs.fuzz != '' || inputs.bench) && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
 PORTABLE_SKIP = (
@@ -888,6 +888,43 @@ class BenchJobTests(unittest.TestCase):
                 proc = subprocess.run(["bash", "-c", script], env={"BENCH_ROWS": value, "PATH": os.environ["PATH"]},
                                       capture_output=True, text=True, timeout=30)
                 self.assertEqual(proc.returncode == 0, ok, proc.stdout + proc.stderr)
+
+    def test_bench_build_input(self):
+        text = "\n".join(read("ci.yml"))
+        for event in ("dispatch", "call"):
+            block = re.search(rf"\n  workflow_{event}:\n(?:    .*\n|\n)*?      bench_build:\n((?:        .*\n)+)", text)
+            self.assertIsNotNone(block, event)
+            self.assertIn("type: string", block.group(1))
+            self.assertIn("default: v3", block.group(1))
+        # The value reaches the shell through the environment alone, and only as one of the two names.
+        lines = [line.strip() for step in self.steps for line in step if "inputs.bench_build" in line]
+        self.assertEqual(lines, ["BENCH_BUILD: ${{ inputs.bench_build }}"] * 3)
+        check = self.step_with("- name: Validate the bench build value")
+        self.assertLess(self.steps.index(check), self.steps.index(self.step_with("- name: Publish")))
+        for value, ok in (("v3", True), ("default", True), ("", False), ("v4", False), ("default;id", False), ("$(id)", False)):
+            with self.subTest(value):
+                self.assertEqual(self.run_script(check, value).returncode == 0, ok)
+
+    def test_the_bench_build_is_published_and_named(self):
+        # What the publish gets, by a dotnet that prints it: the default build is the project's without its instruction set.
+        publish = self.step_with("- name: Publish")
+        common = "publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o /runner/bench"
+        for value, extra in (("v3", ""), ("default", " -p:IlcInstructionSet=")):
+            with self.subTest(value):
+                proc = self.run_script(publish, value, "dotnet() { echo \"$*\"; }\n")
+                self.assertEqual((proc.returncode, proc.stdout), (0, f"{common}{extra}\n"), proc.stderr)
+        bench = step_script(self.step_with("python3 tools/benchmarks/run.py --managed"))
+        self.assertIn('--build "$BENCH_BUILD"', bench)
+
+    @staticmethod
+    def run_script(step, build, before=""):
+        # GitHub runs a step's script with -e.
+        return subprocess.run([shutil.which("bash"), "-e", "-c", before + step_script(step)], capture_output=True, text=True, timeout=30,
+                              env={"BENCH_BUILD": build, "RUNNER_TEMP": "/runner", "PATH": os.environ["PATH"]})
+
+    def test_two_bench_runs_of_the_same_rows_do_not_cancel_each_other(self):
+        group = next(line for line in top_level_block(read("ci.yml"), "concurrency") if line.strip().startswith("group:"))
+        self.assertIn("(inputs.fuzz != '' || inputs.bench) && github.run_id", group)
 
     def test_bench_servers_steps(self):
         plan = self.step_with("python3 tools/benchmarks/run.py --plan")
