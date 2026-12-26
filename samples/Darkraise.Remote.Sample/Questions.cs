@@ -141,7 +141,7 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
     public async Task EndAsync()
     {
         await cancel.CancelAsync();
-        await _asking.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await Volatile.Read(ref _asking);
     }
 
     public void Say(string line) => terminal.Show(line + Environment.NewLine);
@@ -161,11 +161,21 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
     }
 
     // The line that is typed, or null for none: nobody is there, or the person has ended the input with Ctrl+D.
-    private Task<RemoteSecret?> AskAsync(string question, bool echo, CancellationToken cancellationToken)
+    private async Task<RemoteSecret?> AskAsync(string question, bool echo, CancellationToken cancellationToken)
     {
-        Task<RemoteSecret?> asking = ReadLineAsync(question, echo, cancellationToken);
-        _asking = asking;
-        return asking;
+        // It is noted first, and the cancel is looked at behind that, while EndAsync cancels first and then looks at the note. So a
+        // question is either waited for or never put.
+        var over = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = Interlocked.Exchange(ref _asking, over.Task);
+        try
+        {
+            cancel.Token.ThrowIfCancellationRequested();
+            return await ReadLineAsync(question, echo, cancellationToken);
+        }
+        finally
+        {
+            over.SetResult();
+        }
     }
 
     private async Task<RemoteSecret?> ReadLineAsync(string question, bool echo, CancellationToken cancellationToken)
