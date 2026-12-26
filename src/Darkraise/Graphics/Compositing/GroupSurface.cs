@@ -97,6 +97,23 @@ internal sealed class GroupSurface : Surface
             from.AsSpan(At(x, y), colors.Length).CopyTo(colors);
     }
 
+    // Puts a group that was opened directly in this one on it. Both are isolated and have the same bounds.
+    internal void Combine(GroupSurface source, PorterDuff operation, CancellationToken cancellationToken)
+    {
+        Drawn = RectI.Union(Drawn, source.Drawn);
+        for (int y = Drawn.Y; y < Drawn.Bottom; y++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int first = At(Drawn.X, y);
+            for (int i = first; i < first + Drawn.Width; i++)
+            {
+                _colors[i] = Blending.Combine(_colors[i], source._colors[i], operation);
+                if (_shape is not null && source._shape is not null)
+                    _shape[i] = source._shape[i] + (_shape[i] * (1 - source._shape[i]));
+            }
+        }
+    }
+
     // A row of the group's result, without what lay under it.
     internal void Finish(int x, int y, Span<Vector4> colors, Span<float> shape)
     {

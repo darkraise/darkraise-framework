@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Numerics;
+using System.Text;
 using Darkraise.Graphics;
 using Darkraise.Graphics.Text;
 using Darkraise.Imaging.Pixels;
@@ -20,6 +22,7 @@ internal static class GraphicsChecks
         checks.Add(new("Graphics/Compositing", "simd TargetSurface.Composite", CompositeBytes));
         checks.Add(new("Graphics/PathOperations", "Two squares combine into the outline of each operation", Combine));
         checks.Add(new("Graphics/Text", "A glyph is drawn at its place, plain and bold", Glyphs));
+        checks.Add(new("Text/Fonts/Color", "A glyph is drawn in a gradient of its font's colours", ColorGlyph));
     }
 
     private static void Paints(CheckContext context)
@@ -166,6 +169,60 @@ internal static class GraphicsChecks
         byte[] near = Draw(canvas => new GlyphPainter(font).Draw(canvas, [new(6, middle)], 8, Red)),
             far = Draw(canvas => new GlyphPainter(font).Draw(canvas, [new(6, new PointD(middle.X + 100, middle.Y))], 8, Red));
         context.Require(near.Any(value => value != 0) && far.All(value => value == 0), string.Join(' ', near));
+    }
+
+    private static void ColorGlyph(CheckContext context)
+    {
+        // Glyph 6 in a gradient from palette colour 0, red, at x 55 to colour 1, blue, at x 513.
+        byte[] colors =
+        [
+            .. (byte[])[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 34, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            .. (byte[])[0, 0, 0, 1, 0, 6, 0, 0, 0, 10],
+            .. (byte[])[10, 0, 0, 6, 0, 6],
+            .. (byte[])[4, 0, 0, 16, 0, 55, 0, 0, 2, 1, 0, 0, 0, 55, 0, 100],
+            .. (byte[])[0, 0, 2, 0, 0, 0, 0, 0x40, 0, 0x40, 0, 0, 1, 0x40, 0],
+        ];
+        byte[] palette = [0, 0, 0, 2, 0, 1, 0, 2, 0, 0, 0, 14, 0, 0, 0, 0, 255, 255, 255, 0, 0, 255];
+        byte[] file = WithTables(FontSamples.TrueType, ("COLR", colors), ("CPAL", palette));
+        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+
+        // The row goes through the bar of the letter.
+        byte[] row = Draw(canvas =>
+            painter.Draw(canvas, [new(6, new PointD(0, 4.2))], 14, new SolidPaint(new ColorRgba(0, 255, 0, 255)))
+        );
+
+        int[] seen = [.. Enumerable.Range(0, 8).Where(x => row[(x * 4) + 3] > 60)];
+        context.Require(seen.Length > 3, $"{seen.Length} pixels are covered: {string.Join(' ', row)}");
+        context.Require(seen.All(x => row[(x * 4) + 1] == 0), $"the text's colour shows: {string.Join(' ', row)}");
+        context.Require(
+            seen.Zip(seen.Skip(1)).All(pair => row[pair.First * 4] > row[pair.Second * 4]),
+            $"the red does not fade: {string.Join(' ', row)}"
+        );
+    }
+
+    // The font with more tables at its end; the directory's order and checksums are not checked by readers.
+    private static byte[] WithTables(byte[] font, params (string Tag, byte[] Data)[] tables)
+    {
+        int count = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4)),
+            shift = tables.Length * 16;
+        byte[] file = [.. font[..(12 + (count * 16))], .. new byte[shift], .. font[(12 + (count * 16))..]];
+        BinaryPrimitives.WriteUInt16BigEndian(file.AsSpan(4), (ushort)(count + tables.Length));
+        for (int i = 0; i < count; i++)
+        {
+            Span<byte> offset = file.AsSpan(12 + (i * 16) + 8, 4);
+            BinaryPrimitives.WriteInt32BigEndian(offset, BinaryPrimitives.ReadInt32BigEndian(offset) + shift);
+        }
+
+        foreach ((string tag, byte[] data) in tables)
+        {
+            Span<byte> entry = file.AsSpan(12 + (count++ * 16), 16);
+            Encoding.ASCII.GetBytes(tag, entry);
+            BinaryPrimitives.WriteInt32BigEndian(entry[8..], file.Length);
+            BinaryPrimitives.WriteInt32BigEndian(entry[12..], data.Length);
+            file = [.. file, .. data];
+        }
+
+        return file;
     }
 
     private static byte[] Draw(Action<Canvas> draw)

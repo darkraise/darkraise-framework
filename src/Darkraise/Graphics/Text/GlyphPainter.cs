@@ -8,18 +8,14 @@ namespace Darkraise.Graphics.Text;
 
 /// <summary>
 /// Draws a font's glyphs on a <see cref="Canvas"/>, at any size and any place between pixels, unhinted. It keeps the outlines
-/// it has read, so one painter serves all text in its font. One thread uses a painter at a time.
+/// it has read, so one painter serves all text in its font. A glyph the font has in colours (its <c>COLR</c> table) is drawn in
+/// them. One thread uses a painter at a time.
 /// </summary>
 public sealed class GlyphPainter
 {
-    // What the kept outlines may hold together; past it they are read afresh.
-    private const int MaxKeptPoints = 1 << 20;
-
-    private readonly Dictionary<ushort, GraphicsPath> _paths = [];
-    private readonly GlyphStyle _style;
-    private readonly GraphicsLimits _limits;
+    private readonly OutlineCache _outlines;
+    private readonly ColorGlyphPainter? _colors;
     private readonly Matrix3x2D _toEm;
-    private int _keptPoints;
 
     /// <summary>Creates a painter.</summary>
     /// <param name="font">The font.</param>
@@ -29,10 +25,12 @@ public sealed class GlyphPainter
     {
         ArgumentNullException.ThrowIfNull(font);
         Font = font;
-        _style = style ?? GlyphStyle.Regular;
-        _limits = limits ?? GraphicsLimits.Default;
+        style ??= GlyphStyle.Regular;
+        limits ??= GraphicsLimits.Default;
         FontMatrix m = font.Face.FontMatrix;
-        _toEm = new Matrix3x2D(1, -_style.Slant, 0, 1, 0, 0) * new Matrix3x2D(m.A, m.C, -m.B, -m.D, m.E, -m.F);
+        _toEm = new Matrix3x2D(1, -style.Slant, 0, 1, 0, 0) * new Matrix3x2D(m.A, m.C, -m.B, -m.D, m.E, -m.F);
+        _outlines = new OutlineCache(font, _toEm, style.Embolden, limits);
+        _colors = ColorGlyphPainter.For(font, style.Palette, limits);
     }
 
     /// <summary>The font.</summary>
@@ -46,33 +44,8 @@ public sealed class GlyphPainter
     /// <exception cref="ImageLimitExceededException">
     /// The glyph is past a limit the font was loaded with, or making it bold past one of the painter's.
     /// </exception>
-    public GraphicsPath GetOutline(ushort glyphId, CancellationToken cancellationToken = default)
-    {
-        if (_paths.TryGetValue(glyphId, out GraphicsPath? kept))
-            return kept;
-
-        var sink = new PathSink();
-        Font.GetOutline(glyphId, sink, cancellationToken);
-        GraphicsPath path = sink.ToPath().Transform(_toEm);
-        if (_style.Embolden > 0 && !path.IsEmpty)
-        {
-            var pen = new Stroke(_style.Embolden) { Join = LineJoin.Miter };
-            // The pen's outline is as fine as the glyph seen at 1,024 pixels an em.
-            GraphicsPath edge = pen.GetOutline(path, Matrix3x2D.Scale(1024, 1024), _limits)
-                .Transform(Matrix3x2D.Scale(1.0 / 1024, 1.0 / 1024));
-            path = path.Combine(edge, PathOperation.Union, limits: _limits, cancellationToken: cancellationToken);
-        }
-
-        if (_keptPoints + path.Points.Length > MaxKeptPoints)
-        {
-            _paths.Clear();
-            _keptPoints = 0;
-        }
-
-        _keptPoints += path.Points.Length;
-        _paths.Add(glyphId, path);
-        return path;
-    }
+    public GraphicsPath GetOutline(ushort glyphId, CancellationToken cancellationToken = default) =>
+        _outlines.Get(glyphId, cancellationToken);
 
     /// <summary>Draws glyphs, one over the other in their order.</summary>
     /// <param name="canvas">The canvas.</param>
@@ -99,7 +72,8 @@ public sealed class GlyphPainter
         {
             cancellationToken.ThrowIfCancellationRequested();
             var place = new Matrix3x2D(size, 0, 0, size, glyph.Origin.X, glyph.Origin.Y);
-            canvas.Fill(GetOutline(glyph.GlyphId, cancellationToken), place, paint);
+            if (_colors?.TryDraw(canvas, glyph.GlyphId, place * _toEm, paint, cancellationToken) != true)
+                canvas.Fill(GetOutline(glyph.GlyphId, cancellationToken), place, paint);
         }
     }
 
@@ -139,24 +113,5 @@ public sealed class GlyphPainter
 
         Draw(canvas, CollectionsMarshal.AsSpan(glyphs), size, paint, cancellationToken);
         return origin;
-    }
-
-    private sealed class PathSink : IGlyphOutlineSink
-    {
-        private readonly PathBuilder _builder = new();
-
-        internal GraphicsPath ToPath() => _builder.ToPath();
-
-        public void MoveTo(float x, float y) => _builder.MoveTo(x, y);
-
-        public void LineTo(float x, float y) => _builder.LineTo(x, y);
-
-        public void QuadraticTo(float controlX, float controlY, float x, float y) =>
-            _builder.QuadraticTo(controlX, controlY, x, y);
-
-        public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
-            _builder.CubicTo(control1X, control1Y, control2X, control2Y, x, y);
-
-        public void Close() => _builder.Close();
     }
 }

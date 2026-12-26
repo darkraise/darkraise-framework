@@ -1,6 +1,6 @@
 namespace Darkraise.Graphics.Text;
 
-/// <summary>What is done to a font's outlines when it has no bold or slanted face of its own.</summary>
+/// <summary>How a font's glyphs are drawn: a bold or slanted look for a font without such a face, and the colours.</summary>
 public sealed record GlyphStyle
 {
     /// <summary>The outlines as they are.</summary>
@@ -26,5 +26,14 @@ public sealed record GlyphStyle
             field = value is >= -4 and <= 4
                 ? value
                 : throw new ArgumentOutOfRangeException(nameof(value), value, "Glyphs are slanted by -4 to 4.");
+    }
+
+    /// <summary>Which of a colour font's palettes its glyphs take, from 0; a font without that many takes its first.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int Palette
+    {
+        get;
+        init =>
+            field = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Palettes count from 0.");
     }
 }

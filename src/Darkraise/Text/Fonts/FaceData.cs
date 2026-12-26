@@ -1,3 +1,4 @@
+using Darkraise.Text.Fonts.Color;
 using Darkraise.Text.Fonts.Sfnt;
 
 namespace Darkraise.Text.Fonts;
@@ -20,6 +21,10 @@ internal abstract class FaceData : InstanceData
     public abstract FontStyle Style { get; }
 
     public virtual CmapTable CharacterMaps => CmapTable.None;
+
+    public ColrTable? ColorGlyphs { get; protected init; }
+
+    public CpalTable? Palettes { get; protected init; }
 
     public virtual IReadOnlyList<FontAxis> Axes => [];
 

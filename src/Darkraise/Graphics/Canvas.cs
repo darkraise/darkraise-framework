@@ -168,6 +168,46 @@ public sealed class Canvas
         Draw(path, Matrix, paint, rule);
     }
 
+    // Whether drawing something part by part gives what drawing it as one object does.
+    internal bool IsPlain => _state is { Opacity: 1, Blend: PaintBlend.Normal, Mask: null } && !_surface.KeepsShape;
+
+    // Paints all the clip leaves.
+    internal void FillClip(Paint paint)
+    {
+        RectI bounds = _state.Clip.Bounds;
+        var area = new RectD(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        Draw(GraphicsPath.Rectangle(area), Matrix3x2D.Identity, paint, FillRule.NonZero);
+    }
+
+    // Clips to the pixels a box touches; the box is in pixels.
+    internal void ClipToPixels(in Box box)
+    {
+        const double Far = 1 << 29;
+        int left = (int)Math.Floor(Math.Clamp(box.Left, -Far, Far)),
+            top = (int)Math.Floor(Math.Clamp(box.Top, -Far, Far)),
+            right = (int)Math.Ceiling(Math.Clamp(box.Right, -Far, Far)),
+            bottom = (int)Math.Ceiling(Math.Clamp(box.Bottom, -Far, Far));
+        SetClip(_state.Clip.Intersect(right > left && bottom > top ? new RectI(left, top, right - left, bottom - top) : default));
+    }
+
+    internal CanvasMark Mark() => new(_states.Count, _groups.Count);
+
+    // Drops the groups and states begun since the mark, for a drawing that failed in the middle.
+    internal void GoBackTo(CanvasMark mark)
+    {
+        while (_groups.Count > mark.Groups)
+            Leave();
+        while (_states.Count > mark.States)
+            Pop();
+    }
+
+    // Ends a group that was begun directly in another isolated one, and puts it on that one.
+    internal void EndGroup(PorterDuff operation)
+    {
+        GroupSurface layer = Leave();
+        ((GroupSurface)_surface).Combine(layer, operation, _cancellationToken);
+    }
+
     // Fills a path that another matrix places first; the paint stays in the canvas's coordinates.
     internal void Fill(GraphicsPath path, Matrix3x2D place, Paint paint) => Draw(path, Matrix * place, paint, FillRule.NonZero);
 
@@ -202,7 +242,7 @@ public sealed class Canvas
     }
 
     /// <summary>
-    /// Starts a group: what is drawn until <see cref="EndGroup"/> is put on the canvas as one object, with the opacity, blend,
+    /// Starts a group: what is drawn until <see cref="EndGroup()"/> is put on the canvas as one object, with the opacity, blend,
     /// mask and clip of now. Inside the group they start afresh, and the matrix stays.
     /// </summary>
     /// <param name="isolated">
@@ -370,6 +410,8 @@ public sealed class Canvas
             bottom = (int)Math.Clamp(Math.Ceiling(bounds.Y + bounds.Height) + 1, -Far, Far);
         return new RectI(left, top, right - left, bottom - top);
     }
+
+    internal readonly record struct CanvasMark(int States, int Groups);
 
     private sealed record State(Matrix3x2D Matrix, ClipRegion Clip, float Opacity, PaintBlend Blend, Mask? Mask);
 

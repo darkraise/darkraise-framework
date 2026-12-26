@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Text.Fonts.Cff;
+using Darkraise.Text.Fonts.Color;
 using Darkraise.Text.Fonts.TrueType;
 using Darkraise.Text.Fonts.Variations;
 
@@ -164,7 +165,21 @@ internal sealed class SfntFace : FaceData
             trueType,
             cff,
             variations
-        );
+        )
+        {
+            ColorGlyphs = SfntDescription.Optional(
+                directory,
+                SfntTag.Colr,
+                warnings,
+                record => context.Share(record, () => ColrTable.Parse(directory.Data(record), context))
+            ),
+            Palettes = SfntDescription.Optional(
+                directory,
+                SfntTag.Cpal,
+                warnings,
+                record => CpalTable.Parse(directory.Data(record))
+            ),
+        };
     }
 
     public override InstanceData At(ReadOnlySpan<FontVariation> settings)

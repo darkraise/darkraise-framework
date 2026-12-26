@@ -53,17 +53,39 @@ public sealed class RadialGradientPaint : GradientPaint
         EndRadius = Checked(endRadius, nameof(endRadius));
     }
 
+    private RadialGradientPaint(IEnumerable<GradientStop> stops, GradientSpread spread, PointD start, PointD end)
+        : base(stops, spread)
+    {
+        StartCenter = Checked(start, nameof(start));
+        EndCenter = Checked(end, nameof(end));
+    }
+
+    // The radii may be negative: such a circle paints nothing, but others between the two do.
+    internal static RadialGradientPaint Unchecked(
+        PointD startCenter,
+        double startRadius,
+        PointD endCenter,
+        double endRadius,
+        IEnumerable<GradientStop> stops,
+        GradientSpread spread
+    ) =>
+        new(stops, spread, startCenter, endCenter)
+        {
+            StartRadius = Checked(startRadius, nameof(startRadius)),
+            EndRadius = Checked(endRadius, nameof(endRadius)),
+        };
+
     /// <summary>The first circle's centre.</summary>
     public PointD StartCenter { get; }
 
     /// <summary>The first circle's radius.</summary>
-    public double StartRadius { get; }
+    public double StartRadius { get; private init; }
 
     /// <summary>The last circle's centre.</summary>
     public PointD EndCenter { get; }
 
     /// <summary>The last circle's radius.</summary>
-    public double EndRadius { get; }
+    public double EndRadius { get; private init; }
 
     /// <inheritdoc/>
     public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels)

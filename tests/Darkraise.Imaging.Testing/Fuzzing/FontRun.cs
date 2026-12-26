@@ -56,6 +56,7 @@ internal static class FontRun
     internal static IReadOnlyList<string> Sources(string target) =>
         [
             "src/Darkraise/Text/Fonts/Cff",
+            "src/Darkraise/Text/Fonts/Color",
             "src/Darkraise/Text/Fonts/Sfnt",
             "src/Darkraise/Text/Fonts/TrueType",
             "src/Darkraise/Text/Fonts/Type1",

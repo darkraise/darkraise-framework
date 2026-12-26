@@ -44,7 +44,11 @@ PointD end = painter.Draw(canvas, run, new PointD(20, 60), 32, new SolidPaint(ne
 
 - A `GlyphPainter` keeps the outlines it has read; make one for each font and style and use it for all text in it.
 - Glyphs are not hinted and lie exactly where they are placed, between pixels too, so text keeps its spacing at every size.
-- `GlyphStyle` makes a bold or slanted face of a font that has none.
+- `GlyphStyle` makes a bold or slanted face of a font that has none, and picks a colour font's palette.
+- Colour glyphs (`COLR` versions 0 and 1, with their variations) take their own colours; the paint is used where the font asks
+  for the text's. Its alpha therefore does not fade them: `Canvas.Opacity` does. They agree with Skia on
+  `graphics/color-glyphs`.
+- FreeType's coverage adds up signed areas, so two outlines that wind opposite ways cancel in a pixel they share.
 - A paint's coordinates are the canvas's, so a gradient runs over the text and not over each letter.
 - The coverage is FreeType 2.15.0's within the rounding of its points (`graphics/glyphs`, `tools/graphics/glyph_reference.py`).
 
@@ -77,4 +81,4 @@ PointD end = painter.Draw(canvas, run, new PointD(20, 60), 32, new SolidPaint(ne
 - `Compositing` and `PathOperations` are written for this module.
 
 The references are written by `tools/graphics/coverage_reference.py`, `stroke_reference.py`, `paint_reference.py` and
-`glyph_reference.py` (a C compiler and skia-python); each has a `--check`. The fuzz target is `graphics-canvas`.
+`glyph_reference.py` and `color_glyph_reference.py` (a C compiler and skia-python); each has a `--check`. The fuzz target is `graphics-canvas`.

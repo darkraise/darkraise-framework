@@ -19,6 +19,28 @@ internal static class Blending
         return color with { W = upper.W + (lower.W * (1 - upper.W)) };
     }
 
+    // How much of each picture stays, by the other one's alpha (Porter and Duff, 1984).
+    internal static Vector4 Combine(Vector4 lower, Vector4 upper, PorterDuff operation)
+    {
+        (float keepUpper, float keepLower) = operation switch
+        {
+            PorterDuff.Clear => (0f, 0f),
+            PorterDuff.Source => (1, 0),
+            PorterDuff.Destination => (0, 1),
+            PorterDuff.DestinationOver => (1 - lower.W, 1),
+            PorterDuff.SourceIn => (lower.W, 0),
+            PorterDuff.DestinationIn => (0, upper.W),
+            PorterDuff.SourceOut => (1 - lower.W, 0),
+            PorterDuff.DestinationOut => (0, 1 - upper.W),
+            PorterDuff.SourceAtop => (lower.W, 1 - upper.W),
+            PorterDuff.DestinationAtop => (1 - lower.W, upper.W),
+            PorterDuff.Xor => (1 - lower.W, 1 - upper.W),
+            _ => (1, 1),
+        };
+        Vector4 sum = (upper * keepUpper) + (lower * keepLower);
+        return operation == PorterDuff.Plus ? Vector4.Min(sum, Vector4.One) : sum;
+    }
+
     private static Vector4 Mix(Vector4 b, Vector4 s, PaintBlend blend) =>
         blend switch
         {
