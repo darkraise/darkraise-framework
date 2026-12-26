@@ -1,0 +1,41 @@
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.96
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.03
+ok    Ctrl+C ends a program before connect (the control)
+ok    Ctrl+C at the password says so
+ok    the shell ends with its window
+ok    a password with Backspace logs in
+ok    ... and the status is 255
+ok    ... and nothing typed was shown
+ok    nothing of the password is shown
+ok    what the shell writes is shown, in and beyond the code page
+ok    the shell gets ä€😀
+ok    the shell gets the arrow up
+ok    ... and Ctrl+C ends a program again
+ok    the shell gets Tab
+ok    the shell gets Ctrl+C
+ok    the shell gets Ctrl+D
+ok    the shell gets Enter
+ok    PowerShell: the login
+ok    PowerShell: nothing of the password is shown
+ok    the shell learns the new size
+ok    PowerShell: the status of the shell
+ok    after a hang-up the next question waits for Enter
+ok    PowerShell: what is typed is shown again
+ok    the status of the shell
+ok    the code page is as before
+ok    ... then it is put, and shows its answer
+ok    what is typed is shown again
+ok    ... and the status is 255
+ok    ... and no part of the password was shown
+ok    the arrow up brings the last line back
+all is well

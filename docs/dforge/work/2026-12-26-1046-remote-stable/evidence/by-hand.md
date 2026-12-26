@@ -33,6 +33,10 @@ No test does these: each needs a device, a hand or a window. `connect` is the sa
 
 ## 4. A Windows console
 
+Run without a person on 2026-12-27, all well: `console_check.sh` beside this file does 1, 3 to 6 and the keys of 2 in a pseudo console with
+`cmd`, 1 and 4 with PowerShell too, and number 5.1, at the scripted server. What is left for an eye is how `vim` or `htop` looks, also in a
+window that grows (5.2).
+
 In Windows Terminal and once in the old console window (`conhost.exe`), with PowerShell and with `cmd`:
 
 1. `connect <server>` with a password. Expected: nothing is shown while you type; Backspace works.
