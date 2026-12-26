@@ -20,7 +20,9 @@ internal sealed class MakerNote
     private const int MaxDepth = 64;
     private const int EntryBytes = 12;
     private const long MaxValues = 65_536;
-    private const long MaxBytes = 16L << 20;
+
+    // Canon's colour data is the longest entry read, 65,535 numbers of two bytes at most.
+    private const long MaxBytes = 2 * MaxValues;
     private const ushort LongType = 4;
     private const ushort IfdType = 13;
 
@@ -131,18 +133,24 @@ internal sealed class MakerNote
 
     /// <summary>
     /// The entry's values of any integer type, a signed one's sign kept; empty when it is absent, of another type, outside
-    /// the file or of more than 65,536 values.
+    /// the file or of more than 65,536 values or 128 KiB.
     /// </summary>
-    public long[] Integers(ushort tag)
+    /// <param name="tag">The entry's number.</param>
+    /// <param name="most">How many of its first values are read.</param>
+    public long[] Integers(ushort tag, int most = int.MaxValue)
     {
         const int LongestInteger = 8;
         (long offset, long length) = Locate(tag);
         ushort type = length == 0 ? (ushort)0 : TypeOf(Find(tag));
         int size = TiffEntry.TypeSize(type);
-        if (type is not (1 or 3 or LongType or 6 or 8 or 9 or IfdType or 16 or 17 or 18) || length / size > MaxValues)
+        if (
+            type is not (1 or 3 or LongType or 6 or 8 or 9 or IfdType or 16 or 17 or 18)
+            || length / size > MaxValues
+            || length > MaxBytes
+        )
             return [];
 
-        byte[] bytes = Read(offset, length);
+        byte[] bytes = Read(offset, Math.Min(length, (long)most * size));
         long[] values = AllocationHook.Allocate<long>(bytes.Length / size);
         Span<byte> wide = stackalloc byte[LongestInteger];
         for (int i = 0; i < values.Length; i++)
@@ -157,7 +165,7 @@ internal sealed class MakerNote
         return values;
     }
 
-    /// <summary>The entry's bytes, whatever its type; empty as in <see cref="Integers"/>, at most 16 MiB.</summary>
+    /// <summary>The entry's bytes, whatever its type; empty as in <see cref="Integers"/>, at most 128 KiB.</summary>
     public byte[] Bytes(ushort tag) =>
         Locate(tag) is (var offset, > 0 and <= MaxBytes and var length) ? Read(offset, length) : [];
 

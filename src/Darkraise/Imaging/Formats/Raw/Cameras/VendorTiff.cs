@@ -20,8 +20,7 @@ internal sealed class VendorTiff
     private const int MaxDirectories = 64;
     private const int MaxEntries = 4096;
     private const int MaxValues = 65_536;
-    private const long MaxValueBytes = 16L << 20;
-    private const long MaxTotalBytes = 64L << 20;
+    private const long MaxTotalBytes = 3L << 20;
     private const int LongestText = 64;
 
     private const ushort MakeTag = 271;
@@ -78,7 +77,7 @@ internal sealed class VendorTiff
     /// <param name="offset">Where the structure starts; offsets inside it count from here.</param>
     /// <param name="context">The decode.</param>
     /// <exception cref="MalformedFileException">The header or the first directory is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">The file has more directories, or the first one too many entries.</exception>
+    /// <exception cref="ImageLimitExceededException">The file has more directories, the first one too many entries, or their entries and values take more than 3 MiB.</exception>
     public static VendorTiff Open(IByteSource source, long offset, RawDecodeContext context)
     {
         if (offset < 0 || offset >= source.Length)
@@ -88,7 +87,7 @@ internal sealed class VendorTiff
         var limits = new ContainerLimits(
             1,
             MaxDirectories,
-            Math.Min(MaxValueBytes, most),
+            Math.Min(MaxTotalBytes, most),
             Math.Min(MaxTotalBytes, most),
             MaxEntries
         );

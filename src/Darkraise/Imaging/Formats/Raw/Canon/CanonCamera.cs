@@ -84,13 +84,13 @@ internal sealed record CanonCamera
         if (note is null)
             return new CanonCamera { Model = model };
 
-        uint id = note.Integers(ModelId) is [var number, ..] ? (uint)number : 0;
+        uint id = note.Integers(ModelId, 1) is [var number, ..] ? (uint)number : 0;
         var camera = new CanonCamera
         {
             Id = id,
             Model = CanonModels.Name(id, model),
             Firmware = ReadFirmware(note),
-            Sensor = CanonSensor.Read(note.Integers(SensorInfo), note.Integers(AspectInfo)),
+            Sensor = CanonSensor.Read(note.Integers(SensorInfo, 9), note.Integers(AspectInfo, 5)),
             Gains = ReadOldGains(note),
         };
         if (CanonColorData.Read(colors ?? note) is { } data)
@@ -102,7 +102,7 @@ internal sealed record CanonCamera
     private static bool IsMultiShot(MakerNote note)
     {
         const ushort MultiShot = 0x4021;
-        return note.Integers(MultiShot) is [not 0, not 0, ..];
+        return note.Integers(MultiShot, 2) is [not 0, not 0, ..];
     }
 
     // The gains of the first cameras: a table with a row for each setting of the white balance.
@@ -111,7 +111,7 @@ internal sealed record CanonCamera
         const ushort ShotInfo = 0x04;
         const ushort ByteTable = 0x29;
         const ushort ShortTable = 0xA4;
-        long balance = note.Integers(ShotInfo) is { Length: > 26 and < 35 } shot ? (ushort)shot[7] : 0;
+        long balance = note.Integers(ShotInfo, 35) is { Length: > 26 and < 35 } shot ? (ushort)shot[7] : 0;
         if (note.Integers(ShortTable) is { Length: > 0 } rows)
         {
             const int RowLength = 24;

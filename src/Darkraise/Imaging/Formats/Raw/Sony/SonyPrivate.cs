@@ -39,7 +39,7 @@ internal static class SonyPrivate
         if (plain is { Black: not [], Gains: not [] } || OpenEncrypted(source, tiff, context) is not { } directory)
             return plain;
 
-        Facts hidden = Read(directory.Integers, mosaic);
+        Facts hidden = Read(tag => directory.Integers(tag), mosaic);
         return new Facts(plain.Black is [] ? hidden.Black : plain.Black, plain.Gains is [] ? hidden.Gains : plain.Gains);
     }
 

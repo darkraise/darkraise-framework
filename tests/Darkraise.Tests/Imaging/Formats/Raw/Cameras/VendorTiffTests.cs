@@ -502,4 +502,38 @@ public class VendorTiffTests
     }
 
     private static VendorTiff Open(byte[] file, long offset = 0) => VendorTiff.Open(Source(file), offset, Context());
+
+    // 64 directories whose SubIFD entries each claim 60,000 offsets, all in the same zeros.
+    [Fact]
+    public void Lists_that_take_more_than_three_mebibytes_together_are_refused()
+    {
+        const int Directories = 64;
+        const int DirectoryBytes = 18;
+        const int Values = 60_000;
+        int zeros = 8 + Directories * DirectoryBytes;
+        byte[] file = new byte[zeros + Values * sizeof(uint)];
+        "II"u8.CopyTo(file);
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(2), 42);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), 8);
+        for (int i = 0; i < Directories; i++)
+        {
+            Span<byte> directory = file.AsSpan(8 + i * DirectoryBytes, DirectoryBytes);
+            BinaryPrimitives.WriteUInt16LittleEndian(directory, 1);
+            BinaryPrimitives.WriteUInt16LittleEndian(directory[2..], 330);
+            BinaryPrimitives.WriteUInt16LittleEndian(directory[4..], 4);
+            BinaryPrimitives.WriteUInt32LittleEndian(directory[6..], Values);
+            BinaryPrimitives.WriteUInt32LittleEndian(directory[10..], (uint)zeros);
+            BinaryPrimitives.WriteUInt32LittleEndian(
+                directory[14..],
+                i + 1 < Directories ? (uint)(8 + (i + 1) * DirectoryBytes) : 0
+            );
+        }
+
+        using IByteSource source = ByteSource.FromMemory(file);
+        long requested = CompactMakers.Requested(() =>
+            Assert.Throws<ImageLimitExceededException>(() => VendorTiff.Open(source, 0, Context()))
+        );
+
+        Assert.InRange(requested, 1, 3 << 20);
+    }
 }

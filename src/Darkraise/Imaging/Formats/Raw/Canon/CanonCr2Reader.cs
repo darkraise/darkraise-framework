@@ -89,7 +89,7 @@ internal sealed class CanonCr2Reader : IRawFormatReader
             VendorTiff tiff = OpenTiff(source, context);
             MakerNote? note = tiff.OpenMakerNote();
             CanonCamera camera = CanonCamera.Read(tiff.Model, note, null);
-            if (note?.Integers(EarlyStream) is [var early and > 0, ..])
+            if (note?.Integers(EarlyStream, 1) is [var early and > 0, ..])
                 return Of(early, source.Length - early, default, 1);
 
             if (
