@@ -18,6 +18,8 @@ public sealed class SvgRasterizer : ISvgRasterizer
 {
     private static readonly FrozenSet<string> Supported = [.. SvgNames.Elements, "title", "desc", "metadata"];
 
+    private static readonly Lazy<SvgRasterizer> Shared = new(() => new SvgRasterizer());
+
     private readonly SvgOptions _options;
     private readonly SvgFontStore _fonts;
 
@@ -28,6 +30,9 @@ public sealed class SvgRasterizer : ISvgRasterizer
         _options = options ?? new SvgOptions();
         _fonts = new SvgFontStore(_options.Fonts);
     }
+
+    /// <summary>The rasterizer of a host that names none: the system's fonts, the default codecs and limits.</summary>
+    public static SvgRasterizer Default => Shared.Value;
 
     /// <inheritdoc/>
     public IReadOnlySet<string> SupportedElements => Supported;

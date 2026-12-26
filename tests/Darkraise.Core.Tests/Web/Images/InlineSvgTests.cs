@@ -160,13 +160,42 @@ public sealed class InlineSvgTests
     }
 
     [Fact]
+    public void A_rasterizer_that_draws_text_gets_it_in_the_page_s_font()
+    {
+        var rasterizer = new RecordingRasterizer
+        {
+            SupportedElements = new HashSet<string> { "svg", "text" },
+        };
+        (WebPage page, ManualWebHost host) = Load(
+            "<style>text { font: italic 700 20px Lato, serif }</style><svg width='10' height='10'><text x='1' font-size='3'>Hi</text></svg>",
+            rasterizer
+        );
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+
+            string document = Assert.Single(rasterizer.Calls).Document;
+            Assert.Contains(
+                "font-family=\"Lato, serif\" font-size=\"20px\" font-weight=\"700\" font-style=\"italic\">Hi</text>",
+                document,
+                StringComparison.Ordinal
+            );
+            Assert.DoesNotContain("font-size=\"3\"", document, StringComparison.Ordinal);
+            Assert.DoesNotContain(page.Report.Items, row => row.Message == "SVG text is not shown.");
+        }
+    }
+
+    [Fact]
     public void Without_a_rasterizer_svg_is_laid_out_and_reported()
     {
         using var folder = new TempFolder();
         folder.Write("icon.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='15'/>");
         string path = folder.Write("page.html", "<img src='icon.svg' alt='icon'><svg width='5' height='5'></svg>");
         var host = new ManualWebHost();
-        (WebPage page, _) = WebPages.Load(host, path);
+        WebPage page = WebPage.Create(new() { TextMeasurer = WebPages.Options().TextMeasurer, SvgRasterizer = null }, host);
+        _ = page.LoadAsync(path);
+        host.RunUntilIdle();
         using (page)
         {
             page.Update();
@@ -211,7 +240,7 @@ public sealed class InlineSvgTests
     {
         internal ConcurrentQueue<(string Document, SvgRasterRequest Request)> Calls { get; } = new();
 
-        public IReadOnlySet<string> SupportedElements { get; } = new HashSet<string> { "svg", "rect", "circle", "image" };
+        public IReadOnlySet<string> SupportedElements { get; init; } = new HashSet<string> { "svg", "rect", "circle", "image" };
 
         public PixelBuffer Rasterize(
             ReadOnlyMemory<byte> document,

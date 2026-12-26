@@ -430,9 +430,11 @@ public sealed class WebImageStore
         entry.Status = Status.Ready;
     }
 
+    private bool DrawsText => _options.SvgRasterizer?.SupportedElements.Contains("text") == true;
+
     private void AcceptSvg(Entry entry, SvgDocumentInfo info)
     {
-        if (info.ElementNames.Contains("text"))
+        if (!DrawsText && info.ElementNames.Contains("text"))
             entry.Rows.Add((PageIssueKind.Html, "SVG text is not shown."));
         if (_options.SvgRasterizer is null)
         {
@@ -457,7 +459,7 @@ public sealed class WebImageStore
                 entry.Refuse((PageIssueKind.Html, "SVG is not shown: the host draws no SVG."));
             return entry;
         }
-        string text = InlineSvg.Serialize(element, _styles, content.Width, content.Height, out bool hasText);
+        string text = InlineSvg.Serialize(element, _styles, content.Width, content.Height, DrawsText, out bool hasText);
         if (text == entry.SvgText)
             return entry;
         entry.SvgText = text;

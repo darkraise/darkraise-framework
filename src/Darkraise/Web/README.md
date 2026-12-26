@@ -70,14 +70,14 @@ reserved before it starts, with images the latest display list did not draw evic
 first; an image that still does not fit is drawn empty until room is made; an animation whose frames pass
 `MaxAnimationBytes` (256 MiB) shows its first frame.
 
-SVG files and inline `svg` elements are drawn by `WebPageOptions.SvgRasterizer` (none by default: SVG is laid out,
-drawn empty and reported). Before an SVG reaches it, the DOCTYPE (its entities included), processing instructions,
+SVG files and inline `svg` elements are drawn by `WebPageOptions.SvgRasterizer`, by default the framework's own
+(`SvgRasterizer.Default`); with null, SVG is laid out, drawn empty and reported. Before an SVG reaches it, the DOCTYPE (its entities included), processing instructions,
 comments, `@import` in `style` elements and every `href`, `xlink:href` and `url()` that is neither a `#fragment` nor a
 `data:` URI are removed and reported; a `data:` URI holding SVG is sanitized the same way, at most four documents
 deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
 `stroke`, `stroke-width`, `opacity` and `color` written as presentation attributes (so the page's style sheets reach
-the rasterizer), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
-is reported); it is drawn again when its serialization changes. `background-image: url()` is not drawn yet and is
+the rasterizer), and the font of each `text` element too, SVG's mixed-case names restored, and `style`, `script` and
+`foreignObject` left out; a rasterizer whose `SupportedElements` lack `text` gets none, and the text is reported; it is drawn again when its serialization changes. `background-image: url()` is not drawn yet and is
 reported.
 
 ## Interaction

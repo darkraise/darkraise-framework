@@ -13,8 +13,8 @@ namespace Darkraise.Web;
 /// D13: an inline <c>svg</c> element written as an SVG document for the host's rasterizer. Each SVG element's computed
 /// <c>fill</c>, <c>stroke</c>, <c>stroke-width</c>, <c>opacity</c> and <c>color</c> are written as presentation
 /// attributes (the root's opacity is its box's, which layout paints), so the page's style sheets reach a rasterizer that
-/// reads no CSS; <c>style</c> and <c>class</c> attributes and <c>style</c>, <c>script</c>, <c>foreignObject</c> and
-/// <c>text</c> elements are left out. The HTML parser lower-cases names; the HTML standard's tables give SVG's back.
+/// reads no CSS, and so are the fonts of <c>text</c> elements; <c>style</c> and <c>class</c> attributes and <c>style</c>, <c>script</c>, <c>foreignObject</c>
+/// elements are left out, and <c>text</c> elements for a rasterizer that draws none. The HTML parser lower-cases names; the HTML standard's tables give SVG's back.
 /// </summary>
 internal static class InlineSvg
 {
@@ -29,11 +29,19 @@ internal static class InlineSvg
         CssProperties.Find("color")!,
     ];
 
+    private static readonly CssProperty[] Fonts =
+    [
+        CssProperties.Find("font-family")!,
+        CssProperties.Find("font-size")!,
+        CssProperties.Find("font-weight")!,
+        CssProperties.Find("font-style")!,
+    ];
+
     private static readonly SearchValues<char> Escaped = SearchValues.Create("&<>\"\t\n\r");
 
     private static readonly HashSet<string> PaintNames = new(Paint.Select(property => property.Name), StringComparer.Ordinal);
 
-    private static readonly HashSet<string> Skipped = new(StringComparer.Ordinal) { "style", "script", "foreignobject", "text" };
+    private static readonly HashSet<string> Skipped = new(StringComparer.Ordinal) { "style", "script", "foreignobject" };
 
     // HTML §13.2.6.5, "adjust SVG attributes" and the SVG tag names of the rules for parsing tokens in foreign content.
     private static readonly Dictionary<string, string> ElementNames = Table(
@@ -60,8 +68,16 @@ internal static class InlineSvg
     /// <param name="styles">The page's style engine.</param>
     /// <param name="width">The content box's width in CSS pixels.</param>
     /// <param name="height">The content box's height in CSS pixels.</param>
+    /// <param name="keepsText">Whether the rasterizer draws text.</param>
     /// <param name="hasText">Whether a <c>text</c> element was left out.</param>
-    internal static string Serialize(HtmlElement svg, StyleEngine styles, float width, float height, out bool hasText)
+    internal static string Serialize(
+        HtmlElement svg,
+        StyleEngine styles,
+        float width,
+        float height,
+        bool keepsText,
+        out bool hasText
+    )
     {
         var builder = new StringBuilder();
         hasText = false;
@@ -71,12 +87,18 @@ internal static class InlineSvg
         Attribute(builder, "height", Number(height));
         WriteAttributes(builder, svg, styles, root: true);
         builder.Append('>');
-        WriteChildren(builder, svg, styles, ref hasText);
+        WriteChildren(builder, svg, styles, keepsText, ref hasText);
         builder.Append("</svg>");
         return builder.ToString();
     }
 
-    private static void WriteChildren(StringBuilder builder, HtmlElement parent, StyleEngine styles, ref bool hasText)
+    private static void WriteChildren(
+        StringBuilder builder,
+        HtmlElement parent,
+        StyleEngine styles,
+        bool keepsText,
+        ref bool hasText
+    )
     {
         for (HtmlNode? node = parent.FirstChild; node is not null; node = node.NextSibling)
         {
@@ -88,29 +110,34 @@ internal static class InlineSvg
             if (node is not HtmlElement element)
                 continue;
             if (Skipped.Contains(element.LocalName))
+                continue;
+            if (!keepsText && element.LocalName == "text")
             {
-                hasText |= element.LocalName == "text";
+                hasText = true;
                 continue;
             }
+
             if (!IsName(element.LocalName))
                 continue;
             string name = ElementNames.GetValueOrDefault(element.LocalName, element.LocalName);
             builder.Append('<').Append(name);
             WriteAttributes(builder, element, styles, root: false);
             builder.Append('>');
-            WriteChildren(builder, element, styles, ref hasText);
+            WriteChildren(builder, element, styles, keepsText, ref hasText);
             builder.Append("</").Append(name).Append('>');
         }
     }
 
     private static void WriteAttributes(StringBuilder builder, HtmlElement element, StyleEngine styles, bool root)
     {
+        bool isText = element.LocalName is "text" or "tspan" or "textpath";
         foreach (HtmlAttribute attribute in element.Attributes)
         {
             string name = attribute.Name;
             if (
                 name is "style" or "class" or "xmlns"
                 || PaintNames.Contains(name)
+                || (isText && Fonts.Any(property => property.Name == name))
                 || (root && name is "width" or "height")
                 || !Writable(name)
             )
@@ -121,6 +148,8 @@ internal static class InlineSvg
         foreach (CssProperty property in Paint)
             if (!(root && property.Name == "opacity"))
                 Attribute(builder, property.Name, ComputedValueWriter.Write(style, property));
+        foreach (CssProperty property in isText ? Fonts : [])
+            Attribute(builder, property.Name, ComputedValueWriter.Write(style, property));
     }
 
     // An attribute XML can hold: a name, unprefixed or in the xlink or xml namespace.

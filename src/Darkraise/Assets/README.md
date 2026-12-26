@@ -94,8 +94,8 @@ The providers are asked in order; the first whose `CanPreview` accepts the entry
   Without either it fails with `UnsupportedFormatException`, because a raw is not developed here. A raw's preview is
   converted to sRGB from the profile it has, such as Adobe RGB; the pixels of every other image are taken as sRGB,
   whatever profile it embeds.
-- `SvgPreviewProvider` draws SVG files through a host's `ISvgRasterizer`; without one each fails with
-  `NoRasterizerMessage`.
+- `SvgPreviewProvider` draws SVG files through a host's `ISvgRasterizer`, or, when it names none, through the framework's
+  own (`SvgRasterizer.Default`, `src/Darkraise/Graphics/README.md`).
 - `ModelPreviewProvider` reads a model, frames it and renders it shaded on transparent, always `maxDimension` square.
 - `AudioPreviewProvider` draws the waveform, a lane per channel (one past two), twice as wide as high, in a mid grey
   that reads on a dark and a light background.

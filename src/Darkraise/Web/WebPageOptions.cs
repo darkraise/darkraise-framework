@@ -28,9 +28,9 @@ public sealed class WebPageOptions
 
     /// <summary>
     /// Gets what draws SVG images and inline <c>svg</c> elements, after the page removes their external references.
-    /// Defaults to null: SVG is laid out and drawn empty, and reported.
+    /// Defaults to <see cref="Graphics.Svg.SvgRasterizer.Default"/>. With null, SVG is laid out and drawn empty, and reported.
     /// </summary>
-    public ISvgRasterizer? SvgRasterizer { get; init; }
+    public ISvgRasterizer? SvgRasterizer { get; init; } = Graphics.Svg.SvgRasterizer.Default;
 
     /// <summary>
     /// Gets the host's editor for the focused text field. Defaults to null: text arrives through
