@@ -149,7 +149,7 @@ Delivers: asked 15, 16, 17, 31 · Needs: phase 1 · Changes: all of the draft's 
 - Then `planted.py` as D4 says and `before_push.sh` as D9 says, a commit of their own; `planted.py` is tried with F5 and F36, and with a fault that breaks nothing, on which it has to fail
 - Check: the check of every phase, and `gitbash_tests.py test_remote_check test_guides`
 
-### Phase 3: The Windows job, and the real programs on it; push 1 (building from ec6b9ec)
+### Phase 3: The Windows job, and the real programs on it; push 1 (done)
 Delivers: asked 15, 16, 17, 30, 31, 32 · Needs: phase 2 · Changes: `.github/workflows/portable-tests.yml`, `tools/tests/{test_remote_ci_scope,test_workflows}.py`, `tools/remote/windows.json` (new), `V/Runner*Tests.cs` and `V/RunningPageant.cs` (new), `V/CredentialManagerTests.cs`, `W/evidence/controls.md`,
 `docs/guides/ci.md`, `Darkraise.Core.Tests.csproj` when the native build is split · about 60 KB to read
 - The job `remote-windows` (D7), under the condition of the job `remote`. The `runner` tests have a step of their own, which runs `CredentialManagerTests` once more; it fails when one skips but a `port` one, and prints the names of the ports, the Windows build and whether the user is elevated. It is two steps: the class `RunnerAgentOffTests` first, while Windows' agent is off, then a step that starts the
@@ -262,3 +262,4 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 3 · `new limit` of `remote-windows`, all new: the job 15 minutes, `Remote check` 10, so that the runner tests still get their turn, `Real programs` 2; the three runs of the test programs have 2 and 4 minutes by `timeout`
 - 2026-12-26 · phase 3 · The check: 47 s with the module compiled; NOT RUN HERE: 7 tests of the Credential Manager, 14 cases, and the 6 of the other `Runner` classes. `test_workflows` has the same 25 red lines before and after, all of this PC
 - 2026-12-26 · phase 3 · `before_push.sh`: the core guards 136 passed; the real Win32UI project first did not build (CA1826 in `RunnerPortTests`, which the quick program does not see), then 298 passed, 24 skipped and the known red of item 5 alone. `planted.py --phase 3` has no fault to plant
+- 2026-12-26 · phase 3 · Push 1 of 5: edd63437a, run 51907541593, queued behind other runs when the session ended; GitHub took the workflow and lists both legs of `remote-windows`. What the runner says is unread, so none of the runner, port and vault tests has passed anywhere yet: phase 4 reads it
