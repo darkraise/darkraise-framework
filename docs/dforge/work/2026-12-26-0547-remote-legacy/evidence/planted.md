@@ -61,3 +61,8 @@ security rule, or finds one here without a fault, adds a row. Files are below `s
 | F54 | 7a | The same: a Warning for each line of the system that names what is old | N32 | 8 |
 | F55 | 7a | The same: no Warning where somebody meant the exception | N33 | 8 |
 | F56 | 1 | `Ssh/SshReconnectingConnection.cs`: it comes back with `Modern` | SshReconnectingConnectionTests.A_connection_to_an_old_server_comes_back_with_the_same_algorithms_and_warns_again | 8 |
+| F57 | 6 | `Ssh/SshConnectionInfo.cs`: a short key of the authority that vouched for the host does not count | LegacyConnectionTests.A_short_key_of_the_authority_that_vouched_for_the_host_is_said_too | 11 |
+| F58 | 3 | `T/KexNegotiation.cs`, `Judge`: old names that the policy has are asked for again | LegacyPolicyTests.A_refusal_does_not_name_what_the_policy_has; LegacyConnectionTests.ChaCha20_that_is_refused_under_a_policy_with_the_old_names_does_not_ask_for_them_again | 11 |
+| F59 | 22 | `A/SshAuthenticatorLog.cs`: the Warning of SHA-1 has no size of a short key | LegacyLoginTests.The_warning_of_SHA1_has_the_size_of_a_short_key | 11 |
+| F60 | 24 | `A/SshAuthenticatorKeyList.cs`: a loaded key is offered with a signature that this system does not make | LegacyLoginTests.A_loaded_key_is_not_offered_with_what_this_system_cannot_sign | 11 |
+| F61 | 6 | `T/TransportLog.cs`: the Warning leaves the authority's short key out | LegacyConnectionTests.A_short_key_of_the_authority_that_vouched_for_the_host_is_said_too | 11 |

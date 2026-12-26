@@ -716,7 +716,7 @@ public sealed class SshHostResolverLegacyTests
         Assert.Equal(SshAlgorithmKind.Mac, refused.Kind);
         Assert.True(refused.LegacyWouldHelp);
         Assert.EndsWith(
-            " It needs what only SshAlgorithms.Legacy allows: diffie-hellman-group14-sha1, ssh-rsa, hmac-sha1.",
+            " It needs what only SshAlgorithms.Legacy allows: hmac-sha1.",
             refused.Message,
             StringComparison.Ordinal
         );

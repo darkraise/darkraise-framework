@@ -695,6 +695,79 @@ public sealed class LegacyConnectionTests
         );
     }
 
+    // Modern takes no certificate of such an authority. What the host was not accepted by is not in use.
+    [Theory(Timeout = Limit)]
+    [InlineData(HostKeyDecision.AcceptCertificate, true)]
+    [InlineData(HostKeyDecision.Accept, false)]
+    public async Task A_short_key_of_the_authority_that_vouched_for_the_host_is_said_too(HostKeyDecision decision, bool isInUse)
+    {
+        SshCertificate certificate = new CertificateBuilder(PeerKeys.Ed25519Host.PublicKey, PeerKeys.Rsa1024Host)
+        {
+            Role = 2,
+            Principals = [SshFace.Host],
+        }.Certificate();
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { Time = _clock, HostCertificates = [certificate] });
+        var logger = new TransportLogger(LogLevel.Warning);
+        SshConnectionOptions options = OptionsFor(peer, logger);
+        options.HostKeyVerifier = new CertificateVerifier(decision);
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+        Assert.Empty(connection.Info.LegacyAlgorithms);
+        Assert.Equal(isInUse, connection.Info.UsesLegacy);
+        string[] expected = isInUse ? [$"{Peer}: in use for an old server: a certificate authority's RSA key of 1024 bits"] : [];
+        Assert.Equal(expected, logger.LinesAt(LogLevel.Warning));
+    }
+
+    // A policy with the old names already, as an ssh_config gives it, on a processor that puts GCM first. ChaCha20 is agreed on,
+    // and what is in the way is the order of the ciphers.
+    [Fact(Timeout = Limit)]
+    public async Task ChaCha20_that_is_refused_under_a_policy_with_the_old_names_does_not_ask_for_them_again()
+    {
+        const string Exchange = "diffie-hellman-group14-sha256";
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            KeyExchanges = [Exchange],
+            Ciphers = [ChaCha, "aes256-ctr"],
+            Macs = ["hmac-sha2-256-etm@openssh.com"],
+            Markers = [],
+        };
+        SshAlgorithms modern = SshAlgorithms.Modern with
+        {
+            Ciphers = [SshCipherAlgorithm.Aes256Gcm, SshCipherAlgorithm.ChaCha20Poly1305, SshCipherAlgorithm.Aes256Ctr],
+        };
+
+        SshAlgorithmException refused = await RefusedAsync(modern);
+        Assert.EndsWith(
+            $" It needs what only SshAlgorithms.Legacy allows: {Exchange}.",
+            refused.Message,
+            StringComparison.Ordinal
+        );
+
+        refused = await RefusedAsync(
+            modern with
+            {
+                KeyExchanges = [.. modern.KeyExchanges, SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha256],
+            }
+        );
+        Assert.Equal(SshAlgorithmKind.Cipher, refused.Kind);
+        Assert.True(refused.LegacyWouldHelp);
+        Assert.EndsWith(
+            $" SshAlgorithms.Legacy reaches it, with a cipher in counter mode; a Ciphers line without {ChaCha} does the same.",
+            refused.Message,
+            StringComparison.Ordinal
+        );
+
+        async Task<SshAlgorithmException> RefusedAsync(SshAlgorithms policy)
+        {
+            await using var peer = new SshServerPeer(server);
+            return await Assert.ThrowsAsync<SshAlgorithmException>(() =>
+                SshConnection.ConnectAsync(OptionsFor(peer, logger: null, policy), Token)
+            );
+        }
+    }
+
     // No correct server changes its lists in the middle of a connection, but nothing keeps one from it.
     [Fact(Timeout = Limit)]
     public async Task A_later_exchange_with_nothing_in_common_ends_the_connection()
@@ -1426,4 +1499,16 @@ public sealed class LegacyConnectionTests
             UserKeys = [PeerKeys.RsaUser.PublicKey],
             LoginAlgorithms = [Rsa],
         };
+
+    // Asks the host for a certificate, and answers what the test says.
+    private sealed class CertificateVerifier(HostKeyDecision decision) : IHostKeyVerifier
+    {
+        public ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(decision);
+
+        public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(
+            RemoteEndpoint endpoint,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult(SshCertificate.KeyTypes);
+    }
 }

@@ -13,6 +13,10 @@ internal sealed class SshAuthenticatorKeyList(
     IReadOnlyList<SshCertificate> certificates
 ) : SshAuthenticatorKeys(walk, name)
 {
+    // This system signs with a loaded key, so the server is not asked about a signature that it does not make.
+    protected override string? WhyNoSha1 =>
+        RsaSha1Signatures.IsAllowed(Walk.Options.SystemSignsSha1) ? null : RsaSha1Signatures.RefusedBySystem;
+
     public override async Task<SshAuthenticationOutcome> TakeTurnAsync()
     {
         if (keys.Length == 0)

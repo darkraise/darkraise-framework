@@ -62,27 +62,28 @@ internal static class SshAuthenticatorLog
     {
         if (RemoteDiagnostics.IsEnabled(link.Logger, LogLevel.Warning))
         {
-            RemoteDiagnostics.Log(
-                link.Logger,
-                LogLevel.Warning,
-                $"Login to {link.Endpoint}: the key {key.Fingerprint} signs with ssh-rsa, which is RSA with the broken hash SHA-1."
-            );
+            string message =
+                $"Login to {link.Endpoint}: the key {key.Fingerprint} signs with ssh-rsa, which is RSA with the broken hash SHA-1";
+            message += SshAlgorithms.IsLegacy(key) ? $", and {SizeOf(key)}" : ".";
+            RemoteDiagnostics.Log(link.Logger, LogLevel.Warning, message);
         }
     }
 
-    // For a key that signs with SHA-2. The line above names one that signs with SHA-1, whatever its size.
+    // For a key that signs with SHA-2. The line above has the size of one that signs with SHA-1.
     public static void SignedWithShortKey(ISshPacketLink link, SshPublicKey key)
     {
         if (RemoteDiagnostics.IsEnabled(link.Logger, LogLevel.Warning))
         {
-            string message = string.Create(
-                CultureInfo.InvariantCulture,
-                $"Login to {link.Endpoint}: the key {key.Fingerprint} signs, and has {key.KeySize} bits, where an RSA key should "
-                    + $"have {SshAlgorithms.Modern.MinimumRsaKeySize}."
-            );
+            string message = $"Login to {link.Endpoint}: the key {key.Fingerprint} signs, and {SizeOf(key)}";
             RemoteDiagnostics.Log(link.Logger, LogLevel.Warning, message);
         }
     }
+
+    private static string SizeOf(SshPublicKey key) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"has {key.KeySize} bits, where an RSA key should have {SshAlgorithms.Modern.MinimumRsaKeySize}."
+        );
 
     public static void Authenticated(ISimpleLogger? logger, RemoteEndpoint endpoint, string method)
     {

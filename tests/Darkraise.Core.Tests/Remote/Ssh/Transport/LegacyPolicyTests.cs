@@ -522,6 +522,51 @@ public sealed class LegacyPolicyTests
         }
     }
 
+    // What an ssh_config has added already is not asked for again. The last row lacks nothing old, so the two lists have to do.
+    [Fact]
+    public void A_refusal_does_not_name_what_the_policy_has()
+    {
+        SshAlgorithms legacy = SshAlgorithms.Legacy;
+        (SshAlgorithms Policy, SshAlgorithmKind Kind, string Ending)[] rows =
+        [
+            (
+                legacy with
+                {
+                    HostKeys = SshAlgorithms.Modern.HostKeys,
+                },
+                SshAlgorithmKind.HostKey,
+                ". It needs what only SshAlgorithms.Legacy allows: ssh-rsa."
+            ),
+            (
+                legacy with
+                {
+                    Macs = SshAlgorithms.Modern.Macs,
+                },
+                SshAlgorithmKind.Mac,
+                ". It needs what only SshAlgorithms.Legacy allows: hmac-sha1."
+            ),
+            (
+                legacy with
+                {
+                    Ciphers = [SshCipherAlgorithm.Aes256Gcm],
+                },
+                SshAlgorithmKind.Cipher,
+                "twofish256-cbc, twofish-cbc, twofish128-cbc."
+            ),
+        ];
+        foreach ((SshAlgorithms policy, SshAlgorithmKind kind, string ending) in rows)
+        {
+            KexLists offer = KexLists.Offer(policy, [], ChaChaPlace.AsListed);
+
+            SshAlgorithmException refused = Assert.Throws<SshAlgorithmException>(() =>
+                KexNegotiation.Negotiate(offer, Dropbear2013, systemSigns: static () => true)
+            );
+
+            Assert.Equal((kind, true), (refused.Kind, refused.LegacyWouldHelp));
+            Assert.EndsWith(ending, refused.Message, StringComparison.Ordinal);
+        }
+    }
+
     // The application's own policy is what stands in the way, and the two lists show it.
     [Fact]
     public void Where_modern_would_do_a_refusal_adds_nothing()

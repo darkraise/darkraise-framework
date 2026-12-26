@@ -666,6 +666,44 @@ FAULTS = [
             "SshReconnectingConnectionTests.A_connection_to_an_old_server_comes_back_with_the_same_algorithms_and_warns_again",
         ],
     ),
+    Fault(
+        "F57",
+        "Ssh/SshConnectionInfo.cs",
+        """(HostCertificate is { } certificate""",
+        """(!Planted.On("F57") && HostCertificate is { } certificate""",
+        ["LegacyConnectionTests.A_short_key_of_the_authority_that_vouched_for_the_host_is_said_too"],
+    ),
+    Fault(
+        "F58",
+        "Ssh/Transport/KexNegotiation.cs",
+        """client is null || !Offers(client, name)""",
+        """Planted.On("F58") || client is null || !Offers(client, name)""",
+        [
+            "LegacyPolicyTests.A_refusal_does_not_name_what_the_policy_has",
+            "LegacyConnectionTests.ChaCha20_that_is_refused_under_a_policy_with_the_old_names_does_not_ask_for_them_again",
+        ],
+    ),
+    Fault(
+        "F59",
+        "Ssh/Authentication/SshAuthenticatorLog.cs",
+        """SshAlgorithms.IsLegacy(key) ?""",
+        """!Planted.On("F59") && SshAlgorithms.IsLegacy(key) ?""",
+        ["LegacyLoginTests.The_warning_of_SHA1_has_the_size_of_a_short_key"],
+    ),
+    Fault(
+        "F60",
+        "Ssh/Authentication/SshAuthenticatorKeyList.cs",
+        """RsaSha1Signatures.IsAllowed(Walk.Options.SystemSignsSha1) ?""",
+        """Planted.On("F60") || RsaSha1Signatures.IsAllowed(Walk.Options.SystemSignsSha1) ?""",
+        ["LegacyLoginTests.A_loaded_key_is_not_offered_with_what_this_system_cannot_sign"],
+    ),
+    Fault(
+        "F61",
+        "Ssh/Transport/TransportLog.cs",
+        """if (info.HostCertificate?.Authority""",
+        """if (!Planted.On("F61") && info.HostCertificate?.Authority""",
+        ["LegacyConnectionTests.A_short_key_of_the_authority_that_vouched_for_the_host_is_said_too"],
+    ),
 ]
 
 if __name__ == "__main__":

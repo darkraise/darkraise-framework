@@ -2034,7 +2034,8 @@ class FrameworkAgreeTests(unittest.TestCase):
                 ("remote", "journal", None, [0, 1]),
                 ("others", "journal", None, [0, 1]),
                 ("others", "journal", files("c", "Failed")["journal"], [0, 1]),
-                # A test that is in no part, and one that is in two.
+                # A test that is in no part, one that is in no list, and one that is in two parts.
+                ("others", "all", files(""), [1, 1]),
                 ("others", "all", files("d"), [1, 1]),
                 ("others", "all", files("ac"), [1, 1]),
                 ("others", "all", dict.fromkeys(files("c")), [1, 1]),

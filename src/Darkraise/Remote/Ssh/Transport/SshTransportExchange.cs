@@ -31,6 +31,7 @@ internal sealed class SshTransportExchange : IDisposable
                 SshAlgorithmKind.Cipher,
                 isToServer ? client.Lists.CiphersToServer : client.Lists.CiphersToClient,
                 isToServer ? server.Lists.CiphersToServer : server.Lists.CiphersToClient,
+                client.Lists,
                 server.Lists,
                 endpoint
             );

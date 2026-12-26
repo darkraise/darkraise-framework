@@ -453,6 +453,51 @@ public sealed class LegacyLoginTests
         Assert.Equal(atSignature, Warnings(logger));
     }
 
+    // One warning says both, for the size of a user's key stands nowhere else.
+    [Theory(Timeout = Limit)]
+    [InlineData("rsa", "")]
+    [InlineData("rsa1024", ", and has 1024 bits, where an RSA key should have 2048")]
+    public async Task The_warning_of_SHA1_has_the_size_of_a_short_key(string name, string size)
+    {
+        SshPrivateKey key = name == "rsa" ? LoginKeys.Rsa : LoginKeys.SmallRsa;
+        var logger = new RecordingLogger();
+        await using ScriptedLogin login = LoginTo("ssh-rsa", SshAlgorithms.Legacy, logger: logger);
+
+        await login.RunAsync([new SshPublicKeyAuthentication(key)], Take);
+
+        Assert.EndsWith(
+            $"the key {key.PublicKey.Fingerprint} signs with ssh-rsa, which is RSA with the broken hash SHA-1{size}.",
+            Assert.Single(Warnings(logger)),
+            StringComparison.Ordinal
+        );
+    }
+
+    // A signature that this system does not make costs no try: some devices hang up at the third. A system that signs is the
+    // control.
+    [Theory(Timeout = Limit)]
+    [InlineData("ssh-rsa", false, "")]
+    [InlineData("", false, "rsa-sha2-512,rsa-sha2-256")]
+    [InlineData("ssh-rsa", true, "ssh-rsa")]
+    [InlineData("", true, "rsa-sha2-512,rsa-sha2-256,ssh-rsa")]
+    public async Task A_loaded_key_is_not_offered_with_what_this_system_cannot_sign(string host, bool systemSigns, string asked)
+    {
+        await using ScriptedLogin login = LoginTo(host, SshAlgorithms.Legacy, systemSigns: () => systemSigns);
+
+        SshAuthenticationException error = await RefusedAsync(login, new SshPublicKeyAuthentication(LoginKeys.Rsa));
+
+        Assert.Equal(["none", .. Names(asked).Select(name => $"query rsa {name}")], login.Heard);
+        SshAuthenticationAttempt attempt = Assert.Single(error.Attempts);
+        if (systemSigns)
+        {
+            Assert.Equal(SshAuthenticationOutcome.Refused, attempt.Outcome);
+        }
+        else
+        {
+            Assert.Equal(SshAuthenticationOutcome.NotTried, attempt.Outcome);
+            Assert.Contains("cryptographic policy of this system", attempt.WhyNotTried, StringComparison.Ordinal);
+        }
+    }
+
     // It leaves in the refused login too. One that the server takes with SHA-2 is no reason to warn.
     [Theory(Timeout = Limit)]
     [InlineData("-", "ssh-rsa", 1)]

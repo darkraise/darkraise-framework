@@ -48,6 +48,13 @@ internal static class TransportLog
             inUse.Add(string.Create(CultureInfo.InvariantCulture, $"an RSA host key of {key.KeySize} bits"));
         }
 
+        // Only a certificate that the host was accepted by stands there.
+        if (info.HostCertificate?.Authority is { } authority && SshAlgorithms.IsLegacy(authority))
+        {
+            string size = authority.KeySize.ToString(CultureInfo.InvariantCulture);
+            inUse.Add($"a certificate authority's RSA key of {size} bits");
+        }
+
         InUse(logger, endpoint, inUse);
     }
 

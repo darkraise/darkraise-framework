@@ -76,6 +76,7 @@ interface ISshPacketLink { IReadOnlyList<string> HostKeyAlgorithms => []; }  // 
    | no profile reaches the server for another reason | "No profile of this module reaches it: " and the first kind in which `Legacy` has nothing in common with it, so that the owner of a router with CBC alone reads of its ciphers and not of its key exchange |
    | `Modern` would do | nothing is added, the two lists say it |
 
+   **(Verify)** The names in the first row are those that the connection's own policy did not offer. Where none is left: the second row's ending without "and nothing old" when ChaCha20 without strict key exchange was refused, else nothing is added, because the two lists show it.
    A server's names are escaped as before.
 4. `LegacyWouldHelp` is what `NeedsLegacy` says of the server's KEXINIT: `Legacy` reaches the server and `Modern` does not, whatever policy the connection had. For a short key it is whether the key has fewer bits than
    `Modern.MinimumRsaKeySize`; one below 1,024 bits, which no profile takes, has failed in `FromBlob` (H1). It speaks of the whole of `Legacy` and of the negotiation
@@ -90,6 +91,7 @@ interface ISshPacketLink { IReadOnlyList<string> HostKeyAlgorithms => []; }  // 
    **(amended)** A connection that uses what is weak says so to the application, and not to the log alone. `LegacyAlgorithms` also has `ssh-rsa` when the login that the server accepted was signed with it, whatever the host signed with. `UsesLegacy` is true when that list is
    not empty, or when the host's RSA key, or the RSA key that logged in, has fewer bits than `Modern.MinimumRsaKeySize`: the one thing an application asks to show a mark. A later exchange that agrees on such a name that was not said before writes the Warning once
    more with the names that are new; `Info` stays that of the first exchange, and its documentation says so. The `Info` of a hop is not reachable; the Warning names the hop, and the README says it.
+   **(Verify)** The RSA key of the authority in `Info.HostCertificate` counts like the host's, in `UsesLegacy` and in the Warning ("a certificate authority's RSA key of 1024 bits"); one that the host was not accepted by does not.
 7. Part 6's resolver knows the new names, for they stand in the tables of X2 and of `SshSignatureAlgorithms`. A name for which `IsLegacy` is true is applied like any other where a directive in a file of the user writes it out, since that
    file makes the exception for that host; what stands in the system-wide file goes by rule 7a. A pattern never stands for one (part 6, rule 34): the resolver leaves these names out of the `all` that it gives `ConfigurationValues.Assemble`.
    A `RequiredRSASize` from 1,024 to 2,047 is applied, in place of rule 34's 2,048; one below that is 1,024 and reported as rule 34 does. Each directive that brings such a name or such a size into effect is one Warning on the resolver's
@@ -184,7 +186,7 @@ static class RsaSha1Signatures  // Ssh.Keys; the one place that verifies and mak
     algorithms came later than such a server.
 
 22. A login signed as `ssh-rsa` is a Warning of its own with the key's fingerprint, written as the signed request leaves. **(amended)** Rule 6 says it on the connection too. It is not written when an agent answered with another algorithm than it was asked for: nothing leaves then.
-    An RSA key under `Modern.MinimumRsaKeySize` that signs with SHA-2 is a Warning too, with its fingerprint and its size, since it makes `UsesLegacy` true and `LegacyAlgorithms` has no name for it.
+    An RSA key under `Modern.MinimumRsaKeySize` that signs with SHA-2 is a Warning too, with its fingerprint and its size, since it makes `UsesLegacy` true and `LegacyAlgorithms` has no name for it. **(Verify)** One that signs with SHA-1 has its size in the one Warning of that.
 23. A host's RSA key needs 1,024 bits under this profile, OpenSSH's own minimum. Shorter ones no profile takes: Cisco IOS allows 768, and OpenSSH refuses those too (run). `Legacy with { MinimumRsaKeySize = 2048 }` is stricter.
     **(amended)** A host key below 1,024 bits ends the connect in the `SshAlgorithmException` of rule 3 as well, kind `HostKey`, with the size it has and `LegacyWouldHelp` false; its message says that no profile takes it and that the device needs a new key.
 24. RHEL 9 and Fedora refuse SHA-1 signatures by system policy, not HMAC-SHA1 and not the hash itself: OpenSSL says `invalid digest` and .NET throws a `CryptographicException`, which X6 would read as a bad signature. `RsaSha1Signatures`
