@@ -179,6 +179,6 @@ public sealed record HostKeyContext(RemoteEndpoint Endpoint, SshPublicKey Key)
 
         int zone = Endpoint.Host.IndexOf('%');
         string text = new IPAddress(address.GetAddressBytes()).ToString();
-        return zone < 0 ? text : text + Endpoint.Host[zone..].TrimEnd(']');
+        return zone < 0 ? text : text + Endpoint.Host[zone..];
     }
 }

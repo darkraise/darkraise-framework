@@ -344,7 +344,7 @@ internal sealed class SshChannel : IAsyncDisposable
         string message = isSession
             ? $"The server did not open a session, because {why}. Servers limit the sessions of one connection."
             : $"The server did not open {_what ?? $"a channel of the type {_type}"}, because {why}.";
-        string words = text.IsEmpty ? "" : $" It says: {RemoteText.Escape(text)}";
+        string words = text.IsEmpty ? "" : $" It says: {RemoteText.EscapeShort(text)}";
         _open.Fail(new SshChannelException(message + words, reason, _multiplexer.Link.Endpoint));
     }
 

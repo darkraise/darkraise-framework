@@ -153,7 +153,7 @@ internal sealed class SshTransportReceiver : IDisposable
         if (_identification.Line.IsEmpty)
         {
             ReadOnlySpan<byte> rest = _buffer.AsSpan(_start, _end - _start);
-            string? lastLine = rest.IsEmpty ? _identification.LastLine : RemoteText.Escape(rest);
+            string? lastLine = rest.IsEmpty ? _identification.LastLine : RemoteText.EscapeShort(rest);
             message = string.IsNullOrEmpty(lastLine)
                 ? $"The server {_transport.Endpoint} closed the connection before it identified itself."
                 : $"The server {_transport.Endpoint} closed the connection before it identified itself. Its last line was"
@@ -484,7 +484,7 @@ internal sealed class SshTransportReceiver : IDisposable
     {
         var reader = new WireReader(payload[1..], "The DISCONNECT", _transport.Endpoint);
         uint code = reader.ReadUInt32();
-        string text = RemoteText.Escape(reader.ReadString());
+        string text = RemoteText.EscapeShort(reader.ReadString());
         return new RemoteConnectionException(
             string.Create(
                 CultureInfo.InvariantCulture,

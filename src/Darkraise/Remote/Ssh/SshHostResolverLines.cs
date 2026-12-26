@@ -119,7 +119,7 @@ internal sealed class SshHostResolverLines(
     public static SshConfigurationException Refuse(SshDirective directive, Exception? innerException = null) =>
         ConfigurationText.Fail(
             directive,
-            $"{RemoteText.Escape(string.Join(' ', directive.Arguments))} is not a value of {directive.Keyword}.",
+            $"{RemoteText.EscapeShort(string.Join(' ', directive.Arguments))} is not a value of {directive.Keyword}.",
             innerException
         );
 }

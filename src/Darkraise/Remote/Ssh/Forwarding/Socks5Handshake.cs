@@ -170,7 +170,7 @@ internal static class Socks5Handshake
         }
         catch (ArgumentException)
         {
-            fault = $"its target \"{RemoteText.Escape(address)}\" is neither a host name nor an address";
+            fault = $"its target \"{RemoteText.EscapeShort(address)}\" is neither a host name nor an address";
             return null;
         }
     }

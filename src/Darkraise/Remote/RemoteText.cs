@@ -14,10 +14,11 @@ namespace Darkraise.Remote;
 public static class RemoteText
 {
     private const int StackLength = 256;
+    private const int ShortLength = 256;
 
     /// <summary>
-    /// Escapes line breaks, control characters, bidirectional controls and zero-width characters, and cuts a text that is
-    /// too long.
+    /// Escapes line breaks, control characters, bidirectional controls and zero-width characters, and cuts the text where it is
+    /// told to.
     /// </summary>
     /// <remarks>
     /// A line feed, a carriage return and a tab become <c>\n</c>, <c>\r</c> and <c>\t</c>, and every other of these characters
@@ -27,7 +28,8 @@ public static class RemoteText
     /// <param name="text">The text.</param>
     /// <param name="maxLength">
     /// The most characters of <paramref name="text"/> that are kept. Behind a text that has more, the result says how many
-    /// are missing, as in <c>…(+12 chars)</c>.
+    /// are missing, as in <c>…(+12 chars)</c>. By default the text is whole, however long it is: give a number for a text of a
+    /// server that goes into a log or a single line. The end is what is cut, where a path has the name of its file.
     /// </param>
     /// <param name="keepLineBreaks">
     /// True leaves line breaks and tabs as they are, for a text that is shown in lines, such as a banner. A carriage return
@@ -37,7 +39,7 @@ public static class RemoteText
     /// <returns>The escaped text. It is <paramref name="text"/> itself when nothing had to change.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxLength"/> is negative.</exception>
-    public static string Escape(string text, int maxLength = 256, bool keepLineBreaks = false)
+    public static string Escape(string text, int maxLength = int.MaxValue, bool keepLineBreaks = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
@@ -52,8 +54,13 @@ public static class RemoteText
             : Build(text.AsSpan(0, kept), text.Length - kept, keepLineBreaks);
     }
 
+    // What the module itself quotes in a line of a log or in a message, which has to stay short: 256 characters of it.
+    internal static string EscapeShort(string text) => Escape(text, ShortLength);
+
+    internal static string EscapeShort(ReadOnlySpan<byte> utf8) => Escape(utf8, ShortLength);
+
     // Bytes that are not UTF-8 become U+FFFD. Only what is kept is decoded: a packet's worth of text costs one count.
-    internal static string Escape(ReadOnlySpan<byte> utf8, int maxLength = 256)
+    internal static string Escape(ReadOnlySpan<byte> utf8, int maxLength)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
         int capacity = Math.Min(utf8.Length, maxLength);

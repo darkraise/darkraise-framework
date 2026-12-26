@@ -280,8 +280,9 @@ public sealed class SshPublicKeyTests
                 "sk-p256: a second application",
                 [.. skP256, .. KeyWire.Text("nistp256"), .. KeyWire.Field(p256), .. application, .. application]
             ),
-            ("rsa: 1,023 bits", KeyWire.Rsa(e, OddOf(1023))),
             ("rsa: an even modulus", KeyWire.Rsa(e, n - 1)),
+            ("rsa: an even modulus of 1,023 bits", KeyWire.Rsa(e, OddOf(1023) - 1)),
+            ("rsa: an exponent of 1 and 1,023 bits", KeyWire.Rsa(1, OddOf(1023))),
             ("rsa: a modulus of 0", KeyWire.Rsa(e, 0)),
             ("rsa: a negative modulus", KeyWire.Rsa(e, -n)),
             ("rsa: an exponent of 0", KeyWire.Rsa(0, n)),
@@ -296,6 +297,21 @@ public sealed class SshPublicKeyTests
 
         Assert.All(malformed, row => AssertRefused(row.Blob, SshKeyError.Malformed, row.Name));
         AssertRefused(KeyWire.Rsa(e, OddOf(16_385)), SshKeyError.TooLarge);
+    }
+
+    // Such a key is sound, so its owner has to make a longer one and need not look for the damage.
+    [Theory]
+    [InlineData(512)]
+    [InlineData(768)]
+    [InlineData(1023)]
+    public void A_sound_rsa_key_that_is_too_short_says_so(int bits)
+    {
+        SshKeyException error = Assert.Throws<SshKeyException>(() => SshPublicKey.FromBlob(KeyWire.Rsa(65_537, OddOf(bits))));
+
+        Assert.Equal(SshKeyError.TooSmall, error.Reason);
+        Assert.Equal(bits, error.ShortRsaKeySize);
+        Assert.Contains($"{bits} bits", error.Message, StringComparison.Ordinal);
+        Assert.Contains("1024", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

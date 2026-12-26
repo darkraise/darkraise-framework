@@ -253,6 +253,21 @@ public sealed class PuttyKeyFileTests
         Assert.Equal(SshKeyError.PassphraseRequired, Refusal(file, limits: three).Reason);
     }
 
+    [Fact]
+    public void A_stored_certificate_of_a_short_authority_is_too_small()
+    {
+        using SshPrivateKey authority = SshPrivateKey.FromEd25519(RfcSeed, "");
+        byte[] tooShort = KeyWire.Rsa(65_537, (System.Numerics.BigInteger.One << 767) + 1);
+        byte[] file = Certified(
+            new CertificateBuilder(SshPublicKey.FromBlob(Blob(RfcPublicKey)), authority)
+            {
+                Field = (name, value) => name == "authority key" ? tooShort : value,
+            }
+        );
+
+        Assert.Equal(SshKeyError.TooSmall, Refusal(file).Reason);
+    }
+
     // Verifying one takes a while when its authority has a large RSA key. The buffer that the public lines are decoded into is
     // made each time that they are read.
     [Fact]

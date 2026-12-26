@@ -18,7 +18,7 @@ internal static class ForwardMessages
         var reader = new WireReader(extra, What, endpoint);
         string address = reader.ReadText();
         uint port = reader.ReadUInt32();
-        string originator = RemoteText.Escape(reader.ReadString());
+        string originator = RemoteText.EscapeShort(reader.ReadString());
         uint originatorPort = reader.ReadUInt32();
         reader.ExpectEnd();
         return (address, RequirePort(port, What, endpoint), Join(originator, originatorPort));

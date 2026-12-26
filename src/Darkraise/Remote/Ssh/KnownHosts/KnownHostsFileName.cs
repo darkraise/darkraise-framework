@@ -95,7 +95,7 @@ internal sealed class KnownHostsFileName
 
         int zone = endpoint.Host.IndexOf('%');
         string text = TextOf(address, OperatingSystem.IsWindows());
-        return zone < 0 ? text : text + endpoint.Host[zone..].TrimEnd(']');
+        return zone < 0 ? text : text + endpoint.Host[zone..];
     }
 
     // An address without its zone, as OpenSSH writes it, which has the system do it. Every system writes the last four bytes of

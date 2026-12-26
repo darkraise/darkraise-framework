@@ -31,7 +31,7 @@ internal static class SshChannelLog
     {
         if (IsEnabled(link))
         {
-            Write(link, $"{link.Endpoint} asked for a channel of the type {RemoteText.Escape(type)} and was refused.");
+            Write(link, $"{link.Endpoint} asked for a channel of the type {RemoteText.EscapeShort(type)} and was refused.");
         }
     }
 

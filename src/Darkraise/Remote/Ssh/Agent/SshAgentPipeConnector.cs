@@ -81,7 +81,7 @@ internal sealed class SshAgentPipeConnector : SshAgentConnector
                 throw;
             }
 
-            string name = RemoteText.Escape(Name);
+            string name = RemoteText.EscapeShort(Name);
             string message =
                 error is TimeoutException
                     ? string.Create(

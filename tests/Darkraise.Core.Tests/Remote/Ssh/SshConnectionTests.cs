@@ -283,6 +283,42 @@ public sealed class SshConnectionTests
         Assert.False(connection.Closed.IsCompleted);
     }
 
+    // The first connect stores the key by the one form and the second one finds it by the other.
+    [Theory(Timeout = Limit)]
+    [InlineData("::1", "[::1]", 22)]
+    [InlineData("[::1]", "::1", 2222)]
+    public async Task An_address_that_is_known_is_known_in_brackets_and_without(string first, string second, int port)
+    {
+        using var folder = new KnownHostsFolder();
+        var asked = new ConcurrentQueue<RemoteEndpoint>();
+        var verifier = new KnownHostsVerifier(
+            folder.Write(""),
+            (prompt, _) =>
+            {
+                asked.Enqueue(prompt.Context.Endpoint);
+                return ValueTask.FromResult(HostKeyAnswer.AcceptAndRemember);
+            }
+        )
+        {
+            ReadOnlyFiles = [],
+        };
+
+        foreach (string host in new[] { first, second })
+        {
+            await using var peer = new SshServerPeer();
+            SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
+            options.Host = host;
+            options.Port = port;
+            options.HostKeyVerifier = verifier;
+            await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+            Assert.Equal(new RemoteEndpoint("::1", port), connection.Endpoint);
+            Assert.Equal($"[::1]:{port}", connection.Endpoint.ToString());
+        }
+
+        Assert.Equal([new RemoteEndpoint("::1", port)], asked);
+    }
+
     // The verifier's prompt would say yes. With the server's own key in the file the same connect
     // goes through.
     [Fact(Timeout = Limit)]

@@ -256,7 +256,7 @@ public sealed class TelnetTerminalOptions
 
             if (value is null)
             {
-                throw TerminalDialer.Invalid($"{nameof(Environment)}[{RemoteText.Escape(name)}]", "null", "set");
+                throw TerminalDialer.Invalid($"{nameof(Environment)}[{RemoteText.EscapeShort(name)}]", "null", "set");
             }
         }
     }

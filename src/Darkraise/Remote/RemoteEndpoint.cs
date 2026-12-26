@@ -13,17 +13,18 @@ namespace Darkraise.Remote;
 /// and log lines as it is. It is at most 255 bytes long in UTF-8 and does not start with <c>-</c>. It holds no white space,
 /// no control character (bidirectional controls count as such), no character that shows nothing, such as a soft hyphen or a
 /// zero-width space, and none of <c>' ` " $ \ ; &amp; &lt; &gt; | ( ) { } , * ? ! # @ /</c>. A colon, a square bracket or a
-/// percent sign appears only in an IPv6 literal, which may stand in one pair of brackets and may name a zone, as
-/// <c>[fe80::1%eth0]</c> does. A name beyond US-ASCII is looked up, and handed to a proxy, as it is written. Its ASCII form,
-/// which starts with <c>xn--</c>, is understood everywhere, and is the only one for a name with a zero-width joiner in it.
+/// percent sign appears only in an IPv6 literal, which may be given in one pair of brackets and may name a zone, as
+/// <c>[fe80::1%eth0]</c> does. <see cref="Host"/> has it without the brackets. A name beyond US-ASCII is looked up, and handed
+/// to a proxy, as it is written. Its ASCII form, which starts with <c>xn--</c>, is understood everywhere, and is the only one
+/// for a name with a zero-width joiner in it.
 /// </para>
 /// <para>
-/// Two endpoints are equal when their hosts and their ports are written alike, so the case of a letter, the brackets and the
-/// form of an address count. Whoever keeps something by host brings the name into one form first, as the module does for
-/// <c>known_hosts</c>.
+/// Two endpoints are equal when their hosts and their ports are written alike, so the case of a letter and the form of an
+/// address count, and the brackets around one do not. Whoever keeps something by host brings the name into one form first, as
+/// the module does for <c>known_hosts</c>.
 /// </para>
 /// </remarks>
-/// <param name="Host">The host name or address literal. It is neither null nor empty.</param>
+/// <param name="Host">The host name or address literal, an IPv6 one bare or in brackets. It is neither null nor empty.</param>
 /// <param name="Port">The port, from 1 to 65535.</param>
 /// <exception cref="ArgumentNullException"><paramref name="Host"/> is null.</exception>
 /// <exception cref="ArgumentException"><paramref name="Host"/> is empty, or breaks a rule above.</exception>
@@ -36,23 +37,20 @@ public sealed record RemoteEndpoint(string Host, int Port)
     // Each of these means something of its own to a shell, a URL, a list of patterns or a header.
     private const string RefusedCharacters = "'`\"$\\;&<>|(){},*?!#@/";
 
-    /// <summary>The host name or address literal.</summary>
+    /// <summary>The host name or address literal, which never has brackets.</summary>
     public string Host { get; } = RequireHost(Host, nameof(Host));
 
     /// <summary>The port, from 1 to 65535.</summary>
     public int Port { get; } = RequirePort(Port);
 
-    // The host as an address, without its brackets, or null when it is a name. A short form such as 127.1 is an address, as
-    // it is to the resolvers of the systems.
+    // The host as an address, or null when it is a name. A short form such as 127.1 is an address, as it is to the resolvers of
+    // the systems.
     internal IPAddress? Address => ParseLiteral(Host);
 
-    /// <summary>
-    /// Formats the endpoint as <c>host:port</c>, with an IPv6 literal in square brackets. A host already written in
-    /// brackets is left as it is.
-    /// </summary>
+    /// <summary>Formats the endpoint as <c>host:port</c>, with an IPv6 literal in square brackets.</summary>
     /// <returns>The text, such as <c>example.org:22</c> or <c>[::1]:22</c>.</returns>
     public override string ToString() =>
-        !Host.StartsWith('[') && Address is { AddressFamily: AddressFamily.InterNetworkV6 }
+        Address is { AddressFamily: AddressFamily.InterNetworkV6 }
             ? string.Create(CultureInfo.InvariantCulture, $"[{Host}]:{Port}")
             : string.Create(CultureInfo.InvariantCulture, $"{Host}:{Port}");
 
@@ -81,7 +79,8 @@ public sealed record RemoteEndpoint(string Host, int Port)
             }
         }
 
-        if (host.AsSpan().IndexOfAny(":[]%") >= 0 && ParseLiteral(host) is not { AddressFamily: AddressFamily.InterNetworkV6 })
+        string bare = host is ['[', .., ']'] ? host[1..^1] : host;
+        if (host.AsSpan().IndexOfAny(":[]%") >= 0 && ParseLiteral(bare) is not { AddressFamily: AddressFamily.InterNetworkV6 })
         {
             throw new ArgumentException(
                 "A host holds ':', '[', ']' or '%' only when it is an IPv6 literal, bare or in one pair of brackets.",
@@ -89,7 +88,7 @@ public sealed record RemoteEndpoint(string Host, int Port)
             );
         }
 
-        return host;
+        return bare;
     }
 
     // The ranges at the end show nothing, and a lookup drops them where known_hosts would not: a name with one of them in it
@@ -117,11 +116,6 @@ public sealed record RemoteEndpoint(string Host, int Port)
     private static IPAddress? ParseLiteral(string host)
     {
         ReadOnlySpan<char> text = host;
-        if (text is ['[', .., ']'])
-        {
-            text = text[1..^1];
-        }
-
         int zone = text.IndexOf('%');
         return
             text.IndexOfAny('[', ']') < 0

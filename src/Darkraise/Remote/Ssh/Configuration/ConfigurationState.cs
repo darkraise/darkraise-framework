@@ -239,7 +239,7 @@ internal sealed class ConfigurationState
         entry.Keyword switch
         {
             { Name: "RefuseConnection" } =>
-                $"The file refuses the connection: {RemoteText.Escape(string.Join(' ', entry.Directive.Arguments))}",
+                $"The file refuses the connection: {RemoteText.EscapeShort(string.Join(' ', entry.Directive.Arguments))}",
             { Group: ConfigurationGroup.Unknown } => "OpenSSH has no such option.",
             { Group: ConfigurationGroup.Foreign } => "The option is not one of OpenSSH's own.",
             _ => "This module does not have the option.",

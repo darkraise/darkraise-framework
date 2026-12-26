@@ -113,7 +113,7 @@ internal static class SshSession
             RemoteDiagnostics.Log(
                 link.Logger,
                 LogLevel.Debug,
-                $"The server {link.Endpoint} refused the variable {RemoteText.Escape(variable)}."
+                $"The server {link.Endpoint} refused the variable {RemoteText.EscapeShort(variable)}."
             );
         }
     }

@@ -26,7 +26,7 @@ internal static class TransportLog
         RemoteDiagnostics.Log(
             logger,
             LogLevel.Information,
-            $"Connected to {endpoint}, which is \"{RemoteText.Escape(info.ServerIdentification)}\":"
+            $"Connected to {endpoint}, which is \"{RemoteText.EscapeShort(info.ServerIdentification)}\":"
                 + $" {SshAlgorithms.NameOf(agreement.KeyExchange)}{(info.StrictKeyExchange ? " (strict)" : "")},"
                 + $" {HostKeyNameOf(agreement)}, {toServer} to the server, {toClient} to the client."
         );
@@ -114,7 +114,7 @@ internal static class TransportLog
     {
         if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
         {
-            RemoteDiagnostics.Log(logger, LogLevel.Debug, $"{endpoint} identifies itself as \"{RemoteText.Escape(line)}\".");
+            RemoteDiagnostics.Log(logger, LogLevel.Debug, $"{endpoint} identifies itself as \"{RemoteText.EscapeShort(line)}\".");
         }
     }
 
@@ -165,7 +165,7 @@ internal static class TransportLog
             logger,
             LogLevel.Debug,
             $"The host key of {context.Endpoint} came in a certificate {origin} {certificate.Authority.KeyType}"
-                + $" {certificate.Authority.Fingerprint}: key id \"{RemoteText.Escape(certificate.KeyId)}\", serial {serial},"
+                + $" {certificate.Authority.Fingerprint}: key id \"{RemoteText.EscapeShort(certificate.KeyId)}\", serial {serial},"
                 + $" valid from {validAfter} to {validBefore}."
         );
     }
@@ -204,7 +204,7 @@ internal static class TransportLog
             string names =
                 certificate.Principals.Count == 0
                     ? "no host"
-                    : $"\"{RemoteText.Escape(string.Join(", ", certificate.Principals))}\"";
+                    : $"\"{RemoteText.EscapeShort(string.Join(", ", certificate.Principals))}\"";
             RemoteDiagnostics.Log(
                 logger,
                 LogLevel.Information,

@@ -110,7 +110,9 @@ public sealed class SshCertificateTests
         }.Blob();
 
         Assert.Equal(768, Assert.Throws<SshKeyException>(() => SshPublicKey.FromBlob(tooShort)).ShortRsaKeySize);
-        Assert.Null(Assert.Throws<SshKeyException>(() => SshCertificate.FromBlob(blob)).ShortRsaKeySize);
+        SshKeyException refused = Assert.Throws<SshKeyException>(() => SshCertificate.FromBlob(blob));
+        Assert.Null(refused.ShortRsaKeySize);
+        Assert.Equal(SshKeyError.TooSmall, refused.Reason);
     }
 
     [Fact]

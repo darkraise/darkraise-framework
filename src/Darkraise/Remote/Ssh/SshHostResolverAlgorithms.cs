@@ -233,7 +233,7 @@ internal static class SshHostResolverAlgorithms
 
         if (unknown.Count > 0)
         {
-            reasons.Add($"This module does not have {RemoteText.Escape(string.Join(", ", unknown))}, and goes without.");
+            reasons.Add($"This module does not have {RemoteText.EscapeShort(string.Join(", ", unknown))}, and goes without.");
         }
 
         if (known.Count == 0)

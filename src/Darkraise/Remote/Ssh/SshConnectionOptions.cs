@@ -170,9 +170,9 @@ public sealed class SshConnectionOptions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is untrusted text as it came. <c>RemoteText.Escape(text, int.MaxValue, keepLineBreaks: true)</c> makes it fit to be
-    /// shown in a terminal, line breaks and all. By default <see cref="RemoteText.Escape(string, int, bool)"/> keeps 256
-    /// characters, which is less than most banners have; <see cref="RemoteLimits.MaxBannerLength"/> bounds them already.
+    /// This is untrusted text as it came. <see cref="RemoteText.Escape(string, int, bool)"/> makes it fit to be shown in a
+    /// terminal, with <c>keepLineBreaks: true</c> line breaks and all. <see cref="RemoteLimits.MaxBannerLength"/> bounds its
+    /// length.
     /// </para>
     /// <para>
     /// The callback runs on the flow of the connect, before the question that follows the text and on whatever thread that is,
@@ -434,7 +434,7 @@ public sealed class SshConnectionOptions
     private static string Shown(string? text) =>
         text is null ? "null"
         : text.Length == 0 ? "empty"
-        : RemoteText.Escape(text);
+        : RemoteText.EscapeShort(text);
 
     private static ArgumentException Invalid(string property, object value, string rule, Exception? cause = null) =>
         new(string.Create(CultureInfo.InvariantCulture, $"{property} is {value}; it must be {rule}."), cause);

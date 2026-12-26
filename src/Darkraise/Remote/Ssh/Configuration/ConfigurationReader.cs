@@ -292,7 +292,7 @@ internal sealed class ConfigurationReader(ConfigurationState state, bool isFinal
                 RemoteDiagnostics.Log(
                     logger,
                     LogLevel.Debug,
-                    $"Reading {ConfigurationText.Show(file.Path)} for {RemoteText.Escape(state.Query.Host)}."
+                    $"Reading {ConfigurationText.Show(file.Path)} for {RemoteText.EscapeShort(state.Query.Host)}."
                 );
                 return await LoadAsync(file, stream, cancellationToken).ConfigureAwait(false);
             }

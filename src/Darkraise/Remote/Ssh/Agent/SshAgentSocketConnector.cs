@@ -36,7 +36,7 @@ internal sealed class SshAgentSocketConnector : SshAgentConnector
             }
 
             throw new RemoteConnectionException(
-                $"The socket {RemoteText.Escape(Path)} of the SSH agent could not be opened: {failure.SocketErrorCode}.",
+                $"The socket {RemoteText.EscapeShort(Path)} of the SSH agent could not be opened: {failure.SocketErrorCode}.",
                 isTransient: true,
                 innerException: failure
             );

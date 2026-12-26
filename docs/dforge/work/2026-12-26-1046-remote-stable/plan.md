@@ -200,7 +200,7 @@ Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/Channels`, `S/SshConnect
 Delivers: asked 20, 40 · Needs: phase 4 · Changes: `R/Connections`, `R/RemoteTimeoutException.cs`, their tests, README · about 50 KB to read
 - Rule 9, rows 17 to 19; T-7
 
-### Phase 10: Endpoints, texts and keys
+### Phase 10: Endpoints, texts and keys (done)
 Delivers: asked 20, 40 · Needs: phase 4 · Changes: `R/RemoteEndpoint.cs`, `R/RemoteText.cs`, `S/Keys`, `S/Authentication/SshPublicKeyAuthentication.cs`, `S/Agent/SshAgentConnector.cs`, their tests, README · about 45 KB to read
 - Rule 10, rows 21, 24, 28 and 29; AA-13
 
@@ -358,3 +358,11 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 9 · Changed tests, none asks less: `AssertNames` and `AssertQuotes` of the two answer tests expect the host where the refusal is transient (row 19), and the callbacks take the request. F21 is planted in both kinds of proxy; `planted.md` says so
 - 2026-12-26 · phase 9 · Check: 47, 44 and 46 s for `tools/remote-check.sh`, 6,006 and 381 tests. The paper differs from that of phase 8 in rows 17 and 18 alone; row 19 changes no line of it
 - 2026-12-26 · phase 9 · F21 and F22 found, 30 s. `before_push.sh guards` on dffcd27b1 well: 36,812, 102 and 6,148 tests, none failed; one and 124 of the last two skipped. The lists were not run
+- 2026-12-26 · phase 10 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 10 · Row 21. An endpoint whose brackets are damaged is refused as before: one pair comes off, and what is left has to be an IPv6 literal without any. `HttpConnectRoute`, the prompts and the texts have the brackets by `ToString`
+- 2026-12-26 · phase 10 · Row 24. The module's 56 calls that relied on 256 go through the internal `RemoteText.EscapeShort`, and its overload for bytes has no default any more, so that `Escape` never cuts unasked. The six places of the SFTP code that gave a text's own length to get round the cut give none now. The serial options of the Windows half, which sees no internal member, say 256 themselves
+- 2026-12-26 · phase 10 · Row 28. `TooSmall` is said last, of a key with nothing else wrong: a short modulus that is even, or beside a wrong exponent, is `Malformed`, and has no size for the message about old servers either. A certificate over or by such a key has the reason too, also in a PuTTY file, as `TooLarge` has it
+- 2026-12-26 · phase 10 · Row 29. A path with U+0000 in it is an `ArgumentException` of the constructor now; before, the login passed it over. No path of an `ssh_config` file can hold one
+- 2026-12-26 · phase 10 · Changed tests, none asks less: the short keys of `RsaSha1Tests`, `SshPublicKeyTests`, `SshCertificateTests` and `PemKeyFileTests` expect `TooSmall`; the cap of `RemoteTextTests` is given as 256, and its bytes go through `EscapeShort`; `ToString_KeepsAHostAlreadyInBrackets` is `ToString_PutsOnePairOfBracketsAroundAHostGivenInBrackets`
+- 2026-12-26 · phase 10 · `KeyFilePathTests` changes the current directory of the process, so nothing runs beside it. N33 needs Linux and is skipped here: AA-13 stays unproved until push 2
+- 2026-12-26 · phase 10 · Check: 47 s for `tools/remote-check.sh`, 6,023 and 381 tests. The paper differs from that of phase 9 in rows 24 and 28 alone; rows 21 and 29 change no line of it

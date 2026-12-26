@@ -265,7 +265,7 @@ internal sealed class ConfigurationTokens(ConfigurationState state)
                 int end = rest.IndexOf('}');
                 length = end + 1;
                 value = end < 0 ? null : Machine.Variable(rest[2..end].ToString());
-                reason = value is null ? $"{RemoteText.Escape(rest[..Math.Max(length, 2)].ToString())} is not set." : null;
+                reason = value is null ? $"{RemoteText.EscapeShort(rest[..Math.Max(length, 2)].ToString())} is not set." : null;
             }
             else
             {
@@ -340,7 +340,7 @@ internal sealed class ConfigurationTokens(ConfigurationState state)
 
         if (value is null)
         {
-            reason ??= $"{RemoteText.Escape(token.ToString())} stands for nothing here.";
+            reason ??= $"{RemoteText.EscapeShort(token.ToString())} stands for nothing here.";
         }
 
         return value;

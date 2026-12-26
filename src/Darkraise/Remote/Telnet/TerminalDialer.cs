@@ -110,7 +110,7 @@ internal sealed record TerminalDialer
     public static string Shown(string? text) =>
         text is null ? "null"
         : text.Length == 0 ? "empty"
-        : RemoteText.Escape(text);
+        : RemoteText.EscapeShort(text);
 
     // Opens the way to the endpoint. The connect is over when the stream is there, because neither protocol has a handshake to
     // wait for. Whatever this throws, nothing is left open.

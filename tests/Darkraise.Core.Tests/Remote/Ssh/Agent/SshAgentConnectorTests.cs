@@ -166,6 +166,27 @@ public sealed class SshAgentConnectorTests : IDisposable
         );
     }
 
+    // What the comment of NamedPipe warns of: the socket stands where any user may make one.
+    [Fact(Timeout = Limit)]
+    public async Task A_named_pipe_is_elsewhere_a_socket_in_the_folder_for_temporary_files()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has named pipes.");
+        string name = NewPipeName();
+        string path = Path.Combine(Path.GetTempPath(), "CoreFxPipe_" + name);
+        using Socket listener = Listen(path);
+        try
+        {
+            await ListAndSignAsync(
+                SshAgentConnector.NamedPipe(name),
+                async () => new NetworkStream(await listener.AcceptAsync(Token), ownsSocket: true)
+            );
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact(Timeout = Limit)]
     public async Task An_agent_answers_over_a_Unix_socket()
     {

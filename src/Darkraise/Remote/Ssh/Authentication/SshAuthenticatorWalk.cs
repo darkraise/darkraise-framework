@@ -177,7 +177,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         var attempt = new SshAuthenticationAttempt(method, offer?.Key.Fingerprint, outcome)
         {
             WhyNotTried = whyNotTried,
-            CertificateId = certificate is null ? null : RemoteText.Escape(certificate.KeyId),
+            CertificateId = certificate is null ? null : RemoteText.EscapeShort(certificate.KeyId),
         };
         _attempts.Add(attempt);
         if (offer is not null)
@@ -291,7 +291,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         string accepted =
             _acceptedMethods.Length == 0
                 ? "The server names no method that it accepts."
-                : $"The server accepts {RemoteText.Escape(string.Join(", ", _acceptedMethods))}.";
+                : $"The server accepts {RemoteText.EscapeShort(string.Join(", ", _acceptedMethods))}.";
         return $"The login to {Link.Endpoint} failed: {tried}. {accepted}";
     }
 

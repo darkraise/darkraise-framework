@@ -345,7 +345,7 @@ public sealed class SshConnection : IAsyncDisposable
         SshChannel channel = await _channels
             .OpenAsync(
                 "direct-tcpip",
-                $"a tunnel to {RemoteText.Escape(target.ToString())}",
+                $"a tunnel to {RemoteText.EscapeShort(target.ToString())}",
                 TargetOf(target),
                 SshErrorOutput.Discard,
                 sink: null,
@@ -436,12 +436,12 @@ public sealed class SshConnection : IAsyncDisposable
     }
 
     // string host, uint32 port, and the address and port the connection came from (RFC 4254 section 7.2). This side listens
-    // nowhere, so the last two say what `ssh -W` says. A literal goes out without brackets, as the system of the server reads it.
+    // nowhere, so the last two say what `ssh -W` says. An endpoint's host has no brackets, which the
+    // system of the server would not read.
     private static byte[] TargetOf(RemoteEndpoint target)
     {
-        string host = target.Host;
         using var body = new WireBuffer();
-        body.WriteText(host.StartsWith('[') ? host[1..^1] : host);
+        body.WriteText(target.Host);
         body.WriteUInt32((uint)target.Port);
         body.WriteText("127.0.0.1");
         body.WriteUInt32(65_535);

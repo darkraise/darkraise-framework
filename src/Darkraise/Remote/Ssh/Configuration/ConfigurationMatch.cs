@@ -66,7 +66,7 @@ internal readonly record struct ConfigurationMatch(bool IsMatch, bool WantsFinal
 
             if (!isKnown)
             {
-                reason ??= $"This module does not know the criterion {RemoteText.Escape(name)}.";
+                reason ??= $"This module does not know the criterion {RemoteText.EscapeShort(name)}.";
                 continue;
             }
 
@@ -156,7 +156,7 @@ internal readonly record struct ConfigurationMatch(bool IsMatch, bool WantsFinal
     }
 
     private static SshConfigurationException NoNetwork(SshDirective directive, string text) =>
-        ConfigurationText.Fail(directive, $"{RemoteText.Escape(text)} is not a network.");
+        ConfigurationText.Fail(directive, $"{RemoteText.EscapeShort(text)} is not a network.");
 
     private static IReadOnlyList<IPAddress> AddressesOf(ConfigurationState state, SshDirective directive)
     {

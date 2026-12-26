@@ -155,7 +155,7 @@ internal sealed partial class SftpSession
             }
 
             throw new SftpException(
-                $"\"{RemoteText.Escape(path, path.Length)}\" already exists on the server.",
+                $"\"{RemoteText.Escape(path)}\" already exists on the server.",
                 SftpError.FileAlreadyExists,
                 path,
                 Settings.Endpoint,

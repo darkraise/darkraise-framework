@@ -95,7 +95,7 @@ internal sealed class SshSessionStart
     }
 
     public static SshSessionStart Subsystem(string name, IRemoteByteSink? sink) =>
-        new("subsystem", $"to start the subsystem {RemoteText.Escape(name)}", TextOf(name, "The name of the subsystem"))
+        new("subsystem", $"to start the subsystem {RemoteText.EscapeShort(name)}", TextOf(name, "The name of the subsystem"))
         {
             ErrorOutput = SshErrorOutput.Discard,
             Sink = sink,
@@ -171,7 +171,7 @@ internal sealed class SshSessionStart
                 throw Invalid(Property, "holds a name that is empty or has a '=' in it, which no variable has");
             }
 
-            string variable = $"{Property}[{RemoteText.Escape(name)}]";
+            string variable = $"{Property}[{RemoteText.EscapeShort(name)}]";
             using var body = new WireBuffer();
             body.WriteBytes(TextOf(name, variable));
             body.WriteBytes(TextOf(value ?? throw Invalid(variable, MustBeSet), variable));

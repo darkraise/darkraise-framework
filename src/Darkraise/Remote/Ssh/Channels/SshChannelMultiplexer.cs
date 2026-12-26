@@ -352,7 +352,7 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
     // the refusal finds room for another one.
     internal void Refuse(SshChannelOffer offer, SshChannelOpenFailure reason, string message)
     {
-        byte[] text = Encoding.UTF8.GetBytes(RemoteText.Escape(message));
+        byte[] text = Encoding.UTF8.GetBytes(RemoteText.EscapeShort(message));
         Budget.Leave(offer.Window);
         bool isOwed;
         lock (_gate)
@@ -705,7 +705,7 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
         else if (type.SequenceEqual("exit-signal"u8))
         {
             // The signal's name; whether a core was dumped, a text and its language say nothing that TerminalExit has.
-            exit = new TerminalExit(Signal: RemoteText.Escape(reader.ReadString()));
+            exit = new TerminalExit(Signal: RemoteText.EscapeShort(reader.ReadString()));
             _ = reader.ReadBoolean();
             _ = reader.ReadString();
             _ = reader.ReadString();

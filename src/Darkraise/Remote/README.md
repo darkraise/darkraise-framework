@@ -222,7 +222,8 @@ options.Authentication =
 
 `agent` is an `SshAgentConnector`: `Default`, which is also meant when none is given, is the agent that OpenSSH's
 programs would ask, by `SSH_AUTH_SOCK` or on Windows by its pipe. For PuTTY's agent there is a connector of its own (On
-Windows). `keyFiles` are paths, in which `~` has no meaning.
+Windows). `keyFiles` are paths, in which `~` has no meaning. A relative one starts in the directory that is the current
+one when the object is made, and names the same file at each reconnect.
 
 - **An agent never ends a login.** Where none runs, or where it does not sign, the login goes on with the next way.
   OpenSSH closes the connection after six refused keys by default, and an agent may hold more: `OnlyKeys` names those to
@@ -1624,7 +1625,7 @@ is one.
 | `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why: `AdministrativelyProhibited`, `ConnectFailed`, `UnknownChannelType` or `ResourceShortage` when it was not opened, `RequestRefused` when the server refused the terminal, the command or the subsystem, `Closed`, or `Other` for a code of the server's own, which is in the message. | for `ConnectFailed` and `ResourceShortage` |
 | `SshForwardException` | A forward does not listen, on this machine (`CannotListen`) or on the server (`RefusedByServer`), or a program asked a dynamic one for what it does not do (`UnusableRequest`). `Reason` says which. The connection goes on. | for a port of this machine that is in use |
 | `SftpException` | The SFTP server refused a request, or a request cannot be made of this server or this file. The client and the connection go on. `Reason` says what kind of refusal it is, `Path` what was refused, and `ServerMessage` what the server said about it. | no |
-| `SshKeyException` | A key or a certificate could not be read. `Reason` is `Malformed`, `Unsupported`, `PassphraseRequired`, `WrongPassphrase` or `TooLarge`. Only a program that loads keys itself meets it. | no |
+| `SshKeyException` | A key or a certificate could not be read. `Reason` is `Malformed`, `Unsupported`, `PassphraseRequired`, `WrongPassphrase`, `TooLarge`, or `TooSmall` for an RSA key of fewer than 1,024 bits. Only a program that loads keys itself meets it. | no |
 | `SshAgentException` | An agent could not be reached (`Unavailable`), said no (`Refused`) or made no sense (`Malformed`). Only a program that uses `SshAgentClient` itself meets it. | for `Unavailable` |
 | `SshConfigurationException` | An `ssh_config` file could not be read, holds what no such file may hold, or has lines that are not applied and must not be passed over, which are in `NotApplied`. The message names the file and the line. | no |
 
@@ -1698,9 +1699,9 @@ was tried and which key file did not open.
 
 - **Text from the other side is data.** A banner, a prompt, a server's identification, the comment of a key or a name
   in a certificate can forge a line of a log, drive a terminal or hide a part of itself. The members that give it as it
-  came say so. Pass it through `RemoteText.Escape` before it is shown or logged. That keeps 256 characters by default,
-  which is less than most banners have: `RemoteText.Escape(banner, int.MaxValue, keepLineBreaks: true)` keeps all of
-  one, in its lines.
+  came say so. Pass it through `RemoteText.Escape` before it is shown or logged. That keeps all of
+  it: `RemoteText.Escape(banner, keepLineBreaks: true)` keeps a banner in its lines, and with a number, as in
+  `RemoteText.Escape(name, 256)`, the text is cut there and says how much is missing.
 - **A secret is a `RemoteSecret`,** never a `string`: a password, a passphrase or an answer to a prompt. It owns a
   buffer that it clears when it is disposed. A private key is an `SshPrivateKey`, which signs inside the module and
   never gives its private half away.

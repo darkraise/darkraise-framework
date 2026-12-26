@@ -80,7 +80,7 @@ internal sealed class HttpConnectRouteAnswer(RemoteEndpoint proxy, RemoteEndpoin
         int status = ((line[9] - '0') * 100) + ((line[10] - '0') * 10) + (line[11] - '0');
         if (status is < 100 or > 299)
         {
-            string words = RemoteText.Escape(line.TrimEnd((byte)'\r'));
+            string words = RemoteText.EscapeShort(line.TrimEnd((byte)'\r'));
             if (status == ProxyAuthenticationRequired)
             {
                 throw NotLoggedIn(words);
@@ -105,5 +105,5 @@ internal sealed class HttpConnectRouteAnswer(RemoteEndpoint proxy, RemoteEndpoin
         };
 
     private RemoteProtocolException NotHttp() =>
-        Malformed($"does not speak HTTP/1.1: its answer starts with \"{RemoteText.Escape(Kept.Span)}\"");
+        Malformed($"does not speak HTTP/1.1: its answer starts with \"{RemoteText.EscapeShort(Kept.Span)}\"");
 }

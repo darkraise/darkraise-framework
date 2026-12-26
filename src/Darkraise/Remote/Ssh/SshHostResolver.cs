@@ -300,7 +300,7 @@ public sealed class SshHostResolver
                     jump,
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"the jump hosts go in a circle: {RemoteText.Escape(one.HostName)} port {one.Port} is on the way twice."
+                        $"the jump hosts go in a circle: {RemoteText.EscapeShort(one.HostName)} port {one.Port} is on the way twice."
                     )
                 );
             }
@@ -337,7 +337,7 @@ public sealed class SshHostResolver
     // and the name of the local user.
     private static void RequireTarget(SshHostConfiguration read)
     {
-        string host = RemoteText.Escape(read.HostName);
+        string host = RemoteText.EscapeShort(read.HostName);
         try
         {
             _ = new RemoteEndpoint(read.HostName, read.Port);
@@ -381,6 +381,6 @@ public sealed class SshHostResolver
         string line = ConfigurationText.At(one.Directive.File, one.Directive.Line);
         return one.Directive.Keyword == Refusal
             ? $"{line}: {one.Reason}"
-            : $"{line}: {RemoteText.Escape(one.Directive.Keyword)} is not applied to {RemoteText.Escape(one.Host)}. {one.Reason}";
+            : $"{line}: {RemoteText.EscapeShort(one.Directive.Keyword)} is not applied to {RemoteText.EscapeShort(one.Host)}. {one.Reason}";
     }
 }

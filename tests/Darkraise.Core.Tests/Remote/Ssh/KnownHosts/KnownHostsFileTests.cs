@@ -114,6 +114,33 @@ public sealed class KnownHostsFileTests : IDisposable
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
+    // A person types an address bare and a Uri has it in brackets. Neither may make a known host a new one.
+    [Theory]
+    [InlineData(22, false)]
+    [InlineData(22, true)]
+    [InlineData(2222, false)]
+    [InlineData(2222, true)]
+    public async Task An_address_in_brackets_is_the_same_host_as_one_without(int port, bool hashHost)
+    {
+        foreach ((string stored, string asked) in new[] { ("::1", "[::1]"), ("[::1]", "::1") })
+        {
+            KnownHostsFile file = _folder.Write("");
+            await file.AddAsync(new RemoteEndpoint(stored, port), Key(Old), hashHost, Token);
+
+            Assert.Equal([Key(Old)], await file.GetKeysAsync(new RemoteEndpoint(asked, port), Token));
+            Assert.Equal(new RemoteEndpoint(stored, port), new RemoteEndpoint(asked, port));
+            if (!hashHost)
+            {
+                Assert.Equal((port == 22 ? "::1" : "[::1]:2222") + $" {Old}\n", _folder.Read());
+            }
+        }
+
+        foreach (string refused in new[] { "[::1", "::1]", "[[::1]]", "[name]" })
+        {
+            Assert.Throws<ArgumentException>(() => new RemoteEndpoint(refused, port));
+        }
+    }
+
     // What the inet_ntop of Windows and that of glibc write for them.
     [Theory]
     [InlineData("192.0.2.1", "192.0.2.1", "192.0.2.1")]

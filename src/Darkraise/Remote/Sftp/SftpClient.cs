@@ -323,7 +323,7 @@ public sealed partial class SftpClient : IAsyncDisposable
 
     private static string NamingOperation(string newPath) => $"give the name {Quote(newPath)} to";
 
-    private static string Quote(string path) => $"\"{RemoteText.Escape(path, path.Length)}\"";
+    private static string Quote(string path) => $"\"{RemoteText.Escape(path)}\"";
 
     private SftpException AlreadyExists(string path, string serverMessage = "") =>
         new(

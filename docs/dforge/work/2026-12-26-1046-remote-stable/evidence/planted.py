@@ -259,6 +259,20 @@ FAULTS = [
         """isTransient && !Planted.On("F22") ? target : proxy)""",
         ["ProxyRouteTests.A_refusal_is_about_the_host_only_where_the_proxy_did_not_reach_it"],
     ),
+    Fault(
+        "F23",
+        "RemoteEndpoint.cs",
+        "        return bare;",
+        """        return Planted.On("F23") ? host : bare;""",
+        ["KnownHostsFileTests.An_address_in_brackets_is_the_same_host_as_one_without"],
+    ),
+    Fault(
+        "F24",
+        "RemoteText.cs",
+        "        || char.IsControl(c)\n",
+        """        || (char.IsControl(c) && !(c == '\\u001B' && Planted.On("F24")))\n""",
+        ["RemoteTextTests.Escapes_these_characters_and_no_other"],
+    ),
 ]
 
 

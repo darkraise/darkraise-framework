@@ -125,7 +125,7 @@ Darkraise.Remote.RemoteSecret new(ReadOnlySpan<Byte> utf8)
 Darkraise.Remote.RemoteSecret static RemoteSecret FromText(ReadOnlySpan<Char> text)
 Darkraise.Remote.RemoteSecret void Dispose()
 Darkraise.Remote.RemoteText T: static class
-Darkraise.Remote.RemoteText static String Escape(String text, Int32 maxLength = 256, Boolean keepLineBreaks = false)
+Darkraise.Remote.RemoteText static String Escape(String text, Int32 maxLength = 2147483647, Boolean keepLineBreaks = false)
 Darkraise.Remote.RemoteTimeoutException RemotePhase? Phase { get; init; }
 Darkraise.Remote.RemoteTimeoutException T: open class : RemoteException, ISerializable
 Darkraise.Remote.RemoteTimeoutException new(String message, RemoteEndpoint? endpoint = null, Exception? innerException = null)
@@ -559,6 +559,7 @@ Darkraise.Remote.Ssh.Keys.SshKeyError Malformed = 0
 Darkraise.Remote.Ssh.Keys.SshKeyError PassphraseRequired = 3
 Darkraise.Remote.Ssh.Keys.SshKeyError T: enum : Int32
 Darkraise.Remote.Ssh.Keys.SshKeyError TooLarge = 4
+Darkraise.Remote.Ssh.Keys.SshKeyError TooSmall = 5
 Darkraise.Remote.Ssh.Keys.SshKeyError Unsupported = 1
 Darkraise.Remote.Ssh.Keys.SshKeyError WrongPassphrase = 2
 Darkraise.Remote.Ssh.Keys.SshKeyException SshKeyError Reason { get; }

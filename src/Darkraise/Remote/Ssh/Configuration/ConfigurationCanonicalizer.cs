@@ -57,7 +57,10 @@ internal static class ConfigurationCanonicalizer
             && !isAllowed
         )
         {
-            throw ConfigurationText.Fail(fallback, $"the host {RemoteText.Escape(name)} was not found in the CanonicalDomains.");
+            throw ConfigurationText.Fail(
+                fallback,
+                $"the host {RemoteText.EscapeShort(name)} was not found in the CanonicalDomains."
+            );
         }
 
         return isWhole ? name : await FollowAsync(state, name, cancellationToken).ConfigureAwait(false);

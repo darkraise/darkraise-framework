@@ -511,7 +511,6 @@ public sealed class PemKeyFileTests
             Pkcs1(With(numbers, 0, -numbers[0])),
             // The right bytes without the zero in front of them, which makes the number negative.
             Pkcs1(With(numbers, 0, numbers[0] - BigInteger.Pow(2, 1_024))),
-            Pkcs1(With(numbers, 0, BigInteger.Pow(2, 512) + 1)),
             Pkcs1(With(numbers, 1, 1)),
             Pkcs1(With(numbers, 1, 65_539)),
             Pkcs1(With(numbers, 2, numbers[2] + 2)),
@@ -543,6 +542,7 @@ public sealed class PemKeyFileTests
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+        AssertReason(SshKeyError.TooSmall, Pem("RSA PRIVATE KEY", Pkcs1(With(numbers, 0, BigInteger.Pow(2, 512) + 1))));
         byte[] tooLarge = Pkcs1(With(numbers, 0, BigInteger.Pow(2, 16_384) + 1));
 
         // The arithmetic takes minutes for the numbers that a file has room for. No buffer is made for one of them, only that for

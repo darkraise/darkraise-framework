@@ -11,7 +11,10 @@ namespace Darkraise.Remote.Ssh.Keys;
 [Experimental("DRREMOTE001")]
 public sealed record SshPassphraseRequest(string Path, int Attempt)
 {
-    /// <summary>The key file, as the caller named it.</summary>
+    /// <summary>
+    /// The key file: the full path with <see cref="Authentication.SshPublicKeyAuthentication"/>, and with
+    /// <see cref="SshPrivateKey.LoadAsync"/> the path that the caller gave.
+    /// </summary>
     public string Path
     {
         get;

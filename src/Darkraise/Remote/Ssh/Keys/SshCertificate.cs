@@ -125,7 +125,8 @@ public sealed class SshCertificate
     /// <exception cref="SshKeyException">
     /// The bytes are no certificate, or its signature does not hold (<see cref="SshKeyError.Malformed"/>). It is of a type this
     /// module does not know, or a plain key (<see cref="SshKeyError.Unsupported"/>). It passes a limit
-    /// (<see cref="SshKeyError.TooLarge"/>).
+    /// (<see cref="SshKeyError.TooLarge"/>). Its key or that of its authority is an RSA key of fewer than 1,024 bits
+    /// (<see cref="SshKeyError.TooSmall"/>).
     /// </exception>
     public static SshCertificate FromBlob(ReadOnlySpan<byte> blob, RemoteLimits? limits = null)
     {

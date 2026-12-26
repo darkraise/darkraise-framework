@@ -105,7 +105,7 @@ internal static class SftpLog
             RemoteDiagnostics.Log(
                 settings.Logger,
                 LogLevel.Debug,
-                $"The partial file {Quote(path)} is not used: {RemoteText.Escape(reason)}."
+                $"The partial file {Quote(path)} is not used: {RemoteText.EscapeShort(reason)}."
             );
         }
     }
@@ -162,9 +162,9 @@ internal static class SftpLog
 
     private static string NameOf(SftpSessionSettings settings) => settings.Endpoint?.ToString() ?? "a server without an address";
 
-    private static string Quote(string path) => $"\"{RemoteText.Escape(path, path.Length)}\"";
+    private static string Quote(string path) => $"\"{RemoteText.Escape(path)}\"";
 
     // The module's own messages are escaped already. Those of the local file system hold paths as they are.
     private static string Describe(Exception failure) =>
-        failure is RemoteException ? failure.Message : RemoteText.Escape(failure.Message, failure.Message.Length);
+        failure is RemoteException ? failure.Message : RemoteText.Escape(failure.Message);
 }

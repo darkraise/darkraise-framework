@@ -34,9 +34,9 @@ One row a gap. The phase fills **Tests** in its commit, several with `;`: `Class
 | N28 | 31 | What the README says of a key or secret that is disposed under a reconnecting connection is what happens (T-2) | 8 | SshReconnectingConnectionTests.What_time_does_not_mend_stops_it_at_once |
 | N29 | 9 | Two proxies in a row, each with a login: each question names its own, and no login goes to the other | 9 | ProxyRouteTests.Each_of_two_proxies_is_named_in_its_question_and_gets_its_own_login |
 | N30 | 13 | The endpoint for each SOCKS reply and for HTTP 403, 407, 502 and 504: the host where it was not reached, else the proxy | 9 | ProxyRouteTests.A_refusal_is_about_the_host_only_where_the_proxy_did_not_reach_it |
-| N31 | 10 | `[::1]` finds a line that was stored for `::1`, and the other way, with port 22 and another; `[::1`, `[[::1]]` and `[name]` are refused | 10 | |
-| N32 | 13 | A line of the module's own log is no longer than before, and `Escape` splits no character when it is told to cut | 10 | |
-| N33 | 13 | A named pipe as an agent on Linux does what its comment says (AA-13, not settled) | 10 | |
+| N31 | 10 | `[::1]` finds a line that was stored for `::1`, and the other way, with port 22 and another; `[::1`, `[[::1]]` and `[name]` are refused | 10 | KnownHostsFileTests.An_address_in_brackets_is_the_same_host_as_one_without |
+| N32 | 13 | A line of the module's own log is no longer than before, and `Escape` splits no character when it is told to cut | 10 | SshChannelLogTests.A_long_type_of_the_server_makes_no_long_line; RemoteTextTests.The_modules_own_quotes_are_cut_at_256_characters_and_split_none; RemoteTextTests.Caps_without_splitting_a_surrogate_pair |
+| N33 | 13 | A named pipe as an agent on Linux does what its comment says (AA-13, not settled) | 10 | SshAgentConnectorTests.A_named_pipe_is_elsewhere_a_socket_in_the_folder_for_temporary_files |
 | N34 | 8 | After the lost answer to the second rename the same call is made again: `IsTransient` is right about it (AR-1, not settled) | 11 | |
 | N35 | 8 | In all four calls the old content is at `OldContentPath` or at `Path`, the new at `NewContentPath`, null once it is in place | 11 | |
 | N36 | 11 | Two sessions made from one options object: each hears its own mode alone | 11 | |

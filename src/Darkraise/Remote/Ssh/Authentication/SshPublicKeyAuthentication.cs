@@ -63,7 +63,8 @@ public sealed class SshPublicKeyAuthentication : SshAuthenticationMethod
     /// </para>
     /// </remarks>
     /// <param name="keyFiles">
-    /// The paths, as the file system takes them: <c>~</c> has no meaning. The list is copied.
+    /// The paths, as the file system takes them: <c>~</c> has no meaning. A relative one starts in the directory that is the
+    /// current one now, and stays the same file when that changes before a reconnect. The list is copied.
     /// </param>
     /// <param name="passphrase">
     /// Gives the passphrase of an encrypted file, as <see cref="SshPrivateKey.LoadAsync"/> asks for it, or null to pass the
@@ -72,7 +73,7 @@ public sealed class SshPublicKeyAuthentication : SshAuthenticationMethod
     /// <see cref="SshAuthenticationMethod"/> says what else holds for a callback.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="keyFiles"/> or one of the paths is null.</exception>
-    /// <exception cref="ArgumentException">One of the paths is empty.</exception>
+    /// <exception cref="ArgumentException">One of the paths is empty or holds the character U+0000.</exception>
     public SshPublicKeyAuthentication(
         IReadOnlyList<string> keyFiles,
         Func<SshPassphraseRequest, CancellationToken, ValueTask<RemoteSecret?>>? passphrase = null
@@ -80,9 +81,10 @@ public sealed class SshPublicKeyAuthentication : SshAuthenticationMethod
     {
         ArgumentNullException.ThrowIfNull(keyFiles);
         _files = [.. keyFiles];
-        foreach (string file in _files)
+        for (int i = 0; i < _files.Length; i++)
         {
-            ArgumentException.ThrowIfNullOrEmpty(file, nameof(keyFiles));
+            ArgumentException.ThrowIfNullOrEmpty(_files[i], nameof(keyFiles));
+            _files[i] = Path.GetFullPath(_files[i]);
         }
 
         _passphrase = passphrase;

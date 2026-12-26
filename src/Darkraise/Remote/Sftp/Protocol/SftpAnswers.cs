@@ -237,9 +237,9 @@ internal static class SftpAnswers
     {
         var reader = new WireReader(status, StatusMessage, endpoint);
         SftpError code = ReadCode(ref reader);
-        string said = reader.End ? "" : RemoteText.Escape(reader.ReadString());
+        string said = reader.End ? "" : RemoteText.EscapeShort(reader.ReadString());
         string reason = Describe(code);
-        string where = path is null ? "" : $" \"{RemoteText.Escape(path)}\"";
+        string where = path is null ? "" : $" \"{RemoteText.EscapeShort(path)}\"";
         string more = IsStandard(said, code, reason) ? "" : $" It says: \"{said}\".";
         return new SftpException($"The server refused to {operation}{where}: {reason}.{more}", code, path, endpoint, said);
     }
