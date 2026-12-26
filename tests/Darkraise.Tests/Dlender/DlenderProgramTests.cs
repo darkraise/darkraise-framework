@@ -3,6 +3,7 @@ using Darkraise.Dlender;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
+using Darkraise.Models;
 using Darkraise.Models.Building;
 using Darkraise.Models.Gltf;
 using Darkraise.Tests.Models.Comparing;
@@ -470,6 +471,31 @@ public sealed class DlenderProgramTests : IDisposable
             ),
             StringComparison.Ordinal
         );
+    }
+
+    [Fact]
+    public void Build_lets_a_figure_walk_and_looks_at_it()
+    {
+        string doll = Write("doll.json", WalkingDoll.Text);
+
+        (_, JsonElement answer) = Run("build", doll, "--strict", "--out", In("out"));
+        (_, JsonElement part) = Run("build", doll, "--only", "body", "--out", In("out"));
+
+        Assert.True(answer.GetProperty("ok").GetBoolean(), answer.ToString());
+        JsonElement gates = answer.GetProperty("gates");
+        foreach (string gate in new[] { "tornEdges", "groundGap", "pokingPercent", "paintRigNumbers" })
+            Assert.True(gates.GetProperty(gate).GetProperty("ok").GetBoolean(), gate);
+        Assert.Equal(
+            ["outlines", "colours", "face"],
+            answer.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name)
+        );
+        Assert.True(answer.GetProperty("steps").TryGetProperty("walk", out _));
+        using PixelBuffer moments = Open(answer.GetProperty("files").GetProperty("walk").GetString()!);
+        Assert.True(moments.Width > moments.Height);
+        Model model = ModelReaderRegistry.CreateDefault().ReadFile(answer.GetProperty("files").GetProperty("model").GetString()!);
+        Assert.Equal("walk", Assert.Single(model.Animations).Name);
+        Assert.Contains("alone", part.GetProperty("notMeasured").GetProperty("motion").GetString(), StringComparison.Ordinal);
+        Assert.False(part.GetProperty("files").TryGetProperty("walk", out _));
     }
 
     [Fact]

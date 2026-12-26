@@ -45,7 +45,7 @@ public sealed class FigureFile
     /// <summary>The numbers typed for the paint of the figure and of its parts.</summary>
     public required int PaintNumbers { get; init; }
 
-    /// <summary>The numbers typed for the bones of the figure, and for how its parts follow them.</summary>
+    /// <summary>The numbers typed for the bones of the figure, for how its parts follow them, and for its walk.</summary>
     public required int RigNumbers { get; init; }
 
     /// <summary>Its parts, those of a mirror and those that are guides included, in their order.</summary>
@@ -57,6 +57,9 @@ public sealed class FigureFile
     /// <summary>Whether the file has bones, for <see cref="FigureRig"/>.</summary>
     public bool IsRigged => Rig is not null;
 
+    /// <summary>Whether the file says how the figure walks, for <see cref="WalkClip"/>.</summary>
+    public bool IsWalking => Walk is not null;
+
     /// <summary>Where the face is in one of the pictures, or null when the file does not say.</summary>
     public FaceBox? Face => Paint.Face;
 
@@ -65,6 +68,8 @@ public sealed class FigureFile
     internal PaintSpec Paint { get; private init; } = PaintSpec.Usual;
 
     internal RigSpec? Rig { get; private init; }
+
+    internal WalkSpec? Walk { get; private init; }
 
     /// <summary>The pictures layers take paint out of beside the views, by the path the file gives them.</summary>
     internal IReadOnlyDictionary<string, PaintPicture> Pictures { get; private init; } = new Dictionary<string, PaintPicture>();
@@ -116,8 +121,6 @@ public sealed class FigureFile
         string[] known = [.. FigureFormat.FileKeys.Select(key => key.Name)];
         foreach ((string key, FileNode value) in root.Members())
         {
-            if (FigureFormat.KeptKeys.Contains(key))
-                throw value.Refuse("this key is kept for a later version of the format and cannot be used yet");
             if (!known.Contains(key))
                 throw value.UnknownKey(known);
         }
@@ -132,6 +135,9 @@ public sealed class FigureFile
         FileNode? rig = FigureFormat.Rig.Find(root);
         RigSpec? bones = rig is null ? null : RigSpec.Read(rig.Value);
 
+        FileNode? walk = FigureFormat.Walk.Find(root);
+        WalkSpec? walking = walk is null ? null : WalkSpec.Read(walk.Value, bones);
+
         FileNode views = FigureFormat.Views.Need(root);
         (double MetresPerDot, double GroundRow)? scale = ReferenceSet.ReadScaleAlone(views);
 
@@ -144,7 +150,7 @@ public sealed class FigureFile
             CheckView(paint!.Value.Need("face").Need("view"), face.View, references);
         Dictionary<string, PaintPicture> pictures = OpenPictures(needs, references, open, limits.References, cancellationToken);
         int paintNumbers = (paint?.CountNumbers() ?? 0) + parts.Sum(part => part.Paint.Numbers);
-        int rigNumbers = (rig?.CountNumbers() ?? 0) + parts.Sum(part => part.BoneNumbers);
+        int rigNumbers = (rig?.CountNumbers() ?? 0) + (walk?.CountNumbers() ?? 0) + parts.Sum(part => part.BoneNumbers);
         return new FigureFile
         {
             Name = name,
@@ -158,6 +164,7 @@ public sealed class FigureFile
             IsPainted = paint is not null,
             Paint = painting,
             Rig = bones,
+            Walk = walking,
             Pictures = pictures,
         };
     }

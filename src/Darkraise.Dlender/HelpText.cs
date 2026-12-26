@@ -17,9 +17,9 @@ internal static class HelpText
                                  an enlarged piece with the picture's columns above it, its rows beside it and the dots
                                  from the figure's middle below it; what is no figure is pink; may be given often
 
-        dlender format [<shape, modifier or layer> | rig | bones]
+        dlender format [<shape, modifier or layer> | rig | bones | walk]
             Explains the parts file: an overview with a whole small figure, or the page of one shape, modifier
-            or layer of paint, of the skeleton (rig) or of how a part follows it (bones).
+            or layer of paint, of the skeleton (rig), of how a part follows it (bones) or of how it walks (walk).
 
         dlender build <parts file>
             Makes the figure of a parts file: a GLB, its faults, a picture of it from five sides, and when the file names
@@ -34,7 +34,7 @@ internal static class HelpText
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
             --strict             also: at most 5 % of the triangles from raw points, 300 numbers for the shape of a part, 4000
                                  for all shapes; of a painted figure at most 5 % of its surface copied (picture, table), and
-                                 1000 numbers for paint and bones together
+                                 1000 numbers for paint, bones and walk together
 
         dlender compare <model> --views <views file> | front=<picture> …
             Holds a model (GLB, glTF, OBJ, FBX) against the pictures: the outline of each view, where it is too wide or
@@ -42,7 +42,8 @@ internal static class HelpText
             colours it also tells how far each part's colour is from the picture's under the same dots; a model of one
             mesh is taken apart into its connected pieces for that (figure#1, figure#2, …). The first clip of a model
             that has one is looked at in 32 moments: torn edges, how far the lowest point is from the ground, and parts
-            hidden at rest that come through the part that hides them.
+            hidden at rest that come through the part that hides them. walk.png shows eight of them, from the front and
+            from its own left side.
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
             --part <name>        only the parts of this name, without a bar for outlines and colours
             --face <view>:<left>,<top>,<right>,<bottom>
@@ -105,8 +106,8 @@ internal static class HelpText
                   {bars.PokingPercent} % of its surface come through other parts.
                   With --strict also: at most {bars.RawPercent} % of the triangles from raw points, at most {bars.PartNumbers} numbers
                   for the shape of a part and {bars.FileNumbers} for all shapes; and of a painted figure at most {bars.CopiedPercent} % of the
-                  surface copied by the layers picture and table, and {bars.PaintRigNumbers} numbers for paint and bones together.
-                dlender format <name> prints the page of a shape, modifier or layer, or of rig or bones.
+                  surface copied by the layers picture and table, and {bars.PaintRigNumbers} numbers for paint, bones and walk together.
+                dlender format <name> prints the page of a shape, modifier or layer, or of rig, bones or walk.
                 """
             );
     }

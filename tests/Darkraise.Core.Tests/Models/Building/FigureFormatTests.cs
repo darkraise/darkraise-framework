@@ -1,6 +1,7 @@
 using Darkraise.Imaging;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
+using Darkraise.Models.Rigging;
 using Darkraise.Tests.Models.Painting;
 using Darkraise.Tests.Models.Rigging;
 
@@ -35,6 +36,18 @@ public sealed class FigureFormatTests
         Assert.Equal(["hips"], figure.WeightsAt("leg.L", 9, 0, 116).Keys);
         Assert.Equal(["thigh.L"], figure.WeightsAt("leg.L", 10, -6, 144).Keys);
         Assert.Equal(["shin.R"], figure.WeightsAt("leg.R", -10, 3, 196).Keys);
+    }
+
+    [Fact]
+    public void TheExampleOfTheWalk_LetsAFigureWalk()
+    {
+        FormatPage walk = FigureFormat.Topics[2];
+        FigureFile file = Figures.Read(WalkingDoll.With(WalkingDoll.Bones, walk.Example));
+
+        BuiltFigure figure = WalkClip.Make(file, FigureRig.Bind(file, FigureBuilder.Build(file)));
+
+        Assert.Contains(walk.Example, FigureFormat.Page("walk"), StringComparison.Ordinal);
+        Assert.Single(figure.Model.Animations);
     }
 
     [Fact]

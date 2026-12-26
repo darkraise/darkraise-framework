@@ -99,6 +99,40 @@ public sealed class RigFileTests
         Assert.StartsWith("rig.r8: ", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""{ "steps": 1 }""", "walk.steps: ", "'step'")]
+    [InlineData("""{ "step": 2 }""", "walk.step: ", "0 to 1.5")]
+    [InlineData("""{ "arms": "far" }""", "walk.arms: ", "a number")]
+    [InlineData("1", "walk: ", "an object")]
+    public void AWrongWalk_IsNamedWithItsPlace(string walk, string place, string says) =>
+        Refused(WalkingDoll.With(WalkingDoll.Bones, "\"walk\": " + walk), place, says);
+
+    [Theory]
+    [InlineData("shin.L", "\"shin.L\"", "\"calf.L\"", "no bone 'shin.L'")]
+    [InlineData("chest", "\"parent\": \"spine\"", "\"hang\": 0", "'chest' has no parent")]
+    [InlineData("hips", "\"to\": [0, 0, 98] }", "\"to\": [0, 0, 98], \"parent\": \"root\" }", "'hips' has a parent")]
+    public void AWalk_NeedsItsBonesInOneTree(string bone, string from, string to, string says)
+    {
+        string bones = bone switch
+        {
+            "hips" => """ "root": { "from": [0, 0, 200], "to": [0, 0, 190] }, """ + WalkingDoll.Bones,
+            "shin.L" => WalkingDoll.Bones.Replace("\"parent\": \"shin.L\"", "\"parent\": \"calf.L\"", StringComparison.Ordinal),
+            _ => WalkingDoll.Bones,
+        };
+
+        Refused(WalkingDoll.With(bones.Replace(from, to, StringComparison.Ordinal), WalkingDoll.Walk), "walk: ", says);
+    }
+
+    [Fact]
+    public void AWalkWithoutARig_IsRefusedWithTheWayOut() =>
+        Refused(
+            Figures
+                .File($$"""{ "name": "a", {{Tube}} }""")
+                .Replace("\"dlender\": 1,", "\"dlender\": 1, \"walk\": {},", StringComparison.Ordinal),
+            "walk: ",
+            "\"rig\""
+        );
+
     private static void Refused(string text, string place, string says)
     {
         var error = Assert.Throws<MalformedFileException>(() => Figures.Read(text));

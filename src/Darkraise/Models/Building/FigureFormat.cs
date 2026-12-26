@@ -7,7 +7,7 @@ using Darkraise.Models.Rigging;
 namespace Darkraise.Models.Building;
 
 /// <summary>
-/// The parts file explained: an overview, and a page for each shape, modifier and layer of paint, and for the bones. The texts are written from the tables
+/// The parts file explained: an overview, and a page for each shape, modifier and layer of paint, for the bones and for the walk. The texts are written from the tables
 /// <see cref="FigureFile"/> checks a file with.
 /// </summary>
 [Experimental("DRMODEL001")]
@@ -40,6 +40,11 @@ public static class FigureFormat
         "rig",
         """{ "hips": { "from": [x, y, r], "to": [x, y, r] }, … }""",
         "With it the figure has bones, and every part says by its own bones which of them it follows. The page rig explains it."
+    );
+    internal static readonly FormatKey Walk = new(
+        "walk",
+        "{ … }, which may be empty",
+        "With it a figure that has bones walks: the GLB brings a clip along. The page walk explains it."
     );
     internal static readonly FormatKey Parts = new("parts", "[{ … }, …]", "The parts, in the order they are built.");
 
@@ -97,7 +102,7 @@ public static class FigureFormat
     internal static readonly FormatKey ModifierKindKey = new("kind", "a modifier's name", "Which modifier it is.");
     internal static readonly FormatKey LayerKindKey = new("kind", "a layer's name", "Which layer it is.");
 
-    internal static readonly FormatKey[] FileKeys = [Version, Name, Views, Colours, Paint, Rig, Parts];
+    internal static readonly FormatKey[] FileKeys = [Version, Name, Views, Colours, Paint, Rig, Walk, Parts];
     internal static readonly FormatKey[] PartKeys =
     [
         PartName,
@@ -112,9 +117,6 @@ public static class FigureFormat
         PartOpacity,
         PartBones.Key,
     ];
-
-    /// <summary>Keys that later versions of the format will use.</summary>
-    internal static readonly string[] KeptKeys = ["walk"];
 
     internal static readonly ShapeKind[] Shapes =
     [
@@ -146,8 +148,8 @@ public static class FigureFormat
         TableLayer.Kind,
     ];
 
-    /// <summary>The bones of the figure, and how a part follows them.</summary>
-    internal static readonly FormatPage[] Topics = [RigSpec.Page, PartBones.Page];
+    /// <summary>The bones of the figure, how a part follows them, and how they walk.</summary>
+    internal static readonly FormatPage[] Topics = [RigSpec.Page, PartBones.Page, WalkSpec.Page];
 
     /// <summary>A whole parts file: a doll of a head, a body, two arms and a skirt, 180 dots tall and without pictures.</summary>
     public const string Doll = """
@@ -172,7 +174,7 @@ public static class FigureFormat
         }
         """;
 
-    /// <summary>What there is a page for: the shapes, then the modifiers, then the layers of paint, then the bones.</summary>
+    /// <summary>What there is a page for: the shapes, then the modifiers, then the layers of paint, then the bones and the walk.</summary>
     public static IReadOnlyList<string> Names { get; } = [.. Pages.Select(page => page.Name)];
 
     /// <summary>What every parts file has in common, a list of the pages, and a whole small file.</summary>
@@ -186,7 +188,7 @@ public static class FigureFormat
             .. Topics,
         ];
 
-    /// <summary>The page of one shape, modifier or layer, or of the bones: what it is, its keys with their ranges, and an example that builds.</summary>
+    /// <summary>The page of one shape, modifier or layer, of the bones or of the walk: what it is, its keys with their ranges, and an example that builds.</summary>
     /// <param name="name">One of <see cref="Names"/>.</param>
     /// <returns>The page.</returns>
     /// <exception cref="ArgumentException">There is no such page; the message names the nearest.</exception>
@@ -198,6 +200,7 @@ public static class FigureFormat
             ?? throw new ArgumentException($"there is no page '{name}'; the nearest is '{FileNode.Nearest(name, [.. Names])}'");
         (string what, string beside, string where) =
             page == RigSpec.Page ? ("a key of the file", " of every bone", "beside \"parts\"")
+            : page == WalkSpec.Page ? ("a key of the file", "", "beside \"rig\"")
             : page == PartBones.Page ? ("a key of a part", " of every blend", "in parts, with the bones of the page rig")
             : Shapes.Any(kind => kind.Page == page) ? ("a shape", ", beside those of every part", "in parts")
             : Layers.Any(kind => kind.Page == page) ? ("a layer of paint", ", beside kind", "in parts")
@@ -245,7 +248,7 @@ public static class FigureFormat
         AddPages(text, Modifiers.Select(kind => kind.Page));
         text.Append("\nLayers of paint, each with a page of its own:\n");
         AddPages(text, Layers.Select(kind => kind.Page));
-        text.Append("\nThe bones, each with a page of its own:\n");
+        text.Append("\nThe bones and the walk, each with a page of its own:\n");
         AddPages(text, Topics);
         text.Append("\nA whole file:\n").Append(Doll).Append('\n');
         return text.ToString();

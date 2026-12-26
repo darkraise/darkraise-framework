@@ -163,7 +163,7 @@ public sealed record BuiltFigure
     /// <summary>The numbers typed for paint.</summary>
     public required int PaintNumbers { get; init; }
 
-    /// <summary>The numbers typed for the bones and for how the parts follow them.</summary>
+    /// <summary>The numbers typed for the bones, for how the parts follow them, and for the walk.</summary>
     public required int RigNumbers { get; init; }
 
     /// <summary>The triangles of all parts.</summary>

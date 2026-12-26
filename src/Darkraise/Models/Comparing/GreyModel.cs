@@ -120,6 +120,7 @@ internal static class GreyModel
             Meshes = meshes,
             Materials = materials,
             Skins = model.Skins,
+            Animations = model.Animations,
         };
     }
 }

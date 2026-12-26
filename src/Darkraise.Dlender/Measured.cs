@@ -134,18 +134,14 @@ internal sealed class Measured
         }
 
         MotionFaults? motion = null;
+        ModelAnimation? clip = model.Animations.FirstOrDefault(clip => clip.Channels.Count > 0);
         string? noMotion =
             wanted.Part is not null ? "one part alone does not walk"
-            : model.Animations.Any(clip => clip.Channels.Count > 0) ? null
+            : clip is not null ? null
             : wanted.NoMotion;
         if (noMotion is null)
         {
-            motion = MotionFaults.Find(
-                inParts.Value,
-                model.Animations.First(clip => clip.Channels.Count > 0),
-                wanted.MetresPerDot,
-                cancellationToken
-            );
+            motion = MotionFaults.Find(inParts.Value, clip!, wanted.MetresPerDot, cancellationToken);
             if (motion.Parts < 2)
                 notMeasured["poking"] = "the model is one piece: no part can come through another";
             steps.Done("motion");
@@ -173,6 +169,12 @@ internal sealed class Measured
         }
 
         Write("figure", "figure", inColour => ModelSheet.Draw(model, inColour: inColour, cancellationToken: cancellationToken));
+        if (motion is not null)
+        {
+            using PixelBuffer moments = MotionSheet.Draw(model, clip!, cancellationToken: cancellationToken);
+            files.WritePicture("walk", "walk.png", moments, cancellationToken);
+        }
+
         steps.Done("pictures");
         var measured = new Measured
         {

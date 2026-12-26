@@ -56,6 +56,13 @@ internal static class BuildCommand
             steps.Done("rig");
         }
 
+        // One part alone keeps its bones and stands still.
+        if (file.IsWalking && only is null)
+        {
+            figure = WalkClip.Make(file, figure, cancellationToken);
+            steps.Done("walk");
+        }
+
         using var files = new OutputFiles(folder);
         string suffix = only is null ? "" : "." + OutputFiles.NameOf(only);
         files.Write(
@@ -73,7 +80,9 @@ internal static class BuildCommand
             NoFace = file.IsPainted
                 ? "'face' in the file's 'paint' says where it is, and is missing"
                 : "the figure is not painted",
-            NoMotion = file.IsRigged ? "the figure has no walk" : "the figure has no bones: its file has no 'rig'",
+            NoMotion = file.IsRigged
+                ? "the figure has no walk: its file has no 'walk'"
+                : "the figure has no bones: its file has no 'rig'",
             MetresPerDot = file.MetresPerDot,
             Zooms = zooms,
         };
