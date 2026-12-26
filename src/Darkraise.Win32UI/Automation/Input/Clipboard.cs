@@ -8,12 +8,18 @@ namespace Darkraise.Win32UI.Automation.Input;
 /// <summary>
 /// Static class for clipboard operations.
 /// </summary>
+/// <remarks>
+/// A read or a write opens the clipboard and waits, for up to half a second, while another program has it open.
+/// <see cref="ContainsText"/>, <see cref="ContainsImage"/>, <see cref="ContainsFiles"/> and <see cref="HasFormat"/> do not open
+/// it, so they can answer no while another program is still writing.
+/// </remarks>
 public static class Clipboard
 {
     // Lazy-initialized registered format ID for the "HTML Format" clipboard type.
     static uint _cfHtml;
 
-    static CancellationTokenSource? _restoreCts;
+    static readonly object _restoreLock = new();
+    static PendingRestore? _pendingRestore;
 
     /// <summary>Gets or sets the clipboard text.</summary>
     public static string Text
@@ -26,44 +32,87 @@ public static class Clipboard
     /// process, in which case the old contents are untouched. <see cref="Text"/> discards that answer.</summary>
     public static bool TrySetText(string text) => SetText(text);
 
-    /// <summary>Clears the clipboard. Returns true on success.</summary>
-    public static bool Clear()
+    /// <summary>
+    /// Reads the clipboard text and says whether it could be read, where <see cref="Text"/> answers an empty string both
+    /// for a clipboard without text and for one it could not open.
+    /// </summary>
+    /// <param name="text">The text, or null when the clipboard holds none; null as well when the call fails.</param>
+    /// <returns>
+    /// False when another process kept the clipboard locked, or when the program that owns its text did not deliver it.
+    /// </returns>
+    public static bool TryGetText(out string? text)
     {
-        if (!TryOpenClipboard())
-        {
-            Debug.WriteLine("Clipboard.Clear: OpenClipboard failed (clipboard busy).");
+        text = null;
+        if (!TryOpenClipboard(out var window))
             return false;
-        }
         try
         {
-            return NativeMethods.EmptyClipboard();
+            var hData = NativeMethods.GetClipboardData(NativeConstants.CF_UNICODETEXT);
+            if (hData == 0)
+                return !NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_UNICODETEXT);
+
+            var ptr = NativeMethods.GlobalLock(hData);
+            if (ptr == 0)
+                return false;
+
+            try
+            {
+                text = Marshal.PtrToStringUni(ptr);
+                return true;
+            }
+            finally
+            {
+                NativeMethods.GlobalUnlock(hData);
+            }
         }
         finally
         {
-            NativeMethods.CloseClipboard();
+            CloseClipboard(window);
         }
     }
 
     /// <summary>
-    /// Sends Ctrl+C (or Ctrl+X) and returns the clipboard text.
+    /// Windows' count of clipboard changes: any program's write or clear changes it, a read does not. Compare it with the
+    /// value after a write to tell whether the clipboard still holds what was written.
     /// </summary>
+    public static uint SequenceNumber => NativeMethods.GetClipboardSequenceNumber();
+
+    /// <summary>Clears the clipboard. Returns true on success.</summary>
+    public static bool Clear() => SetBlocks([]);
+
+    /// <summary>
+    /// Sends Ctrl+C (or Ctrl+X) and returns the text that arrives on the clipboard, for which it waits up to a second; an
+    /// empty string when none does.
+    /// </summary>
+    /// <remarks>
+    /// With <see cref="KeyboardOptions.RestoreClipboard"/>, the text from before comes back 200 ms after the call. A
+    /// <see cref="Copy"/> or <see cref="Paste"/> before that takes the restore over, even with the option off by then, so
+    /// after several in a row the text from before the first comes back; anything else this class puts on the clipboard
+    /// before that stays there.
+    /// </remarks>
     public static string Copy(bool cut = false)
     {
+        // Before the clipboard is touched: refused keys would leave it cleared, and the saved text would never return.
+        InputSink.ThrowIfRefused();
         var opts = AutomationSettings.Keyboard;
-        string? saved = opts.RestoreClipboard ? GetText() : null;
-
-        var sequenceBefore = NativeMethods.GetClipboardSequenceNumber();
+        // Left pending, the restore of an earlier call would pass for the copied text.
+        var pending = TakePendingRestore();
+        string? saved = pending ?? (opts.RestoreClipboard ? TextToRestore() : null);
 
         Clear();
-        Keyboard.SendKeyCombo(ModifierKeys.Ctrl, cut ? KeyCode.X : KeyCode.C);
-        WaitForClipboardChange(sequenceBefore);
-
-        var result = GetText();
-
-        if (saved is not null && opts.RestoreClipboard)
-            DeferRestore(saved);
-
-        return result;
+        // Read after Clear, which changes the number itself.
+        var sequenceBefore = NativeMethods.GetClipboardSequenceNumber();
+        try
+        {
+            Keyboard.SendKeyCombo(ModifierKeys.Ctrl, cut ? KeyCode.X : KeyCode.C);
+            return WaitForCopiedText(sequenceBefore);
+        }
+        finally
+        {
+            // Also when Windows blocks the keys.
+            if (saved is not null)
+                DeferRestore(saved);
+        }
     }
 
     /// <summary>
@@ -73,20 +122,32 @@ public static class Clipboard
     /// </summary>
     public static void Paste(string text)
     {
+        InputSink.ThrowIfRefused();
         var opts = AutomationSettings.Keyboard;
-        string? saved = opts.RestoreClipboard ? GetText() : null;
+        var pending = TakePendingRestore();
+        string? saved = pending ?? (opts.RestoreClipboard ? TextToRestore() : null);
 
         if (!SetText(text))
+        {
+            if (pending is not null)
+                DeferRestore(pending);
             return;
+        }
 
-        Keyboard.SendKeyCombo(ModifierKeys.Ctrl, KeyCode.V);
+        try
+        {
+            Keyboard.SendKeyCombo(ModifierKeys.Ctrl, KeyCode.V);
 
-        // The paste itself does not change the clipboard, so there is no sequence number to
-        // watch here — give the target window a moment to consume the keystroke.
-        Thread.Sleep(ClipboardSettleMs);
-
-        if (saved is not null && opts.RestoreClipboard)
-            DeferRestore(saved);
+            // The paste itself does not change the clipboard, so there is no sequence number to
+            // watch here — give the target window a moment to consume the keystroke.
+            Thread.Sleep(ClipboardSettleMs);
+        }
+        finally
+        {
+            // Also when Windows blocks the keys.
+            if (saved is not null)
+                DeferRestore(saved);
+        }
     }
 
     private const int ClipboardSettleMs = 50;
@@ -94,43 +155,67 @@ public static class Clipboard
     private const int ClipboardPollMs = 5;
 
     /// <summary>
-    /// Waits until the OS reports a new clipboard sequence number, meaning the copy actually
-    /// landed. A fixed sleep either wasted time on a fast machine or read a stale clipboard on
-    /// a slow one.
+    /// Waits until the clipboard has changed and holds text, and returns it; an empty string when the time runs out. The
+    /// change alone is not enough: an application empties the clipboard before it writes, and to read in between could keep
+    /// it out. Neither check opens the clipboard, so both leave the writer alone.
     /// </summary>
-    private static void WaitForClipboardChange(uint sequenceBefore)
+    private static string WaitForCopiedText(uint sequenceBefore)
     {
         var deadline = Environment.TickCount64 + ClipboardWaitTimeoutMs;
 
         while (Environment.TickCount64 < deadline)
         {
-            if (NativeMethods.GetClipboardSequenceNumber() != sequenceBefore)
-                return;
+            if (
+                NativeMethods.GetClipboardSequenceNumber() != sequenceBefore
+                && ContainsText()
+                && TryGetText(out var text)
+                && text is not null
+            )
+                return text;
 
             Thread.Sleep(ClipboardPollMs);
         }
+        return "";
     }
+
+    sealed class PendingRestore(string text)
+    {
+        public string Text => text;
+    }
+
+    const int RestoreDelayMs = 200;
 
     static void DeferRestore(string text)
     {
-        // Cancel any pending restore to avoid interleaving, then dispose the old token source to release OS handles.
-        var oldCts = Interlocked.Exchange(ref _restoreCts, new CancellationTokenSource());
-        oldCts?.Cancel();
-        oldCts?.Dispose();
-        var cts = _restoreCts!;
+        var restore = new PendingRestore(text);
+        lock (_restoreLock)
+            _pendingRestore = restore;
 
-        _ = Task.Run(
-            async () =>
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(RestoreDelayMs);
+            lock (_restoreLock)
             {
-                try
-                {
-                    await Task.Delay(200, cts.Token);
-                    SetText(text);
-                }
-                catch (OperationCanceledException) { }
-            },
-            cts.Token
-        );
+                if (_pendingRestore != restore)
+                    return;
+                _pendingRestore = null;
+                SetText(text);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Calls off the restore that an earlier <see cref="Copy"/> or <see cref="Paste"/> left pending and returns its text,
+    /// or null when there is none. One that is writing already finishes first.
+    /// </summary>
+    static string? TakePendingRestore()
+    {
+        lock (_restoreLock)
+        {
+            var text = _pendingRestore?.Text;
+            _pendingRestore = null;
+            return text;
+        }
     }
 
     /// <summary>Checks if the clipboard contains text.</summary>
@@ -151,43 +236,10 @@ public static class Clipboard
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Gets the CF_DIB clipboard data as a raw byte array, or null if no image is present.
+    /// Gets the CF_DIB clipboard data as a raw byte array, or null when there is no image or the clipboard stays busy.
     /// The returned bytes include the BITMAPINFOHEADER followed by the pixel data.
     /// </summary>
-    public static byte[]? GetImageBytes()
-    {
-        if (!TryOpenClipboard())
-            return null;
-        try
-        {
-            var hData = NativeMethods.GetClipboardData(NativeConstants.CF_DIB);
-            if (hData == 0)
-                return null;
-
-            var ptr = NativeMethods.GlobalLock(hData);
-            if (ptr == 0)
-                return null;
-
-            try
-            {
-                var size = (int)NativeMethods.GlobalSize(hData);
-                if (size <= 0)
-                    return null;
-
-                var bytes = new byte[size];
-                Marshal.Copy(ptr, bytes, 0, size);
-                return bytes;
-            }
-            finally
-            {
-                NativeMethods.GlobalUnlock(hData);
-            }
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
-    }
+    public static byte[]? GetImageBytes() => GetData(NativeConstants.CF_DIB);
 
     /// <summary>
     /// Sets CF_DIB clipboard data from a raw DIB byte array (BITMAPINFOHEADER + pixel data).
@@ -198,54 +250,7 @@ public static class Clipboard
     {
         ArgumentNullException.ThrowIfNull(dibData);
 
-        var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)dibData.Length);
-        if (hGlobal == 0)
-        {
-            Debug.WriteLine("Clipboard.SetImageBytes: GlobalAlloc failed.");
-            return false;
-        }
-
-        var ptr = NativeMethods.GlobalLock(hGlobal);
-        if (ptr == 0)
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetImageBytes: GlobalLock failed.");
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(dibData, 0, ptr, dibData.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hGlobal);
-        }
-
-        if (!TryOpenClipboard())
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetImageBytes: OpenClipboard failed (clipboard busy); original contents left untouched.");
-            return false;
-        }
-
-        try
-        {
-            NativeMethods.EmptyClipboard();
-
-            if (NativeMethods.SetClipboardData(NativeConstants.CF_DIB, hGlobal) == 0)
-            {
-                NativeMethods.GlobalFree(hGlobal);
-                Debug.WriteLine("Clipboard.SetImageBytes: SetClipboardData failed.");
-                return false;
-            }
-
-            return true;
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        return SetBlocks([(NativeConstants.CF_DIB, dibData)]);
     }
 
     /// <summary>
@@ -279,7 +284,7 @@ public static class Clipboard
             return false;
         }
 
-        if (!TryOpenClipboard())
+        if (!OpenToWrite(out var window))
         {
             foreach (nint handle in handles)
                 NativeMethods.GlobalFree(handle);
@@ -289,16 +294,15 @@ public static class Clipboard
 
         try
         {
-            NativeMethods.EmptyClipboard();
-            bool all = true;
+            bool all = NativeMethods.EmptyClipboard();
             for (int i = 0; i < blocks.Length; i++)
             {
-                // The system owns an accepted block; only a refused one is still ours to free.
-                if (NativeMethods.SetClipboardData(blocks[i].Format, handles[i]) != 0)
+                // The system owns an accepted block; any other is still ours to free. After a failure no more are tried.
+                if (all && NativeMethods.SetClipboardData(blocks[i].Format, handles[i]) != 0)
                     continue;
 
                 NativeMethods.GlobalFree(handles[i]);
-                Debug.WriteLine($"Clipboard.SetBlocks: SetClipboardData failed for format {blocks[i].Format}.");
+                Debug.WriteLine($"Clipboard.SetBlocks: format {blocks[i].Format} was not written.");
                 all = false;
             }
 
@@ -306,7 +310,7 @@ public static class Clipboard
         }
         finally
         {
-            NativeMethods.CloseClipboard();
+            CloseClipboard(window);
         }
     }
 
@@ -341,14 +345,11 @@ public static class Clipboard
 
     /// <summary>
     /// Gets the list of file paths from the CF_HDROP clipboard format,
-    /// or null if no file drop list is present.
+    /// or null when there is no file drop list or the clipboard stays busy.
     /// </summary>
     public static string[]? GetFiles()
     {
-        if (!NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_HDROP))
-            return null;
-
-        if (!TryOpenClipboard())
+        if (!TryOpenClipboard(out var window))
             return null;
         try
         {
@@ -374,7 +375,7 @@ public static class Clipboard
         }
         finally
         {
-            NativeMethods.CloseClipboard();
+            CloseClipboard(window);
         }
     }
 
@@ -407,67 +408,13 @@ public static class Clipboard
         }
         sb.Append('\0'); // double-null terminator
 
-        var pathChars = sb.ToString().ToCharArray();
-        var pathBytes = pathChars.Length * 2; // UTF-16: 2 bytes per char
-        var totalBytes = dropfilesSize + pathBytes;
+        // The header's other fields, the drop point and fNC, stay zero.
+        var bytes = new byte[dropfilesSize + sb.Length * 2];
+        BitConverter.TryWriteBytes(bytes, dropfilesSize); // pFiles
+        BitConverter.TryWriteBytes(bytes.AsSpan(16), 1); // fWide (true = Unicode)
+        MemoryMarshal.AsBytes(sb.ToString().AsSpan()).CopyTo(bytes.AsSpan(dropfilesSize));
 
-        var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)totalBytes);
-        if (hGlobal == 0)
-        {
-            Debug.WriteLine("Clipboard.SetFiles: GlobalAlloc failed.");
-            return false;
-        }
-
-        var ptr = NativeMethods.GlobalLock(hGlobal);
-        if (ptr == 0)
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetFiles: GlobalLock failed.");
-            return false;
-        }
-
-        try
-        {
-            // Write DROPFILES header using Marshal.
-            // pFiles = dropfilesSize (offset to the path list)
-            Marshal.WriteInt32(ptr, 0, dropfilesSize); // pFiles
-            Marshal.WriteInt32(ptr, 4, 0); // pt.x
-            Marshal.WriteInt32(ptr, 8, 0); // pt.y
-            Marshal.WriteInt32(ptr, 12, 0); // fNC  (false)
-            Marshal.WriteInt32(ptr, 16, 1); // fWide (true = Unicode)
-
-            // Write the null-terminated UTF-16 path list.
-            Marshal.Copy(pathChars, 0, ptr + dropfilesSize, pathChars.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hGlobal);
-        }
-
-        if (!TryOpenClipboard())
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetFiles: OpenClipboard failed (clipboard busy); original contents left untouched.");
-            return false;
-        }
-
-        try
-        {
-            NativeMethods.EmptyClipboard();
-
-            if (NativeMethods.SetClipboardData(NativeConstants.CF_HDROP, hGlobal) == 0)
-            {
-                NativeMethods.GlobalFree(hGlobal);
-                Debug.WriteLine("Clipboard.SetFiles: SetClipboardData failed.");
-                return false;
-            }
-
-            return true;
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        return SetBlocks([(NativeConstants.CF_HDROP, bytes)]);
     }
 
     // -------------------------------------------------------------------------
@@ -476,51 +423,18 @@ public static class Clipboard
 
     /// <summary>
     /// Gets the "HTML Format" clipboard data as a string,
-    /// or null if the format is not present.
+    /// or null when the format is not present or the clipboard stays busy.
     /// The returned string is the raw CF_HTML payload including its header.
     /// </summary>
     public static string? GetHtml()
     {
-        var cfHtml = GetCfHtml();
-        if (!NativeMethods.IsClipboardFormatAvailable(cfHtml))
+        // CF_HTML is a UTF-8 encoded null-terminated string.
+        if (GetData(GetCfHtml()) is not { } bytes)
             return null;
 
-        if (!TryOpenClipboard())
-            return null;
-        try
-        {
-            var hData = NativeMethods.GetClipboardData(cfHtml);
-            if (hData == 0)
-                return null;
-
-            var ptr = NativeMethods.GlobalLock(hData);
-            if (ptr == 0)
-                return null;
-
-            try
-            {
-                // CF_HTML is a UTF-8 encoded null-terminated string.
-                var size = (int)NativeMethods.GlobalSize(hData);
-                if (size <= 0)
-                    return null;
-
-                var bytes = new byte[size];
-                Marshal.Copy(ptr, bytes, 0, size);
-
-                // Find the actual null terminator to strip padding.
-                var nullPos = Array.IndexOf(bytes, (byte)0);
-                var length = nullPos >= 0 ? nullPos : size;
-                return Encoding.UTF8.GetString(bytes, 0, length);
-            }
-            finally
-            {
-                NativeMethods.GlobalUnlock(hData);
-            }
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        // Find the actual null terminator to strip padding.
+        var nullPos = Array.IndexOf(bytes, (byte)0);
+        return Encoding.UTF8.GetString(bytes, 0, nullPos >= 0 ? nullPos : bytes.Length);
     }
 
     /// <summary>
@@ -537,54 +451,7 @@ public static class Clipboard
         var payload = BuildCfHtmlPayload(html);
         var payloadBytes = Encoding.UTF8.GetBytes(payload + '\0'); // include null terminator
 
-        var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)payloadBytes.Length);
-        if (hGlobal == 0)
-        {
-            Debug.WriteLine("Clipboard.SetHtml: GlobalAlloc failed.");
-            return false;
-        }
-
-        var ptr = NativeMethods.GlobalLock(hGlobal);
-        if (ptr == 0)
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetHtml: GlobalLock failed.");
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(payloadBytes, 0, ptr, payloadBytes.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hGlobal);
-        }
-
-        if (!TryOpenClipboard())
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetHtml: OpenClipboard failed (clipboard busy); original contents left untouched.");
-            return false;
-        }
-
-        try
-        {
-            NativeMethods.EmptyClipboard();
-
-            if (NativeMethods.SetClipboardData(cfHtml, hGlobal) == 0)
-            {
-                NativeMethods.GlobalFree(hGlobal);
-                Debug.WriteLine("Clipboard.SetHtml: SetClipboardData failed.");
-                return false;
-            }
-
-            return true;
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        return SetBlocks([(cfHtml, payloadBytes)]);
     }
 
     // -------------------------------------------------------------------------
@@ -619,90 +486,7 @@ public static class Clipboard
             return false;
         }
 
-        var hText = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)((text.Length + 1) * 2));
-        if (hText == 0)
-        {
-            Debug.WriteLine("Clipboard.SetTextAndData: GlobalAlloc failed for the text.");
-            return false;
-        }
-
-        var textPtr = NativeMethods.GlobalLock(hText);
-        if (textPtr == 0)
-        {
-            NativeMethods.GlobalFree(hText);
-            Debug.WriteLine("Clipboard.SetTextAndData: GlobalLock failed for the text.");
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(text.ToCharArray(), 0, textPtr, text.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hText);
-        }
-
-        var hData = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)data.Length);
-        if (hData == 0)
-        {
-            NativeMethods.GlobalFree(hText);
-            Debug.WriteLine("Clipboard.SetTextAndData: GlobalAlloc failed for the data.");
-            return false;
-        }
-
-        var dataPtr = NativeMethods.GlobalLock(hData);
-        if (dataPtr == 0)
-        {
-            NativeMethods.GlobalFree(hData);
-            NativeMethods.GlobalFree(hText);
-            Debug.WriteLine("Clipboard.SetTextAndData: GlobalLock failed for the data.");
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(data.ToArray(), 0, dataPtr, data.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hData);
-        }
-
-        if (!TryOpenClipboard())
-        {
-            NativeMethods.GlobalFree(hData);
-            NativeMethods.GlobalFree(hText);
-            Debug.WriteLine("Clipboard.SetTextAndData: OpenClipboard failed (clipboard busy); original contents left untouched.");
-            return false;
-        }
-
-        try
-        {
-            NativeMethods.EmptyClipboard();
-
-            if (NativeMethods.SetClipboardData(NativeConstants.CF_UNICODETEXT, hText) == 0)
-            {
-                NativeMethods.GlobalFree(hText);
-                NativeMethods.GlobalFree(hData);
-                Debug.WriteLine("Clipboard.SetTextAndData: SetClipboardData failed for the text.");
-                return false;
-            }
-
-            // The system owns the accepted text block now, so only the refused data block is freed.
-            if (NativeMethods.SetClipboardData(format, hData) == 0)
-            {
-                NativeMethods.GlobalFree(hData);
-                Debug.WriteLine("Clipboard.SetTextAndData: SetClipboardData failed for the data.");
-                return false;
-            }
-
-            return true;
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        return SetBlocks([(NativeConstants.CF_UNICODETEXT, TextBytes(text)), (format, data.ToArray())]);
     }
 
     /// <summary>
@@ -711,10 +495,7 @@ public static class Clipboard
     /// </summary>
     public static byte[]? GetData(uint format)
     {
-        if (!NativeMethods.IsClipboardFormatAvailable(format))
-            return null;
-
-        if (!TryOpenClipboard())
+        if (!TryOpenClipboard(out var window))
             return null;
         try
         {
@@ -743,7 +524,7 @@ public static class Clipboard
         }
         finally
         {
-            NativeMethods.CloseClipboard();
+            CloseClipboard(window);
         }
     }
 
@@ -754,107 +535,63 @@ public static class Clipboard
     const int OpenClipboardTimeoutMs = 500;
     const int OpenClipboardRetryDelayMs = 10;
 
-    // This utility has no owning window, so OpenClipboard(NULL) is its normal mode. The clipboard is a
+    // Opened with no window, the clipboard goes to whoever opens it with none next, even in the middle of a read or a write,
+    // and Windows leaks a USER object of the whole session with every block that it then refuses. So each call opens it with
+    // a hidden window of its own, and with none only when that window cannot be made. The clipboard is a
     // single machine-global lock that another process (or the shell, or a clipboard manager answering the
     // last change) can hold for a moment, so a failed open is routinely transient rather than a real
     // error. The wait is bounded by time, not attempts: a fixed handful of short sleeps gave up after
     // ~50 ms, less than one late thread wake on a loaded machine.
-    static bool TryOpenClipboard()
+    static bool TryOpenClipboard(out nint window)
     {
+        window = NativeMethods.CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0, NativeConstants.HWND_MESSAGE, 0, 0, 0);
         var deadline = Environment.TickCount64 + OpenClipboardTimeoutMs;
         while (true)
         {
-            if (NativeMethods.OpenClipboard(0))
+            if (NativeMethods.OpenClipboard(window))
                 return true;
             if (Environment.TickCount64 >= deadline)
+            {
+                NativeMethods.DestroyWindow(window);
                 return false;
+            }
             Thread.Sleep(OpenClipboardRetryDelayMs);
         }
     }
 
-    static string GetText()
+    // The window goes first, and the clipboard closes with it. A window that wrote owns the clipboard, and when it goes, Windows
+    // frees every block that it gave this process from the clipboard, also one that another thread is reading by then. Nobody
+    // reads as long as it is open. The second call is for a clipboard that was opened with no window.
+    static void CloseClipboard(nint window)
     {
-        if (!TryOpenClipboard())
-            return "";
-        try
-        {
-            var hData = NativeMethods.GetClipboardData(NativeConstants.CF_UNICODETEXT);
-            if (hData == 0)
-                return "";
-
-            var ptr = NativeMethods.GlobalLock(hData);
-            if (ptr == 0)
-                return "";
-
-            try
-            {
-                return Marshal.PtrToStringUni(ptr) ?? "";
-            }
-            finally
-            {
-                NativeMethods.GlobalUnlock(hData);
-            }
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        NativeMethods.DestroyWindow(window);
+        NativeMethods.CloseClipboard();
     }
 
-    // Returns true on success. The clipboard is only opened/emptied once the payload is fully
-    // prepared (GlobalAlloc/GlobalLock/copy all succeed), so a write that fails after that point
-    // never leaves the clipboard cleared with nothing to replace it.
-    static bool SetText(string text)
+    // What the caller writes is newer than the text a pending restore would put over it.
+    static bool OpenToWrite(out nint window)
     {
-        var bytes = (nuint)((text.Length + 1) * 2);
-        var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, bytes);
-        if (hGlobal == 0)
-        {
-            Debug.WriteLine("Clipboard.SetText: GlobalAlloc failed.");
-            return false;
-        }
-
-        var ptr = NativeMethods.GlobalLock(hGlobal);
-        if (ptr == 0)
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetText: GlobalLock failed.");
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(text.ToCharArray(), 0, ptr, text.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hGlobal);
-        }
-
-        if (!TryOpenClipboard())
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetText: OpenClipboard failed (clipboard busy); original contents left untouched.");
-            return false;
-        }
-
-        try
-        {
-            NativeMethods.EmptyClipboard();
-
-            if (NativeMethods.SetClipboardData(NativeConstants.CF_UNICODETEXT, hGlobal) == 0)
-            {
-                NativeMethods.GlobalFree(hGlobal);
-                Debug.WriteLine("Clipboard.SetText: SetClipboardData failed.");
-                return false;
-            }
-
+        var pending = TakePendingRestore();
+        if (TryOpenClipboard(out window))
             return true;
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        if (pending is not null)
+            DeferRestore(pending);
+        return false;
+    }
+
+    // Null for a text that could not be read: an empty one put back would wipe it.
+    static string? TextToRestore() => TryGetText(out var text) ? text ?? "" : null;
+
+    static string GetText() => TryGetText(out var text) && text is not null ? text : "";
+
+    static bool SetText(string text) => SetBlocks([(NativeConstants.CF_UNICODETEXT, TextBytes(text))]);
+
+    /// <summary>The text's UTF-16 code units as they are, with the null that ends them.</summary>
+    static byte[] TextBytes(string text)
+    {
+        var bytes = new byte[(text.Length + 1) * 2];
+        MemoryMarshal.AsBytes(text.AsSpan()).CopyTo(bytes);
+        return bytes;
     }
 
     static uint GetCfHtml()

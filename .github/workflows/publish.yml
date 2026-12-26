@@ -92,6 +92,8 @@ jobs:
 
       - name: Win32UI tests
         shell: bash
+        env:
+          DARKRAISE_REAL_INPUT: "1" # nobody works at a hosted runner
         run: tools/test.sh --project win32ui --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SystemFontDependent --trx "$GITHUB_WORKSPACE/test-results/win32ui"
 
       # Darkraise.Imaging.Editor ships as a package below, so its suite runs first, one namespace shard per

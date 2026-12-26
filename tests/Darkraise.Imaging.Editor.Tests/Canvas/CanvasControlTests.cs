@@ -404,6 +404,14 @@ public sealed class CanvasControlTests
     }
 
     [EditorFact]
+    public void The_canvas_is_typed_into_so_a_press_activates_a_no_activate_window()
+    {
+        using var canvas = NewCanvas();
+
+        Assert.True(canvas.TakesTextInputForTest);
+    }
+
+    [EditorFact]
     public void Tab_TogglesThePanels_OnlyWhileSomethingListens()
     {
         using var canvas = NewCanvas();

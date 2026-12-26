@@ -151,7 +151,13 @@ concurrency:
 jobs:
   windows:
     if: github.event_name != 'push' && inputs.windows
+    name: windows (${{ matrix.part }})
     runs-on: windows-latest
+    # Two halves side by side, each with its own build: the core suite, and everything else. A red half reruns alone.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [core, rest]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -172,7 +178,7 @@ jobs:
       # The SQLite engine's tests against the pinned reference sqlite3, in a step of their own so that their result
       # stands apart from the Core tests step; the full fault matrix (Category=SqliteFaults) runs on Linux only.
       - name: SQLite engine tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ matrix.part == 'core' && !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 20
         shell: bash
         run: |
@@ -183,6 +189,7 @@ jobs:
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
       - name: Core tests
+        if: matrix.part == 'core'
         shell: bash
         run: tools/test.sh --project core --timeout 3600 --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SqliteFaults --trx "$GITHUB_WORKSPACE/test-results/core"
 
@@ -190,23 +197,25 @@ jobs:
       # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the
       # reference machine through tools/test.sh --project win32ui.
       - name: Win32UI tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
+        env:
+          DARKRAISE_REAL_INPUT: "1" # nobody works at a hosted runner
         run: tools/test.sh --project win32ui --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SystemFontDependent --trx "$GITHUB_WORKSPACE/test-results/win32ui"
 
       - name: Imaging editor tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: tools/test.sh --project editor --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/editor"
 
       - name: Publish the data test app
         id: data-aot
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-aot"
 
       - name: Publish the data sample
         id: data-sample
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-sample"
 
       # No database server is announced to this step, so the app runs its 19 server-less rows and reports two skipped results.
@@ -220,7 +229,7 @@ jobs:
       # Express instance installed and uninstalled by servers.py, and this state is compared again after all are gone.
       - name: Installed server state
         id: installed-server
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
         run: |
           function Get-InstalledServerState {
             if (-not $env:PGDATA) { throw 'PGDATA is not set' }
@@ -251,7 +260,7 @@ jobs:
 
       - name: Start database server
         id: data-server
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 10
         run: python tools/data/servers.py native-up --out "${{ runner.temp }}/data-servers.json"
 
@@ -416,8 +425,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           suites=(--suite core="$GITHUB_WORKSPACE/test-results/core")
-          suites+=(--suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui")
-          suites+=(--suite editor="$GITHUB_WORKSPACE/test-results/editor")
+          if [ "${{ matrix.part }}" = rest ]; then
+            suites=(--suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui" --suite editor="$GITHUB_WORKSPACE/test-results/editor")
+          fi
           if [ -d "$GITHUB_WORKSPACE/test-results/sqlite" ]; then suites+=(--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"); fi
           if [ -d "$GITHUB_WORKSPACE/test-results/data-aot-no-server" ]; then suites+=(--suite data-aot-no-server="$GITHUB_WORKSPACE/test-results/data-aot-no-server"); fi
           if [ -d "$GITHUB_WORKSPACE/test-results/data" ]; then suites+=(--suite data="$GITHUB_WORKSPACE/test-results/data"); fi
@@ -431,7 +441,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-results-${{ matrix.part }}
           path: test-results
           if-no-files-found: ignore
           retention-days: 7
@@ -1334,11 +1344,13 @@ jobs:
         shell: bash
         run: dotnet build-server shutdown || true
 
+  # The push run is the portable suite's run of a commit, so a corpus, aot, macos or windows dispatch runs its own leg alone; a
+  # dispatch with no input runs the whole suite, the serving memory measures included, which no push runs.
   portable:
-    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))
+    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.corpus || inputs.aot || inputs.macos || inputs.captures == '' && !inputs.webview && !inputs.windows))
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name != 'push' && inputs.macos }}
       corpus: ${{ github.event_name != 'push' && inputs.corpus && inputs.references == '' }}
-      only: ${{ github.event_name != 'push' && inputs.sweep && inputs.corpus && 'corpus' || github.event_name != 'push' && inputs.sweep && inputs.aot && 'aot' || '' }}
+      only: ${{ github.event_name != 'push' && (inputs.corpus && 'corpus' || inputs.aot && 'aot' || inputs.macos && 'macos') || '' }}
       database: true

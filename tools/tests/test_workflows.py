@@ -22,7 +22,7 @@ CONCURRENCY_GROUP = (
 REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
 PORTABLE_SKIP = (
     "github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
-    " && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))"
+    " && (inputs.corpus || inputs.aot || inputs.macos || inputs.captures == '' && !inputs.webview && !inputs.windows))"
 )
 BENCH_IF = "github.event_name != 'push' && inputs.bench"
 BENCH_REFUSAL_IF = (
@@ -1547,7 +1547,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertLess(publish_at, run_at)
         self.assertLess(run_at, windows["Summary"][0])
         self.assertIn("        id: data-aot", publish)
-        self.assertIn("        if: ${{ !cancelled() && steps.build.outcome == 'success' }}", publish)
+        self.assertIn("        if: ${{ matrix.part == 'rest' && !cancelled() && steps.build.outcome == 'success' }}", publish)
         self.assertTrue([line for line in publish if line.startswith("        run:") and "-r win-x64" in line], publish)
         self.assertIn("        if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}", run)
         self.assertIn("        timeout-minutes: 10", run)
@@ -2333,7 +2333,8 @@ class CapturesJobTests(unittest.TestCase):
         self.assertEqual(PORTABLE_SKIP, portable_if)
         self.assertEqual(CONCURRENCY_GROUP, self.ci["concurrency"]["group"])
         self.assertFalse(self.evaluate(portable_if, captures="Card"))
-        for name in ("windows", "macos", "aot"):
+        self.assertFalse(self.evaluate(portable_if, windows=True))
+        for name in ("macos", "aot"):
             self.assertTrue(self.evaluate(portable_if, captures="Card", **{name: True}), name)
         self.assertTrue(self.evaluate(portable_if, "push"))
         self.assertTrue(self.evaluate(portable_if))

@@ -124,3 +124,5 @@ The owner approved this record on 2026-12-10 and took the recommendation on each
    P/Invoke. Until the client exists, the Linux status icon reports unsupported.
 5. **The platform folders are `Platform/Windows/`, `Automation/`, `AutomationApp/` and `Imaging/`** (§2, §5). R5's
    ratchet counts native references everywhere else in `src/Darkraise.Win32UI`.
+   2026-12-23: `AutomationApp/` was deleted by the owner's word of 2026-12-22, so the platform folders are three:
+   `Platform/Windows/`, `Automation/` and `Imaging/`.

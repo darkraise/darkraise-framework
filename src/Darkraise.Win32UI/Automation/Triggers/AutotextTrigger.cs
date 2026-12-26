@@ -42,6 +42,13 @@ public enum AutotextPostfix
 /// <summary>
 /// Represents an autotext (text expansion) trigger.
 /// </summary>
+/// <remarks>
+/// Keys the user presses while the trigger expands are held back and typed after it, so they do not land in its text. An
+/// expansion that takes over a second (a long <see cref="Replacement"/>, a slow <see cref="Action"/>) is waited for only
+/// until the next key is pressed: that key lets the held ones out, later ones are not held, and
+/// <see cref="AutomationFaults"/> gets a <see cref="TimeoutException"/>. Without such a key the held ones wait for the end of
+/// the expansion, and nothing is reported. An action with more to do starts that work and returns.
+/// </remarks>
 public sealed class AutotextTrigger
 {
     /// <summary>Text pattern to match.</summary>
@@ -59,7 +66,7 @@ public sealed class AutotextTrigger
     /// <summary>Postfix behavior.</summary>
     public AutotextPostfix Postfix { get; set; } = AutotextPostfix.Character;
 
-    /// <summary>Optional scope.</summary>
+    /// <summary>Optional scope limiting which windows the trigger applies to.</summary>
     public TriggerScope? Scope { get; set; }
 
     /// <summary>Whether the trigger is enabled.</summary>

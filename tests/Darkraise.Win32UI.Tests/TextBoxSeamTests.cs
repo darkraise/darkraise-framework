@@ -63,6 +63,22 @@ public class TextBoxSeamTests
     }
 
     [Fact]
+    public void IsReadOnly_repaints_when_it_changes_so_the_clear_button_goes_and_comes_back()
+    {
+        var box = new TextBox { ShowClearButton = true, Text = "hi" };
+        int paints = box.InvalidateCountForTest;
+
+        box.IsReadOnly = true;
+        Assert.Equal(paints + 1, box.InvalidateCountForTest);
+
+        box.IsReadOnly = true;
+        Assert.Equal(paints + 1, box.InvalidateCountForTest);
+
+        box.IsReadOnly = false;
+        Assert.Equal(paints + 2, box.InvalidateCountForTest);
+    }
+
+    [Fact]
     public void Clicking_clear_empties_text_and_fires_TextChanged()
     {
         var box = new TextBox { ShowClearButton = true, Text = "hello" };

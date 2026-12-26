@@ -59,9 +59,9 @@ public sealed class TriggerManager : IDisposable
     readonly HashSet<KeyCode> _swallowedDowns = []; // hook thread only
     readonly object _holdLock = new();
     readonly List<KeyboardHookData> _held = [];
+    readonly List<Expansion> _expansions = [];
     bool _holding;
     bool _draining;
-    int _expansions;
     const long HoldLimitMilliseconds = 1000;
     long _holdDeadline;
 
@@ -175,6 +175,16 @@ public sealed class TriggerManager : IDisposable
     public AutotextTrigger AddAutotext(string text, Action action, AutotextOptions flags = AutotextOptions.None)
     {
         var trigger = new AutotextTrigger(text, action, flags);
+        Add(_autotextTriggers, trigger);
+        return trigger;
+    }
+
+    /// <summary>Adds an autotext trigger with a scope or a postfix of its own.</summary>
+    /// <remarks>
+    /// Set <see cref="AutotextTrigger.Scope"/> before adding: set later, it takes effect only at the next foreground change.
+    /// </remarks>
+    public AutotextTrigger AddAutotext(AutotextTrigger trigger)
+    {
         Add(_autotextTriggers, trigger);
         return trigger;
     }
@@ -480,7 +490,12 @@ public sealed class TriggerManager : IDisposable
                     SyncHooks();
                     throw;
                 }
-                if (trigger is HotkeyTrigger { Scope: not null } or MouseTrigger { Scope: not null })
+                if (
+                    trigger
+                    is HotkeyTrigger { Scope: not null }
+                        or AutotextTrigger { Scope: not null }
+                        or MouseTrigger { Scope: not null }
+                )
                     RefreshScopes();
             },
             abandonOnTimeout: true
@@ -562,13 +577,17 @@ public sealed class TriggerManager : IDisposable
         _keyboardHook = Sync(
             _keyboardHook,
             _hotkeyTriggers.Count > 0 || _autotextTriggers.Count > 0,
-            () => Counted(_environment.KeyboardHook(OnKeyboardEvent))
+            () =>
+            {
+                ForgetTypedText();
+                return Counted(_environment.KeyboardHook(OnKeyboardEvent));
+            }
         );
         _mouseHook = Sync(_mouseHook, _mouseTriggers.Count > 0, () => Counted(_environment.MouseHook(OnMouseEvent)));
-        // Hotkey and mouse triggers follow the foreground window for their scopes.
+        // The other triggers follow the foreground window for their scopes, and an autotext for the end of the typed text.
         _winEventHook = Sync(
             _winEventHook,
-            _windowTriggers.Count > 0 || _hotkeyTriggers.Count > 0 || _mouseTriggers.Count > 0,
+            _windowTriggers.Count > 0 || _hotkeyTriggers.Count > 0 || _autotextTriggers.Count > 0 || _mouseTriggers.Count > 0,
             () => _environment.WinEventHook(OnWinEvent)
         );
     }
@@ -600,7 +619,10 @@ public sealed class TriggerManager : IDisposable
         if (!data.IsInjected && HoldIfExpanding(data))
             return true;
         if (Disabled)
+        {
+            ForgetTypedText();
             return false;
+        }
         bool blocked = false;
 
         // Snapshot trigger lists under lock to avoid race conditions
@@ -639,6 +661,8 @@ public sealed class TriggerManager : IDisposable
             _swallowedDowns.Add(data.Key);
             return true;
         }
+        if (autotextSnapshot.Length == 0)
+            ForgetTypedText();
         if (autotextSnapshot.Length == 0 || data.IsKeyUp)
             return false;
 
@@ -675,12 +699,16 @@ public sealed class TriggerManager : IDisposable
             }
         }
         else if (IsResetKey(data.Key))
-        {
-            lock (_typedCharsLock)
-                _typedChars.Clear();
-        }
+            ForgetTypedText();
 
         return false;
+    }
+
+    // Also when keys go by unread: what stands before the caret is then unknown, and an expansion would erase that instead.
+    void ForgetTypedText()
+    {
+        lock (_typedCharsLock)
+            _typedChars.Clear();
     }
 
     // ending: whether an ending key was pressed, which completes Character and Key triggers; otherwise a character
@@ -691,6 +719,7 @@ public sealed class TriggerManager : IDisposable
         lock (_typedCharsLock)
             typed = new string(_typedChars.ToArray());
 
+        var inScope = _inScope;
         foreach (var trigger in triggers)
         {
             if (!trigger.Enabled || (trigger.Postfix != AutotextPostfix.None) != ending)
@@ -700,14 +729,15 @@ public sealed class TriggerManager : IDisposable
                 (trigger.Flags & AutotextOptions.MatchCase) != 0 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             if (!typed.EndsWith(trigger.Text, comparison))
                 continue;
+            if (trigger.Scope is not null && !inScope.Contains(trigger))
+                continue;
 
-            lock (_typedCharsLock)
-                _typedChars.Clear();
+            ForgetTypedText();
 
             var erase = (trigger.Flags & AutotextOptions.DontErase) == 0 ? trigger.Text.Length : 0;
             var replacement = trigger.Replacement;
             var action = trigger.Action;
-            BeginHold();
+            var expansion = BeginHold(trigger.Text);
             _actionQueue.Enqueue(() =>
             {
                 try
@@ -722,7 +752,7 @@ public sealed class TriggerManager : IDisposable
                 }
                 finally
                 {
-                    EndHold();
+                    EndHold(expansion);
                 }
             });
             return trigger;
@@ -730,49 +760,79 @@ public sealed class TriggerManager : IDisposable
         return null;
     }
 
-    void BeginHold()
+    Expansion BeginHold(string text)
     {
+        var expansion = new Expansion(text);
         lock (_holdLock)
         {
             _holding = true;
-            _expansions++;
-            _holdDeadline = _environment.Milliseconds() + HoldLimitMilliseconds;
+            _expansions.Add(expansion);
+            RestartHoldLimit();
         }
+        return expansion;
     }
 
     bool HoldIfExpanding(KeyboardHookData data)
     {
         lock (_holdLock)
         {
-            if (!_holding)
+            if (_holding && _environment.Milliseconds() >= _holdDeadline)
+                StopWaiting();
+            if (!_holding && !(data.IsKeyUp && IsPressHeldLast(data.Key)))
                 return false;
-            // With no expansion running the hold is a drain in progress, which must keep its order.
-            if (_expansions > 0 && _environment.Milliseconds() >= _holdDeadline)
-            {
-                // The expansion has overrun: stop holding rather than freeze the keyboard behind it.
-                _holding = false;
-                _expansions = 0;
-                _actionQueue.Enqueue(DrainHeld);
-                return false;
-            }
             _held.Add(data);
             return true;
         }
     }
 
-    void EndHold()
+    // Passed ahead of its own held press, a release would leave the key down once that press goes out. When the held events
+    // of the key end with a release, the press that this release belongs to has passed them already.
+    bool IsPressHeldLast(KeyCode key)
+    {
+        var last = _held.FindLastIndex(held => held.Key == key);
+        return last >= 0 && !_held[last].IsKeyUp;
+    }
+
+    // What the hold waits for has overrun, and the keyboard must not freeze behind it. An expansion is no longer waited
+    // for, but the key just pressed still goes out behind the held ones: passing them, the release of a held Shift would
+    // come before its press. Only when nothing held goes out either, because a replay does not return or the drain has
+    // not started, do keys pass those still held, all but the release of a press that is among them.
+    void StopWaiting()
+    {
+        _holding = _expansions.Count > 0;
+        var fault = _holding
+            ? $"Expanding {string.Join(", ", _expansions)} takes over {HoldLimitMilliseconds} ms; keys are no longer held for it."
+            : $"No held key has gone out for {HoldLimitMilliseconds} ms; later keys no longer wait behind the held ones.";
+        _expansions.Clear();
+        RestartHoldLimit();
+        _actionQueue.Enqueue(() =>
+        {
+            DrainHeld();
+            // Not in the hook callback this runs in: Windows removes a hook that answers late.
+            AutomationFaults.Report("Autotext hold", new TimeoutException(fault));
+        });
+    }
+
+    void RestartHoldLimit() => _holdDeadline = _environment.Milliseconds() + HoldLimitMilliseconds;
+
+    // An expansion that StopWaiting gave up on is not in the list, so its end takes nothing from a later one's hold.
+    void EndHold(Expansion expansion)
     {
         lock (_holdLock)
         {
-            if (_expansions > 0)
-                _expansions--;
+            // With the last one gone the hold waits for the replays, which have the limit to themselves.
+            if (_expansions.Remove(expansion) && _expansions.Count == 0)
+                RestartHoldLimit();
         }
         DrainHeld();
     }
 
     // One drain runs at a time, one key per lock check: a replayed key can complete another trigger, and its
-    // expansion must start before any later held key goes out. The hold ends only on an empty check made under the
-    // lock the hook appends under, so no key can arrive between the last replay and the end of the hold.
+    // expansion must start before any later held key goes out. That relies on SendInput returning only once the hook has
+    // seen the key, which no test shows. The hold ends only on an empty check made under the lock the hook appends under,
+    // so no key can arrive between the last replay and the end of the hold. _draining is cleared under that lock too, not
+    // in a finally: until it ran, the drain of an expansion that ends meanwhile would be turned away. A key stays in _held
+    // until its replay has returned, so that its release waits for it.
     void DrainHeld()
     {
         lock (_holdLock)
@@ -786,7 +846,7 @@ public sealed class TriggerManager : IDisposable
             KeyboardHookData next;
             lock (_holdLock)
             {
-                if (_expansions > 0)
+                if (_expansions.Count > 0)
                 {
                     _draining = false;
                     return;
@@ -798,7 +858,7 @@ public sealed class TriggerManager : IDisposable
                     return;
                 }
                 next = _held[0];
-                _held.RemoveAt(0);
+                RestartHoldLimit();
             }
             try
             {
@@ -808,13 +868,15 @@ public sealed class TriggerManager : IDisposable
             {
                 AutomationFaults.Report("Autotext hold replay", ex);
             }
+            lock (_holdLock)
+                _held.RemoveAt(0);
         }
     }
 
     internal void ReleaseHeld()
     {
         lock (_holdLock)
-            _expansions = 0;
+            _expansions.Clear();
         DrainHeld();
     }
 
@@ -1039,6 +1101,9 @@ public sealed class TriggerManager : IDisposable
 
     internal void OnForegroundChanged(nint hwnd)
     {
+        // Text typed in the window before is not in this one, so expanding it here would erase something else.
+        if (hwnd != _foreground)
+            ForgetTypedText();
         _foreground = hwnd;
         RefreshScopes();
     }
@@ -1047,24 +1112,22 @@ public sealed class TriggerManager : IDisposable
     // for a hook callback: Windows removes a low-level hook whose callback keeps exceeding LowLevelHooksTimeout.
     void RefreshScopes()
     {
-        HotkeyTrigger[] hotkeys;
-        MouseTrigger[] mice;
+        (object Trigger, TriggerScope? Scope)[] triggers;
         lock (_triggerLock)
         {
-            hotkeys = [.. _hotkeyTriggers];
-            mice = [.. _mouseTriggers];
+            triggers =
+            [
+                .. _hotkeyTriggers.Select(trigger => (trigger, trigger.Scope)),
+                .. _autotextTriggers.Select(trigger => (trigger, trigger.Scope)),
+                .. _mouseTriggers.Select(trigger => (trigger, trigger.Scope)),
+            ];
         }
 
         var window = new WindowHandle(_foreground);
         var inScope = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        foreach (var trigger in hotkeys)
+        foreach (var (trigger, scope) in triggers)
         {
-            if (trigger.Scope is { } scope && scope.Matches(window))
-                inScope.Add(trigger);
-        }
-        foreach (var trigger in mice)
-        {
-            if (trigger.Scope is { } scope && scope.Matches(window))
+            if (scope is not null && scope.Matches(window))
                 inScope.Add(trigger);
         }
         _inScope = inScope;
@@ -1127,6 +1190,11 @@ public sealed class TriggerManager : IDisposable
         if (thread is null || !thread.IsAlive)
             _wake.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    sealed class Expansion(string text)
+    {
+        public override string ToString() => $"\"{text}\"";
     }
 
     sealed class PendingChange(Action apply, bool abandonOnTimeout)

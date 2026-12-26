@@ -550,6 +550,8 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
 
     private bool IsSeparatorChar(char c) => _separators.Exists(s => s.Contains(c));
 
+    protected internal override bool TakesTextInput => true;
+
     protected internal override void OnChar(char c)
     {
         if (!Enabled || _segments.Count == 0)

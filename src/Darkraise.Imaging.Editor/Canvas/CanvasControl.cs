@@ -144,6 +144,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     // False whatever WantsTabKey says, so Shift+Tab goes to traversal and leaves the canvas.
     protected override bool WantsShiftTabKey => false;
 
+    // The type tool takes typed characters here.
+    protected override bool TakesTextInput => true;
+
+    internal bool TakesTextInputForTest => TakesTextInput;
+
     internal bool WantsTabKeyForTest => WantsTabKey;
 
     internal bool WantsShiftTabKeyForTest => WantsShiftTabKey;

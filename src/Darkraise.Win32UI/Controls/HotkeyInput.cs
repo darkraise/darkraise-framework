@@ -145,6 +145,9 @@ public sealed class HotkeyInput : Control, IFrameTickable
     /// <inheritdoc />
     protected internal override bool WantsTabKey => IsRecording;
 
+    /// <inheritdoc />
+    protected internal override bool TakesTextInput => true;
+
     /// <summary>
     /// Starts listening for the next chord, moving keyboard focus to the input first when it sits in a
     /// window, because only the focused control receives the keys. Does nothing when the input is disabled

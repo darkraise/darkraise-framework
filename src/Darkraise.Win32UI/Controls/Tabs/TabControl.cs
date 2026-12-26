@@ -1557,7 +1557,7 @@ public partial class TabControl : ContainerControl, IScrollable
             return;
 
         var target = _activeContent is { } content ? FocusManager.GetNextFocusable(content, null) : null;
-        h.Router.SetFocus(target ?? this, focusVisible: h.Visible || h.Router.LastInputWasKeyboard);
+        h.Router.RestoreFocus(target ?? this, focusVisible: h.Visible || h.Router.LastInputWasKeyboard);
         _stripFocusIsFallback = target is null;
     }
 

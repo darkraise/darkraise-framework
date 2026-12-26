@@ -137,6 +137,18 @@ class SweepGreenTests(unittest.TestCase):
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
         self.assertEqual("sweep: red failed https://example.test/runs/1", result.stdout.strip())
 
+    def test_branch_dispatch_counts_until_swept_code_changes(self):
+        dispatched = self.make_repo()
+        runs = [self.run_entry(1, conclusion="failure"), self.run_entry(2, branch="feat/x", event="workflow_dispatch", sha=dispatched)]
+        for path, green in (("tests/assets/verification/fuzz/a/campaigns.jsonl", True), ("docs/a.md", True), ("src/a.cs", False)):
+            os.makedirs(os.path.join(self.repo, os.path.dirname(path)), exist_ok=True)
+            with open(os.path.join(self.repo, path), "w") as handle:
+                handle.write("x\n")
+            git(self.repo, "add", "-A")
+            git(self.repo, "commit", "-q", "-m", path)
+            result = self.run_gate(runs)
+            self.assertEqual(0 if green else 1, result.returncode, path + result.stdout + result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

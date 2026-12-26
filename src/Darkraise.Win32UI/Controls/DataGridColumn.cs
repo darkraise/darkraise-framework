@@ -84,9 +84,30 @@ public class DataGridColumn
     /// When true (the default), the column never enters edit mode even if it declares an
     /// editor. The typed editor factories (<see cref="Text{T}"/>, <see cref="Number{T}"/>,
     /// <see cref="Checkbox{T}"/>, <see cref="Combo{T,TOpt}"/>, <see cref="Date{T}"/>) flip
-    /// this to <c>false</c>; set it back to <c>true</c> to lock an otherwise-editable column.
+    /// this to <c>false</c>; set it back to <c>true</c> to lock an otherwise-editable column,
+    /// which also closes an editor or dropdown that is open on it.
     /// </summary>
-    public bool IsReadOnly { get; set; } = true;
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        set
+        {
+            if (_isReadOnly == value)
+                return;
+            _isReadOnly = value;
+            if (value)
+                EditedIn?.CancelEditForLifecycle();
+            PaintedIn?.Invalidate(); // a Combo cell, and any painter that asks Editable, looks different when locked
+        }
+    }
+
+    private bool _isReadOnly = true;
+
+    /// <summary>The grid that has an editor open on this column; null while there is none.</summary>
+    internal DataGrid? EditedIn { get; set; }
+
+    /// <summary>The grid that last painted this column; null until one does.</summary>
+    internal DataGrid? PaintedIn { get; set; }
 
     /// <summary>Reads the typed value to seed the editor from the bound source item.</summary>
     public Func<object, object?>? GetEditValue { get; set; }

@@ -8,14 +8,15 @@ namespace Darkraise.Win32UI.Automation.Screen;
 /// </summary>
 /// <remarks>
 /// <para>The <c>minScore</c> searches rank positions by <see cref="ImageMatch.Score"/>: 1 minus the mean per-channel
-/// absolute difference over the template's opaque pixels, divided by 255. They score a half-size copy first and only
-/// the neighbourhoods of the positions it keeps, so a position that scores far worse at half size than at full size
-/// can be missed. <c>minScore</c> is always passed explicitly. The <c>tolerance</c> searches compare every pixel against
-/// a per-channel maximum difference, scan every position, accept a template with no opaque pixel as before, and report
-/// the score of what they find.</para>
-/// <para>Every search accepts a <see cref="CancellationToken"/>, checked before the capture and once per row, so a
-/// cancelled search ends with an <see cref="OperationCanceledException"/> instead of scanning to the end. The
-/// <c>minScore</c> searches check their arguments first, before the token and before anything is captured.</para>
+/// absolute difference over the template's opaque pixels, divided by 255. What they find is what scoring every position
+/// finds: a position is skipped only when the averages of its pixel blocks prove that it scores too low.
+/// <c>minScore</c> is always passed explicitly. The <c>tolerance</c> searches compare every pixel against a per-channel
+/// maximum difference, scan every position, accept a template with no opaque pixel as before, and report the score of
+/// what they find.</para>
+/// <para>Every search accepts a <see cref="CancellationToken"/>, checked before the capture, once per row and before each
+/// comparison of the whole template, so a cancelled search ends with an <see cref="OperationCanceledException"/> instead of
+/// scanning to the end. The <c>minScore</c> searches check their arguments first, before the token and before anything is
+/// captured.</para>
 /// </remarks>
 public static class ImageFinder
 {
@@ -472,6 +473,7 @@ public static class ImageFinder
             cancellationToken.ThrowIfCancellationRequested();
             for (int sx = 0; sx <= maxX; sx++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (MatchAt(screenshot, template, sx, sy, tolerance))
                     return new AutoPoint(sx, sy);
             }
@@ -502,6 +504,7 @@ public static class ImageFinder
             cancellationToken.ThrowIfCancellationRequested();
             for (int sx = 0; sx <= maxX; sx++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (MatchAt(screenshot, template, sx, sy, tolerance))
                 {
                     results.Add(new AutoPoint(sx, sy));
