@@ -23,6 +23,10 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
     protected static bool IsAccepted(SshAuthenticationOutcome outcome) =>
         outcome is SshAuthenticationOutcome.Accepted or SshAuthenticationOutcome.PartiallyAccepted;
 
+    // Why no signature with SHA-1 can come from here, or null when one may. It is asked before the server is, so that no try and no
+    // question to the user is spent on one.
+    protected virtual string? WhyNoSha1 => null;
+
     // Signs with a key at hand. A system that lets nobody sign with SHA-1 is no fault of the login: the key is passed over, and
     // the next one may do.
     protected static (byte[]? Signature, string? Fault, bool IsDeclined) SignWith(
@@ -88,6 +92,17 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
                 break;
             }
 
+            // An agent that would not sign with another name of the key leaves the offer open, and this one has its answer.
+            if (Walk.HasRefused(offer, algorithm))
+            {
+                continue;
+            }
+
+            if (algorithm == SshSignatureAlgorithm.RsaSha1 && WhyNoSha1 is { } whyNot)
+            {
+                return NotTried(whyNot, offer);
+            }
+
             string algorithmName = offer.Certificate is null
                 ? SshSignatureAlgorithms.NameOf(algorithm)
                 : SshSignatureAlgorithms.CertificateNameOf(algorithm);
@@ -107,9 +122,19 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
                 if (signature is null)
                 {
                     fault ??= $"The key {offer.Key.Fingerprint} did not sign.";
-                    return isDeclined
-                        ? Walk.Record(Name, offer, SshAuthenticationOutcome.NotSigned, fault)
-                        : NotTried(fault, offer);
+                    if (!isDeclined)
+                    {
+                        return NotTried(fault, offer);
+                    }
+
+                    // An agent says no without a reason. To SHA-1 it may be that of its system, which lets nobody sign so, and
+                    // then its user has declined nothing.
+                    if (algorithm != SshSignatureAlgorithm.RsaSha1)
+                    {
+                        Walk.NoteDeclined(offer.Key);
+                    }
+
+                    return Walk.Record(Name, offer, SshAuthenticationOutcome.NotSigned, fault);
                 }
 
                 WireBuffer request = Authenticator.NewMessage();
@@ -124,12 +149,21 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
                 {
                     SshAuthenticatorLog.SignedWithSha1(Walk.Link, offer.Key);
                 }
+                else if (SshAlgorithms.IsLegacy(offer.Key))
+                {
+                    SshAuthenticatorLog.SignedWithShortKey(Walk.Link, offer.Key);
+                }
 
                 outcome = await Walk.SendAsync(mayReply60: false).ConfigureAwait(false);
             }
 
             if (outcome is { } verdict && IsAccepted(verdict))
             {
+                if (isTaken)
+                {
+                    Walk.NoteSignature(offer.Key, algorithm);
+                }
+
                 return Walk.Record(Name, offer, verdict);
             }
 
@@ -142,7 +176,7 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
             }
 
             // At each refusal, because the server may have had enough and hang up at the next one.
-            Walk.NoteRefusal(Name, offer);
+            Walk.NoteRefusal(Name, offer, algorithm);
             if (MayWantSha1(offer))
             {
                 Walk.NoteKeyWithoutSha1(offer.Key);

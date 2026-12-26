@@ -13,6 +13,10 @@ namespace Darkraise.Remote.Ssh.Keys;
 [Experimental("DRREMOTE001")]
 internal static class RsaSha1Signatures
 {
+    // What a person is told on a system that makes no such signatures.
+    public const string RefusedBySystem =
+        "The cryptographic policy of this system refuses RSA signatures with SHA-1, which is what ssh-rsa stands for.";
+
     private const int TrialKeySize = 2048;
 
     private static readonly Lazy<bool> SystemSigns = new(TrySigning);
@@ -61,10 +65,5 @@ internal static class RsaSha1Signatures
         }
     }
 
-    private static SshKeyException Refused(CryptographicException cause) =>
-        new(
-            "The cryptographic policy of this system refuses RSA signatures with SHA-1, which is what ssh-rsa stands for.",
-            SshKeyError.Unsupported,
-            cause
-        );
+    private static SshKeyException Refused(CryptographicException cause) => new(RefusedBySystem, SshKeyError.Unsupported, cause);
 }

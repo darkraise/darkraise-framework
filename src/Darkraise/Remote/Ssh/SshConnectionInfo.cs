@@ -26,8 +26,10 @@ public sealed class SshConnectionInfo
         MacToServer = agreement.MacToServer;
         MacToClient = agreement.MacToClient;
         StrictKeyExchange = transport.StrictKeyExchange;
-        LegacyAlgorithms = agreement.LegacyAlgorithms;
-        UsesLegacy = LegacyAlgorithms.Count > 0 || SshAlgorithms.IsLegacy(HostKey);
+        IReadOnlyList<string> legacy = agreement.LegacyAlgorithms;
+        string sha1 = SshAlgorithms.NameOf(SshSignatureAlgorithm.RsaSha1);
+        LegacyAlgorithms = login.UsedSha1 && !legacy.Contains(sha1) ? [.. legacy, sha1] : legacy;
+        UsesLegacy = LegacyAlgorithms.Count > 0 || SshAlgorithms.IsLegacy(HostKey) || login.UsedShortKey;
         AuthenticationMethod = login.Method;
         AuthenticationAttempts = [.. login.Attempts];
     }
@@ -81,23 +83,24 @@ public sealed class SshConnectionInfo
 
     /// <summary>
     /// The names of the algorithms in use that only <see cref="SshAlgorithms.Legacy"/> holds, such as <c>ssh-rsa</c>: the key
-    /// exchange, what the host signed with, and the message authentication codes. Empty when <see cref="SshAlgorithms.Modern"/>
-    /// has all of them.
+    /// exchange, what the host signed with, the message authentication codes, and what the user's key signed with when the server
+    /// accepted it. Each stands there once. Empty when <see cref="SshAlgorithms.Modern"/> has all of them.
     /// </summary>
     /// <remarks>
-    /// An application can show it with the connection, so that a person sees what a host still needs. An RSA key of the host with
-    /// fewer than 2,048 bits is not named here: <see cref="HostKey"/> has its size. Nor is the algorithm the user's key signed
-    /// with.
+    /// An application can show it with the connection, so that a person sees what a host still needs. An RSA key with fewer than
+    /// 2,048 bits is not named here: <see cref="HostKey"/> has the size of the host's, and a warning in the log that of the user's.
+    /// What the server refused is not in use, so an algorithm that was only offered is not here either.
     /// </remarks>
     public IReadOnlyList<string> LegacyAlgorithms { get; }
 
     /// <summary>
     /// Whether something in use is there by <see cref="SshAlgorithms.Legacy"/> alone: one of <see cref="LegacyAlgorithms"/>, or an
-    /// RSA key of the host with fewer than 2,048 bits. An application shows a mark at the connection when it is true.
+    /// RSA key with fewer than 2,048 bits, the host's or the one that the user logged in with. An application shows a mark at the
+    /// connection when it is true.
     /// </summary>
     /// <remarks>
-    /// Like everything here it speaks of the first key exchange. When a later one agrees on something old that the first had not,
-    /// a warning in the log names it.
+    /// Like everything here it speaks of the first key exchange and the login. When a later exchange agrees on something old that
+    /// the first had not, a warning in the log names it.
     /// </remarks>
     public bool UsesLegacy { get; }
 

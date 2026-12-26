@@ -510,6 +510,231 @@ public sealed class LegacyLoginTests
         }
     }
 
+    // The certificate and the other files beside it are not there: the public half says which key the file holds. A system that
+    // signs is the control: there the passphrase is asked for, and the file logs in. The first server shows that it is old, and
+    // the second shows nothing, so that SHA-2 has its tries before.
+    [Theory(Timeout = Limit)]
+    [InlineData("ssh-rsa", false, "")]
+    [InlineData("ssh-ed25519", false, "rsa-sha2-512,rsa-sha2-256")]
+    [InlineData("ssh-rsa", true, "")]
+    [InlineData("ssh-ed25519", true, "rsa-sha2-512,rsa-sha2-256")]
+    public async Task Nobody_is_asked_for_the_passphrase_of_a_file_that_this_system_cannot_sign_with(
+        string host,
+        bool systemSigns,
+        string refused
+    )
+    {
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-login-");
+        try
+        {
+            string path = Path.Combine(folder.FullName, "id");
+            await File.WriteAllTextAsync(path, PemKeyFileTests.RsaPkcs1Locked, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(path + ".pub", OpenSshKeyFileTests.Rsa1024Public, TestContext.Current.CancellationToken);
+            var application = new LoginApplication();
+            var logger = new RecordingLogger();
+            await using ScriptedLogin login = LoginTo(host, SshAlgorithms.Legacy, logger: logger, systemSigns: () => systemSigns);
+
+            await login.RunAsync(
+                [
+                    new SshPublicKeyAuthentication([path], application.Passphrase(OpenSshKeyFileTests.Passphrase)),
+                    new SshPublicKeyAuthentication(LoginKeys.Ed25519),
+                ],
+                TakeSha1Alone
+            );
+
+            // The key of the file has no name among the keys of these tests, so its type stands there.
+            string[] behind = systemSigns
+                ? ["query ssh-rsa ssh-rsa", "sign ssh-rsa ssh-rsa"]
+                : ["query ed25519 ssh-ed25519", "sign ed25519 ssh-ed25519"];
+            Assert.Equal(["none", .. Names(refused).Select(name => $"query ssh-rsa {name}"), .. behind], login.Heard);
+            Assert.Equal(systemSigns ? 1 : 0, application.Given);
+            Assert.Equal(systemSigns ? 1 : 0, Warnings(logger).Length);
+            Assert.NotNull(login.Attempts);
+            Assert.Equal(systemSigns ? 1 : 2, login.Attempts.Count);
+            SshAuthenticationAttempt ofFile = login.Attempts[0];
+            Assert.Equal(SshPublicKey.Parse(OpenSshKeyFileTests.Rsa1024Public).Fingerprint, ofFile.KeyFingerprint);
+            if (!systemSigns)
+            {
+                Assert.Equal(SshAuthenticationOutcome.NotTried, ofFile.Outcome);
+                Assert.Contains("cryptographic policy of this system", ofFile.WhyNotTried, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // An agent gives no reason. Without a flag for SHA-2 it may be the system that lets it sign with SHA-1 for nobody, so its no
+    // is not its user's, and whoever else has the key is asked. What the server has refused by then is not said to it again.
+    [Theory(Timeout = Limit)]
+    [InlineData("the file of the key")]
+    [InlineData("another agent")]
+    public async Task An_agent_that_does_not_sign_with_SHA1_leaves_the_key_to_the_next_that_has_it(string next)
+    {
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-login-");
+        try
+        {
+            string path = Path.Combine(folder.FullName, "id");
+            await File.WriteAllTextAsync(path, PeerKeys.RsaUserFile, TestContext.Current.CancellationToken);
+            var unable = new SigningAgent(LoginKeys.Rsa) { InsteadOfSigning = _ => [5] };
+            await using ScriptedLogin login = LoginTo("ssh-ed25519", SshAlgorithms.Legacy);
+
+            await login.RunAsync(
+                [
+                    new SshAgentAuthentication(unable.Connector),
+                    next == "another agent"
+                        ? new SshAgentAuthentication(new SigningAgent(LoginKeys.Rsa).Connector)
+                        : new SshPublicKeyAuthentication([path]),
+                ],
+                TakeSha1Alone
+            );
+
+            Assert.Equal(
+                [
+                    "none",
+                    "query rsa rsa-sha2-512",
+                    "query rsa rsa-sha2-256",
+                    "query rsa ssh-rsa",
+                    "query rsa ssh-rsa",
+                    "sign rsa ssh-rsa",
+                ],
+                login.Heard
+            );
+            Assert.NotNull(login.Attempts);
+            Assert.Equal(["rsa NotSigned", "rsa Accepted"], Describe(login.Attempts));
+            Assert.Equal("The SSH agent refused the request.", login.Attempts[0].WhyNotTried);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // What a server refuses as the first step it may take as the second, by any name.
+    [Fact(Timeout = Limit)]
+    public async Task Each_step_of_a_login_starts_with_every_name_of_the_key()
+    {
+        var unable = new SigningAgent(LoginKeys.Rsa) { InsteadOfSigning = _ => [5] };
+        await using ScriptedLogin login = LoginTo("ssh-ed25519", SshAlgorithms.Legacy);
+
+        bool isSecond = false;
+        await login.RunAsync(
+            [new SshAgentAuthentication(unable.Connector), new SshPublicKeyAuthentication(LoginKeys.Ed25519, LoginKeys.Rsa)],
+            message =>
+            {
+                if (message is { Method: "publickey", IsFlagged: true } && !isSecond)
+                {
+                    isSecond = true;
+                    return [Partial("publickey")];
+                }
+
+                return isSecond ? Take(message) : TakeSha1Alone(message);
+            }
+        );
+
+        Assert.Equal(
+            [
+                "none",
+                .. Names(Sha2AndSha1).Select(name => $"query rsa {name}"),
+                "query ed25519 ssh-ed25519",
+                "sign ed25519 ssh-ed25519",
+                "query rsa rsa-sha2-512",
+                "query rsa rsa-sha2-512",
+                "sign rsa rsa-sha2-512",
+            ],
+            login.Heard
+        );
+    }
+
+    // Old agents know no flags and sign with SHA-1 whatever they are asked for. Nothing of it leaves, so there is nothing to warn
+    // of either.
+    [Theory(Timeout = Limit)]
+    [InlineData("rsa-sha2-512", SshSignatureAlgorithm.RsaSha1, "ssh-rsa")]
+    [InlineData("ssh-rsa", SshSignatureAlgorithm.RsaSha512, "rsa-sha2-512")]
+    public async Task An_agent_that_signs_with_another_algorithm_leaves_the_next_key_its_turn(
+        string asked,
+        SshSignatureAlgorithm answer,
+        string answered
+    )
+    {
+        var agent = new SigningAgent(LoginKeys.Rsa, LoginKeys.Ed25519)
+        {
+            InsteadOfSigning = name => name == "rsa" ? [14, .. Field(LoginKeys.Rsa.Sign(answer, "any data"u8.ToArray()))] : null,
+        };
+        var logger = new RecordingLogger();
+        await using ScriptedLogin login = LoginTo("ssh-rsa", SshAlgorithms.Legacy, asked, logger);
+
+        await login.RunAsync([new SshAgentAuthentication(agent.Connector)], Take);
+
+        Assert.Equal(["none", $"query rsa {asked}", "query ed25519 ssh-ed25519", "sign ed25519 ssh-ed25519"], login.Heard);
+        Assert.NotNull(login.Attempts);
+        Assert.Equal(["rsa NotTried", "ed25519 Accepted"], Describe(login.Attempts));
+        Assert.Equal($"The SSH agent signed with '{answered}' and not with '{asked}'.", login.Attempts[0].WhyNotTried);
+        Assert.Empty(Warnings(logger));
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task Of_two_keys_in_an_agent_the_one_that_signs_with_SHA1_is_warned_of()
+    {
+        var logger = new RecordingLogger();
+        await using ScriptedLogin login = LoginTo("ssh-rsa", SshAlgorithms.Legacy, logger: logger);
+
+        await login.RunAsync(
+            [new SshAgentAuthentication(new SigningAgent(LoginKeys.SmallRsa, LoginKeys.Rsa).Connector)],
+            message =>
+                message.Method == "publickey" && LoginKeys.NameOf(message.Blob) == "rsa1024"
+                    ? [Failure("publickey")]
+                    : Take(message)
+        );
+
+        Assert.Equal(["none", "query rsa1024 ssh-rsa", "query rsa ssh-rsa", "sign rsa ssh-rsa"], login.Heard);
+        Assert.Contains(LoginKeys.Rsa.PublicKey.Fingerprint, Assert.Single(Warnings(logger)), StringComparison.Ordinal);
+    }
+
+    // The login tells the connection of what the server accepted, also as one step of several, and of nothing else that was
+    // signed.
+    [Theory(Timeout = Limit)]
+    [InlineData("ssh-rsa", "rsa", true, true, false)]
+    [InlineData("ssh-rsa", "rsa", false, false, false)]
+    [InlineData("rsa-sha2-512", "rsa", true, false, false)]
+    [InlineData("rsa-sha2-512", "rsa1024", true, false, true)]
+    [InlineData("rsa-sha2-512", "rsa1024", false, false, false)]
+    [InlineData("ssh-rsa", "rsa1024", true, true, true)]
+    public async Task What_a_step_of_the_login_was_signed_with_is_known_behind_it(
+        string algorithm,
+        string key,
+        bool isAccepted,
+        bool usedSha1,
+        bool usedShortKey
+    )
+    {
+        var logger = new RecordingLogger();
+        await using ScriptedLogin login = LoginTo("ssh-rsa", SshAlgorithms.Legacy, algorithm, logger);
+        SshPrivateKey signer = key == "rsa" ? LoginKeys.Rsa : LoginKeys.SmallRsa;
+
+        string method = await login.RunAsync(
+            [new SshPublicKeyAuthentication(signer), new LoginApplication().Password("a")],
+            message =>
+                message switch
+                {
+                    { Method: "password" } => [Success],
+                    { Method: "publickey", IsFlagged: false } => [PublicKeyOk(message)],
+                    { Method: "publickey" } when isAccepted => [Partial("password")],
+                    _ => [Failure("publickey", "password")],
+                }
+        );
+
+        Assert.Equal("password", method);
+        Assert.Equal(["none", $"query {key} {algorithm}", $"sign {key} {algorithm}", "password a"], login.Heard);
+        Assert.NotNull(login.Result);
+        Assert.Equal(usedSha1, login.Result.UsedSha1);
+        Assert.Equal(usedShortKey, login.Result.UsedShortKey);
+
+        // Each signature that left is one warning, whatever became of it.
+        Assert.Equal(algorithm == "ssh-rsa" || key == "rsa1024" ? 1 : 0, Warnings(logger).Length);
+    }
+
     // The next key may do, as with a file that does not open.
     [Fact(Timeout = Limit)]
     public async Task A_key_is_passed_over_on_a_system_that_lets_nobody_sign_with_SHA1()
@@ -638,6 +863,10 @@ public sealed class LegacyLoginTests
             { Method: "publickey" } => [Success],
             _ => [Failure("publickey")],
         };
+
+    // The server takes no RSA key with SHA-2.
+    private static byte[][] TakeSha1Alone(LoginMessage message) =>
+        message.Algorithm is "rsa-sha2-512" or "rsa-sha2-256" ? [Failure("publickey")] : Take(message);
 
     private static SshPublicKeyAuthentication WithCertificate() =>
         new(LoginKeys.Rsa)

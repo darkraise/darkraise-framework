@@ -27,7 +27,11 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     // once more. A refused certificate says nothing of the key in it or of another certificate over that key.
     private readonly List<SshAuthenticatorOffer> _refused = [];
 
-    // The keys that an agent did not sign with since the walk last started, by themselves or in a certificate. Their user has
+    // The single algorithms that were refused since then, each with the offer that was made with it. An offer whose key did not sign
+    // with the next one is not in the list above, and whoever makes it again goes on where it stopped.
+    private readonly List<(SshAuthenticatorOffer Offer, SshSignatureAlgorithm Algorithm)> _refusedAlgorithms = [];
+
+    // The keys whose user has said no to an agent since the walk last started, by themselves or in a certificate. They have
     // said no, so no agent is asked again. A file that holds such a key may still offer it.
     private readonly HashSet<SshPublicKey> _declinedKeys = [];
 
@@ -37,6 +41,10 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     // The offer that the server has refused with one algorithm while others are left, and the method that makes it. It has no
     // attempt yet.
     private (string Method, SshAuthenticatorOffer Offer)? _refusedSoFar;
+
+    // What the signatures that the server accepted were made with, for the connection to say.
+    private bool _usedSha1;
+    private bool _usedShortKey;
 
     // How many requests the server has refused in this login, without the first one. Servers count them, and hang up at one.
     private int _refusals;
@@ -57,7 +65,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         try
         {
             string method = await WalkAsync().ConfigureAwait(false);
-            return new SshAuthenticationResult(method, _attempts);
+            return new SshAuthenticationResult(method, _attempts) { UsedSha1 = _usedSha1, UsedShortKey = _usedShortKey };
         }
         catch (RemoteException e) when (IsRefusal(e))
         {
@@ -82,9 +90,13 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     public bool HasAccepted(SshPublicKey key) => _acceptedKeys.Contains(key);
 
     public bool HasJudged(SshAuthenticatorOffer offer) =>
-        _acceptedKeys.Contains(offer.Key) || _refused.Exists(refused => refused.Blob.Span.SequenceEqual(offer.Blob.Span));
+        _acceptedKeys.Contains(offer.Key) || _refused.Exists(refused => IsSame(refused, offer));
 
-    // Whether an agent was asked in this walk to sign with the key, and did not.
+    // Whether the server has refused the offer with this algorithm since the walk last started, whoever made it.
+    public bool HasRefused(SshAuthenticatorOffer offer, SshSignatureAlgorithm algorithm) =>
+        _refusedAlgorithms.Exists(refused => refused.Algorithm == algorithm && IsSame(refused.Offer, offer));
+
+    // Whether an agent was asked in this walk to sign with the key, and its user did not want it.
     public bool HasDeclined(SshPublicKey key) => _declinedKeys.Contains(key);
 
     // Whether the key has had its turn, by itself or in a certificate: the server has judged it, or its user has said no. Only
@@ -100,7 +112,21 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
 
     // Notes that the server refused the offer with one algorithm, before the attempt is over. The connection may end before the
     // next answer, and the login was refused then and did not break off.
-    public void NoteRefusal(string method, SshAuthenticatorOffer offer) => _refusedSoFar = (method, offer);
+    public void NoteRefusal(string method, SshAuthenticatorOffer offer, SshSignatureAlgorithm algorithm)
+    {
+        _refusedSoFar = (method, offer);
+        _refusedAlgorithms.Add((offer, algorithm));
+    }
+
+    // Notes that the key's user has said no to an agent.
+    public void NoteDeclined(SshPublicKey key) => _declinedKeys.Add(key);
+
+    // Notes a signature that the server accepted, for the login or for one step of it.
+    public void NoteSignature(SshPublicKey key, SshSignatureAlgorithm algorithm)
+    {
+        _usedSha1 |= algorithm == SshSignatureAlgorithm.RsaSha1;
+        _usedShortKey |= SshAlgorithms.IsLegacy(key);
+    }
 
     // Starts a request of the method. Its own fields follow, and then SendAsync.
     public WireBuffer NewRequest(string method)
@@ -138,8 +164,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         }
     }
 
-    // Notes an attempt, and what the server or the key's user made of the key or the certificate that was offered, and returns
-    // the outcome.
+    // Notes an attempt, and what the server made of the key or the certificate that was offered, and returns the outcome.
     public SshAuthenticationOutcome Record(
         string method,
         SshAuthenticatorOffer? offer,
@@ -165,9 +190,6 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
                     break;
                 case SshAuthenticationOutcome.Refused:
                     _refused.Add(offer);
-                    break;
-                case SshAuthenticationOutcome.NotSigned:
-                    _declinedKeys.Add(offer.Key);
                     break;
                 default:
                     // The server has judged nothing.
@@ -230,6 +252,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
                 // What the server has refused by itself it may take as the next step, and what the user has declined may be
                 // the one key that is left.
                 _refused.Clear();
+                _refusedAlgorithms.Clear();
                 _declinedKeys.Clear();
                 next = 0;
             }
@@ -242,6 +265,9 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
 
         throw Failure(Describe());
     }
+
+    private static bool IsSame(SshAuthenticatorOffer one, SshAuthenticatorOffer other) =>
+        one.Blob.Span.SequenceEqual(other.Blob.Span);
 
     private string Succeeded(string method)
     {

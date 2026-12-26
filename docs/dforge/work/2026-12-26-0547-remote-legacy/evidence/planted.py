@@ -424,6 +424,95 @@ FAULTS = [
         ],
     ),
     Fault(
+        "F34",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """SshAuthenticatorLog.SignedWithSha1(Walk.Link, offer.Key);""",
+        """if (!Planted.On("F34")) SshAuthenticatorLog.SignedWithSha1(Walk.Link, offer.Key);""",
+        [
+            "LegacyLoginTests.A_key_signs_with_SHA1_and_the_log_warns_of_it_as_the_request_leaves",
+            "LegacyLoginTests.Of_two_keys_in_an_agent_the_one_that_signs_with_SHA1_is_warned_of",
+        ],
+    ),
+    Fault(
+        "F35",
+        "Ssh/SshConnectionInfo.cs",
+        """        IReadOnlyList<string> legacy = agreement.LegacyAlgorithms;
+""",
+        """        IReadOnlyList<string> legacy = agreement.LegacyAlgorithms;
+        if (Planted.On("F35")) login = login with { UsedSha1 = false, UsedShortKey = false };
+""",
+        [
+            "LegacyConnectionTests.What_a_login_leaves_in_use_stands_on_the_connection",
+            "LegacyConnectionTests.A_login_that_is_signed_with_SHA_1_is_a_warning_of_its_own",
+        ],
+    ),
+    Fault(
+        "F36",
+        "Ssh/Keys/RsaSha1Signatures.cs",
+        """systemSigns?.Invoke() ?? SystemSigns.Value;""",
+        """!Planted.On("F36") && (systemSigns?.Invoke() ?? SystemSigns.Value);""",
+        [
+            "RsaSha1Tests.A_system_that_refuses_SHA1_is_named_and_one_that_signs_keeps_its_exception",
+        ],
+    ),
+    Fault(
+        "F37",
+        "Ssh/Authentication/SshAuthenticatorKeyFiles.cs",
+        """RsaSha1Signatures.IsAllowed(Walk.Options.SystemSignsSha1) ?""",
+        """Planted.On("F37") || RsaSha1Signatures.IsAllowed(Walk.Options.SystemSignsSha1) ?""",
+        [
+            "LegacyLoginTests.Nobody_is_asked_for_the_passphrase_of_a_file_that_this_system_cannot_sign_with",
+        ],
+    ),
+    Fault(
+        "F47",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """SshAuthenticatorLog.SignedWithShortKey(Walk.Link, offer.Key);""",
+        """if (!Planted.On("F47")) SshAuthenticatorLog.SignedWithShortKey(Walk.Link, offer.Key);""",
+        [
+            "LegacyConnectionTests.What_a_login_leaves_in_use_stands_on_the_connection",
+            "LegacyLoginTests.What_a_step_of_the_login_was_signed_with_is_known_behind_it",
+        ],
+    ),
+    Fault(
+        "F49",
+        "Ssh/Agent/SshAgentMessages.cs",
+        """if (!isRight)""",
+        """if (!Planted.On("F49") && !isRight)""",
+        [
+            "LegacyLoginTests.An_agent_that_signs_with_another_algorithm_leaves_the_next_key_its_turn",
+        ],
+    ),
+    Fault(
+        "F50",
+        "Ssh/Authentication/SshAuthenticatorWalk.cs",
+        """_refusedAlgorithms.Exists(""",
+        """!Planted.On("F50") && _refusedAlgorithms.Exists(""",
+        [
+            "LegacyLoginTests.An_agent_that_does_not_sign_with_SHA1_leaves_the_key_to_the_next_that_has_it",
+        ],
+    ),
+    Fault(
+        "F51",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """if (algorithm != SshSignatureAlgorithm.RsaSha1)
+""",
+        """if (Planted.On("F51") || algorithm != SshSignatureAlgorithm.RsaSha1)
+""",
+        [
+            "LegacyLoginTests.An_agent_that_does_not_sign_with_SHA1_leaves_the_key_to_the_next_that_has_it",
+        ],
+    ),
+    Fault(
+        "F52",
+        "Ssh/Authentication/SshAuthenticatorWalk.cs",
+        """_refusedAlgorithms.Clear();""",
+        """if (!Planted.On("F52")) _refusedAlgorithms.Clear();""",
+        [
+            "LegacyLoginTests.Each_step_of_a_login_starts_with_every_name_of_the_key",
+        ],
+    ),
+    Fault(
         "F46",
         "Ssh/Transport/KexNegotiation.cs",
         """        if (!TryReach(SshAlgorithms.Legacy, server, out KexAgreement? agreement, out Mismatch? mismatch))

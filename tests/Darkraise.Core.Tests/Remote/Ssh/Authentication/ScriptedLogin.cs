@@ -54,7 +54,10 @@ internal sealed class ScriptedLogin : IAsyncDisposable
     public IEnumerable<string> Heard => _messages.Skip(1).Select(message => message.ToString());
 
     // The attempts of a login that has succeeded. Those of one that failed are in its exception.
-    public IReadOnlyList<SshAuthenticationAttempt>? Attempts { get; private set; }
+    public IReadOnlyList<SshAuthenticationAttempt>? Attempts => Result?.Attempts;
+
+    // All that a login that has succeeded tells the connection.
+    public SshAuthenticationResult? Result { get; private set; }
 
     // Completes with the method that let the user in.
     public async Task<string> Start(IReadOnlyList<SshAuthenticationMethod> methods, CancellationToken cancellationToken = default)
@@ -68,9 +71,8 @@ internal sealed class ScriptedLogin : IAsyncDisposable
             SystemSignsSha1 = SystemSignsSha1,
             Scheduler = Scheduler,
         };
-        SshAuthenticationResult result = await SshAuthenticator.AuthenticateAsync(Link, options, Next, cancellationToken);
-        Attempts = result.Attempts;
-        return result.Method;
+        Result = await SshAuthenticator.AuthenticateAsync(Link, options, Next, cancellationToken);
+        return Result.Method;
     }
 
     // The client's next message.

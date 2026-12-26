@@ -7,9 +7,9 @@ using Darkraise.Remote.Ssh.Transport;
 namespace Darkraise.Remote.Ssh.Authentication;
 
 // What a login logs: each attempt at Debug, with the reason when the server has not judged it, what the agent and the files
-// beside a key do on the way there, its success at Information, and a signature with SHA-1 at Warning. No line holds a word of
-// the server or of a prompt, and none tells anything about a secret. The names in a certificate are its author's, and are
-// escaped.
+// beside a key do on the way there, its success at Information, and a signature with SHA-1 or a short RSA key at Warning.
+// No line holds a word of the server or of a prompt, and none tells anything about a secret. The names in a certificate are its
+// author's, and are escaped.
 [Experimental("DRREMOTE001")]
 internal static class SshAuthenticatorLog
 {
@@ -67,6 +67,20 @@ internal static class SshAuthenticatorLog
                 LogLevel.Warning,
                 $"Login to {link.Endpoint}: the key {key.Fingerprint} signs with ssh-rsa, which is RSA with the broken hash SHA-1."
             );
+        }
+    }
+
+    // For a key that signs with SHA-2. The line above names one that signs with SHA-1, whatever its size.
+    public static void SignedWithShortKey(ISshPacketLink link, SshPublicKey key)
+    {
+        if (RemoteDiagnostics.IsEnabled(link.Logger, LogLevel.Warning))
+        {
+            string message = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Login to {link.Endpoint}: the key {key.Fingerprint} signs, and has {key.KeySize} bits, where an RSA key should "
+                    + $"have {SshAlgorithms.Modern.MinimumRsaKeySize}."
+            );
+            RemoteDiagnostics.Log(link.Logger, LogLevel.Warning, message);
         }
     }
 

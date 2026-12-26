@@ -32,6 +32,10 @@ internal sealed class SshAuthenticatorKeyFiles(
     private IReadOnlyList<SshCertificate>? _certificates = certificates;
     private bool _hasRead = readFiles is null;
 
+    // This system signs with the key of a file, so nobody is asked for a passphrase when it does not.
+    protected override string? WhyNoSha1 =>
+        RsaSha1Signatures.IsAllowed(Walk.Options.SystemSignsSha1) ? null : RsaSha1Signatures.RefusedBySystem;
+
     public override async Task<SshAuthenticationOutcome> TakeTurnAsync()
     {
         if (!_hasRead)

@@ -1080,9 +1080,9 @@ public sealed class LegacyConnectionTests
     // That the user's key signed with SHA-1 is a warning of its own, with the key it is about: another key or a certificate would
     // mend it, whatever the host does. A server that shows no sign of its age is asked with SHA-2 first.
     [Theory(Timeout = Limit)]
-    [InlineData(true, "", "ssh-rsa")]
-    [InlineData(false, "rsa-sha2-512,rsa-sha2-256", "")]
-    public async Task A_login_that_is_signed_with_SHA_1_is_a_warning_of_its_own(bool looksOld, string refused, string inUse)
+    [InlineData(true, "")]
+    [InlineData(false, "rsa-sha2-512,rsa-sha2-256")]
+    public async Task A_login_that_is_signed_with_SHA_1_is_a_warning_of_its_own(bool looksOld, string refused)
     {
         await using var peer = new SshServerPeer(ServerWithOldLogin(looksOld));
         var logger = new TransportLogger(LogLevel.Warning);
@@ -1093,7 +1093,10 @@ public sealed class LegacyConnectionTests
 
         Assert.Equal("publickey", connection.Info.AuthenticationMethod);
         Assert.Equal(refused, Join(peer.RefusedAlgorithms));
-        Assert.Equal(inUse, Join(connection.Info.LegacyAlgorithms));
+
+        // Once, also where the host has signed with it too.
+        Assert.Equal("ssh-rsa", Join(connection.Info.LegacyAlgorithms));
+        Assert.True(connection.Info.UsesLegacy);
         string fingerprint = PeerKeys.RsaUser.PublicKey.Fingerprint;
         string[] warnings = logger.LinesAt(LogLevel.Warning);
         Assert.Equal(
@@ -1101,6 +1104,40 @@ public sealed class LegacyConnectionTests
             warnings[^1]
         );
         Assert.Equal(looksOld ? 2 : 1, warnings.Length);
+    }
+
+    // What was offered and refused is not in use. A short key has no name in the list, and its warning has its size.
+    [Theory(Timeout = Limit)]
+    [InlineData("ssh-rsa, and the server does not know the key", "password", false)]
+    [InlineData("a short key with SHA-2", "publickey", true)]
+    public async Task What_a_login_leaves_in_use_stands_on_the_connection(string has, string method, bool usesLegacy)
+    {
+        SshPrivateKey key = usesLegacy ? PeerKeys.Rsa1024Host : PeerKeys.RsaUser;
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                Time = _clock,
+                UserKeys = usesLegacy ? [key.PublicKey] : [],
+                LoginAlgorithms = usesLegacy ? null : [Rsa],
+            }
+        );
+        var logger = new TransportLogger(LogLevel.Warning);
+        SshConnectionOptions options = OptionsFor(peer, logger);
+        options.Authentication = [new SshPublicKeyAuthentication(key), new SshPasswordAuthentication(SshFace.Password)];
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+        Assert.Equal(method, connection.Info.AuthenticationMethod);
+        Assert.Equal(usesLegacy ? 0 : 3, peer.RefusedAlgorithms.Count);
+        Assert.Empty(connection.Info.LegacyAlgorithms);
+        Assert.True(connection.Info.UsesLegacy == usesLegacy, has);
+        string[] expected = usesLegacy
+            ?
+            [
+                $"Login to {Peer}: the key {key.PublicKey.Fingerprint} signs, and has 1024 bits, where an RSA key should have 2048.",
+            ]
+            : [];
+        Assert.Equal(expected, logger.LinesAt(LogLevel.Warning));
     }
 
     [Fact(Timeout = Limit)]

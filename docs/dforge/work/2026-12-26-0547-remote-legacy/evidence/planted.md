@@ -39,7 +39,7 @@ security rule, or finds one here without a fault, adds a row. Files are below `s
 | F32 | 21 | `T/SshTransportReceiver.cs`, `OnKexInit`: the names of each later KEXINIT take the place of the first's | LegacyConnectionTests.The_host_key_names_of_the_first_KEXINIT_stay_with_the_connection | 6 |
 | F33 | 21, 23 | `A/SshAuthenticatorKeys.cs`: the size of a user's RSA key is not looked at | LegacyLoginTests.A_key_of_1024_bits_logs_in_unless_the_policy_is_stricter; N26 | 6 |
 | F34 | 22 | The Warning of a login with SHA-1 is not written | LegacyLoginTests.A_key_signs_with_SHA1_and_the_log_warns_of_it_as_the_request_leaves; N30 | 7 |
-| F35 | 6 | `Ssh/SshConnectionInfo.cs`: what the login signed with is left out | N31 | 7 |
+| F35 | 6 | `Ssh/SshConnectionInfo.cs`: what the login signed with is left out | LegacyConnectionTests.A_login_that_is_signed_with_SHA_1_is_a_warning_of_its_own; LegacyConnectionTests.What_a_login_leaves_in_use_stands_on_the_connection | 7 |
 | F36 | 24 | `Ssh/Keys/RsaSha1Signatures.cs` does not ask the system and takes each failure for its policy | RsaSha1Tests.A_system_that_refuses_SHA1_is_named_and_one_that_signs_keeps_its_exception | 7 |
 | F37 | 24 | A passphrase is asked for before anybody looks whether the system can sign | N27 | 7 |
 | F38 | 7 | `Ssh/SshHostResolverAlgorithms.cs`: a pattern stands for `ssh-rsa` too | SshHostResolverLegacyTests.Without_one_the_host_is_offered_what_modern_offers_to_the_byte | 8 |
@@ -51,5 +51,9 @@ security rule, or finds one here without a fault, adds a row. Files are below `s
 | F44 | 1 | `Ssh/SshReconnectingConnection.cs`: it takes `Legacy` when a connect ends for want of algorithms | N39 | 8 |
 | F45 | 5 | A target behind a hop gets the hop's algorithms | N38 | 8 |
 | F46 | 4 | `T/KexNegotiation.cs`, `Judge`: true whenever nothing was agreed on | LegacyPolicyTests.A_refusal_says_whether_legacy_has_what_is_missing; LegacyConnectionTests.A_server_that_the_old_algorithms_do_not_reach_either_is_not_said_to_need_them; N12 | 5 |
-| F47 | 22 | A short RSA key that logged in with SHA-2 is not said | N31 | 7 |
+| F47 | 22 | A short RSA key that logged in with SHA-2 is not said | LegacyConnectionTests.What_a_login_leaves_in_use_stands_on_the_connection; LegacyLoginTests.What_a_step_of_the_login_was_signed_with_is_known_behind_it | 7 |
 | F48 | 21 c, 24 | `A/SshAuthenticatorWalk.cs`, `Failure`: `LegacyMightHelp` does not ask whether this system signs with SHA-1 | LegacyLoginTests.On_a_system_without_SHA1_no_login_is_sent_to_legacy | 6 |
+| F49 | 22 | `Ssh/Agent/SshAgentMessages.cs`: the name in an agent's signature is not looked at | N29 | 7 |
+| F50 | 24 | `A/SshAuthenticatorWalk.cs`: what the server refused of a key before an agent said no is forgotten | LegacyLoginTests.An_agent_that_does_not_sign_with_SHA1_leaves_the_key_to_the_next_that_has_it | 7 |
+| F51 | 24 | `A/SshAuthenticatorKeys.cs`: an agent's no to `ssh-rsa` counts as its user's | LegacyLoginTests.An_agent_that_does_not_sign_with_SHA1_leaves_the_key_to_the_next_that_has_it | 7 |
+| F52 | 24 | `A/SshAuthenticatorWalk.cs`: the refused names are kept when the server has taken a first step and wants more | LegacyLoginTests.Each_step_of_a_login_starts_with_every_name_of_the_key | 7 |

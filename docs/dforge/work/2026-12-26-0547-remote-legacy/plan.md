@@ -162,7 +162,7 @@ Delivers: asked 14, 24 · Needs: phase 5 · Changes: `S/Authentication` (`SshAut
 - Rules 20 and 21, with 23 for a user's key. The table of rule 21 is a theory, a row each, and the rows of the draft that it changes change with it. It is built as it stands: which of the two lists names what decides, and nothing else. Rows L2, L4 to L7, L10, L11 (peer); gaps N19 to N26; faults
   F27 to F33
 
-### Phase 7: Who signs with SHA-1, who cannot, and how the login says it; push
+### Phase 7: Who signs with SHA-1, who cannot, and how the login says it; push (done)
 Delivers: asked 14, 24 · Needs: phases 5, 6 · Changes: `S/Authentication` (`SshAuthenticatorAgent`, `SshAuthenticatorKeyFiles`), `S/Keys/RsaSha1Signatures.cs`, `S/SshConnectionInfo.cs`; `LegacyLoginTests`, `RsaSha1Tests`, `SigningAgent` · about 65 KB to read
 - Rules 6, 22 and 24 as far as the login goes: the agent, the key file, a system without SHA-1, the Warning, `LegacyAlgorithms` and `UsesLegacy` after the login. Rows L1, L8, L9, L12; gaps N27 to N31; faults F34 to F37, F47
 - D11, then push 2: phases 4 to 7
@@ -258,3 +258,11 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 6 · An agent with no usable key stays one attempt, as a test of part 3 wants it, and its reason goes on with why for up to three keys, both sizes among them (N26)
 - 2026-12-26 · phase 6 · `SshAuthenticationOptions.SystemSignsSha1`, internal, is the seam for a system without SHA-1 at a login; `ScriptedLogin` has it too. F48 is new: the hint without the question to the system
 - 2026-12-26 · phase 6 · The check took 43 s when it compiled, and the last one, over the same sources, 17 s: 5,817 passed, 116 skipped
+- 2026-12-26 · phase 7 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 7 · N27, N28 and N31 were red before the change, ten rows in all; N29 and N30 held already, and F34 and F49 show that their tests can fail. F49 to F52 are new: the name in an agent's signature, and what the walk remembers of refused names
+- 2026-12-26 · phase 7 · `LegacyConnectionTests.A_login_that_is_signed_with_SHA_1_is_a_warning_of_its_own` pinned the draft's empty `LegacyAlgorithms` for a login that alone used SHA-1. It asks for `ssh-rsa` now, by the amended rule 6
+- 2026-12-26 · phase 7 · A key file on a system without SHA-1 is looked at before the server is asked for `ssh-rsa`, so it costs no try either. A loaded key is passed over at the signature, as rule 24 has it, and an agent is always asked, because it may run on another system
+- 2026-12-26 · phase 7 · `LegacyAlgorithms` and `UsesLegacy` count each signature that the server accepted, also as one step of several; a key that a server accepts without a signature counts for nothing. `ssh-rsa` of the login stands last in the list when the host did not use it
+- 2026-12-26 · phase 7 · A short RSA key that signs with `ssh-rsa` is one Warning, that of SHA-1; the one with the size is for SHA-2
+- 2026-12-26 · phase 7 · `SshJumpRouteTests.Jump_hosts_nest_and_each_reports_to_the_progress_of_its_own_options` was red once, in a run whose only change was comments. The cause is older than this branch: a peer behind a tunnel may send while its connection closes, and the closed `PeerOutputStream` threw an `InvalidOperationException`, which the peer takes for a fault. It throws an `ObjectDisposedException` now, as a stream does; `SshServerPeerTests.An_output_that_was_closed_says_so_to_a_late_write` was red before it. A commit of its own
+- 2026-12-26 · phase 7 · The check took 47 s, 5,836 passed, 116 skipped
