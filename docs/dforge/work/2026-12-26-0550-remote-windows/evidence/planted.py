@@ -1,0 +1,113 @@
+"""Breaks the rules of the Windows half that keep a user safe, one at a time, and demands that the tests of planted.md go red (D4 of the plan).
+
+    python docs/dforge/work/2026-12-26-0550-remote-windows/evidence/planted.py                 every fault
+    python docs/dforge/work/2026-12-26-0550-remote-windows/evidence/planted.py --phase 4       those that planted.md gives phase 4
+    python docs/dforge/work/2026-12-26-0550-remote-windows/evidence/planted.py F5 F36          these
+
+This file holds the faults of this part and what is new in it: the tests stand in two programs, that of the module and that of its half, and
+a test runs in the one that has it. The rest is part 8's planted.py: it plants all faults in one build, each behind `Planted.On("F5")`,
+runs the named tests with none switched on (all green, none skipped) and then once for each fault, and puts the sources back however it
+ends. An entry, whose file is a path from the root and whose text stands there once:
+
+    Fault("F5", HALF + "<file>", \"\"\"<text>\"\"\", \"\"\"<its replacement>\"\"\", ["Class.Method", ...]),
+
+It refuses to start when a file it changes differs from HEAD, so it runs after a commit, and nobody edits meanwhile. No test reaches the
+Credential Manager: its switch is taken out here. When every fault is in the half, the module is not built again.
+Exit: 0 when every fault was found, 1 when one was not or the build failed, 2 for bad arguments or a tree that is not clean.
+"""
+
+import importlib.util
+import os
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+PART_8 = HERE.parents[1] / "2026-12-25-2315-remote-certificates/evidence"
+HALF = "src/Darkraise.Win32UI/Remote/"
+PLATFORM = "src/Darkraise.Win32UI/Platform/Windows/Remote/"
+MODULE = "src/Darkraise/Remote/"
+SAMPLE = "tests/Darkraise.Core.Tests/Remote/SecretStoreSampleTests.cs"
+
+
+def load(name, path):
+    """A script as a module of its own. Nothing is written beside it."""
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # its dataclass looks itself up there
+    spec.loader.exec_module(module)
+    return module
+
+
+machinery = load("part_8_planted", PART_8 / "planted.py")
+Fault = machinery.Fault
+
+FAULTS = [
+    Fault(
+        "F5",
+        PLATFORM + "SerialDevice.cs",
+        """(current.Flags & ~Settings)""",
+        """(Planted.On("F5") ? current.Flags : current.Flags & ~Settings)""",
+        ["SerialDeviceTests.Nothing_of_the_settings_before_is_left"],
+    ),
+    Fault(
+        "F36",
+        HALF + "WindowsSecretStore.cs",
+        """            NotFound => null,
+""",
+        """            NotFound => null,
+            1312 when Planted.On("F36") => null,
+""",
+        ["WindowsSecretStoreTests.A_vault_that_fails_is_an_exception_with_the_number_and_never_none"],
+    ),
+]
+
+
+def install():
+    """Teaches the machinery the two programs. Called before it runs, in the queue too."""
+    work = load("part_10_work_check", HERE / "work_check.py")
+    half = load("part_8_planted_half", PART_8 / "planted.py")
+    half.HOST = work.ROOT / "tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll"
+    places = work.tree()
+    plant, queued, run_host = machinery.plant, machinery.queued, machinery.run_host
+
+    def plant_in_one_program(faults):
+        is_half = all(fault.file.startswith("src/Darkraise.Win32UI/") for fault in faults)
+        machinery.SWITCH = (HALF if is_half else MODULE) + "Planted.cs"
+        return plant(faults)
+
+    def queued_for_the_half(name, command, environment=None):
+        if name == "build" and machinery.SWITCH.startswith(HALF):
+            command = [*command[:-1], "--windows", command[-1]]
+        return queued(name, command, environment)
+
+    def run_both(name, tests, fault):
+        parts = [
+            (machinery_of, suffix, mine)
+            for machinery_of, suffix, mine in (
+                (run_host, "-module", [test for test in tests if "core" in places.get(test, ())]),
+                (half.run_host, "", [test for test in tests if places.get(test, set()) - {"core"}]),
+            )
+            if mine
+        ]
+        codes, ended = set(), {test: [] for test in tests}
+        for run, suffix, mine in parts:
+            code, found = run(name + suffix, mine, fault)
+            codes.add(code)
+            for test, rows in found.items():
+                ended[test] += rows
+        odd = codes - {0, 1}
+        return (odd.pop() if odd else max(codes, default=0)), ended
+
+    machinery.MODULE = ""
+    # In no namespace, so that the module, its half and their tests all see it.
+    machinery.SWITCH_TEXT = machinery.SWITCH_TEXT.replace("namespace Darkraise.Remote;\n\n", "")
+    machinery.plant, machinery.queued, machinery.run_host = plant_in_one_program, queued_for_the_half, run_both
+    machinery.FAULTS, machinery.HERE, machinery.__doc__ = FAULTS, HERE, __doc__
+    machinery.__file__ = __file__  # what the queue starts again
+    os.environ.pop(work.SWITCH, None)
+
+
+if __name__ == "__main__":
+    install()
+    sys.exit(machinery.main())

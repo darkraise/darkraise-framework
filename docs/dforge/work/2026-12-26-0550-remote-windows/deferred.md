@@ -21,3 +21,9 @@
 - Kind: later
 - Why: `SshAgentPipeConnector`, which an `IdentityAgent` line and the default agent use, connects at the level of identification and does not look at the owner. Windows' own agent runs as another user, so a rule needs a list of owners that are let in, for each name. The READMEs say what it means; `PageantConnector` does check
 - Affects: nothing
+
+## 5. A guard of Win32UI is red on `master`, and not by this part
+
+- Kind: later
+- Why: `InteropDeclarationTests.EachNativeEntryPointHasOneDeclaringType` names seven imports that `src/Darkraise.Win32UI/Controls/Window.Driven.cs` declares (since 8e28e1c9d, 2026-12-15) and `NativeMethods` has too: `GetCurrentThreadId`, `CallNextHookEx`, `GetAncestor`, `GetKeyboardState`, `SetKeyboardState`, `SetWindowsHookEx`, `UnhookWindowsHookEx`. This branch changes neither. The mend is to take those of `NativeMethods` there, on a branch of Win32UI. Until then `before_push.sh` and the `windows=true` dispatch show this one red
+- Affects: nothing
