@@ -1,17 +1,22 @@
-// Encodes one image with the libjxl 0.11.2 that tools/conformance/jxl_encode_build.py builds: a fixed AVX2 target, no
-// fused multiply-add and no threads, so two runs write the same bytes on every x86-64-v3 host. With
-// DARKRAISE_JXL_TRACE set, the library also writes its stages to that file (jxl_encode_patches).
+// Encodes or decodes one image with the libjxl 0.11.2 that tools/conformance/jxl_encode_build.py builds: a fixed AVX2
+// target, no fused multiply-add, no approximate reciprocal, the mathematics below and no threads, so two runs write the
+// same bytes on every x86-64-v3 host. With DARKRAISE_JXL_TRACE set, the library also writes an encode's stages to that
+// file (jxl_encode_patches).
 //
 //   jxl_trace INPUT OUTPUT.jxl [--distance D] [--effort E] [--icc PROFILE] [--set ID=VALUE]...
+//   jxl_trace --decode INPUT.jxl OUTPUT.ppm
 //
 // INPUT is a binary PGM, PPM or PAM (8 or 16 bits, GRAYSCALE, RGB and their _ALPHA forms), or a JPEG, which is
 // recompressed without loss. --distance 0 is lossless. --icc gives the picture's colours; without it they are sRGB.
 // The level is the one libjxl finds necessary. --set passes a JxlEncoderFrameSettingId. Patches, dots, noise
 // and the streaming mode are off unless --set turns them on, because Darkraise's encoder has none of them.
+// --decode writes the colours of an image without a profile of its own as 8-bit RGB.
 
+#include <jxl/decode.h>
 #include <jxl/encode.h>
 
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -21,6 +26,17 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+// The single precision functions the library calls, in place of the C library's: glibc's versions differ in the last bit
+// (its 2.41 has another log1pf than its 2.39). Rounded from double precision, whose own last bit is far below theirs.
+extern "C" {
+float cbrtf(float x) noexcept { return static_cast<float>(cbrt(static_cast<double>(x))); }
+float hypotf(float x, float y) noexcept { return static_cast<float>(hypot(static_cast<double>(x), static_cast<double>(y))); }
+float log1pf(float x) noexcept { return static_cast<float>(log1p(static_cast<double>(x))); }
+float log2f(float x) noexcept { return static_cast<float>(log2(static_cast<double>(x))); }
+float logf(float x) noexcept { return static_cast<float>(log(static_cast<double>(x))); }
+float powf(float x, float y) noexcept { return static_cast<float>(pow(static_cast<double>(x), static_cast<double>(y))); }
+}
 
 namespace {
 
@@ -83,9 +99,38 @@ Picture ReadPnm(const std::vector<uint8_t>& file) {
   return picture;
 }
 
+int Decode(const std::string& input, const std::string& output) {
+  const std::vector<uint8_t> file = ReadFile(input);
+  const JxlPixelFormat format = {3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+  JxlDecoder* decoder = JxlDecoderCreate(nullptr);
+  JxlBasicInfo info;
+  std::vector<uint8_t> samples;
+  if (JxlDecoderSubscribeEvents(decoder, JXL_DEC_BASIC_INFO | JXL_DEC_FULL_IMAGE) != JXL_DEC_SUCCESS ||
+      JxlDecoderSetInput(decoder, file.data(), file.size()) != JXL_DEC_SUCCESS) {
+    Fail("the decoder does not start");
+  }
+  JxlDecoderCloseInput(decoder);
+  for (;;) {
+    const JxlDecoderStatus status = JxlDecoderProcessInput(decoder);
+    if (status == JXL_DEC_FULL_IMAGE) break;
+    if (status == JXL_DEC_BASIC_INFO) {
+      if (JxlDecoderGetBasicInfo(decoder, &info) != JXL_DEC_SUCCESS) Fail("GetBasicInfo failed");
+      samples.resize(size_t{info.xsize} * info.ysize * 3);
+    } else if (status != JXL_DEC_NEED_IMAGE_OUT_BUFFER ||
+               JxlDecoderSetImageOutBuffer(decoder, &format, samples.data(), samples.size()) != JXL_DEC_SUCCESS) {
+      Fail("the file does not decode");
+    }
+  }
+  JxlDecoderDestroy(decoder);
+  std::ofstream(output, std::ios::binary)
+      << "P6\n" << info.xsize << ' ' << info.ysize << "\n255\n" << std::string(samples.begin(), samples.end());
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+  if (argc == 4 && std::string(argv[1]) == "--decode") return Decode(argv[2], argv[3]);
   if (argc < 3) Fail("usage: jxl_trace INPUT OUTPUT.jxl [--distance D] [--effort E] [--icc PROFILE] [--set ID=VALUE]...");
   float distance = 1.0f;
   int effort = 7;

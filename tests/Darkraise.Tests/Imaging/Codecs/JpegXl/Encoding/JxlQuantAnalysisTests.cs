@@ -9,7 +9,7 @@ namespace Darkraise.Imaging.Tests.Codecs.JpegXl.Encoding;
 public sealed class JxlQuantAnalysisTests
 {
     // libjxl analyses tiles of 8x8 blocks and adds the four neighbours of a sample in another order at a tile's border
-    // than inside it; the masks and the field therefore differ from its values in the last bits of some blocks.
+    // than inside it; the field and the block mask therefore differ from its values in the last bits of some blocks.
     private const double Tolerance = 1.0 / (1 << 18);
 
     public static TheoryData<string> Cases => [.. LossyCases().Select(entry => entry.Id)];
@@ -30,7 +30,7 @@ public sealed class JxlQuantAnalysisTests
 
         AssertClose(trace.Values<float>("quant_field_initial"), analysis.Field);
         AssertClose(trace.Values<float>("masking"), analysis.Mask);
-        AssertClose(trace.Values<float>("masking1x1"), analysis.Mask1X1);
+        Assert.Equal(trace.Values<float>("masking1x1"), analysis.Mask1X1);
     }
 
     // 1 / (0.79 + 0.001) and 1 / (0.395 + 0.001).

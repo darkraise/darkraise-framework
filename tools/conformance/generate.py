@@ -68,7 +68,7 @@ FORMATS = {
     "jpeg-xl": {"kind": "values", "generator": "jxl_generate.py", "arguments": ["--corpus", "jpeg-xl"]},
     "jpeg-xl-full": {"kind": "values", "generator": "jxl_generate.py", "arguments": ["--corpus", "jpeg-xl-full"],
                      "materialize": ["--materialize", "jpeg-xl-full"]},
-    # The JPEG XL encoder's corpus: jxl_encode_generate.py builds libjxl 0.11.2 with the trace patch
+    # The JPEG XL encoder's corpus: jxl_encode_generate.py builds libjxl 0.11.2 with its patches
     # (jxl_encode_build.py) and reads other corpora's photographs, JPEGs and profiles.
     "jpeg-xl-encode": {"kind": "values", "generator": "jxl_encode_generate.py", "timeout": 7200},
     "png-apng": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "decode"},

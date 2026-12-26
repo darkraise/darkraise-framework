@@ -1,19 +1,24 @@
 """Builds the JPEG XL encoder's reference: libjxl 0.11.2 from source with the stage dumps of jxl_encode_patches, static,
 for a fixed AVX2 target without fused multiply-add, and jxl_trace, the program that drives it, at the pins of
-jxl_encode_tools.json. The released cjxl, djxl, cjpegli, jxlinfo and ssimulacra2 of the same version go beside it. All
-into ${XDG_CACHE_HOME:-~/.cache}/darkraise-tools/jxl-encode/0.11.2-<key>/bin; a second call with the same pins, patches
-and program does nothing.
+jxl_encode_tools.json. Its results are the same on every machine: 0002-exact-reciprocal.patch divides where Highway takes
+the processor's approximation, jxl_trace.cc brings the single precision functions in which versions of the C library
+differ, and the build fails when the program still holds either. The released cjxl, djxl, cjpegli, jxlinfo and
+ssimulacra2 of the same version go beside it. All into
+${XDG_CACHE_HOME:-~/.cache}/darkraise-tools/jxl-encode/0.11.2-<key>/bin; a second call with the same pins, patches and
+program does nothing.
 
     python3 tools/conformance/jxl_encode_build.py            build what is missing, print the bin directory
     python3 tools/conformance/jxl_encode_build.py --check    exit 0 when everything is built and current, 1 otherwise
 
-Linux x86-64 with AVX2, a C++ compiler, make, patch and Python 3. DARKRAISE_BUILD_JOBS sets the compile jobs (4)."""
+Linux x86-64 with AVX2, a C++ compiler with binutils, make, patch and Python 3. DARKRAISE_BUILD_JOBS sets the
+compile jobs (4)."""
 
 import argparse
 import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -32,6 +37,10 @@ RELEASED = ("cjxl", "djxl", "cjpegli", "jxlinfo", "ssimulacra2")
 LIBRARIES = ("lib/libjxl.a", "lib/libjxl_cms.a", "third_party/highway/libhwy.a", "third_party/brotli/libbrotlienc.a",
              "third_party/brotli/libbrotlidec.a", "third_party/brotli/libbrotlicommon.a")
 BUILD_TIMEOUT_SECONDS = 3600
+# Results that the processor's maker or the C library's version chooses.
+APPROXIMATE = re.compile(r"\tv?(?:rcp|rsqrt)[ps]s\b")
+SINGLE_PRECISION = re.compile(r"\b(?:a?(?:cos|sin|tan)h?|atan2|sincos|exp(?:2|10|m1)?|log(?:2|10|1p)?|pow|cbrt|hypot|erfc?|"
+                              r"[lt]gamma)f(?:@|$)", re.MULTILINE)
 
 
 class BuildError(Exception):
@@ -59,12 +68,14 @@ def bin_dir(pins):
 
 
 def run(command, cwd=None, stdin=None):
+    """The output of a command that must succeed."""
     with open(stdin or os.devnull, "rb") as feed:
         result = subprocess.run(command, cwd=cwd, stdin=feed, capture_output=True, text=True,
                                 timeout=BUILD_TIMEOUT_SECONDS)
     if result.returncode != 0:
         tail = "\n".join((result.stdout + result.stderr).strip().splitlines()[-40:])
         raise BuildError(f"{' '.join(command)} exited {result.returncode}:\n{tail}")
+    return result.stdout
 
 
 def unpack(pin, target):
@@ -84,6 +95,11 @@ def unpack_source(pins, target):
     for pin in pins["thirdParty"]:
         unpack(pin, os.path.join(target, "third_party", pin["name"]))
     return target
+
+
+def machine_dependent(assembly, imports):
+    """What of a program's disassembly and imported symbols gives other bits on another machine, each once."""
+    return sorted({found.strip().rstrip("@") for found in APPROXIMATE.findall(assembly) + SINGLE_PRECISION.findall(imports)})
 
 
 def build(pins):
@@ -117,9 +133,14 @@ def build(pins):
          f"-DCMAKE_CXX_FLAGS={pins['flags']}", f"-DCMAKE_C_FLAGS={c_flags}", *pins["options"]])
     jobs = os.environ.get("DARKRAISE_BUILD_JOBS", "4")
     run([cmake, "--build", tree, "--target", "jxl", "-j", jobs])
-    run(["c++", "-O2", "-std=c++17", "-Wall", "-DJXL_STATIC_DEFINE", "-o", os.path.join(staged, "jxl_trace"), DRIVER,
+    program = os.path.join(staged, "jxl_trace")
+    run(["c++", "-O2", "-std=c++17", "-Wall", "-DJXL_STATIC_DEFINE", "-o", program, DRIVER,
          f"-I{source}/lib/include", f"-I{tree}/lib/include", *(os.path.join(tree, name) for name in LIBRARIES),
          "-static-libstdc++", "-static-libgcc", "-lpthread"])
+    dependent = machine_dependent(run(["objdump", "-d", "--no-show-raw-insn", program]),
+                                  run(["nm", "-D", "--undefined-only", program]))
+    if dependent:
+        raise BuildError(f"jxl_trace holds {', '.join(dependent)}, whose results depend on the machine")
     shutil.rmtree(bin_dir(pins), ignore_errors=True)
     os.replace(staged, bin_dir(pins))
     shutil.rmtree(work)

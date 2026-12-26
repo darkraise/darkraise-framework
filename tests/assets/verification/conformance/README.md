@@ -1238,8 +1238,14 @@ runs for every `generated` asset; `RawDngFullCorpusTests` skips until they are t
 `conformance/jpeg-xl-encode` (asset `conformance.jpeg-xl-encode`, gate `commit`, 5.6 MB) checks `JpegXlCodec`'s encoder
 and its JPEG recompression against libjxl 0.11.2, from which they are ported. `tools/conformance/jxl_encode_generate.py`
 writes it with the programs of `jxl_encode_build.py`: the released `cjxl`, `djxl`, `cjpegli` and `ssimulacra2`, and
-`jxl_trace`, a build of the same release for AVX2 without fused multiply-adds, whose one patch
-(`tools/conformance/jxl_encode_patches`, pinned in `jxl_encode_tools.json`) writes the stages of an encode.
+`jxl_trace`, a build of the same release for AVX2 whose results are the same on every such processor. It has no fused
+multiply-adds, and two patches (`tools/conformance/jxl_encode_patches`, pinned in `jxl_encode_tools.json`):
+`0001-trace.patch` writes the stages of an encode, and `0002-exact-reciprocal.patch` divides where Highway takes the
+processor's approximate reciprocal. `jxl_trace.cc` brings its own single precision functions (`log1pf`, `powf` and four
+others), because those of the C library differ between versions.
+
+Every SSIMULACRA 2 score, in `encode.json` and in `--check`, is of the pixels `jxl_trace --decode` gives. The released
+`djxl` picks its vector code by the processor, so a lossy file has other pixels, and another score, on another one.
 
 ```
 conformance/jpeg-xl-encode/
@@ -1270,11 +1276,12 @@ Whole files are compared in one of two ways:
   scores at most 0.4 lower, and per distance and effort the six together are at most 0.5 % larger with a mean score at most
   0.1 lower.
 
-With `DARKRAISE_JXL_ENCODE_DIR` naming a folder the tests write their files there, and `jxl_encode_generate.py --check <folder>` decodes each with the released `djxl`,
-compares pixels, alpha, profile, colour space and orientation, scores it with the released `ssimulacra2` and exits 1 on
-any fault. It never compares bytes: its limits, constants of the script, are those of the second list, and 0.1 % over the
-reference's size for a lossless case and 0.2 % for the lossless photographs of one effort together. The rows of the photographs need trait `Category=Corpus`; the push run holds the lossy limits on the corpus's
-own pictures.
+With `DARKRAISE_JXL_ENCODE_DIR` naming a folder the tests write their files there, and `jxl_encode_generate.py --check
+<folder>` decodes each with the released `djxl`, compares pixels, alpha, profile, colour space and orientation, scores
+the lossy photographs with the released `ssimulacra2` and exits 1 on any fault. It never compares bytes: its limits,
+constants of the script, are those of the second list, and 0.1 % over the reference's size for a lossless case and 0.2 %
+for the lossless photographs of one effort together. The rows of the photographs need trait `Category=Corpus`; the push
+run holds the lossy limits on the corpus's own pictures.
 
 To regenerate, run `python3 tools/conformance/generate.py jpeg-xl-encode <new dir>` (Linux x86-64 with AVX2; the
 first run builds libjxl in about four minutes of CPU) and replace the directory with the result, or
