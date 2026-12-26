@@ -136,7 +136,7 @@ internal static class BuildCommand
                 ? new Raw(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"{{ \"sheet\": {sheet.Size}, \"pieces\": {sheet.Pieces}, \"usedPercent\": {sheet.Used * 100:0.#}, \"texelsPerDot\": {sheet.TexelsPerDot:0.###}, \"copiedPercent\": {sheet.CopiedShare * 100:0.##}, \"numbers\": {figure.PaintNumbers} }}"
+                        $"{{ \"sheet\": {sheet.Size}, \"pieces\": {sheet.Pieces}, \"usedPercent\": {sheet.Used * 100:0.#}, \"texelsPerDot\": {sheet.TexelsPerDot:0.###}, \"copiedPercent\": {sheet.CopiedShare * 100:0.##}, \"creasedPercent\": {sheet.CreasedShare * 100:0.##}, \"numbers\": {figure.PaintNumbers} }}"
                     )
                 )
                 : null,

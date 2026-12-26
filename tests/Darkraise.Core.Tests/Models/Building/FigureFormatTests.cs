@@ -16,7 +16,7 @@ public sealed class FigureFormatTests
         foreach (FormatPage page in FigureFormat.Pages)
         {
             Assert.Contains(page.Example, FigureFormat.Page(page.Name), StringComparison.Ordinal);
-            Assert.Empty(MeshFaults.Find(PaintedFigure.Of(page.Example).Figure.Model).All);
+            Assert.Empty(MeshFaults.Find(SeenFigure.Paint(SeenFigure.Plain(), page.Example).Figure.Model).All);
         }
     }
 

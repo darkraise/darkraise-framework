@@ -49,11 +49,18 @@ internal sealed record PaintSpec(int Sheet, FaceBox? Face, ShadeSpec Shade)
     private static FaceBox ReadFace(FileNode node)
     {
         node.Allow(View.Name, From.Name, To.Name);
+        (double left, double top, double right, double bottom) = ReadArea(node);
+        return new FaceBox(View.Need(node).String(), left, top, right, bottom);
+    }
+
+    /// <summary>Reads an area of what is seen from one side from the keys <c>from</c> and <c>to</c>.</summary>
+    public static (double Left, double Top, double Right, double Bottom) ReadArea(FileNode node)
+    {
         (double left, double top) = ReadCorner(From.Need(node));
         FileNode end = To.Need(node);
         (double right, double bottom) = ReadCorner(end);
         return left < right && top < bottom
-            ? new FaceBox(View.Need(node).String(), left, top, right, bottom)
+            ? (left, top, right, bottom)
             : throw end.Refuse("this has to lie to the right of and below 'from'");
     }
 

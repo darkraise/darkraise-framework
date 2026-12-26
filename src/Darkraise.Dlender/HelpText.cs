@@ -33,7 +33,7 @@ internal static class HelpText
                                  colour, in columns and rows of the picture; may be given often
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
             --strict             also: at most 5 % of the triangles from raw points, 300 numbers for the shape of a part, 4000
-                                 for all shapes; of a painted figure at most 5 % of its surface in copied colours, and
+                                 for all shapes; of a painted figure at most 5 % of its surface copied (picture, table), and
                                  1000 numbers for paint
 
         dlender compare <model> --views <views file> | front=<picture> …
@@ -100,7 +100,7 @@ internal static class HelpText
                   (--over <mean> sets another bar).
                   With --strict also: at most {bars.RawPercent} % of the triangles from raw points, at most {bars.PartNumbers} numbers
                   for the shape of a part and {bars.FileNumbers} for all shapes; and of a painted figure at most {bars.CopiedPercent} % of the
-                  surface in copied colours and {bars.PaintRigNumbers} numbers for paint.
+                  surface copied by the layers picture and table, and {bars.PaintRigNumbers} numbers for paint.
                 dlender format <name> prints the page of a shape, modifier or layer.
                 """
             );

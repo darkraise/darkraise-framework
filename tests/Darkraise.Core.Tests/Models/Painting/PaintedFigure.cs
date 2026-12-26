@@ -49,6 +49,9 @@ internal sealed class PaintedFigure
     public static PaintedFigure With(string paint, params ReadOnlySpan<string> parts) =>
         new(Figures.Read(TextWith(paint, parts)));
 
+    /// <summary>A whole file, whose pictures come from <paramref name="open"/>.</summary>
+    public static PaintedFigure Read(string text, Func<string, IByteSource> open) => new(Figures.Read(text, null, open));
+
     public ModelMaterial MaterialOf(string part) => Figure.Model.Materials[Figure.Mesh(part).Material!.Value];
 
     /// <summary>The colour of the place of a part's skin that lies nearest to a point, typed in dots.</summary>

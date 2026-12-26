@@ -1,0 +1,121 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using Darkraise.Models.Building;
+using Darkraise.Models.Comparing;
+
+namespace Darkraise.Models.Painting;
+
+/// <summary>The folds the reference views show in a cloth, as shade of one colour.</summary>
+[Experimental("DRMODEL001")]
+internal sealed class CreasesLayer : PaintLayer
+{
+    /// <summary>What a view counts falls so quickly with the skin's turning away from it.</summary>
+    private const int Falls = 5;
+
+    /// <summary>What the views have to count together to be believed in full; a skin no view looks at has no folds.</summary>
+    private const double Believed = 0.05;
+
+    private static readonly FormatKey FoldColour = new(
+        "colour",
+        "a name out of colours, or \"#RRGGBB\"",
+        "The cloth's colour at the bottom of a deep fold: darker than the part's, a little bluer or warmer."
+    );
+    private static readonly NumberKey Size = new(
+        "size",
+        2,
+        200,
+        14,
+        "How wide the folds are, in dots: what is darker than its surroundings this far round is a fold. For a figure much smaller or larger than 1300 dots give another."
+    );
+
+    public static readonly LayerKind Kind = new(
+        new FormatPage(
+            "creases",
+            "The soft folds of cloth as the reference views show them, as shade in a colour you name; the pictures' own colours are not taken. Only what has the part's colour in the pictures counts, lighter or darker, so a cloth needs its right colour first, and what hides it is no fold. Every view adds what it sees from its side. Its share of the surface is printed as creasedPercent. Painted folds on a smooth skin soon look false: use it for a sash or a sleeve, weakly, and shape the large folds.",
+            [FoldColour, Size, By],
+            """
+            { "name": "sash", "shape": "loft", "colour": "#8070B0", "columns": 32, "rows": { "90": [-15, 15, -12, 11], "112": [-15, 15, -12, 11] },
+              "paint": [{ "kind": "creases", "colour": "#4A4078", "size": 5, "by": 0.6 }] }
+            """
+        ),
+        (node, part) => new CreasesLayer(node, part)
+    );
+
+    private readonly Vector3 _colour;
+    private readonly double _size;
+    private readonly double _by;
+
+    private CreasesLayer(FileNode node, PaintedPart part)
+    {
+        _colour = part.ColourOf(FoldColour.Need(node));
+        _size = Size.Read(node);
+        _by = By.Read(node);
+        part.Pictures.Add(new PictureNeed(null, true, FigureFormat.LayerKindKey.Need(node)));
+    }
+
+    public override bool IsCreases => true;
+
+    public override (Vector3 Colour, double Share) At(in PaintPoint point) =>
+        throw new InvalidOperationException("the pictures are not opened yet");
+
+    public override PaintLayer For(FigureFile file, in PaintedMesh mesh, ParallelOptions parallel)
+    {
+        Vector3 cloth = mesh.Colour / 255;
+        ReferenceSet references = file.References!;
+        ReadOnlyMemory<Vector3> positions = mesh.Positions;
+        var folds = new (SeenFrom Seen, FoldMap Map)[references.Views.Count];
+        Parallel.For(
+            0,
+            folds.Length,
+            parallel,
+            i =>
+            {
+                ReferenceView view = references.Views[i];
+                var seen = new SeenFrom(view.Turn, references);
+                (double left, double top, double right, double bottom) = (1e9, 1e9, -1e9, -1e9);
+                foreach (Vector3 position in positions.Span)
+                {
+                    FigurePlace place = references.PlaceOf(position);
+                    (double x, double row) = seen.Of(new Spot(place.X, place.Y, place.Row));
+                    (left, right) = (Math.Min(left, x), Math.Max(right, x));
+                    (top, bottom) = (Math.Min(top, row), Math.Max(bottom, row));
+                }
+
+                folds[i] = (
+                    seen,
+                    new FoldMap(
+                        view,
+                        cloth,
+                        _size,
+                        (left + view.Centre, top, right + view.Centre, bottom),
+                        parallel.CancellationToken
+                    )
+                );
+            }
+        );
+        return new Laid(this, folds);
+    }
+
+    /// <summary>The layer with the folds of the views.</summary>
+    private sealed class Laid(CreasesLayer layer, (SeenFrom Seen, FoldMap Map)[] folds) : PaintLayer
+    {
+        public override bool IsCreases => true;
+
+        public override (Vector3 Colour, double Share) At(in PaintPoint point)
+        {
+            (double sum, double all) = (0, Believed);
+            foreach ((SeenFrom seen, FoldMap map) in folds)
+            {
+                double facing = Spot.Dot(point.Facing, seen.Way);
+                if (facing <= 0)
+                    continue;
+                double weight = Math.Pow(facing, Falls);
+                (double x, double row) = seen.Of(point.OnFigure);
+                sum += weight * map.At(x, row);
+                all += weight;
+            }
+
+            return (layer._colour, layer._by * sum / all);
+        }
+    }
+}

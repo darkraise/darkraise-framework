@@ -57,6 +57,12 @@ public sealed class FigureFile
 
     internal PaintSpec Paint { get; private init; } = PaintSpec.Usual;
 
+    /// <summary>The pictures layers take paint out of beside the views, by the path the file gives them.</summary>
+    internal IReadOnlyDictionary<string, PaintPicture> Pictures { get; private init; } = new Dictionary<string, PaintPicture>();
+
+    /// <summary>A view as a picture to take paint out of: its figure.</summary>
+    internal static PaintPicture PictureOf(ReferenceView view) => new(view.KeptPixels, view.Width, view.Height, view.Figure);
+
     /// <summary>Reads a parts file; paths in it start at its folder.</summary>
     /// <param name="path">The file.</param>
     /// <param name="limits">The limits to hold; <see cref="BuildLimits.Default"/> when null.</param>
@@ -114,15 +120,12 @@ public sealed class FigureFile
         (double MetresPerDot, double GroundRow)? scale = ReferenceSet.ReadScaleAlone(views);
 
         // The parts are checked before the pictures are read, which takes the time.
-        List<PartSpec> parts = ReadParts(root, colours, paint is null ? null : painting, limits, cancellationToken);
+        var needs = new List<PictureNeed>();
+        List<PartSpec> parts = ReadParts(root, colours, paint is null ? null : painting, needs, limits, cancellationToken);
         ReferenceSet? references = scale is null ? ReferenceSet.Read(views, open, limits.References, cancellationToken) : null;
-        if (painting.Face is FaceBox face && references?.Views.Any(view => view.Name == face.View) == false)
-            throw paint!
-                .Value.Need("face")
-                .Need("view")
-                .Refuse(
-                    $"there is no view '{face.View}'; the nearest is '{FileNode.Nearest(face.View, [.. references.Views.Select(view => view.Name)])}'"
-                );
+        if (painting.Face is FaceBox face && references is not null)
+            CheckView(paint!.Value.Need("face").Need("view"), face.View, references);
+        Dictionary<string, PaintPicture> pictures = OpenPictures(needs, references, open, limits.References, cancellationToken);
         int paintNumbers = (paint?.CountNumbers() ?? 0) + parts.Sum(part => part.Paint.Numbers);
         return new FigureFile
         {
@@ -135,13 +138,66 @@ public sealed class FigureFile
             Parts = parts,
             IsPainted = paint is not null,
             Paint = painting,
+            Pictures = pictures,
         };
+    }
+
+    private static void CheckView(FileNode node, string name, ReferenceSet references)
+    {
+        if (!references.Views.Any(view => view.Name == name))
+            throw node.Refuse(
+                $"there is no view '{name}'; the nearest is '{FileNode.Nearest(name, [.. references.Views.Select(view => view.Name)])}'"
+            );
+    }
+
+    /// <summary>Finds what the layers of paint need: the views have to be there, the other pictures are opened, each once.</summary>
+    private static Dictionary<string, PaintPicture> OpenPictures(
+        List<PictureNeed> needs,
+        ReferenceSet? references,
+        Func<string, IByteSource> open,
+        ReferenceLimits limits,
+        CancellationToken cancellationToken
+    )
+    {
+        var pictures = new Dictionary<string, PaintPicture>();
+        long ofViews = references?.Views.Sum(view => (long)view.Width * view.Height) ?? 0;
+        var budget = new PixelBudget(limits.MaxTotalPixels - ofViews);
+        long looked = 0;
+        foreach (PictureNeed need in needs)
+        {
+            if (need.IsView)
+            {
+                if (references is null)
+                    throw need.Node.Refuse("there are no pictures to take it out of: 'views' names none");
+                if (need.Name is not null)
+                    CheckView(need.Node, need.Name, references);
+                else if ((looked += ofViews) > limits.MaxTotalPixels)
+                    throw new ModelLimitExceededException(
+                        $"{need.Node.Place}: the layers that look at every view would look at {looked} pixels, allowed are {limits.MaxTotalPixels}"
+                    );
+                continue;
+            }
+
+            if (!pictures.TryGetValue(need.Name!, out PaintPicture? picture))
+            {
+                if (pictures.Count == limits.MaxViews)
+                    throw new ModelLimitExceededException($"{need.Node.Place}: there are more than {limits.MaxViews} pictures");
+                LoadedPicture found = ReferenceSet.LoadPicture(need.Node, need.Name!, open, limits, budget, cancellationToken);
+                picture = new PaintPicture(found.Pixels, found.Width, found.Height, null);
+                pictures.Add(need.Name!, picture);
+            }
+
+            need.Check?.Invoke(picture);
+        }
+
+        return pictures;
     }
 
     private static List<PartSpec> ReadParts(
         FileNode root,
         Dictionary<string, ModelMaterial> colours,
         PaintSpec? painting,
+        List<PictureNeed> needs,
         BuildLimits limits,
         CancellationToken cancellationToken
     )
@@ -156,7 +212,7 @@ public sealed class FigureFile
         foreach (FileNode node in nodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            PartSpec part = ReadPart(node, colours, painting);
+            PartSpec part = ReadPart(node, colours, painting, needs);
             foreach (PartRef other in part.Skin.Needs)
                 CheckNeed(other, parts, nodes);
             foreach (string name in part.Names)
@@ -203,7 +259,12 @@ public sealed class FigureFile
         );
     }
 
-    private static PartSpec ReadPart(FileNode node, Dictionary<string, ModelMaterial> colours, PaintSpec? painting)
+    private static PartSpec ReadPart(
+        FileNode node,
+        Dictionary<string, ModelMaterial> colours,
+        PaintSpec? painting,
+        List<PictureNeed> needs
+    )
     {
         string name = ReadName(FigureFormat.PartName.Need(node));
         SkinSpec skin = ReadSkin(node, FigureFormat.PartKeys);
@@ -213,7 +274,7 @@ public sealed class FigureFile
         float opacity = (float)FigureFormat.PartOpacity.Read(node);
         PartPaint paint = ReadPaint(
             node,
-            new PaintedPart(name, word => ReadTyped(word, colours), skin.Shape is not MeltShape),
+            new PaintedPart(name, word => ReadTyped(word, colours), skin.Shape is not MeltShape, needs),
             painting
         );
         return new PartSpec(

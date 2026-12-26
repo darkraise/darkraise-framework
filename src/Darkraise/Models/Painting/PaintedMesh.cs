@@ -13,6 +13,7 @@ namespace Darkraise.Models.Painting;
 /// <param name="Colour">The part's colour, from 0 to 255.</param>
 /// <param name="Layers">The layers over it.</param>
 /// <param name="Shade">Its corner shade, whose reaches are lengths of the mesh.</param>
+/// <param name="SideOfTexel">The side of one of its texels in dots.</param>
 /// <param name="IsMirrored">Whether a mirror made it: its layers were typed for the other side.</param>
 [Experimental("DRMODEL001")]
 internal readonly record struct PaintedMesh(
@@ -25,6 +26,7 @@ internal readonly record struct PaintedMesh(
     Vector3 Colour,
     PaintLayer[] Layers,
     ShadeSpec Shade,
+    double SideOfTexel,
     bool IsMirrored
 )
 {

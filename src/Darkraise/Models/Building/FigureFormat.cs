@@ -129,7 +129,15 @@ public static class FigureFormat
         ThicknessModifier.Kind,
         MirrorModifier.Kind,
     ];
-    internal static readonly LayerKind[] Layers = [RampLayer.Kind, SpotLayer.Kind, StrandsLayer.Kind, TableLayer.Kind];
+    internal static readonly LayerKind[] Layers =
+    [
+        RampLayer.Kind,
+        SpotLayer.Kind,
+        StrandsLayer.Kind,
+        PictureLayer.Kind,
+        CreasesLayer.Kind,
+        TableLayer.Kind,
+    ];
 
     /// <summary>A whole parts file: a doll of a head, a body, two arms and a skirt, 180 dots tall and without pictures.</summary>
     public const string Doll = """

@@ -332,6 +332,31 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.Empty(Directory.GetFiles(In("out"), "*.new", SearchOption.AllDirectories));
     }
 
+    /// <summary>The doll with a layer of paint on its head.</summary>
+    private static string Painted(string layer) =>
+        FigureFormat
+            .Doll.Replace("\"dlender\": 1,", "\"dlender\": 1, \"paint\": { \"sheet\": 512 },", StringComparison.Ordinal)
+            .Replace("\"name\": \"head\",", $"\"name\": \"head\", \"paint\": [{layer}],", StringComparison.Ordinal);
+
+    [Fact]
+    public void Strict_refuses_a_figure_with_its_picture_pasted_on()
+    {
+        string pasted = Painted(
+            """
+            { "kind": "picture", "picture": "pasted.png", "from": [-60, 10], "to": [60, 200], "edge": 0 },
+            { "kind": "picture", "picture": "pasted.png", "turn": 180, "from": [-60, 10], "to": [60, 200], "edge": 0 }
+            """
+        );
+        File.WriteAllBytes(In("pasted.png"), new DrawnPicture(120, 190).Box(0, 0, 120, 190).Png());
+
+        (_, JsonElement answer) = Run("build", Write("pasted.json", pasted), "--strict", "--out", In("pasted"));
+
+        Assert.False(answer.GetProperty("ok").GetBoolean());
+        Assert.False(answer.GetProperty("gates").GetProperty("copiedPercent").GetProperty("ok").GetBoolean());
+        Assert.InRange(answer.GetProperty("paint").GetProperty("copiedPercent").GetDouble(), 8, 12);
+        Assert.Equal(0, answer.GetProperty("paint").GetProperty("creasedPercent").GetDouble());
+    }
+
     [Fact]
     public void Strict_holds_the_copied_paint_and_its_numbers()
     {
@@ -350,11 +375,6 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.InRange(second.GetProperty("gates").GetProperty("copiedPercent").GetProperty("is").GetDouble(), 10, 40);
         Assert.Equal(["paintRigNumbers"], Missed(third));
         Assert.Equal(1003, third.GetProperty("paint").GetProperty("numbers").GetInt32());
-
-        static string Painted(string layer) =>
-            FigureFormat
-                .Doll.Replace("\"dlender\": 1,", "\"dlender\": 1, \"paint\": { \"sheet\": 512 },", StringComparison.Ordinal)
-                .Replace("\"name\": \"head\",", $"\"name\": \"head\", \"paint\": [{layer}],", StringComparison.Ordinal);
 
         static string[] Missed(JsonElement answer) =>
             [

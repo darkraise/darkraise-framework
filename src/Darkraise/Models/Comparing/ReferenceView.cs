@@ -56,6 +56,9 @@ public sealed class ReferenceView
     /// <summary>The picture's pixels, RGBA with 8 bits a channel, row by row.</summary>
     internal ReadOnlySpan<byte> Pixels => _pixels;
 
+    /// <summary>The same pixels, to keep.</summary>
+    internal ReadOnlyMemory<byte> KeptPixels => _pixels;
+
     /// <summary>The picture itself as a <see cref="PixelFormat.Rgba8"/> buffer over the view's own pixels; not to be written to.</summary>
     /// <returns>The buffer, which the caller disposes.</returns>
     public PixelBuffer OpenPicture() => PixelBuffer.Wrap(_pixels, Width, Height, PixelFormat.Rgba8, Width * 4);

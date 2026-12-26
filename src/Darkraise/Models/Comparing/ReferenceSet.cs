@@ -120,8 +120,8 @@ public sealed class ReferenceSet
         if (pictures.Count > limits.MaxViews)
             throw new ModelLimitExceededException($"there are {pictures.Count} pictures, allowed are {limits.MaxViews}");
 
-        var loaded = new List<(ReferencePicture Picture, Loaded Content)>();
-        var budget = new Budget(limits.MaxTotalPixels);
+        var loaded = new List<(ReferencePicture Picture, LoadedPicture Content)>();
+        var budget = new PixelBudget(limits.MaxTotalPixels);
         foreach (ReferencePicture picture in pictures)
         {
             if (loaded.Any(other => other.Picture.Name == picture.Name))
@@ -263,7 +263,7 @@ public sealed class ReferenceSet
 
         var views = new List<ReferenceView>();
         var hashes = new List<byte[]>();
-        var budget = new Budget(limits.MaxTotalPixels);
+        var budget = new PixelBudget(limits.MaxTotalPixels);
         foreach ((string key, FileNode value) in node.Members())
         {
             if (Keys.Contains(key))
@@ -288,7 +288,7 @@ public sealed class ReferenceSet
         FileNode node,
         Func<string, IByteSource> open,
         ReferenceLimits limits,
-        Budget budget,
+        PixelBudget budget,
         List<byte[]> hashes,
         CancellationToken cancellationToken
     )
@@ -308,9 +308,7 @@ public sealed class ReferenceSet
         FileNode picture = node.Need("picture");
         string path = picture.String();
 
-        Loaded content;
-        using (IByteSource source = Open(picture, open, path))
-            content = Load(source, path, picture.Place, limits, budget, cancellationToken);
+        LoadedPicture content = LoadPicture(picture, path, open, limits, budget, cancellationToken);
         hashes.Add(content.Hash);
         PictureMask figure = PictureCutoutOf(content, picture.Place, cancellationToken);
         figure.Paint(fill, 1, cancellationToken);
@@ -393,12 +391,26 @@ public sealed class ReferenceSet
         return read == bytes.Length ? bytes : bytes[..read];
     }
 
-    private static Loaded Load(
+    /// <summary>Opens the picture a node names.</summary>
+    internal static LoadedPicture LoadPicture(
+        FileNode node,
+        string path,
+        Func<string, IByteSource> open,
+        ReferenceLimits limits,
+        PixelBudget budget,
+        CancellationToken cancellationToken
+    )
+    {
+        using IByteSource source = Open(node, open, path);
+        return Load(source, path, node.Place, limits, budget, cancellationToken);
+    }
+
+    private static LoadedPicture Load(
         IByteSource source,
         string path,
         string place,
         ReferenceLimits limits,
-        Budget budget,
+        PixelBudget budget,
         CancellationToken cancellationToken
     )
     {
@@ -421,7 +433,7 @@ public sealed class ReferenceSet
                 .DecodeToBuffer(memory, 0, decodeLimits, PixelFormat.Rgba8, Path.GetExtension(path), cancellationToken);
             budget.Left -= (long)picture.Width * picture.Height;
             (byte[] upright, int width, int height) = Upright(picture);
-            return new Loaded(upright, width, height, SHA256.HashData(encoded));
+            return new LoadedPicture(upright, width, height, SHA256.HashData(encoded));
         }
         catch (ImageLimitExceededException error)
         {
@@ -460,7 +472,7 @@ public sealed class ReferenceSet
         return (pixels, width, height);
     }
 
-    private static PictureMask PictureCutoutOf(Loaded content, string place, CancellationToken cancellationToken)
+    private static PictureMask PictureCutoutOf(LoadedPicture content, string place, CancellationToken cancellationToken)
     {
         using PixelBuffer picture = PixelBuffer.Wrap(
             content.Pixels,
@@ -533,13 +545,15 @@ public sealed class ReferenceSet
             Hash = Convert.ToHexStringLower(SHA256.HashData(content.ToArray()).AsSpan(0, 8)),
         };
     }
+}
 
-    private sealed record Loaded(byte[] Pixels, int Width, int Height, byte[] Hash);
+/// <summary>A picture that was opened: its pixels as a viewer shows them, RGBA with 8 bits a channel, and the hash of its file.</summary>
+internal sealed record LoadedPicture(byte[] Pixels, int Width, int Height, byte[] Hash);
 
-    private sealed class Budget(long pixels)
-    {
-        public long Left { get; set; } = pixels;
-    }
+/// <summary>The pixels the pictures of one file may still have together.</summary>
+internal sealed class PixelBudget(long pixels)
+{
+    public long Left { get; set; } = pixels;
 }
 
 /// <summary>A place on a figure, measured as it is read off its pictures, in dots.</summary>

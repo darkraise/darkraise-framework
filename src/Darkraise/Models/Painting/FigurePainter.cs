@@ -136,7 +136,8 @@ public static class FigurePainter
                 layout.Pieces,
                 layout.Used,
                 layout.TexelsPerMetre * file.MetresPerDot,
-                painted.CopiedShare()
+                painted.CopiedShare(),
+                painted.CreasedShare()
             ),
         };
     }
@@ -156,8 +157,16 @@ public static class FigurePainter
 /// <param name="Used">The share of it that triangles cover, 0 to 1.</param>
 /// <param name="TexelsPerDot">How many texels a length of one dot has, where a part has no more detail than usual.</param>
 /// <param name="CopiedShare">
-/// The share of the figure's surface, 0 to 1, whose colours were copied from a table instead of being said by layers. Paint
-/// laid over a copy takes its share away.
+/// The share of the figure's surface, 0 to 1, whose colours were copied from a picture or a table instead of being said by
+/// other layers. Paint laid over a copy takes its share away.
 /// </param>
+/// <param name="CreasedShare">The share of the surface that is the shade of folds the pictures show, counted the same way.</param>
 [Experimental("DRMODEL001")]
-public sealed record PaintedSheet(int Size, int Pieces, double Used, double TexelsPerDot, double CopiedShare);
+public sealed record PaintedSheet(
+    int Size,
+    int Pieces,
+    double Used,
+    double TexelsPerDot,
+    double CopiedShare,
+    double CreasedShare
+);
