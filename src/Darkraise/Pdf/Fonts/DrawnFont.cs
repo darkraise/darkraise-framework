@@ -124,7 +124,7 @@ internal sealed class DrawnFont : SimpleFont
 
     private GlyphBox Transform(ReadOnlySpan<double> box)
     {
-        TextBox turned = new TextBox(
+        ContentBox turned = new ContentBox(
             Round(box[0] * 1000),
             Round(box[1] * 1000),
             Round(box[2] * 1000),

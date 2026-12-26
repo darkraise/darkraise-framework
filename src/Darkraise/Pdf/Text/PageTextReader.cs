@@ -47,7 +47,7 @@ internal readonly record struct PageGlyph(
     uint Code,
     int Value,
     Vector2 Origin,
-    TextBox Box,
+    ContentBox Box,
     Matrix3x2 Matrix,
     TextObject? Text
 )
@@ -67,7 +67,7 @@ internal readonly record struct PageGlyph(
         );
 
     /// <summary>The box that the font's height and the glyph's advance make, with the glyph's own.</summary>
-    internal TextBox GetFullBox()
+    internal ContentBox GetFullBox()
     {
         if (Box.IsEmpty || Text is not { Size: not 0 } text || Code == NoCode)
             return Box;
@@ -78,7 +78,7 @@ internal readonly record struct PageGlyph(
             float left = Origin.X + ((x - 500) * size / 1000),
                 top = Origin.Y + (y * size / 1000),
                 bottom = top + (vertical.GetVerticalAdvance(Code) * size / 1000);
-            return new TextBox(
+            return new ContentBox(
                 Math.Min(left, left + size),
                 Math.Min(bottom, top),
                 Math.Max(left, left + size),
@@ -98,7 +98,7 @@ internal readonly record struct PageGlyph(
             return Box;
         Vector2 origin = Vector2.Transform(Origin, PageTextReader.Invert(Matrix));
         float width = text.GetAdvance(Code);
-        return new TextBox(origin.X, origin.Y + (descent * size / 1000), origin.X + width, origin.Y + (ascent * size / 1000))
+        return new ContentBox(origin.X, origin.Y + (descent * size / 1000), origin.X + width, origin.Y + (ascent * size / 1000))
             .Transform(Matrix)
             .Union(Box);
     }
@@ -129,7 +129,7 @@ internal sealed class PageTextReader
     private Direction _direction;
     private TextObject? _previous;
     private Matrix3x2 _previousMatrix = Matrix3x2.Identity;
-    private TextBox _lineBox;
+    private ContentBox _lineBox;
 
     private PageTextReader(PdfPage page, bool runsToLeft, PdfWork work, CancellationToken cancellationToken)
     {
@@ -330,7 +330,7 @@ internal sealed class PageTextReader
 
     private bool IsSame(TextObject text, TextObject before)
     {
-        TextBox shared = before.Box;
+        ContentBox shared = before.Box;
         if (shared.IsEmpty && text.Box.IsEmpty)
         {
             if (_glyphs.Count >= 2 && Math.Abs(shared.Left - text.Box.Left) > _glyphs[^2].Box.Width)
@@ -418,7 +418,7 @@ internal sealed class PageTextReader
             RunsToLeft(text)
             || (_previous is not null && RunsToLeft(_previous) && new BidiSegments(ToCodePoints(replacement)).RunsToLeft);
         float step = text.Box.Width / replacement.Length;
-        TextBox first = isReversed
+        ContentBox first = isReversed
             ? text.Box with
             {
                 Left = text.Box.Right - step,
@@ -438,7 +438,7 @@ internal sealed class PageTextReader
             int value = rune.Value is < 0x20 or 0x7F or 0x80 ? ' ' : rune.Value;
             if (value is >= 0xFFFD and <= 0xFFFF)
                 continue;
-            TextBox box = first with { Left = first.Left + moved, Right = first.Right + moved };
+            ContentBox box = first with { Left = first.Left + moved, Right = first.Right + moved };
             _lineText.Add(value);
             _lineGlyphs.Add(new PageGlyph(GlyphKind.Replacement, PageGlyph.NoCode, value, text.Position, box, matrix, text));
         }
@@ -560,7 +560,7 @@ internal sealed class PageTextReader
         return IsGap(position.X, last.X, width, previousWidth, gap) ? Between.Blank : Between.Nothing;
     }
 
-    private static bool IsBelow(in TextBox box, in TextBox previous) =>
+    private static bool IsBelow(in ContentBox box, in ContentBox previous) =>
         box.Height > 4.5 && previous.Height > 4.5 && Math.Max(box.Bottom, previous.Bottom) >= Math.Min(box.Top, previous.Top);
 
     private bool IsBeside(TextObject text, TextObject previous) =>
@@ -570,7 +570,7 @@ internal sealed class PageTextReader
 
     private bool IsOnNewLine(TextObject text, TextObject previous, Vector2 position, float threshold)
     {
-        TextBox box = previous.Box;
+        ContentBox box = previous.Box;
         bool isAway =
             (box.IsEmpty && box.Height > 5)
             || (
@@ -590,7 +590,7 @@ internal sealed class PageTextReader
             || previous.GetOrigin(previous.Codes.Length - 1).X <= previous.GetOrigin(0).X
             || !(IsWithin(text.Position, box) || IsWithin(previous.Position, text.Box));
 
-        static bool IsWithin(Vector2 point, in TextBox line) =>
+        static bool IsWithin(Vector2 point, in ContentBox line) =>
             point.X is >= 0 and <= 1000 && point.Y >= line.Bottom && point.Y <= line.Top;
     }
 
@@ -652,7 +652,7 @@ internal sealed class PageTextReader
         float width = last is { Text: { } shown, Code: not PageGlyph.NoCode } ? GetWidth(last.Code, shown.Font) : 0;
         float size = last.Text?.Size ?? last.Box.Height;
         var origin = new Vector2(last.Origin.X + (width * (size == 0 ? 1 : size) / 1000), last.Origin.Y);
-        var box = new TextBox(origin.X, origin.Y, origin.X, origin.Y);
+        var box = new ContentBox(origin.X, origin.Y, origin.X, origin.Y);
         text.Add(value);
         glyphs.Add(new PageGlyph(GlyphKind.Generated, PageGlyph.NoCode, value, origin, box, formMatrix, null));
     }
@@ -692,7 +692,7 @@ internal sealed class PageTextReader
                         PageGlyph.NoCode,
                         ' ',
                         at,
-                        new TextBox(at.X, at.Y, at.X, at.Y),
+                        new ContentBox(at.X, at.Y, at.X, at.Y),
                         formMatrix,
                         text
                     )
@@ -713,7 +713,7 @@ internal sealed class PageTextReader
         GlyphKind kind = characters.Length == 0 && code != 0 ? GlyphKind.Unmapped : GlyphKind.Shown;
         GlyphBox glyph = text.Font.GetBox(code);
         float size = text.Size / 1000;
-        TextBox box = new(
+        ContentBox box = new(
             (glyph.Left * size) + origin.X,
             (glyph.Bottom * size) + origin.Y,
             (glyph.Right * size) + origin.X,

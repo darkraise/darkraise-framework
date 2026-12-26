@@ -15,9 +15,9 @@ namespace Darkraise.Pdf.Content;
 /// <summary>Follows the operators of a content stream to what it shows.</summary>
 /// <remarks>
 /// It takes what PDFium takes: operands that are missing are 0, operators that are unknown do nothing, and a page ends where
-/// its streams do. It has no part of pictures and paths yet, which no text needs.
+/// its streams do. Paths and pictures are left out when only texts are asked for.
 /// </remarks>
-internal sealed class ContentReader
+internal sealed partial class ContentReader
 {
     private const int MaxOperands = 16;
     private const int MaxForms = 40;
@@ -27,6 +27,7 @@ internal sealed class ContentReader
 
     private readonly PageContent _page;
     private readonly PdfDictionary _resources;
+    private readonly IByteSource _source;
     private readonly PdfReader _reader;
     private readonly PdfObject?[] _operands = new PdfObject?[MaxOperands];
     private readonly Stack<ContentState> _states = new();
@@ -35,16 +36,28 @@ internal sealed class ContentReader
     private ContentState _state;
     private ContentMark? _mark;
 
-    private ContentReader(PageContent page, PdfDictionary resources, PdfReader reader, ContentState state)
+    private ContentReader(PageContent page, PdfDictionary resources, IByteSource source, PdfReader reader, ContentState state)
     {
         _page = page;
         _resources = resources;
+        _source = source;
         _reader = reader;
         _state = state;
     }
 
     /// <summary>What a page shows, in the order it does.</summary>
-    internal static List<ContentObject> Read(PdfPage page, PdfFile file, PdfWork work, CancellationToken cancellationToken)
+    /// <param name="page">The page.</param>
+    /// <param name="file">The page's file.</param>
+    /// <param name="work">What reading it counts for.</param>
+    /// <param name="draws">Whether more than the texts is wanted.</param>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    internal static List<ContentObject> Read(
+        PdfPage page,
+        PdfFile file,
+        PdfWork work,
+        bool draws,
+        CancellationToken cancellationToken
+    )
     {
         var content = new PageContent(file, page.Resources, work, cancellationToken);
         byte[] bytes = page.Dictionary["Contents"] switch
@@ -53,7 +66,8 @@ internal sealed class ContentReader
             PdfArray streams => Join(streams, content),
             _ => [],
         };
-        return Read(content, bytes, page.Resources, new ContentState(Matrix3x2.Identity));
+        var state = new ContentState(Matrix3x2.Identity) { Drawing = draws ? DrawingState.Default : null };
+        return Read(content, bytes, page.Resources, state)._objects;
     }
 
     private static byte[] Join(PdfArray streams, PageContent content)
@@ -70,12 +84,13 @@ internal sealed class ContentReader
         return all.ToArray();
     }
 
-    private static List<ContentObject> Read(PageContent page, byte[] bytes, PdfDictionary resources, ContentState state)
+    private static ContentReader Read(PageContent page, byte[] bytes, PdfDictionary resources, ContentState state)
     {
-        using var reader = new PdfReader(ByteSource.FromMemory(bytes), page.File, page.Work);
-        var content = new ContentReader(page, resources, reader, state);
+        IByteSource source = ByteSource.FromMemory(bytes);
+        using var reader = new PdfReader(source, page.File, page.Work);
+        var content = new ContentReader(page, resources, source, reader, state);
         content.Read();
-        return content._objects;
+        return content;
     }
 
     private void Read()
@@ -150,16 +165,15 @@ internal sealed class ContentReader
                 _state.Style = _state.Style with { LineWidth = GetNumber(0) };
                 break;
             case [(byte)'g', (byte)'s']:
-                // Of what it can set, a font alone matters to texts.
-                if ((Find("ExtGState", GetName(0)) as PdfDictionary)?.GetArray("Font") is { } font)
-                    SetFont(font.GetDictionary(0), ToNumber(font[1]));
+                if (Find("ExtGState", GetName(0)) is PdfDictionary settings)
+                    Set(settings);
                 break;
             case [(byte)'D', (byte)'o']:
-                if (Find("XObject", GetName(0)) is PdfStream shown && shown.Dictionary.GetName("Subtype") == "Form")
-                    ShowForm(shown);
+                if (Find("XObject", GetName(0)) is PdfStream shown)
+                    Show(shown);
                 break;
             case [(byte)'B', (byte)'M', (byte)'C']:
-                Mark(null);
+                Mark(GetName(0), null);
                 break;
             case [(byte)'B', (byte)'D', (byte)'C']:
                 PdfDictionary? properties = GetOperand(0) switch
@@ -169,16 +183,19 @@ internal sealed class ContentReader
                     _ => null,
                 };
                 if (properties is not null)
-                    Mark(properties);
+                    Mark(GetName(1), properties);
                 break;
             case [(byte)'E', (byte)'M', (byte)'C']:
                 _mark = _mark?.Around;
                 break;
             case [(byte)'B', (byte)'I']:
-                InlineImage.Skip(_reader, name => Find("ColorSpace", name));
+                if (InlineImage.Read(_reader, _source, name => Find("ColorSpace", name)) is { } image)
+                    ShowImage(image);
                 break;
             default:
                 DoText(name);
+                if (_state.Drawing is not null && !DoPath(name))
+                    DoColor(name);
                 break;
         }
     }
@@ -189,6 +206,9 @@ internal sealed class ContentReader
         {
             case [(byte)'B', (byte)'T']:
                 _state.SetTextMatrix(Matrix3x2.Identity);
+                break;
+            case [(byte)'E', (byte)'T']:
+                ClipToTexts();
                 break;
             case [(byte)'T', (byte)'m']:
                 _state.SetTextMatrix(GetMatrix());
@@ -252,15 +272,34 @@ internal sealed class ContentReader
         return all?[name] ?? PdfNull.Instance;
     }
 
-    private void Mark(PdfDictionary? properties)
+    private void Mark(string name, PdfDictionary? properties)
     {
         _page.Work.Charge(BytesPerObject);
-        _mark = new ContentMark(_mark, properties, _page.Work);
+        _mark = new ContentMark(_mark, name, properties, _page.Work);
+    }
+
+    private void Set(PdfDictionary settings)
+    {
+        if (settings.GetArray("Font") is { } font)
+            SetFont(font.GetDictionary(0), ToNumber(font[1]));
+        if (settings["LW"] is PdfNumber width)
+            _state.Style = _state.Style with { LineWidth = ToNumber(width) };
+        _page.Work.Charge(BytesPerState);
+        _state.Drawing = _state.Drawing?.With(settings, _state.Transform);
     }
 
     private void SetFont(PdfDictionary? dictionary, float size)
     {
         _state.Style = _state.Style with { Font = _page.GetFont(dictionary) ?? _state.Style.Font, Size = size };
+    }
+
+    private void Show(PdfStream shown)
+    {
+        string? kind = shown.Dictionary.GetName("Subtype");
+        if (kind == "Form")
+            ShowForm(shown);
+        else if (kind == "Image")
+            ShowImage(shown);
     }
 
     private void ShowForm(PdfStream form)
@@ -271,10 +310,12 @@ internal sealed class ContentReader
             return;
         Matrix3x2 matrix = PdfMatrix.Read(form.Dictionary.GetArray("Matrix")) ?? Matrix3x2.Identity;
         PdfDictionary resources = form.Dictionary.GetDictionary("Resources") ?? _resources;
-        List<ContentObject> objects = Read(_page, _page.Decode(form), resources, _state.ForForm(matrix));
+        ContentState state = _state.ForForm(matrix);
+        state.Drawing = _state.Drawing is { } drawing ? GetFormDrawing(form.Dictionary, drawing, matrix) : null;
+        List<ContentObject> objects = Read(_page, _page.Decode(form), resources, state)._objects;
         _page.Forms.Remove(form);
         if (objects.Count > 0)
-            _objects.Add(new FormObject(objects, _state.Transform));
+            _objects.Add(new FormObject(objects, _state.Transform, form.Dictionary, _mark, _state.Drawing));
     }
 
     private void MoveToNextLine() => _state.MoveLine(new Vector2(0, -_state.Leading));
@@ -346,8 +387,12 @@ internal sealed class ContentReader
             _mark,
             [.. codes],
             [.. kerningOfCode],
+            _state.Drawing,
+            _state.Transform,
             _page.CancellationToken
         );
+        if (_state.Drawing is not null && _state.Style.IsClip && _clipTexts.Count < MaxClipTexts)
+            _clipTexts.Add(text);
         _objects.Add(text);
         _state.Move(text.Advance - (kernings[^1] * _state.Style.Size / 1000), font.IsVertical);
     }

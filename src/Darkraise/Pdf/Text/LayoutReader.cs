@@ -129,7 +129,7 @@ internal sealed class LayoutReader
         for (int i = first; i < end; i++)
         {
             PageGlyph glyph = _glyphs[i];
-            TextBox box = glyph.GetFullBox();
+            ContentBox box = glyph.GetFullBox();
             var middle = new Vector2((box.Left + box.Right) / 2, (box.Bottom + box.Top) / 2);
             float half = ((Math.Abs(cos) * box.Width) + (Math.Abs(sin) * box.Height)) / 2,
                 at = (middle.X * cos) + (middle.Y * sin);

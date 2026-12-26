@@ -5,30 +5,160 @@
 // and public NuGet distribution.
 
 using System.Numerics;
+using Darkraise.Graphics;
 using Darkraise.Pdf.Fonts;
 using Darkraise.Pdf.Objects;
 
 namespace Darkraise.Pdf.Content;
 
 /// <summary>Something a page shows.</summary>
-internal abstract class ContentObject;
+internal abstract class ContentObject(ContentMark? mark, DrawingState? state)
+{
+    /// <summary>The mark it is in, or null.</summary>
+    internal ContentMark? Mark => mark;
+
+    /// <summary>How it is drawn; null when the content was read for its texts alone.</summary>
+    internal DrawingState? State => state;
+
+    /// <summary>The box around it in the content's space.</summary>
+    internal ContentBox Box { get; private protected set; }
+}
 
 /// <summary>A form, a page of its own that a page shows.</summary>
-/// <param name="objects">What it shows, in its own space.</param>
-/// <param name="matrix">From its space to the space of what shows it.</param>
-internal sealed class FormObject(IReadOnlyList<ContentObject> objects, Matrix3x2 matrix) : ContentObject
+internal sealed class FormObject : ContentObject
 {
-    internal IReadOnlyList<ContentObject> Objects => objects;
+    /// <param name="objects">What it shows, in its own space.</param>
+    /// <param name="matrix">From its space to the space of what shows it.</param>
+    /// <param name="dictionary">What the file says of it.</param>
+    /// <param name="mark">The mark it is in, or null.</param>
+    /// <param name="state">How it is drawn as a whole, or null.</param>
+    internal FormObject(
+        IReadOnlyList<ContentObject> objects,
+        Matrix3x2 matrix,
+        PdfDictionary dictionary,
+        ContentMark? mark,
+        DrawingState? state
+    )
+        : base(mark, state)
+    {
+        Objects = objects;
+        Matrix = matrix;
+        Dictionary = dictionary;
+        if (objects.Count == 0)
+            return;
+        ContentBox box = objects[0].Box;
+        for (int i = 1; i < objects.Count; i++)
+            box = box.Union(objects[i].Box);
+        Box = box.Transform(matrix);
+    }
 
-    internal Matrix3x2 Matrix => matrix;
+    internal IReadOnlyList<ContentObject> Objects { get; }
+
+    internal Matrix3x2 Matrix { get; }
+
+    internal PdfDictionary Dictionary { get; }
+
+    /// <summary>What makes it a group, which is drawn as one object; null when it is none.</summary>
+    internal PdfDictionary? Group =>
+        Dictionary.GetDictionary("Group") is { } group && group.GetName("S") == "Transparency" ? group : null;
+}
+
+/// <summary>Lines and curves that are filled, stroked or both.</summary>
+internal sealed class PathObject : ContentObject
+{
+    /// <param name="path">The lines and curves, in the content's space before its matrix.</param>
+    /// <param name="matrix">From there to the space of what shows the content.</param>
+    /// <param name="fill">Which points are filled; null for none.</param>
+    /// <param name="lineWidth">How wide its lines are; null when none are drawn.</param>
+    /// <param name="mark">The mark it is in, or null.</param>
+    /// <param name="state">How it is drawn.</param>
+    internal PathObject(
+        ContentPath path,
+        Matrix3x2 matrix,
+        FillRule? fill,
+        float? lineWidth,
+        ContentMark? mark,
+        DrawingState state
+    )
+        : base(mark, state)
+    {
+        Path = path;
+        Matrix = matrix;
+        Fill = fill;
+        LineWidth = lineWidth;
+        ContentBox box = path.Box;
+        if (lineWidth is { } width)
+            box = box.Grow(Math.Abs(width) / 2 * Math.Max(1, state.Join == LineJoin.Miter ? state.MiterLimit : 1.5f));
+        // The thinnest line is a pixel wide, whatever its matrix.
+        Box = box.Transform(matrix).Grow(lineWidth is null ? 0 : 0.5f);
+    }
+
+    internal ContentPath Path { get; }
+
+    internal Matrix3x2 Matrix { get; }
+
+    internal FillRule? Fill { get; }
+
+    internal float? LineWidth { get; }
+}
+
+/// <summary>A picture, whose corners are those of the unit square.</summary>
+internal sealed class ImageObject : ContentObject
+{
+    /// <param name="stream">The picture.</param>
+    /// <param name="matrix">From the unit square to the space of what shows the content.</param>
+    /// <param name="resources">Where the names of colour spaces are looked up.</param>
+    /// <param name="mark">The mark it is in, or null.</param>
+    /// <param name="state">How it is drawn.</param>
+    internal ImageObject(PdfStream stream, Matrix3x2 matrix, PdfDictionary resources, ContentMark? mark, DrawingState state)
+        : base(mark, state)
+    {
+        Stream = stream;
+        Matrix = matrix;
+        Resources = resources;
+        Box = new ContentBox(0, 0, 1, 1).Transform(matrix);
+    }
+
+    internal PdfStream Stream { get; }
+
+    internal Matrix3x2 Matrix { get; }
+
+    internal PdfDictionary Resources { get; }
+}
+
+/// <summary>Colours that run into each other, all over what can be seen.</summary>
+internal sealed class ShadingObject : ContentObject
+{
+    private const float Far = 1 << 24;
+
+    /// <param name="shading">A dictionary or a stream.</param>
+    /// <param name="matrix">From its space to the space of what shows the content.</param>
+    /// <param name="mark">The mark it is in, or null.</param>
+    /// <param name="state">How it is drawn.</param>
+    internal ShadingObject(PdfObject shading, Matrix3x2 matrix, ContentMark? mark, DrawingState state)
+        : base(mark, state)
+    {
+        Shading = shading;
+        Matrix = matrix;
+        Box = state.Clip?.Box ?? new ContentBox(-Far, -Far, Far, Far);
+    }
+
+    internal PdfObject Shading { get; }
+
+    internal Matrix3x2 Matrix { get; }
 }
 
 /// <summary>A place in a page's content that is marked, such as the span of a word.</summary>
 internal sealed class ContentMark
 {
-    internal ContentMark(ContentMark? around, PdfDictionary? properties, PdfWork work)
+    /// <param name="around">The mark it is in, or null.</param>
+    /// <param name="name">What it is.</param>
+    /// <param name="properties">What the file says of it, or null.</param>
+    /// <param name="work">What reading it counts for.</param>
+    internal ContentMark(ContentMark? around, string name, PdfDictionary? properties, PdfWork work)
     {
         Around = around;
+        OptionalContent = name == "OC" ? properties : null;
         if (properties?["ActualText"] is PdfString text)
         {
             ActualText = TextString.Read(text.Bytes, work);
@@ -41,6 +171,9 @@ internal sealed class ContentMark
     }
 
     internal ContentMark? Around { get; }
+
+    /// <summary>What says whether it is shown, or null.</summary>
+    internal PdfDictionary? OptionalContent { get; }
 
     /// <summary>What is to be read in place of what the page shows here; null when it says nothing of that.</summary>
     internal string? ActualText { get; }
@@ -61,6 +194,9 @@ internal readonly record struct TextStyle(
 {
     /// <summary>Whether the glyphs' outlines are drawn.</summary>
     internal bool IsStroked => Mode is 1 or 2 or 5 or 6;
+
+    /// <summary>Whether what is drawn later is seen through the glyphs alone.</summary>
+    internal bool IsClip => Mode >= 4 && Font is not DrawnFont;
 }
 
 /// <summary>What one operator shows of a text.</summary>
@@ -77,6 +213,8 @@ internal sealed class TextObject : ContentObject
     /// <param name="mark">The mark it is in, or null.</param>
     /// <param name="codes">Its codes.</param>
     /// <param name="kernings">What comes off the distance after each code, in thousandths of the size.</param>
+    /// <param name="state">How it is drawn; null when the content was read for its texts alone.</param>
+    /// <param name="transform">From the content's space, in which its lines are drawn, to that of what shows it.</param>
     /// <param name="cancellationToken">Stops the search for the glyphs' boxes.</param>
     internal TextObject(
         TextStyle style,
@@ -84,13 +222,16 @@ internal sealed class TextObject : ContentObject
         ContentMark? mark,
         uint[] codes,
         float[] kernings,
+        DrawingState? state,
+        Matrix3x2 transform,
         CancellationToken cancellationToken
     )
+        : base(mark, state)
     {
         Style = style;
         Font = style.Font!;
         Matrix = matrix;
-        Mark = mark;
+        Transform = transform;
         _codes = codes;
         _kernings = kernings;
         _positions = new float[codes.Length];
@@ -107,7 +248,7 @@ internal sealed class TextObject : ContentObject
 
     internal Vector2 Position => Matrix.Translation;
 
-    internal ContentMark? Mark { get; }
+    internal Matrix3x2 Transform { get; }
 
     internal ReadOnlySpan<uint> Codes => _codes;
 
@@ -115,9 +256,6 @@ internal sealed class TextObject : ContentObject
 
     /// <summary>How far the text moves the next one, in its own space.</summary>
     internal float Advance { get; private set; }
-
-    /// <summary>The box around it in the content's space.</summary>
-    internal TextBox Box { get; private set; }
 
     /// <summary>The size of a text whose line is the horizontal axis.</summary>
     internal float HorizontalSize => Math.Abs(PdfMatrix.GetHorizontalScale(Matrix) * Size);
@@ -191,19 +329,19 @@ internal sealed class TextObject : ContentObject
         Vector2 scale = vertical is not null ? new Vector2(Size / 1000, 1) : new Vector2(1, Size / 1000);
         low *= scale;
         high *= scale;
-        TextBox around = new TextBox(
+        ContentBox around = new ContentBox(
             Math.Min(low.X, high.X),
             Math.Min(low.Y, high.Y),
             Math.Max(low.X, high.X),
             Math.Max(low.Y, high.Y)
         ).Transform(Matrix);
         float width = Style.IsStroked ? Style.LineWidth / 2 : 0;
-        Box = new TextBox(around.Left - width, around.Bottom - width, around.Right + width, around.Top + width);
+        Box = new ContentBox(around.Left - width, around.Bottom - width, around.Right + width, around.Top + width);
     }
 }
 
-/// <summary>A box around text, with the precision texts are placed with.</summary>
-internal readonly record struct TextBox(float Left, float Bottom, float Right, float Top)
+/// <summary>A box of a page's content, with the precision its matrices have.</summary>
+internal readonly record struct ContentBox(float Left, float Bottom, float Right, float Top)
 {
     internal float Width => Right - Left;
 
@@ -213,13 +351,13 @@ internal readonly record struct TextBox(float Left, float Bottom, float Right, f
 
     internal bool Contains(Vector2 point) => point.X >= Left && point.X <= Right && point.Y >= Bottom && point.Y <= Top;
 
-    internal TextBox Union(TextBox other) =>
+    internal ContentBox Union(ContentBox other) =>
         new(Math.Min(Left, other.Left), Math.Min(Bottom, other.Bottom), Math.Max(Right, other.Right), Math.Max(Top, other.Top));
 
     /// <summary>What two boxes share; empty at the origin when that is nothing.</summary>
-    internal TextBox Intersect(TextBox other)
+    internal ContentBox Intersect(ContentBox other)
     {
-        var shared = new TextBox(
+        var shared = new ContentBox(
             Math.Max(Left, other.Left),
             Math.Max(Bottom, other.Bottom),
             Math.Min(Right, other.Right),
@@ -228,7 +366,7 @@ internal readonly record struct TextBox(float Left, float Bottom, float Right, f
         return shared.Left > shared.Right || shared.Bottom > shared.Top ? default : shared;
     }
 
-    internal TextBox Transform(in Matrix3x2 matrix)
+    internal ContentBox Transform(in Matrix3x2 matrix)
     {
         Vector2 a = Vector2.Transform(new Vector2(Left, Bottom), matrix),
             b = Vector2.Transform(new Vector2(Right, Bottom), matrix),
@@ -236,8 +374,10 @@ internal readonly record struct TextBox(float Left, float Bottom, float Right, f
             d = Vector2.Transform(new Vector2(Right, Top), matrix),
             low = Vector2.Min(Vector2.Min(a, b), Vector2.Min(c, d)),
             high = Vector2.Max(Vector2.Max(a, b), Vector2.Max(c, d));
-        return new TextBox(low.X, low.Y, high.X, high.Y);
+        return new ContentBox(low.X, low.Y, high.X, high.Y);
     }
+
+    internal ContentBox Grow(float by) => new(Left - by, Bottom - by, Right + by, Top + by);
 
     internal PdfRectangle ToRectangle() => new(Left, Bottom, Right, Top);
 }

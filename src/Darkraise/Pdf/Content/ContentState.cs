@@ -25,9 +25,16 @@ internal struct ContentState
         Transform = matrix;
         TextMatrix = Matrix3x2.Identity;
         _shown = Matrix3x2.Identity;
+        Around = matrix;
         _scale = 1;
         Style = new TextStyle(null, 1, 0, 0, 0, 1);
     }
+
+    /// <summary>How things are drawn; null when the content is read for its texts alone.</summary>
+    internal DrawingState? Drawing { readonly get; set; }
+
+    /// <summary>The matrix the content began with, in whose space patterns lie.</summary>
+    internal Matrix3x2 Around { readonly get; private set; }
 
     internal TextStyle Style { readonly get; set; }
 
@@ -40,7 +47,13 @@ internal struct ContentState
     internal float Rise { readonly get; set; }
 
     /// <summary>The state a form begins with, which takes how texts look but not where they are.</summary>
-    internal readonly ContentState ForForm(in Matrix3x2 matrix) => new(matrix) { Style = Style, _shown = _shown };
+    internal readonly ContentState ForForm(in Matrix3x2 matrix) =>
+        new(matrix)
+        {
+            Style = Style,
+            _shown = _shown,
+            Drawing = Drawing,
+        };
 
     internal void Concatenate(in Matrix3x2 matrix)
     {

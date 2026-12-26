@@ -48,7 +48,7 @@ public sealed class PdfPageText
     internal static PdfPageText Read(PdfPage page, PdfFile file, CancellationToken cancellationToken)
     {
         var work = new PdfWork(file.Limits.MaxContentBytes, "page contents");
-        List<ContentObject> objects = ContentReader.Read(page, file, work, cancellationToken);
+        List<ContentObject> objects = ContentReader.Read(page, file, work, false, cancellationToken);
         bool runsToLeft = file.Root.GetDictionary("ViewerPreferences")?.GetName("Direction") == "R2L";
         List<PageGlyph> glyphs = PageTextReader.Read(page, objects, runsToLeft, work, cancellationToken);
         // A font may say that a glyph's text is U+0000, which is none.

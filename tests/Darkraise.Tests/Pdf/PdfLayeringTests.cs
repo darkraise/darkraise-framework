@@ -6,7 +6,7 @@ using Xunit;
 namespace Darkraise.Tests.Pdf;
 
 /// <summary>The reader of PDF files needs nothing of the framework but bytes, their unpacking, fonts, the
-/// order of characters and the failures of files.</summary>
+/// order of characters, colours, the codecs of pictures, the canvas and the failures of files.</summary>
 public sealed class PdfLayeringTests
 {
     private static readonly Type[] Failures =
@@ -19,7 +19,7 @@ public sealed class PdfLayeringTests
     ];
 
     [Fact]
-    public void The_reader_names_only_bytes_fonts_and_failures()
+    public void The_reader_names_only_what_it_reads_and_draws_with()
     {
         Type[] types = [.. typeof(PdfDocument).Assembly.GetTypes().Where(type => In(type, "Darkraise.Pdf"))];
         Assert.NotEmpty(types);
@@ -46,6 +46,11 @@ public sealed class PdfLayeringTests
         || In(type, "Darkraise.IO")
         || In(type, "Darkraise.Text.Fonts")
         || In(type, "Darkraise.Text.Unicode")
+        || In(type, "Darkraise.Imaging.Color")
+        || In(type, "Darkraise.Imaging.Pixels")
+        || In(type, "Darkraise.Imaging.Primitives")
+        || In(type, "Darkraise.Imaging.Codecs")
+        || In(type, "Darkraise.Graphics")
         || Failures.Contains(type);
 
     private static bool In(Type type, string root) =>
