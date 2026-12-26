@@ -141,11 +141,11 @@ permissions:
   actions: read
 
 # The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
-# generator dispatch and a corpus dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
+# generator, a corpus, a Windows and a macOS dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
 # so a second campaign never cancels a running one. A scenes, captures or webview dispatch names its input and its
 # arguments, so it has a group of its own.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.windows }}-${{ inputs.macos }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
