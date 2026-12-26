@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Darkraise.Imaging;
 using Darkraise.Models.Comparing;
+using Darkraise.Models.Painting;
 
 namespace Darkraise.Models.Building;
 
@@ -83,6 +84,7 @@ public static class FigureBuilder
                 Meshes = meshes,
                 Materials = materials,
             },
+            Places = [.. meshes.Select(mesh => mesh.Primitives[0].TexCoords[0])],
             Parts = parts,
             Guides =
             [
@@ -124,13 +126,22 @@ public static class FigureBuilder
 
 /// <summary>A figure's model and what it was made of.</summary>
 [Experimental("DRMODEL001")]
-public sealed class BuiltFigure
+public sealed record BuiltFigure
 {
     /// <summary>
-    /// The model: a node for each part under one root. The first texture coordinate set holds each point's place in its
-    /// shape: x how far round or through its row, y how far down, both from 0 to 1.
+    /// The model: a node for each part under one root. Its one texture coordinate set holds each point's place on
+    /// <see cref="Sheet"/>, and as long as the figure is not painted its place in its shape, as <see cref="Places"/> does.
     /// </summary>
     public required Model Model { get; init; }
+
+    /// <summary>
+    /// For each mesh of the model each point's place in its shape: x how far round or through its row, y how far down, both
+    /// from 0 to 1.
+    /// </summary>
+    public required IReadOnlyList<ReadOnlyMemory<Vector2>> Places { get; init; }
+
+    /// <summary>The picture its colours are on, or null when it is not painted.</summary>
+    public PaintedSheet? Sheet { get; init; }
 
     /// <summary>The parts, in the order of the file.</summary>
     public required IReadOnlyList<BuiltPart> Parts { get; init; }

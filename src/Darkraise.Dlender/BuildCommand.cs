@@ -3,6 +3,7 @@ using Darkraise.Imaging;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
 using Darkraise.Models.Gltf;
+using Darkraise.Models.Painting;
 
 namespace Darkraise.Dlender;
 
@@ -45,6 +46,13 @@ internal static class BuildCommand
         steps.Done("read");
 
         BuiltFigure figure = FigureBuilder.Build(file, only, cancellationToken);
+        steps.Done("shapes");
+        if (file.IsPainted)
+        {
+            figure = FigurePainter.Paint(file, figure, cancellationToken);
+            steps.Done("paint");
+        }
+
         using var files = new OutputFiles(folder);
         string suffix = only is null ? "" : "." + OutputFiles.NameOf(only);
         files.Write(
@@ -56,8 +64,12 @@ internal static class BuildCommand
         var wanted = new Wanted
         {
             Part = only,
-            NoColours = "the figure is not painted",
-            NoFace = "the figure is not painted",
+            NoColours = file.IsPainted ? null : "the figure is not painted: its file has no 'paint'",
+            Face = file.Face,
+            FaceFrom = "paint.face",
+            NoFace = file.IsPainted
+                ? "'face' in the file's 'paint' says where it is, and is missing"
+                : "the figure is not painted",
             Zooms = zooms,
         };
         Measured measured = Measured.Of(figure.Model, file.References, wanted, files, steps, cancellationToken);
@@ -118,6 +130,14 @@ internal static class BuildCommand
             Ceiling = measured.Ceiling,
             ViewsHash = file.References?.Hash,
             Views = measured.Views,
+            Paint = figure.Sheet is PaintedSheet sheet
+                ? new Raw(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{{ \"sheet\": {sheet.Size}, \"pieces\": {sheet.Pieces}, \"usedPercent\": {sheet.Used * 100:0.#}, \"texelsPerDot\": {sheet.TexelsPerDot:0.###} }}"
+                    )
+                )
+                : null,
             Colours = measured.ColoursAnswer,
             Face = measured.FaceAnswer,
             MeshFaults = measured.DescribeFaults(file.MetresPerDot, file.GroundRow),

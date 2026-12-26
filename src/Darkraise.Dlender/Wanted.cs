@@ -20,6 +20,9 @@ internal sealed record Wanted
     /// <summary>Where the face is, or null.</summary>
     public FaceBox? Face { get; init; }
 
+    /// <summary>What gives <see cref="Face"/>: an option or a key of the file.</summary>
+    public required string FaceFrom { get; init; }
+
     /// <summary>Why no place is given for the face; told when there is none.</summary>
     public required string NoFace { get; init; }
 

@@ -187,7 +187,10 @@ internal sealed class Measured
         }
         catch (ArgumentException error) when (wanted.Face is not null && error.ParamName == "face")
         {
-            throw new MalformedFileException($"--face: {wanted.Face} holds nothing of the figure in that picture", error);
+            throw new MalformedFileException(
+                $"{wanted.FaceFrom}: {wanted.Face} holds nothing of the figure in that picture",
+                error
+            );
         }
     }
 

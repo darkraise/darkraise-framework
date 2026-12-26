@@ -364,6 +364,30 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public void Build_paints_a_figure_and_measures_its_colours_and_face()
+    {
+        WriteColouredViews();
+        string painted = Write("painted.json", ColouredParts("-12", "12"));
+        string beside = Write("beside.json", ColouredParts("60", "70"));
+
+        (_, JsonElement answer) = Run("build", painted, "--out", In("out"));
+
+        Assert.True(answer.GetProperty("ok").GetBoolean(), answer.ToString());
+        Assert.InRange(answer.GetProperty("gates").GetProperty("colours").GetProperty("is").GetDouble(), 0, 3);
+        Assert.InRange(answer.GetProperty("gates").GetProperty("face").GetProperty("is").GetDouble(), 0, 10);
+        Assert.Equal("front:-12,20,12,60", answer.GetProperty("face").GetProperty("box").GetString());
+        Assert.Empty(answer.GetProperty("notMeasured").EnumerateObject());
+        Assert.Equal(1024, answer.GetProperty("paint").GetProperty("sheet").GetInt32());
+        Assert.True(File.Exists(Path.Combine(In("out"), "compare.grey.png")));
+        Assert.StartsWith("paint.face: ", Refused("build", beside), StringComparison.Ordinal);
+        Assert.StartsWith(
+            "paint.face.view: ",
+            Refused("build", Write("back.json", ColouredParts("-12", "12", "back"))),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public void A_round_that_fails_leaves_the_last_one_whole()
     {
         string doll = Write("doll.json", FigureFormat.Doll);
@@ -672,6 +696,20 @@ public sealed class DlenderProgramTests : IDisposable
                 "60": [-{{halfWidth}}, {{halfWidth}}, -10, 10], "220": [-{{halfWidth}}, {{halfWidth}}, -10, 10] } },
               { "name": "head", "shape": "loft", "round": 20, "columns": 48, "rows": {
                 "20": [-12, 12, -10, 10], "62": [-12, 12, -10, 10] } } ] }
+            """;
+
+    /// <summary>The figure of <see cref="Coloured"/> as painted parts, with its face between two columns.</summary>
+    private static string ColouredParts(string left, string right, string view = "front") =>
+        $$"""
+            { "dlender": 1, "views": "coloured.json",
+              "paint": { "sheet": 1024, "face": { "view": "{{view}}", "from": [{{left}}, 20], "to": [{{right}}, 60] } },
+              "parts": [
+              { "name": "body", "colour": "#BE2828", "shape": "loft", "round": 20, "columns": 48, "rows": {
+                "60": [-20, 20, -10, 10], "220": [-20, 20, -10, 10] } },
+              { "name": "head", "colour": "#E6BEA0", "shape": "loft", "round": 20, "columns": 48, "rows": {
+                "20": [-12, 12, -10, 10], "62": [-12, 12, -10, 10] } },
+              { "name": "eye.L", "colour": "#1E1E3C", "shape": "loft", "round": 20, "columns": 48, "rows": {
+                "34": [3, 8, -11, -8], "40": [3, 8, -11, -8] }, "modifiers": [{ "kind": "mirror" }] } ] }
             """;
 
     private string WriteViews()

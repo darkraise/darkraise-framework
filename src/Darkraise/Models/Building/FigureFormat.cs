@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Darkraise.Models.Comparing;
+using Darkraise.Models.Painting;
 
 namespace Darkraise.Models.Building;
 
@@ -28,6 +29,11 @@ public static class FigureFormat
         "colours",
         """{ "skin": "#E8C09A", … }""",
         "Names for colours, for the parts to use."
+    );
+    internal static readonly FormatKey Paint = new(
+        "paint",
+        "{ … }, which may be empty",
+        "With it the figure is painted: its colours go into one picture, the sheet, which the GLB brings along. Its own keys are below."
     );
     internal static readonly FormatKey Parts = new("parts", "[{ … }, …]", "The parts, in the order they are built.");
 
@@ -58,11 +64,11 @@ public static class FigureFormat
     );
     internal static readonly FormatKey ModifierKindKey = new("kind", "a modifier's name", "Which modifier it is.");
 
-    internal static readonly FormatKey[] FileKeys = [Version, Name, Views, Colours, Parts];
+    internal static readonly FormatKey[] FileKeys = [Version, Name, Views, Colours, Paint, Parts];
     internal static readonly FormatKey[] PartKeys = [PartName, PartShape, PartColour, PartModifiers, PartGuide];
 
     /// <summary>Keys that later versions of the format will use.</summary>
-    internal static readonly string[] KeptKeys = ["paint", "rig", "walk"];
+    internal static readonly string[] KeptKeys = ["rig", "walk"];
 
     internal static readonly ShapeKind[] Shapes =
     [
@@ -162,6 +168,8 @@ public static class FigureFormat
             """
         );
         Add(text, FileKeys);
+        text.Append("\nThe keys of paint:\n");
+        Add(text, PaintSpec.Keys);
         text.Append("\nThe keys of a part:\n");
         Add(text, PartKeys);
         text.Append("\nShapes, each with a page of its own:\n");

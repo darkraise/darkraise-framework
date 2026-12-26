@@ -5,6 +5,7 @@ using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Models.Comparing;
+using Darkraise.Models.Painting;
 using Darkraise.Models.Rendering;
 
 namespace Darkraise.Models.Building;
@@ -39,7 +40,15 @@ public sealed class FigureFile
     /// <summary>Its parts, those of a mirror and those that are guides included, in their order.</summary>
     public IReadOnlyList<string> PartNames => [.. Parts.SelectMany(part => part.Names)];
 
+    /// <summary>Whether the file says how the figure is painted, for <see cref="FigurePainter.Paint"/>.</summary>
+    public required bool IsPainted { get; init; }
+
+    /// <summary>Where the face is in one of the pictures, or null when the file does not say.</summary>
+    public FaceBox? Face => Paint.Face;
+
     internal IReadOnlyList<PartSpec> Parts { get; private init; } = [];
+
+    internal PaintSpec Paint { get; private init; } = PaintSpec.Usual;
 
     /// <summary>Reads a parts file; paths in it start at its folder.</summary>
     /// <param name="path">The file.</param>
@@ -91,12 +100,22 @@ public sealed class FigureFile
         string name = FigureFormat.Name.Find(root) is FileNode given ? ReadName(given) : "figure";
         Dictionary<string, ModelMaterial> colours = ReadColours(root);
 
+        FileNode? paint = FigureFormat.Paint.Find(root);
+        PaintSpec painting = paint is null ? PaintSpec.Usual : PaintSpec.Read(paint.Value);
+
         FileNode views = FigureFormat.Views.Need(root);
         (double MetresPerDot, double GroundRow)? scale = ReferenceSet.ReadScaleAlone(views);
 
         // The parts are checked before the pictures are read, which takes the time.
         List<PartSpec> parts = ReadParts(root, colours, limits, cancellationToken);
         ReferenceSet? references = scale is null ? ReferenceSet.Read(views, open, limits.References, cancellationToken) : null;
+        if (painting.Face is FaceBox face && references?.Views.Any(view => view.Name == face.View) == false)
+            throw paint!
+                .Value.Need("face")
+                .Need("view")
+                .Refuse(
+                    $"there is no view '{face.View}'; the nearest is '{FileNode.Nearest(face.View, [.. references.Views.Select(view => view.Name)])}'"
+                );
         return new FigureFile
         {
             Name = name,
@@ -105,6 +124,8 @@ public sealed class FigureFile
             References = references,
             Numbers = root.CountNumbers(),
             Parts = parts,
+            IsPainted = paint is not null,
+            Paint = painting,
         };
     }
 

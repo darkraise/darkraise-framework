@@ -54,6 +54,7 @@ internal static class CompareCommand
             Part = only,
             IsTakenApart = true,
             Face = face,
+            FaceFrom = "--face",
             NoFace = "no --face says where it is",
             Zooms = zooms,
         };

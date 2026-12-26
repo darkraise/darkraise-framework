@@ -1,0 +1,60 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Models.Building;
+using Darkraise.Models.Comparing;
+
+namespace Darkraise.Models.Painting;
+
+/// <summary>What a parts file says about the painting of the whole figure.</summary>
+/// <param name="Sheet">The side of the sheet in texels.</param>
+/// <param name="Face">Where the face is in one of the pictures, or null.</param>
+[Experimental("DRMODEL001")]
+internal sealed record PaintSpec(int Sheet, FaceBox? Face)
+{
+    private static readonly CountKey SheetKey = new(
+        "sheet",
+        512,
+        4096,
+        "2048",
+        "The side of the one picture all parts have their colours from, in texels; a multiple of 4."
+    );
+    private static readonly FormatKey FaceKey = new(
+        "face",
+        """{ "view": "front", "from": [x, r], "to": [x, r] }""",
+        "Where the face is in the picture of a view: its left top and right bottom corner, x in dots from the figure's middle as the picture shows it, to the left of it below 0, and r the row, as the zoom of look has them below and beside it. Every small field of the picture's face is looked for in the figure, so that a missing eye is told. Without it no face is compared."
+    );
+    private static readonly FormatKey View = new("view", "", "");
+    private static readonly FormatKey From = new("from", "", "");
+    private static readonly FormatKey To = new("to", "", "");
+
+    public static readonly FormatKey[] Keys = [SheetKey, FaceKey];
+
+    /// <summary>What holds when a file says nothing.</summary>
+    public static PaintSpec Usual { get; } = new(TextureLayout.UsualSize, null);
+
+    public static PaintSpec Read(FileNode node)
+    {
+        node.Allow([.. Keys.Select(key => key.Name)]);
+        int sheet = SheetKey.Read(node) ?? Usual.Sheet;
+        if (sheet % TextureLayout.Cell != 0)
+            throw SheetKey.Need(node).Refuse($"a multiple of {TextureLayout.Cell} is expected here");
+        return new PaintSpec(sheet, FaceKey.Find(node) is FileNode face ? ReadFace(face) : null);
+    }
+
+    private static FaceBox ReadFace(FileNode node)
+    {
+        node.Allow(View.Name, From.Name, To.Name);
+        (double left, double top) = ReadCorner(From.Need(node));
+        FileNode end = To.Need(node);
+        (double right, double bottom) = ReadCorner(end);
+        return left < right && top < bottom
+            ? new FaceBox(View.Need(node).String(), left, top, right, bottom)
+            : throw end.Refuse("this has to lie to the right of and below 'from'");
+    }
+
+    private static (double X, double Row) ReadCorner(FileNode node)
+    {
+        FileNode[] both = node.Items(2, 2);
+        const double Far = ReferenceSet.FarthestDot;
+        return (both[0].Number(-Far, Far), both[1].Number(-Far, Far));
+    }
+}
