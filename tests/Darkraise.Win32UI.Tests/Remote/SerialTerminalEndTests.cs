@@ -120,7 +120,7 @@ public sealed class SerialTerminalEndTests
 
         async Task AssertIsLosingAsync()
         {
-            await SerialTestPort.EventuallyAsync(() => port.Terminal.ResizeAsync(new TerminalSize(80, 24)).IsFaulted);
+            await SerialTestPort.EventuallyAsync(() => port.Terminal.ResizeAsync(new TerminalSize(80, 24)).AsTask().IsFaulted);
             Assert.False(port.Terminal.Completion.IsCompleted);
         }
     }

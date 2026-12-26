@@ -65,11 +65,12 @@ internal sealed class SerialSchedule
     private int _breaks;
     private volatile bool _isDisposing;
 
-    private SerialSchedule(Random random, CancellationToken token)
+    // The terminal closes the device.
+    private SerialSchedule(ScheduledDevice device, bool isToBeLost, CancellationToken token)
     {
         _token = token;
-        _isToBeLost = random.Next(2) == 0;
-        _device = new ScheduledDevice(random, _isToBeLost, token);
+        _isToBeLost = isToBeLost;
+        _device = device;
     }
 
     // What stood still when the limit ran out.
@@ -78,7 +79,8 @@ internal sealed class SerialSchedule
     public static async Task RunAsync(int seed, CancellationToken token)
     {
         var random = new Random(seed);
-        var schedule = new SerialSchedule(random, token);
+        bool isToBeLost = random.Next(2) == 0;
+        var schedule = new SerialSchedule(new ScheduledDevice(random, isToBeLost, token), isToBeLost, token);
         try
         {
             await schedule.RunAsync(random).WaitAsync(token);
