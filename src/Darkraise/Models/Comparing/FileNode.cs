@@ -1,0 +1,173 @@
+using System.Globalization;
+using System.Text.Json;
+using Darkraise.Imaging;
+
+namespace Darkraise.Models.Comparing;
+
+/// <summary>
+/// One value of a JSON file with its place in the file (<c>views.left.fill[0]</c>). Every read refuses a wrong kind or
+/// range with a <see cref="MalformedFileException"/> that names the place and what is allowed there.
+/// </summary>
+internal readonly struct FileNode
+{
+    private const int MaxDepth = 32;
+    private readonly JsonElement _element;
+
+    private FileNode(JsonElement element, string place)
+    {
+        _element = element;
+        Place = place;
+    }
+
+    /// <summary>Where the value lies; empty for the file's root.</summary>
+    public string Place { get; }
+
+    public bool IsObject => _element.ValueKind == JsonValueKind.Object;
+
+    public bool IsArray => _element.ValueKind == JsonValueKind.Array;
+
+    public bool IsText => _element.ValueKind == JsonValueKind.String;
+
+    /// <summary>Parses a file; the document must outlive the nodes.</summary>
+    public static JsonDocument Parse(ReadOnlyMemory<byte> utf8)
+    {
+        if (utf8.Span.StartsWith("\uFEFF"u8))
+            utf8 = utf8[3..];
+        try
+        {
+            return JsonDocument.Parse(utf8, new JsonDocumentOptions { MaxDepth = MaxDepth, AllowDuplicateProperties = false });
+        }
+        catch (JsonException error)
+        {
+            string place = error.LineNumber is long line ? $"line {line + 1}: " : "";
+            throw new MalformedFileException($"{place}this is not valid JSON: {error.Message}", error);
+        }
+    }
+
+    public static FileNode Root(JsonDocument document) => new(document.RootElement, "");
+
+    /// <summary>The refusal of this value, with its place in front.</summary>
+    public MalformedFileException Refuse(string message) => new(Place.Length == 0 ? message : $"{Place}: {message}");
+
+    /// <summary>The member <paramref name="key"/>, which has to be there.</summary>
+    public FileNode Need(string key) => Find(key) ?? throw Refuse($"'{key}' is missing");
+
+    /// <summary>The member <paramref name="key"/>, or null when it is not there.</summary>
+    public FileNode? Find(string key)
+    {
+        if (!IsObject)
+            throw Refuse("an object { } is expected here");
+        return _element.TryGetProperty(key, out JsonElement value) ? new FileNode(value, Under(key)) : null;
+    }
+
+    /// <summary>The object's members in the order of the file.</summary>
+    public IEnumerable<(string Key, FileNode Value)> Members()
+    {
+        if (!IsObject)
+            throw Refuse("an object { } is expected here");
+        return Read(this);
+
+        static IEnumerable<(string, FileNode)> Read(FileNode owner)
+        {
+            foreach (JsonProperty member in owner._element.EnumerateObject())
+            {
+                string key = owner.Unicode(member, static m => m.Name);
+                yield return (key, new FileNode(member.Value, owner.Under(key)));
+            }
+        }
+    }
+
+    /// <summary>The array's length and items; more than <paramref name="most"/> are refused.</summary>
+    public FileNode[] Items(int most, int least = 0)
+    {
+        if (!IsArray)
+            throw Refuse("a list [ ] is expected here");
+        int count = _element.GetArrayLength();
+        if (count < least || count > most)
+            throw Refuse($"the list has {count} entries, allowed are {least} to {most}");
+        var items = new FileNode[count];
+        int i = 0;
+        foreach (JsonElement item in _element.EnumerateArray())
+            items[i] = new FileNode(item, $"{Place}[{i++}]");
+        return items;
+    }
+
+    public double Number(double least, double most)
+    {
+        if (_element.ValueKind != JsonValueKind.Number)
+            throw Refuse($"a number is expected here, from {Text(least)} to {Text(most)}");
+        double value = _element.TryGetDouble(out double read) ? read : double.NaN;
+        if (!(value >= least && value <= most))
+            throw Refuse($"{Cut(_element.GetRawText())} is out of range, allowed is {Text(least)} to {Text(most)}");
+        return value + 0.0; // -0 becomes 0, so equal files stay equal
+    }
+
+    public string String()
+    {
+        if (!IsText)
+            throw Refuse("a text \"\" is expected here");
+        return Unicode(_element, static e => e.GetString()!);
+    }
+
+    /// <summary>Refuses a member that is none of <paramref name="known"/>, naming the nearest one.</summary>
+    public void Allow(params ReadOnlySpan<string> known)
+    {
+        foreach ((string key, FileNode value) in Members())
+            if (!known.Contains(key))
+                throw value.UnknownKey(known);
+    }
+
+    /// <summary>The refusal of this member's key.</summary>
+    public MalformedFileException UnknownKey(ReadOnlySpan<string> known)
+    {
+        string key = Place[(Place.LastIndexOf('.') + 1)..];
+        string nearest = "";
+        int best = int.MaxValue;
+        foreach (string candidate in known)
+        {
+            int distance = Distance(Cut(key), candidate);
+            if (distance < best)
+                (best, nearest) = (distance, candidate);
+        }
+
+        return Refuse($"this key is not known; the nearest is '{nearest}'");
+    }
+
+    private static string Text(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+
+    private static string Cut(string text) => text.Length <= 40 ? text : text[..40] + "…";
+
+    private string Under(string key) => Place.Length == 0 ? Cut(key) : $"{Place}.{Cut(key)}";
+
+    /// <summary>Reads a text whose escapes may be no Unicode (a lone surrogate).</summary>
+    private string Unicode<T>(T source, Func<T, string> read)
+    {
+        try
+        {
+            return read(source);
+        }
+        catch (InvalidOperationException)
+        {
+            throw Refuse("the text is not valid Unicode");
+        }
+    }
+
+    /// <summary>How many letters have to be added, dropped or changed to get from one word to the other.</summary>
+    private static int Distance(string a, string b)
+    {
+        int[] row = [.. Enumerable.Range(0, b.Length + 1)];
+        for (int i = 1; i <= a.Length; i++)
+        {
+            int diagonal = row[0];
+            row[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int changed = diagonal + (char.ToLowerInvariant(a[i - 1]) == char.ToLowerInvariant(b[j - 1]) ? 0 : 1);
+                diagonal = row[j];
+                row[j] = Math.Min(changed, Math.Min(row[j], row[j - 1]) + 1);
+            }
+        }
+
+        return row[^1];
+    }
+}
