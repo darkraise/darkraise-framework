@@ -360,9 +360,9 @@ the Credential Manager of the Windows user: the entry above is the generic crede
 user finds in the Control Panel under Credential Manager. Tell the user to delete it there and to change it in the
 application: the store gives the bytes of an entry as they are, and the editor there may write a text as UTF-16, which
 is then a wrong passphrase. Names that differ only in case are one name, and an application of the same name has the
-same entries. The name of an application has 1 to 64 characters, without `/`, `*`, `?` and `:target=`, by which Windows
-marks names of its own; the name of a secret has 1 to 512, without `*` and `?`. Nothing in the module calls a store: the section
-Keeping secrets of the [README of the Remote
+same entries. The name of an application has 1 to 64 characters, and that of a secret 1 to 512. Neither has
+a control character, `*`, `?` or `:target=`, by which Windows marks names of its own, and an application has no `/`
+either. Nothing in the module calls a store: the section Keeping secrets of the [README of the Remote
 module](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md) shows a login
 that does. The type is in the namespace `Darkraise.Win32UI.Remote`, and experimental like the serial ports.
 

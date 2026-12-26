@@ -130,6 +130,28 @@ public sealed class WindowsSecretStoreTests
         Assert.Empty(vault.Calls);
     }
 
+    // Windows took "a:target=b" behind an application and did not list it there, so it keeps it as another name.
+    [Fact]
+    public async Task A_name_does_not_hold_what_Windows_takes_for_the_end_of_a_namespace()
+    {
+        var vault = new FakeCredentialVault();
+        var store = new WindowsSecretStore("Example", vault);
+        foreach (string name in new[] { "a:target=b", "a:TARGET=b", ":target=" })
+        {
+            foreach (string call in new[] { "get", "set", "remove" })
+            {
+                ArgumentException refused = await Assert.ThrowsAsync<ArgumentException>(() => CallAsync(store, call, name));
+                Assert.Equal("name", refused.ParamName);
+                Assert.Contains("':target='", refused.Message, StringComparison.Ordinal);
+            }
+        }
+
+        Assert.Empty(vault.Calls);
+        vault.Put("Example/a:target=b", 1);
+        vault.Put("Example/a:target", 1);
+        Assert.Equal(new[] { "a:target" }, (await store.GetNamesAsync()).ToArray());
+    }
+
     [Fact]
     public async Task A_name_may_hold_everything_else_and_512_characters()
     {

@@ -231,7 +231,7 @@ public sealed class CredentialManagerTests
                     @"\",
                     @"DOMAIN\alice@db",
                     "[2001:db8::1]:22",
-                    "a:target=b",
+                    "a:b=c",
                     "\u00E9mile",
                     "\u540D\u524D",
                     "\U0001F511",
@@ -296,7 +296,6 @@ public sealed class CredentialManagerTests
             async (application, store) =>
             {
                 string[] others = [$"{application}2/other", $"{application}", $"x{application}/other"];
-                string domain = $"{application}/domain";
                 try
                 {
                     await SetAsync(store, "db", 1);
@@ -305,9 +304,6 @@ public sealed class CredentialManagerTests
                         WriteAsAnotherProgram(target, NativeMethods.CRED_TYPE_GENERIC, "secret"u8);
                     }
 
-                    // As cmdkey keeps TERMSRV/host: a password for a server, whose bytes Windows gives to no program.
-                    WriteAsAnotherProgram(domain, DomainPassword, "p\0w\0"u8);
-
                     Assert.Equal(new[] { "db" }, (await store.GetNamesAsync()).ToArray());
 
                     // The control: they are all there.
@@ -315,12 +311,9 @@ public sealed class CredentialManagerTests
                     {
                         Assert.Equal(0, ErrorOfRead(CredentialVault.Session, target));
                     }
-
-                    Assert.Equal((DomainPassword, true, true, SessionPersistence), Describe(domain, DomainPassword));
                 }
                 finally
                 {
-                    NativeMethods.CredDeleteW(domain, DomainPassword, 0);
                     foreach (string target in others)
                     {
                         CredentialVault.Session.Delete(target);
@@ -328,6 +321,42 @@ public sealed class CredentialManagerTests
                 }
             }
         );
+
+    // A password for a server, whose bytes Windows gives to no program. Windows takes only the name of a server for one and
+    // refused "application/domain" (87), so none can stand among the names of a store, and the vault is asked itself. The
+    // second name is of the kind that cmdkey writes for a remote desktop.
+    [Fact]
+    public void The_list_of_the_vault_leaves_out_the_password_of_a_server()
+    {
+        Assert.SkipUnless(IsSwitchedOn, Reason);
+        string server = $"darkraise-{Guid.NewGuid():N}";
+        string[] names = [$"{server}.example", $"TERMSRV/{server}"];
+        try
+        {
+            int[] errors = [.. names.Select(static name => TryWriteAsAnotherProgram(name, DomainPassword, "p\0w\0"u8))];
+            string? taken = names
+                .Zip(errors)
+                .Where(static one => one.Second == 0)
+                .Select(static one => one.First)
+                .FirstOrDefault();
+            Assert.True(taken is not null, $"Windows took no server: {string.Join(", ", names.Zip(errors))}");
+            WriteAsAnotherProgram($"{taken}/db", NativeMethods.CRED_TYPE_GENERIC, "secret"u8);
+
+            Assert.Equal(0, CredentialVault.Session.List(taken + "*", out IReadOnlyList<string> targets));
+            Assert.Equal(new[] { $"{taken}/db" }, targets.ToArray());
+
+            // The control: it is there.
+            Assert.Equal((DomainPassword, true, true, SessionPersistence), Describe(taken, DomainPassword));
+        }
+        finally
+        {
+            foreach (string name in names)
+            {
+                NativeMethods.CredDeleteW(name, DomainPassword, 0);
+                CredentialVault.Session.Delete($"{name}/db");
+            }
+        }
+    }
 
     [Fact]
     public Task An_entry_has_no_user_name_and_no_comment_also_in_place_of_one_that_had_both() =>
@@ -443,7 +472,13 @@ public sealed class CredentialManagerTests
     }
 
     // As a program does that fills in what the vault leaves out.
-    private static unsafe void WriteAsAnotherProgram(string target, uint type, ReadOnlySpan<byte> secret)
+    private static void WriteAsAnotherProgram(string target, uint type, ReadOnlySpan<byte> secret)
+    {
+        int error = TryWriteAsAnotherProgram(target, type, secret);
+        Assert.True(error == 0, $"<{target}> of type {type}: Windows error {error}");
+    }
+
+    private static unsafe int TryWriteAsAnotherProgram(string target, uint type, ReadOnlySpan<byte> secret)
     {
         fixed (
             char* name = target,
@@ -462,8 +497,7 @@ public sealed class CredentialManagerTests
                 Persist = SessionPersistence,
                 UserName = (nint)user,
             };
-            int error = ErrorOf(NativeMethods.CredWriteW(in credential, 0));
-            Assert.True(error == 0, $"<{target}> of type {type}: Windows error {error}");
+            return ErrorOf(NativeMethods.CredWriteW(in credential, 0));
         }
     }
 

@@ -325,8 +325,9 @@ answer.
 - **A stored password that was refused** is not sent again by this object, not at a reconnect either, whose attempts
   begin at 1 anew. It leaves the store once another password has let the user in, whether that one is kept or not.
 - **What the class cannot see** is a refusal behind which the server asks no second question, when the login then fails
-  or when it was at a jump host. The next connect sends that password once more. So after an `SshAuthenticationException`
-  do not connect again without the user, who may delete what is stored.
+  or when it was at a jump host. Each next connect sends that password again. So after an `SshAuthenticationException` do
+  not connect again without the user, who may delete what is stored; and at a jump host that a key opens too, leave
+  `secrets.Login` out.
 - **What the user typed** is offered to be kept when the server has accepted it, also as one of two factors, and not when
   a key let the user in. Nobody reports the attempts at a jump host: a password typed there counts as right when the
   server could have asked again and did not, so one typed at the last attempt is never offered, only held for the next

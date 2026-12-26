@@ -21,6 +21,10 @@ namespace Darkraise.Win32UI.Remote;
 /// shown; a name that this store would refuse is left out.
 /// </para>
 /// <para>
+/// Beside what every store refuses in a name, this one refuses <c>:target=</c> in any case, by which Windows marks names of its
+/// own.
+/// </para>
+/// <para>
 /// An entry may be gone at any time: the user deletes it, an administrator resets the user's password, or Windows is
 /// installed anew. A secret that is not there is one to ask the user for.
 /// </para>
@@ -58,12 +62,7 @@ public sealed class WindowsSecretStore : IRemoteSecretStore
         ArgumentNullException.ThrowIfNull(application);
         ArgumentNullException.ThrowIfNull(vault);
         // The first slash of a target ends the application's part, so that no application reads the entries of another.
-        // What Windows takes for a namespace of its own ends in ":target=": it finds "LegacyGeneric:target=a/b" as "a/b" too.
-        if (
-            !IsAllowed(application, MaxApplicationLength)
-            || application.Contains('/')
-            || application.Contains(":target=", StringComparison.OrdinalIgnoreCase)
-        )
+        if (!IsAllowed(application, MaxApplicationLength) || application.Contains('/'))
         {
             throw new ArgumentException(
                 "The name of an application has 1 to 64 characters, none of them a control character, '/', '*' or '?', and does "
@@ -202,7 +201,8 @@ public sealed class WindowsSecretStore : IRemoteSecretStore
         if (!IsAllowed(name, MaxNameLength))
         {
             throw new ArgumentException(
-                "The name of a secret has 1 to 512 characters, none of them a control character, '*' or '?'.",
+                "The name of a secret has 1 to 512 characters, none of them a control character, '*' or '?', and does not hold "
+                    + "':target='.",
                 nameof(name)
             );
         }
@@ -210,10 +210,12 @@ public sealed class WindowsSecretStore : IRemoteSecretStore
         return _prefix + name;
     }
 
-    // An asterisk or a question mark in a name would make a filter over the entries mean others than its own.
+    // An asterisk or a question mark in a name would make a filter over the entries mean others than its own. What Windows takes
+    // for a namespace of its own ends in ":target=": it finds "LegacyGeneric:target=a/b" as "a/b" too, and takes "a/b:target=c"
+    // without listing it under "a/".
     private static bool IsAllowed(ReadOnlySpan<char> text, int maxLength)
     {
-        if (text.IsEmpty || text.Length > maxLength)
+        if (text.IsEmpty || text.Length > maxLength || text.Contains(":target=", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
