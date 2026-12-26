@@ -32,6 +32,7 @@ internal sealed class PdfFile : IDisposable
         _origin = origin;
         Limits = limits;
         Fonts = new Fonts.FontCache(this);
+        Colors = new Color.ColorSpaces(this);
         HeaderVersion = version;
         Structure = new PdfWork(checked(limits.MaxStructureBytes + (4 * source.Length)), "objects");
         _searched = new Lazy<CrossReferences>(Search);
@@ -40,6 +41,8 @@ internal sealed class PdfFile : IDisposable
     internal PdfLimits Limits { get; }
 
     internal Fonts.FontCache Fonts { get; }
+
+    internal Color.ColorSpaces Colors { get; }
 
     /// <summary>What the objects have cost so far.</summary>
     internal PdfWork Structure { get; }

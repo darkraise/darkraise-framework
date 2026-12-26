@@ -28,6 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Pdf/Color/Data/*.bin" LogicalName="Darkraise.Pdf.Color.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Pdf/Fonts/Data/*.bin" LogicalName="Darkraise.Pdf.Fonts.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
