@@ -1286,6 +1286,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   .NET's `InvalidDataException` and `NullReferenceException`.
 - GIF: the encoder holds at most 42 bytes a pixel where it held up to 112, its output is the same byte for byte, and serving
   now fits a GIF of 2,048 pixels a side in its default 256 MiB budget.
+- WIC codecs: a colour profile and metadata blocks over `DecodeLimits.MaxMetadataBytes` together are refused before their
+  memory is taken.
 - Serving: an output over 256 pixels a side for an icon or cursor, or over 65,535 for a TGA, is refused before decoding.
 - Camera profiles: a tag that a directory repeats is read once, from its last entry, and reading can be cancelled.
 - Image engine: work still queued when its document closes or its engine is disposed (saves, recovery snapshots,

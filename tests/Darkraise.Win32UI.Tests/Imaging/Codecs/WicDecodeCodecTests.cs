@@ -126,6 +126,16 @@ public sealed class WicDecodeCodecTests
     }
 
     [Fact]
+    public void MetadataPastTheLimit_IsRefused()
+    {
+        IByteSource tagged = Source(WithBlocks(WicEncoded(Wic.ContainerFormatJpeg)));
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            WicRegistry().Identify(tagged, new DecodeLimits { MaxMetadataBytes = 16 }, cancellationToken: Ct)
+        );
+    }
+
+    [Fact]
     public void OnlyFrameZero_Decodes()
     {
         byte[] gif = Gif(3);

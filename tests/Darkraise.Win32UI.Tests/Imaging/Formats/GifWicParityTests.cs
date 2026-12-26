@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Tests.Formats;
 using Darkraise.IO;
 using Darkraise.Win32UI.Imaging;
 using Xunit;

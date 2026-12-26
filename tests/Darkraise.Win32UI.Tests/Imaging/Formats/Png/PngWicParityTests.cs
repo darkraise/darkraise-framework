@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
@@ -42,7 +43,14 @@ public sealed class PngWicParityTests
         var decoder = new WicDecoder(factory);
         var sink = new MemoryPixelSink();
         decoder.DecodeToSink(file, sink, CancellationToken.None, out byte[]? icc);
-        return (sink, icc, decoder.ReadFrameMetadata(file, WicMetadataBlocks.Read));
+        return (
+            sink,
+            icc,
+            decoder.ReadFrameMetadata(
+                file,
+                frame => WicMetadataBlocks.Read(frame, new WicMetadataAllowance(DecodeLimits.Default))
+            )
+        );
     }
 
     // WIC narrows 16-bit grey (colour type 0) to 8 bits, rounding or truncating, so a narrowed grey sample may be one
