@@ -80,8 +80,7 @@ internal static class FigureChecks
         {
             Mean = 91.5,
             Views = new Dictionary<string, double> { ["front"] = 91.5 },
-            Triangles = 12,
-            Missed = ["mean"],
+            Gates = new Dictionary<string, FigureGate> { ["outlineMean"] = FigureGate.MoreThan(95, 91.5) },
             ViewsHash = "a",
         };
         RoundLog.Read(folder).Add(round, "{}"u8);
@@ -89,10 +88,12 @@ internal static class FigureChecks
         context.Require(log.Rounds.Count == 1, $"{log.Rounds.Count} rounds were read back");
         Round back = log.Rounds[0];
         context.Require(
-            back is { Number: 1, Mean: 91.5, Triangles: 12, ViewsHash: "a" } && back.Views["front"] == 91.5,
+            back is { Number: 1, Mean: 91.5, Missed: ["outlineMean"], ViewsHash: "a" }
+                && back.Views["front"] == 91.5
+                && back.Gates["outlineMean"].Over == 95,
             $"the round read back is {back}"
         );
-        string verdict = log.Add(round with { Mean = 95.5, Missed = [] }, "{}"u8).Verdict;
+        string verdict = log.Add(round with { Mean = 95.5 }, "{}"u8).Verdict;
         context.Require(verdict.StartsWith("better than round 1", StringComparison.Ordinal), $"the verdict is '{verdict}'");
     }
 

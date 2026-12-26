@@ -5,7 +5,7 @@ using Darkraise.Models.Rendering;
 
 namespace Darkraise.Models.Comparing;
 
-/// <summary>One picture of a model alone, in dull grey and as large as it fits, seen from several sides at one scale.</summary>
+/// <summary>One picture of a model alone, in dull grey or its colours and as large as it fits, seen from several sides at one scale.</summary>
 [Experimental("DRMODEL001")]
 public static class ModelSheet
 {
@@ -26,6 +26,7 @@ public static class ModelSheet
     /// <param name="model">The model, its up +Y and its front +Z.</param>
     /// <param name="turns">How far the viewer has walked round it for each view, in degrees, as in <see cref="ReferenceView.Turn"/>; <see cref="UsualTurns"/> when null.</param>
     /// <param name="height">The height of the picture, from 64 to 4,000 pixels.</param>
+    /// <param name="inColour">Whether the model is drawn in its colours, in <see cref="FigureColours.Light"/>, not in grey.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The picture as a <see cref="PixelFormat.Bgra8"/> buffer, which the caller disposes.</returns>
     /// <exception cref="ArgumentException">The model draws nothing.</exception>
@@ -34,6 +35,7 @@ public static class ModelSheet
         Model model,
         IReadOnlyList<double>? turns = null,
         int height = UsualHeight,
+        bool inColour = false,
         CancellationToken cancellationToken = default
     )
     {
@@ -43,8 +45,8 @@ public static class ModelSheet
         turns ??= UsualTurns;
         ArgumentOutOfRangeException.ThrowIfZero(turns.Count, nameof(turns));
 
-        using IPreparedModel grey = new SoftwareRenderer().Prepare(GreyModel.Of(model), cancellationToken);
-        ModelBounds bounds = grey.Bounds;
+        using IPreparedModel shown = new SoftwareRenderer().Prepare(inColour ? model : GreyModel.Of(model), cancellationToken);
+        ModelBounds bounds = shown.Bounds;
         if (bounds.IsEmpty || bounds.Size == Vector3.Zero)
             throw new ArgumentException("The model draws nothing.", nameof(model));
 
@@ -85,9 +87,14 @@ public static class ModelSheet
                     Near = distance / 2,
                     Far = distance * 2,
                 };
-                var options = new RenderOptions { Supersampling = 2, Background = new RenderColor(190, 190, 192, 255) };
+                var options = new RenderOptions
+                {
+                    Supersampling = 2,
+                    Background = new RenderColor(190, 190, 192, 255),
+                    Lighting = inColour ? FigureColours.Light : RenderLighting.Default,
+                };
                 using PixelBuffer view = PixelBuffer.Allocate(widths[v], height, PixelFormat.Bgra8);
-                new SoftwareRenderer().Render(grey, camera, view, options, cancellationToken);
+                new SoftwareRenderer().Render(shown, camera, view, options, cancellationToken);
                 for (int y = 0; y < height; y++)
                     view.GetRow(0, y)[..(widths[v] * 4)].CopyTo(sheet.GetRow(0, y)[(left * 4)..]);
                 left += widths[v] + Gap;

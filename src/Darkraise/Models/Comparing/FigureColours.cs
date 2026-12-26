@@ -55,6 +55,29 @@ public sealed class FigureColours
     /// <summary>The face, or null when no place was given for it.</summary>
     public required FaceColours? Face { get; init; }
 
+    /// <summary>Whether a model has colours to compare: a picture on its surface, colours of its points, or a material that is not grey.</summary>
+    /// <param name="model">The model.</param>
+    public static bool Has(Model model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return ModelScene
+            .Instances(model)
+            .SelectMany(instance => instance.Mesh.Primitives)
+            .Any(primitive =>
+                !primitive.Colors.IsEmpty
+                || (
+                    primitive.Material is int material
+                    && (uint)material < (uint)model.Materials.Count
+                    && model.Materials[material] is { } its
+                    && (
+                        its.BaseColorTexture is not null
+                        || its.BaseColorFactor.X != its.BaseColorFactor.Y
+                        || its.BaseColorFactor.Y != its.BaseColorFactor.Z
+                    )
+                )
+            );
+    }
+
     /// <summary>Compares the colours of <paramref name="model"/> with the pictures of <paramref name="references"/>.</summary>
     /// <param name="model">
     /// The model. Every node that draws a mesh is a part; one of a single mesh is taken apart first with
@@ -222,6 +245,7 @@ public sealed class FigureColours
             Box = face,
             Difference = fields[(int)(fields.Count * 0.95)].Difference,
             Mean = fields.Average(field => field.Difference),
+            Covered = fields.Average(field => field.Model is null ? 0.0 : 1),
             Worst = worst,
         };
 
@@ -380,6 +404,12 @@ public sealed record FaceColours
 
     /// <summary>The mean difference of all fields.</summary>
     public required double Mean { get; init; }
+
+    /// <summary>
+    /// The share of the fields where the model has anything, 0 to 1: a part alone that covers little of a face is not
+    /// that face, and its difference says nothing.
+    /// </summary>
+    public required double Covered { get; init; }
 
     /// <summary>The fields the model has least of, the worst first; none lies over another.</summary>
     public required IReadOnlyList<FaceField> Worst { get; init; }

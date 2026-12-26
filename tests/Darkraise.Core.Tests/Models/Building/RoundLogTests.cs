@@ -15,7 +15,7 @@ public sealed class RoundLogTests : IDisposable
         Assert.StartsWith("the first", Add(Round(90, 88)).Verdict, StringComparison.Ordinal);
         string better = Add(Round(92, 88)).Verdict;
         string worse = Add(Round(91, 88)).Verdict;
-        string torn = Add(Round(96, 96) with { BadEdges = 3, Missed = ["badEdges"] }).Verdict;
+        string torn = Add(Round(96, 96) with { BadEdges = 3 }).Verdict;
 
         Assert.StartsWith("better than round 1", better, StringComparison.Ordinal);
         Assert.Contains("front 90 to 92", better, StringComparison.Ordinal);
@@ -49,6 +49,63 @@ public sealed class RoundLogTests : IDisposable
     }
 
     [Fact]
+    public void Add_ABetterColourAndAllElseEqual_IsBetterAndSaysInWhat()
+    {
+        Add(Painted(90, 12));
+
+        string nearer = Add(Painted(90, 9)).Verdict;
+        string holds = Add(Painted(90, 7)).Verdict;
+        string traded = Add(Painted(89, 8.5)).Verdict;
+
+        Assert.Equal("better than round 1, the best so far; better: colours 12 to 9", nearer);
+        Assert.Equal("better than round 2, the best so far; better: colours 9 to 7, holds colours now", holds);
+        Assert.StartsWith("worse than round 3", traded, StringComparison.Ordinal);
+        Assert.Contains("misses colours now", traded, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Add_WhatOneRoundWasNotAskedFor_DoesNotDecide()
+    {
+        Add(Round(90, 88));
+        Round strict = Round(90, 88);
+        strict = strict with
+        {
+            Gates = new Dictionary<string, FigureGate>(strict.Gates) { ["partNumbers"] = FigureGate.AtMost(300, 400) },
+        };
+
+        Assert.StartsWith("as good as round 1", Add(strict).Verdict, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Add_APaintedRound_IsMoreThanAGreyOneWithBetterOutlines()
+    {
+        Add(Round(97, 97));
+
+        string painted = Add(Painted(96, 20)).Verdict;
+        string grey = Add(Round(98, 98)).Verdict;
+
+        Assert.StartsWith("better than round 1", painted, StringComparison.Ordinal);
+        Assert.Contains("colours is measured now", painted, StringComparison.Ordinal);
+        Assert.StartsWith("worse than round 2", grey, StringComparison.Ordinal);
+        Assert.Contains("colours is measured no more", grey, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_ALogOfAnOlderVersion_IsStillALog()
+    {
+        File.WriteAllText(
+            Path.Combine(_folder, "rounds.jsonl"),
+            """{"number":4,"at":"2026-01-01T00:00:00Z","mean":89,"views":{"front":90},"badEdges":0,"triangles":3,"missed":["outlineMean"],"viewsHash":"abc"}"""
+                + "\n"
+        );
+
+        AddedRound next = Add(Round(92, 92));
+
+        Assert.Equal(5, next.Round.Number);
+        Assert.Contains("mean 89 to 92", next.Verdict, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Read_ABrokenLog_NamesTheLine()
     {
         Add(Round(90, 88));
@@ -61,7 +118,8 @@ public sealed class RoundLogTests : IDisposable
 
     [Theory]
     [InlineData("""{"number":1,"at":"2026-01-01T00:00:00Z","badEdges":0,"triangles":3}""")]
-    [InlineData("""{"number":1,"views":null,"missed":null}""")]
+    [InlineData("""{"number":1,"views":null}""")]
+    [InlineData("""{"number":1,"views":{},"gates":{"colours":null}}""")]
     public void Read_ALineWithoutItsLists_NamesTheLine(string line)
     {
         File.WriteAllText(Path.Combine(_folder, "rounds.jsonl"), line + "\n");
@@ -105,13 +163,25 @@ public sealed class RoundLogTests : IDisposable
     private AddedRound Add(Round round) =>
         RoundLog.Read(_folder).Add(round, System.Text.Encoding.UTF8.GetBytes($"file of {round.Views["front"]}"));
 
+    private static Round Painted(double outlines, double colours)
+    {
+        Round round = Round(outlines, outlines);
+        return round with
+        {
+            Gates = new Dictionary<string, FigureGate>(round.Gates) { ["colours"] = FigureGate.AtMost(8, colours) },
+        };
+    }
+
     private static Round Round(double front, double left) =>
         new()
         {
             Mean = (front + left) / 2,
             Views = new Dictionary<string, double> { ["front"] = front, ["left"] = left },
             ViewsHash = "abc",
-            Triangles = 100,
-            Missed = ["outlineMean"],
+            Gates = new Dictionary<string, FigureGate>
+            {
+                ["triangles"] = FigureGate.AtMost(40_000, 100),
+                ["outlineMean"] = FigureGate.MoreThan(95, (front + left) / 2),
+            },
         };
 }

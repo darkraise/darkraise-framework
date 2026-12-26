@@ -37,6 +37,9 @@ public sealed class DlenderProgramTests : IDisposable
     [InlineData("compare", "model.glb", "--views", "")]
     [InlineData("compare", "model.glb", "--views=")]
     [InlineData("compare", "model.glb", "--views", "views.json", "--part", "head", "--over", "95")]
+    [InlineData("compare", "model.glb", "--views", "views.json", "--face", "front:1,2,3")]
+    [InlineData("compare", "model.glb", "--views", "views.json", "--face", "front:-9,40,9,20")]
+    [InlineData("compare", "model.glb", "--views", "views.json", "--zoom", "10,20,30,40")]
     [InlineData("build", "doll.json", "--strict=yes")]
     [InlineData("build", "front=a.png")]
     [InlineData("format", "lofd")]
@@ -74,6 +77,16 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.NotEqual("", Refused("compare", noModel, "--views", views));
         Assert.Contains("'head'", Refused("compare", model, "--views", views, "--part", "haed"), StringComparison.Ordinal);
         Assert.Contains("'front'", Refused("look", views, "--zoom", "frnt:0,0,10,10"), StringComparison.Ordinal);
+        Assert.Contains(
+            "'front'",
+            Refused("compare", model, "--views", views, "--zoom", "frnt:0,0,9,9"),
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "'front'",
+            Refused("compare", model, "--views", views, "--face", "frnt:0,0,9,9"),
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -99,6 +112,85 @@ public sealed class DlenderProgramTests : IDisposable
         string sheet = answer.GetProperty("files").GetProperty("sheet").GetString()!;
         Assert.True(File.Exists(sheet));
         Assert.StartsWith(In("out").Replace('\\', '/'), sheet, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compare_measures_colours_and_face_of_a_model_of_one_mesh()
+    {
+        string views = WriteColouredViews();
+        string[] with = ["--views", views, "--face", "front:-12,20,12,60", "--zoom", "front:60,20,100,60", "--out", In("out")];
+
+        (_, JsonElement right) = Run(["compare", WriteColoured("right.glb"), .. with]);
+        (_, JsonElement blind) = Run(["compare", WriteColoured("blind.glb", eyes: false), .. with]);
+        (_, JsonElement wrong) = Run(["compare", WriteColoured("wrong.glb", isBodyGreen: true), .. with]);
+
+        Assert.True(right.GetProperty("ok").GetBoolean(), right.ToString());
+        Assert.Empty(right.GetProperty("notMeasured").EnumerateObject());
+        JsonElement gates = right.GetProperty("gates");
+        Assert.Equal(8, gates.GetProperty("colours").GetProperty("most").GetDouble());
+        Assert.Equal(25, gates.GetProperty("face").GetProperty("most").GetDouble());
+        Assert.False(blind.GetProperty("gates").GetProperty("face").GetProperty("ok").GetBoolean(), blind.ToString());
+        Assert.Contains("row ", blind.GetProperty("face").GetProperty("worst")[0].GetString(), StringComparison.Ordinal);
+        Assert.False(wrong.GetProperty("ok").GetBoolean());
+        Assert.Contains(
+            "front, part figure#",
+            wrong.GetProperty("colours").GetProperty("worst")[0].GetString(),
+            StringComparison.Ordinal
+        );
+        foreach (string file in (string[])["sheet", "sheet.grey", "figure", "figure.grey", "zoom.front"])
+            Assert.True(File.Exists(right.GetProperty("files").GetProperty(file).GetString()), file);
+        Assert.True(right.GetProperty("steps").GetProperty("colours").GetDouble() >= 0);
+    }
+
+    [Fact]
+    public void What_is_not_measured_is_said_with_its_reason()
+    {
+        string coloured = WriteColoured("right.glb");
+        string views = WriteColouredViews();
+
+        (_, JsonElement noFace) = Run("compare", coloured, "--views", views, "--out", In("out"));
+        (_, JsonElement grey) = Run("compare", WriteModel(20), "--views", WriteViews(), "--out", In("out"));
+        (_, JsonElement doll) = Run("build", Write("doll.json", FigureFormat.Doll), "--out", In("doll"));
+
+        Assert.True(noFace.GetProperty("gates").TryGetProperty("colours", out _));
+        Assert.Contains("--face", Assert.Single(noFace.GetProperty("notMeasured").EnumerateObject()).Value.GetString());
+        Assert.Equal(["colours", "face"], grey.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
+        Assert.False(grey.GetProperty("files").TryGetProperty("sheet.grey", out _));
+        Assert.Equal(["outlines", "colours", "face"], doll.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name));
+    }
+
+    [Fact]
+    public void One_part_alone_has_no_bar_for_colours_and_one_for_the_face_when_it_is_the_face()
+    {
+        string model = In("parts.glb");
+        using (FileStream file = File.Create(model))
+            GlbWriter.Write(Coloured().Build(), file);
+        string[] with = ["--views", WriteColouredViews(), "--face", "front:-12,20,12,60", "--out", In("out")];
+
+        (_, JsonElement head) = Run(["compare", model, .. with, "--part", "head"]);
+        (_, JsonElement body) = Run(["compare", model, .. with, "--part", "body"]);
+
+        Assert.False(head.GetProperty("gates").GetProperty("colours").TryGetProperty("most", out _));
+        Assert.False(head.GetProperty("gates").GetProperty("face").GetProperty("ok").GetBoolean(), "it has no eyes");
+        Assert.False(body.GetProperty("gates").TryGetProperty("face", out _));
+        Assert.Contains("'body'", body.GetProperty("notMeasured").GetProperty("face").GetString(), StringComparison.Ordinal);
+        Assert.True(body.GetProperty("ok").GetBoolean(), body.ToString());
+    }
+
+    [Fact]
+    public void A_box_without_a_face_is_refused_in_words()
+    {
+        string refused = Refused(
+            "compare",
+            WriteColoured("right.glb"),
+            "--views",
+            WriteColouredViews(),
+            "--face",
+            "front:40,20,60,60"
+        );
+
+        Assert.Contains("--face", refused, StringComparison.Ordinal);
+        Assert.DoesNotContain("Parameter", refused, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -249,7 +341,7 @@ public sealed class DlenderProgramTests : IDisposable
 
         (_, JsonElement fits) = Run("build", parts, "--out", In("out"));
         (int code, JsonElement misses) = Run("build", wide, "--out", In("out"));
-        (_, JsonElement part) = Run("build", wide, "--only", "head", "--out", In("out"));
+        (_, JsonElement part) = Run("build", wide, "--only", "head", "--zoom", "front:60,20,100,60", "--out", In("out"));
 
         Assert.True(fits.GetProperty("ok").GetBoolean(), fits.ToString());
         Assert.Equal(0, code);
@@ -263,6 +355,11 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.False(part.GetProperty("gates").TryGetProperty("outlineMean", out _));
         Assert.Equal(1, part.GetProperty("round").GetProperty("tries").GetInt32());
         Assert.EndsWith("figure.head.glb", part.GetProperty("files").GetProperty("model").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith(
+            "zoom.front.head.png",
+            part.GetProperty("files").GetProperty("zoom.front").GetString(),
+            StringComparison.Ordinal
+        );
         Assert.Contains("'head'", Refused("build", parts, "--only", "haed"), StringComparison.Ordinal);
     }
 
@@ -524,6 +621,47 @@ public sealed class DlenderProgramTests : IDisposable
         using FileStream file = File.Create(path);
         GlbWriter.Write(figure.Build(), file);
         return path;
+    }
+
+    private static MadeFigure Coloured(bool eyes = true, bool isBodyGreen = false)
+    {
+        MadeFigure figure = new MadeFigure(220).Box("body", -20, 20, -10, 10, 60, 220);
+        figure = isBodyGreen ? figure.Coloured(40, 180, 40) : figure.Coloured(190, 40, 40);
+        figure = figure.Box("head", -12, 12, -10, 10, 20, 60).Coloured(230, 190, 160);
+        return eyes
+            ? figure
+                .Box("eye.L", 3, 8, -11, -9, 34, 40)
+                .Coloured(30, 30, 60)
+                .Box("eye.R", -8, -3, -11, -9, 34, 40)
+                .Coloured(30, 30, 60)
+            : figure;
+    }
+
+    /// <summary>The coloured figure as a node of one mesh.</summary>
+    private string WriteColoured(string name, bool eyes = true, bool isBodyGreen = false)
+    {
+        using FileStream file = File.Create(In(name));
+        GlbWriter.Write(Coloured(eyes, isBodyGreen).BuildAsOne(), file);
+        return In(name);
+    }
+
+    /// <summary>The colours are those the figure is drawn in: a strong red loses a little to its gloss.</summary>
+    private string WriteColouredViews()
+    {
+        File.WriteAllBytes(
+            In("coloured.png"),
+            new DrawnPicture(160, 240)
+                .Draw((x, y) => x is > 60 and < 100 && y is > 60 and < 220, (_, _) => (185, 56, 55, 255))
+                .Draw((x, y) => x is > 68 and < 92 && y is > 20 and < 60, (_, _) => (230, 190, 160, 255))
+                .Draw((x, y) => Math.Abs(x - 80) is > 3 and < 8 && y is > 34 and < 40, (_, _) => (30, 30, 60, 255))
+                .Png()
+        );
+        return Write(
+            "coloured.json",
+            """
+            { "metresPerDot": 0.01, "groundRow": 220, "distance": 8000, "front": { "picture": "coloured.png", "centre": 80 } }
+            """
+        );
     }
 
     /// <summary>The figure of <see cref="WriteModel"/> as parts, nearly boxes.</summary>

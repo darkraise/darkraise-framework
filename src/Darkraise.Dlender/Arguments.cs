@@ -89,6 +89,28 @@ internal sealed class Arguments
             );
     }
 
+    /// <summary>Reads an area of a view, as <c>front:10,20,30,40</c>: left, top, right and bottom.</summary>
+    /// <param name="option">The option it was given for.</param>
+    /// <param name="text">The value.</param>
+    /// <param name="measures">What the numbers count, for the message.</param>
+    public static (string View, double Left, double Top, double Right, double Bottom) AreaOf(
+        string option,
+        string text,
+        string measures
+    )
+    {
+        int colon = text.LastIndexOf(':');
+        double?[] numbers = [.. text[(colon + 1)..].Split(',').Select(NumberOf)];
+        if (
+            colon <= 0
+            || numbers is not [double left, double top, double right, double bottom]
+            || !(right > left && bottom > top)
+            || numbers.Any(number => Math.Abs(number!.Value) > 100_000)
+        )
+            throw new ArgumentsException($"{option} is '{text}', expected is <view>:<left>,<top>,<right>,<bottom> in {measures}");
+        return (text[..colon], left, top, right, bottom);
+    }
+
     /// <summary>Refuses an option no one has asked for; to be called once all were.</summary>
     public void RefuseOthers()
     {

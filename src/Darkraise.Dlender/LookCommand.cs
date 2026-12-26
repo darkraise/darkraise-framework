@@ -1,7 +1,5 @@
 using System.Globalization;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Models.Comparing;
 
 namespace Darkraise.Dlender;
@@ -16,7 +14,7 @@ internal static class LookCommand
     {
         double? height = arguments.Number("--height", 0.001, 1000);
         int step = (int)(arguments.Number("--rows", 1, 10_000) ?? UsualStep);
-        (string View, RectI Area)[] zooms = [.. arguments.All("--zoom").Select(ZoomOf)];
+        var zooms = Zooms.Of(arguments);
         string? views = arguments.Text("--views");
         using var files = new OutputFiles(OutputFiles.FolderOf(arguments.Text("--out")));
         arguments.RefuseOthers();
@@ -28,11 +26,7 @@ internal static class LookCommand
 
         ReferenceSet references = pictures.Read(height ?? UsualHeight, cancellationToken);
         PictureMeasures measures = PictureMeasures.Of(references, cancellationToken);
-        foreach ((string name, _) in zooms)
-            if (!references.Views.Any(view => view.Name == name))
-                throw new MalformedFileException(
-                    $"--zoom: there is no view '{name}'; the nearest is '{Arguments.Nearest(name, references.Views.Select(view => view.Name))}'"
-                );
+        zooms.Check(references);
         foreach (ReferenceView view in references.Views)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -40,21 +34,7 @@ internal static class LookCommand
             files.WritePicture($"cutout.{view.Name}", $"cutout.{OutputFiles.NameOf(view.Name)}.png", cutout, cancellationToken);
         }
 
-        for (int i = 0; i < zooms.Length; i++)
-        {
-            (string name, RectI area) = zooms[i];
-            ReferenceView view = references.Views.First(view => view.Name == name);
-            if (RectI.Intersect(area, new RectI(0, 0, view.Width, view.Height)).IsEmpty)
-                throw new MalformedFileException(
-                    $"--zoom: the area lies outside the picture of {name}, which has {view.Width} columns and {view.Height} rows"
-                );
-            // The second piece of a view gets a number, so that it does not replace the first.
-            int earlier = zooms.Take(i).Count(zoom => zoom.View == name);
-            string number = earlier == 0 ? "" : $".{earlier + 1}";
-            using PixelBuffer piece = PictureZoom.Draw(view, area, cancellationToken);
-            files.WritePicture($"zoom.{name}{number}", $"zoom.{OutputFiles.NameOf(name)}{number}.png", piece, cancellationToken);
-        }
-
+        zooms.Write(references, files, "", (view, area) => PictureZoom.Draw(view, area, cancellationToken), cancellationToken);
         files.Commit(cancellationToken);
         files.Keep();
         return new LookAnswer
@@ -120,23 +100,4 @@ internal static class LookCommand
                     row => Raw.Of(row.Spans.Select(span => Raw.Of(span.From, span.To)))
                 ),
         };
-
-    private static (string, RectI) ZoomOf(string text)
-    {
-        int colon = text.LastIndexOf(':');
-        double?[] numbers = [.. text[(colon + 1)..].Split(',').Select(Arguments.NumberOf)];
-        if (
-            colon <= 0
-            || numbers is not [double left, double top, double right, double bottom]
-            || !(right > left && bottom > top)
-            || numbers.Any(number => Math.Abs(number!.Value) > 100_000)
-        )
-            throw new ArgumentsException(
-                $"--zoom is '{text}', expected is <view>:<left>,<top>,<right>,<bottom> in columns and rows of the picture"
-            );
-        return (
-            text[..colon],
-            new RectI((int)left, (int)top, (int)Math.Ceiling(right - (int)left), (int)Math.Ceiling(bottom - (int)top))
-        );
-    }
 }

@@ -14,6 +14,8 @@ internal static class BuildCommand
         double? over = arguments.Number("--over", 0, 100);
         bool strict = arguments.Flag("--strict");
         string? only = arguments.Text("--only");
+        var zooms = Zooms.Of(arguments);
+        var steps = new Steps();
         string folder = OutputFiles.FolderOf(arguments.Text("--out"));
         arguments.RefuseOthers();
         if (arguments.Files.Count != 1 || arguments.Pictures.Count > 0)
@@ -31,11 +33,16 @@ internal static class BuildCommand
         );
         if (over is not null && (file.References is null || only is not null))
             throw new ArgumentsException("--over is for a whole figure whose file names pictures");
+        if (zooms.Any && file.References is null)
+            throw new ArgumentsException("--zoom is for a file that names pictures");
+        if (file.References is not null)
+            zooms.Check(file.References);
         if (only is not null && !file.PartNames.Contains(only))
             throw new MalformedFileException(
                 $"the figure has no part '{only}'; the nearest is '{Arguments.Nearest(only, file.PartNames)}'"
             );
         RoundLog rounds = RoundLog.Read(folder);
+        steps.Done("read");
 
         BuiltFigure figure = FigureBuilder.Build(file, only, cancellationToken);
         using var files = new OutputFiles(folder);
@@ -45,14 +52,32 @@ internal static class BuildCommand
             $"{OutputFiles.NameOf(file.Name)}{suffix}.glb",
             stream => GlbWriter.Write(figure.Model, stream, null, cancellationToken)
         );
-        Measured measured = Measured.Of(figure.Model, file.References, files, suffix, cancellationToken);
-        BuiltPart most = figure.Parts.Concat(figure.Guides).MaxBy(part => part.Numbers)!;
-        Gates gates = Gates.Of(measured, only is null ? over ?? Gates.UsualBar : null) with
+        steps.Done("model");
+        var wanted = new Wanted
         {
-            RawPercent = strict ? Gate.AtMost(Gates.MostRawPercent, Math.Round(figure.RawShare * 100, 2)) : null,
-            PartNumbers = strict ? Gate.AtMost(Gates.MostPartNumbers, most.Numbers) : null,
-            FileNumbers = strict ? Gate.AtMost(Gates.MostFileNumbers, figure.Numbers) : null,
+            Part = only,
+            NoColours = "the figure is not painted",
+            NoFace = "the figure is not painted",
+            Zooms = zooms,
         };
+        Measured measured = Measured.Of(figure.Model, file.References, wanted, files, steps, cancellationToken);
+        BuiltPart most = figure.Parts.Concat(figure.Guides).MaxBy(part => part.Numbers)!;
+        FigureBars bars = FigureBars.Default;
+        Dictionary<string, FigureGate> gates = Gates.Of(
+            measured,
+            bars with
+            {
+                OutlineMean = over ?? bars.OutlineMean,
+            },
+            isWhole: only is null
+        );
+        if (strict)
+        {
+            gates["rawPercent"] = FigureGate.AtMost(bars.RawPercent, figure.RawShare * 100);
+            gates["partNumbers"] = FigureGate.AtMost(bars.PartNumbers, most.Numbers);
+            gates["fileNumbers"] = FigureGate.AtMost(bars.FileNumbers, figure.Numbers);
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         AddedRound round = rounds.Add(
             new Round
@@ -62,8 +87,7 @@ internal static class BuildCommand
                 Mean = measured.Mean,
                 Views = measured.Views?.ToDictionary(view => view.View, view => view.Agreement) ?? [],
                 BadEdges = measured.Faults.BadEdges,
-                Triangles = figure.Triangles,
-                Missed = gates.Missed(),
+                Gates = gates,
                 ViewsHash = file.References?.Hash,
             },
             parts,
@@ -71,11 +95,13 @@ internal static class BuildCommand
             cancellationToken
         );
         files.Keep();
+        steps.Done("files");
 
         return new BuildAnswer
         {
-            Ok = gates.Hold(),
+            Ok = gates.Values.All(gate => gate.Ok),
             Gates = gates,
+            NotMeasured = measured.NotMeasured,
             Round = new RoundAnswer(round.Round.Number, round.Tries, round.Verdict),
             Input = new InputAnswer(
                 Math.Round(figure.RawShare * 100, 2),
@@ -92,6 +118,8 @@ internal static class BuildCommand
             Ceiling = measured.Ceiling,
             ViewsHash = file.References?.Hash,
             Views = measured.Views,
+            Colours = measured.ColoursAnswer,
+            Face = measured.FaceAnswer,
             MeshFaults = measured.DescribeFaults(file.MetresPerDot, file.GroundRow),
             EmptyTriangles = measured.Faults.EmptyTriangles,
             Parts = figure.Parts.ToDictionary(
@@ -104,6 +132,7 @@ internal static class BuildCommand
                 )
             ),
             Files = files.Written,
+            Steps = steps.Seconds,
         };
     }
 }

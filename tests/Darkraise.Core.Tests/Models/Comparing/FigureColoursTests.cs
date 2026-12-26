@@ -77,6 +77,32 @@ public sealed class FigureColoursTests
     }
 
     [Fact]
+    public void Compare_APartThatIsNotTheFace_CoversLittleOfIt()
+    {
+        Model figure = Figure().Build();
+
+        Assert.Equal(1, FigureColours.Compare(figure, Pictures(Front), Face).Face!.Covered);
+        Assert.Equal(0, FigureColours.Compare(ModelParts.Only(figure, "badge"), Pictures(Front), Face).Face!.Covered);
+        Assert.InRange(FigureColours.Compare(ModelParts.Only(figure, "head"), Pictures(Front), Face).Face!.Covered, 0.9, 1);
+    }
+
+    [Fact]
+    public void Has_IsSaidOfAModelThatIsNotGrey()
+    {
+        Assert.False(FigureColours.Has(new MadeFigure().Box("a", -5, 5, -5, 5, 0, 10).Build()));
+        Assert.False(FigureColours.Has(new MadeFigure().Box("a", -5, 5, -5, 5, 0, 10).Coloured(90, 90, 90).Build()));
+        Assert.True(FigureColours.Has(new MadeFigure().Box("a", -5, 5, -5, 5, 0, 10).Coloured(90, 90, 95).Build()));
+        Model painted = new()
+        {
+            Nodes = [new ModelNode { Name = "a", Mesh = 0 }],
+            SceneRoots = [0],
+            Meshes = [new ModelMesh { Primitives = [new MeshPrimitive { Material = 0 }] }],
+            Materials = [new ModelMaterial { BaseColorTexture = new TextureSlot(0, 0) }],
+        };
+        Assert.True(FigureColours.Has(painted));
+    }
+
+    [Fact]
     public void Compare_WhatIsLeftOut_DoesNotCount()
     {
         const string LeftOut = """

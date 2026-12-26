@@ -25,18 +25,35 @@ internal static class HelpText
             pictures its outlines and the sheet of compare. Counts the round in the folder of --out, keeps its parts file
             in rounds/, and says whether it is better or worse than the best round before. In the answer "number" counts
             every build in the folder and names its file in rounds/; "tries" counts the rounds of the whole figure alone, or
-            with --only those of this part. The pictures of the model are grey all over: colours are in the GLB only.
+            with --only those of this part.
             --only <part>        one part alone, counted by itself and without a bar for the outlines
+            --zoom <view>:<left>,<top>,<right>,<bottom>
+                                 a piece of the picture and beside it the same piece of the figure, enlarged and in
+                                 colour, in columns and rows of the picture; may be given often
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
             --strict             also: at most 5 % of the triangles from raw points, 300 numbers a part, 4000 in the file
 
         dlender compare <model> --views <views file> | front=<picture> …
             Holds a model (GLB, glTF, OBJ, FBX) against the pictures: the outline of each view, where it is too wide or
-            too narrow, faults of the mesh, and a sheet with reference, model and difference.
+            too narrow, faults of the mesh, and a sheet with reference, model and difference. Of a model that has
+            colours it also tells how far each part's colour is from the picture's under the same dots; a model of one
+            mesh is taken apart into its connected pieces for that (figure#1, figure#2, …).
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
-            --part <name>        only the parts of this name, without a bar for the outlines
+            --part <name>        only the parts of this name, without a bar for outlines and colours
+            --face <view>:<left>,<top>,<right>,<bottom>
+                                 where the face is, from left to right in dots from the figure's middle, from top to
+                                 bottom in rows, as the zoom of look has them below and beside it: every small field of
+                                 the picture's face is looked for in the model, so that a missing eye is told
+            --zoom <view>:<left>,<top>,<right>,<bottom>
+                                 a piece of the picture and beside it the same piece of the model, enlarged and in
+                                 colour, in columns and rows of the picture; may be given often
 
         All: --out <folder>      where files are written (dlender-out)
+
+        In the answer of build and compare "gates" are the numbers with their bars, and "notMeasured" says what has no
+        number and why: "ok" says nothing about that. A colour's distance is that of CIELAB: 2 is hardly seen, 100 is
+        white from black. compare.png and figure.png show a model in its colours when it has any, and compare.grey.png
+        and figure.grey.png beside them its shape. "steps" are the seconds each step took.
 
         Measures: x in dots from the figure's middle towards its own left, y towards its back, r the picture's row,
         downwards. A turn is how far the viewer has walked round the figure: 0 front, 90 its own left side, 180 back,
@@ -69,16 +86,17 @@ internal static class HelpText
             return FigureFormat.Page(names[0]);
         }
 
+        FigureBars bars = FigureBars.Default;
         return FigureFormat.Overview
             + string.Create(
                 CultureInfo.InvariantCulture,
                 $"""
 
                 "ok" of dlender build needs all of these; the answer gives each with its number:
-                  no bad edge, at most {Gates.MostTriangles} triangles, and with pictures a mean of the outlines over {Gates.UsualBar} %
+                  no bad edge, at most {bars.Triangles} triangles, and with pictures a mean of the outlines over {bars.OutlineMean} %
                   (--over <mean> sets another bar).
-                  With --strict also: at most {Gates.MostRawPercent} % of the triangles from raw points, at most {Gates.MostPartNumbers} numbers
-                  a part and {Gates.MostFileNumbers} in the file.
+                  With --strict also: at most {bars.RawPercent} % of the triangles from raw points, at most {bars.PartNumbers} numbers
+                  a part and {bars.FileNumbers} in the file.
                 dlender format <name> prints the page of a shape or modifier.
                 """
             );

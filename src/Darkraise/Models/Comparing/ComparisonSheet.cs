@@ -8,11 +8,11 @@ namespace Darkraise.Models.Comparing;
 
 /// <summary>
 /// One picture to compare a model with its references by eye: a column per view, in the set's order, with the figure of
-/// the reference above, the model in grey below it and their difference at the bottom, all at one scale.
+/// the reference above, the model in grey or in its colours below it and their difference at the bottom, all at one scale.
 /// </summary>
 /// <remarks>
 /// In the difference, grey is covered by both, red only by the model, blue only by the reference, and a darker ground is
-/// left out.
+/// left out. What lies below the end of a picture shorter than the others is as dark as the gaps.
 /// </remarks>
 [Experimental("DRMODEL001")]
 public static class ComparisonSheet
@@ -40,6 +40,7 @@ public static class ComparisonSheet
     /// <param name="references">The pictures.</param>
     /// <param name="comparison">What <see cref="OutlineComparison.Compare"/> found for the two.</param>
     /// <param name="height">The height of each picture of the sheet, from 16 to 4,000 pixels.</param>
+    /// <param name="inColour">Whether the model is drawn in its colours, in <see cref="FigureColours.Light"/>, not in grey.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The sheet as a <see cref="PixelFormat.Rgba8"/> buffer, which the caller disposes.</returns>
     /// <exception cref="ArgumentException"><paramref name="comparison"/> is of other pictures.</exception>
@@ -49,6 +50,7 @@ public static class ComparisonSheet
         ReferenceSet references,
         OutlineComparison comparison,
         int height = UsualHeight,
+        bool inColour = false,
         CancellationToken cancellationToken = default
     )
     {
@@ -70,7 +72,8 @@ public static class ComparisonSheet
                 $"the sheet would have {width} by {all} pixels, allowed are {MostPixels} in all: ask for a smaller height"
             );
 
-        using IPreparedModel grey = new SoftwareRenderer().Prepare(GreyModel.Of(model), cancellationToken);
+        using IPreparedModel shown = new SoftwareRenderer().Prepare(inColour ? model : GreyModel.Of(model), cancellationToken);
+        var options = new RenderOptions { Supersampling = 2, Lighting = inColour ? FigureColours.Light : RenderLighting.Default };
         PixelBuffer sheet = PixelBuffer.Allocate((int)width, all, PixelFormat.Rgba8);
         try
         {
@@ -81,15 +84,15 @@ public static class ComparisonSheet
                 ReferenceView view = references.Views[v];
                 var size = new SizeI(widths[v], height);
                 using (PixelBuffer picture = view.OpenPicture())
-                using (PixelBuffer reference = OnGround(view, picture, 0, 0, view.Figure))
+                using (PixelBuffer reference = OnGround(view, picture, 0, 0, view.Figure, frames[v].Bottom))
                     Put(sheet, reference, frames[v], size, left, 0, ResampleFilter.Lanczos3, cancellationToken);
 
-                var camera = new ReferenceCamera(references, view, grey.Bounds);
-                using (PixelBuffer image = camera.Draw(grey, new RenderOptions { Supersampling = 2 }, cancellationToken))
-                using (PixelBuffer drawn = OnGround(view, image, camera.Left, camera.Top, null))
+                var camera = new ReferenceCamera(references, view, shown.Bounds);
+                using (PixelBuffer image = camera.Draw(shown, options, cancellationToken))
+                using (PixelBuffer drawn = OnGround(view, image, camera.Left, camera.Top, null, frames[v].Bottom))
                     Put(sheet, drawn, frames[v], size, left, height + Gap, ResampleFilter.Lanczos3, cancellationToken);
 
-                using PixelBuffer difference = Difference(view, comparison.Views[v].Model);
+                using PixelBuffer difference = Difference(view, comparison.Views[v].Model, frames[v].Bottom);
                 Put(sheet, difference, frames[v], size, left, 2 * (height + Gap), ResampleFilter.Box, cancellationToken);
                 left += widths[v] + Gap;
             }
@@ -124,8 +127,7 @@ public static class ComparisonSheet
             ),
         ];
         int first = Math.Max(0, boxes.Min(box => box.Top) - Margin);
-        int lowest = references.Views.Min(view => view.Height) - 1;
-        first = Math.Min(first, lowest);
+        int lowest = references.Views.Max(view => view.Height) - 1;
         int last = Math.Min(lowest, boxes.Max(box => box.Bottom) + Margin);
         return
         [
@@ -140,10 +142,13 @@ public static class ComparisonSheet
         ];
     }
 
-    /// <summary>A copy of the view's part of <paramref name="source"/>, which begins at the given place, on the sheet's ground.</summary>
-    private static PixelBuffer OnGround(ReferenceView view, PixelBuffer source, int left, int top, PictureMask? only)
+    /// <summary>
+    /// A copy of the view's part of <paramref name="source"/>, which begins at the given place, on the sheet's ground, at
+    /// least <paramref name="rows"/> high.
+    /// </summary>
+    private static PixelBuffer OnGround(ReferenceView view, PixelBuffer source, int left, int top, PictureMask? only, int rows)
     {
-        PixelBuffer copy = PixelBuffer.Allocate(view.Width, view.Height, PixelFormat.Rgba8);
+        PixelBuffer copy = Blank(view, rows);
         bool blueFirst = source.Format == PixelFormat.Bgra8;
         for (int y = 0; y < view.Height; y++)
         {
@@ -168,9 +173,17 @@ public static class ComparisonSheet
         return copy;
     }
 
-    private static PixelBuffer Difference(ReferenceView view, PictureMask model)
+    /// <summary>A picture as large as the view's and at least <paramref name="rows"/> high, dark below the view's end.</summary>
+    private static PixelBuffer Blank(ReferenceView view, int rows)
     {
-        PixelBuffer picture = PixelBuffer.Allocate(view.Width, view.Height, PixelFormat.Rgba8);
+        PixelBuffer picture = PixelBuffer.Allocate(view.Width, Math.Max(view.Height, rows), PixelFormat.Rgba8);
+        Fill(picture, Between);
+        return picture;
+    }
+
+    private static PixelBuffer Difference(ReferenceView view, PictureMask model, int rows)
+    {
+        PixelBuffer picture = Blank(view, rows);
         for (int y = 0; y < view.Height; y++)
         {
             Span<byte> row = picture.GetRow(0, y);

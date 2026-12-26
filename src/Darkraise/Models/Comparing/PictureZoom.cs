@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Models.Rendering;
 
 namespace Darkraise.Models.Comparing;
 
@@ -14,6 +15,9 @@ namespace Darkraise.Models.Comparing;
 public static class PictureZoom
 {
     private const int UsualSide = 1200;
+
+    /// <summary>The side of each of two pieces beside each other.</summary>
+    private const int PairSide = 900;
     private const long MostPixels = 100_000_000;
     private const int FontScale = 2;
     private const int GlyphWidth = 3;
@@ -43,14 +47,64 @@ public static class PictureZoom
     public static PixelBuffer Draw(ReferenceView view, RectI area, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(view);
+        return Draw(view, area, UsualSide, null, cancellationToken);
+    }
+
+    /// <summary>Draws a piece of a view's picture and, to its right, the same piece of a model in its colours, in <see cref="FigureColours.Light"/>.</summary>
+    /// <param name="model">The model.</param>
+    /// <param name="references">The pictures.</param>
+    /// <param name="view">One view of <paramref name="references"/>.</param>
+    /// <param name="area">The piece, in columns and rows of the picture; what lies outside the picture is dropped.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The drawing as a <see cref="PixelFormat.Rgba8"/> buffer, which the caller disposes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="area"/> lies outside the picture.</exception>
+    /// <exception cref="ModelLimitExceededException">The model has too many triangles to draw, or the drawing would be too large.</exception>
+    public static PixelBuffer DrawBeside(
+        Model model,
+        ReferenceSet references,
+        ReferenceView view,
+        RectI area,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(references);
+        ArgumentNullException.ThrowIfNull(view);
+        using IPreparedModel prepared = new SoftwareRenderer().Prepare(model, cancellationToken);
+        var camera = new ReferenceCamera(references, view, prepared.Bounds);
+        using PixelBuffer image = camera.Draw(
+            prepared,
+            new RenderOptions
+            {
+                Supersampling = 2,
+                Lighting = FigureColours.Light,
+                Background = new RenderColor(190, 190, 192, 255),
+            },
+            cancellationToken
+        );
+        var beside = new byte[view.Width * view.Height * 4];
+        for (int y = 0; y < view.Height; y++)
+        {
+            ReadOnlySpan<byte> from = image.GetRow(0, y + camera.Top)[(camera.Left * 4)..];
+            Span<byte> to = beside.AsSpan(y * view.Width * 4, view.Width * 4);
+            for (int at = 0; at < to.Length; at += 4)
+                (to[at], to[at + 1], to[at + 2], to[at + 3]) = (from[at + 2], from[at + 1], from[at], 255);
+        }
+
+        return Draw(view, area, PairSide, beside, cancellationToken);
+    }
+
+    private static PixelBuffer Draw(ReferenceView view, RectI area, int side, byte[]? beside, CancellationToken cancellationToken)
+    {
         area = RectI.Intersect(area, new RectI(0, 0, view.Width, view.Height));
         if (area.IsEmpty)
             throw new ArgumentException(
                 $"The area lies outside the picture of {view.Name}, which has {view.Width} columns and {view.Height} rows.",
                 nameof(area)
             );
-        int scale = Math.Max(1, UsualSide / Math.Max(area.Width, area.Height));
-        int width = (area.Width * scale) + (2 * BesideRows);
+        int scale = Math.Max(1, side / Math.Max(area.Width, area.Height));
+        int panel = (area.Width * scale) + (2 * BesideRows);
+        int width = beside is null ? panel : 2 * panel;
         int height = (area.Height * scale) + (2 * BesideColumns);
         if ((long)width * height > MostPixels)
             throw new ModelLimitExceededException(
@@ -61,8 +115,14 @@ public static class PictureZoom
         try
         {
             Fill(drawing, 0, 0, width, height, Ground);
-            DrawPicture(drawing, view, area, scale, cancellationToken);
-            DrawScales(drawing, view, area, scale);
+            DrawPicture(drawing, 0, view, view.Pixels, isTinted: true, area, scale, cancellationToken);
+            DrawScales(drawing, 0, view, area, scale);
+            if (beside is not null)
+            {
+                DrawPicture(drawing, panel, view, beside, isTinted: false, area, scale, cancellationToken);
+                DrawScales(drawing, panel, view, area, scale);
+            }
+
             return drawing;
         }
         catch
@@ -74,7 +134,10 @@ public static class PictureZoom
 
     private static void DrawPicture(
         PixelBuffer drawing,
+        int left,
         ReferenceView view,
+        ReadOnlySpan<byte> pixels,
+        bool isTinted,
         RectI area,
         int scale,
         CancellationToken cancellationToken
@@ -83,43 +146,46 @@ public static class PictureZoom
         for (int y = 0; y < area.Height; y++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Span<byte> first = drawing.GetRow(0, BesideColumns + (y * scale));
+            Span<byte> first = drawing
+                .GetRow(0, BesideColumns + (y * scale))
+                .Slice((left + BesideRows) * 4, area.Width * scale * 4);
             for (int x = 0; x < area.Width; x++)
             {
                 (int column, int row) = (area.X + x, area.Y + y);
-                ReadOnlySpan<byte> pixel = view.Pixels.Slice(((row * view.Width) + column) * 4, 4);
+                ReadOnlySpan<byte> pixel = pixels.Slice(((row * view.Width) + column) * 4, 4);
                 (int r, int g, int b) = (pixel[0], pixel[1], pixel[2]);
-                if (view.LeftOut?[column, row] == true)
+                if (isTinted && view.LeftOut?[column, row] == true)
                     (r, g, b) = ((r + 255) / 2, (g + 220) / 2, b / 2);
-                if (!view.Figure[column, row])
+                if (isTinted && !view.Figure[column, row])
                     (r, g, b) = ((r + 255) / 2, g / 2, (b + 200) / 2);
                 for (int i = 0; i < scale; i++)
-                    Set(first[((BesideRows + (x * scale) + i) * 4)..], ((byte)r, (byte)g, (byte)b));
+                    Set(first[(((x * scale) + i) * 4)..], ((byte)r, (byte)g, (byte)b));
             }
 
             for (int i = 1; i < scale; i++)
-                first.CopyTo(drawing.GetRow(0, BesideColumns + (y * scale) + i));
+                first.CopyTo(drawing.GetRow(0, BesideColumns + (y * scale) + i)[((left + BesideRows) * 4)..]);
         }
     }
 
-    private static void DrawScales(PixelBuffer drawing, ReferenceView view, RectI area, int scale)
+    private static void DrawScales(PixelBuffer drawing, int start, ReferenceView view, RectI area, int scale)
     {
-        int right = BesideRows + (area.Width * scale);
+        int left = start + BesideRows;
+        int right = left + (area.Width * scale);
         int bottom = BesideColumns + (area.Height * scale);
         int step = StepOf(scale);
         for (int row = NextOf(area.Y, step); row <= area.Bottom; row += step)
         {
             int y = Math.Min(BesideColumns + ((row - area.Y) * scale), bottom - 1);
-            Fill(drawing, BesideRows - Tick, y, Tick, 1, Ink);
+            Fill(drawing, left - Tick, y, Tick, 1, Ink);
             Fill(drawing, right, y, Tick, 1, Ink);
             int top = y - (GlyphHeight * FontScale / 2);
-            Write(drawing, row, BesideRows - Tick - 3 - LengthOf(row), top);
+            Write(drawing, row, left - Tick - 3 - LengthOf(row), top);
             Write(drawing, row, right + Tick + 3, top);
         }
 
         for (int column = NextOf(area.X, step); column <= area.Right; column += step)
         {
-            int x = Math.Min(BesideRows + ((column - area.X) * scale), right - 1);
+            int x = Math.Min(left + ((column - area.X) * scale), right - 1);
             Fill(drawing, x, BesideColumns - Tick, 1, Tick, Ink);
             Write(drawing, column, x - (LengthOf(column) / 2), BesideColumns - Tick - 3 - (GlyphHeight * FontScale));
         }
@@ -130,7 +196,7 @@ public static class PictureZoom
         for (int dots = NextOf((int)Math.Ceiling(from), step); dots <= from + area.Width; dots += step)
         {
             double column = view.Centre + (dots * sign);
-            int x = Math.Min(BesideRows + (int)Math.Round((column - area.X) * scale), right - 1);
+            int x = Math.Min(left + (int)Math.Round((column - area.X) * scale), right - 1);
             Fill(drawing, x, bottom, 1, Tick, Ink);
             Write(drawing, dots, x - (LengthOf(dots) / 2), bottom + Tick + 3);
         }

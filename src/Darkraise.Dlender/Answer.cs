@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Darkraise.Models.Building;
 
 namespace Darkraise.Dlender;
 
@@ -22,6 +23,10 @@ internal abstract class Answer
 
     [JsonPropertyOrder(9)]
     public double? Seconds { get; set; }
+
+    /// <summary>The seconds of each step.</summary>
+    [JsonPropertyOrder(9)]
+    public IReadOnlyDictionary<string, double>? Steps { get; init; }
 
     public abstract string ToJson();
 }
@@ -91,7 +96,11 @@ internal sealed class PictureAnswer
 internal abstract class FigureAnswer : Answer
 {
     [JsonPropertyOrder(-7)]
-    public required Gates Gates { get; init; }
+    public required IReadOnlyDictionary<string, FigureGate> Gates { get; init; }
+
+    /// <summary>What was not measured, and why: <c>ok</c> says nothing about it.</summary>
+    [JsonPropertyOrder(-7)]
+    public required IReadOnlyDictionary<string, string> NotMeasured { get; init; }
 
     /// <summary>The mean of the views' outline agreement, in percent; missing without pictures, as all that needs them.</summary>
     [JsonPropertyOrder(-5)]
@@ -105,6 +114,12 @@ internal abstract class FigureAnswer : Answer
 
     [JsonPropertyOrder(-5)]
     public required IReadOnlyList<ViewAnswer>? Views { get; init; }
+
+    [JsonPropertyOrder(-5)]
+    public required ColoursAnswer? Colours { get; init; }
+
+    [JsonPropertyOrder(-5)]
+    public required FaceAnswer? Face { get; init; }
 
     [JsonPropertyOrder(-5)]
     public required IReadOnlyList<string> MeshFaults { get; init; }
@@ -150,6 +165,14 @@ internal sealed record RoundAnswer(int Number, int Tries, string Verdict);
 internal sealed record InputAnswer(double RawPercent, IReadOnlyList<string> RawParts, int Numbers, string MostNumbers);
 
 internal sealed record ViewAnswer(string View, double Agreement, long Extra, long Missing, IReadOnlyList<string> Faults);
+
+/// <param name="Views">The mean difference of each view.</param>
+/// <param name="Worst">The parts that add most to it, the worst first.</param>
+internal sealed record ColoursAnswer(IReadOnlyDictionary<string, double> Views, IReadOnlyList<string> Worst);
+
+/// <param name="Box">Where the face was looked for, as it is typed.</param>
+/// <param name="Worst">The small fields the model has least of, the worst first.</param>
+internal sealed record FaceAnswer(string Box, IReadOnlyList<string> Worst);
 
 /// <summary>JSON put into the answer as it is, so that short lists stay on one line.</summary>
 [JsonConverter(typeof(RawConverter))]

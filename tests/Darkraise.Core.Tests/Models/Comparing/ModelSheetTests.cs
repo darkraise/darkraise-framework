@@ -24,5 +24,17 @@ public sealed class ModelSheetTests
     }
 
     [Fact]
+    public void Draw_InColour_ShowsTheModelsOwn()
+    {
+        Model model = new MadeFigure(100).Box("box", -10, 30, -5, 5, 0, 100).Coloured(190, 40, 40).Build();
+
+        using PixelBuffer sheet = ModelSheet.Draw(model, [0], 224, inColour: true);
+
+        // Blue first.
+        ReadOnlySpan<byte> pixel = sheet.GetRow(0, 112).Slice(50 * 4, 4);
+        Assert.True(pixel[2] > 120 && pixel[1] < 90 && pixel[0] < 90, $"{pixel[2]}, {pixel[1]}, {pixel[0]}");
+    }
+
+    [Fact]
     public void Draw_AModelOfNothing_IsRefused() => Assert.Throws<ArgumentException>(() => ModelSheet.Draw(new Model()));
 }

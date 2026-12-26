@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Models;
+using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
 
 namespace Darkraise.Dlender;
@@ -14,6 +15,9 @@ internal static class CompareCommand
         if (over is not null && only is not null)
             throw new ArgumentsException("--over is for a whole figure: no picture shows a part alone");
         string? views = arguments.Text("--views");
+        FaceBox? face = arguments.Text("--face") is string box ? FaceOf(box) : null;
+        var zooms = Zooms.Of(arguments);
+        var steps = new Steps();
         using var files = new OutputFiles(OutputFiles.FolderOf(arguments.Text("--out")));
         arguments.RefuseOthers();
         if (arguments.Files.Count != 1)
@@ -41,23 +45,58 @@ internal static class CompareCommand
                 $"{arguments.Files[0]}: the model is {(size <= 1e-6f ? "a mere point" : "too large to draw")}, its size is told in metres"
             );
         ReferenceSet references = pictures.Read(height, cancellationToken);
-        Measured measured = Measured.Of(model, references, files, "", cancellationToken);
-        Gates gates = Gates.Of(measured, only is null ? over ?? Gates.UsualBar : null);
+        zooms.Check(references);
+        if (face is not null)
+            Zooms.ViewOf(references, face.View, "--face");
+        steps.Done("read");
+        var wanted = new Wanted
+        {
+            Part = only,
+            IsTakenApart = true,
+            Face = face,
+            NoFace = "no --face says where it is",
+            Zooms = zooms,
+        };
+        Measured measured = Measured.Of(model, references, wanted, files, steps, cancellationToken);
+        FigureBars bars = FigureBars.Default;
+        Dictionary<string, FigureGate> gates = Gates.Of(
+            measured,
+            bars with
+            {
+                OutlineMean = over ?? bars.OutlineMean,
+            },
+            isWhole: only is null
+        );
         files.Commit(cancellationToken);
         files.Keep();
+        steps.Done("files");
         return new CompareAnswer
         {
-            Ok = gates.Hold(),
+            Ok = gates.Values.All(gate => gate.Ok),
             Gates = gates,
+            NotMeasured = measured.NotMeasured,
             Mean = measured.Mean,
             Ceiling = measured.Ceiling,
             ViewsHash = references.Hash,
             Views = measured.Views,
+            Colours = measured.ColoursAnswer,
+            Face = measured.FaceAnswer,
             MeshFaults = measured.DescribeFaults(references.MetresPerDot, references.GroundRow),
             EmptyTriangles = measured.Faults.EmptyTriangles,
             Parts = parts.GroupBy(part => part.Name).ToDictionary(same => same.Key, same => same.Sum(part => part.Triangles)),
             Files = files.Written,
+            Steps = steps.Seconds,
         };
+    }
+
+    private static FaceBox FaceOf(string text)
+    {
+        (string view, double left, double top, double right, double bottom) = Arguments.AreaOf(
+            "--face",
+            text,
+            "dots from the figure's middle and rows of the picture"
+        );
+        return new FaceBox(view, left, top, right, bottom);
     }
 
     private static double HeightOf(Model model, string path, CancellationToken cancellationToken)
