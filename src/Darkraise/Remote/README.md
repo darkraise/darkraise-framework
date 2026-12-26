@@ -234,19 +234,20 @@ internal sealed class LoginSecrets(IRemoteSecretStore store, LoginDialogs user) 
         SshAuthenticationAttempt? last = info.AuthenticationAttempts.LastOrDefault(attempt => attempt.Method == "password");
         bool isAccepted = last?.Outcome is SshAuthenticationOutcome.Accepted or SshAuthenticationOutcome.PartiallyAccepted;
         string target = EntryOf(options.UserName, new RemoteEndpoint(options.Host, options.Port));
+        _ = last?.Outcome is SshAuthenticationOutcome.Refused && _held.ContainsKey(target) ? Refuse(target) : null;
         foreach ((string entry, Held held) in _held)
         {
-            // Nobody reports what a jump host accepted. It would have asked again after a wrong password, but for the last.
-            if (held is { IsTyped: true, Password: { } typed } && (entry == target ? isAccepted : !held.IsLast))
+            if (held is { IsTyped: true, Password: { } typed } && (entry != target || isAccepted))
             {
                 _held[entry] = held with { IsTyped = false, IsLast = false };
                 using var copy = new RemoteSecret(typed.Span);
-                bool isWanted = await user.AskWhetherToKeepAsync(entry, cancellationToken);
-                if (held.IsStoredRefused)
+                // Nobody reports what a jump host accepted. It would have asked again after a wrong password, but for the last.
+                bool isRight = entry == target || !held.IsLast;
+                bool isWanted = isRight && await user.AskWhetherToKeepAsync(entry, cancellationToken);
+                if (isRight && held.IsStoredRefused)
                 {
                     await store.RemoveAsync(entry, cancellationToken);
                 }
-
                 if (isWanted)
                 {
                     await store.SetAsync(entry, copy, cancellationToken);
@@ -323,9 +324,13 @@ answer.
   `deploy` of a host share what is stored.
 - **A stored password that was refused** is not sent again by this object, not at a reconnect either, whose attempts
   begin at 1 anew. It leaves the store once another password has let the user in, whether that one is kept or not.
+- **What the class cannot see** is a refusal behind which the server asks no second question, when the login then fails
+  or when it was at a jump host. The next connect sends that password once more. So after an `SshAuthenticationException`
+  do not connect again without the user, who may delete what is stored.
 - **What the user typed** is offered to be kept when the server has accepted it, also as one of two factors, and not when
   a key let the user in. Nobody reports the attempts at a jump host: a password typed there counts as right when the
-  server could have asked again and did not, so one typed at the last attempt is never offered.
+  server could have asked again and did not, so one typed at the last attempt is never offered, only held for the next
+  reconnect.
 - **A new password** takes the place of the one that has expired, and is what is offered.
 
 ### A login that keeps its password

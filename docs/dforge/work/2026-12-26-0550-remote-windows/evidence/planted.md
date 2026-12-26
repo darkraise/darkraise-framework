@@ -49,5 +49,5 @@ a mend has changed it, the phase that owns the fault picks the clause. That a su
 | F42 | 26 | `SetAsync` ignores its token: `WindowsSecretStore.cs`, `Task.Run(() => Write(name, target, secret), cancellationToken)` | WindowsSecretStoreTests.A_call_cancelled_before_it_starts_never_reaches_the_vault | 10 |
 | F43 | 27 | one entry for a jump host and its target: the sample, `tests/Darkraise.Core.Tests/Remote/SecretStoreSampleTests.cs` | V33 | 11 |
 | F44 | 28 | a refused stored password is given again: the sample | V34, V27 | 11 |
-| F45 | 29 | what was typed is offered whatever let the user in: the sample | `SecretStoreSampleTests.A_password_is_not_offered_when_a_key_let_the_user_in` | 11 |
+| F45 | 29 | what was typed is offered whatever let the user in: the sample | `SecretStoreSampleTests.What_was_typed_for_a_failed_login_is_not_offered_after_one_without_a_password` | 11 |
 | F46 | 31 | the expired password stays: the sample | V35 | 11 |

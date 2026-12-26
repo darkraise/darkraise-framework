@@ -24,6 +24,8 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
     private bool _hasService;
     private bool _hasSaidBanner;
 
+    private int _refusedPasswords;
+
     // Whom keyboard-interactive was started for, while the answer to its prompt is due.
     private string? _promptedUser;
 
@@ -311,8 +313,13 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
         {
             _passed.Add(method);
         }
+        else if (method == "password")
+        {
+            _refusedPasswords++;
+        }
 
-        string[] left = [.. options.Methods.Where(name => !_passed.Contains(name))];
+        bool isPasswordOver = _refusedPasswords >= options.PasswordTries;
+        string[] left = [.. options.Methods.Where(name => !_passed.Contains(name) && !(isPasswordOver && name == "password"))];
         if (isAccepted && (left.Length == 0 || !options.RequiresAllMethods))
         {
             IsDone = true;

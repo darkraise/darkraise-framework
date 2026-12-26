@@ -323,7 +323,7 @@ Levels, as `flows.md` names them. `fake`: a stand-in for the device, the vault, 
 - Of core's test helpers `V/` names those of `Darkraise.Remote.Testing` alone and `RemoteSurfaceRules`, for the real `Darkraise.Win32UI.Tests` has no others; the quick program would let more through, so `work_check.py` looks.
 - Real time in a test is a limit against a hang and never what is measured; waits of 20 or 50 ms that show that nothing happens give way to a clock of the test where a phase touches them.
 - `RemoteMarkingTests`, `RemoteSurfaceTests` (part 11's rules, `RemoteSurfaceRules.cs`, linked) and `RemoteReadmeTests` hold the types, the names and the samples. A test file has no `using Xunit;`, so it builds on `Darkraise.Testing` too.
-- `SerialHardwareTests`, `device`, unless `DARKRAISE_SERIAL_PORT` names a port: opens it, refuses a second open, writes and reads back when TX is tied to RX, sends a break, sets both lines, waits up to 2 minutes for the pull-out, and opens again while `IsTransient`, up to 2
+- `SerialHardwareTests`, `device`, unless `DARKRAISE_SERIAL_PORT` names a port: opens it, refuses a second open, writes and reads back when `DARKRAISE_SERIAL_LOOP` is 1, which says that TX is tied to RX, sends a break, sets both lines, waits up to 2 minutes for the pull-out, and opens again while `IsTransient`, up to 2
   minutes. `PageantHardwareTests` goes: the runner has the real one.
 - No fuzz target: RG8 reads core alone, and an agent's answers reach core's agent target. The lengths that this half reads itself (rule 21) have tests.
 

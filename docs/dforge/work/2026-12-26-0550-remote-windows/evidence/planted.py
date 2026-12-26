@@ -442,9 +442,9 @@ FAULTS = [
     Fault(
         "F45",
         SAMPLE,
-        """(entry == target ? isAccepted : !held.IsLast)""",
-        """(entry == target ? isAccepted || Planted.On("F45") : !held.IsLast)""",
-        ["SecretStoreSampleTests.A_password_is_not_offered_when_a_key_let_the_user_in"],
+        """(entry != target || isAccepted)""",
+        """(entry != target || isAccepted || Planted.On("F45"))""",
+        ["SecretStoreSampleTests.What_was_typed_for_a_failed_login_is_not_offered_after_one_without_a_password"],
     ),
     Fault(
         "F46",

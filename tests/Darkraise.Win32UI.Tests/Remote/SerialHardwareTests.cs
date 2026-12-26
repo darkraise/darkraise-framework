@@ -11,6 +11,10 @@ public sealed class SerialHardwareTests
 {
     private const string Variable = "DARKRAISE_SERIAL_PORT";
 
+    // 1 when the person has tied TX to RX. A console that echoes what is typed looks the same from here, and is not to be sent
+    // thousands of bytes that mean nothing.
+    private const string LoopVariable = "DARKRAISE_SERIAL_LOOP";
+
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(1);
 
@@ -59,18 +63,22 @@ public sealed class SerialHardwareTests
         Assert.False(reopened.Completion.IsCompleted);
     }
 
-    // Sends a line. Where it comes back, TX is tied to RX, and then more than the driver takes at once has to come back whole.
+    // Sends a line and says what came. With TX tied to RX it has to come back, and then more than the driver takes at once, whole.
     private static async Task TalkAsync(SerialTerminal terminal, CancellationToken cancellationToken)
     {
         byte[] line = Encoding.ASCII.GetBytes($"darkraise {Guid.NewGuid():N}\r\n");
         await terminal.WriteAsync(line, cancellationToken).AsTask().WaitAsync(Patience, cancellationToken);
         byte[] answer = await ReadUntilQuietAsync(terminal, cancellationToken);
-        if (answer.AsSpan().IndexOf(line) < 0)
+        bool isBack = answer.AsSpan().IndexOf(line) >= 0;
+        if (Environment.GetEnvironmentVariable(LoopVariable) != "1")
         {
-            Say($"TX is not tied to RX: {answer.Length} bytes came, and not what was sent. So nothing was read back.");
+            Say(
+                $"{answer.Length} bytes came, {(isBack ? "the line that was sent among them" : "and not the line that was sent")}."
+            );
             return;
         }
 
+        Assert.True(isBack, $"TX is not tied to RX: {answer.Length} bytes came, and not the line that was sent.");
         byte[] sent = SerialTestPort.Pattern(20_000);
         Task writing = terminal.WriteAsync(sent, cancellationToken).AsTask();
         byte[] received = await ReadUntilQuietAsync(terminal, cancellationToken);

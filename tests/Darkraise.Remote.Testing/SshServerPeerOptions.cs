@@ -81,6 +81,9 @@ internal sealed class SshServerPeerOptions
     // The password has expired: the method "password" asks whoever gives it for a new one, and takes this. Null: it has not.
     public string? NewPassword { get; init; }
 
+    // Behind so many refused passwords the server names the method no more. Null names it for ever.
+    public int? PasswordTries { get; init; }
+
     // Keyboard-interactive asks for this too, in a second request with one prompt, "Code: ", once the password was right.
     public string? Code { get; init; }
 

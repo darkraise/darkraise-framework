@@ -27,19 +27,20 @@ internal sealed class LoginSecrets(IRemoteSecretStore store, LoginDialogs user) 
         SshAuthenticationAttempt? last = info.AuthenticationAttempts.LastOrDefault(attempt => attempt.Method == "password");
         bool isAccepted = last?.Outcome is SshAuthenticationOutcome.Accepted or SshAuthenticationOutcome.PartiallyAccepted;
         string target = EntryOf(options.UserName, new RemoteEndpoint(options.Host, options.Port));
+        _ = last?.Outcome is SshAuthenticationOutcome.Refused && _held.ContainsKey(target) ? Refuse(target) : null;
         foreach ((string entry, Held held) in _held)
         {
-            // Nobody reports what a jump host accepted. It would have asked again after a wrong password, but for the last.
-            if (held is { IsTyped: true, Password: { } typed } && (entry == target ? isAccepted : !held.IsLast))
+            if (held is { IsTyped: true, Password: { } typed } && (entry != target || isAccepted))
             {
                 _held[entry] = held with { IsTyped = false, IsLast = false };
                 using var copy = new RemoteSecret(typed.Span);
-                bool isWanted = await user.AskWhetherToKeepAsync(entry, cancellationToken);
-                if (held.IsStoredRefused)
+                // Nobody reports what a jump host accepted. It would have asked again after a wrong password, but for the last.
+                bool isRight = entry == target || !held.IsLast;
+                bool isWanted = isRight && await user.AskWhetherToKeepAsync(entry, cancellationToken);
+                if (isRight && held.IsStoredRefused)
                 {
                     await store.RemoveAsync(entry, cancellationToken);
                 }
-
                 if (isWanted)
                 {
                     await store.SetAsync(entry, copy, cancellationToken);
@@ -383,6 +384,59 @@ public sealed class SecretStoreSampleTests
         Assert.Equal(isSomebodyThere ? "password" : "wrong", await store.ReadTextAsync(Entry));
     }
 
+    // No second question tells of the refusal, for the server names the method no more and a key lets the user in. The user is
+    // away at the next login and back at the one after it.
+    [Theory(Timeout = Limit)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_refused_password_is_not_sent_again_when_no_other_was_asked_for(bool isStored)
+    {
+        var store = new MemorySecretStore();
+        await store.WriteTextAsync(Entry, isStored ? "wrong" : null);
+        var application = new Application(store) { Answers = isStored ? [null, "password"] : ["wrong", null, "password"] };
+        using LoginSecrets secrets = application.NewSecrets();
+        var key = new SshPublicKeyAuthentication(PeerKeys.Ed25519User);
+        var attempts = new List<string>();
+        for (int logins = 0; logins < 3; logins++)
+        {
+            attempts.AddRange(await LogInWithAsync(application, secrets, new SshServerPeerOptions { PasswordTries = 1 }, key));
+        }
+
+        Assert.Equal(["password Refused", "publickey Accepted"], attempts.Take(2));
+        Assert.Single(attempts, static one => one == "password Refused");
+        Assert.Equal("password Accepted", attempts[^1]);
+        Assert.Equal([Entry], application.Offered);
+        Assert.Equal("password", await store.ReadTextAsync(Entry));
+    }
+
+    // The next connect of the same object counts from 1 again and needs nobody. What was typed at the jump host is held for that,
+    // although it may have been wrong, and is not offered.
+    [Theory(Timeout = Limit)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_password_that_was_right_at_the_last_question_is_not_asked_for_again(bool isOfTheJumpHost)
+    {
+        var store = new MemorySecretStore();
+        string[] wrong = ["wrong", "wrong"];
+        var application = new Application(store)
+        {
+            Answers = isOfTheJumpHost ? [.. wrong, "of the jump host", "password"] : ["of the jump host", .. wrong, "password"],
+        };
+        using LoginSecrets secrets = application.NewSecrets();
+        for (int connects = 0; connects < 3; connects++)
+        {
+            await using var hosts = new TwoHosts();
+            hosts.Jump.Authentication = [secrets.Login];
+            hosts.Target.Authentication = [secrets.Login];
+            await using SshConnection connection = await SshConnection.ConnectAsync(hosts.Target, Token);
+            await application.KeepAsync(secrets, hosts.Target, connection);
+        }
+
+        Assert.Equal(isOfTheJumpHost ? [1, 2, 3, 1] : [1, 1, 2, 3], application.Asked);
+        Assert.Equal(isOfTheJumpHost ? [Entry] : [JumpEntry, Entry], application.Offered.Order(StringComparer.Ordinal));
+        Assert.Empty(application.Warnings);
+    }
+
     // What is stored has expired, or what the user types. The first new one is not good enough for the server.
     [Theory(Timeout = Limit)]
     [InlineData(true, true)]
@@ -439,6 +493,23 @@ public sealed class SecretStoreSampleTests
         var key = new SshPublicKeyAuthentication(PeerKeys.Ed25519User);
         string[] attempts = await LogInWithAsync(application, secrets, more: key);
         Assert.Equal(["password Refused", "password Refused", "password Refused", "publickey Accepted"], attempts);
+        Assert.Empty(application.Offered);
+        Assert.Empty(await store.GetNamesAsync(Token));
+    }
+
+    // The login it was typed for has failed, so nobody calls KeepAsync for it. The next one goes without a password.
+    [Fact(Timeout = Limit)]
+    public async Task What_was_typed_for_a_failed_login_is_not_offered_after_one_without_a_password()
+    {
+        var store = new MemorySecretStore();
+        var application = new Application(store) { Answers = ["wrong"] };
+        using LoginSecrets secrets = application.NewSecrets();
+        var noKey = new SshServerPeerOptions { Methods = ["password", "keyboard-interactive"], PasswordTries = 1 };
+        await Assert.ThrowsAsync<SshAuthenticationException>(() => LogInWithAsync(application, secrets, noKey));
+
+        var keyAlone = new SshServerPeerOptions { Methods = ["publickey"] };
+        var key = new SshPublicKeyAuthentication(PeerKeys.Ed25519User);
+        Assert.Equal(["publickey Accepted"], (await LogInWithAsync(application, secrets, keyAlone, key))[^1..]);
         Assert.Empty(application.Offered);
         Assert.Empty(await store.GetNamesAsync(Token));
     }

@@ -1650,8 +1650,10 @@ jobs:
         shell: pwsh
         run: Stop-Service ssh-agent
 
+      # A Pageant that outlives the test program holds the pipe of `tee`: the step's own limit ends that, so the logs still go up.
       - name: Runner tests (agent off)
         if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        timeout-minutes: 5
         shell: bash
         env:
           DARKRAISE_RUNNER_PROGRAMS: ${{ runner.temp }}/remote-programs
@@ -1671,6 +1673,7 @@ jobs:
       # The tests of the Credential Manager once more, so that this step alone shows every test that runs on no person's computer.
       - name: Runner tests
         if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        timeout-minutes: 5
         shell: bash
         env:
           DARKRAISE_RUNNER_PROGRAMS: ${{ runner.temp }}/remote-programs

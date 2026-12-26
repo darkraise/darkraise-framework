@@ -293,7 +293,10 @@ connector is in the namespace `Darkraise.Win32UI.Remote`, and experimental like 
 - **Over the window, one request of this program at a time.** Pageant answers none while it asks its user for a
   passphrase, and the question stays on the screen when the login that caused it is cancelled. Until it is answered, or
   for ten minutes, every other request over the window fails at once with `Pageant still waits for its user.`, and a
-  login goes on with its next method.
+  login goes on with its next method. Where Pageant is the only method, the login fails with an
+  `SshAuthenticationException`, which is not transient, so an `SshReconnectingConnection` stops: connect again once the
+  question is answered. A request whose caller has left counts as such a question until Pageant has answered it, also a
+  short one, and a server that Pageant is forwarded to can bring that about again and again.
 - **One object for a connection.** Terminals and commands that are open at once have to forward the same connector
   object, and another one is an `InvalidOperationException`. One object also serves the jump hosts, every reconnect and
   any number of connections.

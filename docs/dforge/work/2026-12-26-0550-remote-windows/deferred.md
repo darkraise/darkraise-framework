@@ -1,7 +1,8 @@
 ## 1. A real serial adapter
 
-- Kind: later
-- Why: no computer of the project has a port. `SerialHardwareTests` does the whole check when `DARKRAISE_SERIAL_PORT` names one: ten minutes of a person who pulls the adapter out and puts it back, best with TX tied to RX, once with an FTDI or CP210x chip and once with a board that has USB of its own
+- Kind: your check
+- Judged: dforge:judge-opus
+- Why: no computer of the project has a port. `SerialHardwareTests` does the whole check when `DARKRAISE_SERIAL_PORT` names one: ten minutes of a person who pulls the adapter out and puts it back, best with TX tied to RX and `DARKRAISE_SERIAL_LOOP=1`, which sends 20,000 bytes and wants them back, once with an FTDI or CP210x chip and once with a board that has USB of its own
 - Affects: nothing
 
 ## 2. A type of the module for a login that keeps its password
@@ -12,7 +13,8 @@
 
 ## 3. What only a person can look at
 
-- Kind: later
+- Kind: your check
+- Judged: dforge:judge-opus
 - Why: gpg-agent's window with `enable-putty-support`; the button "no" of Pageant's question; the touch of a security key in Windows' agent; an elevated program beside a Pageant that is not, and the other way; an entry edited in the Control Panel; a store in a logon over SSH. Each has a test against a stand-in or a sentence in the README, and part 11's sample app is the easy way to look
 - Affects: nothing
 
