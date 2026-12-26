@@ -116,7 +116,7 @@ public sealed class KnownHostsCertificateTests : IDisposable
             {
                 List<HostKeyPrompt> prompts = [];
                 string content = (authorities ?? Trusted) + own;
-                KnownHostsVerifier verifier = Verifier(content, Answer(HostKeyAnswer.Reject, prompts));
+                KnownHostsVerifier verifier = Verifier(content, Answer(HostKeyAnswer.Reject, prompts), asksAboutChanged: true);
 
                 SshHostKeyException refused = await RefusedAsync(verifier, context);
 
@@ -566,7 +566,11 @@ public sealed class KnownHostsCertificateTests : IDisposable
     public async Task A_line_without_a_marker_names_no_authority()
     {
         List<HostKeyPrompt> prompts = [];
-        KnownHostsVerifier verifier = Verifier($"{Host} {Authority.PublicKey}\n", Answer(HostKeyAnswer.Reject, prompts));
+        KnownHostsVerifier verifier = Verifier(
+            $"{Host} {Authority.PublicKey}\n",
+            Answer(HostKeyAnswer.Reject, prompts),
+            asksAboutChanged: true
+        );
 
         SshHostKeyException refused = await RefusedAsync(verifier, Context(Certify()));
 
@@ -843,7 +847,7 @@ public sealed class KnownHostsCertificateTests : IDisposable
     {
         foreach (string content in new[] { "", Trusted, $"{Trusted}{Host} {Old}\n" })
         {
-            KnownHostsVerifier verifier = Verifier(content, Answer(HostKeyAnswer.AcceptAndRemember));
+            KnownHostsVerifier verifier = Verifier(content, Answer(HostKeyAnswer.AcceptAndRemember), asksAboutChanged: true);
             HostKeyContext context = Context(Certify(before: Now));
 
             Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(context, Token));
@@ -1015,10 +1019,12 @@ public sealed class KnownHostsCertificateTests : IDisposable
     private KnownHostsVerifier Verifier(
         string content,
         Func<HostKeyPrompt, CancellationToken, ValueTask<HostKeyAnswer>>? prompt,
-        RecordingLogger? log = null
+        RecordingLogger? log = null,
+        bool asksAboutChanged = false
     ) =>
         new(_folder.Write(content), prompt)
         {
+            AsksAboutChangedKeys = asksAboutChanged,
             Logger = log,
             ReadOnlyFiles = [],
             Time = new ManualClock(),

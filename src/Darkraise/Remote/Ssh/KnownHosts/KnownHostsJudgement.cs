@@ -8,14 +8,20 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 //
 // The order is OpenSSH's. A key that is revoked is refused, the host's own or that of the certificate's authority, whatever
 // speaks for it. A certificate counts next, and it needs no key to be known. One that does not count leaves the key to be judged
-// on its own, as though it had come without one.
+// on its own, as though it had come without one. A key other than those the host is known by is refused then, unless the
+// application wants to be asked about it.
 [Experimental("DRREMOTE001")]
 internal sealed class KnownHostsJudgement
 {
     private readonly HostKeyDecision? _decision;
     private readonly SshHostKeyException? _refusal;
 
-    public KnownHostsJudgement(HostKeyContext context, KnownHostsFileFinding finding, DateTimeOffset now)
+    public KnownHostsJudgement(
+        HostKeyContext context,
+        KnownHostsFileFinding finding,
+        bool asksAboutChangedKeys,
+        DateTimeOffset now
+    )
     {
         IReadOnlyList<SshPublicKey> authorities = finding.Authorities;
         Status = finding.Status;
@@ -39,6 +45,10 @@ internal sealed class KnownHostsJudgement
         else if (finding.IsKnown)
         {
             _decision = HostKeyDecision.Accept;
+        }
+        else if (Status == HostKeyStatus.Changed && !asksAboutChangedKeys)
+        {
+            _refusal = new SshHostKeyException(KnownHostsText.NotAccepted(context, Status, Problem), context, Status);
         }
 
         // The authority that vouches for the key, or else one that counts, or else any that shows that the host is covered.
@@ -70,6 +80,7 @@ internal sealed class KnownHostsJudgement
     public static async Task<KnownHostsJudgement> ReadAsync(
         IEnumerable<KnownHostsFile> files,
         HostKeyContext context,
+        bool asksAboutChangedKeys,
         TimeProvider time,
         CancellationToken cancellationToken
     )
@@ -87,7 +98,7 @@ internal sealed class KnownHostsJudgement
             }
         }
 
-        return new KnownHostsJudgement(context, finding, time.GetUtcNow());
+        return new KnownHostsJudgement(context, finding, asksAboutChangedKeys, time.GetUtcNow());
     }
 
     // The decision, or null when the application has to be asked. What is refused is thrown.

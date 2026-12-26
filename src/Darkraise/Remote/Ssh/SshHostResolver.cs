@@ -73,15 +73,14 @@ public sealed class SshHostResolver
     public ISimpleLogger? Logger { get; init; }
 
     /// <summary>
-    /// Asked about a host key that the <c>known_hosts</c> files do not trust, as <see cref="KnownHostsVerifier"/> asks. Null, the
-    /// default, rejects such a key.
+    /// Asked about the key of a host that the <c>known_hosts</c> files do not know, as <see cref="KnownHostsVerifier"/> asks. Null,
+    /// the default, rejects such a key. It is never asked about a key that has changed: that one is rejected, whatever the
+    /// <c>ssh_config</c> files say.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Without <c>StrictHostKeyChecking</c> it is asked about the key of a new host and about one that has changed. With
-    /// <c>ask</c> a key that has changed is rejected without a question, and with <c>yes</c> or <c>BatchMode yes</c> nobody is
-    /// asked at all. With <c>accept-new</c>, <c>no</c> and <c>off</c> the key of a new host is stored without a question, and one
-    /// that has changed is rejected.
+    /// It is asked without <c>StrictHostKeyChecking</c> and with <c>ask</c>. With <c>yes</c> or <c>BatchMode yes</c> nobody is asked,
+    /// and the key of a new host is rejected. With <c>accept-new</c>, <c>no</c> and <c>off</c> it is stored without a question.
     /// </para>
     /// <para>
     /// Those three words have an exception, which <c>ssh</c> does not make. Where a <c>@cert-authority</c> line covers a new

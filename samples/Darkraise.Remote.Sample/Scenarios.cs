@@ -86,7 +86,8 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
                 hashHost: false,
                 cancellationToken
             );
-            var prompt = new Prompt(HostKeyAnswer.Reject);
+            // It would let the server in, if anybody asked it.
+            var prompt = new Prompt(HostKeyAnswer.AcceptOnce);
             var verifier = new KnownHostsVerifier(file, prompt.AskAsync) { ReadOnlyFiles = [] };
             var phases = new PhaseRecorder();
             SshConnectionOptions options = Options(arguments.Server, verifier, KeyFile());
@@ -95,9 +96,10 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
             {
                 await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
             }
-            catch (RemoteHostKeyException)
+            catch (SshHostKeyException refused)
             {
-                Expect("questions about the host", nameof(HostKeyStatus.Changed), prompt.Questions);
+                Expect("questions about the host", "", prompt.Questions);
+                Expect("what was known of the key", HostKeyStatus.Changed, refused.Status);
                 Expect("host key looked at", true, phases.Saw(RemotePhase.HostKeyVerification));
                 Expect("login begun", false, phases.Saw(RemotePhase.Authentication));
                 return;

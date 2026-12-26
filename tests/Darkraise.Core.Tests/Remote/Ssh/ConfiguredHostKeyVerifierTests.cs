@@ -48,7 +48,7 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
     [Fact]
     public async Task The_alias_is_what_a_person_is_asked_about_and_what_is_stored()
     {
-        ConfiguredHostKeyVerifier verifier = Over($"cluster {Old}\n", HostKeyAnswer.AcceptAndRemember);
+        ConfiguredHostKeyVerifier verifier = Over($"cluster {Old}\n", HostKeyAnswer.AcceptAndRemember, asksAboutChanged: true);
 
         await verifier.VerifyAsync(new HostKeyContext(Address, Key(New)), Token);
 
@@ -120,7 +120,11 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
             verifier.VerifyAsync(new HostKeyContext(Address, Key(key)), Token).AsTask()
         );
 
-    private ConfiguredHostKeyVerifier Over(string content, HostKeyAnswer answer = HostKeyAnswer.Reject)
+    private ConfiguredHostKeyVerifier Over(
+        string content,
+        HostKeyAnswer answer = HostKeyAnswer.Reject,
+        bool asksAboutChanged = false
+    )
     {
         var files = new KnownHostsVerifier(
             _folder.Write(content),
@@ -131,6 +135,7 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
             }
         )
         {
+            AsksAboutChangedKeys = asksAboutChanged,
             ReadOnlyFiles = [],
         };
         return new ConfiguredHostKeyVerifier(files, Alias);

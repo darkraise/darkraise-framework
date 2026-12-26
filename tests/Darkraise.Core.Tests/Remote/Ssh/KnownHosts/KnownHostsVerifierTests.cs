@@ -2,6 +2,7 @@ using Darkraise.Logging;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
+using Darkraise.Tests.Remote.Connections;
 using static Darkraise.Tests.Remote.Ssh.KnownHosts.KnownHostsKeys;
 
 namespace Darkraise.Tests.Remote.Ssh.KnownHosts;
@@ -49,6 +50,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
             List<HostKeyPrompt> prompts = [];
             var verifier = new KnownHostsVerifier(_folder.Write(user), Answer(HostKeyAnswer.AcceptOnce, prompts))
             {
+                AsksAboutChangedKeys = true,
                 ReadOnlyFiles = [Another("system", system)],
             };
             HostKeyContext context = Context(New);
@@ -68,7 +70,11 @@ public sealed class KnownHostsVerifierTests : IDisposable
     public async Task A_key_that_is_to_be_remembered_is_trusted_from_then_on()
     {
         KnownHostsFile file = _folder.Write($"{Host} {Old}\n{Host} {Rsa}\n");
-        var first = new KnownHostsVerifier(file, Answer(HostKeyAnswer.AcceptAndRemember)) { ReadOnlyFiles = [] };
+        var first = new KnownHostsVerifier(file, Answer(HostKeyAnswer.AcceptAndRemember))
+        {
+            AsksAboutChangedKeys = true,
+            ReadOnlyFiles = [],
+        };
         Assert.Equal(HostKeyDecision.Accept, await first.VerifyAsync(Context(New), Token));
         Assert.Equal($"{Host} {New}\n{Host} {Rsa}\n", _folder.Read());
 
@@ -127,7 +133,11 @@ public sealed class KnownHostsVerifierTests : IDisposable
             ) in rows
         )
         {
-            var verifier = new KnownHostsVerifier(_folder.Write(content), prompt) { ReadOnlyFiles = [] };
+            var verifier = new KnownHostsVerifier(_folder.Write(content), prompt)
+            {
+                AsksAboutChangedKeys = true,
+                ReadOnlyFiles = [],
+            };
             HostKeyContext context = Context(New);
 
             SshHostKeyException refused = await RefusedAsync(verifier, context);
@@ -151,18 +161,55 @@ public sealed class KnownHostsVerifierTests : IDisposable
             ($"\n@revoked {Host} {New}\n{Host} {New}\n", $"{Host} {New}\n", 22, "known_hosts", 2),
             // Revoked without a port, and connected on another one.
             ($"[{Host}]:2222 {New}\n", $"@revoked {Host} {New}\n", 2222, "system", 1),
+            // In place of the key that the host is known by.
+            ($"{Host} {Old}\n", $"@revoked * {New}\n", 22, "system", 1),
         ];
         foreach ((string user, string system, int port, string file, int line) in rows)
         {
-            var verifier = new KnownHostsVerifier(_folder.Write(user), NeverAsked)
+            foreach (bool asksAboutChanged in new[] { false, true })
+            {
+                var verifier = new KnownHostsVerifier(_folder.Write(user), NeverAsked)
+                {
+                    AsksAboutChangedKeys = asksAboutChanged,
+                    ReadOnlyFiles = [Another("system", system)],
+                };
+
+                SshHostKeyException refused = await RefusedAsync(verifier, new(new RemoteEndpoint(Host, port), Key(New)));
+
+                Assert.Equal(HostKeyStatus.Revoked, refused.Status);
+                Assert.Contains($"{_folder.PathOf(file)}:{line}", refused.Message, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    // The prompt would say yes.
+    [Fact]
+    public async Task A_changed_key_is_refused_without_a_question()
+    {
+        (string User, string System)[] rows =
+        [
+            ($"{Host} {Old}\n", ""),
+            ($"{Host} {Rsa}\n", ""),
+            ("", $"*.example.org {Old}\n"),
+            ($"@cert-authority * {Ecdsa}\n{Host} {Old}\n", ""),
+        ];
+        foreach ((string user, string system) in rows)
+        {
+            List<HostKeyPrompt> prompts = [];
+            var verifier = new KnownHostsVerifier(_folder.Write(user), Answer(HostKeyAnswer.AcceptAndRemember, prompts))
             {
                 ReadOnlyFiles = [Another("system", system)],
             };
+            HostKeyContext context = Context(New);
 
-            SshHostKeyException refused = await RefusedAsync(verifier, new(new RemoteEndpoint(Host, port), Key(New)));
+            SshHostKeyException refused = await RefusedAsync(verifier, context);
 
-            Assert.Equal(HostKeyStatus.Revoked, refused.Status);
-            Assert.Contains($"{_folder.PathOf(file)}:{line}", refused.Message, StringComparison.Ordinal);
+            Assert.Equal(HostKeyStatus.Changed, refused.Status);
+            Assert.Same(context, refused.Context);
+            Assert.Contains("is known by other keys", refused.Message, StringComparison.Ordinal);
+            Assert.Contains(NewFingerprint, refused.Message, StringComparison.Ordinal);
+            Assert.Empty(prompts);
+            Assert.Equal(user, _folder.Read());
         }
     }
 
@@ -447,7 +494,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
     {
         KnownHostsFile file = _folder.Write("");
         var person = new KnownHostsPerson();
-        var verifier = new KnownHostsVerifier(file, person.AskAsync) { ReadOnlyFiles = [] };
+        var verifier = new KnownHostsVerifier(file, person.AskAsync) { AsksAboutChangedKeys = true, ReadOnlyFiles = [] };
         Task<HostKeyDecision> first = verifier.VerifyAsync(Context(Old), Token).AsTask();
         KnownHostsQuestion one = await person.NextAsync();
         Task<HostKeyDecision> second = verifier.VerifyAsync(Context(New), Token).AsTask();
@@ -467,6 +514,105 @@ public sealed class KnownHostsVerifierTests : IDisposable
         Assert.Equal(HostKeyDecision.Accept, await second);
         Assert.Equal($"{Host} {(answer == HostKeyAnswer.AcceptOnce ? Old : New)}\n", _folder.Read());
         Assert.Equal(3, person.Asked);
+    }
+
+    // The same without the option: the second key may be an attacker's, so nobody is asked about it once more.
+    [Theory(Timeout = 30_000)]
+    [InlineData(HostKeyAnswer.AcceptOnce)]
+    [InlineData(HostKeyAnswer.AcceptAndRemember)]
+    public async Task Of_two_keys_for_a_new_host_the_second_is_refused_once_the_first_is_stored(HostKeyAnswer answer)
+    {
+        KnownHostsFile file = _folder.Write("");
+        var person = new KnownHostsPerson();
+        var verifier = new KnownHostsVerifier(file, person.AskAsync) { ReadOnlyFiles = [] };
+        Task<HostKeyDecision> first = verifier.VerifyAsync(Context(Old), Token).AsTask();
+        KnownHostsQuestion one = await person.NextAsync();
+        Task<SshHostKeyException> second = RefusedAsync(verifier, Context(New));
+        KnownHostsQuestion other = await person.NextAsync();
+
+        one.Answer.SetResult(HostKeyAnswer.AcceptAndRemember);
+        Assert.Equal(HostKeyDecision.Accept, await first);
+        other.Answer.SetResult(answer);
+
+        Assert.Equal(HostKeyStatus.Changed, (await second).Status);
+        Assert.Equal(2, person.Asked);
+        Assert.Equal($"{Host} {Old}\n", _folder.Read());
+    }
+
+    // Another program stores a key while the person thinks. A no was about a host that was new.
+    [Theory(Timeout = 30_000)]
+    [InlineData(HostKeyAnswer.AcceptAndRemember, HostKeyStatus.Changed)]
+    [InlineData(HostKeyAnswer.AcceptOnce, HostKeyStatus.Changed)]
+    [InlineData(HostKeyAnswer.Reject, HostKeyStatus.Unknown)]
+    public async Task A_host_that_is_known_by_another_key_by_the_time_of_the_answer_is_refused(
+        HostKeyAnswer answer,
+        HostKeyStatus status
+    )
+    {
+        KnownHostsFile file = _folder.Write("");
+        var person = new KnownHostsPerson();
+        var verifier = new KnownHostsVerifier(file, person.AskAsync) { ReadOnlyFiles = [] };
+        Task<SshHostKeyException> connect = RefusedAsync(verifier, Context(New));
+        KnownHostsQuestion question = await person.NextAsync();
+
+        _folder.Write($"{Host} {Old}\n");
+        question.Answer.SetResult(answer);
+
+        Assert.Equal(status, (await connect).Status);
+        Assert.Equal(1, person.Asked);
+        Assert.Equal($"{Host} {Old}\n", _folder.Read());
+    }
+
+    // The same for those that wait for the answer. None asks again, and none is left waiting.
+    [Theory(Timeout = 30_000)]
+    [InlineData(HostKeyAnswer.AcceptAndRemember)]
+    [InlineData(HostKeyAnswer.AcceptOnce)]
+    [InlineData(HostKeyAnswer.Reject)]
+    public async Task Connects_that_wait_are_refused_when_the_host_is_known_by_another_key_by_then(HostKeyAnswer answer)
+    {
+        KnownHostsFile file = _folder.Write("");
+        var person = new KnownHostsPerson();
+        var log = new RecordingLogger();
+        var verifier = new KnownHostsVerifier(file, person.AskAsync) { Logger = log, ReadOnlyFiles = [] };
+        Task<SshHostKeyException> first = RefusedAsync(verifier, Context(New));
+        KnownHostsQuestion question = await person.NextAsync();
+        Task<SshHostKeyException>[] others = [.. Enumerable.Range(0, 3).Select(_ => RefusedAsync(verifier, Context(New)))];
+        await UntilTheyWaitAsync(log, others.Length);
+
+        _folder.Write($"{Host} {Old}\n");
+        question.Answer.SetResult(answer);
+
+        HostKeyStatus expected = answer == HostKeyAnswer.Reject ? HostKeyStatus.Unknown : HostKeyStatus.Changed;
+        SshHostKeyException[] refused = [await first, .. await Task.WhenAll(others)];
+        Assert.All(refused, refusal => Assert.Equal(expected, refusal.Status));
+        Assert.Equal(1, person.Asked);
+    }
+
+    // The yes of the first connect holds for that one. Before the others take it they read the files themselves, and by then
+    // another program has stored a key.
+    [Fact(Timeout = 30_000)]
+    public async Task A_yes_that_held_for_one_connect_is_none_for_those_that_find_another_key()
+    {
+        // A limit that the new entry passes, so that something happens between the yes and those that wait for it.
+        KnownHostsFile file = _folder.Write("", new RemoteLimits { MaxKnownHostsLineLength = 40 });
+        var person = new KnownHostsPerson();
+        var log = new RecordingLogger();
+        var verifier = new KnownHostsVerifier(file, person.AskAsync)
+        {
+            Logger = log,
+            ReadOnlyFiles = [Another("system", "")],
+            WriteFailed = _ => Another("system", $"{Host} {Old}\n"),
+        };
+        Task<HostKeyDecision> first = verifier.VerifyAsync(Context(New), Token).AsTask();
+        KnownHostsQuestion question = await person.NextAsync();
+        Task<SshHostKeyException>[] others = [.. Enumerable.Range(0, 3).Select(_ => RefusedAsync(verifier, Context(New)))];
+        await UntilTheyWaitAsync(log, others.Length);
+
+        question.Answer.SetResult(HostKeyAnswer.AcceptAndRemember);
+
+        Assert.Equal(HostKeyDecision.Accept, await first);
+        Assert.All(await Task.WhenAll(others), refusal => Assert.Equal(HostKeyStatus.Changed, refusal.Status));
+        Assert.Equal(1, person.Asked);
     }
 
     // They take the answer to the last question, and not the one that no longer held.
@@ -495,6 +641,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
             }
         )
         {
+            AsksAboutChangedKeys = true,
             ReadOnlyFiles = [],
         };
 
@@ -514,7 +661,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
         {
             KnownHostsFile file = _folder.Write("");
             var person = new KnownHostsPerson();
-            var verifier = new KnownHostsVerifier(file, person.AskAsync) { ReadOnlyFiles = [] };
+            var verifier = new KnownHostsVerifier(file, person.AskAsync) { AsksAboutChangedKeys = true, ReadOnlyFiles = [] };
             Task<HostKeyDecision>[] connects =
             [
                 .. new[] { Old, New }.Select(key => verifier.VerifyAsync(Context(key), Token).AsTask()),
@@ -585,6 +732,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
                     }
                 )
                 {
+                    AsksAboutChangedKeys = true,
                     ReadOnlyFiles = [Another(system, "")],
                 };
 
@@ -772,6 +920,15 @@ public sealed class KnownHostsVerifierTests : IDisposable
 
     private static Task<SshHostKeyException> RefusedAsync(KnownHostsVerifier verifier, HostKeyContext context) =>
         Assert.ThrowsAsync<SshHostKeyException>(() => verifier.VerifyAsync(context, Token).AsTask());
+
+    // Until so many connects have found the question of another one.
+    private static async Task UntilTheyWaitAsync(RecordingLogger log, int count)
+    {
+        while (log.Lines.Count(static line => line.Contains("waits for the answer", StringComparison.Ordinal)) < count)
+        {
+            await Task.Delay(1, Token);
+        }
+    }
 
     private static ValueTask<HostKeyAnswer> NeverAsked(HostKeyPrompt prompt, CancellationToken cancellationToken) =>
         throw new InvalidOperationException($"asked about a key that is {prompt.Status}");

@@ -171,22 +171,14 @@ public sealed class RemoteReadmeTests
     public async Task A_new_host_is_asked_about_and_a_changed_one_is_refused()
     {
         var questions = new List<string>();
-        var warnings = new List<string>();
         using var folder = new KnownHostsFolder();
 
         // README:host-keys
         async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
         {
-            RemoteEndpoint host = prompt.Context.Endpoint;
-            string fingerprint = prompt.Context.Fingerprint;
-            if (prompt.Status == HostKeyStatus.Changed)
-            {
-                // This is what an attack looks like, so there is no button for it.
-                await WarnUserAsync($"{host} shows another key than before: {fingerprint}", cancellationToken);
-                return HostKeyAnswer.Reject;
-            }
-
-            bool isRight = await AskUserAsync($"{host} is new. Is this its key? {fingerprint}", cancellationToken);
+            // Only a host that is not known gets here. One that shows another key than before is refused without a question.
+            string question = $"{prompt.Context.Endpoint} is new. Is this its key? {prompt.Context.Fingerprint}";
+            bool isRight = await AskUserAsync(question, cancellationToken);
             return isRight ? HostKeyAnswer.AcceptAndRemember : HostKeyAnswer.Reject;
         }
         // README:end
@@ -195,13 +187,12 @@ public sealed class RemoteReadmeTests
         await ConnectAsync(PeerKeys.Ed25519Host);
         await ConnectAsync(PeerKeys.Ed25519Host);
         Assert.Contains(PeerKeys.Ed25519Host.PublicKey.Fingerprint, Assert.Single(questions));
-        Assert.Empty(warnings);
 
         SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() =>
             ConnectAsync(PeerKeys.OtherEd25519Host)
         );
         Assert.Equal(HostKeyStatus.Changed, refused.Status);
-        Assert.Contains(PeerKeys.OtherEd25519Host.PublicKey.Fingerprint, Assert.Single(warnings));
+        Assert.Equal(PeerKeys.OtherEd25519Host.PublicKey, refused.Context.Key);
         Assert.Single(questions);
 
         async Task ConnectAsync(SshPrivateKey hostKey)
@@ -210,12 +201,6 @@ public sealed class RemoteReadmeTests
             SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
             options.HostKeyVerifier = verifier;
             await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
-        }
-
-        Task WarnUserAsync(string text, CancellationToken cancellationToken)
-        {
-            warnings.Add(text);
-            return Task.CompletedTask;
         }
 
         Task<bool> AskUserAsync(string text, CancellationToken cancellationToken)

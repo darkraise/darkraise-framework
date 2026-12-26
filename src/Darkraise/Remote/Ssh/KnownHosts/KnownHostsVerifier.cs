@@ -5,8 +5,9 @@ using Darkraise.Remote.Ssh.Keys;
 namespace Darkraise.Remote.Ssh.KnownHosts;
 
 /// <summary>
-/// Judges host keys by <c>known_hosts</c> files, as OpenSSH does, and asks the application about those that the files do not
-/// trust. Unlike OpenSSH by default, it also asks when a known host shows another key.
+/// Judges host keys by <c>known_hosts</c> files, as OpenSSH does, and asks the application about the key of a host that the files
+/// do not know. A known host that shows another key is refused without a question, unless <see cref="AsksAboutChangedKeys"/> says
+/// otherwise.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,10 +16,11 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// </para>
 /// <para>
 /// Every file counts for every answer. A key that one of them revokes is refused without a question, even where another one
-/// trusts it. A key that one of them lists for the host is accepted. For any other key the prompt is asked, and it is told
-/// whether the host is new or shows another key than before. A file that cannot be read makes no host unknown: the key is refused
-/// then. A single line that cannot be read says nothing, and where it is one that should revoke a key for the host, a warning in
-/// the log names it.
+/// trusts it. A key that one of them lists for the host is accepted. When they list other keys alone for the host, the key has
+/// changed and is refused; only with <see cref="AsksAboutChangedKeys"/> is the prompt asked about it. About the key of a host for
+/// which they list none the prompt is asked. A file that cannot be read makes no host unknown: the key is refused then.
+/// A single line that cannot be read says nothing, and where it is one that should revoke a key for the host, a warning in the
+/// log names it.
 /// </para>
 /// <para>
 /// A host may show a certificate over its key. When an authority signed it that a <c>@cert-authority</c> line names for the host,
@@ -29,9 +31,10 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// a host whose certificate names a revoked one is refused.
 /// </para>
 /// <para>
-/// An answer that accepts a key holds for what the prompt was told. The files are read again before it counts. When they say
-/// something else by then, because another program has stored a key for the host, say, the prompt is asked once more, and a key
-/// that was revoked meanwhile is refused. The answer for one connect is that of another one only when both were to ask the same.
+/// An answer that accepts a key holds for what the prompt was told. The files are read again before it counts. When they
+/// have come to refuse this one, because another program has revoked it or has stored another key for the host, it is refused for
+/// this connect and for those that wait for the answer. When there is still something to ask, but something else, the prompt is
+/// asked once more. The answer for one connect is that of another one only when both were to ask the same.
 /// </para>
 /// <para>
 /// For every key that is not accepted, <see cref="VerifyAsync"/> throws an <see cref="SshHostKeyException"/>, whose
@@ -58,9 +61,9 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
     /// </param>
     /// <param name="prompt">
     /// <para>
-    /// Asked at a first contact (<see cref="HostKeyStatus.Unknown"/>), and when a known host shows another key
-    /// (<see cref="HostKeyStatus.Changed"/>), which is what an attack looks like. A callback that answers without a person
-    /// accepts the first alone, and only from a host that should not have shown a certificate instead:
+    /// Asked at a first contact (<see cref="HostKeyStatus.Unknown"/>), and with <see cref="AsksAboutChangedKeys"/> also when a
+    /// known host shows another key (<see cref="HostKeyStatus.Changed"/>). A callback that answers without a person accepts the
+    /// first alone, and only from a host that should not have shown a certificate instead:
     /// <c>prompt is { Status: HostKeyStatus.Unknown, CertificateProblem: null } ? HostKeyAnswer.AcceptAndRemember
     /// : HostKeyAnswer.Reject</c>. Null rejects all, which is the way of a program without a person at it.
     /// </para>
@@ -80,6 +83,14 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
         _file = file;
         _prompt = prompt;
     }
+
+    /// <summary>
+    /// Whether the prompt is also asked when a known host shows another key (<see cref="HostKeyStatus.Changed"/>), which is what
+    /// an attack looks like. The default is false: such a key is refused without a question, also when the host has come to be
+    /// known by another key while a question about it was open. A key that is revoked is refused without a question in both
+    /// cases.
+    /// </summary>
+    public bool AsksAboutChangedKeys { get; init; }
 
     /// <summary>
     /// Whether the names of hosts are hidden under a hash when their keys are stored, as OpenSSH's option <c>HashKnownHosts</c>
@@ -283,7 +294,7 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
     }
 
     private Task<KnownHostsJudgement> JudgeAsync(HostKeyContext context, CancellationToken cancellationToken) =>
-        KnownHostsJudgement.ReadAsync(Files, context, Time, cancellationToken);
+        KnownHostsJudgement.ReadAsync(Files, context, AsksAboutChangedKeys, Time, cancellationToken);
 
     // Ends with the token, whether or not the prompt does: the next connect that waits must be able to ask. What the prompt
     // answers later is dropped, and what it throws later is observed.

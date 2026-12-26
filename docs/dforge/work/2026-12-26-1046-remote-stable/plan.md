@@ -180,7 +180,7 @@ Delivers: asked 20, 40, 43 · Needs: phases 2, 3 · Changes: `W/evidence/public_
 - Rule 1, a commit of its own: 24 calls, five of them `new(…)`, which a search for the name misses (`list-d.md` Q2). Then rule 4 and the other rows. No source file is read whole
 - Phase 3's runs: was one red for the harness's own sake, it is mended and `measure.sh` started again; one that was killed goes on with what has no result
 
-### Phase 5: A changed key is refused without a question
+### Phase 5: A changed key is refused without a question (done)
 Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/KnownHosts`, `S/SshHostResolverTrust.cs`, their tests, the sample's `Scenarios.cs`; README *Host keys*, *Certificates*, *Reading ssh_config* · about 75 KB to read
 - Rule 2, row 2. `api-auth.md` section 5 has the places and the twelve tests that pin today's question: those that show a rule of the prompt set the option, the others expect the refusal. The sample's `refused-host-key` expects it from here on, or push 2 is red
 
@@ -319,3 +319,8 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 5 · Owner's files: .superpowers/run/core-native.journal
 - 2026-12-26 · phase 5 · The port race of push run 51943756472, before the phase: `A_forward_that_cannot_listen_says_why_and_can_be_started_again` is in `ForwardPortTests` now, whose tests run with nothing beside them, because it is the class for what needs a freed port again. `A_port_that_is_in_use_on_one_address_is_used_on_none` had the same race and went along. Both ask what they asked
 - 2026-12-26 · phase 5 · Push run 51943756472, looked at once: `remote` had not ended, all other jobs are green but `framework-aot (ssh)`. Unread but for that (D10)
+- 2026-12-26 · phase 5 · Rule 2. The refusal is made in `KnownHostsJudgement`, so the connect that asks, those that wait and a connect without a prompt all go through it. A host that becomes known by another key while a question is open is refused with the status `Changed` after either yes, and with `Unknown` after a no, because the no was about a new host
+- 2026-12-26 · phase 5 · Tests that pinned the question: ten in `KnownHostsVerifierTests` and `KnownHostsCertificateTests` and one of the alias set the option and ask what they asked. Expecting the refusal now: `What_becomes_of_a_key_that_is_not_trusted` (no line is as `ask`), `Hosts_with_the_same_rules_share_a_verifier` (so they share one), the README's sample `host-keys`, which warns nobody any more, and the sample's `refused-host-key`, whose prompt would say yes. The revoked test runs with the option on and off
+- 2026-12-26 · phase 5 · F7 names the second test of N12 alone: when the first connect is refused there is no yes that another could take. The fuzz target of `known_hosts` judges each input with the option and without
+- 2026-12-26 · phase 5 · The way after a real change (`RemoveAsync`, then `AddAsync`) is rule 3 and phase 6; until then the README names none
+- 2026-12-26 · phase 5 · Check: 53 s for `tools/remote-check.sh`, 58 s with the paper and the tables. The paper has one line more, `AsksAboutChangedKeys`

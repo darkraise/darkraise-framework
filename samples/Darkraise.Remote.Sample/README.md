@@ -44,7 +44,7 @@ They run in this order. Each makes its own connections and has 30 seconds, and r
 |---|---|---|
 | `known-host` | connects to a host whose key is in the `known_hosts` file | nobody is asked, the login is by key, and no legacy algorithm is in use |
 | `new-host` | connects twice with an empty list of hosts, and answers the question with `AcceptAndRemember` | the question comes once, about an `Unknown` host |
-| `refused-host-key` | connects with a list that has another key for the host, and answers with `Reject` | the question is about a `Changed` key, the connect throws a `RemoteHostKeyException`, and its `Progress` shows that no login was begun |
+| `refused-host-key` | connects with a list that has another key for the host | nobody is asked, the connect throws an `SshHostKeyException` about a `Changed` key, and its `Progress` shows that no login was begun |
 | `password` | logs in with the password alone | the method that `Info` names, and the user on the server |
 | `keyboard-interactive` | answers every prompt of the server with the password | the same |
 | `agent` | looks for the key in the user's agent with `SshAgentClient`, then logs in with it alone | the same |

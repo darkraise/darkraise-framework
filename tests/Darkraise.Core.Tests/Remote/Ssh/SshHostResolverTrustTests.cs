@@ -172,7 +172,7 @@ public sealed class SshHostResolverTrustTests : IDisposable
         // whether the first was stored.
         (string Lines, string Expected)[] rows =
         [
-            ("", "new asked accepted, changed asked accepted, stored False"),
+            ("", "new asked accepted, changed rejected, stored False"),
             ("StrictHostKeyChecking ask", "new asked accepted, changed rejected, stored False"),
             ("StrictHostKeyChecking yes", "new rejected, changed rejected, stored False"),
             ("StrictHostKeyChecking true", "new rejected, changed rejected, stored False"),
@@ -287,6 +287,38 @@ public sealed class SshHostResolverTrustTests : IDisposable
         Assert.Equal("rejected", await ShowAsync(verifier, Context("web", New) with { Certificate = Certify("web", 1) }));
     }
 
+    // The application would say yes to it. The key of a new host is asked about, so its callback is in place.
+    [Fact]
+    public async Task The_application_is_not_asked_about_a_changed_key_by_a_name_an_alias_or_at_a_jump_host()
+    {
+        _folder.Write(
+            "GlobalKnownHostsFile none\nHost web\n ProxyJump gate\nHost other\n HostKeyAlias cluster\n",
+            ".ssh",
+            "config"
+        );
+        string known = $"web {Old}\ngate {Old}\ncluster {Old}\n";
+        string file = _folder.Write(known, ".ssh", "known_hosts");
+        SshHostResolver resolver = _folder.MakeResolver(
+            (prompt, _) =>
+            {
+                _prompts.Add(prompt);
+                return ValueTask.FromResult(HostKeyAnswer.AcceptOnce);
+            }
+        );
+        SshResolvedHost web = await resolver.ResolveAsync("web", Token);
+        SshResolvedHost other = await resolver.ResolveAsync("other", Token);
+        Assert.IsType<ConfiguredHostKeyVerifier>(other.Options.HostKeyVerifier);
+
+        foreach (SshConnectionOptions options in new[] { web.Options, Assert.Single(web.JumpHosts), other.Options })
+        {
+            Assert.Equal("rejected", await ShowAsync(options.HostKeyVerifier, options.Host));
+        }
+
+        Assert.Empty(_prompts);
+        Assert.Equal(known, await File.ReadAllTextAsync(file, Token));
+        Assert.Equal("asked accepted", await ShowAsync(web.Options.HostKeyVerifier, "db"));
+    }
+
     [Fact]
     public async Task An_application_that_answers_nothing_connects_to_known_hosts_alone()
     {
@@ -353,9 +385,10 @@ public sealed class SshHostResolverTrustTests : IDisposable
 
         Assert.Same(web, await VerifierOfAsync(resolver, "db"));
         Assert.Same(web, await VerifierOfAsync(resolver, "alias"));
+        Assert.Same(web, await VerifierOfAsync(resolver, "asked"));
         Assert.Same(await VerifierOfAsync(resolver, "batch"), await VerifierOfAsync(resolver, "strict"));
         Assert.NotSame(await VerifierOfAsync(resolver, "stores"), await VerifierOfAsync(resolver, "silent"));
-        foreach (string host in new[] { "hashed", "asked", "strict", "stores", "other", "less" })
+        foreach (string host in new[] { "hashed", "strict", "stores", "other", "less" })
         {
             Assert.NotSame(web, await VerifierOfAsync(resolver, host));
         }

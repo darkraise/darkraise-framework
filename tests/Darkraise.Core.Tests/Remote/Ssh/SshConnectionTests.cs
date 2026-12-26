@@ -8,9 +8,11 @@ using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.KnownHosts;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Connections;
+using Darkraise.Tests.Remote.Ssh.KnownHosts;
 using Darkraise.Tests.Remote.Ssh.Transport;
 
 namespace Darkraise.Tests.Remote.Ssh;
@@ -279,6 +281,55 @@ public sealed class SshConnectionTests
         Assert.True(info.UsesStrictKeyExchange);
         Assert.Equal("password", info.AuthenticationMethod);
         Assert.False(connection.Closed.IsCompleted);
+    }
+
+    // The verifier's prompt would say yes. With the server's own key in the file the same connect
+    // goes through.
+    [Fact(Timeout = Limit)]
+    public async Task A_host_that_shows_another_key_is_refused_unasked_and_before_the_login()
+    {
+        using var folder = new KnownHostsFolder();
+        int asked = 0;
+        var verifier = new KnownHostsVerifier(
+            folder.Write($"{SshFace.Host} {PeerKeys.OtherEd25519Host.PublicKey}\n"),
+            (_, _) =>
+            {
+                Interlocked.Increment(ref asked);
+                return ValueTask.FromResult(HostKeyAnswer.AcceptAndRemember);
+            }
+        )
+        {
+            ReadOnlyFiles = [],
+        };
+
+        await using (var peer = new SshServerPeer())
+        {
+            var progress = new RecordingProgress();
+            SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() =>
+                SshConnection.ConnectAsync(OptionsOver(peer, progress), Token)
+            );
+            Assert.Equal(HostKeyStatus.Changed, refused.Status);
+            Assert.Equal(PeerKeys.Ed25519Host.PublicKey, refused.Context.Key);
+            Assert.Equal(RemotePhase.HostKeyVerification, progress.Steps.Last().Phase);
+        }
+
+        folder.Write($"{SshFace.Host} {PeerKeys.Ed25519Host.PublicKey}\n");
+        await using (var peer = new SshServerPeer())
+        {
+            var progress = new RecordingProgress();
+            await using SshConnection connection = await SshConnection.ConnectAsync(OptionsOver(peer, progress), Token);
+            Assert.Equal(RemotePhase.Authentication, progress.Steps.Last().Phase);
+        }
+
+        Assert.Equal(0, asked);
+
+        SshConnectionOptions OptionsOver(SshServerPeer peer, RecordingProgress progress)
+        {
+            SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
+            options.HostKeyVerifier = verifier;
+            options.Progress = progress;
+            return options;
+        }
     }
 
     // The policy of the options reaches the negotiation, and under counter mode each direction has a MAC of its own.

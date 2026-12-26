@@ -121,40 +121,36 @@ to give. `Socks5Route` asks for it when the proxy wants a login, `HttpConnectRou
 ## Host keys
 
 The host proves with its key that it is the one the user means. `KnownHostsVerifier` judges the key by files in the
-format of OpenSSH's `known_hosts`, and asks a prompt about a key that they do not list:
+format of OpenSSH's `known_hosts`, and asks a prompt about the key of a host that they do not know:
 
 ```csharp
 async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
 {
-    RemoteEndpoint host = prompt.Context.Endpoint;
-    string fingerprint = prompt.Context.Fingerprint;
-    if (prompt.Status == HostKeyStatus.Changed)
-    {
-        // This is what an attack looks like, so there is no button for it.
-        await WarnUserAsync($"{host} shows another key than before: {fingerprint}", cancellationToken);
-        return HostKeyAnswer.Reject;
-    }
-
-    bool isRight = await AskUserAsync($"{host} is new. Is this its key? {fingerprint}", cancellationToken);
+    // Only a host that is not known gets here. One that shows another key than before is refused without a question.
+    string question = $"{prompt.Context.Endpoint} is new. Is this its key? {prompt.Context.Fingerprint}";
+    bool isRight = await AskUserAsync(question, cancellationToken);
     return isRight ? HostKeyAnswer.AcceptAndRemember : HostKeyAnswer.Reject;
 }
 ```
 
-`WarnUserAsync` and `AskUserAsync` stand for the application's own dialogs.
+`AskUserAsync` stands for a dialog of the application, in which a person compares the fingerprint with one they have from
+somewhere else.
 
-- **The two questions are not alike.** `Unknown` is a first contact, at which a person compares the fingerprint with one
-  they have from somewhere else. `Changed` means that a known host shows another key now. It happens when a host is
-  installed again, and it is also what somebody who sits between the two sides looks like. Never present it as a first
-  contact.
+- **A changed key is refused without a question.** The connect throws an `SshHostKeyException` whose `Status` is
+  `Changed`, and nothing of the login was sent. It happens when a host is installed again, and it is also what somebody
+  who sits between the two sides looks like. That holds too when the host has come to be known by another key while a
+  question about it was open.
+- **`AsksAboutChangedKeys`** is for an application that wants to ask a person about such a key all the same: its prompt
+  is then told `Changed` in place of `Unknown`, with the `KnownKeys` of the host. Never present that as a first contact.
 - **Make one verifier for all connections.** When several connects meet the same new key at once, one of them asks and
   the others take its answer. With a verifier for each connect, each would ask.
-- **Without a prompt** the verifier rejects both, which is right for a program without a person at it.
+- **Without a prompt** the verifier rejects new hosts too, which is right for a program without a person at it.
 - **To share OpenSSH's files,** give the verifier `new KnownHostsFile(KnownHostsFile.DefaultPath)`, the user's
   `~/.ssh/known_hosts`, and leave `ReadOnlyFiles` at its default: the system's `/etc/ssh/ssh_known_hosts` and
   `ssh_known_hosts2` on Linux and macOS, and none on Windows. Those are read and never written.
 - `HashNewHosts` stores the names of new hosts as hashes. When a key cannot be stored, it is accepted once and
   `WriteFailed` is told.
-- A key on a `@revoked` line is refused without a question. A certificate on such a line stands for the key in it,
+- A key on a `@revoked` line is refused without a question, with `AsksAboutChangedKeys` too. A certificate on such a line stands for the key in it,
   whoever signed it. A `@cert-authority` line names an authority whose certificates are trusted (Certificates below). A
   file that cannot be read refuses every host, because it might have known the key. A `@revoked` line that cannot be
   read revokes nothing, and a warning in the log names it.
@@ -989,8 +985,8 @@ could not be stored. `Progress`, `Banner` and `Limits` are set on each host, tho
   `ProxyCommand` the connection goes straight to the host. A `RefuseConnection` alone stops the resolver all the same.
   `NotApplied` has every line that is not applied and asks for something; `IsSecurityRelevant` marks the ones that
   `AllowUnapplied` let pass.
-- **`StrictHostKeyChecking no` never accepts a changed key.** It is taken for `accept-new`: the key of a new host is
-  stored without a question, and one that has changed is rejected.
+- **A key that has changed is refused,** whatever the files say, and `ConfirmHostKey` is not asked about it.
+  `StrictHostKeyChecking no` is taken for `accept-new`: the key of a new host is stored without a question.
 - **A `HostKeyAlias` stands for the host** where its key is looked up and stored. It is then the `Endpoint` of a
   prompt and of an `SshHostKeyException`, with port 22.
 - **A `ProxyJump` belongs under a `Host` line.** One that holds for every host holds for the jump host too, and the
@@ -1218,11 +1214,6 @@ SshCertificate? shown = connection.Info.HostCertificate;
 
 async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
 {
-    if (prompt.Status == HostKeyStatus.Changed)
-    {
-        return HostKeyAnswer.Reject;
-    }
-
     string question = $"{prompt.Context.Endpoint} is new. Is this its key? {prompt.Context.Fingerprint}";
     if (prompt.CertificateProblem is { } problem)
     {

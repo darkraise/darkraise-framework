@@ -64,11 +64,6 @@ public sealed class SshConnectionCertificateTests
 
         async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
         {
-            if (prompt.Status == HostKeyStatus.Changed)
-            {
-                return HostKeyAnswer.Reject;
-            }
-
             string question = $"{prompt.Context.Endpoint} is new. Is this its key? {prompt.Context.Fingerprint}";
             if (prompt.CertificateProblem is { } problem)
             {

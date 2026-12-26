@@ -609,6 +609,7 @@ Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile Task<Int32> RemoveAsync(RemoteEnd
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile new(String path, RemoteLimits? limits = null)
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsFile static String DefaultPath { get; }
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier Action<KnownHostsWriteFailure>? WriteFailed { get; init; }
+Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier Boolean AsksAboutChangedKeys { get; init; }
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier Boolean HashNewHosts { get; init; }
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier IReadOnlyList<KnownHostsFile> ReadOnlyFiles { get; init; }
 Darkraise.Remote.Ssh.KnownHosts.KnownHostsVerifier ISimpleLogger? Logger { get; init; }

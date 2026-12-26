@@ -15,7 +15,7 @@ puts the names of the right ones here instead. A phase that changes such a rule,
 | F4 | 13 | `Ssh/Configuration/SshConfigurationQuery.cs`, `ToString`: the command is printed | O4 | 4 |
 | F5 | 2 | `H/KnownHostsVerifier.cs`, `VerifyAsync`: a changed key is asked about without the option | N10 | 5 |
 | F6 | 2 | The same, `AskUntilItHoldsAsync`: a yes counts although the host became `Changed` meanwhile | N11 | 5 |
-| F7 | 2 | The same, `VerifyAsync`: one that waits takes the other's yes and reads no file again | N12 | 5 |
+| F7 | 2 | The same, `VerifyAsync`: one that waits takes the other's yes and reads no file again | KnownHostsVerifierTests.A_yes_that_held_for_one_connect_is_none_for_those_that_find_another_key | 5 |
 | F8 | 2 | `H/KnownHostsJudgement.cs`: with the option a revoked key is a question | N14 | 5 |
 | F9 | 2 | `Ssh/SshHostResolverTrust.cs`: the resolver sets the option | N15 | 5 |
 | F10 | 2 | The same: `accept-new` says yes to whatever it hears, and hears `Changed` | SshHostResolverTrustTests.A_key_that_has_changed_is_rejected_where_new_ones_are_stored | 5 |

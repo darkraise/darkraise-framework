@@ -76,6 +76,65 @@ FAULTS = [
         """(string.IsNullOrEmpty(Command) ? "" : Planted.On("F4") ? Command : "(not shown)")""",
         ["SshConfigurationQueryTests.The_text_of_a_query_never_shows_the_command"],
     ),
+    Fault(
+        "F5",
+        "Ssh/KnownHosts/KnownHostsVerifier.cs",
+        "context, AsksAboutChangedKeys, Time,",
+        """context, AsksAboutChangedKeys || Planted.On("F5"), Time,""",
+        [
+            "KnownHostsVerifierTests.A_changed_key_is_refused_without_a_question",
+            "SshConnectionTests.A_host_that_shows_another_key_is_refused_unasked_and_before_the_login",
+        ],
+    ),
+    Fault(
+        "F6",
+        "Ssh/KnownHosts/KnownHostsVerifier.cs",
+        "            if (!judgement.IsQuestion(shown.Status, shown.Problem))\n",
+        """            if (!Planted.On("F6") && !judgement.IsQuestion(shown.Status, shown.Problem))\n""",
+        ["KnownHostsVerifierTests.A_host_that_is_known_by_another_key_by_the_time_of_the_answer_is_refused"],
+    ),
+    Fault(
+        "F7",
+        "Ssh/KnownHosts/KnownHostsVerifier.cs",
+        "                if (Accepts(outcome.Answer))\n",
+        """                if (!Planted.On("F7") && Accepts(outcome.Answer))\n""",
+        ["KnownHostsVerifierTests.A_yes_that_held_for_one_connect_is_none_for_those_that_find_another_key"],
+    ),
+    Fault(
+        "F8",
+        "Ssh/KnownHosts/KnownHostsJudgement.cs",
+        "        if (KnownHostsText.Revoked(context, finding) is { } revoked)\n",
+        """        if (!(asksAboutChangedKeys && Planted.On("F8")) && KnownHostsText.Revoked(context, finding) is { } revoked)\n""",
+        ["KnownHostsVerifierTests.A_revoked_key_is_refused_without_a_question_and_the_line_is_named"],
+    ),
+    Fault(
+        "F9",
+        "Ssh/SshHostResolverTrust.cs",
+        "                HashNewHosts = rules.HashesHosts,\n",
+        """                AsksAboutChangedKeys = Planted.On("F9"),
+                HashNewHosts = rules.HashesHosts,
+""",
+        [
+            "SshHostResolverTrustTests.The_application_is_not_asked_about_a_changed_key_"
+            "by_a_name_an_alias_or_at_a_jump_host"
+        ],
+    ),
+    # Two places: the verifier lets the changed key through to the question, and the resolver's answer is a yes.
+    Fault(
+        "F10",
+        "Ssh/KnownHosts/KnownHostsJudgement.cs",
+        "Status == HostKeyStatus.Changed && !asksAboutChangedKeys)",
+        """Status == HostKeyStatus.Changed && !asksAboutChangedKeys && !Planted.On("F10"))""",
+        ["SshHostResolverTrustTests.A_key_that_has_changed_is_rejected_where_new_ones_are_stored"],
+    ),
+    Fault(
+        "F10",
+        "Ssh/SshHostResolverTrust.cs",
+        "            { Status: HostKeyStatus.Unknown, CertificateProblem: null } => ValueTask",
+        """            _ when Planted.On("F10") => ValueTask.FromResult(HostKeyAnswer.AcceptAndRemember),
+            { Status: HostKeyStatus.Unknown, CertificateProblem: null } => ValueTask""",
+        ["SshHostResolverTrustTests.A_key_that_has_changed_is_rejected_where_new_ones_are_stored"],
+    ),
 ]
 
 

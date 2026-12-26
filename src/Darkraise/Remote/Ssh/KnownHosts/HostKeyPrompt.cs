@@ -8,11 +8,11 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The two cases are not alike. <see cref="HostKeyStatus.Unknown"/> is a first contact, at which a person compares the
-/// fingerprint with one they have from somewhere else. <see cref="HostKeyStatus.Changed"/> means that the host is known and shows
-/// another key now. This is what an attack looks like: whoever sits between this side and the host can only show a key of their
-/// own. Say so, show the known keys beside the new one, and never present it as a first contact or make accepting it the easy
-/// answer.
+/// <see cref="HostKeyStatus.Unknown"/> is a first contact, at which a person compares the fingerprint with one they have from
+/// somewhere else. The other case comes only with <see cref="KnownHostsVerifier.AsksAboutChangedKeys"/>:
+/// <see cref="HostKeyStatus.Changed"/> means that the host is known and shows another key now. This is what an
+/// attack looks like: whoever sits between this side and the host can only show a key of their own. Say so, show the known keys
+/// beside the new one, and never present it as a first contact or make accepting it the easy answer.
 /// </para>
 /// <para>
 /// A third thing deserves a second look: <see cref="CertificateProblem"/>. When it is not null, an authority of the application
