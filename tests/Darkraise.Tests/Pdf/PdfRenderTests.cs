@@ -415,6 +415,39 @@ public class PdfRenderTests
         );
     }
 
+    [Fact]
+    public void Layers_that_depend_on_themselves_or_on_many_are_found_out_once()
+    {
+        const int Deep = 40;
+        string[] expressions =
+        [
+            .. Enumerable.Range(7, Deep).Select(i => $"[/Or {string.Concat(Enumerable.Repeat($"{i + 1} 0 R ", 30))}]"),
+            "[/Not<</Type/OCG>>]",
+        ];
+        Draw(
+            "/OC /Loop BDC 0 0 9 9 re f EMC /OC /Many BDC 0 0 9 9 re f EMC",
+            "/Properties<</Loop 5 0 R/Many 6 0 R>>",
+            ["<</Type/OCMD/OCGs 5 0 R>>", "<</Type/OCMD/VE 7 0 R>>", .. expressions]
+        );
+    }
+
+    [Fact]
+    public void Tiles_too_far_out_and_pictures_pressed_to_a_line_take_little()
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Draw(
+            "/Pattern cs /P scn 0 0 600 800 re f q 30000 30000 29999 30000 -9000 -9000 cm /I Do Q",
+            "/Pattern<</P 5 0 R>>/XObject<</I 6 0 R>>",
+            PdfFiles.Stream(
+                "/PatternType 1/PaintType 1/BBox[0 0 1 1]/XStep 1/YStep 1/Matrix[1 0 0 1 1000000000000 0]/Resources<<>>",
+                "0 0 1 1 re f"
+            ),
+            PdfFiles.Stream("/Subtype/Image/Width 2/Height 2/ColorSpace/DeviceGray/BitsPerComponent 8", "\0\xFF\xFF\0")
+        );
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 64 << 20);
+    }
+
     private static PixelBuffer Draw(string content, string? resources = null, params string[] objects)
     {
         using PdfDocument document = PdfDocument.Open(PdfFiles.Show(content, resources, objects));

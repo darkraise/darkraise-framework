@@ -47,7 +47,7 @@ internal sealed partial class PageRenderer
         _canvas = canvas;
         _contents = new PdfWork(file.Limits.MaxContentBytes, "page contents");
         _work = new PdfWork(file.Limits.MaxDrawingWork, "drawing a page");
-        _layers = new OptionalContent(file);
+        _layers = new OptionalContent(file, _work);
         _cancellationToken = cancellationToken;
     }
 
@@ -387,7 +387,10 @@ internal sealed partial class PageRenderer
                 PdfStream? form = GetAppearance(note);
                 if (form is null)
                 {
-                    if (note.GetDictionary("AP") is not null || AnnotationForm.Create(note, _contents) is not { } drawn)
+                    if (
+                        note.GetDictionary("AP")?["N"] is not (null or PdfNull)
+                        || AnnotationForm.Create(note, _contents) is not { } drawn
+                    )
                         continue;
                     (form, place) = drawn;
                 }

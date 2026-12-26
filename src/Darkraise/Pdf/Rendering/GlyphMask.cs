@@ -34,7 +34,7 @@ internal sealed class GlyphMask : IPlacedMask
         _pixels = [];
         if (Area.IsEmpty)
             return;
-        work.Charge(((long)image.Width * image.Height) + (4L * Area.Width * Area.Height));
+        work.Charge((image.Height * ((long)image.Width + Area.Width)) + (4L * Area.Width * Area.Height));
         _pixels = new Vector4[Area.Width * Area.Height];
         var row = new float[Area.Width];
         var bytes = new byte[image.Width];

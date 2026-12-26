@@ -144,7 +144,8 @@ internal sealed class ContentColor
     {
         Space = space;
         _values = values;
-        Rgb = space.TryGetRgb(values, out Vector3 rgb) ? Round(rgb) : null;
+        // A pattern space has no colour until a pattern is chosen.
+        Rgb = space.Family != PdfColorFamily.Pattern && space.TryGetRgb(values, out Vector3 rgb) ? Round(rgb) : null;
     }
 
     private ContentColor(PatternColorSpace space, float[] values, PdfObject pattern, in Matrix3x2 around)

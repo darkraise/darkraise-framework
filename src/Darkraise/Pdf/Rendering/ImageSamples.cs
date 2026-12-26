@@ -31,7 +31,7 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
     internal int Stride => GetStride(Width, Bits, Components);
 
     /// <summary>The space a JPEG 2000 file says its colours are in.</summary>
-    internal Jp2ColourSpace Space { get; init; }
+    internal Jp2ColourSpace? Space { get; init; }
 
     internal static int GetStride(int width, int bits, int components) =>
         checked((int)((((long)width * bits * components) + 7) / 8));

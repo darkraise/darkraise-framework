@@ -10,12 +10,15 @@ using Darkraise.Pdf.Objects;
 namespace Darkraise.Pdf.Rendering;
 
 /// <summary>Which parts of a file's pages are shown on a screen, as the file sets it.</summary>
-internal sealed class OptionalContent(PdfFile file)
+/// <param name="file">The file.</param>
+/// <param name="work">What finding out counts for.</param>
+internal sealed class OptionalContent(PdfFile file, PdfWork work)
 {
     private const int MaxDepth = 32;
 
     private readonly PdfDictionary? _properties = file.Root.GetDictionary("OCProperties");
-    private readonly Dictionary<PdfDictionary, bool> _known = [];
+    private readonly Dictionary<PdfObject, bool> _known = [];
+    private int _depth;
 
     internal bool IsShown(ContentMark? mark)
     {
@@ -33,13 +36,26 @@ internal sealed class OptionalContent(PdfFile file)
     {
         if (layers is null)
             return true;
-        if (!_known.TryGetValue(layers, out bool isShown))
-        {
-            isShown = layers.GetName("Type") is null or "OCG" ? IsLayerShown(layers) : IsMembershipShown(layers);
-            _known[layers] = isShown;
-        }
+        return Find(
+            layers,
+            true,
+            () => layers.GetName("Type") is null or "OCG" ? IsLayerShown(layers) : IsMembershipShown(layers)
+        );
+    }
 
-        return isShown;
+    // Finds out once about each layer and expression. One that depends on itself, or lies too deep, has the usual answer.
+    private bool Find(PdfObject source, bool usual, Func<bool> find)
+    {
+        if (_known.TryGetValue(source, out bool known))
+            return known;
+        if (_depth == MaxDepth)
+            return usual;
+        work.Charge(1);
+        _known[source] = usual;
+        _depth++;
+        known = find();
+        _depth--;
+        return _known[source] = known;
     }
 
     private static string? GetText(PdfObject value) =>
@@ -91,7 +107,7 @@ internal sealed class OptionalContent(PdfFile file)
     private bool IsMembershipShown(PdfDictionary membership)
     {
         if (membership.GetArray("VE") is { } expression)
-            return Evaluate(expression, 0);
+            return Evaluate(expression);
         if (membership["OCGs"] is PdfDictionary only)
             return IsShown(only);
         if (membership["OCGs"] is not PdfArray layers)
@@ -113,13 +129,14 @@ internal sealed class OptionalContent(PdfFile file)
         return !hasLayer || policy is "AllOn" or "AllOff";
     }
 
-    private bool Evaluate(PdfArray expression, int depth)
+    private bool Evaluate(PdfArray expression) => Find(expression, false, () => EvaluateOnce(expression));
+
+    private bool EvaluateOnce(PdfArray expression)
     {
-        if (depth > MaxDepth)
-            return false;
+        work.Charge(expression.Count);
         string? operation = GetText(expression[0]);
         if (operation == "Not")
-            return expression[1] is PdfDictionary or PdfArray && !EvaluateOperand(expression[1], depth);
+            return expression[1] is PdfDictionary or PdfArray && !EvaluateOperand(expression[1]);
         if (operation is not ("Or" or "And"))
             return false;
         bool value = operation == "And" && expression.Count > 1;
@@ -127,18 +144,18 @@ internal sealed class OptionalContent(PdfFile file)
         {
             if (expression[i] is PdfNull)
                 continue;
-            bool operand = EvaluateOperand(expression[i], depth);
+            bool operand = EvaluateOperand(expression[i]);
             value = operation == "Or" ? value || operand : value && operand;
         }
 
         return value;
     }
 
-    private bool EvaluateOperand(PdfObject operand, int depth) =>
+    private bool EvaluateOperand(PdfObject operand) =>
         operand switch
         {
             PdfDictionary layer => IsShown(layer),
-            PdfArray expression => Evaluate(expression, depth + 1),
+            PdfArray expression => Evaluate(expression),
             _ => false,
         };
 }

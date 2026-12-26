@@ -15,6 +15,8 @@ namespace Darkraise.Pdf.Rendering;
 internal sealed class PlacedImage : IPlacedMask
 {
     private const int FixedOne = 256;
+    private const int FewPixels = 1 << 20;
+    private const int MostStretched = 8;
 
     private readonly ImageStretcher? _stretcher;
     private readonly int _channels;
@@ -89,17 +91,27 @@ internal sealed class PlacedImage : IPlacedMask
 
         int width = GetLength(a, b),
             height = GetLength(c, d);
-        var toPage = new Matrix3x2(a / width, b / width, -c / height, -d / height, c + matrix.M31, d + matrix.M32);
-        if (width == 0 || height == 0 || !Matrix3x2.Invert(toPage, out Matrix3x2 toStretched))
+        long most = Math.Max(FewPixels, MostStretched * (long)Area.Width * Area.Height);
+        Matrix3x2 toStretched;
+        while (true)
         {
-            Area = default;
-            return;
+            var toPage = new Matrix3x2(a / width, b / width, -c / height, -d / height, c + matrix.M31, d + matrix.M32);
+            if (width == 0 || height == 0 || !Matrix3x2.Invert(toPage, out toStretched))
+            {
+                Area = default;
+                return;
+            }
+
+            _part = RectI.Intersect(
+                Pixels.Around(new ContentBox(Area.X, Area.Y, Area.Right, Area.Bottom).Transform(toStretched)),
+                new RectI(0, 0, width, height)
+            );
+            if ((long)_part.Width * _part.Height <= most)
+                break;
+            // An image pressed almost to a line would need far more pixels than are seen.
+            (width, height) = ((width + 1) / 2, (height + 1) / 2);
         }
 
-        _part = RectI.Intersect(
-            Pixels.Around(new ContentBox(Area.X, Area.Y, Area.Right, Area.Bottom).Transform(toStretched)),
-            new RectI(0, 0, width, height)
-        );
         if (_part.IsEmpty)
         {
             Area = default;

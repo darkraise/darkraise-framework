@@ -103,7 +103,10 @@ internal sealed partial class PageRenderer
             firstRow = Math.Ceiling((seen.Bottom - box.Top) / (double)stepY),
             lastRow = Math.Floor((seen.Top - box.Bottom) / (double)stepY),
             count = Math.Max(0, lastColumn - firstColumn + 1) * Math.Max(0, lastRow - firstRow + 1);
-        if (count > 0 && count * ObjectCost < int.MaxValue)
+        // Tiles further out than this have no exact place.
+        const double Furthest = 1 << 30;
+        bool isNear = Math.Min(firstColumn, firstRow) > -Furthest && Math.Max(lastColumn, lastRow) < Furthest;
+        if (count > 0 && isNear && count * ObjectCost < int.MaxValue)
         {
             _work.Charge((long)count * ObjectCost);
             bool isWhole = !_canvas.IsPlain;
@@ -144,6 +147,7 @@ internal sealed partial class PageRenderer
         {
             for (int row = tiling.FirstRow; row <= tiling.LastRow; row++)
             {
+                _cancellationToken.ThrowIfCancellationRequested();
                 Vector2 move = tiling.GetMove(column, row);
                 DrawObjects(content.Objects, toPixels * Matrix3x2.CreateTranslation(move));
             }
@@ -164,14 +168,14 @@ internal sealed partial class PageRenderer
         RectI bounds = _canvas.ClipBounds;
         if (isSeamless)
         {
-            int left = Round(tiling.Matrix.M31),
+            long left = Round(tiling.Matrix.M31),
                 top = Round(tiling.Matrix.M32),
-                column = (int)Math.Floor((bounds.X - left) / (double)width),
-                row = (int)Math.Floor((bounds.Y - top) / (double)height);
-            for (int y = top + (row * height); y < bounds.Bottom; y += height)
+                column = (long)Math.Floor((bounds.X - left) / (double)width),
+                row = (long)Math.Floor((bounds.Y - top) / (double)height);
+            for (long y = top + (row * height); y < bounds.Bottom; y += height)
             {
-                for (int x = left + (column * width); x < bounds.Right; x += width)
-                    Copy(x, y);
+                for (long x = left + (column * width); x < bounds.Right; x += width)
+                    Copy((int)x, (int)y);
             }
 
             return;
@@ -188,6 +192,7 @@ internal sealed partial class PageRenderer
 
         void Copy(int x, int y)
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             var place = new RectI(x, y, width, height);
             RectI shown = RectI.Intersect(place, bounds);
             if (shown.IsEmpty)

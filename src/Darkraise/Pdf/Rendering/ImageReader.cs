@@ -137,7 +137,9 @@ internal sealed class ImageReader(PdfFile file, PdfWork work, SizeI needed, Canc
         int count = samples.Components,
             highest = (1 << samples.Bits) - 1;
         var components = new ImageComponent[count];
-        PdfArray? decode = dictionary.GetArray("Decode"),
+        // A JPEG 2000 picture that says itself what its numbers are is not decoded again.
+        bool isOwn = samples.Space is not null && dictionary["ColorSpace"] is PdfNull;
+        PdfArray? decode = isOwn ? null : dictionary.GetArray("Decode"),
             hidden = dictionary["SMask"] is PdfNull ? dictionary.GetArray("Mask") : null;
         if (hidden is not null && hidden.Count < count * 2)
             hidden = null;
