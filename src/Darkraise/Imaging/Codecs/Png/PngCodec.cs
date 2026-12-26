@@ -175,7 +175,7 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
     {
         ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
         cancellationToken.ThrowIfCancellationRequested();
-        var png = PngChunkReader.Read(source, request.Limits, cancellationToken, SkipsMetadata);
+        var png = PngChunkReader.Read(source, request.Limits, SkipsMetadata, cancellationToken);
         request.Limits.CheckImage(png.Header.Width, png.Header.Height);
         int frameCount = png.Animation?.NumFrames ?? 1;
         if (request.Frame >= frameCount)
