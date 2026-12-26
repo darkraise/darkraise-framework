@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   backend and a font list that lay out and draw paragraphs, runs, right-to-left text, colour emoji and fallback fonts with
   the framework's own shaper and canvas, by the rules of the DirectWrite backend. A run's own colour is honoured; tracking
   and baseline shifts are not.
+- `Darkraise.Text.Fonts.Subsetting`: `FontSubsetter.Create` makes a font of a document's glyphs for embedding in PDF, from
+  every outline format the font reader takes and at any place on a variable font's axes. Fuzz target `font-subset`.
 - `Darkraise.Text.FontCollections`: `FontCollection` finds fonts by family and style, and for the characters of a text, in
   files, folders, bytes or the system's font folders. README `src/Darkraise/Text/FontCollections/README.md`.
 - `HeicCodec.Encode` and `HeicEncoderOptions` (`Darkraise.Imaging.Codecs.Heic`): HEIC stills through an HEVC intra

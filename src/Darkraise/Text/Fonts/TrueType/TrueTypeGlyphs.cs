@@ -92,7 +92,7 @@ internal sealed class TrueTypeGlyphs
     {
         try
         {
-            return TrueTypeGlyph.ParseBounds(Data(glyphId).Span);
+            return TrueTypeGlyph.ParseBounds(GetData(glyphId).Span);
         }
         catch (MalformedFileException e)
         {
@@ -105,7 +105,7 @@ internal sealed class TrueTypeGlyphs
     {
         try
         {
-            return TrueTypeGlyph.ParseBounds(Data(glyphId).Span)?.YMax ?? 0;
+            return TrueTypeGlyph.ParseBounds(GetData(glyphId).Span)?.YMax ?? 0;
         }
         catch (MalformedFileException e)
         {
@@ -115,7 +115,7 @@ internal sealed class TrueTypeGlyphs
 
     public TrueTypeGlyph Read(int glyphId, GlyphWork work) =>
         glyphId < _glyphCount
-            ? TrueTypeGlyph.Parse(Data(glyphId), work)
+            ? TrueTypeGlyph.Parse(GetData(glyphId), work)
             : throw new MalformedFileException($"A component names glyph {glyphId} of {_glyphCount}.");
 
     // The glyph's own phantom points, whatever its components say.
@@ -150,5 +150,5 @@ internal sealed class TrueTypeGlyphs
     public ReadOnlySpan<PointDelta> GetDeltas(int glyphId, TrueTypeGlyph glyph, ReadOnlySpan<float> location, GlyphWork work) =>
         _variations is null || location.IsEmpty ? [] : _variations.GetDeltas(glyphId, glyph, location, work);
 
-    private ReadOnlyMemory<byte> Data(int glyphId) => _data[_locations.GetRange(glyphId)];
+    public ReadOnlyMemory<byte> GetData(int glyphId) => _data[_locations.GetRange(glyphId)];
 }

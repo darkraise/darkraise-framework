@@ -160,6 +160,13 @@ internal sealed class NameTable
         return null;
     }
 
+    public static bool IsUnicode(NameRecord record) =>
+        record.Platform == UnicodePlatform || record is { Platform: WindowsPlatform, Encoding: 0 or 1 or 10 };
+
+    // Empty when the record's bytes are outside the table.
+    public ReadOnlySpan<byte> GetBytes(NameRecord record) =>
+        _storage + record.Offset + record.Length <= _data.Length ? _data.Span.Slice(_storage + record.Offset, record.Length) : [];
+
     // Null when the record's bytes are outside the table or are not text in its encoding.
     public string? Decode(NameRecord record)
     {
