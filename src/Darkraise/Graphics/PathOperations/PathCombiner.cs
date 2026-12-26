@@ -209,14 +209,16 @@ internal sealed class PathCombiner
     private void Meet(in Piece a, List<double> cutsA, in Piece b, List<double> cutsB)
     {
         // An end that lies on the other piece cuts it there. Two that lie on each other between their ends meet nowhere else.
+        int before = cutsA.Count;
         int ends = End(a, a.From, b, cutsB) + End(a, a.To, b, cutsB) + End(b, b.From, a, cutsA) + End(b, b.To, a, cutsA);
-        if (ends >= 2 && LieTogether(a, cutsA, b))
+        if (ends >= 2 && LieTogether(a, [a.From, a.To, .. cutsA[before..]], b))
             return;
         Meet(a, a.From, a.To, cutsA, b, b.From, b.To, cutsB, 0);
     }
 
     private int End(in Piece of, double at, in Piece on, List<double> cuts)
     {
+        Step();
         PointD point = PointOf(of, at);
         double t = Nearest(on, point);
         if (Distance(PointOf(on, t), point) > _near)
@@ -225,12 +227,12 @@ internal sealed class PathCombiner
         return 1;
     }
 
-    // Whether the part of a between its first and last cut that lie on b runs along b.
-    private bool LieTogether(in Piece a, List<double> cuts, in Piece b)
+    // Whether the part of a between the first and the last of some places that lie on b runs along b.
+    private bool LieTogether(in Piece a, ReadOnlySpan<double> places, in Piece b)
     {
         double first = double.PositiveInfinity,
             last = double.NegativeInfinity;
-        foreach (double t in cuts)
+        foreach (double t in places)
         {
             if (!On(a, t, b))
                 continue;
@@ -254,12 +256,13 @@ internal sealed class PathCombiner
         return Distance(PointOf(b, Nearest(b, point)), point) <= _near;
     }
 
-    // The place of a piece that has a point's x, or its y when the piece is steeper than wide.
+    // The place of a piece that has a point's x or the one that has its y, whichever is closer to the point: where a piece
+    // turns across an axis, that axis tells its place badly.
     private double Nearest(in Piece piece, PointD point)
     {
-        PointD a = PointOf(piece, piece.From),
-            b = PointOf(piece, piece.To);
-        return Math.Abs(b.X - a.X) >= Math.Abs(b.Y - a.Y) ? WhereX(piece, point.X) : WhereY(piece, point.Y);
+        double x = WhereX(piece, point.X),
+            y = WhereY(piece, point.Y);
+        return Distance(PointOf(piece, x), point) <= Distance(PointOf(piece, y), point) ? x : y;
     }
 
     private double WhereX(in Piece piece, double x)
@@ -546,9 +549,8 @@ internal sealed class PathCombiner
             int[] windings = new int[2];
             double line = toTheRight ? from.Y : from.X;
             (int, int) skipped = Key(_pieces[except]);
-            for (int i = tree.Next(0, line); i >= 0; i = tree.Next(i + 1, line))
+            for (int i = Next(0); i >= 0; i = Next(i + 1))
             {
-                Step();
                 Piece other = _pieces[i];
                 PointD a = _vertices[other.Start],
                     b = _vertices[other.End];
@@ -568,6 +570,13 @@ internal sealed class PathCombiner
             }
 
             return windings;
+
+            int Next(int index)
+            {
+                int found = tree.Next(index, line, out int looked);
+                Step(looked);
+                return found;
+            }
         }
 
         static (int, int) Key(in Piece piece) => (Math.Min(piece.Start, piece.End), Math.Max(piece.Start, piece.End));

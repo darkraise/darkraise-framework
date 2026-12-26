@@ -26,9 +26,12 @@ internal sealed class RangeTree
         }
     }
 
-    // The first range from an index on that holds a value, both ends included, or -1.
-    internal int Next(int index, double value)
+    internal int Next(int index, double value) => Next(index, value, out _);
+
+    // The first range from an index on that holds a value, both ends included, or -1; looked counts the ranges read.
+    internal int Next(int index, double value, out int looked)
     {
+        looked = 0;
         int level = 0;
         bool entered = false;
         while (true)
@@ -39,6 +42,7 @@ internal sealed class RangeTree
                 index /= Fan;
             }
 
+            looked++;
             (double From, double To)[] ranges = _levels[level];
             if (index >= ranges.Length)
                 return -1;

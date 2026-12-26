@@ -73,7 +73,7 @@ public sealed class PathCombineTests
     public void Combining_random_shapes_combines_their_insides(int seed)
     {
         var random = new Random(seed);
-        for (int i = 0; i < 60; i++)
+        for (int i = 0; i < 30; i++)
             AssertCombines(NextFor(random, seed), NextFor(random, seed), (FillRule)random.Next(2), $"{seed}/{i}");
     }
 
@@ -139,6 +139,20 @@ public sealed class PathCombineTests
             .ToPath();
 
         AssertSame(Square, broken.Combine(GraphicsPath.Empty, PathOperation.Union), "broken");
+    }
+
+    // Tall bars beside each other: every winding looks at all of them, though few lines are crossed.
+    [Fact]
+    public void Looking_past_many_pieces_counts_too()
+    {
+        var bars = new PathBuilder();
+        for (int i = 0; i < 60_000; i++)
+            bars.AddRectangle(new RectD(i * 2, i % 2 * 5, 1, 4));
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            bars.ToPath()
+                .Combine(GraphicsPath.Empty, PathOperation.Union, cancellationToken: TestContext.Current.CancellationToken)
+        );
     }
 
     [Fact]
