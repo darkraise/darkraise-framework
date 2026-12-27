@@ -1,9 +1,11 @@
 namespace Darkraise.Text.Html.Sanitizing;
 
 /// <summary>
-/// What <see cref="HtmlSanitizer"/> keeps. Names are compared without case. What runs scripts is never kept, whatever is
-/// named here: <c>script</c>, <c>style</c>, <c>iframe</c>, <c>object</c>, <c>svg</c>, <c>math</c> and the like, and every
-/// attribute that begins with <c>on</c>.
+/// What <see cref="HtmlSanitizer"/> keeps. Names are compared without case. Some things are never kept, whatever is named
+/// here: <c>script</c>, <c>style</c>, <c>iframe</c>, <c>object</c>, <c>svg</c>, <c>math</c>, <c>form</c>, <c>button</c>,
+/// <c>select</c>, <c>textarea</c> and the like; the attributes that begin with <c>on</c>, <c>srcdoc</c>, <c>srcset</c>,
+/// <c>imagesrcset</c> and <c>http-equiv</c>; and the schemes <c>javascript</c>, <c>vbscript</c> and <c>data</c>, the last but
+/// for pictures (<see cref="AllowDataImages"/>).
 /// </summary>
 public sealed class HtmlSanitizerOptions
 {
@@ -46,7 +48,7 @@ public sealed class HtmlSanitizerOptions
 
     /// <summary>
     /// The attributes that are kept. Without <c>class</c>, a class whose name begins with <c>language-</c> still stays on
-    /// code. An address in any of them is checked.
+    /// code. An address in any of them is checked. For <c>style</c> see <see cref="AllowedStyles"/>.
     /// </summary>
     public IReadOnlyCollection<string> AllowedAttributes { get; init; } = DefaultAttributes;
 

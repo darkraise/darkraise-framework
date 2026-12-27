@@ -137,17 +137,12 @@ public sealed class FormFieldState
 
     private void ReadOptions()
     {
-        var options = new List<HtmlElement>();
-        foreach (HtmlElement child in Element.Children)
-        {
-            if (child.LocalName == "option")
-                options.Add(child);
-            else if (child.LocalName == "optgroup")
-                options.AddRange(child.Children.Where(option => option.LocalName == "option"));
-        }
+        List<HtmlElement> options = [.. FormStates.OptionsOf(Element)];
         OptionElements = options;
         Options = [.. options.Select(Label)];
-        SelectedIndex = options.FindIndex(option => FormStates.IsChecked(option, SelectorContext.None));
+        SelectedIndex = FormStates.ShowsList(Element)
+            ? options.FindIndex(option => option.HasAttribute("selected"))
+            : options.IndexOf(FormStates.SelectedByMarkup(Element)!);
         Value = SelectedIndex >= 0 ? OptionValue(options[SelectedIndex]) : "";
         if (Kind == FormFieldKind.ListBox)
             List = new FieldOptions(Options, [.. options.Select(FormStates.IsDisabled)]);

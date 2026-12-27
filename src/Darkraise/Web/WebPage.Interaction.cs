@@ -401,13 +401,7 @@ public sealed partial class WebPage
     {
         if (element.LocalName == "option")
         {
-            HtmlElement? select = element.ParentElement switch
-            {
-                { LocalName: "select" } parent => parent,
-                { LocalName: "optgroup", ParentElement: { LocalName: "select" } parent } => parent,
-                _ => null,
-            };
-            if (select is not null && FieldOf(select) is { } field)
+            if (FormStates.SelectOf(element) is { } select && FieldOf(select) is { } field)
                 return field.SelectedIndex >= 0 && field.OptionElements[field.SelectedIndex] == element;
             return FormStates.IsChecked(element, SelectorContext.None);
         }

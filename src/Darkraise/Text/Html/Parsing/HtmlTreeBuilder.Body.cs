@@ -160,7 +160,7 @@ internal sealed partial class HtmlTreeBuilder
             case "applet" or "marquee" or "object":
                 Reopen();
                 Insert(tag);
-                _formatting.Add(null);
+                MarkFormatting();
                 ForbidFrameset();
                 break;
             case "table":

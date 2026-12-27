@@ -20,14 +20,24 @@ namespace Darkraise.Text.Html.Sanitizing;
 /// </remarks>
 public sealed class HtmlSanitizer
 {
-    // Neither they nor what is in them may stay.
+    // Their content is no HTML, or belongs to a page of its own: it goes with them.
     private static readonly HashSet<string> s_dropped = new(
         (
-            "annotation-xml applet audio base canvas embed frame frameset iframe link math meta noembed noframes noscript "
-            + "object option param plaintext script select style svg template textarea title video xmp"
+            "annotation-xml frameset iframe math noembed noframes noscript plaintext script style svg template textarea title xmp"
         ).Split(' '),
         StringComparer.OrdinalIgnoreCase
     );
+
+    // What is in them stays, but they load or send something, or a browser reads them by other rules.
+    private static readonly HashSet<string> s_unwrapped = new(
+        (
+            "applet base body button canvas embed form frame head html isindex keygen link meta object optgroup option "
+            + "param select selectedcontent"
+        ).Split(' '),
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    private static readonly string[] s_scripts = ["javascript", "vbscript", "data"];
 
     private static readonly HashSet<string> s_addresses = new(
         (
@@ -69,6 +79,8 @@ public sealed class HtmlSanitizer
         _styles = new(_options.AllowedStyles, StringComparer.OrdinalIgnoreCase);
         _schemes = new(_options.AllowedSchemes, StringComparer.OrdinalIgnoreCase);
         _tags.ExceptWith(s_dropped);
+        _tags.ExceptWith(s_unwrapped);
+        _schemes.ExceptWith(s_scripts);
         _attributes.ExceptWith(s_droppedAttributes);
     }
 
@@ -165,7 +177,7 @@ public sealed class HtmlSanitizer
 
         if (node is not HtmlElement element)
             return node.NodeType is not HtmlNodeType.Comment;
-        if (s_dropped.Contains(element.LocalName) || element.LocalName.Contains(':', StringComparison.Ordinal))
+        if (s_dropped.Contains(element.LocalName))
             return false;
         if (!IsKept(element))
             return true;

@@ -441,7 +441,7 @@ public sealed class HtmlWriter
                 && content[after] is '\t' or '\n' or '\f' or '\r' or ' ' or '/' or '>'
             )
             {
-                return name != "script" || HtmlTokenizer.EndsScript(content);
+                return name != "script" || !HtmlTokenizer.IsWholeScript(content);
             }
         }
 

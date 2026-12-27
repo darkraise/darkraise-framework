@@ -65,6 +65,8 @@ internal sealed class HtmlTokenizer
         _source = source.Contains('\r') ? source.Replace("\r\n", "\n").Replace('\r', '\n') : source;
     }
 
+    internal int Length => _source.Length;
+
     internal HtmlParseLimits LimitsHit { get; private set; }
 
     /// <summary>How the next token is read. An end tag that fits brings back <see cref="HtmlTextKind.Data"/>.</summary>
@@ -222,9 +224,13 @@ internal sealed class HtmlTokenizer
     }
 
     // A script within a comment may hold a script of its own (§13.2.5.15 and those after it).
-    /// <summary>Whether some text ends the script element it is in before the text's own end.</summary>
-    internal static bool EndsScript(string content) =>
-        new HtmlTokenizer(content + "</script>") { _lastStartTag = "script" }.FindScriptEnd() < content.Length;
+    /// <summary>Whether a script element with some text ends where the text does.</summary>
+    internal static bool IsWholeScript(string content)
+    {
+        const string End = "</script>";
+        var tokenizer = new HtmlTokenizer(content + End) { _lastStartTag = "script" };
+        return tokenizer.FindScriptEnd() == tokenizer.Length - End.Length;
+    }
 
     private int FindScriptEnd()
     {

@@ -13,6 +13,8 @@ public sealed class HtmlSanitizerTests
     [InlineData("<input type=checkbox checked onclick=x()>", "<input type=\"checkbox\" checked=\"\" disabled=\"\" />")]
     [InlineData("<input type=text value=x>", "")]
     [InlineData("a<!-- b -->c", "ac")]
+    [InlineData("<p>a<o:p>b</o:p> <st1:City>c</st1:City></p>", "<p>ab c</p>")]
+    [InlineData("a<object data=x><p>b</p></object><video src=x>c</video><select><option>d</select>e", "a<p>b</p>cde")]
     [InlineData("", "")]
     public void Harmless_html_stays(string html, string expected) => Assert.Equal(expected, HtmlSanitizer.Default.Sanitize(html));
 
@@ -94,11 +96,16 @@ public sealed class HtmlSanitizerTests
         var sanitizer = new HtmlSanitizer(
             new HtmlSanitizerOptions
             {
-                AllowedTags = ["script", "style", "svg", "iframe", "p", "x y"],
-                AllowedAttributes = ["onclick", "srcdoc", "style", "http-equiv"],
+                AllowedTags = ["script", "style", "svg", "iframe", "form", "button", "p", "a", "x y"],
+                AllowedAttributes = ["onclick", "srcdoc", "style", "http-equiv", "href", "action", "formaction"],
+                AllowedSchemes = ["javascript", "data", "https"],
             }
         );
 
+        Assert.Equal(
+            "a<a>b</a>",
+            sanitizer.Sanitize("<form action=https://x><button formaction=https://x>a</button></form><a href=javascript:x>b</a>")
+        );
         Assert.Equal(
             "<p>a</p>",
             sanitizer.Sanitize("<script>1</script><svg></svg><iframe srcdoc=x></iframe><p onclick=x style=color:red>a</p>")

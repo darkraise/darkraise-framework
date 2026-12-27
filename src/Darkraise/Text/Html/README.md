@@ -24,9 +24,11 @@ and tokens that the parser tests of web-platform-tests and html5lib want (corpus
 
 `HtmlDocument.IsQuirksMode` tells whether browsers lay the page out as those of old. Line ends are `\n` in the tree. The
 limits of `HtmlParserOptions` (`MaxInputLength`, `MaxNodes`, `MaxDepth`, `MaxAttributesPerElement`) end or flatten what is
-beyond them, and `HtmlDocument.LimitsHit` tells which were met. The work grows with the length of the input.
+beyond them. The work and the size of the result grow with the length of the input: elements that a browser would open again
+and again with long attributes lose these when the copies have cost eight times the input (at least a million characters).
 
-`HtmlParser.ParseFragmentInto` reads what belongs into an element, as `innerHTML` does.
+`element.Html(markup)` puts markup into an element, as setting `innerHTML` does. `HtmlParser.ParseFragment` gives a document
+whose body holds what was read.
 
 ## XPath
 
@@ -39,7 +41,7 @@ All of XPath 1.0's functions are there. Names have no prefixes; `namespace-uri()
 default that is text with headings, lists, tables, links and pictures; names (`id`, `name`) get the prefix `user-content-`,
 so that they cannot take the place of those of the page around them. `HtmlSanitizerOptions` changes the lists, the schemes of
 addresses, the prefix, and which CSS properties a `style` may set (none by default). Scripts, styles, frames, forms, SVG,
-MathML, comments and handlers (`on…`) are never kept, whatever the options say.
+MathML, comments, handlers (`on…`) and addresses with `javascript:` are never kept, whatever the options say.
 
 Use the result where it was meant for: as the content of an element of a page, not in an attribute, a script or a `textarea`.
 Links lead anywhere on the web; a host that wants `rel="nofollow"` or no pictures from strangers adds or removes that itself.

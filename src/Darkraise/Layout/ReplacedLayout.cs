@@ -1,5 +1,6 @@
 using System.Globalization;
 using Darkraise.Css;
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
 
@@ -344,7 +345,7 @@ internal static class ReplacedLayout
     private static float WidestOption(HtmlElement select, FontInfo font, LayoutContext context)
     {
         float widest = 0;
-        foreach (HtmlElement option in Options(select))
+        foreach (HtmlElement option in FormStates.OptionsOf(select))
         {
             string label =
                 option.GetAttributeValue("label")
@@ -353,18 +354,5 @@ internal static class ReplacedLayout
                 widest = Math.Max(widest, context.AdvanceOf(font, label));
         }
         return widest;
-    }
-
-    private static IEnumerable<HtmlElement> Options(HtmlElement select)
-    {
-        for (HtmlElement? child = select.FirstElementChild; child is not null; child = child.NextElementSibling)
-        {
-            if (child.LocalName == "option")
-                yield return child;
-            else if (child.LocalName == "optgroup")
-                for (HtmlElement? option = child.FirstElementChild; option is not null; option = option.NextElementSibling)
-                    if (option.LocalName == "option")
-                        yield return option;
-        }
     }
 }

@@ -206,7 +206,7 @@ internal sealed partial class HtmlTreeBuilder
                 _mode = InsertionMode.InHeadNoscript;
                 return;
             case StartTagToken { TagName: "template" } tag:
-                _formatting.Add(null);
+                MarkFormatting();
                 _mode = InsertionMode.InTemplate;
                 _templateModes.Push(InsertionMode.InTemplate);
                 Insert(tag);
@@ -381,7 +381,7 @@ internal sealed partial class HtmlTreeBuilder
                 return;
             case StartTagToken { TagName: "caption" } tag:
                 PopToTable();
-                _formatting.Add(null);
+                MarkFormatting();
                 Insert(tag);
                 _mode = InsertionMode.InCaption;
                 return;
@@ -609,7 +609,7 @@ internal sealed partial class HtmlTreeBuilder
                 PopToRow();
                 Insert(tag);
                 _mode = InsertionMode.InCell;
-                _formatting.Add(null);
+                MarkFormatting();
                 return;
             case EndTagToken { TagName: "tr" }:
                 CloseRow();

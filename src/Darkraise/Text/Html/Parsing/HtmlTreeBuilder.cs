@@ -19,9 +19,12 @@ internal sealed partial class HtmlTreeBuilder(
 {
     private readonly HtmlDocument _document = new();
 
-    // Text collects here and is written once, so that many pieces of it are not copied again and again.
-    private readonly StringBuilder _text = new();
-    private HtmlTextNode? _textNode;
+    // The text of nodes that got more than one piece, which is written once at the end: text that leaves a table goes on where
+    // it was left, again and again.
+    private readonly Dictionary<HtmlTextNode, StringBuilder> _texts = [];
+
+    // Elements that are opened again take their attributes with them, so that a few long ones could fill the memory.
+    private long _copied;
 
     // The open elements from the root on.
     private readonly List<HtmlElement> _open = [];
@@ -137,7 +140,7 @@ internal sealed partial class HtmlTreeBuilder(
                 tokenizer.AllowsCData = _open.Count > 0 && Adjusted.Namespace is not HtmlNamespace.Html;
         }
 
-        WriteText();
+        WriteTexts();
     }
 
     private void Read(HtmlToken token)
@@ -364,14 +367,9 @@ internal sealed partial class HtmlTreeBuilder(
         (HtmlNode parent, HtmlNode? before) = FindPlace(Current);
         if ((before is null ? parent.LastChild : before.PreviousSibling) is HtmlTextNode node)
         {
-            if (node != _textNode)
-            {
-                WriteText();
-                _textNode = node;
-                _text.Append(node.Text);
-            }
-
-            _text.Append(text);
+            if (!_texts.TryGetValue(node, out StringBuilder? pieces))
+                _texts.Add(node, pieces = new StringBuilder(node.Text));
+            pieces.Append(text);
             return;
         }
 
@@ -384,13 +382,11 @@ internal sealed partial class HtmlTreeBuilder(
             parent.InsertBefore(node, before);
     }
 
-    private void WriteText()
+    private void WriteTexts()
     {
-        if (_textNode is null)
-            return;
-        _textNode.Text = _text.ToString();
-        _textNode = null;
-        _text.Clear();
+        foreach ((HtmlTextNode node, StringBuilder pieces) in _texts)
+            node.Text = pieces.ToString();
+        _texts.Clear();
     }
 
     private static void MergeAttributes(StartTagToken tag, HtmlElement element)
@@ -584,6 +580,12 @@ internal sealed partial class HtmlTreeBuilder(
 
     // Of elements that are quite the same, three are opened again at most, and of all together so many.
     private const int MaxFormatting = 42;
+    private const int MaxListed = 2048;
+
+    // What the copies of attributes may cost, in characters.
+    private const int MinCopied = 1 << 20;
+    private const int MaxCopiedPerCharacter = 8;
+    private const int AttributeCost = 32;
 
     private void AddFormatting(HtmlElement element)
     {
@@ -605,6 +607,14 @@ internal sealed partial class HtmlTreeBuilder(
 
     private static bool IsSame(HtmlElement one, HtmlElement other) =>
         one.LocalName == other.LocalName && one.HasSameAttributes(other);
+
+    // Cells may leave marks behind that nothing takes away. The oldest are no longer of use.
+    private void MarkFormatting()
+    {
+        if (_formatting.Count >= MaxListed)
+            _formatting.RemoveRange(0, MaxListed / 2);
+        _formatting.Add(null);
+    }
 
     private void ClearFormatting()
     {
@@ -643,8 +653,19 @@ internal sealed partial class HtmlTreeBuilder(
     private HtmlElement Copy(HtmlElement element)
     {
         HtmlElement copy = NewElement(element.LocalName, element.Namespace);
+        long limit = Math.Max(MinCopied, MaxCopiedPerCharacter * (long)(tokenizer?.Length ?? 0));
         foreach (HtmlAttribute attribute in element.Attributes)
+        {
+            _copied += AttributeCost + attribute.Name.Length + attribute.Value.Length;
+            if (_copied > limit)
+            {
+                LimitsHit |= HtmlParseLimits.Attributes;
+                break;
+            }
+
             copy.SetAttribute(attribute.Name, attribute.Value);
+        }
+
         return copy;
     }
 

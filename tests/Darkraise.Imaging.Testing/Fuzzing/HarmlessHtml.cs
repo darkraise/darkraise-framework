@@ -43,7 +43,7 @@ internal static class HarmlessHtml
         if (name is not ("href" or "src" or "cite"))
             return;
         string plain = string.Concat(value.Where(character => character > ' ')).ToLowerInvariant();
-        string scheme = plain.Split('/', '?', '#')[0];
+        string scheme = plain.Split('/', '\\', '?', '#')[0];
         int colon = scheme.IndexOf(':', StringComparison.Ordinal);
         bool isPicture = tag == "img" && name == "src" && plain.StartsWith("data:image/", StringComparison.Ordinal);
         if (

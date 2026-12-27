@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Darkraise.Css;
+using Darkraise.Css.Selectors;
 using Darkraise.Text.Html;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
@@ -61,12 +63,43 @@ public sealed class HtmlTreeTests
                 .OuterHtml
         );
 
-    [Fact]
-    public void A_script_that_ends_itself_is_not_written()
+    [Theory]
+    [InlineData("a</script>b", false)]
+    [InlineData("<!--<script></script><script>", false)]
+    [InlineData("<!--\r\n<script></script>-->", true)]
+    public void A_script_is_written_when_it_ends_where_it_should(string text, bool isWritten)
     {
         var script = new HtmlDocument().CreateElement("script");
-        script.AppendChild(new HtmlTextNode("a</script>b"));
-        Assert.Throws<HtmlDomException>(() => script.OuterHtml);
+        script.AppendChild(new HtmlTextNode(text));
+        if (isWritten)
+            Assert.Equal($"<script>{text}</script>", script.OuterHtml);
+        else
+            Assert.Throws<HtmlDomException>(() => script.OuterHtml);
+    }
+
+    [Fact]
+    public void Marks_that_cells_leave_behind_take_no_time()
+    {
+        string html =
+            "<table><tr>"
+            + string.Concat(Enumerable.Repeat("<td><object>", 150_000))
+            + string.Concat(Enumerable.Repeat("<b></b>", 150_000));
+        var watch = Stopwatch.StartNew();
+        HtmlParser.Parse(html);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"it took {watch.Elapsed}");
+    }
+
+    [Fact]
+    public void Options_that_other_elements_hold_belong_to_their_select()
+    {
+        HtmlDocument document = HtmlParser.Parse(
+            "<select><div><option>A</div><optgroup><option disabled>B</optgroup><span><option selected>C</span></select>"
+        );
+        HtmlElement select = document.GetElementsByTagName("select")[0];
+
+        Assert.Equal(["A", "B", "C"], FormStates.OptionsOf(select).Select(option => option.InnerText));
+        Assert.Equal("C", FormStates.SelectedByMarkup(select)!.InnerText);
+        Assert.Equal("C", Assert.Single(document.QuerySelectorAll("select option:checked")).InnerText);
     }
 
     [Theory]
@@ -81,6 +114,27 @@ public sealed class HtmlTreeTests
         Assert.Equal(count, document.SelectNodes(path).Count);
     }
 
+    [Fact]
+    public void Text_that_leaves_a_table_stays_together()
+    {
+        string html = "<table>" + string.Concat(Enumerable.Repeat("abcdefgh<tr><td>x</td></tr>", 100_000));
+        var watch = Stopwatch.StartNew();
+        HtmlDocument document = HtmlParser.Parse(html);
+
+        Assert.Equal(800_000, Assert.IsType<HtmlTextNode>(document.Body!.FirstChild).Text.Length);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"it took {watch.Elapsed}");
+    }
+
+    [Fact]
+    public void Attributes_of_elements_opened_again_do_not_fill_the_memory()
+    {
+        string html = $"<p><b title=\"{new string('x', 100_000)}\">" + string.Concat(Enumerable.Repeat("<p>y", 50_000));
+        HtmlDocument document = HtmlParser.Parse(html);
+
+        Assert.Equal(50_001, document.GetElementsByTagName("p").Count);
+        Assert.InRange(document.ToHtml().Length, 1_000_000, 10_000_000);
+    }
+
     // Each of these once took a time that grew with the square of its length.
     [Theory]
     [InlineData("<form>")]
@@ -93,6 +147,7 @@ public sealed class HtmlTreeTests
     [InlineData("<x a")]
     [InlineData("<svg><![CDATA[")]
     [InlineData("<nobr><div>")]
+    [InlineData("<table>a<td>b")]
     public void Repeated_marks_take_time_by_their_length(string mark)
     {
         var watch = Stopwatch.StartNew();

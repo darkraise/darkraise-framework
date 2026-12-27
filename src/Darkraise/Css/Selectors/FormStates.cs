@@ -55,44 +55,55 @@ internal static class FormStates
         return element.LocalName == "input" ? element.HasAttribute("checked") : IsSelectedByMarkup(element);
     }
 
-    // The selectedness setting algorithm on the markup alone: in a select showing one option, the last option marked
-    // selected is, or else the first option that is not disabled.
-    private static bool IsSelectedByMarkup(HtmlElement option)
-    {
-        HtmlElement? select = option.ParentElement switch
-        {
-            { LocalName: "select" } parent => parent,
-            { LocalName: "optgroup", ParentElement: { LocalName: "select" } parent } => parent,
-            _ => null,
-        };
-        if (select is null || select.HasAttribute("multiple") || DisplaySize(select) > 1)
-            return option.HasAttribute("selected");
+    private static bool IsSelectedByMarkup(HtmlElement option) =>
+        SelectOf(option) is { } select && !ShowsList(select)
+            ? option == SelectedByMarkup(select)
+            : option.HasAttribute("selected");
 
+    /// <summary>
+    /// The selectedness setting algorithm on the markup alone, for a select that shows one option: the last option marked
+    /// selected is, or else the first option that is not disabled.
+    /// </summary>
+    internal static HtmlElement? SelectedByMarkup(HtmlElement select)
+    {
         HtmlElement? lastSelected = null;
         HtmlElement? firstEnabled = null;
-        foreach (HtmlElement candidate in Options(select))
+        foreach (HtmlElement candidate in OptionsOf(select))
         {
             if (candidate.HasAttribute("selected"))
                 lastSelected = candidate;
             if (firstEnabled is null && !IsDisabled(candidate))
                 firstEnabled = candidate;
         }
-        return option == (lastSelected ?? firstEnabled);
+        return lastSelected ?? firstEnabled;
     }
 
-    private static int DisplaySize(HtmlElement select) =>
-        int.TryParse(select.GetAttributeValue("size"), out int size) && size > 0 ? size : 1;
+    /// <summary>Whether a select shows its options as a list, of which any number may be marked.</summary>
+    internal static bool ShowsList(HtmlElement select) =>
+        select.HasAttribute("multiple") || int.TryParse(select.GetAttributeValue("size"), out int size) && size > 1;
 
-    private static IEnumerable<HtmlElement> Options(HtmlElement select)
+    /// <summary>The options of a select in the order of the document, also those that other elements in it hold.</summary>
+    internal static IEnumerable<HtmlElement> OptionsOf(HtmlElement select) =>
+        select.Descendants().OfType<HtmlElement>().Where(element => element.LocalName == "option" && SelectOf(element) == select);
+
+    /// <summary>The select that an option belongs to.</summary>
+    internal static HtmlElement? SelectOf(HtmlElement option)
     {
-        foreach (HtmlElement child in select.Children)
+        bool isInGroup = false;
+        for (HtmlElement? ancestor = option.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
         {
-            if (child.LocalName == "option")
-                yield return child;
-            else if (child.LocalName == "optgroup")
-                foreach (HtmlElement grandchild in child.Children)
-                    if (grandchild.LocalName == "option")
-                        yield return grandchild;
+            switch (ancestor.LocalName)
+            {
+                case "select":
+                    return ancestor;
+                case "datalist" or "hr" or "option":
+                case "optgroup" when isInGroup:
+                    return null;
+                case "optgroup":
+                    isInGroup = true;
+                    break;
+            }
         }
+        return null;
     }
 }
