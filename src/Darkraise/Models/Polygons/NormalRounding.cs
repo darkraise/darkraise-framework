@@ -91,13 +91,19 @@ internal static class NormalRounding
         Vector3 begin = SingleNormals.Unit(points[fan[0].Next] - at);
         Vector3 edge = begin;
         Vector3 own = default;
+        float weight = 0;
         foreach (Way way in fan)
         {
             Vector3 next = SingleNormals.Unit(points[way.Previous] - at);
-            own += faces[way.Face] * SingleNormals.Angle(SingleNormals.Dot(edge, next));
+            float angle = SingleNormals.Angle(SingleNormals.Dot(edge, next));
+            own += faces[way.Face] * angle;
+            weight += angle;
             edge = next;
         }
 
+        // Two sides that hang together all round have none; the caller takes each face's own then.
+        if (wanted == default && SingleNormals.CancelsOut(own, weight))
+            return default;
         own = SingleNormals.Unit(own);
         wanted = SingleNormals.Unit(wanted);
         Vector3 apart = Vector3.Abs(wanted - own);

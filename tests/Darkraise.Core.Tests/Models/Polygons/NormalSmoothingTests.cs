@@ -126,7 +126,7 @@ public sealed class NormalSmoothingTests
     public void RoundedNormals_TiltByWholeStepsOfTheMeanEdgeAngle()
     {
         PolygonMesh hills = Polygons.Grid(6, 6, (x, y) => 0.3f * MathF.Sin(x * 1.7f) * MathF.Cos(y * 1.3f));
-        Vector3[] own = NormalSmoothing.AsStored(hills, default);
+        Vector3[] own = NormalSmoothing.AsStored(hills, false, default);
 
         PolygonMesh fine = NormalSmoothing.Even(hills, Twice);
         PolygonMesh rounded = NormalSmoothing.Even(hills, Twice with { Rounded = true });
@@ -227,19 +227,40 @@ public sealed class NormalSmoothingTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void WhereThePointsFacesCancelOut_EachCornerGetsItsFacesNormal(bool rounded)
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    [InlineData(false, 2)]
+    [InlineData(true, 3)]
+    [InlineData(false, 3)]
+    [InlineData(true, 4)]
+    [InlineData(false, 4)]
+    public void WhereThePointsFacesCancelOut_EachCornerGetsItsFacesNormal(bool rounded, int seed)
     {
-        Vector3[] points = [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0), new(-1, 0, 0), new(-1, -1, 0)];
+        Vector3[] points =
+        [
+            .. Polygons.Turned(seed, new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0), new(-1, 0, 0), new(-1, -1, 0)),
+        ];
+        Vector3 up = Vector3.Transform(Vector3.UnitZ, Polygons.Turn(seed));
         EvenNormalsStep step = Twice with { Rounded = rounded };
 
         Vector3[] card = NormalSmoothing.Even(Polygons.Of(points[..4], [0, 1, 2, 3], [3, 2, 1, 0]), step).Normals.ToArray();
         // One looks up and one down, and they touch in the first point.
         Vector3[] bow = NormalSmoothing.Even(Polygons.Of(points, [0, 1, 2], [0, 5, 4]), step).Normals.ToArray();
 
-        Assert.Equal([.. Enumerable.Repeat(Vector3.UnitZ, 4), .. Enumerable.Repeat(-Vector3.UnitZ, 4)], card);
-        Assert.Equal([.. Enumerable.Repeat(Vector3.UnitZ, 3), .. Enumerable.Repeat(-Vector3.UnitZ, 3)], bow);
+        // Front and back cut another way, so that not even the angles are the same.
+        Vector3[] cut = NormalSmoothing
+            .Even(Polygons.Of(points[..4], [0, 1, 2], [0, 2, 3], [3, 2, 1, 0]), step)
+            .Normals.ToArray();
+
+        for (int corner = 0; corner < 8; corner++)
+            AssertNear(corner < 4 ? up : -up, card[corner]);
+        for (int corner = 0; corner < 6; corner++)
+            AssertNear(corner < 3 ? up : -up, bow[corner]);
+        for (int corner = 0; corner < 10; corner++)
+            AssertNear(corner < 6 ? up : -up, cut[corner]);
     }
 
     [Fact]

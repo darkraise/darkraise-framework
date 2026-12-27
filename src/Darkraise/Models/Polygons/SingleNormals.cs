@@ -9,6 +9,9 @@ namespace Darkraise.Models.Polygons;
 /// </summary>
 internal static class SingleNormals
 {
+    // Normals that cancel out leave no more than this share of their weights, by the angles' own error.
+    private const float Rest = 1e-4f;
+
     /// <summary>The direction each face looks, whether it is flat or not; zero without an area.</summary>
     public static Vector3[] OfFaces(
         ReadOnlySpan<Vector3> points,
@@ -44,18 +47,21 @@ internal static class SingleNormals
 
     /// <summary>
     /// For each point the mean of its corners' normals, each weighted by its face's angle there. A corner has the normal
-    /// given for it or, without any, its face's.
+    /// given for it or, without any, its face's. Where they cancel out, what rounding leaves of them points anywhere;
+    /// it becomes zero when <paramref name="dropRest"/> says so, where modelling programs keep it.
     /// </summary>
     public static Vector3[] OfPoints(
         ReadOnlySpan<Vector3> points,
         ReadOnlySpan<int> corners,
         ReadOnlySpan<int> sizes,
         ReadOnlySpan<Vector3> given,
+        bool dropRest,
         CancellationToken cancellationToken
     )
     {
         Vector3[] faces = given.IsEmpty ? OfFaces(points, corners, sizes, cancellationToken) : [];
         var normals = new Vector3[points.Length];
+        float[] weights = new float[points.Length];
         int first = 0;
         for (int face = 0; face < sizes.Length; first += sizes[face++])
         {
@@ -66,14 +72,19 @@ internal static class SingleNormals
                 Vector3 at = points[own[i]];
                 Vector3 back = Unit(points[own[(i + own.Length - 1) % own.Length]] - at);
                 Vector3 on = Unit(points[own[(i + 1) % own.Length]] - at);
-                normals[own[i]] += (given.IsEmpty ? faces[face] : given[first + i]) * Angle(Dot(back, on));
+                float angle = Angle(Dot(back, on));
+                normals[own[i]] += (given.IsEmpty ? faces[face] : given[first + i]) * angle;
+                weights[own[i]] += angle;
             }
         }
 
         for (int i = 0; i < normals.Length; i++)
-            normals[i] = Unit(normals[i]);
+            normals[i] = dropRest && CancelsOut(normals[i], weights[i]) ? default : Unit(normals[i]);
         return normals;
     }
+
+    /// <summary>Whether a sum of normals is no more than what rounding leaves of normals that cancel out.</summary>
+    public static bool CancelsOut(Vector3 sum, float weight) => sum.Length() <= weight * Rest;
 
     // Summed from X to Z and nothing else: another order gives another last digit.
     public static float Dot(Vector3 a, Vector3 b)

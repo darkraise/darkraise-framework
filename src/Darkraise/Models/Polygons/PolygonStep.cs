@@ -69,7 +69,8 @@ public sealed record EvenNormalsStep(int Passes, IReadOnlyList<string> Materials
 /// <param name="Least">The darkest a colour gets.</param>
 /// <param name="Rounded">
 /// Whether the normals the rays stand on are reckoned in single precision as <see cref="EvenNormalsStep"/> stores them;
-/// wanted only to get to the last ray the shade that such a program makes.
+/// wanted only to get to the last ray the shade that such a program makes. A point whose faces cancel out, as on a card
+/// with two sides, is then dark even in the open, as it is there.
 /// </param>
 [Experimental("DRMODEL001")]
 public sealed record ShadeStep(int Rays, float Distance, float Least, bool Rounded = false) : PolygonStep

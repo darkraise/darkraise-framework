@@ -97,19 +97,34 @@ public sealed class RayShadeTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void WhereThePointsFacesCancelOut_EachCornerLooksAsItsFaceDoes(bool rounded)
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void WhereThePointsFacesCancelOut_EachCornerLooksAsItsFaceDoes(int seed)
     {
-        // The same triangle from both sides, alone and with a roof over it.
-        Vector3[] points = [new(0, 0, 0), new(0.1f, 0, 0), new(0, 0.1f, 0), new(-9, -9, 1), new(9, -9, 1), new(0, 9, 1)];
-        var step = new ShadeStep(1, 5, 0, rounded);
+        // The same triangle from both sides, alone and with a roof over it; turned so that rounding leaves a rest.
+        Vector3[] points =
+        [
+            .. Polygons.Turned(seed, new(0, 0, 0), new(0.1f, 0, 0), new(0, 0.1f, 0), new(-9, -9, 1), new(9, -9, 1), new(0, 9, 1)),
+        ];
+        var step = new ShadeStep(1, 5, 0);
 
         PolygonMesh alone = RayShade.Shade(White(Polygons.Of(points[..3], [0, 1, 2], [2, 1, 0])), step);
         PolygonMesh roofed = RayShade.Shade(White(Polygons.Of(points, [0, 1, 2], [2, 1, 0], [3, 4, 5])), step);
 
         Assert.Equal([1, 1, 1, 1, 1, 1], alone.Colours[0].Values.ToArray().Select(colour => colour.X));
         Assert.Equal([0, 0, 0, 1, 1, 1], roofed.Colours[0].Values.ToArray()[..6].Select(colour => colour.X));
+    }
+
+    [Fact]
+    public void ARoundedStep_LeavesACardWithTwoSidesDark_AsModellingProgramsDo()
+    {
+        PolygonMesh card = White(Polygons.Of([new(0, 0, 0), new(0.1f, 0, 0), new(0, 0.1f, 0)], [0, 1, 2], [2, 1, 0]));
+
+        PolygonMesh shaded = RayShade.Shade(card, new ShadeStep(1, 5, 0, Rounded: true));
+
+        Assert.All(shaded.Colours[0].Values.ToArray(), colour => Assert.Equal(0, colour.X));
     }
 
     [Theory]

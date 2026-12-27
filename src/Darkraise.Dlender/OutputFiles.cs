@@ -123,7 +123,9 @@ internal sealed class OutputFiles(string? folder) : IDisposable
     {
         if (folder is not null)
             return [Path.Combine(folder, "dlender.lock")];
-        string locks = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "dlender-locks")).FullName;
+        string locks = Directory
+            .CreateDirectory(Path.Combine(Path.GetTempPath(), $"dlender-locks-{Environment.UserName}"))
+            .FullName;
         return _files
             .Select(file => SHA256.HashData(Encoding.UTF8.GetBytes(file.Target.ToUpperInvariant()))[0] % SharedLocks)
             .Distinct()

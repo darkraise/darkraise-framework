@@ -73,7 +73,8 @@ public static class PolygonFormat
           uvs            [{ "name": …, "values": … }, …], up to 8 layers; two numbers a corner, 0, 0 is the lower left
           colours        [{ "name": …, "values": … }, …], up to 4 layers; four numbers a corner: linear red, green and blue,
                          and a fourth for what you like
-          normals        three numbers a corner
+          normals        three numbers a corner; when missing the FBX gets one a point from its faces, and none where front
+                         and back stand on the same points: the step evenNormals gives those each their own
           marks          [{ "name": …, "faces": … }, …]: names for groups of faces, which go with their faces through every
                          step and into --out-mesh, but not into the FBX
           nodes          [{ "name": …, "place": …, … }, …]: empty nodes, such as sockets; children of the mesh in the FBX
@@ -124,8 +125,8 @@ public static class PolygonFormat
                          "notes" of the answer says how far it got
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
-        points' normals in single precision. Leave it out, but where a file has to be, ray by ray, the one such a program
-        made before.
+        points' normals in single precision and leaves a card with front and back on the same points dark in the open. Leave
+        it out, but where a file has to be, ray by ray, the one such a program made before.
 
         Usual order: soften, evenNormals, shade, reduce. soften takes in only the shape: normals that were typed are lost.
 

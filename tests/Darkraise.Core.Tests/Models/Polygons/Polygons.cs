@@ -62,6 +62,22 @@ internal static class Polygons
             Uvs = [new PolygonLayer<Vector2>("UVMap", uvs)],
         };
 
+    /// <summary>The points turned about the origin, each number another way; 0 leaves them as they are.</summary>
+    public static Vector3[] Turned(int seed, params Vector3[] points)
+    {
+        Quaternion turn = Turn(seed);
+        return [.. points.Select(point => Vector3.Transform(point, turn))];
+    }
+
+    /// <summary>The turn that <see cref="Turned"/> takes.</summary>
+    public static Quaternion Turn(int seed)
+    {
+        var dice = new Random(seed);
+        return seed == 0
+            ? Quaternion.Identity
+            : Quaternion.CreateFromYawPitchRoll(dice.NextSingle() * 6, dice.NextSingle() * 6, dice.NextSingle() * 6);
+    }
+
     /// <summary>A cube from -1 to 1.</summary>
     public static PolygonMesh Cube() =>
         Of(

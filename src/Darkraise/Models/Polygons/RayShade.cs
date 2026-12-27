@@ -24,7 +24,7 @@ public static class RayShade
     /// Sends the step's rays from every point over the half of the sky its normal faces, and multiplies red, green and blue
     /// of the first colour layer by the share of them that meet none of the mesh's own faces within the step's distance.
     /// What the fourth number of a colour holds is left alone. Where the faces at a point cancel out, as on a card with two
-    /// sides, each of its corners looks the way its own face does.
+    /// sides, each of its corners looks the way its own face does; not so a rounded step.
     /// </summary>
     /// <param name="mesh">The mesh, with a colour layer.</param>
     /// <param name="step">How many rays, how far they look, and the darkest a colour gets.</param>
@@ -48,9 +48,9 @@ public static class RayShade
         if (mesh.Colours.Count == 0)
             throw new ArgumentException("The mesh has no colour layer to shade.", nameof(mesh));
         Vector3[] normals = step.Rounded
-            ? NormalSmoothing.AsStored(mesh, parallel.CancellationToken)
+            ? NormalSmoothing.AsStored(mesh, false, parallel.CancellationToken)
             : NormalSmoothing.ByPoint(mesh, parallel.CancellationToken);
-        (List<(int Point, Vector3 Normal)> looks, int[] lookOf) = Looks(mesh, normals, parallel.CancellationToken);
+        (List<(int Point, Vector3 Normal)> looks, int[] lookOf) = Looks(mesh, normals, step, parallel.CancellationToken);
         float[] open = OpenShares(mesh, looks, step, parallel);
 
         PolygonLayer<Vector4> layer = mesh.Colours[0];
@@ -68,11 +68,16 @@ public static class RayShade
     private static (List<(int Point, Vector3 Normal)> Looks, int[] OfCorner) Looks(
         PolygonMesh mesh,
         Vector3[] normals,
+        ShadeStep step,
         CancellationToken cancellationToken
     )
     {
         List<(int Point, Vector3 Normal)> looks = [.. normals.Select((normal, point) => (point, normal))];
         int[] ofCorner = mesh.Corners.ToArray();
+        // The programs a rounded step follows send every ray of such a point straight up, and from the point itself, so that
+        // its own faces darken it. The files they made have that in their colours.
+        if (step.Rounded)
+            return (looks, ofCorner);
         NormalSmoothing.ForCornersWithout(
             mesh,
             corner => normals[mesh.Corners.Span[corner]] == default,
@@ -108,13 +113,12 @@ public static class RayShade
                 for (int i = chunk * Chunk; i < end; i++)
                 {
                     Double3 normal = new Double3(looks[i].Normal).Unit();
-                    // A face without an area looks nowhere; the rays of its corners go straight up.
-                    if (normal == default)
-                        normal = new Double3(0, 0, 1);
                     Vector3 at = mesh.Points.Span[looks[i].Point];
                     Vector3 far = Vector3.Abs(at);
                     double off = Math.Max(OffThePoint, OffFarOut * MathF.Max(far.X, MathF.Max(far.Y, far.Z)));
                     Vector3 from = (new Double3(at) + (normal * off)).ToSingle();
+                    if (normal == default)
+                        normal = new Double3(0, 0, 1);
                     (Double3 side, Double3 up) = Across(normal);
                     int blocked = 0;
                     foreach (Double3 ray in rays)

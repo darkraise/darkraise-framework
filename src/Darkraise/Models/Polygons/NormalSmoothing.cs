@@ -7,6 +7,9 @@ namespace Darkraise.Models.Polygons;
 [Experimental("DRMODEL001")]
 public static class NormalSmoothing
 {
+    // Normals that cancel out leave no more than this share of their weights.
+    private const double Rest = 1e-6;
+
     // Points this near each other are one place where a mesh was split, for a seam or a second sheet; metres.
     private const double SamePlace = 1e-5;
 
@@ -16,7 +19,10 @@ public static class NormalSmoothing
     /// </summary>
     /// <param name="mesh">The mesh.</param>
     /// <param name="cancellationToken">Stops the work.</param>
-    /// <returns>A direction of length 1 for each point; zero for a point without a face that has an area.</returns>
+    /// <returns>
+    /// A direction of length 1 for each point; zero for a point without a face that has an area, and where its faces' normals
+    /// cancel out.
+    /// </returns>
     public static Vector3[] ByPoint(PolygonMesh mesh, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
@@ -41,7 +47,7 @@ public static class NormalSmoothing
         ArgumentOutOfRangeException.ThrowIfLessThan(step.Passes, 1, nameof(step));
         mesh.Check();
         Double3[] own = step.Rounded
-            ? [.. AsStored(mesh, cancellationToken).Select(normal => new Double3(normal))]
+            ? [.. AsStored(mesh, true, cancellationToken).Select(normal => new Double3(normal))]
             : PointNormals(mesh, cancellationToken);
         int[] corners = mesh.Corners.ToArray();
         bool[] soft = SoftPoints(mesh, corners, step.Materials);
@@ -117,9 +123,19 @@ public static class NormalSmoothing
         }
     }
 
-    /// <summary>One normal for each point, to the last digit as programs reckon them that keep normals rounded.</summary>
-    internal static Vector3[] AsStored(PolygonMesh mesh, CancellationToken cancellationToken) =>
-        SingleNormals.OfPoints(mesh.Points.Span, mesh.Corners.Span, mesh.Sizes.Span, mesh.Normals.Span, cancellationToken);
+    /// <summary>
+    /// One normal for each point, to the last digit as programs reckon them that keep normals rounded; also what such a
+    /// program is left with where normals cancel out, unless <paramref name="dropRest"/> makes that zero.
+    /// </summary>
+    internal static Vector3[] AsStored(PolygonMesh mesh, bool dropRest, CancellationToken cancellationToken) =>
+        SingleNormals.OfPoints(
+            mesh.Points.Span,
+            mesh.Corners.Span,
+            mesh.Sizes.Span,
+            mesh.Normals.Span,
+            dropRest,
+            cancellationToken
+        );
 
     private static Double3[] PointNormals(PolygonMesh mesh, CancellationToken cancellationToken)
     {
@@ -128,6 +144,7 @@ public static class NormalSmoothing
         ReadOnlySpan<Vector3> points = mesh.Points.Span;
         ReadOnlySpan<Vector3> given = mesh.Normals.Span;
         var normals = new Double3[points.Length];
+        double[] weights = new double[points.Length];
         int first = 0;
         for (int face = 0; face < sizes.Length; first += sizes[face++])
         {
@@ -142,12 +159,14 @@ public static class NormalSmoothing
                 Double3 on = (new Double3(points[own[(i + 1) % own.Length]]) - at).Unit();
                 if (!given.IsEmpty)
                     normal = new Double3(given[first + i]);
-                normals[own[i]] += normal * Math.Acos(Math.Clamp(Double3.Dot(back, on), -1, 1));
+                double angle = Math.Acos(Math.Clamp(Double3.Dot(back, on), -1, 1));
+                normals[own[i]] += normal * angle;
+                weights[own[i]] += angle;
             }
         }
 
         for (int i = 0; i < normals.Length; i++)
-            normals[i] = normals[i].Unit();
+            normals[i] = Math.Sqrt(Double3.Dot(normals[i], normals[i])) <= weights[i] * Rest ? default : normals[i].Unit();
         return normals;
     }
 

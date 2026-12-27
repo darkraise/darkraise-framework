@@ -191,7 +191,9 @@ Each step gives a new mesh and leaves the old one as it is:
   material: compare `TriangleCount` with what was asked.
 
 `Rounded` is there to match a file that a modelling program made before: the second step then keeps its normals in 16 bits, as
-such programs do, and the third reckons the points' normals in single precision, as they do. The same mesh and steps give the same bytes on any number of threads. Every type is
+such programs do, and the third reckons the points' normals in single precision and leaves a card with front and back on the
+same points dark in the open, as they do. Leave it out for anything new. The same mesh and steps give the same bytes on any
+number of threads. Every type is
 `[Experimental("DRMODEL001")]`.
 
 ## Rendering a model
