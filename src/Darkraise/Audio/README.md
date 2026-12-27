@@ -2,7 +2,8 @@
 
 `Darkraise.Audio` decodes audio files to interleaved 32-bit floats. It references only .NET and `Darkraise.Imaging`
 (the `FileFormatException` family) and `Darkraise.IO` (`IByteSource`). Core decodes WAV and Ogg Vorbis; MP3 decodes on
-Windows through Media Foundation, in `Darkraise.Win32UI`.
+Windows through Media Foundation, in `Darkraise.Win32UI`. The tags of MP3, MP4, FLAC, Ogg Vorbis and Opus files are read and
+written on any system ([Tags](#tags)).
 
 ## Decoding a file
 
@@ -101,6 +102,42 @@ colour, a playhead and a caption of the position, the length and the format. Giv
 without one the host sets `Position`. `Clear`, `SetReading`, `SetAudio` and `SetFailed` set what it shows. A click or a
 drag seeks on release; focused, Space plays or pauses, Left and Right move five seconds, Home and End go to either end.
 It does not own the player: the host disposes it. The demo's WaveformView page shows each state.
+
+## Tags
+
+`Darkraise.Audio.Metadata.AudioTagFile` reads and writes what an audio file says about itself: MP3 (and layers I and II) with
+ID3v1 and ID3v2.2 to 2.4, MP4 (`m4a`, `m4b`), FLAC, and Vorbis and Opus in Ogg. Decoding the sound is not needed for it.
+
+```csharp
+AudioTagInfo info = AudioTagFile.Read("book.m4b");   // Format, Duration, Tags
+AudioTags tags = info.Tags with
+{
+    Title = "A book",
+    Artists = ["Its author"],
+    Pictures = [AudioPicture.FrontCover(File.ReadAllBytes("cover.jpg"))],
+    Chapters = [new(TimeSpan.Zero, "One"), new(TimeSpan.FromMinutes(12), "Two")],
+};
+AudioTagFile.Save("book.m4b", tags);
+```
+
+- **What a change touches.** `Save` and `Write` compare the given tags with those of the file and write only what differs. The
+  sound is copied byte for byte (in Ogg, its pages get new numbers), and so are frames, boxes and fields that `AudioTags` has no
+  place for. The same tags give the same file. `Save` writes beside the file and then replaces it.
+- **`Other`** holds the texts without a property of their own, by the name they have in the file: `TXXX` descriptions and frame
+  names such as `TBPM` in ID3, iTunes' types such as `tmpo` and its free names in MP4 (`space:name` when the space is not
+  iTunes'), field names in FLAC and Ogg. Numbers of MP4 files are texts here.
+- **Chapters** are ID3's `CHAP` and `CTOC` frames, `CHAPTER001` fields in FLAC and Ogg, and in MP4 both a track of texts, as
+  Apple's programs read it, and Nero's list, which holds up to 255. Times are written in milliseconds.
+- **ID3** is written as version 2.4 in UTF-8, whatever version the file had; encrypted frames cannot come along. The old tag at
+  the end of a file fills gaps when it is read, and is kept up to date but never added. An APE tag is neither read nor changed.
+- **The place.** A new tag takes the place of the old one when it fits, and otherwise leaves 2 KiB free for the next change. In
+  MP4 files the tables of places follow the sound, also in files in pieces.
+- **Refused** with `UnsupportedFormatException`: FLAC in Ogg, raw AAC, WAV and WMA, encrypted MP4 files and those with QuickTime's
+  own form of tags (for writing), and Ogg files whose sound begins on a page of the headers (for writing).
+- `AudioTagOptions` limits what a file can make the reader load and do. `Duration` is null when the file does not say it and it
+  cannot be measured from its frames.
+
+Checked against mutagen and FFmpeg (`tests/assets/verification/conformance/audio-tags`, fuzz target `audio-tags`).
 
 ## Clips, edits and loudness
 
