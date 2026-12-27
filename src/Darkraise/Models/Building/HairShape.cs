@@ -13,6 +13,9 @@ internal sealed class HairShape : Shape
     /// <summary>The share of the rows above the crown.</summary>
     private const double CapShare = 0.4;
 
+    /// <summary>How deep the inner skin of an arc lies under the bottom of its grooves.</summary>
+    private const double Wall = 2;
+
     private static readonly FormatKey Over = new(
         "over",
         "a part's name",
@@ -24,7 +27,23 @@ internal sealed class HairShape : Shape
         "a row, or { \"<degrees>\": row, … }",
         "How far down the hair goes, by angle; a table up to 180 degrees counts for both sides. High in front, where single locks fall over the forehead."
     );
-    private static readonly CountKey Locks = new("locks", 3, MostLocks, "20", "The locks side by side round the head.");
+    private static readonly FormatKey Flow = new(
+        "flow",
+        "degrees, or { \"<degrees>\": degrees, … }",
+        "How far a lock has gone round the head by the time it reaches the hem, from -360 to 360: towards greater angles, below 0 the other way. In a table each lock takes the number of the angle where it leaves the crown; a table up to 180 degrees counts for both sides and turns them opposite ways, as in a mirror, while one number turns all the same way. hem counts where the lock ends. 0 when missing: straight down."
+    );
+    private static readonly FormatKey Arc = new(
+        "arc",
+        "[from, to] in degrees",
+        "Hair over this piece of the round alone, as in arc of a loft: [-70, 80] is a fringe. hem and flow keep their angles from 0 to 360 there, so -70 is 290 in them. It gets an inner skin of its own and runs out thin at its edges, so it can lie over other hair."
+    );
+    private static readonly CountKey Locks = new(
+        "locks",
+        3,
+        MostLocks,
+        "20",
+        "The locks side by side, round the head or through arc."
+    );
     private static readonly NumberKey Bulge = new(
         "bulge",
         0,
@@ -64,8 +83,8 @@ internal sealed class HairShape : Shape
     public static readonly ShapeKind Kind = new(
         new FormatPage(
             "hair",
-            "Hair as one closed skin: locks side by side that run from a parting over a hull down to a hem. Lay single locks on it as tubes, for a fringe and whatever stands off.",
-            [Over, Parting, Hem, Locks, Bulge, Tips, Uneven, Tuck, Crown, Columns, Steps, Dice.Seed],
+            "Hair as one closed skin: locks side by side that run from a parting over a hull down to a hem, and sweep round the head with flow. A second one with arc, over a hull that lies a little further out in front, is a fringe. Lay single locks on them as tubes for whatever stands off.",
+            [Over, Parting, Hem, Flow, Arc, Locks, Bulge, Tips, Uneven, Tuck, Crown, Columns, Steps, Dice.Seed],
             """
             { "name": "hair hull", "shape": "loft", "guide": true,
               "rows": { "17": [-3, 3, -1, 5], "22": [-13, 13, -13, 15], "36": [-22, 22, -22, 24], "60": [-23, 23, -20, 25], "76": [-20, 20, -12, 22] } },
@@ -82,6 +101,7 @@ internal sealed class HairShape : Shape
     private readonly FileNode _node;
     private readonly (double X, double Y) _parting;
     private readonly LoftShape.AngleTable _hem;
+    private readonly (double From, double To)? _arc;
     private readonly int _locks;
     private readonly double _bulge;
     private readonly double _tips;
@@ -90,7 +110,9 @@ internal sealed class HairShape : Shape
     private readonly double? _crown;
     private readonly int _columns;
     private readonly int _steps;
-    private readonly int _seed;
+
+    /// <summary>The points of one skin's row.</summary>
+    private readonly Strand[] _strands;
 
     private HairShape(FileNode node)
     {
@@ -100,6 +122,7 @@ internal sealed class HairShape : Shape
         FileNode[] parting = Parting.Need(node).Items(2, 2);
         _parting = (parting[0].Number(-Far, Far), parting[1].Number(-Far, Far));
         _hem = new LoftShape.AngleTable(Hem.Need(node));
+        _arc = LoftShape.ReadArc(Arc, node);
         _locks = Locks.Read(node) ?? 20;
         _bulge = Bulge.Read(node);
         _tips = Tips.Read(node);
@@ -108,17 +131,22 @@ internal sealed class HairShape : Shape
         _crown = Crown.Find(node)?.Number(-Far, Far);
         _columns = Columns.Read(node) ?? 6;
         _steps = Steps.Read(node) ?? 17;
-        _seed = Dice.Seed.Read(node) ?? 1;
+        _strands = ReadStrands(new Dice(Dice.Seed.Read(node) ?? 1));
     }
 
-    // Two more rows close it inside its hem.
-    public override long Points => Surface.CountOf(_steps + 2, RowPoints, lids: true);
+    // All round, two more rows close it inside its hem; an arc has a second skin that shares the points of its edges.
+    public override long Points =>
+        _arc is null
+            ? Surface.CountOf(_steps + 2, _strands.Length, lids: true)
+            : 1 + ((long)_steps * _strands.Length) + ((_steps - 1L) * (_strands.Length - 2));
 
     public override bool IsClosed => true;
 
-    public override int RowPoints => _locks * _columns;
+    public override int RowPoints => _arc is null ? _strands.Length : 0;
 
     public override IReadOnlyList<PartRef> Needs => [_over];
+
+    private int CapRows => Math.Max(2, (int)Math.Round(_steps * CapShare));
 
     public override Surface Make(Others others, CancellationToken cancellationToken)
     {
@@ -131,88 +159,193 @@ internal sealed class HairShape : Shape
                     $"the crown has to lie between the hull's first and last row, {hull.First} and {hull.Last}"
                 )
             );
-        Spot middle = hull.MiddleAt(crown);
         if (!hull.Holds(_parting.X, _parting.Y, crown))
             throw _node.Refuse("the parting lies outside the hull at the crown's row");
 
-        int count = RowPoints;
-        double[] angles = new double[count];
-        double[] grooves = new double[count];
-        double[] hems = new double[count];
-        ReadLocks(angles, grooves, hems, crown + 1);
-
-        int cap = Math.Max(2, (int)Math.Round(_steps * CapShare));
-        var places = new List<Spot>(count * (_steps + 2));
-        double[] rowGrooves = new double[count];
-        for (int row = 1; row <= cap; row++)
+        var places = new List<Spot>((int)Points);
+        for (int row = 0; row < _steps; row++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            double share = (double)row / cap;
+            foreach (Strand strand in _strands)
+                places.Add(PlaceOf(hull, crown, row, strand, wall: 0));
+        }
+
+        return _arc is null
+            ? CloseRing(places, hull, crown, cancellationToken)
+            : CloseArc(places, hull, crown, cancellationToken);
+    }
+
+    /// <summary>The place of a strand in a row, <paramref name="wall"/> dots under the outer skin.</summary>
+    private Spot PlaceOf(LoftShape hull, double crown, int row, Strand strand, double wall)
+    {
+        int cap = CapRows;
+        if (row < cap)
+        {
+            double share = (row + 1.0) / cap;
             double out_ = share * (0.65 + (0.35 * share));
-            for (int j = 0; j < count; j++)
-            {
-                Spot ring = hull.OvalAt(crown, crown, angles[j]);
-                double x = _parting.X + ((ring.X - _parting.X) * out_);
-                double y = _parting.Y + ((ring.Y - _parting.Y) * out_);
-                Spot place = row == cap ? ring : new Spot(x, y, hull.TopAt(x, y, crown));
-                Spot off = place with { R = 0 } - middle with { R = 0 };
-                double far = Math.Min(1, off.Length / Math.Max(1e-6, (ring with { R = 0 } - middle with { R = 0 }).Length));
-                rowGrooves[j] = grooves[j] * Math.Min(1, 1.5 * share);
-                places.Add(place + (off.Unit() * (rowGrooves[j] * far)) + new Spot(0, 0, -rowGrooves[j] * (1 - far)));
-            }
+            Spot ring = hull.OvalAt(crown, crown, strand.Angle);
+            double x = _parting.X + ((ring.X - _parting.X) * out_);
+            double y = _parting.Y + ((ring.Y - _parting.Y) * out_);
+            Spot place = row + 1 == cap ? ring : new Spot(x, y, hull.TopAt(x, y, crown));
+            Spot middle = hull.MiddleAt(crown);
+            Spot off = place with { R = 0 } - middle with { R = 0 };
+            double far = Math.Min(1, off.Length / Math.Max(1e-6, (ring with { R = 0 } - middle with { R = 0 }).Length));
+            // All grooves meet at the parting: they begin there at nothing, or they would make a knot.
+            double depth = (strand.Groove * Math.Pow((double)row / (cap - 1), 1.5)) - wall;
+            return place + (off.Unit() * (depth * far)) + new Spot(0, 0, -depth * (1 - far));
         }
 
-        int hang = _steps - cap;
-        for (int row = 1; row <= hang; row++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            double share = Math.Pow((double)row / hang, 1.2);
-            double tucked = _tuck * Math.Pow(Math.Clamp((share - 0.6) / 0.4, 0, 1), 2);
-            for (int j = 0; j < count; j++)
-            {
-                double at = crown + ((hems[j] - crown) * share);
-                Spot place = hull.OvalAt(at, at, angles[j]);
-                Spot outward = (place with { R = 0 } - hull.MiddleAt(at) with { R = 0 }).Unit();
-                places.Add(place + (outward * (grooves[j] - tucked)));
-            }
-        }
+        double way = (row + 1.0 - cap) / (_steps - cap);
+        double down = Math.Pow(way, 1.2);
+        double tucked = _tuck * Math.Pow(Math.Clamp((down - 0.6) / 0.4, 0, 1), 2);
+        // It leaves the crown straight down and goes on evenly from about half the way.
+        double turned = strand.Flow * way * way * (2 - way);
+        double at = crown + ((Math.Max(crown + 1, strand.Hem) - crown) * down);
+        Spot on = hull.OvalAt(at, at, strand.Angle + turned);
+        Spot outward = (on with { R = 0 } - hull.MiddleAt(at) with { R = 0 }).Unit();
+        return on + (outward * (strand.Groove - tucked - wall));
+    }
 
-        // Two rings further in and up close the skin where it is not seen.
-        Spot[] hemRow = [.. places.TakeLast(count)];
+    /// <summary>Closes hair that goes all round: two rings further in and up, where they are not seen, and lids.</summary>
+    private Surface CloseRing(List<Spot> places, LoftShape hull, double crown, CancellationToken cancellationToken)
+    {
+        int count = _strands.Length;
+        Spot[] hem = [.. places.TakeLast(count)];
         foreach ((double size, double up) in ((double, double)[])[(0.88, 0.03), (0.6, 0.12)])
-            for (int j = 0; j < count; j++)
-            {
-                Spot place = hemRow[j];
-                Spot centre = hull.MiddleAt(place.R);
-                places.Add(
-                    new Spot(
-                        centre.X + ((place.X - centre.X) * size),
-                        centre.Y + ((place.Y - centre.Y) * size),
-                        place.R - (up * (place.R - crown))
-                    )
-                );
-            }
+        foreach (Spot place in hem)
+        {
+            Spot centre = hull.MiddleAt(place.R);
+            places.Add(
+                new Spot(
+                    centre.X + ((place.X - centre.X) * size),
+                    centre.Y + ((place.Y - centre.Y) * size),
+                    place.R - (up * (place.R - crown))
+                )
+            );
+        }
 
         return Surface.OfGrid([.. places], count, isRing: true, lids: true, null, null, cancellationToken);
     }
 
-    /// <summary>The angle, the depth in its groove (0 on the hull, below 0 inside) and the hem's row of each point of a row.</summary>
-    private void ReadLocks(double[] angles, double[] grooves, double[] hems, double highest)
+    /// <summary>
+    /// Closes hair over an arc: a second skin under the first that meets it at the hem and at the first and the last
+    /// strand, both beginning in the same point at the parting.
+    /// </summary>
+    private Surface CloseArc(List<Spot> places, LoftShape hull, double crown, CancellationToken cancellationToken)
     {
-        var dice = new Dice(_seed);
-        double[] edges = [.. dice.Next(_locks).Select((number, i) => (i + 0.35 + (number * 0.4 * _uneven)) * 360 / _locks)];
-        double[] longer = [.. dice.Next(_locks).Select(number => number * 2 * _uneven * _tips)];
-        for (int j = 0; j < angles.Length; j++)
+        int count = _strands.Length;
+        int last = count - 1;
+        double[] along = new double[(int)Points];
+        double[] across = new double[along.Length];
+        for (int i = 0; i < places.Count; i++)
+            (along[i], across[i]) = ((double)(i / count) / (_steps - 1), (double)(i % count) / last);
+
+        int parting = places.Count;
+        across[parting] = 0.5;
+        places.Add(new Spot(_parting.X, _parting.Y, hull.TopAt(_parting.X, _parting.Y, crown)));
+        int inner = places.Count;
+        for (int row = 0; row + 1 < _steps; row++)
         {
-            int k = j / _columns;
-            double share = (double)(j % _columns) / _columns;
-            double next = k + 1 < _locks ? edges[k + 1] : edges[0] + 360;
-            angles[j] = edges[k] + ((next - edges[k]) * share);
-            grooves[j] = _bulge * (Math.Pow(Math.Sin(Math.PI * share), 0.55) - 1);
+            cancellationToken.ThrowIfCancellationRequested();
+            double share = (row + 1.0) / _steps;
+            double thinner = Soft(4 * share) * Soft(4 * (1 - share));
+            for (int j = 1; j < last; j++)
+            {
+                double deepest = _strands[j].Groove + _bulge + Wall;
+                double wall = deepest * thinner * Soft(2.0 * Math.Min(j, last - j) / _columns);
+                (along[places.Count], across[places.Count]) = (along[(row * count) + j], across[j]);
+                places.Add(PlaceOf(hull, crown, row, _strands[j], wall));
+            }
+        }
+
+        var faces = new List<Face>(2 * _steps * last);
+        for (int j = 0; j < last; j++)
+        {
+            faces.Add(new Face(parting, j, j + 1));
+            faces.Add(new Face(parting, Under(0, j + 1), Under(0, j)));
+        }
+
+        for (int row = 0; row + 1 < _steps; row++)
+        for (int j = 0; j < last; j++)
+        {
+            int at = (row * count) + j;
+            faces.Add(new Face(at, at + count, at + count + 1, at + 1));
+            (int a, int b, int c, int d) = (Under(row, j), Under(row, j + 1), Under(row + 1, j + 1), Under(row + 1, j));
+            if (row + 2 < _steps || (j > 0 && j + 1 < last))
+            {
+                faces.Add(new Face(a, b, c, d));
+                continue;
+            }
+
+            // At the two ends of the hem three corners lie on the edge. A cut between two of them would fall on the
+            // outer skin's, so this one starts from the fourth.
+            faces.AddRange(j == 0 ? [new Face(b, c, d), new Face(b, d, a)] : [new Face(a, b, c), new Face(a, c, d)]);
+        }
+
+        return new Surface([.. places], along, across, faces, isRing: false);
+
+        int Under(int row, int j) =>
+            j == 0 || j == last || row + 1 == _steps ? (row * count) + j : inner + (row * (count - 2)) + j - 1;
+
+        static double Soft(double share) => Math.Sin(Math.PI / 2 * Math.Min(1, share));
+    }
+
+    /// <summary>The strands of a row: those of all locks, and for an arc the last lock's far edge.</summary>
+    private Strand[] ReadStrands(Dice dice)
+    {
+        FileNode? flowNode = Flow.Find(_node);
+        LoftShape.AngleTable? flow = flowNode is FileNode table ? new LoftShape.AngleTable(table, 360) : null;
+        double[] uneven = [.. dice.Next(_locks).Select(number => number * 0.4 * _uneven)];
+        double[] longer = [.. dice.Next(_locks).Select(number => number * 2 * _uneven * _tips)];
+        var strands = new Strand[(_locks * _columns) + (_arc is null ? 0 : 1)];
+        for (int j = 0; j < strands.Length; j++)
+        {
+            int k = Math.Min(j / _columns, _locks - 1);
+            double share = (double)(j - (k * _columns)) / _columns;
+            double edge = EdgeOf(k);
+            double angle = edge + ((EdgeOf(k + 1) - edge) * share);
+            double turn = flow?.TurnAt(angle) ?? 0;
             double off = Math.Abs((2 * share) - 1);
             // Two neighbours meet in one groove, which hangs as long as both of them do on the mean.
-            double length = double.Lerp(longer[k], longer[(k + (share < 0.5 ? _locks - 1 : 1)) % _locks], off / 2);
-            hems[j] = Math.Max(highest, _hem.At(angles[j]) + length - (_tips * Math.Pow(off, 1.5)));
+            int beside = k + (share < 0.5 ? -1 : 1);
+            beside = _arc is null ? (beside + _locks) % _locks : Math.Clamp(beside, 0, _locks - 1);
+            double length = double.Lerp(longer[k], longer[beside], off / 2);
+            strands[j] = new Strand(
+                angle,
+                turn,
+                _bulge * (Math.Pow(Math.Sin(Math.PI * share), 0.55) - 1),
+                _hem.At(angle + turn) + length - (_tips * Math.Pow(off, 1.5))
+            );
         }
+
+        for (int j = 0; j < strands.Length && flow is not null; j++)
+        {
+            Strand one = strands[j];
+            bool isLast = j + 1 == strands.Length;
+            if (isLast && _arc is not null)
+                break;
+            Strand next = isLast ? strands[0] with { Angle = strands[0].Angle + 360 } : strands[j + 1];
+            if (next.Angle + next.Flow <= one.Angle + one.Flow)
+                throw flowNode!.Value.Refuse(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"the hair that leaves the crown at {one.Angle:0.#} and at {next.Angle:0.#} degrees would cross on its way down: let the flow fall by less than a degree for each degree round the head"
+                    )
+                );
+        }
+
+        return strands;
+
+        double EdgeOf(int lock_) =>
+            _arc is (double from, double to)
+                ? from + ((to - from) * (lock_ == 0 || lock_ == _locks ? lock_ : lock_ + uneven[lock_]) / _locks)
+                : (lock_ + 0.35 + uneven[lock_ % _locks]) * 360 / _locks;
     }
+
+    /// <summary>One line of points from the parting to the hem.</summary>
+    /// <param name="Angle">Where it leaves the crown.</param>
+    /// <param name="Flow">How many degrees it goes on from there to the hem.</param>
+    /// <param name="Groove">Its depth in its groove: 0 on the hull, below 0 inside.</param>
+    /// <param name="Hem">The row where it ends, before it is held below the crown.</param>
+    private readonly record struct Strand(double Angle, double Flow, double Groove, double Hem);
 }

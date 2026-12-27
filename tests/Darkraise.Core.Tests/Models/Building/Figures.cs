@@ -54,4 +54,6 @@ internal static class Figures
     }
 
     public static string Text(double value) => value.ToString(CultureInfo.InvariantCulture);
+
+    public static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
 }

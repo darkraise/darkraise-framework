@@ -114,14 +114,7 @@ internal sealed class LoftShape : Shape
         _round = Round.Read(node);
         _crowd = Crowd.Read(node);
         _shares = ReadShares(node, rows);
-        if (Arc.Find(node) is FileNode arc)
-        {
-            FileNode[] ends = arc.Items(2, 2);
-            _arc = (ends[0].Number(-360, 360), ends[1].Number(-360, 360));
-            if (_arc is (double from, double to) && (to <= from || to - from >= 360))
-                throw arc.Refuse("the second angle has to be the greater one, by less than 360");
-        }
-
+        _arc = ReadArc(Arc, node);
         _top = Top.Find(node) is FileNode top ? new AngleTable(top) : null;
         _bottom = Bottom.Find(node) is FileNode bottom ? new AngleTable(bottom) : null;
         _bend = Choice(Edges, node, "cut", "bend");
@@ -268,6 +261,18 @@ internal sealed class LoftShape : Shape
         return angles;
     }
 
+    /// <summary>A piece of the round in degrees, or null when the key is missing.</summary>
+    internal static (double From, double To)? ReadArc(FormatKey key, FileNode owner)
+    {
+        if (key.Find(owner) is not FileNode arc)
+            return null;
+        FileNode[] ends = arc.Items(2, 2);
+        (double from, double to) = (ends[0].Number(-360, 360), ends[1].Number(-360, 360));
+        return to > from && to - from < 360
+            ? (from, to)
+            : throw arc.Refuse("the second angle has to be the greater one, by less than 360");
+    }
+
     private double[] ReadRows(FileNode table)
     {
         var rows = new List<(double Row, double?[] Values)>();
@@ -339,23 +344,25 @@ internal sealed class LoftShape : Shape
         return word == other || (word == usual ? false : throw node.Refuse($"\"{usual}\" or \"{other}\" is expected here"));
     }
 
-    /// <summary>A row for every angle.</summary>
+    /// <summary>A row for every angle, or another number.</summary>
     internal sealed class AngleTable
     {
         private readonly SoftCurve _curve;
         private readonly bool _bothSides;
 
-        public AngleTable(FileNode node)
+        /// <param name="node">One number, or one for each of some angles.</param>
+        /// <param name="most">How far from 0 a number may be.</param>
+        public AngleTable(FileNode node, double most = Far)
         {
             if (!node.IsObject)
             {
-                _curve = new SoftCurve([0], [node.Number(-Far, Far)]);
+                _curve = new SoftCurve([0], [node.Number(-most, most)]);
                 return;
             }
 
             var given = new SortedList<double, double>();
             foreach ((string key, FileNode value) in ReadTable(node))
-                if (!given.TryAdd(value.KeyNumber(key, "an angle", 0, 360) % 360, value.Number(-Far, Far)))
+                if (!given.TryAdd(value.KeyNumber(key, "an angle", 0, 360) % 360, value.Number(-most, most)))
                     throw value.Refuse("this angle is given twice");
             if (given.Count == 0)
                 throw node.Refuse("at least one angle is needed");
@@ -368,5 +375,8 @@ internal sealed class LoftShape : Shape
             degrees = ((degrees % 360) + 360) % 360;
             return _curve.At(_bothSides && degrees > 180 ? 360 - degrees : degrees);
         }
+
+        /// <summary>The number as a turn towards greater angles, which a table for both sides makes the other way on the right.</summary>
+        public double TurnAt(double degrees) => _bothSides && ((degrees % 360) + 360) % 360 > 180 ? -At(degrees) : At(degrees);
     }
 }
