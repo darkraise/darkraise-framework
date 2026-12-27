@@ -11,8 +11,12 @@ internal static class OutlineWriter
     {
         PdfFileWriter file = writer.File;
         PdfDictionary before = catalog.GetDictionary("Outlines") ?? PdfDictionary.Empty;
-        PdfReference root = Values.AsReference(catalog.GetWritten("Outlines")) ?? file.Reserve();
-        PdfReference? last = Values.AsReference(before.GetWritten("Last"));
+        PdfReference? known = Values.AsReference(catalog.GetWritten("Outlines")),
+            last = Values.AsReference(before.GetWritten("Last"));
+        // A damaged file may name its pages for its bookmarks, and those stay what they are.
+        if ((known is not null && !writer.IsOwn(known.Number)) || (last is not null && !writer.IsOwn(last.Number)))
+            (before, known, last) = (PdfDictionary.Empty, null, null);
+        PdfReference root = known ?? file.Reserve();
         (PdfReference first, PdfReference end, int count) = WriteItems(writer, bookmarks, root, last);
         if (last?.Resolved is PdfDictionary item)
             file.Write(last.Number, item.With(("Next", first)));

@@ -406,6 +406,21 @@ public sealed class PdfWriterTests
         Assert.IsType<PdfNull>(((PdfDictionary)document.File.Load(4))["Next"]);
     }
 
+    [Theory]
+    [InlineData("2 0 R")]
+    [InlineData("1 0 R")]
+    [InlineData("<</Last 3 0 R>>")]
+    public void Pages_that_are_named_as_bookmarks_stay_pages(string outlines)
+    {
+        byte[] file = PdfFiles.Write($"<</Type/Catalog/Pages 2 0 R/Outlines {outlines}>>", PdfFiles.Pages, PdfFiles.Page);
+
+        byte[] written = PdfWritten.Append("outlines", file, (writer, _) => writer.Bookmarks.Add(new PdfBookmark("One", 0)));
+
+        using PdfDocument document = PdfDocument.Open(written);
+        Assert.Single(document.Pages);
+        Assert.Equal("One", Assert.Single(document.GetOutline()).Title);
+    }
+
     [Fact]
     public void Names_that_mean_nothing_are_kept()
     {

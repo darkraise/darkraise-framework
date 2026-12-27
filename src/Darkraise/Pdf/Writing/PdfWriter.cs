@@ -622,7 +622,8 @@ public sealed class PdfWriter : IDisposable
             throw new MalformedFileException($"The field '{field.Name}' is not an object of its own.");
     }
 
-    private bool IsOwn(int number) =>
+    /// <summary>Whether an object is neither a page nor one that the file is built on.</summary>
+    internal bool IsOwn(int number) =>
         number > 0 && number != _pageTree.Number && !_reserved.Contains(number) && !_pageNumbers.Contains(number);
 
     // Whether the pages of the file are not those of its tree any more.
