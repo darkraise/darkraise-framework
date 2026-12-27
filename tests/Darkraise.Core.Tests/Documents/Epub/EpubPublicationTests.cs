@@ -168,6 +168,45 @@ public sealed class EpubPublicationTests
         Assert.Equal(["footnote"], second.Types);
     }
 
+    [Fact]
+    public void A_media_overlay_counts_as_read_and_has_few_types()
+    {
+        using EpubPackage plain = OpenOverlay(
+            "<seq epub:type='a b'><par><text src='two.xhtml'/></par><par><text src='two.xhtml'/></par></seq>"
+        );
+        long before = plain.ExpandedBytesRead;
+
+        EpubMediaOverlay overlay = plain.GetMediaOverlay(plain.Spine[1])!;
+
+        Assert.Same(overlay.Narrations[0].Types, overlay.Narrations[1].Types);
+        Assert.True(plain.ExpandedBytesRead > before);
+        using EpubPackage many = OpenOverlay(
+            $"<seq epub:type='{string.Join(' ', Enumerable.Repeat("a", 64))}'><par epub:type='b'><text src='two.xhtml'/></par></seq>"
+        );
+        Assert.Throws<EpubParseException>(() => many.GetMediaOverlay(many.Spine[1]));
+
+        static EpubPackage OpenOverlay(string body) =>
+            Open(
+                metadata: "",
+                manifest: """
+                <item id="two" href="two.xhtml" media-type="application/xhtml+xml" media-overlay="smil"/>
+                <item id="smil" href="two.smil" media-type="application/smil+xml"/>
+                """,
+                spine: "<itemref idref='two'/>",
+                files:
+                [
+                    ("OEBPS/two.xhtml", Page("<p>A</p>"u8)),
+                    (
+                        "OEBPS/two.smil",
+                        Encoding.UTF8.GetBytes(
+                            "<smil xmlns='http://www.w3.org/ns/SMIL' xmlns:epub='http://www.idpf.org/2007/ops' version='3.0'>"
+                                + $"<body>{body}</body></smil>"
+                        )
+                    ),
+                ]
+            );
+    }
+
     [Theory]
     [InlineData("5:34:31.396", 20071.396)]
     [InlineData("124:59:36", 449976)]

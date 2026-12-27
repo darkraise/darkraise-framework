@@ -5,6 +5,9 @@ namespace Darkraise.Documents.Epub.Overlays;
 /// <summary>The recording that goes with a document of the book, phrase by phrase.</summary>
 public sealed class EpubMediaOverlay
 {
+    // A phrase of a real book has two or three; every phrase below keeps those of what is around it.
+    private const int MaxTypes = 64;
+
     private static readonly XNamespace s_smil = "http://www.w3.org/ns/SMIL";
 
     private EpubMediaOverlay(IReadOnlyList<EpubNarration> narrations, TimeSpan? duration)
@@ -35,7 +38,7 @@ public sealed class EpubMediaOverlay
         List<EpubNarration> narrations
     )
     {
-        string[] own = [.. types, .. Words((string?)parent.Attribute(Format.Constants.OpsNamespace + "type"))];
+        IReadOnlyList<string> own = AddTypes(types, parent);
         foreach (XElement child in parent.Elements())
         {
             if (child.Name == s_smil + "seq")
@@ -56,14 +59,26 @@ public sealed class EpubMediaOverlay
                             ? begin
                             : TimeSpan.Zero,
                         End = SmilClock.TryParse((string?)audio?.Attribute("clipEnd"), out TimeSpan end) ? end : null,
-                        Types = [.. own, .. Words((string?)child.Attribute(Format.Constants.OpsNamespace + "type"))],
+                        Types = AddTypes(own, child),
                     }
                 );
             }
         }
     }
 
-    private static string[] Words(string? text) => text?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+    private static IReadOnlyList<string> AddTypes(IReadOnlyList<string> around, XElement element)
+    {
+        string[] own =
+            ((string?)element.Attribute(Format.Constants.OpsNamespace + "type"))?.Split(
+                (char[]?)null,
+                StringSplitOptions.RemoveEmptyEntries
+            ) ?? [];
+        if (own.Length == 0)
+            return around;
+        if (around.Count + own.Length > MaxTypes)
+            throw new EpubParseException($"a phrase of a media overlay has more than {MaxTypes} types.");
+        return [.. around, .. own];
+    }
 
     private static (string? Path, string? Fragment) Split(string url, Func<string, string?> resolve)
     {

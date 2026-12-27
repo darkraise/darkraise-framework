@@ -161,7 +161,11 @@ public sealed class EpubPackage : IDisposable, IBook
         ThrowIfDisposed();
         ArgumentException.ThrowIfNullOrWhiteSpace(absolutePath);
 
-        var normalizedPath = NormalizeLookupPath(absolutePath);
+        return OpenEntry(NormalizeLookupPath(absolutePath));
+    }
+
+    private CountingReadStream OpenEntry(string normalizedPath)
+    {
         if (!_entries.TryGetValue(normalizedPath, out var entry))
         {
             throw new EpubParseException($"file {normalizedPath} not found in archive.");
@@ -209,13 +213,14 @@ public sealed class EpubPackage : IDisposable, IBook
         if (
             item.MediaOverlayId is not { } id
             || Manifest.FirstOrDefault(one => one.Id == id && IsThere(one)) is not { } overlay
-            || !_entries.TryGetValue(overlay.AbsolutePath, out ZipArchiveEntry? entry)
+            || !_entries.ContainsKey(overlay.AbsolutePath)
         )
             return null;
+        using Stream stream = OpenEntry(overlay.AbsolutePath);
         try
         {
             return EpubMediaOverlay.Read(
-                _archive.LoadXml(entry.FullName),
+                ZipArchiveExt.LoadXml(stream, overlay.AbsolutePath),
                 url => IsRemote(url) ? null : NormalizeLookupPath(url.ToAbsolutePath(overlay.AbsolutePath)),
                 SmilClock.TryParse(GetProperty("media:duration", overlay.Id), out TimeSpan duration) ? duration : null
             );
