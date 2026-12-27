@@ -44,6 +44,7 @@ internal readonly record struct JsonRpcMessage(…) { static JsonRpcMessage Read
   4. The trace headers that .NET writes for one step are removed before the next, unless the caller wrote them.
   5. Every other header is sent on. The documentation of `DefaultHeaders`, `AddHeader` and `IRequestMiddleware` says that a key given there follows a redirect to another host, and that an authenticator's does not.
   Changelog: "a redirect to another origin no longer takes along the authenticator's headers, `Cookie` and `Host`"
+  *Verify, 2026-12-27:* a `Location` whose host has no name for the network, such as `http://⒈com/`, leads nowhere too: the 3xx is the response (F101).
 - **H3** (phase 4) **Breaking. Amended.** `RestClientOptions.Authenticator` is applied when `BaseUrl` is null or `UriOrigin.MayCarryCredentials(BaseUrl, <the request's URL>)`, which is true for the same origin. That holds for a key in the query
   too. `RestRequest.Authenticator` is always applied: a caller who means another host says it there, and the documentation of both says so. Changelog: "`RestClientOptions.Authenticator` is used for the origin of `BaseUrl` alone"
 - **H4** (phase 4) **Breaking.** A resource is a URL of its own exactly when it begins with `http://` or `https://`, in any case. Everything else goes behind `BaseUrl`, as in v1.0.1: `documents:commit` reaches `<BaseUrl>/documents:commit`. Without
@@ -66,6 +67,7 @@ internal readonly record struct JsonRpcMessage(…) { static JsonRpcMessage Read
 - **H22** (phase 5) **Breaking. Amended.** (a) `Retry-After` stays as released: the wait is the longer of it and the back-off, and never above `MaxDelay`. The documentation of `MaxDelay` says that a server which asks for more is asked again too early
   unless it is raised. (b) `MaxDelay = InfiniteTimeSpan` caps nothing, and a single wait is at most what a timer can hold, `uint.MaxValue - 1` ms. (c) The setters refuse `MaxRetries` below 0, a negative `BaseDelay` and a negative `MaxDelay`
   that is not infinite with `ArgumentOutOfRangeException`. (d) A response is disposed when `ShouldRetry` throws, and the exception goes on as it is. Changelog: "`RetryOptions` refuses negative values"
+  *Verify, 2026-12-27:* "as released" has one exception: a number of seconds above `int.MaxValue` waits `MaxDelay`, where it was ignored (F206).
 - **H23** (phase 5) **Unseen.** The policy's waits and its reading of an HTTP date use the client's `TimeProvider`. The documentation of `Timeout` says that it bounds one attempt, and that with a retry policy a call lasts up to `MaxRetries` + 1 of them and the
   waits between.
 - **H24** (phase 5) **Breaking. New.** A request that is not safe to repeat is not sent again once a server has acted on it. Today only the last step counts: a server that takes an order and redirects to a page that answers 429, or to a host that is down,
@@ -74,6 +76,7 @@ internal readonly record struct JsonRpcMessage(…) { static JsonRpcMessage Read
   `RedirectHandler` sets `WasActedOn` on the message at a step that turns the method into GET, and it stays for the later steps. The policy sees the message through `response.RequestMessage` (`??=`). When a later step throws, it sees the exception alone: the handler puts `WasActedOnData` into the `Data` of the
   `HttpRequestException` and lets it go on as it is. The same holds without a redirect when a server has answered and a response middleware then fails on a connection of its own: `RestClient.SendAsync` puts `WasActedOnData` into every `HttpRequestException` that is thrown after the transport has given a response, unless that is a 429 without the
   mark, which says that the server did nothing. `RetryPolicy` asks for both marks in one place before it replays a request that is neither safe by its method nor marked as idempotent. No public signature changes; the remarks of `RetryPolicy.ExecuteAsync` say that a policy used alone, over another client, sees no redirect. Changelog: "a POST that a server has acted on is not sent again"
+  *Verify, 2026-12-27:* the mark is set at every 300, 301, 302 and 303, also where the method stays: a PATCH, and a GET that is marked `SafeToRetry = false` (F203).
 
 ## HTTP: headers, bodies, answers and the log
 
@@ -121,12 +124,14 @@ They came after v1.0.1 and stand in no changelog entry; phase 12 writes theirs. 
   4. Still forbidden, and said in the remarks of `OnNotification` and `SendRequestAsync`: a notification handler that never ends by itself, and one that waits, directly or through other work, for the answer to a request that it did not send itself, because that answer may stand behind it. Only a token that the caller cancels ends such a
      wait while the other side stays; the one that a handler is given ends with the connection. Letting such answers go after a time would break 1 for every slow handler.
   Changelog: "the handler of a notification may wait for the answer to a request it sent itself"
+  *Verify, 2026-12-27:* an error reply takes its turn at the writer in the dispatcher and is written on the thread pool, so such replies keep their order; the mark is a field of the connection; still forbidden is also a wait of a notification's handler for its own request where the other side first asks something back (F305, F312).
 - **J8** (phase 8) **New.** `Dispose` fails the requests that are still waiting for an answer with `ObjectDisposedException`. Today and in the draft they wait for ever when nobody runs the connection or gave a token. Changelog: "`Dispose` fails the requests that wait for an answer"
 - **J10** (phase 8) **New.** `CancelIncomingRequest` does not run the handler's code on the read loop: the source is cancelled through the thread pool (`CancelAsync`, observed), so a tool that cleans up slowly does not stop the connection. That the handler
   may dispose the source meanwhile is part of the test. Changelog: "`CancelIncomingRequest` returns before the handler has seen the cancel"
 - **J2** (phase 8) **Breaking.** A frame is written whole or the connection is over. The caller's token withdraws a message whose turn at the writer has not come; after that it ends the caller's wait only, and the frame goes out. The write runs under a source of
   the connection's own, cancelled when `RunAsync` is cancelled or fails and by `Dispose`. After a frame that failed or was cut, every later write fails with an `IOException` around the first failure, and `RunAsync` throws it when the input has ended.
   A send after `Dispose` throws `ObjectDisposedException`. Neither `Dispose` nor `Cancel` runs anybody's code inline. Changelog: "a cancelled message never leaves half a frame"
+  *Verify, 2026-12-27:* "nobody's code inline" holds for `Dispose` and for the token of a send. Cancelling the token of `RunAsync` after the end of the input may run a handler and what awaits the run inside that `Cancel` (F311).
 - **J4** (phase 8) An `error` member that is neither an object nor null fails the request with `JsonRpcException(InternalError, "Unknown error")` whose data is that value. Today it passes for a success with a null result. Changelog: "an `error` that is no object fails the request"
 - **J5** (phase 8) Every failure to write a reply is kept, whatever its type. A result that cannot be written as JSON, such as one with `NaN`, is no failed write: it is found before the writer's turn, and the request is answered with `-32603` and the reason. Changelog: "a reply that cannot be written as JSON is answered with an error"
 - **J6** (phase 8) **Unseen.** `JsonRpcMessageReader` lets go of a buffer above 1 MiB before it reads the next message. A header line longer than 8,192 bytes, and a `Content-Length` above the bound, are refused without the memory for them.
@@ -138,6 +143,7 @@ They came after v1.0.1 and stand in no changelog entry; phase 12 writes theirs. 
 - **S1** (phase 9) **Breaking. Amended.** `ReadServerSentEventsAsync` throws `HttpRequestException` with the `StatusCode` when it is called on a response whose status is outside 200 to 299; the response stays the caller's, its body unread. A type other than `text/event-stream` is read on, because servers send events
   under `text/plain` and `application/json` and that works today; when such a stream ends without one event, it throws `HttpRequestException(HttpRequestError.InvalidResponse, …)` that names the type. The draft refuses such a type at once. **A response without a type, and a 204, may end without an event** and throw nothing; a 204 tells a client to
   stop coming back, which the documentation says. Changelog: "`ReadServerSentEventsAsync` throws for a status that is no success"
+  *Verify, 2026-12-27:* a type that .NET cannot read, `text/html;`, is a type: such a stream without an event throws and names it (F502).
 - **S2** (phase 9) A `retry` in a block without data goes with the next event. The documentation of `Retry` says that one which no event follows is not seen. Changelog: "a `retry` without data is given with the next event"
 - **S3** (phase 9) **Unseen.** **New.** Documentation, and tests that hold it: the client's `Timeout`, 30 seconds unless set, bounds each read and therefore cuts an event stream that is quiet for longer; `Timeout.InfiniteTimeSpan` on the request is the way out (H8).
   How a caller comes back with `Last-Event-ID` stands there as a sample, which a test runs.
@@ -148,6 +154,7 @@ Phases 10 and 11, which stand alone: no other phase needs them. They write small
 
 - **R1** (phase 10) **Breaking.** With `ContinuousMode = false` a hop ends once the destination has answered and the hop has had one probe answered or lost, and never sends two probes without `ProbeIntervalMs` between. Today the hop of the destination
   probes without a pause until `StopAsync`. When all hops have ended, `IsRunning` is false. A destination that never answers is probed until `StopAsync`, as the option is documented, and its documentation says that too. Changelog: "a trace with `ContinuousMode = false` ends by itself once the destination has answered"
+  *Verify, 2026-12-27:* the trace also waits for the names of its hops, under its token, so that the last report of a poll has them (F402).
 - **R2** (phase 10) A probe that the system could not send (`PingException`, `PlatformNotSupportedException`) counts as sent and lost, for the tracer's hop and the watcher; it does not end the loop. Changelog: "a probe that cannot be sent counts as lost"
 - **R4** (phase 10) **Breaking.** The destination is the lowest hop that it answered, not the first to answer. The list keeps the hops beyond it, as today. Changelog: "`RouteTracer` takes the lowest hop that the destination answered"
 - **R5** (phase 10) `HopInfo.LastStatus` is the status of the last probe, whatever `LogPingHistory` says. Changelog: "`HopInfo.LastStatus` is set without a history"
@@ -158,11 +165,13 @@ Phases 10 and 11, which stand alone: no other phase needs them. They write small
 - **R10** (phase 10) **New.** `IPStatus.TimeExceeded` is a router's answer like `TtlExpired`. It is what .NET reports where the system pings through its own program. Changelog: "`IPStatus.TimeExceeded` is a router's answer"
 - **W1** (phase 10) Where the system sends no payload of ours (an unprivileged process on Linux), the probe is repeated without one and all later ones go without; the tracer's hops and the watcher send through `ProbePayload`, which comes from the draft whole. Changelog: "where the system sends no payload of ours"
 - **P3** (phase 11) A call that waits in `Pinger` or `ProxyService` when it is disposed ends with `ObjectDisposedException` instead of never. Changelog: "a call that waits when `Pinger` or `ProxyService` is disposed ends"
+  *Verify, 2026-12-27:* a ping that the disposal breaks off ends with `ObjectDisposedException` too, as it did in v1.0.1, and not with "no answer" (F403).
 - **D3** (phase 11) **New.** The token ends the caller's wait for a reverse lookup in `DnsHelper`. Its documentation names the exceptions it throws today. Changelog: "the token ends a reverse lookup"
 - **X1** (phase 11) **Breaking. Amended.** `GetNewProxyAsync` ends. Within one call a proxy that was tried is not pinged again, a provider whose answer held nothing untried is not asked again, and no provider is asked more than ten times; when none is left to ask, the documented `InvalidOperationException`. Today it never
   ends where pings are blocked, and a bound on rounds alone would not end it either: the built-in `GimmeProxyProvider` gives another proxy each time. Changelog: "`ProxyService.GetNewProxyAsync` ends when no provider has a proxy it has not tried"
 - **X6** (phase 11) **Breaking. Amended.** A provider that throws is passed over for this call and stays registered. When no provider gave a list, the first such exception is thrown on. Changelog: "a proxy provider that throws no longer keeps the others from being asked"
 - **X4** (phase 11) A proxy with an IPv6 host becomes a `WebProxy`, and `ToString` writes it in brackets. Changelog: "a proxy with an IPv6 host can be used"
+  *Verify, 2026-12-27:* a private address with a zone, `[::1%1]`, is refused like the one without (F404).
 - **X7** (phase 11) `ProxyService` drops a proxy whose port is outside 1 to 65535, whoever gave it. Changelog: "a proxy with an impossible port is dropped"
 - **X9** (phase 11) `localhost.`, a name below `localhost` and `10.0.0.1.` are private to `ProxyModel`, as `localhost` and `10.0.0.1` are. Changelog: "names below `localhost` are private addresses"
 - **X10** (phase 11) `ProxyScrapeProvider` asks for HTTP proxies alone. Changelog: "`ProxyScrapeProvider` asks for HTTP proxies alone"

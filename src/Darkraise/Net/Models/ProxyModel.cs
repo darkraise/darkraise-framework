@@ -100,6 +100,13 @@ public sealed class ProxyModel
         )
             return true;
 
+        // A zone, as in ::1%1, says only by which interface an address is reached; .NET takes no address with one for a loopback.
+        if (name.Contains(':') && name.IndexOf('%') is >= 0 and var zone)
+        {
+            var end = name.IndexOf(']', zone);
+            name = name.Remove(zone, (end < 0 ? name.Length : end) - zone);
+        }
+
         if (!IPAddress.TryParse(name, out var ip))
             return false;
 

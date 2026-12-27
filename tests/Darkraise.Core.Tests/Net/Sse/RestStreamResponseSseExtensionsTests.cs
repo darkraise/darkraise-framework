@@ -42,6 +42,30 @@ public sealed class RestStreamResponseSseExtensionsTests
         Assert.DoesNotContain("token", failure.ToString());
     }
 
+    // .NET reads none of these types, so its ContentType is null as if the server had named none.
+    [Theory]
+    [InlineData("text/html;", "'text/html'")]
+    [InlineData("html", "'html'")]
+    [InlineData("json; charset=utf-8", "'json'")]
+    [InlineData("text/event-stream;", null)]
+    public async Task ReadServerSentEventsAsync_LooksAtATypeThatDotnetCannotRead(string contentType, string? named)
+    {
+        using var body = new CountingStream("{\"error\":\"overloaded\"}");
+        var message = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) };
+        message.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        await using var response = new RestStreamResponse(message, body);
+        Assert.Null(response.ContentType);
+        var events = response.ReadServerSentEventsAsync(TestTimeout.Token);
+
+        if (named is null)
+        {
+            Assert.Empty(await ReadAllAsync(events));
+            return;
+        }
+        var failure = await Assert.ThrowsAsync<HttpRequestException>(() => ReadAllAsync(events));
+        Assert.Contains(named, failure.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(200, "text/event-stream")]
     [InlineData(200, null)]

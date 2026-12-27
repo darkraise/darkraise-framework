@@ -380,8 +380,8 @@ FAULTS = [
     Fault(
         "F27",
         RPC,
-        """                if (_closed)""",
-        """                if (_closed && !Planted.On("F27"))""",
+        """                else if (_closed)""",
+        """                else if (_closed && !Planted.On("F27"))""",
         ["JsonRpcConnectionEndTests.The_end_of_the_input_fails_pending_requests_before_it_waits_for_the_handlers"],
     ),
     Fault(

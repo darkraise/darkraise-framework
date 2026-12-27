@@ -217,6 +217,89 @@ public sealed class JsonRpcConnectionEndTests
         Assert.Equal(new[] { "stuck", "last" }, output.Methods());
     }
 
+    [Fact]
+    public async Task Cancelling_the_run_ends_a_read_of_an_input_that_looks_at_no_token()
+    {
+        using var connection = new JsonRpcConnection(new DeafInputStream(), Stream.Null);
+        using var stop = new CancellationTokenSource();
+        var run = connection.RunAsync(stop.Token);
+
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.Limited());
+    }
+
+    [Fact]
+    public async Task A_malformed_header_cancels_the_handlers_that_run()
+    {
+        using var script = new JsonRpcScript(framing: JsonRpcFraming.ContentLength);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        script.Connection.OnRequest(
+            "wait",
+            async (_, token) =>
+            {
+                started.TrySetResult();
+                await Task.Delay(Timeout.Infinite, token);
+                return null;
+            }
+        );
+        var run = script.Connection.RunAsync(TestTimeout.Token);
+        await script.SendAsync("""{"jsonrpc":"2.0","id":1,"method":"wait"}""");
+        await started.Task.WaitAsync(TestTimeout.Token);
+
+        await script.SendRawAsync(Encoding.ASCII.GetBytes("Content-Length: many\r\n"));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => run.Limited());
+    }
+
+    [Fact]
+    public async Task Messages_that_wait_are_dropped_when_the_run_is_cancelled()
+    {
+        using var script = new JsonRpcScript();
+        using var stop = new CancellationTokenSource();
+        var held = new HeldNotification(script);
+        var handled = 0;
+        script.Connection.OnRequest(
+            "delete",
+            (_, _) =>
+            {
+                Interlocked.Increment(ref handled);
+                return Task.FromResult<JsonNode?>(null);
+            }
+        );
+        var run = script.Connection.RunAsync(stop.Token);
+        await script.SendAsync("""{"jsonrpc":"2.0","method":"hold"}""");
+        await script.SendAsync("""{"jsonrpc":"2.0","id":1,"method":"delete"}""");
+        await held.EverythingReadAsync();
+
+        await stop.CancelAsync();
+        held.Release();
+
+        // The run waits for whatever it has started.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.Limited());
+        Assert.Equal(0, handled);
+    }
+
+    [Fact]
+    public async Task Dispose_fails_a_request_whose_answer_waits()
+    {
+        using var script = new JsonRpcScript();
+        var held = new HeldNotification(script);
+        var run = script.Connection.RunAsync(TestTimeout.Token);
+        var ask = script.Connection.SendRequestAsync("ask", null, TestTimeout.Token);
+        await script.SendAsync("""{"jsonrpc":"2.0","method":"hold"}""");
+        await script.AnswerAsync("ask", "\"result\":\"yes\"");
+        await held.EverythingReadAsync();
+        Assert.False(ask.IsCompleted);
+
+        script.Connection.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => ask.Limited());
+        held.Release();
+        script.Close();
+        await run.Limited();
+    }
+
     // Ends a connection whose handler runs on until this method lets it go, so what is seen before that did not wait for it.
     private static async Task<Exception?> EndWithABusyHandlerAsync(
         JsonRpcFraming framing,
@@ -247,5 +330,14 @@ public sealed class JsonRpcConnectionEndTests
         Assert.False(run.IsCompleted);
         release.TrySetResult(null);
         return await Record.ExceptionAsync(() => run.Limited());
+    }
+
+    /// <summary>An input without a byte whose read ignores the token, as that of a console does.</summary>
+    private sealed class DeafInputStream : MemoryStream
+    {
+        private readonly TaskCompletionSource<int> _never = new();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            new(_never.Task);
     }
 }

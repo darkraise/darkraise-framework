@@ -95,6 +95,43 @@ public sealed class DnsHelperTests
         Assert.Equal(Literal, await name);
     }
 
+    [Fact]
+    public Task A_reverse_lookup_that_was_given_up_on_and_then_fails_is_observed() =>
+        LateFailure.IsObservedAsync(async late =>
+        {
+            var name = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var slow = new DnsLookup((_, _) => throw new NotSupportedException(), (_, _) => name.Task);
+            using var caller = new CancellationTokenSource();
+            var resolve = DnsHelper.ResolveAddressAsync(Address, slow, caller.Token);
+
+            await caller.CancelAsync();
+
+            await ScriptedRoute.Limited(resolve);
+            name.SetException(late);
+        });
+
+    [Fact]
+    public async Task The_token_reaches_the_lookup_of_a_host_name()
+    {
+        var hanging = new DnsLookup(
+            async (_, token) =>
+            {
+                await Task.Delay(Timeout.Infinite, token);
+                return [];
+            },
+            (_, _) => throw new NotSupportedException()
+        );
+        using var caller = new CancellationTokenSource();
+        var hostname = DnsHelper.ResolveHostnameAsync(Host, hanging, caller.Token);
+        var tryResolve = DnsHelper.TryResolveAsync(Host, hanging, caller.Token);
+
+        await caller.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ScriptedRoute.Limited(hostname));
+        await ScriptedRoute.Limited(tryResolve);
+        Assert.Null(await tryResolve);
+    }
+
     private static void AssertIs(string? hostname, (string? Hostname, IPAddress Address)? actual)
     {
         var (name, address) = Assert.NotNull(actual);

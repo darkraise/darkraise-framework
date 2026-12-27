@@ -67,7 +67,8 @@ container.AddRestClient(o => { o.BaseUrl = new Uri("https://api.example.com"); }
 
 With a retry policy (`RestClientOptions.Retry`), GET, HEAD, OPTIONS, TRACE, PUT and DELETE replay as before, and any
 other request only on 429 or on a failed name lookup or refused connection, unless it is built with
-`WithSafeToRetry()`. The rule is the retry policy's alone: the .NET handler may still resend a request on a dead
+`WithSafeToRetry()`. Such a request is not sent again either once a server has answered it with a 300, 301, 302 or 303,
+whatever the page behind that says. The rule is the retry policy's alone: the .NET handler may still resend a request on a dead
 pooled connection. `ExecuteAsync` reports a transport failure or timeout as status 0 with the cause in
 `ErrorException`. `RestClientOptions.MaxResponseBytes` (64 MiB, counted after decompression, `ExecuteAsync` only)
 caps the buffered body: a larger one leaves the status and headers, no content, and an `HttpRequestException` with

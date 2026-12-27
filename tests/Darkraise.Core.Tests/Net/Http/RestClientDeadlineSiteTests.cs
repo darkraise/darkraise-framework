@@ -63,6 +63,24 @@ public sealed class RestClientDeadlineSiteTests
         Assert.Equal("at last", (await call.WaitAsync(Bound)).Content);
     }
 
+    // On the real clock, which no other test here waits on: .NET's client must have no limit of its own.
+    [Theory]
+    [InlineData(60_000)]
+    [InlineData(Timeout.Infinite)]
+    public async Task The_clients_timeout_cuts_no_longer_one_on_the_real_clock_either(int milliseconds)
+    {
+        var slow = new SlowAnswer();
+        await using var site = new HttpSite(slow.AnswerAsync);
+        using var client = Client(new ManualClock(), TimeSpan.FromMilliseconds(250));
+
+        var call = client.Get(site.Url).WithTimeout(TimeSpan.FromMilliseconds(milliseconds)).ExecuteAsync();
+        await slow.Asked.WaitAsync(Bound);
+        await Task.Delay(500);
+        slow.Release();
+
+        Assert.Equal("at last", (await call.WaitAsync(Bound)).Content);
+    }
+
     [Fact]
     public async Task A_read_of_a_request_without_a_limit_outlives_the_clients()
     {

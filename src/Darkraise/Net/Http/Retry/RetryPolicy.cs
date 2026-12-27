@@ -34,9 +34,9 @@ public sealed class RetryPolicy
     /// that proves the server did not act on it: a 429 response the predicate accepts, a failed name lookup
     /// or a failed connection. Every other outcome is returned or thrown at once.
     /// <para>
-    /// Such a request is not replayed either once a server has acted on it: when a 300, 301, 302 or 303 has turned it into a GET,
-    /// whatever became of that GET, or when a response middleware failed on an answer other than a 429. A 307 or 308 only sends
-    /// the request on. <see cref="RestClient"/> tells the policy of both; a policy that is used alone, over another client, sees
+    /// Such a request is not replayed either once a server has acted on it: when it was answered with a 300, 301, 302 or 303,
+    /// whatever became of the request behind that, or when a response middleware failed on an answer other than a 429. A 307 or
+    /// 308 only sends the request on. <see cref="RestClient"/> tells the policy of both; a policy that is used alone, over another client, sees
     /// the last response only and no redirect.
     /// </para>
     /// </remarks>

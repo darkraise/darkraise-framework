@@ -32,6 +32,10 @@ public sealed class ProxyModelTests
     [InlineData("foo.localhost")]
     [InlineData("A.B.LocalHost.")]
     [InlineData("10.0.0.1.")]
+    [InlineData("[::1%1]")]
+    [InlineData("[::1%lo]")]
+    [InlineData("[fe80::1%25eth0]")]
+    [InlineData("[::ffff:127.0.0.1%1]")]
     public void Names_of_this_machine_and_an_address_with_a_dot_behind_are_private(string host)
     {
         Assert.True(ProxyModel.IsPrivateOrReservedAddress(host));

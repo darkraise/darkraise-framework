@@ -111,15 +111,16 @@ public sealed class ProxyRotationTests
     {
         var never = new TaskCompletionSource<GetProxiesResult>();
         using var caller = new CancellationTokenSource();
-        var a = new ScriptedProvider("a", _ => never.Task.WaitAsync(caller.Token));
+        var a = new ScriptedProvider("a", _ => never.Task.WaitAsync(caller.Token), Answer("a1"));
         var b = new ScriptedProvider("b", Answer("b1"));
-        using var service = new ProxyService(new ScriptedPinger("b1"), null, [a, b]);
+        using var service = new ProxyService(new ScriptedPinger("a1", "b1"), null, [a, b]);
         var call = service.GetNewProxyAsync(MaxPing, caller.Token);
 
         await caller.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ScriptedRoute.Limited(call));
         Assert.Equal("a:1 b:0", Calls(a, b));
+        Assert.Equal("a1", await NextAsync(service));
     }
 
     [Theory]

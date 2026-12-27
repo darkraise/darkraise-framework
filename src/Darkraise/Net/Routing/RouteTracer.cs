@@ -257,6 +257,9 @@ public sealed class RouteTracer : IDisposable
                 System.Diagnostics.Trace.TraceWarning($"Route probe for hop {index + 1} failed: {ex.Message}");
             }
         }
+
+        // A trace that ends by itself ends with the names of its hops. The system looks at no token while it looks one up.
+        await Task.WhenAll(run.Namings).WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     private async Task ProbeHopAsync(TraceRun run, HopInfo hop, CancellationToken cancellationToken)
@@ -333,7 +336,11 @@ public sealed class RouteTracer : IDisposable
         hop.UpdateRtt(reply.RoundtripTime);
 
         if (reply.Address is { } address && run.SetAddress(hop, address))
-            _ = Task.Run(() => ResolveNameAsync(run, hop, address, cancellationToken), cancellationToken);
+        {
+            var naming = Task.Run(() => ResolveNameAsync(run, hop, address, cancellationToken), cancellationToken);
+            if (!_options.ContinuousMode)
+                run.Namings.Add(naming);
+        }
 
         if (reply.Status != IPStatus.Success || reply.Address?.Equals(run.Destination) != true)
             return false;
@@ -374,6 +381,9 @@ public sealed class RouteTracer : IDisposable
         public ConcurrentDictionary<int, HopInfo> Hops { get; } = [];
 
         public ConcurrentDictionary<IPAddress, string> Names { get; } = [];
+
+        // The lookups that a trace which ends by itself waits for. None of them faults.
+        public ConcurrentBag<Task> Namings { get; } = [];
 
         public Task DestinationAnswered => _destinationAnswered.Task;
 

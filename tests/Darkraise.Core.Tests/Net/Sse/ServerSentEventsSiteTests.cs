@@ -139,6 +139,28 @@ public sealed class ServerSentEventsSiteTests
     }
 
     [Fact]
+    public async Task A_quiet_stream_ends_with_the_callers_token()
+    {
+        await using var site = new HttpSite(async call =>
+        {
+            Open(call, "text/event-stream");
+            await SendAsync(call, "data: one\n\n");
+            await Task.Delay(Timeout.Infinite, call.Stopped);
+        });
+        using var client = new RestClient(new RestClientOptions());
+        using var caller = new CancellationTokenSource();
+        var request = client.Get(site.Url).WithTimeout(Timeout.InfiniteTimeSpan).Build();
+        await using var response = await client.OpenResponseAsync(request).Limited();
+        await using var events = response.ReadServerSentEventsAsync(caller.Token).GetAsyncEnumerator();
+        Assert.True(await events.MoveNextAsync().AsTask().Limited());
+        var next = events.MoveNextAsync().AsTask();
+
+        await caller.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next.Limited());
+    }
+
+    [Fact]
     public async Task A_stream_asked_for_without_a_limit_may_be_quiet_for_a_day()
     {
         var clock = new ManualClock();
@@ -195,6 +217,31 @@ public sealed class ServerSentEventsSiteTests
         Assert.Equal(new[] { null, "2", "3" }, site.Requests.Select(request => request.Headers["Last-Event-ID"]).ToArray());
     }
 
+    // .NET sends no such header, and the exception looks like that of a server that cannot be reached.
+    [Fact]
+    public async Task A_last_id_that_no_header_can_hold_starts_the_stream_anew()
+    {
+        var calls = 0;
+        await using var site = new HttpSite(async call =>
+        {
+            if (Interlocked.Increment(ref calls) > 1)
+            {
+                await call.AnswerAsync(204);
+                return;
+            }
+            Open(call, "text/event-stream");
+            await SendAsync(call, "retry: 1\nid: évé-1\ndata: a\n\n");
+            call.Response.Close();
+        });
+        using var client = new RestClient(new RestClientOptions());
+        var shown = new List<ServerSentEvent>();
+
+        await FollowAsync(client, site.Url, shown.Add, TestTimeout.Token).Limited();
+
+        Assert.Equal("évé-1", Assert.Single(shown).Id);
+        Assert.Equal(new string?[] { null, null }, site.Requests.Select(request => request.Headers["Last-Event-ID"]).ToArray());
+    }
+
     // The sample in the documentation of ReadServerSentEventsAsync: a change here is one there.
     private static async Task FollowAsync(
         RestClient client,
@@ -210,7 +257,7 @@ public sealed class ServerSentEventsSiteTests
             try
             {
                 var request = client.Get(url).WithTimeout(Timeout.InfiniteTimeSpan);
-                if (!string.IsNullOrEmpty(lastId))
+                if (!string.IsNullOrEmpty(lastId) && Ascii.IsValid(lastId)) // .NET sends no header with another character.
                     request.AddHeader("Last-Event-ID", lastId);
                 await using var response = await client.OpenResponseAsync(request.Build(), cancellationToken);
                 if (response.StatusCode == HttpStatusCode.NoContent)

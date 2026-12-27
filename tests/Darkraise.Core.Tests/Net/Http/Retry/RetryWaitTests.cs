@@ -135,12 +135,13 @@ public sealed class RetryWaitTests
     }
 
     [Theory]
-    [InlineData("4294968")]
-    [InlineData("99999999999999999999")]
-    public async Task No_wait_is_longer_than_a_timer_can_hold(string retryAfter)
+    [InlineData("4294968", true)]
+    [InlineData("99999999999999999999", true)]
+    [InlineData("4294968", false)]
+    public async Task No_wait_is_longer_than_a_timer_can_hold(string retryAfter, bool infinite)
     {
         var run = new Run(
-            new RetryOptions { BaseDelay = TimeSpan.Zero, MaxDelay = Timeout.InfiniteTimeSpan },
+            new RetryOptions { BaseDelay = TimeSpan.Zero, MaxDelay = infinite ? Timeout.InfiniteTimeSpan : TimeSpan.MaxValue },
             Answer(retryAfter),
             Answer()
         );
@@ -233,6 +234,25 @@ public sealed class RetryWaitTests
         Assert.Same(thrown, await Record.ExceptionAsync(() => run.StartAsync()));
         Assert.True(body.IsDisposed);
         Assert.Equal(1, run.Calls);
+    }
+
+    // An open answer would keep its connection through every pause.
+    [Fact]
+    public async Task The_answer_of_a_failed_attempt_is_let_go_before_the_wait()
+    {
+        var body = new DisposeProbe();
+        var run = new Run(
+            new RetryOptions { BaseDelay = TimeSpan.FromSeconds(1) },
+            new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = body },
+            Answer()
+        );
+
+        var call = run.StartAsync();
+
+        Assert.Equal(1, run.Calls);
+        Assert.True(body.IsDisposed);
+        run.Clock.Advance(TimeSpan.FromSeconds(2));
+        Assert.Equal(HttpStatusCode.OK, (await call.WaitAsync(Bound)).StatusCode);
     }
 
     [Fact]

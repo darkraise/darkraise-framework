@@ -9,6 +9,56 @@ namespace Darkraise.Tests.Net.Routing;
 public sealed class RouteTracerRunTests
 {
     [Fact]
+    public async Task A_trace_that_is_not_continuous_ends_with_the_names_of_its_hops()
+    {
+        var name = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var route = Naming((_, _) => name.Task);
+        using var tracer = route.CreateTracer(maxHops: 1, continuous: false);
+
+        await tracer.StartAsync();
+        await ScriptedRoute.UntilAsync(() => tracer.Hops is [{ IsDestination: true }] && route.Clock.Armed == 0);
+        await Task.Delay(50); // Time to end too early.
+        Assert.True(tracer.IsRunning);
+        name.SetResult("host.test");
+        await ScriptedRoute.UntilAsync(() => !tracer.IsRunning);
+
+        Assert.Equal("host.test", Assert.Single(tracer.Hops).HostName);
+    }
+
+    [Fact]
+    public async Task A_stop_does_not_wait_for_a_name()
+    {
+        var route = Naming((_, _) => new TaskCompletionSource<string>().Task);
+        using var tracer = route.CreateTracer(maxHops: 1, continuous: false);
+
+        await tracer.StartAsync();
+        await ScriptedRoute.UntilAsync(() => tracer.Hops is [{ IsDestination: true }] && route.Clock.Armed == 0);
+
+        await ScriptedRoute.Limited(tracer.StopAsync());
+        Assert.False(tracer.IsRunning);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_running_trace_ends_with_its_tracer_and_with_the_token_of_its_start(bool disposed)
+    {
+        var route = ScriptedRoute.OfLength(1);
+        using var caller = new CancellationTokenSource();
+        using var tracer = route.CreateTracer(maxHops: 1);
+        await tracer.StartAsync(caller.Token);
+        await route.ArmedAsync(1);
+
+        if (disposed)
+            tracer.Dispose();
+        else
+            await caller.CancelAsync();
+
+        await ScriptedRoute.UntilAsync(() => !tracer.IsRunning && route.Clock.Armed == 0);
+        Assert.Equal([1], route.Sent);
+    }
+
+    [Fact]
     public async Task A_second_start_is_refused_while_the_first_resolves_the_destination()
     {
         var addresses = new TaskCompletionSource<IPAddress[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -156,6 +206,10 @@ public sealed class RouteTracerRunTests
         Assert.Equal([5, null, null], sent);
         Assert.Equal(1, Assert.Single(tracer.Hops).PacketsSent);
     }
+
+    // The destination answers the first hop, and the test says what its name is.
+    private static ScriptedRoute Naming(Func<IPAddress, CancellationToken, Task<string>> name) =>
+        new((ttl, _) => Task.FromResult(ScriptedRoute.Answer(ttl, 1))) { Lookup = ScriptedRoute.Names(name) };
 
     private static ScriptedRoute Resolving(Func<string, CancellationToken, Task<IPAddress[]>> addresses) =>
         new((ttl, _) => Task.FromResult(ScriptedRoute.Answer(ttl, 2)))

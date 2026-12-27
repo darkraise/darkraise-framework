@@ -52,7 +52,8 @@ internal sealed class ClosableLock(Type owner) : IDisposable
         _ = _closing.CancelAsync();
     }
 
-    private void ThrowIfClosed() => ObjectDisposedException.ThrowIf(_closing.IsCancellationRequested, owner);
+    /// <exception cref="ObjectDisposedException">The owner was disposed.</exception>
+    public void ThrowIfClosed() => ObjectDisposedException.ThrowIf(_closing.IsCancellationRequested, owner);
 
     // The turn may come at the moment of the close.
     private void LeaveIfClosed()

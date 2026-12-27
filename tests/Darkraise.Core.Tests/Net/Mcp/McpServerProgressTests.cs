@@ -55,6 +55,56 @@ public sealed class McpServerProgressTests
         Assert.Equal(8, messages[1]["id"]!.GetValue<int>());
     }
 
+    [Fact]
+    public async Task Progress_of_a_call_that_has_finished_is_not_sent()
+    {
+        var server = new McpServer(new McpServerInfo("test", "1"));
+        McpToolContext? kept = null;
+        server.AddTool(
+            new McpTool(
+                "work",
+                "Keeps its context.",
+                new JsonObject { ["type"] = "object" },
+                async (_, context) =>
+                {
+                    kept = context;
+                    await context.ReportProgressAsync(1);
+                    return McpToolResult.FromText("done");
+                }
+            )
+        );
+        var input = new Pipe();
+        var output = new Pipe();
+        var run = server.RunAsync(input.Reader.AsStream(), output.Writer.AsStream(), TestTimeout.Token);
+        using var lines = new StreamReader(output.Reader.AsStream());
+
+        await WriteLineAsync(
+            input,
+            """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"work","_meta":{"progressToken":"p"}}}"""
+        );
+        Assert.Contains("notifications/progress", await lines.ReadLineAsync(TestTimeout.Token));
+        Assert.Contains("done", await lines.ReadLineAsync(TestTimeout.Token));
+        await kept!.ReportProgressAsync(2);
+        await WriteLineAsync(input, """{"jsonrpc":"2.0","id":8,"method":"ping"}""");
+
+        Assert.Contains("\"id\":8", await lines.ReadLineAsync(TestTimeout.Token));
+        await input.Writer.CompleteAsync();
+        await run.Limited();
+    }
+
+    [Fact]
+    public async Task A_host_stops_a_server_that_nobody_asks_with_its_token()
+    {
+        var server = new McpServer(new McpServerInfo("test", "1"));
+        using var host = new CancellationTokenSource();
+        var run = server.RunAsync(new Pipe().Reader.AsStream(), Stream.Null, host.Token);
+        Assert.False(run.IsCompleted);
+
+        await host.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.Limited());
+    }
+
     private static async Task WriteLineAsync(Pipe pipe, string line) =>
         await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(line + "\n"));
 }

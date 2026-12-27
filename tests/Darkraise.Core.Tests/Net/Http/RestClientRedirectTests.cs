@@ -199,6 +199,25 @@ public sealed class RestClientRedirectTests
         Assert.Equal(["X-Added", "X-Body-Signature", "X-Changed", "X-Extended"], names.Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public async Task A_key_of_the_requests_own_authenticator_stays_with_its_origin()
+    {
+        var firstHeads = new ConcurrentQueue<string>();
+        var otherHeads = new ConcurrentQueue<string>();
+        await using var other = Serve(otherHeads, _ => LoopbackServer.Response(200, Ok));
+        await using var first = Serve(firstHeads, _ => LoopbackServer.Response(302, "", $"Location: {other.Url}landing"));
+        using var client = new RestClient(new RestClientOptions());
+
+        var response = await client
+            .Get($"{first.Url}start")
+            .WithAuthenticator(new ApiKeyAuthenticator("X-Api-Key", "S3CRET"))
+            .ExecuteAsync();
+
+        Assert.Equal(Ok, response.Content);
+        Assert.Contains("X-Api-Key: S3CRET\r\n", Assert.Single(firstHeads), StringComparison.Ordinal);
+        Assert.DoesNotContain("S3CRET", Assert.Single(otherHeads), StringComparison.Ordinal);
+    }
+
     private static RestClient Client(LoopbackServer server, IAuthenticator authenticator)
     {
         var options = new RestClientOptions { BaseUrl = new Uri(server.Url), Authenticator = authenticator };

@@ -45,7 +45,8 @@ public sealed class RestRequest
     /// </summary>
     /// <remarks>
     /// A request marked false is still replayed on an outcome that proves it did nothing: a 429 answer, a
-    /// failed name lookup or a refused connection. The rule is the retry policy's alone: the .NET handler
+    /// failed name lookup or a refused connection. It is not once a server has answered it with a 300, 301, 302 or 303, whatever
+    /// the page behind that says. The rule is the retry policy's alone: the .NET handler
     /// may itself resend a request on a pooled connection that died before any response byte arrived.
     /// </remarks>
     public bool? SafeToRetry { get; init; }

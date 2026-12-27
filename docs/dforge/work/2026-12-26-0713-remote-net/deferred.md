@@ -57,7 +57,7 @@
 ## 10. `JsonRpcConnection`: a bound on requests that run at once and on the bytes that wait
 
 - Kind: later
-- Why: of the programme's list "Put off". Messages behind a slow handler of a notification wait in memory now (J3), where today they held the other side back; running requests have no bound today either. Due with a server that faces peers it does not trust; today's are local tools
+- Why: of the programme's list "Put off". Messages behind a slow handler of a notification wait in memory now (J3), where today they held the other side back; running requests have no bound today either. Due with a server that faces peers it does not trust; today's are local tools. The error replies to messages that are none wait the same way while the other side does not read them
 - Affects: nothing
 
 ## 11. `McpServer` offers revision 2025-03-26, which asks a server to take batches

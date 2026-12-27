@@ -65,6 +65,37 @@ public sealed class RestClientHeaderTests
     }
 
     [Fact]
+    public async Task A_bearer_token_with_a_line_break_is_refused_like_any_other_key()
+    {
+        var handler = new ScriptedHandler();
+        using var client = ScriptedHandler.Client(handler);
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => client.Get("x").WithBearerToken("S3CRET\n").ExecuteAsync());
+
+        Assert.Contains("Authorization", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("S3CRET", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, handler.Calls);
+    }
+
+    // .NET's own reader takes none of these types, and yet a server finds the boundary.
+    [Theory]
+    [InlineData("multipart/form-data; boundary=----=_Part_1")]
+    [InlineData("multipart/form-data; boundary=AaB03x;")]
+    [InlineData("multipart/related; boundary=a/b")]
+    [InlineData("Multipart/Mixed;type=x;BOUNDARY = \"a b\" ;")]
+    public async Task A_type_of_parts_that_dotnet_cannot_read_keeps_its_boundary(string own)
+    {
+        var sent = new SentRequests();
+        using var client = ScriptedHandler.Client(new ScriptedHandler(sent.Answer(HttpStatusCode.OK)));
+        var request = new RestRequest(HttpMethod.Post, "x") { BodyBytes = "body"u8.ToArray(), BodyContentType = own };
+        request.Headers["Content-Type"] = "multipart/form-data";
+
+        Assert.True((await client.ExecuteAsync(request)).IsSuccessful);
+
+        Assert.Equal(own, Assert.Single(sent.All).Headers["Content-Type"]);
+    }
+
+    [Fact]
     public async Task What_a_middleware_wrote_is_checked_too()
     {
         var handler = new ScriptedHandler();

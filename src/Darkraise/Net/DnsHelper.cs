@@ -1,4 +1,5 @@
 using System.Net;
+using Darkraise.Net.Http.Internal;
 
 namespace Darkraise.Net;
 
@@ -139,7 +140,7 @@ public static class DnsHelper
 
     // The system looks at the token only before a reverse lookup begins, so the wait for it is what ends.
     private static Task<string> NameOfAsync(IPAddress address, DnsLookup lookup, CancellationToken cancellationToken) =>
-        lookup.Name(address, cancellationToken).WaitAsync(cancellationToken);
+        AbandonableCall.WaitAsync(lookup.Name(address, cancellationToken), cancellationToken);
 }
 
 /// <summary>

@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.NetworkInformation;
 using Darkraise.Net;
+using Darkraise.Net.Http;
+using Darkraise.Net.Http.Auth;
+using Darkraise.Net.Http.Middleware;
 using Darkraise.Net.Http.Retry;
 using Darkraise.Net.Models;
 using Darkraise.Net.Routing;
@@ -44,6 +47,47 @@ public sealed class LibraryAwaitTests
         var posts = await PostsOfAsync(() => client.ExecuteAsync(request), released.SetResult);
 
         Assert.Equal(0, posts);
+    }
+
+    // The first await that has to wait is the one that would come back, so each part of a call gets its turn to be that.
+    [Theory]
+    [InlineData("authenticator")]
+    [InlineData("request middleware")]
+    [InlineData("response middleware")]
+    [InlineData("retry")]
+    public async Task RestClient_posts_nothing_whatever_part_of_a_call_waits(string part)
+    {
+        var released = Gate();
+        var clock = new ManualClock();
+        var options = new RestClientOptions
+        {
+            BaseUrl = new Uri("http://stub.test/"),
+            Authenticator = PartOf("authenticator"),
+            Retry = new RetryOptions { MaxRetries = 1 },
+        };
+        var handler = new ScriptedHandler(
+            ScriptedHandler.Respond(part == "retry" ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK),
+            ScriptedHandler.Respond(HttpStatusCode.OK)
+        );
+        using var client = new RestClient(options, clock, handler);
+        client.Middleware.AddRequest(PartOf("request middleware"));
+        client.Middleware.AddResponse(PartOf("response middleware"));
+
+        var posts = await PostsOfAsync(
+            () => client.Get("item").ExecuteAsync(),
+            () =>
+            {
+                if (part == "retry")
+                    clock.Advance(TimeSpan.FromMinutes(1));
+                else
+                    released.SetResult();
+            }
+        );
+
+        Assert.Equal(0, posts);
+        Assert.Equal(part == "retry" ? 2 : 1, handler.Calls);
+
+        WaitingPart PartOf(string name) => new(name == part ? released.Task : Task.CompletedTask);
     }
 
     // The first attempt fails at once, so what the call waits for is the pause before the second.
@@ -288,6 +332,15 @@ public sealed class LibraryAwaitTests
                 return Answered;
             }
         );
+
+    private sealed class WaitingPart(Task released) : IAuthenticator, IRequestMiddleware, IResponseMiddleware
+    {
+        public ValueTask AuthenticateAsync(HttpRequestMessage request) => new(released);
+
+        public ValueTask ProcessAsync(HttpRequestMessage request) => new(released);
+
+        public ValueTask ProcessAsync(HttpResponseMessage response) => new(released);
+    }
 
     private sealed class SlowProvider(Task released) : IProxyProvider
     {

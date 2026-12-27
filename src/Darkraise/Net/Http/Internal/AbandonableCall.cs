@@ -1,6 +1,6 @@
 namespace Darkraise.Net.Http.Internal;
 
-/// <summary>Waits for code of the application that may never end: an authenticator.</summary>
+/// <summary>Waits for what may never end and looks at no token: an authenticator, or a lookup of the system.</summary>
 internal static class AbandonableCall
 {
     /// <summary>
@@ -23,16 +23,33 @@ internal static class AbandonableCall
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            _ = task.ContinueWith(
-                static abandoned =>
-                {
-                    _ = abandoned.Exception;
-                },
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default
-            );
+            Observe(task);
             throw;
         }
     }
+
+    /// <inheritdoc cref="WaitAsync(ValueTask, CancellationToken)"/>
+    public static async Task<T> WaitAsync<T>(Task<T> call, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await call.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            Observe(call);
+            throw;
+        }
+    }
+
+    private static void Observe(Task abandoned) =>
+        _ = abandoned.ContinueWith(
+            static ended =>
+            {
+                _ = ended.Exception;
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
 }

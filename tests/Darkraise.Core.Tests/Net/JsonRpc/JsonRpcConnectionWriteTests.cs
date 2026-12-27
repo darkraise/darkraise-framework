@@ -86,7 +86,8 @@ public sealed class JsonRpcConnectionWriteTests
             "wait",
             async (_, token) =>
             {
-                var wait = Task.Delay(Timeout.Infinite, token);
+                // Not Task.Delay, whose wait goes on elsewhere when it is cancelled.
+                var wait = new TaskCompletionSource().Task.WaitAsync(token);
                 started.TrySetResult();
                 await wait.ConfigureAwait(false);
                 return null;
@@ -117,6 +118,19 @@ public sealed class JsonRpcConnectionWriteTests
             }
             await script.Connection.SendNotificationAsync("late", null, TestTimeout.Token).ConfigureAwait(false);
         }
+    }
+
+    [Fact]
+    public async Task Every_message_is_flushed()
+    {
+        using var output = new FlushCountingStream();
+        using var connection = new JsonRpcConnection(Stream.Null, output);
+
+        await connection.SendNotificationAsync("first", null, TestTimeout.Token);
+        Assert.Equal(1, output.Flushes);
+        await connection.SendNotificationAsync("second", null, TestTimeout.Token);
+
+        Assert.Equal(2, output.Flushes);
     }
 
     [Fact]
@@ -360,6 +374,17 @@ public sealed class JsonRpcConnectionWriteTests
         {
             Writes++;
             return Writes == 1 ? ValueTask.FromException(failure) : base.WriteAsync(buffer, cancellationToken);
+        }
+    }
+
+    private sealed class FlushCountingStream : MemoryStream
+    {
+        public int Flushes { get; private set; }
+
+        public override Task FlushAsync(CancellationToken cancellationToken)
+        {
+            Flushes++;
+            return base.FlushAsync(cancellationToken);
         }
     }
 }

@@ -5,7 +5,7 @@ namespace Darkraise.Net;
 
 /// <summary>
 /// Default implementation of IPinger using ICMP ping. Calls wait for one another, and one that waits when the pinger is
-/// disposed ends with an <see cref="ObjectDisposedException"/>.
+/// disposed ends with an <see cref="ObjectDisposedException"/>, and so does one whose ping the disposal breaks off.
 /// </summary>
 public sealed class Pinger : IPinger, IDisposable
 {
@@ -64,6 +64,8 @@ public sealed class Pinger : IPinger, IDisposable
                 }
                 catch (Exception) // Fix #9: Use typed catch instead of bare catch.
                 {
+                    // The disposal breaks a ping off, which says nothing about the host.
+                    _lock.ThrowIfClosed();
                     return NetConstants.PingFailedValue;
                 }
             }
@@ -109,6 +111,8 @@ public sealed class Pinger : IPinger, IDisposable
                 }
                 catch (Exception) // Fix #9: Use typed catch instead of bare catch.
                 {
+                    // The disposal breaks a ping off, which says nothing about the host.
+                    _lock.ThrowIfClosed();
                     return NetConstants.PingFailedValue;
                 }
             }

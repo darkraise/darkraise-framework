@@ -585,13 +585,19 @@ public sealed class RestClient : IRestClient
         content.Headers.TryAddWithoutValidation(name, value);
     }
 
+    // Not with .NET's parser: it refuses types that servers read, such as one whose boundary holds a slash and no quotes.
     private static bool HasBoundary(string? contentType) =>
-        MediaTypeHeaderValue.TryParse(contentType, out var type)
-        && type.MediaType!.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase)
-        && type.Parameters.Any(parameter =>
-            parameter.Name.Equals("boundary", StringComparison.OrdinalIgnoreCase)
-            && !string.IsNullOrEmpty(parameter.Value?.Trim('"'))
-        );
+        contentType is not null
+        && contentType.AsSpan().TrimStart().StartsWith("multipart/", StringComparison.OrdinalIgnoreCase)
+        && contentType
+            .Split(';')
+            .Skip(1)
+            .Select(parameter => parameter.Split('=', 2, StringSplitOptions.TrimEntries))
+            .Any(parts =>
+                parts is [var name, var value]
+                && name.Equals("boundary", StringComparison.OrdinalIgnoreCase)
+                && value.Trim('"').Length > 0
+            );
 
     private Uri BuildUri(RestRequest request)
     {

@@ -58,6 +58,42 @@ public sealed class RestClientReplayTests
     }
 
     [Theory]
+    [InlineData("GET", 300)]
+    [InlineData("GET", 301)]
+    [InlineData("GET", 302)]
+    [InlineData("GET", 303)]
+    [InlineData("PATCH", 300)]
+    [InlineData("PATCH", 301)]
+    [InlineData("PATCH", 302)]
+    [InlineData("PATCH", 303)]
+    public async Task A_request_that_is_not_safe_to_repeat_and_keeps_its_method_is_not_sent_again_either(
+        string method,
+        int status
+    )
+    {
+        var closed = LoopbackServer.UnusedPort();
+        await using var pages = new HttpSite(call => call.AnswerAsync(429, "later"));
+        await using var orders = new HttpSite(call =>
+            call.AnswerAsync(
+                status,
+                "",
+                call.Request.Target == "/busy" ? $"Location: {pages.Url}receipt" : $"Location: http://127.0.0.1:{closed}/receipt"
+            )
+        );
+        using var client = Client();
+
+        var busy = await client.ExecuteAsync(Unsafe("busy"));
+        var down = await client.ExecuteAsync(Unsafe("down"));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, busy.StatusCode);
+        Assert.Equal(HttpRequestError.ConnectionError, Assert.IsType<HttpRequestException>(down.ErrorException).HttpRequestError);
+        Assert.Equal(["/busy", "/down"], orders.Requests.Select(request => request.Target));
+        Assert.Single(pages.Requests);
+
+        RestRequest Unsafe(string page) => new(HttpMethod.Parse(method), orders.Url + page) { SafeToRetry = false };
+    }
+
+    [Theory]
     [InlineData(303, 302)]
     [InlineData(303, 307)]
     [InlineData(307, 303)]

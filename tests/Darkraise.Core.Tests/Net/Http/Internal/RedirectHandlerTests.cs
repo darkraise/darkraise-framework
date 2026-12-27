@@ -99,6 +99,9 @@ public sealed class RedirectHandlerTests
     [InlineData("file:///c:/x")]
     [InlineData("mailto:a@one.test")]
     [InlineData("javascript:alert(1)")]
+    [InlineData("http://\u2488com/")]
+    [InlineData("//a\u200Db.test/")]
+    [InlineData("https://\u0378.test/x")]
     public async Task A_redirect_that_leads_nowhere_is_the_answer(string? location)
     {
         var sent = new SentRequests();

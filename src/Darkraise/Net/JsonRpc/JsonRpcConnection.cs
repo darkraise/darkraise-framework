@@ -19,7 +19,8 @@ namespace Darkraise.Net.JsonRpc;
 /// Incoming messages are taken in arrival order. Requests then run concurrently, each on the thread pool. A notification
 /// holds back every message that came after it until its handler has ended, so its handler should be short. The answers to
 /// this side's own requests are held back too: when <see cref="SendRequestAsync"/> returns, the notifications that came
-/// before the answer, such as partial results, have been handled.
+/// before the answer, such as partial results, have been handled. The one exception is the end of the input: an answer waits
+/// for them five seconds longer at the most.
 /// </para>
 /// <para>
 /// A notification handler may await a request that it sends itself: the answer to it is not held back while the handler
@@ -27,12 +28,15 @@ namespace Darkraise.Net.JsonRpc;
 /// wants partial results sends the request from work that the handler does not await. A notification handler must not wait
 /// for the answer to a request that it did not send itself, neither directly nor through other work, because that answer
 /// may stand behind it, and it has to end by itself: while the other side stays, only a token that the caller cancels
-/// ends such a wait. Reading goes on meanwhile, and the messages behind the handler wait in memory without a bound.
+/// ends such a wait. It must not wait for its own request either where the other side, before it answers, asks this side
+/// something or waits for a notification to be handled: that message stands behind the handler too. Reading goes on
+/// meanwhile, and the messages behind the handler, and the error replies that a stuck output holds up, wait in memory
+/// without a bound.
 /// </para>
 /// <para>
 /// Every message is written whole, one after the other, and flushed, as UTF-8 without a byte order mark. When a write
-/// fails or is cut, the other side may have read a part of the message, so nothing is written after it: every later send
-/// fails with an <see cref="IOException"/> around the first failure.
+/// fails or is cut, the other side may have read a part of the message, so nothing is written after it: that send and every
+/// later one fail with an <see cref="IOException"/> around the first failure.
 /// </para>
 /// <para>
 /// Batches are not supported: an array is answered with one <c>-32600</c> error whose id is null. The Model Context
@@ -142,8 +146,8 @@ public sealed class JsonRpcConnection : IDisposable
     /// <param name="method">The method name.</param>
     /// <param name="handler">
     /// Receives the <c>params</c> member. Every later message waits until it has ended. It may wait for the answer to a
-    /// request that it sends itself, but not for the answer to another one; see the class remarks. An exception it throws
-    /// is dropped: a notification has no reply.
+    /// request that it sends itself, unless the other side asks something back before it answers, but not for the answer to
+    /// another one; see the class remarks. An exception it throws is dropped: a notification has no reply.
     /// </param>
     public void OnNotification(string method, Func<JsonNode?, CancellationToken, Task> handler)
     {
@@ -161,9 +165,10 @@ public sealed class JsonRpcConnection : IDisposable
     /// trusted to answer: a response that cannot be read names no request, so its request waits on.
     /// </param>
     /// <returns>
-    /// The <c>result</c> member, once the notifications that came before the answer have been handled. Inside a
-    /// notification handler the answer comes at once, and those notifications are handled after the handler has ended. Such
-    /// a handler must not wait for a request that other code sent; see the class remarks.
+    /// The <c>result</c> member, once the notifications that came before the answer have been handled, or five seconds after
+    /// the end of the input at the latest. Inside a notification handler the answer comes at once, and those notifications are handled after the handler has ended. Such
+    /// a handler must not wait for a request that other code sent, nor for one that the other side answers only after it has
+    /// asked something back; see the class remarks.
     /// </returns>
     /// <exception cref="JsonRpcException">The peer answered with an error.</exception>
     /// <exception cref="EndOfStreamException">
@@ -406,6 +411,7 @@ public sealed class JsonRpcConnection : IDisposable
     private async Task DispatchAsync(ChannelReader<Incoming> waiting, CancellationToken stopToken)
     {
         var running = new List<Task>();
+        var tidyAt = 64;
         try
         {
             await foreach (var (message, pending) in waiting.ReadAllAsync(stopToken).ConfigureAwait(false))
@@ -424,8 +430,12 @@ public sealed class JsonRpcConnection : IDisposable
                     continue;
                 }
 
-                if (running.Count >= 64)
+                if (running.Count >= tidyAt)
+                {
+                    // Not at every message: with many that do not end, each would look at all of them.
                     running.RemoveAll(static candidate => candidate.IsCompleted);
+                    tidyAt = Math.Max(64, running.Count * 2);
+                }
                 running.Add(
                     message.Kind == JsonRpcMessageKind.Rejected
                         ? ReplyInOrderAsync(Error(message.Id, message.ErrorCode, message.Reason!), stopToken)

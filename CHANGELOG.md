@@ -506,7 +506,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `RestClient` follows redirects itself, and a redirect to another origin no longer takes along the
   authenticator's headers, `Cookie` and `Host`. An origin is scheme, host and port; an upgrade from `http` to `https` on
   the same host and the default ports keeps them. A key given with `DefaultHeaders`, `AddHeader` or a middleware still
-  goes along. Where the second host needs the key, call it with a request of its own.
+  goes along. Where the second host needs the key, call it with a request of its own. A redirect that leads to no usable
+  `http` or `https` URL is the response, where .NET threw or connected to the port of another scheme, and .NET's telemetry
+  no longer has an event for a redirect.
 - **Breaking:** In the REST client, a resource that begins with `http://` or `https://` is a URL of its own, and
   every other one goes behind `BaseUrl`, `documents:commit` too; a space in such a URL is escaped. In v1.0.1 `BaseUrl`
   stood before every resource. `RestClientOptions.Authenticator` is used for the origin of `BaseUrl` alone, with the
@@ -522,8 +524,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   before, with a `TimeoutException` inside.
 - **Breaking:** `RetryOptions` refuses negative values with `ArgumentOutOfRangeException`; `MaxRetries = -1` sent nothing
   at all. `MaxDelay = Timeout.InfiniteTimeSpan` is taken and cuts no wait, where the first retry waited for ever, and a
-  response is disposed when `ShouldRetry` throws.
-- **Breaking:** With a retry policy, a POST that a server has acted on is not sent again. A server that takes an order
+  response is disposed when `ShouldRetry` throws. An exception of `ShouldRetry` ends the call, also an
+  `HttpRequestException`, which counted as a failed attempt. A `Retry-After` of more than 2,147,483,647 seconds waits
+  `MaxDelay`; it was ignored.
+- **Breaking:** With a retry policy, a POST that a server has acted on is not sent again, and neither is a PATCH or a
+  request marked with `WithSafeToRetry(false)`. A server that takes an order
   and answers with 300, 301, 302 or 303 got it twice when the page behind it said 429 or could not be reached, and so did
   one whose answer a response middleware failed on. Behind a 307 or 308, which asks for the same POST elsewhere, it is
   still sent again. Mark a request with `WithSafeToRetry()` to repeat it all the same.
@@ -553,7 +558,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `secret`, `password`, `signature`, `credential` or `apikey`, or is `auth`, `key`, `sig` or `pwd`, whatever its case,
   its escapes and its `-` and `_`, in the fragment as in the query. It masks the parameter that an
   `ApiKeyAuthenticator` adds, whatever its name, it masks user information, and it masks every bot token in a path
-  where it masked the first; a host or a query that contains `/bot` is no longer cut.
+  where it masked the first; a host or a query that contains `/bot` is no longer cut. It writes URLs in their escaped
+  form, `my%20file` for `my file`.
 - No await of the REST client resumes on the caller's context, so a window that blocks on a call no longer waits for
   itself: middleware may run off the caller's context, and so may `RetryOptions.ShouldRetry` and the authenticator of a
   second attempt. One that touches a window has to go to its thread itself.
@@ -563,12 +569,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** In `JsonRpcConnection`, the handler of a notification may wait for the answer to a request it sent itself;
   the connection hung before. Reading no longer stops while such a handler runs: the messages behind it wait in memory
   without a bound, so the other side is not held back any more. When `SendRequestAsync` returns, the notifications that
-  came before the answer have been handled, as before, except inside such a handler, which must still not wait for the
-  answer to a request of other code.
+  came before the answer have been handled, as before, except inside such a handler, and except when the other side has
+  gone: then the answer waits for them five seconds at the most. Such a handler must still not wait for the answer to a
+  request of other code, nor for one that the other side gives only after it has asked something back. The error replies
+  to messages that are none wait in memory too when the other side does not read them.
 - **Breaking:** In `JsonRpcConnection` a cancelled message never leaves half a frame: the token withdraws a message whose
-  turn to be written has not come, and after that it ends the caller's wait only, while the message goes out whole. Once a
-  write has failed or was cut, every later send fails with an `IOException` around the first failure, and `RunAsync`
-  throws it when the input has ended. A send after `Dispose` throws `ObjectDisposedException`.
+  turn to be written has not come, and after that it ends the caller's wait only, while the message goes out whole. A send
+  whose write fails throws an `IOException` around the failure, which came out as it was before; every later send does the
+  same, and `RunAsync` when the input has ended. A send after a cancelled or failed run throws an `IOException` too, and
+  one after `Dispose` an `ObjectDisposedException`. `Dispose` cuts a message that is being written.
 - In `JsonRpcConnection`, `Dispose` fails the requests that wait for an answer with `ObjectDisposedException`; they waited
   for ever when nobody ran the connection.
 - `JsonRpcConnection`: `CancelIncomingRequest` returns before the handler has seen the cancel, so a handler that cleans up
@@ -583,10 +592,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `ReadServerSentEventsAsync` throws for a status that is no success: an `HttpRequestException` with the
   `StatusCode`, when it is called, and the body can still be read. An error page read as a stream without events. A type
   other than `text/event-stream` is read as before, but when such a stream ends without one event, the read throws and
-  names the type; `SseReader.ReadAsync` reads whatever there is.
+  names the type, also one that .NET cannot read, as `text/html;`; `SseReader.ReadAsync` reads whatever there is.
 - In a server-sent event stream, a `retry` without data is given with the next event; it was lost.
 - **Breaking:** In `RouteTracer`, a trace with `ContinuousMode = false` ends by itself once the destination has answered
-  and each hop has had one probe answered or lost. It ran until `StopAsync` and probed the destination without a pause.
+  and each hop has had one probe answered or lost, and the names of the hops are there. It ran until `StopAsync` and probed the destination without a pause.
 - **Breaking:** `RouteTracer` takes the lowest hop that the destination answered as the destination, where it took the
   first one to answer, and `HopInfo.IsDestination` is true for that hop alone.
 - **Breaking:** In `RouteTracer`, the hops before the destination have a round-trip time, measured by the tracer; .NET
@@ -594,7 +603,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - In `RouteTracer` and `PingWatcher`, a probe that cannot be sent counts as lost; it ended the hop, and on some systems
   the watcher. They work where the system sends no payload of ours, as for a process without rights on Linux: their
   probes go without it there.
-- `HopInfo.LastStatus` is set without a history, and it is the status of the last probe.
+- `HopInfo.LastStatus` is set without a history, and it is the status of the last probe. A `HopInfo` that is made by hand
+  has `IPStatus.Unknown`, whatever is added to its `Stats`.
 - In `RouteTracer`, the name of a hop follows its address: it is looked up at each change, and the old one goes at once.
 - In `HopInfo`, `LastUpdatedAt` moves with every probe; it stayed at the start of the hop.
 - In `RouteTracer`, a tracer that starts again forgets the run before; a second start is refused also while the first
@@ -611,10 +621,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - In `ProxyService`, a proxy with an impossible port is dropped; it threw out of the call.
 - In `ProxyModel`, a proxy with an IPv6 host can be used: `ToWebProxy` threw for it, and `ToString` writes it in brackets.
 - In `ProxyModel`, names below `localhost` are private addresses, and so are `localhost.` and an address like `10.0.0.1.`,
-  so `TryParse` refuses them.
+  so `TryParse` refuses them, and a private IPv6 address stays one with a zone behind it, as in `[::1%1]`.
 - `ProxyScrapeProvider` asks for HTTP proxies alone; SOCKS proxies came back as HTTP ones.
 - In `Pinger`, `DnsHelper`, `ProxyService` and its providers no await resumes on the caller's context: a blocking `Ping`
-  beside a `PingAsync` no longer hangs on a window's thread, and neither does a `Reset` during a fetch. The two
+  beside a `PingAsync` no longer hangs on a window's thread, and neither does a `Reset` during a fetch. An `IPinger` or
+  `IProxyProvider` of the caller's may therefore be called off the caller's context. The two
   `PollResultsAsync` still report where they were called.
 - **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
   `bool?`.

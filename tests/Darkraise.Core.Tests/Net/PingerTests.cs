@@ -73,6 +73,25 @@ public sealed class PingerTests
         Assert.Equal(1, sent);
     }
 
+    // Not "no answer": the host may be alive.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task A_ping_that_the_disposal_breaks_off_says_so(bool blocking, bool wrapped)
+    {
+        var disposed = new ObjectDisposedException("System.Net.NetworkInformation.Ping");
+        Pinger? pinger = null;
+        pinger = Answering(() =>
+        {
+            pinger!.Dispose();
+            throw wrapped ? new PingException("broken off", disposed) : disposed;
+        });
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => PingAsync(pinger, blocking, 3));
+    }
+
     [Fact]
     public async Task A_cancelled_call_throws_while_it_waits_and_gives_no_turn_away()
     {

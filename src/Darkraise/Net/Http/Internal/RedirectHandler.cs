@@ -20,8 +20,9 @@ internal sealed class RedirectHandler(HttpMessageHandler inner, int maxRedirects
     );
 
     /// <summary>
-    /// Set once a server has dealt with the request and answered with where to look: the method became GET at a step. It holds
-    /// for every later step too. A 307 or 308 does not set it, because it asks for the same request elsewhere.
+    /// Set once a server has dealt with the request and answered with where to look: a 300, 301, 302 or 303, whether the method
+    /// becomes GET or stays. It holds for every later step too. A 307 or 308 does not set it, because it asks for the same
+    /// request elsewhere.
     /// </summary>
     public static readonly HttpRequestOptionsKey<bool> WasActedOn = new("Darkraise.Net.Http.WasActedOn");
 
@@ -91,6 +92,8 @@ internal sealed class RedirectHandler(HttpMessageHandler inner, int maxRedirects
         var isSecure = target.Scheme == Uri.UriSchemeHttps;
         if (!isSecure && (target.Scheme != Uri.UriSchemeHttp || current.Scheme == Uri.UriSchemeHttps))
             return null;
+        if (!HasUsableHost(target))
+            return null;
 
         // A location without a fragment has that of the URL it answers (RFC 9110, section 10.2.2).
         return
@@ -99,6 +102,19 @@ internal sealed class RedirectHandler(HttpMessageHandler inner, int maxRedirects
             && Uri.TryCreate(target.AbsoluteUri + current.Fragment, UriKind.Absolute, out var whole)
             ? whole
             : target;
+    }
+
+    /// <summary>A host with a character that no name may hold is found only when its name for the network is asked for.</summary>
+    private static bool HasUsableHost(Uri target)
+    {
+        try
+        {
+            return target.IdnHost.Length > 0;
+        }
+        catch (UriFormatException)
+        {
+            return false;
+        }
     }
 
     private static void MoveTo(HttpRequestMessage request, Uri target, HttpStatusCode status)
@@ -113,10 +129,11 @@ internal sealed class RedirectHandler(HttpMessageHandler inner, int maxRedirects
         }
 
         request.RequestUri = target;
+        if (status is not (HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect))
+            request.Options.Set(WasActedOn, true);
         if (!BecomesGet(request.Method, status))
             return;
 
-        request.Options.Set(WasActedOn, true);
         request.Method = HttpMethod.Get;
         request.Content = null;
         // The mark belongs to the body, and .NET refuses a chunked request that has none.

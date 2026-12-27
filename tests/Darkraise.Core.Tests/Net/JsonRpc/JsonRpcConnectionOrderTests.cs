@@ -102,6 +102,57 @@ public sealed class JsonRpcConnectionOrderTests
     }
 
     [Fact]
+    public async Task The_first_of_two_answers_counts()
+    {
+        using var script = new JsonRpcScript();
+        var held = new HeldNotification(script);
+        var run = script.Connection.RunAsync(TestTimeout.Token);
+        var ask = script.Connection.SendRequestAsync("ask", null, TestTimeout.Token);
+        await script.SendAsync("""{"jsonrpc":"2.0","method":"hold"}""");
+        await script.AnswerAsync("ask", "\"result\":\"first\"");
+        await script.SendAsync("""{"jsonrpc":"2.0","id":1,"result":"second"}""");
+        await held.EverythingReadAsync();
+
+        held.Release();
+
+        Assert.Equal("first", (await ask)!.GetValue<string>());
+        script.Close();
+        await run.Limited();
+    }
+
+    [Fact]
+    public Task What_a_callback_on_a_cancelled_requests_token_throws_is_observed() =>
+        LateFailure.IsObservedAsync(async late =>
+        {
+            using var script = new JsonRpcScript();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var called = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            script.Connection.OnRequest(
+                "work",
+                async (_, token) =>
+                {
+                    using var registration = token.Register(() =>
+                    {
+                        called.TrySetResult();
+                        throw late;
+                    });
+                    started.TrySetResult();
+                    await called.Task;
+                    return null;
+                }
+            );
+            var run = script.Connection.RunAsync(TestTimeout.Token);
+            await script.SendAsync("""{"jsonrpc":"2.0","id":1,"method":"work"}""");
+            await started.Task.WaitAsync(TestTimeout.Token);
+
+            Assert.True(script.Connection.CancelIncomingRequest(1));
+
+            await called.Task.WaitAsync(TestTimeout.Token);
+            script.Close();
+            await run.Limited();
+        });
+
+    [Fact]
     public async Task An_answer_to_a_notifications_handler_comes_before_the_partial_results_it_stands_behind()
     {
         using var script = new JsonRpcScript();

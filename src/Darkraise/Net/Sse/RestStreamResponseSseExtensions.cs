@@ -20,7 +20,8 @@ namespace Darkraise.Net.Sse;
 /// </para>
 /// <para>
 /// A stream may end or break off at any time. The caller comes back with the last id, after the pause that the server asked
-/// for, and stays away after a 204, by which a server says that there is no more to come:
+/// for, and stays away after a 204, by which a server says that there is no more to come. An id that is not ASCII cannot be sent
+/// back, so the stream begins anew then:
 /// </para>
 /// <code>
 /// string? lastId = null;
@@ -30,7 +31,7 @@ namespace Darkraise.Net.Sse;
 ///     try
 ///     {
 ///         var request = client.Get(url).WithTimeout(Timeout.InfiniteTimeSpan);
-///         if (!string.IsNullOrEmpty(lastId))
+///         if (!string.IsNullOrEmpty(lastId) &amp;&amp; Ascii.IsValid(lastId)) // .NET sends no header with another character.
 ///             request.AddHeader("Last-Event-ID", lastId);
 ///         await using var response = await client.OpenResponseAsync(request.Build(), cancellationToken);
 ///         if (response.StatusCode == HttpStatusCode.NoContent)
@@ -108,11 +109,22 @@ public static class RestStreamResponseSseExtensions
         var events = SseReader.ReadAsync(response.Content, maxLineBytes, cancellationToken);
         return
             response.StatusCode == HttpStatusCode.NoContent
-            || response.ContentType is not { } type
+            || TypeOf(response) is not { } type
             || type.Equals(EventStreamType, StringComparison.OrdinalIgnoreCase)
             ? events
             : ReadOtherTypeAsync(events, type, response.StatusCode, cancellationToken);
     }
+
+    /// <summary>The type that the response names, also when .NET cannot read it, as "text/html;", or null when it names none.</summary>
+    private static string? TypeOf(RestStreamResponse response) =>
+        response.ContentType
+        ?? (
+            response.Headers.TryGetValue("Content-Type", out var values)
+            && values is [var text, ..]
+            && text.Split(';')[0].Trim() is { Length: > 0 } named
+                ? named
+                : null
+        );
 
     private static async IAsyncEnumerable<ServerSentEvent> ReadOtherTypeAsync(
         IAsyncEnumerable<ServerSentEvent> events,
