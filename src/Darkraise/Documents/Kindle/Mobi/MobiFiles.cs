@@ -113,6 +113,9 @@ internal sealed class MobiFiles
                 font[i] ^= key[i % key.Length];
         }
 
+        // A preset dictionary, which no reader has: .NET reports it as a failure to read the file.
+        if ((flags & 1) != 0 && font.Length > 1 && (font[1] & 0x20) != 0)
+            throw PalmDatabase.Damaged("a font is packed in an unknown way");
         var stream = new MemoryStream(font);
         return (flags & 1) != 0 ? new ZLibStream(stream, CompressionMode.Decompress) : stream;
     }
