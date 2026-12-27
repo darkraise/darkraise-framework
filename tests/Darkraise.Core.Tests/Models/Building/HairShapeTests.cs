@@ -93,6 +93,32 @@ public sealed class HairShapeTests
         );
     }
 
+    [Fact]
+    public void Flow_BendsATip_BecauseTheShorterEdgesOfALockStopEarlierOnTheSameWay()
+    {
+        string keys = Alike.Replace("\"tips\": 0", "\"tips\": 25", StringComparison.Ordinal) + ", \"columns\": 6";
+        Surface straight = Make(keys);
+        Surface swept = Make(keys + ", \"flow\": 40");
+        (double Row, double Turned)[][] way =
+        [
+            .. Enumerable
+                .Range(CapRows - 1, Rows - CapRows + 1)
+                .Select(row => Row(swept, row).Select(place => place.R).Zip(Turned(straight, swept, row)).ToArray()),
+        ];
+
+        // The first strand is a lock's edge, the fourth its middle.
+        (double edgeEnd, double edgeTurned) = way[^1][0];
+        Assert.Equal(40, way[^1][3].Turned, 0.01);
+        Assert.Equal(65, edgeEnd, 0.01);
+        int below = Array.FindIndex(way, row => row[3].Row >= edgeEnd);
+        (double Row, double Turned) over = way[below - 1][3];
+        (double Row, double Turned) under = way[below][3];
+        double middle = double.Lerp(over.Turned, under.Turned, (edgeEnd - over.Row) / (under.Row - over.Row));
+        Assert.InRange(edgeTurned, 10, 30);
+        Assert.Equal(middle, edgeTurned, 0.5);
+        Assert.Empty(MeshFaults.Find(Build(keys + ", \"flow\": 40").Model).All);
+    }
+
     [Theory]
     [InlineData("""{ "0": 0, "80": 60, "100": 0, "260": 0 }""", "80", "100")]
     [InlineData("""{ "0": 0, "90": 0, "180": 40 }""", "160", "200")]

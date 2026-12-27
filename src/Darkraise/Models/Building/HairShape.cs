@@ -30,7 +30,7 @@ internal sealed class HairShape : Shape
     private static readonly FormatKey Flow = new(
         "flow",
         "degrees, or { \"<degrees>\": degrees, … }",
-        "How far a lock has gone round the head by the time it reaches the hem, from -360 to 360: towards greater angles, below 0 the other way. In a table each lock takes the number of the angle where it leaves the crown; a table up to 180 degrees counts for both sides and turns them opposite ways, as in a mirror, while one number turns all the same way. hem counts where the lock ends. 0 when missing: straight down."
+        "How far a lock has gone round the head by the time it reaches the hem, from -360 to 360: towards greater angles, below 0 the other way. In a table each lock takes the number of the angle where it leaves the crown; a table up to 180 degrees counts for both sides and turns them opposite ways, as in a mirror, while one number turns all the same way. hem counts where the lock ends. With tips a lock's edges end higher and so earlier on this way, which bends its tip like a hook. 0 when missing: straight down."
     );
     private static readonly FormatKey Arc = new(
         "arc",
@@ -198,9 +198,12 @@ internal sealed class HairShape : Shape
         double way = (row + 1.0 - cap) / (_steps - cap);
         double down = Math.Pow(way, 1.2);
         double tucked = _tuck * Math.Pow(Math.Clamp((down - 0.6) / 0.4, 0, 1), 2);
-        // It leaves the crown straight down and goes on evenly from about half the way.
-        double turned = strand.Flow * way * way * (2 - way);
-        double at = crown + ((Math.Max(crown + 1, strand.Hem) - crown) * down);
+        // It leaves the crown straight down and goes on evenly from about half the way. The strands of a lock go side by
+        // side, so one that ends above the lock's tip has not come round as far: that bends the tip like a hook.
+        double most = Math.Max(crown + 1, strand.Hem) - crown;
+        double gone = way * Math.Pow(most / (Math.Max(crown + 1, strand.Tip) - crown), 1 / 1.2);
+        double turned = strand.Flow * gone * gone * (2 - gone);
+        double at = crown + (most * down);
         Spot on = hull.OvalAt(at, at, strand.Angle + turned);
         Spot outward = (on with { R = 0 } - hull.MiddleAt(at) with { R = 0 }).Unit();
         return on + (outward * (strand.Groove - tucked - wall));
@@ -310,11 +313,13 @@ internal sealed class HairShape : Shape
             int beside = k + (share < 0.5 ? -1 : 1);
             beside = _arc is null ? (beside + _locks) % _locks : Math.Clamp(beside, 0, _locks - 1);
             double length = double.Lerp(longer[k], longer[beside], off / 2);
+            double tip = _hem.At(angle + turn) + length;
             strands[j] = new Strand(
                 angle,
                 turn,
                 _bulge * (Math.Pow(Math.Sin(Math.PI * share), 0.55) - 1),
-                _hem.At(angle + turn) + length - (_tips * Math.Pow(off, 1.5))
+                tip,
+                tip - (_tips * Math.Pow(off, 1.5))
             );
         }
 
@@ -346,6 +351,7 @@ internal sealed class HairShape : Shape
     /// <param name="Angle">Where it leaves the crown.</param>
     /// <param name="Flow">How many degrees it goes on from there to the hem.</param>
     /// <param name="Groove">Its depth in its groove: 0 on the hull, below 0 inside.</param>
+    /// <param name="Tip">The row where it would have gone the whole flow: that of the tip of its lock.</param>
     /// <param name="Hem">The row where it ends, before it is held below the crown.</param>
-    private readonly record struct Strand(double Angle, double Flow, double Groove, double Hem);
+    private readonly record struct Strand(double Angle, double Flow, double Groove, double Tip, double Hem);
 }
