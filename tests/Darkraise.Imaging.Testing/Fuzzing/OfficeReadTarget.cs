@@ -171,7 +171,7 @@ public static class OfficeReadTarget
                 string name = Encoding.UTF8.GetString(part[..end]);
                 if (names.Count == 0)
                     main = name;
-                if (names.Add(name))
+                if (name.Length > 0 && names.Add(name))
                     Write(archive, name, part[(end + 1)..]);
             }
 

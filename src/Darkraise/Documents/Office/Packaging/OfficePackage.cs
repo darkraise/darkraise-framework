@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Text;
 using Darkraise.Archives;
 using Darkraise.Imaging;
 using Darkraise.IO;
@@ -215,6 +216,8 @@ internal sealed class OfficePackage : IDisposable
         {
             if (entry.Kind is not ArchiveEntryKind.File)
                 continue;
+            if (Encoding.UTF8.GetByteCount(entry.StoredPath) is 0 or > ushort.MaxValue)
+                throw new MalformedFileException("A part of the file has no name, or one that is too long.");
             string path = entry.Path;
             bool isChanged = left.Remove(path, out byte[]? content);
             // The second of two with one name.
