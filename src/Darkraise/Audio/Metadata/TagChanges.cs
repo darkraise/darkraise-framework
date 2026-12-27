@@ -152,6 +152,7 @@ internal sealed class TagChanges
         public int GetHashCode(AudioPicture one)
         {
             var hash = new HashCode();
+            hash.Add((one.Kind, one.MediaType, one.Description));
             hash.AddBytes(one.Data.Span);
             return hash.ToHashCode();
         }
