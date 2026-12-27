@@ -160,10 +160,23 @@ public sealed class RouteTracer : IDisposable
         if (!IsRunning)
             throw new InvalidOperationException("Tracer is not running.");
 
-        while (!cancellationToken.IsCancellationRequested && IsRunning)
+        // A trace that ends by itself while a report is made is reported once more: that report lacked what was found last.
+        var wasRunning = true;
+        while (!cancellationToken.IsCancellationRequested && (IsRunning || (wasRunning && HasEndedByItself)))
         {
             await Task.Delay(TimeSpan.FromMilliseconds(intervalMs), _timeProvider, cancellationToken).ConfigureAwait(true);
+            wasRunning = IsRunning;
             progress.Report(Hops);
+        }
+    }
+
+    // Not by a stop, a dispose or the token of its start.
+    private bool HasEndedByItself
+    {
+        get
+        {
+            lock (_gate)
+                return _probeTask is { IsCompleted: true } && _cts is { IsCancellationRequested: false };
         }
     }
 

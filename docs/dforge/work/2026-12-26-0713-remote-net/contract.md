@@ -154,7 +154,7 @@ Phases 10 and 11, which stand alone: no other phase needs them. They write small
 
 - **R1** (phase 10) **Breaking.** With `ContinuousMode = false` a hop ends once the destination has answered and the hop has had one probe answered or lost, and never sends two probes without `ProbeIntervalMs` between. Today the hop of the destination
   probes without a pause until `StopAsync`. When all hops have ended, `IsRunning` is false. A destination that never answers is probed until `StopAsync`, as the option is documented, and its documentation says that too. Changelog: "a trace with `ContinuousMode = false` ends by itself once the destination has answered"
-  *Verify, 2026-12-27:* the trace also waits for the names of its hops, under its token, so that the last report of a poll has them (F402).
+  *Verify, 2026-12-27:* the trace also waits for the names of its hops, under its token, so that the last report of a poll has them (F402); one that ends by itself while a report is made is reported once more (F601).
 - **R2** (phase 10) A probe that the system could not send (`PingException`, `PlatformNotSupportedException`) counts as sent and lost, for the tracer's hop and the watcher; it does not end the loop. Changelog: "a probe that cannot be sent counts as lost"
 - **R4** (phase 10) **Breaking.** The destination is the lowest hop that it answered, not the first to answer. The list keeps the hops beyond it, as today. Changelog: "`RouteTracer` takes the lowest hop that the destination answered"
 - **R5** (phase 10) `HopInfo.LastStatus` is the status of the last probe, whatever `LogPingHistory` says. Changelog: "`HopInfo.LastStatus` is set without a history"

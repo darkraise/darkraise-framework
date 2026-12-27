@@ -38,6 +38,68 @@ public sealed class RouteTracerRunTests
         Assert.False(tracer.IsRunning);
     }
 
+    [Fact]
+    public async Task A_trace_that_ends_during_a_report_is_reported_once_more()
+    {
+        var name = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var route = Naming((_, _) => name.Task);
+        using var tracer = route.CreateTracer(maxHops: 1, continuous: false);
+        var reported = new List<string?>();
+        await tracer.StartAsync();
+        await ScriptedRoute.UntilAsync(() => tracer.Hops is [{ IsDestination: true }] && route.Clock.Armed == 0);
+
+        var polling = tracer.PollResultsAsync(
+            100,
+            new Reports(hops =>
+            {
+                reported.Add(Assert.Single(hops).HostName);
+                name.TrySetResult("host.test");
+                Assert.True(SpinWait.SpinUntil(() => !tracer.IsRunning, TimeSpan.FromSeconds(10)));
+            }),
+            CancellationToken.None
+        );
+        await route.AdvanceWhenArmedAsync(1, 100);
+        await ScriptedRoute.UntilAsync(() => polling.IsCompleted || route.Clock.Armed == 1);
+        route.Clock.Advance(TimeSpan.FromMilliseconds(100));
+        await ScriptedRoute.Limited(polling);
+
+        Assert.Equal(2, reported.Count);
+        Assert.NotEqual("host.test", reported[0]);
+        Assert.Equal("host.test", reported[1]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_trace_that_is_ended_during_a_report_is_not_reported_again(bool disposed)
+    {
+        var route = ScriptedRoute.OfLength(1);
+        using var tracer = route.CreateTracer(maxHops: 1);
+        var reports = 0;
+        await tracer.StartAsync();
+        await route.ArmedAsync(1);
+
+        var polling = tracer.PollResultsAsync(
+            100,
+            new Reports(hops =>
+            {
+                reports++;
+                if (disposed)
+                    tracer.Dispose();
+                else
+                    _ = tracer.StopAsync();
+                Assert.True(SpinWait.SpinUntil(() => !tracer.IsRunning, TimeSpan.FromSeconds(10)));
+            }),
+            CancellationToken.None
+        );
+        await route.AdvanceWhenArmedAsync(2, 100);
+        await ScriptedRoute.UntilAsync(() => polling.IsCompleted || route.Clock.Armed == 1);
+        route.Clock.Advance(TimeSpan.FromMilliseconds(100));
+        await ScriptedRoute.Limited(polling);
+
+        Assert.Equal(1, reports);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -216,4 +278,10 @@ public sealed class RouteTracerRunTests
         {
             Lookup = new DnsLookup(addresses, (address, _) => Task.FromResult(ScriptedRoute.NameOf(address))),
         };
+
+    // Reports on the thread that polls, as a caller's own IProgress may.
+    private sealed class Reports(Action<IReadOnlyList<HopInfo>> report) : IProgress<IReadOnlyList<HopInfo>>
+    {
+        public void Report(IReadOnlyList<HopInfo> value) => report(value);
+    }
 }

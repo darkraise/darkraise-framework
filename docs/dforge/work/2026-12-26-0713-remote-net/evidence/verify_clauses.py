@@ -87,6 +87,10 @@ planted.FAULTS = [
     clause("V10", TRACER, "Task.WhenAll(run.Namings).WaitAsync(cancellationToken)",
            "Task.WhenAll(run.Namings).WaitAsync(ON ? CancellationToken.None : cancellationToken)",
            "RouteTracerRunTests.A_stop_does_not_wait_for_a_name"),
+    clause("V11", TRACER, "(IsRunning || (wasRunning && HasEndedByItself))", "(IsRunning || (!ON && wasRunning && HasEndedByItself))",
+           "RouteTracerRunTests.A_trace_that_ends_during_a_report_is_reported_once_more"),
+    clause("V12", TRACER, "(IsRunning || (wasRunning && HasEndedByItself))", "(IsRunning || (wasRunning && (ON || HasEndedByItself)))",
+           "RouteTracerRunTests.A_trace_that_is_ended_during_a_report_is_not_reported_again"),
 ]
 
 if __name__ == "__main__":
