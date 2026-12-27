@@ -25,13 +25,13 @@
 |---|---|---|---|
 | Tool tests of the changed files | `bash evidence/tool_check.sh …`, the check of the phases with `test_windows_parts`; `evidence/gate-tools.txt`. After the fix the modules that use the changed helper ran again: `evidence/gate-tools-f2.txt`, exit 0 | pass, known failures only | 99 s of 120 s |
 | Scripts 2, 3 and 12 | `bash -c 'git ls-files "src/*.csproj" …'`, as the plan has it; `evidence/gate-scripts.txt` | pass | under 10 s of 10 s |
-| Push run (5, 15, 16) | `tools/ci-wait.sh --event push '@{u}'` | pass (run 52052534087 on a1f9555) | 8.1 min of 30 min |
+| Push run (5, 15, 16) | `tools/ci-wait.sh --event push '@{u}'`; green on a1f955575, one commit earlier, in run 52052534087 | on CI, until its run is read | 8.1 min of 30 min |
 | Windows suite | `python evidence/windows_run.py 52045561627 52053393443`; exits 1 by one finding, the changed file of the mended test, which the Log names by phase 4's rule; `evidence/gate-windows.txt` | pass, known failures only | 9 s of 60 s |
-| Rest of the suite (20) | `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true` | pass (run 52055772767 on a1f9555) | 11.7 min of 30 min |
-| Scene budgets (13) | `python tools/gates/scene_budgets.py` | pass (run 52055773844 on a1f9555) | 4.2 min of 12 min |
-| On CI | gates 5, 15 and 16 by the push run, gate 20 by run 52055772767, on the last pushed head | pass (run 52052534087 on a1f9555) | 8.1 min of 30 min |
+| Rest of the suite (20) | `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true`; green on a1f955575, one commit earlier, in run 52055772767 | on CI, until its run is read | 11.7 min of 30 min |
+| Scene budgets (13) | `python tools/gates/scene_budgets.py`; green on a1f955575, one commit earlier, in run 52055773844 | on CI, until its run is read | 4.2 min of 12 min |
+| On CI | gates 5, 15 and 16 by the push run, gate 20 by run 52055772767, on the last pushed head; green on a1f955575, one commit earlier, in run 52052534087 | on CI, until its run is read | 8.1 min of 30 min |
 
-The runs on GitHub are of a1f955575, the last pushed head. The head of this report, 0bbf41fc8, is one commit later and changes one tool test, `tools/tests/test_ci_wait.py`, and documents. That test and those that use its helper ran on this PC with the change; no push was left, so no CI run has seen it: item 4. The gates 1, 4, 6 and 14 are the owner's at the landing, as the plan says.
+The runs on GitHub are of a1f955575, the last pushed head. The head of this report, 0bbf41fc8, is one commit later and changes one tool test, `tools/tests/test_ci_wait.py`, and documents. That test and those that use its helper ran on this PC with the change; no push was left, so no CI run has seen it: item 4. So the four gates of GitHub stand as `on CI` for the head, though each was green on the commit before it. The change can reach only the tool tests, gate 16 of the push run and the job `tools` of gate 20; the scenes and the Windows suite do not read it. The gates 1, 4, 6 and 14 are the owner's at the landing, as the plan says.
 
 ## Review
 
