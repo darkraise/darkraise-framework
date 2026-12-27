@@ -8,7 +8,7 @@ using Darkraise.IO;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
-namespace Darkraise.Tests.Documents.Djvu;
+namespace Darkraise.Tests.Djvu;
 
 /// <summary>
 /// The pages of <c>tools/conformance/djvu_generate.py</c> have the pixels and the text that DjVuLibre 3.5.28 gives them.

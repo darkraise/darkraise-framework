@@ -2,7 +2,7 @@ using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Xunit;
 
-namespace Darkraise.Tests.Documents.Kindle;
+namespace Darkraise.Tests.Kindle;
 
 public sealed class KindleReadTargetTests
 {

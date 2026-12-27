@@ -12,7 +12,7 @@ using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.IO;
 using Xunit;
 
-namespace Darkraise.Tests.Documents.Kindle;
+namespace Darkraise.Tests.Kindle;
 
 /// <summary>
 /// Two books of Project Gutenberg have the text of the EPUB files beside them in both formats, and the small books of
