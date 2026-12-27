@@ -86,6 +86,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "pdf-draw",
         "pdf-signature",
         "book-read",
+        "archive-read",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -243,6 +244,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "book-read")
             {
                 Assert.Equal(new[] { "Darkraise.Documents" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // ArchiveReadTargetTests pins the rest of it.
+            if (id is "archive-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Archives", "Darkraise.Documents.Comics" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

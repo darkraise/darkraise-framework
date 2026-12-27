@@ -1,0 +1,139 @@
+using System.IO.Compression;
+using System.Text;
+using Darkraise.Documents;
+using Darkraise.Documents.Comics;
+using Darkraise.Documents.Epub;
+using Darkraise.Documents.Epub.Validation;
+using Darkraise.Imaging;
+using Darkraise.IO;
+using Darkraise.Testing;
+
+namespace Darkraise.Tests.Documents.Comics;
+
+public sealed class ComicBookTests
+{
+    private const string Info = """
+        <?xml version="1.0"?>
+        <ComicInfo><Title>One</Title><Series>A &amp; B</Series><Number>2.5</Number><Summary>Text</Summary><Year>2026</Year>
+        <Month>2</Month><Day>30</Day><Writer>W, V</Writer><Penciller>P</Penciller><Inker>P</Inker><LanguageISO>ja</LanguageISO>
+        <Manga>YesAndRightToLeft</Manga><Pages><Page Image="0" Bookmark="Start"/>
+        <Page Image="1" Type="FrontCover" DoublePage="true"/></Pages></ComicInfo>
+        """;
+
+    // A white PNG of 3 by 2 pixels.
+    private static readonly byte[] s_picture = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAAAAAC4HznGAAAAD0lEQVR4nGP4//8/AxADABfwBfuDlC5DAAAAAElFTkSuQmCC"
+    );
+
+    [Fact]
+    public void Pages_are_in_the_order_people_count()
+    {
+        using ComicBook comic = Open([
+            "v10/1.png",
+            "v2/page 10.png",
+            "v2/page 9.png",
+            "V1/010.png",
+            "V1/09a.png",
+            "__MACOSX/._1.png",
+            "v2/.x.png",
+            "a.txt",
+        ]);
+
+        Assert.Equal(
+            ["V1/09a.png", "V1/010.png", "v2/page 9.png", "v2/page 10.png", "v10/1.png"],
+            comic.Pages.Select(p => p.Path)
+        );
+        Assert.Equal(["V1", "v2", "v10"], comic.Navigation.Select(item => item.Title));
+        Assert.Equal("V1/09a.png", comic.CoverPath);
+        Assert.False(((IBook)comic).IsRightToLeft);
+    }
+
+    [Fact]
+    public void What_the_comic_says_is_read()
+    {
+        using ComicBook comic = Open(["1.png", "2.png"], Info);
+
+        BookMetadata told = comic.Metadata;
+        Assert.Equal("One", told.Title);
+        Assert.Equal(new BookSeries("A & B", 2.5), told.Series);
+        Assert.Equal("2026-02", told.Published);
+        Assert.Equal(["ja"], told.Languages);
+        Assert.Equal([new BookContributor("W"), new BookContributor("V"), new BookContributor("P", "ill")], told.Contributors);
+        Assert.True(comic.IsRightToLeft);
+        Assert.Equal("2.png", comic.CoverPath);
+        Assert.True(comic.Pages[1].Info!.IsDoublePage);
+        Assert.Equal("Start", Assert.Single(comic.Navigation).Title);
+    }
+
+    [Fact]
+    public void A_series_makes_a_title()
+    {
+        using ComicBook comic = Open(["1.png"], "<ComicInfo><Series>A</Series><Number>1</Number></ComicInfo>");
+
+        Assert.Equal("A #1", comic.Metadata.Title);
+    }
+
+    [Fact]
+    public void A_page_has_the_size_of_its_picture()
+    {
+        using ComicBook comic = Open(["a & b.png"]);
+
+        string page = Encoding.UTF8.GetString(comic.ReadResource(comic.Sections[0].Path));
+
+        Assert.Contains("width=3, height=2", page);
+        Assert.Contains("src=\"../a%20%26%20b.png\"", page);
+        Assert.Equal(s_picture, comic.ReadPage(0));
+    }
+
+    [Fact]
+    public void An_epub_is_made_that_goes_from_right_to_left()
+    {
+        using ComicBook comic = Open(["1.png", "2.jpg"], Info);
+        using var file = new MemoryStream();
+
+        EpubWriter.Write(comic, file);
+
+        file.Position = 0;
+        EpubValidationReport report = EpubValidator.Validate(file);
+        Assert.True(report.IsValid, string.Join("\n", report.Findings));
+        file.Position = 0;
+        using EpubPackage epub = EpubPackage.Open(file, true);
+        Assert.True(epub.IsRightToLeft);
+        Assert.All(((IBook)epub).Sections, section => Assert.True(section.IsFixedLayout));
+        Assert.Equal(
+            "image/png",
+            ((IBook)epub).Resources.Single(one => one.Path.EndsWith("2.jpg", StringComparison.Ordinal)).MediaType
+        );
+    }
+
+    [Fact]
+    public void An_archive_without_pictures_is_no_comic() => Assert.Throws<UnsupportedFormatException>(() => Open(["a.txt"]));
+
+    [Fact]
+    public void A_missing_file_is_told()
+    {
+        using ComicBook comic = Open(["1.png"]);
+
+        Assert.Throws<MalformedFileException>(() => comic.ReadResource("2.png"));
+    }
+
+    private static ComicBook Open(string[] pictures, string? info = null)
+    {
+        using var file = new MemoryStream();
+        using (var archive = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (string name in pictures)
+                Write(name, s_picture);
+            if (info is not null)
+                Write("ComicInfo.xml", Encoding.UTF8.GetBytes(info));
+
+            void Write(string name, byte[] bytes)
+            {
+                using Stream entry = archive.CreateEntry(name).Open();
+                entry.Write(bytes);
+            }
+        }
+
+        return ComicBook.Open(ByteSource.FromMemory(file.ToArray()));
+    }
+}

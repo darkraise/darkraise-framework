@@ -199,6 +199,13 @@ with keys made for them and thrown away: with and without a field of the form, t
 is well formed, and the second has no faults in its package and text when it was made of a FictionBook. `seeds/` was written for
 the target.
 
+## The archive target
+
+`archive-read` takes an archive of any format up to 64 KiB, with the checksums of its headers not compared
+(`ArchiveReadTarget.cs`). Every entry is read in turn and then again from the last to the first, which gives the same bytes; the
+paths are safe, and an archive with pictures is opened as a comic. `seeds/` holds an archive for each method and filter: the
+RAR ones are from the tests of libarchive and SharpCompress (`conformance/archives`), the others were written for the target.
+
 ## The SVG drawing target
 
 `svg-draw` takes the whole input as an SVG document and draws it on a picture of 40 by 40 pixels with one small font

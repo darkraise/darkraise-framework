@@ -1,13 +1,13 @@
 # Documents
 
 `Darkraise.Documents` reads, writes, checks and converts books. It references only .NET, `Darkraise.IO`, the HTML and CSS
-modules, and the file-format failures of `Darkraise.Imaging`.
+modules, and the file-format failures of `Darkraise.Imaging`; its comics also reference `Darkraise.Archives` and the image codecs.
 
 ## Any book
 
 `IBook` is a book of any format as a reader or a converter needs it: `Metadata`, `Sections` (XHTML documents in reading
-order), `Resources`, `Navigation` and `CoverPath`; `ReadResource(path)` gives the bytes of a file. `EpubPackage` and
-`FictionBookFile` implement it, and each writer takes it:
+order), `Resources`, `Navigation`, `CoverPath` and `IsRightToLeft`; `ReadResource(path)` gives the bytes of a file.
+`EpubPackage`, `FictionBookFile` and `ComicBook` implement it, and each writer takes it:
 
 ```csharp
 using FictionBookFile book = FictionBookFile.Read("book.fb2");
@@ -62,3 +62,19 @@ rest as it is; `Save` writes it, packed or not.
   `custom-info`. A date of publication is written as its year.
 
 Files written by `From` follow the FictionBook 2.2 schema, but for a place in a series that is no whole number.
+
+## Comics (`Darkraise.Documents.Comics`)
+
+```csharp
+using ComicBook comic = ComicBook.Open("comic.cbz");
+byte[] page = comic.ReadPage(0);
+EpubWriter.Write(comic, "comic.epub");
+```
+
+`ComicBook` opens any archive with pictures in it (`.cbz`, `.cbr`, `.cb7`, `.cbt`), whatever its name says.
+
+- **Pages** are the pictures in the order of their paths, with numbers counted (`2` before `10`), without hidden files.
+- **`ComicInfo.xml`** gives the metadata, bookmarks, the kind of each page and the reading direction; `Info.Values` has all that
+  it says. A file that cannot be read is taken as missing.
+- **As a book:** each page is a document of the size of its picture. An EPUB can hold JPEG, PNG, GIF and WebP pages; others are
+  written as they are, which readers need not show.

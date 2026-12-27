@@ -73,6 +73,9 @@ internal static class EpubConverter
             cancellationToken.ThrowIfCancellationRequested();
             byte[] bytes = book.ReadResource(file.Path);
             string type = MediaTypes.Clean(file.MediaType);
+            // Pictures with the end of another format in their names are not rare, in comics above all.
+            if (MediaTypes.IsImage(type) && type != MediaTypes.Svg)
+                type = MediaTypes.ImageOf(bytes) ?? type;
             string id = string.Create(CultureInfo.InvariantCulture, $"file-{ids.Count + 1}");
             ids.Add(file.Path, id);
             var properties = new SortedSet<string>(StringComparer.Ordinal);
@@ -80,7 +83,7 @@ internal static class EpubConverter
                 AddProperties(file.Path, bytes, properties, linked, cancellationToken);
             if (file.Path == book.CoverPath && type.StartsWith("image/", StringComparison.Ordinal))
                 properties.Add("cover-image");
-            manifest.Add(Item(id, PathExt.Escape(folder + file.Path), file.MediaType, string.Join(' ', properties)));
+            manifest.Add(Item(id, PathExt.Escape(folder + file.Path), type, string.Join(' ', properties)));
             bool isPacked = type is "image/jpeg" or "image/png" or "image/gif" or "image/webp" or "font/woff" or "font/woff2";
             Add($"EPUB/{folder}{file.Path}", bytes, isPacked ? CompressionLevel.NoCompression : CompressionLevel.Optimal);
         }
@@ -89,6 +92,7 @@ internal static class EpubConverter
         var spine = new XElement(
             s_opf + "spine",
             new XAttribute("toc", "ncx"),
+            book.IsRightToLeft ? new XAttribute("page-progression-direction", "rtl") : null,
             sections
                 .DistinctBy(section => section.Path)
                 .Select(section => new XElement(

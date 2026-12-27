@@ -1,0 +1,184 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Text;
+using Darkraise.Archives;
+using Darkraise.Imaging;
+using Darkraise.IO;
+using Darkraise.Testing;
+
+namespace Darkraise.Tests.Archives;
+
+public sealed class ArchiveFileTests
+{
+    private const string Text = "Hello, seven zip. Hello, seven zip.";
+
+    // Written by 7-Zip 24.09: "h.txt" with the text above, the second one with its list encrypted under "secret".
+    private const string SevenZip =
+        "N3q8ryccAATJxdT4IQAAAAAAAABSAAAAAAAAAJXL3nDgACIAGV0AJBlJmG8WAoxsbnwgjJnUpUxzQsqF9bwAAAABBAYAAQkhAAcLAQABISEBAAwjAAgKATPOgsMAAAUBGQwAAAAAAAAAAAAAAAARDQBoAC4AdAB4AHQAAAAUCgEAqVEFxr2V3QEVBgEAIICkgQAA";
+    private const string Encrypted =
+        "N3q8ryccAAR/utWroAAAAAAAAAAuAAAAAAAAAN0ypBDOItJrTJSvDwQg1syReYsggLBgVU2ZwPKlkstKB/GOphna2mOX8kxW/5+yFtAqS835hyLMYgtDaEcu5+MyEIGhpHoe/ZgvqzIMiB+kZ7NaNAfk+Fu/EnPhxsvbUkIdluzQN5fV26cUJTDF4Q1FcP2JExTt1QViS4VIlXuGqKiVIsk+MypIGOSF9fut+VJH83To4ObY+AECJE8IbwevZHIQFwYwAQlwAAcLAQABJAbxBwESUw+sPLcn+6K5eye17gUJuoiqDGIKAfAv2tgAAA==";
+
+    [Fact]
+    public void Entries_of_a_zip_are_listed_and_read()
+    {
+        using ArchiveFile archive = Open(Zip(("folder/", ""), ("folder/é.txt", "one"), ("two.txt", "two")));
+
+        Assert.Equal(ArchiveFormat.Zip, archive.Format);
+        Assert.Equal(["folder", "folder/é.txt", "two.txt"], archive.Entries.Select(entry => entry.Path));
+        Assert.Equal(
+            [ArchiveEntryKind.Folder, ArchiveEntryKind.File, ArchiveEntryKind.File],
+            archive.Entries.Select(entry => entry.Kind)
+        );
+        Assert.True(archive.TryGetEntry("two.txt", out ArchiveEntry? two));
+        Assert.Equal(3, two!.Length);
+        Assert.Equal("two", Read(archive, two));
+        Assert.False(archive.TryGetEntry("three.txt", out _));
+    }
+
+    [Fact]
+    public void A_file_before_the_archive_is_skipped()
+    {
+        using ArchiveFile archive = Open([.. "a program"u8, .. Zip(("a.txt", "one"))]);
+
+        Assert.Equal("one", Read(archive, archive.Entries[0]));
+    }
+
+    [Fact]
+    public void A_tar_has_links_and_long_names()
+    {
+        string name = string.Join('/', Enumerable.Repeat("folder", 30)) + "/file.txt";
+        using var file = new MemoryStream();
+        using (var writer = new TarWriter(file, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            writer.WriteEntry(
+                new PaxTarEntry(TarEntryType.RegularFile, name)
+                {
+                    DataStream = new MemoryStream("text"u8.ToArray()),
+                    ModificationTime = new DateTimeOffset(2026, 12, 27, 1, 2, 3, TimeSpan.Zero),
+                }
+            );
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "link") { LinkName = "file.txt" });
+        }
+
+        using ArchiveFile archive = Open(file.ToArray());
+
+        Assert.Equal(ArchiveFormat.Tar, archive.Format);
+        Assert.Equal(name, archive.Entries[0].Path);
+        Assert.Equal(new DateTimeOffset(2026, 12, 27, 1, 2, 3, TimeSpan.Zero), archive.Entries[0].Modified);
+        Assert.Equal("text", Read(archive, archive.Entries[0]));
+        Assert.Equal(ArchiveEntryKind.Link, archive.Entries[1].Kind);
+        Assert.Equal("file.txt", archive.Entries[1].LinkTarget);
+    }
+
+    [Theory]
+    [InlineData("../../a.txt", "a.txt")]
+    [InlineData("/etc/a.txt", "etc/a.txt")]
+    [InlineData("C:\\b\\a.txt", "b/a.txt")]
+    [InlineData("b/.. /a.txt", "b/a.txt")]
+    [InlineData("a.txt:stream", "a.txt_stream")]
+    public void Paths_do_not_lead_out_of_a_folder(string stored, string path)
+    {
+        using ArchiveFile archive = Open(Zip((stored, "one")));
+
+        Assert.Equal(path, archive.Entries[0].Path);
+        Assert.Equal(stored, archive.Entries[0].StoredPath);
+    }
+
+    [Fact]
+    public void A_7z_is_read()
+    {
+        using ArchiveFile archive = Open(Convert.FromBase64String(SevenZip));
+
+        Assert.Equal(ArchiveFormat.SevenZip, archive.Format);
+        Assert.Equal("h.txt", archive.Entries[0].Path);
+        Assert.Equal(Text, Read(archive, archive.Entries[0]));
+    }
+
+    [Fact]
+    public void An_encrypted_7z_needs_its_password()
+    {
+        byte[] file = Convert.FromBase64String(Encrypted);
+
+        using ArchiveFile archive = Open(file, new ArchiveOptions { Password = "secret" });
+        Assert.Equal(Text, Read(archive, archive.Entries[0]));
+        Assert.False(Assert.Throws<ArchivePasswordException>(() => Open(file)).IsWrong);
+        Assert.True(Assert.Throws<ArchivePasswordException>(() => Open(file, new ArchiveOptions { Password = "other" })).IsWrong);
+    }
+
+    [Fact]
+    public void Volumes_beside_the_first_one_are_found()
+    {
+        string folder = Directory.CreateTempSubdirectory("archives-").FullName;
+        try
+        {
+            byte[] file = Zip(("a.txt", new string('a', 100)), ("b.txt", "two"));
+            File.WriteAllBytes(Path.Combine(folder, "x.zip.001"), file[..60]);
+            File.WriteAllBytes(Path.Combine(folder, "x.zip.002"), file[60..]);
+
+            using ArchiveFile archive = ArchiveFile.Open(Path.Combine(folder, "x.zip.001"));
+
+            Assert.Equal("two", Read(archive, archive.Entries[1]));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Limits_hold()
+    {
+        byte[] file = Zip(("a.txt", new string('a', 100_000)), ("b.txt", "two"));
+
+        Assert.Throws<ImageLimitExceededException>(() => Open(file, new ArchiveOptions { MaxEntries = 1 }));
+        using ArchiveFile archive = Open(file, new ArchiveOptions { MaxExpandedBytes = 50_000 });
+        Assert.Throws<ImageLimitExceededException>(() => archive.ReadEntry(archive.Entries[0]));
+        Assert.Throws<ImageLimitExceededException>(() => archive.ReadEntry(archive.Entries[1], 2));
+        Assert.Equal("two", Read(archive, archive.Entries[1]));
+    }
+
+    [Fact]
+    public void A_damaged_entry_is_told()
+    {
+        byte[] file = Zip(("a.txt", "one"));
+        file[file.AsSpan().IndexOf("a.txt"u8) + 5]++;
+        using ArchiveFile archive = Open(file);
+
+        Assert.ThrowsAny<FileFormatException>(() => archive.ReadEntry(archive.Entries[0]));
+    }
+
+    [Fact]
+    public void Another_file_is_no_archive() =>
+        Assert.Throws<UnsupportedFormatException>(() => Open(Encoding.ASCII.GetBytes(new string('x', 5000))));
+
+    [Fact]
+    public void Opening_another_entry_ends_the_one_before()
+    {
+        using ArchiveFile archive = Open(Zip(("a.txt", "one"), ("b.txt", "two")));
+        Stream first = archive.OpenEntry(archive.Entries[0]);
+        using Stream second = archive.OpenEntry(archive.Entries[1]);
+
+        Assert.ThrowsAny<InvalidOperationException>(() => first.ReadByte());
+        Assert.Equal('t', second.ReadByte());
+    }
+
+    private static ArchiveFile Open(byte[] file, ArchiveOptions? options = null) =>
+        ArchiveFile.Open(ByteSource.FromMemory(file), options);
+
+    private static string Read(ArchiveFile archive, ArchiveEntry entry) => Encoding.UTF8.GetString(archive.ReadEntry(entry));
+
+    private static byte[] Zip(params (string Name, string Text)[] files)
+    {
+        using var file = new MemoryStream();
+        using (var archive = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach ((string name, string text) in files)
+            {
+                using Stream entry = archive.CreateEntry(name).Open();
+                entry.Write(Encoding.UTF8.GetBytes(text));
+            }
+        }
+
+        return file.ToArray();
+    }
+}

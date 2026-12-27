@@ -1042,6 +1042,17 @@
       "passCriteriaRef": "conformance/pdf"
     },
     {
+      "id": "conformance.archives",
+      "kind": "corpus",
+      "requirementIds": ["R73"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/archives/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "archives_generate.py: test files up to 64 KB of libarchive 3.8.12 (BSD-2-Clause) and SharpCompress 0.50.12 (MIT), in one archive; cases.json holds the length and the MD5 of the files that bsdtar, 7-Zip or unar unpacks from each, and the reason of each difference",
+      "passCriteriaRef": "conformance/archives"
+    },
+    {
       "id": "conformance.epub",
       "kind": "corpus",
       "requirementIds": ["R69"],
@@ -2210,6 +2221,18 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/pdf-signature/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.archive-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/archive-read/**",
       "storage": "git",
       "gate": "commit"
     },

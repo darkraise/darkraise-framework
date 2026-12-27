@@ -856,6 +856,16 @@ six scenarios that differ; one that agrees again fails until it is taken out.
 
 To regenerate, run `python3 tools/conformance/epub_generate.py ARCHIVE`, which keeps the reasons.
 
+## Archive corpus
+
+`archives/cases/archives.zip` holds test files up to 64 KB of libarchive 3.8.12 (BSD-2-Clause) and SharpCompress 0.50.12 (MIT);
+`source.json` pins both. `cases.json` holds the length and the MD5 of every file that bsdtar, 7-Zip or unar unpacks from each,
+the password or the encoding of its names where it needs one, and `isRefused` where `ArchiveFile` does not read it by design.
+`ArchiveConformanceTests` compares them. `cases.json` gives the reason of the seven that differ; one that agrees again fails until it
+is taken out. Files damaged on purpose are left out; the fuzz target covers such ones.
+
+To regenerate, run `python3 tools/conformance/archives_generate.py LIBARCHIVE SHARPCOMPRESS TOOLS`, which keeps the reasons.
+
 ## PDF corpus
 
 `pdf/cases/pdfium.zip` holds the PDF files of PDFium's tests, unchanged (`source.json`), and under `made/` six that qpdf wrote for

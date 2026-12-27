@@ -86,6 +86,9 @@ public sealed class EpubPackage : IDisposable, IBook
             "rtl" => "rtl",
             _ => "default",
         };
+
+    /// <inheritdoc/>
+    public bool IsRightToLeft => PageProgressionDirection == "rtl";
     public IReadOnlyList<EpubPackageItem> Manifest { get; }
 
     /// <summary>The documents that are read in turn, without those that only a link leads to.</summary>

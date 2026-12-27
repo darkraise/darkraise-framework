@@ -89,6 +89,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "pdf-draw",
         "pdf-signature",
         "book-read",
+        "archive-read",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
