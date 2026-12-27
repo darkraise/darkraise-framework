@@ -9,8 +9,12 @@ namespace Darkraise.Models.Polygons;
 /// </summary>
 internal static class SingleNormals
 {
-    // Normals that cancel out leave no more than this share of their weights, by the angles' own error.
-    private const float Rest = 1e-4f;
+    /// <summary>
+    /// Normals that cancel out leave no more than this share of their weights: points in single precision bend a small card
+    /// that lies far out, and its sides are bent otherwise when they are cut otherwise. A real fold leaves as little only
+    /// when it is open by less than 0.04 degrees.
+    /// </summary>
+    public const float Rest = 3e-4f;
 
     /// <summary>The direction each face looks, whether it is flat or not; zero without an area.</summary>
     public static Vector3[] OfFaces(

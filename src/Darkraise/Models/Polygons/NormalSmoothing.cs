@@ -7,9 +7,6 @@ namespace Darkraise.Models.Polygons;
 [Experimental("DRMODEL001")]
 public static class NormalSmoothing
 {
-    // Normals that cancel out leave no more than this share of their weights.
-    private const double Rest = 1e-6;
-
     // Points this near each other are one place where a mesh was split, for a seam or a second sheet; metres.
     private const double SamePlace = 1e-5;
 
@@ -166,7 +163,8 @@ public static class NormalSmoothing
         }
 
         for (int i = 0; i < normals.Length; i++)
-            normals[i] = Math.Sqrt(Double3.Dot(normals[i], normals[i])) <= weights[i] * Rest ? default : normals[i].Unit();
+            normals[i] =
+                Math.Sqrt(Double3.Dot(normals[i], normals[i])) <= weights[i] * SingleNormals.Rest ? default : normals[i].Unit();
         return normals;
     }
 

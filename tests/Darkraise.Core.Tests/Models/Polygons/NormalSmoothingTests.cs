@@ -263,6 +263,35 @@ public sealed class NormalSmoothingTests
             AssertNear(corner < 6 ? up : -up, cut[corner]);
     }
 
+    [Theory]
+    [InlineData(true, 0.001f)]
+    [InlineData(false, 0.001f)]
+    [InlineData(true, 0.01f)]
+    [InlineData(false, 0.01f)]
+    public void ASmallCardFarOut_WithItsSidesCutDifferently_KeepsBothSides(bool rounded, float size)
+    {
+        // Points kept in single precision bend each card a little, and otherwise in each place.
+        for (int seed = 1; seed <= 60; seed++)
+        {
+            Vector3[] points =
+            [
+                .. Polygons
+                    .Turned(seed, new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0))
+                    .Select(point => (point * size) + new Vector3(1.1f, 1.3f, 0.9f)),
+            ];
+            Vector3 up = Vector3.Transform(Vector3.UnitZ, Polygons.Turn(seed));
+            PolygonMesh card = Polygons.Of(points, [0, 1, 2], [0, 2, 3], [3, 2, 1, 0]);
+
+            Vector3[] normals = NormalSmoothing.Even(card, Twice with { Rounded = rounded }).Normals.ToArray();
+
+            for (int corner = 0; corner < normals.Length; corner++)
+                Assert.True(
+                    Vector3.Dot(normals[corner], corner < 6 ? up : -up) > 0.999f,
+                    $"seed {seed}, corner {corner}: {normals[corner]}"
+                );
+        }
+    }
+
     [Fact]
     public async Task ManyPointsAtOnePlaceWithoutANormal_TakeNoLongTime()
     {

@@ -74,8 +74,8 @@ public static class RayShade
     {
         List<(int Point, Vector3 Normal)> looks = [.. normals.Select((normal, point) => (point, normal))];
         int[] ofCorner = mesh.Corners.ToArray();
-        // The programs a rounded step follows send every ray of such a point straight up, and from the point itself, so that
-        // its own faces darken it. The files they made have that in their colours.
+        // The programs a rounded step follows let the rays of such a point go straight up from the point itself, or wherever
+        // rounding left its normal, so that its own faces darken it. The files they made have that in their colours.
         if (step.Rounded)
             return (looks, ofCorner);
         NormalSmoothing.ForCornersWithout(

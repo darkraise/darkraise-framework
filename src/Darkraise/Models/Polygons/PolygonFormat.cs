@@ -125,8 +125,8 @@ public static class PolygonFormat
                          "notes" of the answer says how far it got
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
-        points' normals in single precision and leaves a card with front and back on the same points dark in the open. Leave
-        it out, but where a file has to be, ray by ray, the one such a program made before.
+        points' normals in single precision and often leaves a card with front and back on the same points dark in the open.
+        Leave it out, but where a file has to be, ray by ray, the one such a program made before.
 
         Usual order: soften, evenNormals, shade, reduce. soften takes in only the shape: normals that were typed are lost.
 
