@@ -845,6 +845,17 @@ To approve a picture that changed for a good reason: run the tests with `DARKRAI
 pictures written there, and pack them with `python3 tools/conformance/svg_generate.py ARCHIVE <dir>`. A picture that no rule in
 the tool gives a reason fails the run.
 
+## EPUB corpus
+
+`epub/cases/epubcheck.zip` holds the books and files of epubcheck 5.4.0's tests (`source.json` names the archive and its
+licence), each content once; its `files.json` says which scenario has which. Fonts and pictures over 60 KB are replaced, because
+no check reads more than their first bytes. `cases.json` holds, for each of the 922 scenarios, the messages epubcheck has for it,
+and `EpubValidatorConformanceTests` compares the findings of `EpubValidator` with them: the same ids at the same level, the same
+number of times except for usages, and no other where the scenario says that there is none. `cases.json` gives the reason of the
+six scenarios that differ; one that agrees again fails until it is taken out.
+
+To regenerate, run `python3 tools/conformance/epub_generate.py ARCHIVE`, which keeps the reasons.
+
 ## PDF corpus
 
 `pdf/cases/pdfium.zip` holds the PDF files of PDFium's tests, unchanged (`source.json`), and under `made/` six that qpdf wrote for

@@ -1042,6 +1042,17 @@
       "passCriteriaRef": "conformance/pdf"
     },
     {
+      "id": "conformance.epub",
+      "kind": "corpus",
+      "requirementIds": ["R69"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/epub/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "epub_generate.py: the books and files of epubcheck 5.4.0's scenarios, in one archive (BSD-3-Clause), fonts and pictures over 60 KB replaced; cases.json holds the messages epubcheck expects and the reason of each difference",
+      "passCriteriaRef": "conformance/epub"
+    },
+    {
       "id": "conformance.svg",
       "kind": "corpus",
       "requirementIds": [

@@ -92,7 +92,9 @@ public sealed class EpubPublicationTests
         byte[] font = [.. Enumerable.Range(0, 3000).Select(i => (byte)(i * 7))];
         byte[] key =
             length == 1040
+#pragma warning disable CA5350 // The key of the IDPF's font mangling is a SHA-1 hash.
                 ? SHA1.HashData(Encoding.UTF8.GetBytes(Identifier))
+#pragma warning restore CA5350
                 : Convert.FromHexString(Identifier[9..].Replace("-", ""));
         byte[] masked = [.. font.Select((one, i) => i < length ? (byte)(one ^ key[i % key.Length]) : one)];
 
