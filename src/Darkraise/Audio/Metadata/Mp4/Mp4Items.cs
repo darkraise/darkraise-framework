@@ -122,11 +122,11 @@ internal sealed class Mp4Items(List<Mp4Box> items)
         };
     }
 
-    // The name of a free field, or the type of another one.
+    // The name of a free field, or the type of another one. No name has the character 0, so a damaged type is not shown.
     private static string? NameOf(Mp4Box item)
     {
         if (item.Type != Free)
-            return item.Type;
+            return item.Type.Contains('\0') ? null : item.Type;
         if (TextIn("name") is not { Length: > 0 } name)
             return null;
         return TextIn("mean") is { } space && space != Apple ? $"{space}:{name}" : name;

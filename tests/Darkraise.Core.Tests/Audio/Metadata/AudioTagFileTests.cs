@@ -524,6 +524,29 @@ public sealed class AudioTagFileTests
     }
 
     [Fact]
+    public void A_field_with_a_damaged_name_is_not_shown_and_stays()
+    {
+        byte[] file = Write(
+            Movie(0),
+            new AudioTags
+            {
+                Title = "a",
+                Other = new Dictionary<string, IReadOnlyList<string>> { ["catg"] = ["b"] },
+            }
+        );
+        int name = file.AsSpan().IndexOf("catg"u8);
+        Assert.True(name > 0);
+        file[name + 1] = 0;
+
+        AudioTags tags = Read(file).Tags;
+        byte[] copy = Write(file, tags with { Title = "c" });
+
+        Assert.Empty(tags.Other);
+        Assert.Equal("c", Read(copy).Tags.Title);
+        Assert.True(copy.AsSpan().IndexOf("c\0tg"u8) > 0);
+    }
+
+    [Fact]
     public void Tags_in_a_row_go_together()
     {
         byte[] file = Tag(4, 0, Frame24("TIT2", [3, (byte)'a']), Tag(4, 0, Frame24("TIT2", [3, (byte)'b']), Sound(3)));
