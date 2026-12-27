@@ -167,7 +167,7 @@ internal sealed class LineLayer : PaintLayer
         {
             double share = 0;
             foreach (Stretch stretch in stretches)
-                share = Math.Max(share, stretch.At(place, side));
+                share = stretch.Over(share, place, side);
             return share;
         }
 
@@ -202,23 +202,29 @@ internal sealed class LineLayer : PaintLayer
         private readonly Spot _middle;
         private readonly Spot _half;
 
+        /// <summary>How far that box reaches over the line itself, and the line's greatest width.</summary>
+        private readonly double _reach;
+        private readonly double _widest;
+
         public Stretch(Spot[] places, double[] widths, double side)
         {
             (_places, _widths) = (places, widths);
             var least = new Spot(places.Min(place => place.X), places.Min(place => place.Y), places.Min(place => place.R));
             var most = new Spot(places.Max(place => place.X), places.Max(place => place.Y), places.Max(place => place.R));
-            double reach = Math.Max(widths.Max(), side);
+            _widest = widths.Max();
+            _reach = Math.Max(_widest, side);
             _middle = (least + most) * 0.5;
-            _half = ((most - least) * 0.5) + new Spot(reach, reach, reach);
+            _half = ((most - least) * 0.5) + new Spot(_reach, _reach, _reach);
         }
 
-        /// <summary>How much of the line's colour a place has.</summary>
-        public double At(Spot place, double side)
+        /// <summary>How much of the line's colour a place has, when the stretches before gave it <paramref name="share"/>.</summary>
+        public double Over(double share, Spot place, double side)
         {
             Spot off = place - _middle;
             if (Math.Abs(off.X) > _half.X || Math.Abs(off.Y) > _half.Y || Math.Abs(off.R) > _half.R)
-                return 0;
-            double share = 0;
+                return share;
+            if (share >= Most(off))
+                return share;
             for (int i = 0; i + 1 < _places.Length; i++)
             {
                 (Spot from, Spot way) = (_places[i], _places[i + 1] - _places[i]);
@@ -228,14 +234,27 @@ internal sealed class LineLayer : PaintLayer
                 if (width <= 0)
                     continue;
 
-                // Full in the inner half, nothing from three quarters of the width on. What is thinner than a texel is
-                // drawn as wide as one and as much fainter, or it would be seen in some texels and not in others.
-                double wide = Math.Max(width, side);
-                double distance = (place - (from + (way * at))).Length;
-                share = Math.Max(share, Soft(1.5 - (2 * distance / wide)) * (width / wide));
+                share = Math.Max(share, ShareOf((place - (from + (way * at))).Length, width, Math.Max(width, side)));
             }
 
             return share;
         }
+
+        /// <summary>The most a place can have of this stretch: as if the line were as near as its box, and there as wide as anywhere.</summary>
+        private double Most(Spot off)
+        {
+            var beyond = new Spot(
+                Math.Max(Math.Abs(off.X) - (_half.X - _reach), 0),
+                Math.Max(Math.Abs(off.Y) - (_half.Y - _reach), 0),
+                Math.Max(Math.Abs(off.R) - (_half.R - _reach), 0)
+            );
+            // A hair less than the distance, so that rounding never makes it the greater one.
+            return ShareOf(beyond.Length * (1 - 1e-9) - 1e-9, _widest, _reach);
+        }
+
+        // Full in the inner half, nothing from three quarters of the width on. What is thinner than a texel is drawn as wide
+        // as one and as much fainter, or it would be seen in some texels and not in others.
+        private static double ShareOf(double distance, double width, double wide) =>
+            Soft(1.5 - (2 * distance / wide)) * (width / wide);
     }
 }

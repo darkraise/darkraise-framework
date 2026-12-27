@@ -7,6 +7,7 @@ using Darkraise.Imaging.Testing.Fuzzing;
 using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Building;
+using Darkraise.Models.Comparing;
 using Darkraise.Models.Painting;
 using Darkraise.Models.Rigging;
 using Xunit;
@@ -41,7 +42,8 @@ public sealed class FigureReadTargetTests
         ];
 
     // The peak-* seeds are the costliest inputs found within the target's limits: hundreds of sheets laid on a skin,
-    // hundreds of pieces in one melt, hundreds of pictures laid on a figure, and a walk of rings of bones.
+    // hundreds of pieces in one melt, hundreds of pictures laid on a figure, a line of thousands of points, and a walk of
+    // rings of bones.
     [Theory]
     [MemberData(nameof(Seeds))]
     public void Every_seed_passes_within_the_budgets(string name)
@@ -77,6 +79,18 @@ public sealed class FigureReadTargetTests
                 Assert.Null(error);
                 break;
         }
+    }
+
+    [Fact]
+    public void The_seed_of_pins_through_a_body_has_places_to_find()
+    {
+        byte[] file = File.ReadAllBytes(VerificationAssets.Path("fuzz/figure-read/seeds/through.json"));
+        Model figure = FigureBuilder.Build(FigureFile.Read(file, _ => throw new FileNotFoundException())).Model;
+
+        IReadOnlyList<PartSpeck> places = PartSpecks.Find(figure, FigureReadTarget.SpecksHeight).All;
+
+        Assert.Equal(["pin.L", "pin.R"], places.Select(place => place.Part).Distinct().Order());
+        Assert.All(places, place => Assert.Equal("body", place.Around));
     }
 
     private static void Make(ReadOnlyMemory<byte> json, byte[] picture)

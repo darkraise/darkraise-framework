@@ -72,6 +72,38 @@ internal static class FigureChecks
         }
         """;
 
+    // Hair on a round hull; what stands for KEYS says how it goes round the head.
+    private const string Hair = """
+        {
+          "dlender": 1, "name": "hair",
+          "views": { "metresPerDot": 0.01, "groundRow": 200 },
+          "parts": [
+            { "name": "hull", "shape": "loft", "guide": true, "round": 2,
+              "rows": { "20": [-3, 3, -3, 3], "26": [-14, 14, -14, 14], "40": [-22, 22, -22, 22], "100": [-28, 28, -28, 28] } },
+            { "name": "hair", "shape": "hair", "over": "hull", "parting": [0, 0], "crown": 36, "locks": 12, "hem": 90, KEYS }
+          ]
+        }
+        """;
+
+    // A cloth as wide as the front picture of Views, and a ball that is a melt.
+    private const string Lined = """
+        {
+          "dlender": 1, "name": "lined",
+          "views": { "metresPerDot": 0.01, "groundRow": 180, "front": { "picture": "front.png", "centre": 100 } },
+          "paint": { "sheet": 512 },
+          "parts": [
+            { "name": "cloth", "shape": "loft", "colour": "#FFFFFF", "steps": 12,
+              "rows": { "10": [-40, 40, -20, 20], "120": [-40, 40, -20, 20] },
+              "paint": [{ "kind": "creases", "colour": "#802000", "size": 12, "rows": { "100": 1, "110": 0 } },
+                        { "kind": "strands", "dark": "#2060A0", "count": 12, "rows": { "20": 0, "30": 1, "50": 0 }, "ragged": 0.6 },
+                        { "kind": "line", "colour": "#108030", "view": "front", "points": [[-20, 90, 2], [0, 94, 4], [20, 90, 0]] }] },
+            { "name": "ball", "shape": "melt", "size": 2, "triangles": 400, "pieces": [
+                { "shape": "tube", "path": [[0, 0, 135, 12], [0, 0, 165, 12]] } ],
+              "paint": [{ "kind": "line", "colour": "#C01070", "width": 4, "points": [[-8, -20, 150], [8, -20, 150]] }] }
+          ]
+        }
+        """;
+
     // A box of 80 by 170 dots, 40 deep: its outline fills columns 60 to 140 of the front picture, 80 to 120 of the left.
     private const string Views = """
         { "metresPerDot": 0.01, "groundRow": 180,
@@ -81,10 +113,13 @@ internal static class FigureChecks
     internal static void Register(List<Check> checks)
     {
         checks.Add(new("Models/Building", "FigureBuilder makes closed parts from a parts file, the same bytes twice", Build));
+        checks.Add(new("Models/Building", "Hair sweeps round the head and ends as a closed fringe, the same bytes twice", Sweep));
         checks.Add(new("Models/Building", "RoundLog keeps a round and reads it back", Rounds));
         checks.Add(new("Models/Painting", "FigurePainter paints a figure on one sheet, the same bytes twice", Paint));
+        checks.Add(new("Models/Painting", "A torn band, a thin line and the folds of a picture lie where a figure says", Line));
         checks.Add(new("Models/Rigging", "A figure gets its bones and walks, and its walk is checked and drawn", Walk));
         checks.Add(new("Models/Comparing", "A box is measured, compared with and drawn beside its pictures", Compare));
+        checks.Add(new("Models/Comparing", "A pin through a sheet is told with both parts and its place", Specks));
     }
 
     private static void Build(CheckContext context)
@@ -111,6 +146,44 @@ internal static class FigureChecks
         }
 
         context.Require(wrong.Contains("steps", StringComparison.Ordinal), $"a misspelt key says '{wrong}'");
+    }
+
+    private static void Sweep(CheckContext context)
+    {
+        const string Alike = "\"uneven\": 0, \"tips\": 0, \"tuck\": 0";
+        double[] straight = Angles(Build(Alike));
+        double[] swept = Angles(Build(Alike + ", \"flow\": 40"));
+        context.Require(straight.Length == swept.Length, $"{straight.Length} places became {swept.Length}");
+        double farthest = straight.Zip(swept, (from, to) => (to - from + 540) % 360 - 180).Max();
+        context.Require(Math.Abs(farthest - 40) < 0.01, $"a flow of 40 degrees goes {farthest} round the head");
+
+        const string Fringe = "\"arc\": [-75, 70], \"bulge\": 2, \"tips\": 6, \"tuck\": 1";
+        double[] fringe = Angles(Build(Fringe));
+        context.Require(
+            fringe.Min() > -75.01 && fringe.Max() < 70.01,
+            $"hair from -75 to 70 degrees goes from {fringe.Min()} to {fringe.Max()}"
+        );
+        const string Leaning = Fringe + ", \"flow\": { \"0\": 18, \"70\": 10, \"300\": -6 }, \"lean\": { \"0\": 1, \"300\": -1 }";
+        context.Require(Glb(Build(Leaning)).AsSpan().SequenceEqual(Glb(Build(Leaning))), "two builds differ");
+
+        Model Build(string keys)
+        {
+            Model model = FigureBuilder.Build(ReadFigure(Hair.Replace("KEYS", keys, StringComparison.Ordinal))).Model;
+            int bad = MeshFaults.Find(model).BadEdges;
+            context.Require(bad == 0, $"{bad} bad edges with {keys}");
+            return model;
+        }
+
+        // How far round the head, from the front to the own left, every place below the crown lies.
+        static double[] Angles(Model model) =>
+            [
+                .. model
+                    .Meshes[0]
+                    .Primitives[0]
+                    .Positions.ToArray()
+                    .Where(place => place.Y < 1.6f)
+                    .Select(place => Math.Atan2(place.X, place.Z) * 180 / Math.PI),
+            ];
     }
 
     private static void Rounds(CheckContext context)
@@ -157,6 +230,37 @@ internal static class FigureChecks
             Glb(figure.Model).AsSpan().SequenceEqual(Glb(FigurePainter.Paint(file, FigureBuilder.Build(file)).Model)),
             "two paintings differ"
         );
+    }
+
+    private static void Line(CheckContext context)
+    {
+        BuiltFigure torn = Paint(Lined, 60);
+        PaintedSheet sheet = torn.Sheet!;
+        context.Require(sheet.CopiedShare == 0, $"typed lines count as copied: {sheet.CopiedShare}");
+        context.Require(sheet.CreasedShare > 0, "the fold of the picture is not on the cloth");
+        BuiltFigure even = Paint(Lined.Replace("\"ragged\": 0.6", "\"ragged\": 0", StringComparison.Ordinal), 60);
+        context.Require(
+            !torn.Model.Images[0].Data.Span.SequenceEqual(even.Model.Images[0].Data.Span),
+            "a torn band is painted as an even one"
+        );
+        double below = Paint(Lined, 112).Sheet!.CreasedShare;
+        context.Require(below == 0, $"a fold below row 110 is on {below} of the cloth");
+
+        BuiltFigure Paint(string figure, int foldRow)
+        {
+            FigureFile file = FigureFile.Read(
+                Encoding.UTF8.GetBytes(figure),
+                _ => ByteSource.FromMemory(Picture(60, 140, foldRow))
+            );
+            BuiltFigure painted = FigurePainter.Paint(file, FigureBuilder.Build(file));
+            using IByteSource source = ByteSource.FromMemory(painted.Model.Images[0].Data);
+            using PixelBuffer colours = CodecRegistry
+                .CreateDefault()
+                .DecodeToBuffer(source, 0, DecodeLimits.Default, PixelFormat.Rgb8);
+            context.Require(IsThere(colours, 0x10, 0x80, 0x30), "the line seen from the front is not on the cloth");
+            context.Require(IsThere(colours, 0xC0, 0x10, 0x70), "the line laid on the skin is not on the melt");
+            return painted;
+        }
     }
 
     private static void Walk(CheckContext context)
@@ -221,6 +325,30 @@ internal static class FigureChecks
         );
     }
 
+    private static void Specks(CheckContext context)
+    {
+        // The pin goes through the sheet from behind and stands out by 2 dots; the button lies on the sheet.
+        Model sheet = Box(new Vector3(-1, 0, 0.18f), new Vector3(1, 10, 0.2f));
+        Model back = Box(new Vector3(-1, 0, -0.2f), new Vector3(1, 10, 0));
+        Model pin = Box(new Vector3(0.28f, 6.98f, 0.05f), new Vector3(0.32f, 7.02f, 0.22f));
+        Model button = Box(new Vector3(-0.32f, 6.98f, 0.2f), new Vector3(-0.28f, 7.02f, 0.22f));
+        PartSpecks specks = PartSpecks.Find(Together(("sheet", sheet), ("back", back), ("pin", pin), ("button", button)));
+        context.Require(
+            specks.All is [{ Part: "pin", Around: "sheet" }, ..] && specks.All.All(speck => speck.Part == "pin"),
+            $"the places are [{string.Join("; ", specks.All)}]"
+        );
+        float away = Vector3.Distance(specks.All[0].Place, new Vector3(0.3f, 7, 0.22f));
+        context.Require(away < 0.04f, $"the pin is told {away} m from where it comes through");
+    }
+
+    private static Model Together(params (string Name, Model Model)[] parts) =>
+        new()
+        {
+            Nodes = [.. parts.Select((part, i) => new ModelNode { Name = part.Name, Mesh = i })],
+            SceneRoots = [.. Enumerable.Range(0, parts.Length)],
+            Meshes = [.. parts.Select(part => part.Model.Meshes[0])],
+        };
+
     private static FigureFile ReadFigure(string json) =>
         FigureFile.Read(Encoding.UTF8.GetBytes(json), name => throw new FileNotFoundException(name));
 
@@ -231,16 +359,24 @@ internal static class FigureChecks
         return output.ToArray();
     }
 
-    /// <summary>A picture of 200 by 200 pixels, clear but for the columns given in rows 10 to 180.</summary>
-    private static byte[] Picture(int from, int to)
+    /// <summary>
+    /// A picture of 200 by 200 pixels, clear but for the columns given in rows 10 to 180, which are white, with a grey fold
+    /// of 6 rows from <paramref name="foldRow"/> on.
+    /// </summary>
+    private static byte[] Picture(int from, int to, int foldRow = 200)
     {
         using PixelBuffer picture = PixelBuffer.Allocate(200, 200, PixelFormat.Rgba8);
         for (int y = 0; y < picture.Height; y++)
         {
             Span<byte> row = picture.GetRow(0, y);
             row.Clear();
-            if (y is >= 10 and < 180)
-                row[(from * 4)..(to * 4)].Fill(255);
+            if (y is < 10 or >= 180)
+                continue;
+            for (int x = from; x < to; x++)
+                (row[x * 4], row[(x * 4) + 1], row[(x * 4) + 2], row[(x * 4) + 3]) =
+                    y >= foldRow && y < foldRow + 6
+                        ? ((byte)150, (byte)150, (byte)150, (byte)255)
+                        : ((byte)255, (byte)255, (byte)255, (byte)255);
         }
 
         using var output = new MemoryStream();

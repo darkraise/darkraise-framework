@@ -40,6 +40,27 @@ public sealed class LineLayerTests
     }
 
     [Fact]
+    public void WhereItCrossesItself_TheOrderOfItsPointsChangesNothing()
+    {
+        string[] points = ["[-15, 120, 2]", "[15, 160, 14]", "[-15, 160, 0.5]", "[15, 120, 6]", "[-15, 140, 10]", "[15, 140, 0]"];
+        PaintedFigure Line(IEnumerable<string> points) => Seen($""" "view": "front", "points": [{string.Join(", ", points)}] """);
+        PaintedFigure one = Line(points);
+        PaintedFigure other = Line(points.Reverse());
+
+        var seen = new List<int>();
+        for (int x = -18; x <= 18; x += 2)
+        {
+            for (int row = 112; row <= 168; row += 2)
+            {
+                seen.Add(one.At("a", x, -20, row).R);
+                Assert.InRange(other.At("a", x, -20, row).R - seen[^1], -1, 1);
+            }
+        }
+
+        Assert.True(seen.Count(value => value is > 20 and < 235) > 20, "hardly a place lies on the line's soft edge");
+    }
+
+    [Fact]
     public void ALineThinnerThanATexel_IsFaintInsteadOfBroken()
     {
         PaintedFigure figure = Seen(""" "view": "front", "width": 0.15, "points": [[-14, 122], [14, 158]] """);

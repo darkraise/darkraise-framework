@@ -261,7 +261,8 @@ source under its own budgets (`seeds/jxl.jxl`).
 `figure-read` takes the whole input as a parts file (`src/Darkraise/Models/README.md`, "Building a figure"). It reads
 the input as a set of reference pictures, measures it and checks that the set's own text is taken and reads back with
 the same hash; then it reads it as a figure, builds it, paints it, gives it its bones and its walk, writes it as a
-GLB, looks for faults of the mesh and of the walk and compares outlines and colours with its pictures. A
+GLB, looks for faults of the mesh and of the walk and for places where a part comes through another (sides of 256
+pixels, 64 for a figure more than twice as wide as high), and compares outlines and colours with its pictures. A
 `FileFormatException` ends its step only, but for a set's own text, which no one may refuse; any other exception is a
 finding. Every picture the file names is one of 48 by 64 pixels that the target makes itself: a dark box on a grey
 ground, over which each seven bytes after a zero byte in the input paint a rectangle (left, top, width, height, red,
@@ -272,7 +273,7 @@ by the hundred and each goes over every point: at 1 MiB and 10,000 points a run 
 a viewer who looks past 256 dots from the picture, because the image grows with the way there.
 
 `seeds/` holds a whole small figure, one file for each shape, modifier and layer of paint, one with bones and one that
-walks, views in the file, beside it and alone, a painted picture, a misspelt key, a melt past its limit and the
+walks, pins through a body, views in the file, beside it and alone, a painted picture, a misspelt key, a melt past its limit and the
 costliest inputs found (`peak-*`); all figures in them are made up. Until the first campaign `corpus/` holds a copy of
 `seeds/`, so the replay theory has rows for the target.
 
