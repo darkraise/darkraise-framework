@@ -128,6 +128,26 @@ public sealed class ArchiveFile : IDisposable
     /// <inheritdoc cref="Open(string, ArchiveOptions?)" path="/exception"/>
     public Stream OpenEntry(ArchiveEntry entry)
     {
+        Check(entry);
+        _open?.End();
+        _open = null;
+        return _open = Start(entry);
+    }
+
+    /// <summary>
+    /// Opens the content of an entry of a ZIP archive, whose entries do not depend on each other: those that are open stay so.
+    /// The stream must not be used after the archive was closed.
+    /// </summary>
+    internal Stream OpenBeside(ArchiveEntry entry)
+    {
+        Check(entry);
+        return Format is ArchiveFormat.Zip ? Start(entry) : throw new InvalidOperationException("The archive is no ZIP archive.");
+    }
+
+    private EntryStream Start(ArchiveEntry entry) => new(Guard(() => _reader.Open(entry)), _options);
+
+    private void Check(ArchiveEntry entry)
+    {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.Index >= Entries.Count || !ReferenceEquals(Entries[entry.Index], entry))
@@ -136,10 +156,6 @@ public sealed class ArchiveFile : IDisposable
             throw new ArgumentException("The entry has no content.", nameof(entry));
         if (entry.Length > _options.MaxExpandedBytes)
             throw TooLarge(_options);
-        _open?.End();
-        _open = null;
-        OpenedEntry opened = Guard(() => _reader.Open(entry));
-        return _open = new EntryStream(opened, _options);
     }
 
     /// <summary>Reads the content of an entry.</summary>
@@ -151,7 +167,7 @@ public sealed class ArchiveFile : IDisposable
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.Length > maxBytes)
             throw TooLong(maxBytes);
-        using Stream stream = OpenEntry(entry);
+        using Stream stream = Format is ArchiveFormat.Zip ? OpenBeside(entry) : OpenEntry(entry);
         // The told length may be a lie, so that memory is taken only as the content comes.
         int expected = (int)Math.Min(entry.Length ?? maxBytes, maxBytes),
             length = 0;
