@@ -19,6 +19,7 @@
 - Affects: nothing
 - Closing it takes: a yes to a shorter `--timeout` of the step `Core tests` in `.github/workflows/ci.yml` and of its pin in `tools/tests/test_windows_parts.py`, then a push and one `windows=true` dispatch. 900 s is proposed: the programs take 7.5 to 10.7 minutes, and the acceptance program, which starts about 9 minutes into its job, 7.5 to 8.3. The line then names the program; the hung test itself is named in `windows (framework)` alone, whose host keeps a journal. After a hang in `solution` the later suites may still not finish
 - Judged: dforge:judge-opus
+- State: dropped — settled: the owner said yes on 2026-12-27; `--timeout 900` and its pin are in d492d624c, and run 52059199524 ran all three programs within it
 
 ## 4. The fix of Verify is not proved by a push run
 
@@ -27,3 +28,11 @@
 - Affects: nothing
 - Closing it takes: `ALLOW_PUSH=1 git push origin feat/remote-windows-suite`, then `tools/ci-wait.sh --event push '@{u}'`
 - Judged: dforge:judge-opus
+- State: dropped — settled: pushed with d492d624c by the owner's word; push run 52058283777 is green
+
+## 5. Two tests of `Darkraise.Tests` were red once in the Windows suite
+
+- Kind: later
+- Why: run 52059199524 on d492d624c, and no earlier run that is known. `ConnectionPoolTests.Disposal_awaits_background_closes(path: "reset then close")` waits at most 5 s for a step of the thread pool; it stands since 2026-12-08 in row 13 of `docs/dforge/registers/2026-12-08-data-bulk-concurrency.md` as one that fails under load. `WorkerProcessTests.A_process_that_does_not_answer_in_time_times_out_and_disposing_it_ends_the_process` finds the worker in `Process.GetProcesses()` right after it has ended, cause unknown. Tried: both 8 times on this PC, green. Not this work's code, but by the plan's rule the Windows gate is failed
+- Affects: nothing
+- Closing it takes: the cause of the second first, then a mend of each in `tests/Darkraise.Tests/Data/Drivers/Pooling/ConnectionPoolTests.cs` and `tests/Darkraise.Tests/Assets/Sweep/WorkerProcessTests.cs`, a push and one `windows=true` dispatch; or the owner's word that they stay

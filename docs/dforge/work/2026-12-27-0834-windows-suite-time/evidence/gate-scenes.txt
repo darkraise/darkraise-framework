@@ -1,15 +1,15 @@
-scenes | success | GitHub Actions 1000034276 | windows-latest | waited 0.0 min | ran 4.1 min
+scenes | success | GitHub Actions 1000034315 | windows-latest | waited 0.0 min | ran 4.2 min
+portable | skipped | - | 
+webview-pixels | skipped | - | windows-latest
 references | skipped | - | ubuntu-24.04
 windows-data (${{ matrix.part }}) | skipped | - | windows-latest
-captures | skipped | - | windows-latest
-fuzz | skipped | - | ubuntu-24.04
-portable | skipped | - | 
-bench | skipped | - | ubuntu-24.04
-windows (${{ matrix.part }}) | skipped | - | windows-latest
-webview-pixels | skipped | - | windows-latest
-aot | skipped | - | 
 windows-agree | skipped | - | ubuntu-24.04
-https://github.com/darkraise/darkraise-framework/actions/runs/52055773844
+fuzz | skipped | - | ubuntu-24.04
+windows (${{ matrix.part }}) | skipped | - | windows-latest
+bench | skipped | - | ubuntu-24.04
+captures | skipped | - | windows-latest
+aot | skipped | - | 
+https://github.com/darkraise/darkraise-framework/actions/runs/52061249742
 scene budgets: within
 
 [exited with code 0]

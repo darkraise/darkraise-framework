@@ -1,43 +1,43 @@
-portable / tools | success | GitHub Actions 1000034259 | ubuntu-24.04 | waited 0.0 min | ran 8.7 min
-portable / test (1/4) | success | GitHub Actions 1000034260 | ubuntu-24.04 | waited 0.0 min | ran 9.9 min
-portable / data-aot (sqlserver-2025) | success | GitHub Actions 1000034261 | ubuntu-24.04 | waited 0.0 min | ran 11.0 min
-portable / webview | success | GitHub Actions 1000034263 | ubuntu-24.04 | waited 0.0 min | ran 3.5 min
-portable / test (2/4) | success | GitHub Actions 1000034264 | ubuntu-24.04 | waited 0.0 min | ran 5.9 min
-portable / test (3/4) | success | GitHub Actions 1000034265 | ubuntu-24.04 | waited 0.0 min | ran 10.5 min
-portable / framework-coverage | success | GitHub Actions 1000034262 | ubuntu-24.04 | waited 0.0 min | ran 7.5 min
-portable / data-selection | success | GitHub Actions 1000034272 | ubuntu-24.04 | waited 0.0 min | ran 9.8 min
-portable / data-aot (postgres) | success | GitHub Actions 1000034271 | ubuntu-24.04 | waited 0.0 min | ran 6.6 min
-portable / data-sample | success | GitHub Actions 1000034266 | ubuntu-24.04 | waited 0.0 min | ran 5.4 min
-portable / data-aot (sqlserver-2022) | success | GitHub Actions 1000034270 | ubuntu-24.04 | waited 0.1 min | ran 9.7 min
-portable / test (4/4) | success | GitHub Actions 1000034274 | ubuntu-24.04 | waited 0.1 min | ran 10.4 min
-portable / data-jit (postgres) | success | GitHub Actions 1000034267 | ubuntu-24.04 | waited 0.0 min | ran 7.5 min
-portable / data-jit (sqlserver-2022) | success | GitHub Actions 1000034269 | ubuntu-24.04 | waited 0.0 min | ran 9.3 min
-portable / data-jit (mysql) | success | GitHub Actions 1000034268 | ubuntu-24.04 | waited 0.0 min | ran 9.4 min
-portable / data-jit (sqlserver-2025) | success | GitHub Actions 1000034273 | ubuntu-24.04 | waited 0.0 min | ran 11.3 min
-portable / data-aot (mysql) | success | GitHub Actions 1000034275 | ubuntu-24.04 | waited 0.0 min | ran 6.7 min
-aot | skipped | - | 
-portable / remote | skipped | - | ubuntu-24.04
-portable / corpus | skipped | - | ubuntu-24.04
-webview-pixels | skipped | - | windows-latest
+portable / tools | success | GitHub Actions 1000034298 | ubuntu-24.04 | waited 0.0 min | ran 7.0 min
+portable / webview | success | GitHub Actions 1000034299 | ubuntu-24.04 | waited 0.0 min | ran 3.5 min
+portable / data-sample | success | GitHub Actions 1000034303 | ubuntu-24.04 | waited 0.0 min | ran 4.8 min
+portable / data-selection | success | GitHub Actions 1000034300 | ubuntu-24.04 | waited 0.0 min | ran 12.6 min
+portable / data-aot (mysql) | success | GitHub Actions 1000034301 | ubuntu-24.04 | waited 0.0 min | ran 8.8 min
+portable / data-aot (sqlserver-2025) | success | GitHub Actions 1000034302 | ubuntu-24.04 | waited 0.0 min | ran 10.3 min
+portable / data-aot (sqlserver-2022) | success | GitHub Actions 1000034304 | ubuntu-24.04 | waited 0.0 min | ran 8.1 min
+portable / data-aot (postgres) | success | GitHub Actions 1000034310 | ubuntu-24.04 | waited 0.0 min | ran 7.5 min
+portable / test (1/4) | success | GitHub Actions 1000034307 | ubuntu-24.04 | waited 0.0 min | ran 11.4 min
+portable / test (2/4) | success | GitHub Actions 1000034305 | ubuntu-24.04 | waited 0.0 min | ran 7.0 min
+portable / test (3/4) | success | GitHub Actions 1000034308 | ubuntu-24.04 | waited 0.0 min | ran 11.2 min
+portable / data-jit (postgres) | success | GitHub Actions 1000034306 | ubuntu-24.04 | waited 0.0 min | ran 5.8 min
+portable / framework-coverage | success | GitHub Actions 1000034309 | ubuntu-24.04 | waited 0.0 min | ran 7.4 min
+portable / data-jit (sqlserver-2025) | success | GitHub Actions 1000034311 | ubuntu-24.04 | waited 0.0 min | ran 10.6 min
+portable / data-jit (mysql) | success | GitHub Actions 1000034313 | ubuntu-24.04 | waited 0.0 min | ran 6.8 min
+portable / test (4/4) | success | GitHub Actions 1000034314 | ubuntu-24.04 | waited 0.0 min | ran 12.2 min
+portable / data-jit (sqlserver-2022) | success | GitHub Actions 1000034312 | ubuntu-24.04 | waited 0.0 min | ran 8.7 min
+fuzz | skipped | - | ubuntu-24.04
+references | skipped | - | ubuntu-24.04
+portable / serving-memory | skipped | - | ubuntu-24.04
+portable / test-remote (${{ matrix.part }}) | skipped | - | ubuntu-24.04
+windows-agree | skipped | - | ubuntu-24.04
 portable / framework-aot (${{ matrix.part }}) | skipped | - | ubuntu-24.04
 portable / aot-app | skipped | - | ubuntu-24.04
-windows (${{ matrix.part }}) | skipped | - | windows-latest
-portable / framework-agree | skipped | - | ubuntu-24.04
-windows-data (${{ matrix.part }}) | skipped | - | windows-latest
-bench | skipped | - | ubuntu-24.04
-portable / remote-sample-windows | skipped | - | windows-latest
-windows-agree | skipped | - | ubuntu-24.04
-portable / remote-windows (${{ matrix.leg }}) | skipped | - | windows-latest
 portable / remote-sample | skipped | - | ubuntu-24.04
-scenes | skipped | - | windows-latest
-references | skipped | - | ubuntu-24.04
-captures | skipped | - | windows-latest
-portable / serving-memory | skipped | - | ubuntu-24.04
 portable / macos | skipped | - | macos-latest
-portable / test-remote (${{ matrix.part }}) | skipped | - | ubuntu-24.04
+portable / remote-sample-windows | skipped | - | windows-latest
+windows-data (${{ matrix.part }}) | skipped | - | windows-latest
+portable / corpus | skipped | - | ubuntu-24.04
+scenes | skipped | - | windows-latest
 portable / framework-jit | skipped | - | ubuntu-24.04
-fuzz | skipped | - | ubuntu-24.04
-portable / data-agree | success | GitHub Actions 1000034277 | ubuntu-24.04 | waited 0.0 min | ran 0.3 min
-https://github.com/darkraise/darkraise-framework/actions/runs/52055772767
+webview-pixels | skipped | - | windows-latest
+captures | skipped | - | windows-latest
+portable / framework-agree | skipped | - | ubuntu-24.04
+portable / remote | skipped | - | ubuntu-24.04
+aot | skipped | - | 
+windows (${{ matrix.part }}) | skipped | - | windows-latest
+portable / remote-windows (${{ matrix.leg }}) | skipped | - | windows-latest
+bench | skipped | - | ubuntu-24.04
+portable / data-agree | success | GitHub Actions 1000034316 | ubuntu-24.04 | waited 0.0 min | ran 0.2 min
+https://github.com/darkraise/darkraise-framework/actions/runs/52061249509
 
 [exited with code 0]
