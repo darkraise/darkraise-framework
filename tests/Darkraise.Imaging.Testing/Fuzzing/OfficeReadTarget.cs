@@ -21,18 +21,7 @@ public static class OfficeReadTarget
     private const string Types = "[Content_Types].xml";
     private const string Relations = "_rels/.rels";
 
-    private static readonly OfficeOptions s_options = new()
-    {
-        MaxParts = 200,
-        MaxItems = 50_000,
-        MaxPartBytes = 1 << 20,
-    };
-
-    private static readonly OfficeProperties s_properties = new()
-    {
-        Title = "New",
-        Custom = new Dictionary<string, object> { ["one"] = 1L },
-    };
+    private const int MaxParts = 200;
 
     /// <summary>The target.</summary>
     public static FuzzTarget Target { get; } =
@@ -61,10 +50,21 @@ public static class OfficeReadTarget
         byte[] file = input.Span.StartsWith("PK"u8) ? input.ToArray() : Pack(input.Span);
         OfficeKind kind = OfficeFile.GetKind(ByteSource.FromMemory(file));
         context.MarkIdentifyDone();
-        string text = Read(kind, file, s_options, true, context.CancellationToken);
+        var options = new OfficeOptions
+        {
+            MaxParts = MaxParts,
+            MaxItems = 50_000,
+            MaxPartBytes = 1 << 20,
+        };
+        string text = Read(kind, file, options, true, context.CancellationToken);
 
+        var added = new OfficeProperties
+        {
+            Title = "New",
+            Custom = new Dictionary<string, object> { ["one"] = 1L },
+        };
         using var changed = new MemoryStream();
-        OfficeFile.WriteProperties(ByteSource.FromMemory(file), changed, s_properties, s_options);
+        OfficeFile.WriteProperties(ByteSource.FromMemory(file), changed, added, options);
         byte[] renamed = changed.ToArray();
         OfficeProperties properties = OfficeFile.ReadProperties(ByteSource.FromMemory(renamed));
         if (properties.Title != "New" || properties.Custom.GetValueOrDefault("one") is not 1L)
@@ -166,7 +166,7 @@ public static class OfficeReadTarget
             {
                 ReadOnlySpan<byte> part = parts[range];
                 int end = part.IndexOf((byte)'\n');
-                if (end < 0 || names.Count == s_options.MaxParts)
+                if (end < 0 || names.Count == MaxParts)
                     continue;
                 string name = Encoding.UTF8.GetString(part[..end]);
                 if (names.Count == 0)

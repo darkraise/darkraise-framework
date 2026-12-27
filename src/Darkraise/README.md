@@ -20,7 +20,7 @@ dotnet add package Darkraise
 | Mail | Raw SMTP client over `TcpClient` + `SslStream` — plaintext, STARTTLS and implicit TLS |
 | Telegram | Bot API client, update polling, command dispatch, inline keyboard builder |
 | Text | [HTML](Text/Html/README.md) read as browsers do, with XPath and a sanitizer, INI, structured text, encryption |
-| [Documents](Documents/README.md) | Books: EPUB read, write and validation, FictionBook 2 read and write, Kindle books (MOBI and KF8) and comics read, conversion between them; DjVu pages, text and links; Markdown to a tree and to HTML |
+| [Documents](Documents/README.md) | Books: EPUB read, write and validation, FictionBook 2 read and write, Kindle books (MOBI and KF8) and comics read, conversion between them; DjVu pages, text and links; Markdown to a tree and to HTML; Word, Excel and PowerPoint files read and written |
 | [Archives](Archives/README.md) | ZIP, 7z, RAR and tar archives read under limits |
 | MVVM | `DarkraiseScreen`, `IConductor` / `OneActiveConductor`, `RelayCommand`, `IUIDispatcher` — UI-framework agnostic |
 | Settings and config | `IApplicationSettings<T>` sections of one `settings.json` (`SettingsStore`), `IAppConfig<T>` with a JSON provider |

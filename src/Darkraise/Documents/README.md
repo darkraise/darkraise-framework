@@ -1,8 +1,8 @@
 # Documents
 
-`Darkraise.Documents` reads, writes, checks and converts books, and reads Markdown. It references only .NET, `Darkraise.IO`, the HTML and CSS
-modules, and the file-format failures of `Darkraise.Imaging`; its comics also reference `Darkraise.Archives` and the image
-codecs, and its DjVu reader the codecs, the resizing and the fax decoder of `Darkraise.IO.Compression`.
+`Darkraise.Documents` reads, writes, checks and converts books, reads and writes Office files, and reads Markdown. It
+references only .NET, `Darkraise.IO`, the HTML and CSS modules, and the file-format failures of `Darkraise.Imaging`; its comics
+and Office files also reference `Darkraise.Archives`, the comics the image codecs, and its DjVu reader the codecs, the resizing and the fax decoder of `Darkraise.IO.Compression`.
 
 ## Any book
 
@@ -132,6 +132,48 @@ IEnumerable<string> headings = document.Root.Children.Where(node => node.Kind ==
   text is written twice as CommonMark says, and what GitHub escapes beyond its nine tags is left to the sanitizer.
 - The work grows with the length of the text, whatever the text is. Rows of tables that lack cells get them until these are
   65,536, or more than the text has characters; the rows after that are text.
+
+## Office files (`Darkraise.Documents.Office`)
+
+Word documents (`.docx`), Excel workbooks (`.xlsx`, `.xlsm`) and PowerPoint presentations (`.pptx`) of Office 2007 and later,
+in the usual and the strict spelling. Each is read into a model that can be changed and saved **as a new file**: what the
+model does not have, such as charts, macros, comments of a slide or the look of a paragraph's style, is not in the copy. To
+change only the title or another property of a file, use `OfficeFile.WriteProperties`, which copies everything else as it is.
+
+```csharp
+using WordDocument document = WordDocument.Open("letter.docx");
+string page = document.ToHtml();                        // harmless; pictures as data: addresses, or give a function for them
+
+using Workbook workbook = Workbook.Open("prices.xlsx");
+foreach (SheetRow row in workbook.Sheets[0].ReadRows()) // one row in memory at a time
+    Console.WriteLine(string.Join(" | ", row.Cells.Select(cell => cell.Text)));
+
+using var made = new Workbook();
+Worksheet sheet = made.AddSheet("Prices");
+sheet["A1"].Value = 1234.5;
+sheet["A1"].Format = "#,##0.00";
+sheet["A2"].Formula = "A1*2";
+made.Save("made.xlsx");
+
+using SlideShow show = SlideShow.Open("talk.pptx");
+IEnumerable<string?> titles = show.Slides.Select(slide => slide.Title);
+```
+
+- **Word**: paragraphs with their styles by name, lists with the numbers a reader sees, tables, pictures, links, bookmarks,
+  notes, comments, headers and footers. Text that is marked as deleted is left out and inserted text is read; a field gives
+  its last result. In HTML the bookmarks have the prefix `bookmark-`. A saved list counts 1, 2, 3 or has bullets.
+- **Excel**: a cell has a `Value` (`double`, `string`, `bool` or `CellError`), its `Formula`, its `Format` and the `Text` Excel
+  shows for them in English; `Date` reads a number as a date. Formulas are not calculated: a saved one has the value the cell
+  was given, and Excel calculates it when it opens the file. `NumberFormat` works without a file. Sheets that are a chart or a
+  macro are left out.
+- **PowerPoint**: texts, pictures and tables with their places in points, which a shape may take from the layout, notes, links
+  between slides, and the texts of diagrams. A new presentation has a plain design.
+- `OfficeOptions` limits what a file may cost. A file with a password, one of Office 2003 or older and a binary workbook
+  (`.xlsb`) throw `UnsupportedFormatException`. A file that `Save` cannot write in a way Office opens, such as two sheets with
+  one name, throws `InvalidOperationException`. The same model gives the same bytes.
+
+The module is written from ECMA-376; its number formats are checked against SheetJS's tables, and what it reads against
+python-docx, openpyxl, python-pptx and LibreOffice (`conformance/office`).
 
 ## Comics (`Darkraise.Documents.Comics`)
 

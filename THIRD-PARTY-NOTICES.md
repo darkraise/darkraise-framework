@@ -3461,6 +3461,16 @@ contributors, MIT), and `conformance/markdown` the specifications of
 [CC-BY-SA-4.0](https://creativecommons.org/licenses/by-sa/4.0/), with tests of cmark and cmark-gfm (BSD-2-Clause), all
 unchanged. The licences are in the archives, and each `source.json` pins the origin and the SHA-256 of every file.
 
+## Office conformance corpus
+
+`tests/assets/verification/conformance/office` holds test files of [calamine](https://github.com/tafia/calamine) (Copyright (c)
+2016 Johann Tuffe, MIT), [python-docx](https://github.com/python-openxml/python-docx) and
+[python-pptx](https://github.com/scanny/python-pptx) (Copyright (c) 2013 Steve Canny, MIT),
+[python-mammoth](https://github.com/mwilliamson/python-mammoth) (Copyright (c) 2013, Michael Williamson, BSD-2-Clause) and
+[SSF](https://github.com/SheetJS/ssf) (Copyright (C) 2013-present SheetJS, Apache License 2.0), unchanged; the numbers of SSF are
+gathered in one file. The licences are in the archive, and `source.json` pins the commits. The classes of
+`src/Darkraise/Documents/Office` divide the formats as these libraries do; no code of them is in it.
+
 ## foliate-js
 
 The Kindle reader in `src/Darkraise/Documents/Kindle` follows `mobi.js` of [foliate-js](https://github.com/johnfactotum/foliate-js),

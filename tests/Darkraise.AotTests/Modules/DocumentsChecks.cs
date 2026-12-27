@@ -7,6 +7,10 @@ using Darkraise.Documents.Epub.Validation;
 using Darkraise.Documents.FictionBook;
 using Darkraise.Documents.Kindle;
 using Darkraise.Documents.Markdown;
+using Darkraise.Documents.Office;
+using Darkraise.Documents.Office.Presentation;
+using Darkraise.Documents.Office.Spreadsheet;
+using Darkraise.Documents.Office.Word;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 
@@ -28,6 +32,36 @@ internal static class DocumentsChecks
         checks.Add(new("Documents", "Text for Palm devices is read", ReadPalmText));
         checks.Add(new("Documents", "A DjVu page is drawn", DrawDjvuPage));
         checks.Add(new("Documents", "Markdown becomes harmless HTML", WriteMarkdown));
+        checks.Add(new("Documents", "Office files are written and read", WriteOfficeFiles));
+    }
+
+    private static void WriteOfficeFiles(CheckContext context)
+    {
+        using var document = new WordDocument { Properties = new OfficeProperties { Title = "Native" } };
+        document.Blocks.Add(new WordParagraph("One") { HeadingLevel = 1 });
+        using var file = new MemoryStream();
+        document.Save(file);
+        using WordDocument words = WordDocument.Open(ByteSource.FromMemory(file.ToArray()));
+        context.Require(words.Properties.Title == "Native", $"the title is '{words.Properties.Title}'");
+        context.Require(words.ToHtml() == "<h1>One</h1>\n", $"the page is '{words.ToHtml()}'");
+
+        using var workbook = new Workbook();
+        Worksheet sheet = workbook.AddSheet("A");
+        sheet["B2"].Value = 1234.5;
+        sheet["B2"].Format = "#,##0.00";
+        file.SetLength(0);
+        workbook.Save(file);
+        using Workbook cells = Workbook.Open(ByteSource.FromMemory(file.ToArray()));
+        context.Require(cells.Sheets[0].GetText().Trim() == "1,234.50", $"the sheet is '{cells.Sheets[0].GetText()}'");
+
+        using var show = new SlideShow();
+        var slide = new Slide();
+        slide.Shapes.Add(new SlideText("Two", SlideTextKind.Title, default));
+        show.Slides.Add(slide);
+        file.SetLength(0);
+        show.Save(file);
+        using SlideShow slides = SlideShow.Open(ByteSource.FromMemory(file.ToArray()));
+        context.Require(slides.Slides[0].Title == "Two", $"the title is '{slides.Slides[0].Title}'");
     }
 
     private static void WriteMarkdown(CheckContext context)
