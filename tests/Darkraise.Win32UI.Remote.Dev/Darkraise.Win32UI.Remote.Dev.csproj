@@ -22,7 +22,7 @@
   <ItemGroup>
     <Compile Include="../../src/Darkraise.Win32UI/Remote/**/*.cs" LinkBase="half" />
     <Compile Include="../../src/Darkraise.Win32UI/Platform/Windows/Remote/**/*.cs" LinkBase="half/platform" />
-    <NativeFile Include="Advapi32;Advapi32.Credentials;Crypt32;Kernel32;Kernel32.Comm;Kernel32.FileMapping;Kernel32.Processes" />
+    <NativeFile Include="Advapi32;Advapi32.Credentials;Comdlg32;Crypt32;Kernel32;Kernel32.Comm;Kernel32.FileMapping;Kernel32.Processes" />
     <NativeFile Include="Kernel32.ProcessMemory;User32.CopyData;User32.Windows" />
     <Compile Include="@(NativeFile->'../../src/Darkraise.Win32UI/Core/NativeMethods.%(Identity).cs')" LinkBase="half/core" />
     <Compile Include="../../src/Darkraise.Win32UI/Core/NativeConstants.cs;../../src/Darkraise.Win32UI/Core/NativeStructs.cs" LinkBase="half/core" />
@@ -51,6 +51,9 @@
     <Using Include="Darkraise.Testing" />
     <Compile Include="../Darkraise.Win32UI.Tests/Remote/**/*.cs" LinkBase="tests" />
     <Compile Include="../Darkraise.Win32UI.Tests/Automation/Windows/PumpedTestWindow.cs" LinkBase="tests" />
+    <!-- What that window takes along: a desktop of its own, and the DPI awareness of its thread. -->
+    <Compile Include="../Darkraise.Win32UI.Tests/Automation/Support/PrivateDesktop.cs" LinkBase="tests" />
+    <Compile Include="../../src/Darkraise.Win32UI/Automation/Capture/CaptureNative.cs;../../src/Darkraise.Win32UI/Automation/Types/AutoPoint.cs;../../src/Darkraise.Win32UI/Automation/Types/AutoRect.cs" LinkBase="tests" />
     <Compile Include="../Darkraise.Core.Tests/Remote/Surface/RemoteSurfaceRules.cs" LinkBase="tests" />
     <!-- The Windows sample but its Main. What it takes of the other one, and that one's test support, are in the program of
          Darkraise.Remote.Dev. -->
