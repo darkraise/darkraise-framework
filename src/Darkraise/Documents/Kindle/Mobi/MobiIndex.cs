@@ -20,11 +20,15 @@ internal sealed record MobiIndexEntry(string Name, Dictionary<int, int[]> Tags)
 internal sealed class MobiIndex
 {
     private const int HeaderBytes = 56;
-    private const int MaxValues = 1 << 23;
+    private const int MaxTableBytes = 1024;
+    private const int MaxEntries = 1 << 18;
+    private const int MaxValues = 1 << 21;
+    private const int MaxLabelBytes = 1 << 24;
 
     private readonly List<byte[]> _texts = [];
     private readonly Encoding _encoding;
     private int _values;
+    private int _labelBytes;
 
     internal MobiIndex(PalmDatabase database, int start, uint place, Encoding encoding)
     {
@@ -42,7 +46,13 @@ internal sealed class MobiIndex
         ReadOnlySpan<byte> table = record.AsSpan((int)length);
         uint tableBytes = Number(record, (int)length + 4),
             controls = Number(record, (int)length + 8);
-        if (!table.StartsWith("TAGX"u8) || tableBytes < 12 || tableBytes > table.Length || controls > 64)
+        if (
+            !table.StartsWith("TAGX"u8)
+            || tableBytes < 12
+            || tableBytes > table.Length
+            || tableBytes > MaxTableBytes
+            || controls > 64
+        )
             throw Damaged();
         table = table[12..(int)tableBytes];
 
@@ -63,7 +73,12 @@ internal sealed class MobiIndex
         if (record.IsEmpty)
             return null;
         int length = Next(ref record);
-        return _encoding.GetString(record[..Math.Min(length, record.Length)]);
+        length = Math.Min(length, record.Length);
+        // Many entries may name the same long text.
+        _labelBytes += length;
+        if (_labelBytes > MaxLabelBytes)
+            throw new ImageLimitExceededException("The names in an index of the book are too long.");
+        return _encoding.GetString(record[..length]);
     }
 
     private static MalformedFileException Damaged() => PalmDatabase.Damaged("an index is not valid");
@@ -101,6 +116,8 @@ internal sealed class MobiIndex
             count = Number(record, 24);
         if (places > record.Length - 4 || count > (record.Length - places - 4) / 2)
             throw Damaged();
+        if (count > MaxEntries - Entries.Count)
+            throw new ImageLimitExceededException("An index of the book has too many entries.");
         for (int i = 0; i < count; i++)
         {
             int at = BinaryPrimitives.ReadUInt16BigEndian(record.AsSpan((int)places + 4 + (i * 2)));
@@ -108,6 +125,12 @@ internal sealed class MobiIndex
                 throw Damaged();
             Entries.Add(ReadEntry(record.AsSpan(at), table, controls));
         }
+    }
+
+    private void Count()
+    {
+        if (++_values > MaxValues)
+            throw new ImageLimitExceededException("An index of the book has too many numbers.");
     }
 
     private MobiIndexEntry ReadEntry(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> table, int controls)
@@ -131,6 +154,7 @@ internal sealed class MobiIndex
             int value = control[0] & mask;
             if (value == 0)
                 continue;
+            Count();
             if (value == mask && BitOperations.PopCount(mask) > 1)
                 found.Add((tag, 0, Next(ref rest)));
             else
@@ -143,8 +167,7 @@ internal sealed class MobiIndex
             var values = new List<int>();
             for (int left = rest.Length; bytes > 0 ? left - rest.Length < bytes : values.Count < count; )
             {
-                if (++_values > MaxValues)
-                    throw new ImageLimitExceededException("An index of the book has too many numbers.");
+                Count();
                 values.Add(Next(ref rest));
             }
 

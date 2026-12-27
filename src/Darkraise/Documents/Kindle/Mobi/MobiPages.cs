@@ -75,10 +75,11 @@ internal sealed partial class MobiPages : IMobiPages
         int from = 0;
         foreach (Match pageBreak in BreakPattern().Matches(text))
         {
+            if (starts.Count == MaxPages)
+                break;
             // What has nothing to show stays with what follows it.
-            if (starts.Count == MaxPages || IsEmpty(text.AsSpan(from, pageBreak.Index - from)))
-                continue;
-            starts.Add(pageBreak.Index);
+            if (!IsEmpty(text.AsSpan(from, pageBreak.Index - from)))
+                starts.Add(pageBreak.Index);
             from = pageBreak.Index;
         }
 
@@ -122,8 +123,18 @@ internal sealed partial class MobiPages : IMobiPages
 
     private (string Path, string? Fragment)? Find(int place)
     {
-        int index = _pages.FindLastIndex(page => page.Start <= place);
-        Page page = _pages[index];
+        int low = 0,
+            high = _pages.Count - 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) / 2;
+            if (_pages[middle].Start <= place)
+                low = middle;
+            else
+                high = middle - 1;
+        }
+
+        Page page = _pages[low];
         return (page.Path, page.Names.GetValueOrDefault(place - page.Start));
     }
 
@@ -209,7 +220,7 @@ internal sealed partial class MobiPages : IMobiPages
     [GeneratedRegex("""\bfilepos\s*=\s*["']?(\d{1,10})""", RegexOptions.IgnoreCase)]
     private static partial Regex LinkPattern();
 
-    [GeneratedRegex(@"<\s*/?\s*(?:mbp:)?pagebreak[^>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<(?>\s*)(?:/(?>\s*))?(?:mbp:)?pagebreak[^<>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex BreakPattern();
 
     private sealed record Page(string Path, int Start, string Text, Dictionary<int, string> Names);

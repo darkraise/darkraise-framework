@@ -128,6 +128,8 @@ internal sealed partial class Kf8Pages : IMobiPages
             }
         }
 
+        if (ends.Sum(flow => (long)flow.End - flow.Start) > _text.Length)
+            throw PalmDatabase.Damaged("its flows overlap");
         Body = ends[0];
         for (int i = 1; i < ends.Count; i++)
         {
@@ -148,13 +150,16 @@ internal sealed partial class Kf8Pages : IMobiPages
     {
         var pages = new List<string>();
         int next = 0;
+        long used = 0;
         foreach (MobiIndexEntry skeleton in skeletons.Entries)
         {
             int count = skeleton.Value(1) ?? 0,
                 start = skeleton.Value(6) ?? throw Damaged(),
                 length = skeleton.Value(6, 1) ?? throw Damaged();
             long at = (long)start + length;
-            if (at > Body.End || count > (fragments?.Entries.Count ?? 0) - next)
+            // Each part of the text is in one document only.
+            used += length;
+            if (at > Body.End || used > _text.Length || count > (fragments?.Entries.Count ?? 0) - next)
                 throw Damaged();
             using var page = new PageBuilder(_text.AsMemory(start, length));
             for (int i = 0; i < count; i++, next++)
@@ -165,6 +170,7 @@ internal sealed partial class Kf8Pages : IMobiPages
                     !int.TryParse(fragment.Name, NumberStyles.None, CultureInfo.InvariantCulture, out int into)
                     || into < start
                     || size > Body.End - at
+                    || (used += size) > _text.Length
                 )
                     throw Damaged();
                 into = page.Insert(into - start, _text.AsSpan((int)at, size));
