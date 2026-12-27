@@ -1,6 +1,6 @@
 # Verification: The Windows suite in under 30 minutes
 
-**Plan:** docs/dforge/work/2026-12-27-0834-windows-suite-time/plan.md · **Branch:** feat/remote-windows-suite · **Head:** a1f955575 · **Date:** 2026-12-27
+**Plan:** docs/dforge/work/2026-12-27-0834-windows-suite-time/plan.md · **Branch:** feat/remote-windows-suite · **Head:** 0bbf41fc8 · **Date:** 2026-12-27
 **Took:** 2.2 hours · 3 sessions · longest for the yardstick, the old job's run of 52 minutes
 
 ## Choices made for the owner
@@ -29,8 +29,9 @@
 | Windows suite | `python evidence/windows_run.py 52045561627 52053393443`; exits 1 by one finding, the changed file of the mended test, which the Log names by phase 4's rule; `evidence/gate-windows.txt` | pass, known failures only | 9 s of 60 s |
 | Rest of the suite (20) | `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true` | pass (run 52055772767 on a1f9555) | 11.7 min of 30 min |
 | Scene budgets (13) | `python tools/gates/scene_budgets.py` | pass (run 52055773844 on a1f9555) | 4.2 min of 12 min |
+| On CI | gates 5, 15 and 16 by the push run, gate 20 by run 52055772767, on the last pushed head | pass (run 52052534087 on a1f9555) | 8.1 min of 30 min |
 
-The commit after a1f955575, 0bbf41fc8, changes one tool test and documents. No push was left for it, so no CI run has seen it: item 4. The gates 1, 4, 6 and 14 are the owner's at the landing, as the plan says.
+The runs on GitHub are of a1f955575, the last pushed head. The head of this report, 0bbf41fc8, is one commit later and changes one tool test, `tools/tests/test_ci_wait.py`, and documents. That test and those that use its helper ran on this PC with the change; no push was left, so no CI run has seen it: item 4. The gates 1, 4, 6 and 14 are the owner's at the landing, as the plan says.
 
 ## Review
 
@@ -38,7 +39,7 @@ The commit after a1f955575, 0bbf41fc8, changes one tool test and documents. No p
 **Confirmed and not fixed:** F1 Medium: a core program that hangs is cut off by its 30-minute job before `test.sh` can say `TIMED OUT`; the mend changes a decision of the owner's, item 3
 **Not confirmed by the review:** A4, because gates 20 and 13 still ran; both have ended since, each with its own run
 
-- F2 Medium, fixed in 0bbf41fc8: the tests' helper `dispatches()` accepted an input without `inputs[…]`, so the rewritten dispatch tests asked less than the old ones. The judge read the fix: gone, and nothing asks less.
+- F2 Medium, fixed in 0bbf41fc8: the tests' helper `dispatches()` accepted an input without `inputs[…]`, so the rewritten dispatch tests asked less than the old ones. The judge read the fix, the whole of what 0bbf41fc8 changes outside the documents: gone, and nothing asks less.
 - F6, beyond the asks: `tools/ci-capture.sh:84` says "no run was dispatched" also when one may have started. Older than this work.
 - Not checked by the reviewers: the dispatch call with gh 2.46 on the Linux host.
 
