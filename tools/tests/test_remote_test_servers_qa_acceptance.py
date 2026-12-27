@@ -1539,7 +1539,7 @@ class A16Workflows(unittest.TestCase):
                 ("framework-aot", "Framework tests (linux-x64)"),
                 ("framework-coverage", "Framework coverage"),
                 ("macos", "Framework tests (JIT)"),
-                ("aot", "Framework tests (${{ matrix.rid }})"),
+                ("aot-tests", "Framework tests (${{ matrix.rid }})"),
             ]),
             sorted(found),
         )  # fmt: skip
@@ -1550,8 +1550,8 @@ class A16Workflows(unittest.TestCase):
                 self.assertIn("--not-trait Category=RemoteServer", s["run"])
                 minimum = re.findall(r"--minimum-expected-tests (\d+|\$\{\{ matrix\.minimum \}\})", s["run"])
                 self.assertEqual(1, len(minimum))
-                if key[0] == "framework-aot":
-                    # Three builds share the native run, each with a floor of its own.
+                if key[0] in ("framework-aot", "aot-tests"):
+                    # Three builds share a native run, each with a floor of its own.
                     self.assertEqual(["${{ matrix.minimum }}"], minimum)
                 else:
                     numbers.add(minimum[0])

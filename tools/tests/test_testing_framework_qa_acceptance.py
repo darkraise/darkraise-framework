@@ -127,7 +127,7 @@ class SliceMove(unittest.TestCase):
         register = read("docs/dforge/registers/2026-11-30-testing-framework.md")
         recorded = re.search(r"xUnit listed (\d+) cases for IO and Text", register)
         self.assertIsNotNone(recorded)
-        minimums = set()
+        minimums, sums = set(), []
         for workflow in ("portable-tests.yml", "ci.yml"):
             text = read(f".github/workflows/{workflow}")
             found = [
@@ -139,15 +139,14 @@ class SliceMove(unittest.TestCase):
                 and " --trait Category=" not in line
             ]
             whole = [int(number) for number in found if number.isdigit()]
-            if workflow == "portable-tests.yml":
-                # The pool's native run is in three parts, whose floors together hold the one of a whole run.
-                self.assertEqual(1, len(found) - len(whole))
-                parts = re.findall(r"\n          - part: \w+\n            minimum: (\d+)", text)
-                self.assertEqual(3, len(parts))
-                self.assertGreaterEqual(sum(map(int, parts)), max(whole))
-            found = whole
-            self.assertTrue(found, workflow)
-            minimums.update(found)
+            # A native run is in three parts, whose floors together hold the one of a whole run.
+            self.assertEqual(1, len(found) - len(whole), workflow)
+            parts = re.findall(r"\n          - part: \w+\n            minimum: (\d+)", text)
+            self.assertEqual(3, len(parts), workflow)
+            sums.append(sum(map(int, parts)))
+            minimums.update(whole)
+        self.assertTrue(minimums)
+        self.assertGreaterEqual(min(sums), max(minimums))
         self.assertEqual(1, len(minimums), f"the framework hosts' minimums differ: {sorted(minimums)}")
         self.assertGreaterEqual(minimums.pop(), int(recorded.group(1)))
 
