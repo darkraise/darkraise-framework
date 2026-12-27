@@ -226,28 +226,25 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
         void WriteStep(PolygonStep step)
         {
+            json.WriteString("do", step.Name);
             switch (step)
             {
                 case SoftenStep soften:
-                    json.WriteString("do", "soften");
                     json.WriteNumber("levels", soften.Levels);
                     Names("clamp", soften.Clamp);
                     break;
                 case EvenNormalsStep even:
-                    json.WriteString("do", "evenNormals");
                     json.WriteNumber("passes", even.Passes);
                     Names("materials", even.Materials);
                     if (even.Rounded)
                         json.WriteBoolean("rounded", true);
                     break;
                 case ShadeStep shade:
-                    json.WriteString("do", "shade");
                     json.WriteNumber("rays", shade.Rays);
                     json.WriteNumber("distance", shade.Distance);
                     json.WriteNumber("least", shade.Least);
                     break;
                 case ReduceStep reduce:
-                    json.WriteString("do", "reduce");
                     json.WriteNumber("triangles", reduce.Triangles);
                     break;
             }

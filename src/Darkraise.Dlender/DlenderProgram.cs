@@ -19,6 +19,7 @@ internal static class DlenderProgram
         ["look"] = LookCommand.Run,
         ["build"] = BuildCommand.Run,
         ["compare"] = CompareCommand.Run,
+        ["mesh"] = MeshCommand.Run,
     };
 
     public static int Run(IReadOnlyList<string> args, TextWriter output, CancellationToken cancellationToken)

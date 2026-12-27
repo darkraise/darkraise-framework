@@ -1,0 +1,35 @@
+{
+  "version": 1, "name": "crate",
+  "points": [
+    -0.4,-0.3,0, 0.4,-0.3,0, 0.4,0.2,0, 0,0.45,0,
+    -0.4,0.2,0, -0.4,-0.3,0.5, 0.4,-0.3,0.5, 0.4,0.2,0.5,
+    0,0.45,0.5, -0.4,0.2,0.5, -0.48,-0.36,0.5, 0.48,-0.36,0.5,
+    0.48,0.24,0.5, 0,0.54,0.5, -0.48,0.24,0.5, -0.48,-0.36,0.58,
+    0.48,-0.36,0.58, 0.48,0.24,0.58, 0,0.54,0.58, -0.48,0.24,0.58
+  ],
+  "sizes": [5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 5],
+  "corners": [
+    4,3,2,1,0,  0,1,6,5,  1,2,7,6,  2,3,8,7,
+    3,4,9,8,  4,0,5,9,  14,13,12,11,10,  10,11,16,15,
+    11,12,17,16,  12,13,18,17,  13,14,19,18,  14,10,15,19,
+    15,16,17,18,19
+  ],
+  "materials": [{ "name": "wood", "colour": [0.45, 0.26, 0.12] }, { "name": "iron.lid", "colour": [0.3, 0.33, 0.38] }],
+  "faceMaterials": [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1],
+  "uvs": [{ "name": "UVMap", "values": [
+    0.1,0.7, 0.5,0.95, 0.9,0.7, 0.9,0.2, 0.1,0.2, 0,0, 1,0, 1,1,
+    0,1, 0,0, 1,0, 1,1, 0,1, 0,0, 1,0, 1,1,
+    0,1, 0,0, 1,0, 1,1, 0,1, 0,0, 1,0, 1,1,
+    0,1, 0.02,0.74, 0.5,1.04, 0.98,0.74, 0.98,0.14, 0.02,0.14, 0,0, 1,0,
+    1,1, 0,1, 0,0, 1,0, 1,1, 0,1, 0,0, 1,0,
+    1,1, 0,1, 0,0, 1,0, 1,1, 0,1, 0,0, 1,0,
+    1,1, 0,1, 0.02,0.14, 0.98,0.14, 0.98,0.74, 0.5,1.04, 0.02,0.74
+  ] }],
+  "colours": [{ "name": "Shade", "values": "AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPw==" }],
+  "nodes": [{ "name": "socket.handle", "place": [0, 0, 0.58] }, { "name": "socket.lock", "place": [0, -0.36, 0.54], "turn": [0.6, 0, 0, 0.8], "scale": 0.5 }],
+  "steps": [
+    { "do": "soften", "levels": 1, "clamp": ["UVMap"] },
+    { "do": "evenNormals", "passes": 2, "materials": ["wood"] },
+    { "do": "shade", "rays": 32, "distance": 0.3, "least": 0.4 }
+  ]
+}

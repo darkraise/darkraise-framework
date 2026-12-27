@@ -209,6 +209,33 @@ internal sealed record MotionAnswer(
 /// <param name="Worst">The largest of them, the largest first.</param>
 internal sealed record SpecksAnswer(int Count, IReadOnlyList<string> Worst);
 
+/// <summary>What <c>dlender mesh</c> has made.</summary>
+internal sealed class MeshAnswer : Answer
+{
+    public required string Name { get; init; }
+
+    public required int Points { get; init; }
+
+    public required int Faces { get; init; }
+
+    public required int Triangles { get; init; }
+
+    /// <summary>The least and the greatest X, Y and Z, in metres.</summary>
+    public required Raw From { get; init; }
+
+    public required Raw To { get; init; }
+
+    /// <summary>The faces of each material.</summary>
+    public required IReadOnlyDictionary<string, int> Materials { get; init; }
+
+    /// <summary>The names of the empty nodes.</summary>
+    public required IReadOnlyList<string> Nodes { get; init; }
+
+    public required IReadOnlyDictionary<string, string> Files { get; init; }
+
+    public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.MeshAnswer);
+}
+
 /// <summary>JSON put into the answer as it is, so that short lists stay on one line.</summary>
 [JsonConverter(typeof(RawConverter))]
 internal readonly record struct Raw(string Json)
@@ -237,6 +264,7 @@ internal sealed class RawConverter : JsonConverter<Raw>
 [JsonSerializable(typeof(LookAnswer))]
 [JsonSerializable(typeof(CompareAnswer))]
 [JsonSerializable(typeof(BuildAnswer))]
+[JsonSerializable(typeof(MeshAnswer))]
 internal sealed partial class AnswerJson : JsonSerializerContext
 {
     /// <summary>Indented, and with quotes and letters of any language as they are: it is read in a terminal, never in a page.</summary>

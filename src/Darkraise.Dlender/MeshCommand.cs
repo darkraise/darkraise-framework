@@ -1,0 +1,112 @@
+using System.Globalization;
+using System.Numerics;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Models.Comparing;
+using Darkraise.Models.Fbx;
+using Darkraise.Models.Polygons;
+using Darkraise.Models.Rendering;
+
+namespace Darkraise.Dlender;
+
+/// <summary><c>dlender mesh</c>: does the steps of a mesh file and writes the mesh where it is asked for.</summary>
+internal static class MeshCommand
+{
+    private const int PictureSize = 640;
+
+    public static MeshAnswer Run(Arguments arguments, CancellationToken cancellationToken)
+    {
+        string? meshPath = arguments.Text("--out-mesh");
+        string? fbxPath = arguments.Text("--fbx");
+        string? picturePath = arguments.Text("--picture");
+        arguments.RefuseOthers();
+        if (arguments.Files.Count != 1 || arguments.Pictures.Count > 0)
+            throw new ArgumentsException("one mesh file is expected: dlender mesh <file>");
+        string[] targets = [.. new[] { meshPath, fbxPath, picturePath }.OfType<string>().Select(Path.GetFullPath)];
+        if (targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() < targets.Length)
+            throw new ArgumentsException("two of --out-mesh, --fbx and --picture name the same file");
+
+        var steps = new Steps();
+        PolygonMeshFile file = PolygonMeshFile.Read(arguments.Files[0], cancellationToken: cancellationToken);
+        PolygonMesh mesh = file.Mesh;
+        steps.Done("read");
+        foreach (PolygonStep step in file.Steps)
+        {
+            mesh = step.Run(mesh, cancellationToken: cancellationToken);
+            steps.Done(step.Name);
+        }
+
+        using var files = new OutputFiles(null);
+        if (meshPath is not null)
+            files.Write("mesh", meshPath, stream => new PolygonMeshFile(mesh, []).Write(stream, cancellationToken));
+        if (fbxPath is not null)
+            files.Write("fbx", fbxPath, stream => FbxWriter.Write(mesh, stream, cancellationToken));
+        steps.Done("write");
+        if (picturePath is not null)
+        {
+            using PixelBuffer picture = Draw(mesh, cancellationToken);
+            files.WritePicture("picture", picturePath, picture, cancellationToken);
+            steps.Done("picture");
+        }
+
+        files.Commit(cancellationToken);
+        files.Keep();
+        (Vector3 from, Vector3 to) = BoundsOf(mesh);
+        return new MeshAnswer
+        {
+            Ok = true,
+            Name = mesh.Name,
+            Points = mesh.Points.Length,
+            Faces = mesh.Sizes.Length,
+            Triangles = mesh.TriangleCount,
+            From = Place(from),
+            To = Place(to),
+            Materials = FacesOf(mesh),
+            Nodes = [.. mesh.Nodes.Select(node => node.Name)],
+            Files = files.Written,
+            Steps = steps.Seconds,
+        };
+    }
+
+    private static PixelBuffer Draw(PolygonMesh mesh, CancellationToken cancellationToken)
+    {
+        using IPreparedModel shown = new SoftwareRenderer().Prepare(mesh.ToModel(cancellationToken), cancellationToken);
+        PixelBuffer picture = PixelBuffer.Allocate(PictureSize, PictureSize, PixelFormat.Bgra8);
+        try
+        {
+            var options = new RenderOptions
+            {
+                Supersampling = 2,
+                Background = new RenderColor(236, 236, 238, 255),
+                Lighting = FigureColours.Light,
+            };
+            new SoftwareRenderer().Render(shown, ModelCamera.Frame(shown.Bounds, 1), picture, options, cancellationToken);
+            return picture;
+        }
+        catch
+        {
+            picture.Dispose();
+            throw;
+        }
+    }
+
+    private static Dictionary<string, int> FacesOf(PolygonMesh mesh)
+    {
+        int[] faces = new int[mesh.Materials.Count];
+        if (mesh.FaceMaterials.Length == 0)
+            faces[0] = mesh.Sizes.Length;
+        foreach (int material in mesh.FaceMaterials.Span)
+            faces[material]++;
+        return mesh.Materials.Zip(faces).ToDictionary(pair => pair.First.Name, pair => pair.Second);
+    }
+
+    private static (Vector3 From, Vector3 To) BoundsOf(PolygonMesh mesh)
+    {
+        (Vector3 from, Vector3 to) = (mesh.Points.Span[0], mesh.Points.Span[0]);
+        foreach (Vector3 point in mesh.Points.Span)
+            (from, to) = (Vector3.Min(from, point), Vector3.Max(to, point));
+        return (from, to);
+    }
+
+    private static Raw Place(Vector3 v) =>
+        new(string.Create(CultureInfo.InvariantCulture, $"[{v.X:0.######}, {v.Y:0.######}, {v.Z:0.######}]"));
+}

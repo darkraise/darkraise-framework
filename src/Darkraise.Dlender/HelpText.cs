@@ -68,7 +68,17 @@ internal static class HelpText
                                  a piece of the picture and beside it the same piece of the model, enlarged and in
                                  colour, in columns and rows of the picture; may be given often
 
-        All: --out <folder>      where files are written (dlender-out; for look dlender-look, so that the folder of the
+        dlender mesh <mesh file>
+            Works on a mesh that is there already, of any kind and with faces of any size: does the "steps" of the file in
+            their order and writes what is asked for. Nothing is counted or judged. The file is JSON: points in metres with
+            Z up, faces, materials, UV and colour layers, normals, marks on faces and empty nodes.
+            steps: soften (rounds the mesh), evenNormals, shade (darkens the colours by rays), reduce (fewer triangles)
+            --out-mesh <file>    the mesh as a mesh file again, without steps
+            --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres
+            --picture <file>     a PNG of it, seen from above at an angle
+
+        All but mesh: --out <folder>
+                                 where files are written (dlender-out; for look dlender-look, so that the folder of the
                                  rounds holds nothing else)
 
         In the answer of build and compare "gates" are the numbers with their bars, and "notMeasured" says what has no

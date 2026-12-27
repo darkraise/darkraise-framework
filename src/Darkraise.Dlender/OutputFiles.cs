@@ -10,7 +10,10 @@ namespace Darkraise.Dlender;
 /// Writes a command's files into its folder, each beside its target first; <see cref="Commit"/> puts all of them in place
 /// and <see cref="Keep"/> says that they stay. So a run that fails leaves the files of the last one whole.
 /// </summary>
-internal sealed class OutputFiles(string folder) : IDisposable
+/// <param name="folder">
+/// The folder all files go into, which another run waits for; or null when each file is given with its own path.
+/// </param>
+internal sealed class OutputFiles(string? folder) : IDisposable
 {
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
     private static int s_count;
@@ -35,11 +38,12 @@ internal sealed class OutputFiles(string folder) : IDisposable
 
     public void Write(string name, string file, Action<Stream> write)
     {
-        Directory.CreateDirectory(folder);
-        string path = Path.Combine(folder, file);
+        string path = folder is null ? Path.GetFullPath(file) : Path.Combine(folder, file);
+        string beside = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(beside);
         // Two names that differ in their case alone are one file on Windows.
         for (int i = 2; _files.Exists(other => other.Target.Equals(path, StringComparison.OrdinalIgnoreCase)); i++)
-            path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(file)}.{i}{Path.GetExtension(file)}");
+            path = Path.Combine(beside, $"{Path.GetFileNameWithoutExtension(file)}.{i}{Path.GetExtension(file)}");
         // Another run may write into the folder at the same time.
         var waiting = new Waiting(path, $"{path}.{Environment.ProcessId}-{Interlocked.Increment(ref s_count)}");
         _files.Add(waiting);
@@ -55,7 +59,8 @@ internal sealed class OutputFiles(string folder) : IDisposable
     /// <exception cref="IOException">One cannot be put in place, so none stays there; the message names it.</exception>
     public void Commit(CancellationToken cancellationToken)
     {
-        _held = Hold(Path.Combine(folder, "dlender.lock"), cancellationToken);
+        if (folder is not null)
+            _held = Hold(Path.Combine(folder, "dlender.lock"), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         foreach (Waiting file in _files)
         {
