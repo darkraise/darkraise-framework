@@ -962,7 +962,7 @@ class CiCaptureRefusalTests(CiCaptureCase):
                 f.run(CI_CAPTURE, "--out", self.out_dir(f), *args.split(), *pages)
                 calls = self.dispatches(f)
                 self.assertEqual(1, len(calls), calls)
-                fields = [calls[0][i + 1] for i, v in enumerate(calls[0]) if v == "-f"]
+                fields = calls[0][1:]
                 self.assertEqual(f"captures={','.join(pages)}", fields[0])
                 if args:
                     self.assertEqual(sorted(args.split()), sorted(fields[1][len("captures_args="):].split(" ")))
