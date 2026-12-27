@@ -1,7 +1,0 @@
-content-LENGTH:46  
-Content-Type: application/vscode-jsonrpc; charset=utf-8
-
-{"jsonrpc":"2.0","id":1,"method":"tools/list"}Content-Length: 5
-Content-Length: 2
-
-{}
