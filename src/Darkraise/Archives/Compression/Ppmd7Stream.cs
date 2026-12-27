@@ -9,12 +9,11 @@ internal sealed class Ppmd7Stream : DecodingStream
     private readonly PpmdRange _range;
     private long _left;
 
-    internal Ppmd7Stream(Stream input, int order, uint memory, long length, long maxMemory)
+    internal Ppmd7Stream(Stream input, int order, uint size, long length, DictionaryBudget memory)
     {
-        if (order is < Ppmd7Model.MinOrder or > Ppmd7Model.MaxOrder || memory < Ppmd7Model.MinMemory)
+        if (order is < Ppmd7Model.MinOrder or > Ppmd7Model.MaxOrder || size < Ppmd7Model.MinMemory)
             throw new MalformedFileException("The PPMd properties are not valid.");
-        CompressionLimits.Window(memory, Math.Min(maxMemory, Array.MaxLength - 64));
-        _model = new Ppmd7Model(memory);
+        _model = new Ppmd7Model((uint)memory.Take(size));
         _model.Start(order);
         _range = new PpmdRange(new ByteFeed(input), isRar: false);
         _range.Start();

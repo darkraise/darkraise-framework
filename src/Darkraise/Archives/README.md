@@ -40,10 +40,10 @@ A missing or wrong password throws `ArchivePasswordException` (`IsWrong`).
 
 ## Limits
 
-`ArchiveOptions` bounds the entries (200,000), the memory for the list (64 MiB) and for a dictionary (256 MiB), and the bytes
+`ArchiveOptions` bounds the entries (200,000), the memory for the list (64 MiB) and for dictionaries (320 MiB), and the bytes
 that are decoded for one entry (16 GiB, those before it in a solid archive included). What is over one throws
-`ImageLimitExceededException`. `ReadEntry` has a limit of its own, 256 MiB. Nothing is allocated for a length only because an
-archive names it.
+`ImageLimitExceededException`. `ReadEntry` has a limit of its own, 256 MiB. A dictionary is
+allocated as large as the archive says; nothing else is allocated only because an archive names a length.
 
 Names that are not UTF-8 are read as code page 437, or as `NameEncoding`: there is no way to tell the right one.
 

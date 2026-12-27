@@ -339,7 +339,7 @@ internal sealed class Rar4Decoder(long maxMemory) : RarDecoder(WindowBytes)
         int flags = (int)_bits.Read(7);
         long memory = 0;
         if ((flags & 0x20) != 0)
-            memory = CompressionLimits.Window((_bits.Read(8) + 1L) << 20, maxMemory);
+            memory = new DictionaryBudget(maxMemory).Take((_bits.Read(8) + 1L) << 20);
         _escape = (flags & 0x40) != 0 ? (int)_bits.Read(8) : 2;
         _feed.Check();
         if (memory > 0)

@@ -14,13 +14,13 @@ internal sealed class LzmaStream : DecodingStream
     /// <param name="input">The compressed bytes.</param>
     /// <param name="properties">The five bytes that describe the stream.</param>
     /// <param name="length">How many bytes come out; null when an end mark tells.</param>
-    /// <param name="maxWindow">The most memory for the dictionary.</param>
-    internal LzmaStream(Stream input, ReadOnlySpan<byte> properties, long? length, long maxWindow)
+    /// <param name="memory">The memory for the dictionary.</param>
+    internal LzmaStream(Stream input, ReadOnlySpan<byte> properties, long? length, DictionaryBudget memory)
     {
         if (properties.Length < 5)
             throw new MalformedFileException("The LZMA properties are too short.");
         long dictionary = Math.Max(BitConverter.ToUInt32(properties[1..5]), 1u << 12);
-        _window = new SlidingWindow(CompressionLimits.Window(Math.Min(dictionary, length ?? long.MaxValue), maxWindow));
+        _window = new SlidingWindow(memory.Take(Math.Min(dictionary, length ?? long.MaxValue)));
         _decoder = new LzmaDecoder(_window);
         _decoder.SetProperties(properties[0]);
         _decoder.ResetState();

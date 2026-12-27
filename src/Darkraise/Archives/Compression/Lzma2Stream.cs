@@ -15,12 +15,12 @@ internal sealed class Lzma2Stream : DecodingStream
     private bool _needsProperties = true;
     private bool _isEnded;
 
-    internal Lzma2Stream(Stream input, byte property, long? length, long maxWindow)
+    internal Lzma2Stream(Stream input, byte property, long? length, DictionaryBudget memory)
     {
         if (property > 40)
             throw new MalformedFileException("The size of the LZMA2 dictionary is not valid.");
         long dictionary = property == 40 ? uint.MaxValue : (2L | ((uint)property & 1)) << ((property / 2) + 11);
-        _window = new SlidingWindow(CompressionLimits.Window(Math.Min(dictionary, length ?? long.MaxValue), maxWindow));
+        _window = new SlidingWindow(memory.Take(Math.Min(dictionary, length ?? long.MaxValue)));
         _decoder = new LzmaDecoder(_window);
         _feed = new ByteFeed(input);
     }

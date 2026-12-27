@@ -338,6 +338,8 @@ internal sealed class SevenZipHeader
         if (declared > (ulong)maxEntries)
             throw TooMany(maxEntries);
         int count = (int)declared;
+        var seen = new HashSet<ulong>();
+        int empties = 0;
         bool[] isEmpty = new bool[count],
             isEmptyFile = [],
             isAnti = [];
@@ -349,17 +351,21 @@ internal sealed class SevenZipHeader
             ulong id = reader.SevenZipNumber();
             if (id == (ulong)Id.End)
                 break;
+            // Zeros may fill any number of gaps; all else is told once.
+            if (id != 0x19 && !seen.Add(id))
+                throw Damaged();
             var part = new HeaderReader(reader.Take(Count(ref reader, reader.Left)));
             switch ((Id)Math.Min(id, 0xFF))
             {
                 case Id.EmptyStream:
                     isEmpty = ReadBits(ref part, count);
+                    empties = isEmpty.Count(empty => empty);
                     break;
                 case Id.EmptyFile:
-                    isEmptyFile = ReadBits(ref part, isEmpty.Count(empty => empty));
+                    isEmptyFile = ReadBits(ref part, empties);
                     break;
                 case Id.Anti:
-                    isAnti = ReadBits(ref part, isEmpty.Count(empty => empty));
+                    isAnti = ReadBits(ref part, empties);
                     break;
                 case Id.Names:
                     CheckInline(ref part);

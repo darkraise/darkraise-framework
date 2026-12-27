@@ -17,7 +17,8 @@ internal sealed class SevenZipReader : ArchiveReader
     private readonly SevenZipCrypto _crypto;
     private readonly SevenZipHeader _header;
     private readonly long[] _packedAt;
-    private Stream? _output;
+    private readonly WorkBudget _work;
+    private RunStream? _output;
     private int _folder = -1;
     private int _part;
     private ExactStream? _open;
@@ -26,6 +27,7 @@ internal sealed class SevenZipReader : ArchiveReader
     {
         _source = source;
         _options = options;
+        _work = new WorkBudget(options.MaxExpandedBytes);
         _crypto = new SevenZipCrypto(options.Password);
         _header = ReadHeader();
         _packedAt = PlacesOf(_header);
@@ -45,14 +47,16 @@ internal sealed class SevenZipReader : ArchiveReader
             return new OpenedEntry(Stream.Null, 0, null);
 
         SevenZipFolder folder = _header.Folders[file.Folder];
-        long size = folder.PartSizes[file.Part];
+        long size = folder.PartSizes[file.Part],
+            left = _options.MaxExpandedBytes;
+        _work.Renew();
         try
         {
-            if (_folder != file.Folder || _part > file.Part || _output is null)
+            if (_folder != file.Folder || _part > file.Part || _output?.IsLost != false)
             {
                 _output?.Dispose();
                 _folder = -1;
-                _output = OpenFolder(_header, _packedAt, file.Folder);
+                _output = new RunStream(OpenFolder(_header, _packedAt, file.Folder, _work));
                 (_folder, _part, _open) = (file.Folder, 0, null);
             }
 
@@ -61,15 +65,14 @@ internal sealed class SevenZipReader : ArchiveReader
                 before = checked(before + folder.PartSizes[i]);
             if (before > _options.MaxExpandedBytes - Math.Min(size, _options.MaxExpandedBytes))
                 throw ArchiveFile.TooLarge(_options);
-            Skip(_open, long.MaxValue);
+            Skip(_open, long.MaxValue, ref left);
             _open = null;
-            Skip(_output, before);
+            Skip(_output, before, ref left);
         }
-        catch (Exception error) when (error is MalformedFileException or InvalidDataException)
+        catch (Exception error)
+            when (folder.IsEncrypted && error is (MalformedFileException or InvalidDataException or EndOfStreamException))
         {
-            // What follows a damaged entry of a folder is not known any more.
-            _folder = -1;
-            throw folder.IsEncrypted ? ArchivePasswordException.Of(_options.Password) : error;
+            throw ArchivePasswordException.Of(_options.Password);
         }
 
         _part = file.Part + 1;
@@ -82,20 +85,6 @@ internal sealed class SevenZipReader : ArchiveReader
         _open?.Dispose();
         _output?.Dispose();
         base.Dispose();
-    }
-
-    private static void Skip(Stream? stream, long count)
-    {
-        if (stream is null)
-            return;
-        byte[] buffer = new byte[1 << 15];
-        while (count > 0)
-        {
-            int read = stream.Read(buffer, 0, (int)Math.Min(count, buffer.Length));
-            if (read == 0)
-                return;
-            count -= read;
-        }
     }
 
     private ArchiveEntry EntryOf(SevenZipFile file, int index)
@@ -176,7 +165,7 @@ internal sealed class SevenZipReader : ArchiveReader
         byte[] data = new byte[HeaderSize(folder.Size)];
         try
         {
-            using Stream output = OpenFolder(header, PlacesOf(header), 0);
+            using Stream output = OpenFolder(header, PlacesOf(header), 0, new WorkBudget(_options.MaxHeaderBytes));
             output.ReadExactly(data);
         }
         catch (Exception error) when (folder.IsEncrypted && error is MalformedFileException or EndOfStreamException)
@@ -218,10 +207,11 @@ internal sealed class SevenZipReader : ArchiveReader
         return places;
     }
 
-    private Stream OpenFolder(SevenZipHeader header, long[] places, int index)
+    private Stream OpenFolder(SevenZipHeader header, long[] places, int index, WorkBudget work)
     {
         SevenZipFolder folder = header.Folders[index];
         bool[] isOpen = new bool[folder.Coders.Length];
+        var memory = new DictionaryBudget(_options.MaxDictionaryBytes);
         return OpenOutput(folder.MainOutput);
 
         Stream OpenOutput(int output)
@@ -234,36 +224,35 @@ internal sealed class SevenZipReader : ArchiveReader
             var inputs = new Stream[coder.Inputs];
             for (int i = 0; i < inputs.Length; i++)
                 inputs[i] = OpenInput(coder.FirstInput + i);
-            return new ExactStream(Decoder(coder, inputs, folder.Sizes[output]), folder.Sizes[output]);
+            return new ExactStream(Decoder(coder, inputs, folder.Sizes[output], memory), folder.Sizes[output]);
         }
 
         Stream OpenInput(int input)
         {
             if (folder.Bound[input] >= 0)
-                return OpenOutput(folder.Bound[input]);
+                return new CountedStream(OpenOutput(folder.Bound[input]), work);
             int packed = folder.FirstPacked + Array.IndexOf(folder.Packed, input);
             return new SourceStream(_source, places[packed], header.PackedSizes[packed]);
         }
     }
 
-    private Stream Decoder(SevenZipCoder coder, Stream[] inputs, long size)
+    private Stream Decoder(SevenZipCoder coder, Stream[] inputs, long size, DictionaryBudget memory)
     {
         if (coder.Inputs != (coder.Method == 0x0303011B ? 4 : 1))
             throw new MalformedFileException("The 7z archive gives a decoder a wrong number of streams.");
         Stream input = inputs[0];
         byte[] properties = coder.Properties;
-        long max = _options.MaxDictionaryBytes;
         return coder.Method switch
         {
             0x00 => input,
-            0x21 when properties.Length == 1 => new Lzma2Stream(input, properties[0], size, max),
-            0x030101 => new LzmaStream(input, properties, size, max),
+            0x21 when properties.Length == 1 => new Lzma2Stream(input, properties[0], size, memory),
+            0x030101 => new LzmaStream(input, properties, size, memory),
             0x030401 when properties.Length >= 5 => new Ppmd7Stream(
                 input,
                 properties[0],
                 BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)),
                 size,
-                max
+                memory
             ),
             0x040108 => new DeflateStream(input, CompressionMode.Decompress),
             0x040109 => new Deflate64Stream(input),

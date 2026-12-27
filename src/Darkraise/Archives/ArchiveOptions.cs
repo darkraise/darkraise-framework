@@ -20,8 +20,11 @@ public sealed record ArchiveOptions
     /// <summary>The most memory for the list of the entries, which may itself be packed.</summary>
     public int MaxHeaderBytes { get; init; } = 64 << 20;
 
-    /// <summary>The most memory for the dictionary of a decoder. The largest setting of 7-Zip and RAR needs more.</summary>
-    public long MaxDictionaryBytes { get; init; } = 256L << 20;
+    /// <summary>
+    /// The most memory for the dictionaries of the decoders of one entry, which the archive says. The largest settings of
+    /// 7-Zip and RAR need more.
+    /// </summary>
+    public long MaxDictionaryBytes { get; init; } = 320L << 20;
 
     /// <summary>
     /// The most bytes that are decoded to read one entry. In a solid archive those before it count too.

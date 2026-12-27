@@ -86,7 +86,7 @@ internal sealed class ZipReader : ArchiveReader
         input.ReadExactly(header);
         if (BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(2)) != 5)
             throw Damaged();
-        return new LzmaStream(input, header.AsSpan(4), length, _options.MaxDictionaryBytes);
+        return new LzmaStream(input, header.AsSpan(4), length, new DictionaryBudget(_options.MaxDictionaryBytes));
     }
 
     private static MalformedFileException Damaged() => new("The list of the ZIP archive is damaged.");

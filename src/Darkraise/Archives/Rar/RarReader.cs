@@ -19,7 +19,7 @@ internal sealed class RarReader : ArchiveReader
     private readonly int[] _firsts;
     private RarDecoder? _decoder;
     private int _next = -1;
-    private RarStream? _open;
+    private RunStream? _open;
 
     internal RarReader(IReadOnlyList<IByteSource> volumes, bool isRar5, ArchiveOptions options)
     {
@@ -83,11 +83,12 @@ internal sealed class RarReader : ArchiveReader
 
         int first = _firsts[entry.Index],
             start = first;
+        long left = _options.MaxExpandedBytes;
         if (first < 0)
             throw new MalformedFileException("The solid RAR archive has no first file.");
-        if (_decoder is not null && _next > first && _next <= entry.Index)
+        if (_decoder is not null && _open?.IsLost == false && _next > first && _next <= entry.Index)
         {
-            _open?.Skip();
+            Skip(_open, long.MaxValue, ref left);
             start = _next;
         }
         else
@@ -96,19 +97,17 @@ internal sealed class RarReader : ArchiveReader
         }
 
         _next = -1;
-        long total = 0;
         for (int index = start; index <= entry.Index; index++)
         {
             RarFile one = _files[index];
             if (one.Method == 0)
                 continue;
             CheckReadable(one);
-            total += one.Length ?? 0;
-            if (total < 0 || total > _options.MaxExpandedBytes)
+            if (one.Length > left)
                 throw ArchiveFile.TooLarge(_options);
-            _open = new RarStream(_decoder!, one, one.IsSolid);
+            _open = new RunStream(new RarStream(_decoder!, one, one.IsSolid));
             if (index != entry.Index)
-                _open.Skip();
+                Skip(_open, long.MaxValue, ref left);
         }
 
         _next = entry.Index + 1;
@@ -144,7 +143,7 @@ internal sealed class RarReader : ArchiveReader
     private RarDecoder NewDecoder(long size) =>
         Format == ArchiveFormat.Rar4
             ? new Rar4Decoder(_options.MaxDictionaryBytes)
-            : new Rar5Decoder(CompressionLimits.Window(Math.Max(size, 1 << 18), _options.MaxDictionaryBytes));
+            : new Rar5Decoder(new DictionaryBudget(_options.MaxDictionaryBytes).Take(Math.Max(size, 1 << 18)));
 
     private static JoinedStream Packed(RarFile file) =>
         new(file.Parts.Select(part => new SourceStream(part.Source, part.At, part.Length)));
@@ -170,12 +169,6 @@ internal sealed class RarReader : ArchiveReader
         }
 
         public override int Read(Span<byte> buffer) => _decoder.Read(buffer);
-
-        internal void Skip()
-        {
-            byte[] buffer = new byte[1 << 15];
-            while (Read(buffer) > 0) { }
-        }
     }
 }
 
