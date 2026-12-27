@@ -13,6 +13,29 @@ public sealed class PdfFormTests
     private const string Widget = "/Type/Annot/Subtype/Widget";
 
     // A group with a name and a colour, boxes, lists, and a field that only the page knows.
+    [Theory]
+    [InlineData("/")]
+    [InlineData("(")]
+    public void A_long_text_that_many_entries_have_is_bounded(string start)
+    {
+        string text = start + new string('a', 20_000) + (start == "(" ? ")" : ""),
+            entries = string.Concat(Enumerable.Repeat("6 0 R ", 2_000));
+        byte[] file = PdfFiles.Write(
+            "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]>>>>",
+            PdfFiles.Pages,
+            PdfFiles.Page,
+            "<</T(a)/FT/Ch/Opt 5 0 R>>",
+            $"[{entries}]",
+            text
+        );
+        using PdfDocument document = PdfDocument.Open(
+            file,
+            new PdfOpenOptions { Limits = new PdfLimits { MaxStructureBytes = 1 << 22 } }
+        );
+
+        Assert.Throws<ImageLimitExceededException>(() => document.GetForm());
+    }
+
     private static readonly byte[] s_form = PdfFiles.Write(
         "<</Type/Catalog/Pages 2 0 R/AcroForm<</DA(/Helv 12 Tf 0 g)/DR<</Font<</Helv 4 0 R>>>>/Fields[5 0 R 8 0 R 9 0 R 12 0 R 13 0 R 14 0 R]>>>>",
         PdfFiles.Pages,

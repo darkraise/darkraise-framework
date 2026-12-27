@@ -65,9 +65,15 @@ internal sealed class FormReader
                 stream.DecodeKnown(_work, File.Limits.MaxStreamBytes, _cancellationToken).Span,
                 _work
             ),
-            PdfName name => name.Value,
+            PdfName name => ReadName(name),
             _ => "",
         };
+
+    private string ReadName(PdfName name)
+    {
+        _work.Charge(2L * name.Value.Length);
+        return name.Value;
+    }
 
     internal IReadOnlyList<string> ReadValues(PdfObject value)
     {
