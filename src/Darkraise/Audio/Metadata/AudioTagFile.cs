@@ -76,36 +76,15 @@ public static class AudioTagFile
     /// <inheritdoc cref="Write" path="/exception"/>
     public static void Save(string path, AudioTags tags, AudioTagOptions? options = null)
     {
-        // A link stays one, and leads to the new file.
-        string target = File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? Path.GetFullPath(path);
-        string temporary = $"{target}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            using (IByteSource source = ByteSource.FromFile(target))
-            using (var file = new FileStream(temporary, NewFile()))
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        FileReplacement.Write(
+            path,
+            file =>
             {
-                // Before the first byte: what is in the file may be for its owner only.
-                if (!OperatingSystem.IsWindows())
-                    File.SetUnixFileMode(file.SafeFileHandle, File.GetUnixFileMode(target));
+                using IByteSource source = ByteSource.FromFile(path);
                 Write(source, tags, file, options);
-                file.Flush(flushToDisk: true);
             }
-
-            File.Move(temporary, target, overwrite: true);
-        }
-        catch
-        {
-            File.Delete(temporary);
-            throw;
-        }
-    }
-
-    private static FileStreamOptions NewFile()
-    {
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
-        if (!OperatingSystem.IsWindows())
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        return options;
+        );
     }
 
     private static (AudioTagInfo Info, Action<TagChanges, Stream> Write) Open(TagSource source)
