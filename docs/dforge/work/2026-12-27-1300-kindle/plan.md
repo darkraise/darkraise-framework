@@ -19,6 +19,7 @@
 | 20 real and own books as EPUB, epubcheck 5.4.0 | no errors; one dictionary has 13,587 pages, more files than our validator allows |
 | own small books read by `mobitool` | the same parts |
 | unit, corpus, guard and register tests, with analysers | 44,043 run, 0 failed |
+| `kindle-read` fuzzed 20 minutes at `eb6f8587fb` | 5,970,842 runs, no findings |
 | Windows, macOS, Arm, the NativeAOT app with 340 checks | not run yet |
 
 ## Review
