@@ -111,7 +111,10 @@ public sealed class PdfWriter : IDisposable
                 : File.Reserve();
         // The pages of one that cannot be changed get another around them.
         _isArranged |=
-            isTree && _pages.Count > 0 && _source.Root.GetWritten("Pages") is PdfReference old && old.Number != _pageTree.Number;
+            _pages.Count > 0
+            && _source.Root.GetDictionary("Pages")?.GetArray("Kids") is not null
+            && _source.Root.GetWritten("Pages") is PdfReference old
+            && old.Number != _pageTree.Number;
         if (options.Signing is { } signing)
             _signature = new SignatureWriter(this, signing, document);
     }

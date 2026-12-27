@@ -71,6 +71,12 @@ internal sealed class PdfFile : IDisposable
     /// <summary>Whether the file was searched for its objects.</summary>
     internal bool IsRepaired { get; private set; }
 
+    /// <summary>
+    /// Whether the file does not say where its objects are, which is known when it is open. That it was searched for one of
+    /// them turns out only when that one is read.
+    /// </summary>
+    internal bool IsRebuilt { get; private set; }
+
     /// <summary>The numbers of all objects that are not deleted.</summary>
     internal IEnumerable<int> Numbers =>
         _places.Entries.Where(entry => entry.Value.Kind != PdfEntryKind.Free).Select(entry => entry.Key).Order();
@@ -183,7 +189,7 @@ internal sealed class PdfFile : IDisposable
         Security = null;
         _objects.Clear();
         _objectStreams.Clear();
-        IsRepaired = true;
+        IsRepaired = IsRebuilt = true;
         using var search = new ObjectSearch(_source, this, _origin);
         CrossReferences found = search.Find(cancellationToken);
         Use(found, password);

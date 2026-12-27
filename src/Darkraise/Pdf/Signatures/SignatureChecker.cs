@@ -274,7 +274,7 @@ internal sealed class SignatureChecker(
     private (PdfSignatureCoverage, PdfLaterChanges) FindCoverage(byte[] message)
     {
         // Only the message itself may be left out, and only where this signature has it.
-        if (_ranges is not [(0, > 0), (_, > 0)] || !IsGap(_ranges[0].Length, _ranges[1].Start, message) || _file.IsRepaired)
+        if (_ranges is not [(0, > 0), (_, > 0)] || !IsGap(_ranges[0].Length, _ranges[1].Start, message) || _file.IsRebuilt)
             return (PdfSignatureCoverage.Part, PdfLaterChanges.Unknown);
         long end = _ranges[1].Start + _ranges[1].Length;
         if (end == _file.Source.Length)
