@@ -86,7 +86,7 @@ public sealed record ShadeStep(int Rays, float Distance, float Least, bool Round
 }
 
 /// <summary>Takes the mesh down to fewer triangles.</summary>
-/// <param name="Triangles">The most it may have afterwards.</param>
+/// <param name="Triangles">The most it should have afterwards; <see cref="PolygonReducer.Reduce"/> says when it has more.</param>
 [Experimental("DRMODEL001")]
 public sealed record ReduceStep(int Triangles) : PolygonStep
 {
@@ -98,5 +98,5 @@ public sealed record ReduceStep(int Triangles) : PolygonStep
         PolygonMesh mesh,
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
-    ) => throw new UnsupportedFormatException("reduce cannot be done yet");
+    ) => PolygonReducer.Reduce(mesh, this, cancellationToken);
 }

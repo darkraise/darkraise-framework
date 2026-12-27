@@ -26,6 +26,7 @@ internal static class MeshCommand
             throw new ArgumentsException("two of --out-mesh, --fbx and --picture name the same file");
 
         var steps = new Steps();
+        var notes = new List<string>();
         PolygonMeshFile file = PolygonMeshFile.Read(arguments.Files[0], cancellationToken: cancellationToken);
         PolygonMesh mesh = file.Mesh;
         steps.Done("read");
@@ -33,6 +34,13 @@ internal static class MeshCommand
         {
             mesh = step.Run(mesh, cancellationToken: cancellationToken);
             steps.Done(step.Name);
+            if (step is ReduceStep reduce && mesh.TriangleCount > reduce.Triangles)
+                notes.Add(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"reduce stopped at {mesh.TriangleCount} triangles, {reduce.Triangles} were asked for: fewer would turn a face over, close a tube or take the last piece of a material"
+                    )
+                );
         }
 
         using var files = new OutputFiles(null);
@@ -64,6 +72,7 @@ internal static class MeshCommand
             Nodes = [.. mesh.Nodes.Select(node => node.Name)],
             Files = files.Written,
             Steps = steps.Seconds,
+            Notes = notes.Count > 0 ? notes : null,
         };
     }
 

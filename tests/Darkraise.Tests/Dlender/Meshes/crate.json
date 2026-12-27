@@ -30,6 +30,7 @@
   "steps": [
     { "do": "soften", "levels": 1, "clamp": ["UVMap"] },
     { "do": "evenNormals", "passes": 2, "materials": ["wood"] },
-    { "do": "shade", "rays": 32, "distance": 0.3, "least": 0.4 }
+    { "do": "shade", "rays": 32, "distance": 0.3, "least": 0.4 },
+    { "do": "reduce", "triangles": 60 }
   ]
 }

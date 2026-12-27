@@ -195,7 +195,10 @@ public sealed class MeshSurfaceIndex
     /// <param name="point">The query point.</param>
     /// <param name="maxDistance">The farthest a point of the surface may be.</param>
     /// <returns>The closest point, or null when the surface is empty or farther than <paramref name="maxDistance"/>.</returns>
-    public SurfaceHit? Closest(Vector3 point, float maxDistance = float.PositiveInfinity)
+    public SurfaceHit? Closest(Vector3 point, float maxDistance = float.PositiveInfinity) => Closest(point, maxDistance, null);
+
+    /// <summary>The same among the triangles whose number in their primitive <paramref name="counts"/> says yes to.</summary>
+    internal SurfaceHit? Closest(Vector3 point, float maxDistance, Func<int, bool>? counts)
     {
         if (_a.Length == 0 || !EditTools.IsFinite(point) || !(maxDistance >= 0))
             return null;
@@ -221,6 +224,8 @@ public sealed class MeshSurfaceIndex
                 int start = _first[node];
                 for (int i = start; i < start + count; i++)
                 {
+                    if (counts is not null && !counts(_triangle[i]))
+                        continue;
                     Vector3 weights = EditTools.ClosestBarycentric(point, _a[i], _b[i], _c[i]);
                     Vector3 at = (_a[i] * weights.X) + (_b[i] * weights.Y) + (_c[i] * weights.Z);
                     float distance = Vector3.DistanceSquared(at, point);
@@ -260,7 +265,7 @@ public sealed class MeshSurfaceIndex
     /// <summary>The closest point of the surface to each of <paramref name="points"/>, found on several threads.</summary>
     /// <param name="points">The query points.</param>
     /// <param name="maxDistance">The farthest a point of the surface may be.</param>
-    /// <returns>One result per point, null where <see cref="Closest"/> gives null.</returns>
+    /// <returns>One result per point, null where <see cref="Closest(Vector3, float)"/> gives null.</returns>
     public SurfaceHit?[] ClosestMany(ReadOnlyMemory<Vector3> points, float maxDistance = float.PositiveInfinity)
     {
         var result = new SurfaceHit?[points.Length];
@@ -273,13 +278,17 @@ public sealed class MeshSurfaceIndex
         }
 
         const int Chunk = 1024;
-        Parallel.For(0, (points.Length + Chunk - 1) / Chunk, chunk =>
-        {
-            ReadOnlySpan<Vector3> span = points.Span;
-            int end = Math.Min(span.Length, (chunk + 1) * Chunk);
-            for (int i = chunk * Chunk; i < end; i++)
-                result[i] = Closest(span[i], maxDistance);
-        });
+        Parallel.For(
+            0,
+            (points.Length + Chunk - 1) / Chunk,
+            chunk =>
+            {
+                ReadOnlySpan<Vector3> span = points.Span;
+                int end = Math.Min(span.Length, (chunk + 1) * Chunk);
+                for (int i = chunk * Chunk; i < end; i++)
+                    result[i] = Closest(span[i], maxDistance);
+            }
+        );
         return result;
     }
 

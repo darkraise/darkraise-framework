@@ -233,6 +233,9 @@ internal sealed class MeshAnswer : Answer
 
     public required IReadOnlyDictionary<string, string> Files { get; init; }
 
+    /// <summary>What came out otherwise than the file asks for; left out when nothing did.</summary>
+    public IReadOnlyList<string>? Notes { get; init; }
+
     public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.MeshAnswer);
 }
 

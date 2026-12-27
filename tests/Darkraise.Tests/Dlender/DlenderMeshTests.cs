@@ -18,8 +18,8 @@ public sealed class DlenderMeshTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Theory]
-    [InlineData("crate", 110, new[] { "wood", "iron.lid" }, new[] { "socket.handle", "socket.lock" })]
-    [InlineData("vase", 1600, new[] { "clay" }, new[] { "socket.flower" })]
+    [InlineData("crate", 60, new[] { "wood", "iron.lid" }, new[] { "socket.handle", "socket.lock" })]
+    [InlineData("vase", 400, new[] { "clay" }, new[] { "socket.flower" })]
     public void AMesh_GoesThroughItsSteps_ToMeshFbxAndPicture(string name, int triangles, string[] materials, string[] nodes)
     {
         (int code, JsonElement answer) = Run(
@@ -40,7 +40,7 @@ public sealed class DlenderMeshTests : IDisposable
         Assert.Equal(materials, answer.GetProperty("materials").EnumerateObject().Select(material => material.Name));
         Assert.Equal(nodes, Texts(answer.GetProperty("nodes")));
         Assert.Equal(
-            ["read", "soften", "evenNormals", "shade", "write", "picture"],
+            ["read", "soften", "evenNormals", "shade", "reduce", "write", "picture"],
             answer.GetProperty("steps").EnumerateObject().Select(step => step.Name)
         );
 
@@ -83,6 +83,25 @@ public sealed class DlenderMeshTests : IDisposable
         Assert.Empty(one.GetProperty("files").EnumerateObject());
         Assert.Equal("[0, 0, 0]", one.GetProperty("from").GetRawText());
         Assert.Equal("[1, 1, 0.5]", one.GetProperty("to").GetRawText());
+    }
+
+    [Fact]
+    public void AMeshThatCannotGetSoSmall_SaysHowFarItGot()
+    {
+        string tetrahedron = """
+            { "version": 1, "points": [0,0,0, 1,0,0, 0,1,0, 0,0,1], "sizes": [3,3,3,3], "corners": [0,2,1, 0,1,3, 1,2,3, 2,0,3],
+              "materials": [{ "name": "green" }], "steps": [{ "do": "reduce", "triangles": 2 }] }
+            """;
+
+        (int code, JsonElement answer) = Run("mesh", Write("small.json", tetrahedron));
+
+        Assert.Equal(0, code);
+        Assert.Equal(4, answer.GetProperty("triangles").GetInt32());
+        Assert.Contains(
+            "4 triangles, 2 were asked for",
+            Assert.Single(Texts(answer.GetProperty("notes"))),
+            StringComparison.Ordinal
+        );
     }
 
     [Theory]

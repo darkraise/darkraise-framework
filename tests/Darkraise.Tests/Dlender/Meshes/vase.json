@@ -66,6 +66,7 @@
   "steps": [
     { "do": "soften", "levels": 2 },
     { "do": "evenNormals", "passes": 1, "materials": ["clay"] },
-    { "do": "shade", "rays": 48, "distance": 0.2, "least": 0.3 }
+    { "do": "shade", "rays": 48, "distance": 0.2, "least": 0.3 },
+    { "do": "reduce", "triangles": 400 }
   ]
 }

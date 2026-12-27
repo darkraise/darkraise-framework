@@ -1,0 +1,327 @@
+using System.Numerics;
+using Darkraise.Models;
+using Darkraise.Models.Polygons;
+
+namespace Darkraise.Tests.Models.Polygons;
+
+public sealed class PolygonReducerTests
+{
+    [Fact]
+    public void AFlatSheet_GetsDownToTwoTriangles_WithItsFourCorners()
+    {
+        PolygonMesh less = Reduce(Polygons.Grid(6, 5), 2);
+
+        Assert.Equal(2, less.TriangleCount);
+        Assert.Equal(
+            [new Vector3(0, 0, 0), new Vector3(6, 0, 0), new Vector3(0, 5, 0), new Vector3(6, 5, 0)],
+            less.Points.ToArray()
+        );
+    }
+
+    [Theory]
+    [InlineData(60)]
+    [InlineData(20)]
+    public void ARoundRim_StaysWhereItWas_WithinAShareOfItsSize(int triangles)
+    {
+        PolygonMesh disc = Disc(rings: 6, around: 48, height: r => 0.2f * r * r);
+
+        PolygonMesh less = Reduce(disc, triangles);
+
+        Assert.True(less.TriangleCount <= triangles, $"{less.TriangleCount} triangles");
+        double share = Area(less) / Area(disc);
+        Assert.True(share is > 0.95 and < 1.03, $"the surface is {share:0.000} of what it was");
+        foreach (Vector3 point in less.Points.Span)
+            Assert.True(new Vector2(point.X, point.Y).Length() < 1.05f, $"{point} lies outside");
+    }
+
+    [Fact]
+    public void ASeamBetweenMaterials_StaysClosed_AndWhereItWas()
+    {
+        PolygonMesh sheet = WithMaterials(Polygons.Grid(8, 8, (x, y) => 0.1f * MathF.Sin(x + y)), face => face % 8 < 3 ? 0 : 1);
+
+        PolygonMesh less = Reduce(sheet, 24);
+
+        Assert.True(less.TriangleCount <= 24, $"{less.TriangleCount} triangles");
+        int[][] uses = [new int[less.Points.Length], new int[less.Points.Length]];
+        for (int corner = 0; corner < less.Corners.Length; corner++)
+            uses[less.FaceMaterials.Span[corner / 3]][less.Corners.Span[corner]]++;
+        Vector3[] seam = [.. less.Points.ToArray().Where((_, i) => uses[0][i] > 0 && uses[1][i] > 0).OrderBy(p => p.Y)];
+        Assert.True(seam.Length >= 2, "both materials share points");
+        Assert.All(seam, point => Assert.True(MathF.Abs(point.X - 3) < 0.35f, $"{point} left the seam"));
+        Assert.True(seam[0].Y < 0.35f && seam[^1].Y > 7.65f, $"the seam runs from {seam[0]} to {seam[^1]}");
+    }
+
+    [Fact]
+    public void WhatCornersHold_StaysWithinWhatThereWas_AndFollowsThePlace()
+    {
+        PolygonMesh sheet = Coloured(Polygons.Grid(10, 10, (x, y) => 0.3f * MathF.Cos(0.5f * x) * MathF.Sin(0.4f * y)));
+
+        PolygonMesh less = Reduce(sheet, 30);
+
+        Assert.True(less.TriangleCount <= 30, $"{less.TriangleCount} triangles");
+        ReadOnlySpan<Vector2> uvs = less.Uvs[0].Values.Span;
+        ReadOnlySpan<Vector4> colours = less.Colours[0].Values.Span;
+        for (int corner = 0; corner < less.Corners.Length; corner++)
+        {
+            Vector3 at = less.Points.Span[less.Corners.Span[corner]];
+            Assert.True(uvs[corner] == Vector2.Clamp(uvs[corner], Vector2.Zero, Vector2.One), $"{uvs[corner]}");
+            Assert.True(colours[corner] == Vector4.Clamp(colours[corner], new Vector4(0.5f), Vector4.One), $"{colours[corner]}");
+            Assert.True(Vector2.Distance(uvs[corner] * 10, new Vector2(at.X, at.Y)) < 0.8f, $"{at} has {uvs[corner]}");
+            Assert.Equal(1f, less.Normals.Span[corner].Length(), 4);
+        }
+    }
+
+    [Fact]
+    public void ASeamInAUvLayer_KeepsBothSides()
+    {
+        // Each half of the sheet has the whole picture, so no corner may get a value from between the halves.
+        PolygonMesh grid = Polygons.Grid(8, 4);
+        PolygonMesh sheet = Polygons.With(
+            grid,
+            [
+                .. grid
+                    .Corners.ToArray()
+                    .Select((point, corner) => new Vector2((point % 9) - (corner / 4 % 8 < 4 ? 0 : 4), point / 9) / 4),
+            ]
+        );
+
+        PolygonMesh less = Reduce(sheet, 4);
+
+        Assert.Equal(4, less.TriangleCount);
+        for (int triangle = 0; triangle < 4; triangle++)
+        {
+            float middle = Enumerable.Range(triangle * 3, 3).Average(c => less.Points.Span[less.Corners.Span[c]].X);
+            for (int corner = triangle * 3; corner < (triangle * 3) + 3; corner++)
+            {
+                Vector3 at = less.Points.Span[less.Corners.Span[corner]];
+                Assert.Equal(new Vector2(at.X - (middle < 4 ? 0 : 4), at.Y) / 4, less.Uvs[0].Values.Span[corner]);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(30)]
+    [InlineData(6)]
+    public void NoFace_TurnsOver(int triangles)
+    {
+        PolygonMesh less = Reduce(Polygons.Grid(12, 12, (x, y) => ((x * 7) + (y * 5)) % 4 * 0.4f), triangles);
+
+        for (int corner = 0; corner < less.Corners.Length; corner += 3)
+        {
+            Vector3 a = less.Points.Span[less.Corners.Span[corner]];
+            Vector3 b = less.Points.Span[less.Corners.Span[corner + 1]];
+            Vector3 c = less.Points.Span[less.Corners.Span[corner + 2]];
+            Assert.True(Vector3.Cross(b - a, c - a).Z > 0, $"face {corner / 3}: {a} {b} {c}");
+        }
+    }
+
+    [Fact]
+    public void ABall_KeepsItsSize_AndStaysClosed()
+    {
+        PolygonMesh ball = Subdivision.Soften(Polygons.Cube(), new SoftenStep(3, []));
+
+        PolygonMesh less = Reduce(ball, 80);
+
+        Assert.InRange(less.TriangleCount, 70, 80);
+        AssertClosed(less);
+        double share = Volume(less) / Volume(ball);
+        Assert.True(share is > 0.93 and < 1.03, $"it holds {share:0.000} of what it held");
+    }
+
+    [Fact]
+    public void AClosedPiece_StopsAtFourFaces_AndSaysSoByItsCount()
+    {
+        PolygonMesh less = Reduce(Polygons.Cube(), 1);
+
+        Assert.Equal(4, less.TriangleCount);
+        AssertClosed(less);
+    }
+
+    [Fact]
+    public void OfLoosePieces_ThoseByOthersGoFirst_AndOneOfEachMaterialStays()
+    {
+        // Eight leaves on top of each other, one far off, and one of another material: each a triangle, so none can shrink.
+        Vector3[] triangle = [new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)];
+        Vector3[] places = [.. Enumerable.Range(0, 8).Select(i => new Vector3(0, 0, i * 0.01f)), new(5, 0, 0), new(0, 0, 0.005f)];
+        PolygonMesh leaves = Polygons.Of(
+            [.. places.SelectMany(place => triangle.Select(point => point + place))],
+            [.. places.Select((_, i) => new[] { i * 3, (i * 3) + 1, (i * 3) + 2 })]
+        );
+        PolygonMesh of = WithMaterials(leaves, face => face == 9 ? 1 : 0);
+
+        PolygonMesh three = Reduce(of, 3);
+        PolygonMesh one = Reduce(of, 1);
+
+        Assert.Equal([0, 0, 1], three.FaceMaterials.ToArray());
+        Assert.Contains(new Vector3(6, 0, 0), three.Points.ToArray());
+        Assert.Equal([0, 1], one.FaceMaterials.ToArray());
+    }
+
+    [Fact]
+    public void NodesMarksAndNames_GoWithTheirFaces()
+    {
+        PolygonMesh sheet = Marked(Polygons.Grid(4, 4), face => face < 4);
+
+        PolygonMesh less = Reduce(sheet, 20);
+
+        Assert.Equal("mesh", less.Name);
+        Assert.Same(sheet.Nodes, less.Nodes);
+        PolygonMark mark = Assert.Single(less.Marks);
+        Assert.Equal(less.Sizes.Length, mark.Faces.Length);
+        for (int face = 0; face < less.Sizes.Length; face++)
+            if (Enumerable.Range(face * 3, 3).All(corner => less.Points.Span[less.Corners.Span[corner]].Y > 1.5f))
+                Assert.False(mark.Faces.Span[face], $"face {face}");
+    }
+
+    [Fact]
+    public void AMeshThatIsSmallEnough_ComesBackAsItIs()
+    {
+        PolygonMesh cube = Polygons.Cube();
+
+        Assert.Same(cube, Reduce(cube, 12));
+    }
+
+    [Fact]
+    public void TheSameMesh_GivesTheSameBytes()
+    {
+        PolygonMesh sheet = Coloured(Polygons.Grid(14, 14, (x, y) => MathF.Sin(x * 1.3f) * MathF.Cos(y * 0.7f)));
+
+        byte[] one = Polygons.Write(new PolygonMeshFile(Reduce(sheet, 50), []));
+
+        Assert.Equal(one, Polygons.Write(new PolygonMeshFile(Reduce(sheet, 50), [])));
+    }
+
+    [Fact]
+    public void ThreeFacesOnOneEdge_AndFacesWithoutSize_DoNoHarm()
+    {
+        PolygonMesh odd = Polygons.Of(
+            [new(0, 0, 0), new(1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(2, 0, 0), new(3, 0, 0)],
+            [0, 1, 2],
+            [1, 0, 3],
+            [0, 1, 4],
+            [1, 5, 6],
+            [0, 0, 1]
+        );
+
+        PolygonMesh less = Reduce(odd, 1);
+
+        Assert.InRange(less.TriangleCount, 1, 4);
+        Assert.All(less.Points.ToArray(), point => Assert.True(float.IsFinite(point.Length()), $"{point}"));
+    }
+
+    [Fact]
+    public void AStop_IsHeard()
+    {
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            PolygonReducer.Reduce(Polygons.Grid(4, 4), new ReduceStep(2), stopped.Token)
+        );
+    }
+
+    private static PolygonMesh Reduce(PolygonMesh mesh, int triangles) =>
+        new ReduceStep(triangles).Run(mesh, cancellationToken: TestContext.Current.CancellationToken);
+
+    private static PolygonMesh Disc(int rings, int around, Func<float, float> height)
+    {
+        Vector3[] points =
+        [
+            new(0, 0, height(0)),
+            .. Enumerable
+                .Range(0, rings * around)
+                .Select(i => (Away: ((i / around) + 1f) / rings, Turn: i % around * MathF.Tau / around))
+                .Select(p => new Vector3(p.Away * MathF.Cos(p.Turn), p.Away * MathF.Sin(p.Turn), height(p.Away))),
+        ];
+        int[][] faces =
+        [
+            .. Enumerable.Range(0, around).Select(i => new[] { 0, 1 + i, 1 + ((i + 1) % around) }),
+            .. Enumerable
+                .Range(0, (rings - 1) * around)
+                .Select(i => (Inner: 1 + i, Next: 1 + (i / around * around) + ((i + 1) % around)))
+                .Select(p => new[] { p.Inner, p.Inner + around, p.Next + around, p.Next }),
+        ];
+        return Polygons.Of(points, faces);
+    }
+
+    private static PolygonMesh WithMaterials(PolygonMesh mesh, Func<int, int> material) =>
+        new()
+        {
+            Name = mesh.Name,
+            Points = mesh.Points,
+            Sizes = mesh.Sizes,
+            Corners = mesh.Corners,
+            Materials = [new PolygonMaterial("a", Vector3.One), new PolygonMaterial("b", Vector3.Zero)],
+            FaceMaterials = Enumerable.Range(0, mesh.Sizes.Length).Select(material).ToArray(),
+        };
+
+    private static PolygonMesh Marked(PolygonMesh mesh, Func<int, bool> marked) =>
+        new()
+        {
+            Name = mesh.Name,
+            Points = mesh.Points,
+            Sizes = mesh.Sizes,
+            Corners = mesh.Corners,
+            Materials = mesh.Materials,
+            Marks = [new PolygonMark("strip", Enumerable.Range(0, mesh.Sizes.Length).Select(marked).ToArray())],
+            Nodes = [new PolygonNode("socket", Vector3.UnitZ, Quaternion.Identity, 1)],
+        };
+
+    /// <summary>A sheet of 10 or 14 metres with UVs by place, colours from 0.5 to 1 and normals.</summary>
+    private static PolygonMesh Coloured(PolygonMesh mesh)
+    {
+        Vector3[] at = [.. mesh.Corners.ToArray().Select(point => mesh.Points.Span[point])];
+        float size = at.Max(p => p.X);
+        return new PolygonMesh
+        {
+            Name = mesh.Name,
+            Points = mesh.Points,
+            Sizes = mesh.Sizes,
+            Corners = mesh.Corners,
+            Materials = mesh.Materials,
+            Uvs = [new PolygonLayer<Vector2>("UVMap", at.Select(p => new Vector2(p.X, p.Y) / size).ToArray())],
+            Colours =
+            [
+                new PolygonLayer<Vector4>(
+                    "Col",
+                    at.Select(p => new Vector4(0.5f + (p.X / size / 2), p.Y > size / 2 ? 1 : 0.5f, 0.75f, 1 - (p.Y / size / 2)))
+                        .ToArray()
+                ),
+            ],
+            Normals = at.Select(p => Vector3.Normalize(new Vector3(-0.1f * p.X, 0.05f * p.Y, 1))).ToArray(),
+        };
+    }
+
+    private static void AssertClosed(PolygonMesh mesh)
+    {
+        var ways = new HashSet<(int, int)>();
+        for (int corner = 0; corner < mesh.Corners.Length; corner++)
+        {
+            int next = corner % 3 == 2 ? corner - 2 : corner + 1;
+            Assert.True(ways.Add((mesh.Corners.Span[corner], mesh.Corners.Span[next])), "no edge is walked twice the same way");
+        }
+
+        Assert.All(ways, way => Assert.Contains((way.Item2, way.Item1), ways));
+    }
+
+    private static double Area(PolygonMesh mesh) => Sum(mesh, (a, b, c) => Vector3.Cross(b - a, c - a).Length() / 2);
+
+    private static double Volume(PolygonMesh mesh) => Sum(mesh, (a, b, c) => Vector3.Dot(a, Vector3.Cross(b, c)) / 6);
+
+    private static double Sum(PolygonMesh mesh, Func<Vector3, Vector3, Vector3, double> of)
+    {
+        double sum = 0;
+        int first = 0;
+        foreach (int size in mesh.Sizes.Span)
+        {
+            for (int i = 1; i + 1 < size; i++)
+                sum += of(At(first), At(first + i), At(first + i + 1));
+            first += size;
+        }
+
+        return sum;
+
+        Vector3 At(int corner) => mesh.Points.Span[mesh.Corners.Span[corner]];
+    }
+}
