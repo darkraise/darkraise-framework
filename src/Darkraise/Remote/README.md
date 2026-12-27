@@ -352,6 +352,8 @@ internal sealed class LoginSecrets(IRemoteSecretStore store, LoginDialogs user) 
 {
     private const int MaxAttempts = 3;
     private readonly ConcurrentDictionary<string, Held> _held = new();
+    private readonly Lock _gate = new();
+    private bool _isDisposed;
 
     public SshPasswordAuthentication Login => new(FindAsync) { ChangePassword = ChangeAsync, MaxAttempts = MaxAttempts };
 
@@ -383,7 +385,14 @@ internal sealed class LoginSecrets(IRemoteSecretStore store, LoginDialogs user) 
         }
     }
 
-    public void Dispose() => _held.Values.ToList().ForEach(static held => held.Password?.Dispose());
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _isDisposed = true;
+            _held.Values.ToList().ForEach(static held => held.Password?.Dispose());
+        }
+    }
 
     private static string EntryOf(string userName, RemoteEndpoint host) => $"{Uri.EscapeDataString(userName)}@{host}";
 
@@ -422,17 +431,21 @@ internal sealed class LoginSecrets(IRemoteSecretStore store, LoginDialogs user) 
         return _held[entry] = _held[entry] with { Password = null, IsStoredRefused = true };
     }
 
-    // The module disposes what it gets, so it gets a copy. When the connect has ended, nobody waits for the answer any more.
+    // The module disposes what it gets, so it gets a copy. When the connect has ended, nobody waits for the answer any more, and
+    // one that comes behind Dispose would be cleared by nobody else.
     private RemoteSecret? Hold(string entry, RemoteSecret? typed, bool isLast, CancellationToken token)
     {
-        if (typed is null || token.IsCancellationRequested)
+        lock (_gate)
         {
-            typed?.Dispose();
-            return null;
-        }
+            if (typed is null || token.IsCancellationRequested || _isDisposed)
+            {
+                typed?.Dispose();
+                return null;
+            }
 
-        _held[entry] = _held[entry] with { Password = typed, IsTyped = true, IsLast = isLast };
-        return new RemoteSecret(typed.Span);
+            _held[entry] = _held[entry] with { Password = typed, IsTyped = true, IsLast = isLast };
+            return new RemoteSecret(typed.Span);
+        }
     }
 
     private sealed record Held(RemoteSecret? Password, bool IsTyped = false, bool IsLast = false, bool IsStoredRefused = false);
