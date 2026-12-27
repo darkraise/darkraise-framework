@@ -1,0 +1,164 @@
+using System.IO.Compression;
+using Darkraise.Documents.Office;
+using Darkraise.Documents.Office.Presentation;
+using Darkraise.Documents.Office.Spreadsheet;
+using Darkraise.Documents.Office.Word;
+using Darkraise.Imaging;
+using static Darkraise.Tests.Documents.Office.OfficeArchive;
+
+namespace Darkraise.Tests.Documents.Office;
+
+public sealed class OfficeFileTests
+{
+    private static readonly OfficeProperties s_properties = new()
+    {
+        Title = "A & B",
+        Creator = "Me",
+        Created = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+        Application = "Tests",
+        Custom = new Dictionary<string, object>
+        {
+            ["text"] = "t",
+            ["whole"] = 7L,
+            ["real"] = 1.5,
+            ["flag"] = true,
+            ["time"] = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+        },
+    };
+
+    private static byte[] Replace(byte[] file, OfficeProperties properties) =>
+        OfficeArchive.Save(stream => OfficeFile.WriteProperties(Source(file), stream, properties));
+
+    private static void AssertSame(OfficeProperties expected, OfficeProperties actual)
+    {
+        var none = new Dictionary<string, object>();
+        Assert.Equal(expected with { Custom = none }, actual with { Custom = none });
+        Assert.Equal(
+            expected.Custom.OrderBy(one => one.Key, StringComparer.Ordinal),
+            actual.Custom.OrderBy(one => one.Key, StringComparer.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void Properties_are_written_and_the_rest_stays()
+    {
+        byte[] file = MakeWord("<w:p/>", ("word/other.bin", "stays"));
+
+        byte[] first = Replace(file, s_properties);
+        OfficeProperties read = OfficeFile.ReadProperties(Source(first));
+        AssertSame(s_properties, read);
+        OfficeProperties changed = read with
+        {
+            Title = null,
+            Custom = new Dictionary<string, object> { ["whole"] = 8L },
+        };
+        byte[] second = Replace(first, changed);
+
+        AssertSame(changed, OfficeFile.ReadProperties(Source(second)));
+        using var archive = new ZipArchive(new MemoryStream(second));
+        using var other = new StreamReader(archive.GetEntry("word/other.bin")!.Open());
+        Assert.Equal("stays", other.ReadToEnd());
+        Assert.Equal(archive.Entries.Count, archive.Entries.Select(entry => entry.FullName).Distinct().Count());
+        using WordDocument document = WordDocument.Open(Source(second));
+        Assert.Single(document.Blocks);
+    }
+
+    [Fact]
+    public void Properties_that_the_file_does_not_name_are_found_and_replaced()
+    {
+        const string Core = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
+        byte[] file = MakeWord(
+            "<w:p/>",
+            (
+                "docProps/core.xml",
+                $"<cp:coreProperties xmlns:cp=\"{Core}\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Old</dc:title></cp:coreProperties>"
+            )
+        );
+
+        Assert.Equal("Old", OfficeFile.ReadProperties(Source(file)).Title);
+        Assert.Equal("New", OfficeFile.ReadProperties(Source(Replace(file, new OfficeProperties { Title = "New" }))).Title);
+    }
+
+    [Fact]
+    public void A_file_in_the_strict_spelling_stays_strict()
+    {
+        const string Strict = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+        (string path, string relations) = Relate("", ("officeDocument", "word/document.xml"));
+        byte[] file = Make(
+            Types("word/document.xml", "wordprocessingml.document.main"),
+            (path, relations.Replace(Relations, Strict, StringComparison.Ordinal)),
+            (
+                "word/document.xml",
+                "<w:document xmlns:w=\"http://purl.oclc.org/ooxml/wordprocessingml/main\"><w:body><w:p><w:r><w:t>a</w:t></w:r></w:p>"
+                    + "</w:body></w:document>"
+            )
+        );
+
+        byte[] copy = Replace(file, s_properties);
+        AssertSame(s_properties, OfficeFile.ReadProperties(Source(copy)));
+        using var archive = new ZipArchive(new MemoryStream(copy));
+        using var named = new StreamReader(archive.GetEntry("_rels/.rels")!.Open());
+        Assert.DoesNotContain(Relations, named.ReadToEnd());
+        using WordDocument document = WordDocument.Open(Source(copy));
+        Assert.Equal("a", document.GetText().Trim());
+    }
+
+    [Fact]
+    public void A_file_of_another_program_is_refused_by_name()
+    {
+        byte[] word = MakeWord("<w:p/>"),
+            sheet = MakeSheet("<sheetData/>");
+
+        Assert.Equal(OfficeKind.Document, OfficeFile.GetKind(Source(word)));
+        Assert.Equal(OfficeKind.Workbook, OfficeFile.GetKind(Source(sheet)));
+        Assert.Throws<UnsupportedFormatException>(() => WordDocument.Open(Source(sheet)));
+        Assert.Throws<UnsupportedFormatException>(() => Workbook.Open(Source(word)));
+        Assert.Throws<UnsupportedFormatException>(() => SlideShow.Open(Source(word)));
+        byte[] old = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, .. new byte[600]];
+        Assert.Throws<UnsupportedFormatException>(() => Workbook.Open(Source(old)));
+        Assert.ThrowsAny<FileFormatException>(() => Workbook.Open(Source([1, 2, 3])));
+    }
+
+    [Fact]
+    public void Damaged_and_hostile_files_are_refused()
+    {
+        Assert.Throws<MalformedFileException>(() => WordDocument.Open(Source(MakeWord("<w:p>"))));
+        Assert.Throws<MalformedFileException>(() =>
+            WordDocument.Open(Source(MakeWord(string.Concat(Enumerable.Repeat("<w:sdt><w:sdtContent>", 5000)))))
+        );
+        byte[] entity = Make(
+            Types("word/document.xml", "wordprocessingml.document.main"),
+            Relate("", ("officeDocument", "word/document.xml")),
+            ("word/document.xml", $"<!DOCTYPE a [<!ENTITY b SYSTEM \"file:///etc/passwd\">]><w:document {Word}>&b;</w:document>")
+        );
+        Assert.Throws<MalformedFileException>(() => WordDocument.Open(Source(entity)));
+        byte[] many = MakeWord(string.Concat(Enumerable.Repeat("<w:p/>", 2000)));
+        Assert.Throws<ImageLimitExceededException>(() => WordDocument.Open(Source(many), new OfficeOptions { MaxItems = 1000 }));
+        Assert.Throws<ImageLimitExceededException>(() =>
+            WordDocument.Open(Source(many), new OfficeOptions { MaxPartBytes = 1000 })
+        );
+    }
+
+    [Fact]
+    public void A_file_can_be_cut_or_changed_anywhere()
+    {
+        using var show = new SlideShow { Properties = s_properties };
+        var slide = new Slide();
+        slide.Shapes.Add(new SlideText("Title", SlideTextKind.Title, default));
+        show.Slides.Add(slide);
+        byte[] file = OfficeArchive.Save(show.Save);
+        var random = new Random(7);
+        for (int i = 0; i < 400; i++)
+        {
+            byte[] damaged = i % 2 == 0 ? file[..random.Next(file.Length)] : [.. file];
+            for (int change = 0; change < i % 5 && damaged.Length > 0; change++)
+                damaged[random.Next(damaged.Length)] = (byte)random.Next(256);
+            try
+            {
+                using SlideShow read = SlideShow.Open(Source(damaged));
+                _ = read.ToHtml();
+            }
+            catch (FileFormatException) { }
+        }
+    }
+}
