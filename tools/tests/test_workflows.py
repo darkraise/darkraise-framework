@@ -766,13 +766,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("dotnet-version: 10.0.x", dotnet)
         tools = [t for t in texts if "tools/ci-tool-check.sh" in t]
         self.assertEqual(len(tools), 1)
-        self.assertIn("tools/ci-tool-check.sh clang git-lfs", tools[0])
+        self.assertTrue(tools[0].rstrip().endswith("tools/ci-tool-check.sh clang"), tools[0])
         self.assertIn("if: matrix.rid == 'linux-arm64'", tools[0])
-        lfs = next(i for i, t in enumerate(texts) if "git lfs pull" in t)
-        self.assertNotIn("\n        if:", texts[lfs])
-        self.assertIn("git lfs install --local --skip-smudge", texts[lfs])
-        self.assertIn("tools/lfs-include.py --asset conformance.vorbis | tr -d '\\r'", texts[lfs])
-        self.assertLess(lfs, next(i for i, t in enumerate(texts) if "name: Framework tests (${{ matrix.rid }})" in t))
+        # Only the framework tests read the corpus that Git LFS holds.
+        self.assertNotIn("git lfs", "\n".join(texts))
 
         publish = next(t for t in texts if "id: publish\n" in t + "\n")
         self.assertIn("timeout-minutes: 15", publish)
@@ -1889,7 +1886,14 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertEqual(sum(int(floor) for _, floor in parts), int(whole))
 
         named = DatabaseServersTests.named_steps(body)
+        self.assertIn("tools/ci-tool-check.sh clang git-lfs", self.text(named, "Tool check"))
+        self.assertIn("if: matrix.rid == 'linux-arm64'", self.text(named, "Tool check"))
+        lfs = self.text(named, "LFS objects")
+        self.assertNotIn("\n        if:", lfs)
+        self.assertIn("git lfs install --local --skip-smudge", lfs)
+        self.assertIn("tools/lfs-include.py --asset conformance.vorbis | tr -d '\\r'", lfs)
         order = [
+            "LFS objects",
             "Publish the framework tests",
             "Framework tests (${{ matrix.rid }})",
             "Rebuild the report from its journal",
@@ -1898,7 +1902,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         positions = [named[name][0] for name in order if name in named]
         self.assertEqual(len(positions), len(order), sorted(named))
         self.assertEqual(positions, sorted(positions))
-        for name in order[:3]:
+        for name in order[:4]:
             self.assertIn("        shell: bash", named[name][1], name)
 
         publish = self.text(named, "Publish the framework tests")
