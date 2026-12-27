@@ -18,6 +18,8 @@ internal sealed class LoginSecrets(IRemoteSecretStore store, LoginDialogs user) 
 {
     private const int MaxAttempts = 3;
     private readonly ConcurrentDictionary<string, Held> _held = new();
+    private readonly Lock _gate = new();
+    private bool _isDisposed;
 
     public SshPasswordAuthentication Login => new(FindAsync) { ChangePassword = ChangeAsync, MaxAttempts = MaxAttempts };
 
@@ -49,7 +51,14 @@ internal sealed class LoginSecrets(IRemoteSecretStore store, LoginDialogs user) 
         }
     }
 
-    public void Dispose() => _held.Values.ToList().ForEach(static held => held.Password?.Dispose());
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _isDisposed = true;
+            _held.Values.ToList().ForEach(static held => held.Password?.Dispose());
+        }
+    }
 
     private static string EntryOf(string userName, RemoteEndpoint host) => $"{Uri.EscapeDataString(userName)}@{host}";
 
@@ -88,17 +97,21 @@ internal sealed class LoginSecrets(IRemoteSecretStore store, LoginDialogs user) 
         return _held[entry] = _held[entry] with { Password = null, IsStoredRefused = true };
     }
 
-    // The module disposes what it gets, so it gets a copy. When the connect has ended, nobody waits for the answer any more.
+    // The module disposes what it gets, so it gets a copy. When the connect has ended, nobody waits for the answer any more, and
+    // one that comes behind Dispose would be cleared by nobody else.
     private RemoteSecret? Hold(string entry, RemoteSecret? typed, bool isLast, CancellationToken token)
     {
-        if (typed is null || token.IsCancellationRequested)
+        lock (_gate)
         {
-            typed?.Dispose();
-            return null;
-        }
+            if (typed is null || token.IsCancellationRequested || _isDisposed)
+            {
+                typed?.Dispose();
+                return null;
+            }
 
-        _held[entry] = _held[entry] with { Password = typed, IsTyped = true, IsLast = isLast };
-        return new RemoteSecret(typed.Span);
+            _held[entry] = _held[entry] with { Password = typed, IsTyped = true, IsLast = isLast };
+            return new RemoteSecret(typed.Span);
+        }
     }
 
     private sealed record Held(RemoteSecret? Password, bool IsTyped = false, bool IsLast = false, bool IsStoredRefused = false);
@@ -592,13 +605,40 @@ public sealed class SecretStoreSampleTests
             Assert.False(IsCleared(application.Typed.First()));
         }
 
-        // The second one of a cancelled connect is cleared by the callback, which may still be on its way.
-        while (course == "cancelled" && !application.Typed.All(IsCleared))
+        // The second one of a cancelled connect is typed and cleared by the callback, which may still be on its way to either.
+        while (course == "cancelled" && !(application.Typed.Count == 2 && application.Typed.All(IsCleared)))
         {
             await Task.Delay(1, Token);
         }
 
         Assert.All(application.Typed, AssertCleared);
+    }
+
+    // A callback that nobody waits for may have looked at its token just before the connect ended and the application cleaned up.
+    [Fact(Timeout = Limit)]
+    public async Task A_password_that_is_typed_after_the_object_was_disposed_is_cleared()
+    {
+        LoginSecrets? secrets = null;
+        var application = new Application(new MemorySecretStore())
+        {
+            Answers = ["password"],
+            Asking = _ =>
+            {
+                secrets!.Dispose();
+                return Task.CompletedTask;
+            },
+        };
+        using (secrets = application.NewSecrets())
+        {
+            await using SshServerPeer peer = NewPeer("user");
+            SshConnectionOptions options = OptionsFor(peer, "user");
+            options.Authentication = [secrets.Login];
+            await Assert.ThrowsAsync<SshAuthenticationException>(async () =>
+            {
+                await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+            });
+            AssertCleared(Assert.Single(application.Typed));
+        }
     }
 
     [Fact(Timeout = Limit)]
