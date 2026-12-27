@@ -27,6 +27,9 @@ internal sealed class PageEntry(PdfReference reference, PdfRectangle shown, int 
     /// <summary>Notes of this file that a copied page gets beside its own.</summary>
     internal List<PdfObject> Added { get; } = [];
 
+    /// <summary>Notes that are taken off the page.</summary>
+    internal HashSet<PdfDictionary> Removed { get; } = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>What was drawn on or made anew; null when nothing was.</summary>
     internal PdfDictionary? Dictionary { get; set; }
 

@@ -2,6 +2,7 @@ using System.Numerics;
 using Darkraise.Graphics;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Pdf.Annotations;
 using Darkraise.Pdf.Objects;
 using Darkraise.Text.Shaping;
 
@@ -33,6 +34,7 @@ public sealed class PdfPageWriter : IDisposable
     private readonly Stack<Level> _levels = [];
     private Level _level;
     private State _state = State.Start;
+    private readonly int _start;
     private bool _isWritten;
 
     internal PdfPageWriter(PdfWriter writer, PageEntry entry, double width, double height)
@@ -50,6 +52,7 @@ public sealed class PdfPageWriter : IDisposable
         _toPage = new Matrix3x2D(1, 0, 0, -1, 0, height);
         _level = new Level(new PageResources(_prefix), _toPage);
         _level.Content.Matrix(_toPage).Operator("cm");
+        _start = _level.Content.Written.Length;
     }
 
     internal PdfPageWriter(PdfWriter writer, PageEntry entry, PdfPage page, bool isBeneath)
@@ -60,6 +63,7 @@ public sealed class PdfPageWriter : IDisposable
         _toPage = page.ToView.Invert();
         _level = new Level(new PageResources(_prefix), _toPage);
         _level.Content.Matrix(_toPage).Operator("cm");
+        _start = _level.Content.Written.Length;
     }
 
     /// <summary>The width of the page as it is shown, in points.</summary>
@@ -357,13 +361,26 @@ public sealed class PdfPageWriter : IDisposable
         _writer.AtEnd(() => _writer.File.Write(link.Number, dictionary.With(("Dest", _writer.GetDestination(pageIndex, top)))));
     }
 
+    /// <summary>Puts a note or a mark on the page, which programs list, and people can move or answer.</summary>
+    /// <param name="markup">The note, in the coordinates that are drawn in now.</param>
+    /// <exception cref="ArgumentException">
+    /// Notes of the kind cannot be made, or it has no place, or nothing that draws it.
+    /// </exception>
+    public void AddAnnotation(PdfMarkup markup)
+    {
+        ArgumentNullException.ThrowIfNull(markup);
+        if (_isWritten || _writer.IsFinished)
+            throw new InvalidOperationException("The page is already written.");
+        _annotations.Add(new MarkupWriter(_writer, markup).Write(_entry.Reference, _toPage * _state.Matrix));
+    }
+
     /// <summary>Gives what was drawn as a form that others show.</summary>
     internal (PdfDictionary Dictionary, ReadOnlyMemory<byte> Content) FinishForm()
     {
         if (_levels.Count > 0)
             throw new InvalidOperationException("A group is not ended.");
         if (_annotations.Count > 0)
-            throw new InvalidOperationException("The look of a signature has no links.");
+            throw new InvalidOperationException("What a note or a signature looks like has no links or notes.");
         _isWritten = true;
         while (_level.States.TryPop(out _))
             _level.Content.Operator("Q");
@@ -388,8 +405,14 @@ public sealed class PdfPageWriter : IDisposable
         while (_level.States.TryPop(out _))
             _level.Content.Operator("Q");
         PdfFileWriter file = _writer.File;
-        PdfObject contents;
-        if (_isAddition)
+        PdfObject? contents;
+        // A page that got notes alone shows what it did, which a signature may cover.
+        bool isDrawnOn = _level.Content.Written.Length > _start;
+        if (!isDrawnOn && _isAddition)
+        {
+            contents = _page.GetWritten("Contents");
+        }
+        else if (_isAddition)
         {
             contents = PageEntry.AddContent(file, _page, _level.Content.Written, _isBeneath);
         }
@@ -404,7 +427,7 @@ public sealed class PdfPageWriter : IDisposable
                 : Values.Array([.. _page.GetArray("Annots")?.Items ?? [], .. _annotations]);
         _entry.Dictionary = _page.With(
             ("Contents", contents),
-            ("Resources", _level.Resources.ToDictionary(_resources)),
+            ("Resources", isDrawnOn || !_isAddition ? _level.Resources.ToDictionary(_resources) : _page.GetWritten("Resources")),
             ("Annots", links)
         );
         _writer.Close(this);

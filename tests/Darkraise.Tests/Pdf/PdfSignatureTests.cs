@@ -125,8 +125,7 @@ public sealed class PdfSignatureTests
         AssertChanges(
             PdfLaterChanges.Notes,
             "later-2",
-            (writer, document) => writer.DrawOn(document.Pages[0]).AddLink(default, "http://a"),
-            PdfLaterChanges.Contents
+            (writer, document) => writer.DrawOn(document.Pages[0]).AddLink(default, "http://a")
         );
         AssertChanges(
             PdfLaterChanges.Contents,
@@ -139,9 +138,9 @@ public sealed class PdfSignatureTests
         AssertChanges(PdfLaterChanges.Contents, "later-4", (writer, _) => writer.AddPage(10, 10).Dispose());
         AssertChanges(PdfLaterChanges.Contents, "later-5", (writer, _) => writer.TurnPage(0, 90));
         AssertChanges(PdfLaterChanges.Contents, "later-6", (writer, _) => writer.Attach("a", new byte[1]));
-        AssertChanges(PdfLaterChanges.Contents, "later-7", (writer, _) => writer.FlattenForm(), PdfLaterChanges.Form);
+        AssertChanges(PdfLaterChanges.Contents, "later-7", (writer, _) => writer.FlattenForm());
 
-        void AssertChanges(PdfLaterChanges expected, string name, Action<PdfWriter, PdfDocument> change, PdfLaterChanges also = 0)
+        void AssertChanges(PdfLaterChanges expected, string name, Action<PdfWriter, PdfDocument> change)
         {
             byte[] changed = PdfWritten.Append(name, signed, change, new PdfWriterOptions { UsesObjectStreams = false });
             using PdfDocument document = PdfDocument.Open(changed);
@@ -154,7 +153,7 @@ public sealed class PdfSignatureTests
 
             PdfSignatureReport report = Check(Assert.Single(document.GetSignatures()));
             Assert.Equal((PdfSignatureStatus.Intact, PdfSignatureCoverage.Revision), (report.Status, report.Coverage));
-            Assert.Equal(expected | also, report.LaterChanges);
+            Assert.Equal(expected, report.LaterChanges);
         }
     }
 

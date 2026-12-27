@@ -3,6 +3,7 @@ using Darkraise.Graphics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Pdf.Annotations;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Rendering;
 using Darkraise.Pdf.Text;
@@ -76,6 +77,16 @@ public sealed class PdfPage
     /// <exception cref="MalformedFileException">The page's content nests values too deep.</exception>
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
     public PdfPageText GetText(CancellationToken cancellationToken = default) => PdfPageText.Read(this, _file, cancellationToken);
+
+    /// <summary>
+    /// Lists the notes, marks and links of the page, which are not kept, in the order they are drawn in. The fields of a form
+    /// are found by <see cref="PdfDocument.GetForm"/>.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <exception cref="ImageLimitExceededException">There is more than the limits allow.</exception>
+    /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
+    public IReadOnlyList<PdfAnnotation> GetAnnotations(CancellationToken cancellationToken = default) =>
+        AnnotationReader.Read(this, cancellationToken);
 
     /// <summary>Draws the page as a picture of its own.</summary>
     /// <param name="options">How large, and what of it; null for <see cref="PdfRenderOptions.Default"/>.</param>

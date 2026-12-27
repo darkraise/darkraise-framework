@@ -1,6 +1,7 @@
 using System.Text;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Pdf;
+using Darkraise.Pdf.Annotations;
 using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Text;
@@ -96,6 +97,7 @@ public static class PdfReadTarget
         CheckWriting(document, context.CancellationToken);
         CheckCopying(document, context.CancellationToken);
         CheckForm(document, context.CancellationToken);
+        CheckAnnotations(document, context.CancellationToken);
     }
 
     // What is added to a file is there afterwards, and so are the pages it had.
@@ -164,6 +166,50 @@ public static class PdfReadTarget
         && IsNear(one.Top, other.Top);
 
     private static bool IsNear(double one, double other) => Math.Abs(one - other) <= 1e-9 * Math.Max(1, Math.Abs(other));
+
+    // A page has a new note behind those it had, and one that is taken off is gone.
+    private static void CheckAnnotations(PdfDocument document, CancellationToken cancellationToken)
+    {
+        const string Words = "A new note";
+        // A page that the document has twice would get the note twice.
+        if (document.Pages is not [var first, ..] || document.Pages.Skip(1).Any(page => page.Dictionary == first.Dictionary))
+            return;
+        IReadOnlyList<PdfAnnotation> before;
+        byte[] noted,
+            bare;
+        try
+        {
+            before = first.GetAnnotations(cancellationToken);
+            var note = new PdfMarkup
+            {
+                Kind = PdfAnnotationKind.Highlight,
+                Areas = [new RectD(1, 1, 10, 10)],
+                Text = Words,
+            };
+            noted = Append(document, writer => writer.DrawOn(first).AddAnnotation(note), cancellationToken);
+            bare = Append(
+                document,
+                writer =>
+                {
+                    foreach (PdfAnnotation one in before)
+                        writer.RemoveAnnotation(one);
+                },
+                cancellationToken
+            );
+        }
+        catch (FileFormatException)
+        {
+            return;
+        }
+
+        using PdfDocument more = Open(noted, cancellationToken),
+            fewer = Open(bare, cancellationToken);
+        IReadOnlyList<PdfAnnotation> after = more.Pages[0].GetAnnotations(cancellationToken);
+        if (after.Count != before.Count + 1 || after[^1].Text != Words)
+            throw new InvalidOperationException($"Of {before.Count} notes and a new one {after.Count} are there.");
+        if (fewer.Pages[0].GetAnnotations(cancellationToken).Count != 0)
+            throw new InvalidOperationException("A note that was taken off is there.");
+    }
 
     // Fields have the values they were given, and a flat form has none.
     private static void CheckForm(PdfDocument document, CancellationToken cancellationToken)

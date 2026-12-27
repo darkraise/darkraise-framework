@@ -4,6 +4,7 @@ using Darkraise.Graphics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Pdf.Annotations;
 using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Navigation;
 using Darkraise.Pdf.Objects;
@@ -262,6 +263,31 @@ public sealed class PdfWriter : IDisposable
         if (degrees % 90 != 0)
             throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "A page is turned by quarters.");
         entry.Turn(degrees);
+    }
+
+    /// <summary>
+    /// Takes a note, a mark or a link off its page, with the notes that answer it. What it said stays in the file, where it can
+    /// be found: to be rid of it, copy the pages to a new file afterwards.
+    /// </summary>
+    /// <param name="annotation">The note, of the document that is added to.</param>
+    /// <exception cref="ArgumentException">The note is of another document.</exception>
+    public void RemoveAnnotation(PdfAnnotation annotation)
+    {
+        ArgumentNullException.ThrowIfNull(annotation);
+        CheckOpen();
+        if (_source is null || annotation.Page.File != _source)
+            throw new ArgumentException("The note is of another document.", nameof(annotation));
+        HashSet<PdfDictionary> removed = _own[annotation.Page].Removed;
+        var waiting = new Stack<PdfAnnotation>([annotation]);
+        while (waiting.TryPop(out PdfAnnotation? note))
+        {
+            if (!removed.Add(note.Dictionary))
+                continue;
+            if (note.Dictionary.GetDictionary("Popup") is { } window)
+                removed.Add(window);
+            foreach (PdfAnnotation answer in note.Answers)
+                waiting.Push(answer);
+        }
     }
 
     /// <summary>
@@ -626,6 +652,18 @@ public sealed class PdfWriter : IDisposable
 
     private void WritePages(PdfDictionary catalog)
     {
+        foreach (PageEntry page in _pages.Where(page => page.Removed.Count > 0))
+        {
+            PdfDictionary before = page.Dictionary ?? page.Page!.Dictionary;
+            PdfObject[] kept =
+            [
+                .. (before.GetArray("Annots")?.Items ?? []).Where(note =>
+                    note.Resolved is not PdfDictionary dictionary || !page.Removed.Contains(dictionary)
+                ),
+            ];
+            page.Dictionary = before.With(("Annots", kept.Length == 0 ? null : Values.Array(kept)));
+        }
+
         _signature?.Fill(_filler);
         _filler.Write();
         if (_isFlat)

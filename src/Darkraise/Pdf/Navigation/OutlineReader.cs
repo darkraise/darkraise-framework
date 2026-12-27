@@ -22,16 +22,12 @@ internal sealed class OutlineReader
         _cancellationToken = cancellationToken;
     }
 
-    internal static IReadOnlyList<PdfOutlineItem> Read(
-        PdfFile file,
-        IReadOnlyList<PdfPage> pages,
-        CancellationToken cancellationToken
-    )
+    internal static IReadOnlyList<PdfOutlineItem> Read(PdfDocument document, CancellationToken cancellationToken)
     {
-        if (file.Root.GetDictionary("Outlines") is not { } root)
+        if (document.File.Root.GetDictionary("Outlines") is not { } root)
             return [];
-        var destinations = new DestinationReader(file, pages, cancellationToken);
-        return new OutlineReader(destinations, file.Structure, cancellationToken).ReadItems(root, 0);
+        DestinationReader destinations = document.GetDestinations(cancellationToken);
+        return new OutlineReader(destinations, document.File.Structure, cancellationToken).ReadItems(root, 0);
     }
 
     // A title is one line, whatever it was made from.

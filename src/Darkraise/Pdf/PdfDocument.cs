@@ -19,10 +19,11 @@ public sealed class PdfDocument : IDisposable
     private readonly PdfFile _file;
     private readonly Lazy<IReadOnlyList<PdfPage>> _pages;
     private IReadOnlyList<PdfOutlineItem>? _outline;
+    private DestinationReader? _destinations;
     private IReadOnlyList<PdfAttachment>? _attachments;
     private StrongBox<PdfForm?>? _form;
 
-    private PdfDocument(PdfFile file)
+    internal PdfDocument(PdfFile file)
     {
         _file = file;
         _pages = new Lazy<IReadOnlyList<PdfPage>>(ReadPages);
@@ -106,7 +107,7 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
     /// <exception cref="OperationCanceledException">The search was stopped.</exception>
     public IReadOnlyList<PdfOutlineItem> GetOutline(CancellationToken cancellationToken = default) =>
-        _outline ??= OutlineReader.Read(_file, Pages, cancellationToken);
+        _outline ??= OutlineReader.Read(this, cancellationToken);
 
     /// <summary>Lists the files the document carries with it, in its own order. They are kept for the next call.</summary>
     /// <param name="cancellationToken">Stops the search.</param>
@@ -131,6 +132,10 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
     public IReadOnlyList<PdfSignature> GetSignatures(CancellationToken cancellationToken = default) =>
         PdfSignature.Read(this, cancellationToken);
+
+    // Threads that ask at once may each make one, which are alike.
+    internal DestinationReader GetDestinations(CancellationToken cancellationToken) =>
+        _destinations ??= new DestinationReader(_file, Pages, cancellationToken);
 
     /// <summary>Closes the file.</summary>
     public void Dispose() => _file.Dispose();

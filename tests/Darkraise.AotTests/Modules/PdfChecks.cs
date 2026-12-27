@@ -6,6 +6,7 @@ using Darkraise.Graphics;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Pdf;
+using Darkraise.Pdf.Annotations;
 using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Security;
@@ -41,6 +42,7 @@ internal static class PdfChecks
         checks.Add(new("Pdf/Rendering", "Paths, pictures, masks and glyphs are drawn", Rendering));
         checks.Add(new("Pdf/Writing", "Written pages, texts and pictures are read", Writing));
         checks.Add(new("Pdf/Forms", "A form is filled and made flat", Forms));
+        checks.Add(new("Pdf/Annotations", "A note is put on a page and read", Annotations));
         checks.Add(new("Pdf/Signatures", "A signed file is intact", Signatures));
         checks.Add(new("Pdf/Security", "Encrypted texts are read", Security));
     }
@@ -98,6 +100,26 @@ internal static class PdfChecks
 
         using PdfDocument filled = PdfDocument.Open(output.ToArray());
         context.Require(filled.GetForm()?.Fields[0].Value == "one", "the value is not there");
+    }
+
+    private static void Annotations(CheckContext context)
+    {
+        using var output = new MemoryStream();
+        using (var writer = new PdfWriter(output))
+        {
+            var note = new PdfMarkup
+            {
+                Kind = PdfAnnotationKind.Text,
+                Areas = [new RectD(1, 1, 0, 0)],
+                Text = "one",
+            };
+            writer.AddPage(99, 99).AddAnnotation(note);
+            writer.Finish();
+        }
+
+        using PdfDocument document = PdfDocument.Open(output.ToArray());
+        PdfAnnotation? read = document.Pages[0].GetAnnotations().SingleOrDefault();
+        context.Require(read is { Kind: PdfAnnotationKind.Text, Text: "one" }, $"{read?.Kind}, {read?.Text}");
     }
 
     private static void Signatures(CheckContext context)
