@@ -230,7 +230,7 @@ internal static class LooseXml
                     at++;
                 if (at >= text.Length || text[at] != '=')
                 {
-                    attributes.Add((key, key));
+                    attributes.Add((key, Clean(key)));
                     continue;
                 }
 
