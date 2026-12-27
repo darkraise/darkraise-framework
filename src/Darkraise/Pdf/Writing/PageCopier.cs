@@ -7,6 +7,9 @@ namespace Darkraise.Pdf.Writing;
 /// <summary>Copies pages of another file with all that they need, each object once.</summary>
 internal sealed class PageCopier
 {
+    // About what a value takes when it is written and kept.
+    private const int ValueBytes = 16;
+
     private readonly PdfDocument _document;
     private readonly PdfFile _source;
     private readonly PdfFileWriter _file;
@@ -43,7 +46,7 @@ internal sealed class PageCopier
     /// <param name="page">The page.</param>
     /// <param name="copy">What it becomes.</param>
     /// <param name="names">The names of the form's fields that are taken.</param>
-    internal void Prepare(PdfPage page, PdfReference copy, HashSet<string> names)
+    internal void Prepare(PdfPage page, PdfReference copy, FieldNames names)
     {
         if (!_pages.TryAdd(page.Dictionary, copy) || page.Dictionary.GetArray("Annots") is not { } notes)
             return;
@@ -74,6 +77,7 @@ internal sealed class PageCopier
     internal PdfObject Translate(PdfObject value)
     {
         _cancellationToken.ThrowIfCancellationRequested();
+        _work.Charge(ValueBytes);
         return value switch
         {
             PdfReference reference when reference.IsOf(_source) => Copy(reference),
@@ -198,6 +202,9 @@ internal sealed class PageCopier
 
     private PdfArray? TranslatePlace(PdfArray place)
     {
+        // How the page is shown, and at most four numbers.
+        const int MostNumbers = 5;
+        _work.Charge(MostNumbers * ValueBytes);
         PdfDictionary? page = place[0] switch
         {
             PdfDictionary dictionary => dictionary,
@@ -207,11 +214,14 @@ internal sealed class PageCopier
             _ => null,
         };
         return page is not null && _pages.TryGetValue(page, out PdfReference? copy)
-            ? Values.Array([copy, .. place.Items.Skip(1).Select(Translate)])
+            ? Values.Array([
+                copy,
+                .. place.Items.Skip(1).Take(MostNumbers).Select(item => item is PdfName or PdfNumber ? item : PdfNull.Instance),
+            ])
             : null;
     }
 
-    private void AddField(PdfReference field, HashSet<string> names)
+    private void AddField(PdfReference field, FieldNames names)
     {
         const int MaxDepth = 64;
         for (int i = 0; i < MaxDepth && _fields.TryAdd(field.Number, null); i++)
@@ -227,11 +237,9 @@ internal sealed class PageCopier
             _formRoots.Add(field.Number);
             if (dictionary["T"] is not PdfString written)
                 return;
-            // Fields of one name are one field, which those of two files are not.
+            _work.Charge(2L * written.Bytes.Length);
             string name = TextString.Read(written.Bytes, _work),
-                free = name;
-            for (int next = 2; !names.Add(free); next++)
-                free = $"{name}-{next.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                free = names.Take(name);
             if (free != name)
                 _fields[field.Number] = Values.Text(free);
             return;

@@ -6,15 +6,15 @@ namespace Darkraise.Pdf.Writing;
 internal static class CatalogMerger
 {
     /// <summary>The names of the fields that a form has at its root.</summary>
-    internal static HashSet<string> GetFieldNames(PdfDictionary catalog, PdfWork work)
+    internal static FieldNames GetFieldNames(PdfDictionary catalog, PdfWork work)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var names = new FieldNames();
         if (catalog.GetDictionary("AcroForm")?.GetArray("Fields") is { } fields)
         {
             for (int i = 0; i < fields.Count; i++)
             {
                 if (fields.GetDictionary(i)?["T"] is PdfString name)
-                    names.Add(TextString.Read(name.Bytes, work));
+                    names.Take(TextString.Read(name.Bytes, work));
             }
         }
 

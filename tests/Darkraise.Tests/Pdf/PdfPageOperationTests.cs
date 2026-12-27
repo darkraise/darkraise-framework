@@ -98,6 +98,24 @@ public sealed class PdfPageOperationTests
     }
 
     [Fact]
+    public void A_place_inside_itself_leads_nowhere_twice()
+    {
+        byte[] file = PdfFiles.Write(
+            "<</Type/Catalog/Pages 2 0 R/Dests<</a[3 0 R/XYZ<</Dest/a>>1 2 3 4 5 6 7]>>>>",
+            PdfFiles.Pages,
+            "<</Type/Page/Parent 2 0 R/Annots[<</Subtype/Link/Rect[0 0 9 9]/Dest/a>>]>>"
+        );
+        using PdfDocument source = PdfDocument.Open(file);
+
+        byte[] written = PdfWritten.Write("itself", writer => writer.AddPages(source.Pages));
+
+        using PdfDocument document = PdfDocument.Open(written);
+        PdfArray place = document.Pages[0].Dictionary.GetArray("Annots")!.GetDictionary(0)!.GetArray("Dest")!;
+        Assert.Equal(6, place.Count);
+        Assert.Same(document.Pages[0].Dictionary, place[0]);
+    }
+
+    [Fact]
     public void A_page_of_the_file_itself_is_added_a_second_time()
     {
         byte[] written = PdfWritten.Append(

@@ -61,8 +61,8 @@ public sealed class PdfWriter : IDisposable
         File = new PdfFileWriter(output, _source, options.Compression, cancellationToken);
         foreach (PdfPage page in pages)
         {
-            // One that is written inside another object becomes an object of its own.
-            bool isPart = page.Number <= 0;
+            // One that is written inside another object, or is a stream too, becomes an object of its own.
+            bool isPart = page.Number <= 0 || _source.Load(page.Number) is PdfStream;
             _isArranged |= isPart;
             PdfReference reference = isPart ? File.Reserve() : new PdfReference(_source, page.Number, 0);
             var entry = new PageEntry(reference, page.CropBox, page.Rotation) { Page = page };
@@ -497,10 +497,7 @@ public sealed class PdfWriter : IDisposable
 
     private void WritePages(PdfDictionary catalog)
     {
-        HashSet<string> names =
-            _copiers.Count == 0
-                ? []
-                : CatalogMerger.GetFieldNames(catalog, _source?.Structure ?? new PdfWork(long.MaxValue, "names"));
+        FieldNames names = CatalogMerger.GetFieldNames(catalog, _source?.Structure ?? new PdfWork(long.MaxValue, "names"));
         foreach (PageEntry page in _pages)
             page.Copier?.Prepare(page.Page!, page.Reference, names);
         // A page that stood in the place of the tree gets one around it.
