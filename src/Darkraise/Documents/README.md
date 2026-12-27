@@ -8,10 +8,11 @@ and Office files also reference `Darkraise.Archives`, the comics the image codec
 
 `IBook` is a book of any format as a reader or a converter needs it: `Metadata`, `Sections` (XHTML documents in reading
 order), `Resources`, `Navigation`, `CoverPath` and `IsRightToLeft`; `ReadResource(path)` gives the bytes of a file.
-`EpubPackage`, `FictionBookFile`, `KindleBook` and `ComicBook` implement it, and each writer takes it:
+`EpubPackage`, `FictionBookFile`, `KindleBook`, `ComicBook` and `DjvuBook` implement it, and each writer takes it.
+`BookFile.Open(path)` opens a file of any of these formats by what is in it, whatever its name says:
 
 ```csharp
-using FictionBookFile book = FictionBookFile.Read("book.fb2");
+using IBook book = BookFile.Open("book.fb2");
 EpubWriter.Write(book, "book.epub");
 
 using EpubPackage epub = EpubPackage.Open("other.epub");
@@ -30,7 +31,9 @@ thread at a time.
   plain. A book with a copy protection throws `EpubProtectedException`.
 - `EpubReader` and `EpubWriter` read a whole book to change it. What was read and not changed is written as it was.
 - `EpubWriter.Write(IBook, …)` makes an EPUB 3 of any book: its files keep their paths, and the package document, the table of
-  contents and an NCX for older readers are new.
+  contents and an NCX for older readers are new. A picture that is no JPEG, PNG, GIF, WebP or SVG becomes a JPEG (AVIF, HEIC,
+  JPEG 2000 and JPEG XL without transparency; a JPEG that JPEG XL packed comes back as it was) or a PNG, under the same path; one
+  that cannot be read stays as it is. When writing fails, no file is left.
 - `EpubPackageProbe` reads the metadata and the cover fast, and `EpubPackageEditor` changes the metadata of a file in place.
 
 ### Checking a book
@@ -93,13 +96,18 @@ using PixelBuffer picture = page.Render(new DjvuRenderOptions { Scale = 150.0 / 
 string text = page.GetText().Text;
 ```
 
-`DjvuDocument` reads scanned documents (`.djvu`, `.djv`); it writes none. It is no `IBook`: its pages are pictures.
+`DjvuDocument` reads scanned documents (`.djvu`, `.djv`); it writes none.
 
 - **Pages:** `Render` draws a page at its full size or any other one, as `Rgba8`. At full size it has the same pixels as
   DjVuLibre's `ddjvu`. `Width` and `Height` are those of the page as it is shown, turned pages included.
 - **Text and links:** `GetText` gives the text whoever made the file recognised, with the place of each line and word where the
   file has them; `GetLinks` and `GetOutline` give links and contents, with the page each leads to. All places are pixels of the
   shown page from its upper left corner.
+- **As a book:** `DjvuBook.Open("scan.djvu")` gives an `IBook` whose pages have a fixed size: the picture of the page, a PNG when
+  it has only ink and else a JPEG, under its text, which is not seen but can be searched and marked, and its links.
+  `DjvuBookOptions` has the most pixels an inch gets (300) and the quality of the JPEG pictures. Pages are drawn when they are
+  read.
+- **Metadata:** `GetMetadata` gives what the first page says about the document, such as `title` and `author`.
 - **Documents in several files** are read from the folder of the file that is opened. For any other source,
   `DjvuOptions.OpenFile` gives the files by their names, which never have a folder.
 - **Differences from DjVuLibre:** a page with a ground but no colours for its ink, or with ink colours but no ground, is drawn
@@ -190,5 +198,4 @@ EpubWriter.Write(comic, "comic.epub");
 - **Pages** are the pictures in the order of their paths, with numbers counted (`2` before `10`), without hidden files.
 - **`ComicInfo.xml`** gives the metadata, bookmarks, the kind of each page and the reading direction; `Info.Values` has all that
   it says. A file that cannot be read is taken as missing.
-- **As a book:** each page is a document of the size of its picture. An EPUB can hold JPEG, PNG, GIF and WebP pages; others are
-  written as they are, which readers need not show.
+- **As a book:** each page is a document of the size of its picture. `EpubWriter` converts pages that an EPUB cannot hold.

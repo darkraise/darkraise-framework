@@ -228,7 +228,8 @@ public sealed class ComicBook : IBook
         {
             using IByteSource source = ByteSource.FromMemory(Read(page));
             ImageInfo image = s_codecs.Identify(source);
-            (width, height) = (image.Width, image.Height);
+            // Pages that are stored on their side are shown upright.
+            (width, height) = image.Orientation is >= 5 and <= 8 ? (image.Height, image.Width) : (image.Width, image.Height);
         }
         catch (FileFormatException)
         {

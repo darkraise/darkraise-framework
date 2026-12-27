@@ -148,8 +148,18 @@ public class EpubWriter
     {
         ArgumentNullException.ThrowIfNull(book);
         ArgumentException.ThrowIfNullOrWhiteSpace(filename);
-        using var file = File.Create(filename);
-        EpubConverter.Write(book, file, cancellationToken);
+        FileStream file = File.Create(filename);
+        try
+        {
+            using (file)
+                EpubConverter.Write(book, file, cancellationToken);
+        }
+        catch
+        {
+            // Half a book is none.
+            File.Delete(filename);
+            throw;
+        }
     }
 
     /// <summary>Writes a book of any format as an EPUB 3.</summary>

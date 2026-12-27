@@ -1,3 +1,5 @@
+using System.Text;
+using System.Xml.Linq;
 using Darkraise.Documents.Djvu;
 using Darkraise.IO;
 
@@ -59,6 +61,8 @@ public static class DjvuReadTarget
             });
             Try(() => Draw(page, context.CancellationToken));
         }
+
+        Try(() => CheckBook(new DjvuBook(document), document, context.CancellationToken));
     }
 
     // What is damaged in one place spoils nothing else.
@@ -84,6 +88,23 @@ public static class DjvuReadTarget
         }
 
         using PixelBuffer small = page.Render(new DjvuRenderOptions { Scale = 0.3 }, cancellationToken);
+    }
+
+    // Each page is a document that parses, with no more letters than its text has.
+    private static void CheckBook(DjvuBook book, DjvuDocument document, CancellationToken cancellationToken)
+    {
+        for (int i = 0; i < Math.Min(MaxPages, document.Pages.Count); i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int index = i;
+            Try(() =>
+            {
+                string html = Encoding.UTF8.GetString(book.ReadResource(book.Sections[index].Path));
+                XElement body = XDocument.Parse(html).Root!.Elements().Last();
+                if (body.Value.Length > document.Pages[index].GetText().Text.Length)
+                    throw new InvalidOperationException("A page of the book has more text than that of the document.");
+            });
+        }
     }
 
     private static void CheckZone(DjvuPageText text, DjvuTextZone zone)

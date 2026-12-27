@@ -5,6 +5,9 @@ using Darkraise.Documents.Comics;
 using Darkraise.Documents.Epub;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.JpegXl;
+using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using Darkraise.Testing;
 
@@ -118,6 +121,64 @@ public sealed class ComicBookTests
     public void An_archive_without_pictures_is_no_comic() => Assert.Throws<UnsupportedFormatException>(() => Open(["a.txt"]));
 
     [Fact]
+    public void Pictures_that_readers_of_EPUB_need_not_know_are_converted()
+    {
+        CodecRegistry codecs = CodecRegistry.CreateDefault();
+        using PixelBuffer picture = PixelBuffer.Allocate(3, 2, PixelFormat.Rgba8);
+        picture.GetRow(0, 0).Fill(0xFF);
+        picture.GetRow(0, 1).Fill(0xFF);
+        byte[] jpeg = Encode("jpeg", new EncoderOptions());
+        picture.Orientation = 6;
+        byte[] turned = Encode("tiff", new EncoderOptions());
+        picture.Orientation = 1;
+        using var packed = new MemoryStream();
+        Assert.True(
+            new JpegXlCodec().TryRecompressJpeg(
+                ByteSource.FromMemory(jpeg),
+                packed,
+                new JpegXlEncoderOptions(),
+                new DecodeLimits(),
+                TestContext.Current.CancellationToken
+            )
+        );
+        using ComicBook comic = Open([
+            ("1.bmp", Encode("bmp", new EncoderOptions())),
+            ("2.jxl", packed.ToArray()),
+            ("3.tif", turned),
+            ("4.avif", Encode("avif", new EncoderOptions())),
+            ("5.bmp", [1, 2, 3]),
+        ]);
+        using var stream = new MemoryStream();
+
+        EpubWriter.Write(comic, stream, TestContext.Current.CancellationToken);
+
+        stream.Position = 0;
+        using IBook epub = EpubPackage.Open(stream, leaveOpen: true);
+        string[] types =
+        [
+            .. epub
+                .Resources.Where(one => one.MediaType.StartsWith("image/", StringComparison.Ordinal))
+                .Select(one => one.MediaType),
+        ];
+        Assert.Equal(["image/png", "image/jpeg", "image/png", "image/jpeg", "image/bmp"], types);
+        Assert.Equal(jpeg, epub.ReadResource("EPUB/2.jxl"));
+        ImageInfo upright = codecs.Identify(ByteSource.FromMemory(epub.ReadResource("EPUB/3.tif")));
+        Assert.Equal((2, 3, 1), (upright.Width, upright.Height, upright.Orientation));
+        Assert.Contains(
+            "width=2, height=3",
+            Encoding.UTF8.GetString(comic.ReadResource(comic.Sections[2].Path)),
+            StringComparison.Ordinal
+        );
+
+        byte[] Encode(string format, EncoderOptions options)
+        {
+            using var output = new MemoryStream();
+            codecs.Encode(format, [new EncodeFrame(picture)], output, options, TestContext.Current.CancellationToken);
+            return output.ToArray();
+        }
+    }
+
+    [Fact]
     public void A_missing_file_is_told()
     {
         using ComicBook comic = Open(["1.png"]);
@@ -125,13 +186,16 @@ public sealed class ComicBookTests
         Assert.Throws<MalformedFileException>(() => comic.ReadResource("2.png"));
     }
 
-    private static ComicBook Open(string[] pictures, string? info = null)
+    private static ComicBook Open(string[] pictures, string? info = null) =>
+        Open([.. pictures.Select(name => (name, s_picture))], info);
+
+    private static ComicBook Open((string Name, byte[] Bytes)[] pictures, string? info = null)
     {
         using var file = new MemoryStream();
         using (var archive = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
         {
-            foreach (string name in pictures)
-                Write(name, s_picture);
+            foreach ((string name, byte[] bytes) in pictures)
+                Write(name, bytes);
             if (info is not null)
                 Write("ComicInfo.xml", Encoding.UTF8.GetBytes(info));
 

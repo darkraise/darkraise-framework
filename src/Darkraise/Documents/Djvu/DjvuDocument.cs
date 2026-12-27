@@ -81,6 +81,31 @@ public sealed class DjvuDocument : IDisposable
     /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
     public IReadOnlyList<DjvuOutlineItem> GetOutline() => _outline ??= OutlineReader.Read(this);
 
+    /// <summary>
+    /// Reads what the document says about itself, on its first page: names such as <c>title</c>, <c>author</c> and <c>year</c>,
+    /// which are the same in upper and lower case. It is not kept.
+    /// </summary>
+    /// <exception cref="MalformedFileException">The first page is damaged.</exception>
+    /// <exception cref="UnsupportedFormatException">The first page needs a file that is not there.</exception>
+    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    public IReadOnlyDictionary<string, string> GetMetadata()
+    {
+        var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Expression note in Pages.Count == 0 ? [] : PageNotes.Read(Pages[0]))
+        {
+            if (note.Head != "metadata")
+                continue;
+            foreach (Expression item in note.Items.Skip(1))
+            {
+                if (item is { Head: { Length: > 0 } name, Items: [_, { Text: { } text }, ..] })
+                    all.TryAdd(name, text);
+            }
+        }
+
+        return all;
+    }
+
     /// <summary>Closes the file.</summary>
     public void Dispose() => _file.Dispose();
 

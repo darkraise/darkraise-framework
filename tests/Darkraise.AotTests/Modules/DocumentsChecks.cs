@@ -112,6 +112,12 @@ internal static class DocumentsChecks
             found == "9cf11215c05369f7fc0d57d83179e46cbdf6cc45d1aee5832cc7df9c78cfb11b",
             $"the hash of the page is {found}"
         );
+
+        using var book = new DjvuBook(document);
+        using var file = new MemoryStream();
+        EpubWriter.Write(book, file);
+        EpubValidationReport report = EpubValidator.Validate(new MemoryStream(file.ToArray()));
+        context.Require(report.IsValid, $"the EPUB of the page has faults: {string.Join("; ", report.Findings)}");
     }
 
     private static void Convert(CheckContext context)

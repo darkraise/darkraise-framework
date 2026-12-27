@@ -75,7 +75,12 @@ internal static class EpubConverter
             string type = MediaTypes.Clean(file.MediaType);
             // Pictures with the end of another format in their names are not rare, in comics above all.
             if (MediaTypes.IsImage(type) && type != MediaTypes.Svg)
+            {
+                if (MediaTypes.ImageOf(bytes) is null && EpubPictures.Convert(bytes, cancellationToken) is { } converted)
+                    bytes = converted;
                 type = MediaTypes.ImageOf(bytes) ?? type;
+            }
+
             string id = string.Create(CultureInfo.InvariantCulture, $"file-{ids.Count + 1}");
             ids.Add(file.Path, id);
             var properties = new SortedSet<string>(StringComparer.Ordinal);

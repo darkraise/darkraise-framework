@@ -1,6 +1,4 @@
 using System.Globalization;
-using Darkraise.Documents.Djvu.Coding;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Documents.Djvu.Content;
@@ -8,33 +6,19 @@ namespace Darkraise.Documents.Djvu.Content;
 /// <summary>Reads the links in the notes of a page (DjVu 3 specification, 8.3.4).</summary>
 internal static class LinkReader
 {
-    // How much the notes of a page may have together.
-    private const int MaxNoteBytes = 1 << 24;
-
     internal static IReadOnlyList<DjvuLink> Read(DjvuPage page, DjvuDocument document)
     {
         var links = new List<DjvuLink>();
         var places = new PagePlaces(page.Info);
-        long left = Math.Min(MaxNoteBytes, page.Options.MaxPartBytes);
-        int expressions = 0;
-        foreach (DjvuPart part in page.GetParts().Where(part => part.Name is "ANTa" or "ANTz"))
+        foreach (Expression note in PageNotes.Read(page))
         {
-            byte[] data = part.Name == "ANTz" ? BzzDecoder.Decode(part.Read(), left) : part.Read();
-            left -= data.Length;
-            if (left < 0)
-                throw new ImageLimitExceededException("The notes on a page of the DjVu file are too long.");
-            foreach (Expression note in Expression.Read(data, ref expressions))
-            {
-                if (note is not { Head: "maparea", Items: [_, var address, var description, { Head: { } shape } area, ..] })
-                    continue;
-                string target = (address.Head == "url" ? address.Items.ElementAtOrDefault(1) : address)?.Text ?? "";
-                if (target.Length == 0 || ReadNumbers(area) is not { } numbers)
-                    continue;
-                if (Place(shape, numbers, places) is var (bounds, points))
-                    links.Add(
-                        new DjvuLink(target, document.FindPage(target, page.Index), description.Text ?? "", bounds, points)
-                    );
-            }
+            if (note is not { Head: "maparea", Items: [_, var address, var description, { Head: { } shape } area, ..] })
+                continue;
+            string target = (address.Head == "url" ? address.Items.ElementAtOrDefault(1) : address)?.Text ?? "";
+            if (target.Length == 0 || ReadNumbers(area) is not { } numbers)
+                continue;
+            if (Place(shape, numbers, places) is var (bounds, points))
+                links.Add(new DjvuLink(target, document.FindPage(target, page.Index), description.Text ?? "", bounds, points));
         }
 
         return links;
