@@ -19,6 +19,9 @@ internal ref struct MaskDecoder
     // How many pixels the shapes of a part may have together.
     private const long MaxPixels = 1L << 27;
 
+    // What a shape takes beside its pixels: very many tiny ones are large together too.
+    private const int PixelsOfAShape = 128;
+
     private readonly byte[] _direct = new byte[1 << 10];
     private readonly byte[] _refined = new byte[1 << 11];
     private readonly CancellationToken _cancellationToken;
@@ -179,7 +182,7 @@ internal ref struct MaskDecoder
                 : model.Height + (long)_numbers.HeightChange.Read(ref _decoder, ZpNumber.Least, ZpNumber.Most);
         if (width < 0 || height < 0)
             throw DjvuFile.Damaged("a shape has no size");
-        _pixels += width * height;
+        _pixels += (width * height) + PixelsOfAShape;
         if (width * height > MaxShapePixels || _pixels > _maxPixels)
             throw new ImageLimitExceededException("The shapes of a mask have too many pixels.");
         if (width == 0 || height == 0)

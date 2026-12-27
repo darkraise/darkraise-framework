@@ -175,6 +175,20 @@ public sealed class HostileDjvuTests
     }
 
     [Fact]
+    public void Very_many_tiny_shapes_take_little_memory()
+    {
+        byte[] file = Convert.FromBase64String(
+            "QVQmVEZPUk0AAAKwREpWVUlORk8AAAAKAPAAtBgAZAEAFlNqYnoAAACSRv////////////+PDQAAAAAAAP////////////////////8BAAAAAAD//////wAAAA=="
+        );
+        using DjvuDocument document = Open(file, new DjvuOptions { MaxPixels = 1 << 18 });
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 16 << 20);
+    }
+
+    [Fact]
     public void A_page_that_would_be_drawn_too_large_is_refused()
     {
         using DjvuDocument document = Open(Form("DJVU", Info(100, 100)));
@@ -243,7 +257,8 @@ public sealed class HostileDjvuTests
         catch (FileFormatException) { }
     }
 
-    private static DjvuDocument Open(byte[] file) => DjvuDocument.Open(ByteSource.FromMemory(file));
+    private static DjvuDocument Open(byte[] file, DjvuOptions? options = null) =>
+        DjvuDocument.Open(ByteSource.FromMemory(file), options);
 
     private static byte[] Info(int width, int height)
     {
