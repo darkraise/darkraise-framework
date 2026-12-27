@@ -19,6 +19,8 @@
 | 19 pages of ten real scans against DjVuLibre | equal, text too |
 | unit tests, with analysers | 46 run, 0 failed |
 | corpus, fuzz replay, vector and native-check registry tests | 43,322 run, 0 failed |
+| fuzz `djvu-read` at `fc966508b1` | one finding after 817 s and 1.6 million runs, fixed in `da5c009ec8` |
+| fuzz `djvu-read` at `da5c009ec8` | clean, 1,735,865 runs in 1,200 s |
 | Windows, macOS, Arm, the NativeAOT app with 343 checks | not run yet |
 
 ## Review
