@@ -4,7 +4,7 @@
 **Approved:** 2026-12-27, as recommended
 **Branch:** feat/remote-windows-suite
 **From:** feat/remote-net at 0ddf9ebc9
-**Closed:** -
+**Closed:** 2026-12-27 — accepted with item 5 open; the branch is kept
 **Lands by:** keep
 
 ## Asked

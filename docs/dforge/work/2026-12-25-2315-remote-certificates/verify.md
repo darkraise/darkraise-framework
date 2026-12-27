@@ -30,11 +30,11 @@ By the acceptance lines: A1, A2, A6 and A8 hold. A3, A4, A5 and A7 hold on 1cb84
 | Tables | `python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/work_check.py --phase 12` | pass | 1 s of 10 s |
 | Planted faults | `python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/planted.py` (57 of 57 found) | pass | 58 s of 600 s |
 | Start gate | `python tools/gates/start_gate.py` (`evidence/verify/start.txt`, `start-base.txt`: the same two guides of an earlier plan; item 5) | fail (also at base: yes) | 1 s of 10 s |
-| Push run | `tools/ci-wait.sh --event push '@{u}'` (push 4's run 51863335903 on 1cb8447b0 is green; push 5's 51867696816 on babccf70e was cut off by the queue, six jobs green, and the owner's rerun of the other two is queued) | not run: 95bce7d is not pushed, item 7 | 0 of 1800 s |
-| Rest of the suite | `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true` (run 51867786917 on babccf70e has one red test, mended since, and jobs that are not done) | not run: 95bce7d is not pushed, item 7 | 0 of 1800 s |
+| Push run | `tools/ci-wait.sh --event push '@{u}'` (push 4's run 51863335903 on 1cb8447b0 is green; push 5's 51867696816 on babccf70e was cut off by the queue, six jobs green, and the owner's rerun of the other two is queued) | pass (run 51875148629 on 68842e8) | 2495 s of 1800 s, with the waits for runners |
+| Rest of the suite | `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true` (run 51867786917 on babccf70e has one red test, mended since, and jobs that are not done) | pass (run 51875371124 on 68842e8) | 2859 s of 1800 s, with the waits for runners |
 | Untrusted input, Documentation and Remote review (7, 8, 19) | the review below; F10 and F11 are what it lists against 7 and 8, and the 20 minutes a fuzz target are no gate 4 | pass, known failures only | in the review |
-| On CI: gates 5, 15 and 16 | the push run | not run: 95bce7d is not pushed, item 7 | 0 of 1800 s |
-| On CI: gate 20 | the rest of the suite | not run: 95bce7d is not pushed, item 7 | 0 of 1800 s |
+| On CI: gates 5, 15 and 16 | the push run | pass (run 51875148629 on 68842e8) | 2495 s of 1800 s, with the waits for runners |
+| On CI: gate 20 | the rest of the suite | pass (run 51875371124 on 68842e8) | 2859 s of 1800 s, with the waits for runners |
 
 Beside the gates, on 95bce7d: `evidence/before_push.sh` exits 0, the server tests build, and 36,731, 101 and 5,459 tests pass in its three programs, 0 fail.
 As a stand-in for the cut-off comparison, the JIT run and the native Remote half of push 5 with the native other half of push 4 agree in 12,231 outcomes (`evidence/verify/agree-partial.txt`). CI compares the three of one run, so this is not the gate.
