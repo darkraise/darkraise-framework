@@ -39,6 +39,17 @@ public sealed class PolygonMeshFileTests
     }
 
     [Fact]
+    public void AShadeStepOnRoundedNormals_IsWrittenAndReadAgain()
+    {
+        const string Coloured = """, "colours": [{ "name": "Col", "values": [1,1,1,1, 1,1,1,1, 1,1,1,1] }]""";
+        const string Steps = """, "steps": [{ "do": "shade", "distance": 1, "rounded": true }]""";
+
+        PolygonMeshFile again = PolygonMeshFile.Read(Write(Read(Triangle + Coloured + Steps)));
+
+        Assert.Equal(new ShadeStep(32, 1, 0, Rounded: true), Assert.Single(again.Steps));
+    }
+
+    [Fact]
     public void WrittenAndReadAgain_IsTheSameToTheBit()
     {
         // The next value above a third, the smallest number there is, and a zero with a sign.

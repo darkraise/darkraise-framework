@@ -243,6 +243,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     json.WriteNumber("rays", shade.Rays);
                     json.WriteNumber("distance", shade.Distance);
                     json.WriteNumber("least", shade.Least);
+                    if (shade.Rounded)
+                        json.WriteBoolean("rounded", true);
                     break;
                 case ReduceStep reduce:
                     json.WriteNumber("triangles", reduce.Triangles);
@@ -365,13 +367,14 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     node.Find("rounded") is FileNode rounded && rounded.Flag()
                 );
             case "shade":
-                node.Allow("do", "rays", "distance", "least");
+                node.Allow("do", "rays", "distance", "least", "rounded");
                 if (mesh.Colours.Count == 0)
                     throw node.Refuse("there is no layer in 'colours' to shade");
                 return new ShadeStep(
                     node.Find("rays") is FileNode rays ? Whole(rays, 1, limits.MaxRays) : 32,
                     (float)node.Need("distance").Number(1e-6, Largest),
-                    node.Find("least") is FileNode least ? (float)least.Number(0, 1) : 0
+                    node.Find("least") is FileNode least ? (float)least.Number(0, 1) : 0,
+                    node.Find("rounded") is FileNode shadeRounded && shadeRounded.Flag()
                 );
             case "reduce":
                 node.Allow("do", "triangles");

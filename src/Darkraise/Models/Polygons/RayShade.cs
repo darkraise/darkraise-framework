@@ -43,7 +43,9 @@ public static class RayShade
         ArgumentOutOfRangeException.ThrowIfGreaterThan(step.Rays, (limits ?? PolygonLimits.Default).MaxRays, nameof(step));
         if (mesh.Colours.Count == 0)
             throw new ArgumentException("The mesh has no colour layer to shade.", nameof(mesh));
-        Vector3[] normals = NormalSmoothing.ByPoint(mesh, parallel.CancellationToken);
+        Vector3[] normals = step.Rounded
+            ? NormalSmoothing.AsStored(mesh, parallel.CancellationToken)
+            : NormalSmoothing.ByPoint(mesh, parallel.CancellationToken);
         float[] open = OpenShares(mesh, normals, step, parallel);
 
         PolygonLayer<Vector4> layer = mesh.Colours[0];
@@ -114,8 +116,9 @@ public static class RayShade
     {
         if (Math.Abs(normal.X) + Math.Abs(normal.Y) < Upright)
         {
-            var west = new Double3(-1, 0, 0);
-            return (west, Double3.Cross(normal, west));
+            // Such a normal's noise still counts: one that looks up and leans to the east by a hair is turned half round.
+            var side = new Double3(normal.Z > 0 && double.IsNegative(normal.X) ? 1 : -1, 0, 0);
+            return (side, Double3.Cross(normal, side));
         }
 
         Double3 up = (new Double3(0, 0, 1) - (normal * normal.Z)).Unit();

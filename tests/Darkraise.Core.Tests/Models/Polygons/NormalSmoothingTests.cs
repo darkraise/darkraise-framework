@@ -126,7 +126,7 @@ public sealed class NormalSmoothingTests
     public void RoundedNormals_TiltByWholeStepsOfTheMeanEdgeAngle()
     {
         PolygonMesh hills = Polygons.Grid(6, 6, (x, y) => 0.3f * MathF.Sin(x * 1.7f) * MathF.Cos(y * 1.3f));
-        Vector3[] own = NormalSmoothing.ByPoint(hills);
+        Vector3[] own = NormalSmoothing.AsStored(hills, default);
 
         PolygonMesh fine = NormalSmoothing.Even(hills, Twice);
         PolygonMesh rounded = NormalSmoothing.Even(hills, Twice with { Rounded = true });
@@ -138,7 +138,7 @@ public sealed class NormalSmoothingTests
             int point = (row * 7) + column;
             Vector3 at = hills.Points.Span[point];
             double mean = new[] { point - 7, point - 1, point + 1, point + 7 }.Average(other =>
-                Angle(hills.Points.Span[other] - at, own[point])
+                SingleNormals.Angle(Vector3.Dot(Vector3.Normalize(hills.Points.Span[other] - at), own[point]))
             );
             double steps = Angle(At(rounded, point), own[point]) / mean * 32767;
             Assert.True(Math.Abs(steps - Math.Round(steps)) < 0.02, $"point {point}: {steps} steps");
@@ -151,21 +151,79 @@ public sealed class NormalSmoothingTests
     }
 
     [Fact]
-    public void RoundedNormals_OfAFlatSheetAndOfTwoFansAtOnePoint_StayAsTheyAre()
+    public void NormalsThatCameWithTheMesh_AreRoundedFromTheFacesOwn_AndAlreadyRoundedOnesStay()
     {
-        PolygonMesh sheet = Polygons.Grid(2, 2);
-        // Two triangles that touch in one point.
-        PolygonMesh bow = Polygons.Of(
-            [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0.5f), new(-1, 0, 0), new(-1, -1, 0.2f)],
-            [0, 1, 2],
-            [0, 3, 4]
-        );
+        PolygonMesh hills = Polygons.Grid(6, 6, (x, y) => 0.3f * MathF.Sin(x * 1.7f) * MathF.Cos(y * 1.3f));
+        PolygonMesh fine = NormalSmoothing.Even(hills, Twice);
+        var onlyRound = new EvenNormalsStep(1, [], Rounded: true);
 
+        PolygonMesh rounded = NormalSmoothing.Even(fine, onlyRound);
+        PolygonMesh again = NormalSmoothing.Even(rounded, onlyRound);
+
+        PolygonMesh atOnce = NormalSmoothing.Even(hills, Twice with { Rounded = true });
+        for (int i = 0; i < fine.Normals.Length; i++)
+        {
+            Assert.InRange(Angle(atOnce.Normals.Span[i], rounded.Normals.Span[i]), 0, 1e-4);
+            Assert.InRange(Angle(rounded.Normals.Span[i], again.Normals.Span[i]), 0, 1e-4);
+        }
+
+        Assert.NotEqual(fine.Normals.ToArray(), rounded.Normals.ToArray());
+    }
+
+    [Theory]
+    [InlineData(0.6, 0)]
+    [InlineData(-0.6, 0)]
+    [InlineData(1, 1)]
+    [InlineData(-1, -1)]
+    public void ARoundedNormal_ThatTurnsLessThan08DegreesFromItsFirstEdge_LiesOnThatEdge(double turn, double expected)
+    {
+        // The middle's first face, the lower left one, leaves it along -X.
+        PolygonMesh sheet = Polygons.Grid(2, 2);
+        double along = (180 + turn) * Math.PI / 180;
+        var tilted = new Vector3(0.5f * (float)Math.Cos(along), 0.5f * (float)Math.Sin(along), MathF.Sqrt(0.75f));
+        PolygonMesh given = sheet.With(normals: Enumerable.Repeat(tilted, sheet.Corners.Length).ToArray());
+
+        Vector3 rounded = At(NormalSmoothing.Even(given, new EvenNormalsStep(1, [], Rounded: true)), 4);
+
+        Assert.InRange((Math.Atan2(-rounded.Y, -rounded.X) * 180 / Math.PI) - expected, -0.01, 0.01);
+        Assert.InRange(Angle(rounded, Vector3.UnitZ) * 180 / Math.PI, 29.95, 30.05);
+    }
+
+    [Fact]
+    public void RoundedNormals_OfAFlatSheet_StayAsTheyAre() =>
         Assert.All(
-            NormalSmoothing.Even(sheet, Twice with { Rounded = true }).Normals.ToArray(),
+            NormalSmoothing.Even(Polygons.Grid(2, 2), Twice with { Rounded = true }).Normals.ToArray(),
             n => Assert.Equal(Vector3.UnitZ, n)
         );
-        Assert.Equal(At(NormalSmoothing.Even(bow, Twice), 0), At(NormalSmoothing.Even(bow, Twice with { Rounded = true }), 0));
+
+    [Theory]
+    // They touch in the point alone, or have an edge in common along which both run the same way.
+    [InlineData(3, 4)]
+    [InlineData(1, 3)]
+    public void FacesThatDoNotHangTogetherAtAPoint_RoundItsNormalEachForItself(int second, int third)
+    {
+        Vector3[] points = [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0.5f), new(-1, 0.2f, 0), new(-1, -1, 0.2f)];
+        int[][] faces =
+        [
+            [0, 1, 2],
+            [0, second, third],
+        ];
+
+        Vector3[] both = Rounded(faces);
+
+        Assert.Equal([both[0], both[3]], [Rounded(faces[0])[0], Rounded(faces[1])[0]]);
+        Assert.NotEqual(both[0], both[3]);
+
+        Vector3[] Rounded(params int[][] of)
+        {
+            Vector3[] given = [.. Enumerable.Repeat(Vector3.UnitZ, of.Length * 3)];
+            return
+            [
+                .. NormalSmoothing
+                    .Even(Polygons.Of(points, of).With(normals: given), new EvenNormalsStep(1, [], Rounded: true))
+                    .Normals.Span,
+            ];
+        }
     }
 
     [Fact]

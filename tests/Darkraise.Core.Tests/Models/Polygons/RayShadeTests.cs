@@ -81,6 +81,9 @@ public sealed class RayShadeTests
     [Theory]
     [InlineData(0, 0, 1, -1, 0)]
     [InlineData(0, 0, -1, -1, 0)]
+    [InlineData(1e-7f, 0, 1, -1, 0)]
+    [InlineData(-1e-7f, 0, 1, 1, 0)]
+    [InlineData(-1e-7f, 0, -1, -1, 0)]
     [InlineData(1, 0, 0, 0, 1)]
     [InlineData(0, 1, 0, -1, 0)]
     public void TheFirstRay_LeansTheSameWayForTheSameNormal(float x, float y, float z, float leansX, float leansY)

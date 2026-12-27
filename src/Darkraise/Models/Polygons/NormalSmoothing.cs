@@ -38,7 +38,9 @@ public static class NormalSmoothing
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(step);
         mesh.Check();
-        Double3[] own = PointNormals(mesh, cancellationToken);
+        Double3[] own = step.Rounded
+            ? [.. AsStored(mesh, cancellationToken).Select(normal => new Double3(normal))]
+            : PointNormals(mesh, cancellationToken);
         int[] corners = mesh.Corners.ToArray();
         bool[] soft = SoftPoints(mesh, corners, step.Materials);
         int[] group = Groups(mesh.Points.Span, own, soft, cancellationToken);
@@ -76,14 +78,16 @@ public static class NormalSmoothing
                 wanted[i] = normals[group[i]];
         }
 
-        if (step.Rounded)
-            NormalRounding.Round(graph, mesh.Points.Span, own, wanted, cancellationToken);
-
-        var byCorner = new Vector3[corners.Length];
-        for (int i = 0; i < corners.Length; i++)
-            byCorner[i] = wanted[corners[i]].ToSingle();
+        Vector3[] made = [.. wanted.Select(normal => normal.ToSingle())];
+        Vector3[] byCorner = step.Rounded
+            ? NormalRounding.Round(graph, mesh.Points.Span, made, cancellationToken)
+            : [.. corners.Select(point => made[point])];
         return mesh.With(normals: byCorner);
     }
+
+    /// <summary>One normal for each point, to the last digit as programs reckon them that keep normals rounded.</summary>
+    internal static Vector3[] AsStored(PolygonMesh mesh, CancellationToken cancellationToken) =>
+        SingleNormals.OfPoints(mesh.Points.Span, mesh.Corners.Span, mesh.Sizes.Span, mesh.Normals.Span, cancellationToken);
 
     private static Double3[] PointNormals(PolygonMesh mesh, CancellationToken cancellationToken)
     {
@@ -98,19 +102,14 @@ public static class NormalSmoothing
             if ((face & 0xFFF) == 0)
                 cancellationToken.ThrowIfCancellationRequested();
             ReadOnlySpan<int> own = corners.Slice(first, sizes[face]);
-            if (given.Length > 0)
-            {
-                for (int i = 0; i < own.Length; i++)
-                    normals[own[i]] += new Double3(given[first + i]);
-                continue;
-            }
-
-            Double3 normal = FaceNormal(own, points);
+            Double3 normal = given.IsEmpty ? FaceNormal(own, points) : default;
             for (int i = 0; i < own.Length; i++)
             {
                 var at = new Double3(points[own[i]]);
                 Double3 back = (new Double3(points[own[(i + own.Length - 1) % own.Length]]) - at).Unit();
                 Double3 on = (new Double3(points[own[(i + 1) % own.Length]]) - at).Unit();
+                if (!given.IsEmpty)
+                    normal = new Double3(given[first + i]);
                 normals[own[i]] += normal * Math.Acos(Math.Clamp(Double3.Dot(back, on), -1, 1));
             }
         }

@@ -4,188 +4,164 @@ namespace Darkraise.Models.Polygons;
 
 /// <summary>
 /// Rounds normals to two angles of 16 bits, counted from the mesh's own normal at the point, as modelling programs do that
-/// keep edited normals small. A ray that grazes an edge is decided by the last digits of the normal it is turned by, so
+/// keep edited normals small. Faces that hang together at a point share a normal there; others round it for themselves. A ray that grazes an edge is decided by the last digits of the normal it is turned by, so
 /// only with the same rounding does shade come out as such a program would have it.
 /// </summary>
 /// <remarks>
 /// The first angle is the tilt away from the own normal, in steps of the mean angle between that normal and the edges
-/// at the point. The second goes round the normal, from the edge the point's first face leaves by, in steps of the whole
-/// turn or, at a border, of the part the faces take up. The cosines are taken in single precision and turned back by a
-/// cubic, on purpose: near a flat tilt that decides which step comes out.
+/// at the point. The second goes round the normal, from the edge the first of these faces leaves by, in steps of the whole
+/// turn or, at a border, of the part the faces take up. All of it is reckoned in single precision, on purpose: near a flat
+/// tilt the last digit decides which step comes out.
 /// </remarks>
 internal static class NormalRounding
 {
     private const float Steps = short.MaxValue;
 
-    // Two directions whose parts differ by less than this are taken as one.
+    // Two directions whose parts differ by less than this are taken as one, and a turn whose cosine is this near to 1
+    // (0.8 degrees) as none.
     private const float Same = 1e-4f;
 
-    /// <summary>Rounds <paramref name="wanted"/>, a normal for each point, in place.</summary>
+    /// <summary>The rounded normal of each corner.</summary>
     /// <param name="graph">The faces.</param>
     /// <param name="points">The points.</param>
-    /// <param name="own">The mesh's own normal at each point.</param>
-    /// <param name="wanted">The normals to round.</param>
+    /// <param name="normals">The normals to round, one for each point.</param>
     /// <param name="cancellationToken">Stops the work.</param>
-    public static void Round(
+    public static Vector3[] Round(
         FaceGraph graph,
         ReadOnlySpan<Vector3> points,
-        Double3[] own,
-        Double3[] wanted,
+        ReadOnlySpan<Vector3> normals,
         CancellationToken cancellationToken
     )
     {
-        (int[] first, (int Next, int Previous)[] ways) = WaysAt(graph);
-        var fan = new List<int>();
-        for (int point = 0; point < wanted.Length; point++)
+        Vector3[] faces = SingleNormals.OfFaces(points, graph.Corners, graph.Sizes, cancellationToken);
+        int[] fans = graph.Fans(cancellationToken);
+        Way[] ways = Ways(graph);
+        // The corner by which a face leaves a point along an edge, for both ends of the edge.
+        int[] leaving = new int[graph.EdgeEnds.Count * 2];
+        int[] start = [.. fans];
+        for (int corner = 0; corner < fans.Length; corner++)
         {
-            if ((point & 0xFFF) == 0)
-                cancellationToken.ThrowIfCancellationRequested();
-            ReadOnlySpan<(int Next, int Previous)> here = ways.AsSpan(first[point]..first[point + 1]);
-            // Where faces make no single fan there is no edge to count from; such a point keeps its normal.
-            if (TryFan(here, fan, out bool closed))
-                wanted[point] = Rounded(points, point, fan, closed, own[point].ToSingle(), wanted[point].ToSingle());
+            int edge = graph.Edge[corner];
+            if (graph.IsBorder(edge))
+                start[fans[corner]] = corner;
+            else
+                leaving[End(edge, corner)] = corner;
         }
+
+        var rounded = new Vector3[fans.Length];
+        var fan = new List<Way>();
+        for (int first = 0; first < fans.Length; first++)
+        {
+            if ((first & 0xFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            if (fans[first] != first)
+                continue;
+            fan.Clear();
+            int corner = start[first];
+            bool closed;
+            do
+            {
+                fan.Add(ways[corner]);
+                closed = !graph.IsBorder(ways[corner].Coming);
+                if (closed)
+                    corner = leaving[End(ways[corner].Coming, corner)];
+            } while (closed && corner != start[first]);
+
+            int point = graph.Corners[first];
+            rounded[first] = Rounded(points, points[point], faces, fan, closed, normals[point]);
+        }
+
+        for (int corner = 0; corner < fans.Length; corner++)
+            rounded[corner] = rounded[fans[corner]];
+        return rounded;
+
+        int End(int edge, int corner) => (edge * 2) + (graph.EdgeEnds[edge].A == graph.Corners[corner] ? 0 : 1);
     }
 
-    private static Double3 Rounded(
+    private static Vector3 Rounded(
         ReadOnlySpan<Vector3> points,
-        int point,
-        List<int> fan,
+        Vector3 at,
+        Vector3[] faces,
+        List<Way> fan,
         bool closed,
-        Vector3 own,
         Vector3 wanted
     )
     {
-        wanted /= wanted.Length();
-        var normal = new Double3(own);
+        // The edges of the fan; a closed one ends on the edge it began with, which counts once.
+        Vector3 begin = SingleNormals.Unit(points[fan[0].Next] - at);
+        Vector3 edge = begin;
+        Vector3 own = default;
+        foreach (Way way in fan)
+        {
+            Vector3 next = SingleNormals.Unit(points[way.Previous] - at);
+            own += faces[way.Face] * SingleNormals.Angle(SingleNormals.Dot(edge, next));
+            edge = next;
+        }
+
+        own = SingleNormals.Unit(own);
+        wanted = SingleNormals.Unit(wanted);
         Vector3 apart = Vector3.Abs(wanted - own);
         if (!(MathF.Max(apart.X, MathF.Max(apart.Y, apart.Z)) >= Same))
-            return normal;
+            return own;
 
-        double mean = 0;
-        var at = new Double3(points[point]);
-        foreach (int other in fan)
-            mean += Angle((new Double3(points[other]) - at).Unit(), normal);
-        mean /= fan.Count;
-        Double3 from = Flat(new Double3(points[fan[0]]) - at, normal);
-        Double3 across = Double3.Cross(normal, from);
-        double whole = closed ? Math.Tau : Around(Flat(new Double3(points[fan[^1]]) - at, normal), from, across);
-        double tilt = Rounded(CubicAngle(Dot(own, wanted)), mean);
-        double turn = Rounded(Around(Flat(new Double3(wanted), normal), from, across), whole);
+        float mean = SingleNormals.Angle(SingleNormals.Dot(begin, own));
+        for (int i = 0; i < fan.Count - (closed ? 1 : 0); i++)
+            mean += SingleNormals.Angle(SingleNormals.Dot(SingleNormals.Unit(points[fan[i].Previous] - at), own));
+        mean /= fan.Count + (closed ? 0 : 1);
+        Vector3 from = Flat(begin, own, SingleNormals.Dot(begin, own));
+        Vector3 across = SingleNormals.Unit(SingleNormals.Cross(own, from));
+        float whole = closed ? MathF.Tau : Around(Flat(edge, own, SingleNormals.Dot(edge, own)), from, across);
+        float cosine = SingleNormals.Dot(own, wanted);
+        Vector3 aim = Flat(wanted, own, cosine);
+        float tilt = Rounded(SingleNormals.Angle(cosine), mean);
+        float turn = SingleNormals.Dot(from, aim) < 1 - Same ? Rounded(Around(aim, from, across), whole) : 0;
 
-        (double sinTilt, double cosTilt) = Math.SinCos(tilt);
-        (double sinTurn, double cosTurn) = Math.SinCos(turn);
-        return (normal * cosTilt) + (((from * cosTurn) + (across * sinTurn)) * sinTilt);
+        (float sinTilt, float cosTilt) = ((float)Math.Sin(tilt), (float)Math.Cos(tilt));
+        (float along, float aside) = (sinTilt * (float)Math.Cos(turn), sinTilt * (float)Math.Sin(turn));
+        return new Vector3(
+            (own.X * cosTilt) + (from.X * along) + (across.X * aside),
+            (own.Y * cosTilt) + (from.Y * along) + (across.Y * aside),
+            (own.Z * cosTilt) + (from.Z * along) + (across.Z * aside)
+        );
     }
 
-    /// <summary>An angle in steps of a part of the turn, and beyond that part in steps of the rest.</summary>
-    private static double Rounded(double angle, double part) =>
-        angle <= part
-            ? Math.Round(angle / part * Steps) / Steps * part
-            : Math.Tau - (Math.Round((Math.Tau - angle) / (Math.Tau - part) * Steps) / Steps * (Math.Tau - part));
-
-    /// <summary>
-    /// The points around <paramref name="fan"/>'s middle in the order of its faces, from the first corner's next point or,
-    /// at a border, from where the faces begin. A closed fan has its first point once.
-    /// </summary>
-    private static bool TryFan(ReadOnlySpan<(int Next, int Previous)> ways, List<int> fan, out bool closed)
+    /// <summary>An angle in steps of a part of the turn, and beyond that part, counted back, in steps of the rest.</summary>
+    private static float Rounded(float angle, float part)
     {
-        fan.Clear();
-        closed = true;
-        if (ways.Length == 0)
-            return false;
-        int start = ways[0].Next;
-        foreach ((int next, _) in ways)
-        {
-            if (Find(ways, next, byNext: false) >= 0)
-                continue;
-            if (!closed)
-                return false;
-            closed = false;
-            start = next;
-        }
-
-        fan.Add(start);
-        for (int step = 0; step < ways.Length; step++)
-        {
-            int face = Find(ways, fan[^1], byNext: true);
-            if (face < 0)
-                return false;
-            fan.Add(ways[face].Previous);
-            if (step < ways.Length - 1 && fan[^1] == start)
-                return false;
-        }
-
-        if (closed)
-            fan.RemoveAt(fan.Count - 1);
-        return true;
+        if (angle <= part)
+            return part * (Step(angle / part) / Steps);
+        float rest = MathF.Tau - part;
+        return rest * (-Step((MathF.Tau - angle) / rest) / Steps);
     }
 
-    /// <summary>The only face that has a point on this side; less than 0 when none or two have it.</summary>
-    private static int Find(ReadOnlySpan<(int Next, int Previous)> ways, int point, bool byNext)
-    {
-        int found = -1;
-        for (int i = 0; i < ways.Length; i++)
-        {
-            if ((byNext ? ways[i].Next : ways[i].Previous) != point)
-                continue;
-            if (byNext && found >= 0)
-                return -1;
-            found = i;
-        }
+    private static float Step(float share) => MathF.Floor((share * Steps) + 0.5f);
 
-        return found;
-    }
-
-    /// <summary>For each point its corners in their order, each with the next and the previous point of its face.</summary>
-    private static (int[] First, (int Next, int Previous)[] Ways) WaysAt(FaceGraph graph)
+    private static Way[] Ways(FaceGraph graph)
     {
-        int[] first = new int[graph.PointCount + 1];
-        foreach (int point in graph.Corners)
-            first[point + 1]++;
-        for (int i = 0; i < graph.PointCount; i++)
-            first[i + 1] += first[i];
-        int[] filled = first[..^1];
-        var ways = new (int, int)[graph.Corners.Length];
-        int corner = 0;
-        foreach (int size in graph.Sizes)
+        var ways = new Way[graph.Corners.Length];
+        int first = 0;
+        for (int face = 0; face < graph.Sizes.Length; first += graph.Sizes[face++])
         {
+            int size = graph.Sizes[face];
             for (int i = 0; i < size; i++)
             {
-                (int next, int previous) = (corner + ((i + 1) % size), corner + ((i + size - 1) % size));
-                ways[filled[graph.Corners[corner + i]]++] = (graph.Corners[next], graph.Corners[previous]);
+                (int next, int previous) = (first + ((i + 1) % size), first + ((i + size - 1) % size));
+                ways[first + i] = new Way(face, graph.Corners[next], graph.Corners[previous], graph.Edge[previous]);
             }
-
-            corner += size;
         }
 
-        return (first, ways);
+        return ways;
     }
 
-    private static Double3 Flat(Double3 way, Double3 normal) => (way - (normal * Double3.Dot(way, normal))).Unit();
+    /// <summary>What is left of a direction beside a normal, with length 1.</summary>
+    private static Vector3 Flat(Vector3 way, Vector3 normal, float along) => SingleNormals.Unit(way - (normal * along));
 
-    private static double Around(Double3 way, Double3 from, Double3 across)
+    private static float Around(Vector3 way, Vector3 from, Vector3 across)
     {
-        double angle = Math.Atan2(Double3.Dot(across, way), Double3.Dot(from, way));
-        return angle < 0 ? angle + Math.Tau : angle;
+        float angle = SingleNormals.Angle(SingleNormals.Dot(from, way));
+        return SingleNormals.Dot(across, way) < 0 ? MathF.Tau - angle : angle;
     }
 
-    private static double Angle(Double3 a, Double3 b) => Math.Acos(Math.Clamp(Double3.Dot(a, b), -1, 1));
-
-    // Summed from X to Z and nothing else: another order gives another last bit.
-    private static float Dot(Vector3 a, Vector3 b)
-    {
-        float sum = a.X * b.X;
-        sum += a.Y * b.Y;
-        return sum + (a.Z * b.Z);
-    }
-
-    /// <summary>The angle of a cosine by a cubic, good to 0.0004 radians.</summary>
-    private static float CubicAngle(float cosine)
-    {
-        float x = MathF.Min(MathF.Abs(cosine), 1);
-        float cubic = 1.5707963267f + (x * (-0.213300989f + (x * (0.077980478f + (x * -0.02164095f)))));
-        float angle = MathF.Sqrt(1 - x) * cubic;
-        return cosine < 0 ? MathF.PI - angle : angle;
-    }
+    /// <summary>A corner: its face, the points the face goes on to and comes from there, and the edge it comes by.</summary>
+    private readonly record struct Way(int Face, int Next, int Previous, int Coming);
 }

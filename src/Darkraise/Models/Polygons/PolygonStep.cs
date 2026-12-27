@@ -67,8 +67,12 @@ public sealed record EvenNormalsStep(int Passes, IReadOnlyList<string> Materials
 /// <param name="Rays">How many rays leave each point, spread over the half of the sky it faces.</param>
 /// <param name="Distance">How far a ray looks, in metres; what is farther away casts no shade.</param>
 /// <param name="Least">The darkest a colour gets.</param>
+/// <param name="Rounded">
+/// Whether the normals the rays stand on are reckoned in single precision as <see cref="EvenNormalsStep"/> stores them;
+/// wanted only to get to the last ray the shade that such a program makes.
+/// </param>
 [Experimental("DRMODEL001")]
-public sealed record ShadeStep(int Rays, float Distance, float Least) : PolygonStep
+public sealed record ShadeStep(int Rays, float Distance, float Least, bool Rounded = false) : PolygonStep
 {
     /// <inheritdoc/>
     public override string Name => "shade";
