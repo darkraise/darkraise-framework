@@ -120,6 +120,28 @@ public sealed class HairShapeTests
     }
 
     [Theory]
+    [InlineData("0", 3, 0)]
+    [InlineData("1", 5, 0)]
+    [InlineData("-1", 1, 0)]
+    [InlineData("""{ "0": 1, "180": 1 }""", 5, 0)]
+    [InlineData("""{ "0": 1, "180": 1 }""", 1, 11)]
+    public void Lean_HangsTheTipTowardsOneEdgeOfItsLock(string lean, int tip, int lock_)
+    {
+        string keys = Alike.Replace("\"tips\": 0", "\"tips\": 20", StringComparison.Ordinal) + ", \"columns\": 6";
+        string leaning = $"{keys}, \"lean\": {lean}";
+        Spot[] hem = Row(Make(leaning), Rows - 1);
+        double[] rows = [.. Enumerable.Range(lock_ * 6, 7).Select(i => hem[i % hem.Length].R)];
+
+        Assert.Equal(90, rows[tip], 0.01);
+        Assert.Equal(70, rows[0], 0.01);
+        Assert.Equal(70, rows[6], 0.01);
+        Assert.All(rows[..tip].Zip(rows[1..(tip + 1)]), pair => Assert.True(pair.First < pair.Second));
+        Assert.All(rows[tip..6].Zip(rows[(tip + 1)..]), pair => Assert.True(pair.First > pair.Second));
+        Assert.Empty(MeshFaults.Find(Build(leaning).Model).All);
+        Assert.Empty(MeshFaults.Find(Build(leaning + ", \"arc\": [-70, 80], \"flow\": 20").Model).All);
+    }
+
+    [Theory]
     [InlineData("""{ "0": 0, "80": 60, "100": 0, "260": 0 }""", "80", "100")]
     [InlineData("""{ "0": 0, "90": 0, "180": 40 }""", "160", "200")]
     public void LocksThatWouldCross_AreRefused_WithBothAngles(string flow, string from, string to)
@@ -136,6 +158,7 @@ public sealed class HairShapeTests
     [Theory]
     [InlineData("\"flow\": 361", "flow")]
     [InlineData("\"flow\": { \"-70\": 3 }", "flow.-70")]
+    [InlineData("\"lean\": { \"70\": 1.1 }", "lean.70")]
     [InlineData("\"arc\": [80, -70]", "arc")]
     [InlineData("\"arc\": [0, 360]", "arc")]
     [InlineData("\"arc\": [0, 361]", "arc[1]")]

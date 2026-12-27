@@ -58,6 +58,11 @@ internal sealed class HairShape : Shape
         8,
         "How far a lock's middle hangs below its edges at the hem, which makes it end in a point."
     );
+    private static readonly FormatKey Lean = new(
+        "lean",
+        "a number, or { \"<degrees>\": number, … }",
+        "Where across a lock its tip hangs, from -1 to 1: 0 in the middle, which is so when missing; towards 1 at the edge with the greater angle, towards -1 at the other. That side ends steeply and the other runs up in one long line, so the tips look like sickles and not like the teeth of a comb. Give it the sign of flow. A table is read like that of flow, at the angle where the lock's middle leaves the crown."
+    );
     private static readonly NumberKey Uneven = new(
         "uneven",
         0,
@@ -84,7 +89,7 @@ internal sealed class HairShape : Shape
         new FormatPage(
             "hair",
             "Hair as one closed skin: locks side by side that run from a parting over a hull down to a hem, and sweep round the head with flow. A second one with arc, over a hull that lies a little further out in front, is a fringe. Lay single locks on them as tubes for whatever stands off.",
-            [Over, Parting, Hem, Flow, Arc, Locks, Bulge, Tips, Uneven, Tuck, Crown, Columns, Steps, Dice.Seed],
+            [Over, Parting, Hem, Flow, Arc, Locks, Bulge, Tips, Lean, Uneven, Tuck, Crown, Columns, Steps, Dice.Seed],
             """
             { "name": "hair hull", "shape": "loft", "guide": true,
               "rows": { "17": [-3, 3, -1, 5], "22": [-13, 13, -13, 15], "36": [-22, 22, -22, 24], "60": [-23, 23, -20, 25], "76": [-20, 20, -12, 22] } },
@@ -298,6 +303,7 @@ internal sealed class HairShape : Shape
     {
         FileNode? flowNode = Flow.Find(_node);
         LoftShape.AngleTable? flow = flowNode is FileNode table ? new LoftShape.AngleTable(table, 360) : null;
+        LoftShape.AngleTable? lean = Lean.Find(_node) is FileNode leanNode ? new LoftShape.AngleTable(leanNode, 1) : null;
         double[] uneven = [.. dice.Next(_locks).Select(number => number * 0.4 * _uneven)];
         double[] longer = [.. dice.Next(_locks).Select(number => number * 2 * _uneven * _tips)];
         var strands = new Strand[(_locks * _columns) + (_arc is null ? 0 : 1)];
@@ -306,7 +312,8 @@ internal sealed class HairShape : Shape
             int k = Math.Min(j / _columns, _locks - 1);
             double share = (double)(j - (k * _columns)) / _columns;
             double edge = EdgeOf(k);
-            double angle = edge + ((EdgeOf(k + 1) - edge) * share);
+            double wide = EdgeOf(k + 1) - edge;
+            double angle = edge + (wide * share);
             double turn = flow?.TurnAt(angle) ?? 0;
             double off = Math.Abs((2 * share) - 1);
             // Two neighbours meet in one groove, which hangs as long as both of them do on the mean.
@@ -314,12 +321,16 @@ internal sealed class HairShape : Shape
             beside = _arc is null ? (beside + _locks) % _locks : Math.Clamp(beside, 0, _locks - 1);
             double length = double.Lerp(longer[k], longer[beside], off / 2);
             double tip = _hem.At(angle + turn) + length;
+            // Both edges are a groove two locks share, so a tip keeps a column away from them.
+            double leant = lean?.TurnAt(edge + (wide / 2)) ?? 0;
+            double tipShare = Math.Clamp(0.5 + (0.5 * leant), 1.0 / _columns, 1 - (1.0 / _columns));
+            double fromTip = share < tipShare ? (tipShare - share) / tipShare : (share - tipShare) / (1 - tipShare);
             strands[j] = new Strand(
                 angle,
                 turn,
                 _bulge * (Math.Pow(Math.Sin(Math.PI * share), 0.55) - 1),
                 tip,
-                tip - (_tips * Math.Pow(off, 1.5))
+                tip - (_tips * Math.Pow(fromTip, 1.5))
             );
         }
 
