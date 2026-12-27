@@ -29,8 +29,10 @@ public sealed class ReferenceSet
 
     internal const double FarthestDot = 100_000;
     private const string ViewsKey = "views";
-    private static readonly string[] Keys = ["metresPerDot", "groundRow", "distance", "eyeRow"];
-    private static readonly string[] ViewKeys = ["picture", "centre", "turn", "fill", "cut", "leaveOut"];
+
+    /// <summary>The keys of the block beside its views, and those of a view; the format's page explains them.</summary>
+    internal static readonly string[] Keys = ["metresPerDot", "groundRow", "distance", "eyeRow"];
+    internal static readonly string[] ViewKeys = ["picture", "centre", "turn", "fill", "cut", "leaveOut"];
 
     private ReferenceSet() { }
 

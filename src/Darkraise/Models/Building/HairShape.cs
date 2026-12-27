@@ -25,7 +25,7 @@ internal sealed class HairShape : Shape
     private static readonly FormatKey Hem = new(
         "hem",
         "a row, or { \"<degrees>\": row, … }",
-        "How far down the hair goes, by angle; a table up to 180 degrees counts for both sides. High in front, where single locks fall over the forehead."
+        "How far down the hair goes, by angle; a table up to 180 degrees counts for both sides. High in front, where a fringe or single locks fall over the forehead."
     );
     private static readonly FormatKey Flow = new(
         "flow",
@@ -93,12 +93,32 @@ internal sealed class HairShape : Shape
             """
             { "name": "hair hull", "shape": "loft", "guide": true,
               "rows": { "17": [-3, 3, -1, 5], "22": [-13, 13, -13, 15], "36": [-22, 22, -22, 24], "60": [-23, 23, -20, 25], "76": [-20, 20, -12, 22] } },
-            { "name": "hair", "shape": "hair", "over": "hair hull", "parting": [-4, -3], "locks": 14, "bulge": 2, "tips": 4,
-              "hem": { "0": 33, "50": 40, "75": 70, "180": 74 } },
-            { "name": "lock", "shape": "tube", "on": "hair", "from": "front", "above": [-3, 0, 0.5, 1],
-              "path": [[-4, 0, 20, 3, 1.5], [2, 0, 27, 4, 2], [7, 0, 38, 3.5, 2], [6, 0, 46, 0.3]] }
+            { "name": "hair", "shape": "hair", "colour": "#4A3428", "over": "hair hull", "parting": [-4, -3], "locks": 14, "bulge": 1.5, "tips": 4,
+              "hem": { "0": 33, "50": 40, "75": 70, "180": 74 }, "flow": { "0": 0, "110": 10, "180": 25, "250": 10 }, "rough": 0.75,
+              "paint": [{ "kind": "strands", "dark": "#2E1E16", "light": "#6A4C3A", "count": 40, "by": 0.7 }] },
+            { "name": "fringe hull", "shape": "loft", "guide": true,
+              "rows": { "16": [-3, 3, -2, 5], "22": [-14, 14, -14.5, 15], "36": [-23.5, 23.5, -24, 24], "60": [-24.5, 24.5, -23, 25] } },
+            { "name": "fringe", "shape": "hair", "colour": "#4A3428", "over": "fringe hull", "parting": [-4, -3], "arc": [-75, 70],
+              "locks": 8, "bulge": 1, "tips": 6, "tuck": 1, "rough": 0.75,
+              "hem": { "0": 42, "30": 44, "60": 52, "290": 50, "330": 44 },
+              "flow": { "0": 18, "70": 10, "300": -6, "335": -8, "345": 14 }, "lean": { "25": 0.9, "290": -0.8, "330": -0.9, "350": 0.8 },
+              "paint": [{ "kind": "strands", "dark": "#2E1E16", "light": "#6A4C3A", "count": 24, "by": 0.7 },
+                        { "kind": "strands", "light": "#A88068", "count": 30, "seed": 2, "rows": { "24": 0, "27": 1, "31": 1, "35": 0 }, "ragged": 1 }] },
+            { "name": "lock", "shape": "tube", "colour": "#4A3428", "on": "hair", "from": "left", "above": [-1.5, 0, 0.5, 1],
+              "path": [[0, 2, 24, 1, 0.6], [0, 5, 36, 2.2, 1.2], [0, 6, 48, 2, 1.2], [0, 4, 60, 0.2]] }
             """
-        ),
+        )
+        {
+            Advice =
+            [
+                "Make a head of hair of two or three of these: one all round, its hem high in front, over it a fringe with arc and a hull of its own, and beside the face, where the pictures show it, another with a few locks. Such pieces lying over each other look like locks. Tubes laid across the hair leave dark seams: keep them for single strands that stand off.",
+                "The hull of a piece on top lies further out than the hull below it, by a dot more than the piece's bulge, or the hair below comes through its grooves in dotted lines. At the crown the two lie close together, or a dark step runs round the piece like a hairband.",
+                "The head stays a few dots inside the bottom of the grooves, which is the hull less bulge, or skin shows in them. Tips sink into the cheek where the hull at their row is not wider than the head and tuck together.",
+                "For a swept fringe give flow, lean with the same sign, tips of one or two hundredths of the figure's height, and a hem that rises or falls from lock to lock. An even hem with tips in the middle looks like the teeth of a comb. Give columns an even number, or no lock has a point in its middle for the tip.",
+                "Hair beside the face begins behind the corner of the eye and ends before the ear. One whose arc begins far back and whose flow brings it forward leaves the ear free.",
+                "Hair looks like plastic with much gloss: rough well above its usual number, strands of light and dark over all of it, and the sheen as a second layer of light strands alone, within rows and with ragged at 1. Its corner shade is weak, the tight one a third or less.",
+            ],
+        },
         node => new HairShape(node)
     );
 

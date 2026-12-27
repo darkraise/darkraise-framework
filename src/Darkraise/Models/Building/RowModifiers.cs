@@ -224,7 +224,13 @@ internal sealed class GathersModifier : RowModifier
               "modifiers": [{ "kind": "gathers", "count": 7, "depth": 8, "across": { "0": 0, "0.15": 1, "0.85": 1, "1": 0 } },
                             { "kind": "thickness", "by": 1 }] }
             """
-        ),
+        )
+        {
+            Advice =
+            [
+                "A frill that hangs from a waist looks stiff when its waves grow evenly. Let them begin at nothing and stay weak for the first half of the way, with a table by along of three places.",
+            ],
+        },
         node => new GathersModifier(node)
     );
 

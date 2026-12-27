@@ -45,7 +45,14 @@ internal sealed class ThicknessModifier : Modifier
               "rows": { "70": [-22, 22, -14, 16], "150": [-34, 34, -16, 30] },
               "modifiers": [{ "kind": "thickness", "by": 1.5 }] }
             """
-        ),
+        )
+        {
+            Advice =
+            [
+                "Where the front and the back wall of a flat sleeve come together, keep them further apart than twice the thickness until the edge where they close: nearer, the inner skin of each comes out through the other as a dark crack.",
+                "A sash or a belt round a body needs none: a loft with its lids is one closed skin, and costs half the triangles.",
+            ],
+        },
         node => new ThicknessModifier(node)
     );
 

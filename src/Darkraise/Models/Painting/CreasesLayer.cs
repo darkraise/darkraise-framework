@@ -37,7 +37,13 @@ internal sealed class CreasesLayer : PaintLayer
             { "name": "sash", "shape": "loft", "colour": "#8070B0", "columns": 32, "rows": { "90": [-15, 15, -12, 11], "112": [-15, 15, -12, 11] },
               "paint": [{ "kind": "creases", "colour": "#4A4078", "size": 5, "by": 0.6 }] }
             """
-        ),
+        )
+        {
+            Advice =
+            [
+                "Strengths of 0.3 to 0.6 are enough: folds from a picture on a smooth cloth look like smudges when they are strong.",
+            ],
+        },
         (node, part) => new CreasesLayer(node, part)
     );
 

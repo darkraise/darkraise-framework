@@ -10,7 +10,16 @@ namespace Darkraise.Models.Building;
 /// <param name="Keys">Its own keys; those of every part stand in the overview.</param>
 /// <param name="Example">A whole part that uses it, behind the parts it needs, which a test builds.</param>
 [Experimental("DRMODEL001")]
-internal sealed record FormatPage(string Name, string Summary, IReadOnlyList<FormatKey> Keys, string Example);
+internal sealed record FormatPage(string Name, string Summary, IReadOnlyList<FormatKey> Keys, string Example)
+{
+    /// <summary>The keys of an object that stands behind one of <see cref="Keys"/>, under <see cref="InnerTitle"/>.</summary>
+    public IReadOnlyList<FormatKey> Inner { get; init; } = [];
+
+    public string InnerTitle { get; init; } = "";
+
+    /// <summary>What figures made with it have taught, each a sentence or a few; only the page itself says it.</summary>
+    public IReadOnlyList<string> Advice { get; init; } = [];
+}
 
 /// <summary>One key of the format, with the text that explains it.</summary>
 /// <param name="name">The key.</param>

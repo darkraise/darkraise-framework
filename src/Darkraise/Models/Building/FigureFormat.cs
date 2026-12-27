@@ -7,7 +7,7 @@ using Darkraise.Models.Rigging;
 namespace Darkraise.Models.Building;
 
 /// <summary>
-/// The parts file explained: an overview, and a page for each shape, modifier and layer of paint, for the bones and for the walk. The texts are written from the tables
+/// The parts file explained: an overview, and a page for each shape, modifier and layer of paint, for the views, the bones and the walk. The texts are written from the tables
 /// <see cref="FigureFile"/> checks a file with.
 /// </summary>
 [Experimental("DRMODEL001")]
@@ -24,7 +24,7 @@ public static class FigureFormat
     internal static readonly FormatKey Views = new(
         "views",
         "an object, or the path of the file that holds it",
-        "The reference pictures with their scale, as the look command prints them. With only metresPerDot and groundRow in it the figure is built without pictures and no outline is compared."
+        "The reference pictures with their scale, as the look command prints them. With only metresPerDot and groundRow in it the figure is built without pictures and no outline is compared. The page views explains every key."
     );
     internal static readonly FormatKey Colours = new(
         "colours",
@@ -149,8 +149,19 @@ public static class FigureFormat
         TableLayer.Kind,
     ];
 
-    /// <summary>The bones of the figure, how a part follows them, and how they walk.</summary>
-    internal static readonly FormatPage[] Topics = [RigSpec.Page, PartBones.Page, WalkSpec.Page];
+    /// <summary>The reference pictures, the bones of the figure, how a part follows them, and how they walk.</summary>
+    internal static readonly FormatPage[] Topics = [ViewsPage.Page, RigSpec.Page, PartBones.Page, WalkSpec.Page];
+
+    /// <summary>What figures have taught that concerns more than one shape or layer.</summary>
+    internal static readonly string[] Advice =
+    [
+        "Measures in advice are for a figure of about 1300 dots; for a smaller one take them smaller by as much.",
+        "Two skins that lie nearly on each other come through each other in teeth and dotted lines. A part that ends inside another ends well inside it, and one that lies on another stands a dot or more above it.",
+        "A face is not round like an egg. Seen from 45 degrees the far eye goes behind the brow and the hair, unless the eye sockets are set back, with bump and by below 0, by about half a hundredth of the figure's height. No outline tells it: look at the picture from 45 degrees.",
+        "A nose is a small bump with a thin line under its tip; a spot of dark there looks like a smudge. An ear is a tube with a hollow, a darker spot in it and a line along its fold.",
+        "Paint what is large with ramp, spot and strands, and copy only the marks of the face with picture. Shade in the corners of hair and skin wants little strength, a third or less for the tight one, or it looks like cracks.",
+        "When a part and its other side come out differently, keep the better one and mirror it.",
+    ];
 
     /// <summary>A whole parts file: a doll of a head, a body, two arms and a skirt, 180 dots tall and without pictures.</summary>
     public const string Doll = """
@@ -175,7 +186,7 @@ public static class FigureFormat
         }
         """;
 
-    /// <summary>What there is a page for: the shapes, then the modifiers, then the layers of paint, then the bones and the walk.</summary>
+    /// <summary>What there is a page for: the shapes, then the modifiers, then the layers of paint, then the views, the bones and the walk.</summary>
     public static IReadOnlyList<string> Names { get; } = [.. Pages.Select(page => page.Name)];
 
     /// <summary>What every parts file has in common, a list of the pages, and a whole small file.</summary>
@@ -189,7 +200,7 @@ public static class FigureFormat
             .. Topics,
         ];
 
-    /// <summary>The page of one shape, modifier or layer, of the bones or of the walk: what it is, its keys with their ranges, and an example that builds.</summary>
+    /// <summary>The page of one shape, modifier or layer, of the views, of the bones or of the walk: what it is, its keys with their ranges, advice, and an example that builds.</summary>
     /// <param name="name">One of <see cref="Names"/>.</param>
     /// <returns>The page.</returns>
     /// <exception cref="ArgumentException">There is no such page; the message names the nearest.</exception>
@@ -200,7 +211,8 @@ public static class FigureFormat
             Pages.FirstOrDefault(page => page.Name == name)
             ?? throw new ArgumentException($"there is no page '{name}'; the nearest is '{FileNode.Nearest(name, [.. Names])}'");
         (string what, string beside, string where) =
-            page == RigSpec.Page ? ("a key of the file", " of every bone", "beside \"parts\"")
+            page == ViewsPage.Page ? ("a key of the file", "", "beside \"parts\"")
+            : page == RigSpec.Page ? ("a key of the file", " of every bone", "beside \"parts\"")
             : page == WalkSpec.Page ? ("a key of the file", "", "beside \"rig\"")
             : page == PartBones.Page ? ("a key of a part", " of every blend", "in parts, with the bones of the page rig")
             : Shapes.Any(kind => kind.Page == page) ? ("a shape", ", beside those of every part", "in parts")
@@ -211,6 +223,18 @@ public static class FigureFormat
         Wrap(text, page.Summary, "", "");
         text.Append("\nKeys").Append(beside).Append(":\n");
         Add(text, page.Keys);
+        if (page.Inner.Count > 0)
+        {
+            text.Append('\n').Append(page.InnerTitle).Append(":\n");
+            Add(text, page.Inner);
+        }
+
+        if (page.Advice.Count > 0)
+        {
+            text.Append("\nWhat figures have taught, in dots of one about 1300 dots tall:\n");
+            AddAdvice(text, page.Advice);
+        }
+
         text.Append("\nExample, as it stands ").Append(where).Append(":\n").Append(page.Example).Append('\n');
         return text.ToString();
     }
@@ -250,8 +274,10 @@ public static class FigureFormat
         AddPages(text, Modifiers.Select(kind => kind.Page));
         text.Append("\nLayers of paint, each with a page of its own:\n");
         AddPages(text, Layers.Select(kind => kind.Page));
-        text.Append("\nThe bones and the walk, each with a page of its own:\n");
+        text.Append("\nThe pictures, the bones and the walk, each with a page of its own:\n");
         AddPages(text, Topics);
+        text.Append("\nWhat figures have taught; the pages say more:\n");
+        AddAdvice(text, Advice);
         text.Append("\nA whole file:\n").Append(Doll).Append('\n');
         return text.ToString();
     }
@@ -262,11 +288,17 @@ public static class FigureFormat
             Wrap(text, page.Summary, "  " + page.Name.PadRight(12), new string(' ', 14));
     }
 
+    private static void AddAdvice(StringBuilder text, IEnumerable<string> advice)
+    {
+        foreach (string sentence in advice)
+            Wrap(text, sentence, "  - ", "    ");
+    }
+
     private static void Add(StringBuilder text, IEnumerable<FormatKey> keys)
     {
         foreach (FormatKey key in keys)
         {
-            text.Append("  ").Append(key.Name.PadRight(12)).Append(key.Value).Append('\n');
+            text.Append("  ").Append(key.Name.PadRight(Math.Max(12, key.Name.Length + 2))).Append(key.Value).Append('\n');
             string indent = new(' ', 14);
             Wrap(text, key.Text, indent, indent);
         }

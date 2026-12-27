@@ -17,9 +17,11 @@ internal static class HelpText
                                  an enlarged piece with the picture's columns above it, its rows beside it and the dots
                                  from the figure's middle below it; what is no figure is pink; may be given often
 
-        dlender format [<shape, modifier or layer> | rig | bones | walk]
+        dlender format [<shape, modifier or layer> | views | rig | bones | walk]
             Explains the parts file: an overview with a whole small figure, or the page of one shape, modifier
-            or layer of paint, of the skeleton (rig), of how a part follows it (bones) or of how it walks (walk).
+            or layer of paint, of the reference pictures (views), of the skeleton (rig), of how a part follows it
+            (bones) or of how it walks (walk). Many pages end in what figures made with it have taught: read
+            those of hair, strands, line and thickness before the first of such parts.
 
         dlender build <parts file>
             Makes the figure of a parts file: a GLB, its faults, a picture of it from five sides, and when the file names
@@ -77,13 +79,15 @@ internal static class HelpText
         knee does through trousers; "sinking" is none, skin that goes into another part, as at the inside of a bent elbow.
         "specks" are small places where a part comes through another at rest, as the tip of a lock does that went through a
         collar: the part that comes through, the part round it, how large it is seen and from which turn, and where. They
-        have no bar, and in hair some are meant: look at each with a zoom. "steps" are the seconds each step took.
+        have no bar, and in hair some are meant: look at each with a zoom of the view whose turn is nearest, and at
+        figure.png. A few dots mend one: end the part that comes through earlier, or bring it further under the other or
+        out of it. "steps" are the seconds each step took.
 
         Measures: x in dots from the figure's middle towards its own left, y towards its back, r the picture's row,
         downwards. A turn is how far the viewer has walked round the figure: 0 front, 90 its own left side, 180 back,
         270 its right side.
 
-        The views file:
+        The views file, whose keys dlender format views explains:
           { "metresPerDot": 0.0014, "groundRow": 1400, "distance": 8000, "eyeRow": 700,
             "front": { "picture": "front.png", "centre": 400, "turn": 0,
                        "fill": [[[10, 20], [14, 20], [12, 30]]], "cut": [], "leaveOut": [] } }
@@ -128,7 +132,7 @@ internal static class HelpText
                   painted figure at most {bars.CopiedPercent} % of the surface copied by the layers picture and table, and
                   {bars.PaintRigNumbers} numbers for paint, bones and walk together.
                   A part alone (--only) has no bar for outlines, colours and what is copied, and no walk.
-                dlender format <name> prints the page of a shape, modifier or layer, or of rig, bones or walk.
+                dlender format <name> prints the page of a shape, modifier or layer, or of views, rig, bones or walk.
                 """
             );
     }

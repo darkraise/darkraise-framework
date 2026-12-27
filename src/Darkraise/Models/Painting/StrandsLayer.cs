@@ -48,7 +48,14 @@ internal sealed class StrandsLayer : PaintLayer
               "paint": [{ "kind": "strands", "dark": "#20140E", "light": "#8A6450", "count": 14, "by": 0.8 },
                         { "kind": "strands", "light": "#C8A080", "count": 24, "seed": 2, "along": { "0.2": 0, "0.35": 1, "0.5": 0 }, "ragged": 0.6 }] }
             """
-        ),
+        )
+        {
+            Advice =
+            [
+                "Lines finer than two texels of the sheet break into dots: lower the count, or give the part more detail. The answer of a build tells the texels in a dot, for a part whose detail is 1.",
+                "A band of sheen on hair is a layer of light lines alone whose rows go up and down again, with ragged at 1. A ramp in the same rows below it, weak, makes it calm.",
+            ],
+        },
         (node, part) => new StrandsLayer(node, part)
     );
 

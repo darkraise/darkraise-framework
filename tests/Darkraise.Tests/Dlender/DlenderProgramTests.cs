@@ -863,6 +863,7 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.Contains("dlender compare", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("dlender-look", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("\"specks\"", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("dlender format views", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("\"poking\" is a fault", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("\"sinking\" is none", output.ToString(), StringComparison.Ordinal);
         string numbers = output.ToString().Split("4000")[1].Split("1000")[0];

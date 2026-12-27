@@ -313,6 +313,12 @@ alone from five sides. `ModelParts` lists a model's parts and takes one out.
 
 An outline does not see everything: a flat face in front of the right silhouette passes. Look at the sheet too.
 
+`PartSpecks.Find` names the small places where one part comes through another at rest, such as the tip of a lock that went
+through a collar: it looks at any model from sixteen sides, and each `PartSpeck` tells both parts, the place, its size and the
+turn it is seen best from, the largest first. A button that lies whole on a coat is none, and neither is a neck seen between
+two locks. A part is a node, so a model of one mesh is taken apart with `ModelPieces.TakeApart` first. It is a list to look
+at and not a verdict: in hair some are meant.
+
 ## Building a figure
 
 ```csharp
@@ -328,9 +334,13 @@ double? mean = file.References is { } references ? OutlineComparison.Compare(fig
 A parts file is JSON that describes a figure as parts, each a shape with a few numbers and changes made to it:
 `FigureFormat.Overview` explains it, `FigureFormat.Page(name)` each shape (`loft`, `tube`, `outlines`, `hair`, `melt`,
 `grid`), modifier (`bump`, `crease`, `folds`, `pleats`, `gathers`, `lay`, `thickness`, `mirror`) and layer of paint, the
-bones and the walk, and `FigureFormat.Doll` is a whole small file. These texts are written from the tables the reader checks
-a file with, so they name every key there is. Its `views` may name the reference pictures, in the file or in one of their own, and then
-`FigureFile.References` holds them; without pictures it needs `metresPerDot` and `groundRow` alone.
+`views`, the bones and the walk, and `FigureFormat.Doll` is a whole small file. These texts are written from the tables the
+reader checks a file with, so they name every key there is, and they end in what figures built with them have taught. A head
+of `hair` is two or three parts: one all round, whose locks sweep round the head by `flow`, and over it a fringe, a piece of
+the round (`arc`) on a hull of its own whose tips `lean` to one side.
+
+The file's `views` may name the reference pictures, in the file or in one of their own, and then `FigureFile.References`
+holds them; without pictures it needs `metresPerDot` and `groundRow` alone.
 
 `FigureBuilder.Build` makes one node a part under a root, in metres, and the same file gives the same bytes. A point's
 first texture coordinate is its place in its shape, from 0 to 1 round and down it. `BuiltFigure` counts the triangles
@@ -354,8 +364,11 @@ string[] wrong = [.. colours.Parts.Take(3).Select(part => part.ToString())];
 `FigurePainter.Paint` paints a figure whose file has the key `paint` (`FigureFile.IsPainted`). All parts get their colours
 from one picture, the sheet, which the GLB brings along: `TextureLayout.Of` takes the surface of any model apart into pieces,
 lays them flat and gives every triangle a place of its own. The colours are layers, one over the other on a part's own
-colour, each with a page in `FigureFormat`: `ramp`, `spot`, `strands`, `picture`, `creases` and `table`; `paint.shade` darkens
-the corners where parts meet. `PaintedSheet` tells how full the sheet is and which share of the surface was copied out of a
+colour, each with a page in `FigureFormat`: `ramp`, `spot`, `strands` (a band of them gets torn edges by `ragged`), `line` (a thin
+line along typed points, also on a melt), `picture`, `creases` and `table`; most take keys that say where on the part they
+are. `paint.shade` darkens the corners where parts meet.
+
+`PaintedSheet` tells how full the sheet is and which share of the surface was copied out of a
 picture or a table instead of being said (`CopiedShare`). In a painted figure the model's texture coordinates are its places
 on the sheet; a point's place in its shape is in `BuiltFigure.Places`.
 

@@ -22,7 +22,13 @@ internal sealed class RampLayer : PaintLayer
                         { "kind": "ramp", "colour": "#203060", "by": 0.4, "between": [[0, -10, 118], [0, 44, 118]] }],
               "modifiers": [{ "kind": "thickness", "by": 1 }] }
             """
-        ),
+        )
+        {
+            Advice =
+            [
+                "The rims of a sash or a belt are two narrow stripes: a table by along that goes up and down again at each edge.",
+            ],
+        },
         (node, part) => new RampLayer(node, part)
     );
 

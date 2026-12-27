@@ -1,4 +1,6 @@
+using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
 using Darkraise.Models.Rigging;
@@ -25,7 +27,7 @@ public sealed class FigureFormatTests
     [Fact]
     public void TheExamplesOfTheBones_MakeARiggedFigureTogether()
     {
-        (FormatPage rig, FormatPage bones) = (FigureFormat.Topics[0], FigureFormat.Topics[1]);
+        (FormatPage rig, FormatPage bones) = (RigSpec.Page, PartBones.Page);
         string text = $$"""{ "dlender": 1, {{Figures.Views}}, {{rig.Example}}, "parts": [ {{bones.Example}} ] }""";
 
         RiggedFigure figure = new(Figures.Read(text));
@@ -41,7 +43,7 @@ public sealed class FigureFormatTests
     [Fact]
     public void TheExampleOfTheWalk_LetsAFigureWalk()
     {
-        FormatPage walk = FigureFormat.Topics[2];
+        FormatPage walk = WalkSpec.Page;
         FigureFile file = Figures.Read(WalkingDoll.With(WalkingDoll.Bones, walk.Example));
 
         BuiltFigure figure = WalkClip.Make(file, FigureRig.Bind(file, FigureBuilder.Build(file)));
@@ -54,11 +56,55 @@ public sealed class FigureFormatTests
     public void EveryKey_IsOnItsPageAndUsedByAnExample()
     {
         foreach (FormatPage page in FigureFormat.Pages)
-        foreach (FormatKey key in page.Keys)
+        foreach (FormatKey key in page.Keys.Concat(page.Inner))
         {
             Assert.Contains($"\n  {key.Name}  ", FigureFormat.Page(page.Name), StringComparison.Ordinal);
             Assert.True(key.Text.Length > 10, $"{page.Name}.{key.Name}");
         }
+    }
+
+    [Fact]
+    public void ThePageOfTheViews_HasTheKeysTheReaderKnows()
+    {
+        FormatPage views = ViewsPage.Page;
+
+        Assert.Contains("views", FigureFormat.Names);
+        Assert.Equal([.. ReferenceSet.Keys, "front"], views.Keys.Select(key => key.Name));
+        Assert.Equal(ReferenceSet.ViewKeys, views.Inner.Select(key => key.Name));
+    }
+
+    [Fact]
+    public void TheExampleOfTheViews_IsRead()
+    {
+        byte[] file = Encoding.UTF8.GetBytes($"{{ {ViewsPage.Page.Example} }}");
+        byte[] picture = SeenFigure.Plain().Png();
+
+        ReferenceSet views = ReferenceSet.Read(file, _ => ByteSource.FromMemory(picture));
+
+        Assert.Contains(ViewsPage.Page.Example, FigureFormat.Page("views"), StringComparison.Ordinal);
+        Assert.Equal(["front", "left", "half left"], views.Views.Select(view => view.Name));
+        Assert.Contains(views.Views, view => view.LeaveOut.Count > 0);
+        Assert.Contains(views.Views, view => view.Fill.Count > 0 && view.Cut.Count > 0);
+    }
+
+    [Fact]
+    public void WhatFiguresHaveTaught_StandsOnThePageAndOnlyThere()
+    {
+        string overview = InOneLine(FigureFormat.Overview);
+        FormatPage[] pages = [.. FigureFormat.Pages.Where(page => page.Advice.Count > 0)];
+
+        Assert.Contains(HairShape.Kind.Page, pages);
+        foreach (FormatPage page in pages)
+        foreach (string advice in page.Advice)
+        {
+            Assert.Contains("- " + advice, InOneLine(FigureFormat.Page(page.Name)), StringComparison.Ordinal);
+            Assert.DoesNotContain(advice, overview, StringComparison.Ordinal);
+        }
+
+        Assert.All(FigureFormat.Advice, advice => Assert.Contains("- " + advice, overview, StringComparison.Ordinal));
+
+        static string InOneLine(string text) =>
+            string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact]

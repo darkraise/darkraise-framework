@@ -46,7 +46,14 @@ internal sealed class LineLayer : PaintLayer
                 { "kind": "line", "colour": "#20140E", "view": "front", "points": [[-12, 40, 0.5], [-8, 38, 1.5], [-3, 39, 0.3]], "both": true },
                 { "kind": "line", "colour": "#A06048", "width": 0.8, "points": [[19, 2, 40], [20, 5, 44], [19, 3, 49, 0]], "by": 0.7 }] }
             """
-        ),
+        )
+        {
+            Advice =
+            [
+                "What is dark inside an open sleeve or a hood is a line, or some, typed from the view that looks into it: the outside stays as it is.",
+                "An inked line of a drawing is 1 to 2 dots wide in its middle and runs out to nothing at its ends: give the points widths of their own.",
+            ],
+        },
         (node, part) => new LineLayer(node, part)
     );
 
