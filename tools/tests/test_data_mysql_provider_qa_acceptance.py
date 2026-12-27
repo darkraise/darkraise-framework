@@ -95,13 +95,14 @@ class MapCheck(unittest.TestCase):
 
 
 class Benchmarks(unittest.TestCase):
-    """A34: the seven data.mysql.orm rows, their record, and the tools tests."""
+    """A34: the data.mysql.orm rows, the record of the first seven, and the tools tests."""
 
-    ROWS = {
+    RECORDED = {
         "data.mysql.orm." + name for name in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")
     }
+    ROWS = RECORDED | {"data.mysql.orm." + name for name in ("update", "projection-wide", "blob")}
 
-    def test_A34_the_register_holds_seven_mysql_orm_rows_without_a_managed_key(self):
+    def test_A34_the_register_holds_ten_mysql_orm_rows_without_a_managed_key(self):
         rows = json.loads(read("tests", "Darkraise.Benchmarks", "rows.json"))
         rows = rows["rows"] if isinstance(rows, dict) else rows
         mysql = {row["id"]: row for row in rows if row["id"].startswith("data.mysql.orm.")}
@@ -117,19 +118,19 @@ class Benchmarks(unittest.TestCase):
             for line in handle:
                 record = json.loads(line)
                 ids = {row["id"] for row in record["rows"] if row["id"].startswith("data.mysql.orm.")}
-                if ids == self.ROWS:
+                if ids == self.RECORDED:
                     recorded.append(record)
         self.assertTrue(recorded, "no record of the seven rows in results.jsonl")
         measured = [
             record
             for record in recorded
-            if not any(row["pending"] for row in record["rows"] if row["id"] in self.ROWS)
+            if not any(row["pending"] for row in record["rows"] if row["id"] in self.RECORDED)
         ]
         self.assertTrue(measured, "the seven rows are recorded only as pending")
         for record in measured:
             self.assertTrue(record["runId"])
             for row in record["rows"]:
-                if row["id"] in self.ROWS:
+                if row["id"] in self.RECORDED:
                     self.assertNotIn("managed", row)
                     self.assertGreater(row["nativeMs"], 0)
 

@@ -15,12 +15,16 @@ internal static class SqlServerOrmRows
     public const string PageId = "data.sqlserver.orm.page";
     public const string ProjectionId = "data.sqlserver.orm.projection";
     public const string InsertId = "data.sqlserver.orm.insert";
+    public const string UpdateId = "data.sqlserver.orm.update";
+    public const string ProjectionWideId = "data.sqlserver.orm.projection-wide";
+    public const string BlobId = "data.sqlserver.orm.blob";
 
     private static readonly OrmProvider Provider = new(
         "sqlserver",
         static connectionFile => new SqlServerSource(SqlServerDriverRows.Options(connectionFile)),
         Options<BenchContext>,
-        Options<BenchInsertContext>
+        Options<BenchInsertContext>,
+        Options<BenchBlobContext>
     );
 
     public static Task<RowResult> ColdStartAsync(
@@ -78,6 +82,30 @@ internal static class SqlServerOrmRows
         int passes,
         TextWriter stdout
     ) => OrmRows.InsertAsync(inputs, options, warmup, passes, stdout, Provider);
+
+    public static Task<RowResult> UpdateAsync(
+        IReadOnlyList<byte[]> inputs,
+        string options,
+        int warmup,
+        int passes,
+        TextWriter stdout
+    ) => OrmRows.UpdateAsync(inputs, options, warmup, passes, stdout, Provider);
+
+    public static Task<RowResult> ProjectionWideAsync(
+        IReadOnlyList<byte[]> inputs,
+        string options,
+        int warmup,
+        int passes,
+        TextWriter stdout
+    ) => OrmRows.ProjectionWideAsync(inputs, options, warmup, passes, stdout, Provider);
+
+    public static Task<RowResult> BlobAsync(
+        IReadOnlyList<byte[]> inputs,
+        string options,
+        int warmup,
+        int passes,
+        TextWriter stdout
+    ) => OrmRows.BlobAsync(inputs, options, warmup, passes, stdout, Provider);
 
     private static DbContextOptions<TContext> Options<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext

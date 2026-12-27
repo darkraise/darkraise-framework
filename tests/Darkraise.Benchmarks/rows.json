@@ -580,6 +580,48 @@
       "provider": "postgres"
     },
     {
+      "id": "data.postgres.orm.update",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.update",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres"
+    },
+    {
+      "id": "data.postgres.orm.projection-wide",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.projection-wide",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres"
+    },
+    {
+      "id": "data.postgres.orm.blob",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.blob",
+      "compare": "exact",
+      "options": {
+        "rows": 16,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "postgres"
+    },
+    {
       "id": "data.postgres.driver.bykey",
       "corpus": null,
       "native": "efcore",
@@ -709,6 +751,48 @@
       "options": {
         "batch": 100,
         "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql"
+    },
+    {
+      "id": "data.mysql.orm.update",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.update",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql"
+    },
+    {
+      "id": "data.mysql.orm.projection-wide",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.projection-wide",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "mysql"
+    },
+    {
+      "id": "data.mysql.orm.blob",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.blob",
+      "compare": "exact",
+      "options": {
+        "rows": 16,
+        "queries": 20
       },
       "bar": 1.2,
       "gated": false,
@@ -850,6 +934,48 @@
       "provider": "sqlserver"
     },
     {
+      "id": "data.sqlserver.orm.update",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.update",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver"
+    },
+    {
+      "id": "data.sqlserver.orm.projection-wide",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.projection-wide",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver"
+    },
+    {
+      "id": "data.sqlserver.orm.blob",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.blob",
+      "compare": "exact",
+      "options": {
+        "rows": 16,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlserver"
+    },
+    {
       "id": "data.sqlserver.driver.bykey",
       "corpus": null,
       "native": "efcore",
@@ -985,6 +1111,51 @@
       "options": {
         "batch": 100,
         "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.orm.update",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.update",
+      "compare": "exact",
+      "options": {
+        "batch": 100,
+        "batches": 10
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.orm.projection-wide",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.projection-wide",
+      "compare": "exact",
+      "options": {
+        "rows": 1000,
+        "queries": 20
+      },
+      "bar": 1.2,
+      "gated": false,
+      "provider": "sqlite",
+      "managed": "pending"
+    },
+    {
+      "id": "data.sqlite.orm.blob",
+      "corpus": null,
+      "native": "efcore",
+      "operation": "orm.blob",
+      "compare": "exact",
+      "options": {
+        "rows": 16,
+        "queries": 20
       },
       "bar": 1.2,
       "gated": false,

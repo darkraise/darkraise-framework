@@ -341,7 +341,7 @@ public sealed class BenchRowsTests
                 Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
                 Assert.False(row.GetProperty("gated").GetBoolean());
             }
-            Assert.Equal(66, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
+            Assert.Equal(78, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
             JsonElement native = table.RootElement.GetProperty("natives").GetProperty("simple");
             Assert.Equal("tools/benchmarks/simple_bench.c", native.GetProperty("source").GetString());
             Assert.False(native.TryGetProperty("lossy", out _));
@@ -736,6 +736,7 @@ public sealed class BenchRowsTests
         checksum.Add((string?)null);
         checksum.Add((DateTime?)null);
         checksum.Add((Guid?)null);
+        checksum.Add((byte[]?)null);
         checksum.Add(long.MinValue);
         checksum.Add(7);
         checksum.Add(true);
@@ -747,6 +748,7 @@ public sealed class BenchRowsTests
 
         byte[][] expected =
         [
+            [0x00],
             [0x00],
             [0x00],
             [0x00],
@@ -769,6 +771,29 @@ public sealed class BenchRowsTests
             hash = unchecked((hash ^ b) * 0x100000001b3);
 
         Assert.Equal(hash.ToString("x16", CultureInfo.InvariantCulture), checksum.ToHex());
+    }
+
+    [Fact]
+    public void Row_checksum_mixes_an_array_eight_bytes_at_a_time()
+    {
+        var checksum = new RowChecksum();
+        checksum.Add([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+        ulong hash = 0xcbf29ce484222325;
+        foreach (ulong part in new ulong[] { 1, 0, 0, 0, 10, 0x0807060504030201, 9, 10 })
+            hash = unchecked((hash ^ part) * 0x100000001b3);
+        Assert.Equal(hash.ToString("x16", CultureInfo.InvariantCulture), checksum.ToHex());
+    }
+
+    [Fact]
+    public void Blobs_differ_and_have_the_size_of_the_row()
+    {
+        BenchBlob[] blobs = [.. Enumerable.Range(0, BenchDataset.BlobCount).Select(BenchDataset.Blob)];
+
+        Assert.Equal(16, blobs.Length);
+        Assert.Equal(Enumerable.Range(1, 16).Select(id => (long)id), blobs.Select(blob => blob.Id));
+        Assert.All(blobs, blob => Assert.Equal(64 * 1024, blob.Content.Length));
+        Assert.Equal(16, blobs.Select(blob => Convert.ToHexString(blob.Content)).Distinct().Count());
     }
 
     [Fact]
@@ -796,6 +821,9 @@ public sealed class BenchRowsTests
         Assert.Equal("492083709727f3b3", RowChecksum.Expected("orm.page", "{\"pageSize\":50,\"pages\":100}"));
         Assert.Equal("460304a72b2d303d", RowChecksum.Expected("orm.projection", ListOptions));
         Assert.Equal("38a0a2de2f97c5a4", RowChecksum.Expected("orm.insert", InsertOptions));
+        Assert.Equal("56dd32974ffa72d8", RowChecksum.Expected("orm.update", InsertOptions));
+        Assert.Equal("a74e029953876a6a", RowChecksum.Expected("orm.projection-wide", ListOptions));
+        Assert.Equal("40f1406a63eb752d", RowChecksum.Expected("orm.blob", "{\"rows\":16,\"queries\":20}"));
         Assert.Equal("1f8ff63530e3bdb9", RowChecksum.Expected("driver.bykey", "{\"lookups\":1000}"));
         Assert.Equal("9b37cfcd06ffc4ff", RowChecksum.Expected("driver.list", ListOptions));
         Assert.Equal("38a0a2de2f97c5a4", RowChecksum.Expected("driver.insert", InsertOptions));
@@ -952,6 +980,7 @@ public sealed class BenchTimingTests
         Assert.Equal(3, timed.PassesMs.Length);
         Assert.Equal(5, setups);
         Assert.InRange(timed.AllocatedBytes, 30_000, 999_999);
+        Assert.Equal(2, timed.WarmupMs.Length);
 
         var clock = Stopwatch.StartNew();
         var calls = new List<TimeSpan>();
@@ -970,5 +999,30 @@ public sealed class BenchTimingTests
         Assert.Single(floored.PassesMs);
         Assert.True(calls.Count >= 2, $"{calls.Count} calls");
         Assert.True(calls[^1] >= TimeSpan.FromMilliseconds(200), $"first timed pass at {calls[^1]}");
+        Assert.Equal(calls.Count - 1, floored.WarmupMs.Length);
+        Assert.All(floored.WarmupMs, pass => Assert.InRange(pass, 5, clock.Elapsed.TotalMilliseconds));
+    }
+
+    [Fact]
+    public async Task TimeAsync_reads_the_processor_time_at_the_end_of_each_warmup_pass()
+    {
+        double Used() => Environment.CpuUsage.TotalTime.TotalMilliseconds;
+        double start = Used();
+        TimedPasses timed = await BenchProtocol.TimeAsync(
+            3,
+            1,
+            null,
+            () =>
+            {
+                double from = Used();
+                while (Used() - from < 20) { }
+                return Task.CompletedTask;
+            }
+        );
+
+        Assert.Equal(3, timed.WarmupCpuMs.Length);
+        Assert.InRange(timed.WarmupCpuMs[0], start + 20, timed.WarmupCpuMs[1] - 20);
+        Assert.InRange(timed.WarmupCpuMs[1], start + 40, timed.WarmupCpuMs[2] - 20);
+        Assert.InRange(timed.WarmupCpuMs[2], start + 60, Used() - 20);
     }
 }

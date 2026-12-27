@@ -16,8 +16,8 @@ WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
-    "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
-    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+    "-${{ inputs.bench_rows }}-${{ inputs.bench_mode }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}"
+    "-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
 PORTABLE_SKIP = (
@@ -545,7 +545,7 @@ class WorkflowTests(unittest.TestCase):
         body = jobs(read("ci.yml"))["bench"]
         self.assertEqual(job_value(body, "if"), BENCH_IF)
         self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER)
-        self.assertEqual(job_value(body, "timeout-minutes"), "45")
+        self.assertEqual(job_value(body, "timeout-minutes"), "300")
         first = steps(body)[0]
         self.assertIn(f"if: {BENCH_REFUSAL_IF}", [line.strip() for line in first])
         script = step_script(first)
@@ -881,6 +881,35 @@ class BenchJobTests(unittest.TestCase):
                 proc = subprocess.run(["bash", "-c", script], env={"BENCH_ROWS": value, "PATH": os.environ["PATH"]},
                                       capture_output=True, text=True, timeout=30)
                 self.assertEqual(proc.returncode == 0, ok, proc.stdout + proc.stderr)
+
+    def test_bench_mode_input(self):
+        blocks = re.findall(r"\n      bench_mode:\n((?:        .*\n)+)", "\n".join(top_level_block(read("ci.yml"), "on")) + "\n")
+        self.assertEqual(len(blocks), 2, "workflow_dispatch and workflow_call each declare it")
+        for block in blocks:
+            self.assertIn("type: string", block)
+            self.assertIn("default: ''", block)
+        readers = [line.strip() for step in self.steps for line in step if "inputs.bench_mode" in line]
+        self.assertEqual(readers, ["BENCH_MODE: ${{ inputs.bench_mode }}"] * 3)
+        check = self.step_with("- name: Validate the bench mode value")
+        self.assertLess(self.steps.index(check), self.texts.index("\n".join(self.step_with("run.py --tools"))))
+        for value, ok in (("", True), ("settle", True), ("Settle", False), ("settle --out x", False), ("$(id)", False),
+                          ("settle\nclaims", False), ("--old", False), ("settle2", False)):
+            with self.subTest(value):
+                proc = subprocess.run(["bash", "-c", step_script(check)], env={"BENCH_MODE": value, "PATH": os.environ["PATH"]},
+                                      capture_output=True, text=True, timeout=30)
+                self.assertEqual(proc.returncode == 0, ok, proc.stdout + proc.stderr)
+        # The plan refuses a wrong word before the publish and the servers.
+        for command in ("--plan", "--managed"):
+            step = "\n".join(self.step_with(f"python3 tools/benchmarks/run.py {command}"))
+            self.assertIn("BENCH_MODE: ${{ inputs.bench_mode }}", step)
+            self.assertIn('--mode "$BENCH_MODE"', step)
+
+    def test_bench_time_limit_ends_before_the_job(self):
+        limit = int(job_value(jobs(read("ci.yml"))["bench"], "timeout-minutes"))
+        for command in ("--plan", "--managed"):
+            step = "\n".join(self.step_with(f"python3 tools/benchmarks/run.py {command}"))
+            self.assertEqual(re.findall(r"--minutes (\d+)", step), ["240"], step)
+        self.assertLess(240, limit)
 
     def test_bench_servers_steps(self):
         plan = self.step_with("python3 tools/benchmarks/run.py --plan")
