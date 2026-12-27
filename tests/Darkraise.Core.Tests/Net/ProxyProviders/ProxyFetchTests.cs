@@ -111,8 +111,7 @@ public sealed class ProxyFetchTests
     [Fact]
     public async Task A_stalled_body_ends_at_the_client_timeout()
     {
-        var handler = new ScriptedHandler(StalledBody(), StalledBody());
-        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(200) };
+        using var client = new HttpClient(new ScriptedHandler(StalledBody())) { Timeout = TimeSpan.FromMilliseconds(200) };
 
         var body = await HttpProxyProviderBase
             .FetchStringAsync(client, ListUrl, CancellationToken.None)
@@ -120,9 +119,11 @@ public sealed class ProxyFetchTests
 
         Assert.Null(body);
 
+        // Its limit is far off, so that on a busy machine too it is the caller who ends the fetch.
+        using var patient = new HttpClient(new ScriptedHandler(StalledBody())) { Timeout = TimeSpan.FromMinutes(5) };
         using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            HttpProxyProviderBase.FetchStringAsync(client, ListUrl, caller.Token).WaitAsync(TimeSpan.FromSeconds(10))
+            HttpProxyProviderBase.FetchStringAsync(patient, ListUrl, caller.Token).WaitAsync(TimeSpan.FromSeconds(10))
         );
     }
 
