@@ -145,6 +145,54 @@ written as it is and reported (`NonTrsMatrix`). A normal scale or occlusion stre
 alpha cutoff outside `Mask` mode, are not written: glTF keeps them only where they apply. A model that refers to a part it does not hold, holds NaN or infinity
 where JSON needs a number, or needs more than GLB's 4 GiB, is refused with `ArgumentException`.
 
+## Writing FBX
+
+```csharp
+PolygonMesh mesh = PolygonMeshFile.Read(path).Mesh;
+using var output = File.Create(target);
+FbxWriter.Write(mesh, output);
+```
+
+`FbxWriter` (namespace `Darkraise.Models.Fbx`) writes one `PolygonMesh` as binary FBX 7400, as game engines and modelling
+programs read it: faces with as many corners as they have, normals, every UV and colour layer and the materials by name,
+and the empty nodes as children of the mesh with place, turn and scale. The mesh is Z up; the file is Y up, Z to the front
+and in metres. Colours go in linear as they are, which suits an engine that takes them for data such as shade; `FbxReader`
+takes FBX colours for sRGB and gives other values back. A mesh without normals gets its own by point, marks are left out,
+and the same mesh gives the same bytes. Whole models with bones or clips are not written: use `GlbWriter` for them.
+
+## Working on a mesh of any faces
+
+```csharp
+PolygonMeshFile file = PolygonMeshFile.Read(path);
+PolygonMesh mesh = file.Mesh;
+foreach (PolygonStep step in file.Steps)
+    mesh = step.Run(mesh);
+
+int triangles = mesh.TriangleCount;
+Model drawn = mesh.ToModel();
+```
+
+`PolygonMesh` (namespace `Darkraise.Models.Polygons`) is a mesh as a modelling tool holds it: metres, Z up, faces of any
+number of corners that share points, and UVs, colours and normals for each corner. `PolygonMeshFile` reads and writes it as
+JSON, together with steps to do to it; `PolygonFormat.Page` explains every key and `PolygonFormat.Example` is a whole small
+file. A row of numbers may be a list or base64 of little-endian 32-bit values, which rounds nothing. `ToModel()` gives the
+triangles, Y up, to everything here that takes a `Model`.
+
+Each step gives a new mesh and leaves the old one as it is:
+
+- `SoftenStep` rounds by Catmull-Clark, with the points on the surface that endless levels would reach. Rims bend along
+  themselves and corners of a rim stay; UV layers stay straight at their seams. Normals are dropped.
+- `EvenNormalsStep` evens normals out over folds and coarse faces, for the materials it names.
+- `ShadeStep` darkens the first colour layer by rays where the mesh stands in its own light; the fourth channel stays.
+- `ReduceStep` pulls edges together, the cheapest first, until at most `Triangles` are left. Unlike `Decimator`, which leaves
+  borders and seams untouched, it moves rims and seams along themselves and leaves loose pieces out whole where others of their
+  material lie close by, so that petals and leaves get small too. It never turns a face over nor drops the last face of
+  a material: compare `TriangleCount` with what was asked.
+
+`Rounded` of the second and third keeps normals in 16 bits, as modelling programs do; it is there to match a file such a
+program made before. The same mesh and steps give the same bytes on any number of threads. Every type is
+`[Experimental("DRMODEL001")]`.
+
 ## Rendering a model
 
 ```csharp
@@ -335,7 +383,7 @@ double? mean = file.References is { } references ? OutlineComparison.Compare(fig
 A parts file is JSON that describes a figure as parts, each a shape with a few numbers and changes made to it:
 `FigureFormat.Overview` explains it, `FigureFormat.Page(name)` each shape (`loft`, `tube`, `outlines`, `hair`, `melt`,
 `grid`), modifier (`bump`, `crease`, `folds`, `pleats`, `gathers`, `lay`, `thickness`, `mirror`) and layer of paint, the
-`views`, the bones and the walk, and `FigureFormat.Doll` is a whole small file. These texts are written from the tables the
+`views` with every key of a view, the bones and the walk, and `FigureFormat.Doll` is a whole small file. These texts are written from the tables the
 reader checks a file with, so they name every key there is, and they end in what figures built with them have taught. A head
 of `hair` is two or three parts: one all round, whose locks sweep round the head by `flow`, and over it a fringe, a piece of
 the round (`arc`) on a hull of its own whose tips `lean` to one side.
@@ -450,6 +498,11 @@ a figure 256 bones. What is wrong ends in a `FileFormatException` whose message 
 place in the file (such as `parts[2].rows`) and, for an unknown key, the nearest known one; building, comparing and drawing take
 a `CancellationToken` as well. The files a parts file names are opened by the caller's function, or by the path overload
 beside the file, which does not keep a path inside that folder: give untrusted files to the overload with the function.
+
+A mesh file is held by `PolygonLimits`: 64 MB, 1,000,000 points and corners, after rounding too, 8 UV and 4 colour layers, 64
+materials and marks, 4,096 nodes, 16 steps, 3 levels and 1,024 rays. Each is checked before memory is taken for it, an error
+names its place in the file (`steps[0].levels`) and, for an unknown key or step, the nearest known one, and every step
+hears a `CancellationToken`.
 
 A new format's reader implements `IModelReader` and joins a registry passed to the `ModelReaderRegistry`
 constructor (`[.. ModelReaderRegistry.CreateDefault().Readers, reader]`); the steps,

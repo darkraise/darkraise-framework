@@ -1,0 +1,53 @@
+using Darkraise.Models.Polygons;
+
+namespace Darkraise.Tests.Models.Polygons;
+
+public sealed class PolygonFormatTests
+{
+    [Fact]
+    public void ThePage_ExplainsEveryKeyTheReaderKnows()
+    {
+        (string Title, string[] Keys)[] tables =
+        [
+            ("Keys of the file", PolygonFormat.FileKeys),
+            ("Keys of a material", PolygonFormat.MaterialKeys),
+            ("Keys of a layer", PolygonFormat.LayerKeys),
+            ("Keys of a mark", PolygonFormat.MarkKeys),
+            ("Keys of a node", PolygonFormat.NodeKeys),
+            ("Step soften", PolygonFormat.SoftenKeys),
+            ("Step evenNormals", PolygonFormat.EvenNormalsKeys),
+            ("Step shade", PolygonFormat.ShadeKeys),
+            ("Step reduce", PolygonFormat.ReduceKeys),
+        ];
+
+        foreach ((string title, string[] keys) in tables)
+            Assert.Equal(keys, KeysUnder(title));
+    }
+
+    [Fact]
+    public void ThePage_NamesTheLimitsThatHold()
+    {
+        PolygonLimits limits = PolygonLimits.Default;
+
+        Assert.Contains($"up to {limits.MaxUvLayers} layers; two numbers", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"up to {limits.MaxColourLayers} layers; four numbers", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"up to {limits.MaxSteps}, done", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"1 to {limits.MaxLevels}; 1 when missing", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"1 to {limits.MaxRays}, how many", PolygonFormat.Page, StringComparison.Ordinal);
+    }
+
+    /// <summary>The first words of the lines that stand two spaces in, below a title and above the next empty line.</summary>
+    private static string[] KeysUnder(string title)
+    {
+        string[] lines = PolygonFormat.Page.ReplaceLineEndings("\n").Split('\n');
+        int start = Array.FindIndex(lines, line => line.StartsWith(title, StringComparison.Ordinal));
+        Assert.True(start >= 0, title);
+        return
+        [
+            .. lines[start..]
+                .TakeWhile(line => line.Length > 0)
+                .Where(line => line.StartsWith("  ", StringComparison.Ordinal) && line[2] != ' ')
+                .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]),
+        ];
+    }
+}

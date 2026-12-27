@@ -160,6 +160,30 @@ public sealed class DlenderMeshTests : IDisposable
         Assert.Contains("dlender mesh <mesh file>", output.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ThePageOfTheMeshFile_ShowsAFileThatBuilds()
+    {
+        using var output = new StringWriter();
+
+        Assert.Equal(0, DlenderProgram.Run(["format", "mesh"], output, CancellationToken.None));
+        string page = output.ToString().ReplaceLineEndings("\n");
+        string example = page[page.IndexOf("\n{", StringComparison.Ordinal)..];
+        (int code, JsonElement answer) = Run("mesh", Write("gutter.json", example), "--fbx", In("gutter.fbx"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(8, answer.GetProperty("triangles").GetInt32());
+        Assert.False(answer.TryGetProperty("notes", out _));
+    }
+
+    [Fact]
+    public void AWrongPage_NamesTheOneOfTheMeshFile()
+    {
+        (int code, JsonElement answer) = Run("format", "messh");
+
+        Assert.Equal(2, code);
+        Assert.Contains("'mesh'", Texts(answer.GetProperty("errors"))[0], StringComparison.Ordinal);
+    }
+
     /// <summary>A folded sheet of one metre with a colour layer and the steps given.</summary>
     private static string Sheet(string steps) =>
         $$"""

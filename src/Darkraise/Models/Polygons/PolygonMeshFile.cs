@@ -27,23 +27,6 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     // Past any model, and far enough from the end of single precision that no step's sums leave it.
     private const float Largest = 1e6f;
 
-    private static readonly string[] FileKeys =
-    [
-        "version",
-        "name",
-        "points",
-        "sizes",
-        "corners",
-        "materials",
-        "faceMaterials",
-        "uvs",
-        "colours",
-        "normals",
-        "marks",
-        "nodes",
-        "steps",
-    ];
-
     private static readonly string[] StepNames = ["soften", "evenNormals", "shade", "reduce"];
 
     /// <summary>Reads a mesh file.</summary>
@@ -79,7 +62,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             throw new ModelLimitExceededException($"the file has {file.Length} bytes, allowed are {limits.MaxFileBytes}");
         using JsonDocument document = FileNode.Parse(file, Depth);
         FileNode root = FileNode.Root(document);
-        root.Allow(FileKeys);
+        root.Allow(PolygonFormat.FileKeys);
         root.Need("version").Number(Version, Version);
 
         Vector3[] points = Rows<Vector3>(root.Need("points"), 3, null, "point", limits, cancellationToken);
@@ -286,7 +269,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
     private static PolygonMaterial ReadMaterial(FileNode node)
     {
-        node.Allow("name", "colour");
+        node.Allow(PolygonFormat.MaterialKeys);
         Vector3 colour = new(0.8f);
         if (node.Find("colour") is FileNode given)
         {
@@ -303,7 +286,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         var marks = new PolygonMark[nodes.Length];
         for (int i = 0; i < marks.Length; i++)
         {
-            nodes[i].Allow("name", "faces");
+            nodes[i].Allow(PolygonFormat.MarkKeys);
             bool[] flags = new bool[faces];
             foreach (int face in nodes[i].Need("faces").Wholes(faces, 0, faces - 1, cancellationToken))
                 flags[face] = true;
@@ -320,7 +303,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         var nodes = new PolygonNode[items.Length];
         for (int i = 0; i < nodes.Length; i++)
         {
-            items[i].Allow("name", "place", "turn", "scale");
+            items[i].Allow(PolygonFormat.NodeKeys);
             FileNode[] place = items[i].Need("place").Items(3, 3);
             var turn = Quaternion.Identity;
             if (items[i].Find("turn") is FileNode given)
@@ -353,13 +336,13 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         switch (kind.String())
         {
             case "soften":
-                node.Allow("do", "levels", "clamp");
+                node.Allow(PolygonFormat.SoftenKeys);
                 return new SoftenStep(
                     node.Find("levels") is FileNode levels ? Whole(levels, 1, limits.MaxLevels) : 1,
                     KnownNames(node.Find("clamp"), [.. mesh.Uvs.Select(layer => layer.Name)], "UV layer")
                 );
             case "evenNormals":
-                node.Allow("do", "passes", "materials", "rounded");
+                node.Allow(PolygonFormat.EvenNormalsKeys);
                 string[] materials = [.. mesh.Materials.Select(material => material.Name)];
                 return new EvenNormalsStep(
                     node.Find("passes") is FileNode passes ? Whole(passes, 1, 100) : 2,
@@ -367,7 +350,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     node.Find("rounded") is FileNode rounded && rounded.Flag()
                 );
             case "shade":
-                node.Allow("do", "rays", "distance", "least", "rounded");
+                node.Allow(PolygonFormat.ShadeKeys);
                 if (mesh.Colours.Count == 0)
                     throw node.Refuse("there is no layer in 'colours' to shade");
                 return new ShadeStep(
@@ -377,7 +360,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     node.Find("rounded") is FileNode shadeRounded && shadeRounded.Flag()
                 );
             case "reduce":
-                node.Allow("do", "triangles");
+                node.Allow(PolygonFormat.ReduceKeys);
                 return new ReduceStep(Whole(node.Need("triangles"), 1, limits.MaxPoints));
             default:
                 throw kind.Refuse($"this step is not known; the nearest is '{FileNode.Nearest(kind.String(), StepNames)}'");
@@ -412,7 +395,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         var layers = new PolygonLayer<T>[nodes.Length];
         for (int i = 0; i < layers.Length; i++)
         {
-            nodes[i].Allow("name", "values");
+            nodes[i].Allow(PolygonFormat.LayerKeys);
             layers[i] = new PolygonLayer<T>(
                 ReadName(nodes[i].Need("name")),
                 Rows<T>(nodes[i].Need("values"), width, corners, "corner", limits, cancellationToken)

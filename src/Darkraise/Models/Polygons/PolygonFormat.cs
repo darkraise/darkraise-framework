@@ -1,0 +1,135 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Darkraise.Models.Polygons;
+
+/// <summary>The mesh file explained: every key <see cref="PolygonMeshFile"/> reads, and a whole small file.</summary>
+[Experimental("DRMODEL001")]
+public static class PolygonFormat
+{
+    // The reader allows exactly these keys, and a test asks for each of them in the page.
+    internal static readonly string[] FileKeys =
+    [
+        "version",
+        "name",
+        "points",
+        "sizes",
+        "corners",
+        "materials",
+        "faceMaterials",
+        "uvs",
+        "colours",
+        "normals",
+        "marks",
+        "nodes",
+        "steps",
+    ];
+    internal static readonly string[] MaterialKeys = ["name", "colour"];
+    internal static readonly string[] LayerKeys = ["name", "values"];
+    internal static readonly string[] MarkKeys = ["name", "faces"];
+    internal static readonly string[] NodeKeys = ["name", "place", "turn", "scale"];
+    internal static readonly string[] SoftenKeys = ["do", "levels", "clamp"];
+    internal static readonly string[] EvenNormalsKeys = ["do", "passes", "materials", "rounded"];
+    internal static readonly string[] ShadeKeys = ["do", "rays", "distance", "least", "rounded"];
+    internal static readonly string[] ReduceKeys = ["do", "triangles"];
+
+    /// <summary>A whole mesh file: a gutter of two squares, which is rounded, shaded and taken down to eight triangles.</summary>
+    public const string Example = """
+        {
+          "version": 1,
+          "name": "gutter",
+          "points": [-0.1,0,0.1, 0,0,0, 0.1,0,0.1, -0.1,0.2,0.1, 0,0.2,0, 0.1,0.2,0.1],
+          "sizes": [4, 4],
+          "corners": [0,1,4,3, 1,2,5,4],
+          "materials": [{ "name": "tin", "colour": [0.5, 0.52, 0.55] }],
+          "uvs": [{ "name": "UVMap", "values": [0,0, 0.5,0, 0.5,1, 0,1, 0.5,0, 1,0, 1,1, 0.5,1] }],
+          "colours": [{ "name": "Shade", "values": [1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1] }],
+          "nodes": [{ "name": "spout", "place": [0, 0, 0] }],
+          "steps": [
+            { "do": "soften", "levels": 1, "clamp": ["UVMap"] },
+            { "do": "evenNormals", "passes": 2 },
+            { "do": "shade", "rays": 32, "distance": 0.3, "least": 0.4 },
+            { "do": "reduce", "triangles": 8 }
+          ]
+        }
+        """;
+
+    /// <summary>The page of <c>dlender format mesh</c>: what a mesh file is, its keys with their ranges, and <see cref="Example"/>.</summary>
+    public const string Page = $$"""
+        mesh - the file of dlender mesh
+
+        One mesh of any kind and what is to be done to it, as JSON. Metres, Z up; faces have three corners or more. A row
+        of numbers (points, sizes, corners, faceMaterials, values, normals, faces) is a list, or a text: base64 of
+        little-endian values of 32 bits, whole numbers for sizes, corners, faceMaterials and faces and single precision for
+        the others. A script should write base64: it is quick, and nothing is rounded.
+
+        Keys of the file; version, points, sizes, corners and materials have to be there:
+          version        1
+          name           a text; "mesh" when missing
+          points         three numbers a point: x, y, z
+          sizes          the number of corners of each face
+          corners        the point of each corner, face after face, counter-clockwise seen from outside
+          materials      [{ "name": …, "colour": … }, …], one at least
+          faceMaterials  for each face the number of its material, from 0; all have the first when missing
+          uvs            [{ "name": …, "values": … }, …], up to 8 layers; two numbers a corner, 0, 0 is the lower left
+          colours        [{ "name": …, "values": … }, …], up to 4 layers; four numbers a corner: linear red, green and blue,
+                         and a fourth for what you like
+          normals        three numbers a corner
+          marks          [{ "name": …, "faces": … }, …]: names for groups of faces, which go with their faces through every
+                         step and into --out-mesh, but not into the FBX
+          nodes          [{ "name": …, "place": …, … }, …]: empty nodes, such as sockets; children of the mesh in the FBX
+          steps          [{ "do": …, … }, …], up to 16, done in this order; without any the mesh is written as it is
+
+        Keys of a material:
+          name           a text, no two the same
+          colour         [red, green, blue], linear, 0 to 1; light grey when missing
+
+        Keys of a layer:
+          name           a text, no two the same
+          values         the numbers of all corners, in the order of corners
+
+        Keys of a mark:
+          name           a text, no two the same
+          faces          the numbers of its faces, from 0
+
+        Keys of a node:
+          name           a text, no two the same
+          place          [x, y, z]
+          turn           [x, y, z, w], a quaternion of length 1; not turned when missing
+          scale          a number above 0; 1 when missing
+
+        Step soften: rounds the mesh as Catmull-Clark does. Every face becomes one square for each of its corners, so points
+        and faces grow about four times a level. Rims are rounded along themselves, corners of a rim stay.
+          do             "soften"
+          levels         1 to 3; 1 when missing
+          clamp          names of UV layers whose values are held within 0 to 1 afterwards; none when missing
+
+        Step evenNormals: evens the normals out, so that folds and coarse faces shade as one gently bent surface.
+          do             "evenNormals"
+          passes         1 to 100, how often each normal takes in its neighbours'; 2 when missing
+          materials      names of the materials whose faces take part; all when missing
+          rounded        true or false, see below; false when missing
+
+        Step shade: darkens red, green and blue of the first layer of colours where the mesh stands in its own light; the
+        fourth number stays. It needs a layer of colours.
+          do             "shade"
+          rays           1 to 1024, how many leave each corner; 32 when missing
+          distance       how far a ray looks, in metres; what is farther away casts no shade. It has to be there
+          least          0 to 1, the darkest a colour gets; 0 when missing
+          rounded        true or false, see below; false when missing
+
+        Step reduce: takes the mesh down to fewer triangles, always where its shape changes least. Rims and seams move only
+        along themselves, and loose pieces are left out whole where others of their material lie close by.
+          do             "reduce"
+          triangles      the most it may have. It has to be there; when the mesh cannot get so small without a fault,
+                         "notes" of the answer says how far it got
+
+        rounded keeps the normals in 16 bits, as modelling programs do. Leave it out, but where a file has to be, ray by
+        ray, the one such a program made before.
+
+        Usual order: soften, evenNormals, shade, reduce. soften takes in only the shape: normals that were typed are lost.
+
+        Example, a whole file; dlender mesh gutter.json --fbx gutter.fbx --picture gutter.png:
+        {{Example}}
+
+        """;
+}

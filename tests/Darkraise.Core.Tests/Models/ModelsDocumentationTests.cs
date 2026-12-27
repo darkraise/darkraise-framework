@@ -4,8 +4,10 @@ using Darkraise.Imaging.Pixels;
 using Darkraise.Models;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
+using Darkraise.Models.Fbx;
 using Darkraise.Models.Gltf;
 using Darkraise.Models.Painting;
+using Darkraise.Models.Polygons;
 using Darkraise.Models.Rendering;
 using Darkraise.Models.Rigging;
 using Darkraise.Tests.Models.Comparing;
@@ -24,6 +26,8 @@ public sealed class ModelsDocumentationTests : IDisposable
     [Theory]
     [InlineData("## Reading a model", "models")]
     [InlineData("## Writing GLB", "glb")]
+    [InlineData("## Writing FBX", "fbx")]
+    [InlineData("## Working on a mesh of any faces", "mesh")]
     [InlineData("## Rendering a model", "render")]
     [InlineData("## Animating a model", "animate")]
     [InlineData("## Measuring reference pictures", "look")]
@@ -67,6 +71,47 @@ public sealed class ModelsDocumentationTests : IDisposable
         output.Dispose();
         Assert.Empty(changed);
         Assert.Single(ModelReaderRegistry.CreateDefault().ReadFile(target).Meshes);
+    }
+
+    [Fact]
+    public void ReadmeFbxSample()
+    {
+        string path = Path.Combine(_folder.FullName, "gutter.json");
+        File.WriteAllText(path, PolygonFormat.Example);
+        string target = Path.Combine(_folder.FullName, "gutter.fbx");
+
+        // README:fbx
+        PolygonMesh mesh = PolygonMeshFile.Read(path).Mesh;
+        using var output = File.Create(target);
+        FbxWriter.Write(mesh, output);
+        // README:end
+
+        output.Dispose();
+        Model model = ModelReaderRegistry.CreateDefault().ReadFile(target);
+        Assert.Equal(["gutter", "spout"], model.Nodes.Select(node => node.Name));
+        Assert.Equal("tin", Assert.Single(model.Materials).Name);
+    }
+
+    [Fact]
+    public void ReadmeMeshSample()
+    {
+        string path = Path.Combine(_folder.FullName, "gutter.json");
+        File.WriteAllText(path, PolygonFormat.Example);
+
+        // README:mesh
+        PolygonMeshFile file = PolygonMeshFile.Read(path);
+        PolygonMesh mesh = file.Mesh;
+        foreach (PolygonStep step in file.Steps)
+            mesh = step.Run(mesh);
+
+        int triangles = mesh.TriangleCount;
+        Model drawn = mesh.ToModel();
+        // README:end
+
+        Assert.Equal(["soften", "evenNormals", "shade", "reduce"], file.Steps.Select(step => step.Name));
+        Assert.Equal(8, triangles);
+        Assert.Equal(8, Assert.Single(drawn.Meshes).Primitives.Sum(part => part.Indices.Length / 3));
+        Assert.Contains(mesh.Colours[0].Values.ToArray(), colour => colour.X < 0.95f);
     }
 
     private string WriteTriangle()

@@ -1,10 +1,13 @@
 using System.Globalization;
 using Darkraise.Models.Building;
+using Darkraise.Models.Polygons;
 
 namespace Darkraise.Dlender;
 
 internal static class HelpText
 {
+    private const string MeshPage = "mesh";
+
     public const string All = """
         dlender - builds a figure from its reference pictures and tells how well it fits them
 
@@ -17,11 +20,12 @@ internal static class HelpText
                                  an enlarged piece with the picture's columns above it, its rows beside it and the dots
                                  from the figure's middle below it; what is no figure is pink; may be given often
 
-        dlender format [<shape, modifier or layer> | views | rig | bones | walk]
+        dlender format [<shape, modifier or layer> | views | rig | bones | walk | mesh]
             Explains the parts file: an overview with a whole small figure, or the page of one shape, modifier
             or layer of paint, of the reference pictures (views), of the skeleton (rig), of how a part follows it
             (bones) or of how it walks (walk). Many pages end in what figures made with it have taught: read
-            those of hair, strands, line and thickness before the first of such parts.
+            those of hair, strands, line and thickness before the first of such parts. The page mesh explains
+            another file, that of dlender mesh.
 
         dlender build <parts file>
             Makes the figure of a parts file: a GLB, its faults, a picture of it from five sides, and when the file names
@@ -72,14 +76,17 @@ internal static class HelpText
             Works on a mesh that is there already, of any kind and with faces of any size: does the "steps" of the file in
             their order and writes what is asked for. Nothing is counted or judged. The file is JSON: points in metres with
             Z up, faces, materials, UV and colour layers, normals, marks on faces and empty nodes.
-            steps: soften (rounds the mesh), evenNormals, shade (darkens the colours by rays), reduce (fewer triangles)
+            steps: soften (rounds the mesh), evenNormals, shade (darkens the colours by rays), reduce (fewer triangles).
+            dlender format mesh explains every key and shows a whole small file.
             --out-mesh <file>    the mesh as a mesh file again, without steps
             --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres
             --picture <file>     a PNG of it, seen from above at an angle
 
         All but mesh: --out <folder>
-                                 where files are written (dlender-out; for look dlender-look, so that the folder of the
-                                 rounds holds nothing else)
+                                 where files are written (dlender-out; for look dlender-look). In that of build lie the
+                                 newest figure and its sheets, and the rounds with their parts files in rounds/. compare
+                                 writes its sheets into dlender-out too: give it a folder of its own when those of the last
+                                 build are still wanted
 
         In the answer of build and compare "gates" are the numbers with their bars, and "notMeasured" says what has no
         number and why: "ok" says nothing about that; "model" there is what could not be read or drawn of a model, such as
@@ -119,9 +126,11 @@ internal static class HelpText
             throw new ArgumentsException("dlender format takes one name at a time");
         if (names.Count == 1)
         {
+            if (names[0] == MeshPage)
+                return PolygonFormat.Page;
             if (!FigureFormat.Names.Contains(names[0]))
                 throw new ArgumentsException(
-                    $"there is no page '{names[0]}'; the nearest is '{Arguments.Nearest(names[0], FigureFormat.Names)}'"
+                    $"there is no page '{names[0]}'; the nearest is '{Arguments.Nearest(names[0], [.. FigureFormat.Names, MeshPage])}'"
                 );
             return FigureFormat.Page(names[0]);
         }
@@ -144,7 +153,8 @@ internal static class HelpText
                   painted figure at most {bars.CopiedPercent} % of the surface copied by the layers picture and table, and
                   {bars.PaintRigNumbers} numbers for paint, bones and walk together.
                   A part alone (--only) has no bar for outlines, colours and what is copied, and no walk.
-                dlender format <name> prints the page of a shape, modifier or layer, or of views, rig, bones or walk.
+                dlender format <name> prints the page of a shape, modifier or layer, or of views, rig, bones or walk;
+                dlender format mesh that of the mesh file, which dlender mesh takes.
                 """
             );
     }
