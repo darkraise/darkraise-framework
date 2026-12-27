@@ -6,6 +6,7 @@
 - Affects: nothing
 
 ## 2. Carry master's own lines over when this branch takes master in
+- State: dropped — settled: the merge of `origin/master` 9143888b6 (97f4638df) carried them over; `tools/guides-carry.py` ends with exit 0
 - Kind: push or release
 - Why: the run merges nothing, and master's `CLAUDE.md` has rules of its own (the `Clipboard` and `PrivateDesktop` exceptions, `DARKRAISE_REAL_INPUT=1`), which are lost from the guides when nobody carries them
 - Affects: asked 2, no later phase
