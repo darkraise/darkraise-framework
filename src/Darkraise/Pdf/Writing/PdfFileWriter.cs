@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Security;
@@ -32,6 +33,7 @@ internal sealed class PdfFileWriter : IDisposable
     private readonly PdfSecurity? _security;
     private readonly HashSet<int>? _taken;
     private readonly int _largest;
+    private readonly int _encryption;
     private readonly PdfWork _work = new(long.MaxValue, "streams");
     private int _count;
     private long _position;
@@ -68,6 +70,7 @@ internal sealed class PdfFileWriter : IDisposable
         MoveOn();
         _work = new PdfWork(checked(source.Limits.MaxStructureBytes + (4 * source.Source.Length)), "streams");
         IsAppended = canAppend;
+        _encryption = source.Trailer.GetWritten("Encrypt") is PdfReference encryption ? encryption.Number : 0;
         if (canAppend)
         {
             Copy(source.Source, source.Origin, cancellationToken);
@@ -77,7 +80,6 @@ internal sealed class PdfFileWriter : IDisposable
 
         _keepsGenerations = false;
         Start(string.CompareOrdinal(source.HeaderVersion, "1.7") > 0 ? "2.0" : "1.7");
-        int plain = source.Trailer.GetWritten("Encrypt") is PdfReference encryption ? encryption.Number : 0;
         foreach (int number in numbers)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -85,7 +87,7 @@ internal sealed class PdfFileWriter : IDisposable
             string? type = value is PdfStream stream ? stream.Dictionary.GetName("Type") : null;
             // Those only said where the objects were.
             if (value is not PdfNull && type is not ("XRef" or "ObjStm"))
-                Write(number, value, number == plain);
+                Write(number, value, number == _encryption);
         }
     }
 
@@ -191,6 +193,8 @@ internal sealed class PdfFileWriter : IDisposable
 
     private void Write(int number, PdfObject value, bool isPlain)
     {
+        if (number == _encryption && !isPlain)
+            throw new MalformedFileException("An object of the PDF file that would change is also its encryption.");
         int generation = _keepsGenerations ? Math.Min(_source?.GetGeneration(number) ?? 0, ushort.MaxValue) : 0;
         if (_packs && !isPlain && generation == 0 && value is not PdfStream)
         {

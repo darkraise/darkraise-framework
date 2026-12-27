@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using Darkraise.Graphics;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Pixels;
@@ -351,6 +353,25 @@ public sealed class PdfWriterTests
 
         ShapedGlyph Place(ushort glyph, int cluster) =>
             new(glyph, cluster, font.Instance.GetAdvanceWidth(glyph), 0, 0, 0, ShapedGlyphFlags.None);
+    }
+
+    [Fact]
+    public void A_page_that_is_the_encryption_too_is_not_drawn_on()
+    {
+        byte[] locked = PdfWritten.Write(
+            "both",
+            writer => writer.AddPage(100, 100).Dispose(),
+            new PdfWriterOptions { UsesObjectStreams = false, Encryption = new PdfEncryption() }
+        );
+        string file = Encoding.Latin1.GetString(locked);
+        string encryption = Regex.Match(file, @"/Encrypt (\d+) 0 R").Groups[1].Value;
+        file = Regex.Replace(file, @"/Kids \[\d+ 0 R", $"/Kids [{encryption} 0 R");
+
+        using PdfDocument document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
+        using var writer = PdfWriter.Append(document, new MemoryStream());
+
+        PdfPageWriter page = writer.DrawOn(document.Pages[0]);
+        Assert.Throws<MalformedFileException>(page.Dispose);
     }
 
     [Fact]
