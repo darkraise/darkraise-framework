@@ -356,14 +356,11 @@ public sealed class SplitQueryTests
     private static Rel.ShopContext Shop(bool split) =>
         new(
             new DbContextOptionsBuilder<Rel.ShopContext>()
-                .UsePostgres(
-                    Offline,
-                    postgres =>
-                    {
-                        if (split)
-                            postgres.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
-                    }
-                )
+                .UsePostgres(Offline, postgres =>
+                {
+                    if (split)
+                        postgres.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                })
                 .Options
         );
 

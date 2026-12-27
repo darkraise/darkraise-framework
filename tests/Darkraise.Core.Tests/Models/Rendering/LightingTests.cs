@@ -77,10 +77,11 @@ public sealed class LightingTests
             uAlongX: uAlongX,
             tangents: suppliedTangentsAlongMinusX ? Enumerable.Repeat(new Vector4(-1, 0, 0, 1), 4).ToArray() : null
         );
-        Model model = WithTexture(
-            quad,
-            Png(red, green, blue),
-            material => material with { NormalTexture = new TextureSlot(0, 0) }
+        Model model = WithTexture(quad, Png(red, green, blue), material =>
+            material with
+            {
+                NormalTexture = new TextureSlot(0, 0),
+            }
         );
 
         byte[] pixel = Centre(model, Directional(Vector3.Normalize(new Vector3(lightX, lightY, lightZ))));
@@ -99,10 +100,11 @@ public sealed class LightingTests
             normals: Enumerable.Repeat(Vector3.UnitZ, 4).ToArray(),
             tangents: Enumerable.Repeat(new Vector4(1, 0, 0, 1), 4).ToArray()
         );
-        Model textured = WithTexture(
-            quad,
-            Png(128, 255, 128),
-            material => material with { NormalTexture = new TextureSlot(0, 0) }
+        Model textured = WithTexture(quad, Png(128, 255, 128), material =>
+            material with
+            {
+                NormalTexture = new TextureSlot(0, 0),
+            }
         );
         var mirrored = new Model
         {
@@ -123,10 +125,12 @@ public sealed class LightingTests
     [Fact]
     public void Emission_IsTheEmissiveTextureTimesItsFactorAddedUnlit()
     {
-        Model model = WithTexture(
-            Quad(),
-            Png(200, 100, 50),
-            material => material with { EmissiveTexture = new TextureSlot(0, 0), EmissiveFactor = new Vector3(1, 0.5f, 1) }
+        Model model = WithTexture(Quad(), Png(200, 100, 50), material =>
+            material with
+            {
+                EmissiveTexture = new TextureSlot(0, 0),
+                EmissiveFactor = new Vector3(1, 0.5f, 1),
+            }
         );
 
         byte[] pixel = Centre(model, new LightRig([], Vector3.Zero, Vector3.Zero, Vector3.UnitY));
@@ -142,10 +146,12 @@ public sealed class LightingTests
     public void Occlusion_DarkensAmbientLightByItsTexturesRedAndStrength(float strength)
     {
         var ambient = new LightRig([], Vector3.One, Vector3.One, Vector3.UnitY);
-        Model model = WithTexture(
-            Quad(),
-            Png(0, 255, 255),
-            material => material with { OcclusionTexture = new TextureSlot(0, 0), OcclusionStrength = strength }
+        Model model = WithTexture(Quad(), Png(0, 255, 255), material =>
+            material with
+            {
+                OcclusionTexture = new TextureSlot(0, 0),
+                OcclusionStrength = strength,
+            }
         );
 
         byte[] occluded = Centre(model, ambient);
@@ -160,17 +166,14 @@ public sealed class LightingTests
     [InlineData(false)]
     public void MetallicRoughness_ReadsMetalnessFromBlueAndRoughnessFromGreen(bool metal)
     {
-        Model model = WithTexture(
-            Quad(),
-            Png(0, 128, metal ? (byte)255 : (byte)0),
-            material =>
-                material with
-                {
-                    BaseColorFactor = new Vector4(1, 0, 0, 1),
-                    MetallicFactor = 1,
-                    RoughnessFactor = 1,
-                    MetallicRoughnessTexture = new TextureSlot(0, 0),
-                }
+        Model model = WithTexture(Quad(), Png(0, 128, metal ? (byte)255 : (byte)0), material =>
+            material with
+            {
+                BaseColorFactor = new Vector4(1, 0, 0, 1),
+                MetallicFactor = 1,
+                RoughnessFactor = 1,
+                MetallicRoughnessTexture = new TextureSlot(0, 0),
+            }
         );
 
         byte[] pixel = Centre(model, FromCamera());

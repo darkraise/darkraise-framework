@@ -67,17 +67,11 @@ internal static class CodecChecks
     {
         foreach ((string name, PixelFormat format) in PngFormats)
         {
-            checks.Add(
-                new(
-                    "Imaging/Codecs/Png",
-                    $"{name} round-trips",
-                    c =>
-                    {
-                        using PixelBuffer source = SeededBuffer(c, format, seed: 10);
-                        RoundTrip(c, source, _ => { });
-                    }
-                )
-            );
+            checks.Add(new("Imaging/Codecs/Png", $"{name} round-trips", c =>
+                {
+                    using PixelBuffer source = SeededBuffer(c, format, seed: 10);
+                    RoundTrip(c, source, _ => { });
+                }));
         }
 
         checks.Add(new("Imaging/Codecs/Png", "APNG frames decode composited", ApngFrames));
@@ -98,38 +92,28 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/WebP", "WebP lossy, alpha, lossless and animated decode", WebPDecode));
         checks.Add(new("Imaging/Codecs/WebP", "WebP encodes give pinned hashes", WebPEncode));
         checks.Add(
-            new(
-                "Imaging/Codecs/Jpeg",
-                "baseline decode matches its checksum",
-                c => JpegDecode(c, JpegEncoded(false), 0x05A2FDCBu)
+            new("Imaging/Codecs/Jpeg", "baseline decode matches its checksum", c =>
+                JpegDecode(c, JpegEncoded(false), 0x05A2FDCBu)
             )
         );
         checks.Add(
-            new(
-                "Imaging/Codecs/Jpeg",
-                "progressive decode matches its checksum",
-                c => JpegDecode(c, JpegEncoded(true), 0x05A2FDCBu)
+            new("Imaging/Codecs/Jpeg", "progressive decode matches its checksum", c =>
+                JpegDecode(c, JpegEncoded(true), 0x05A2FDCBu)
             )
         );
         checks.Add(
-            new(
-                "Imaging/Codecs/Jpeg",
-                "arithmetic decode matches its checksum",
-                c => JpegDecode(c, Convert.FromBase64String(ArithmeticJpeg), 0x2E30E28Cu)
+            new("Imaging/Codecs/Jpeg", "arithmetic decode matches its checksum", c =>
+                JpegDecode(c, Convert.FromBase64String(ArithmeticJpeg), 0x2E30E28Cu)
             )
         );
         checks.Add(
-            new(
-                "Imaging/Codecs/Jpeg",
-                "lossless decode matches its checksum",
-                c => JpegDecode(c, Convert.FromBase64String(LosslessJpeg), 0x15422246u)
+            new("Imaging/Codecs/Jpeg", "lossless decode matches its checksum", c =>
+                JpegDecode(c, Convert.FromBase64String(LosslessJpeg), 0x15422246u)
             )
         );
         checks.Add(
-            new(
-                "Imaging/Codecs/Jpeg",
-                "12-bit decode matches its checksum",
-                c => JpegDecode(c, Convert.FromBase64String(TwelveBitJpeg), 0x92455E01u)
+            new("Imaging/Codecs/Jpeg", "12-bit decode matches its checksum", c =>
+                JpegDecode(c, Convert.FromBase64String(TwelveBitJpeg), 0x92455E01u)
             )
         );
         checks.Add(new("Imaging/Codecs/Jpeg", "baseline encode matches its checksum", c => JpegEncode(c, false, 0x6279CD69u)));

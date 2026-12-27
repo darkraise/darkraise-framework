@@ -1,5 +1,6 @@
 using Darkraise.Git.Graph;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -459,5 +460,20 @@ public sealed class CommitGraphTests
         {
             ThemeManager.Initialize();
         }
+    }
+
+    [Fact]
+    public void Focus_gives_the_graph_the_keyboard()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var graph = Arranged(3);
+        graph.IsVisualNode = true;
+        graph.OwnerWindow = window;
+
+        graph.Focus();
+
+        Assert.Same(graph, router.FocusedControl);
     }
 }

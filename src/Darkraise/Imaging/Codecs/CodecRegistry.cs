@@ -301,8 +301,7 @@ public sealed class CodecRegistry
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(options);
-        IImageCodec codec =
-            Find(formatId, CodecCapabilities.Encode)
+        IImageCodec codec = Find(formatId, CodecCapabilities.Encode)
             ?? throw new CodecUnavailableException($"No codec encodes {formatId} in this registry.");
         bool multiFrame = (codec.Capabilities & CodecCapabilities.MultiFrameEncode) != 0;
         FrameGuard guarded = frames switch

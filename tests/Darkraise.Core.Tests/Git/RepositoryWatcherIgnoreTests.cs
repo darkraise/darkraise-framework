@@ -284,18 +284,15 @@ public sealed class RepositoryWatcherIgnoreTests : IDisposable
         var real = GitIgnoreCheck.Create(_environment.Runner, layout);
         var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var (watcher, reports) = await StartAsync(
-            layout,
-            async (paths, token) =>
+        var (watcher, reports) = await StartAsync(layout, async (paths, token) =>
+        {
+            if (paths.Contains("src/added.cs"))
             {
-                if (paths.Contains("src/added.cs"))
-                {
-                    sent.TrySetResult();
-                    await release.Task.WaitAsync(token);
-                }
-                return await real(paths, token);
+                sent.TrySetResult();
+                await release.Task.WaitAsync(token);
             }
-        );
+            return await real(paths, token);
+        });
         var filter = watcher.IgnoreFilterForTest!;
 
         watcher.NotifyForTest(added);

@@ -164,14 +164,12 @@ public class FocusRingSweepTests
         [typeof(CodeDisplay)] = One(() => new CodeDisplay()),
         [typeof(Collapsible)] =
         [
-            (
-                "titled",
-                () =>
-                    new Collapsible
-                    {
-                        Title = "Pane",
-                        Content = new Panel { Height = 10 },
-                    }
+            ("titled", () =>
+                new Collapsible
+                {
+                    Title = "Pane",
+                    Content = new Panel { Height = 10 },
+                }
             ),
             ("untitled", () => new Collapsible { Content = new Panel { Height = 10 } }),
         ],

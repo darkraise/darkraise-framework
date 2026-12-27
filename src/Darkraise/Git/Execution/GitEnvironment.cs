@@ -30,7 +30,8 @@ public static class GitEnvironment
         GitRunnerOptions options,
         bool isRead,
         string operationId,
-        bool useEditor = false
+        bool useEditor = false,
+        string? indexFile = null
     )
     {
         ArgumentNullException.ThrowIfNull(environment);
@@ -38,6 +39,9 @@ public static class GitEnvironment
 
         foreach (var name in RemovedVariables)
             environment.Remove(name);
+        // The one removed variable a run may set: the caller names the index, the user's environment does not.
+        if (!string.IsNullOrEmpty(indexFile))
+            environment["GIT_INDEX_FILE"] = indexFile;
 
         // C.UTF-8 keeps git's messages in English while MSYS2 tools (ssh, gpg, hook shells) stay UTF-8 clean.
         environment["LC_ALL"] = "C.UTF-8";

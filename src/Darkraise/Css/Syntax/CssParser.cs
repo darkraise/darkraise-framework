@@ -542,15 +542,11 @@ internal sealed class CssParser
         foreach (char c in value)
         {
             if (char.IsAsciiLetterUpper(c))
-                return string.Create(
-                    value.Length,
-                    value,
-                    (span, source) =>
-                    {
-                        for (int i = 0; i < source.Length; i++)
-                            span[i] = char.IsAsciiLetterUpper(source[i]) ? (char)(source[i] | 0x20) : source[i];
-                    }
-                );
+                return string.Create(value.Length, value, (span, source) =>
+                {
+                    for (int i = 0; i < source.Length; i++)
+                        span[i] = char.IsAsciiLetterUpper(source[i]) ? (char)(source[i] | 0x20) : source[i];
+                });
         }
         return value;
     }

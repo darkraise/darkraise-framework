@@ -190,59 +190,35 @@ internal static class AvifStillWriter
             if (item.Image is not { } image)
                 continue;
 
-            Property(
-                w,
-                written,
-                item,
-                essential: false,
-                p =>
-                {
-                    int ispe = p.BeginFullBox("ispe", 0, 0);
-                    p.WriteU32((uint)image.Size.Width);
-                    p.WriteU32((uint)image.Size.Height);
-                    p.FinishBox(ispe);
-                }
-            );
-            Property(
-                w,
-                written,
-                item,
-                essential: false,
-                p =>
-                {
-                    int pixi = p.BeginFullBox("pixi", 0, 0);
-                    p.WriteU8(image.Channels);
-                    for (int c = 0; c < image.Channels; c++)
-                        p.WriteU8(image.Depth);
-                    p.FinishBox(pixi);
-                }
-            );
-            Property(
-                w,
-                written,
-                item,
-                essential: true,
-                p =>
-                {
-                    int av1C = p.BeginBox("av1C");
-                    p.WriteBytes(image.Av1C);
-                    p.FinishBox(av1C);
-                }
-            );
+            Property(w, written, item, essential: false, p =>
+            {
+                int ispe = p.BeginFullBox("ispe", 0, 0);
+                p.WriteU32((uint)image.Size.Width);
+                p.WriteU32((uint)image.Size.Height);
+                p.FinishBox(ispe);
+            });
+            Property(w, written, item, essential: false, p =>
+            {
+                int pixi = p.BeginFullBox("pixi", 0, 0);
+                p.WriteU8(image.Channels);
+                for (int c = 0; c < image.Channels; c++)
+                    p.WriteU8(image.Depth);
+                p.FinishBox(pixi);
+            });
+            Property(w, written, item, essential: true, p =>
+            {
+                int av1C = p.BeginBox("av1C");
+                p.WriteBytes(image.Av1C);
+                p.FinishBox(av1C);
+            });
             if (item.IsAlpha)
             {
-                Property(
-                    w,
-                    written,
-                    item,
-                    essential: false,
-                    p =>
-                    {
-                        int auxC = p.BeginFullBox("auxC", 0, 0);
-                        p.WriteString(AlphaUrn);
-                        p.FinishBox(auxC);
-                    }
-                );
+                Property(w, written, item, essential: false, p =>
+                {
+                    int auxC = p.BeginFullBox("auxC", 0, 0);
+                    p.WriteString(AlphaUrn);
+                    p.FinishBox(auxC);
+                });
                 WriteTransforms(w, written, item, orientation);
                 continue;
             }

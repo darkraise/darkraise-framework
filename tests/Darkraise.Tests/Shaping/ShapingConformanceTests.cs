@@ -273,22 +273,19 @@ public sealed partial class ShapingConformanceTests
     {
         string path = ShapingCorpus.Path(c.Corpus, c.Font!);
         string variations = options.Value("--variations") ?? "";
-        return fonts.GetOrAdd(
-            $"{path}#{c.FaceIndex}#{variations}",
-            _ =>
-            {
-                FontFile file = Files.GetOrAdd(path, p => FontFile.Load(File.ReadAllBytes(p)));
-                FontFace face = file.Faces[c.FaceIndex];
-                FontVariation[] settings =
-                [
-                    .. variations
-                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                        .Select(v => v.Split('='))
-                        .Select(v => new FontVariation(v[0].PadRight(4), float.Parse(v[1], CultureInfo.InvariantCulture))),
-                ];
-                return ShapingFont.Create(face.CreateInstance(settings));
-            }
-        );
+        return fonts.GetOrAdd($"{path}#{c.FaceIndex}#{variations}", _ =>
+        {
+            FontFile file = Files.GetOrAdd(path, p => FontFile.Load(File.ReadAllBytes(p)));
+            FontFace face = file.Faces[c.FaceIndex];
+            FontVariation[] settings =
+            [
+                .. variations
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(v => v.Split('='))
+                    .Select(v => new FontVariation(v[0].PadRight(4), float.Parse(v[1], CultureInfo.InvariantCulture))),
+            ];
+            return ShapingFont.Create(face.CreateInstance(settings));
+        });
     }
 
     // hb-shape scales positions by the font size over the units per em; without a size they are font units.

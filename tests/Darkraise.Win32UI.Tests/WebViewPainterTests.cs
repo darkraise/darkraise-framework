@@ -421,9 +421,8 @@ public sealed class WebViewPainterTests
         Assert.Equal(("DrawRectangle", 1f), (frame.Op, frame.Thickness));
         NearRect(page.Item<ImageItem>("b").Clip, frame);
         var icon = new DisplayRect(a.Clip.X, a.Clip.Y, 16, 16);
-        Assert.Contains(
-            context.Rects,
-            r => r.Color == Color.White && r.X >= icon.X && r.Right() <= icon.Right && r.Y >= icon.Y && r.Bottom() <= icon.Bottom
+        Assert.Contains(context.Rects, r =>
+            r.Color == Color.White && r.X >= icon.X && r.Right() <= icon.Right && r.Y >= icon.Y && r.Bottom() <= icon.Bottom
         );
         RecordingDrawingContext.RecordedGlyphs alt = Assert.Single(context.ShapedDraws);
         Assert.Equal(("Gone", Blue), (alt.Text, alt.Color));
@@ -486,9 +485,8 @@ public sealed class WebViewPainterTests
 
         RecordingDrawingContext.RecordedRect accent = Assert.Single(context.Rects, r => r.Color == ChromeAccent);
         NearRect(box, accent);
-        Assert.Contains(
-            context.Rects,
-            r => r.Op == "StrokePath" && r.Color == Color.White && r.X > box.X && r.Right() < box.Right
+        Assert.Contains(context.Rects, r =>
+            r.Op == "StrokePath" && r.Color == Color.White && r.X > box.X && r.Right() < box.Right
         );
         Assert.Contains(context.Rects, r => r.Color == Red && r.X == 40);
         Assert.Contains(context.Rects, r => r.Color == Color.White && r.X >= 70 && r.Op == "FillRoundedRect");

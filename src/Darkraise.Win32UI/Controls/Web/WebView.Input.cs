@@ -166,14 +166,14 @@ public sealed partial class WebView
     }
 
     /// <inheritdoc/>
+    protected internal override bool TakesTextInput =>
+        _page?.FocusedField is { Kind: FormFieldKind.TextField or FormFieldKind.TextArea };
+
+    /// <inheritdoc/>
     protected internal override void OnChar(char c)
     {
         base.OnChar(c);
-        if (
-            _page is null
-            || char.IsControl(c)
-            || _page.FocusedField is not { Kind: FormFieldKind.TextField or FormFieldKind.TextArea }
-        )
+        if (_page is null || char.IsControl(c) || !TakesTextInput)
             return;
         _page.DispatchTextInput(c.ToString());
         Pump();

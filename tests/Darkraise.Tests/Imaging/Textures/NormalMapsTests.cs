@@ -49,10 +49,8 @@ public sealed class NormalMapsTests
     [Fact]
     public void Renormalize_gives_unit_vectors_and_keeps_alpha()
     {
-        using PixelBuffer source = TextureImages.Make(
-            2,
-            1,
-            (x, _) => x == 0 ? ((byte)160, 128, 160, 77) : ((byte)128, 128, 128, 255)
+        using PixelBuffer source = TextureImages.Make(2, 1, (x, _) =>
+            x == 0 ? ((byte)160, 128, 160, 77) : ((byte)128, 128, 128, 255)
         );
         using PixelBuffer result = NormalMaps.Renormalize(source, Ct);
 
@@ -73,10 +71,8 @@ public sealed class NormalMapsTests
     [Fact]
     public void Flip_green_inverts_green_only_and_undoes_itself()
     {
-        using PixelBuffer source = TextureImages.Make(
-            3,
-            2,
-            (x, y) => ((byte)(x * 80), (byte)(40 + (y * 100)), 200, (byte)(90 + x))
+        using PixelBuffer source = TextureImages.Make(3, 2, (x, y) =>
+            ((byte)(x * 80), (byte)(40 + (y * 100)), 200, (byte)(90 + x))
         );
         using PixelBuffer flipped = NormalMaps.FlipGreen(source, Ct);
         using PixelBuffer back = NormalMaps.FlipGreen(flipped, Ct);

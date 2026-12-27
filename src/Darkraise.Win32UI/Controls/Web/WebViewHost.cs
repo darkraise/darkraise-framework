@@ -13,8 +13,7 @@ internal sealed class WebViewHost : IWebHost
 
     internal WebViewHost(Action afterPost)
     {
-        _context =
-            SynchronizationContext.Current
+        _context = SynchronizationContext.Current
             ?? throw new InvalidOperationException("A WebView loads pages on a thread that runs a message loop.");
         _afterPost = afterPost;
     }

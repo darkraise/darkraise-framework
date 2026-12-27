@@ -8,7 +8,7 @@ public partial class TreeView
     private TreeNode? _trimmedTooltipNode;
 
     /// <summary>When true, the pointer resting on a node whose label the last paint trimmed
-    /// (<see cref="TreeNode.IsTextTrimmed"/>) shows one shared tooltip with the node's
+    /// (<see cref="TreeNode.IsTextTrimmed"/>), or which asks for it (<see cref="TreeNode.AlwaysShowsTooltip"/>), shows one shared tooltip with the node's
     /// <see cref="TreeNode.Tooltip"/>, or its <see cref="TreeNode.Text"/>. The tip hides when the pointer
     /// leaves the node or the tree scrolls. It replaces the row tooltip a tree shows for a cut row by default
     /// (name and description whole), so a row never shows both. Default false.</summary>
@@ -34,7 +34,12 @@ public partial class TreeView
     /// </summary>
     private void SyncTrimmedTooltip()
     {
-        var node = _showsTrimmedTooltips && _hoveredNode is { IsTextTrimmed: true } hovered ? hovered : null;
+        var node =
+            _showsTrimmedTooltips
+            && _hoveredNode is { } hovered
+            && (hovered.IsTextTrimmed || hovered is { AlwaysShowsTooltip: true, Tooltip: not null })
+                ? hovered
+                : null;
         if (ReferenceEquals(node, _trimmedTooltipNode))
             return;
         if (node is null)

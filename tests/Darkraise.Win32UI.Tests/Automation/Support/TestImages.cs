@@ -32,6 +32,83 @@ internal static class TestImages
     public static ImageData Solid(int width, int height, uint color) =>
         new(Enumerable.Repeat(color, width * height).ToArray(), width, height);
 
+    /// <summary>A shape of one colour cut out of its background: transparent wherever <paramref name="isShape"/> is false.</summary>
+    public static ImageData CutOut(int width, int height, uint color, Func<int, int, bool> isShape)
+    {
+        var pixels = new uint[width * height];
+        for (var i = 0; i < pixels.Length; i++)
+            pixels[i] = isShape(i % width, i / width) ? color : color & 0x00FFFFFF;
+        return new ImageData(pixels, width, height);
+    }
+
+    /// <summary>A picture of a kind the matcher meets or fears: noise, two colours, flat, almost flat, a gradient, tiles or a screen.</summary>
+    public static ImageData RandomPicture(int width, int height, Random random)
+    {
+        var picture = new uint[width * height];
+        var kind = random.Next(7);
+        var (one, other) = ((uint)random.Next(0x1000000), (uint)random.Next(0x1000000));
+        var (tileWidth, tileHeight) = (random.Next(2, 24), random.Next(2, 24));
+        var tile = Noise(tileWidth, tileHeight, random.Next()).Pixels;
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                picture[y * width + x] =
+                    0xFF000000u
+                    | kind switch
+                    {
+                        0 => (uint)random.Next(0x1000000),
+                        1 => random.Next(2) == 0 ? one : other,
+                        2 => one,
+                        3 => 0x808080u + (uint)(random.Next(2) + (random.Next(2) << 8) + (random.Next(2) << 16)),
+                        4 => (uint)((x * 255 / width) << 16 | (y * 255 / height) << 8 | (x + y) % 256),
+                        5 => tile[y % tileHeight * tileWidth + x % tileWidth],
+                        _ => 0xF4F4F4u,
+                    };
+            }
+        }
+        if (kind == 6)
+        {
+            for (var i = 0; i < width * height / 60; i++)
+            {
+                var stroke = Solid(random.Next(1, 7), random.Next(1, 4), i % 9 == 0 ? 0xFF000000u | one : 0xFF202020u);
+                if (stroke.Width <= width && stroke.Height <= height)
+                    Plant(
+                        new ImageData(picture, width, height),
+                        stroke,
+                        random.Next(width - stroke.Width + 1),
+                        random.Next(height - stroke.Height + 1)
+                    );
+            }
+        }
+        return new ImageData(picture, width, height);
+    }
+
+    /// <summary>Makes a random part of <paramref name="image"/> transparent, or none of it, and always leaves a pixel.</summary>
+    public static void RandomMask(ImageData image, Random random)
+    {
+        var (width, height) = (image.Width, image.Height);
+        var kind = random.Next(8);
+        for (var i = 0; i < image.Pixels.Length; i++)
+        {
+            var (x, y) = (i % width, i / width);
+            var (fromCenterX, fromCenterY) = ((2.0 * x + 1) / width - 1, (2.0 * y + 1) / height - 1);
+            var transparent = kind switch
+            {
+                0 => random.Next(20) == 0,
+                1 => random.Next(3) != 0,
+                2 => x < width / 3,
+                3 => fromCenterX * fromCenterX + fromCenterY * fromCenterY > 1,
+                4 => Math.Abs(Math.Abs(fromCenterX) - Math.Abs(fromCenterY)) > 0.2,
+                5 => x + y < Math.Min(width, height) / 2,
+                _ => false,
+            };
+            if (transparent)
+                image.Pixels[i] &= 0x00FFFFFF;
+        }
+        image.Pixels[random.Next(image.Pixels.Length)] |= 0xFF000000;
+    }
+
     public static void Plant(ImageData haystack, ImageData template, int x, int y, int noise = 0, int seed = 1)
     {
         var random = new Random(seed);

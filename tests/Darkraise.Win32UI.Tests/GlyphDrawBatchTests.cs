@@ -50,13 +50,11 @@ public sealed class GlyphDrawBatchTests
         using var shaped = DirectWriteShaper.Shape(text, font, 20, 0, clusters.ToArray());
         foreach (var original in shaped.Placements)
         {
-            var batch = Assert.Single(
-                shaped.DrawBatches,
-                batch =>
-                    shaped.Placements[batch.PlacementIndex].RunIndex == original.RunIndex
-                    && shaped.Placements[batch.PlacementIndex].GlyphStart <= original.GlyphStart
-                    && shaped.Placements[batch.PlacementIndex].GlyphStart + batch.GlyphCount
-                        >= original.GlyphStart + original.GlyphCount
+            var batch = Assert.Single(shaped.DrawBatches, batch =>
+                shaped.Placements[batch.PlacementIndex].RunIndex == original.RunIndex
+                && shaped.Placements[batch.PlacementIndex].GlyphStart <= original.GlyphStart
+                && shaped.Placements[batch.PlacementIndex].GlyphStart + batch.GlyphCount
+                    >= original.GlyphStart + original.GlyphCount
             );
             var placement = shaped.Placements[batch.PlacementIndex];
             var run = shaped.Runs[original.RunIndex];

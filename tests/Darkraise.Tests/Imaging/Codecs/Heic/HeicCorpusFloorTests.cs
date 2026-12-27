@@ -53,17 +53,13 @@ public sealed class HeicCorpusFloorTests
             Assert.Contains(rows, row => HeicCorpus.Decodes(row) && HeicCorpus.Classes(row).Contains(name));
         foreach (string name in Refused)
             Assert.Contains(rows, row => !HeicCorpus.Decodes(row) && HeicCorpus.Classes(row).Contains(name));
-        Assert.Contains(
-            rows,
-            row =>
-                row.GetProperty("expected").TryGetProperty("exception", out JsonElement e)
-                && e.GetString() == "MalformedFileException"
+        Assert.Contains(rows, row =>
+            row.GetProperty("expected").TryGetProperty("exception", out JsonElement e)
+            && e.GetString() == "MalformedFileException"
         );
-        Assert.Contains(
-            rows,
-            row =>
-                row.GetProperty("expected").TryGetProperty("exception", out JsonElement e)
-                && e.GetString() == "UnsupportedFormatException"
+        Assert.Contains(rows, row =>
+            row.GetProperty("expected").TryGetProperty("exception", out JsonElement e)
+            && e.GetString() == "UnsupportedFormatException"
         );
     }
 

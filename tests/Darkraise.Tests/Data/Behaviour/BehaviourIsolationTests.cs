@@ -172,23 +172,21 @@ public sealed partial class BehaviourIsolationTests
         );
     }
 
-    private static string Method(string sql, string prefix = "") =>
-        $$"""
-            public static async Task Make(DatabaseServer server, CancellationToken cancellation)
-            {
-                string schema = "{{prefix}}" + Hex();
-                await E($"{{sql}}");
-            }
-            """;
+    private static string Method(string sql, string prefix = "") => $$"""
+        public static async Task Make(DatabaseServer server, CancellationToken cancellation)
+        {
+            string schema = "{{prefix}}" + Hex();
+            await E($"{{sql}}");
+        }
+        """;
 
-    private static string Scoped(string sql) =>
-        $$"""
-            public static async Task Make(DatabaseServer server, CancellationToken cancellation)
-            {
-                await using var scope = await ServerScope.OpenAsync(server, cancellation);
-                await scope.ExecuteAsync($"{{sql}}", cancellation);
-            }
-            """;
+    private static string Scoped(string sql) => $$"""
+        public static async Task Make(DatabaseServer server, CancellationToken cancellation)
+        {
+            await using var scope = await ServerScope.OpenAsync(server, cancellation);
+            await scope.ExecuteAsync($"{{sql}}", cancellation);
+        }
+        """;
 
     internal enum Folder
     {

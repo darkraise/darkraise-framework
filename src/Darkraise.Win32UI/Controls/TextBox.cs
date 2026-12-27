@@ -353,7 +353,7 @@ public partial class TextBox : Control, IFrameTickable
 
         if (_editHandle != IntPtr.Zero)
         {
-            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)selStart, (IntPtr)selEnd);
+            SetEditSelection(selStart, selEnd);
             _pendingSelection = null;
         }
         else
@@ -361,6 +361,9 @@ public partial class TextBox : Control, IFrameTickable
             _pendingSelection = (selStart, selEnd);
         }
     }
+
+    private void SetEditSelection(int start, int end) =>
+        NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, start, end);
 
     /// <summary>
     /// Translates an index over <see cref="Text"/> into the corresponding index in a multiline
@@ -470,13 +473,50 @@ public partial class TextBox : Control, IFrameTickable
 
     public string Placeholder { get; set; } = "";
 
-    /// <summary>Keeps the <see cref="Placeholder"/> painted while the field is focused and empty, for fields that are always focused.</summary>
-    internal bool PlaceholderWhileFocused { get; set; }
+    private bool _placeholderWhileFocused;
+
+    /// <summary>Keeps the <see cref="Placeholder"/> painted while the field is focused and empty, for a field that opens
+    /// focused or always is. Default false: focus hides it.</summary>
+    public bool PlaceholderWhileFocused
+    {
+        get => _placeholderWhileFocused;
+        set
+        {
+            if (_placeholderWhileFocused == value)
+                return;
+            _placeholderWhileFocused = value;
+            Invalidate();
+        }
+    }
 
     internal bool PlaceholderVisible =>
         string.IsNullOrEmpty(_text) && !string.IsNullOrEmpty(Placeholder) && (!_editHasFocus || PlaceholderWhileFocused);
     public int MaxLength { get; set; }
-    public bool IsReadOnly { get; set; }
+
+    private bool _isReadOnly;
+
+    /// <summary>
+    /// The text can be selected and copied but not typed over, cut or pasted into, and the clear button is hidden.
+    /// A field that is already on screen follows a change at once. Setting it to true also drops what the field could undo.
+    /// </summary>
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        set
+        {
+            if (_isReadOnly == value)
+                return;
+            _isReadOnly = value;
+            if (_editHandle != IntPtr.Zero)
+            {
+                NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETREADONLY, value ? 1 : 0, IntPtr.Zero);
+                // A read-only single-line EDIT still carries out an undo, which Alt+Backspace asks for.
+                if (value)
+                    NativeMethods.SendMessage(_editHandle, NativeConstants.EM_EMPTYUNDOBUFFER, IntPtr.Zero, IntPtr.Zero);
+            }
+            Invalidate();
+        }
+    }
 
     /// <summary>
     /// Multi-line submit mode. When false (default), the field follows text-input.md's multi-line
@@ -921,7 +961,7 @@ public partial class TextBox : Control, IFrameTickable
         // counterpart to the initial window text passed to CreateWindowExW above.
         if (_pendingSelection is { } pending)
         {
-            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)pending.Start, (IntPtr)pending.End);
+            SetEditSelection(pending.Start, pending.End);
             _pendingSelection = null;
         }
 
@@ -1070,8 +1110,8 @@ public partial class TextBox : Control, IFrameTickable
         var borderColor =
             HasError ? Tokens.Destructive.Base
             : IsFocused ? Tokens.Primary.Base
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         // §6/TI-6: any-focus feedback is the BorderFocus border above (text-input intro rule 1);
         // the outside halo is KEYBOARD-only, destructive-tinted while invalid.
         FocusRing? ring = null;
@@ -1364,12 +1404,20 @@ public partial class TextBox : Control, IFrameTickable
         return (ax, ay);
     }
 
+    protected internal override bool TakesTextInput => true;
+
+    /// <summary>Test seam: how many times the focus asked the OS for the keyboard for this field's EDIT.</summary>
+    internal int NativeFocusGrabsForTest { get; private set; }
+
     protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
         _editHasFocus = true;
-        if (_editHandle != IntPtr.Zero)
+        if (_editHandle != IntPtr.Zero && OwnerWindow is not { LeavesKeyboardOnRestore: true })
+        {
+            NativeFocusGrabsForTest++;
             Window.TakeNativeFocus(_editHandle);
+        }
         OwnerWindow?.RegisterCaretBlinker(this);
         _caretBlinkRegistrar = OwnerWindow;
         InvalidateBoxStyle(animate: false);
@@ -1543,16 +1591,7 @@ public partial class TextBox : Control, IFrameTickable
 
         Window.TakeNativeFocus(_editHandle); // target this field for the clipboard/selection commands
 
-        int selStart = 0,
-            selEnd = 0;
-        unsafe
-        {
-            int s = 0,
-                e = 0;
-            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_GETSEL, (IntPtr)(&s), (IntPtr)(&e));
-            selStart = s;
-            selEnd = e;
-        }
+        var (selStart, selEnd) = GetSelectionRange();
         bool hasSelection = selStart != selEnd;
         bool hasText = !string.IsNullOrEmpty(_text);
 

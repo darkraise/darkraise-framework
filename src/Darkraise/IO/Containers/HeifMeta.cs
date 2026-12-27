@@ -174,8 +174,8 @@ internal sealed class HeifMeta
             return (0, _reader.Source.Length);
         }
 
-        IsoBox idat =
-            _idat ?? throw new MalformedFileException($"item {item.Id} is stored in box 'idat', which its meta box lacks.");
+        IsoBox idat = _idat
+            ?? throw new MalformedFileException($"item {item.Id} is stored in box 'idat', which its meta box lacks.");
         return (idat.PayloadOffset, idat.Offset + idat.Size);
     }
 

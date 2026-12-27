@@ -52,22 +52,19 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
             var disposedHalf = new bool[Threads];
             try
             {
-                RunOnThreads(
-                    Threads,
-                    t =>
+                RunOnThreads(Threads, t =>
+                {
+                    var mine = new Label[150];
+                    made[t] = mine;
+                    for (int i = 0; i < mine.Length; i++)
                     {
-                        var mine = new Label[150];
-                        made[t] = mine;
-                        for (int i = 0; i < mine.Length; i++)
-                        {
-                            var source = new Src();
-                            mine[i] = new Label().BindText(source, s => s.Name).BindVisibility(source, s => s.Shown);
-                        }
-                        for (int i = 0; i < mine.Length; i += 2)
-                            mine[i].Dispose();
-                        disposedHalf[t] = true;
+                        var source = new Src();
+                        mine[i] = new Label().BindText(source, s => s.Name).BindVisibility(source, s => s.Shown);
                     }
-                );
+                    for (int i = 0; i < mine.Length; i += 2)
+                        mine[i].Dispose();
+                    disposedHalf[t] = true;
+                });
 
                 foreach (var mine in made)
                 {
@@ -100,14 +97,11 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
         const int PerThread = 20_000;
         int start = Control.HostSurfaceGeneration;
 
-        RunOnThreads(
-            Threads,
-            _ =>
-            {
-                for (int i = 0; i < PerThread; i++)
-                    Control.InvalidateHostSurfaces();
-            }
-        );
+        RunOnThreads(Threads, _ =>
+        {
+            for (int i = 0; i < PerThread; i++)
+                Control.InvalidateHostSurfaces();
+        });
 
         Assert.Equal(start + Threads * PerThread, Control.HostSurfaceGeneration);
     }
@@ -171,38 +165,35 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
         var register = typeof(DataTemplateBinder).GetMethod(nameof(DataTemplateBinder.RegisterAot))!;
         // every thread registers the same 64 keys (re-registration), while readers resolve them
         int writersLeft = Threads;
-        RunOnThreads(
-            Threads + 2,
-            t =>
+        RunOnThreads(Threads + 2, t =>
+        {
+            if (t >= Threads)
             {
-                if (t >= Threads)
+                do
                 {
-                    do
-                    {
-                        for (int n = 0; n < 64; n++)
-                        {
-                            var (vm, view) = Pair(n);
-                            var found = DataTemplateBinder.GetViewType(vm);
-                            Assert.True(found is null || found == view);
-                        }
-                    } while (Volatile.Read(ref writersLeft) > 0);
-                    return;
-                }
-                try
-                {
-                    for (int round = 0; round < 3; round++)
                     for (int n = 0; n < 64; n++)
                     {
                         var (vm, view) = Pair(n);
-                        register.MakeGenericMethod(vm, view).Invoke(null, null);
+                        var found = DataTemplateBinder.GetViewType(vm);
+                        Assert.True(found is null || found == view);
                     }
-                }
-                finally
+                } while (Volatile.Read(ref writersLeft) > 0);
+                return;
+            }
+            try
+            {
+                for (int round = 0; round < 3; round++)
+                for (int n = 0; n < 64; n++)
                 {
-                    Interlocked.Decrement(ref writersLeft);
+                    var (vm, view) = Pair(n);
+                    register.MakeGenericMethod(vm, view).Invoke(null, null);
                 }
             }
-        );
+            finally
+            {
+                Interlocked.Decrement(ref writersLeft);
+            }
+        });
 
         for (int n = 0; n < 64; n++)
         {
@@ -219,17 +210,14 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
         var noSetters = new Dictionary<string, DramlSetter>();
         try
         {
-            RunOnThreads(
-                Threads,
-                t =>
+            RunOnThreads(Threads, t =>
+            {
+                for (int i = 0; i < 60; i++)
                 {
-                    for (int i = 0; i < 60; i++)
-                    {
-                        DramlRegistry.RegisterElement($"AccProbe{t}_{i}", () => new Panel(), noSetters);
-                        DramlRegistry.RegisterMarkupExtension($"AccProbe{t}_{i}", _ => { });
-                    }
+                    DramlRegistry.RegisterElement($"AccProbe{t}_{i}", () => new Panel(), noSetters);
+                    DramlRegistry.RegisterMarkupExtension($"AccProbe{t}_{i}", _ => { });
                 }
-            );
+            });
             for (int t = 0; t < Threads; t++)
             for (int i = 0; i < 60; i++)
             {
@@ -239,17 +227,14 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
         }
         finally
         {
-            RunOnThreads(
-                Threads,
-                t =>
+            RunOnThreads(Threads, t =>
+            {
+                for (int i = 0; i < 60; i++)
                 {
-                    for (int i = 0; i < 60; i++)
-                    {
-                        DramlRegistry.UnregisterElement($"AccProbe{t}_{i}");
-                        DramlRegistry.UnregisterMarkupExtension($"AccProbe{t}_{i}");
-                    }
+                    DramlRegistry.UnregisterElement($"AccProbe{t}_{i}");
+                    DramlRegistry.UnregisterMarkupExtension($"AccProbe{t}_{i}");
                 }
-            );
+            });
         }
         for (int t = 0; t < Threads; t++)
         for (int i = 0; i < 60; i++)
@@ -273,16 +258,13 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
         }
         try
         {
-            RunOnThreads(
-                Threads,
-                t =>
-                {
-                    for (int k = t * 100; k < t * 100 + 100; k++)
-                        ThemedDialogs.Shown += handlers[k];
-                    for (int k = t * 100; k < t * 100 + 100; k += 2)
-                        ThemedDialogs.Shown -= handlers[k];
-                }
-            );
+            RunOnThreads(Threads, t =>
+            {
+                for (int k = t * 100; k < t * 100 + 100; k++)
+                    ThemedDialogs.Shown += handlers[k];
+                for (int k = t * 100; k < t * 100 + 100; k += 2)
+                    ThemedDialogs.Shown -= handlers[k];
+            });
             ThemedDialogs.RaiseShown(probe);
             Assert.Equal(Enumerable.Range(0, calls.Length).Select(k => k % 2).ToArray(), calls);
         }
@@ -300,14 +282,11 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
         var windows = Enumerable.Range(0, Threads).Select(_ => new Window()).ToArray();
         try
         {
-            RunOnThreads(
-                Threads,
-                t =>
-                {
-                    for (int i = 0; i < 2_000; i++)
-                        Window.MainWindow = windows[t];
-                }
-            );
+            RunOnThreads(Threads, t =>
+            {
+                for (int i = 0; i < 2_000; i++)
+                    Window.MainWindow = windows[t];
+            });
             Assert.Contains(Window.MainWindow, windows);
         }
         finally
@@ -323,33 +302,27 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
         var owners = new Window[Threads];
         try
         {
-            RunOnThreads(
-                Threads,
-                t =>
-                {
-                    var window = new Window { Width = 800, Height = 600 };
-                    owners[t] = window;
-                    var shown = new Toast[60];
-                    for (int i = 0; i < shown.Length; i++)
-                        shown[i] = Toast.Show(window, "toast", $"{t}/{i}", duration: TimeSpan.Zero)!;
-                    for (int i = 0; i < shown.Length; i += 2)
-                        window.Remove(shown[i]);
-                }
-            );
+            RunOnThreads(Threads, t =>
+            {
+                var window = new Window { Width = 800, Height = 600 };
+                owners[t] = window;
+                var shown = new Toast[60];
+                for (int i = 0; i < shown.Length; i++)
+                    shown[i] = Toast.Show(window, "toast", $"{t}/{i}", duration: TimeSpan.Zero)!;
+                for (int i = 0; i < shown.Length; i += 2)
+                    window.Remove(shown[i]);
+            });
             Assert.Equal(before + Threads * 30, Toast.ActiveCountForTest);
         }
         finally
         {
-            RunOnThreads(
-                Threads,
-                t =>
-                {
-                    if (owners[t] is null)
-                        return;
-                    foreach (var toast in owners[t].Children.OfType<Toast>().ToArray())
-                        owners[t].Remove(toast);
-                }
-            );
+            RunOnThreads(Threads, t =>
+            {
+                if (owners[t] is null)
+                    return;
+                foreach (var toast in owners[t].Children.OfType<Toast>().ToArray())
+                    owners[t].Remove(toast);
+            });
         }
         Assert.Equal(before, Toast.ActiveCountForTest);
     }
@@ -358,21 +331,18 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
     public void a3_PopupCaptureArbiter_keeps_exactly_the_registered_handles()
     {
         var arbiter = new PopupCaptureArbiter();
-        RunOnThreads(
-            Threads,
-            t =>
+        RunOnThreads(Threads, t =>
+        {
+            for (int i = 0; i < 300; i++)
             {
-                for (int i = 0; i < 300; i++)
-                {
-                    Action<bool> handler = _ => { };
-                    arbiter.AppActivationChanged += handler;
-                    arbiter.Register(t * 1_000 + i + 1);
-                    arbiter.AppActivationChanged -= handler;
-                }
-                for (int i = 0; i < 300; i += 2)
-                    arbiter.Unregister(t * 1_000 + i + 1);
+                Action<bool> handler = _ => { };
+                arbiter.AppActivationChanged += handler;
+                arbiter.Register(t * 1_000 + i + 1);
+                arbiter.AppActivationChanged -= handler;
             }
-        );
+            for (int i = 0; i < 300; i += 2)
+                arbiter.Unregister(t * 1_000 + i + 1);
+        });
 
         var expected = Enumerable
             .Range(0, Threads)
@@ -411,18 +381,15 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
         long start = Environment.TickCount64;
         try
         {
-            RunOnThreads(
-                Threads,
-                _ =>
+            RunOnThreads(Threads, _ =>
+            {
+                for (int i = 0; i < 200; i++)
                 {
-                    for (int i = 0; i < 200; i++)
-                    {
-                        var tooltip = new Tooltip();
-                        tooltip.MarkOpenForTest();
-                        ((IDismissibleOverlay)tooltip).DismissForEscape();
-                    }
+                    var tooltip = new Tooltip();
+                    tooltip.MarkOpenForTest();
+                    ((IDismissibleOverlay)tooltip).DismissForEscape();
                 }
-            );
+            });
             Assert.InRange(Tooltip.LastWarmCloseTickForTest, start, Environment.TickCount64);
         }
         finally
@@ -436,14 +403,11 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
     {
         var before = NotificationBanner.LiveBanners.ToArray();
         // A failed show leaves the registry (M1 register row 17), so the banners join it through the HWND-free seam.
-        RunOnThreads(
-            Threads,
-            t =>
-            {
-                for (int i = 0; i < 25; i++)
-                    NotificationBanner.NewForTest().RegisterForTest();
-            }
-        );
+        RunOnThreads(Threads, t =>
+        {
+            for (int i = 0; i < 25; i++)
+                NotificationBanner.NewForTest().RegisterForTest();
+        });
         var added = NotificationBanner.LiveBanners.Except(before).Cast<NotificationBanner>().ToArray();
         try
         {

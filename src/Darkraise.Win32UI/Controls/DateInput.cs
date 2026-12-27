@@ -128,8 +128,8 @@ public class DateInput : Panel
         var borderColor =
             error ? Tokens.Destructive.Base
             : _field.IsFocusVisible ? Tokens.BorderFocus
-            : _field.IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : _field.IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
 
         FocusRing? ring = null;
         if (_field.IsFocusVisible)

@@ -134,6 +134,21 @@ public static partial class View
         return new PanelBuilder(children).Layout(layout);
     }
 
+    /// <summary>Creates a dock-layout panel: each child is added in order and docked at its position.</summary>
+    public static PanelBuilder Dock(params (Control Child, DockPosition Position)[] children)
+    {
+        var layout = new DockLayout();
+        var controls = new Control[children.Length];
+        for (var i = 0; i < children.Length; i++)
+        {
+            var (child, position) = children[i];
+            layout.SetDockPosition(child, position);
+            controls[i] = child;
+        }
+
+        return new PanelBuilder(controls).Layout(layout);
+    }
+
     /// <summary>Wraps a control in a clipping viewport that scrolls with the mouse wheel and themed overlay scrollbars.</summary>
     public static ScrollViewerBuilder ScrollViewer(Control child) => new(child);
 

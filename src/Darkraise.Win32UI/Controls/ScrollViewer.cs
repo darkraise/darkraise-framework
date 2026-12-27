@@ -144,6 +144,12 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     /// </summary>
     public int WheelLineHeight { get; set; }
 
+    /// <summary>
+    /// When true, the plain vertical wheel scrolls a viewer that only scrolls horizontally, as Shift and the wheel
+    /// always do: for a strip of one line. Default false: the wheel goes on to the page around the viewer.
+    /// </summary>
+    public bool WheelScrollsSideways { get; set; }
+
     /// <summary>Test seam: stands in for the system's wheel-scroll lines. Always null in production.</summary>
     internal static Func<int>? WheelScrollLinesForTests;
 
@@ -224,7 +230,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     {
         // Shift+wheel → horizontal scroll
         int keys = LowWord(wParam);
-        bool horizontal = (keys & NativeConstants.MK_SHIFT) != 0 && HorizontalScrollEnabled;
+        bool horizontal = ((keys & NativeConstants.MK_SHIFT) != 0 && HorizontalScrollEnabled) || TurnsWheelSideways;
 
         // Visual-node mode has no HWND, so the HWND scroll helpers (which read the client
         // rect) don't apply — route through the same path the input router uses.
@@ -241,6 +247,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         return ScrollVertical(HighWord(wParam));
     }
 
+    private bool TurnsWheelSideways => WheelScrollsSideways && HorizontalScrollEnabled && !VerticalScrollEnabled;
+
     private IntPtr HandleMouseHWheel(IntPtr wParam)
     {
         if (!HorizontalScrollEnabled || Handle == IntPtr.Zero)
@@ -256,6 +264,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     /// </summary>
     internal bool HandleScroll(int delta, bool horizontal)
     {
+        horizontal |= TurnsWheelSideways;
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
 
         bool moved;

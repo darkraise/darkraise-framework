@@ -45,9 +45,8 @@ public static class JobStoreBatches
         }
 
         int sent = scope.CommandTexts.Count;
-        IReadOnlyList<JobRecord>[] polls = await TwoAtOnceAsync(
-                scope,
-                store => store.FetchAndEnqueueDueScheduledJobsAsync(Now + BelowTheMicrosecond, cancellation)
+        IReadOnlyList<JobRecord>[] polls = await TwoAtOnceAsync(scope, store =>
+                store.FetchAndEnqueueDueScheduledJobsAsync(Now + BelowTheMicrosecond, cancellation)
             )
             .ConfigureAwait(false);
 
@@ -256,9 +255,8 @@ public static class JobStoreBatches
         }
 
         int sent = scope.CommandTexts.Count;
-        IReadOnlyList<JobRecord>[] sweeps = await TwoAtOnceAsync(
-                scope,
-                store => store.RequeueAbandonedJobsAsync(Now, cancellation)
+        IReadOnlyList<JobRecord>[] sweeps = await TwoAtOnceAsync(scope, store =>
+                store.RequeueAbandonedJobsAsync(Now, cancellation)
             )
             .ConfigureAwait(false);
 

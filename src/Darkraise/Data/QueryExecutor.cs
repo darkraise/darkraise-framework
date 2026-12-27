@@ -101,20 +101,16 @@ internal sealed class QueryExecutor(DbContext context)
         }
         // An entity value of another type fails before its text is cached (spec §3.10).
         object?[] values = slots;
-        QueryText text = cache.GetOrAdd(
-            match,
-            final,
-            (key, pattern) =>
+        QueryText text = cache.GetOrAdd(match, final, (key, pattern) =>
+        {
+            QueryText translated = translate(key, pattern);
+            foreach (ParameterPlan plan in translated.Parameters)
             {
-                QueryText translated = translate(key, pattern);
-                foreach (ParameterPlan plan in translated.Parameters)
-                {
-                    if (plan.Entity is not null)
-                        plan.Check(values, context.Options.SensitiveDataLogging);
-                }
-                return translated;
+                if (plan.Entity is not null)
+                    plan.Check(values, context.Options.SensitiveDataLogging);
             }
-        );
+            return translated;
+        });
         foreach (ParameterPlan plan in text.Parameters)
             plan.Check(slots, context.Options.SensitiveDataLogging);
         foreach ((_, IReadOnlyList<ParameterPlan> parameters) in text.Split?.Statements ?? [])

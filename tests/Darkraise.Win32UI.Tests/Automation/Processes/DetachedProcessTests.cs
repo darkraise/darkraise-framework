@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Process;
 using Darkraise.Win32UI.Core;
@@ -59,6 +60,28 @@ public class DetachedProcessTests
         Assert.Throws<System.ComponentModel.Win32Exception>(() =>
             DetachedProcess.Start(Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.exe"), [])
         );
+
+    [Theory]
+    [InlineData("missing program", 2)] // ERROR_FILE_NOT_FOUND
+    [InlineData("folder", 5)] // ERROR_ACCESS_DENIED
+    [InlineData("missing working directory", 267)] // ERROR_DIRECTORY
+    public void AFailedStart_SaysWindowsReason(string what, int error)
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}");
+        var program = what switch
+        {
+            "missing program" => missing + ".exe",
+            "folder" => Environment.SystemDirectory,
+            _ => Cmd,
+        };
+
+        var thrown = Assert.Throws<Win32Exception>(() =>
+            DetachedProcess.StartTracked(program, ["/c", "exit"], what == "missing working directory" ? missing : null)
+        );
+
+        Assert.Equal(error, thrown.NativeErrorCode);
+        Assert.Equal($"Could not start '{program}'. {new Win32Exception(error).Message}", thrown.Message);
+    }
 
     static string Cmd => Path.Combine(Environment.SystemDirectory, "cmd.exe");
 

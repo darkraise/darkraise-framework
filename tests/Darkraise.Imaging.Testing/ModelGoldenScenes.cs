@@ -95,13 +95,10 @@ public static class ModelGoldenScenes
             Indices = new uint[] { 0, 1, 2, 0, 2, 3 },
             Material = 0,
         };
-        byte[] checker = EncodedPng(
-            64,
-            64,
-            (x, y) =>
-                ((x / 8) + (y / 8)) % 2 == 0
-                    ? ((byte)230, (byte)225, (byte)210, (byte)255)
-                    : ((byte)40, (byte)60, (byte)90, (byte)255)
+        byte[] checker = EncodedPng(64, 64, (x, y) =>
+            ((x / 8) + (y / 8)) % 2 == 0
+                ? ((byte)230, (byte)225, (byte)210, (byte)255)
+                : ((byte)40, (byte)60, (byte)90, (byte)255)
         );
         var model = new Model
         {
@@ -127,15 +124,11 @@ public static class ModelGoldenScenes
     // half-transparent panels overlapping in front of both and past their edge (blend).
     private static (Model, ModelCamera, RenderColor) Alpha()
     {
-        byte[] ring = EncodedPng(
-            32,
-            32,
-            (x, y) =>
-            {
-                float r = MathF.Sqrt(((x - 15.5f) * (x - 15.5f)) + ((y - 15.5f) * (y - 15.5f)));
-                return ((byte)250, (byte)200, (byte)60, r is > 7 and < 13 ? (byte)255 : (byte)0);
-            }
-        );
+        byte[] ring = EncodedPng(32, 32, (x, y) =>
+        {
+            float r = MathF.Sqrt(((x - 15.5f) * (x - 15.5f)) + ((y - 15.5f) * (y - 15.5f)));
+            return ((byte)250, (byte)200, (byte)60, r is > 7 and < 13 ? (byte)255 : (byte)0);
+        });
         var model = new Model
         {
             Meshes =
@@ -179,23 +172,19 @@ public static class ModelGoldenScenes
     // A panel turned towards the key light whose normal map raises a grid of domes; without the map it is flat.
     private static (Model, ModelCamera, RenderColor) NormalMapped()
     {
-        byte[] domes = EncodedPng(
-            64,
-            64,
-            (x, y) =>
-            {
-                float dx = ((x % 16) - 7.5f) / 6;
-                float dy = ((y % 16) - 7.5f) / 6;
-                float r2 = (dx * dx) + (dy * dy);
-                Vector3 n = r2 < 1 ? Vector3.Normalize(new Vector3(dx, -dy, MathF.Sqrt(1 - r2) + 0.3f)) : Vector3.UnitZ;
-                return (
-                    (byte)MathF.Round((n.X * 127.5f) + 127.5f),
-                    (byte)MathF.Round((n.Y * 127.5f) + 127.5f),
-                    (byte)MathF.Round((n.Z * 127.5f) + 127.5f),
-                    (byte)255
-                );
-            }
-        );
+        byte[] domes = EncodedPng(64, 64, (x, y) =>
+        {
+            float dx = ((x % 16) - 7.5f) / 6;
+            float dy = ((y % 16) - 7.5f) / 6;
+            float r2 = (dx * dx) + (dy * dy);
+            Vector3 n = r2 < 1 ? Vector3.Normalize(new Vector3(dx, -dy, MathF.Sqrt(1 - r2) + 0.3f)) : Vector3.UnitZ;
+            return (
+                (byte)MathF.Round((n.X * 127.5f) + 127.5f),
+                (byte)MathF.Round((n.Y * 127.5f) + 127.5f),
+                (byte)MathF.Round((n.Z * 127.5f) + 127.5f),
+                (byte)255
+            );
+        });
         MeshPrimitive flat = Panel(-2, -1.5f, 2, 1.5f, 0, 0);
         var panel = new MeshPrimitive
         {

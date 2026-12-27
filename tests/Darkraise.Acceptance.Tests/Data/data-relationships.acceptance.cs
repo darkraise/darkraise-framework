@@ -375,13 +375,11 @@ public sealed class DataRelationshipsAcceptanceModel
             Assert.True(await db.Database.EnsureCreatedAsync(Ct));
 
             string[] sent = server.Log.Sent();
-            int customerTable = Array.FindIndex(
-                sent,
-                s => s.Contains("CREATE TABLE", StringComparison.Ordinal) && s.Contains("\"Customer\"", StringComparison.Ordinal)
+            int customerTable = Array.FindIndex(sent, s =>
+                s.Contains("CREATE TABLE", StringComparison.Ordinal) && s.Contains("\"Customer\"", StringComparison.Ordinal)
             );
-            int orderTable = Array.FindIndex(
-                sent,
-                s => s.Contains("CREATE TABLE", StringComparison.Ordinal) && s.Contains("\"Order\"", StringComparison.Ordinal)
+            int orderTable = Array.FindIndex(sent, s =>
+                s.Contains("CREATE TABLE", StringComparison.Ordinal) && s.Contains("\"Order\"", StringComparison.Ordinal)
             );
             const string index = "CREATE INDEX \"IX_Order_CustomerId\" ON \"Order\" (\"CustomerId\")";
             const string key =
@@ -1401,15 +1399,12 @@ public sealed class DataRelationshipsAcceptanceSaving
         RqOpt.OCustomer customer = (await db.Set<RqOpt.OCustomer>().ToListAsync(Ct)).Single();
         List<RqOpt.OOrder> orders = await db.Set<RqOpt.OOrder>().ToListAsync(Ct);
         db.Remove(customer);
-        Assert.All(
-            orders,
-            o =>
-            {
-                Assert.Equal(EntityState.Modified, db.Entry(o).State);
-                Assert.Null(o.CustomerId);
-                Assert.Null(o.Customer);
-            }
-        );
+        Assert.All(orders, o =>
+        {
+            Assert.Equal(EntityState.Modified, db.Entry(o).State);
+            Assert.Null(o.CustomerId);
+            Assert.Null(o.Customer);
+        });
         server.Log.Clear();
         await db.SaveChangesAsync(Ct);
         string sql = Joined(server.Log.Trips());
@@ -1623,10 +1618,9 @@ public sealed class DataRelationshipsAcceptanceGraphs
     public async Task a11_two_new_entities_that_require_each_other_fail_before_any_io()
     {
         await using PostgresSource dead = RqNoIo.Dead();
-        RqModelDb<RqCycles.Required> db = RqNoIo.Open<RqModelDb<RqCycles.Required>>(
-            dead,
-            o => new RqModelDb<RqCycles.Required>(o)
-        );
+        RqModelDb<RqCycles.Required> db = RqNoIo.Open<RqModelDb<RqCycles.Required>>(dead, o => new RqModelDb<RqCycles.Required>(
+            o
+        ));
         RqCycles.CycA a = new();
         RqCycles.CycB b = new() { A = a };
         a.B = b;
@@ -2104,9 +2098,8 @@ public sealed class DataRelationshipsAcceptanceQueries
             SameShape(Shape(expected), Shape(viaDefault));
 
             server.Log.Clear();
-            List<RqShop.Customer> overridden = await Shop(
-                    server,
-                    pg => pg.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)
+            List<RqShop.Customer> overridden = await Shop(server, pg =>
+                    pg.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)
                 )
                 .Set<RqShop.Customer>()
                 .AsSingleQuery()
@@ -2692,9 +2685,8 @@ public sealed class DataRelationshipsAcceptanceUnchanged
         {
             RqModelDb<RqPlain.Model> db = server.Model<RqPlain.Model>();
             await db.Database.EnsureCreatedAsync(Ct);
-            Assert.DoesNotContain(
-                server.Log.Sent(),
-                l => l.Contains("FOREIGN KEY", StringComparison.Ordinal) || l.Contains("CREATE INDEX", StringComparison.Ordinal)
+            Assert.DoesNotContain(server.Log.Sent(), l =>
+                l.Contains("FOREIGN KEY", StringComparison.Ordinal) || l.Contains("CREATE INDEX", StringComparison.Ordinal)
             );
 
             db.AddRange(
@@ -2765,9 +2757,8 @@ public sealed class DataRelationshipsAcceptanceSurface
                 typeof(Darkraise.Data.Query.IIncludableQueryable<,>),
             }
         )
-            Assert.Contains(
-                expected.CustomAttributes,
-                a => a.AttributeType == typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute)
+            Assert.Contains(expected.CustomAttributes, a =>
+                a.AttributeType == typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute)
             );
     }
 }

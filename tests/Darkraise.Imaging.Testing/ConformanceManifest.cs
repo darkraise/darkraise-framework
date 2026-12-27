@@ -86,8 +86,7 @@ public sealed record ConformanceManifest(
 {
     public static ConformanceManifest Load(string path)
     {
-        var file =
-            JsonSerializer.Deserialize(File.ReadAllText(path), ImagingTestingJsonContext.Default.ConformanceManifestFile)
+        var file = JsonSerializer.Deserialize(File.ReadAllText(path), ImagingTestingJsonContext.Default.ConformanceManifestFile)
             ?? throw new InvalidDataException($"{path}: empty manifest");
         string toleranceId = Required(file.ToleranceId, "toleranceId", path);
         var reference = file.Reference ?? throw new InvalidDataException($"{path}: missing reference");

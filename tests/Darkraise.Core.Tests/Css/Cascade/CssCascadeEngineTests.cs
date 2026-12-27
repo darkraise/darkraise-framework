@@ -57,9 +57,8 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("", Value(engine, document, "a", "--big"));
         Assert.Equal(256 * 5 - 1, Value(engine, document, "a", "--ok").Length);
         Assert.Equal("rgb(1, 2, 3)", Value(engine, document, "a", "color"));
-        Assert.Contains(
-            engine.Issues,
-            i => i.Kind == CssIssueKind.InvalidVariable && i.Subject.Contains("64 KiB", StringComparison.Ordinal)
+        Assert.Contains(engine.Issues, i =>
+            i.Kind == CssIssueKind.InvalidVariable && i.Subject.Contains("64 KiB", StringComparison.Ordinal)
         );
     }
 

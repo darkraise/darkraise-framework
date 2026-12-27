@@ -547,26 +547,37 @@ public partial class Window : ContainerControl
                 _titleBar.SetMaximizedState(IsMaximized);
                 Add(_titleBar);
             }
+            RefreshFrame(activate: false);
             if (Handle != IntPtr.Zero)
             {
-                NativeMethods.SetWindowPos(
-                    Handle,
-                    IntPtr.Zero,
-                    0,
-                    0,
-                    0,
-                    0,
-                    NativeConstants.SWP_NOMOVE
-                        | NativeConstants.SWP_NOSIZE
-                        | NativeConstants.SWP_NOZORDER
-                        | NativeConstants.SWP_FRAMECHANGED
-                        | DrivenNoActivate
-                );
                 FillChildren();
                 InvalidateVisual();
             }
         }
     }
+
+    /// <summary>The logical height <see cref="TitleBar"/> takes off the top of the client area: none while it is hidden.</summary>
+    internal int TitleStripHeight => _titleBar is { Visible: true } ? _chrome.TitleBarHeight : 0;
+
+    /// <summary>
+    /// Has Windows compute the non-client area again, for a title bar that came or went. SetWindowPos activates the window
+    /// unless told not to.
+    /// </summary>
+    private void RefreshFrame(bool activate)
+    {
+        uint flags =
+            NativeConstants.SWP_NOMOVE
+            | NativeConstants.SWP_NOSIZE
+            | NativeConstants.SWP_NOZORDER
+            | NativeConstants.SWP_FRAMECHANGED
+            | (activate ? 0u : NativeConstants.SWP_NOACTIVATE);
+        FrameRefreshFlagsForTest = flags;
+        if (Handle != IntPtr.Zero)
+            NativeMethods.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, flags);
+    }
+
+    /// <summary>Test seam: the SetWindowPos flags of the last frame refresh, also noted for a window without a handle.</summary>
+    internal uint? FrameRefreshFlagsForTest { get; private set; }
 
     /// <summary>Whether the user can resize the window. Drives <c>WS_THICKFRAME</c>.</summary>
     public bool CanResize { get; set; } = true;
@@ -583,10 +594,41 @@ public partial class Window : ContainerControl
     /// <c>SW_SHOWNORMAL</c> from activating, so the show flag is the only thing that decides this.
     /// Must be set before <see cref="Show"/>; it is read once, there.
     /// </summary>
+    /// <remarks>
+    /// A window shown <see cref="WindowShowMode.Inactive"/> becomes active when it is clicked, as any other. One that must
+    /// never take the keyboard from the window in front (a toolbar over another program) also adds
+    /// <c>WS_EX_NOACTIVATE</c> (0x08000000) in <see cref="GetWindowExStyle"/>: its buttons then click without activating
+    /// it. Only a control that is typed into (<see cref="Control.TakesTextInput"/>) still activates it, each time it is
+    /// clicked or code moves the focus to it, because the keys would go to the other window otherwise. A focus that such a
+    /// control only gets back, or takes over from a control that went away, does not.
+    /// </remarks>
     public WindowShowMode ShowMode { get; set; } = WindowShowMode.Activated;
 
     /// <summary>True when the window currently has activation. Updated from <c>WM_ACTIVATE</c>.</summary>
     public bool IsActive => _isActive;
+
+    /// <summary>Test seam: how many times a control's focus asked the OS for the keyboard on this window's behalf.</summary>
+    internal int NativeFocusGrabsForTest { get; private set; }
+
+    /// <summary>Whether this is a window styled <c>WS_EX_NOACTIVATE</c> that something else has yet to activate.</summary>
+    internal bool StaysInactive => !_isActive && (GetWindowExStyle() & NativeConstants.WS_EX_NOACTIVATE) != 0;
+
+    /// <summary>Whether the focus is only going back to a control of a window that <see cref="StaysInactive"/>.</summary>
+    internal bool LeavesKeyboardOnRestore => StaysInactive && _inputRouter is { IsRestoringFocus: true };
+
+    /// <summary>
+    /// Takes the OS keyboard focus to this window for a control that has no HWND of its own. SetFocus also activates the
+    /// window it is given, so one that <see cref="StaysInactive"/> does without, unless the control is typed into: a
+    /// press on its button would otherwise take the keyboard from the window the user works in.
+    /// </summary>
+    internal void FocusOwnHandle(Control? control)
+    {
+        if (LeavesKeyboardOnRestore || (StaysInactive && control is not { TakesTextInput: true }))
+            return;
+        NativeFocusGrabsForTest++;
+        if (Handle != IntPtr.Zero)
+            TakeNativeFocus(Handle);
+    }
 
     /// <summary>True when the window is in its maximized state.</summary>
     public bool IsMaximized => Handle != IntPtr.Zero && NativeMethods.IsZoomed(Handle);
@@ -731,6 +773,10 @@ public partial class Window : ContainerControl
         NativeMethods.ShowWindow(Handle, NativeMethods.IsIconic(Handle) ? NativeConstants.SW_RESTORE : NativeConstants.SW_SHOW);
         Visible = true;
         NativeMethods.SetForegroundWindow(Handle);
+        // Hidden and shown again without another window becoming active in between, it lost the keyboard focus but gets no
+        // WM_ACTIVATE, which would give it back; every key would then arrive as a WM_SYSKEYDOWN that nothing handles.
+        if (NativeFocus() == IntPtr.Zero && ForegroundWindow() == Handle)
+            TakeNativeFocus(Handle);
     }
 
     /// <summary>Toggle between maximized and normal state.</summary>
@@ -799,6 +845,9 @@ public partial class Window : ContainerControl
         _zoomGate.IsClosed = false;
         _zoomGate.DiscardPending();
         _closeApproved = false;
+        // A window counts as active until a WM_ACTIVATE says it is not, and one shown without activation gets none.
+        if (ShowMode == WindowShowMode.Inactive)
+            UpdateActiveState(false);
         OwnerWindow = this;
         PropagateRetainedMode();
         base.OnHandleCreated();
@@ -865,19 +914,7 @@ public partial class Window : ContainerControl
         if (DrivenCloaked && DrivenWithoutFocus && DrivenPopupsOffScreen && !TryCloak())
             showMode = WindowShowMode.Hidden;
         if (_titleBar is not null)
-            NativeMethods.SetWindowPos(
-                Handle,
-                IntPtr.Zero,
-                0,
-                0,
-                0,
-                0,
-                NativeConstants.SWP_NOMOVE
-                    | NativeConstants.SWP_NOSIZE
-                    | NativeConstants.SWP_NOZORDER
-                    | NativeConstants.SWP_FRAMECHANGED
-                    | (showMode is WindowShowMode.Activated or WindowShowMode.Maximized ? 0u : NativeConstants.SWP_NOACTIVATE)
-            );
+            RefreshFrame(activate: showMode is WindowShowMode.Activated or WindowShowMode.Maximized);
 
         // SW_SHOWNOACTIVATE suppresses activation but NOT visibility — a window shown that way still
         // appears over whatever the user is looking at, which is why Hidden exists as its own mode.
@@ -1077,6 +1114,7 @@ public partial class Window : ContainerControl
             child.OnThemeChanged();
             if (child is ContainerControl cc)
                 PropagateThemeChange(cc);
+            child.RunTokenBindings();
         }
     }
 
@@ -1148,13 +1186,9 @@ public partial class Window : ContainerControl
         // unconditionally a valid container-query subject for its body.
         ResolveResponsive(clientW, widthIsImposed: true);
 
-        int top = 0;
-        if (_titleBar is not null)
-        {
-            int titleHeight = _chrome.TitleBarHeight;
-            _titleBar.ArrangeOverride(new Rectangle(0, 0, clientW, titleHeight));
-            top = titleHeight;
-        }
+        int top = TitleStripHeight;
+        if (_titleBar is { Visible: true })
+            _titleBar.ArrangeOverride(new Rectangle(0, 0, clientW, top));
 
         var bodyBounds = new Rectangle(0, top, clientW, clientH - top);
         // A hidden child keeps its last bounds: showing it requests the layout that places it.
@@ -1857,7 +1891,7 @@ public partial class Window : ContainerControl
             var resolution = ResolveCursorTarget(
                 LowWord(lParam),
                 _titleBar is not null,
-                hovered?.Cursor ?? CursorType.Arrow,
+                hovered?.HoverCursor ?? CursorType.Arrow,
                 hovered?.CustomCursor?.Handle
             );
             if (resolution.CustomHandle is { } customHandle)
@@ -2126,7 +2160,7 @@ public partial class Window : ContainerControl
         }
 
         // System buttons (Aero Snap requires returning HTMAXBUTTON on hover).
-        if (_titleBar is { } bar)
+        if (_titleBar is { Visible: true } bar)
         {
             int sysHit = bar.HitTestSystemButton(cx, cy);
             if (sysHit != NativeConstants.HTNOWHERE)

@@ -1,95 +1,82 @@
+using System.Text;
 using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Types;
 
 namespace Darkraise.Win32UI.Automation.Ocr;
 
+/// <summary>
+/// Text on the screen with its place: everything read from a picture (<see cref="OcrFinder"/>'s <c>Recognize</c>), or the
+/// words of one text that was found there (<c>Find</c>, <c>FindAll</c> and <c>Wait</c>).
+/// </summary>
 public sealed class OcrResult
 {
+    /// <summary>The words with what stands between them, line breaks included.</summary>
     public string Text { get; init; } = string.Empty;
+
+    /// <summary><see cref="Text"/> with one space for each line break.</summary>
     public string TextForFind { get; init; } = string.Empty;
 
     /// <summary>
-    /// Bounding rectangle in image-relative coordinates (relative to the captured region).
-    /// Use <see cref="MouseClick"/> or <see cref="ScreenRect"/> for screen-space operations.
+    /// The rectangle around the words, in pixels of the picture. Of a found text that runs over a line break, only the part
+    /// on the line where it starts, so that the rectangle's centre lies on the text. Use <see cref="MouseClick"/> or
+    /// <see cref="ScreenRect"/> for the place on the screen.
     /// </summary>
     public AutoRect Rect { get; init; }
 
+    /// <summary>The words, in the order the engine read them. Of a found text, the whole words it touches.</summary>
     public OcrWord[] Words { get; init; } = [];
 
-    /// <summary>
-    /// Screen-space X offset of the top-left corner of the capture region.
-    /// Set by <see cref="OcrFinder"/> when the result is created from a screen area or window capture.
-    /// </summary>
+    /// <summary>The picture's left edge on the screen.</summary>
     public int ScreenOffsetX { get; init; }
 
-    /// <summary>
-    /// Screen-space Y offset of the top-left corner of the capture region.
-    /// Set by <see cref="OcrFinder"/> when the result is created from a screen area or window capture.
-    /// </summary>
+    /// <summary>The picture's top edge on the screen.</summary>
     public int ScreenOffsetY { get; init; }
 
-    /// <summary>
-    /// Bounding rectangle in screen coordinates, derived by adding the capture-region origin to <see cref="Rect"/>.
-    /// </summary>
-    public AutoRect ScreenRect =>
-        new(Rect.Left + ScreenOffsetX, Rect.Top + ScreenOffsetY, Rect.Right + ScreenOffsetX, Rect.Bottom + ScreenOffsetY);
+    /// <summary><see cref="Rect"/> on the screen.</summary>
+    public AutoRect ScreenRect => Rect.Offset(ScreenOffsetX, ScreenOffsetY);
 
-    /// <summary>
-    /// Clicks the center of the matched text in screen coordinates.
-    /// </summary>
-    public void MouseClick()
+    /// <summary>Clicks the centre of <see cref="ScreenRect"/>.</summary>
+    public void MouseClick() => Mouse.Click(ScreenRect.Center);
+
+    /// <summary>One result of all <paramref name="words"/>, or null when there are none.</summary>
+    /// <param name="words">The words an engine read, with places in pixels of the picture.</param>
+    /// <param name="screenOrigin">The picture's top left corner on the screen; (0, 0) when left out.</param>
+    public static OcrResult? FromWords(OcrWord[] words, AutoPoint screenOrigin = default) =>
+        words.Length == 0 ? null : Create(words, words, screenOrigin);
+
+    /// <summary>A text found in a picture, made of <paramref name="words"/>, of which there is at least one.</summary>
+    internal static OcrResult FromMatch(OcrWord[] words, AutoPoint screenOrigin)
     {
-        var sr = ScreenRect;
-        Mouse.Click(new AutoPoint((sr.Left + sr.Right) / 2, (sr.Top + sr.Bottom) / 2));
+        words = [words[0] with { Separator = "" }, .. words[1..]];
+        var nextLine = Array.FindIndex(words, w => IsLineBreak(w.Separator));
+        return Create(words, nextLine < 0 ? words : words[..nextLine], screenOrigin);
     }
 
-    /// <summary>
-    /// Builds an <see cref="OcrResult"/> from an array of recognized words.
-    /// </summary>
-    /// <param name="words">Words returned by the OCR engine, in image-relative coordinates.</param>
-    /// <param name="screenOrigin">
-    /// Screen-space position of the top-left corner of the captured image.
-    /// Used to translate image coordinates to screen coordinates for <see cref="MouseClick"/>.
-    /// Pass <see langword="default"/> (or omit) when the capture covers the full screen starting at (0,0).
-    /// </param>
-    public static OcrResult? FromWords(OcrWord[] words, AutoPoint screenOrigin = default)
+    /// <summary><paramref name="separator"/>, or a space when it breaks the line.</summary>
+    internal static string OnOneLine(string separator) => IsLineBreak(separator) ? " " : separator;
+
+    private static bool IsLineBreak(string separator) => separator.AsSpan().ContainsAny('\r', '\n');
+
+    private static OcrResult Create(OcrWord[] words, OcrWord[] placed, AutoPoint screenOrigin)
     {
-        if (words.Length == 0)
-            return null;
-
-        var textBuilder = new System.Text.StringBuilder();
-        var findBuilder = new System.Text.StringBuilder();
-
-        int left = int.MaxValue,
-            top = int.MaxValue,
-            right = int.MinValue,
-            bottom = int.MinValue;
-
+        var text = new StringBuilder();
+        var textForFind = new StringBuilder();
         foreach (var word in words)
         {
-            textBuilder.Append(word.Separator).Append(word.Text);
-
-            var sep = word.Separator;
-            if (sep.Contains('\r') || sep.Contains('\n'))
-                sep = " ";
-            findBuilder.Append(sep).Append(word.Text);
-
-            var r = word.Rect;
-            if (r.Left < left)
-                left = r.Left;
-            if (r.Top < top)
-                top = r.Top;
-            if (r.Right > right)
-                right = r.Right;
-            if (r.Bottom > bottom)
-                bottom = r.Bottom;
+            text.Append(word.Separator).Append(word.Text);
+            textForFind.Append(OnOneLine(word.Separator)).Append(word.Text);
         }
 
         return new OcrResult
         {
-            Text = textBuilder.ToString(),
-            TextForFind = findBuilder.ToString(),
-            Rect = new AutoRect(left, top, right, bottom),
+            Text = text.ToString(),
+            TextForFind = textForFind.ToString(),
+            Rect = new AutoRect(
+                placed.Min(w => w.Rect.Left),
+                placed.Min(w => w.Rect.Top),
+                placed.Max(w => w.Rect.Right),
+                placed.Max(w => w.Rect.Bottom)
+            ),
             Words = words,
             ScreenOffsetX = screenOrigin.X,
             ScreenOffsetY = screenOrigin.Y,

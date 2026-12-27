@@ -69,8 +69,8 @@ internal sealed class DdsLayout
             uint resource = U32(header, 132);
             uint misc = U32(header, 136);
             uint items = U32(header, 140);
-            format =
-                DdsFormat.FromDxgi(dxgi) ?? throw new UnsupportedFormatException($"The DDS DXGI format {dxgi} is not supported.");
+            format = DdsFormat.FromDxgi(dxgi)
+                ?? throw new UnsupportedFormatException($"The DDS DXGI format {dxgi} is not supported.");
             if (items == 0)
                 throw new MalformedFileException("The DDS DX10 header declares an array of 0 items.");
             if (items > limits.MaxFrames)
@@ -108,8 +108,7 @@ internal sealed class DdsLayout
         }
         else
         {
-            format =
-                DdsFormat.FromLegacy(pfFlags, fourCc, bitCount, masks, out string? reason)
+            format = DdsFormat.FromLegacy(pfFlags, fourCc, bitCount, masks, out string? reason)
                 ?? throw new UnsupportedFormatException(reason!);
             if ((caps2 & Caps2Cube) != 0)
             {

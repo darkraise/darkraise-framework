@@ -545,25 +545,11 @@ public sealed class BenchCommandTests : IDisposable
     public void A_registered_third_row_runs_its_own_runner()
     {
         var calls = new List<string>();
-        var (exit, output, error) = RunWith(
-            ThreeRows(
-                calls,
-                (inputs, options, warmup, passes) =>
-                {
-                    calls.Add($"third {inputs.Count} {options} {warmup} {passes}");
-                    return new RowResult([1.0], "0000000000000000", null);
-                }
-            ),
-            "run",
-            "test.third",
-            "--warmup",
-            "0",
-            "--passes",
-            "1",
-            "--options",
-            "{}",
-            _file
-        );
+        var (exit, output, error) = RunWith(ThreeRows(calls, (inputs, options, warmup, passes) =>
+            {
+                calls.Add($"third {inputs.Count} {options} {warmup} {passes}");
+                return new RowResult([1.0], "0000000000000000", null);
+            }), "run", "test.third", "--warmup", "0", "--passes", "1", "--options", "{}", _file);
 
         Assert.Equal(0, exit);
         Assert.Equal("", error);

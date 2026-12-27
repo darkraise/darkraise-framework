@@ -57,8 +57,8 @@ public sealed class ModelReaderRegistry
         CancellationToken cancellationToken = default
     )
     {
-        IModelReader reader =
-            Find(source, extensionHint) ?? throw new UnsupportedFormatException("No model reader recognises the file.");
+        IModelReader reader = Find(source, extensionHint)
+            ?? throw new UnsupportedFormatException("No model reader recognises the file.");
         return reader.Read(source, options ?? ModelReadOptions.Default, cancellationToken);
     }
 

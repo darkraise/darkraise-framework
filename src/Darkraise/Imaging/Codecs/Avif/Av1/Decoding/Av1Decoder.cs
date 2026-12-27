@@ -313,8 +313,7 @@ internal sealed class Av1Decoder
     // show_existing_frame: the slot's frame shown again; a key frame also refreshes every slot with itself.
     private void ShowExisting(FrameHeader header, List<Av1DecodedFrame> shown)
     {
-        Av1Picture picture =
-            _slots[header.FrameToShowMapIdx]
+        Av1Picture picture = _slots[header.FrameToShowMapIdx]
             ?? throw new UnsupportedFormatException("An AV1 reference slot shown again holds no decoded frame.");
         Refresh(header, picture);
         shown.Add(new Av1DecodedFrame(picture, header, _sequence!));

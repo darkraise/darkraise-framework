@@ -249,7 +249,7 @@ public sealed class WindowInputCombinationTests : IDisposable
     [Fact]
     public void Combination_KeyUpThatFails_ThrowsAfterRestoringAndDetaching()
     {
-        _sink.PostResults[1] = NativeMethods.ERROR_INVALID_WINDOW_HANDLE;
+        _sink.OnWait = () => _sink.Destroyed.UnionWith([Top, Edit]);
 
         var error = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
 
@@ -404,13 +404,18 @@ public sealed class WindowInputCombinationTests : IDisposable
     [Fact]
     public void RoundTrip_ThrowsCanceled_WithinOneSlice()
     {
-        _sink.RoundTripSliceAnswers = _ => RoundTripAnswer.TimedOut;
-        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        var clock = Stopwatch.StartNew();
+        using var cancel = new CancellationTokenSource();
+        _sink.RoundTripSliceAnswers = i =>
+        {
+            if (i == 1)
+                cancel.Cancel();
+            return RoundTripAnswer.TimedOut;
+        };
 
         Assert.ThrowsAny<OperationCanceledException>(() => _sink.RoundTrip(Edit, 2000, cancel.Token));
 
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 100 + WindowInput.RoundTripSliceMilliseconds + 100);
+        // The slice that was running when the Stop came is the last one.
+        Assert.Equal(2, Slices().Count());
         Assert.All(Slices(), s => Assert.InRange(s.Ms, 1, WindowInput.RoundTripSliceMilliseconds));
     }
 
@@ -450,6 +455,48 @@ public sealed class WindowInputCombinationTests : IDisposable
     }
 
     [Fact]
+    public void Detach_AfterTheWindowIsGone_UsesTheThreadRememberedAtTheAttach()
+    {
+        using var window = new PumpedTestWindow(nameof(Detach_AfterTheWindowIsGone_UsesTheThreadRememberedAtTheAttach));
+        var sink = new WindowInputSink();
+        Assert.True(sink.Attach(window.Handle, true));
+
+        // Only the window goes: its thread keeps running its message loop until the test window is disposed.
+        window.Close();
+        Assert.True(new WindowHandle(window.Handle).WaitForClosed(5, TestContext.Current.CancellationToken));
+
+        Assert.True(sink.Attach(window.Handle, false));
+    }
+
+    [Fact]
+    public void RoundTrip_ToABusyWindow_IsAnsweredOnceTheWindowIsFree()
+    {
+        using var window = new PumpedTestWindow(nameof(RoundTrip_ToABusyWindow_IsAnsweredOnceTheWindowIsFree));
+        using var busy = new ManualResetEventSlim();
+        using var free = new ManualResetEventSlim();
+        window.OnMessage = _ =>
+        {
+            busy.Set();
+            return free.Wait(TimeSpan.FromSeconds(10));
+        };
+        NativeMethods.PostMessage(window.Handle, NativeConstants.WM_NULL, 0, 0);
+        Assert.True(busy.Wait(TimeSpan.FromSeconds(10)));
+        // Busy for four slices, 200 ms, as in any message that takes a while.
+        var answers = new List<RoundTripAnswer>();
+        var sink = new WatchedSink(answer =>
+        {
+            answers.Add(answer);
+            if (answers.Count == 4)
+                free.Set();
+        });
+
+        Assert.True(sink.RoundTrip(window.Handle, 2000, CancellationToken.None));
+
+        Assert.All(answers.Take(4), answer => Assert.Equal(RoundTripAnswer.TimedOut, answer));
+        Assert.Equal(RoundTripAnswer.Answered, answers[^1]);
+    }
+
+    [Fact]
     public void SecondRoundTripFails_RestoresAndDetaches()
     {
         _sink.RoundTripSliceAnswers = i => i == 1 ? RoundTripAnswer.Failed : null;
@@ -468,12 +515,11 @@ public sealed class WindowInputCombinationTests : IDisposable
     public void SharedBudgetRunsOut_RestoresAndDetaches()
     {
         _sink.RoundTripSliceAnswers = _ => RoundTripAnswer.TimedOut;
-        var clock = Stopwatch.StartNew();
 
         var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
 
         Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
-        Assert.InRange(clock.ElapsedMilliseconds, 1700, 2300);
+        Assert.Equal(2000, Slices().Sum(s => s.Ms));
         Assert.Equal(_saved, _sink.WrittenStates[^1]);
         Assert.Equal([("Attach", (nint)0)], _sink.Calls.TakeLast(1).Select(c => (c.Member, c.WParam)));
     }
@@ -499,26 +545,295 @@ public sealed class WindowInputCombinationTests : IDisposable
     }
 
     [Fact]
-    public void StopWaitRunsOut_MarksKeysNotTaken()
+    public void StopDuringHold_WaitsForBothRoundTrips_BeforeItRestores()
     {
         using var cancel = new CancellationTokenSource();
         _sink.CancelAfter(5, cancel);
-        _sink.RoundTripAnswersAfterCancel(Timeout.InfiniteTimeSpan);
-        var clock = Stopwatch.StartNew();
+        // A busy window answers the first trip before it has read the posted key, and the second after handling it.
+        _sink.RoundTripSliceAnswers = i => i is 0 or 7 ? RoundTripAnswer.Answered : RoundTripAnswer.TimedOut;
 
         var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+S", cancel.Token));
 
-        Assert.InRange(clock.ElapsedMilliseconds, WindowInput.StopWaitMilliseconds - 150, WindowInput.StopWaitMilliseconds + 150);
-        Assert.Equal(true, stopped.Data[WindowInput.KeysNotTakenData]);
+        Assert.Equal("Wait", _sink.Calls[5].Member);
+        Assert.Equal(8, Slices().Count());
+        var secondAnswer = _sink.Calls.FindLastIndex(c => c.Member == "RoundTripSlice");
+        var restore = _sink.Calls.FindLastIndex(c => c.Member == "SetKeyState");
+        Assert.True(secondAnswer < restore, $"second answer at {secondAnswer}, restore at {restore}");
+        Assert.False(stopped.Data.Contains(WindowInput.KeysNotTakenData));
         Assert.Equal(_saved, _sink.WrittenStates[^1]);
         Assert.Equal(("Attach", (nint)0), (_sink.Calls[^1].Member, _sink.Calls[^1].WParam));
     }
 
     [Fact]
-    public void RestoreFailsDuringAnotherError_MarksTheErrorInFlight()
+    public void StopWait_IsSharedByBothRoundTrips()
+    {
+        using var cancel = new CancellationTokenSource();
+        _sink.CancelAfter(5, cancel);
+        _sink.RoundTripSliceAnswers = i => i == 5 ? RoundTripAnswer.Answered : RoundTripAnswer.TimedOut;
+
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+S", cancel.Token));
+
+        Assert.Equal(true, stopped.Data[WindowInput.KeysNotTakenData]);
+        // The first trip's five timed-out slices leave the second half of the wait at most.
+        Assert.InRange(Slices().Skip(6).Sum(s => s.Ms), 1, WindowInput.StopWaitMilliseconds / 2);
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+    }
+
+    [Fact]
+    public void StopWaitRunsOut_MarksKeysNotTaken()
+    {
+        using var cancel = new CancellationTokenSource();
+        _sink.CancelAfter(5, cancel);
+        _sink.RoundTripAnswersAfterCancel(Timeout.InfiniteTimeSpan);
+
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+S", cancel.Token));
+
+        Assert.Equal(WindowInput.StopWaitMilliseconds, Slices().Sum(s => s.Ms));
+        Assert.Equal(true, stopped.Data[WindowInput.KeysNotTakenData]);
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+        Assert.Equal(("Attach", (nint)0), (_sink.Calls[^1].Member, _sink.Calls[^1].WParam));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void KeysThatCloseTheWindow_ThrowDestroyed(int failing)
+    {
+        _sink.OnWait = () => _sink.Destroyed.UnionWith([Top, Edit]);
+        _sink.RoundTripResults[failing] = false;
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+Q"));
+
+        Assert.Equal(WindowInputFailure.Destroyed, refused.Reason);
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+        Assert.Equal(("Attach", (nint)0), (_sink.Calls[^1].Member, _sink.Calls[^1].WParam));
+    }
+
+    // Ctrl+W on a tab: a control that is gone can receive nothing more, so no key arrives late without its modifier.
+    [Theory]
+    [InlineData("Ctrl+W", 0)]
+    [InlineData("Ctrl+W", 1)]
+    [InlineData("Ctrl+W", 2)]
+    [InlineData("Enter", 2)]
+    [InlineData("{Enter 1}", 2)]
+    [InlineData("\"q\"", 0)]
+    public void KeysThatCloseOnlyTheFocusedControl_AreTaken(string expression, int answered)
+    {
+        _sink.OnWait = () => _sink.Destroyed.Add(Edit);
+        _sink.RoundTripSliceAnswers = i =>
+        {
+            if (i < answered)
+                return RoundTripAnswer.Answered;
+            _sink.Destroyed.Add(Edit);
+            return i == answered ? RoundTripAnswer.Failed : RoundTripAnswer.Answered;
+        };
+
+        WindowInput.SendKeys(_window, expression);
+
+        if (expression == "Ctrl+W")
+            Assert.Equal(_saved, _sink.WrittenStates[^1]);
+    }
+
+    [Theory]
+    [InlineData("Ctrl+W Ctrl+W")]
+    [InlineData("Ctrl+W Enter")]
+    [InlineData("Enter Enter")]
+    [InlineData("{Enter 2}")]
+    [InlineData("\"qq\"")]
+    public void KeysAfterTheFocusedControlHasClosed_ThrowControlGone(string expression)
+    {
+        _sink.OnWait = () => _sink.Destroyed.Add(Edit);
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, expression));
+
+        Assert.Equal(WindowInputFailure.ControlGone, refused.Reason);
+        Assert.False(refused.Data.Contains(WindowInput.KeyStateNotRestoredData));
+    }
+
+    [Fact]
+    public void StopDuringHold_OfKeysThatClosedOnlyTheFocusedControl_IsNotMarked()
+    {
+        using var cancel = new CancellationTokenSource();
+        _sink.CancelAfter(5, cancel);
+        _sink.OnWait = () => _sink.Destroyed.Add(Edit);
+        _sink.RoundTripResults[0] = false;
+
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+W", cancel.Token));
+
+        Assert.False(stopped.Data.Contains(WindowInput.KeysNotTakenData));
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+    }
+
+    [Theory]
+    [InlineData("Ctrl+W", false)]
+    [InlineData("Ctrl+W", true)]
+    [InlineData("Enter", false)]
+    public void KeysThatCloseOnlyTheFocusedControlOfARealWindow_AreTaken(string expression, bool stopped)
+    {
+        using var window = new PumpedTestWindow(
+            nameof(KeysThatCloseOnlyTheFocusedControlOfARealWindow_AreTaken),
+            childExStyle: 0
+        );
+        using var cancel = new CancellationTokenSource();
+        WindowInputSink.Current = new WatchedSink(_ => { }) { Focus = window.ChildHandle };
+        window.OnMessage = message =>
+        {
+            if (message != NativeConstants.WM_KEYDOWN)
+                return true;
+            NativeMethods.DestroyWindow(window.ChildHandle);
+            if (stopped)
+                cancel.Cancel();
+            return true;
+        };
+
+        var error = Record.Exception(() => WindowInput.SendKeys(new WindowHandle(window.Handle), expression, cancel.Token));
+
+        if (!stopped)
+        {
+            Assert.Null(error);
+            return;
+        }
+        Assert.False(Assert.IsAssignableFrom<OperationCanceledException>(error).Data.Contains(WindowInput.KeysNotTakenData));
+    }
+
+    [Fact]
+    public void StopDuringHold_OfKeysThatClosedTheWindow_IsNotMarked()
+    {
+        using var cancel = new CancellationTokenSource();
+        _sink.CancelAfter(5, cancel);
+        _sink.OnWait = () => _sink.Destroyed.UnionWith([Top, Edit]);
+        _sink.RoundTripResults[0] = false;
+
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+Q", cancel.Token));
+
+        Assert.False(stopped.Data.Contains(WindowInput.KeysNotTakenData));
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+    }
+
+    // Windows destroys the control with the focus before the window around it, so for a moment only the window is left.
+    void CloseTheControlAndThenTheWindow() =>
+        _sink.RoundTripSliceAnswers = i =>
+        {
+            _sink.Destroyed.Add(i == 0 ? Edit : Top);
+            return RoundTripAnswer.Failed;
+        };
+
+    [Fact]
+    public void KeysThatCloseTheWindow_FoundWhileItIsStillClosing_ThrowDestroyed()
+    {
+        CloseTheControlAndThenTheWindow();
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+Q"));
+
+        Assert.Equal(WindowInputFailure.Destroyed, refused.Reason);
+        Assert.Equal([Edit, Top], Slices().Select(s => s.Hwnd));
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+    }
+
+    [Fact]
+    public void StopDuringHold_FoundWhileTheWindowIsStillClosing_IsNotMarked()
+    {
+        using var cancel = new CancellationTokenSource();
+        _sink.CancelAfter(5, cancel);
+        CloseTheControlAndThenTheWindow();
+
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+Q", cancel.Token));
+
+        Assert.False(stopped.Data.Contains(WindowInput.KeysNotTakenData));
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+    }
+
+    [Fact]
+    public void TextThatClosesTheWindow_FoundWhileItIsStillClosing_ThrowsDestroyed()
+    {
+        CloseTheControlAndThenTheWindow();
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendText(_window, "q"));
+
+        Assert.Equal(WindowInputFailure.Destroyed, refused.Reason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KeysToAControl_ThatCloseItsWindowAfterTheHold_AreNotReportedAsNotTaken(bool stopped)
+    {
+        using var window = new PumpedTestWindow(
+            nameof(KeysToAControl_ThatCloseItsWindowAfterTheHold_AreNotReportedAsNotTaken),
+            childExStyle: 0
+        );
+        using var cancel = new CancellationTokenSource();
+        using var asked = new ManualResetEventSlim();
+        WindowInputSink.Current = new WatchedSink(_ => asked.Set()) { Focus = window.ChildHandle };
+        window.OnMessage = message =>
+        {
+            if (message != NativeConstants.WM_KEYDOWN)
+                return true;
+            if (stopped)
+                cancel.Cancel();
+            // Closes while the second slice after the hold waits for the control, so that slice ends with the control.
+            asked.Wait(TimeSpan.FromSeconds(10));
+            Thread.Sleep(20);
+            return false;
+        };
+
+        var error = Assert.ThrowsAny<Exception>(() =>
+            WindowInput.SendKeys(new WindowHandle(window.Handle), "Ctrl+Q", cancel.Token)
+        );
+
+        if (stopped)
+            Assert.IsAssignableFrom<OperationCanceledException>(error);
+        else
+            Assert.Equal(WindowInputFailure.Destroyed, Assert.IsType<WindowInputException>(error).Reason);
+        Assert.False(error.Data.Contains(WindowInput.KeysNotTakenData));
+        Assert.False(error.Data.Contains(WindowInput.KeyStateNotRestoredData));
+    }
+
+    [Fact]
+    public void Detach_FromAThreadThatHasEnded_IsDone()
+    {
+        var sink = new WindowInputSink();
+        nint handle;
+        using (var window = new PumpedTestWindow(nameof(Detach_FromAThreadThatHasEnded_IsDone)))
+        {
+            handle = window.Handle;
+            Assert.True(sink.Attach(handle, true));
+        }
+
+        Assert.True(sink.Attach(handle, false));
+    }
+
+    [Fact]
+    public void Detach_FromALivingThreadThatWasNeverAttached_IsReportedAsFailed()
+    {
+        using var window = new PumpedTestWindow(nameof(Detach_FromALivingThreadThatWasNeverAttached_IsReportedAsFailed));
+
+        Assert.False(new WindowInputSink().Attach(window.Handle, false));
+    }
+
+    [Fact]
+    public void KeysThatEndTheWindowsThread_ThrowDestroyed_WithNoModifierLeftMarked()
+    {
+        WindowInputSink.Current = new WindowInputSink();
+        using var window = new PumpedTestWindow(nameof(KeysThatEndTheWindowsThread_ThrowDestroyed_WithNoModifierLeftMarked));
+        window.OnMessage = message => message != NativeConstants.WM_KEYDOWN;
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(new WindowHandle(window.Handle), "Ctrl+Q"));
+
+        Assert.Equal(WindowInputFailure.Destroyed, refused.Reason);
+        Assert.False(refused.Data.Contains(WindowInput.KeyStateNotRestoredData));
+    }
+
+    [Theory]
+    [InlineData("restore")]
+    [InlineData("detach")]
+    public void RestoreFailsDuringAnotherError_MarksTheErrorInFlight(string failing)
     {
         _sink.RoundTripResults[1] = false;
-        _sink.SetKeyStateResults[1] = false;
+        if (failing == "restore")
+            _sink.SetKeyStateResults[1] = false;
+        else
+            _sink.DetachResult = false;
 
         var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
 
@@ -535,6 +850,22 @@ public sealed class WindowInputCombinationTests : IDisposable
 
         Assert.Equal(WindowInputFailure.KeyStateNotRestored, refused.Reason);
         Assert.Equal([NativeConstants.WM_KEYDOWN, NativeConstants.WM_KEYUP], _sink.Posts.Select(p => p.Message));
+    }
+
+    /// <summary>The real sink, telling what each slice of a round trip answered.</summary>
+    sealed class WatchedSink(Action<RoundTripAnswer> onSlice) : WindowInputSink
+    {
+        /// <summary>The control that has the focus, or 0 to read the real one.</summary>
+        public nint Focus { get; init; }
+
+        public override nint FocusWindow(nint top) => Focus != 0 ? Focus : base.FocusWindow(top);
+
+        public override RoundTripAnswer RoundTripSlice(nint hwnd, int timeoutMs)
+        {
+            var answer = base.RoundTripSlice(hwnd, timeoutMs);
+            onSlice(answer);
+            return answer;
+        }
     }
 
     IEnumerable<(string Member, nint Hwnd, uint Message, nint WParam, nint LParam, int Ms)> Slices() =>

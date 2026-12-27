@@ -726,47 +726,36 @@ public sealed class AssetCatalog : IDisposable
         };
         int done = 0;
         var reporting = new Lock();
-        Parallel.For(
-            0,
-            files.Count,
-            options,
-            index =>
+        Parallel.For(0, files.Count, options, index =>
+        {
+            FoundFile file = files[index];
+            if (UnityMeta.IsMeta(file.Path))
             {
-                FoundFile file = files[index];
-                if (UnityMeta.IsMeta(file.Path))
+                entries[index] = new AssetEntry(file.Path, file.RelativePath, AssetKind.Other, file.Length, file.LastWriteTimeUtc)
                 {
-                    entries[index] = new AssetEntry(
-                        file.Path,
-                        file.RelativePath,
-                        AssetKind.Other,
-                        file.Length,
-                        file.LastWriteTimeUtc
-                    )
-                    {
-                        MetaGuid = UnityMeta.ReadGuid(_open, file.Path),
-                    };
-                }
-                else
-                {
-                    (AssetKind kind, int width, int height) = _classifier.Classify(file.Path, file.Length, cancellationToken);
-                    entries[index] = new AssetEntry(file.Path, file.RelativePath, kind, file.Length, file.LastWriteTimeUtc)
-                    {
-                        Width = width,
-                        Height = height,
-                    };
-                }
-                if (progress is null)
-                    return;
-
-                // Counted and reported under one lock, so the reports arrive in order.
-                lock (reporting)
-                {
-                    done++;
-                    if (done % ProgressInterval == 0 || done == files.Count)
-                        progress.Report(new AssetScanProgress(found, done, files.Count));
-                }
+                    MetaGuid = UnityMeta.ReadGuid(_open, file.Path),
+                };
             }
-        );
+            else
+            {
+                (AssetKind kind, int width, int height) = _classifier.Classify(file.Path, file.Length, cancellationToken);
+                entries[index] = new AssetEntry(file.Path, file.RelativePath, kind, file.Length, file.LastWriteTimeUtc)
+                {
+                    Width = width,
+                    Height = height,
+                };
+            }
+            if (progress is null)
+                return;
+
+            // Counted and reported under one lock, so the reports arrive in order.
+            lock (reporting)
+            {
+                done++;
+                if (done % ProgressInterval == 0 || done == files.Count)
+                    progress.Report(new AssetScanProgress(found, done, files.Count));
+            }
+        });
         Array.Sort(entries, AssetOrder.ByName);
         return entries;
     }

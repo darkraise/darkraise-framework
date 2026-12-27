@@ -266,7 +266,7 @@ public class TimePicker : Panel
         InvalidateBoxStyle();
         Invalidate();
         var router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
-        router?.SetFocus(_field, focusVisible: true);
+        router?.RestoreFocus(_field, focusVisible: true);
     }
 
     private static ListBox NewColumn() =>
@@ -399,8 +399,8 @@ public class TimePicker : Panel
             error ? Tokens.Destructive.Base
             : IsOpen ? Tokens.BorderFocus // "Open (field): Border stays BorderFocus while the dropdown is open"
             : _field.IsFocusVisible ? Tokens.BorderFocus
-            : _field.IsHovered || _trigger.IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : _field.IsHovered || _trigger.IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
 
         FocusRing? ring = null;
         if (_field.IsFocusVisible)

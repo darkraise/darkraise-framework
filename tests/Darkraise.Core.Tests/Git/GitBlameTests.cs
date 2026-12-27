@@ -426,13 +426,11 @@ public sealed class GitBlameTests : IDisposable
         string[] commands = ["rev-parse", "cat-file", "blame"];
         Assert.Equal(commands.Length, read.Started.Count);
         Assert.All(commands.Zip(read.Started), pair => Assert.Contains(pair.First, pair.Second.Run.Arguments));
-        Assert.All(
-            streamed.Started.Concat(read.Started),
-            started =>
-                Assert.Equal(
-                    GitPriority.Interactive,
-                    Assert.Single(started.Holders, holder => holder.OperationId == started.Run.OperationId).Priority
-                )
+        Assert.All(streamed.Started.Concat(read.Started), started =>
+            Assert.Equal(
+                GitPriority.Interactive,
+                Assert.Single(started.Holders, holder => holder.OperationId == started.Run.OperationId).Priority
+            )
         );
         Assert.Empty(scheduler.Snapshot().Holders);
     }
@@ -460,9 +458,8 @@ public sealed class GitBlameTests : IDisposable
 
         Assert.Equal(ManyBlocksLineCount, covered);
         Assert.Equal(2, observer.Started.Count);
-        Assert.All(
-            observer.Started,
-            started => Assert.Equal(started.Run.OperationId, Assert.Single(started.Holders).OperationId)
+        Assert.All(observer.Started, started =>
+            Assert.Equal(started.Run.OperationId, Assert.Single(started.Holders).OperationId)
         );
     }
 

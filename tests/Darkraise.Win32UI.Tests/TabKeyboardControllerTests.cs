@@ -193,4 +193,17 @@ public class TabKeyboardControllerTests
         Assert.True(kc.HandleKeyDown(VK_RIGHT, false, false));
         Assert.Equal(1, tc.ActiveTabIndex);
     }
+
+    [Fact]
+    public void Home_and_End_work_like_the_arrows_when_the_extended_shortcuts_are_off()
+    {
+        var tc = BuildControl(3);
+        tc.EnableKeyboardShortcuts = false;
+        var kc = new TabKeyboardController(tc);
+
+        Assert.True(kc.HandleKeyDown(VK_END, false, false));
+        Assert.Equal(2, tc.ActiveTabIndex);
+        Assert.True(kc.HandleKeyDown(VK_HOME, false, false));
+        Assert.Equal(0, tc.ActiveTabIndex);
+    }
 }

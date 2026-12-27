@@ -199,17 +199,14 @@ internal static class Cli
         ];
 
         var progressGate = new Lock();
-        IReadOnlyList<SweepResult> results = new Sweeper(startWorker, timeout, workers).Run(
-            items,
-            done =>
+        IReadOnlyList<SweepResult> results = new Sweeper(startWorker, timeout, workers).Run(items, done =>
+        {
+            if (done % 1000 == 0 || done == items.Length)
             {
-                if (done % 1000 == 0 || done == items.Length)
-                {
-                    lock (progressGate)
-                        error.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{done}/{items.Length}"));
-                }
+                lock (progressGate)
+                    error.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{done}/{items.Length}"));
             }
-        );
+        });
 
         SweepReport.Write(output, results);
         if (failures is not null)

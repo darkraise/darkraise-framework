@@ -61,8 +61,7 @@ internal static class CssDescriptors
             var items = new List<CssValue>();
             do
             {
-                CssValue? item =
-                    (CssValue?)CssGrammar.String(arguments)
+                CssValue? item = (CssValue?)CssGrammar.String(arguments)
                     ?? (arguments.PeekKeyword() is { } keyword ? new CssCustomIdent(keyword) : null);
                 if (item is null)
                     return null;

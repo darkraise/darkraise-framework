@@ -347,6 +347,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         var h = contentArea.Height;
         int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
         var colWidths = CalculateColumnWidths(w - reserve);
+        foreach (var column in Columns)
+            column.PaintedIn = this; // Columns is a plain list, so a column learns of its grid here
 
         // Clip painted content (rows, hover/selected fills, scrollbar) to the inner
         // rounded rect so it can't square off the control's rounded corners. This clip spans the
@@ -1033,17 +1035,14 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             {
                 throw new InvalidOperationException("Failed to compare two elements in the array.", error);
             }
-            Array.Sort(
-                indices,
-                (a, b) =>
-                {
-                    int result =
-                        missing is not null && (missing[a] || missing[b])
-                            ? missing[b].CompareTo(missing[a])
-                            : keys[a].CompareTo(keys[b]);
-                    return direction == SortDirection.Descending ? -result : result;
-                }
-            );
+            Array.Sort(indices, (a, b) =>
+            {
+                int result =
+                    missing is not null && (missing[a] || missing[b])
+                        ? missing[b].CompareTo(missing[a])
+                        : keys[a].CompareTo(keys[b]);
+                return direction == SortDirection.Descending ? -result : result;
+            });
         }
         finally
         {
@@ -1080,24 +1079,21 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
         var getter = column.ValueGetter;
         var keyGetter = column.SortKey;
-        Array.Sort(
-            indices,
-            (a, b) =>
+        Array.Sort(indices, (a, b) =>
+        {
+            var oa = _itemsSource[a];
+            var ob = _itemsSource[b];
+            int cmp;
+            if (keyGetter is not null)
+                cmp = CompareSortKeys(oa is null ? null : keyGetter(oa), ob is null ? null : keyGetter(ob));
+            else
             {
-                var oa = _itemsSource[a];
-                var ob = _itemsSource[b];
-                int cmp;
-                if (keyGetter is not null)
-                    cmp = CompareSortKeys(oa is null ? null : keyGetter(oa), ob is null ? null : keyGetter(ob));
-                else
-                {
-                    var va = oa is { } ia ? getter(ia) : "";
-                    var vb = ob is { } ib ? getter(ib) : "";
-                    cmp = string.Compare(va, vb, StringComparison.OrdinalIgnoreCase);
-                }
-                return direction == SortDirection.Descending ? -cmp : cmp;
+                var va = oa is { } ia ? getter(ia) : "";
+                var vb = ob is { } ib ? getter(ib) : "";
+                cmp = string.Compare(va, vb, StringComparison.OrdinalIgnoreCase);
             }
-        );
+            return direction == SortDirection.Descending ? -cmp : cmp;
+        });
 
         _sortedIndices = indices;
     }

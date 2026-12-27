@@ -273,17 +273,13 @@ public sealed class MeshSurfaceIndex
         }
 
         const int Chunk = 1024;
-        Parallel.For(
-            0,
-            (points.Length + Chunk - 1) / Chunk,
-            chunk =>
-            {
-                ReadOnlySpan<Vector3> span = points.Span;
-                int end = Math.Min(span.Length, (chunk + 1) * Chunk);
-                for (int i = chunk * Chunk; i < end; i++)
-                    result[i] = Closest(span[i], maxDistance);
-            }
-        );
+        Parallel.For(0, (points.Length + Chunk - 1) / Chunk, chunk =>
+        {
+            ReadOnlySpan<Vector3> span = points.Span;
+            int end = Math.Min(span.Length, (chunk + 1) * Chunk);
+            for (int i = chunk * Chunk; i < end; i++)
+                result[i] = Closest(span[i], maxDistance);
+        });
         return result;
     }
 

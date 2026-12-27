@@ -28,7 +28,7 @@ public class MouseButtonFlagsTests
 [Collection("RealMouse")]
 public class MousePositionTests
 {
-    [Fact]
+    [RealInputFact]
     public void Move_BetweenTwoInteriorPoints_LandsOnEach()
     {
         var center = ScreenInfo.Primary.WorkArea.Center;

@@ -374,14 +374,11 @@ public sealed partial class WebPage : IDisposable
             load.Token
         );
         Scan(load);
-        load.Images.ReadHeaders(
-            document,
-            () =>
-            {
-                load.HeadersRead = true;
-                TryComplete(load);
-            }
-        );
+        load.Images.ReadHeaders(document, () =>
+        {
+            load.HeadersRead = true;
+            TryComplete(load);
+        });
         LoadSheets(load);
     }
 

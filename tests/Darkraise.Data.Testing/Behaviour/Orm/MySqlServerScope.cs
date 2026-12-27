@@ -85,14 +85,11 @@ public sealed class MySqlServerScope : ServerScope
     private protected override DbContextOptionsBuilder<TContext> UseProvider<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext
     >(DbContextOptionsBuilder<TContext> builder, bool chained, QuerySplittingBehavior? splitting) =>
-        builder.UseMySql(
-            source,
-            options =>
-            {
-                if (splitting is { } behavior)
-                    options.UseQuerySplittingBehavior(behavior);
-            }
-        );
+        builder.UseMySql(source, options =>
+        {
+            if (splitting is { } behavior)
+                options.UseQuerySplittingBehavior(behavior);
+        });
 
     private protected override DatabaseSource CreateSource(SourceSettings settings) => new MySqlSource(SourceOptions(settings));
 

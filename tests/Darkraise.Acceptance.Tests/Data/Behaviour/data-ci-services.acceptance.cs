@@ -535,9 +535,8 @@ public sealed class DataCiServicesAcceptanceTests
         Assert.Empty(project.Descendants("PackageReference"));
         Assert.Equal("true", Assert.Single(project.Descendants("IsAotCompatible")).Value);
         Assert.Equal("true", Assert.Single(project.Descendants("TreatWarningsAsErrors")).Value);
-        Assert.DoesNotContain(
-            typeof(BehaviourSuite).Assembly.GetReferencedAssemblies(),
-            assembly => assembly.Name!.Contains("xunit", StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain(typeof(BehaviourSuite).Assembly.GetReferencedAssemblies(), assembly =>
+            assembly.Name!.Contains("xunit", StringComparison.OrdinalIgnoreCase)
         );
     }
 

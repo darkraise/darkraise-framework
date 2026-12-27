@@ -31,9 +31,8 @@ public sealed class PaintDeepNestingTests
             return (document, list, list.HitTest(10, 10));
         });
         Paint.AssertBalanced(list);
-        Assert.Contains(
-            list.Items,
-            item => item is TextRunItem && ReferenceEquals(item.Element, document.GetElementById($"e{LayoutLimits.MaxTreeDepth}"))
+        Assert.Contains(list.Items, item =>
+            item is TextRunItem && ReferenceEquals(item.Element, document.GetElementById($"e{LayoutLimits.MaxTreeDepth}"))
         );
         Assert.NotNull(hit);
     }

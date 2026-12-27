@@ -21,61 +21,49 @@ internal static class AvifChecks
     internal static void Register(List<Check> checks)
     {
         checks.Add(
-            new(
-                Module,
-                "8-bit 4:2:0 at speed 6 encodes to its pinned bytes",
-                c =>
-                    Encode(
-                        c,
-                        Input(c, PixelFormat.Rgb8, seed: 4001),
-                        new AvifEncoderOptions { Quality = 55, Speed = 6 },
-                        "70249e632d07a2ba069e85c2696413f08d1274a5b7733f7e5eafc3666d223544"
-                    )
+            new(Module, "8-bit 4:2:0 at speed 6 encodes to its pinned bytes", c =>
+                Encode(
+                    c,
+                    Input(c, PixelFormat.Rgb8, seed: 4001),
+                    new AvifEncoderOptions { Quality = 55, Speed = 6 },
+                    "70249e632d07a2ba069e85c2696413f08d1274a5b7733f7e5eafc3666d223544"
+                )
             )
         );
         checks.Add(
-            new(
-                Module,
-                "8-bit 4:2:0 at speed 9 encodes to its pinned bytes",
-                c =>
-                    Encode(
-                        c,
-                        Input(c, PixelFormat.Rgb8, seed: 4001),
-                        new AvifEncoderOptions { Quality = 55, Speed = 9 },
-                        "43f9abf55a5db699c701aa55e1cc69d76716c8939b04e3ac50ab007ab293d23b"
-                    )
+            new(Module, "8-bit 4:2:0 at speed 9 encodes to its pinned bytes", c =>
+                Encode(
+                    c,
+                    Input(c, PixelFormat.Rgb8, seed: 4001),
+                    new AvifEncoderOptions { Quality = 55, Speed = 9 },
+                    "43f9abf55a5db699c701aa55e1cc69d76716c8939b04e3ac50ab007ab293d23b"
+                )
             )
         );
         checks.Add(
-            new(
-                Module,
-                "10-bit 4:4:4 encodes to its pinned bytes",
-                c =>
-                    Encode(
-                        c,
-                        Input(c, PixelFormat.Rgb16, seed: 4002),
-                        new AvifEncoderOptions
-                        {
-                            Quality = 70,
-                            Speed = 9,
-                            BitDepth = 10,
-                            Subsampling = ChromaSubsampling.Y444,
-                        },
-                        "a37da3900feedb1b4f20f625d9607b7182975081e38481e34459413a44329472"
-                    )
+            new(Module, "10-bit 4:4:4 encodes to its pinned bytes", c =>
+                Encode(
+                    c,
+                    Input(c, PixelFormat.Rgb16, seed: 4002),
+                    new AvifEncoderOptions
+                    {
+                        Quality = 70,
+                        Speed = 9,
+                        BitDepth = 10,
+                        Subsampling = ChromaSubsampling.Y444,
+                    },
+                    "a37da3900feedb1b4f20f625d9607b7182975081e38481e34459413a44329472"
+                )
             )
         );
         checks.Add(
-            new(
-                Module,
-                "lossless RGBA encodes to its pinned bytes",
-                c =>
-                    Encode(
-                        c,
-                        Input(c, PixelFormat.Rgba8, seed: 4003),
-                        new AvifEncoderOptions { Lossless = true, Speed = 9 },
-                        "7e836e515e1cea4a74ee39bcce80c63db4b903467409d2e1e1ea06b4ef7fcf10"
-                    )
+            new(Module, "lossless RGBA encodes to its pinned bytes", c =>
+                Encode(
+                    c,
+                    Input(c, PixelFormat.Rgba8, seed: 4003),
+                    new AvifEncoderOptions { Lossless = true, Speed = 9 },
+                    "7e836e515e1cea4a74ee39bcce80c63db4b903467409d2e1e1ea06b4ef7fcf10"
+                )
             )
         );
         RegisterDecodes(checks);

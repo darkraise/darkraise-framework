@@ -297,9 +297,8 @@ public sealed class WebViewInputTests
         context.Translate(100, 50);
         web.View.OnPaintContent(context, new Rectangle(10, 20, 400, 300));
 
-        RecordingDrawingContext.RecordedRect box = Assert.Single(
-            context.Rects,
-            r => r.Color == new Darkraise.Win32UI.Graphics.Color(255, 0, 0)
+        RecordingDrawingContext.RecordedRect box = Assert.Single(context.Rects, r =>
+            r.Color == new Darkraise.Win32UI.Graphics.Color(255, 0, 0)
         );
         Assert.Equal((110f, 70f), (box.X, box.Y));
     }

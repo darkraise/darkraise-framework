@@ -162,10 +162,8 @@ internal sealed class GlyphDefinitionTable
 
     private static bool SanitizeLigCaretList(Sanitizer s, int position) =>
         s.Offset16(position, position, Coverage.Sanitize)
-        && s.Offset16Array(
-            position + 2,
-            position,
-            static (s, ligGlyph) => s.Offset16Array(ligGlyph, ligGlyph, SanitizeCaretValue)
+        && s.Offset16Array(position + 2, position, static (s, ligGlyph) =>
+            s.Offset16Array(ligGlyph, ligGlyph, SanitizeCaretValue)
         );
 
     private static bool SanitizeCaretValue(Sanitizer s, int position)

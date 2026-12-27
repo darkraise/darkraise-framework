@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -37,6 +38,25 @@ public class EmptyStateTests
 
         Assert.Equal(48f, empty.IconForTest.IconSize);
         Assert.Equal(ThemeColor.Subtle, empty.IconForTest.Color);
+    }
+
+    [Fact]
+    public void ATextWiderThanTheCapIsAsTallAsItsLinesInAWidePane()
+    {
+        var text = "No commands yet. Git commands this application runs show here, newest at the end.";
+        var empty = new EmptyState { Text = text };
+        var narrow = empty.TextForTest.Measure(new Size(EmptyState.MaxContentWidth, int.MaxValue));
+
+        var wide = empty.TextForTest.Measure(new Size(1900, int.MaxValue));
+
+        Assert.True(wide.Width <= EmptyState.MaxContentWidth);
+        Assert.Equal(narrow.Height, wide.Height);
+        Assert.True(
+            wide.Height
+                > new Label { Text = "No" }
+                    .Measure(new Size(1900, int.MaxValue))
+                    .Height
+        );
     }
 
     [Fact]

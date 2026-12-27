@@ -26,8 +26,20 @@ public class TriggerManagerScopeTests
                     _foregroundReads++;
                     return 0;
                 },
+                TypedChar = TypedLetter,
+                Erase = _ => { },
+                Replay = _ => { },
             }
         );
+
+    static char? TypedLetter(KeyboardHookData data) =>
+        data.Key is >= KeyCode.A and <= KeyCode.Z ? char.ToLowerInvariant((char)data.Key) : null;
+
+    static void Type(TriggerManager manager, params KeyCode[] keys)
+    {
+        foreach (var key in keys)
+            Assert.False(manager.OnKeyboardEvent(KeyDown(key)));
+    }
 
     static TriggerScope DesktopScope() => TriggerScope.Window(className: "#32769");
 
@@ -94,6 +106,152 @@ public class TriggerManagerScopeTests
         _modifiers = ModifierKeys.Ctrl;
         Assert.True(manager.OnKeyboardEvent(KeyDown(KeyCode.S)));
         Assert.Equal(1, manager.DrainActionsForTest());
+    }
+
+    [Fact]
+    public void AScopedAutotext_ExpandsOnlyWhileItsWindowIsForeground()
+    {
+        using var manager = NewManager();
+        manager.AddAutotext(new AutotextTrigger("btw", () => { }) { Scope = DesktopScope() });
+
+        Type(manager, KeyCode.B, KeyCode.T, KeyCode.W, KeyCode.Space);
+        Assert.Equal(0, manager.DrainActionsForTest());
+
+        manager.OnForegroundChanged(Desktop);
+        Type(manager, KeyCode.B, KeyCode.T, KeyCode.W);
+        Assert.True(manager.OnKeyboardEvent(KeyDown(KeyCode.Space)));
+        Assert.Equal(1, manager.DrainActionsForTest());
+        Assert.Equal(0, _foregroundReads);
+    }
+
+    [Fact]
+    public void AnAutotextOutOfItsScope_LeavesTheTextToAnother()
+    {
+        using var manager = NewManager();
+        var expanded = "";
+        manager.AddAutotext(new AutotextTrigger("btw", () => expanded += "scoped") { Scope = DesktopScope() });
+        manager.AddAutotext("btw", () => expanded += "everywhere");
+
+        Type(manager, KeyCode.B, KeyCode.T, KeyCode.W);
+        Assert.True(manager.OnKeyboardEvent(KeyDown(KeyCode.Space)));
+        manager.DrainActionsForTest();
+
+        Assert.Equal("everywhere", expanded);
+    }
+
+    // Expanding it there would erase as many characters of the second window as the text has.
+    [Fact]
+    public void TextTypedInOneWindow_IsNoAutotextInTheNext()
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { });
+        Type(manager, KeyCode.B, KeyCode.T, KeyCode.W);
+
+        manager.OnForegroundChanged(Desktop);
+
+        Assert.False(manager.OnKeyboardEvent(KeyDown(KeyCode.Space)));
+        Assert.Equal(0, manager.DrainActionsForTest());
+    }
+
+    // The keys pressed meanwhile, and another window's text, are unknown, so the expansion could erase something else.
+    [Theory]
+    [InlineData("stopped")]
+    [InlineData("paused")]
+    [InlineData("without an autotext")]
+    [InlineData("without a hook")]
+    public void TextTypedBeforeTheManagerSawNoKeys_IsNoAutotextAfterwards(string gap)
+    {
+        var hooks = new FakeHooks();
+        using var manager = new TriggerManager(
+            new TriggerOptions(),
+            new TriggerEnvironment
+            {
+                KeyboardHook = hooks.Keyboard,
+                MouseHook = hooks.Mouse,
+                WinEventHook = hooks.WinEvent,
+                Modifiers = () => ModifierKeys.None,
+                Foreground = () => 0,
+                TypedChar = TypedLetter,
+                Erase = _ => { },
+                Replay = _ => { },
+            }
+        );
+        var trigger = manager.AddAutotext("btw", () => { });
+        if (gap == "without an autotext")
+            manager.AddHotkey(KeyCode.F13, ModifierKeys.None, () => { });
+        manager.RunAsync();
+        Type(manager, KeyCode.B, KeyCode.T, KeyCode.W);
+
+        switch (gap)
+        {
+            case "stopped":
+                manager.Stop();
+                manager.RunAsync();
+                break;
+            case "paused":
+                manager.Disabled = true;
+                Type(manager, KeyCode.Back);
+                manager.Disabled = false;
+                break;
+            default:
+                manager.RemoveAutotext(trigger);
+                Assert.Equal(gap == "without a hook" ? 0 : 1, hooks.Live("keyboard"));
+                if (gap == "without an autotext")
+                    Type(manager, KeyCode.Back);
+                manager.AddAutotext(trigger);
+                break;
+        }
+
+        Assert.False(manager.OnKeyboardEvent(KeyDown(KeyCode.Space)));
+    }
+
+    [Fact]
+    public void AForegroundEventForTheSameWindow_KeepsTheTextTypedInIt()
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { });
+        manager.OnForegroundChanged(Desktop);
+        Type(manager, KeyCode.B, KeyCode.T, KeyCode.W);
+
+        manager.OnForegroundChanged(Desktop);
+
+        Assert.True(manager.OnKeyboardEvent(KeyDown(KeyCode.Space)));
+    }
+
+    [Fact]
+    public void AScopedAutotextAddedWhileRunning_KnowsItsWindow_AndFollowsTheForeground()
+    {
+        var hooks = new FakeHooks();
+        var foreground = Desktop;
+        using var manager = new TriggerManager(
+            new TriggerOptions(),
+            new TriggerEnvironment
+            {
+                KeyboardHook = hooks.Keyboard,
+                MouseHook = hooks.Mouse,
+                WinEventHook = hooks.WinEvent,
+                Modifiers = () => ModifierKeys.None,
+                Foreground = () => Volatile.Read(ref foreground),
+                TypedChar = TypedLetter,
+                Erase = _ => { },
+                Replay = _ => { },
+            }
+        );
+        using var expanded = new ManualResetEventSlim();
+        manager.RunAsync();
+        manager.AddAutotext(new AutotextTrigger("btw", expanded.Set) { Scope = DesktopScope() });
+        Assert.Equal(1, hooks.Live("winEvent"));
+
+        Type(manager, KeyCode.B, KeyCode.T, KeyCode.W);
+        Assert.True(manager.OnKeyboardEvent(KeyDown(KeyCode.Space)));
+
+        Volatile.Write(ref foreground, 0);
+        using var woke = new ManualResetEventSlim();
+        manager.EnqueueForTest(woke.Set);
+        Assert.True(woke.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(expanded.Wait(TimeSpan.FromSeconds(10)), "the autotext never expanded");
+        TriggerTesting.Until(() => !manager.OnKeyboardEvent(KeyDown(KeyCode.F13)), "the end of the hold");
+        Type(manager, KeyCode.B, KeyCode.T, KeyCode.W, KeyCode.Space);
     }
 
     [Fact]

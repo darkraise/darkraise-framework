@@ -55,17 +55,14 @@ public static class TextureAtlas
         }
 
         int[] order = [.. Enumerable.Range(0, count)];
-        Array.Sort(
-            order,
-            (a, b) =>
-            {
-                int byHeight = images[b].Height.CompareTo(images[a].Height);
-                if (byHeight != 0)
-                    return byHeight;
-                int byWidth = images[b].Width.CompareTo(images[a].Width);
-                return byWidth != 0 ? byWidth : a.CompareTo(b);
-            }
-        );
+        Array.Sort(order, (a, b) =>
+        {
+            int byHeight = images[b].Height.CompareTo(images[a].Height);
+            if (byHeight != 0)
+                return byHeight;
+            int byWidth = images[b].Width.CompareTo(images[a].Width);
+            return byWidth != 0 ? byWidth : a.CompareTo(b);
+        });
 
         // The narrowest width, from the square root of the area up, whose shelves are no taller than it is wide.
         int width = Math.Max(widest, (int)Math.Ceiling(Math.Sqrt(area)));

@@ -4,7 +4,7 @@ namespace Darkraise.Win32UI.Core;
 
 internal static partial class NativeMethods
 {
-    // Direct3D 11 — the model renderer's device
+    // Direct3D 11 — the device of the model renderer and of the window capture
 
     [LibraryImport("d3d11.dll")]
     internal static partial int D3D11CreateDevice(
@@ -19,4 +19,8 @@ internal static partial class NativeMethods
         out int featureLevel,
         out IntPtr immediateContext
     );
+
+    /// <summary>Wraps an <c>IDXGIDevice</c> as the <c>IDirect3DDevice</c> the Windows Runtime takes.</summary>
+    [LibraryImport("d3d11.dll")]
+    internal static unsafe partial int CreateDirect3D11DeviceFromDXGIDevice(nint dxgiDevice, nint* graphicsDevice);
 }

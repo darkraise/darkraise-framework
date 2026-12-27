@@ -294,8 +294,8 @@ public class DateRangePicker : Panel
         var tokens = ThemeManager.Current;
         var borderColor =
             IsOpen ? tokens.BorderFocus
-            : IsHovered ? tokens.BorderHover
-            : tokens.Border;
+            : IsHovered ? tokens.ControlBorderHover
+            : tokens.ControlBorder;
         return base.ComputeBoxStyle() with
         {
             Background = tokens.SurfaceSunken,

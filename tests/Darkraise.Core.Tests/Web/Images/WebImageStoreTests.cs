@@ -175,9 +175,8 @@ public sealed class WebImageStoreTests
             Assert.Null(page.Images.FrameOf(item));
             // Read once for its header; never again for a decode.
             Assert.Single(loader.Calls, call => call.Location.EndsWith("huge.png", StringComparison.Ordinal));
-            PageReportItem row = Assert.Single(
-                page.Report.Items,
-                row => row.Message.Contains("huge.png", StringComparison.Ordinal)
+            PageReportItem row = Assert.Single(page.Report.Items, row =>
+                row.Message.Contains("huge.png", StringComparison.Ordinal)
             );
             Assert.Equal(
                 (
@@ -259,9 +258,8 @@ public sealed class WebImageStoreTests
                 new[] { "a", "b", "c" }.Select(alt => images.StateOf(Item(page, alt)))
             );
             Assert.Equal(960_000, images.HeldBytes);
-            Assert.Contains(
-                page.Report.Items,
-                row => row.Message == "Image s2.jpg is not shown: the page's images need more than the 1,000,000-byte budget."
+            Assert.Contains(page.Report.Items, row =>
+                row.Message == "Image s2.jpg is not shown: the page's images need more than the 1,000,000-byte budget."
             );
 
             // Drawn now without a, which is evicted for c.
@@ -297,11 +295,9 @@ public sealed class WebImageStoreTests
             Assert.Equal(WebImageState.Shown, images.StateOf(Item(page, "a")));
             Assert.Equal(36_864, images.HeldBytes);
             Assert.Null(images.NextFrameAt);
-            Assert.Contains(
-                page.Report.Items,
-                row =>
-                    row.Message
-                    == "Animation spinner.gif shows its first frame: its frames need more than the page's image budget has room for."
+            Assert.Contains(page.Report.Items, row =>
+                row.Message
+                == "Animation spinner.gif shows its first frame: its frames need more than the page's image budget has room for."
             );
         }
     }
@@ -322,9 +318,8 @@ public sealed class WebImageStoreTests
             page.Update();
             host.RunUntilIdle();
             page.Update();
-            Assert.All(
-                ["missing", "device", "bad"],
-                alt => Assert.Equal(WebImageState.Broken, page.Images!.StateOf(Item(page, alt)))
+            Assert.All(["missing", "device", "bad"], alt =>
+                Assert.Equal(WebImageState.Broken, page.Images!.StateOf(Item(page, alt)))
             );
             Assert.Equal(
                 [

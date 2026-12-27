@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Application;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Security.Principal;
 using System.Text;
 
 /// <summary>
@@ -93,8 +94,15 @@ internal static class ArgumentChannel
         byte[] payload = Encode(args);
         try
         {
-            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            // Not PipeOptions.CurrentUserOnly: it wants the token's owner to own the pipe, which is Administrators for an
+            // elevated process, so that one would refuse the pipe of the copy the user started normally.
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out);
             client.Connect((int)timeout.TotalMilliseconds);
+            using (var identity = WindowsIdentity.GetCurrent())
+            {
+                if (!IsOurs(client.GetAccessControl().GetOwner(typeof(SecurityIdentifier)), identity.User, identity.Owner))
+                    return false;
+            }
             client.Write(payload);
             client.Flush();
             client.WaitForPipeDrain();
@@ -105,6 +113,9 @@ internal static class ArgumentChannel
             return false;
         }
     }
+
+    internal static bool IsOurs(IdentityReference? pipeOwner, SecurityIdentifier? user, SecurityIdentifier? tokenOwner) =>
+        pipeOwner is not null && (pipeOwner.Equals(user) || pipeOwner.Equals(tokenOwner));
 
     /// <summary>
     /// Accepts one connection at a time until <paramref name="cancellationToken"/> is cancelled, handing every

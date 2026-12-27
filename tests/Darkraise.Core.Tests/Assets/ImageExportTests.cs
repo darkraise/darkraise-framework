@@ -19,11 +19,8 @@ public sealed class ImageExportTests : IDisposable
     [Fact]
     public void WritePng_WritesTheSourcePixelsWithStraightAlpha()
     {
-        AssetEntry entry = _folder.WritePng(
-            "a.png",
-            3,
-            2,
-            (x, y) => ((byte)(x * 80), (byte)(y * 90), 7, (byte)(x == 1 ? 3 : 255))
+        AssetEntry entry = _folder.WritePng("a.png", 3, 2, (x, y) =>
+            ((byte)(x * 80), (byte)(y * 90), 7, (byte)(x == 1 ? 3 : 255))
         );
         string target = _folder.PathOf("out/a.png");
 

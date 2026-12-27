@@ -346,10 +346,9 @@ internal static class ModelConventions
             return (null, KeyProblem.Several);
         if (annotated.Length == 1)
             return ([annotated[0].Scanned.Name], KeyProblem.None);
-        Candidate? byConvention =
-            candidates.Values.FirstOrDefault(candidate =>
-                string.Equals(candidate.Scanned.Name, "Id", StringComparison.OrdinalIgnoreCase)
-            )
+        Candidate? byConvention = candidates.Values.FirstOrDefault(candidate =>
+            string.Equals(candidate.Scanned.Name, "Id", StringComparison.OrdinalIgnoreCase)
+        )
             ?? candidates.Values.FirstOrDefault(candidate =>
                 string.Equals(candidate.Scanned.Name, clrType.Name + "Id", StringComparison.OrdinalIgnoreCase)
             );
@@ -521,8 +520,7 @@ internal static class ModelConventions
 
         if (!isKey && (configured?.ConcurrencyToken ?? Annotation<ConcurrencyCheckAttribute>(candidate) is not null))
         {
-            string storeType =
-                ColumnRules.ConfiguredStoreType(property.Property, configured?.StoreType)
+            string storeType = ColumnRules.ConfiguredStoreType(property.Property, configured?.StoreType)
                 ?? mapping.StoreType(stored, ColumnRules.MaxLength(property.Property, configured?.MaxLength), keyed: false);
             TokenComparison(clrType, name, storeType, mapping, failures);
         }

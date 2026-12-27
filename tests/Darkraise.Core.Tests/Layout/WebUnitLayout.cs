@@ -186,8 +186,8 @@ internal static class WebUnitLayout
     // The element hit at the centre of the first element matching the selector.
     private static HtmlElement? HitAtCentre(HtmlDocument document, DocumentLayout layout, string selector)
     {
-        HtmlElement target =
-            document.QuerySelector(selector) ?? throw new InvalidOperationException($"no element matches {selector}");
+        HtmlElement target = document.QuerySelector(selector)
+            ?? throw new InvalidOperationException($"no element matches {selector}");
         LayoutRect box = layout.BorderBox(target) ?? throw new InvalidOperationException($"{selector} has no box");
         return layout.Paint().HitTest(box.X + box.Width / 2, box.Y + box.Height / 2);
     }

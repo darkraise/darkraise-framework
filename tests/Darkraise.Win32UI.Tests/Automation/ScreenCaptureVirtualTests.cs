@@ -31,14 +31,11 @@ public class ScreenCaptureVirtualTests
     {
         var rect = AutoRect.FromXYWH(-37, -11, 20, 10);
         (int DestX, int DestY, int X, int Y, int Width, int Height, uint Rop)? copied = null;
-        var image = ScreenCapture.CaptureVirtualScreen(
-            rect,
-            (hdcDest, x, y, cx, cy, hdcSrc, x1, y1, rop) =>
-            {
-                copied = (x, y, x1, y1, cx, cy, rop);
-                return PatBlt(hdcDest, x, y, cx, cy, WHITENESS);
-            }
-        );
+        var image = ScreenCapture.CaptureVirtualScreen(rect, (hdcDest, x, y, cx, cy, hdcSrc, x1, y1, rop) =>
+        {
+            copied = (x, y, x1, y1, cx, cy, rop);
+            return PatBlt(hdcDest, x, y, cx, cy, WHITENESS);
+        });
         Assert.Equal((0, 0, -37, -11, 20, 10, NativeConstants.SRCCOPY), copied);
         Assert.Equal(20, image.Width);
         Assert.Equal(10, image.Height);
@@ -95,7 +92,12 @@ public class ScreenCaptureVirtualTests
     [Fact]
     public void CaptureViaPrintWindow_WhenTheCopyOutFails_IsEmpty()
     {
-        var gdi = new ScreenCapture.GdiCalls { PrintWindow = (_, _, _) => true, BitBlt = (_, _, _, _, _, _, _, _, _) => false };
+        var gdi = new ScreenCapture.GdiCalls
+        {
+            IsScaled = _ => false,
+            PrintWindow = (_, _, _) => true,
+            BitBlt = (_, _, _, _, _, _, _, _, _) => false,
+        };
         Assert.Same(
             ImageData.Empty,
             ScreenCapture.CaptureViaPrintWindow(WindowHandle.Desktop, AutoRect.FromXYWH(0, 0, 8, 8), gdi)

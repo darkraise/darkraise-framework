@@ -322,8 +322,7 @@ internal sealed class LayoutTable
     // the entries visited charged to the call that collects it.
     public SetDigest GetLookupDigest(int lookupIndex, CoverageCollector collect, ShapingBuffer budget)
     {
-        StrongBox<SetDigest>?[] digests =
-            Volatile.Read(ref _lookupDigests)
+        StrongBox<SetDigest>?[] digests = Volatile.Read(ref _lookupDigests)
             ?? Interlocked.CompareExchange(ref _lookupDigests, new StrongBox<SetDigest>?[LookupCount], null)
             ?? _lookupDigests;
         StrongBox<SetDigest>? cached = Volatile.Read(ref digests[lookupIndex]);

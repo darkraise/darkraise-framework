@@ -49,11 +49,8 @@ public sealed class ImagePreviewProviderTests : IDisposable
     [Fact]
     public void CreatePreview_ImageThatFits_KeepsEveryPixel_Premultiplied()
     {
-        AssetEntry entry = _folder.WritePng(
-            "a.png",
-            2,
-            1,
-            (x, _) => x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)128)
+        AssetEntry entry = _folder.WritePng("a.png", 2, 1, (x, _) =>
+            x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)128)
         );
 
         using PixelBuffer preview = _provider.CreatePreview(entry, 64);
@@ -65,11 +62,8 @@ public sealed class ImagePreviewProviderTests : IDisposable
     public void CreatePreview_Downscaled_AveragesPremultipliedColour()
     {
         // Straight-alpha averaging would bleed the transparent pixels' green into the result.
-        AssetEntry entry = _folder.WritePng(
-            "a.png",
-            2,
-            2,
-            (x, _) => x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)0)
+        AssetEntry entry = _folder.WritePng("a.png", 2, 2, (x, _) =>
+            x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)0)
         );
 
         using PixelBuffer preview = _provider.CreatePreview(entry, 1);

@@ -21,16 +21,13 @@ internal static class ImageInspectorDemos
 
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry(
-            "ImageInspector",
-            IconKind.Image,
-            () =>
-                Page(
-                    "ImageInspector",
-                    "Shows one image for inspection. The wheel zooms about the pointer and a drag pans; + and - zoom, "
-                        + "0 fits, 1 shows actual size, the arrows pan, Space plays or pauses and . and , step a frame.",
-                    new ImageInspectorPage()
-                )
+        yield return new Entry("ImageInspector", IconKind.Image, () =>
+            Page(
+                "ImageInspector",
+                "Shows one image for inspection. The wheel zooms about the pointer and a drag pans; + and - zoom, "
+                    + "0 fits, 1 shows actual size, the arrows pan, Space plays or pauses and . and , step a frame.",
+                new ImageInspectorPage()
+            )
         );
     }
 

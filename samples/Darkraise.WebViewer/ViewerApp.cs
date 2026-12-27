@@ -92,8 +92,7 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
             }
             await SettleAsync(page);
 
-            byte[] pixels =
-                window.CaptureClient(out int width, out int height)
+            byte[] pixels = window.CaptureClient(out int width, out int height)
                 ?? throw new InvalidOperationException("the window has no client area to capture");
             if (width < arguments.Width || height < arguments.Height)
                 throw new InvalidOperationException(

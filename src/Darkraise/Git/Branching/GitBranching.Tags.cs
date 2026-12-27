@@ -19,18 +19,20 @@ public static partial class GitBranching
         CancellationToken cancellationToken = default
     )
     {
+        var arguments = CreateTagArguments(name, target, message);
+        return message is null
+            ? WriteAsync(runner, layout, arguments, cancellationToken)
+            : WriteAsync(runner, layout, arguments, GitCommits.EncodeMessage(message), cancellationToken);
+    }
+
+    // The command CreateTagAsync runs; an annotated tag's message goes to git on stdin.
+    public static IReadOnlyList<string> CreateTagArguments(string name, string target, string? message)
+    {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentException.ThrowIfNullOrEmpty(target);
-
-        if (message is null)
-            return WriteAsync(runner, layout, ["tag", "--no-sign", "--end-of-options", name, target], cancellationToken);
-        return WriteAsync(
-            runner,
-            layout,
-            ["tag", "-a", "--cleanup=whitespace", "-F", "-", "--end-of-options", name, target],
-            GitCommits.EncodeMessage(message),
-            cancellationToken
-        );
+        return message is null
+            ? ["tag", "--no-sign", "--end-of-options", name, target]
+            : ["tag", "-a", "--cleanup=whitespace", "-F", "-", "--end-of-options", name, target];
     }
 
     public static Task<GitOperationResult> DeleteTagAsync(
@@ -38,10 +40,13 @@ public static partial class GitBranching
         RepositoryLayout layout,
         string name,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, DeleteTagArguments(name), cancellationToken);
+
+    // The command DeleteTagAsync runs.
+    public static IReadOnlyList<string> DeleteTagArguments(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return WriteAsync(runner, layout, ["tag", "-d", "--end-of-options", name], cancellationToken);
+        return ["tag", "-d", "--end-of-options", name];
     }
 
     public static Task<GitOperationResult> PushTagAsync(
@@ -50,11 +55,14 @@ public static partial class GitBranching
         string remote,
         string name,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, PushTagArguments(remote, name), cancellationToken);
+
+    // The command PushTagAsync runs.
+    public static IReadOnlyList<string> PushTagArguments(string remote, string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(remote);
         ArgumentException.ThrowIfNullOrEmpty(name);
         var reference = "refs/tags/" + name;
-        return WriteAsync(runner, layout, ["push", "--end-of-options", remote, reference + ":" + reference], cancellationToken);
+        return ["push", "--end-of-options", remote, reference + ":" + reference];
     }
 }

@@ -181,9 +181,8 @@ public sealed class StreamDisposalTests
 
         Assert.Same(failure, thrown);
         Assert.Equal(["ROLLBACK"], source.Sent[^1]);
-        (_, string message, _) = Assert.Single(
-            log.Entries,
-            entry => entry.Level == LogLevel.Warning && ReferenceEquals(entry.Exception, broken)
+        (_, string message, _) = Assert.Single(log.Entries, entry =>
+            entry.Level == LogLevel.Warning && ReferenceEquals(entry.Exception, broken)
         );
         Assert.StartsWith(
             "Disposing the transaction rolled it back, and the rollback failed (DatabaseConnectionException)",
@@ -208,9 +207,8 @@ public sealed class StreamDisposalTests
         await rows.DisposeAsync();
 
         Assert.Equal(["ROLLBACK"], source.Sent[^1]);
-        (LogLevel level, string message, _) = Assert.Single(
-            log.Entries,
-            entry => entry.Level == LogLevel.Warning && ReferenceEquals(entry.Exception, broken)
+        (LogLevel level, string message, _) = Assert.Single(log.Entries, entry =>
+            entry.Level == LogLevel.Warning && ReferenceEquals(entry.Exception, broken)
         );
         Assert.Equal(LogLevel.Warning, level);
         Assert.Contains("the rollback failed (DatabaseConnectionException)", message, StringComparison.Ordinal);

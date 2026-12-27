@@ -41,19 +41,20 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Remote/** - the Windows half of core's Remote module (namespace `Darkraise.Win32UI.Remote`): `SerialTerminal` (a COM port as an `ITerminalChannel`; `SerialTerminalOptions`, `SerialParity`, `SerialStopBits`, `SerialFlowControl`), `PageantConnector` (the `SshAgentConnector` for PuTTY's agent: its named pipe, then its window) and `WindowsSecretStore` (an `IRemoteSecretStore` over the user's Credential Manager, at most 2,560 bytes a secret). Of the module it names the root and `Ssh.Agent` alone. A file that names `NativeMethods` or a native struct is in `Platform/Windows/Remote/`, in the same namespace. The guards RG1 to RG8 read core alone, so gate 19's reviewer, `RemoteMarkingTests` and `RemoteSurfaceTests` hold this half to its rules. CS1591 is an error in this folder (its own `.editorconfig`). While you build, `tools/remote-check.sh --windows` is the check. README sections "Serial ports", "Pageant" and "Secret storage"; its tests are in `src/Darkraise/Remote/CLAUDE.md`, "Tests".
 - **Automation/** - Low-level Windows automation primitives (zero deps):
   - `Elements/` - `UIElement`, `UIElementFinder`, `ElementRole`, `ElementState`
-  - `Windows/` - `WindowHandle` (Find, properties, actions), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
-  - `Input/` - `Clipboard`, `Keyboard`, `Mouse`, `InputBlocker`, `KeyCode`, `RegisteredHotkey`
-  - `Screen/` - `ScreenCapture`, `ScreenInfo`, `ImageFinder`, `ImageData`, `PixelColor`, `ColorFinder`
-  - `Ocr/` - `IOcrEngine`, `OcrFinder`, `OcrResult`, `OcrText`, `OcrWord`
-  - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger`, `MouseTrigger`, `WindowTrigger`, `WinEventHook`
+  - `Windows/` - `WindowHandle` (Find, properties, actions; an action that takes a token posts its request and returns a `WindowActionResult`, so a hung window cannot hold the caller), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
+  - `Input/` - `Clipboard` (each call opens it with a message-only window of its own), `Keyboard`, `Mouse`, `InputBlocker`, `KeyCode`, `RegisteredHotkey`, `InputBlockedException` (thrown for input Windows does not take when `AutomationSettings.ThrowOnBlockedInput` is set)
+  - `Screen/` - `ScreenCapture`, `ScreenInfo`, `ImageFinder` (`TemplateMatcher`: averages of pixel blocks rule positions out, and the rest are scored exactly, so it finds what scoring every position finds), `ImageData`, `PixelColor`, `ColorFinder`
+  - `Screen/`, graphics capture - `CaptureOptions.GraphicsCapture` reads a window through Windows Graphics Capture by vtable slots (`GraphicsCaptureInterop`), also while it is covered; `WindowCaptures` keeps at most four captures open, one per window
+  - `Capture/` - `WindowPicker`, `ElementPicker`, `RegionPicker` (`PickedRegion.Window`: the window under the region's middle), `PointPicker` over a full-screen snapshot
+  - `Ocr/` - `OcrFinder`, `OcrText`, `OcrResult`, `OcrWord`; `IOcrEngine` with `WindowsOcrEngine` (Windows.Media.Ocr by vtable slots, `WindowsOcrInterop`; `OcrTiles` for large pictures) and `TesseractOcrEngine` (an installed one, by function pointers)
+  - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger` (its `Scope` is followed; `AddAutotext` takes one that has it set), `MouseTrigger`, `WindowTrigger`, `WinEventHook`
   - `Dialog/` - `AutomationDialog` (MessageBox, input, file dialogs, color picker, font chooser)
   - `FileSystem/` - `FileSystemHelper`, `ShortcutFile`, `SpecialFolders`, `PathName`, `FileWatcher`
   - `Os/` - `RegistryHelper`, `Sound`, `Computer`, `OsVersion`, `UacInfo`, `Osd`, `PopupMenu`
-  - `Process/` - `ProcessHelper`, `ProcessLauncher`, `ProcessMemory`
+  - `Process/` - `ProcessHelper`, `ProcessLauncher` (`ProcessOutput.StartError`), `ConsoleProgram` (runs a console program without a window, within `ConsoleLimits`, and returns its output as bytes), `ProcessMemory`
   - `Types/` - `AutoPoint`, `AutoRect`, `Coord`
   - `AutomationSettings`, `AutomationWait`, `Timer`, `PerfTimer`
-- **AutomationApp/** - Higher-level automation framework: `AutomationApplicationBase`, `ScriptBase`, `ScriptScanner`, `AutomationSetup`. OCR engines, notifications, resolution-based collections.
 
 ## Namespaces
 
-Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Input`, `Registration`, `Audio`, `Imaging`, `Rendering`, `Remote`, `Automation` (+sub), `AutomationApp` (+sub), `Diagnostics`.
+Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Input`, `Registration`, `Audio`, `Imaging`, `Rendering`, `Remote`, `Automation` (+sub), `Diagnostics`.

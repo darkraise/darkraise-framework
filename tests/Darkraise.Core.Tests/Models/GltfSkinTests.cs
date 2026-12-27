@@ -238,9 +238,8 @@ public sealed class GltfSkinTests
         Assert.Equal((2, AnimationPath.Rotation, AnimationInterpolation.CubicSpline), (turn.Node, turn.Path, turn.Interpolation));
         Assert.Equal(24, turn.Values.Length);
         Assert.Equal(AnimationInterpolation.Step, clip.Channels[2].Interpolation);
-        Assert.Contains(
-            model.Report.Notes,
-            note => note.Kind == ModelLoadNoteKind.SkippedAnimation && note.Message.Contains("weights")
+        Assert.Contains(model.Report.Notes, note =>
+            note.Kind == ModelLoadNoteKind.SkippedAnimation && note.Message.Contains("weights")
         );
     }
 

@@ -46,8 +46,7 @@ internal sealed class CssProperty
 
     /// <summary>The initial value, read by the property's own grammar.</summary>
     internal CssValue Initial =>
-        _initial ??=
-            CssDeclarationParser.ParseLonghand(this, CssDeclarationParser.Components(_initialText!))
+        _initial ??= CssDeclarationParser.ParseLonghand(this, CssDeclarationParser.Components(_initialText!))
             ?? throw new InvalidOperationException($"the initial value of {Name} does not parse");
 
     public override string ToString() => Name;

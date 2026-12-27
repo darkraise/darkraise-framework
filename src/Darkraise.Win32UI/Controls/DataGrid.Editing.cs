@@ -410,6 +410,7 @@ public partial class DataGrid
             return;
 
         _editColumn = column;
+        column.EditedIn = this;
         _lastEditedNewValue = null;
         _editSeed = column.GetEditValue?.Invoke(item);
 
@@ -443,6 +444,7 @@ public partial class DataGrid
             return;
 
         _editColumn = column;
+        column.EditedIn = this;
         _lastEditedNewValue = null;
         _editSeed = column.GetEditValue?.Invoke(item);
 
@@ -779,6 +781,8 @@ public partial class DataGrid
     {
         _comboOpen = false;
         _comboRow = _comboCol = -1;
+        if (_comboColumn is not null)
+            _comboColumn.EditedIn = null;
         _comboColumn = null;
         if (_comboPopover is not null)
         {
@@ -792,6 +796,7 @@ public partial class DataGrid
     private void OpenComboEditor(DataGridColumn column, int displayRow, int col)
     {
         _comboColumn = column;
+        column.EditedIn = this;
         _comboRow = displayRow;
         _comboCol = col;
         _comboOpen = true;
@@ -847,6 +852,7 @@ public partial class DataGrid
     private void OpenDateEditor(DataGridColumn column, int displayRow, int col)
     {
         _dateColumn = column;
+        column.EditedIn = this;
         _dateRow = displayRow;
         _dateCol = col;
         _dateOpen = true;
@@ -943,6 +949,8 @@ public partial class DataGrid
     {
         _dateOpen = false;
         _dateRow = _dateCol = -1;
+        if (_dateColumn is not null)
+            _dateColumn.EditedIn = null;
         _dateColumn = null;
         if (_dateCalendar is not null)
             _dateCalendar.SelectedDateChanged -= OnCalendarDatePicked;
@@ -1024,8 +1032,9 @@ public partial class DataGrid
             CloseEditor();
     }
 
-    /// <summary>Cancels any in-flight edit because the row layout is about to change (sort/scroll/source).</summary>
-    private void CancelEditForLifecycle()
+    /// <summary>Cancels any in-flight edit because the row layout is about to change (sort/scroll/source), or because
+    /// the grid or the edited column was locked.</summary>
+    internal void CancelEditForLifecycle()
     {
         CancelEdit();
         CancelOverlayEditors();
@@ -1074,6 +1083,8 @@ public partial class DataGrid
         }
         _editTextBox = null;
         _editNumber = null;
+        if (_editColumn is not null)
+            _editColumn.EditedIn = null;
         _editColumn = null;
         _editSeed = null;
         _editRow = _editCol = -1;

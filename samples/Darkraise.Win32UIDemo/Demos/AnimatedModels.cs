@@ -157,26 +157,17 @@ internal static class AnimatedModels
 
     // Every joint rocks about Z, each a little behind the one below it.
     private static ModelAnimation Sway(string name, float duration, float amplitude) =>
-        Rotations(
-            name,
-            duration,
-            (joint, t) =>
-                Quaternion.CreateFromAxisAngle(
-                    Vector3.UnitZ,
-                    amplitude * MathF.Sin((2 * MathF.PI * t / duration) - (joint * 0.6f))
-                )
+        Rotations(name, duration, (joint, t) =>
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, amplitude * MathF.Sin((2 * MathF.PI * t / duration) - (joint * 0.6f)))
         );
 
     // The tentacle curls forward about X and back, more towards the top.
     private static ModelAnimation Curl(string name, float duration) =>
-        Rotations(
-            name,
-            duration,
-            (joint, t) =>
-                Quaternion.CreateFromAxisAngle(
-                    Vector3.UnitX,
-                    0.25f * (1 - MathF.Cos(2 * MathF.PI * t / duration)) * MathF.Min(1, joint / 3f)
-                )
+        Rotations(name, duration, (joint, t) =>
+            Quaternion.CreateFromAxisAngle(
+                Vector3.UnitX,
+                0.25f * (1 - MathF.Cos(2 * MathF.PI * t / duration)) * MathF.Min(1, joint / 3f)
+            )
         );
 
     private static ModelAnimation Rotations(string name, float duration, Func<int, float, Quaternion> at)

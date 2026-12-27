@@ -139,8 +139,8 @@ public class PasswordInput : Panel
         var border =
             HasError ? Tokens.Destructive.Base
             : _fieldFocused ? Tokens.Primary.Base
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,

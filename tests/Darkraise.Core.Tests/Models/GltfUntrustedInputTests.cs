@@ -318,11 +318,10 @@ public sealed class GltfUntrustedInputTests
         $$"""{ "bufferView": 0, "componentType": 5126, "count": {{count}}, "type": "VEC3" }""";
 
     // The sparse indices are one byte, at the start of view 1.
-    private static string Sparse(int count) =>
-        $$"""
-            { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
-              "sparse": { "count": {{count}}, "indices": { "bufferView": 1, "componentType": 5121 }, "values": { "bufferView": 0 } } }
-            """;
+    private static string Sparse(int count) => $$"""
+        { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+          "sparse": { "count": {{count}}, "indices": { "bufferView": 1, "componentType": 5121 }, "values": { "bufferView": 0 } } }
+        """;
 
     private static byte[] Model(
         string buffer,

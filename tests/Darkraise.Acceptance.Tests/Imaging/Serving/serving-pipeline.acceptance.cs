@@ -1517,18 +1517,13 @@ public sealed class ServingPipelineAcceptanceTests
             var buffers = new List<PixelBuffer>();
             var destination = new WatchStream();
             using IByteSource source = ByteSource.FromMemory(png);
-            using (
-                ServingTestSeams.Observe(
-                    buffers: buffers.Add,
-                    rows: (_, y, _) =>
-                    {
-                        if (cts.IsCancellationRequested)
-                            after++;
-                        else if (y >= 10)
-                            cts.Cancel();
-                    }
-                )
-            )
+            using (ServingTestSeams.Observe(buffers: buffers.Add, rows: (_, y, _) =>
+                {
+                    if (cts.IsCancellationRequested)
+                        after++;
+                    else if (y >= 10)
+                        cts.Cancel();
+                }))
             {
                 Assert.Throws<OperationCanceledException>(() =>
                     ImageServer.Serve(
@@ -1588,19 +1583,11 @@ public sealed class ServingPipelineAcceptanceTests
         ) => inner.Decode(source, request, sink, cancellationToken);
 
         public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken token) =>
-            inner.Encode(
-                frames,
-                new Tap(
-                    output,
-                    () =>
-                    {
-                        Writes++;
-                        cts.Cancel();
-                    }
-                ),
-                options,
-                token
-            );
+            inner.Encode(frames, new Tap(output, () =>
+                {
+                    Writes++;
+                    cts.Cancel();
+                }), options, token);
 
         private sealed class Tap(Stream next, Action onWrite) : Stream
         {
@@ -2023,9 +2010,8 @@ public sealed class ServingPipelineAcceptanceTests
         Box[] traks = [.. All(sequence, "moov", "trak")];
         Assert.Equal(2, traks.Length);
         Assert.Contains(traks, t => Children(sequence, t).Any(c => c.Type == "mdia") && HandlerOf(sequence, t) == "auxv");
-        Assert.Contains(
-            traks,
-            t => Children(sequence, t).Any(c => c.Type == "tref" && Children(sequence, c).Any(r => r.Type == "auxl"))
+        Assert.Contains(traks, t =>
+            Children(sequence, t).Any(c => c.Type == "tref" && Children(sequence, c).Any(r => r.Type == "auxl"))
         );
     }
 

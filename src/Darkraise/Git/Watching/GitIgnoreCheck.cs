@@ -18,8 +18,7 @@ public static class GitIgnoreCheck
     {
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(layout);
-        var workTree =
-            layout.WorkTree
+        var workTree = layout.WorkTree
             ?? throw new ArgumentException("An ignore check needs a repository with a work tree.", nameof(layout));
         return (paths, cancellationToken) => CheckAsync(runner, workTree, paths, cancellationToken);
     }

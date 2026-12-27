@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Input;
@@ -10,6 +9,11 @@ namespace Darkraise.Win32UI.Automation.Input;
 /// The sending methods take a <see cref="CancellationToken"/>. It is checked before every injected key event and
 /// ends every key or character delay early; keys the call pressed are released before the
 /// <see cref="OperationCanceledException"/> propagates.
+/// <para>
+/// While <see cref="AutomationSettings.ThrowOnBlockedInput"/> is set, they throw <see cref="InputBlockedException"/> when
+/// Windows does not take their input. Every key the call pressed is still released, and a release that Windows does not
+/// take never replaces an exception already on its way.
+/// </para>
 /// </remarks>
 public static class Keyboard
 {
@@ -132,14 +136,16 @@ public static class Keyboard
     {
         cancellationToken.ThrowIfCancellationRequested();
         SendKey(key, false);
+        InputBlockedException? blocked = null;
         try
         {
             Delay(AutomationSettings.Keyboard.KeySpeed, cancellationToken);
         }
         finally
         {
-            SendKey(key, true);
+            blocked = TrySendKey(key, true);
         }
+        InputSink.ThrowIfBlocked(blocked);
     }
 
     /// <summary>Checks if a key is currently pressed.</summary>
@@ -165,6 +171,7 @@ public static class Keyboard
         var speed = AutomationSettings.Keyboard.KeySpeed;
         var pressed = new KeyCode[5];
         var count = 0;
+        InputBlockedException? blocked = null;
 
         try
         {
@@ -183,9 +190,13 @@ public static class Keyboard
         finally
         {
             while (count > 0)
-                SendKey(pressed[--count], true);
+            {
+                var release = TrySendKey(pressed[--count], true);
+                blocked ??= release;
+            }
         }
 
+        InputSink.ThrowIfBlocked(blocked);
         Delay(speed, cancellationToken);
     }
 
@@ -194,16 +205,22 @@ public static class Keyboard
     /// have stopped between a press and its release, such as a cancelled or killed automation run.
     /// </summary>
     /// <returns>The number of release events sent.</returns>
+    /// <exception cref="InputBlockedException">
+    /// <see cref="AutomationSettings.ThrowOnBlockedInput"/> is set and Windows did not take a release. The others were
+    /// sent all the same.
+    /// </exception>
     public static int ReleaseAll()
     {
         var sink = InputSink.Current;
         var released = 0;
+        InputBlockedException? blocked = null;
 
         foreach (var key in ReleasableModifiers)
         {
             if (!sink.IsKeyDown((int)key))
                 continue;
-            SendKey(key, true);
+            var release = TrySendKey(key, true);
+            blocked ??= release;
             released++;
         }
 
@@ -212,20 +229,12 @@ public static class Keyboard
             if (!sink.IsKeyDown((int)key))
                 continue;
             var (_, up, data) = Mouse.GetButtonFlags(button);
-            InputSink.ThrowIfRefused();
-            sink.SendInput([
-                new INPUT
-                {
-                    Type = NativeConstants.INPUT_MOUSE,
-                    Union = new INPUTUNION
-                    {
-                        Mouse = new MOUSEINPUT { Flags = up, MouseData = data },
-                    },
-                },
-            ]);
+            var release = Mouse.TrySendMouseEvent(up, data);
+            blocked ??= release;
             released++;
         }
 
+        InputSink.ThrowIfBlocked(blocked);
         return released;
     }
 
@@ -259,16 +268,19 @@ public static class Keyboard
             AutomationWait.Ms(milliseconds, cancellationToken);
     }
 
-    static void SendKey(KeyCode key, bool keyUp)
+    static void SendKey(KeyCode key, bool keyUp) => InputSink.ThrowIfBlocked(TrySendKey(key, keyUp));
+
+    /// <summary>Sends one key event as <see cref="InputSink.TrySendInput"/> does.</summary>
+    internal static InputBlockedException? TrySendKey(KeyCode key, bool keyUp) =>
+        TrySendKey(key, NativeMethods.MapVirtualKeyW((uint)key, 0), IsExtendedKey(key), keyUp);
+
+    /// <summary>Sends a key event with the scan code and extended-key flag given, not the usual ones of its key.</summary>
+    internal static InputBlockedException? TrySendKey(KeyCode key, uint scan, bool extended, bool keyUp)
     {
         InputSink.ThrowIfRefused();
         uint flags = keyUp ? NativeConstants.KEYEVENTF_KEYUP : 0;
-
-        // Extended keys need the extended flag
-        if (IsExtendedKey(key))
+        if (extended)
             flags |= NativeConstants.KEYEVENTF_EXTENDEDKEY;
-
-        var scan = NativeMethods.MapVirtualKeyW((uint)key, 0);
 
         var input = new INPUT
         {
@@ -283,7 +295,7 @@ public static class Keyboard
                 },
             },
         };
-        InputSink.Current.SendInput([input]);
+        return InputSink.Current.TrySendInput([input]);
     }
 
     static void SendTextViaSendInput(string text, int charDelay, CancellationToken cancellationToken)
@@ -368,23 +380,30 @@ public static class Keyboard
                     },
                 ];
             }
-            InputSink.Current.SendInput(inputs);
+            var blocked = InputSink.Current.TrySendInput(inputs);
+            // Its key-downs come first, so a character that Windows took in part is still down.
+            if (blocked is { EventsTaken: > 0 and var taken })
+                InputSink.Current.TrySendInput(inputs[Math.Max(taken, inputs.Length / 2)..]);
+            InputSink.ThrowIfBlocked(blocked);
             Delay(charDelay, cancellationToken);
         }
     }
 
     static void SendTextViaWmChar(string text, CancellationToken cancellationToken)
     {
-        var hwnd = NativeMethods.GetForegroundWindow();
-        var guiInfo = new GUITHREADINFO { CbSize = (uint)Marshal.SizeOf<GUITHREADINFO>() };
-        var threadId = NativeMethods.GetWindowThreadProcessId(hwnd, out _);
-        if (NativeMethods.GetGUIThreadInfo(threadId, ref guiInfo) && guiInfo.HwndFocus != 0)
-            hwnd = guiInfo.HwndFocus;
+        var sink = WindowInputSink.Current;
+        var hwnd = sink.ForegroundWindow();
+        if (sink.FocusWindow(hwnd) is var focus and not 0)
+            hwnd = focus;
 
         foreach (var ch in text)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            NativeMethods.PostMessage(hwnd, NativeConstants.WM_CHAR, ch, 0);
+            var error = sink.Post(hwnd, NativeConstants.WM_CHAR, ch, 0);
+            // Without a foreground window the character lands in this thread's own queue, where nobody reads it.
+            if (hwnd == 0)
+                error = NativeMethods.ERROR_INVALID_WINDOW_HANDLE;
+            InputSink.ThrowIfBlocked(InputSink.Blocked(1, new InputAnswer(error == 0 ? 1 : 0, error)));
         }
     }
 

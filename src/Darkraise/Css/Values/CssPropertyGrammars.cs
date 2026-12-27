@@ -358,8 +358,7 @@ internal static class CssPropertyGrammars
         CssValue? width = (CssValue?)CssGrammar.LengthPercentage(reader, nonNegative: true) ?? CssGrammar.Keyword(reader, "auto");
         if (width is null)
             return null;
-        CssValue height =
-            (CssValue?)CssGrammar.LengthPercentage(reader, nonNegative: true)
+        CssValue height = (CssValue?)CssGrammar.LengthPercentage(reader, nonNegative: true)
             ?? CssGrammar.Keyword(reader, "auto")
             ?? CssKeyword.Auto;
         return new CssValueList([width, height], CssSeparator.Space);
@@ -787,20 +786,17 @@ internal static class CssPropertyGrammars
     {
         if (reader.TryKeyword("normal"))
             return CssKeyword.Normal;
-        return CssGrammar.CommaList(
-            reader,
-            r =>
-            {
-                if (CssGrammar.String(r) is not { } tag || tag.Text.Length != 4 || tag.Text.Any(c => c is < ' ' or > '~'))
-                    return null;
-                CssNumeric value = CssNumeric.Number(1);
-                if (r.TryKeyword("off"))
-                    value = CssNumeric.Number(0);
-                else if (!r.TryKeyword("on") && CssGrammar.Integer(r, minimum: 0) is { } setting)
-                    value = CssNumeric.Number(setting);
-                return new CssValueList([tag, value], CssSeparator.Space);
-            }
-        );
+        return CssGrammar.CommaList(reader, r =>
+        {
+            if (CssGrammar.String(r) is not { } tag || tag.Text.Length != 4 || tag.Text.Any(c => c is < ' ' or > '~'))
+                return null;
+            CssNumeric value = CssNumeric.Number(1);
+            if (r.TryKeyword("off"))
+                value = CssNumeric.Number(0);
+            else if (!r.TryKeyword("on") && CssGrammar.Integer(r, minimum: 0) is { } setting)
+                value = CssNumeric.Number(setting);
+            return new CssValueList([tag, value], CssSeparator.Space);
+        });
     }
 
     internal static readonly Func<CssValueReader, CssValue?> FontStretchKeyword = Keywords(
@@ -808,9 +804,8 @@ internal static class CssPropertyGrammars
             + "ultra-expanded"
     );
 
-    internal static readonly Func<CssValueReader, CssValue?> FontStretch = Or(
-        FontStretchKeyword,
-        r => CssGrammar.Numeric(r, k => k == CssNumericKind.Percentage, nonNegative: true)
+    internal static readonly Func<CssValueReader, CssValue?> FontStretch = Or(FontStretchKeyword, r =>
+        CssGrammar.Numeric(r, k => k == CssNumericKind.Percentage, nonNegative: true)
     );
 
     internal static readonly Func<CssValueReader, CssValue?> LineHeight = Or(
@@ -862,9 +857,8 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> TabSize = Or(NonNegativeNumber, NonNegativeLength);
 
-    internal static readonly Func<CssValueReader, CssValue?> LineClamp = Or(
-        Keywords("none"),
-        r => CssGrammar.Integer(r, minimum: 1) is { } lines ? CssNumeric.Number(lines) : null
+    internal static readonly Func<CssValueReader, CssValue?> LineClamp = Or(Keywords("none"), r =>
+        CssGrammar.Integer(r, minimum: 1) is { } lines ? CssNumeric.Number(lines) : null
     );
 
     // Animations.
@@ -928,9 +922,8 @@ internal static class CssPropertyGrammars
         : CssGrammar.CustomIdent(r) is { } name ? new CssCustomIdent(name)
         : null;
 
-    internal static readonly Func<CssValueReader, CssValue?> AnimationDuration = Or(
-        Keywords("auto"),
-        r => CssGrammar.Time(r, nonNegative: true)
+    internal static readonly Func<CssValueReader, CssValue?> AnimationDuration = Or(Keywords("auto"), r =>
+        CssGrammar.Time(r, nonNegative: true)
     );
 
     internal static readonly Func<CssValueReader, CssValue?> AnimationDelay = r => CssGrammar.Time(r);

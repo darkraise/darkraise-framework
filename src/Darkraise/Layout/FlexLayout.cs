@@ -395,8 +395,7 @@ internal static class FlexLayout
                 0,
                 Adjust(style.LengthOrNull(BoxStyles.MinHeight, definiteHeight), item.BorderBox, item.CrossBp) ?? 0
             );
-            float max =
-                Adjust(style.LengthOrNull(BoxStyles.MaxHeight, definiteHeight), item.BorderBox, item.CrossBp)
+            float max = Adjust(style.LengthOrNull(BoxStyles.MaxHeight, definiteHeight), item.BorderBox, item.CrossBp)
                 ?? float.PositiveInfinity;
             return Clamp(value, min, max);
         }

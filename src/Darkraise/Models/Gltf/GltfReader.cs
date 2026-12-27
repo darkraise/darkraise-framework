@@ -426,8 +426,8 @@ public sealed class GltfReader : IModelReader
         private MeshPrimitive? ReadPrimitive(JsonElement primitive, int materialCount)
         {
             JsonElement attributes = GltfJson.Object(primitive, "attributes");
-            int positionAccessor =
-                Index(attributes, "POSITION", _buffers.AccessorCount) ?? throw Malformed("a primitive has no POSITION.");
+            int positionAccessor = Index(attributes, "POSITION", _buffers.AccessorCount)
+                ?? throw Malformed("a primitive has no POSITION.");
             (int vertexCount, _) = _buffers.Describe(positionAccessor);
             _budget.Primitives(1);
             _budget.Vertices(vertexCount);
@@ -507,8 +507,7 @@ public sealed class GltfReader : IModelReader
                     break;
                 }
 
-                int weights =
-                    Index(attributes, $"WEIGHTS_{set}", _buffers.AccessorCount)
+                int weights = Index(attributes, $"WEIGHTS_{set}", _buffers.AccessorCount)
                     ?? throw Malformed($"JOINTS_{set} has no WEIGHTS_{set}.");
                 sets.Add((Attribute<float>(joints, vertexCount, "VEC4", 4), Attribute<float>(weights, vertexCount, "VEC4", 4)));
             }

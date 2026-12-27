@@ -1047,28 +1047,24 @@ internal static class SweepContent
             ("populated", () => new Breadcrumb { Items = [new BreadcrumbItem("Home"), new BreadcrumbItem("Docs")] })
         ),
         [typeof(TimelineStrip)] = Cases(
-            (
-                "populated",
-                () =>
-                    new TimelineStrip
-                    {
-                        Items =
-                        [
-                            new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
-                            new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero),
-                        ],
-                    }
+            ("populated", () =>
+                new TimelineStrip
+                {
+                    Items =
+                    [
+                        new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+                        new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero),
+                    ],
+                }
             )
         ),
         [typeof(Collapsible)] = Cases(
-            (
-                "populated",
-                () =>
-                    new Collapsible
-                    {
-                        Title = "Pane",
-                        Content = new Panel { Height = 10 },
-                    }
+            ("populated", () =>
+                new Collapsible
+                {
+                    Title = "Pane",
+                    Content = new Panel { Height = 10 },
+                }
             )
         ),
         [typeof(ListBox)] = Cases(
@@ -1085,89 +1081,54 @@ internal static class SweepContent
         [typeof(CommitGraph)] = Cases(
             ("populated", () => new CommitGraph { Rows = Enumerable.Range(0, 3).Select(Row).ToArray() })
         ),
-        [typeof(SegmentedControl)] = Cases(
-            (
-                "populated",
-                () =>
-                {
-                    var segments = new SegmentedControl();
-                    segments.AddItem("One");
-                    segments.AddItem("Two");
-                    return segments;
-                }
-            )
-        ),
+        [typeof(SegmentedControl)] = Cases(("populated", () =>
+            {
+                var segments = new SegmentedControl();
+                segments.AddItem("One");
+                segments.AddItem("Two");
+                return segments;
+            })),
         [typeof(Pagination)] = Cases(("populated", () => new Pagination { TotalPages = 5 })),
-        [typeof(ToolBar)] = Cases(
-            (
-                "populated",
-                () =>
-                {
-                    var bar = new ToolBar();
-                    bar.AddButton("Run");
-                    bar.AddToggle("Wrap");
-                    return bar;
-                }
-            )
-        ),
-        [typeof(FilterChipGroup)] = Cases(
-            (
-                "populated",
-                () =>
-                {
-                    var group = new FilterChipGroup();
-                    group.AddChip(new FilterChip { Text = "One" });
-                    group.AddChip(new FilterChip { Text = "Two" });
-                    return group;
-                }
-            )
-        ),
-        [typeof(Accordion)] = Cases(
-            (
-                "populated",
-                () =>
-                {
-                    var accordion = new Accordion();
-                    accordion.AddPane("One", new Panel { Height = 10 }, startOpen: false);
-                    accordion.AddPane("Two", new Panel { Height = 10 }, startOpen: false);
-                    return accordion;
-                }
-            )
-        ),
-        [typeof(Carousel)] = Cases(
-            (
-                "populated",
-                () =>
-                {
-                    var carousel = new Carousel { Height = 160 };
-                    carousel.Add(new Panel());
-                    carousel.Add(new Panel());
-                    return carousel;
-                }
-            )
-        ),
-        [typeof(ComboBox)] = Cases(
-            (
-                "populated",
-                () =>
-                {
-                    var combo = new ComboBox();
-                    combo.Items.AddRange(["one", "two"]);
-                    return combo;
-                }
-            )
-        ),
-        [typeof(LogView)] = Cases(
-            (
-                "populated",
-                () =>
-                {
-                    var log = new LogView();
-                    log.Append(new LogViewLine(LogViewLevel.Info, "first"));
-                    return log;
-                }
-            )
-        ),
+        [typeof(ToolBar)] = Cases(("populated", () =>
+            {
+                var bar = new ToolBar();
+                bar.AddButton("Run");
+                bar.AddToggle("Wrap");
+                return bar;
+            })),
+        [typeof(FilterChipGroup)] = Cases(("populated", () =>
+            {
+                var group = new FilterChipGroup();
+                group.AddChip(new FilterChip { Text = "One" });
+                group.AddChip(new FilterChip { Text = "Two" });
+                return group;
+            })),
+        [typeof(Accordion)] = Cases(("populated", () =>
+            {
+                var accordion = new Accordion();
+                accordion.AddPane("One", new Panel { Height = 10 }, startOpen: false);
+                accordion.AddPane("Two", new Panel { Height = 10 }, startOpen: false);
+                return accordion;
+            })),
+        [typeof(Carousel)] = Cases(("populated", () =>
+            {
+                var carousel = new Carousel { Height = 160 };
+                carousel.Add(new Panel());
+                carousel.Add(new Panel());
+                return carousel;
+            })),
+        [typeof(ComboBox)] = Cases(("populated", () =>
+            {
+                var combo = new ComboBox();
+                combo.Items.AddRange(["one", "two"]);
+                return combo;
+            })),
+        [typeof(LogView)] = Cases(("populated", () =>
+            {
+                var log = new LogView();
+                log.Append(new LogViewLine(LogViewLevel.Info, "first"));
+                return log;
+            })),
         [typeof(GraphPanel)] = Cases(
             ("built with arguments", () => new GraphPanel(GraphPanelPosition.TopLeft, new Panel { Width = 40, Height = 40 }))
         ),

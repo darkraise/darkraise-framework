@@ -466,9 +466,8 @@ public sealed class ModelEditingTests
         Model twice = SkinTransfer.Transfer(once, body);
         Model far = SkinTransfer.Transfer(garment, body, new SkinTransferOptions { MaxDistance = 0.001f });
 
-        Assert.All(
-            rigid.Meshes[0].Primitives[0].Influences.ToArray(),
-            at => Assert.Equal(new JointInfluences(2, 0, 0, 0, new Vector4(1, 0, 0, 0)), at)
+        Assert.All(rigid.Meshes[0].Primitives[0].Influences.ToArray(), at =>
+            Assert.Equal(new JointInfluences(2, 0, 0, 0, new Vector4(1, 0, 0, 0)), at)
         );
         Assert.Equal(once.Nodes.Count, twice.Nodes.Count);
         Assert.Single(twice.Skins);
@@ -716,9 +715,8 @@ public sealed class ModelEditingTests
         Model body = Body();
         int head = NodeNamed(body, "Head");
         var centre = new Vector3(0.15f, 0.3f, 0);
-        int at = Array.FindIndex(
-            body.Meshes[0].Primitives[0].Positions.ToArray(),
-            position => Vector3.Distance(position, centre) < 1e-3f
+        int at = Array.FindIndex(body.Meshes[0].Primitives[0].Positions.ToArray(), position =>
+            Vector3.Distance(position, centre) < 1e-3f
         );
 
         Model added = SkinOps.Paint(body, 0, 0, head, centre, 0.2f, 1, SkinBrushMode.Add);
@@ -1017,9 +1015,8 @@ public sealed class ModelEditingTests
         Assert.Equal(ModelGeometry.Bounds(body), ModelGeometry.Bounds(simplified));
         Assert.Equal(0, ModelGeometry.Statistics(simplified).DegenerateTriangles);
         MeshSurfaceIndex surface = ModelGeometry.Surface(simplified).Index;
-        Assert.All(
-            before.Positions.ToArray(),
-            position => Assert.True(Assert.NotNull(surface.Closest(position)).Distance < 0.01f)
+        Assert.All(before.Positions.ToArray(), position =>
+            Assert.True(Assert.NotNull(surface.Closest(position)).Distance < 0.01f)
         );
         Assert.Same(body, Decimator.Simplify(body, 0, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => Decimator.Simplify(body, 0, 0));

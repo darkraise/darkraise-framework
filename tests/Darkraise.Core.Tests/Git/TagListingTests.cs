@@ -136,6 +136,58 @@ public sealed class TagListingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stash_carries_its_commit_as_the_history_reads_it()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(
+            repository,
+            ".mailmap",
+            "Mapped Name <mapped@darkraise.invalid> <test@darkraise.invalid>\n",
+            "mailmap"
+        );
+        var head = await _environment.CommitFileAsync(repository, "a.txt", "a", "first");
+        await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "one");
+        await File.WriteAllTextAsync(Path.Combine(repository, "new.txt"), "untracked");
+        await _environment.GitAsync(repository, "stash", "push", "-q", "-u", "-m", "Phát\nline two\n\nbody");
+        await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "two");
+        await _environment.GitAsync(repository, "stash", "push", "-q", "-m", "plain");
+        var layout = await LayoutAsync(repository);
+
+        var stashes = await GitListing.StashesAsync(_environment.Runner, layout);
+
+        Assert.Equal([0, 1], stashes.Select(stash => stash.Index));
+        Assert.Equal(2, stashes[0].Commit.Parents.Count);
+        Assert.False(stashes[0].Commit.HasBody);
+        var commit = stashes[1].Commit;
+        Assert.Equal(await _environment.GitAsync(repository, "rev-parse", "stash@{1}"), commit.Sha);
+        Assert.Equal(commit.Sha, stashes[1].Sha);
+        Assert.Equal(
+            [
+                head,
+                await _environment.GitAsync(repository, "rev-parse", "stash@{1}^2"),
+                await _environment.GitAsync(repository, "rev-parse", "stash@{1}^3"),
+            ],
+            commit.Parents
+        );
+        Assert.Equal(("Mapped Name", "mapped@darkraise.invalid"), (commit.Author.Name, commit.Author.Email));
+        Assert.Equal(("Mapped Name", "mapped@darkraise.invalid"), (commit.Committer.Name, commit.Committer.Email));
+        Assert.Equal(stashes[1].When, commit.Committer.When);
+        Assert.Equal("On main: Phát line two", commit.Subject);
+        Assert.True(commit.HasBody);
+        Assert.StartsWith("On main: Phát line two", stashes[1].Message);
+        Assert.DoesNotContain('\n', stashes[1].Message);
+    }
+
+    [Fact]
+    public void An_unexpected_stash_record_is_a_format_error()
+    {
+        Assert.Empty(GitListing.ParseStashes(""));
+        Assert.Throws<FormatException>(() => GitListing.ParseStashes("no selector\nmessage\nrest\0"));
+        Assert.Throws<FormatException>(() => GitListing.ParseStashes("stash@{0}\nmessage\naaaa\n\0"));
+        Assert.Throws<FormatException>(() => GitListing.ParseStashes("stash@{0}\0"));
+    }
+
+    [Fact]
     public async Task An_annotated_tag_of_a_tree_or_a_blob_reports_that_object_as_its_target()
     {
         var repository = await _environment.InitRepositoryAsync("repo");

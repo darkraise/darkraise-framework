@@ -187,24 +187,18 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
         List<byte[]> inputs = [RgbaPng(5, 4), RgbaPng(3, 7)];
 
         RowResult normal = PngEncodeRow.Run(registry, inputs, 0, 1);
-        RowResult altered = PngEncodeRow.Run(
-            registry,
-            inputs,
-            0,
-            1,
-            (buffer, stream) =>
+        RowResult altered = PngEncodeRow.Run(registry, inputs, 0, 1, (buffer, stream) =>
+        {
+            using var copy = PixelBuffer.Allocate(buffer.Width, buffer.Height, PixelFormat.Rgba8);
+            for (int y = 0; y < buffer.Height; y++)
             {
-                using var copy = PixelBuffer.Allocate(buffer.Width, buffer.Height, PixelFormat.Rgba8);
-                for (int y = 0; y < buffer.Height; y++)
-                {
-                    Span<byte> row = copy.GetRow(0, y);
-                    buffer.GetRow(0, y)[..row.Length].CopyTo(row);
-                }
-
-                copy.GetRow(0, 0)[0] ^= 0xFF;
-                registry.Encode("png", [new EncodeFrame(copy)], stream, new PngEncoderOptions());
+                Span<byte> row = copy.GetRow(0, y);
+                buffer.GetRow(0, y)[..row.Length].CopyTo(row);
             }
-        );
+
+            copy.GetRow(0, 0)[0] ^= 0xFF;
+            registry.Encode("png", [new EncodeFrame(copy)], stream, new PngEncoderOptions());
+        });
 
         Assert.NotEqual(normal.Checksum, altered.Checksum);
 

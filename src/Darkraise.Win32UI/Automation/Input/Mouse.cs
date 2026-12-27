@@ -11,6 +11,11 @@ namespace Darkraise.Win32UI.Automation.Input;
 /// Clicks, moves and drags take a <see cref="CancellationToken"/>. It is checked before every injected event and
 /// ends every hold, click or movement delay early; a button the call pressed is released before the
 /// <see cref="OperationCanceledException"/> propagates.
+/// <para>
+/// While <see cref="AutomationSettings.ThrowOnBlockedInput"/> is set, every method that moves, presses or turns throws
+/// <see cref="InputBlockedException"/> when Windows does not take its input. A button the call pressed is still released,
+/// and a release that Windows does not take never replaces an exception already on its way.
+/// </para>
 /// </remarks>
 public static class Mouse
 {
@@ -142,6 +147,7 @@ public static class Mouse
         Move(x1, y1, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         SendMouseEvent(downFlag, data);
+        InputBlockedException? blocked = null;
         try
         {
             var holdTime = AutomationSettings.Mouse.ClickHoldTime;
@@ -151,8 +157,9 @@ public static class Mouse
         }
         finally
         {
-            SendMouseEvent(upFlag, data);
+            blocked = TrySendMouseEvent(upFlag, data);
         }
+        InputSink.ThrowIfBlocked(blocked);
     }
 
     /// <summary>Drags from one point to another.</summary>
@@ -213,14 +220,16 @@ public static class Mouse
         {
             cancellationToken.ThrowIfCancellationRequested();
             SendMouseEvent(downFlag, data);
+            InputBlockedException? blocked = null;
             try
             {
                 Delay(opts.ClickHoldTime, cancellationToken);
             }
             finally
             {
-                SendMouseEvent(upFlag, data);
+                blocked = TrySendMouseEvent(upFlag, data);
             }
+            InputSink.ThrowIfBlocked(blocked);
             if (i < clickCount - 1)
                 Delay(opts.ClickSpeed, cancellationToken);
         }
@@ -245,7 +254,10 @@ public static class Mouse
             AutomationWait.Ms(milliseconds, cancellationToken);
     }
 
-    static void SendMouseEvent(uint flags, uint data)
+    static void SendMouseEvent(uint flags, uint data) => InputSink.ThrowIfBlocked(TrySendMouseEvent(flags, data));
+
+    /// <summary>Sends one mouse event as <see cref="InputSink.TrySendInput"/> does.</summary>
+    internal static InputBlockedException? TrySendMouseEvent(uint flags, uint data)
     {
         InputSink.ThrowIfRefused();
         var input = new INPUT
@@ -256,7 +268,7 @@ public static class Mouse
                 Mouse = new MOUSEINPUT { Flags = flags, MouseData = data },
             },
         };
-        InputSink.Current.SendInput([input]);
+        return InputSink.Current.TrySendInput([input]);
     }
 
     static void SmoothMove(int targetX, int targetY, int durationMs, CancellationToken cancellationToken)

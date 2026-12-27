@@ -1,6 +1,7 @@
 using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Tests.Automation.Input;
 
@@ -39,7 +40,10 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
     public HashSet<nint> Hung { get; } = [];
     public HashSet<nint> Scaled { get; } = [];
 
-    /// <summary>The Win32 error <see cref="Post"/> answers, by the index of the post among all posts.</summary>
+    /// <summary>
+    /// The Win32 error <see cref="Post"/> answers, by the index of the post among all posts. A post to a window in
+    /// <see cref="Destroyed"/> answers the one of an invalid handle.
+    /// </summary>
     public Dictionary<int, int> PostResults { get; } = [];
 
     public nint Focus { get; set; }
@@ -71,7 +75,9 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
 
     public bool DetachResult { get; set; } = true;
 
-    /// <summary>The state <see cref="GetKeyState"/> answers a copy of; null makes the read fail.</summary>
+    /// <summary>
+    /// The state <see cref="GetKeyState"/> answers a copy of, replaced by each write that succeeds; null makes the read fail.
+    /// </summary>
     public byte[]? KeyState { get; set; } = new byte[256];
 
     /// <summary>Overrides <see cref="KeyState"/> by the index of the read among all reads.</summary>
@@ -145,7 +151,10 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
         lock (Calls)
         {
             Record(nameof(Post), hwnd, message, wParam, lParam, 0);
-            return PostResults.GetValueOrDefault(_posts++);
+            return PostResults.GetValueOrDefault(
+                _posts++,
+                Destroyed.Contains(hwnd) ? NativeMethods.ERROR_INVALID_WINDOW_HANDLE : 0
+            );
         }
     }
 
@@ -198,7 +207,10 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
         {
             Record(nameof(SetKeyState), 0, 0, 0, 0, 0);
             WrittenStates.Add((byte[])state.Clone());
-            return SetKeyStateResults.GetValueOrDefault(WrittenStates.Count - 1, SetKeyStateResult);
+            var written = SetKeyStateResults.GetValueOrDefault(WrittenStates.Count - 1, SetKeyStateResult);
+            if (written)
+                KeyState = WrittenStates[^1];
+            return written;
         }
     }
 

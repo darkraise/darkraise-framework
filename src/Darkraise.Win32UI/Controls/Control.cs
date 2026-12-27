@@ -124,7 +124,10 @@ public abstract partial class Control : IDisposable
                 RegisterTickIfRequested(value);
             }
             else if (previous is not null)
+            {
                 ReleaseTickRegistration();
+                previous.InputRouter?.DisabledHoverMayBeLost();
+            }
         }
     }
 
@@ -197,9 +200,17 @@ public abstract partial class Control : IDisposable
     /// </summary>
     private void SyncThemeIfStale()
     {
-        if (_themeGeneration != ThemeManager.Generation)
+        if (!IsThemeStale)
+            return;
+        // A binding may measure what is under this control, which attaches after it: bring that up to date first.
+        if (TokenBindings.TryGetValue(this, out _))
+            BatchHostLayouts(() => ContainerControl.RefreshThemeTree(this));
+        else
             OnThemeChanged();
     }
+
+    /// <summary>Whether this control missed a theme change while it was in no window.</summary>
+    internal bool IsThemeStale => _themeGeneration != ThemeManager.Generation;
 
     /// <summary>
     /// Whether this control can receive keyboard focus.
@@ -473,7 +484,10 @@ public abstract partial class Control : IDisposable
         _visible = value;
         (Parent as ContainerControl)?.InvalidatePaintSummary();
         if (!value)
+        {
             OwnerWindow?.InputRouter?.FocusMayBeLost();
+            OwnerWindow?.InputRouter?.DisabledHoverMayBeLost();
+        }
         if (IsVisualNode)
             InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
@@ -507,6 +521,7 @@ public abstract partial class Control : IDisposable
             if (!value)
                 OnDisabled();
             OnEnabledChanged();
+            OwnerWindow?.InputRouter?.HoveredEnabledChanged(this);
         }
     }
 
@@ -533,6 +548,13 @@ public abstract partial class Control : IDisposable
     /// never stack). Defaults to false, so every existing control is unchanged; each control opts in for itself.
     /// </summary>
     protected internal virtual bool IsReadOnlyVisual => false;
+
+    /// <summary>
+    /// Whether this control, disabled, paints colours of its own for that state, so the renderer leaves out the
+    /// <see cref="ThemeTokens.DisabledOpacity"/> dim. A dimmed disabled ancestor still dims it with the rest of
+    /// its subtree.
+    /// </summary>
+    internal virtual bool PaintsOwnDisabledLook => false;
 
     /// <summary>
     /// Alpha multiplier applied when this control (and its descendants) are painted.
@@ -858,6 +880,10 @@ public abstract partial class Control : IDisposable
     /// </summary>
     public CursorType Cursor { get; set; } = CursorType.Arrow;
 
+    /// <summary>The cursor a host shows over this control: <see cref="Cursor"/>, but the arrow while it paints its own
+    /// disabled look, since a hand would promise a click.</summary>
+    internal CursorType HoverCursor => PaintsOwnDisabledLook ? CursorType.Arrow : Cursor;
+
     /// <summary>Custom cursor for this control; wins over <see cref="Cursor"/> when non-null. FX-08.</summary>
     public CustomCursor? CustomCursor { get; set; }
 
@@ -876,6 +902,46 @@ public abstract partial class Control : IDisposable
 
     /// <summary>Fired when the cursor leaves the control's hit area.</summary>
     public event Action? MouseExited;
+
+    // Beside the controls rather than in fields of each: only a target of a tooltip with ShowWhenDisabled has an entry.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, DisabledHover> DisabledHovers = [];
+
+    private sealed class DisabledHover
+    {
+        public Action? Entered;
+        public Action? Exited;
+    }
+
+    /// <summary>Raised when the pointer comes onto this control while it is disabled. A disabled control gets no
+    /// <see cref="MouseEntered"/>; this is for a <see cref="Tooltip"/> that says why it is disabled.</summary>
+    internal event Action DisabledMouseEntered
+    {
+        add => DisabledHovers.GetOrCreateValue(this).Entered += value;
+        remove => DisabledHovers.GetOrCreateValue(this).Entered -= value;
+    }
+
+    /// <summary>Counterpart of <see cref="DisabledMouseEntered"/>: the pointer left, or the control was enabled, hidden
+    /// or taken out of the tree under it. May be raised again after it was already left.</summary>
+    internal event Action DisabledMouseExited
+    {
+        add => DisabledHovers.GetOrCreateValue(this).Exited += value;
+        remove => DisabledHovers.GetOrCreateValue(this).Exited -= value;
+    }
+
+    /// <summary>Whether a tooltip with <see cref="Tooltip.ShowWhenDisabled"/> listens to this control.</summary>
+    internal bool HearsDisabledHover => DisabledHovers.TryGetValue(this, out var hover) && hover.Entered is not null;
+
+    internal void RaiseDisabledMouseEntered()
+    {
+        if (DisabledHovers.TryGetValue(this, out var hover))
+            hover.Entered?.Invoke();
+    }
+
+    internal void RaiseDisabledMouseExited()
+    {
+        if (DisabledHovers.TryGetValue(this, out var hover))
+            hover.Exited?.Invoke();
+    }
 
     // ── Box Model ──
 
@@ -1694,6 +1760,16 @@ public abstract partial class Control : IDisposable
     protected internal virtual bool WantsShiftTabKey => WantsTabKey;
 
     /// <summary>
+    /// Whether the user types into this control, as into a text field. In a window styled <c>WS_EX_NOACTIVATE</c>, which
+    /// otherwise leaves the keyboard with the window in front, a press on such a control activates the window, because
+    /// the keys would go to the other window. A control that puts what <see cref="OnChar"/> brings into its own value
+    /// returns true; a list that only searches by it, or a button that answers to Space, does not. A read-only
+    /// <see cref="TextBox"/> or <see cref="CodeDisplay"/> still returns true, because copying its text needs the
+    /// keyboard; a read-only <see cref="ComboBox"/> does not. Defaults to <see cref="CapturesNativeInput"/>.
+    /// </summary>
+    protected internal virtual bool TakesTextInput => CapturesNativeInput;
+
+    /// <summary>
     /// True while this control records raw keys (a listening HotkeyInput). The input router then hands it
     /// every key before its own Escape, Tab, Apps-key and menu handling, and the window skips its
     /// shortcut hooks and Alt menu handling, so a shortcut can be recorded instead of run. A key its
@@ -1718,6 +1794,43 @@ public abstract partial class Control : IDisposable
     /// cached pixel-sized rasters, and anything anchored to a position that the new scale invalidates.
     /// </summary>
     protected internal virtual void OnUiScaleChanged() { }
+
+    // Beside the controls, not in a field of each: almost none has a binding, and every control would pay for the field.
+    private static readonly ConditionalWeakTable<Control, List<Action<ThemeTokens>>> TokenBindings = new();
+
+    /// <summary>
+    /// Runs <paramref name="apply"/> with the active tokens now, and again after each theme change once this control and
+    /// everything in it have taken the new tokens up; the window then lays out once. For a padding, margin, gap, width or
+    /// height read from the tokens: one that is only assigned when a view is built keeps the density it was built at.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="apply"/> only assigns sizes; it may not add or remove controls. A window, a popover and a
+    /// <see cref="NotificationBanner"/> are refused: they own a window handle and take the change from
+    /// <see cref="ThemeManager.TokensChanged"/>, so bind a control inside them. A control hosted in a
+    /// <see cref="ListBox"/> row or a <see cref="TreeView"/> node is not reached by a change. A control in no window runs
+    /// <paramref name="apply"/> when it is next attached or its popover opens, not at the change.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">The control owns a window handle.</exception>
+    public void BindTokens(Action<ThemeTokens> apply)
+    {
+        ArgumentNullException.ThrowIfNull(apply);
+        if (this is Window or Popover or NotificationBanner)
+            throw new NotSupportedException($"A {GetType().Name} takes a theme change itself: bind a control inside it.");
+        TokenBindings.GetOrCreateValue(this).Add(apply);
+        apply(ThemeManager.Current);
+    }
+
+    /// <summary>
+    /// Runs what <see cref="BindTokens"/> took. A walk that calls <see cref="OnThemeChanged"/> runs it once the control's
+    /// subtree is done.
+    /// </summary>
+    internal void RunTokenBindings()
+    {
+        if (!TokenBindings.TryGetValue(this, out var bindings))
+            return;
+        foreach (var apply in bindings)
+            apply(ThemeManager.Current);
+    }
 
     protected internal virtual void OnThemeChanged()
     {

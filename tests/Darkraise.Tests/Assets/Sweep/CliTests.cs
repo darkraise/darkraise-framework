@@ -171,9 +171,8 @@ public sealed class CliTests
 
         Assert.Equal(1, ran.ExitCode);
         Assert.Equal([$"gif\t{gif}", $"jpg\t{jpg}"], workers.Started.SelectMany(channel => channel.Requests));
-        Assert.All(
-            workers.Started.SelectMany(channel => channel.Timeouts),
-            waited => Assert.Equal(TimeSpan.FromSeconds(2.5), waited)
+        Assert.All(workers.Started.SelectMany(channel => channel.Timeouts), waited =>
+            Assert.Equal(TimeSpan.FromSeconds(2.5), waited)
         );
         Assert.Equal(
             [

@@ -337,27 +337,10 @@ internal sealed partial class InputRouter
         // Handle hover enter/leave
         if (target != _hoveredControl)
         {
-            // Only fire leave on a control that actually received IsHovered — a disabled
-            // control never does (below), so it must not get a spurious OnMouseLeave either.
-            if (_hoveredControl is { IsHovered: true })
-            {
-                IncomingHoverTarget = target;
-                _hoveredControl.IsHovered = false;
-                _hoveredControl.OnMouseLeave();
-                IncomingHoverTarget = null;
-            }
-
+            LeaveHovered(target);
             _hoveredControl = target;
             UpdatePointerWithin(target);
-
-            // G3: disabled paints its REST colors, dimmed — never the hover variant. Track the
-            // control as "current" above (so re-entering it below is a no-op) but withhold
-            // IsHovered/OnMouseEnter while it's disabled.
-            if (_hoveredControl is { Enabled: true })
-            {
-                _hoveredControl.IsHovered = true;
-                _hoveredControl.OnMouseEnter();
-            }
+            EnterHovered();
         }
 
         // Forward move to target with local coordinates
@@ -366,6 +349,63 @@ internal sealed partial class InputRouter
             var (localX, localY) = ToLocal(target, windowX, windowY);
             target.OnMouseMove(localX, localY);
         }
+    }
+
+    // G3: disabled paints its REST colors — never the hover variant. The control is tracked as "current"
+    // (so re-entering it is a no-op) but IsHovered/OnMouseEnter are withheld while it's disabled; only a
+    // tooltip that asked to show on a disabled target hears the pointer there.
+    private void EnterHovered()
+    {
+        if (_hoveredControl is not { } control)
+            return;
+        if (control.Enabled)
+        {
+            control.IsHovered = true;
+            control.OnMouseEnter();
+        }
+        else
+            control.RaiseDisabledMouseEntered();
+    }
+
+    // Only fire leave on a control that actually received IsHovered — a disabled control never does
+    // (above), so it must not get a spurious OnMouseLeave either.
+    private void LeaveHovered(Control? next)
+    {
+        if (_hoveredControl is not { } control)
+            return;
+        if (control.IsHovered)
+        {
+            IncomingHoverTarget = next;
+            control.IsHovered = false;
+            control.OnMouseLeave();
+            IncomingHoverTarget = null;
+        }
+        else
+            control.RaiseDisabledMouseExited();
+    }
+
+    /// <summary>
+    /// <paramref name="control"/> was enabled or disabled. Under a resting pointer that ends the hover it had and
+    /// starts the other one, which the next move would not do: the hovered control has not changed. Only for a control
+    /// whose tooltip shows while it is disabled; any other keeps the hover it had until the pointer leaves.
+    /// </summary>
+    internal void HoveredEnabledChanged(Control control)
+    {
+        if (!ReferenceEquals(control, _hoveredControl) || !control.HearsDisabledHover)
+            return;
+        LeaveHovered(null);
+        if (control.IsVisibleInTree) // a hidden control stays the hovered one until the pointer moves
+            EnterHovered();
+    }
+
+    /// <summary>
+    /// Something in the window was hidden or taken away: a disabled control under the pointer that went with it hears
+    /// that the pointer left, or its tooltip would stay over what took its place until the pointer moves.
+    /// </summary>
+    internal void DisabledHoverMayBeLost()
+    {
+        if (_hoveredControl is { Enabled: false } control && (control.OwnerWindow is null || !control.IsVisibleInTree))
+            control.RaiseDisabledMouseExited();
     }
 
     /// <summary>
@@ -481,7 +521,24 @@ internal sealed partial class InputRouter
         // already-focused control, which leaves FocusedControl == focusBefore and so is invisible to
         // that comparison; the _focusRedirectedDuringMouseDown flag records that SetFocus ran.
         if (armsPress && target.Focusable && FocusedControl == focusBefore && !_focusRedirectedDuringMouseDown)
-            SetFocus(target, focusVisible: false);
+            FocusByPress(target);
+    }
+
+    /// <summary>The focus a press gives the control under it. Also takes the keyboard back for the focused control.</summary>
+    internal void FocusByPress(Control target)
+    {
+        bool wasFocused = FocusedControl == target;
+        SetFocus(target, focusVisible: false);
+        if (wasFocused)
+            TakeKeyboardBack();
+    }
+
+    // Windows gives a window the keyboard back when it is clicked, but not one styled WS_EX_NOACTIVATE. Only for a press:
+    // code also focuses the focused control again, as a picker does when its list closes because the user went elsewhere.
+    private void TakeKeyboardBack()
+    {
+        if (_window.StaysInactive)
+            _window.FocusOwnHandle(FocusedControl);
     }
 
     public void HandleMouseUp(MouseButton button, int windowX, int windowY)
@@ -564,15 +621,8 @@ internal sealed partial class InputRouter
         if (_pressedControl is not null && _capturedControl != _pressedControl)
             _pressedControl.IsPressed = false;
 
-        if (_hoveredControl is not null)
-        {
-            if (_hoveredControl.IsHovered)
-            {
-                _hoveredControl.IsHovered = false;
-                _hoveredControl.OnMouseLeave();
-            }
-            _hoveredControl = null;
-        }
+        LeaveHovered(null);
+        _hoveredControl = null;
         UpdatePointerWithin(null);
     }
 
@@ -927,11 +977,35 @@ internal sealed partial class InputRouter
         // Ring visibility follows the modality of whatever input closed the scope (§6): a
         // keyboard-driven close (Esc, Enter-commit) restores the trigger WITH its ring, exactly
         // like HandleEscape's overlay-stack path; a pointer-driven close restores ring-less.
-        SetFocus(
-            restore is { Visible: true, Focusable: true } && restore.OwnerWindow == _window ? restore : null,
-            focusVisible: _lastInputWasKeyboard
-        );
+        RestoreFocus(IfFocusable(restore), focusVisible: _lastInputWasKeyboard);
     }
+
+    /// <summary>True while a control handles the press on it (<see cref="Control.OnMouseDown"/>).</summary>
+    internal bool IsDispatchingPress => _dispatchingMouseDown;
+
+    /// <summary>
+    /// True while the focus goes back to where it was before a popup, dialog or menu mode took it, or moves on because its
+    /// control went away. That is no request for the keyboard: both also happen while the user is in another program.
+    /// </summary>
+    internal bool IsRestoringFocus { get; private set; }
+
+    /// <summary><see cref="SetFocus"/> for a control that did not ask for the focus (<see cref="IsRestoringFocus"/>).</summary>
+    internal void RestoreFocus(Control? control, bool focusVisible)
+    {
+        bool prior = IsRestoringFocus;
+        IsRestoringFocus = true;
+        try
+        {
+            SetFocus(control, focusVisible);
+        }
+        finally
+        {
+            IsRestoringFocus = prior;
+        }
+    }
+
+    private Control? IfFocusable(Control? restore) =>
+        restore is { Visible: true, Focusable: true } && restore.OwnerWindow == _window ? restore : null;
 
     /// <summary>The topmost pushed focus scope, or the whole window when none is active.</summary>
     private Control CurrentFocusScope => _focusScopes.Count > 0 ? _focusScopes[^1].Scope : _window;
@@ -1151,10 +1225,7 @@ internal sealed partial class InputRouter
         menu?.EndKeyboardFocus();
         var restore = _menuBarRestore;
         _menuBarRestore = null;
-        SetFocus(
-            restore is { Visible: true, Focusable: true } && restore.OwnerWindow == _window ? restore : null,
-            focusVisible: !byClick || _lastInputWasKeyboard
-        );
+        RestoreFocus(IfFocusable(restore), focusVisible: !byClick || _lastInputWasKeyboard);
     }
 
     /// <summary>Depth-first search for the first <see cref="Menu"/> in the window's visual tree
@@ -1211,6 +1282,8 @@ internal sealed partial class InputRouter
             // past it; a Tab that lands back on the only focusable re-shows it.
             if (control is not null)
                 control.IsFocusVisible = focusVisible;
+            if (_dispatchingMouseDown)
+                TakeKeyboardBack();
             return;
         }
 
@@ -1236,8 +1309,7 @@ internal sealed partial class InputRouter
         // re-grabs OS focus for its EDIT in OnGotFocus below. Without this, focus moving from
         // a TextBox's EDIT to a visual-node editor would leave the EDIT with OS keyboard focus,
         // making the visual-node editor appear read-only.
-        if (_window.Handle != IntPtr.Zero)
-            Window.TakeNativeFocus(_window.Handle);
+        _window.FocusOwnHandle(control);
 
         if (control is not null)
         {

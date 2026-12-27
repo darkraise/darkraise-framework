@@ -316,18 +316,28 @@ public class Avatar : Control
         if (CustomBackground is { } custom)
             return (custom, null);
         if (_useIdentityColor)
-            return (IdentityColor().WithAlpha(36), null);
+            return (IdentityTint(IdentityColor()), null);
         return (Tokens.Surface3, Tokens.Border);
     }
 
     private Color ResolveForeground() => _useIdentityColor && CustomBackground is null ? IdentityColor() : Tokens.Foreground;
 
-    private Color IdentityColor()
+    /// <summary>
+    /// The colour an avatar with <see cref="UseIdentityColor"/> and this <see cref="IdentityKey"/> paints its initials
+    /// in, for a caller that paints the same person without an <see cref="Avatar"/>.
+    /// </summary>
+    public static Color IdentityColorFor(ThemeTokens tokens, string key)
     {
-        string key = string.IsNullOrEmpty(IdentityKey) ? Initials : IdentityKey;
-        var colors = Tokens.ChartColors;
+        ArgumentNullException.ThrowIfNull(tokens);
+        ArgumentNullException.ThrowIfNull(key);
+        var colors = tokens.ChartColors;
         return colors[(int)(IdentityHash(key) % (uint)colors.Length)];
     }
+
+    /// <summary>The §3.4 subtle fill behind initials in <paramref name="identity"/>: that colour at 14%.</summary>
+    internal static Color IdentityTint(Color identity) => identity.WithAlpha(36);
+
+    private Color IdentityColor() => IdentityColorFor(Tokens, string.IsNullOrEmpty(IdentityKey) ? Initials : IdentityKey);
 
     /// <summary>
     /// FNV-1a 32-bit — deterministic across runs and processes, unlike <see cref="string.GetHashCode()"/>,

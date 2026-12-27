@@ -329,17 +329,14 @@ public sealed class UnityMaterialsTests : IDisposable
             Model(Material("crate") with { BaseColorTexture = new TextureSlot(0, 0) }, Material("lid"))
         );
 
-        Assert.All(
-            result.Materials,
-            material =>
-            {
-                Assert.Equal(Vector4.One, material.BaseColorFactor);
-                Assert.Null(material.BaseColorTexture);
-                Assert.Equal(0f, material.MetallicFactor);
-                Assert.Equal(0.5f, material.RoughnessFactor);
-                Assert.Equal(UnityMaterials.DefaultMaterialSource, material.Source);
-            }
-        );
+        Assert.All(result.Materials, material =>
+        {
+            Assert.Equal(Vector4.One, material.BaseColorFactor);
+            Assert.Null(material.BaseColorTexture);
+            Assert.Equal(0f, material.MetallicFactor);
+            Assert.Equal(0.5f, material.RoughnessFactor);
+            Assert.Equal(UnityMaterials.DefaultMaterialSource, material.Source);
+        });
         Assert.Equal(["crate", "lid"], result.Materials.Select(m => m.Name));
     }
 

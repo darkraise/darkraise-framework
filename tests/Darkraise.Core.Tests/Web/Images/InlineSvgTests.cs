@@ -50,9 +50,8 @@ public sealed class InlineSvgTests
             );
             Assert.Contains("<circle cx=\"15\" cy=\"5\" r=\"4\" fill=\"url(#g)\"", document, StringComparison.Ordinal);
             Assert.DoesNotContain("<text", document, StringComparison.Ordinal);
-            Assert.Contains(
-                page.Report.Items,
-                row => row is { Severity: PageIssueSeverity.NotShown, Message: "SVG text is not shown." }
+            Assert.Contains(page.Report.Items, row =>
+                row is { Severity: PageIssueSeverity.NotShown, Message: "SVG text is not shown." }
             );
         }
     }
@@ -147,14 +146,12 @@ public sealed class InlineSvgTests
             Assert.Equal((60, 30), (request.Width, request.Height));
             Assert.DoesNotContain("evil", document, StringComparison.Ordinal);
             Assert.DoesNotContain("DOCTYPE", document, StringComparison.Ordinal);
-            Assert.Contains(
-                page.Report.Items,
-                row =>
-                    row
-                        is {
-                            Kind: PageIssueKind.Network,
-                            Message: "SVG image icon.svg: the reference https://evil.example/x.png removed."
-                        }
+            Assert.Contains(page.Report.Items, row =>
+                row
+                    is {
+                        Kind: PageIssueKind.Network,
+                        Message: "SVG image icon.svg: the reference https://evil.example/x.png removed."
+                    }
             );
         }
     }
@@ -172,9 +169,8 @@ public sealed class InlineSvgTests
             page.Update();
             host.RunUntilIdle();
             page.Update();
-            Assert.All(
-                page.Frame!.Items.OfType<ImageItem>(),
-                item => Assert.Equal(WebImageState.NotShown, page.Images!.StateOf(item))
+            Assert.All(page.Frame!.Items.OfType<ImageItem>(), item =>
+                Assert.Equal(WebImageState.NotShown, page.Images!.StateOf(item))
             );
             Assert.Equal(30, page.Frame.Items.OfType<ImageItem>().First().Destination.Width);
             Assert.Contains(page.Report.Items, row => row.Message == "SVG is not shown: the host draws no SVG.");

@@ -163,8 +163,8 @@ public class ScrubField : NumberInput, IScrollable
         var border =
             HasError ? tokens.Destructive.Base
             : _scrubbing || _editing ? tokens.BorderFocus
-            : IsHovered ? tokens.BorderHover
-            : tokens.Border;
+            : IsHovered ? tokens.ControlBorderHover
+            : tokens.ControlBorder;
         bool ring = Enabled && (IsFocusVisible || (_editing && InputBox.IsFocusVisible));
         bool boxed = !_plain || HasError || _scrubbing || _editing;
         return new BoxStyle
