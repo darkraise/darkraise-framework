@@ -179,16 +179,16 @@ public class EpubPackageTests
                 EpubPackageFixture.Write(
                     archive,
                     "META-INF/encryption.xml",
-                    "<encryption xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\" />"
+                    EpubPackageFixture.Encrypt("http://www.w3.org/2001/04/xmlenc#aes128-cbc", "OEBPS/chapter.xhtml")
                 )
             )
         );
 
-        Assert.Throws<EpubParseException>(() => EpubPackage.Open(stream, leaveOpen: true));
+        Assert.Throws<EpubProtectedException>(() => EpubPackage.Open(stream, leaveOpen: true));
     }
 
     [Fact]
-    public void OpenRejectsAManifestFileMissingFromTheArchive()
+    public void OpenRejectsABookWithoutAnyOfItsDocuments()
     {
         var opf = EpubPackageFixture.DefaultOpfXml.Replace("href=\"chapter.xhtml\"", "href=\"missing.xhtml\"");
         using var stream = new MemoryStream(EpubPackageFixture.CreateWithPackageDocuments(opfXml: opf));
@@ -649,6 +649,18 @@ internal static class EpubPackageFixture
 
         return output.ToArray();
     }
+
+    public static string Encrypt(string algorithm, params string[] paths) =>
+        $"""
+            <encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">
+            {string.Concat(
+                paths.Select(path =>
+                    $"<enc:EncryptedData><enc:EncryptionMethod Algorithm=\"{algorithm}\"/><enc:CipherData>"
+                    + $"<enc:CipherReference URI=\"{path}\"/></enc:CipherData></enc:EncryptedData>"
+                )
+            )}
+            </encryption>
+            """;
 
     public static void Write(ZipArchive archive, string path, string content) =>
         Write(archive, path, Encoding.UTF8.GetBytes(content));

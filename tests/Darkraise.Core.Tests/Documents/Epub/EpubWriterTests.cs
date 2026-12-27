@@ -65,7 +65,7 @@ public sealed class EpubWriterTests : IDisposable
                 archive.Entries,
                 e =>
                     e.FullName.EndsWith(".html", StringComparison.Ordinal)
-                    || e.FullName.EndsWith(".xhtml", StringComparison.Ordinal)
+                    || (e.FullName.EndsWith(".xhtml", StringComparison.Ordinal) && e.Name != "nav.xhtml")
             );
             Assert.True(chapter.CompressedLength < chapter.Length);
         }
