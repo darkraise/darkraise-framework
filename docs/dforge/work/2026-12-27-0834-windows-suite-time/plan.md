@@ -76,7 +76,7 @@ Delivers: asked 2, 3 · Needs: none · Changes: `tools/ci-dispatch.sh`, the fake
 - D6, when question 2 is answered so
 - Check: as above. Commit, push (approval 1), and when the push run has ended approval 3 in the background. `W/evidence/baseline.txt` gets the id, and whether `gh run view <id>` answered at once; if GitHub gave no id, D9 is mended before phase 2
 
-### Phase 2: One program of the core suite alone
+### Phase 2: One program of the core suite alone (done)
 Delivers: asked 1 · Needs: none · Changes: `tools/test.sh`, `test_acceptance_assembly.py` · about 30 KB to read
 - D3's `--program`, with tests first: each value starts its program alone and asks for no other, without the option all three run as today, and a wrong use exits 2. The new tests run on this PC too, where the fake programs of today's lack the ending `.exe`
 - Check: as above
@@ -127,3 +127,6 @@ Session 1: phases 1-2 · Session 2: phases 3-4 · Session 3: Verify — each end
 - 2026-12-27 · phase 1 · Seen on this PC alone and red on 0ddf9ebc9 with the same causes: 6 tests of `test_ci_capture.py` and 3 of `CiCaptureDispatchTests`, which compare Windows paths with those of Git Bash. The push run holds them.
 - 2026-12-27 · phase 1 · The mark is set before the push run and the yardstick's dispatch, because nothing is committed between a push and its dispatch (D10); `baseline.txt` comes with phase 2's commit.
 - 2026-12-27 · phase 1 · Push 1 of 4 went out with the plan's commit d7dbb6c26 alone: the phase's commit had failed and the push was started beside it. Its run proves nothing and is cancelled by the next push. So phases 1, 3 and 4 take the three that are left, and Verify has none in reserve (D10).
+- 2026-12-27 · phase 1 · Push 2 of 4 was 6137e5081. Its push run 52044478681 took 9 minutes and was red in `tools` alone, by one test, `test_a11_every_value_the_validation_accepts_reaches_the_dispatch`, which still read the old call; mended in the commit after it, for push 3 to prove. On this PC one of its 18 cases stays red, as on 0ddf9ebc9: Windows changes the quotes of that argument.
+- 2026-12-27 · phase 1 · Approval 3 is used: run 52045561627 on 6137e5081, the job `windows` alone. The red test above touches nothing that it runs. GitHub gave the id, and it could be read at once, so D9 stands as it is.
+- 2026-12-27 · phase 2 · `--program` refuses a filter text too: with one, the acceptance program may be left out, and no part needs it. The stub programs end in `.exe` on Windows now, so `test_core_runs_both_assemblies` passes on this PC as well.
