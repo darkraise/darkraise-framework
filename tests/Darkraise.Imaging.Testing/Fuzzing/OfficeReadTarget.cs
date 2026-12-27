@@ -87,7 +87,9 @@ public static class OfficeReadTarget
                     // Not GetText, which has the signs of lists: a copy counts with plain numbers.
                     var text = new StringBuilder();
                     Append(text, document.Blocks);
-                    return Compare(kind, text.ToString(), isSaved, document.Save, token);
+                    // Rows and cells without anything get an empty paragraph in a new document.
+                    string words = string.Join('\n', text.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries));
+                    return Compare(kind, words, isSaved, document.Save, token);
                 }
 
             case OfficeKind.Workbook:
@@ -104,8 +106,8 @@ public static class OfficeReadTarget
                 {
                     HarmlessHtml.Check(show.ToHtml());
                     // The rows of a new table are all as long as the longest.
-                    string words = string.Join('\n', show.GetText().Split('\n').Select(line => line.TrimEnd('\t')));
-                    return Compare(kind, words, isSaved, show.Save, token);
+                    string lines = string.Join('\n', show.GetText().Split('\n').Select(line => line.TrimEnd('\t')));
+                    return Compare(kind, lines, isSaved, show.Save, token);
                 }
 
             default:
@@ -122,12 +124,7 @@ public static class OfficeReadTarget
             else
             {
                 foreach (WordCell cell in ((WordTable)block).Rows.SelectMany(row => row.Cells))
-                {
                     Append(text, cell.Blocks);
-                    // A cell of a new document ends with a paragraph.
-                    if (cell.Blocks.LastOrDefault() is not WordParagraph)
-                        text.Append('\n');
-                }
             }
         }
     }
