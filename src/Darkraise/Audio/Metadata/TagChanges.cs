@@ -6,10 +6,14 @@ internal sealed class TagChanges
     // What the caller calls them.
     private const string ArgumentName = "tags";
 
+    private readonly Dictionary<string, IReadOnlyList<string>> _others;
+
     internal TagChanges(AudioTags before, AudioTags after)
     {
         Before = before;
         After = after;
+        _others = ByName(after);
+        Dictionary<string, IReadOnlyList<string>> others = ByName(before);
         Title = before.Title != after.Title;
         Album = before.Album != after.Album;
         Artists = !before.Artists.SequenceEqual(after.Artists);
@@ -27,9 +31,9 @@ internal sealed class TagChanges
         Chapters = !before.Chapters.SequenceEqual(after.Chapters);
         Other =
         [
-            .. before
-                .Other.Keys.Union(after.Other.Keys, StringComparer.OrdinalIgnoreCase)
-                .Where(name => !Values(before, name).SequenceEqual(Values(after, name))),
+            .. others
+                .Keys.Union(_others.Keys, StringComparer.OrdinalIgnoreCase)
+                .Where(name => !others.GetValueOrDefault(name, []).SequenceEqual(_others.GetValueOrDefault(name, []))),
         ];
         IsEmpty =
             !(Title || Album || Artists || AlbumArtists || Composers || Genres || Track || Disc || Date || Comment || Lyrics)
@@ -77,13 +81,16 @@ internal sealed class TagChanges
     internal bool IsEmpty { get; }
 
     /// <summary>The other texts of a name after the change.</summary>
-    internal IReadOnlyList<string> ValuesOf(string name) => Values(After, name);
+    internal IReadOnlyList<string> ValuesOf(string name) => _others.GetValueOrDefault(name, []);
 
     // The caller's dictionary may tell upper from lower case.
-    private static IReadOnlyList<string> Values(AudioTags tags, string name) =>
-        tags.Other.TryGetValue(name, out IReadOnlyList<string>? values)
-            ? values
-            : tags.Other.FirstOrDefault(one => one.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value ?? [];
+    private static Dictionary<string, IReadOnlyList<string>> ByName(AudioTags tags)
+    {
+        var all = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string name, IReadOnlyList<string> texts) in tags.Other)
+            all.TryAdd(name, texts);
+        return all;
+    }
 
     /// <summary>Refuses what no file can hold.</summary>
     internal void Check()
@@ -130,7 +137,7 @@ internal sealed class TagChanges
         }
     }
 
-    private sealed class PictureComparer : IEqualityComparer<AudioPicture>
+    internal sealed class PictureComparer : IEqualityComparer<AudioPicture>
     {
         internal static readonly PictureComparer Instance = new();
 
@@ -142,6 +149,11 @@ internal sealed class TagChanges
             && x.Description == y.Description
             && x.Data.Span.SequenceEqual(y.Data.Span);
 
-        public int GetHashCode(AudioPicture one) => one.Data.Length;
+        public int GetHashCode(AudioPicture one)
+        {
+            var hash = new HashCode();
+            hash.AddBytes(one.Data.Span);
+            return hash.ToHashCode();
+        }
     }
 }

@@ -27,27 +27,32 @@ internal sealed class VorbisComment
     private static readonly string[] s_publisher = ["PUBLISHER", "ORGANIZATION", "LABEL"];
     private static readonly string[] s_pictures = [PictureName, "COVERART", "COVERARTMIME"];
 
+    private static readonly string[][] s_groups =
+    [
+        s_title,
+        s_album,
+        s_artists,
+        s_albumArtists,
+        s_composers,
+        s_genres,
+        s_track,
+        s_trackCount,
+        s_disc,
+        s_discCount,
+        s_date,
+        s_comment,
+        s_lyrics,
+        s_copyright,
+        s_publisher,
+    ];
+
     private static readonly HashSet<string> s_known = new(
-        [
-            .. s_title,
-            .. s_album,
-            .. s_artists,
-            .. s_albumArtists,
-            .. s_composers,
-            .. s_genres,
-            .. s_track,
-            .. s_trackCount,
-            .. s_disc,
-            .. s_discCount,
-            .. s_date,
-            .. s_comment,
-            .. s_lyrics,
-            .. s_copyright,
-            .. s_publisher,
-            .. s_pictures,
-        ],
+        [.. s_groups.SelectMany(names => names), .. s_pictures],
         StringComparer.OrdinalIgnoreCase
     );
+
+    // The pictures of the file as they are written there.
+    private readonly Dictionary<AudioPicture, ReadOnlyMemory<byte>> _pictures = new(TagChanges.PictureComparer.Instance);
 
     private byte[] _vendor = [.. "Darkraise"u8];
 
@@ -90,6 +95,9 @@ internal sealed class VorbisComment
     {
         (int? track, int? trackCount) = TagFields.ReadPair(First(s_track));
         (int? disc, int? discCount) = TagFields.ReadPair(First(s_disc));
+        // Of several names for one thing only one counts; the texts of the others are shown as they are.
+        HashSet<string> read = new(s_pictures, StringComparer.OrdinalIgnoreCase);
+        read.UnionWith(s_groups.Select(NameIn).OfType<string>());
         return new()
         {
             Title = First(s_title),
@@ -111,7 +119,7 @@ internal sealed class VorbisComment
             Chapters = ReadChapters(),
             Other = TagFields.Others(
                 _comments
-                    .Where(one => one.Name is not null && !s_known.Contains(one.Name) && ChapterOf(one.Name) is null)
+                    .Where(one => one.Name is not null && !read.Contains(one.Name) && ChapterOf(one.Name) is null)
                     .Select(one => (one.Name!.ToUpperInvariant(), TextOf(one)))
             ),
         };
@@ -141,27 +149,26 @@ internal sealed class VorbisComment
         Set(
             changes.Pictures,
             s_pictures,
-            withPictures ? tags.Pictures.Select(one => Convert.ToBase64String(WritePicture(one))) : []
+            withPictures
+                ?
+                [
+                    .. tags.Pictures.Select(one =>
+                        Convert.ToBase64String(
+                            _pictures.TryGetValue(one, out ReadOnlyMemory<byte> block) ? block.Span : WritePicture(one)
+                        )
+                    ),
+                ]
+                : []
         );
-        foreach (string name in changes.Other)
-        {
-            IReadOnlyList<string> texts = changes.ValuesOf(name);
-            if (texts.Count == 0)
-            {
-                Set(true, [name], texts);
-                continue;
-            }
-
-            if (name.AsSpan().IndexOfAnyExceptInRange(' ', '}') >= 0 || name.Contains('=', StringComparison.Ordinal))
-                throw new ArgumentException($"A Vorbis comment cannot have the name '{name}'.", nameof(changes));
-            if (s_known.Contains(name) || ChapterOf(name) is not null)
-                throw new ArgumentException($"'{name}' has a property of its own.", nameof(changes));
-            Set(true, [name], texts);
-        }
+        TagFields.Replace(
+            _comments,
+            one => one.Name,
+            [.. changes.Other.Select(name => (name, MakeOther(name, changes.ValuesOf(name))))]
+        );
 
         if (!changes.Chapters)
             return;
-        _comments.RemoveAll(one => one.Name is not null && ChapterOf(one.Name) is not null);
+        Dictionary<TimeSpan, List<(string Suffix, string Text)>> others = TakeChapters();
         int number = 0;
         foreach (AudioChapter chapter in tags.Chapters)
         {
@@ -172,7 +179,56 @@ internal sealed class VorbisComment
             );
             Add(name, start);
             Add(name + "NAME", chapter.Title);
+            if (!others.Remove(chapter.Start, out List<(string Suffix, string Text)>? kept))
+                continue;
+            foreach ((string suffix, string text) in kept)
+                Add(name + suffix, text);
         }
+    }
+
+    private (string? Name, byte[] Text)[] MakeOther(string name, IReadOnlyList<string> texts)
+    {
+        if (texts.Count == 0)
+            return [];
+        if (name.AsSpan().IndexOfAnyExceptInRange(' ', '}') >= 0 || name.Contains('=', StringComparison.Ordinal))
+            throw new ArgumentException($"A Vorbis comment cannot have the name '{name}'.", nameof(name));
+        if (ChapterOf(name) is not null || (s_known.Contains(name) && !IsHidden(name)))
+            throw new ArgumentException($"'{name}' has a property of its own.", nameof(name));
+        return [.. texts.Select(text => Make(name, text))];
+    }
+
+    // Whether the file has a name that counts before this one for the same thing.
+    private bool IsHidden(string name) =>
+        s_groups.FirstOrDefault(names => names.Contains(name, StringComparer.OrdinalIgnoreCase)) is { } names
+        && names.TakeWhile(one => !one.Equals(name, StringComparison.OrdinalIgnoreCase)).Any(Has);
+
+    // Takes the chapters out, and gives back what they have besides their titles, by their starts.
+    private Dictionary<TimeSpan, List<(string Suffix, string Text)>> TakeChapters()
+    {
+        var starts = new Dictionary<int, TimeSpan>();
+        var others = new Dictionary<TimeSpan, List<(string, string)>>();
+        foreach ((string? Name, byte[] Text) one in _comments)
+        {
+            if (one.Name is not null && ChapterOf(one.Name) is (var number, "") && ReadTime(TextOf(one)) is { } start)
+                starts.TryAdd(number, start);
+        }
+
+        foreach ((string? Name, byte[] Text) one in _comments)
+        {
+            if (
+                one.Name is null
+                || ChapterOf(one.Name) is not (var number, { Length: > 0 } suffix)
+                || suffix.Equals("NAME", StringComparison.OrdinalIgnoreCase)
+                || !starts.TryGetValue(number, out TimeSpan start)
+            )
+                continue;
+            if (!others.TryGetValue(start, out List<(string, string)>? all))
+                others.Add(start, all = []);
+            all.Add((suffix, TextOf(one)));
+        }
+
+        _comments.RemoveAll(one => one.Name is not null && ChapterOf(one.Name) is not null);
+        return others;
     }
 
     private static string TextOf((string? Name, byte[] Text) comment) =>
@@ -181,8 +237,10 @@ internal sealed class VorbisComment
     private bool Has(string name) => _comments.Any(one => name.Equals(one.Name, StringComparison.OrdinalIgnoreCase));
 
     // Of several names for one thing, the first that the file has counts.
+    private string? NameIn(string[] names) => names.FirstOrDefault(Has);
+
     private string[] All(string[] names) =>
-        names.FirstOrDefault(Has) is { } name
+        NameIn(names) is { } name
             ? [.. _comments.Where(one => name.Equals(one.Name, StringComparison.OrdinalIgnoreCase)).Select(TextOf)]
             : [];
 
@@ -190,13 +248,21 @@ internal sealed class VorbisComment
 
     private void Set(bool isChanged, string[] names, string? text) => Set(isChanged, names, text is null ? [] : [text]);
 
-    private void Set(bool isChanged, string[] names, IEnumerable<string> texts)
+    // Without a new text all names go, or the next one would count.
+    private void Set(bool isChanged, string[] names, IReadOnlyList<string> texts)
     {
         if (!isChanged)
             return;
-        int at = _comments.FindIndex(one => names.Contains(one.Name, StringComparer.OrdinalIgnoreCase));
-        _comments.RemoveAll(one => names.Contains(one.Name, StringComparer.OrdinalIgnoreCase));
-        _comments.InsertRange(at < 0 ? _comments.Count : at, texts.Select(text => Make(names[0], text)));
+        string name = NameIn(names) ?? names[0];
+        string[] old = texts.Count == 0 || names == s_pictures ? names : [name];
+        int at = _comments.FindIndex(IsOld);
+        _comments.RemoveAll(IsOld);
+        _comments.InsertRange(
+            at < 0 ? _comments.Count : at,
+            texts.Select(text => Make(names == s_pictures ? PictureName : name, text))
+        );
+
+        bool IsOld((string? Name, byte[] Text) one) => old.Contains(one.Name, StringComparer.OrdinalIgnoreCase);
     }
 
     private void Add(string name, string text) => _comments.Add(Make(name, text));
@@ -218,8 +284,10 @@ internal sealed class VorbisComment
             ReadOnlyMemory<byte> bytes = data.AsMemory(0, length);
             if (!isPlain)
             {
-                if (ReadPicture(bytes) is { } picture)
-                    pictures.Add(picture);
+                if (ReadPicture(bytes) is not { } picture)
+                    continue;
+                pictures.Add(picture);
+                _pictures.TryAdd(picture, bytes);
             }
             else if (AudioPicture.FindMediaType(bytes.Span) is { } mediaType)
                 pictures.Add(new(AudioPictureKind.FrontCover, mediaType, bytes));

@@ -42,22 +42,7 @@ internal static class Id3Chapters
             if (frame.Id != "CHAP" || HeadLength("CHAP", frame.Data) is not { } head)
                 continue;
             uint start = BinaryPrimitives.ReadUInt32BigEndian(frame.Data.AsSpan(head - 16));
-            string title = "";
-            ReadOnlySpan<byte> left = frame.Data.AsSpan(head);
-            while (left.Length > 10)
-            {
-                int size = Id3Writer.ReadSize(left[4..]);
-                if (size > left.Length - 10)
-                    break;
-                if (left.StartsWith("TIT2"u8) && size > 1)
-                {
-                    title = Id3Text.ReadFirst(left[10], left.Slice(11, size - 1));
-                    break;
-                }
-
-                left = left[(10 + size)..];
-            }
-
+            (string title, _) = Split(frame.Data.AsSpan(head));
             if (start != uint.MaxValue)
                 chapters.Add(new(TimeSpan.FromMilliseconds(start), title));
         }
@@ -65,8 +50,42 @@ internal static class Id3Chapters
         return [.. chapters.OrderBy(chapter => chapter.Start)];
     }
 
-    internal static List<Id3Frame> Write(IReadOnlyList<AudioChapter> chapters, TimeSpan? duration)
+    // The title of a chapter, and its other frames: a picture or an address.
+    private static (string Title, byte[] Others) Split(ReadOnlySpan<byte> frames)
     {
+        string? title = null;
+        using var others = new MemoryStream();
+        while (frames.Length > 10)
+        {
+            int size = Id3Writer.ReadSize(frames[4..]);
+            if (size > frames.Length - 10)
+                break;
+            if (!frames.StartsWith("TIT2"u8))
+                others.Write(frames[..(10 + size)]);
+            else if (size > 1)
+                title ??= Id3Text.ReadFirst(frames[10], frames.Slice(11, size - 1));
+            frames = frames[(10 + size)..];
+        }
+
+        return (title ?? "", others.ToArray());
+    }
+
+    /// <summary>Writes chapters.</summary>
+    /// <param name="chapters">The chapters.</param>
+    /// <param name="duration">How long the file plays.</param>
+    /// <param name="old">The frames of the file. What a chapter that starts at the same time has besides its title is kept.</param>
+    internal static List<Id3Frame> Write(IReadOnlyList<AudioChapter> chapters, TimeSpan? duration, List<Id3Frame> old)
+    {
+        var others = new Dictionary<uint, byte[]>();
+        foreach (Id3Frame frame in old)
+        {
+            if (frame.Id == "CHAP" && HeadLength("CHAP", frame.Data) is { } head)
+                others.TryAdd(
+                    BinaryPrimitives.ReadUInt32BigEndian(frame.Data.AsSpan(head - 16)),
+                    Split(frame.Data.AsSpan(head)).Others
+                );
+        }
+
         var frames = new List<Id3Frame>();
         if (chapters.Count == 0)
             return frames;
@@ -96,6 +115,8 @@ internal static class Id3Chapters
             numbers[8..].Fill(0xFF);
             stream.Write(numbers);
             Id3Writer.WriteFrame(stream, new("TIT2", Id3Text.Write(chapters[i].Title)));
+            if (others.Remove(start, out byte[]? kept))
+                stream.Write(kept);
             frames.Add(new("CHAP", stream.ToArray()));
         }
 

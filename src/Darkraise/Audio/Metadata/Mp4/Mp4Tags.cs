@@ -60,7 +60,8 @@ internal sealed class Mp4Tags
     internal AudioTagInfo Info { get; }
 
     private bool HasOtherItems =>
-        _moov.Find("udta", "meta", "hdlr")?.Data is { Length: >= 12 } handler && !handler.AsSpan(8, 4).SequenceEqual("mdir"u8);
+        (_moov.Find("udta", "meta") ?? _moov.Find("meta"))?.Find("hdlr")?.Data is { Length: >= 12 } handler
+        && !handler.AsSpan(8, 4).SequenceEqual("mdir"u8);
 
     private Mp4Box ReadPart((string Type, long Offset, int Header, long Length) part) =>
         Mp4Box.ReadAll(_source, _source.Read(part.Offset, part.Length), 0, "the file", out _)[0];
@@ -83,8 +84,7 @@ internal sealed class Mp4Tags
                 pieces[0] == 1 && pieces.Length >= 12
                     ? BinaryPrimitives.ReadUInt64BigEndian(pieces.AsSpan(4))
                     : BinaryPrimitives.ReadUInt32BigEndian(pieces.AsSpan(4));
-        double seconds = scale == 0 ? 0 : (double)duration / scale;
-        return seconds is > 0 and < 1e10 ? TimeSpan.FromSeconds(seconds) : null;
+        return scale == 0 || duration == 0 ? null : TagFields.ReadSeconds((double)duration / scale);
     }
 
     internal void Write(TagChanges changes, Stream destination)
@@ -103,7 +103,7 @@ internal sealed class Mp4Tags
 
         new Mp4Items(Items()).Apply(changes);
         (byte[] Texts, Mp4Box Place)? text =
-            changes.Chapters || isOwn ? Mp4Chapters.Replace(_moov, changes.After.Chapters, Info.Duration) : null;
+            changes.Chapters || isOwn ? Mp4Chapters.Replace(_moov, changes.After.Chapters, Info.Duration, start) : null;
         int extra = text is { } own ? own.Texts.Length + 8 : 0;
 
         List<(Mp4Box Table, long[] Offsets)> tables = [.. Tables(text?.Place)];
@@ -127,7 +127,7 @@ internal sealed class Mp4Tags
 
         WriteTables(tables, end, added, isWide);
         if (text is { } chapters)
-            BinaryPrimitives.WriteUInt32BigEndian(chapters.Place.Data.AsSpan(8), checked((uint)(start + _moov.Length + 8)));
+            Mp4Chapters.WritePlace(chapters.Place, start + _moov.Length + 8);
         List<(long Offset, byte[] Bytes)> patches = added == 0 ? [] : FindPatches(next, end, added);
 
         _source.Copy(0, start, destination);
@@ -296,8 +296,12 @@ internal sealed class Mp4Tags
             var moved = new byte[bytes.Length];
             if (isLong)
                 BinaryPrimitives.WriteInt64BigEndian(moved, place + added);
+            else if (place + added <= uint.MaxValue)
+                BinaryPrimitives.WriteUInt32BigEndian(moved, (uint)(place + added));
             else
-                BinaryPrimitives.WriteUInt32BigEndian(moved, checked((uint)(place + added)));
+                throw new UnsupportedFormatException(
+                    "The places of the MP4 file no longer fit its index; its tags cannot be written."
+                );
             patches.Add((offset, moved));
         }
 

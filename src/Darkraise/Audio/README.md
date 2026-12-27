@@ -125,15 +125,18 @@ AudioTagFile.Save("book.m4b", tags);
   place for. The same tags give the same file. `Save` writes beside the file and then replaces it.
 - **`Other`** holds the texts without a property of their own, by the name they have in the file: `TXXX` descriptions and frame
   names such as `TBPM` in ID3, iTunes' types such as `tmpo` and its free names in MP4 (`space:name` when the space is not
-  iTunes'), field names in FLAC and Ogg. Numbers of MP4 files are texts here.
+  iTunes'), field names in FLAC and Ogg. Numbers of MP4 files are texts here. Where a FLAC or Ogg file has two names for one
+  thing (`COMMENT` and `DESCRIPTION`), the one that does not count is here too; without a comment, both go.
 - **Chapters** are ID3's `CHAP` and `CTOC` frames, `CHAPTER001` fields in FLAC and Ogg, and in MP4 both a track of texts, as
   Apple's programs read it, and Nero's list, which holds up to 255. Times are written in milliseconds.
-- **ID3** is written as version 2.4 in UTF-8, whatever version the file had; encrypted frames cannot come along. The old tag at
-  the end of a file fills gaps when it is read, and is kept up to date but never added. An APE tag is neither read nor changed.
+- **ID3** is written as version 2.4 in UTF-8, whatever version the file had. Encrypted frames, those of 2.2 without a name in
+  2.4, and `RVAD` and `EQUA` cannot come along. The old tag at the end of a file fills gaps when it is read, and is kept up to
+  date but never added. An APE tag is neither read nor changed.
 - **The place.** A new tag takes the place of the old one when it fits, and otherwise leaves 2 KiB free for the next change. In
   MP4 files the tables of places follow the sound, also in files in pieces.
-- **Refused** with `UnsupportedFormatException`: FLAC in Ogg, raw AAC, WAV and WMA, encrypted MP4 files and those with QuickTime's
-  own form of tags (for writing), and Ogg files whose sound begins on a page of the headers (for writing).
+- **Refused** with `UnsupportedFormatException`: FLAC in Ogg, raw AAC, WAV and WMA (with MPEG sound too), encrypted MP4 files
+  and those with QuickTime's own form of tags (for writing), and Ogg files whose sound begins on a page of the headers (for
+  writing).
 - `AudioTagOptions` limits what a file can make the reader load and do. `Duration` is null when the file does not say it and it
   cannot be measured from its frames.
 

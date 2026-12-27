@@ -408,6 +408,173 @@ public sealed class AudioTagFileTests
         Assert.Equal("New", Read(Write(file, tags with { Title = "New" })).Tags.Title);
     }
 
+    [Fact]
+    public void Of_two_names_for_one_thing_only_the_one_that_counts_changes()
+    {
+        byte[] file = Flac("COMMENT=a", "DESCRIPTION=b", "YEAR=1999", "LABEL=c");
+
+        AudioTags read = Read(file).Tags;
+        AudioTags changed = Read(Write(file, read with { Comment = "new", Date = "2001" })).Tags;
+        AudioTags cleared = Read(
+            Write(file, read with { Comment = null, Other = new Dictionary<string, IReadOnlyList<string>>() })
+        ).Tags;
+
+        Assert.Equal(("a", "1999", "c"), (read.Comment, read.Date, read.Publisher));
+        Assert.Equal(["b"], read.Other["DESCRIPTION"]);
+        Assert.Equal(("new", "2001"), (changed.Comment, changed.Date));
+        Assert.Equal(["b"], changed.Other["DESCRIPTION"]);
+        Assert.Null(cleared.Comment);
+        Assert.Contains(
+            "YEAR=2001",
+            Encoding.Latin1.GetString(Write(file, read with { Date = "2001" })),
+            StringComparison.Ordinal
+        );
+        Assert.Throws<ArgumentException>(() => Write(Flac("LABEL=c"), Named("PUBLISHER", "x") with { Publisher = "c" }));
+    }
+
+    [Fact]
+    public void What_stands_beside_a_change_is_kept()
+    {
+        // A picture of 7 x 9 pixels, 24 bits, and a block that is no picture.
+        byte[] picture =
+        [
+            .. Big(3),
+            .. Big(9),
+            .. "image/png"u8,
+            .. Big(0),
+            .. Big(7),
+            .. Big(9),
+            .. Big(24),
+            .. Big(0),
+            .. Big((uint)s_png.Length),
+            .. s_png,
+        ];
+        byte[] flac = Flac((6, picture), (6, [1, 2]));
+        byte[] frames =
+        [
+            .. Frame24("COMM", [3, .. "engName\0Old"u8]),
+            .. Frame24(
+                "CHAP",
+                [
+                    .. "a\0"u8,
+                    .. Big(0),
+                    .. Big(9),
+                    .. Big(0),
+                    .. Big(0),
+                    .. Frame24("TIT2", [3, .. "One"u8]),
+                    .. Frame24("WXXX", [3, 0, .. "http://a"u8]),
+                ]
+            ),
+        ];
+        byte[] mp3 = Tag(4, 0, frames, Sound(3));
+        AudioTags tags = Read(mp3).Tags;
+
+        byte[] flac2 = Write(
+            flac,
+            Read(flac).Tags with
+            {
+                Pictures = [.. Read(flac).Tags.Pictures, AudioPicture.FrontCover((byte[])[.. s_png, 1])],
+            }
+        );
+        byte[] mp32 = Write(mp3, tags with { Comment = "New", Chapters = [tags.Chapters[0] with { Title = "Two" }] });
+        byte[] links = Flac("CHAPTER001=00:00:01.5", "CHAPTER001NAME=One", "CHAPTER001URL=http://a");
+        byte[] links2 = Write(
+            links,
+            Read(links).Tags with
+            {
+                Chapters = [new(TimeSpan.Zero, "New"), new(TimeSpan.FromSeconds(1.5), "Two")],
+            }
+        );
+
+        Assert.Equal(2, Read(flac2).Tags.Pictures.Count);
+        Assert.True(flac2.AsSpan().IndexOf(picture) > 0 && flac2.AsSpan().IndexOf((ReadOnlySpan<byte>)[6, 0, 0, 2, 1, 2]) > 0);
+        Assert.True(mp32.AsSpan().IndexOf("engName\0New"u8) > 0);
+        Assert.True(mp32.AsSpan().IndexOf("http://a"u8) > 0);
+        Assert.Equal("Two", Read(mp32).Tags.Chapters[0].Title);
+        Assert.True(links2.AsSpan().IndexOf("CHAPTER002URL=http://a"u8) > 0);
+    }
+
+    [Fact]
+    public void Numbers_past_every_time_and_place_end_in_the_known_ways()
+    {
+        byte[] opus = [.. Make("opus")[..^31], .. Page(4, long.MaxValue, 2, [1, 2, 3])];
+        byte[] damaged = Tag(4, 0, Frame24("TIT2", [0, 0, 0, 9, 0x78, 0x20, 0, 0, 0, 0], 0x09), Sound(3));
+
+        Assert.Null(Read(opus).Duration);
+        Assert.Null(Read(damaged).Tags.Title);
+    }
+
+    [Fact]
+    public void Sound_in_a_file_of_another_kind_is_not_taken_for_MP3()
+    {
+        byte[] wave = [.. "RIFF"u8, 0, 0, 0, 0, .. "WAVEfmt "u8, .. Sound(3)];
+
+        Assert.Throws<UnsupportedFormatException>(() => Read(wave));
+        Assert.Throws<UnsupportedFormatException>(() => Read(Tag(4, 0, Frame24("TIT2", [3, (byte)'a']), wave)));
+    }
+
+    [Fact]
+    public void A_tag_of_another_kind_behind_the_sound_plays_no_time()
+    {
+        byte[] ape = [.. new byte[100_000], .. "APETAGEX"u8, 0xD0, 7, 0, 0, .. Little(100_032), .. new byte[16]];
+
+        TimeSpan? plain = Read(Sound(100)).Duration;
+
+        Assert.Equal(plain, Read([.. Sound(100), .. ape]).Duration);
+    }
+
+    [Fact]
+    public void The_space_of_a_free_field_and_a_first_chapter_without_a_title_stay()
+    {
+        byte[] file = Write(Make("mp4"), Named("org.example:Key", "a"));
+        file.AsSpan(file.AsSpan().IndexOf("org.example"u8) + 3, 1)[0] = (byte)'_';
+        AudioTags tags = Read(file).Tags;
+
+        byte[] changed = Write(file, Named("org_example:Key", "b"));
+        AudioChapter[] chapters = [new(TimeSpan.Zero, ""), new(TimeSpan.FromSeconds(1), "One")];
+
+        Assert.Equal(["a"], tags.Other["org_example:Key"]);
+        Assert.Equal(["b"], Read(changed).Tags.Other["org_example:Key"]);
+        Assert.True(changed.AsSpan().IndexOf("com.apple.iTunes"u8) < 0);
+        Assert.Equal(chapters, Read(Write(Make("mp4"), new() { Chapters = chapters })).Tags.Chapters);
+        Assert.Equal(chapters[1..], Read(Write(Make("mp4"), new() { Chapters = chapters[1..] })).Tags.Chapters);
+    }
+
+    private static byte[] Little(uint number) => [(byte)number, (byte)(number >> 8), (byte)(number >> 16), (byte)(number >> 24)];
+
+    private static byte[] Flac(params string[] comments) =>
+        Flac(
+            (
+                4,
+                [
+                    .. Little(0),
+                    .. Little((uint)comments.Length),
+                    .. comments.SelectMany(one => (byte[])[.. Little((uint)one.Length), .. Encoding.Latin1.GetBytes(one)]),
+                ]
+            )
+        );
+
+    private static byte[] Flac(params (byte Type, byte[] Data)[] blocks)
+    {
+        byte[] file = Make("flac");
+        file[4] = 0;
+        byte[] all =
+        [
+            .. blocks.SelectMany(
+                (one, i) =>
+                    (byte[])
+                        [
+                            (byte)(one.Type | (i == blocks.Length - 1 ? 0x80 : 0)),
+                            0,
+                            (byte)(one.Data.Length >> 8),
+                            (byte)one.Data.Length,
+                            .. one.Data,
+                        ]
+            ),
+        ];
+        return [.. file[..42], .. all, .. file[42..]];
+    }
+
     private static AudioTags Named(string name, string text) =>
         new() { Other = new Dictionary<string, IReadOnlyList<string>> { [name] = [text] } };
 

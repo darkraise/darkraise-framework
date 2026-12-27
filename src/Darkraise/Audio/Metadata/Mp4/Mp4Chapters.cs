@@ -13,9 +13,11 @@ internal static class Mp4Chapters
     private const int Scale = 1000;
 
     internal static List<AudioChapter> Read(TagSource source, Mp4Box moov) =>
-        FindTrack(moov) is { } track && ReadTrack(source, track) is { Count: > 0 } chapters
+        ReadList(moov.Find("udta", "chpl")?.Data ?? []) is var list
+        && FindTrack(moov) is { } track
+        && ReadTrack(source, track, list is [{ Start.Ticks: 0 }, ..]) is { Count: > 0 } chapters
             ? chapters
-            : ReadList(moov.Find("udta", "chpl")?.Data ?? []);
+            : list;
 
     internal static uint IdOf(Mp4Box track) =>
         track.Find("tkhd")?.Data is { Length: >= 24 } data
@@ -114,7 +116,7 @@ internal static class Mp4Chapters
 
     private static uint Number(byte[] data, int at) => BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(at));
 
-    private static List<AudioChapter>? ReadTrack(TagSource source, Mp4Box track)
+    private static List<AudioChapter>? ReadTrack(TagSource source, Mp4Box track, bool isFirstReal)
     {
         byte[] header = track.Find("mdia", "mdhd")?.Data ?? [];
         if (header.Length < 24)
@@ -147,8 +149,8 @@ internal static class Mp4Chapters
             chapters.Add(new(TimeSpan.FromTicks((long)ticks), title));
         }
 
-        // What comes before the first chapter is a text without letters.
-        if (chapters.Count > 1 && chapters[0].Title.Length == 0)
+        // What comes before the first chapter is a text without letters, unless the list says that it is a chapter.
+        if (!isFirstReal && chapters.Count > 1 && chapters[0].Title.Length == 0)
             chapters.RemoveAt(0);
         return chapters;
     }
@@ -157,8 +159,14 @@ internal static class Mp4Chapters
     /// <param name="moov">The tables of the file.</param>
     /// <param name="chapters">The new chapters.</param>
     /// <param name="duration">How long the file plays.</param>
+    /// <param name="start">Where the tables are in the file; the texts come behind them.</param>
     /// <returns>The texts of the new track, which the file must have somewhere, and what is told where.</returns>
-    internal static (byte[] Texts, Mp4Box Place)? Replace(Mp4Box moov, IReadOnlyList<AudioChapter> chapters, TimeSpan? duration)
+    internal static (byte[] Texts, Mp4Box Place)? Replace(
+        Mp4Box moov,
+        IReadOnlyList<AudioChapter> chapters,
+        TimeSpan? duration,
+        long start
+    )
     {
         List<Mp4Box> parts = moov.Children!;
         // Not that of the old chapters, of which more may follow in pieces behind.
@@ -194,7 +202,10 @@ internal static class Mp4Chapters
         long end = Math.Max(starts[^1].Start + 1, (long)(duration?.TotalMilliseconds ?? 0));
         byte[][] texts = [.. starts.Select(one => WriteText(one.Title))];
         uint movieScale = Number(movie.Data, movie.Data[0] == 1 ? 20 : 12);
-        var place = Mp4Box.Of("stco", Table(1, 0));
+        // A file in pieces has the usual values for the pieces of each track.
+        moov.Find("mvex")?.Children!.Add(Mp4Box.Of("trex", Bytes(0, number, 1, 0, 0, 0)));
+        // The tables have less than 2 GiB.
+        Mp4Box place = start > int.MaxValue ? Mp4Box.Of("co64", Table(1, 0, 0)) : Mp4Box.Of("stco", Table(1, 0));
         parts.Insert(
             parts.FindLastIndex(one => one.Type == "trak") + 1,
             Mp4Box.With(
@@ -221,6 +232,15 @@ internal static class Mp4Chapters
             )
         );
         return ([.. texts.SelectMany(text => text)], place);
+    }
+
+    /// <summary>Writes where the texts of the new track are.</summary>
+    internal static void WritePlace(Mp4Box table, long offset)
+    {
+        if (table.Type == "co64")
+            BinaryPrimitives.WriteInt64BigEndian(table.Data.AsSpan(8), offset);
+        else
+            BinaryPrimitives.WriteUInt32BigEndian(table.Data.AsSpan(8), (uint)offset);
     }
 
     private static void Forget(Mp4Box track, uint id)

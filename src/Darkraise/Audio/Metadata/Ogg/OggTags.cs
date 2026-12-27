@@ -111,7 +111,7 @@ internal sealed class OggTags
             _isOpus ? AudioFormat.OggOpus : AudioFormat.OggVorbis,
             rate == 0 || end is not { } frames || frames < skipped
                 ? null
-                : TimeSpan.FromSeconds((double)(frames - skipped) / rate),
+                : TagFields.ReadSeconds((double)(frames - skipped) / rate),
             _comment.Read([], source)
         );
     }

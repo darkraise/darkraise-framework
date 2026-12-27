@@ -17,6 +17,7 @@ internal sealed class FlacTags
     private readonly long _end;
     private readonly List<(byte Type, byte[] Data)> _blocks = [];
     private readonly VorbisComment _comment = new();
+    private readonly Dictionary<AudioPicture, byte[]> _pictures = new(TagChanges.PictureComparer.Instance);
 
     /// <summary>Reads the blocks.</summary>
     /// <param name="source">The file.</param>
@@ -56,8 +57,10 @@ internal sealed class FlacTags
         var pictures = new List<AudioPicture>();
         foreach ((byte type, byte[] data) in _blocks)
         {
-            if (type == Picture && VorbisComment.ReadPicture(data) is { } picture)
-                pictures.Add(picture);
+            if (type != Picture || VorbisComment.ReadPicture(data) is not { } picture)
+                continue;
+            pictures.Add(picture);
+            _pictures.TryAdd(picture, data);
         }
 
         Info = new(
@@ -80,8 +83,13 @@ internal sealed class FlacTags
             blocks.Insert(1, (Comment, _comment.Write()));
         if (changes.Pictures)
         {
-            blocks.RemoveAll(one => one.Type == Picture);
-            blocks.AddRange(changes.After.Pictures.Select(one => (Picture, VorbisComment.WritePicture(one))));
+            blocks.RemoveAll(one => one.Type == Picture && VorbisComment.ReadPicture(one.Data) is not null);
+            // The block of a picture that stays says how large it is, too.
+            blocks.AddRange(
+                changes.After.Pictures.Select(one =>
+                    (Picture, _pictures.GetValueOrDefault(one) ?? VorbisComment.WritePicture(one))
+                )
+            );
         }
 
         if (blocks.Any(one => one.Data.Length > MaxBlockBytes))

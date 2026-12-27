@@ -224,8 +224,20 @@ internal sealed class Mp4Items(List<Mp4Box> items)
                     ? null
                     : Mp4Box.With("covr", [.. tags.Pictures.Select(one => Data(TypeOf(one), one.Data.Span))])
             );
-        foreach (string name in changes.Other)
-            SetOther(name, changes.ValuesOf(name));
+        if (changes.Other.Count == 0)
+            return;
+        var old = new Dictionary<string, Mp4Box>(StringComparer.OrdinalIgnoreCase);
+        foreach (Mp4Box item in items)
+        {
+            if (NameOf(item) is { } name)
+                old.TryAdd(name, item);
+        }
+
+        TagFields.Replace(
+            items,
+            item => s_known.Contains(item.Type) ? null : NameOf(item),
+            [.. changes.Other.Select(name => (name, MakeOther(name, changes.ValuesOf(name), old.GetValueOrDefault(name))))]
+        );
     }
 
     private static int TypeOf(AudioPicture picture) =>
@@ -275,19 +287,23 @@ internal sealed class Mp4Items(List<Mp4Box> items)
         Replace(item => item.Type == type, number is null && count is null ? null : Mp4Box.With(type, Data(0, pair)));
     }
 
-    private void SetOther(string name, IReadOnlyList<string> texts)
+    private static Mp4Box[] MakeOther(string name, IReadOnlyList<string> texts, Mp4Box? old)
     {
-        Mp4Box? made = null;
-        if (texts.Count > 0)
-        {
-            // The types tell upper from lower case, but the names of the texts do not.
-            string? type =
-                items.Find(item => item.Type != Free && item.Type.Equals(name, StringComparison.OrdinalIgnoreCase))?.Type
-                ?? s_texts.Concat(s_numbers.Keys).FirstOrDefault(one => one.Equals(name, StringComparison.OrdinalIgnoreCase))
-                ?? (name is ['\u00A9', _, _, _] && name.All(letter => letter <= '\u00FF') ? name : null);
-            if (s_known.Contains(type ?? name))
-                throw new ArgumentException($"'{name}' has a property of its own.", nameof(name));
-            made = type is null
+        if (texts.Count == 0)
+            return [];
+        // A name that the file has in another space than its letters tell.
+        if (old?.Type == Free)
+            return [Mp4Box.With(Free, [.. old.Children!.Where(one => one.Type is "mean" or "name"), .. texts.Select(Text)])];
+        // The types tell upper from lower case, but the names of the texts do not.
+        string? type =
+            old?.Type
+            ?? s_texts.Concat(s_numbers.Keys).FirstOrDefault(one => one.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ?? (name is ['\u00A9', _, _, _] && name.All(letter => letter <= '\u00FF') ? name : null);
+        if (s_known.Contains(type ?? name))
+            throw new ArgumentException($"'{name}' has a property of its own.", nameof(name));
+        return
+        [
+            type is null
                 ? Mp4Box.With(Free, [.. NamesOf(name), .. texts.Select(Text)])
                 : Mp4Box.With(
                     type,
@@ -296,10 +312,8 @@ internal sealed class Mp4Items(List<Mp4Box> items)
                             s_numbers.TryGetValue(type, out int length) ? Number(name, text, length) : Text(text)
                         ),
                     ]
-                );
-        }
-
-        Replace(item => !s_known.Contains(item.Type) && name.Equals(NameOf(item), StringComparison.OrdinalIgnoreCase), made);
+                ),
+        ];
     }
 
     private static Mp4Box[] NamesOf(string name)

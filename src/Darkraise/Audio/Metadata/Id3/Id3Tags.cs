@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using Darkraise.Imaging;
 
@@ -7,6 +8,7 @@ namespace Darkraise.Audio.Metadata.Id3;
 internal sealed class Id3Tags
 {
     private const int OldLength = 128;
+    private const int ApeEndLength = 32;
 
     // The frames that have a property of their own.
     private static readonly HashSet<string> s_known =
@@ -38,7 +40,7 @@ internal sealed class Id3Tags
         _soundEnd = source.Length;
         if (source.Length - _soundStart >= OldLength && source.Peek(source.Length - OldLength, _old).StartsWith("TAG"u8))
             _soundEnd -= OldLength;
-        TimeSpan? duration = MpegFrames.Measure(source, _soundStart, _soundEnd);
+        TimeSpan? duration = MpegFrames.Measure(source, _soundStart, _soundEnd - ApeLength());
         if (duration is null)
             throw new UnsupportedFormatException("The file has no MPEG sound of layers I to III.");
         AudioTags tags = Read();
@@ -48,6 +50,17 @@ internal sealed class Id3Tags
     internal AudioTagInfo Info { get; }
 
     private bool HasOld => _soundEnd < _source.Length;
+
+    // How long a tag of another kind is that stands behind the sound.
+    private long ApeLength()
+    {
+        ReadOnlySpan<byte> end = _source.Peek(_soundEnd - ApeEndLength, stackalloc byte[ApeEndLength]);
+        if (end.Length < ApeEndLength || !end.StartsWith("APETAGEX"u8))
+            return 0;
+        bool hasStart = (end[23] & 0x80) != 0;
+        long length = BinaryPrimitives.ReadUInt32LittleEndian(end[12..]) + (hasStart ? ApeEndLength : 0L);
+        return length <= _soundEnd - _soundStart ? length : 0;
+    }
 
     private AudioTags Read()
     {
@@ -214,10 +227,17 @@ internal sealed class Id3Tags
         SetText(changes.Publisher, "TPUB", tags.Publisher);
         if (changes.Pictures)
             Replace(frame => frame.Id == "APIC" && ReadPicture(frame.Data) is not null, tags.Pictures.Select(WritePicture));
-        foreach (string name in changes.Other)
-            SetOther(name, changes.ValuesOf(name));
+        HashSet<string> ids = [.. _frames.Select(frame => frame.Id)];
+        TagFields.Replace(
+            _frames,
+            frame =>
+                frame.Id == "TXXX" ? NameOf(frame)
+                : frame.Id[0] == 'T' && !s_known.Contains(frame.Id) ? frame.Id
+                : null,
+            [.. changes.Other.Select(name => (name, MakeOther(name, changes.ValuesOf(name), ids)))]
+        );
         if (changes.Chapters)
-            Replace(frame => frame.Id is "CHAP" or "CTOC", Id3Chapters.Write(tags.Chapters, Info.Duration));
+            Replace(frame => frame.Id is "CHAP" or "CTOC", Id3Chapters.Write(tags.Chapters, Info.Duration, _frames));
         else
             ForgetPlaces();
 
@@ -257,33 +277,30 @@ internal sealed class Id3Tags
         if (!isChanged)
             return;
         int at = FindWords(id);
-        if (at >= 0)
-            _frames.RemoveAt(at);
         // XXX: the language is not known.
-        if (words is not null)
-            _frames.Insert(at < 0 ? _frames.Count : at, new(id, [3, .. "XXX\0"u8, .. Encoding.UTF8.GetBytes(words)]));
-    }
-
-    private void SetOther(string name, IReadOnlyList<string> texts)
-    {
-        string id = name.ToUpperInvariant();
-        Id3Frame[] frames = [];
-        if (texts.Count > 0)
+        byte[] head = [.. "XXX\0"u8];
+        if (at >= 0)
         {
-            if (s_known.Contains(id) || id == "TXXX")
-                throw new ArgumentException($"'{name}' has a property of its own.", nameof(name));
-            // A frame of the file or of the standard; all other names are those of texts that a user adds.
-            bool isFrame = id is ['T', _, _, _] && (_frames.Exists(frame => frame.Id == id) || Id3Reader.IsText(id));
-            frames = [isFrame ? new(id, Id3Text.Write(texts)) : new("TXXX", Id3Text.Write(texts.Prepend(name)))];
+            byte[] old = _frames[at].Data;
+            string name = Id3Text.ReadFirst(old[0], old.AsSpan(4));
+            head = [.. old.AsSpan(1, 3), .. Encoding.UTF8.GetBytes(name), 0];
+            _frames.RemoveAt(at);
         }
 
-        Replace(
-            frame =>
-                frame.Id == "TXXX"
-                    ? NameOf(frame).Equals(name, StringComparison.OrdinalIgnoreCase)
-                    : frame.Id == id && id[0] == 'T' && !s_known.Contains(id),
-            frames
-        );
+        if (words is not null)
+            _frames.Insert(at < 0 ? _frames.Count : at, new(id, [3, .. head, .. Encoding.UTF8.GetBytes(words)]));
+    }
+
+    private static Id3Frame[] MakeOther(string name, IReadOnlyList<string> texts, HashSet<string> ids)
+    {
+        if (texts.Count == 0)
+            return [];
+        string id = name.ToUpperInvariant();
+        if (s_known.Contains(id) || id == "TXXX")
+            throw new ArgumentException($"'{name}' has a property of its own.", nameof(name));
+        // A frame of the file or of the standard; all other names are those of texts that a user adds.
+        bool isFrame = id is ['T', _, _, _] && (ids.Contains(id) || Id3Reader.IsText(id));
+        return [isFrame ? new(id, Id3Text.Write(texts)) : new("TXXX", Id3Text.Write(texts.Prepend(name)))];
     }
 
     private static Id3Frame WritePicture(AudioPicture picture) =>

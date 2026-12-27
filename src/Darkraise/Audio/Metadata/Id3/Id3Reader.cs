@@ -178,7 +178,8 @@ internal static class Id3Reader
 
             return plain.ToArray();
         }
-        catch (InvalidDataException)
+        // The second is what .NET throws for data that needs a dictionary.
+        catch (Exception error) when (error is InvalidDataException or IOException)
         {
             return null;
         }

@@ -134,9 +134,25 @@ public static class AudioTagFile
             return (mp4.Info, mp4.Write);
         }
 
+        if (IsOther(start))
+            throw new UnsupportedFormatException("The file is of a kind whose tags are not read here.");
         var mp3 = new Id3Tags(source, tag);
         return (mp3.Info, mp3.Write);
     }
+
+    // Files that can have MPEG sound in them, or bytes that look like it.
+    private static bool IsOther(ReadOnlySpan<byte> start) =>
+        start.StartsWith("RIFF"u8)
+        || start.StartsWith("RF64"u8)
+        || start.StartsWith("FORM"u8)
+        || start.StartsWith("OggS"u8)
+        || start.StartsWith("MAC "u8)
+        || start.StartsWith("wvpk"u8)
+        || start.StartsWith("caff"u8)
+        || start.StartsWith("DSD "u8)
+        || start.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])
+        || start.StartsWith((ReadOnlySpan<byte>)[0x30, 0x26, 0xB2, 0x75])
+        || (start.Length == 8 && IsMp4(start[4..]));
 
     private static bool IsMp4(ReadOnlySpan<byte> type) =>
         type.SequenceEqual("ftyp"u8)
