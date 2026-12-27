@@ -92,7 +92,7 @@ internal static partial class FictionBookText
             Encoding? found = CodePagesEncodingProvider.Instance.GetEncoding(name) ?? Encoding.GetEncoding(name);
             return found.IsSingleByte || found.CodePage is 932 or 936 or 949 or 950 or 54936 ? found : null;
         }
-        catch (ArgumentException)
+        catch (Exception error) when (error is ArgumentException or NotSupportedException)
         {
             return null;
         }

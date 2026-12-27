@@ -148,6 +148,19 @@ public class FictionBookFileTests
         Assert.Contains("0001.xhtml#lost", Read(book, 1), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("utf-7")]
+    [InlineData("no-such-encoding")]
+    public void An_encoding_that_cannot_be_used_is_read_as_UTF8(string name)
+    {
+        string text =
+            $"<?xml version=\"1.0\" encoding=\"{name}\"?><FictionBook><body><section><p>één</p></section></body></FictionBook>";
+
+        using FictionBookFile book = FictionBookFile.Read(Encoding.UTF8.GetBytes(text));
+
+        Assert.Contains("één", Read(book, 0), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_book_may_be_packed()
     {
