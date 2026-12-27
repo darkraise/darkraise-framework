@@ -159,6 +159,98 @@ public sealed class PolygonReducerTests
     }
 
     [Fact]
+    public void ANarrowTip_KeepsTheOuterSize()
+    {
+        // A sheet with one thin spike up and one out to the side: each has next to no surface, so it is the first to go.
+        PolygonMesh sheet = Polygons.Grid(12, 12, (x, y) => (x, y) == (6, 6) ? 1.5f : 0.02f * ((x * y) % 3));
+        Vector3[] points = [.. sheet.Points.Span, new(15, 6.05f, 0)];
+        int[][] faces = [.. Faces(sheet), [(6 * 13) + 12, points.Length - 1, (7 * 13) + 12]];
+        PolygonMesh spiked = Polygons.Of(points, faces);
+
+        PolygonMesh less = Reduce(spiked, 24);
+
+        Assert.True(less.TriangleCount <= 24, $"{less.TriangleCount} triangles");
+        (Vector3 low, Vector3 high) = Box(less);
+        AssertNear(new Vector3(0, 0, 0), low, new Vector3(0.15f, 0.12f, 0.015f));
+        AssertNear(new Vector3(15, 12, 1.5f), high, new Vector3(0.15f, 0.12f, 0.015f));
+
+        static void AssertNear(Vector3 wanted, Vector3 found, Vector3 most) =>
+            Assert.True(
+                MathF.Abs(wanted.X - found.X) <= most.X
+                    && MathF.Abs(wanted.Y - found.Y) <= most.Y
+                    && MathF.Abs(wanted.Z - found.Z) <= most.Z,
+                $"{found}, expected {wanted}"
+            );
+    }
+
+    [Theory]
+    [InlineData(0.3f, false)]
+    [InlineData(-0.2f, true)]
+    public void ASmallPieceThroughALargeOne_GoesBeforeOneThatStandsFree(float lowest, bool goes)
+    {
+        // Two fins on a wavy sheet, two corners of which hold the outer size. The first fin is larger, so it goes last,
+        // but not where it passes through the sheet.
+        PolygonMesh sheet = Polygons.Grid(
+            10,
+            10,
+            (x, y) =>
+                (x, y) == (0, 0) ? 2
+                : (x, y) == (10, 0) ? -1
+                : 0.1f * MathF.Sin(x) * MathF.Cos(y)
+        );
+        Vector3[] first = [new(2.5f, 2.5f, lowest), new(3.1f, 2.5f, lowest), new(2.8f, 2.5f, lowest + 1.2f)];
+        Vector3[] second = [new(6.5f, 6.5f, 0.15f), new(7.1f, 6.5f, 0.15f), new(6.8f, 6.5f, 0.95f)];
+        int next = sheet.Points.Length;
+        PolygonMesh finned = Marked(
+            Polygons.Of(
+                [.. sheet.Points.Span, .. first, .. second],
+                [.. Faces(sheet), [next, next + 1, next + 2], [next + 3, next + 4, next + 5]]
+            ),
+            face => face == sheet.Sizes.Length
+        );
+
+        // The first of the numbers at which a fin is missing.
+        PolygonMesh less = Enumerable.Range(0, 190).Select(i => Reduce(finned, 200 - i)).First(mesh => Fins(mesh) < 2);
+
+        Assert.Equal(1, Fins(less));
+        Assert.Equal(!goes, less.Marks[0].Faces.ToArray().Contains(true));
+
+        static int Fins(PolygonMesh mesh) =>
+            Faces(mesh)
+                .Count(face => face.All(p => mesh.Points.Span[p].Y is 2.5f) || face.All(p => mesh.Points.Span[p].Y is 6.5f));
+    }
+
+    [Fact]
+    public void ASmallMaterial_KeepsItsShare_UntilTheNumberCannotBeReachedSo()
+    {
+        // Under a wavy sheet lie five small leaves of another material, each a triangle.
+        PolygonMesh sheet = Polygons.Grid(10, 10, (x, y) => 0.4f * MathF.Sin(x) * MathF.Cos(y));
+        Vector3[] leaves =
+        [
+            .. Enumerable
+                .Range(0, 5)
+                .SelectMany(i =>
+                    new Vector3[] { new(3 + (i * 0.1f), 3, -0.5f), new(3.1f + (i * 0.1f), 3, -0.5f), new(3, 3.1f, -0.5f) }
+                ),
+        ];
+        int first = sheet.Points.Length;
+        PolygonMesh both = WithMaterials(
+            Polygons.Of(
+                [.. sheet.Points.Span, .. leaves],
+                [
+                    .. Faces(sheet),
+                    .. Enumerable.Range(0, 5).Select(i => new[] { first + (i * 3), first + (i * 3) + 1, first + (i * 3) + 2 }),
+                ]
+            ),
+            face => face < sheet.Sizes.Length ? 0 : 1
+        );
+
+        Assert.Equal(5, Reduce(both, 60).FaceMaterials.ToArray().Count(m => m == 1));
+        Assert.Equal(2, Reduce(both, 24).FaceMaterials.ToArray().Count(m => m == 1));
+        Assert.Equal([0, 0, 1], Reduce(both, 3).FaceMaterials.ToArray());
+    }
+
+    [Fact]
     public void NodesMarksAndNames_GoWithTheirFaces()
     {
         PolygonMesh sheet = Marked(Polygons.Grid(4, 4), face => face < 4);
@@ -223,6 +315,25 @@ public sealed class PolygonReducerTests
 
     private static PolygonMesh Reduce(PolygonMesh mesh, int triangles) =>
         new ReduceStep(triangles).Run(mesh, cancellationToken: TestContext.Current.CancellationToken);
+
+    private static int[][] Faces(PolygonMesh mesh)
+    {
+        int first = 0;
+        return
+        [
+            .. mesh
+                .Sizes.ToArray()
+                .Select(size =>
+                {
+                    int[] face = mesh.Corners.Slice(first, size).ToArray();
+                    first += size;
+                    return face;
+                }),
+        ];
+    }
+
+    private static (Vector3 Low, Vector3 High) Box(PolygonMesh mesh) =>
+        (mesh.Points.ToArray().Aggregate(Vector3.Min), mesh.Points.ToArray().Aggregate(Vector3.Max));
 
     private static PolygonMesh Disc(int rings, int around, Func<float, float> height)
     {

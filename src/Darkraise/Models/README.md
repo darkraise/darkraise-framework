@@ -186,8 +186,9 @@ Each step gives a new mesh and leaves the old one as it is:
 - `ShadeStep` darkens the first colour layer by rays where the mesh stands in its own light; the fourth channel stays.
 - `ReduceStep` pulls edges together, the cheapest first, until at most `Triangles` are left. Unlike `Decimator`, which leaves
   borders and seams untouched, it moves rims and seams along themselves and leaves loose pieces out whole where others of their
-  material lie close by, so that petals and leaves get small too. It never turns a face over nor drops the last face of
-  a material: compare `TriangleCount` with what was asked.
+  material lie close by, so that petals and leaves get small too. The outer size stays, and each material keeps a twelfth
+  of what was asked for, as long as the number can be reached so. It never turns a face over nor drops the last face of a
+  material: compare `TriangleCount` with what was asked.
 
 `Rounded` of the second and third keeps normals in 16 bits, as modelling programs do; it is there to match a file such a
 program made before. The same mesh and steps give the same bytes on any number of threads. Every type is

@@ -12,8 +12,9 @@ public static class PolygonReducer
     /// <summary>
     /// Pulls edges together into one point, always the one that changes the shape least. Rims and the seams between two
     /// materials or two pieces of a UV layer may be pulled along themselves; to leave them costs as much as to leave the
-    /// surface. A piece that hangs together with nothing goes as a whole where others of its material lie close by. UVs,
-    /// colours and normals are taken from between the two ends, so none gets a value that was not there.
+    /// surface. A piece that hangs together with nothing goes as a whole where others of its material lie close by. The mesh
+    /// keeps its outer size, and each material a small share of the triangles, as long as the number asked for can be
+    /// reached so. UVs, colours and normals are taken from between the two ends, so none gets a value that was not there.
     /// </summary>
     /// <param name="mesh">The mesh. One that is small enough already comes back as it is.</param>
     /// <param name="step">How many triangles it may have.</param>
@@ -52,6 +53,19 @@ public static class PolygonReducer
         // How much a piece that is left out counts against the same error in a face that stays.
         private const double WholePiece = 0.5;
 
+        // How far a side of the box round the mesh may move in, as a share of the box's size that way.
+        private const double SideMoves = 0.001;
+
+        // One in so many of the triangles asked for is kept for each material, where it had as many.
+        private const int LeastOfMaterial = 12;
+
+        // The same for a piece that passes through one MuchLarger than itself: half of it is hidden there, and the line where
+        // the two meet wanders once the large one has fewer triangles.
+        private const double HalfHidden = 0.2;
+
+        // By how much the surface of the one has to be larger than that of the other.
+        private const double MuchLarger = 4;
+
         // So many triangles of a piece, spread over it, tell how far it is from its neighbours.
         private const int PieceSamples = 16;
 
@@ -76,6 +90,12 @@ public static class PolygonReducer
         private readonly HashSet<int> _aroundTo = [];
         private readonly PriorityQueue<Move, (double Cost, int From, int To)> _queue = new();
         private readonly Pieces _pieces;
+        private readonly int[] _leastOf;
+        private readonly byte[] _sides;
+        private readonly int[] _onSide = new int[6];
+        private readonly Double3 _low;
+        private readonly Double3 _high;
+        private bool _holds = true;
         private int _alive;
 
         public Reduction(PolygonMesh mesh, int wanted, CancellationToken cancellation)
@@ -119,14 +139,34 @@ public static class PolygonReducer
                 }
             }
 
+            _leastOf = [.. _facesOf.Select(count => Math.Max(1, Math.Min(count, wanted / LeastOfMaterial)))];
+            (_low, _high) = Box();
+            _sides = new byte[points.Length];
+            for (int point = 0; point < _sides.Length; point++)
+            {
+                if (_around[point] is null)
+                    continue;
+                _sides[point] = SidesAt(_at[point]);
+                CountSides(_sides[point], 1);
+            }
+
             HoldSeams();
             _pieces = new Pieces(this);
         }
 
         public PolygonMesh Run()
         {
-            for (int before = int.MaxValue; _alive > _wanted && _alive < before; )
+            for (int before = int.MaxValue; _alive > _wanted; )
             {
+                if (_alive == before)
+                {
+                    if (!_holds)
+                        break;
+                    // No more can go like this: the box and the shares of the materials give way.
+                    _holds = false;
+                    Array.Fill(_leastOf, 1);
+                }
+
                 before = _alive;
                 OfferAll();
                 int tried = 0;
@@ -179,6 +219,62 @@ public static class PolygonReducer
         {
             if ((turn & 0x3FF) == 0)
                 _cancellation.ThrowIfCancellationRequested();
+        }
+
+        private (Double3 Low, Double3 High) Box()
+        {
+            (Double3 low, Double3 high) = (_at[_corners[0]], _at[_corners[0]]);
+            foreach (int point in _corners)
+            {
+                Double3 at = _at[point];
+                low = new Double3(Math.Min(low.X, at.X), Math.Min(low.Y, at.Y), Math.Min(low.Z, at.Z));
+                high = new Double3(Math.Max(high.X, at.X), Math.Max(high.Y, at.Y), Math.Max(high.Z, at.Z));
+            }
+
+            return (low, high);
+        }
+
+        /// <summary>The sides of the first box a place lies at, a bit for each.</summary>
+        private byte SidesAt(Double3 place)
+        {
+            int sides = 0;
+            Double3 near = (_high - _low) * SideMoves;
+            sides |= place.X <= _low.X + near.X ? 1 : 0;
+            sides |= place.Y <= _low.Y + near.Y ? 2 : 0;
+            sides |= place.Z <= _low.Z + near.Z ? 4 : 0;
+            sides |= place.X >= _high.X - near.X ? 8 : 0;
+            sides |= place.Y >= _high.Y - near.Y ? 16 : 0;
+            sides |= place.Z >= _high.Z - near.Z ? 32 : 0;
+            return (byte)sides;
+        }
+
+        private void CountSides(byte sides, int by)
+        {
+            for (int side = 0; side < _onSide.Length; side++)
+                if ((sides >> side & 1) != 0)
+                    _onSide[side] += by;
+        }
+
+        /// <summary>Whether the two points may become one there: no side of the box loses its last point or moves out.</summary>
+        private bool KeepsBox(int from, int to, Double3 place)
+        {
+            if (!_holds)
+                return true;
+            Double3 near = (_high - _low) * SideMoves;
+            if (
+                !(place.X >= _low.X - near.X && place.Y >= _low.Y - near.Y && place.Z >= _low.Z - near.Z)
+                || !(place.X <= _high.X + near.X && place.Y <= _high.Y + near.Y && place.Z <= _high.Z + near.Z)
+            )
+                return false;
+            byte sides = SidesAt(place);
+            for (int side = 0; side < _onSide.Length; side++)
+            {
+                int left = _onSide[side] - (_sides[from] >> side & 1) - (_sides[to] >> side & 1);
+                if (left == 0 && (sides >> side & 1) == 0)
+                    return false;
+            }
+
+            return true;
         }
 
         private Double3 Cross(int triangle)
@@ -294,7 +390,7 @@ public static class PolygonReducer
             (Double3 a, Double3 b) = (_at[from], _at[to]);
             Double3 way = b - a;
             double length = Double3.Dot(way, way);
-            (Double3 place, double share, double cost) = (a, 0, planes.At(a));
+            (Double3 place, double share, double cost) = (a, 0, KeepsBox(from, to, a) ? planes.At(a) : double.PositiveInfinity);
             Try(b, 1);
             if (planes.LeastBetween(a, b) is double least)
                 Try(a + (way * least), least);
@@ -314,6 +410,8 @@ public static class PolygonReducer
             void Try(Double3 there, double along)
             {
                 double price = planes.At(there);
+                if (!KeepsBox(from, to, there))
+                    return;
                 if (price < cost - (1e-9 * length * (_areas[from] + _areas[to])))
                     (place, share, cost) = (there, along, price);
             }
@@ -321,7 +419,9 @@ public static class PolygonReducer
 
         private void Pull(int from, int to)
         {
-            (Double3 place, double share, _) = Target(from, to);
+            (Double3 place, double share, double cost) = Target(from, to);
+            if (!double.IsFinite(cost))
+                return;
             List<int> shared = [.. _around[from].Where(t => CornerAt(t, to) >= 0)];
             if (!StaysASurface(from, to, shared) || TurnsOver(from, to, place) || TurnsOver(to, from, place))
                 return;
@@ -348,6 +448,10 @@ public static class PolygonReducer
 
             _around[from] = [];
             _at[to] = place;
+            CountSides(_sides[from], -1);
+            CountSides(_sides[to], -1);
+            (_sides[from], _sides[to]) = (0, SidesAt(place));
+            CountSides(_sides[to], 1);
             _planes[to] += _planes[from];
             _areas[to] += _areas[from];
             _rim[to] |= _rim[from];
@@ -359,7 +463,7 @@ public static class PolygonReducer
 
         /// <summary>
         /// Whether what is left is a surface as before: both ends share the third points of the faces on their edge and no
-        /// others, no strip between two rims shrinks to a point, and neither a piece nor a material loses its last face.
+        /// others, no strip between two rims shrinks to a point, no piece loses its last face and no material more than it may.
         /// </summary>
         private bool StaysASurface(int from, int to, List<int> faces)
         {
@@ -368,7 +472,11 @@ public static class PolygonReducer
                 return false;
             if (_around[from].Count == shared && _around[to].Count == shared)
                 return false;
-            if (faces.Any(t => _facesOf[MaterialOf(t)] <= faces.Count(other => MaterialOf(other) == MaterialOf(t))))
+            if (
+                faces.Any(t =>
+                    _facesOf[MaterialOf(t)] - faces.Count(other => MaterialOf(other) == MaterialOf(t)) < _leastOf[MaterialOf(t)]
+                )
+            )
                 return false;
             HashSet<int> others = Neighbours(to, _aroundTo);
             HashSet<int> own = Neighbours(from, _aroundFrom);
@@ -491,6 +599,8 @@ public static class PolygonReducer
             private readonly int[] _left;
             private readonly int[] _material;
             private readonly float[] _size;
+            private readonly double[] _area;
+            private readonly double[] _weight;
             private readonly ReadOnlyMemory<Vector3> _points;
             private readonly int[] _corners;
             private readonly MeshSurfaceIndex?[] _faces;
@@ -540,6 +650,8 @@ public static class PolygonReducer
                     .. found.Select(p => p.Any(t => of.MaterialOf(t) != of.MaterialOf(p[0])) ? -1 : of.MaterialOf(p[0])),
                 ];
                 _size = [.. found.Select(SizeOf)];
+                _area = [.. found.Select(piece => piece.Sum(AreaOf))];
+                _weight = new double[_area.Length];
                 _faces = new MeshSurfaceIndex?[of._mesh.Materials.Count];
                 _numbers = new int[_faces.Length][];
             }
@@ -573,8 +685,11 @@ public static class PolygonReducer
                     _of._gone[t] = true;
                     for (int corner = t * 3; corner < (t * 3) + 3; corner++)
                     {
-                        _of._around[_of._corners[corner]].Clear();
-                        _of._version[_of._corners[corner]]++;
+                        int point = _of._corners[corner];
+                        _of._around[point].Clear();
+                        _of._version[point]++;
+                        _of.CountSides(_of._sides[point], -1);
+                        _of._sides[point] = 0;
                     }
                 }
 
@@ -584,7 +699,30 @@ public static class PolygonReducer
             }
 
             private bool MayGo(int piece) =>
-                _left[piece] > 0 && _material[piece] >= 0 && _of._facesOf[_material[piece]] > _left[piece];
+                _left[piece] > 0
+                && _material[piece] >= 0
+                && _of._facesOf[_material[piece]] - _left[piece] >= _of._leastOf[_material[piece]]
+                && (!_of._holds || KeepsBox(piece));
+
+            private bool KeepsBox(int piece)
+            {
+                Span<int> onSide = stackalloc int[6];
+                _of._onSide.CopyTo(onSide);
+                var seen = new HashSet<int>();
+                foreach (int t in _triangles[piece])
+                {
+                    for (int corner = t * 3; !_of._gone[t] && corner < (t * 3) + 3; corner++)
+                    {
+                        int point = _of._corners[corner];
+                        if (_of._sides[point] == 0 || !seen.Add(point))
+                            continue;
+                        for (int side = 0; side < onSide.Length; side++)
+                            onSide[side] -= _of._sides[point] >> side & 1;
+                    }
+                }
+
+                return !onSide.Contains(0);
+            }
 
             private void Offer(int piece)
             {
@@ -600,16 +738,12 @@ public static class PolygonReducer
             {
                 List<int> all = _triangles[piece];
                 int step = Math.Max(1, all.Count / PieceSamples);
-                double area = 0;
                 float farthest = 0;
                 MeshSurfaceIndex faces = FacesOf(_material[piece]);
                 int[] numbers = _numbers[_material[piece]];
-                for (int i = 0; i < all.Count; i++)
+                for (int i = 0; i < all.Count; i += step)
                 {
                     (Vector3 a, Vector3 b, Vector3 c) = CornersOf(all[i]);
-                    area += Vector3.Cross(b - a, c - a).Length() / 2;
-                    if (i % step != 0)
-                        continue;
                     foreach (Vector3 point in (ReadOnlySpan<Vector3>)[a, b, c])
                     {
                         SurfaceHit? hit = faces.Closest(point, _size[piece], IsOther);
@@ -617,13 +751,57 @@ public static class PolygonReducer
                     }
                 }
 
-                return WholePiece * area * farthest * farthest / _left[piece];
+                if (_weight[piece] == 0)
+                    _weight[piece] = PassesThroughAMuchLarger(piece, step) ? HalfHidden : WholePiece;
+                return _weight[piece] * _area[piece] * farthest * farthest / _left[piece];
 
                 bool IsOther(int triangle)
                 {
                     int other = _pieceOf[numbers[triangle]];
                     return other != piece && _left[other] > 0;
                 }
+            }
+
+            private bool PassesThroughAMuchLarger(int piece, int step)
+            {
+                List<int> all = _triangles[piece];
+                MeshSurfaceIndex faces = FacesOf(_material[piece]);
+                int[] numbers = _numbers[_material[piece]];
+                for (int i = 0; i < all.Count; i += step)
+                {
+                    (Vector3 a, Vector3 b, Vector3 c) = CornersOf(all[i]);
+                    if (Meets(a, b) || Meets(b, c) || Meets(c, a))
+                        return true;
+                }
+
+                return false;
+
+                // Pieces that only touch at the end of an edge do not pass through each other.
+                bool Meets(Vector3 from, Vector3 to)
+                {
+                    float length = Vector3.Distance(from, to);
+                    if (length == 0)
+                        return false;
+                    Vector3 way = (to - from) / length;
+                    float at = 0.05f * length;
+                    for (int hits = 0; hits < 8 && at < 0.95f * length; hits++)
+                    {
+                        if (faces.Raycast(from + (way * at), way, (0.95f * length) - at) is not SurfaceHit hit)
+                            return false;
+                        int other = _pieceOf[numbers[hit.Triangle]];
+                        if (other != piece && _area[other] > MuchLarger * _area[piece])
+                            return true;
+                        at += hit.Distance + (0.001f * length);
+                    }
+
+                    return false;
+                }
+            }
+
+            private double AreaOf(int triangle)
+            {
+                (Vector3 a, Vector3 b, Vector3 c) = CornersOf(triangle);
+                return Vector3.Cross(b - a, c - a).Length() / 2;
             }
 
             /// <summary>The faces of a material as they were at first; near enough to tell how far a neighbour is.</summary>
