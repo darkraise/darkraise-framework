@@ -211,7 +211,7 @@ Delivers: asked 21, 44, 46 · Needs: phase 10 · Changes: `N/{Pinger,DnsHelper,P
 - Rules P3, D3, X1, X4, X6, X7, X9, X10, C2, as in phase 10; the other 22 awaits, the draft's last three tests of them, and then the guard. Rows Z8 to Z13; gaps N19, N22; faults F47 to F49. A scripted provider yields. X6 passes over one that throws, so Z10 counts how often it was asked, and the script
   throws only far above ten
 
-### Phase 12: The documents, and what the runs show; push
+### Phase 12: The documents, and what the runs show; push (done)
 Delivers: asked 21, 44, 45, 46 · Needs: phases 6, 9, 11 · Changes: `CHANGELOG.md`, `src/Darkraise/{README,CLAUDE}.md`, `docs/guides/samples.md`, rows 7 and 8 of the framework's register, the programme's `design.md`, the floors in `portable-tests.yml` and the tests that pin them, the ledgers of the two fuzz stores · about 50 KB
 - The changelog: entries for `JsonRpcConnection`, `McpServer` and `SseReader`, which have none, and the lines of all phases in one order, H3 to H5 as the one change since v1.0.1 that they are. The guides: what the draft wrote into `CLAUDE.md` (`git show 8f044c1f5 -- CLAUDE.md`), without `Retry-After`, goes where these texts stand
   today. The register: row 7 names the folder as done and what is open, row 8 says that throughput was left alone. The programme's "Put off" points to `deferred.md`
@@ -353,3 +353,10 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 11 · F48 has two entries and F49 four, so that each test of their rows is seen red
 - 2026-12-27 · phase 11 · The check: 1,024 tests, 23 s with 10 s of it compiling
 - 2026-12-27 · phase 11 · The faults of `planted.py` for this phase, F47 to F49, are found on 9eff04a, 29 s. In one build more, by a script outside the tree, 14 breaks for the tests that were green in the first build, N19 among them: all found. 25 runs of the five classes were green
+- 2026-12-27 · phase 11 · behind cb1b333: green, the guards of `before_push.sh`
+- 2026-12-27 · phase 12 · Built from cb1b333. Owner's files: .superpowers/run/core-native.journal
+- 2026-12-27 · phase 12 · The floors, from push 3's run 52026372305, its one red test counted in: ssh 4,479, remote 3,992, others 5,096, whole 13,567; less a tenth 4,031, 3,592, 4,586 and 12,209, in place of 3,584, 3,196, 3,820 and 8,150. The floor of a whole run stands in macOS's step and in `ci.yml` too, and a tool test holds all of them equal: there 34 to 43 tests skip in the nightlies of master, so the margin holds. The floors of `test-remote` were set from the same counts in phase 6 and stay
+- 2026-12-27 · phase 12 · The changelog's lines of all phases stood together in the order of the contract already: they stay, and "Added" has server-sent events, JSON-RPC, MCP and `OpenResponseAsync`, which had no line either. H3 to H5 are one entry since phase 4
+- 2026-12-27 · phase 12 · The check: 1,024 tests, 25 s with 12 s of it compiling. The two tool tests of phase 3 are green but for `test_a41_bash_syntax_of_test_sh_is_valid`, as before; `test_workflows.py` fails in 44 places with the same names on a clean clone of cb1b333
+- 2026-12-27 · phase 12 · Noticed, for Verify: `python tools/gates/start_gate.py` exits 1 here and on a clean clone of cb1b333 alike, for `src/Darkraise/Data/CLAUDE.md` and `src/Darkraise/Imaging/CLAUDE.md`, "not confirmed finished"; nothing of this part touches them
+- 2026-12-27 · phase 12 · The two campaigns had not ended (they run until about 00:45 UTC). As D10 says for a run that has not ended, the first session that finds them ended takes them, as a commit of its own. Push 4 is due after that commit and a green `before_push.sh`, whole

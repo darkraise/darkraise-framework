@@ -957,7 +957,7 @@ jobs:
         timeout-minutes: 15
         shell: bash
         run: |
-          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 8150 \
+          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 12209 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}" \
             --report-trx --report-trx-filename core-tests-aot.trx \
             --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal" || status=$?

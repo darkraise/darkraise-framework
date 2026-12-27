@@ -74,6 +74,11 @@ caps the buffered body: a larger one leaves the status and headers, no content, 
 `HttpRequestError.ConfigurationLimitExceeded`. `RestClientOptions.PooledConnectionLifetime` (two minutes) closes a
 pooled connection that long after it was opened.
 
+With a `BaseUrl`, the client's `Authenticator` goes to that origin alone; for another host give the request its own with
+`WithAuthenticator`. A request's `Timeout` replaces the client's, longer, shorter or `Timeout.InfiniteTimeSpan`, and
+bounds one attempt, so with a retry policy a call lasts up to `MaxRetries` + 1 of them and the waits between. A client
+keeps the cookies servers set; one shared by several users sets `RestClientOptions.UseCookies` to false.
+
 ### Mailing
 
 ```csharp

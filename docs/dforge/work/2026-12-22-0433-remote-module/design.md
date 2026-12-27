@@ -179,8 +179,9 @@ All six are settled, each by the plan or the contract of the part named, which c
 
 ## Put off
 
-Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this programme takes them up; with what else
-that review puts off they stand in its `deferred.md`.
+Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this programme takes them up. They stand, with
+what else that review puts off, in `docs/dforge/work/2026-12-26-0713-remote-net/deferred.md`, in this order as its items 8, 7,
+10, 3 and 15.
 
 | What | When it is due, or done |
 |---|---|

@@ -93,7 +93,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   replay whatever its method; `RestClientOptions.MaxResponseBytes` (default 64 MiB) caps the body `ExecuteAsync`
   buffers; `RestClientOptions.PooledConnectionLifetime` (default two minutes) bounds how long a pooled connection
   is reused; `RestClientOptions.UseCookies` (default true) set to false keeps no cookie, for a client whose calls are
-  made for several users.
+  made for several users. `RestClient.OpenResponseAsync` opens a response whose body is read as it arrives.
+- Server-sent events (`Darkraise.Net.Sse`): `SseReader.ReadAsync` reads a byte stream as `ServerSentEvent`s by the
+  WHATWG rules, with a bound on each line (1 MiB) and on the data of an event (eight times that), and
+  `ReadServerSentEventsAsync` does so for a response opened with `RestClient.OpenResponseAsync`.
+- `JsonRpcConnection` (`Darkraise.Net.JsonRpc`): a JSON-RPC 2.0 peer over two streams, for requests and notifications
+  both ways, with a message on each line or behind a `Content-Length` header (`JsonRpcFraming`), a bound on the size of a
+  message (64 MiB) and `CancelIncomingRequest`. A handler refuses a request with a `JsonRpcException`. Batches are not
+  supported.
+- `McpServer` (`Darkraise.Net.Mcp`): a Model Context Protocol server that offers tools (`McpTool`) to one client, over a
+  pair of streams with `RunAsync` or as a program with `RunStdioAsync`, with progress and cancellation of a call. It
+  serves the revisions 2024-11-05 to 2025-11-25 by their handshake, and 2026-07-28 without one.
+  These three are new since v1.0.1; what has changed in them since they were first in the tree stands under "Changed".
 - Text and documents: `TextEncryptor.DecryptUnauthenticated` and `TextEncryptor.MigrateUnauthenticated` (both
   obsolete) read and re-encrypt a value in the old AES-CBC format; `HtmlNodeType.Attribute`; the `options` parameter
   of the three `EpubReader.Read` overloads; `ZipArchiveExt.CreateEntry(archive, file, data, level)`.
@@ -498,8 +509,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   goes along. Where the second host needs the key, call it with a request of its own.
 - **Breaking:** In the REST client, a resource that begins with `http://` or `https://` is a URL of its own, and
   every other one goes behind `BaseUrl`, `documents:commit` too; a space in such a URL is escaped. In v1.0.1 `BaseUrl`
-  stood before every resource. `RestClientOptions.Authenticator` is used for the origin of `BaseUrl` alone, with the same upgrade to
-  `https`: a call of another host brings its own with `WithAuthenticator`. Without a `BaseUrl` it is used everywhere.
+  stood before every resource. `RestClientOptions.Authenticator` is used for the origin of `BaseUrl` alone, with the
+  same upgrade to `https`: a call of another host brings its own with `WithAuthenticator`. Without a `BaseUrl` it is
+  used everywhere.
 - **Breaking:** In the REST client, a request's `Timeout` replaces the client's also when it is longer; the client's cut
   it short before. `Timeout.InfiniteTimeSpan` on a request means no limit, not on a read of a stream either, and
   a request timeout that is zero, negative or too long for a timer is refused with `ArgumentOutOfRangeException` when
