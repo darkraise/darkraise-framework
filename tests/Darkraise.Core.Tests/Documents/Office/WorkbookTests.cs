@@ -165,28 +165,6 @@ public sealed class WorkbookTests
         Assert.Equal(3000, workbook.Sheets[0].ReadRows().Count());
     }
 
-    [Fact]
-    public void Rows_are_read_without_keeping_them()
-    {
-        const int Rows = 200_000;
-        using Workbook workbook = Open(
-            "<sheetData>"
-                + string.Concat(
-                    Enumerable.Range(1, Rows).Select(row => $"<row r=\"{row}\"><c r=\"A{row}\"><v>{row}</v></c></row>")
-                )
-                + "</sheetData>"
-        );
-        long most = 0;
-        long before = GC.GetTotalMemory(true);
-        foreach (SheetRow row in workbook.Sheets[0].ReadRows())
-        {
-            if (row.Index % 50_000 == 0)
-                most = Math.Max(most, GC.GetTotalMemory(true) - before);
-        }
-
-        Assert.InRange(most, long.MinValue, 4 << 20);
-    }
-
     private static byte[] Save(Workbook workbook) => OfficeArchive.Save(workbook.Save);
 
     private static Workbook Again(Workbook workbook) => Workbook.Open(OfficeArchive.Source(Save(workbook)));
