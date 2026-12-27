@@ -117,6 +117,24 @@ public class FictionBookFileTests
     }
 
     [Fact]
+    public void Identifiers_that_clash_get_numbers()
+    {
+        const string Pictures =
+            "<binary id=\"picture-1\">iVBORw0KGgo=</binary><binary id=\"x\">iVBORw0KGgo=</binary><binary id=\"X\">iVBORw0KGgo=</binary>";
+        string text = FictionBookFixture
+            .Wrap("<body><section id=\"id-1\"><p id=\"id-2\">a</p><p id=\"x\">b</p><p id=\"x\">c</p></section></body>")
+            .Replace("</FictionBook>", Pictures + "</FictionBook>", StringComparison.Ordinal);
+
+        using FictionBookFile book = FictionBookFile.Read(Encoding.UTF8.GetBytes(text));
+
+        Assert.Contains("id=\"id-3\">c<", Read(book, 0), StringComparison.Ordinal);
+        Assert.Equal(
+            ["images/picture.png", "images/picture-1.png", "images/x.png", "images/picture-2.png"],
+            book.Resources.Where(file => file.MediaType == "image/png").Select(file => file.Path)
+        );
+    }
+
+    [Fact]
     public void A_book_may_be_packed()
     {
         using FictionBookFile book = FictionBookFile.Read(FictionBookFixture.Bytes);

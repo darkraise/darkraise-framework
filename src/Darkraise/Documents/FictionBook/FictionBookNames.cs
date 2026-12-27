@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -39,13 +40,10 @@ internal static class FictionBookNames
         string.Join(' ', text.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>An identifier as XML allows it, which is not in use.</summary>
-    internal static string Identify(string? wish, string otherwise, HashSet<string> used)
+    internal static string Identify(string? wish, string otherwise, IdentifierSet used)
     {
         string id = wish is { Length: > 0 and < 200 } ? Clean(wish) : otherwise;
-        if (used.Add(id))
-            return id;
-        while (!used.Add(id = $"{otherwise}-{used.Count}")) { }
-        return id;
+        return used.TryTake(id) ? id : used.Number(otherwise);
     }
 
     private static string Clean(string wish)
@@ -54,5 +52,25 @@ internal static class FictionBookNames
         foreach (char letter in wish)
             id.Append(XmlConvert.IsNCNameChar(letter) ? letter : '_');
         return XmlConvert.IsStartNCNameChar(id[0]) ? id.ToString() : "_" + id;
+    }
+}
+
+/// <summary>The identifiers that a file has.</summary>
+internal sealed class IdentifierSet(IEqualityComparer<string> comparer)
+{
+    private readonly HashSet<string> _used = new(comparer);
+    private int _last;
+
+    internal bool TryTake(string id) => _used.Add(id);
+
+    /// <summary>One with a number behind it. The numbers only grow, so that each is tried once.</summary>
+    internal string Number(string start)
+    {
+        while (true)
+        {
+            string id = string.Create(CultureInfo.InvariantCulture, $"{start}-{++_last}");
+            if (_used.Add(id))
+                return id;
+        }
     }
 }

@@ -59,13 +59,13 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
     private readonly List<(XElement Link, string Key)> _links = [];
     private readonly HashSet<string> _noteKeys = new(StringComparer.Ordinal);
     private readonly HashSet<string> _noteSources = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+    private readonly IdentifierSet _used = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _pictures = new(StringComparer.Ordinal);
     private readonly List<XElement> _binaries = [];
     private readonly Dictionary<object, string> _ids = new(ReferenceEqualityComparer.Instance);
 
     // Identifiers that wait for the next thing that can have one.
-    private readonly List<string> _waiting = [];
+    private List<string> _waiting = [];
     private string _path = "";
     private string? _notesTitle;
     private Dictionary<string, BookResource>? _files;
@@ -447,8 +447,9 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
         private XElement? _inner;
         private bool _isInLink;
 
-        // The mark of the entry of a list that has nothing else yet.
-        private string? _sign;
+        // Whether the line has only the sign of an entry of a list.
+        private bool _isBare;
+        private bool _hasEmpty;
 
         /// <summary>The section that the headings of the whole document are in.</summary>
         internal Part Root { get; private set; } = root;
@@ -467,8 +468,12 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
         {
             if (_line is not { } line)
                 return;
-            (_line, _inner) = (null, null);
-            Trim(line);
+            (_line, _inner, _isBare) = (null, null, false);
+            if (_hasEmpty)
+                Prune(line);
+            _hasEmpty = false;
+            Trim(line, isStart: true);
+            Trim(line, isStart: false);
             if (!line.Nodes().Any())
                 return;
             bool isPicture = line.Nodes().Count() == 1 && line.Elements().FirstOrDefault()?.Name.LocalName == "image";
@@ -491,8 +496,9 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
             if (node is XText text)
             {
                 string value = Fold(text.Value);
-                if (value == " " && (_line is null || _line.Value == _sign))
+                if (value == " " && (_line is null || _isBare))
                     return;
+                _isBare = false;
                 (_inner ?? Start()).Add(new XText(value));
                 return;
             }
@@ -527,8 +533,8 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
             if (isFlat || (!owner._noteHolders.TryGetValue(element, out List<string>? keys) && !IsNote(element)))
                 return false;
             End();
-            List<string> outer = [.. owner._waiting];
-            owner._waiting.Clear();
+            List<string> outer = owner._waiting;
+            owner._waiting = [];
             if ((string?)element.Attribute("id") is { } id)
                 owner._waiting.Add($"{owner._path}#{id}");
             owner._waiting.AddRange(keys ?? []);
@@ -537,8 +543,7 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
                 owner._targets.TryAdd(key, note);
             owner._waiting.Clear();
             List<XElement> blocks = ReadFlat(element);
-            owner._waiting.Clear();
-            owner._waiting.AddRange(outer);
+            owner._waiting = outer;
             foreach (XElement block in blocks)
             {
                 if (block.Name.LocalName == "epigraph")
@@ -592,7 +597,7 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
 
         private void AddBlockOf(XElement element, string name)
         {
-            if (_line is not null && _line.Value == _sign && name is "p" or "div")
+            if (_isBare && name is "p" or "div")
             {
                 AddAll(element);
                 End();
@@ -617,8 +622,8 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
                 case "blockquote":
                     AddQuote(element, IsClass(element, "epigraph") ? "epigraph" : "cite");
                     return;
-                case "div" when IsClass(element, "poem") && ReadPoem(element) is { } poem:
-                    AddBlock(poem);
+                case "div" when IsPoem(element):
+                    AddBlock(ReadPoem(element));
                     return;
                 case "table":
                     AddTable(element);
@@ -709,13 +714,14 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
 
         private List<XElement> ReadTitle(XElement element)
         {
-            var waiting = new List<string>(owner._waiting);
-            owner._waiting.Clear();
+            List<string> waiting = owner._waiting;
+            owner._waiting = [];
             List<XElement> lines = [.. ReadFlat(element).SelectMany(Lines)];
             foreach (XElement line in lines)
                 line.Name = Book + "p";
             // The section has the identifiers of its heading.
-            owner._waiting.InsertRange(0, waiting);
+            waiting.AddRange(owner._waiting);
+            owner._waiting = waiting;
             return lines;
         }
 
@@ -757,55 +763,75 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
             AddBlock(quote);
         }
 
-        private XElement? ReadPoem(XElement element)
+        private static char FirstLetter(XElement element) =>
+            element
+                .DescendantNodes()
+                .OfType<XText>()
+                .Select(text => text.Value.AsSpan().TrimStart() is [var first, ..] ? first : '\0')
+                .FirstOrDefault(first => first != '\0');
+
+        // It is asked before anything is converted, as poems may lie in each other.
+        private static bool IsPoem(XElement element)
+        {
+            if (!IsClass(element, "poem"))
+                return false;
+            int place = 0;
+            foreach (XElement child in element.Elements())
+            {
+                int next =
+                    IsClass(child, "title") ? 0
+                    : IsClass(child, "subtitle") ? 1
+                    : IsClass(child, "stanza") && IsStanza(child) ? 2
+                    : IsClass(child, "text-author") ? 3
+                    : -1;
+                if (
+                    next < 0
+                    || (next == 0 && child.ElementsBeforeSelf().Any())
+                    || (next < 3 && place == 3)
+                    || (next == 3 && place == 0)
+                )
+                    return false;
+                place = next == 3 ? 3 : Math.Max(place, next == 2 ? 2 : place);
+            }
+
+            return place >= 2;
+        }
+
+        private static bool IsStanza(XElement stanza)
+        {
+            int place = 0;
+            foreach (XElement line in stanza.Elements())
+            {
+                int next =
+                    IsClass(line, "title") ? 1
+                    : IsClass(line, "subtitle") ? 2
+                    : IsClass(line, "v") ? 3
+                    : 0;
+                if (next < place || next == 0 || (next == place && next < 3))
+                    return false;
+                place = next;
+            }
+
+            return place == 3;
+        }
+
+        private XElement ReadPoem(XElement element)
         {
             var poem = new XElement(Book + "poem");
-            bool hasStanza = false,
-                isOver = false;
             foreach (XElement child in element.Elements())
             {
                 if (IsClass(child, "stanza"))
-                {
-                    XElement[] lines = [.. child.Elements()];
-                    var stanza = new XElement(Book + "stanza");
-                    if (lines is [var title, ..] && IsClass(title, "title"))
-                    {
-                        stanza.Add(new XElement(Book + "title", ReadTitle(title)));
-                        lines = lines[1..];
-                    }
-
-                    if (lines is [var subtitle, ..] && IsClass(subtitle, "subtitle"))
-                    {
-                        stanza.Add(ReadLine(subtitle, "subtitle"));
-                        lines = lines[1..];
-                    }
-
-                    if (isOver || lines.Length == 0 || !lines.All(line => IsClass(line, "v")))
-                        return null;
-                    stanza.Add(lines.Select(line => ReadLine(line, "v")));
-                    poem.Add(stanza);
-                    hasStanza = true;
-                }
-                else if (IsClass(child, "title") && !poem.HasElements)
-                {
-                    poem.Add(new XElement(Book + "title", ReadTitle(child)));
-                }
-                else if (IsClass(child, "subtitle") && !isOver)
-                {
-                    poem.Add(ReadLine(child, "subtitle"));
-                }
-                else if (IsClass(child, "text-author") && hasStanza)
-                {
-                    poem.Add(ReadLine(child, "text-author"));
-                    isOver = true;
-                }
+                    poem.Add(new XElement(Book + "stanza", child.Elements().Select(Read)));
                 else
-                {
-                    return null;
-                }
+                    poem.Add(Read(child));
             }
 
-            return hasStanza ? poem : null;
+            return poem;
+
+            XElement Read(XElement line) =>
+                IsClass(line, "title") ? new XElement(Book + "title", ReadTitle(line))
+                : IsClass(line, "subtitle") ? ReadLine(line, "subtitle")
+                : ReadLine(line, IsClass(line, "text-author") ? "text-author" : "v");
         }
 
         private XElement ReadLine(XElement element, string kind)
@@ -893,13 +919,17 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
                     continue;
                 if ((string?)item.Attribute("id") is { } id)
                     owner._waiting.Add($"{owner._path}#{id}");
-                _sign = isCounted ? string.Create(CultureInfo.InvariantCulture, $"{number++}.\u00A0") : "•\u00A0";
+                string sign = isCounted ? string.Create(CultureInfo.InvariantCulture, $"{number++}.\u00A0") : "•\u00A0";
                 // Some lists have their signs in the text.
-                if (isCounted || item.Value.AsSpan().TrimStart() is not ['•' or '◦' or '▪' or '·' or '–' or '—', ..])
-                    Start().Add(new XText(_sign));
+                if (isCounted || FirstLetter(item) is not ('•' or '◦' or '▪' or '·' or '–' or '—'))
+                {
+                    Start().Add(new XText(sign));
+                    _isBare = true;
+                }
+
                 AddAll(item);
-                if (_line is not null && _line.Value == _sign)
-                    (_line, _inner) = (null, null);
+                if (_isBare)
+                    (_line, _inner, _isBare) = (null, null, false);
                 End();
             }
         }
@@ -1007,8 +1037,8 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
             AddAll(element);
             if (_line == line)
                 _inner = parent;
-            if (!mark.Nodes().Any() && mark.Parent is not null)
-                mark.Remove();
+            // Taking one off at once would cost the length of the line each time.
+            _hasEmpty |= !mark.Nodes().Any();
         }
 
         private void AddLink(XElement element, string link)
@@ -1045,6 +1075,7 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
                 if (title is { Length: > 0 })
                     picture.SetAttributeValue("title", LooseXml.Clean(title));
                 (_inner ?? Start()).Add(picture);
+                _isBare = false;
             }
             else if (alternative is { Length: > 0 })
             {
@@ -1076,35 +1107,50 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
             owner._waiting.Clear();
         }
 
-        // Takes the white space off the ends of a line, and what is empty in it.
-        private static void Trim(XElement line)
+        // Takes out the marks that have nothing in them.
+        private static void Prune(XElement parent)
         {
-            foreach (bool isStart in (ReadOnlySpan<bool>)[true, false])
-            {
-                while (true)
-                {
-                    XNode? end = isStart ? line.FirstNode : line.LastNode;
-                    while (end is XElement mark && mark.Nodes().Any())
-                        end = isStart ? mark.FirstNode : mark.LastNode;
-                    if (end is null or XElement { Name.LocalName: "image" })
-                        break;
-                    if (end is XText text)
-                    {
-                        text.Value = isStart ? text.Value.TrimStart(' ') : text.Value.TrimEnd(' ');
-                        if (text.Value.Length > 0)
-                            break;
-                    }
+            XNode[] nodes = [.. parent.Nodes()];
+            foreach (XElement mark in nodes.OfType<XElement>())
+                Prune(mark);
+            Keep(parent, nodes, [.. nodes.Where(node => node is not XElement mark || IsPicture(mark) || mark.Nodes().Any())]);
+        }
 
-                    XElement parent = end.Parent!;
-                    end.Remove();
-                    while (parent != line && !parent.Nodes().Any())
+        // Takes the white space off an end of a line, and the marks that then have nothing in them.
+        private static bool Trim(XElement parent, bool isStart)
+        {
+            XNode[] nodes = [.. parent.Nodes()];
+            int left = 0;
+            for (; left < nodes.Length; left++)
+            {
+                XNode node = nodes[isStart ? left : nodes.Length - 1 - left];
+                if (node is XText text)
+                {
+                    string value = isStart ? text.Value.TrimStart(' ') : text.Value.TrimEnd(' ');
+                    if (value.Length > 0)
                     {
-                        XElement above = parent.Parent!;
-                        parent.Remove();
-                        parent = above;
+                        text.Value = value;
+                        break;
                     }
                 }
+                else if (node is XElement mark && (IsPicture(mark) || Trim(mark, isStart)))
+                {
+                    break;
+                }
             }
+
+            Keep(parent, nodes, isStart ? nodes[left..] : nodes[..^left]);
+            return left < nodes.Length;
+        }
+
+        private static bool IsPicture(XElement element) => element.Name.LocalName == "image";
+
+        private static void Keep(XElement parent, XNode[] before, XNode[] nodes)
+        {
+            if (nodes.Length == before.Length)
+                return;
+            parent.RemoveNodes();
+            parent.Add(nodes);
         }
     }
 

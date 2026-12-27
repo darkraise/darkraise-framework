@@ -132,10 +132,9 @@ public sealed class FictionBookFile : IBook
     {
         ArgumentNullException.ThrowIfNull(picture);
         ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
-        var used = new HashSet<string>(
-            _root.DescendantsAndSelf().Attributes("id").Select(id => id.Value),
-            StringComparer.Ordinal
-        );
+        var used = new IdentifierSet(StringComparer.Ordinal);
+        foreach (XAttribute known in _root.DescendantsAndSelf().Attributes("id"))
+            used.TryTake(known.Value);
         string extension = MediaTypes.ExtensionsOf(MediaTypes.Clean(mediaType)) is [var first, ..] ? $".{first}" : "";
         string id = Identify($"cover{extension}", "cover", used);
         _root.Add(WritePicture(id, mediaType, picture));

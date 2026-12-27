@@ -115,6 +115,22 @@ public class FictionBookConversionTests
             );
     }
 
+    [Fact]
+    public void Poems_in_poems_are_converted_once()
+    {
+        const int Depth = 60;
+        string open = string.Concat(
+            Enumerable.Repeat("<div class=\"poem\"><div class=\"stanza\"><p class=\"v\">a</p><div class=\"v\">", Depth)
+        );
+        string close = string.Concat(Enumerable.Repeat("</div></div><p>no poem</p></div>", Depth));
+        using var book = new PageBook(open + "x" + close);
+
+        XElement body = Convert(book).Element(s_book + "body")!;
+
+        Assert.Equal(Depth, body.Descendants(s_book + "p").Count(line => line.Value == "a"));
+        Assert.Empty(body.Descendants(s_book + "poem"));
+    }
+
     private static XElement Convert(IBook book)
     {
         using FictionBookFile made = FictionBookFile.From(book, TestContext.Current.CancellationToken);

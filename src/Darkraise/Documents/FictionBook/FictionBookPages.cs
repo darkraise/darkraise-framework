@@ -39,11 +39,11 @@ internal sealed class FictionBookPages
     private readonly string _title;
     private readonly List<Page> _pages = [];
     private readonly Dictionary<string, Page> _byPath = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (string Path, XElement Data)> _pictures = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (string Path, XElement Data)> _files = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Binary> _pictures = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Binary> _files = new(StringComparer.Ordinal);
     private readonly Dictionary<XElement, string> _ids = [];
     private readonly Dictionary<string, (Page Page, string Id)> _targets = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+    private readonly IdentifierSet _used = new(StringComparer.Ordinal);
     private readonly Dictionary<XElement, int> _lengths = [];
     private readonly HashSet<XElement> _notes = [];
 
@@ -76,7 +76,7 @@ internal sealed class FictionBookPages
         [
             .. Sections.Select(section => new BookResource(section.Path, section.MediaType)),
             new BookResource(StylePath, MediaTypes.Css),
-            .. _files.Values.Select(file => new BookResource(file.Path, TypeOf(file.Data))),
+            .. _files.Values.Select(file => new BookResource(file.Path, file.Type)),
         ];
     }
 
@@ -104,7 +104,7 @@ internal sealed class FictionBookPages
             return Encoding.UTF8.GetBytes(Write(page));
         if (path == StylePath)
             return Encoding.UTF8.GetBytes(Style);
-        return _files.TryGetValue(path, out (string, XElement Data) file)
+        return _files.TryGetValue(path, out Binary? file)
             ? DecodeData(file.Data)
             : throw new MalformedFileException($"The book has no file '{path}'.");
     }
@@ -123,7 +123,8 @@ internal sealed class FictionBookPages
     private static string TypeOf(XElement data)
     {
         // The first bytes are more to be trusted than what a file says.
-        string start = new([.. data.Value.Take(200).Where(letter => !char.IsWhiteSpace(letter)).Take(24)]);
+        IEnumerable<char> letters = data.DescendantNodes().OfType<XText>().SelectMany(text => text.Value).Take(200);
+        string start = new([.. letters.Where(letter => !char.IsWhiteSpace(letter)).Take(24)]);
         byte[] bytes = new byte[24];
         Convert.TryFromBase64String(start[..(start.Length / 4 * 4)], bytes, out int count);
         if (MediaTypes.ImageOf(bytes.AsSpan(0, count)) is { } type)
@@ -141,25 +142,27 @@ internal sealed class FictionBookPages
 
     private void ReadPictures(XElement root)
     {
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var used = new IdentifierSet(StringComparer.OrdinalIgnoreCase);
         foreach (XElement data in root.Named("binary"))
         {
             if ((string?)data.Attribute("id") is not { Length: > 0 } id || _pictures.ContainsKey(id))
                 continue;
+            string type = TypeOf(data);
             string name = Identify(id, "picture", used),
-                extension = MediaTypes.ExtensionsOf(TypeOf(data)) is [var first, ..] ? first : "";
-            if (extension.Length > 0 && !MediaTypes.ExtensionsOf(TypeOf(data)).Contains(FileNames.ExtensionOf(name)))
+                extension = MediaTypes.ExtensionsOf(type) is [var first, ..] ? first : "";
+            if (extension.Length > 0 && !MediaTypes.ExtensionsOf(type).Contains(FileNames.ExtensionOf(name)))
                 name = $"{name}.{extension}";
             string path = $"images/{name}";
-            if (_files.TryAdd(path, (path, data)))
-                _pictures.Add(id, (path, data));
+            var file = new Binary(path, type, data);
+            if (_files.TryAdd(path, file))
+                _pictures.Add(id, file);
         }
     }
 
     private string? PictureOf(XElement image) =>
         image.Link() is { } link
-        && _pictures.TryGetValue(link.TrimStart('#'), out (string Path, XElement Data) picture)
-        && TypeOf(picture.Data).StartsWith("image/", StringComparison.Ordinal)
+        && _pictures.TryGetValue(link.TrimStart('#'), out Binary? picture)
+        && picture.Type.StartsWith("image/", StringComparison.Ordinal)
             ? picture.Path
             : null;
 
@@ -323,6 +326,8 @@ internal sealed class FictionBookPages
         );
         return $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n{root.ToString(SaveOptions.DisableFormatting)}\n";
     }
+
+    private sealed record Binary(string Path, string Type, XElement Data);
 
     private sealed record Page(string Path, XElement Source, PageKind Kind, int Level, bool IsLinear);
 

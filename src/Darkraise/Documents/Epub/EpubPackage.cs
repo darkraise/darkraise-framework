@@ -201,7 +201,17 @@ public sealed class EpubPackage : IDisposable, IBook
         return output.ToArray();
     }
 
-    byte[] IBook.ReadResource(string path) => ReadItem(Uri.EscapeDataString(path).Replace("%2F", "/", StringComparison.Ordinal));
+    byte[] IBook.ReadResource(string path)
+    {
+        try
+        {
+            return ReadItem(Uri.EscapeDataString(path).Replace("%2F", "/", StringComparison.Ordinal));
+        }
+        catch (Exception error) when (error is InvalidDataException or EndOfStreamException or NotSupportedException)
+        {
+            throw new EpubParseException($"The file '{path}' cannot be read: {error.Message}", error);
+        }
+    }
 
     /// <summary>The recording that goes with a document; null when there is none, or it is missing.</summary>
     /// <param name="item">A document of <see cref="Spine"/> or <see cref="Manifest"/>.</param>
