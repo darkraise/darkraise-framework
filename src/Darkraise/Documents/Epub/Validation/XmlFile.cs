@@ -145,11 +145,9 @@ internal sealed partial class XmlFile
     {
         private static readonly byte[] s_entities = Encoding.UTF8.GetBytes(
             string.Concat(
-                HtmlConstants
-                    .NamedEntities.Where(entity => entity.Key is not ("lt" or "gt" or "amp" or "quot" or "apos"))
-                    .Select(entity =>
-                        $"<!ENTITY {entity.Key} \"{string.Concat(entity.Value.EnumerateRunes().Select(one => $"&#{one.Value};"))}\">"
-                    )
+                HtmlEntities
+                    .Xhtml.Where(name => name is not ("lt" or "gt" or "amp" or "quot"))
+                    .Select(name => $"<!ENTITY {name} \"&#{(int)HtmlEntities.All[name][0]};\">")
             )
         );
 

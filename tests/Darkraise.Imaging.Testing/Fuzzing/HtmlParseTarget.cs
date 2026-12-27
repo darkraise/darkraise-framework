@@ -1,13 +1,14 @@
 using System.Text;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
+using Darkraise.Text.Html.Sanitizing;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
 /// The <c>html-parse</c> target: the input's first byte picks how the rest, read as UTF-8, is parsed (<c>selector %
-/// 4</c>: a document, or a fragment in a <c>div</c>, a table row or a <c>template</c>), and the result is written back
-/// as markup. Tree construction runs with <see cref="HtmlParserOptions.RethrowInternalErrors"/>, so an exception the
+/// 5</c>: a document, or a fragment in a <c>div</c>, a table row or a <c>template</c>), and the result is written back
+/// as markup; with 4 it is made harmless, and what is left must be. Tree construction runs with <see cref="HtmlParserOptions.RethrowInternalErrors"/>, so an exception the
 /// parser would skip with its token is a finding.
 /// </summary>
 /// <remarks>
@@ -26,6 +27,9 @@ public static class HtmlParseTarget
     /// <summary>The node cap the target parses under, below the default so the heap ceiling covers it.</summary>
     public const int MaxNodes = 300_000;
 
+    /// <summary>The most that is sanitized.</summary>
+    public const int MaxSanitizedBytes = 16_384;
+
     // Not a field: FuzzTargets.All would initialize it before SharpFuzz maps its trace memory.
     private static HtmlParserOptions Options => new() { MaxNodes = MaxNodes, RethrowInternalErrors = true };
 
@@ -40,9 +44,13 @@ public static class HtmlParseTarget
                 "src/Darkraise/Text/Html/Core",
                 "src/Darkraise/Text/Html/Parsing",
                 "src/Darkraise/Text/Html/Serialization",
+                "src/Darkraise/Text/Html/Sanitizing",
                 "src/Darkraise/Text/Html/HtmlConstants.cs",
+                "src/Darkraise/Text/Html/HtmlEntities.cs",
+                "src/Darkraise/Text/Html/HtmlEntities.g.cs",
                 "src/Darkraise/Text/Html/HtmlException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/HtmlParseTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/HarmlessHtml.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
@@ -58,9 +66,17 @@ public static class HtmlParseTarget
     {
         if (input.Length is 0 or > MaxFileBytes)
             return;
-        int mode = input.Span[0] % 4;
+        int mode = input.Span[0] % 5;
         string markup = Encoding.UTF8.GetString(input.Span[1..]);
         context.MarkIdentifyDone();
+
+        if (mode == 4)
+        {
+            // The sanitizer has the parser's own cap of nodes, and what it writes is parsed again.
+            if (input.Length <= MaxSanitizedBytes)
+                HarmlessHtml.Check(HtmlSanitizer.Default.Sanitize(markup));
+            return;
+        }
 
         HtmlNode result;
         if (mode == 0)

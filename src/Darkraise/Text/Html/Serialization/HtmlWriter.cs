@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Darkraise.Text.Html.Core;
+using Darkraise.Text.Html.Parsing;
 
 namespace Darkraise.Text.Html.Serialization;
 
@@ -338,7 +339,7 @@ public sealed class HtmlWriter
             return OuterMarkup(node);
         }
 
-        var rawElement = node is HtmlElement element && HtmlConstants.IsRawTextElement(element.LocalName) ? element : null;
+        var rawElement = node is HtmlElement { HoldsRawText: true } element ? element : null;
         using var writer = new StringWriter();
         for (var child = FirstChildToWrite(node); child is not null; child = child.NextSibling)
         {
@@ -381,7 +382,7 @@ public sealed class HtmlWriter
         bool escapeRefused
     )
     {
-        if (node.ParentNode is not HtmlElement parent || !HtmlConstants.IsRawTextElement(parent.LocalName))
+        if (node.ParentNode is not HtmlElement { HoldsRawText: true } parent)
         {
             WriteNodeTo(node, writer, options, depth: 0, parentIsRaw: false, probe, escapeRefused);
             return;
@@ -440,7 +441,7 @@ public sealed class HtmlWriter
                 && content[after] is '\t' or '\n' or '\f' or '\r' or ' ' or '/' or '>'
             )
             {
-                return true;
+                return name != "script" || HtmlTokenizer.EndsScript(content);
             }
         }
 
@@ -537,7 +538,7 @@ public sealed class HtmlWriter
                         break;
                     }
 
-                    frame.IsRaw = HtmlConstants.IsRawTextElement(element.LocalName);
+                    frame.IsRaw = element.HoldsRawText;
                     frame.HasBlockChildren = !frame.IsRaw && HasBlockChildren(element);
                     if (frame.IsRaw)
                     {
@@ -707,8 +708,19 @@ public sealed class HtmlWriter
         }
 
         writer.Write('>');
+        if (LosesFirstLineBreak(element))
+        {
+            writer.Write('\n');
+        }
+
         return true;
     }
+
+    /// <summary>Whether a line break that begins the element's text is left out when the markup is read.</summary>
+    internal static bool LosesFirstLineBreak(HtmlElement element) =>
+        element.IsHtml
+        && element.LocalName is "pre" or "listing" or "textarea"
+        && element.FirstChild is HtmlTextNode { Text: ['\n', ..] };
 
     private static void WriteEndTag(
         HtmlElement element,

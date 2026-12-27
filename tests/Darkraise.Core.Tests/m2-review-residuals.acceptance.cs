@@ -395,9 +395,9 @@ public sealed class M2ReviewResidualsHtmlTests
 
         if (input == "<!-- c -->")
         {
-            var inside = Children(html);
+            var inside = Children(doc);
             Assert.True(inside.FindIndex(n => n is HtmlComment) is 0);
-            Assert.True(inside.IndexOf(elements[0]) > 0);
+            Assert.True(inside.IndexOf(html) > 0);
         }
 
         if (input == "<title>x</title>")

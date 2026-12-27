@@ -19,7 +19,7 @@ public class HtmlElement : HtmlNode
     internal HtmlDocumentFragment? CreatedTemplateContent => _templateContent;
 
     internal HtmlDocumentFragment? TemplateContent =>
-        _templateContent ??= LocalName == "template" ? new HtmlDocumentFragment(_ownerDocument) : null;
+        _templateContent ??= IsHtml && LocalName == "template" ? new HtmlDocumentFragment(_ownerDocument) : null;
 
     // -------------------------------------------------------------------------
     // Identity
@@ -38,6 +38,25 @@ public class HtmlElement : HtmlNode
     /// </summary>
     public string LocalName { get; }
 
+    /// <summary>
+    /// The namespace of the language the element is of: HTML's, or that of SVG or MathML for what the parser found in an
+    /// <c>svg</c> or a <c>math</c> element. The names in all of them are given in lower case.
+    /// </summary>
+    public string NamespaceUri =>
+        Namespace switch
+        {
+            HtmlNamespace.Svg => "http://www.w3.org/2000/svg",
+            HtmlNamespace.MathMl => "http://www.w3.org/1998/Math/MathML",
+            _ => "http://www.w3.org/1999/xhtml",
+        };
+
+    internal HtmlNamespace Namespace { get; set; }
+
+    internal bool IsHtml => Namespace is HtmlNamespace.Html;
+
+    /// <summary>Whether its text is written as it is.</summary>
+    internal bool HoldsRawText => IsHtml && HtmlConstants.IsRawTextElement(LocalName);
+
     /// <inheritdoc/>
     /// <remarks>Returns <see cref="TagName"/>.</remarks>
     public override string NodeName => TagName;
@@ -54,7 +73,7 @@ public class HtmlElement : HtmlNode
     /// Gets whether this element is a void element (one that must not have a closing tag),
     /// such as <c>&lt;br&gt;</c>, <c>&lt;img&gt;</c>, or <c>&lt;input&gt;</c>.
     /// </summary>
-    public bool IsVoidElement => HtmlConstants.VoidElements.Contains(LocalName);
+    public bool IsVoidElement => IsHtml && HtmlConstants.VoidElements.Contains(LocalName);
 
     // -------------------------------------------------------------------------
     // Attributes
@@ -188,6 +207,24 @@ public class HtmlElement : HtmlNode
     /// <param name="name">The attribute name.</param>
     public HtmlAttribute? GetAttributeNode(string name) =>
         string.IsNullOrEmpty(name) ? null : _attributes.GetValueOrDefault(name);
+
+    internal bool HasSameAttributes(HtmlElement other)
+    {
+        if (_attributes.Count != other._attributes.Count)
+        {
+            return false;
+        }
+
+        foreach (var (name, attribute) in _attributes)
+        {
+            if (!other._attributes.TryGetValue(name, out var its) || its.Value != attribute.Value)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // -------------------------------------------------------------------------
     // Element-specific tree relationships
@@ -444,7 +481,7 @@ public class HtmlElement : HtmlNode
 
     private HtmlElement CloneShallow()
     {
-        var clone = new HtmlElement(LocalName);
+        var clone = new HtmlElement(LocalName) { Namespace = Namespace };
         foreach (var attr in _attributes.Values)
         {
             clone.SetAttribute(attr.Name, attr.Value);

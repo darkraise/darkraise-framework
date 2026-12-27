@@ -1,0 +1,49 @@
+# HTML
+
+`Darkraise.Text.Html` reads HTML as browsers do, changes it, finds things in it with XPath, writes it, and makes HTML from
+strangers harmless. CSS selectors for it are in `Darkraise.Css`.
+
+```csharp
+HtmlDocument page = HtmlParser.Parse("<p id=a>One<p>Two &amp; three");
+HtmlNodeCollection found = page.SelectNodes("//p[contains(., 'Two')]");
+string markup = page.ToHtml();
+string safe = HtmlSanitizer.Default.Sanitize("<p onclick=x()>Hello</p><script>y()</script>"); // <p>Hello</p>
+```
+
+## Reading
+
+`HtmlParser.Parse` never refuses anything: mistakes are repaired by the rules of the HTML standard (§13.2). It gives the trees
+and tokens that the parser tests of web-platform-tests and html5lib want (corpus `conformance/html`,
+`HtmlConformanceTests`), but for these:
+
+- scripts do not run, so that `noscript` holds elements;
+- processing instructions (`<?a?>`) are comments, as in every browser released by the end of 2026;
+- `selectedcontent` holds what the source has in it, not a copy of the chosen option;
+- the names of SVG and MathML elements and attributes are in lower case (`foreignobject`, `viewbox`); `NamespaceUri` tells
+  what an element belongs to.
+
+`HtmlDocument.IsQuirksMode` tells whether browsers lay the page out as those of old. Line ends are `\n` in the tree. The
+limits of `HtmlParserOptions` (`MaxInputLength`, `MaxNodes`, `MaxDepth`, `MaxAttributesPerElement`) end or flatten what is
+beyond them, and `HtmlDocument.LimitsHit` tells which were met. The work grows with the length of the input.
+
+`HtmlParser.ParseFragmentInto` reads what belongs into an element, as `innerHTML` does.
+
+## XPath
+
+All of XPath 1.0's functions are there. Names have no prefixes; `namespace-uri()` tells the namespace of an element, and
+`lang()` looks at `lang` and `xml:lang`.
+
+## Making HTML harmless
+
+`HtmlSanitizer` keeps the elements, attributes and addresses that are known to run nothing, and writes the result anew. By
+default that is text with headings, lists, tables, links and pictures; names (`id`, `name`) get the prefix `user-content-`,
+so that they cannot take the place of those of the page around them. `HtmlSanitizerOptions` changes the lists, the schemes of
+addresses, the prefix, and which CSS properties a `style` may set (none by default). Scripts, styles, frames, forms, SVG,
+MathML, comments and handlers (`on…`) are never kept, whatever the options say.
+
+Use the result where it was meant for: as the content of an element of a page, not in an attribute, a script or a `textarea`.
+Links lead anywhere on the web; a host that wants `rel="nofollow"` or no pictures from strangers adds or removes that itself.
+
+## Tables
+
+`HtmlEntities.g.cs` holds the standard's named characters, written by `tools/html/entities.py` (`--check` compares it).

@@ -8,24 +8,10 @@ namespace Darkraise.Text.Html.Parsing;
 public sealed class HtmlParserOptions
 {
     /// <summary>
-    /// Gets a value indicating whether the parser should attempt to fix improperly nested tags.
-    /// When <see langword="true"/>, the parser closes open elements automatically when a misnested
-    /// end tag is encountered. Defaults to <see langword="true"/>.
-    /// </summary>
-    public bool FixNestedTags { get; init; } = true;
-
-    /// <summary>
-    /// Gets a value indicating whether malformed tags that cannot be recovered should be preserved
-    /// as raw text rather than silently discarded. Defaults to <see langword="false"/>.
+    /// Gets a value indicating whether an end tag that ends nothing is kept as text rather than left out.
+    /// Defaults to <see langword="false"/>.
     /// </summary>
     public bool PreserveMalformedTags { get; init; }
-
-    /// <summary>
-    /// Gets a value indicating whether void elements (e.g. <c>&lt;br&gt;</c>, <c>&lt;img&gt;</c>)
-    /// are treated as self-closing even when the trailing slash is absent.
-    /// Defaults to <see langword="true"/>.
-    /// </summary>
-    public bool AutoCloseVoidElements { get; init; } = true;
 
     /// <summary>
     /// Gets a value indicating whether leading and trailing whitespace is trimmed from text nodes.
@@ -33,12 +19,6 @@ public sealed class HtmlParserOptions
     /// Defaults to <see langword="false"/>.
     /// </summary>
     public bool TrimWhitespace { get; init; }
-
-    /// <summary>
-    /// Gets the <see cref="StringComparison"/> used when comparing tag names.
-    /// Defaults to <see cref="StringComparison.OrdinalIgnoreCase"/> to match HTML5 case-insensitivity rules.
-    /// </summary>
-    public StringComparison TagNameComparison { get; init; } = StringComparison.OrdinalIgnoreCase;
 
     /// <summary>
     /// Gets the encoding used when the document does not declare its own charset via a BOM or meta element.

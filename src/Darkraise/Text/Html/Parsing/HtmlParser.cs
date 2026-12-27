@@ -202,7 +202,7 @@ public sealed class HtmlParser
         try
         {
             var tokenizer = new HtmlTokenizer(html, options, cancellationToken);
-            var builder = new HtmlTreeBuilder(options, cancellationToken);
+            var builder = new HtmlTreeBuilder(options, tokenizer, cancellationToken);
             var document = builder.BuildFragment(tokenizer.Tokenize(), context);
             document.LimitsHit = tokenizer.LimitsHit | builder.LimitsHit;
             return document;
@@ -299,7 +299,7 @@ public sealed class HtmlParser
         try
         {
             var tokenizer = new HtmlTokenizer(html, options, cancellationToken);
-            var builder = new HtmlTreeBuilder(options, cancellationToken);
+            var builder = new HtmlTreeBuilder(options, tokenizer, cancellationToken);
             var document = builder.Build(tokenizer.Tokenize());
             document.LimitsHit = tokenizer.LimitsHit | builder.LimitsHit;
 

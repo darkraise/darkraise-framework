@@ -1,141 +1,57 @@
+using System.Buffers;
 using System.Text;
 using Darkraise.Text.Html.Parsing.Tokens;
 
 namespace Darkraise.Text.Html.Parsing;
 
+/// <summary>How the tokenizer reads what follows, as the element says that is open.</summary>
+internal enum HtmlTextKind
+{
+    /// <summary>Tags, comments and references.</summary>
+    Data,
+
+    /// <summary>Text with references, up to the end of its element (title, textarea).</summary>
+    Escapable,
+
+    /// <summary>Text as it is, up to the end of its element (style and others).</summary>
+    Raw,
+
+    /// <summary>As <see cref="Raw"/>, with the rules for comments in scripts.</summary>
+    Script,
+
+    /// <summary>Text to the end of the input.</summary>
+    Plain,
+}
+
 /// <summary>
-/// A WHATWG HTML5-compliant tokenizer that converts a raw HTML string into a flat sequence of
-/// <see cref="HtmlToken"/> objects.
+/// Splits HTML into tokens by the rules of the HTML standard (§13.2.5), whose errors all have a meaning: nothing throws.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The tokenizer is a single-pass, character-by-character state machine whose named states mirror
-/// the WHATWG HTML Living Standard tokenization section
-/// (https://html.spec.whatwg.org/multipage/parsing.html#tokenization).
-/// </para>
-/// <para>
-/// Malformed HTML is handled gracefully: the tokenizer never throws. When a construct cannot be
-/// parsed, it either emits a best-effort token or silently discards the problematic characters
-/// and continues in an appropriate recovery state.
-/// </para>
-/// <para>
-/// Character references (named and numeric) are always decoded inline during tokenization, in text
-/// and attribute values, except inside <c>script</c>, <c>style</c> and <c>xmp</c>. Line and
-/// column positions (1-based) are tracked and stamped on every emitted token.
-/// </para>
+/// What comes after some tags depends on where they stand in the tree, so the tree builder sets <see cref="TextKind"/>
+/// and <see cref="AllowsCData"/> between two tokens.
 /// </remarks>
 internal sealed class HtmlTokenizer
 {
-    // -------------------------------------------------------------------------
-    // Tokenizer state enumeration (mirrors WHATWG HTML §13.2.5)
-    // -------------------------------------------------------------------------
+    private static readonly SearchValues<char> s_textStops = SearchValues.Create("<&");
+    private static readonly SearchValues<char> s_nameEnds = SearchValues.Create("\t\n\f\r />");
+    private static readonly SearchValues<char> s_attributeNameEnds = SearchValues.Create("\t\n\f\r />=");
+    private static readonly SearchValues<char> s_plainValueStops = SearchValues.Create("\t\n\f\r >&\0");
 
-    private enum TokenizerState
-    {
-        Data,
-        TagOpen,
-        TagName,
-        EndTagOpen,
-        SelfClosingStartTag,
-        BeforeAttributeName,
-        AttributeName,
-        AfterAttributeName,
-        BeforeAttributeValue,
-        AttributeValueDoubleQuoted,
-        AttributeValueSingleQuoted,
-        AttributeValueUnquoted,
-        AfterAttributeValueQuoted,
-        MarkupDeclarationOpen,
-        CommentStart,
-        CommentStartDash,
-        Comment,
-        CommentEndDash,
-        CommentEnd,
-        Doctype,
-        BeforeDocTypeName,
-        DocTypeName,
-        AfterDocTypeName,
-        BogusComment,
-        CDATASection,
-        CDATASectionBracket,
-        CDATASectionEnd,
-        ScriptData,
-        RawText,
-    }
-
-    // -------------------------------------------------------------------------
-    // Core fields
-    // -------------------------------------------------------------------------
+    private static readonly SearchValues<char> s_doctypeNameEnds = SearchValues.Create("\t\n\f\r >");
+    private static readonly Dictionary<string, string> s_noAttributes = [];
 
     private readonly string _source;
     private readonly HtmlParserOptions _options;
     private readonly CancellationToken _cancellationToken;
-
-    // State-machine steps since the last cancellation check.
-    private int _stepsSinceCheck;
-
-    // Current read position in _source.
+    private readonly StringBuilder _text = new();
     private int _position;
+    private string _lastStartTag = "";
 
-    // 1-based source-location tracking.
-    private int _line;
-    private int _column;
+    // Where the last place asked for was: places are asked for from the beginning to the end.
+    private int _located;
+    private int _line = 1;
+    private int _lineStart;
 
-    // Source location captured at the start of the token currently being assembled.
-    private int _tokenLine;
-    private int _tokenColumn;
-
-    // Active tokenizer state.
-    private TokenizerState _state;
-
-    // General-purpose character accumulation buffer (comments, CDATA, DOCTYPE name, bogus comment).
-    private readonly StringBuilder _buffer = new();
-
-    // Accumulates verbatim content inside script / raw-text regions.
-    private readonly StringBuilder _rawBuffer = new();
-
-    // ---- Current tag being assembled ----
-    private bool _isEndTag;
-    private bool _isSelfClosing;
-
-    // Tag name built up character by character (lower-cased).
-    private readonly StringBuilder _tagNameBuffer = new();
-
-    // ---- Current attribute being assembled ----
-    private readonly StringBuilder _attrNameBuffer = new();
-    private readonly StringBuilder _attrValueBuffer = new();
-
-    // Completed attribute list for the tag under construction (first-wins duplicate rule).
-    private readonly List<(string Name, string Value)> _attributes = [];
-
-    // ---- DOCTYPE fields ----
-    private string? _doctypeName;
-    private string? _doctypePublicId;
-    private string? _doctypeSystemId;
-    private bool _doctypeForceQuirks;
-    private bool _doctypePublicIdPresent;
-    private bool _doctypeSystemIdPresent;
-
-    // ---- Raw-text / script region tracking ----
-    // Lower-case name of the element that will terminate the current raw-content region.
-    private string _rawEndTagName = string.Empty;
-
-    // A token that must be returned on the next ConsumeNextToken call, deferred so that a
-    // raw-content TextToken can be emitted before the end tag that closes the region.
-    private HtmlToken? _deferred;
-
-    // -------------------------------------------------------------------------
-    // Construction
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Initializes the tokenizer.
-    /// </summary>
-    /// <param name="source">The HTML source string to tokenize.</param>
-    /// <param name="options">
-    /// Parser configuration. When <see langword="null"/>, default options are used.
-    /// </param>
-    /// <param name="cancellationToken">Checked in the parse loops.</param>
     internal HtmlTokenizer(string source, HtmlParserOptions? options = null, CancellationToken cancellationToken = default)
     {
         _options = options ?? new HtmlParserOptions();
@@ -146,1573 +62,591 @@ internal sealed class HtmlTokenizer
             LimitsHit |= HtmlParseLimits.InputLength;
         }
 
-        _source = source;
-        _state = TokenizerState.Data;
-        _line = 1;
-        _column = 1;
-        _tokenLine = 1;
-        _tokenColumn = 1;
+        _source = source.Contains('\r') ? source.Replace("\r\n", "\n").Replace('\r', '\n') : source;
     }
 
-    /// <summary>The caps of the options the tokenizer reached so far: the input length and attributes per element.</summary>
     internal HtmlParseLimits LimitsHit { get; private set; }
 
-    // -------------------------------------------------------------------------
-    // Public interface
-    // -------------------------------------------------------------------------
+    /// <summary>How the next token is read. An end tag that fits brings back <see cref="HtmlTextKind.Data"/>.</summary>
+    internal HtmlTextKind TextKind { get; set; }
 
-    /// <summary>
-    /// Enumerates all tokens produced from the source string in order, ending with an
-    /// <see cref="EndOfFileToken"/> sentinel.
-    /// </summary>
+    /// <summary>Whether <c>&lt;![CDATA[</c> begins text, as within SVG and MathML, and not a comment.</summary>
+    internal bool AllowsCData { get; set; }
+
+    /// <summary>Gives the tokens up to and with that of the end.</summary>
     internal IEnumerable<HtmlToken> Tokenize()
     {
-        // Consecutive text fragments are coalesced into a single TextToken before yielding.
-        var textAccumulator = new StringBuilder();
-        int textLine = _line;
-        int textColumn = _column;
-
         while (true)
         {
-            HtmlToken? token = ConsumeNextToken();
-
-            if (token is null)
-            {
-                // Signal from ConsumeNextToken that EOF was reached.
-                if (textAccumulator.Length > 0)
-                {
-                    yield return MakeTextToken(textAccumulator.ToString(), textLine, textColumn);
-                    textAccumulator.Clear();
-                }
-
-                yield return new EndOfFileToken { Line = _line, Column = _column };
-                yield break;
-            }
-
-            if (token is TextToken textToken)
-            {
-                // Coalesce with any pending text.
-                if (textAccumulator.Length == 0)
-                {
-                    textLine = textToken.Line;
-                    textColumn = textToken.Column;
-                }
-
-                textAccumulator.Append(textToken.Text);
-                continue;
-            }
-
-            // Non-text token: flush any accumulated text first.
-            if (textAccumulator.Length > 0)
-            {
-                yield return MakeTextToken(textAccumulator.ToString(), textLine, textColumn);
-                textAccumulator.Clear();
-            }
-
+            HtmlToken token = Read();
             yield return token;
+            if (token.Type == TokenType.EndOfFile)
+                yield break;
         }
     }
 
-    // -------------------------------------------------------------------------
-    // State machine driver
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Advances the state machine until exactly one token is ready to emit. Returns
-    /// <see langword="null"/> to signal end-of-file to <see cref="Tokenize"/>.
-    /// </summary>
-    private HtmlToken? ConsumeNextToken()
+    private HtmlToken Read()
     {
-        // Return any deferred token (e.g. an end tag queued after a raw-text TextToken).
-        if (_deferred is not null)
-        {
-            var queued = _deferred;
-            _deferred = null;
-            ApplyPostEmitSwitch(queued);
-            return queued;
-        }
-
         while (true)
         {
-            if (++_stepsSinceCheck == 4096)
+            _cancellationToken.ThrowIfCancellationRequested();
+            int start = _position;
+            if (ReadText() is { Length: > 0 } text)
             {
-                _stepsSinceCheck = 0;
-                _cancellationToken.ThrowIfCancellationRequested();
+                if (_options.TrimWhitespace)
+                    text = text.Trim();
+                if (text.Length == 0)
+                    continue;
+                (int line, int column) = Locate(start);
+                return new TextToken(text) { Line = line, Column = column };
             }
 
-            if (_position >= _source.Length)
+            if (_position == _source.Length)
             {
-                return FlushAtEof();
+                (int line, int column) = Locate(_position);
+                return new EndOfFileToken { Line = line, Column = column };
             }
 
-            char c = _source[_position];
-
-            HtmlToken? emitted = _state switch
-            {
-                TokenizerState.Data => HandleData(c),
-                TokenizerState.TagOpen => HandleTagOpen(c),
-                TokenizerState.TagName => HandleTagName(c),
-                TokenizerState.EndTagOpen => HandleEndTagOpen(c),
-                TokenizerState.SelfClosingStartTag => HandleSelfClosingStartTag(c),
-                TokenizerState.BeforeAttributeName => HandleBeforeAttributeName(c),
-                TokenizerState.AttributeName => HandleAttributeName(c),
-                TokenizerState.AfterAttributeName => HandleAfterAttributeName(c),
-                TokenizerState.BeforeAttributeValue => HandleBeforeAttributeValue(c),
-                TokenizerState.AttributeValueDoubleQuoted => HandleAttrValueDoubleQuoted(c),
-                TokenizerState.AttributeValueSingleQuoted => HandleAttrValueSingleQuoted(c),
-                TokenizerState.AttributeValueUnquoted => HandleAttrValueUnquoted(c),
-                TokenizerState.AfterAttributeValueQuoted => HandleAfterAttrValueQuoted(c),
-                TokenizerState.MarkupDeclarationOpen => HandleMarkupDeclarationOpen(),
-                TokenizerState.CommentStart => HandleCommentStart(c),
-                TokenizerState.CommentStartDash => HandleCommentStartDash(c),
-                TokenizerState.Comment => HandleComment(c),
-                TokenizerState.CommentEndDash => HandleCommentEndDash(c),
-                TokenizerState.CommentEnd => HandleCommentEnd(c),
-                TokenizerState.Doctype => HandleDoctype(c),
-                TokenizerState.BeforeDocTypeName => HandleBeforeDocTypeName(c),
-                TokenizerState.DocTypeName => HandleDocTypeName(c),
-                TokenizerState.AfterDocTypeName => HandleAfterDocTypeName(c),
-                TokenizerState.BogusComment => HandleBogusComment(c),
-                TokenizerState.CDATASection => HandleCDATASection(c),
-                TokenizerState.CDATASectionBracket => HandleCDATASectionBracket(c),
-                TokenizerState.CDATASectionEnd => HandleCDATASectionEnd(c),
-                TokenizerState.ScriptData or TokenizerState.RawText => HandleRawContent(c),
-                _ => SkipUnknownState(),
-            };
-
-            if (emitted is not null)
-            {
-                ApplyPostEmitSwitch(emitted);
-                return emitted;
-            }
+            // A tag that the input ends in is none.
+            if (ReadMarkup() is { } token)
+                return token;
         }
     }
 
     // -------------------------------------------------------------------------
-    // State handlers
+    // Text
     // -------------------------------------------------------------------------
 
-    // --- Data ---
-
-    private TextToken? HandleData(char c)
+    private string ReadText()
     {
-        if (c == '<')
-        {
-            _tokenLine = _line;
-            _tokenColumn = _column;
-            Advance();
-            _state = TokenizerState.TagOpen;
-            return null;
-        }
-
-        if (c == '&')
-        {
-            int tl = _line,
-                tc = _column;
-            Advance(); // consume '&'
-            var decoded = ConsumeCharacterReference(inAttributeValue: false);
-            return new TextToken(decoded) { Line = tl, Column = tc };
-        }
-
-        int sl = _line,
-            sc = _column;
-        Advance();
-        return new TextToken(c.ToString()) { Line = sl, Column = sc };
-    }
-
-    // --- TagOpen ---
-
-    private TextToken? HandleTagOpen(char c)
-    {
-        if (c == '!')
-        {
-            Advance();
-            _state = TokenizerState.MarkupDeclarationOpen;
-            return null;
-        }
-
-        if (c == '/')
-        {
-            Advance();
-            _state = TokenizerState.EndTagOpen;
-            return null;
-        }
-
-        if (IsAsciiAlpha(c))
-        {
-            BeginTag(isEndTag: false);
-            // Reconsume this character in TagName (do not advance).
-            _state = TokenizerState.TagName;
-            return null;
-        }
-
-        if (c == '?')
-        {
-            // Parse error — treat as bogus comment.
-            Advance();
-            _buffer.Clear();
-            _buffer.Append('?');
-            _state = TokenizerState.BogusComment;
-            return null;
-        }
-
-        // Not a valid tag-open sequence — emit the stray '<' as text and reconsume in Data.
-        _state = TokenizerState.Data;
-        return new TextToken("<") { Line = _tokenLine, Column = _tokenColumn };
-    }
-
-    // --- TagName ---
-
-    private HtmlToken? HandleTagName(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            Advance();
-            _state = TokenizerState.BeforeAttributeName;
-            return null;
-        }
-
-        if (c == '/')
-        {
-            Advance();
-            _state = TokenizerState.SelfClosingStartTag;
-            return null;
-        }
-
-        if (c == '>')
-        {
-            Advance();
-            return EmitCurrentTag();
-        }
-
-        _tagNameBuffer.Append(char.ToLowerInvariant(c));
-        Advance();
-        return null;
-    }
-
-    // --- EndTagOpen ---
-
-    private HtmlToken? HandleEndTagOpen(char c)
-    {
-        if (IsAsciiAlpha(c))
-        {
-            BeginTag(isEndTag: true);
-            _state = TokenizerState.TagName;
-            return null;
-        }
-
-        if (c == '>')
-        {
-            // Parse error — empty end tag; discard.
-            Advance();
-            _state = TokenizerState.Data;
-            return null;
-        }
-
-        // Anything else: parse error — bogus comment.
-        _buffer.Clear();
-        _state = TokenizerState.BogusComment;
-        return null;
-    }
-
-    // --- SelfClosingStartTag ---
-
-    private HtmlToken? HandleSelfClosingStartTag(char c)
-    {
-        if (c == '>')
-        {
-            Advance();
-            _isSelfClosing = true;
-            return EmitCurrentTag();
-        }
-
-        // Parse error — reconsume in BeforeAttributeName.
-        _state = TokenizerState.BeforeAttributeName;
-        return null;
-    }
-
-    // --- BeforeAttributeName ---
-
-    private HtmlToken? HandleBeforeAttributeName(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            Advance();
-            return null;
-        }
-
-        if (c is '/' or '>')
-        {
-            // Delegate to AfterAttributeName without consuming (it handles both).
-            _state = TokenizerState.AfterAttributeName;
-            return null;
-        }
-
-        if (c == '=')
-        {
-            // Parse error — '=' begins the attribute name.
-            _attrNameBuffer.Clear();
-            _attrNameBuffer.Append('=');
-            _attrValueBuffer.Clear();
-            Advance();
-            _state = TokenizerState.AttributeName;
-            return null;
-        }
-
-        // Start of a new attribute name.
-        _attrNameBuffer.Clear();
-        _attrValueBuffer.Clear();
-        _state = TokenizerState.AttributeName;
-        return null;
-    }
-
-    // --- AttributeName ---
-
-    private HtmlToken? HandleAttributeName(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            Advance();
-            FinalizeCurrentAttribute();
-            _state = TokenizerState.AfterAttributeName;
-            return null;
-        }
-
-        if (c == '/')
-        {
-            Advance();
-            FinalizeCurrentAttribute();
-            _state = TokenizerState.SelfClosingStartTag;
-            return null;
-        }
-
-        if (c == '=')
-        {
-            Advance();
-            _state = TokenizerState.BeforeAttributeValue;
-            return null;
-        }
-
-        if (c == '>')
-        {
-            FinalizeCurrentAttribute();
-            Advance();
-            return EmitCurrentTag();
-        }
-
-        _attrNameBuffer.Append(char.ToLowerInvariant(c));
-        Advance();
-        return null;
-    }
-
-    // --- AfterAttributeName ---
-
-    private HtmlToken? HandleAfterAttributeName(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            Advance();
-            return null;
-        }
-
-        if (c == '/')
-        {
-            Advance();
-            FinalizeCurrentAttribute();
-            _state = TokenizerState.SelfClosingStartTag;
-            return null;
-        }
-
-        if (c == '=')
-        {
-            Advance();
-            _state = TokenizerState.BeforeAttributeValue;
-            return null;
-        }
-
-        if (c == '>')
-        {
-            FinalizeCurrentAttribute();
-            Advance();
-            return EmitCurrentTag();
-        }
-
-        // New attribute immediately follows.
-        FinalizeCurrentAttribute();
-        _attrNameBuffer.Clear();
-        _attrValueBuffer.Clear();
-        _state = TokenizerState.AttributeName;
-        return null;
-    }
-
-    // --- BeforeAttributeValue ---
-
-    private HtmlToken? HandleBeforeAttributeValue(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            Advance();
-            return null;
-        }
-
-        if (c == '"')
-        {
-            Advance();
-            _state = TokenizerState.AttributeValueDoubleQuoted;
-            return null;
-        }
-
-        if (c == '\'')
-        {
-            Advance();
-            _state = TokenizerState.AttributeValueSingleQuoted;
-            return null;
-        }
-
-        if (c == '>')
-        {
-            // Parse error — missing attribute value.
-            FinalizeCurrentAttribute();
-            Advance();
-            return EmitCurrentTag();
-        }
-
-        // Unquoted value — reconsume in unquoted state.
-        _state = TokenizerState.AttributeValueUnquoted;
-        return null;
-    }
-
-    // --- AttributeValueDoubleQuoted ---
-
-    private HtmlToken? HandleAttrValueDoubleQuoted(char c)
-    {
-        if (c == '"')
-        {
-            Advance();
-            FinalizeCurrentAttribute();
-            _state = TokenizerState.AfterAttributeValueQuoted;
-            return null;
-        }
-
-        if (c == '&')
-        {
-            Advance(); // consume '&'
-            _attrValueBuffer.Append(ConsumeCharacterReference(inAttributeValue: true));
-            return null;
-        }
-
-        _attrValueBuffer.Append(c);
-        Advance();
-        return null;
-    }
-
-    // --- AttributeValueSingleQuoted ---
-
-    private HtmlToken? HandleAttrValueSingleQuoted(char c)
-    {
-        if (c == '\'')
-        {
-            Advance();
-            FinalizeCurrentAttribute();
-            _state = TokenizerState.AfterAttributeValueQuoted;
-            return null;
-        }
-
-        if (c == '&')
-        {
-            Advance(); // consume '&'
-            _attrValueBuffer.Append(ConsumeCharacterReference(inAttributeValue: true));
-            return null;
-        }
-
-        _attrValueBuffer.Append(c);
-        Advance();
-        return null;
-    }
-
-    // --- AttributeValueUnquoted ---
-
-    private HtmlToken? HandleAttrValueUnquoted(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            Advance();
-            FinalizeCurrentAttribute();
-            _state = TokenizerState.BeforeAttributeName;
-            return null;
-        }
-
-        if (c == '&')
-        {
-            Advance(); // consume '&'
-            _attrValueBuffer.Append(ConsumeCharacterReference(inAttributeValue: true));
-            return null;
-        }
-
-        if (c == '>')
-        {
-            FinalizeCurrentAttribute();
-            Advance();
-            return EmitCurrentTag();
-        }
-
-        _attrValueBuffer.Append(c);
-        Advance();
-        return null;
-    }
-
-    // --- AfterAttributeValueQuoted ---
-
-    private HtmlToken? HandleAfterAttrValueQuoted(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            Advance();
-            _state = TokenizerState.BeforeAttributeName;
-            return null;
-        }
-
-        if (c == '/')
-        {
-            Advance();
-            _state = TokenizerState.SelfClosingStartTag;
-            return null;
-        }
-
-        if (c == '>')
-        {
-            Advance();
-            return EmitCurrentTag();
-        }
-
-        // Parse error — missing whitespace between attributes; reconsume in BeforeAttributeName.
-        _state = TokenizerState.BeforeAttributeName;
-        return null;
-    }
-
-    // --- MarkupDeclarationOpen ---
-
-    private HtmlToken? HandleMarkupDeclarationOpen()
-    {
-        if (StartsWithExact("--"))
-        {
-            ConsumeChars(2);
-            _buffer.Clear();
-            _state = TokenizerState.CommentStart;
-            return null;
-        }
-
-        if (StartsWithIgnoreCase("DOCTYPE"))
-        {
-            ConsumeChars(7);
-            ResetDoctypeFields();
-            _state = TokenizerState.Doctype;
-            return null;
-        }
-
-        if (StartsWithExact("[CDATA["))
-        {
-            ConsumeChars(7);
-            _buffer.Clear();
-            _state = TokenizerState.CDATASection;
-            return null;
-        }
-
-        // Unknown markup declaration: parse error — bogus comment.
-        _buffer.Clear();
-        _state = TokenizerState.BogusComment;
-        return null;
-    }
-
-    // --- CommentStart ---
-
-    private CommentToken? HandleCommentStart(char c)
-    {
-        if (c == '-')
-        {
-            Advance();
-            _state = TokenizerState.CommentStartDash;
-            return null;
-        }
-
-        if (c == '>')
-        {
-            // Parse error — empty comment.
-            Advance();
-            _state = TokenizerState.Data;
-            return EmitComment();
-        }
-
-        // Reconsume in Comment.
-        _state = TokenizerState.Comment;
-        return null;
-    }
-
-    // --- CommentStartDash ---
-
-    private CommentToken? HandleCommentStartDash(char c)
-    {
-        if (c == '-')
-        {
-            Advance();
-            _state = TokenizerState.CommentEnd;
-            return null;
-        }
-
-        if (c == '>')
-        {
-            // Parse error — premature end of comment.
-            Advance();
-            _state = TokenizerState.Data;
-            return EmitComment();
-        }
-
-        _buffer.Append('-');
-        _state = TokenizerState.Comment;
-        return null;
-    }
-
-    // --- Comment ---
-
-    private HtmlToken? HandleComment(char c)
-    {
-        if (c == '-')
-        {
-            Advance();
-            _state = TokenizerState.CommentEndDash;
-            return null;
-        }
-
-        _buffer.Append(c);
-        Advance();
-        return null;
-    }
-
-    // --- CommentEndDash ---
-
-    private HtmlToken? HandleCommentEndDash(char c)
-    {
-        if (c == '-')
-        {
-            Advance();
-            _state = TokenizerState.CommentEnd;
-            return null;
-        }
-
-        _buffer.Append('-');
-        _state = TokenizerState.Comment;
-        return null;
-    }
-
-    // --- CommentEnd ---
-
-    private CommentToken? HandleCommentEnd(char c)
-    {
-        if (c == '>')
-        {
-            Advance();
-            _state = TokenizerState.Data;
-            return EmitComment();
-        }
-
-        if (c == '!')
-        {
-            // Parse error: "--!" inside comment body.
-            Advance();
-            _buffer.Append("--!");
-            _state = TokenizerState.Comment;
-            return null;
-        }
-
-        if (c == '-')
-        {
-            // Stray extra dash — append one dash and stay in CommentEnd.
-            _buffer.Append('-');
-            Advance();
-            return null;
-        }
-
-        // Not a comment-end sequence — append accumulated dashes and reconsume.
-        _buffer.Append("--");
-        _state = TokenizerState.Comment;
-        return null;
-    }
-
-    // --- Doctype ---
-
-    private DoctypeToken? HandleDoctype(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            Advance();
-            _state = TokenizerState.BeforeDocTypeName;
-            return null;
-        }
-
-        if (c == '>')
-        {
-            // Parse error — missing DOCTYPE name.
-            _doctypeForceQuirks = true;
-            Advance();
-            _state = TokenizerState.Data;
-            return EmitDoctype();
-        }
-
-        // Parse error — missing whitespace; reconsume in BeforeDocTypeName.
-        _state = TokenizerState.BeforeDocTypeName;
-        return null;
-    }
-
-    // --- BeforeDocTypeName ---
-
-    private DoctypeToken? HandleBeforeDocTypeName(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            Advance();
-            return null;
-        }
-
-        if (c == '>')
-        {
-            _doctypeForceQuirks = true;
-            Advance();
-            _state = TokenizerState.Data;
-            return EmitDoctype();
-        }
-
-        _buffer.Clear();
-        _buffer.Append(char.ToLowerInvariant(c));
-        Advance();
-        _state = TokenizerState.DocTypeName;
-        return null;
-    }
-
-    // --- DocTypeName ---
-
-    private DoctypeToken? HandleDocTypeName(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            _doctypeName = _buffer.ToString();
-            _buffer.Clear();
-            Advance();
-            _state = TokenizerState.AfterDocTypeName;
-            return null;
-        }
-
-        if (c == '>')
-        {
-            _doctypeName = _buffer.ToString();
-            _buffer.Clear();
-            Advance();
-            _state = TokenizerState.Data;
-            return EmitDoctype();
-        }
-
-        _buffer.Append(char.ToLowerInvariant(c));
-        Advance();
-        return null;
-    }
-
-    // --- AfterDocTypeName ---
-
-    private DoctypeToken? HandleAfterDocTypeName(char c)
-    {
-        if (IsAsciiWhitespace(c))
-        {
-            Advance();
-            return null;
-        }
-
-        if (c == '>')
-        {
-            Advance();
-            _state = TokenizerState.Data;
-            return EmitDoctype();
-        }
-
-        if (StartsWithIgnoreCase("PUBLIC"))
-        {
-            ConsumeChars(6);
-            ConsumeDoctypeIdentifier(isPublic: true);
-            // Optionally consume a system identifier that follows the public identifier.
-            SkipAsciiWhitespace();
-            if (_position < _source.Length && _source[_position] is '"' or '\'')
-            {
-                ConsumeDoctypeIdentifier(isPublic: false);
-            }
-
-            SkipAsciiWhitespace();
-            ConsumeOptionalChar('>');
-            _state = TokenizerState.Data;
-            return EmitDoctype();
-        }
-
-        if (StartsWithIgnoreCase("SYSTEM"))
-        {
-            ConsumeChars(6);
-            ConsumeDoctypeIdentifier(isPublic: false);
-            SkipAsciiWhitespace();
-            ConsumeOptionalChar('>');
-            _state = TokenizerState.Data;
-            return EmitDoctype();
-        }
-
-        // Unknown keyword: parse error — force quirks and fall through to bogus comment.
-        _doctypeForceQuirks = true;
-        _buffer.Clear();
-        _state = TokenizerState.BogusComment;
-        return null;
-    }
-
-    // --- BogusComment ---
-
-    private CommentToken? HandleBogusComment(char c)
-    {
-        if (c == '>')
-        {
-            Advance();
-            _state = TokenizerState.Data;
-            var text = _buffer.ToString();
-            _buffer.Clear();
-            return new CommentToken(text) { Line = _tokenLine, Column = _tokenColumn };
-        }
-
-        _buffer.Append(c);
-        Advance();
-        return null;
-    }
-
-    // --- CDATASection ---
-
-    private HtmlToken? HandleCDATASection(char c)
-    {
-        if (c == ']')
-        {
-            Advance();
-            _state = TokenizerState.CDATASectionBracket;
-            return null;
-        }
-
-        _buffer.Append(c);
-        Advance();
-        return null;
-    }
-
-    // --- CDATASectionBracket ---
-
-    private HtmlToken? HandleCDATASectionBracket(char c)
-    {
-        if (c == ']')
-        {
-            Advance();
-            _state = TokenizerState.CDATASectionEnd;
-            return null;
-        }
-
-        // Only one ']' found — not the end sequence; append it and reconsume.
-        _buffer.Append(']');
-        _state = TokenizerState.CDATASection;
-        return null;
-    }
-
-    // --- CDATASectionEnd ---
-
-    private TextToken? HandleCDATASectionEnd(char c)
-    {
-        if (c == '>')
-        {
-            Advance();
-            _state = TokenizerState.Data;
-            var cdataText = _buffer.ToString();
-            _buffer.Clear();
-            return new TextToken(cdataText) { Line = _tokenLine, Column = _tokenColumn };
-        }
-
-        if (c == ']')
-        {
-            // Yet another ']' — emit one and stay here.
-            _buffer.Append(']');
-            Advance();
-            return null;
-        }
-
-        // Not ']' or '>' — the two preceding brackets were not the closing sequence.
-        _buffer.Append("]]");
-        _state = TokenizerState.CDATASection;
-        return null;
-    }
-
-    // --- ScriptData and RawText ---
-
-    private HtmlToken? HandleRawContent(char c)
-    {
-        if (c == '<' && IsRawEndTagAhead())
-        {
-            for (var i = 0; i < _rawEndTagName.Length + 2; i++)
-            {
-                Advance();
-            }
-
-            return FinishRawRegion(_rawEndTagName);
-        }
-
-        if (c == '&' && HtmlConstants.IsEscapableTextElement(_rawEndTagName))
-        {
-            Advance();
-            _rawBuffer.Append(ConsumeCharacterReference(inAttributeValue: false));
-            return null;
-        }
-
-        _rawBuffer.Append(c);
-        Advance();
-        return null;
-    }
-
-    /// <summary>
-    /// Returns whether the <c>&lt;</c> at the current position starts the end tag of the current raw region:
-    /// <c>&lt;/</c>, the region's element name in any case, then ASCII whitespace, <c>/</c> or <c>&gt;</c>.
-    /// Consumes nothing.
-    /// </summary>
-    private bool IsRawEndTagAhead()
-    {
-        var nameStart = _position + 2;
-        var afterName = nameStart + _rawEndTagName.Length;
-        if (afterName >= _source.Length || _source[_position + 1] != '/')
-        {
-            return false;
-        }
-
-        if (string.Compare(_source, nameStart, _rawEndTagName, 0, _rawEndTagName.Length, StringComparison.OrdinalIgnoreCase) != 0)
-        {
-            return false;
-        }
-
-        var next = _source[afterName];
-        return IsAsciiWhitespace(next) || next == '/' || next == '>';
-    }
-
-    // -------------------------------------------------------------------------
-    // Raw-region completion
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Called when the tokenizer has matched a confirmed end tag for the current raw-text or
-    /// script region. Consumes any remaining tag syntax (whitespace, attributes, '/'), then
-    /// emits the accumulated raw content as a <see cref="TextToken"/> and defers the
-    /// <see cref="EndTagToken"/> for the next call.
-    /// </summary>
-    /// <param name="tagName">The lower-case verified end-tag name.</param>
-    private HtmlToken? FinishRawRegion(string tagName)
-    {
-        _tagNameBuffer.Clear();
-
-        // Consume any remaining tag content up to and including the closing '>'.
-        // Raw-text end tags must not have attributes per the spec, but we skip gracefully.
-        while (_position < _source.Length && _source[_position] != '>')
-        {
-            Advance();
-        }
-
-        if (_position < _source.Length)
-        {
-            Advance(); // consume '>'
-        }
-
-        _state = TokenizerState.Data;
-        _rawEndTagName = string.Empty;
-
-        var endTag = new EndTagToken(tagName) { Line = _tokenLine, Column = _tokenColumn };
-
-        var rawContent = _rawBuffer.ToString();
-        _rawBuffer.Clear();
-
-        if (rawContent.Length > 0)
-        {
-            // Emit the raw-content text first; defer the end tag to the next call.
-            _deferred = endTag;
-            return new TextToken(rawContent) { Line = _tokenLine, Column = _tokenColumn };
-        }
-
-        return endTag;
-    }
-
-    // -------------------------------------------------------------------------
-    // EOF flushing
-    // -------------------------------------------------------------------------
-
-    private HtmlToken? FlushAtEof()
-    {
-        _tokenLine = _line;
-        _tokenColumn = _column;
-
-        switch (_state)
-        {
-            case TokenizerState.TagName:
-            {
-                var name = _tagNameBuffer.ToString();
-                _tagNameBuffer.Clear();
-                _state = TokenizerState.Data;
-
-                if (name.Length > 0)
-                {
-                    if (_isEndTag)
-                    {
-                        return new EndTagToken(name) { Line = _tokenLine, Column = _tokenColumn };
-                    }
-
-                    return new StartTagToken(name, BuildAttributeDictionary(), _isSelfClosing)
-                    {
-                        Line = _tokenLine,
-                        Column = _tokenColumn,
-                    };
-                }
-
-                return null;
-            }
-
-            case TokenizerState.Comment:
-            case TokenizerState.CommentStart:
-            case TokenizerState.CommentStartDash:
-            case TokenizerState.CommentEndDash:
-            case TokenizerState.CommentEnd:
-            case TokenizerState.BogusComment:
-            {
-                var data = _buffer.ToString();
-                _buffer.Clear();
-                _state = TokenizerState.Data;
-                return new CommentToken(data) { Line = _tokenLine, Column = _tokenColumn };
-            }
-
-            case TokenizerState.Doctype:
-            case TokenizerState.BeforeDocTypeName:
-            case TokenizerState.AfterDocTypeName:
-            {
-                _doctypeForceQuirks = true;
-                _state = TokenizerState.Data;
-                return EmitDoctype();
-            }
-
-            case TokenizerState.DocTypeName:
-            {
-                _doctypeName = _buffer.ToString();
-                _buffer.Clear();
-                _doctypeForceQuirks = true;
-                _state = TokenizerState.Data;
-                return EmitDoctype();
-            }
-
-            case TokenizerState.ScriptData:
-            case TokenizerState.RawText:
-            {
-                var raw = _rawBuffer.ToString();
-                _rawBuffer.Clear();
-                _rawEndTagName = string.Empty;
-                _state = TokenizerState.Data;
-
-                return raw.Length > 0 ? new TextToken(raw) { Line = _tokenLine, Column = _tokenColumn } : null;
-            }
-
-            case TokenizerState.CDATASection:
-            case TokenizerState.CDATASectionBracket:
-            case TokenizerState.CDATASectionEnd:
-            {
-                if (_state == TokenizerState.CDATASectionBracket)
-                {
-                    _buffer.Append(']');
-                }
-                else if (_state == TokenizerState.CDATASectionEnd)
-                {
-                    _buffer.Append("]]");
-                }
-
-                var cdataText = _buffer.ToString();
-                _buffer.Clear();
-                _state = TokenizerState.Data;
-
-                return cdataText.Length > 0 ? new TextToken(cdataText) { Line = _tokenLine, Column = _tokenColumn } : null;
-            }
-
-            case TokenizerState.TagOpen:
-                _state = TokenizerState.Data;
-                return new TextToken("<") { Line = _tokenLine, Column = _tokenColumn };
-
+        switch (TextKind)
+        {
+            case HtmlTextKind.Data:
+                return ReadData();
+            case HtmlTextKind.Escapable:
+                return ReadEscapable(FindEndTag());
             default:
-                return null;
+                int end = TextKind switch
+                {
+                    HtmlTextKind.Plain => _source.Length,
+                    HtmlTextKind.Script => FindScriptEnd(),
+                    _ => FindEndTag(),
+                };
+                string text = _source[_position..end].Replace('\0', '\uFFFD');
+                _position = end;
+                return text;
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Post-emit state switching
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// After emitting a <see cref="StartTagToken"/> for a raw-text or script element, switches
-    /// the tokenizer into the corresponding raw-content state so the next call consumes the
-    /// element's verbatim body.
-    /// </summary>
-    private void ApplyPostEmitSwitch(HtmlToken token)
+    private string ReadData()
     {
-        if (token is not StartTagToken startTag)
-        {
-            return;
-        }
-
-        if (HtmlConstants.IsRawTextElement(startTag.TagName) || HtmlConstants.IsEscapableTextElement(startTag.TagName))
-        {
-            _rawEndTagName = startTag.TagName.ToLowerInvariant();
-            _rawBuffer.Clear();
-            _state = _rawEndTagName == "script" ? TokenizerState.ScriptData : TokenizerState.RawText;
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Token emission helpers
-    // -------------------------------------------------------------------------
-
-    private HtmlToken EmitCurrentTag()
-    {
-        var attrs = BuildAttributeDictionary();
-        var name = _tagNameBuffer.ToString();
-        _state = TokenizerState.Data;
-
-        if (_isEndTag)
-        {
-            return new EndTagToken(name) { Line = _tokenLine, Column = _tokenColumn };
-        }
-
-        return new StartTagToken(name, attrs, _isSelfClosing) { Line = _tokenLine, Column = _tokenColumn };
-    }
-
-    private CommentToken EmitComment()
-    {
-        var data = _buffer.ToString();
-        _buffer.Clear();
-        return new CommentToken(data) { Line = _tokenLine, Column = _tokenColumn };
-    }
-
-    private DoctypeToken EmitDoctype() =>
-        new(
-            _doctypeName,
-            _doctypePublicIdPresent ? _doctypePublicId : null,
-            _doctypeSystemIdPresent ? _doctypeSystemId : null,
-            _doctypeForceQuirks
-        )
-        {
-            Line = _tokenLine,
-            Column = _tokenColumn,
-        };
-
-    private TextToken MakeTextToken(string text, int line, int column)
-    {
-        if (_options.TrimWhitespace)
-        {
-            text = text.Trim();
-        }
-
-        return new TextToken(text) { Line = line, Column = column };
-    }
-
-    // -------------------------------------------------------------------------
-    // Attribute management
-    // -------------------------------------------------------------------------
-
-    /// <summary>Resets all per-tag state in preparation for assembling a new tag.</summary>
-    private void BeginTag(bool isEndTag)
-    {
-        _isEndTag = isEndTag;
-        _isSelfClosing = false;
-        _tagNameBuffer.Clear();
-        _attrNameBuffer.Clear();
-        _attrValueBuffer.Clear();
-        _attributes.Clear();
-        _tokenLine = _line;
-        _tokenColumn = _column;
-    }
-
-    /// <summary>
-    /// Transfers the current pending attribute name/value pair into <see cref="_attributes"/>,
-    /// applying the first-wins duplicate rule from WHATWG HTML §13.2.5.
-    /// </summary>
-    private void FinalizeCurrentAttribute()
-    {
-        var name = _attrNameBuffer.ToString();
-        if (name.Length == 0)
-        {
-            _attrValueBuffer.Clear();
-            return;
-        }
-
-        if (_attributes.Count >= _options.MaxAttributesPerElement)
-        {
-            LimitsHit |= HtmlParseLimits.Attributes;
-            _attrNameBuffer.Clear();
-            _attrValueBuffer.Clear();
-            return;
-        }
-
-        foreach (var (existing, _) in _attributes)
-        {
-            if (string.Equals(existing, name, StringComparison.OrdinalIgnoreCase))
-            {
-                // Duplicate — drop silently.
-                _attrNameBuffer.Clear();
-                _attrValueBuffer.Clear();
-                return;
-            }
-        }
-
-        _attributes.Add((name, _attrValueBuffer.ToString()));
-        _attrNameBuffer.Clear();
-        _attrValueBuffer.Clear();
-    }
-
-    private Dictionary<string, string> BuildAttributeDictionary()
-    {
-        FinalizeCurrentAttribute();
-
-        if (_attributes.Count == 0)
-        {
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        }
-
-        var dict = new Dictionary<string, string>(_attributes.Count, StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in _attributes)
-        {
-            dict.TryAdd(name, value);
-        }
-
-        return dict;
-    }
-
-    // -------------------------------------------------------------------------
-    // DOCTYPE helpers
-    // -------------------------------------------------------------------------
-
-    private void ResetDoctypeFields()
-    {
-        _doctypeName = null;
-        _doctypePublicId = null;
-        _doctypeSystemId = null;
-        _doctypeForceQuirks = false;
-        _doctypePublicIdPresent = false;
-        _doctypeSystemIdPresent = false;
-        _buffer.Clear();
-    }
-
-    /// <summary>
-    /// Reads an optional whitespace-surrounded quoted identifier (public or system) and stores
-    /// it in the appropriate DOCTYPE field.
-    /// </summary>
-    private void ConsumeDoctypeIdentifier(bool isPublic)
-    {
-        SkipAsciiWhitespace();
-
-        if (_position >= _source.Length)
-        {
-            return;
-        }
-
-        char q = _source[_position];
-        if (q is not '"' and not '\'')
-        {
-            return;
-        }
-
-        Advance(); // opening quote
-
-        var sb = new StringBuilder();
-        while (_position < _source.Length && _source[_position] != q)
-        {
-            sb.Append(_source[_position]);
-            Advance();
-        }
-
-        if (_position < _source.Length)
-        {
-            Advance(); // closing quote
-        }
-
-        if (isPublic)
-        {
-            _doctypePublicId = sb.ToString();
-            _doctypePublicIdPresent = true;
-        }
-        else
-        {
-            _doctypeSystemId = sb.ToString();
-            _doctypeSystemIdPresent = true;
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Entity decoding
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Consumes a character reference starting immediately after the already-consumed <c>&amp;</c>.
-    /// Returns the decoded replacement string, or a literal <c>&amp;</c> on failure. A named reference
-    /// without its <c>;</c> is decoded only for the names of
-    /// <see cref="HtmlConstants.NamesDecodedWithoutSemicolon"/>, and in an attribute value not when an
-    /// <c>=</c> follows it.
-    /// </summary>
-    private string ConsumeCharacterReference(bool inAttributeValue)
-    {
-        if (_position >= _source.Length)
-        {
-            return "&";
-        }
-
-        char c = _source[_position];
-
-        if (c == '#')
-        {
-            Advance(); // consume '#'
-            return ConsumeNumericCharacterReference();
-        }
-
-        // Named character reference: collect ASCII alphanumeric characters.
-        int savedPosition = _position;
-        var name = new StringBuilder();
-
-        while (_position < _source.Length && IsAsciiAlphanumeric(_source[_position]))
-        {
-            name.Append(_source[_position]);
-            _position++;
-            _column++;
-        }
-
-        var nameStr = name.ToString();
-        if (nameStr.Length > 0 && HtmlConstants.NamedEntities.TryGetValue(nameStr, out var replacement))
-        {
-            if (_position < _source.Length && _source[_position] == ';')
-            {
-                _position++;
-                _column++;
-                return replacement;
-            }
-
-            bool equalsFollows = _position < _source.Length && _source[_position] == '=';
-            if (HtmlConstants.NamesDecodedWithoutSemicolon.Contains(nameStr) && !(inAttributeValue && equalsFollows))
-            {
-                return replacement;
-            }
-        }
-
-        // Unrecognised — rewind and return the literal '&'.
-        _column -= _position - savedPosition;
-        if (_column < 1)
-        {
-            _column = 1;
-        }
-
-        _position = savedPosition;
-        return "&";
-    }
-
-    private string ConsumeNumericCharacterReference()
-    {
-        if (_position >= _source.Length)
-        {
-            return "&#";
-        }
-
-        bool isHex = _source[_position] is 'x' or 'X';
-        if (isHex)
-        {
-            Advance(); // consume 'x'/'X'
-        }
-
-        var digits = new StringBuilder();
+        int start = _position;
+        _text.Clear();
         while (_position < _source.Length)
         {
-            char d = _source[_position];
-            bool valid = isHex ? IsHexDigit(d) : char.IsAsciiDigit(d);
-            if (!valid)
+            int length = _source.AsSpan(_position).IndexOfAny(s_textStops);
+            int stop = length < 0 ? _source.Length : _position + length;
+            if (_text.Length == 0 && start == _position && (stop == _source.Length || IsMarkup(stop)))
             {
+                _position = stop;
+                return _source[start..stop];
+            }
+
+            _text.Append(_source, _position, stop - _position);
+            _position = stop;
+            if (stop == _source.Length)
                 break;
-            }
-
-            digits.Append(d);
-            _position++;
-            _column++;
-        }
-
-        // Optional trailing semicolon.
-        if (_position < _source.Length && _source[_position] == ';')
-        {
-            _position++;
-            _column++;
-        }
-
-        if (digits.Length == 0)
-        {
-            return isHex ? "&#x" : "&#";
-        }
-
-        try
-        {
-            int codePoint = Convert.ToInt32(digits.ToString(), isHex ? 16 : 10);
-            codePoint = MapLegacyCodePoint(codePoint);
-
-            if (codePoint is <= 0 or > 0x10FFFF || IsSurrogate(codePoint))
+            if (_source[stop] == '&')
             {
-                return "\uFFFD";
+                _cancellationToken.ThrowIfCancellationRequested();
+                _position++;
+                ReadReference(_text, isInAttribute: false);
             }
-
-            return char.ConvertFromUtf32(codePoint);
+            else if (IsMarkup(stop))
+                break;
+            else if (At(stop + 1) == '/' && At(stop + 2) == '>')
+                _position += 3; // An end tag without a name is nothing at all.
+            else
+            {
+                _text.Append('<');
+                _position++;
+            }
         }
-        catch
+
+        return _text.ToString();
+    }
+
+    // Whether the character less-than at a place begins a tag or a comment.
+    private bool IsMarkup(int at)
+    {
+        if (_source[at] != '<')
+            return false;
+        char next = At(at + 1);
+        return next is '!' or '?'
+            || char.IsAsciiLetter(next)
+            || (next == '/' && at + 2 < _source.Length && _source[at + 2] != '>');
+    }
+
+    private string ReadEscapable(int end)
+    {
+        _text.Clear();
+        while (_position < end)
         {
-            return isHex ? "&#x" : "&#";
+            int length = _source.AsSpan(_position, end - _position).IndexOf('&');
+            int stop = length < 0 ? end : _position + length;
+            _text.Append(_source, _position, stop - _position);
+            _position = stop;
+            if (stop == end)
+                break;
+            _cancellationToken.ThrowIfCancellationRequested();
+            _position++;
+            ReadReference(_text, isInAttribute: false);
+        }
+
+        return _text.Replace('\0', '\uFFFD').ToString();
+    }
+
+    // Text that did not begin with a tag, as when an element's inner HTML is set, does not end with one.
+    private int FindEndTag()
+    {
+        if (_lastStartTag.Length == 0)
+            return _source.Length;
+        for (int at = _position; ; at++)
+        {
+            at = _source.IndexOf("</", at, StringComparison.Ordinal);
+            if (at < 0)
+                return _source.Length;
+            if (IsTagAt(at + 2, _lastStartTag))
+                return at;
         }
     }
 
+    // A script within a comment may hold a script of its own (§13.2.5.15 and those after it).
+    /// <summary>Whether some text ends the script element it is in before the text's own end.</summary>
+    internal static bool EndsScript(string content) =>
+        new HtmlTokenizer(content + "</script>") { _lastStartTag = "script" }.FindScriptEnd() < content.Length;
+
+    private int FindScriptEnd()
+    {
+        if (_lastStartTag != "script")
+            return _source.Length;
+        bool isComment = false,
+            isNested = false;
+        for (int at = _position; at < _source.Length; at++)
+        {
+            int next = isComment ? _source.AsSpan(at).IndexOfAny('<', '-') : _source.AsSpan(at).IndexOf('<');
+            if (next < 0)
+                break;
+            at += next;
+            if (_source[at] == '-')
+            {
+                int dashes = at;
+                while (At(dashes) == '-')
+                    dashes++;
+                if (dashes - at > 1 && At(dashes) == '>')
+                    isComment = isNested = false;
+                at = dashes - 1;
+            }
+            else if (At(at + 1) == '/' && IsTagAt(at + 2, "script"))
+            {
+                if (!isNested)
+                    return at;
+                isNested = false;
+            }
+            else if (isComment && IsTagAt(at + 1, "script"))
+                isNested = true;
+            else if (!isComment && StartsWith(at, "<!--"))
+            {
+                isComment = true;
+                at++; // The dashes may be those of the end already.
+            }
+        }
+
+        return _source.Length;
+    }
+
+    private bool IsTagAt(int at, string name) =>
+        at + name.Length < _source.Length
+        && _source.AsSpan(at, name.Length).Equals(name, StringComparison.OrdinalIgnoreCase)
+        && s_nameEnds.Contains(_source[at + name.Length]);
+
     // -------------------------------------------------------------------------
-    // Character navigation helpers
+    // Tags and what else is in angle brackets
     // -------------------------------------------------------------------------
 
-    private void Advance()
+    private HtmlToken? ReadMarkup()
     {
-        if (_position >= _source.Length)
+        (int line, int column) = Locate(_position);
+        char next = At(_position + 1);
+        if (char.IsAsciiLetter(next))
         {
+            _position++;
+            return ReadTag(isEndTag: false, line, column);
+        }
+
+        if (next == '/' && char.IsAsciiLetter(At(_position + 2)))
+        {
+            _position += 2;
+            return ReadTag(isEndTag: true, line, column);
+        }
+
+        if (next == '!')
+        {
+            if (StartsWith(_position + 2, "--"))
+            {
+                _position += 4;
+                return new CommentToken(ReadComment()) { Line = line, Column = column };
+            }
+
+            if (_source.AsSpan(_position + 2).StartsWith("DOCTYPE", StringComparison.OrdinalIgnoreCase))
+            {
+                _position += 9;
+                return ReadDoctype(line, column);
+            }
+
+            if (AllowsCData && StartsWith(_position + 2, "[CDATA["))
+            {
+                _position += 9;
+                string text = ReadUntil("]]>");
+                return text.Length == 0 ? null : new TextToken(text) { Line = line, Column = column + 9 };
+            }
+        }
+
+        // What it is not known to be is a comment; that of a processing instruction keeps the question mark.
+        _position += next == '?' ? 1 : 2;
+        return new CommentToken(ReadUntil(">").Replace('\0', '\uFFFD')) { Line = line, Column = column };
+    }
+
+    private string ReadUntil(string end)
+    {
+        int stop = _source.IndexOf(end, _position, StringComparison.Ordinal);
+        string text = stop < 0 ? _source[_position..] : _source[_position..stop];
+        _position = stop < 0 ? _source.Length : stop + end.Length;
+        return text;
+    }
+
+    private string ReadComment()
+    {
+        if (At(_position) == '>' || StartsWith(_position, "->"))
+        {
+            _position += At(_position) == '>' ? 1 : 2;
+            return "";
+        }
+
+        for (int at = _position; ; at++)
+        {
+            at = _source.IndexOf("--", at, StringComparison.Ordinal);
+            if (at < 0)
+                break;
+            int end = At(at + 2) == '!' ? at + 3 : at + 2;
+            if (At(end) != '>')
+                continue;
+            string comment = _source[_position..at];
+            _position = end + 1;
+            return comment.Replace('\0', '\uFFFD');
+        }
+
+        // The input ends in it: so much of the comment's end as is there is not in it.
+        ReadOnlySpan<char> rest = _source.AsSpan(_position);
+        _position = _source.Length;
+        rest =
+            rest.EndsWith("--!") ? rest[..^3]
+            : rest.EndsWith("--") ? rest[..^2]
+            : rest.EndsWith("-") ? rest[..^1]
+            : rest;
+        return rest.ToString().Replace('\0', '\uFFFD');
+    }
+
+    private HtmlToken? ReadTag(bool isEndTag, int line, int column)
+    {
+        string name = ReadName(s_nameEnds);
+        Dictionary<string, string>? attributes = null;
+        while (true)
+        {
+            SkipWhitespace();
+            if (_position == _source.Length)
+                return null;
+            char next = _source[_position];
+            if (next == '>' || (next == '/' && At(_position + 1) == '>'))
+                break;
+            if (next == '/')
+                _position++;
+            else if (!ReadAttribute(ref attributes))
+                return null;
+        }
+
+        bool isSelfClosing = _source[_position] == '/';
+        _position += isSelfClosing ? 2 : 1;
+        if (isEndTag)
+        {
+            TextKind = HtmlTextKind.Data;
+            return new EndTagToken(name) { Line = line, Column = column };
+        }
+
+        _lastStartTag = name;
+        return new StartTagToken(name, attributes ?? s_noAttributes, isSelfClosing) { Line = line, Column = column };
+    }
+
+    // Gives false when the input ends in it.
+    private bool ReadAttribute(ref Dictionary<string, string>? attributes)
+    {
+        _cancellationToken.ThrowIfCancellationRequested();
+        string name = _source[_position] == '=' ? "=" : "";
+        _position += name.Length;
+        name += ReadName(s_attributeNameEnds);
+        SkipWhitespace();
+        string value = "";
+        if (At(_position) == '=')
+        {
+            _position++;
+            SkipWhitespace();
+            if (ReadValue() is not { } read)
+                return false;
+            value = read;
+        }
+
+        if (_position == _source.Length)
+            return false;
+        attributes ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (attributes.Count < _options.MaxAttributesPerElement)
+            attributes.TryAdd(name, value);
+        else
+            LimitsHit |= HtmlParseLimits.Attributes;
+        return true;
+    }
+
+    private string? ReadValue()
+    {
+        char quote = At(_position);
+        if (quote == '>')
+            return "";
+        if (quote is not ('"' or '\''))
+            return ReadPlainValue();
+        _position++;
+        int end = _source.IndexOf(quote, _position);
+        if (end < 0)
+        {
+            _position = _source.Length;
+            return null;
+        }
+
+        ReadOnlySpan<char> value = _source.AsSpan(_position, end - _position);
+        if (!value.ContainsAny('&', '\0'))
+        {
+            _position = end + 1;
+            return value.ToString();
+        }
+
+        _text.Clear();
+        while (_position < end)
+        {
+            char next = _source[_position++];
+            if (next == '&')
+                ReadReference(_text, isInAttribute: true);
+            else
+                _text.Append(next == '\0' ? '\uFFFD' : next);
+        }
+
+        _position = end + 1;
+        return _text.ToString();
+    }
+
+    private string ReadPlainValue()
+    {
+        _text.Clear();
+        while (true)
+        {
+            int length = _source.AsSpan(_position).IndexOfAny(s_plainValueStops);
+            int stop = length < 0 ? _source.Length : _position + length;
+            _text.Append(_source, _position, stop - _position);
+            _position = stop;
+            if (stop == _source.Length || _source[stop] is not ('&' or '\0'))
+                return _text.ToString();
+            _position++;
+            if (_source[stop] == '&')
+                ReadReference(_text, isInAttribute: true);
+            else
+                _text.Append('\uFFFD');
+        }
+    }
+
+    private string ReadName(SearchValues<char> ends)
+    {
+        int length = _source.AsSpan(_position).IndexOfAny(ends);
+        ReadOnlySpan<char> name = _source.AsSpan(_position, length < 0 ? _source.Length - _position : length);
+        _position += name.Length;
+        return Lower(name);
+    }
+
+    private static string Lower(ReadOnlySpan<char> name) =>
+        !name.ContainsAnyInRange('A', 'Z') && !name.Contains('\0')
+            ? name.ToString()
+            : string.Create(
+                name.Length,
+                name,
+                static (letters, source) =>
+                {
+                    for (int i = 0; i < letters.Length; i++)
+                        letters[i] =
+                            source[i] == '\0' ? '\uFFFD'
+                            : char.IsAsciiLetterUpper(source[i]) ? (char)(source[i] | 0x20)
+                            : source[i];
+                }
+            );
+
+    // -------------------------------------------------------------------------
+    // The document type
+    // -------------------------------------------------------------------------
+
+    private DoctypeToken ReadDoctype(int line, int column)
+    {
+        string? publicId = null,
+            systemId = null;
+        SkipWhitespace();
+        string? name = ReadName(s_doctypeNameEnds) is { Length: > 0 } read ? read : null;
+        SkipWhitespace();
+        bool isPublic = _source.AsSpan(_position).StartsWith("PUBLIC", StringComparison.OrdinalIgnoreCase),
+            isSystem = _source.AsSpan(_position).StartsWith("SYSTEM", StringComparison.OrdinalIgnoreCase);
+        bool isRight = name is not null;
+        if (isRight && (isPublic || isSystem))
+        {
+            _position += 6;
+            if (isPublic)
+                isRight = TryReadIdentifier(out publicId);
+            if (isRight)
+                isRight = TryReadIdentifier(out systemId) || (isPublic && systemId is null && At(_position) == '>');
+        }
+        else if (At(_position) != '>')
+            isRight = false;
+
+        // What else is before its end does not count.
+        SkipWhitespace();
+        isRight &= _position < _source.Length;
+        int end = _source.IndexOf('>', _position);
+        _position = end < 0 ? _source.Length : end + 1;
+        return new DoctypeToken(name, publicId, systemId, !isRight) { Line = line, Column = column };
+    }
+
+    // One that ends too early is still given.
+    private bool TryReadIdentifier(out string? identifier)
+    {
+        identifier = null;
+        SkipWhitespace();
+        char quote = At(_position);
+        if (quote is not ('"' or '\''))
+            return false;
+        _position++;
+        int end = _source.AsSpan(_position).IndexOfAny(quote, '>');
+        end = end < 0 ? _source.Length : _position + end;
+        identifier = _source[_position..end].Replace('\0', '\uFFFD');
+        bool isWhole = At(end) == quote;
+        _position = isWhole ? end + 1 : end;
+        return isWhole;
+    }
+
+    // -------------------------------------------------------------------------
+    // Character references
+    // -------------------------------------------------------------------------
+
+    // Reads on after the ampersand; what is no reference is left there.
+    private void ReadReference(StringBuilder output, bool isInAttribute)
+    {
+        if (At(_position) == '#')
+        {
+            ReadNumber(output);
             return;
         }
 
-        if (_source[_position] == '\n')
+        int length = 0;
+        while (length < HtmlEntities.LongestName && char.IsAsciiLetterOrDigit(At(_position + length)))
+            length++;
+        string name = _source.Substring(_position, length);
+        if (At(_position + length) == ';' && HtmlEntities.All.TryGetValue(name, out string? characters))
         {
-            _line++;
-            _column = 1;
-        }
-        else
-        {
-            _column++;
+            output.Append(characters);
+            _position += length + 1;
+            return;
         }
 
-        _position++;
+        // Without its semicolon the longest name counts that the letters begin with.
+        for (int known = Math.Min(length, HtmlEntities.LongestOpenName); known > 1; known--)
+        {
+            if (!HtmlEntities.Open.Contains(name[..known]))
+                continue;
+            char next = At(_position + known);
+            if (isInAttribute && (next == '=' || char.IsAsciiLetterOrDigit(next)))
+                break;
+            output.Append(HtmlEntities.All[name[..known]]);
+            _position += known;
+            return;
+        }
+
+        output.Append('&');
     }
 
-    private void SkipAsciiWhitespace()
+    private void ReadNumber(StringBuilder output)
     {
-        while (_position < _source.Length && IsAsciiWhitespace(_source[_position]))
+        bool isHex = At(_position + 1) is 'x' or 'X';
+        int start = _position + (isHex ? 2 : 1),
+            at = start,
+            number = 0;
+        for (; isHex ? char.IsAsciiHexDigit(At(at)) : char.IsAsciiDigit(At(at)); at++)
         {
-            Advance();
+            // Any number beyond the last character is as good as another.
+            int digit = _source[at] <= '9' ? _source[at] - '0' : (_source[at] | 0x20) - 'a' + 10;
+            number = Math.Min((number * (isHex ? 16 : 10)) + digit, 0x110000);
         }
+
+        if (at == start)
+        {
+            output.Append('&');
+            return;
+        }
+
+        _position = At(at) == ';' ? at + 1 : at;
+        if (number is >= 0x80 and <= 0x9F && WindowsCharacters[number - 0x80] is not '\0' and var character)
+            number = character;
+        output.Append(Rune.IsValid(number) && number != 0 ? new Rune(number).ToString() : "\uFFFD");
     }
 
-    private void ConsumeChars(int count)
-    {
-        for (int i = 0; i < count && _position < _source.Length; i++)
-        {
-            Advance();
-        }
-    }
-
-    private void ConsumeOptionalChar(char expected)
-    {
-        if (_position < _source.Length && _source[_position] == expected)
-        {
-            Advance();
-        }
-    }
-
-    private HtmlToken? SkipUnknownState()
-    {
-        Advance();
-        return null;
-    }
+    // Numbers of control characters mean those that Windows has in their place (§13.2.5.80).
+    private const string WindowsCharacters =
+        "\u20AC\0\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\0\u017D\0"
+        + "\0\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\0\u017E\u0178";
 
     // -------------------------------------------------------------------------
-    // Lookahead helpers
+    // The input
     // -------------------------------------------------------------------------
 
-    /// <summary>
-    /// Returns <see langword="true"/> when the remaining input at <see cref="_position"/> starts
-    /// with <paramref name="value"/> using an exact case-sensitive match.
-    /// </summary>
-    private bool StartsWithExact(string value)
-    {
-        if (_position + value.Length > _source.Length)
-        {
-            return false;
-        }
+    private char At(int position) => position < _source.Length ? _source[position] : '\0';
 
-        return _source.AsSpan(_position, value.Length).SequenceEqual(value.AsSpan());
+    private bool StartsWith(int position, string text) =>
+        position <= _source.Length && _source.AsSpan(position).StartsWith(text, StringComparison.Ordinal);
+
+    private void SkipWhitespace()
+    {
+        while (_position < _source.Length && _source[_position] is ' ' or '\t' or '\n' or '\f')
+            _position++;
     }
 
-    /// <summary>
-    /// Returns <see langword="true"/> when the remaining input at <see cref="_position"/> starts
-    /// with <paramref name="value"/> using an ASCII case-insensitive comparison.
-    /// </summary>
-    private bool StartsWithIgnoreCase(string value)
+    private (int Line, int Column) Locate(int position)
     {
-        if (_position + value.Length > _source.Length)
+        ReadOnlySpan<char> passed = _source.AsSpan(_located, position - _located);
+        int lines = passed.Count('\n');
+        if (lines > 0)
         {
-            return false;
+            _line += lines;
+            _lineStart = _located + passed.LastIndexOf('\n') + 1;
         }
 
-        return _source.AsSpan(_position, value.Length).Equals(value.AsSpan(), StringComparison.OrdinalIgnoreCase);
+        _located = position;
+        return (_line, position - _lineStart + 1);
     }
-
-    // -------------------------------------------------------------------------
-    // Character classification helpers
-    // -------------------------------------------------------------------------
-
-    private static bool IsAsciiWhitespace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
-
-    private static bool IsAsciiAlpha(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
-
-    private static bool IsAsciiAlphanumeric(char c) => IsAsciiAlpha(c) || char.IsAsciiDigit(c);
-
-    private static bool IsHexDigit(char c) => char.IsAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-
-    private static bool IsSurrogate(int codePoint) => codePoint is >= 0xD800 and <= 0xDFFF;
-
-    // -------------------------------------------------------------------------
-    // WHATWG numeric character-reference legacy code-point mapping table
-    // https://html.spec.whatwg.org/multipage/parsing.html#numeric-character-reference-end-state
-    // -------------------------------------------------------------------------
-
-    private static int MapLegacyCodePoint(int cp) =>
-        cp switch
-        {
-            0x80 => 0x20AC,
-            0x82 => 0x201A,
-            0x83 => 0x0192,
-            0x84 => 0x201E,
-            0x85 => 0x2026,
-            0x86 => 0x2020,
-            0x87 => 0x2021,
-            0x88 => 0x02C6,
-            0x89 => 0x2030,
-            0x8A => 0x0160,
-            0x8B => 0x2039,
-            0x8C => 0x0152,
-            0x8E => 0x017D,
-            0x91 => 0x2018,
-            0x92 => 0x2019,
-            0x93 => 0x201C,
-            0x94 => 0x201D,
-            0x95 => 0x2022,
-            0x96 => 0x2013,
-            0x97 => 0x2014,
-            0x98 => 0x02DC,
-            0x99 => 0x2122,
-            0x9A => 0x0161,
-            0x9B => 0x203A,
-            0x9C => 0x0153,
-            0x9E => 0x017E,
-            0x9F => 0x0178,
-            _ => cp,
-        };
 }
 
-/// <summary>
-/// A sentinel token emitted at the end of the input stream.
-/// </summary>
+/// <summary>A synthetic end-of-file token emitted once by <see cref="HtmlTokenizer"/> after all input has been consumed.</summary>
 internal sealed class EndOfFileToken : HtmlToken
 {
-    /// <inheritdoc/>
+    /// <inheritdoc />
     public override TokenType Type => TokenType.EndOfFile;
 }

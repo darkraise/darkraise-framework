@@ -516,25 +516,34 @@ public class HtmlTextModelTests
         Assert.Contains("href=\"?q=x&amp;lang=en&amp;copy=1&amp;z=2\"", link.OuterHtml);
 
         Assert.Equal("&lang=en", FirstElement("<p>&lang=en</p>", "p").InnerText);
-        Assert.Equal("&copyright", FirstElement("<p>&copyright</p>", "p").InnerText);
+        Assert.Equal("©right", FirstElement("<p>&copyright</p>", "p").InnerText);
+        Assert.Equal("&copyright", FirstElement("<a href=\"&copyright\">l</a>", "a").GetAttribute("href"));
+        Assert.Equal("¬it; ∉", FirstElement("<p>&notit; &notin;</p>", "p").InnerText);
         Assert.Equal("© 2026", FirstElement("<p>&copy 2026</p>", "p").InnerText);
-        Assert.Equal("〈", FirstElement("<p>&lang;</p>", "p").InnerText);
+        Assert.Equal("\u27E8", FirstElement("<p>&lang;</p>", "p").InnerText);
         Assert.Equal("&amp=1", FirstElement("<a href=\"&amp=1\">l</a>", "a").GetAttribute("href"));
         Assert.Equal("©=1", FirstElement("<a href=\"&copy;=1\">l</a>", "a").GetAttribute("href"));
         Assert.Equal("© 2026 &lang=en", FirstElement("<title>&copy 2026 &lang=en</title>", "title").InnerText);
     }
 
-    [Fact]
-    public void A_hundred_names_are_decoded_without_a_semicolon()
-    {
-        var names = HtmlConstants.NamesDecodedWithoutSemicolon;
-        Assert.Equal(100, names.Count);
-        foreach (var name in new[] { "amp", "lt", "gt", "quot", "nbsp", "copy", "yuml" })
-        {
-            Assert.Contains(name, names);
-        }
+    [Theory]
+    [InlineData("&Dcaron;&HilbertSpace;", "Ďℋ")]
+    [InlineData("&ngE;", "≧̸")]
+    [InlineData("&AMP&LT", "&<")]
+    [InlineData("&#x41;&#65&#X42;", "AAB")]
+    [InlineData("&#; &#x; &#Xg", "&#; &#x; &#Xg")]
+    [InlineData("&#99999999999999999999;&#0;&#xD800;", "\uFFFD\uFFFD\uFFFD")]
+    [InlineData("&nosuchname;", "&nosuchname;")]
+    public void Characters_are_read_as_html_has_them(string html, string text) =>
+        Assert.Equal(text, FirstElement($"<p>{html}</p>", "p").InnerText);
 
-        Assert.DoesNotContain("lang", names);
-        Assert.DoesNotContain("apos", names);
+    [Fact]
+    public void The_names_of_html_are_all_there()
+    {
+        Assert.Equal(2125, HtmlConstants.NamedEntities.Count);
+        Assert.Equal(106, HtmlEntities.Open.Count);
+        Assert.Equal(HtmlEntities.LongestOpenName, HtmlEntities.Open.Max(name => name.Length));
+        Assert.True(HtmlEntities.Open.IsSubsetOf(HtmlEntities.All.Keys));
+        Assert.True(HtmlEntities.Xhtml.All(name => HtmlEntities.All[name].Length == 1));
     }
 }

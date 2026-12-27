@@ -118,6 +118,12 @@ public class HtmlDocument : HtmlNode
     /// </summary>
     public Encoding Encoding { get; set; } = Encoding.UTF8;
 
+    /// <summary>
+    /// Whether browsers show the document as those of the last century did, since its document type is missing or an old one
+    /// (HTML's "quirks mode").
+    /// </summary>
+    public bool IsQuirksMode { get; internal set; }
+
     /// <summary>Told of every change to this document's nodes; null for none.</summary>
     internal IHtmlMutationObserver? MutationObserver { get; set; }
 
@@ -427,7 +433,7 @@ public class HtmlDocument : HtmlNode
     /// <inheritdoc/>
     public override HtmlNode Clone(bool deep = true)
     {
-        var clone = new HtmlDocument { Encoding = Encoding };
+        var clone = new HtmlDocument { Encoding = Encoding, IsQuirksMode = IsQuirksMode };
         clone.SetOwnerDocument(null);
 
         if (deep)

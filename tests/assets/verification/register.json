@@ -1012,6 +1012,17 @@
       "passCriteriaRef": "conformance/fonts"
     },
     {
+      "id": "conformance.html",
+      "kind": "corpus",
+      "requirementIds": ["R74"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/html/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "markup_fetch.py: the parser tests of web-platform-tests (BSD-3-Clause) and of html5lib (MIT), unchanged, pinned by commit and SHA-256 in source.json",
+      "passCriteriaRef": "conformance/html"
+    },
+    {
       "id": "conformance.unicode",
       "kind": "corpus",
       "requirementIds": [
