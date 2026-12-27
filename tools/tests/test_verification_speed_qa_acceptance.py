@@ -401,7 +401,15 @@ def input_defaults(wf):
 
 
 def jobs_running(wf, event, inputs):
-    return [name for name, job in wf["jobs"].items() if bool(evaluate(job.get("if", True), event, inputs))]
+    """The jobs that run: one is skipped when a job it needs is, unless its condition asks for the run's status."""
+
+    def runs(name):
+        condition, needs = wf["jobs"][name].get("if", True), wf["jobs"][name].get("needs", [])
+        needs = [needs] if isinstance(needs, str) else needs
+        asks = re.search(r"\b(always|cancelled|failure)\(\)", str(condition))
+        return (bool(asks) or all(map(runs, needs))) and bool(evaluate(condition, event, inputs))
+
+    return [name for name in wf["jobs"] if runs(name)]
 
 
 def called_inputs(job, event, caller_inputs, target):

@@ -137,8 +137,8 @@ def job_with_step(name, workflow="portable-tests.yml"):
 
 
 def windows_server_steps():
-    """The Windows job's two suites run against its throwaway PostgreSQL cluster, so they alone there name its servers file."""
-    named = {step[0]: step for step in steps(jobs(read("ci.yml"))["windows"])}
+    """The two suites of windows-data run against its throwaway PostgreSQL cluster, so they alone there name its servers file."""
+    named = {step[0]: step for step in steps(jobs(read("ci.yml"))["windows-data"])}
     return [named["      - name: Data tests"], named["      - name: Data tests (NativeAOT)"]]
 
 
@@ -1505,17 +1505,16 @@ class DataAotStepsTests(unittest.TestCase):
                 self.assertEqual(len(LINUX_DATA_LEGS), result.stdout.count("== "), result.stdout)
 
     def test_windows_publishes_and_starts_the_app_with_no_server(self):
-        body = jobs(read("ci.yml"))["windows"]
+        body = jobs(read("ci.yml"))["windows-data"]
         windows = DatabaseServersTests.named_steps(body)
         self.assertIn("Publish the data test app", windows)
         self.assertIn("Data test app (no server)", windows)
         publish_at, publish = windows["Publish the data test app"]
         run_at, run = windows["Data test app (no server)"]
-        self.assertGreater(publish_at, windows["Imaging editor tests"][0])
         self.assertLess(publish_at, run_at)
         self.assertLess(run_at, windows["Summary"][0])
         self.assertIn("        id: data-aot", publish)
-        self.assertIn("        if: ${{ !cancelled() && steps.build.outcome == 'success' }}", publish)
+        self.assertIn("        if: ${{ matrix.part == 'aot' }}", publish)
         self.assertTrue([line for line in publish if line.startswith("        run:") and "-r win-x64" in line], publish)
         self.assertIn("        if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}", run)
         self.assertIn("        timeout-minutes: 10", run)
@@ -1532,7 +1531,7 @@ class DataAotStepsTests(unittest.TestCase):
 
 
     def test_windows_gives_both_data_runs_the_same_time(self):
-        windows = DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows"])
+        windows = DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows-data"])
         jit = "\n".join(windows["Data tests"][1])
         native = "\n".join(windows["Data tests (NativeAOT)"][1])
         minutes = [re.search(r"(?m)^        timeout-minutes: (\d+)$", text).group(1) for text in (jit, native)]
@@ -1931,7 +1930,9 @@ class FrameworkTestsStepsTests(unittest.TestCase):
     def test_the_windows_job_runs_both_core_hosts(self):
         windows = self.named("windows", "ci.yml")
         core = self.text(windows, "Core tests")
-        self.assertIn("tools/test.sh --project core", core)
+        self.assertIn("tools/test.sh --project core --program ${{ matrix.program }}", core)
+        programs = re.findall(r"program: (\w+) \}", "\n".join(jobs(read("ci.yml"))["windows"]))
+        self.assertEqual(["tests", "framework", "acceptance"], programs)
         self.assertIn('--trx "$GITHUB_WORKSPACE/test-results/core"', core)
         self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
 
@@ -2109,7 +2110,7 @@ class WindowsMySqlTests(unittest.TestCase):
     ZIP = "${{ runner.temp }}/mysql-zip/mysql-8.4.zip"
 
     def windows(self):
-        return DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows"])
+        return DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows-data"])
 
     def text(self, windows, name):
         self.assertIn(name, windows)
@@ -2136,7 +2137,7 @@ class WindowsMySqlTests(unittest.TestCase):
         self.assertIn(f'servers.py native-up --provider mysql --version 8.4 --zip "{self.ZIP}" --out "{self.SERVERS}"', start)
         self.assertNotIn("DARKRAISE_DATA_", start)
         order = ["Installed server state", "Start database server", "Restore the MySQL zip", "Download the MySQL zip",
-                 "Start MySQL server", "Data tests", "Data tests (NativeAOT)", "Data runs agree", "Data sample (win-x64)",
+                 "Start MySQL server", "Data tests", "Data tests (NativeAOT)", "Data sample (win-x64)",
                  "Stop database server", "Installed server unchanged"]
         positions = [windows[name][0] for name in order]
         self.assertEqual(positions, sorted(positions))
@@ -2170,7 +2171,7 @@ class WindowsDispatchTests(unittest.TestCase):
     INSTALLER = "${{ runner.temp }}/sqlserver-media/SQLEXPR_x64_ENU.exe"
 
     def windows(self):
-        return DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows"])
+        return DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows-data"])
 
     def text(self, windows, name):
         self.assertIn(name, windows)
@@ -2198,7 +2199,7 @@ class WindowsDispatchTests(unittest.TestCase):
             self.assertIn("steps.data-sqlserver.outcome == 'success'", self.text(windows, name), name)
         order = ["Installed server state", "Start database server", "Start MySQL server",
                  "Restore the SQL Server Express media", "Download the SQL Server Express media", "Start SQL Server Express",
-                 "Data tests", "Data tests (NativeAOT)", "Data runs agree", "Stop database server", "Installed server unchanged"]
+                 "Data tests", "Data tests (NativeAOT)", "Stop database server", "Installed server unchanged"]
         positions = [windows[name][0] for name in order]
         self.assertEqual(positions, sorted(positions))
         for name in ("Installed server state", "Installed server unchanged"):

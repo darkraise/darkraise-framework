@@ -12,7 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_nightly_sweep import call_with, evaluate, job_field  # noqa: E402
+from test_nightly_sweep import call_with, evaluate, job_field, running as running_jobs  # noqa: E402
 from test_workflows import ROOT, jobs, read, step_script, steps, top_level_block  # noqa: E402
 
 REMOTE_REF = "feat/remote-fixture"
@@ -79,11 +79,7 @@ def inner_jobs(event, inputs, ref):
 
 
 def outer_jobs(event, inputs, ref):
-    return {
-        job
-        for job, body in jobs(read("ci.yml")).items()
-        if job_field(body, "if") is None or evaluate(job_field(body, "if"), event, inputs, ref)
-    }
+    return set(running_jobs(event, inputs, ref))
 
 
 def limit(lines, indent):

@@ -211,9 +211,9 @@ class PortableWorkflowTests(unittest.TestCase):
     def test_A9_publish_yml_portable_passes_database_true_and_no_workflow_sets_either_variable(self):
         publish = workflow("publish.yml")
         self.assertIs(True, publish["jobs"]["portable"]["with"]["database"])
-        # ci.yml's windows job runs its own server since the data base exit spec (§3.6); A10 and that spec's tests pin it.
+        # ci.yml's windows-data job runs its own server since the data base exit spec (§3.6); A10 and that spec's tests pin it.
         texts = {"publish.yml": workflow_text("publish.yml")}
-        texts.update({f"ci.yml {job}": step_text(body) for job, body in workflow("ci.yml")["jobs"].items() if job != "windows"})
+        texts.update({f"ci.yml {job}": step_text(body) for job, body in workflow("ci.yml")["jobs"].items() if job != "windows-data"})
         for name, text in texts.items():
             self.assertNotIn(SERVERS_VARIABLE, text, name)
             self.assertNotIn(REQUIRE_VARIABLE, text, name)
@@ -223,19 +223,19 @@ class WindowsWorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data = workflow("ci.yml")
-        cls.job = cls.data["jobs"]["windows"]
+        cls.job = cls.data["jobs"]["windows-data"]
         cls.steps = cls.job["steps"]
         cls.publish = cls.steps[index_of(cls.steps, "Publish the data test app")]
         cls.aot = cls.steps[index_of(cls.steps, "Data test app (no server)")]
 
-    def test_A10_the_publish_step_comes_after_the_three_suites_and_publishes_for_win_x64(self):
-        position = index_of(self.steps, "Publish the data test app")
+    def test_A10_the_publish_step_runs_beside_the_three_suites_and_publishes_for_win_x64(self):
+        suites = self.data["jobs"]["windows"]
+        self.assertEqual(suites["if"], self.job["if"])
         for suite in ("core", "win32ui", "editor"):
-            tests = [i for i, step in enumerate(self.steps) if f"tools/test.sh --project {suite}" in str(step.get("run", ""))]
+            tests = [step for step in suites["steps"] if f"tools/test.sh --project {suite}" in str(step.get("run", ""))]
             self.assertEqual(1, len(tests), suite)
-            self.assertGreater(position, tests[0], suite)
         self.assertTrue(self.publish.get("id"))
-        self.assertEqual("${{ !cancelled() && steps.build.outcome == 'success' }}", condition(self.publish))
+        self.assertEqual("${{ matrix.part == 'aot' }}", condition(self.publish))
         script = str(self.publish["run"])
         self.assertIn("dotnet publish", script)
         self.assertIn(APP_PROJECT, script)

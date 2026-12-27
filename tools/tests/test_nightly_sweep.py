@@ -54,9 +54,15 @@ def call_with(body):
     return values
 
 
-def running(event, inputs):
+def running(event, inputs, ref="feat/fixture"):
+    """The jobs that run: a job without a condition is skipped when the one it needs is."""
     ci = jobs(read("ci.yml"))
-    return sorted(job for job, body in ci.items() if job_field(body, "if") is None or evaluate(job_field(body, "if"), event, inputs))
+
+    def runs(job):
+        condition, needs = job_field(ci[job], "if"), job_field(ci[job], "needs")
+        return (needs is None or runs(needs)) and (condition is None or evaluate(condition, event, inputs, ref))
+
+    return sorted(job for job in ci if runs(job))
 
 
 def fuzz_ids():
@@ -109,7 +115,7 @@ class NightlySweepTests(unittest.TestCase):
         self.assertEqual(["portable", "scenes"], running("push", {}))
         self.assertEqual(["scenes"], running("workflow_dispatch", {"scenes": True}))
         self.assertIn("aot", running("schedule", {"aot": True}))
-        self.assertEqual(["windows"], running("workflow_dispatch", {"windows": True}))
+        self.assertEqual(["windows", "windows-agree", "windows-data"], running("workflow_dispatch", {"windows": True}))
         for beside in ("rest", "corpus", "macos", "aot"):
             self.assertIn("portable", running("workflow_dispatch", {"windows": True, beside: True}), beside)
 
