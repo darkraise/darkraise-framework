@@ -276,13 +276,12 @@ internal sealed class SlideShowWriter
         {
             OfficeGrid<SlideCell> grid = OfficeGrid<SlideCell>.Of(
                 table.Rows.Select(row => (row, 0)),
-                cell => (cell.ColumnSpan, cell.RowSpan)
+                cell => (cell.ColumnSpan, cell.RowSpan),
+                // Each place is written, also those that a cell covers.
+                MaxPlaces
             );
             int columns = Math.Max(grid.Columns, 1),
                 rows = grid.Rows.Count;
-            // Each place is written, also those that a cell covers.
-            if ((long)columns * rows > MaxPlaces)
-                throw new InvalidOperationException($"A table on a slide has more than {MaxPlaces} places.");
             SlideBox box = table.Box.Width > 0 ? table.Box : writer._design.Body with { Height = 0 };
             xml.Start("graphicFrame");
             StartShape("nvGraphicFramePr", table.Name, table.Description);

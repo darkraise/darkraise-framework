@@ -39,6 +39,8 @@ public sealed class Workbook : IDisposable
         var sheets = new List<(string Name, string Path, SheetVisibility Visibility)>();
         var names = new List<(string Name, string Formula, int? Sheet)>();
         var all = new List<string>();
+        Dictionary<string, Relationship> byId = package.RelationshipsById(root);
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int depth = xml.Depth;
         while (xml.NextChild(depth))
         {
@@ -62,7 +64,11 @@ public sealed class Workbook : IDisposable
                 string title = SheetStrings.Decode(xml.Get("name") ?? "");
                 all.Add(title);
                 // Sheets that are one chart have no cells.
-                if (parts.Find(one => one.Id == xml.GetRelation("id")) is { Type: "worksheet", IsExternal: false } part)
+                if (
+                    byId.GetValueOrDefault(xml.GetRelation("id") ?? "") is { Type: "worksheet", IsExternal: false } part
+                    // No program writes a sheet twice.
+                    && paths.Add(part.Target)
+                )
                     sheets.Add(
                         (
                             title,

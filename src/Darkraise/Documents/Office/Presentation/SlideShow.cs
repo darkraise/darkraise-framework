@@ -35,8 +35,9 @@ public sealed class SlideShow : IDisposable
     {
         _package = package;
         string root = package.Root ?? throw new MalformedFileException("The file does not say where its presentation is.");
-        List<Relationship> parts = package.Relationships(root);
+        Dictionary<string, Relationship> parts = package.RelationshipsById(root);
         var paths = new List<string>();
+        var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
         using (PartReader xml = package.OpenXml(root)!)
         {
             if (xml.Space is not OfficeNamespace.Slides)
@@ -57,8 +58,10 @@ public sealed class SlideShow : IDisposable
                 {
                     package.Count();
                     if (
-                        parts.Find(one => one.Id == xml.GetRelation("id")) is { IsExternal: false } part
+                        parts.GetValueOrDefault(xml.GetRelation("id") ?? "") is { IsExternal: false } part
                         && package.Has(part.Target)
+                        // No program writes a slide twice.
+                        && numbers.TryAdd(part.Target, numbers.Count + 1)
                     )
                         paths.Add(part.Target);
                 }
@@ -66,9 +69,6 @@ public sealed class SlideShow : IDisposable
         }
 
         Properties = OfficePropertiesReader.Read(package);
-        var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (string path in paths)
-            numbers.TryAdd(path, numbers.Count + 1);
         var templates = new Dictionary<string, SlideTemplate>(StringComparer.Ordinal);
         foreach (string path in paths)
         {

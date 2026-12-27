@@ -12,12 +12,17 @@ namespace Darkraise.Documents.Office.Packaging;
 /// </summary>
 internal sealed class OfficePackage : IDisposable
 {
+    // What opening a part costs besides its bytes.
+    private const int OpeningBytes = 1000;
+
     private readonly ArchiveFile _archive;
     private readonly OfficeOptions _options;
     private readonly Dictionary<string, ArchiveEntry> _parts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _opened = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _types = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _extensions = new(StringComparer.OrdinalIgnoreCase);
     private int _items;
+    private long _readAgain;
 
     private OfficePackage(ArchiveFile archive, OfficeOptions options)
     {
@@ -74,12 +79,19 @@ internal sealed class OfficePackage : IDisposable
 
     internal bool Has(string? path) => path is not null && _parts.ContainsKey(path);
 
-    /// <summary>Opens a part; null when it is not there.</summary>
-    internal PartReader? OpenXml(string? path)
+    /// <summary>
+    /// Opens a part; null when it is not there. What is read again while a document is opened has a limit, so that a small
+    /// file cannot name one large part many times.
+    /// </summary>
+    /// <param name="path">The part.</param>
+    /// <param name="isAsked">Whether a caller of the library asks for the part, who may do so as often as they like.</param>
+    internal PartReader? OpenXml(string? path, bool isAsked = false)
     {
         if (path is null || !_parts.TryGetValue(path, out ArchiveEntry? entry))
             return null;
         Check(entry);
+        if (!isAsked && !_opened.Add(path) && (_readAgain += (entry.Length ?? 0) + OpeningBytes) > _options.MaxPartBytes)
+            throw new ImageLimitExceededException($"The document reads more than {_options.MaxPartBytes} bytes again.");
         return new PartReader(_archive.OpenBeside(entry), _options.MaxPartBytes);
     }
 
@@ -132,6 +144,18 @@ internal sealed class OfficePackage : IDisposable
 
         return found;
     }
+
+    /// <summary>The relationships of a part by their names.</summary>
+    internal Dictionary<string, Relationship> RelationshipsById(string part)
+    {
+        var found = new Dictionary<string, Relationship>(StringComparer.Ordinal);
+        foreach (Relationship one in Relationships(part))
+            found.TryAdd(one.Id, one);
+        return found;
+    }
+
+    /// <summary>How long a part is when it is unpacked.</summary>
+    internal long LengthOf(string path) => _parts.GetValueOrDefault(path)?.Length ?? 0;
 
     /// <summary>The path a relationship within the file leads to; null when nothing is there.</summary>
     internal string? Relate(string part, string type) =>

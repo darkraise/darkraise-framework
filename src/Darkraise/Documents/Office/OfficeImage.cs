@@ -20,6 +20,8 @@ internal sealed class OfficeImage : IEquatable<OfficeImage>
 
     internal string? Address { get; }
 
+    internal long Length => _package?.LengthOf(_path) ?? _data.Length;
+
     internal static OfficeImage From(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);

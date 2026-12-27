@@ -5,6 +5,9 @@ namespace Darkraise.Documents.Office.Presentation;
 /// <summary>What the shapes of a slide take from its layout and from the design: places and bullets.</summary>
 internal sealed class SlideTemplate
 {
+    // Every paragraph is looked up among them.
+    private const int MaxHolders = 1000;
+
     private readonly List<Holder> _layout = [];
     private readonly List<Holder> _master = [];
     private readonly Dictionary<string, SlideBullet?[]> _styles = [];
@@ -93,7 +96,7 @@ internal sealed class SlideTemplate
                     Read(xml, holders, package);
                     break;
                 case "sp":
-                    if (ReadHolder(xml) is { } holder)
+                    if (holders.Count < MaxHolders && ReadHolder(xml) is { } holder)
                         holders.Add(holder);
                     break;
                 case "txStyles":

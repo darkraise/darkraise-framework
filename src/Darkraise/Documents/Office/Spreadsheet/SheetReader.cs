@@ -9,7 +9,7 @@ internal sealed class SheetReader(WorkbookContext context, string path)
     /// <summary>Reads the rows one by one, without keeping them.</summary>
     internal IEnumerable<SheetRow> ReadRows()
     {
-        using PartReader? xml = context.Package.OpenXml(path);
+        using PartReader? xml = context.Package.OpenXml(path, isAsked: true);
         if (xml is null)
             yield break;
         var shared = new Dictionary<string, (CellAddress Address, string Formula)>();
@@ -146,7 +146,7 @@ internal sealed class SheetReader(WorkbookContext context, string path)
     internal void ReadExtras(Worksheet sheet)
     {
         OfficePackage package = context.Package;
-        List<Relationship> relationships = package.Relationships(path);
+        Dictionary<string, Relationship> relationships = package.RelationshipsById(path);
         using (PartReader? xml = package.OpenXml(path))
         {
             if (xml is null)
@@ -162,7 +162,7 @@ internal sealed class SheetReader(WorkbookContext context, string path)
                 {
                     package.Count();
                     if (name == "cols")
-                        ReadColumn(xml, sheet);
+                        ReadColumn(xml, sheet, package);
                     else if (!CellRange.TryParse(xml.Get("ref"), out CellRange range))
                         continue;
                     else if (name == "mergeCells")
@@ -173,11 +173,11 @@ internal sealed class SheetReader(WorkbookContext context, string path)
             }
         }
 
-        if (relationships.Find(one => one.Type == "comments" && !one.IsExternal) is { } notes)
+        if (relationships.Values.FirstOrDefault(one => one.Type == "comments" && !one.IsExternal) is { } notes)
             ReadNotes(package, notes.Target, sheet);
     }
 
-    private static void ReadColumn(PartReader xml, Worksheet sheet)
+    private static void ReadColumn(PartReader xml, Worksheet sheet, OfficePackage package)
     {
         if (
             xml.GetNumber("min") is not { } first
@@ -189,15 +189,17 @@ internal sealed class SheetReader(WorkbookContext context, string path)
         // A width up to the last column is that of the columns nobody uses.
         if (last >= CellAddress.MaxColumn)
             last = first;
-        for (int column = Math.Max(first, 1); column <= last; column++)
+        first = Math.Max(first, 1);
+        package.Count(Math.Max(last - first, 0));
+        for (int column = first; column <= last; column++)
             sheet.ColumnWidths[column] = width;
     }
 
-    private static string? ReadLink(PartReader xml, List<Relationship> relationships)
-    {
-        string? target = xml.GetRelation("id") is { } id ? relationships.Find(one => one.Id == id)?.Target : null;
-        return xml.Get("location") is { Length: > 0 } place ? $"{target}#{place}" : target;
-    }
+    private static string? ReadLink(PartReader xml, Dictionary<string, Relationship> relationships) =>
+        OfficeAddress.At(
+            xml.GetRelation("id") is { } id ? relationships.GetValueOrDefault(id)?.Target : null,
+            xml.Get("location")
+        );
 
     private static void ReadNotes(OfficePackage package, string notes, Worksheet sheet)
     {

@@ -1,4 +1,7 @@
+using System.Diagnostics;
+using Darkraise.Documents.Office;
 using Darkraise.Documents.Office.Presentation;
+using Darkraise.Imaging;
 using static Darkraise.Tests.Documents.Office.OfficeArchive;
 
 namespace Darkraise.Tests.Documents.Office;
@@ -228,5 +231,49 @@ public sealed class SlideShowTests
         show.Slides.Add(slide);
 
         Assert.Throws<InvalidOperationException>(() => show.Save(new MemoryStream()));
+    }
+
+    [Fact]
+    public void A_table_too_large_to_write_is_refused_before_it_is_laid_out()
+    {
+        using var show = new SlideShow();
+        var slide = new Slide();
+        var table = new SlideTable();
+        table.Rows.Add([.. Enumerable.Range(0, 50_000).Select(_ => new SlideCell { RowSpan = 65_534 })]);
+        for (int i = 0; i < 100_000; i++)
+            table.Rows.Add([]);
+        slide.Shapes.Add(table);
+        show.Slides.Add(slide);
+
+        var watch = Stopwatch.StartNew();
+        Assert.Throws<InvalidOperationException>(() => show.Save(new MemoryStream()));
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 20);
+    }
+
+    [Fact]
+    public void One_large_part_cannot_be_read_for_every_slide()
+    {
+        const int Count = 300;
+        IEnumerable<int> numbers = Enumerable.Range(1, Count);
+        string notes = $"<p:notes {Slides}><p:cSld><p:spTree>{new string(' ', 100_000)}</p:spTree></p:cSld></p:notes>";
+        byte[] file = Make([
+            Types("ppt/presentation.xml", "presentationml.presentation.main"),
+            Relate("", ("officeDocument", "ppt/presentation.xml")),
+            Relate("ppt/presentation.xml", [.. numbers.Select(number => ("slide", $"slides/slide{number}.xml"))]),
+            (
+                "ppt/presentation.xml",
+                $"<p:presentation {Slides}><p:sldIdLst>{string.Concat(numbers.Select(number => $"<p:sldId r:id=\"r{number}\"/><p:sldId r:id=\"r{number}\"/>"))}"
+                    + "</p:sldIdLst></p:presentation>"
+            ),
+            ("ppt/notes.xml", notes),
+            .. numbers.Select(number => ($"ppt/slides/slide{number}.xml", Slide(""))),
+            .. numbers.Select(number => Relate($"ppt/slides/slide{number}.xml", ("notesSlide", "../notes.xml"))),
+        ]);
+
+        using SlideShow show = SlideShow.Open(Source(file));
+        Assert.Equal(Count, show.Slides.Count);
+        Assert.Throws<ImageLimitExceededException>(() =>
+            SlideShow.Open(Source(file), new OfficeOptions { MaxPartBytes = 10_000_000 })
+        );
     }
 }

@@ -6,7 +6,7 @@ namespace Darkraise.Documents.Office.Presentation;
 /// <summary>Reads a slide.</summary>
 internal sealed class SlideReader(OfficePackage package, string path, SlideTemplate template, Dictionary<string, int> numbers)
 {
-    private readonly List<Relationship> _relationships = package.Relationships(path);
+    private readonly Dictionary<string, Relationship> _relationships = package.RelationshipsById(path);
     private readonly Stack<SlideFrame> _groups = new();
 
     internal Slide Read()
@@ -20,7 +20,7 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
             ReadShapes(xml, slide.Shapes);
         }
 
-        if (_relationships.Find(one => one.Type == "notesSlide" && !one.IsExternal) is { } notes)
+        if (_relationships.Values.FirstOrDefault(one => one.Type == "notesSlide" && !one.IsExternal) is { } notes)
             new SlideReader(package, notes.Target, new SlideTemplate(), numbers).ReadNotes(slide.Notes);
         return slide;
     }
@@ -156,7 +156,7 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
         int depth = xml.Depth;
         while (xml.NextChild(depth))
         {
-            if (xml.Name != "hlinkClick" || _relationships.Find(one => one.Id == xml.GetRelation("id")) is not { } target)
+            if (xml.Name != "hlinkClick" || _relationships.GetValueOrDefault(xml.GetRelation("id") ?? "") is not { } target)
                 continue;
             if (target.IsExternal)
                 link = target.Target;
@@ -176,7 +176,7 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
             if (xml.Name != "blip")
                 continue;
             string? id = xml.GetRelation("embed") is { Length: > 0 } inside ? inside : xml.GetRelation("link");
-            if (OfficeImage.From(package, _relationships.Find(one => one.Id == id)) is { } image)
+            if (OfficeImage.From(package, _relationships.GetValueOrDefault(id ?? "")) is { } image)
                 picture = new SlidePicture(image) { Link = link };
         }
 
@@ -197,7 +197,7 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
                     shape = ReadTable(xml);
                 // A diagram such as a cycle or a tree: its texts are in a part of their own.
                 else if (xml.Name == "relIds" && xml.GetRelation("dm") is { } id)
-                    shape = ReadDiagram(_relationships.Find(one => one.Id == id && !one.IsExternal)?.Target);
+                    shape = ReadDiagram(_relationships.GetValueOrDefault(id) is { IsExternal: false } data ? data.Target : null);
                 // The picture that stands for an embedded file.
                 else if (xml.Name == "AlternateContent" && xml.MoveToAlternative())
                 {
@@ -234,6 +234,7 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
         if (xml is null)
             return null;
         var text = new SlideText();
+        var paragraphs = new List<SlideParagraph>();
         int depth = xml.Depth;
         while (xml.NextChild(depth))
         {
@@ -249,13 +250,13 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
                 while (xml.NextChild(point))
                 {
                     if (xml.Name == "t")
-                        ReadText(xml, text.Paragraphs, null);
+                        ReadText(xml, paragraphs, null);
                 }
             }
         }
 
-        foreach (SlideParagraph empty in text.Paragraphs.Where(paragraph => paragraph.Runs.Count == 0).ToList())
-            text.Paragraphs.Remove(empty);
+        foreach (SlideParagraph paragraph in paragraphs.Where(paragraph => paragraph.Runs.Count > 0))
+            text.Paragraphs.Add(paragraph);
         return text;
     }
 
@@ -269,6 +270,7 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
                 table.HasHeader = xml.GetSwitch("firstRow", false);
             if (xml.Name != "tr")
                 continue;
+            package.Count();
             var row = new List<SlideCell>();
             int inner = xml.Depth;
             while (xml.NextChild(inner))
@@ -334,6 +336,7 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
                     ReadRun(xml, paragraph);
                     break;
                 case "br":
+                    package.Count();
                     paragraph.Runs.Add(new SlideRun("\n"));
                     break;
                 case "AlternateContent" when xml.MoveToAlternative():
@@ -341,6 +344,7 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
                     break;
                 // A formula, as the letters and signs it has.
                 case "m":
+                    package.Count();
                     if (xml.ReadText() is { Length: > 0 } formula)
                         paragraph.Runs.Add(new SlideRun(formula));
                     break;

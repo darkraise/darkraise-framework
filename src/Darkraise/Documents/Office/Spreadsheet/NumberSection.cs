@@ -327,16 +327,24 @@ internal sealed class NumberSection
         }
     }
 
-    internal string WriteText(string value) =>
-        string.Concat(
-            _tokens.Select(token =>
-                token.Kind switch
-                {
-                    TokenKind.Text or TokenKind.General => value,
-                    _ => token.Text,
-                }
-            )
-        );
+    internal string WriteText(string value)
+    {
+        var text = new StringBuilder();
+        bool isWritten = false;
+        foreach (Token token in _tokens)
+        {
+            if (token.Kind is not (TokenKind.Text or TokenKind.General))
+                text.Append(token.Text);
+            // A format may repeat the text, but not beyond what a cell can hold.
+            else if (!isWritten || text.Length + value.Length <= MaxText)
+            {
+                text.Append(value);
+                isWritten = true;
+            }
+        }
+
+        return text.ToString();
+    }
 
     internal void WriteNumber(StringBuilder text, double value)
     {
@@ -620,6 +628,9 @@ internal sealed class NumberSection
 
         void Number(long number, int width) => text.Append(number.ToString(CultureInfo.InvariantCulture).PadLeft(width, '0'));
     }
+
+    // The most letters a cell can hold.
+    private const int MaxText = 32_767;
 
     private readonly record struct Token(TokenKind Kind, string Text);
 

@@ -89,4 +89,13 @@ public sealed class NumberFormatTests
 
         Assert.Throws<ArgumentException>(() => NumberFormat.Parse(new string('0', 2000)));
     }
+
+    [Fact]
+    public void A_format_does_not_repeat_a_text_beyond_what_a_cell_holds()
+    {
+        string text = new('a', 20_000);
+
+        Assert.Equal(text, NumberFormat.Parse("@@@").Format(text));
+        Assert.Equal("aa", NumberFormat.Parse("@@").Format("a"));
+    }
 }

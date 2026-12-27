@@ -15,7 +15,7 @@ internal sealed class WordReader
 
     private readonly OfficePackage _package;
     private readonly WordContext _context;
-    private readonly Dictionary<string, Relationship> _relationships = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Relationship> _relationships;
     private readonly List<string> _bookmarks = [];
     private readonly List<WordField> _fields = [];
     private List<WordBlock> _boxes = [];
@@ -24,8 +24,7 @@ internal sealed class WordReader
     {
         _package = package;
         _context = context;
-        foreach (Relationship relationship in package.Relationships(path))
-            _relationships.TryAdd(relationship.Id, relationship);
+        _relationships = package.RelationshipsById(path);
     }
 
     internal void ReadBlocks(PartReader xml, IList<WordBlock> blocks)
@@ -71,10 +70,8 @@ internal sealed class WordReader
         _package.Count();
         List<WordBlock> outer = _boxes;
         _boxes = [];
-        var paragraph = new WordParagraph();
+        WordParagraph paragraph = joined ?? new WordParagraph();
         var inlines = new WordInlineWriter(paragraph.Inlines, _package);
-        foreach (WordInline inline in joined?.Inlines ?? [])
-            paragraph.Inlines.Add(inline);
 
         ParagraphLook look = new();
         int depth = xml.Depth;
@@ -176,7 +173,7 @@ internal sealed class WordReader
             xml.GetRelation("id") is { } id && _relationships.TryGetValue(id, out Relationship? relationship)
                 ? relationship.Target
                 : null;
-        return xml.Get("anchor") is { Length: > 0 } anchor ? $"{target}#{anchor}" : target;
+        return OfficeAddress.At(target, xml.Get("anchor"));
     }
 
     // The letters of a formula in their order.

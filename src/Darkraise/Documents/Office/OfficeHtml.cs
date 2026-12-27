@@ -8,8 +8,6 @@ namespace Darkraise.Documents.Office;
 /// <summary>Writes HTML that has nothing in it that runs.</summary>
 internal sealed class OfficeHtml
 {
-    // Longer ones are no addresses, and would be written again for each text that leads there.
-    private const int MaxAddress = 8192;
     private const int MaxPictures = 128 << 20;
 
     private static readonly SearchValues<char> s_escaped = SearchValues.Create("&<>\"");
@@ -60,7 +58,10 @@ internal sealed class OfficeHtml
     /// <returns>Whether it did.</returns>
     internal bool BeginLink(string? address)
     {
-        if (address is not { Length: > 0 and <= MaxAddress } || s_plain.CleanAddress(address, false) is not { } clean)
+        if (
+            address is not { Length: > 0 and <= OfficeAddress.MaxLength }
+            || s_plain.CleanAddress(address, false) is not { } clean
+        )
             return false;
         Tag("<a").Attribute("href", clean).Tag(">");
         return true;
@@ -87,6 +88,7 @@ internal sealed class OfficeHtml
         if (
             image.MediaType is not ("image/png" or "image/jpeg" or "image/gif" or "image/bmp" or "image/webp")
             || image.Address is not null
+            || image.Length > MaxPictures - _pictures
         )
             return null;
         byte[] data = image.Read();

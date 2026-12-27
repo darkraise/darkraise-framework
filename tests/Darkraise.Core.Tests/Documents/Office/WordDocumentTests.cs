@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Darkraise.Documents.Office;
 using Darkraise.Documents.Office.Word;
 using static Darkraise.Tests.Documents.Office.OfficeArchive;
@@ -173,5 +174,43 @@ public sealed class WordDocumentTests
             "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n<p>run<a href=\"https://example.com/?a=1&amp;b=&quot;\">go</a></p>\n",
             document.ToHtml()
         );
+    }
+
+    [Fact]
+    public void Bookmarks_of_the_document_cannot_be_taken_for_names_of_the_page()
+    {
+        using WordDocument document = Open(
+            P("<w:bookmarkStart w:id=\"1\" w:name=\"note-1\"/>" + R("a"))
+                + P("<w:hyperlink w:anchor=\"note-1\">" + R("b") + "</w:hyperlink>")
+        );
+
+        Assert.Equal("#note-1", ((WordParagraph)document.Blocks[1]).Inlines[0].Link);
+        Assert.Equal("<p><a id=\"bookmark-note-1\"></a>a</p>\n<p><a href=\"#bookmark-note-1\">b</a></p>\n", document.ToHtml());
+    }
+
+    [Fact]
+    public void Paragraphs_whose_marks_are_deleted_are_one()
+    {
+        const int Paragraphs = 100_000;
+        const string Joined = "<w:rPr><w:del w:id=\"1\"/></w:rPr>";
+        var watch = Stopwatch.StartNew();
+        using WordDocument document = Open(
+            string.Concat(Enumerable.Repeat(P(R("a") + "<w:r><w:br/></w:r>", Joined), Paragraphs)) + P(R("end"))
+        );
+
+        Assert.Equal(2 * Paragraphs + 1, ((WordParagraph)Assert.Single(document.Blocks)).Inlines.Count);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 20);
+    }
+
+    [Fact]
+    public void A_long_place_is_not_repeated_in_every_link()
+    {
+        string place = new('a', 100_000);
+        using WordDocument document = Open(
+            P($"<w:hyperlink r:id=\"r1\" w:anchor=\"{place}\">{R("b")}</w:hyperlink>"),
+            Relate("word/document.xml", ("hyperlink", "https://example.com/"))
+        );
+
+        Assert.Equal("https://example.com/", ((WordParagraph)document.Blocks[0]).Inlines[0].Link);
     }
 }

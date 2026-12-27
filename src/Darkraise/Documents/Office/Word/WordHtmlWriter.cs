@@ -3,6 +3,9 @@ namespace Darkraise.Documents.Office.Word;
 /// <summary>Writes a document as the HTML of a page's body: what its parts are, not how they look.</summary>
 internal sealed class WordHtmlWriter(Func<WordPicture, string?>? addressOf)
 {
+    // A page may use names for things of its own, which a document must not take.
+    private const string BookmarkPrefix = "bookmark-";
+
     private readonly OfficeHtml _html = new();
     private readonly List<WordNote> _notes = [];
     private readonly Dictionary<WordNote, int> _numbers = [];
@@ -93,7 +96,7 @@ internal sealed class WordHtmlWriter(Func<WordPicture, string?>? addressOf)
         }
 
         foreach (string name in paragraph.Bookmarks)
-            _html.Tag("<a").Attribute("id", name).Tag("></a>");
+            _html.Tag("<a").Attribute("id", BookmarkPrefix + name).Tag("></a>");
         string? link = null;
         bool isLinked = false;
         foreach (WordInline inline in paragraph.Inlines)
@@ -103,7 +106,7 @@ internal sealed class WordHtmlWriter(Func<WordPicture, string?>? addressOf)
                 if (isLinked)
                     _html.Tag("</a>");
                 link = inline.Link;
-                isLinked = _html.BeginLink(link);
+                isLinked = _html.BeginLink(link?.StartsWith('#') == true ? $"#{BookmarkPrefix}{link.AsSpan(1)}" : link);
             }
 
             WriteInline(inline, isLinked);
