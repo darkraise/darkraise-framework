@@ -30,7 +30,10 @@ internal static class HelpText
             bad edge, then with fewer gates missed, then when all numbers together are nearer to their bars: one that looks
             better may be told worse, so look at the sheets too. The first round with paint, a face or a walk has none to be
             held against, and is told as the first with it. Of a part alone the outlines do not count.
-            --only <part>        one part alone, counted by itself and without a bar for the outlines
+            --only <part>        one part alone, counted by itself and without a bar for the outlines, the colours and, with
+                                 --strict, the share of its surface that is copied; it gets no walk, so nothing is said
+                                 about that; the face has its bar only when the part covers the face's box. "ok" of a
+                                 part is less than "ok" of the figure: build the whole figure too
             --zoom <view>:<left>,<top>,<right>,<bottom>
                                  a piece of the picture and beside it the same piece of the figure, enlarged and in
                                  colour, in columns and rows of the picture; may be given often
@@ -116,6 +119,7 @@ internal static class HelpText
                   With --strict also: at most {bars.RawPercent} % of the triangles from raw points, at most {bars.PartNumbers} numbers
                   for the shape of a part and {bars.FileNumbers} for all shapes; and of a painted figure at most {bars.CopiedPercent} % of the
                   surface copied by the layers picture and table, and {bars.PaintRigNumbers} numbers for paint, bones and walk together.
+                  A part alone (--only) has no bar for outlines, colours and what is copied, and no walk.
                 dlender format <name> prints the page of a shape, modifier or layer, or of rig, bones or walk.
                 """
             );

@@ -418,6 +418,21 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public void Strict_tells_the_copied_share_of_one_part_alone_without_a_bar()
+    {
+        string copied = Write("copied.json", Painted("""{ "kind": "table", "colours": { "0": ["#E08070"] } }"""));
+
+        (_, JsonElement answer) = Run("build", copied, "--only", "head", "--strict", "--out", In("out"));
+
+        JsonElement gates = answer.GetProperty("gates");
+        Assert.True(answer.GetProperty("ok").GetBoolean(), answer.ToString());
+        Assert.False(gates.GetProperty("copiedPercent").TryGetProperty("most", out _));
+        Assert.InRange(gates.GetProperty("copiedPercent").GetProperty("is").GetDouble(), 40, 100);
+        foreach (string held in new[] { "rawPercent", "partNumbers", "fileNumbers", "paintRigNumbers" })
+            Assert.True(gates.GetProperty(held).TryGetProperty("most", out _), held);
+    }
+
+    [Fact]
     public void Strict_holds_the_copied_paint_and_its_numbers()
     {
         string many = string.Join(", ", Enumerable.Range(0, 501).Select(i => $"\"{i}\": 0.5"));
@@ -797,6 +812,9 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.Contains("dlender look", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("dlender build", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("dlender compare", output.ToString(), StringComparison.Ordinal);
+        string only = output.ToString().Split("--only <part>")[1].Split("--zoom")[0];
+        foreach (string word in new[] { "outlines", "colours", "copied", "walk" })
+            Assert.Contains(word, only, StringComparison.Ordinal);
     }
 
     [Fact]

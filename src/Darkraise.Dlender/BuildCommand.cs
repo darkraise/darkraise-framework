@@ -102,8 +102,12 @@ internal static class BuildCommand
             gates["rawPercent"] = FigureGate.AtMost(bars.RawPercent, figure.RawShare * 100);
             gates["partNumbers"] = FigureGate.AtMost(bars.PartNumbers, most.Numbers);
             gates["fileNumbers"] = FigureGate.AtMost(bars.FileNumbers, figure.Numbers);
+
+            // The bar is a share of the whole figure's surface; an eye alone may well be copied in full.
             if (figure.Sheet is PaintedSheet painted)
-                gates["copiedPercent"] = FigureGate.AtMost(bars.CopiedPercent, painted.CopiedShare * 100);
+                gates["copiedPercent"] = only is null
+                    ? FigureGate.AtMost(bars.CopiedPercent, painted.CopiedShare * 100)
+                    : FigureGate.Told(painted.CopiedShare * 100);
             if (file.IsPainted || file.IsRigged)
                 gates["paintRigNumbers"] = FigureGate.AtMost(bars.PaintRigNumbers, figure.PaintNumbers + figure.RigNumbers);
         }
