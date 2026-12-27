@@ -454,8 +454,19 @@ public sealed class WindowsProcessLauncherTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_root))
-            Directory.Delete(_root, recursive: true);
+        // The folder is the working folder of every git here, and Windows may hold it a moment after they have ended.
+        var clock = Stopwatch.StartNew();
+        while (Directory.Exists(_root))
+        {
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+            }
+            catch (IOException) when (clock.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                Thread.Sleep(50);
+            }
+        }
     }
 }
 
