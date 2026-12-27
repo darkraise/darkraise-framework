@@ -2,7 +2,7 @@ using Darkraise.Logging;
 
 namespace Darkraise.Tests.Logging;
 
-// How a process ends is checked by the NativeAOT check app, which starts itself again.
+// How a process ends is for CrashLogProcessTests, which start another program to crash in it.
 public class CrashLogTests
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 10, 12, 34, 56, 789, TimeSpan.Zero);

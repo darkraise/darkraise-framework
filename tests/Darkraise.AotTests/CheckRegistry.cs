@@ -44,7 +44,6 @@ internal static class CheckRegistry
         MlKemChecks.Register(checks);
         KeyDerivationChecks.Register(checks);
         FiniteFieldChecks.Register(checks);
-        LoggingChecks.Register(checks);
         return checks;
     }
 }

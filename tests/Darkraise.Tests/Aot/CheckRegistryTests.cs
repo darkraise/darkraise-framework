@@ -32,7 +32,6 @@ public sealed class CheckRegistryTests
         "Text/Unicode",
         "Text/Unicode/Data",
         "Settings",
-        "Logging",
         "Configurations",
         "Net/Http",
         "Extensions",
@@ -225,7 +224,7 @@ public sealed class CheckRegistryTests
         foreach (string name in KernelChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == "Remote/Cryptography" && c.Name == name), $"no check {name}");
 
-        Assert.Equal(252, CheckRegistry.All.Count);
+        Assert.Equal(250, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");
