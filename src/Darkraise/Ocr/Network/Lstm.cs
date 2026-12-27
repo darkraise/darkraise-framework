@@ -17,11 +17,11 @@ internal sealed class Lstm(int inputs, WeightMatrix[] gates, bool isSummary) : L
 
     internal override int Outputs => _states;
 
-    internal override FeatureMap Run(FeatureMap input, Noise noise, CancellationToken cancellationToken)
+    internal override FeatureMap Run(FeatureMap input, NetworkRun run)
     {
-        var output = new FeatureMap(input.IsBytes, input.Height, isSummary ? 1 : input.Width, _states);
+        var output = run.Create(input.IsBytes, input.Height, isSummary ? 1 : input.Width, _states);
         // One place: what comes in, and behind it what went out last.
-        var source = new FeatureMap(input.IsBytes, 1, 1, inputs + _states);
+        var source = run.Create(input.IsBytes, 1, 1, inputs + _states);
         float[] state = new float[_states],
             last = new float[_states],
             value = new float[_states],
@@ -30,7 +30,7 @@ internal sealed class Lstm(int inputs, WeightMatrix[] gates, bool isSummary) : L
             leave = new float[_states];
         for (int y = 0; y < input.Height; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            run.CancellationToken.ThrowIfCancellationRequested();
             state.AsSpan().Clear();
             last.AsSpan().Clear();
             for (int x = 0; x < input.Width; x++)

@@ -10,6 +10,8 @@ internal sealed class CharacterCodes
 {
     internal const int MaxLength = 9;
 
+    private readonly HashSet<int> _shared = [];
+
     // All that begins with the same labels, and what can follow. The root has no labels.
     internal sealed class Prefix
     {
@@ -44,6 +46,8 @@ internal sealed class CharacterCodes
                 if (label is < 0 or > ushort.MaxValue)
                     throw new MalformedFileException("The OCR model is damaged: a label is out of range.");
                 LabelCount = Math.Max(LabelCount, label + 1);
+                if (length > 1)
+                    _shared.Add(label);
                 if (!prefix.After.TryGetValue(label, out Prefix? after))
                     prefix.After.Add(label, after = new Prefix());
                 List<int> list = at == length - 1 ? prefix.Final : prefix.Next;
@@ -59,6 +63,9 @@ internal sealed class CharacterCodes
     }
 
     internal Prefix Root { get; } = new();
+
+    /// <summary>Whether a label is a part of a character only, at least of one.</summary>
+    internal bool IsPart(int label) => _shared.Contains(label);
 
     /// <summary>One more than the highest label.</summary>
     internal int LabelCount { get; }

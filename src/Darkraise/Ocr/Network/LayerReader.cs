@@ -40,6 +40,9 @@ internal ref struct LayerReader
     /// <summary>Whether the weights are bytes; null before the first weights.</summary>
     internal bool? IsBytes { get; private set; }
 
+    // Whether the probabilities were read, which are floats and no other layer takes.
+    private bool _isAtEnd;
+
     /// <summary>The height of the lines that the network takes; 0 when any will do.</summary>
     internal int Height { get; private set; }
 
@@ -57,6 +60,8 @@ internal ref struct LayerReader
     {
         if (depth > MaxDepth)
             throw Damaged("its layers are too deep");
+        if (_isAtEnd)
+            throw Damaged("something follows its probabilities");
         int type = reader.ReadByte();
         string name =
             type == 0 ? reader.ReadText()
@@ -120,7 +125,11 @@ internal ref struct LayerReader
                 layer = ReadLstm(ref reader, inputs, name == "SummLSTM");
                 break;
             default:
-                layer = new FullyConnected(ReadWeights(ref reader), FindActivation(name));
+                ActivationKind activation = FindActivation(name);
+                _isAtEnd = activation == ActivationKind.Softmax;
+                if (_isAtEnd && depth > 1)
+                    throw Damaged("its probabilities are not at the end");
+                layer = new FullyConnected(ReadWeights(ref reader), activation);
                 break;
         }
 
@@ -165,6 +174,8 @@ internal ref struct LayerReader
                 throw Damaged("its layers do not fit together");
         }
 
+        if (_isAtEnd && !isSeries)
+            throw Damaged("its probabilities are beside another layer");
         Layer all = isSeries ? new Series([.. layers]) : new Parallel([.. layers]);
         if (all.Outputs > MaxFeatures || all.WidthDivisor > MaxFeatures)
             throw Damaged("it has too many features");

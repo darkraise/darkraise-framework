@@ -1,5 +1,3 @@
-using Darkraise.Imaging;
-
 namespace Darkraise.Ocr.Network;
 
 /// <summary>
@@ -8,17 +6,13 @@ namespace Darkraise.Ocr.Network;
 /// </summary>
 internal sealed class FeatureMap
 {
-    private const int MaxLength = 1 << 28;
-
     private readonly sbyte[]? _bytes;
     private readonly float[]? _floats;
 
     internal FeatureMap(bool isBytes, int height, int width, int features)
     {
         (Height, Width, Features) = (height, width, features);
-        if (Math.BigMul(height * width, features) > MaxLength)
-            throw new ImageLimitExceededException("The line needs more memory than text of any length does.");
-        int length = height * width * features;
+        int length = checked(height * width * features);
         if (isBytes)
             _bytes = new sbyte[length];
         else

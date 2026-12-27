@@ -13,7 +13,7 @@ internal abstract class Layer
     /// <summary>By how much the result is narrower than the picture.</summary>
     internal virtual int WidthDivisor => 1;
 
-    internal abstract FeatureMap Run(FeatureMap input, Noise noise, CancellationToken cancellationToken);
+    internal abstract FeatureMap Run(FeatureMap input, NetworkRun run);
 }
 
 /// <summary>Puts the features of all places around a place together.</summary>
@@ -23,13 +23,13 @@ internal sealed class Convolve(int inputs, int halfWidth, int halfHeight) : Laye
 
     internal override int Outputs { get; } = checked(inputs * (2 * halfWidth + 1) * (2 * halfHeight + 1));
 
-    internal override FeatureMap Run(FeatureMap input, Noise noise, CancellationToken cancellationToken)
+    internal override FeatureMap Run(FeatureMap input, NetworkRun run)
     {
-        var output = new FeatureMap(input.IsBytes, input.Height, input.Width, Outputs);
+        var output = run.Create(input.IsBytes, input.Height, input.Width, Outputs);
         int column = (2 * halfHeight + 1) * inputs;
         for (int y = 0; y < input.Height; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            run.CancellationToken.ThrowIfCancellationRequested();
             for (int x = 0; x < input.Width; x++)
             {
                 int place = y * input.Width + x,
@@ -38,7 +38,7 @@ internal sealed class Convolve(int inputs, int halfWidth, int halfHeight) : Laye
                 {
                     if ((uint)(x + dx) >= (uint)input.Width)
                     {
-                        noise.Fill(output, place, offset, column);
+                        run.Noise.Fill(output, place, offset, column);
                         offset += column;
                         continue;
                     }
@@ -46,7 +46,7 @@ internal sealed class Convolve(int inputs, int halfWidth, int halfHeight) : Laye
                     for (int dy = -halfHeight; dy <= halfHeight; dy++, offset += inputs)
                     {
                         if ((uint)(y + dy) >= (uint)input.Height)
-                            noise.Fill(output, place, offset, inputs);
+                            run.Noise.Fill(output, place, offset, inputs);
                         else
                             output.Copy(place, offset, input, place + dy * input.Width + dx);
                     }
@@ -67,9 +67,9 @@ internal sealed class MaxPool(int inputs, int width, int height) : Layer
 
     internal override int WidthDivisor => width;
 
-    internal override FeatureMap Run(FeatureMap input, Noise noise, CancellationToken cancellationToken)
+    internal override FeatureMap Run(FeatureMap input, NetworkRun run)
     {
-        var output = new FeatureMap(input.IsBytes, input.Height / height, input.Width / width, inputs);
+        var output = run.Create(input.IsBytes, input.Height / height, input.Width / width, inputs);
         for (int place = 0; place < output.Count; place++)
         {
             int first = place / output.Width * height * input.Width + place % output.Width * width;
@@ -107,9 +107,9 @@ internal sealed class Reconfigure(int inputs, int width, int height) : Layer
 
     internal override int WidthDivisor => width;
 
-    internal override FeatureMap Run(FeatureMap input, Noise noise, CancellationToken cancellationToken)
+    internal override FeatureMap Run(FeatureMap input, NetworkRun run)
     {
-        var output = new FeatureMap(input.IsBytes, input.Height / height, input.Width / width, Outputs);
+        var output = run.Create(input.IsBytes, input.Height / height, input.Width / width, Outputs);
         for (int place = 0; place < output.Count; place++)
         {
             int first = place / output.Width * height * input.Width + place % output.Width * width;
@@ -130,13 +130,12 @@ internal sealed class Turn(Layer inner, TurnKind kind) : Layer
 
     internal override int WidthDivisor => inner.WidthDivisor;
 
-    internal override FeatureMap Run(FeatureMap input, Noise noise, CancellationToken cancellationToken) =>
-        Apply(inner.Run(Apply(input), noise, cancellationToken));
+    internal override FeatureMap Run(FeatureMap input, NetworkRun run) => Apply(inner.Run(Apply(input, run), run), run);
 
-    private FeatureMap Apply(FeatureMap input)
+    private FeatureMap Apply(FeatureMap input, NetworkRun run)
     {
         bool isSwapped = kind == TurnKind.Transposed;
-        var output = new FeatureMap(
+        var output = run.Create(
             input.IsBytes,
             isSwapped ? input.Width : input.Height,
             isSwapped ? input.Height : input.Width,
@@ -176,10 +175,10 @@ internal sealed class Series(Layer[] layers) : Layer
 
     internal override int WidthDivisor { get; } = layers.Aggregate(1, (all, layer) => checked(all * layer.WidthDivisor));
 
-    internal override FeatureMap Run(FeatureMap input, Noise noise, CancellationToken cancellationToken)
+    internal override FeatureMap Run(FeatureMap input, NetworkRun run)
     {
         foreach (Layer layer in layers)
-            input = layer.Run(input, noise, cancellationToken);
+            input = layer.Run(input, run);
         return input;
     }
 }
@@ -193,16 +192,16 @@ internal sealed class Parallel(Layer[] layers) : Layer
 
     internal override int WidthDivisor => layers[0].WidthDivisor;
 
-    internal override FeatureMap Run(FeatureMap input, Noise noise, CancellationToken cancellationToken)
+    internal override FeatureMap Run(FeatureMap input, NetworkRun run)
     {
         FeatureMap? output = null;
         int offset = 0;
         foreach (Layer layer in layers)
         {
-            FeatureMap result = layer.Run(input, noise, cancellationToken);
+            FeatureMap result = layer.Run(input, run);
             if (output is not null && (output.Height, output.Width) != (result.Height, result.Width))
                 throw new MalformedFileException("The OCR model is damaged: layers beside each other do not fit.");
-            output ??= new FeatureMap(result.IsBytes, result.Height, result.Width, Outputs);
+            output ??= run.Create(result.IsBytes, result.Height, result.Width, Outputs);
             for (int place = 0; place < output.Count; place++)
                 output.Copy(place, offset, result, place);
             offset += layer.Outputs;
@@ -231,15 +230,15 @@ internal sealed class FullyConnected(WeightMatrix weights, ActivationKind activa
 
     internal override int Outputs => weights.Outputs;
 
-    internal override FeatureMap Run(FeatureMap input, Noise noise, CancellationToken cancellationToken)
+    internal override FeatureMap Run(FeatureMap input, NetworkRun run)
     {
         // Bytes are too coarse for probabilities.
-        var output = new FeatureMap(input.IsBytes && activation != ActivationKind.Softmax, input.Height, input.Width, Outputs);
+        var output = run.Create(input.IsBytes && activation != ActivationKind.Softmax, input.Height, input.Width, Outputs);
         var line = new float[Outputs];
         for (int place = 0; place < input.Count; place++)
         {
             if (place % input.Width == 0)
-                cancellationToken.ThrowIfCancellationRequested();
+                run.CancellationToken.ThrowIfCancellationRequested();
             weights.Multiply(input, place, line);
             switch (activation)
             {
