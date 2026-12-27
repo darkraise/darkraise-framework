@@ -1,0 +1,25 @@
+windows (framework)                           success   started at   0.1  ran  16.9  ended at  17.0 min
+windows (core)                                failure   started at   0.1  ran  17.3  ended at  17.3 min
+windows-data (aot)                            success   started at   0.1  ran  18.5  ended at  18.6 min
+windows-data (jit)                            success   started at   0.1  ran  19.0  ended at  19.1 min
+windows-agree                                 success   started at  19.1  ran   0.3  ended at  19.4 min
+windows (solution)                            failure   started at   0.1  ran  21.2  ended at  21.2 min
+core                                                     85494  85494 tests, red in both 3
+core-acceptance                                           8058   8058 tests, red in both 0
+core-native                                              14789  14789 tests, red in both 0
+data                                                       979    979 tests, red in both 0
+data-aot                                                   979    979 tests, red in both 0
+data-aot-no-server                                          15     15 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests                     1379   1379 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests.Architecture           7      7 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests.Canvas               590    590 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests.Controls              75     75 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests.Develop               44     44 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests.Dialogs              229    229 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests.Input                522    522 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests.Mvvm                   1      1 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests.Panels               966    966 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests.Ports                105    105 tests, red in both 0
+editor-Darkraise.Imaging.Editor.Tests.Tools                718    718 tests, red in both 0
+win32ui                                                  17683  17683 tests, red in both 12
+the runs are of different code: tests/Darkraise.Win32UI.Tests/Git/WindowsProcessLauncherTests.cs

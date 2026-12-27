@@ -45,9 +45,16 @@ def dispatches(calls):
     for call in calls:
         if call[0] == "api" and call[1].endswith("/actions/workflows/ci.yml/dispatches"):
             fields = [call[i + 1] for i, word in enumerate(call) if word == "-f"]
-            found.append([field.removeprefix("ref=") if field.startswith("ref=") else re.sub(r"^inputs\[(\w+)\]=", r"\1=", field)
-                          for field in fields])
+            found.append([dispatch_field(field) for field in fields])
     return found
+
+
+def dispatch_field(field):
+    """A field of the dispatch call as its branch or its input; one that GitHub would not take for an input says so."""
+    if field.startswith("ref="):
+        return field.removeprefix("ref=")
+    named = re.fullmatch(r"inputs\[(\w+)\]=(.*)", field, re.DOTALL)
+    return f"{named[1]}={named[2]}" if named else f"not an input: {field}"
 
 
 class CiFixture:

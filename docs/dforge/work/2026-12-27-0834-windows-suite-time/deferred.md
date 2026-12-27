@@ -11,3 +11,19 @@
 - Kind: later
 - Why: `origin/feat/imaging-wave-c` (43db34242) has the parts `core` and `rest`, and a step `SQLite engine tests`. Whoever lands second meets a conflict in the job `windows` and in the tests that pin it. The five parts hold everything of `rest`; the SQLite step belongs into `core`, with its line in `test_windows_parts.py`
 - Affects: nothing
+
+## 3. A program that hangs in the Windows suite is cut off by its job before it is named
+
+- Kind: only yours
+- Why: finding F1 of Verify. D4 ends each part after 30 minutes, D3 keeps `--timeout 3600` of `Core tests`, and `tools/test.sh` prints `TIMED OUT after` only once a program has ended. So a hung core program ends as a cancelled job without that line, and in `windows (solution)` the Win32UI and editor suites do not run. The step still shows which part hung, and nothing hangs today. Both decisions are the owner's, and no push is left to prove a change of `ci.yml`
+- Affects: nothing
+- Closing it takes: a yes to a shorter `--timeout` of the step `Core tests` in `.github/workflows/ci.yml` and of its pin in `tools/tests/test_windows_parts.py`, then a push and one `windows=true` dispatch. 900 s is proposed: the programs take 7.5 to 10.7 minutes, and the acceptance program, which starts about 9 minutes into its job, 7.5 to 8.3. The line then names the program; the hung test itself is named in `windows (framework)` alone, whose host keeps a journal. After a hang in `solution` the later suites may still not finish
+- Judged: dforge:judge-opus
+
+## 4. The fix of Verify is not proved by a push run
+
+- Kind: push or release
+- Why: the pushes of approval 1 are used up. The commit after a1f955575 changes `tools/tests/test_ci_wait.py` alone, beside documents; its tests are green on this PC, but the push run has not seen it
+- Affects: nothing
+- Closing it takes: `ALLOW_PUSH=1 git push origin feat/remote-windows-suite`, then `tools/ci-wait.sh --event push '@{u}'`
+- Judged: dforge:judge-opus
