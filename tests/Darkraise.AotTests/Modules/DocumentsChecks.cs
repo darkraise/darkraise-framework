@@ -1,9 +1,12 @@
+using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Documents;
+using Darkraise.Documents.Djvu;
 using Darkraise.Documents.Epub;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Documents.FictionBook;
 using Darkraise.Documents.Kindle;
+using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 
 namespace Darkraise.AotTests.Modules;
@@ -22,6 +25,7 @@ internal static class DocumentsChecks
     {
         checks.Add(new("Documents", "A FictionBook becomes a valid EPUB and comes back", Convert));
         checks.Add(new("Documents", "Text for Palm devices is read", ReadPalmText));
+        checks.Add(new("Documents", "A DjVu page is drawn", DrawDjvuPage));
     }
 
     private static void ReadPalmText(CheckContext context)
@@ -42,6 +46,27 @@ internal static class DocumentsChecks
         using KindleBook book = KindleBook.Open(ByteSource.FromMemory(file));
         string page = Encoding.UTF8.GetString(book.ReadResource(book.Sections[0].Path));
         context.Require(page.Contains("<p>A line &amp; another.</p>", StringComparison.Ordinal), $"the page is '{page}'");
+    }
+
+    // photo-17x31.djvu of the fuzz target djvu-read.
+    private const string Page =
+        "QVQmVEZPUk0AAAC2REpWVUlORk8AAAAKABEAHxgAZAAWAUJHNDQAAAAqAEoBAgARAB+K8+6uUP5EuulfQ/3AYRAD1YnYTUuBjAXj"
+        + "/Ca6qj7+t2KnQkc0NAAAABQBD/7d+bDwbrlfnM7bqHBaCT10q0JHNDQAAABKAgpBNci7hrGfORB6Vv86S2MP87EPIiN7jvGJ9iMY"
+        + "XMJm04PldFrERBBDi4MLnOyWP8hBPRewgrbimGxK6/89oE1oJsTJzU8hVr8=";
+
+    private static void DrawDjvuPage(CheckContext context)
+    {
+        using DjvuDocument document = DjvuDocument.Open(ByteSource.FromMemory(System.Convert.FromBase64String(Page)));
+        using PixelBuffer picture = document.Pages[0].Render();
+        context.Require(picture.Width == 17 && picture.Height == 31, $"the page has {picture.Width}x{picture.Height} pixels");
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (int y = 0; y < picture.Height; y++)
+            hash.AppendData(picture.GetRow(0, y));
+        string found = System.Convert.ToHexStringLower(hash.GetHashAndReset());
+        context.Require(
+            found == "9cf11215c05369f7fc0d57d83179e46cbdf6cc45d1aee5832cc7df9c78cfb11b",
+            $"the hash of the page is {found}"
+        );
     }
 
     private static void Convert(CheckContext context)

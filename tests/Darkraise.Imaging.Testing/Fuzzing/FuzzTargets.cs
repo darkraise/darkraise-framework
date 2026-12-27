@@ -74,6 +74,7 @@ public static class FuzzTargets
         BookReadTarget.Target,
         ArchiveReadTarget.Target,
         KindleReadTarget.Target,
+        DjvuReadTarget.Target,
         TextShapingTarget.Target,
         TextParagraphTarget.Target,
         TiffDecodeTarget.Target,

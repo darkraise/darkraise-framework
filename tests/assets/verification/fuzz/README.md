@@ -212,6 +212,12 @@ RAR ones are from the tests of libarchive and SharpCompress (`conformance/archiv
 read again, and the table of contents and the cover lead to files it has. `seeds/` holds the small books that
 `tools/conformance/kindle_generate.py` writes with `--seeds`.
 
+## The DjVu target
+
+`djvu-read` takes a DjVu document in one file up to 64 KiB (`DjvuReadTarget.cs`). Its pages have the size they say and look the
+same when they are drawn again, the pieces of their text lie in it, and links and contents lead to pages it has. `seeds/` holds
+the small files that `tools/conformance/djvu_generate.py` writes with `--seeds`.
+
 ## The SVG drawing target
 
 `svg-draw` takes the whole input as an SVG document and draws it on a picture of 40 by 40 pixels with one small font

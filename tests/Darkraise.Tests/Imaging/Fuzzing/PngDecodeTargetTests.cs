@@ -91,6 +91,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "book-read",
         "archive-read",
         "kindle-read",
+        "djvu-read",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",

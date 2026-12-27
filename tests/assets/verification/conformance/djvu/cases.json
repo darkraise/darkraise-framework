@@ -1,0 +1,259 @@
+{
+  "schemaVersion": 1,
+  "samples": {
+    "both.djvu": [
+      {
+        "size": "240 180",
+        "sha256": "bb0daf7c30a0dad6a7fdf8e6f6906e5ab16b31148d726e4d4bbc154c9c666290",
+        "text": "Hello \nwörld"
+      }
+    ],
+    "coarse.djvu": [
+      {
+        "size": "65 33",
+        "sha256": "3b34f5f819ba4599515e86cdd3adc20a76b73433ced67d09becbb3b804e6a358",
+        "text": ""
+      }
+    ],
+    "colours-full.djvu": [
+      {
+        "size": "17 31",
+        "sha256": "ad9ef3f7760b336b871b5f2c53a17a9093c86333ee00578088df060c4ffc18cd",
+        "text": ""
+      }
+    ],
+    "colours-half.djvu": [
+      {
+        "size": "17 31",
+        "sha256": "19f10c3be11b6072bcbd764453116e9180ce54d6eb0a590f6fd89d434c368581",
+        "text": ""
+      }
+    ],
+    "colours-none.djvu": [
+      {
+        "size": "17 31",
+        "sha256": "27065470e06c4cec20849c1ee4bb3eb53cfa0db81d69fdb64e1f44e6f432a516",
+        "text": ""
+      }
+    ],
+    "document.djvu": [
+      {
+        "size": "240 180",
+        "sha256": "77a2529a396c56eccaa6c4e0d320513646216c1a70d9c91eaccd9e4a98622c2c",
+        "text": "Hello wörld \nSecond line"
+      },
+      {
+        "size": "17 31",
+        "sha256": "c1d18cb878d4f7f3d3ab02b44a36111a58029cfe2c52d4f61fd8357a3c078655",
+        "text": ""
+      },
+      {
+        "size": "130 90",
+        "sha256": "fa94636f985c1e14842a81e442e1829a26dd42226fbf69b50a126fbf5029b6d5",
+        "text": ""
+      }
+    ],
+    "fax-inverted.djvu": [
+      {
+        "size": "240 180",
+        "sha256": "393b2f77f554587b139a7e1dfafece393189b836874ab0e4290746940fd8f428",
+        "text": ""
+      }
+    ],
+    "fax.djvu": [
+      {
+        "size": "240 180",
+        "sha256": "77a2529a396c56eccaa6c4e0d320513646216c1a70d9c91eaccd9e4a98622c2c",
+        "text": ""
+      }
+    ],
+    "gamma.djvu": [
+      {
+        "size": "240 180",
+        "sha256": "4f8dac1cb25a08d9f133a52d0c20cb2a47f844c0604ef3c66dfd7170ed168481",
+        "text": ""
+      }
+    ],
+    "grey.djvu": [
+      {
+        "size": "61 47",
+        "sha256": "6cfc42509fb9de00d64060662e7a1ef79d49a94505ce0e3d610b807738b5e2c7",
+        "text": ""
+      }
+    ],
+    "layers.djvu": [
+      {
+        "size": "240 180",
+        "sha256": "8da50dc288e5670eedc575bf9301bf43b35c70eb0409710723447e7ef445cbd1",
+        "text": "Hello wörld \nSecond line"
+      }
+    ],
+    "mirbeau.djvu": [
+      {
+        "size": "4109 5963",
+        "sha256": "b2ba941cc18a3a2cc3e3f80c3e51c41e8d85bbcabc4361e87ef16acb35ec3a06",
+        "text": ""
+      }
+    ],
+    "noise.djvu": [
+      {
+        "size": "57 41",
+        "sha256": "2d848b35f1c99b44cabd6d1ed4f622fb4ef227e39f20c79eae7c07e468cc3862",
+        "text": ""
+      }
+    ],
+    "old-grey.djvu": [
+      {
+        "size": "61 47",
+        "sha256": "6cfc42509fb9de00d64060662e7a1ef79d49a94505ce0e3d610b807738b5e2c7",
+        "text": ""
+      }
+    ],
+    "old-photo-65x33.djvu": [
+      {
+        "size": "65 33",
+        "sha256": "0d837cd1f1a9a52b79cb345cdf73c58c199cb663ae32e145e3ce24ac55dde307",
+        "text": ""
+      }
+    ],
+    "palette.djvu": [
+      {
+        "size": "130 90",
+        "sha256": "fa94636f985c1e14842a81e442e1829a26dd42226fbf69b50a126fbf5029b6d5",
+        "text": ""
+      }
+    ],
+    "photo-120x90.djvu": [
+      {
+        "size": "120 90",
+        "sha256": "97c0d9bf748907572007d381ac60f14f5dae1a3d157be33fcde08340d1822001",
+        "text": ""
+      }
+    ],
+    "photo-17x31.djvu": [
+      {
+        "size": "17 31",
+        "sha256": "c1d18cb878d4f7f3d3ab02b44a36111a58029cfe2c52d4f61fd8357a3c078655",
+        "text": ""
+      }
+    ],
+    "photo-2x1.djvu": [
+      {
+        "size": "2 1",
+        "sha256": "848057d297b8dab1fda26d0154a029497ee062a72cb616d8245b7701d587e513",
+        "text": ""
+      }
+    ],
+    "photo-2x9.djvu": [
+      {
+        "size": "2 9",
+        "sha256": "dfed2c4d6a234f328353056d7de872cd43fcae9daf8f4ca2fc42987939b6167d",
+        "text": ""
+      }
+    ],
+    "photo-31x9.djvu": [
+      {
+        "size": "31 9",
+        "sha256": "7077d5611b4a13222ef2c042fb29fc29fa1b1e6b1749e6efa712a3975ae9600e",
+        "text": ""
+      }
+    ],
+    "photo-32x32.djvu": [
+      {
+        "size": "32 32",
+        "sha256": "63ad5875231c606622f4a0568b099503b4d8f039e2bea4c1d69bb00d848e4c8c",
+        "text": ""
+      }
+    ],
+    "photo-3x100.djvu": [
+      {
+        "size": "3 100",
+        "sha256": "bb6f34e159660cb670705393af11d384ba2b86313451fa4af98ee7ea8d53a7d5",
+        "text": ""
+      }
+    ],
+    "photo-65x33.djvu": [
+      {
+        "size": "65 33",
+        "sha256": "0d837cd1f1a9a52b79cb345cdf73c58c199cb663ae32e145e3ce24ac55dde307",
+        "text": ""
+      }
+    ],
+    "photo-7x2.djvu": [
+      {
+        "size": "7 2",
+        "sha256": "745562d9fdafa76817d632d78878bce845ab6c29fd2b79a24498834da789ff39",
+        "text": ""
+      }
+    ],
+    "rola.djvu": [
+      {
+        "size": "2314 3455",
+        "sha256": "9a738e86f3b93f811d251ea5a2b13ebb4cef25914ff5c76495816728c5916806",
+        "text": "f \nJlMKK \njZD\\Ji\\h \nJu z od niejednych ludzi słysołem , ze zeby się \ndobrze ożenić, to się trzeba n ajpirwy zakochać w dzi­ \nwce sercem, rękami, dn,sąm i nogami i głowąm \nnawet. Uzdała mi się Kaśka od Pyrtuły i sykuje mi \nsię ze wszyćkiem, ino zakochać się w niej całkiem \nnie m ogę jakoś. \nRękami i nogami to juz ją pewnie kocham, bo \njak widzę, ze ona scyzy zęby do Wicka, to mom \nochotę rękam i z jednej i z drugiej strony wywalić \npo fafule i kopnąć w siedzenie, ale sercem, dusąm, \nto jakoś nie mogę się w ni zakochać. Juz mam na­ \nstrojone pół kwarty okowity w moim sąsieku i jak \nino zm iarkuję, ze ją kocham, jak mi ludzie kazują, \nodrazu dyrdka polecę do nij na zaloty. O Kaśkę, \nzeby zaś mnie kochała, to mi się nie ozchodzi, bo \njak się ożenię i będzie moją babą, a przejadę ją kil­ \nka razy powrozem po plecach, to mnie kochać musi, \nch oćby nie chciała. \nCłow iek se ino coraz w iency nabije klinów do \ngło w y tom ozeniacką. B o naprzykład ja tańcować \nto jesce nigdy nie próbował, naprawdę, a tu konie- \ncnie trzeba z moduchom tańcować. \nŻebym chociaż tyle umioł tańcować i obrócić \nsię co pies w studni, toby jakoś było. \nA ! zabocyłem! bo na Jędruchowem weselu ju­ \nzem zacynał tańcować i jagem se naprzodzi tupnął, \ntagem w ielki palec u nogi Maryśce oztarasił az jej \npazur ślaz z palca i na ty próbie skońcyłem, bo M a­ \nryśka juz ni mogła tańcować i inse dziewuchy nie \nchciały iść do mnie w taniec. Ściękłą polkę tobym \npotrafił, bo to nie śtuka skakać, jak się ino podoba \njak waryot, ale tramla, oberacka, abo krakowiaka \ndo koła, to ani rus nie umiem sie obrócić. \nTak źle i tak nie dobrze, ale raz kozie śmierć, \njak się ino do ozeniacki potoce i zakocham cały ze \nwszyćkiem, jak ludzie gadają, w Kaśce to się i oze \nnię i na wesele wszyćkie dziesięć tysięcy czytelni­ \nków »Roli« zaprosę, a jak mi wszyscy dadzą na ce- \npiec po dwie korony, to będę miał dwadzieścia ty­ \nsięcy koron i folwark se jesce kupię i kapelus swo­ \njej K aśce a sobie dwie pary butówy zebem i w lecie \nboso nie chodził, jak nasz pan w e dworze, zawse \nw butach cy zima, cy lato. W esela żadnego nie bę­ \ndę sprawiał, coby się żaden z cytelników nie opił, \nwystarcy dla mnie, jak mi dadzą po dwie korony \nwszyscy za to i kuniec. \nA i ta pociecha jest la mnie, ze nie ja sam o so­ \nbie m yślę, bo i inse ludzie także się o mnie trapią \ni tak mi pisą: \nRatujmy Maćka Bzdurę! \nCzytelnicy Roli śpicie, czy niedbacie, \nŻe o Maćku Bzdurze tak zapominacie. \nTylko się śmiejecie z niedostatku jego, \nŻe on baby niema, cóż to tak dziwnego? \nPrzecież już żonatym nie m ógł się urodzić, \nhub jako niemowlę za żeniaczką chodzić. \n1'eraz mu czas przyszedł, w ięc już żony szuka — \nDo Was Czytelnicy też o pomoc puka. \nPrzecież to nasz bliźni — ratować go trzeba, \nŻeby mial na starość duży kawał chleba. \nWeźmy się do dzieła — żony mu szukajmy, \nPóki jest czas w zimie, dłużej nie zwlekajmy! \nBaczność, żeby mu się wdowa nie dostała, \nBoby nieboszczyka za wzór mu stawiała. \nJak on sobie życzy, panny mu szukajmy, \nLecz i w tem towarze pilnie rozważajmy. \nŻeby papierosów, fajki nie paliła, \nBoby jego piękne lica okopciła. \nŻeby też nie była wielka hałaśnica, \nBoby może pękła jego mózgownica. \nBy miała na wiano konie także krowy \nI dom murowany, choćby był i nowy. \nB y umiała dobrze strawę ugotować, \nB y Maciek nie musiał z jedzenia chorować. \nŻeby miała garn ków dużo a niemałe, \nBo Maciek ze służby ma kiszki schorzałe. \nChociaż jego czapkę tyfus przenicował, \nMusi ktoś być taki, by go pożałował. \nRadźmy, jak możemy, on zasłużył na to, \nA będzie nas chwalił w R oli całe lato. \nJa też z mojej strony, co mogę to spełnię, \nPójdę na wesele — za trzech brzuch napełnię. \nJa n Krajdocha. \nSwaty Maćka Bzdury. \nPew n ego wieczoru szedłem podchmielony, \nZeszedłem się z W ojtkiem , co liczył korony, \nB y ła już g-odzina, zdaje się, dziewiąta... \nAż tu nadsłuchuję śmieją się dziewczęta. \nAle kto się tam śmiał, to nikt nie wie o tem, \nJa się znów przyczaił pod sąsiada płotem. \nByły tam trzy panny, o Maćku mówiły, \nT ak się naradzały, aby go skusiły... \nI jedna tak mówi: — Radabym go chciał,:, \nŻeby mi mamusia pięć stóweczek dała \nA już mam dwa domy o nic się nie troszczę \nI innym dziewczętom M aciu sia zazdroszczę. \nSkoń czyła się sprzeczka, ale bardzo smutno, \nBo jedna na drugiej potargały płótno. \nByło raz wesele u jednej kobitki — \nZdarzył się wypadek, ale bardzo brzydki. \nWziął ktoś tanecznicę pana Maćka Bzdury \nA ona od siebie odpych a pazury, \nI tak się z nim szarpie, aż się mu wyślizgła, \nŁapiąc go za łokieć w rękę go ugryzła. \nŁadnie się nazywa, Hanusia ma imię, \nSzyć, łatać i pisać i plotki pleść umie. \nNa Maćka tak dybie, jakby kot na myszę, \n— \nChoćby co kto robił, ja jego mieć muszę. \nNie dbaj, Maciuś, nie dbaj na pismo z Krzeszowic \nMam mamę przy sobie nie trapże się o nic. \nMama mają kury, co im jajka niosą \nI świnie też mają, co się ciągle proszą. \nDo ciebie, Hanusiu, namówiłem Maćka \nZa to na weselu dasz kawałek placka; \nI z dziesięć bomb piwa za te namowiny \nA za jaki miesiąc zaprosisz na chrzciny. \nŻebyśmy się razem mogli cieszyć z wami, \nBędziem was wych walać pomiędzy ludziami, \nŻe się was dobrała młodych ludzi para \nI niech się rozszerza po tym świecie wiara. \nAle już zakończam te moje życzenia! \nDaj im Boże Panie wiecznego zbawienia \n1 długiej starości, czego wam daj Boże! \nPójdziecie do nieba, dch ! pójdziecie może. \nJózek z Palczowię."
+      }
+    ],
+    "shared.djvu": [
+      {
+        "size": "240 180",
+        "sha256": "00ad2c53e2425c82ab138d258d4577d17ac37dba9971adc5d2f89e3fd470c531",
+        "text": ""
+      },
+      {
+        "size": "240 180",
+        "sha256": "67a6320b85532e408cf79e8eb16caf62977ba0776253aa81ce106d5579964145",
+        "text": ""
+      },
+      {
+        "size": "240 180",
+        "sha256": "1bd74c76510c91c8117180888ba5857b5f7d73ddeb286cd90371a8a597a73d02",
+        "text": ""
+      }
+    ],
+    "split/index.djvu": [
+      {
+        "size": "240 180",
+        "sha256": "77a2529a396c56eccaa6c4e0d320513646216c1a70d9c91eaccd9e4a98622c2c",
+        "text": "Hello wörld \nSecond line"
+      },
+      {
+        "size": "17 31",
+        "sha256": "c1d18cb878d4f7f3d3ab02b44a36111a58029cfe2c52d4f61fd8357a3c078655",
+        "text": ""
+      },
+      {
+        "size": "130 90",
+        "sha256": "fa94636f985c1e14842a81e442e1829a26dd42226fbf69b50a126fbf5029b6d5",
+        "text": ""
+      }
+    ],
+    "text.djvu": [
+      {
+        "size": "240 180",
+        "sha256": "77a2529a396c56eccaa6c4e0d320513646216c1a70d9c91eaccd9e4a98622c2c",
+        "text": ""
+      }
+    ],
+    "turned-1.djvu": [
+      {
+        "size": "180 240",
+        "sha256": "de95db55dd0982b453f7395984eb8fec5f34eefbb1f55c6080de12301b97cf05",
+        "text": "Hello wörld \nSecond line"
+      }
+    ],
+    "turned-2.djvu": [
+      {
+        "size": "240 180",
+        "sha256": "b054a4a31d197593a2dc9a5ab6a14d4682b51877c5c86758826ea768c81ed6ae",
+        "text": "Hello wörld \nSecond line"
+      }
+    ],
+    "turned-3.djvu": [
+      {
+        "size": "180 240",
+        "sha256": "c8d1e8c12a3a0489dee85cb5268c5cb80ae44b5c0b4e4e000f9d128ed981822d",
+        "text": "Hello wörld \nSecond line"
+      }
+    ]
+  }
+}

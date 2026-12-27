@@ -1,7 +1,8 @@
 # Documents
 
 `Darkraise.Documents` reads, writes, checks and converts books. It references only .NET, `Darkraise.IO`, the HTML and CSS
-modules, and the file-format failures of `Darkraise.Imaging`; its comics also reference `Darkraise.Archives` and the image codecs.
+modules, and the file-format failures of `Darkraise.Imaging`; its comics also reference `Darkraise.Archives` and the image
+codecs, and its DjVu reader the codecs, the resizing and the fax decoder of `Darkraise.IO.Compression`.
 
 ## Any book
 
@@ -82,6 +83,30 @@ EpubWriter.Write(book, "book.epub");
 - `KindleOptions` limits the size of the unpacked text and of each file.
 
 After [foliate-js](https://github.com/johnfactotum/foliate-js). The samples are in `conformance/kindle`.
+
+## DjVu (`Darkraise.Documents.Djvu`)
+
+```csharp
+using DjvuDocument document = DjvuDocument.Open("scan.djvu");
+DjvuPage page = document.Pages[0];
+using PixelBuffer picture = page.Render(new DjvuRenderOptions { Scale = 150.0 / page.Dpi });
+string text = page.GetText().Text;
+```
+
+`DjvuDocument` reads scanned documents (`.djvu`, `.djv`); it writes none. It is no `IBook`: its pages are pictures.
+
+- **Pages:** `Render` draws a page at its full size or any other one, as `Rgba8`. At full size it has the same pixels as
+  DjVuLibre's `ddjvu`. `Width` and `Height` are those of the page as it is shown, turned pages included.
+- **Text and links:** `GetText` gives the text whoever made the file recognised, with the place of each line and word where the
+  file has them; `GetLinks` and `GetOutline` give links and contents, with the page each leads to. All places are pixels of the
+  shown page from its upper left corner.
+- **Documents in several files** are read from the folder of the file that is opened. For any other source,
+  `DjvuOptions.OpenFile` gives the files by their names, which never have a folder.
+- **Differences from DjVuLibre:** a page with a ground but no colours for its ink, or with ink colours but no ground, is drawn
+  with what it has, where DjVuLibre shows black and white; a shape that begins under the page is not left out.
+- **Not read:** fax masks in stripes, and thumbnails. `DjvuOptions` limits the pixels of a page and the bytes of a part.
+
+After [djvu-rs](https://crates.io/crates/djvu-rs). The samples are in `conformance/djvu`.
 
 ## Comics (`Darkraise.Documents.Comics`)
 

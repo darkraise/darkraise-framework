@@ -88,6 +88,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "book-read",
         "archive-read",
         "kindle-read",
+        "djvu-read",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -261,6 +262,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "kindle-read")
             {
                 Assert.Equal(new[] { "Darkraise.Documents.Kindle" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // DjvuReadTargetTests pins the rest of it.
+            if (id is "djvu-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Documents.Djvu" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

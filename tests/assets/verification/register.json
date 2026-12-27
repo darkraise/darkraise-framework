@@ -1064,6 +1064,17 @@
       "passCriteriaRef": "conformance/kindle"
     },
     {
+      "id": "conformance.djvu",
+      "kind": "corpus",
+      "requirementIds": ["R72"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/djvu/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "djvu_generate.py: pages the tool draws, packed by DjVuLibre 3.5.28's tools and minidjvu, one for each part of the format, and two newspaper pages of 1891 and 1911 in the public domain, in one archive; cases.json holds the size, the picture and the text of each page as DjVuLibre gives them",
+      "passCriteriaRef": "conformance/djvu"
+    },
+    {
       "id": "conformance.epub",
       "kind": "corpus",
       "requirementIds": ["R69"],
@@ -2256,6 +2267,18 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/kindle-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.djvu-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/djvu-read/**",
       "storage": "git",
       "gate": "commit"
     },

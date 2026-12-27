@@ -72,6 +72,7 @@ internal static partial class SimdChecks
                 "ColorRows.Store",
                 "ColorRows.Transfer",
             ],
+            ["simd WaveletTransform.Lift"] = ["WaveletTransform.Load", "WaveletTransform.Store", "WaveletTransform.Weigh"],
             ["simd HevcEncoderSimd.Satd"] =
             [
                 "HevcEncoderSimd.Satd8x8V128",
@@ -289,6 +290,7 @@ internal static partial class SimdChecks
         RegisterHevc(checks);
         RegisterHevcEncoder(checks);
         RegisterHevcSaoSearch(checks);
+        RegisterDjvu(checks);
         RegisterJpegXl(checks);
         RegisterRaw(checks);
         RegisterJpeg2000(checks);

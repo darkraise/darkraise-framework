@@ -877,6 +877,17 @@ with libmobi's `mobitool` when they were made, which gave the same parts.
 To regenerate, run `python3 tools/conformance/kindle_generate.py FOLDER`; the tool names the files it needs. With `--seeds DIR` it
 writes the small books for the fuzz target `kindle-read` too.
 
+## DjVu corpus
+
+`djvu/cases/djvu.zip` holds pages the generator draws and the tools of DjVuLibre 3.5.28 and minidjvu pack, one for each part of
+the format (masks, shared shapes, wavelet pictures of odd sizes, palettes, layers, fax masks, turned pages, a document in one
+file and in four), and two newspaper pages in the public domain, whose masks have refined shapes and start their decoder anew.
+`cases.json` holds the size, the SHA-256 of the pixels and the text of each page as `ddjvu` and `djvutxt` give them.
+`DjvuConformanceTests` compares them, with no tolerance.
+
+To regenerate, run `python3 tools/conformance/djvu_generate.py FOLDER` (Docker and numpy); `source.json` has the addresses of the
+two pages it needs. With `--seeds DIR` it writes the small files for the fuzz target `djvu-read` too.
+
 ## PDF corpus
 
 `pdf/cases/pdfium.zip` holds the PDF files of PDFium's tests, unchanged (`source.json`), and under `made/` six that qpdf wrote for
