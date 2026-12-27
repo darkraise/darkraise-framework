@@ -22,6 +22,7 @@ public sealed class RestClientUrlTests
     [InlineData(" https://cdn.example/x", "https://api.test/v1/%20https://cdn.example/x")]
     [InlineData("http://cdn.example/x", "http://cdn.example/x")]
     [InlineData("HTTPS://cdn.example/x", "https://cdn.example/x")]
+    [InlineData("HTTP://cdn.example/x", "http://cdn.example/x")]
     [InlineData("https://cdn.example/my file", "https://cdn.example/my%20file")]
     [InlineData("https://cdn.example/a|b", "https://cdn.example/a%7Cb")]
     public async Task Only_a_resource_with_an_http_scheme_is_a_url_of_its_own(string resource, string url)

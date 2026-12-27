@@ -243,7 +243,8 @@ public sealed class JsonRpcConnectionEndTests
                 return null;
             }
         );
-        var run = script.Connection.RunAsync(TestTimeout.Token);
+        // Without the test's token, whose end would cancel the handler too.
+        var run = script.Connection.RunAsync(CancellationToken.None);
         await script.SendAsync("""{"jsonrpc":"2.0","id":1,"method":"wait"}""");
         await started.Task.WaitAsync(TestTimeout.Token);
 
