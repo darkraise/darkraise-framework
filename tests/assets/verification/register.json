@@ -1211,6 +1211,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.polygon-mesh-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/polygon-mesh-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.svg-read",
       "kind": "corpus",
       "requirementIds": [

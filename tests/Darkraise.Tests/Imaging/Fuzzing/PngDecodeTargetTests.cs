@@ -42,6 +42,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "obj-read",
         "fbx-read",
         "figure-read",
+        "polygon-mesh-read",
         "svg-read",
         "unity-meta",
         "wav-decode",

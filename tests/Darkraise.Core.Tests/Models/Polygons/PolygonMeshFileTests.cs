@@ -96,6 +96,7 @@ public sealed class PolygonMeshFileTests
     [InlineData("\"corners\": [0,1,2,3]", "\"corners\": [0,1,2,1]", "corners[3]", "point 1 twice")]
     [InlineData("\"corners\": [0,1,2,3]", "\"corners\": \"AAAA\"", "corners", "4 bytes for each")]
     [InlineData("\"corners\": [0,1,2,3]", "\"corners\": \"?\"", "corners", "no base64")]
+    [InlineData("\"corners\": [0,1,2,3]", "\"corners\": \"\\ud800\"", "corners", "Unicode")]
     [InlineData("\"corners\": [0,1,2,3]", "\"corners\": 7", "corners", "a list")]
     [InlineData("\"sizes\": [4]", "\"sizes\": [3]", "sizes", "have 3 corners, but 'corners' has 4")]
     [InlineData("\"sizes\": [4]", "\"sizes\": [2, 2]", "sizes[0]", "from 3 to")]

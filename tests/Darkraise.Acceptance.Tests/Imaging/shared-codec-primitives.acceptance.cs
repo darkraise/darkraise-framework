@@ -3015,6 +3015,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             "wav-decode",
             "fbx-read",
             "figure-read",
+            "polygon-mesh-read",
             "svg-read",
             "unity-meta",
             "av1-frame",

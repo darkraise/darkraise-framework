@@ -277,6 +277,17 @@ walks, pins through a body, views in the file, beside it and alone, a painted pi
 costliest inputs found (`peak-*`); all figures in them are made up. Until the first campaign `corpus/` holds a copy of
 `seeds/`, so the replay theory has rows for the target.
 
+## The mesh target
+
+`polygon-mesh-read` takes the whole input as a mesh file (`src/Darkraise/Models/README.md`, "Working on a mesh of any
+faces"). It reads it, writes it and reads that back, which has to give the same bytes; then it does its steps, holds each
+result against the limits (4,000 points and corners, 6 steps, 32 rays) and its numbers against infinity, makes a `Model`
+of it and writes it as FBX, which `FbxReader` has to read with as many nodes. A `FileFormatException` of the reader or of a
+step ends the run; any other exception is a finding. `seeds/` holds made-up meshes: every step in more than one order, three faces
+on an edge, faces turned against each other or without area, fans that share one point, numbers at the edge of what is
+allowed, a misspelt step, a mesh past its limit and the costliest found (`peak-*`). Until the first campaign `corpus/`
+holds a copy of `seeds/`.
+
 ## Running a campaign
 
 ```bash
@@ -308,7 +319,7 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    unsigned 8-bit, 24-bit with a `LIST` chunk, 32-bit float in the extensible header with six channels, 64-bit float
    with a `fact` chunk, A-law and µ-law). `fbx-read` starts from its store's `seeds/` alone (the FBX fixture, the
    `pivots`, `wide-compressed` and `animation` files of `conformance/fbx/generated`, and its embedded-texture and
-   skinned Blender scenes), and `figure-read` from its own. `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in
+   skinned Blender scenes), and `figure-read` and `polygon-mesh-read` from their own. `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in
    units, by a `viewBox` alone and without the SVG namespace), and `unity-meta` from its own (the texts of a sprite
    sheet's and a model's `.meta` files and of a `.mat` file, named `.yaml` since the repository ignores `*.meta`).
    A `data-` target starts from its store's `seeds/` when it has one.

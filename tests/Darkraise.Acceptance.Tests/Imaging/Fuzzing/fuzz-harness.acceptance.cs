@@ -39,6 +39,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "obj-read",
         "fbx-read",
         "figure-read",
+        "polygon-mesh-read",
         "svg-read",
         "unity-meta",
         "wav-decode",
@@ -171,6 +172,14 @@ public sealed class FuzzHarnessAcceptanceTests
                     },
                     prefixes
                 );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The mesh target instruments the mesh file with its steps and FBX; PolygonMeshReadTargetTests pins the rest.
+            if (id is "polygon-mesh-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Models.Polygons", "Darkraise.Models.Fbx" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

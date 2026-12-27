@@ -138,7 +138,7 @@ internal readonly struct FileNode
             if (!BitConverter.IsLittleEndian)
                 throw new PlatformNotSupportedException("Base64 rows of numbers are read on little-endian hosts only.");
             // Decoded, the text takes three quarters of what it took in the file.
-            if (!_element.TryGetBytesFromBase64(out byte[]? bytes))
+            if (Unicode(_element, static e => e.TryGetBytesFromBase64(out byte[]? read) ? read : null) is not { } bytes)
                 throw Refuse("this text is no base64; a list [ ] of numbers or base64 of 32-bit values is expected here");
             if (bytes.Length % 4 != 0)
                 throw Refuse($"base64 of 32-bit values has 4 bytes for each, here are {bytes.Length} bytes");
@@ -290,7 +290,7 @@ internal readonly struct FileNode
     private string Under(string key) => Place.Length == 0 ? Cut(key) : $"{Place}.{Cut(key)}";
 
     /// <summary>Reads a text whose escapes may be no Unicode (a lone surrogate).</summary>
-    private string Unicode<T>(T source, Func<T, string> read)
+    private TResult Unicode<T, TResult>(T source, Func<T, TResult> read)
     {
         try
         {
