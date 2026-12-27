@@ -21,7 +21,8 @@ public static class PolygonReducer
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>
     /// The mesh, of triangles alone and without points that no face uses. It has more triangles than asked for where any
-    /// other pull would turn a face over, close a tube or take the last piece of a material.
+    /// other pull would turn a face over, close a tube, take the last piece of a material or move a line that three or more
+    /// faces share.
     /// </returns>
     public static PolygonMesh Reduce(PolygonMesh mesh, ReduceStep step, CancellationToken cancellationToken = default)
     {
@@ -156,6 +157,9 @@ public static class PolygonReducer
 
         public PolygonMesh Run()
         {
+            // No face has an area, so there is nothing to choose by.
+            if (_alive == 0)
+                return _mesh;
             for (int before = int.MaxValue; _alive > _wanted; )
             {
                 if (_alive == before)
@@ -223,6 +227,8 @@ public static class PolygonReducer
 
         private (Double3 Low, Double3 High) Box()
         {
+            if (_corners.Length == 0)
+                return default;
             (Double3 low, Double3 high) = (_at[_corners[0]], _at[_corners[0]]);
             foreach (int point in _corners)
             {
@@ -525,14 +531,27 @@ public static class PolygonReducer
                     ends.Add((a, b, mixed[..layer.Width].ToArray()));
                 }
 
+                Dictionary<int, int>? fromSides = SidesOf(from, to, shared, layer, [.. ends.Select(e => (e.From, e.Mixed))]);
+                Dictionary<int, int>? toSides = SidesOf(to, from, shared, layer, [.. ends.Select(e => (e.To, e.Mixed))]);
                 foreach (int t in _around[from])
-                    Give(t, from, end => end.From);
+                    Give(t, from, fromSides, end => end.From);
                 foreach (int t in _around[to])
-                    Give(t, to, end => end.To);
+                    Give(t, to, toSides, end => end.To);
 
-                void Give(int t, int point, Func<(float[] From, float[] To, float[] Mixed), float[]> side)
+                void Give(
+                    int t,
+                    int point,
+                    Dictionary<int, int>? sides,
+                    Func<(float[] From, float[] To, float[] Mixed), float[]> side
+                )
                 {
                     Span<float> value = _values.Of(CornerAt(t, point), layer);
+                    if (sides is not null && sides.TryGetValue(t, out int nearest))
+                    {
+                        ends[nearest].Mixed.CopyTo(value);
+                        return;
+                    }
+
                     foreach ((float[] From, float[] To, float[] Mixed) end in ends)
                     {
                         if (!value.SequenceEqual(side(end)))
@@ -542,6 +561,53 @@ public static class PolygonReducer
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Where the two faces on the edge hold the same at one of its ends and other things at the other, a seam ends in
+        /// that point or two pieces of the layer touch there. For each face round it then: which of the two it hangs together
+        /// with, by the fewest faces between. Null where what a corner holds tells the sides apart.
+        /// </summary>
+        private Dictionary<int, int>? SidesOf(
+            int point,
+            int other,
+            List<int> shared,
+            (int Start, int Width) layer,
+            (float[] Old, float[] Mixed)[] ends
+        )
+        {
+            if (
+                ends.Length != 2
+                || !ends[0].Old.AsSpan().SequenceEqual(ends[1].Old)
+                || ends[0].Mixed.AsSpan().SequenceEqual(ends[1].Mixed)
+            )
+                return null;
+            var sides = new Dictionary<int, int> { [shared[0]] = 0, [shared[1]] = 1 };
+            var next = new Queue<int>(shared);
+            while (next.TryDequeue(out int t))
+            {
+                for (int corner = t * 3; corner < (t * 3) + 3; corner++)
+                {
+                    int beside = _corners[corner];
+                    if (beside == point || beside == other)
+                        continue;
+                    foreach (int across in _around[point])
+                    {
+                        if (
+                            !sides.ContainsKey(across)
+                            && CornerAt(across, beside) is >= 0 and int there
+                            && _values.Of(there, layer).SequenceEqual(_values.Of(corner, layer))
+                            && _values.Of(CornerAt(across, point), layer).SequenceEqual(ends[0].Old)
+                        )
+                        {
+                            sides.Add(across, sides[t]);
+                            next.Enqueue(across);
+                        }
+                    }
+                }
+            }
+
+            return sides;
         }
 
         private PolygonMesh Result()

@@ -133,6 +133,49 @@ public sealed class DlenderMeshTests : IDisposable
         Assert.Contains($"'{nearest}'", error, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("vase.json")]
+    [InlineData("./VASE.json")]
+    [InlineData("deep/")]
+    public void ATargetThatIsTheMeshFileOrNoFile_Gives2_AndNothingIsLost(string target)
+    {
+        string mesh = Made("vase");
+        byte[] before = File.ReadAllBytes(mesh);
+
+        foreach (string option in new[] { "--out-mesh", "--fbx", "--picture" })
+        {
+            (int code, JsonElement answer) = Run("mesh", mesh, option, In(target));
+
+            Assert.Equal(2, code);
+            Assert.False(answer.GetProperty("ok").GetBoolean());
+        }
+
+        Assert.Equal(2, Run("mesh", mesh, "--fbx", Path.GetPathRoot(mesh)!).Code);
+        Assert.Equal(before, File.ReadAllBytes(mesh));
+        Assert.Equal(["vase.json"], Directory.GetFileSystemEntries(_folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task RunsOnOneFile_NeverLeaveAnOlderOneThanTheySay()
+    {
+        string target = In("shared.json");
+        for (int round = 0; round < 12; round++)
+        {
+            string name = $"round-{round}";
+            string[] files =
+            [
+                .. Enumerable
+                    .Range(0, 4)
+                    .Select(i => Write($"in-{i}.json", Sheet("").Replace("\"version\"", $"\"name\": \"{name}\", \"version\""))),
+            ];
+
+            int[] codes = await Task.WhenAll(files.Select(file => Task.Run(() => Run("mesh", file, "--out-mesh", target).Code)));
+
+            Assert.All(codes, code => Assert.Equal(0, code));
+            Assert.Equal(name, PolygonMeshFile.Read(target).Mesh.Name);
+        }
+    }
+
     [Fact]
     public void AFailure_LeavesEveryFileAsItWas()
     {

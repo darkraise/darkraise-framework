@@ -15,10 +15,13 @@ namespace Darkraise.Dlender;
 /// </param>
 internal sealed class OutputFiles(string? folder) : IDisposable
 {
+    // Files with paths of their own share so many locks, which lie with the temporary files and not beside them.
+    private const int SharedLocks = 64;
+
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
     private static int s_count;
     private readonly List<Waiting> _files = [];
-    private FileStream? _held;
+    private readonly List<FileStream> _held = [];
 
     /// <summary>What was written: a name for each file and its path.</summary>
     public Dictionary<string, string> Written { get; } = [];
@@ -59,8 +62,8 @@ internal sealed class OutputFiles(string? folder) : IDisposable
     /// <exception cref="IOException">One cannot be put in place, so none stays there; the message names it.</exception>
     public void Commit(CancellationToken cancellationToken)
     {
-        if (folder is not null)
-            _held = Hold(Path.Combine(folder, "dlender.lock"), cancellationToken);
+        foreach (string path in Locks())
+            _held.Add(Hold(path, cancellationToken));
         cancellationToken.ThrowIfCancellationRequested();
         foreach (Waiting file in _files)
         {
@@ -89,7 +92,7 @@ internal sealed class OutputFiles(string? folder) : IDisposable
             if (file.HasOld)
                 Try(() => File.Delete(file.Old));
         _files.Clear();
-        _held?.Dispose();
+        LetGo();
     }
 
     /// <summary>Takes away what is not to be kept, and puts back what was there.</summary>
@@ -105,7 +108,28 @@ internal sealed class OutputFiles(string? folder) : IDisposable
         }
 
         _files.Clear();
-        _held?.Dispose();
+        LetGo();
+    }
+
+    private void LetGo()
+    {
+        foreach (FileStream held in _held)
+            held.Dispose();
+        _held.Clear();
+    }
+
+    /// <summary>What has to be held while the files are put in place, always in the same order.</summary>
+    private string[] Locks()
+    {
+        if (folder is not null)
+            return [Path.Combine(folder, "dlender.lock")];
+        string locks = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "dlender-locks")).FullName;
+        return _files
+            .Select(file => SHA256.HashData(Encoding.UTF8.GetBytes(file.Target.ToUpperInvariant()))[0] % SharedLocks)
+            .Distinct()
+            .Order()
+            .Select(number => Path.Combine(locks, $"{number}.lock"))
+            .ToArray();
     }
 
     /// <summary>

@@ -64,7 +64,10 @@ internal static class DlenderProgram
         }
         catch (OutOfMemoryException)
         {
-            return Refuse(WrongInput, "there is not enough memory for this: give smaller pictures, or fewer or larger cells");
+            return Refuse(
+                WrongInput,
+                "there is not enough memory for this: give a smaller mesh, smaller pictures, or fewer or larger cells"
+            );
         }
 
         int Refuse(int code, params string[] errors)

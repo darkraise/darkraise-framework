@@ -16,6 +16,7 @@ internal sealed class PatchSurface
 {
     private const int Depth = 3;
 
+    private readonly CancellationToken _cancellation;
     private readonly PatchLevel[] _levels = new PatchLevel[Depth + 1];
 
     // How each point of a level comes from the mesh's own, and where it lies; made when first asked for.
@@ -25,6 +26,7 @@ internal sealed class PatchSurface
 
     private PatchSurface(ReadOnlySpan<Vector3> points, PatchLevel mesh, CancellationToken cancellationToken)
     {
+        _cancellation = cancellationToken;
         _levels[0] = mesh;
         for (int level = 0; level <= Depth; level++)
         {
@@ -289,6 +291,7 @@ internal sealed class PatchSurface
     /// <summary>How a point follows from those of the level before, by the masks of Catmull and Clark.</summary>
     private Share[] MakeShares(int level, int point)
     {
+        _cancellation.ThrowIfCancellationRequested();
         PatchLevel before = _levels[level - 1];
         (_, int[] points, int[] edges, int[] faces) = _refined[level]!;
         var shares = new Sum();
@@ -364,23 +367,43 @@ internal sealed class PatchSurface
     /// <summary>Shares gathered in the order in which the points first appear.</summary>
     private sealed class Sum
     {
+        // Fewer are found sooner one after the other.
+        private const int Few = 24;
+
         private readonly List<Share> _shares = [];
+        private Dictionary<int, int>? _numbers;
 
         public void Add(Share[] shares, float weight)
         {
             foreach (Share share in shares)
             {
-                int known = 0;
-                while (known < _shares.Count && _shares[known].Point != share.Point)
-                    known++;
+                int known = Find(share.Point);
                 float more = share.Weight * weight;
                 if (known == _shares.Count)
+                {
+                    _numbers?.Add(share.Point, known);
                     _shares.Add(share with { Weight = more });
+                }
                 else
                     _shares[known] = share with { Weight = _shares[known].Weight + more };
             }
         }
 
         public Share[] ToArray() => [.. _shares];
+
+        /// <summary>The place of a point's share, or the number of shares.</summary>
+        private int Find(int point)
+        {
+            if (_shares.Count > Few)
+            {
+                _numbers ??= _shares.Select((share, i) => (share.Point, i)).ToDictionary(pair => pair.Point, pair => pair.i);
+                return _numbers.TryGetValue(point, out int number) ? number : _shares.Count;
+            }
+
+            int known = 0;
+            while (known < _shares.Count && _shares[known].Point != point)
+                known++;
+            return known;
+        }
     }
 }

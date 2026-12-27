@@ -45,7 +45,7 @@ public static class PolygonMeshReadTarget
                 "src/Darkraise/Models/Polygons",
                 "src/Darkraise/Models/Fbx",
                 "src/Darkraise/Models/Comparing/FileNode.cs",
-                "src/Darkraise/Models/Editing/EvenRays.cs",
+                "src/Darkraise/Models/Editing/EditTools.cs",
                 "src/Darkraise/Models/Editing/MeshSurfaceIndex.cs",
                 "src/Darkraise/Models/Wavefront/ObjTriangulator.cs",
                 "src/Darkraise/Models/ModelBudget.cs",
@@ -118,7 +118,7 @@ public static class PolygonMeshReadTarget
         byte[] Written(PolygonMeshFile what)
         {
             using var output = new MemoryStream();
-            what.Write(output, token);
+            what.Write(output, cancellationToken: token);
             return output.ToArray();
         }
     }

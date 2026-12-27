@@ -31,7 +31,7 @@ internal static class Polygons
     public static byte[] Write(PolygonMeshFile file)
     {
         using var stream = new MemoryStream();
-        file.Write(stream, CancellationToken.None);
+        file.Write(stream);
         return stream.ToArray();
     }
 

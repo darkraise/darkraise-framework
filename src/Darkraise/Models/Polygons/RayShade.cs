@@ -11,6 +11,9 @@ public static class RayShade
     // A ray starts this far off its point, in metres, or it would meet the faces there.
     private const double OffThePoint = 1e-5;
 
+    // The same as a share of how far out the point lies, for single precision holds a place there no better.
+    private const double OffFarOut = 8.0 / (1 << 23);
+
     // A normal that leans no more than this out of the vertical has no direction of its own to turn the rays by.
     private const double Upright = 1e-4;
 
@@ -20,7 +23,8 @@ public static class RayShade
     /// <summary>
     /// Sends the step's rays from every point over the half of the sky its normal faces, and multiplies red, green and blue
     /// of the first colour layer by the share of them that meet none of the mesh's own faces within the step's distance.
-    /// What the fourth number of a colour holds is left alone.
+    /// What the fourth number of a colour holds is left alone. Where the faces at a point cancel out, as on a card with two
+    /// sides, each of its corners looks the way its own face does.
     /// </summary>
     /// <param name="mesh">The mesh, with a colour layer.</param>
     /// <param name="step">How many rays, how far they look, and the darkest a colour gets.</param>
@@ -46,41 +50,71 @@ public static class RayShade
         Vector3[] normals = step.Rounded
             ? NormalSmoothing.AsStored(mesh, parallel.CancellationToken)
             : NormalSmoothing.ByPoint(mesh, parallel.CancellationToken);
-        float[] open = OpenShares(mesh, normals, step, parallel);
+        (List<(int Point, Vector3 Normal)> looks, int[] lookOf) = Looks(mesh, normals, parallel.CancellationToken);
+        float[] open = OpenShares(mesh, looks, step, parallel);
 
         PolygonLayer<Vector4> layer = mesh.Colours[0];
         Vector4[] colours = layer.Values.ToArray();
-        ReadOnlySpan<int> corners = mesh.Corners.Span;
         for (int i = 0; i < colours.Length; i++)
         {
-            Vector4 shaded = Vector4.Clamp(colours[i] * open[corners[i]], new Vector4(step.Least), Vector4.One);
+            Vector4 shaded = Vector4.Clamp(colours[i] * open[lookOf[i]], new Vector4(step.Least), Vector4.One);
             colours[i] = shaded with { W = colours[i].W };
         }
 
         return mesh.With(colours: [layer with { Values = colours }, .. mesh.Colours.Skip(1)]);
     }
 
-    /// <summary>For each point the share of its rays that meet nothing.</summary>
-    private static float[] OpenShares(PolygonMesh mesh, Vector3[] normals, ShadeStep step, ParallelOptions parallel)
+    /// <summary>From where rays go out and which way: each point with its normal, and the corners at points without one.</summary>
+    private static (List<(int Point, Vector3 Normal)> Looks, int[] OfCorner) Looks(
+        PolygonMesh mesh,
+        Vector3[] normals,
+        CancellationToken cancellationToken
+    )
+    {
+        List<(int Point, Vector3 Normal)> looks = [.. normals.Select((normal, point) => (point, normal))];
+        int[] ofCorner = mesh.Corners.ToArray();
+        NormalSmoothing.ForCornersWithout(
+            mesh,
+            corner => normals[mesh.Corners.Span[corner]] == default,
+            (corner, normal) =>
+            {
+                looks.Add((ofCorner[corner], normal));
+                ofCorner[corner] = looks.Count - 1;
+            },
+            cancellationToken
+        );
+        return (looks, ofCorner);
+    }
+
+    /// <summary>For each point and direction the share of its rays that meet nothing.</summary>
+    private static float[] OpenShares(
+        PolygonMesh mesh,
+        List<(int Point, Vector3 Normal)> looks,
+        ShadeStep step,
+        ParallelOptions parallel
+    )
     {
         const int Chunk = 256;
         var faces = MeshSurfaceIndex.Build(mesh.Points, Triangles(mesh, parallel.CancellationToken));
         Double3[] rays = Spread(step.Rays);
-        float[] open = new float[normals.Length];
+        float[] open = new float[looks.Count];
         Parallel.For(
             0,
-            (normals.Length + Chunk - 1) / Chunk,
+            (looks.Count + Chunk - 1) / Chunk,
             parallel,
             chunk =>
             {
-                int end = Math.Min(normals.Length, (chunk + 1) * Chunk);
+                int end = Math.Min(looks.Count, (chunk + 1) * Chunk);
                 for (int i = chunk * Chunk; i < end; i++)
                 {
-                    Double3 normal = new Double3(normals[i]).Unit();
-                    Vector3 from = (new Double3(mesh.Points.Span[i]) + (normal * OffThePoint)).ToSingle();
-                    // A point whose faces cancel out looks nowhere; its rays go straight up.
+                    Double3 normal = new Double3(looks[i].Normal).Unit();
+                    // A face without an area looks nowhere; the rays of its corners go straight up.
                     if (normal == default)
                         normal = new Double3(0, 0, 1);
+                    Vector3 at = mesh.Points.Span[looks[i].Point];
+                    Vector3 far = Vector3.Abs(at);
+                    double off = Math.Max(OffThePoint, OffFarOut * MathF.Max(far.X, MathF.Max(far.Y, far.Z)));
+                    Vector3 from = (new Double3(at) + (normal * off)).ToSingle();
                     (Double3 side, Double3 up) = Across(normal);
                     int blocked = 0;
                     foreach (Double3 ray in rays)

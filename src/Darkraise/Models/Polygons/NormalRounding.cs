@@ -101,7 +101,8 @@ internal static class NormalRounding
         own = SingleNormals.Unit(own);
         wanted = SingleNormals.Unit(wanted);
         Vector3 apart = Vector3.Abs(wanted - own);
-        if (!(MathF.Max(apart.X, MathF.Max(apart.Y, apart.Z)) >= Same))
+        // Where the fans of a point cancel out there is no normal to round, and each keeps its own.
+        if (wanted == default || !(MathF.Max(apart.X, MathF.Max(apart.Y, apart.Z)) >= Same))
             return own;
 
         float mean = SingleNormals.Angle(SingleNormals.Dot(begin, own));

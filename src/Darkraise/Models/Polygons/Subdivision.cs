@@ -8,6 +8,10 @@ namespace Darkraise.Models.Polygons;
 [Experimental("DRMODEL001")]
 public static class Subdivision
 {
+    // Past so many corners of a face, or faces round a point, the points come from the masks: to follow each back to the
+    // mesh's own, as PatchSurface does, takes the square of that number for every such fan.
+    private const int LargestFan = 128;
+
     /// <summary>
     /// Makes a square of each corner of each face, as often as the step says, with the points on the surface that endless
     /// levels would reach. Borders bend smoothly, and the corner of a sheet, which one face has alone, stays where it is. An
@@ -47,7 +51,8 @@ public static class Subdivision
             cancellationToken
         );
         SmoothSheet[] uvs = [.. mesh.Uvs.Select(layer => UvSheet(layer.Values.Span, corners, sizes, cancellationToken))];
-        Vector3[]? exact = step.Levels == 1 ? OnPatches(mesh, places, uvs, cancellationToken) : null;
+        Vector3[]? exact =
+            step.Levels == 1 && HasSmallFans(places.Graph) ? OnPatches(mesh, places, uvs, cancellationToken) : null;
         double[][] colours = [.. mesh.Colours.Select(layer => Widen<Vector4>(layer.Values.Span))];
         int[] faceOf = [.. Enumerable.Range(0, sizes.Length)];
         for (int level = 1; level <= step.Levels; level++)
@@ -75,6 +80,14 @@ public static class Subdivision
             Marks = [.. mesh.Marks.Select(mark => mark with { Faces = Take(mark.Faces.Span, faceOf) })],
             Nodes = mesh.Nodes,
         };
+    }
+
+    private static bool HasSmallFans(FaceGraph graph)
+    {
+        int[] facesAt = new int[graph.PointCount];
+        foreach (int point in graph.Corners)
+            facesAt[point]++;
+        return graph.Sizes.All(size => size <= LargestFan) && facesAt.All(faces => faces <= LargestFan);
     }
 
     /// <summary>

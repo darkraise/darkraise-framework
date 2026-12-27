@@ -123,8 +123,9 @@ public static class PolygonFormat
           triangles      the most it may have. It has to be there; when the mesh cannot get so small without a fault,
                          "notes" of the answer says how far it got
 
-        rounded keeps the normals in 16 bits, as modelling programs do. Leave it out, but where a file has to be, ray by
-        ray, the one such a program made before.
+        rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
+        points' normals in single precision. Leave it out, but where a file has to be, ray by ray, the one such a program
+        made before.
 
         Usual order: soften, evenNormals, shade, reduce. soften takes in only the shape: normals that were typed are lost.
 

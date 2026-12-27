@@ -226,6 +226,45 @@ public sealed class NormalSmoothingTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhereThePointsFacesCancelOut_EachCornerGetsItsFacesNormal(bool rounded)
+    {
+        Vector3[] points = [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0), new(-1, 0, 0), new(-1, -1, 0)];
+        EvenNormalsStep step = Twice with { Rounded = rounded };
+
+        Vector3[] card = NormalSmoothing.Even(Polygons.Of(points[..4], [0, 1, 2, 3], [3, 2, 1, 0]), step).Normals.ToArray();
+        // One looks up and one down, and they touch in the first point.
+        Vector3[] bow = NormalSmoothing.Even(Polygons.Of(points, [0, 1, 2], [0, 5, 4]), step).Normals.ToArray();
+
+        Assert.Equal([.. Enumerable.Repeat(Vector3.UnitZ, 4), .. Enumerable.Repeat(-Vector3.UnitZ, 4)], card);
+        Assert.Equal([.. Enumerable.Repeat(Vector3.UnitZ, 3), .. Enumerable.Repeat(-Vector3.UnitZ, 3)], bow);
+    }
+
+    [Fact]
+    public async Task ManyPointsAtOnePlaceWithoutANormal_TakeNoLongTime()
+    {
+        const int Count = 300_000;
+        using var late = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var mesh = new PolygonMesh
+        {
+            Name = "dot",
+            Points = new Vector3[Count],
+            Sizes = Enumerable.Repeat(3, Count / 3).ToArray(),
+            Corners = Enumerable.Range(0, Count).ToArray(),
+            Materials = [new PolygonMaterial("a", Vector3.One)],
+        };
+
+        PolygonMesh evened = await Task.Run(() => NormalSmoothing.Even(mesh, Twice, late.Token), late.Token);
+
+        Assert.All(evened.Normals.ToArray(), normal => Assert.Equal(Vector3.Zero, normal));
+    }
+
+    [Fact]
+    public void NoPass_IsRefused() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => NormalSmoothing.Even(Polygons.Cube(), Twice with { Passes = 0 }));
+
     [Fact]
     public void AStop_IsHeard()
     {

@@ -96,20 +96,35 @@ public sealed class RayShadeTests
         Assert.Equal(1, ShadeWithScreen(normal, (normal * 0.5f) - (lean * 0.866f)));
     }
 
-    [Fact]
-    public void APointWhoseFacesCancelOut_LooksStraightUp()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhereThePointsFacesCancelOut_EachCornerLooksAsItsFaceDoes(bool rounded)
     {
-        // The same triangle from both sides, and a roof over it.
-        PolygonMesh mesh = White(
-            Polygons.Of(
-                [new(0, 0, 0), new(0.1f, 0, 0), new(0, 0.1f, 0), new(-9, -9, 1), new(9, -9, 1), new(0, 9, 1)],
-                [0, 1, 2],
-                [2, 1, 0],
-                [3, 4, 5]
-            )
+        // The same triangle from both sides, alone and with a roof over it.
+        Vector3[] points = [new(0, 0, 0), new(0.1f, 0, 0), new(0, 0.1f, 0), new(-9, -9, 1), new(9, -9, 1), new(0, 9, 1)];
+        var step = new ShadeStep(1, 5, 0, rounded);
+
+        PolygonMesh alone = RayShade.Shade(White(Polygons.Of(points[..3], [0, 1, 2], [2, 1, 0])), step);
+        PolygonMesh roofed = RayShade.Shade(White(Polygons.Of(points, [0, 1, 2], [2, 1, 0], [3, 4, 5])), step);
+
+        Assert.Equal([1, 1, 1, 1, 1, 1], alone.Colours[0].Values.ToArray().Select(colour => colour.X));
+        Assert.Equal([0, 0, 0, 1, 1, 1], roofed.Colours[0].Values.ToArray()[..6].Select(colour => colour.X));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(300)]
+    [InlineData(100_000)]
+    public void ALoneCube_IsFullyOpen_HoweverFarOut(float away)
+    {
+        PolygonMesh cube = Polygons.Cube();
+        PolygonMesh there = Polygons.Of(
+            [.. cube.Points.ToArray().Select(point => point + new Vector3(away))],
+            [.. cube.Corners.ToArray().Chunk(4)]
         );
 
-        Assert.Equal(0, ColourAt(RayShade.Shade(mesh, new ShadeStep(1, 5, 0)), 0).X);
+        Assert.All(RayShade.Shade(White(there), Usual).Colours[0].Values.ToArray(), colour => Assert.Equal(1, colour.X));
     }
 
     [Fact]

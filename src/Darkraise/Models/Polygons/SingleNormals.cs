@@ -93,7 +93,7 @@ internal static class SingleNormals
         return length > 0 ? new Vector3(way.X / length, way.Y / length, way.Z / length) : default;
     }
 
-    /// <summary>The angle of a cosine by a cubic, good to 0.0004 radians.</summary>
+    /// <summary>The angle of a cosine by a cubic: <c>fast_acos</c> of OpenImageIO, good to 0.00005 radians.</summary>
     public static float Angle(float cosine)
     {
         float x = MathF.Abs(cosine);

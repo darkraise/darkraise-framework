@@ -24,6 +24,13 @@ internal static class MeshCommand
         string[] targets = [.. new[] { meshPath, fbxPath, picturePath }.OfType<string>().Select(Path.GetFullPath)];
         if (targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() < targets.Length)
             throw new ArgumentsException("two of --out-mesh, --fbx and --picture name the same file");
+        foreach (string target in targets)
+        {
+            if (Path.GetDirectoryName(target) is null || Path.GetFileName(target).Length == 0)
+                throw new ArgumentsException($"{target} is not the path of a file");
+            if (target.Equals(Path.GetFullPath(arguments.Files[0]), StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentsException($"{target} is the mesh file itself, which would be lost");
+        }
 
         var steps = new Steps();
         var notes = new List<string>();
@@ -38,14 +45,14 @@ internal static class MeshCommand
                 notes.Add(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"reduce stopped at {mesh.TriangleCount} triangles, {reduce.Triangles} were asked for: fewer would turn a face over, close a tube or take the last piece of a material"
+                        $"reduce stopped at {mesh.TriangleCount} triangles, {reduce.Triangles} were asked for: fewer would turn a face over, close a tube, take the last piece of a material or move a line that three faces share"
                     )
                 );
         }
 
         using var files = new OutputFiles(null);
         if (meshPath is not null)
-            files.Write("mesh", meshPath, stream => new PolygonMeshFile(mesh, []).Write(stream, cancellationToken));
+            files.Write("mesh", meshPath, stream => new PolygonMeshFile(mesh, []).Write(stream, null, cancellationToken));
         if (fbxPath is not null)
             files.Write("fbx", fbxPath, stream => FbxWriter.Write(mesh, stream, cancellationToken));
         steps.Done("write");

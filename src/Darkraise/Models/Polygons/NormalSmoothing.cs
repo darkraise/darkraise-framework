@@ -27,7 +27,8 @@ public static class NormalSmoothing
     /// <summary>
     /// Lets each normal of the step's materials take in those of the points its edges lead to, as often as the step says,
     /// so that creases and coarse faces shade as one gently bent surface. Points at one place are taken as one when they
-    /// face the same way, so the two sheets of a doubled leaf keep their own sides. Other points keep their normal.
+    /// face the same way, so the two sheets of a doubled leaf keep their own sides. Other points keep their normal. Where the
+    /// faces at a point cancel out, as on a card with two sides, each corner gets its own face's.
     /// </summary>
     /// <param name="mesh">The mesh.</param>
     /// <param name="step">How often, and which materials.</param>
@@ -37,6 +38,7 @@ public static class NormalSmoothing
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(step);
+        ArgumentOutOfRangeException.ThrowIfLessThan(step.Passes, 1, nameof(step));
         mesh.Check();
         Double3[] own = step.Rounded
             ? [.. AsStored(mesh, cancellationToken).Select(normal => new Double3(normal))]
@@ -82,7 +84,37 @@ public static class NormalSmoothing
         Vector3[] byCorner = step.Rounded
             ? NormalRounding.Round(graph, mesh.Points.Span, made, cancellationToken)
             : [.. corners.Select(point => made[point])];
+        ForCornersWithout(
+            mesh,
+            corner => byCorner[corner] == default,
+            (corner, normal) => byCorner[corner] = normal,
+            cancellationToken
+        );
         return mesh.With(normals: byCorner);
+    }
+
+    /// <summary>Gives the corners that lack a normal the one of their face; zero where that has no area.</summary>
+    internal static void ForCornersWithout(
+        PolygonMesh mesh,
+        Func<int, bool> lacks,
+        Action<int, Vector3> give,
+        CancellationToken cancellationToken
+    )
+    {
+        int first = 0;
+        for (int face = 0; face < mesh.Sizes.Length; first += mesh.Sizes.Span[face++])
+        {
+            if ((face & 0xFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            Vector3? normal = null;
+            for (int corner = first; corner < first + mesh.Sizes.Span[face]; corner++)
+            {
+                if (!lacks(corner))
+                    continue;
+                normal ??= FaceNormal(mesh.Corners.Span[first..(first + mesh.Sizes.Span[face])], mesh.Points.Span).ToSingle();
+                give(corner, normal.Value);
+            }
+        }
     }
 
     /// <summary>One normal for each point, to the last digit as programs reckon them that keep normals rounded.</summary>
@@ -154,7 +186,8 @@ public static class NormalSmoothing
             if ((i & 0xFFF) == 0)
                 cancellationToken.ThrowIfCancellationRequested();
             group[i] = i;
-            if (!soft[i])
+            // One without a direction faces the same way as no other.
+            if (!soft[i] || own[i] == default)
                 continue;
             (long, long, long) place = (Cell(points[i].X), Cell(points[i].Y), Cell(points[i].Z));
             if (!places.TryGetValue(place, out List<int>? here))

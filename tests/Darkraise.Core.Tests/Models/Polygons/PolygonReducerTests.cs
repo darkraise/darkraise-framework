@@ -100,6 +100,44 @@ public sealed class PolygonReducerTests
     }
 
     [Theory]
+    [InlineData(16)]
+    [InlineData(8)]
+    [InlineData(4)]
+    public void WhereTwoUvPiecesTouchInAPoint_EachKeepsItsOwn(int triangles)
+    {
+        // The right half's picture is turned by a quarter about the sheet's middle, where both halves hold the same.
+        PolygonMesh grid = Polygons.Grid(8, 8);
+        PolygonMesh sheet = Polygons.With(
+            grid,
+            [.. grid.Corners.ToArray().Select((point, corner) => Uv(grid.Points.Span[point], corner / 4 % 8 >= 4))]
+        );
+
+        PolygonMesh less = Reduce(sheet, triangles);
+
+        Assert.True(less.TriangleCount <= triangles, $"{less.TriangleCount} triangles");
+        for (int corner = 0; corner < less.Corners.Length; corner++)
+        {
+            int first = corner / 3 * 3;
+            float middle = Enumerable.Range(first, 3).Average(c => less.Points.Span[less.Corners.Span[c]].X);
+            Vector2 expected = Uv(less.Points.Span[less.Corners.Span[corner]], middle > 4);
+            Assert.True(
+                Vector2.Distance(expected, less.Uvs[0].Values.Span[corner]) < 1e-5f,
+                $"corner {corner} has {less.Uvs[0].Values.Span[corner]}, expected {expected}"
+            );
+        }
+
+        static Vector2 Uv(Vector3 at, bool turned) => (turned ? new Vector2(8 - at.Y, at.X) : new Vector2(at.X, at.Y)) / 8;
+    }
+
+    [Fact]
+    public void FacesThatAreAllLines_ComeBackAsTheyAre()
+    {
+        PolygonMesh lines = Polygons.Of([new(0, 0, 0), new(1, 0, 0)], [0, 1, 0], [1, 0, 1], [0, 0, 1]);
+
+        Assert.Equal(3, Reduce(lines, 1).TriangleCount);
+    }
+
+    [Theory]
     [InlineData(100)]
     [InlineData(30)]
     [InlineData(6)]

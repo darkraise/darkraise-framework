@@ -102,11 +102,24 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
     /// <summary>Writes the file; every row of numbers goes out as base64, so reading it again gives the same bits.</summary>
     /// <param name="output">Where it goes.</param>
+    /// <param name="limits">The limits it is to be read with; <see cref="PolygonLimits.Default"/> when null.</param>
     /// <param name="cancellationToken">Stops the writing.</param>
-    public void Write(Stream output, CancellationToken cancellationToken = default)
+    /// <exception cref="ModelLimitExceededException">
+    /// <see cref="Read(ReadOnlyMemory{byte}, PolygonLimits?, CancellationToken)"/> would refuse the file, for its size or for a
+    /// point too far out.
+    /// </exception>
+    public void Write(Stream output, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(output);
+        limits ??= PolygonLimits.Default;
         Mesh.Check();
+        foreach (Vector3 point in Mesh.Points.Span)
+        {
+            Vector3 far = Vector3.Abs(point);
+            if (!(MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= Largest))
+                throw new ModelLimitExceededException($"points: {point} lies farther out than {Largest} metres");
+        }
+
         using var json = new Utf8JsonWriter(output);
         json.WriteStartObject();
         json.WriteNumber("version", Version);
@@ -167,6 +180,11 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         );
         List("steps", Steps, WriteStep);
         json.WriteEndObject();
+        json.Flush();
+        if (json.BytesCommitted > limits.MaxFileBytes)
+            throw new ModelLimitExceededException(
+                $"the mesh file: it has {json.BytesCommitted} bytes, allowed are {limits.MaxFileBytes}"
+            );
 
         void Row<T>(string key, ReadOnlySpan<T> values)
             where T : unmanaged
@@ -312,7 +330,9 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 turn = new(Part(parts[0]), Part(parts[1]), Part(parts[2]), Part(parts[3]));
                 if (turn.LengthSquared() is < 0.98f or > 1.02f)
                     throw given.Refuse("a turn is x, y, z, w of a quaternion of length 1");
-                turn = Quaternion.Normalize(turn);
+                // One that is as near to 1 as single precision gets stays: to divide it again would change its last bit.
+                if (MathF.Abs(turn.LengthSquared() - 1) > 1e-6f)
+                    turn = Quaternion.Normalize(turn);
             }
 
             nodes[i] = new PolygonNode(

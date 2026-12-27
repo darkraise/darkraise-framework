@@ -410,6 +410,59 @@ public sealed class SubdivisionTests
     }
 
     [Fact]
+    public async Task ALidOfManyCorners_TakesNoLongTime()
+    {
+        const int Around = 2000;
+        using var late = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        Vector3[] rim =
+        [
+            .. Enumerable
+                .Range(0, Around)
+                .Select(i => i * MathF.Tau / Around)
+                .Select(t => new Vector3(MathF.Cos(t), MathF.Sin(t), 0)),
+        ];
+        PolygonMesh can = Polygons.Of(
+            [.. rim, .. rim.Select(point => point + Vector3.UnitZ)],
+            [
+                [.. Enumerable.Range(0, Around).Reverse()],
+                [.. Enumerable.Range(Around, Around)],
+                .. Enumerable
+                    .Range(0, Around)
+                    .Select(i => (i, Next: (i + 1) % Around))
+                    .Select(p => new[] { p.i, p.Next, p.Next + Around, p.i + Around }),
+            ]
+        );
+
+        PolygonMesh soft = await Task.Run(() => Subdivision.Soften(can, new SoftenStep(1, []), null, late.Token), late.Token);
+
+        Assert.Equal(Around * 6, soft.Sizes.Length);
+    }
+
+    [Theory]
+    [InlineData(128)]
+    [InlineData(129)]
+    public void AFanAtTheLargestSize_AndOnePast_LieOnTheSameSurface(int around)
+    {
+        Vector3[] rim =
+        [
+            .. Enumerable
+                .Range(0, around)
+                .Select(i => i * MathF.Tau / around)
+                .Select(t => new Vector3(MathF.Cos(t), MathF.Sin(t), 0.1f * MathF.Sin(3 * t))),
+        ];
+        PolygonMesh cone = Polygons.Of(
+            [new(0, 0, 1), .. rim],
+            [.. Enumerable.Range(0, around).Select(i => new[] { 0, 1 + i, 1 + ((i + 1) % around) })]
+        );
+
+        PolygonMesh one = Soften(cone);
+        PolygonMesh two = Soften(cone, 2);
+
+        for (int i = 0; i < one.Points.Length; i++)
+            Assert.True(Vector3.Distance(one.Points.Span[i], two.Points.Span[i]) < 5e-6f, $"point {i} of {around}");
+    }
+
+    [Fact]
     public void AStop_IsHeard()
     {
         using var stop = new CancellationTokenSource();

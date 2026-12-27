@@ -190,8 +190,8 @@ Each step gives a new mesh and leaves the old one as it is:
   of what was asked for, as long as the number can be reached so. It never turns a face over nor drops the last face of a
   material: compare `TriangleCount` with what was asked.
 
-`Rounded` of the second and third keeps normals in 16 bits, as modelling programs do; it is there to match a file such a
-program made before. The same mesh and steps give the same bytes on any number of threads. Every type is
+`Rounded` is there to match a file that a modelling program made before: the second step then keeps its normals in 16 bits, as
+such programs do, and the third reckons the points' normals in single precision, as they do. The same mesh and steps give the same bytes on any number of threads. Every type is
 `[Experimental("DRMODEL001")]`.
 
 ## Rendering a model

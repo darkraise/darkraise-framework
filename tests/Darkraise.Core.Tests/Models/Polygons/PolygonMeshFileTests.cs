@@ -50,6 +50,38 @@ public sealed class PolygonMeshFileTests
     }
 
     [Fact]
+    public void ATurn_StaysTheSameToTheBit_HoweverOftenItIsWritten()
+    {
+        var dice = new Random(5);
+        string Turn()
+        {
+            Quaternion turn = Quaternion.Normalize(new(Next(), Next(), Next(), Next()));
+            return FormattableString.Invariant($"[{turn.X * 1.004f:R}, {turn.Y * 1.004f:R}, {turn.Z:R}, {turn.W:R}]");
+        }
+
+        string nodes = string.Join(
+            ", ",
+            Enumerable.Range(0, 1000).Select(i => $$"""{ "name": "n{{i}}", "place": [0,0,0], "turn": {{Turn()}} }""")
+        );
+        byte[] written = Write(Read($"{Triangle}, \"nodes\": [{nodes}]"));
+
+        Assert.Equal(written, Write(PolygonMeshFile.Read(written)));
+
+        float Next() => (float)((dice.NextDouble() * 2) - 1);
+    }
+
+    [Fact]
+    public void WhatCouldNotBeReadAgain_IsNotWritten()
+    {
+        PolygonMesh far = Polygons.Of([new(1e6f, 0, 0), new(1_000_001, 0, 0), new(1e6f, 1, 0)], [0, 1, 2]);
+        PolygonMeshFile file = Read(Leaf);
+
+        Assert.Throws<ModelLimitExceededException>(() => new PolygonMeshFile(far, []).Write(Stream.Null));
+        Assert.Throws<ModelLimitExceededException>(() => file.Write(Stream.Null, new PolygonLimits { MaxFileBytes = 100 }));
+        file.Write(Stream.Null, new PolygonLimits { MaxFileBytes = Write(file).Length });
+    }
+
+    [Fact]
     public void WrittenAndReadAgain_IsTheSameToTheBit()
     {
         // The next value above a third, the smallest number there is, and a zero with a sign.
@@ -252,7 +284,7 @@ public sealed class PolygonMeshFileTests
         stop.Cancel();
 
         Assert.Throws<OperationCanceledException>(() => Read(Leaf, cancellationToken: stop.Token));
-        Assert.Throws<OperationCanceledException>(() => Read(Leaf).Write(Stream.Null, stop.Token));
+        Assert.Throws<OperationCanceledException>(() => Read(Leaf).Write(Stream.Null, cancellationToken: stop.Token));
         Assert.Throws<OperationCanceledException>(() => Read(Leaf).Mesh.ToModel(stop.Token));
     }
 
