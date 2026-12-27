@@ -316,6 +316,32 @@ public sealed class PdfWriterTests
         Assert.Equal(["", "new"], PdfWritten.ReadTexts(written).Select(text => text.Trim()));
     }
 
+    [Theory]
+    [InlineData("1 0")]
+    [InlineData("2 0")]
+    [InlineData("3 0")]
+    [InlineData("4 0")]
+    public void What_a_file_is_built_on_gets_a_number_that_can_be_used(string number)
+    {
+        const string Far = "2147483647 0";
+        string file = Encoding.Latin1.GetString(
+            PdfFiles.Write(PdfFiles.Catalog, PdfFiles.Pages, PdfFiles.Page, "<</Title(known)>>")
+        );
+        byte[] far = Encoding.Latin1.GetBytes(
+            file.Replace("/Size", "/Info 4 0 R/Size", StringComparison.Ordinal)
+                .Replace(number + " obj", Far + " obj", StringComparison.Ordinal)
+                .Replace(number + " R", Far + " R", StringComparison.Ordinal)
+                .Replace("startxref", "none", StringComparison.Ordinal)
+        );
+
+        byte[] written = PdfWritten.Append("built-on-" + number, far, (writer, _) => AddText(writer, "new"));
+
+        Assert.Equal(["", "new"], PdfWritten.ReadTexts(written).Select(text => text.Trim()));
+        using PdfDocument document = PdfDocument.Open(written);
+        Assert.False(document.IsRepaired);
+        Assert.NotNull(document.File.Trailer.GetDictionary("Info")?.GetWritten("Title"));
+    }
+
     [Fact]
     public void A_page_that_is_missing_does_not_become_a_new_object()
     {

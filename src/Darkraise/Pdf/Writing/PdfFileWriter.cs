@@ -82,7 +82,7 @@ internal sealed class PdfFileWriter : IDisposable
             _signed = IncrementalHash.CreateHash(digest);
         (_output, _source, _compression, _security) = (output, source, compression, source.Security);
         // Other programs open no file with numbers past the limit; those objects are left out.
-        int[] numbers = [.. source.Numbers.Where(number => number is > 0 and <= LargestNumber)];
+        int[] numbers = [.. source.Numbers.Where(IsUsable)];
         bool canAppend =
             !source.IsRepaired && source.LastSection > 0 && numbers.Length == source.Numbers.Count(number => number > 0);
         _usesStream = !canAppend || source.EndsInStream;
@@ -170,6 +170,9 @@ internal sealed class PdfFileWriter : IDisposable
     internal bool IsAppended { get; }
 
     internal bool IsEncrypted => _security is not null;
+
+    /// <summary>Whether an object can have a number; those that cannot are left out of the file.</summary>
+    internal static bool IsUsable(int number) => number is > 0 and <= LargestNumber;
 
     /// <summary>Takes a number for an object that is written later.</summary>
     internal PdfReference Reserve()

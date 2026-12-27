@@ -87,7 +87,8 @@ public sealed class PdfWriter : IDisposable
         foreach (PdfPage page in pages)
         {
             // One that is written inside another object, or is something else too, becomes an object of its own.
-            bool isPart = page.Number <= 0 || _reserved.Contains(page.Number) || _source.Load(page.Number) is PdfStream;
+            bool isPart =
+                !PdfFileWriter.IsUsable(page.Number) || _reserved.Contains(page.Number) || _source.Load(page.Number) is PdfStream;
             _isArranged |= isPart;
             PdfReference reference = isPart ? File.Reserve() : new PdfReference(_source, page.Number, 0);
             var entry = new PageEntry(reference, page.CropBox, page.Rotation) { Page = page };
@@ -99,14 +100,22 @@ public sealed class PdfWriter : IDisposable
         _trailer = Values.Dictionary(
             ("Root", trailer.GetWritten("Root")),
             ("Info", trailer.GetWritten("Info")),
-            ("Encrypt", trailer.GetWritten("Encrypt"))
+            (
+                "Encrypt",
+                trailer.GetWritten("Encrypt") is PdfReference far && !PdfFileWriter.IsUsable(far.Number)
+                    ? far.Resolved
+                    : trailer.GetWritten("Encrypt")
+            )
         );
         // A page may stand in the place of the tree, which then needs a tree around it.
         bool isTree =
             _source.Root.GetWritten("Pages") is PdfReference { Resolved: PdfDictionary root }
             && root.GetArray("Kids") is not null;
         _pageTree =
-            isTree && _source.Root.GetWritten("Pages") is PdfReference tree && !_reserved.Contains(tree.Number)
+            isTree
+            && _source.Root.GetWritten("Pages") is PdfReference tree
+            && PdfFileWriter.IsUsable(tree.Number)
+            && !_reserved.Contains(tree.Number)
                 ? tree
                 : File.Reserve();
         // The pages of one that cannot be changed get another around them.
@@ -457,11 +466,11 @@ public sealed class PdfWriter : IDisposable
             font.Write(File, CancellationToken);
         PdfDictionary changed = ChangeCatalog(catalog);
         PdfObject root = _trailer.GetWritten("Root") ?? File.Reserve();
-        if (!ReferenceEquals(changed, catalog))
+        if (!ReferenceEquals(changed, catalog) || (root is PdfReference far && !PdfFileWriter.IsUsable(far.Number)))
             root = Rewrite(root, changed);
         PdfObject? info = _trailer.GetWritten("Info");
         PdfDictionary about = Describe(_source?.Trailer.GetDictionary("Info") ?? PdfDictionary.Empty);
-        if (about.Count > 0 && HasDescription())
+        if (about.Count > 0 && (HasDescription() || (info is PdfReference old && !PdfFileWriter.IsUsable(old.Number))))
             info = Rewrite(info ?? File.Reserve(), about);
         _signature?.Write();
         File.Finish(_trailer.With(("Root", root), ("Info", info)), Options.Signing is { } signing ? signing.Sign : null);
@@ -579,7 +588,8 @@ public sealed class PdfWriter : IDisposable
     // Writes a new value of an object, or a new object where the value was a part of another.
     private PdfReference Rewrite(PdfObject before, PdfDictionary value)
     {
-        PdfReference reference = Values.AsReference(before) ?? File.Reserve();
+        PdfReference reference =
+            Values.AsReference(before) is { } known && PdfFileWriter.IsUsable(known.Number) ? known : File.Reserve();
         File.Write(reference.Number, value);
         return reference;
     }
@@ -624,7 +634,10 @@ public sealed class PdfWriter : IDisposable
 
     /// <summary>Whether an object is neither a page nor one that the file is built on.</summary>
     internal bool IsOwn(int number) =>
-        number > 0 && number != _pageTree.Number && !_reserved.Contains(number) && !_pageNumbers.Contains(number);
+        PdfFileWriter.IsUsable(number)
+        && number != _pageTree.Number
+        && !_reserved.Contains(number)
+        && !_pageNumbers.Contains(number);
 
     // Whether the pages of the file are not those of its tree any more.
     private bool IsTreeNew => _isArranged || _pages.Any(IsNew);
