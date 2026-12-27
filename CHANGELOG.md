@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   window; and `WindowsSecretStore` keeps passwords and passphrases in the user's Credential Manager, behind the new
   `Darkraise.Remote.IRemoteSecretStore` (`src/Darkraise.Win32UI/README.md`, "Serial ports", "Pageant" and "Secret
   storage").
+- `CrashLog` (`Darkraise.Logging`): an exception that nobody catches, on any thread, is written to a file and the process ends with exit
+  code -1 on Windows, without the error window of Windows. `CrashLog.Install` is the first line of a console program's `Main`.
 - `Control.BindTokens(apply)`: runs `apply` with the active tokens now and again after each theme change, once the control
   and everything in it have taken the change up, so a padding, margin, gap, width or height a view reads from the tokens
   follows a live density change. The window still lays out once. A window, a popover and a `NotificationBanner` are

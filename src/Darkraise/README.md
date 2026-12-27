@@ -14,7 +14,7 @@ dotnet add package Darkraise
 | Dependency injection | `ServiceContainer` (`IServiceRegistry` + `IServiceResolver`), scopes, keyed and factory registrations, `LazyService<T>` |
 | Data access | `IBoundedContext`, `IRepository<T>` (extends `IQueryable<T>`), change interceptors, `ChangeSet` |
 | CQRS and business actions | `IDispatcher`, `IQueryHandler<,>`, `ICommandHandler<>`, `Business<TContext>.Action<,>`, audit interceptors |
-| Logging | `ISimpleLogger` with console, file and debug sinks, text and JSON formatters, enrichers |
+| Logging | `ISimpleLogger` with console, file and debug sinks, text and JSON formatters, enrichers; `CrashLog` writes an error nobody caught to a file and ends the process quietly |
 | Background jobs | `IJobClient` / `IJobServer`, cron scheduling, recurring and continuation jobs, file-backed storage |
 | HTTP and networking | `IRestClient` with a fluent request builder, auth handlers, retry policies, server-sent events, JSON-RPC and MCP over streams, proxy rotation, route tracing, DNS |
 | Remote hosts | [SSH 2 client](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md): shells, commands, SFTP, tunnels, port forwards, jump hosts, agents, certificates, `known_hosts` and `ssh_config`; terminals over Telnet and raw TCP |

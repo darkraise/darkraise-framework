@@ -103,6 +103,8 @@ public abstract class DarkraiseApplication : IDisposable
     private void RunCore(bool useReflectionBootstrap, string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
+        if (CrashFolder is { } crashes)
+            CrashLog.Install(crashes);
         Current = this;
         Arguments = [.. args];
 
@@ -370,7 +372,19 @@ public abstract class DarkraiseApplication : IDisposable
 
     internal void WireExceptionHandling()
     {
-        _dispatchExceptionHandler = (_, e) => e.Handled = OnUnhandledException(e.Exception);
+        _dispatchExceptionHandler = (_, e) =>
+        {
+            try
+            {
+                e.Handled = OnUnhandledException(e.Exception);
+            }
+            finally
+            {
+                // Now, not when it leaves Run(): the teardown before that could fail too and take its place.
+                if (!e.Handled)
+                    CrashLog.Write(e.Exception);
+            }
+        };
         MessageLoop.UnhandledDispatchException += _dispatchExceptionHandler;
     }
 
@@ -385,9 +399,16 @@ public abstract class DarkraiseApplication : IDisposable
     /// <summary>
     /// Called when an exception escapes an event handler, paint, layout, or marshaled callback
     /// on the UI thread. Return true to swallow the exception and keep running; the default
-    /// (false) shuts the application down and rethrows the exception out of <see cref="Run()"/>.
+    /// (false) writes it into <see cref="CrashFolder"/>, shuts the application down and rethrows the exception out of
+    /// <see cref="Run()"/>, where the process ends with <see cref="CrashLog.ExitCode"/> unless the caller catches it.
     /// </summary>
     protected virtual bool OnUnhandledException(Exception exception) => false;
+
+    /// <summary>
+    /// Where an error that ends the application is written; no window is shown for it. See <see cref="CrashLog"/>. Null
+    /// leaves such errors to the runtime, as without this class.
+    /// </summary>
+    protected virtual string? CrashFolder => CrashLog.DefaultFolder;
 
     /// <summary>
     /// Requests an orderly application shutdown: the message loop exits with
