@@ -243,6 +243,7 @@ internal sealed class FictionBookPages
             {
                 _ids[part] = Identify(id, "id", _used);
                 _targets.TryAdd(id, (page, _ids[part]));
+                page.Ids.Add(_ids[part]);
             }
         }
 
@@ -307,6 +308,14 @@ internal sealed class FictionBookPages
             body.Add(holder);
         }
 
+        // A link still finds the document when what it points to has no place in it.
+        HashSet<string> shown = [.. body.Descendants().Attributes("id").Select(id => id.Value)];
+        body.Elements()
+            .First()
+            .AddFirst(
+                page.Ids.Where(id => !shown.Contains(id)).Select(id => new XElement(Html + "span", new XAttribute("id", id)))
+            );
+
         var root = new XElement(
             Html + "html",
             new XAttribute(XNamespace.Xmlns + "epub", LooseXml.Ops.NamespaceName),
@@ -329,7 +338,10 @@ internal sealed class FictionBookPages
 
     private sealed record Binary(string Path, string Type, XElement Data);
 
-    private sealed record Page(string Path, XElement Source, PageKind Kind, int Level, bool IsLinear);
+    private sealed record Page(string Path, XElement Source, PageKind Kind, int Level, bool IsLinear)
+    {
+        public List<string> Ids { get; } = [];
+    }
 
     private sealed class PageWriter(FictionBookPages book, Page page)
     {

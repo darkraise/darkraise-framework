@@ -135,6 +135,20 @@ public class FictionBookFileTests
     }
 
     [Fact]
+    public void What_a_link_points_to_is_there_even_when_it_is_not_shown()
+    {
+        string text = FictionBookFixture.Wrap(
+            "<body><section><image><cite id=\"lost\"><p>a</p></cite></image><p>b</p></section>"
+                + "<section><p><a l:href=\"#lost\">c</a></p></section></body>"
+        );
+
+        using FictionBookFile book = FictionBookFile.Read(Encoding.UTF8.GetBytes(text));
+
+        Assert.Contains("<span id=\"lost\"", Read(book, 0), StringComparison.Ordinal);
+        Assert.Contains("0001.xhtml#lost", Read(book, 1), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_book_may_be_packed()
     {
         using FictionBookFile book = FictionBookFile.Read(FictionBookFixture.Bytes);
