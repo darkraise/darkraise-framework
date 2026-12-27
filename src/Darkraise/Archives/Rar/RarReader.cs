@@ -176,6 +176,7 @@ internal sealed class RarReader : ArchiveReader
 internal abstract class RarHeaders(ArchiveOptions options)
 {
     private RarFile? _split;
+    private long _headerBytes;
 
     internal List<RarFile> Files { get; } = [];
 
@@ -189,6 +190,13 @@ internal abstract class RarHeaders(ArchiveOptions options)
     private protected ArchiveOptions Options { get; } = options;
 
     private protected bool IgnoresChecksums => Options.IgnoresHeaderChecksums;
+
+    private protected void Account(int size)
+    {
+        _headerBytes += size;
+        if (_headerBytes > Options.MaxHeaderBytes)
+            throw ArchiveFile.TooManyHeaders(Options);
+    }
 
     private protected static MalformedFileException Damaged() => new("A header of the RAR archive is damaged.");
 

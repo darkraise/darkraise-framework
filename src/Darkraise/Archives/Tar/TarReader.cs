@@ -14,6 +14,19 @@ internal sealed class TarReader : ArchiveReader
     private const int Block = 512;
     private const int MaxExtent = 1 << 20;
 
+    private static readonly HashSet<string> s_paxNames =
+    [
+        "path",
+        "linkpath",
+        "size",
+        "mtime",
+        "GNU.sparse.name",
+        "GNU.sparse.major",
+        "GNU.sparse.realsize",
+        "GNU.sparse.size",
+        "GNU.sparse.map",
+    ];
+
     private readonly IByteSource _source;
     private readonly ArchiveOptions _options;
     private readonly List<TarFile> _files = [];
@@ -21,6 +34,7 @@ internal sealed class TarReader : ArchiveReader
     private Dictionary<string, string> _local = new(StringComparer.Ordinal);
     private List<Extent> _paxExtents = [];
     private long _headerBytes;
+    private bool _isPax;
 
     internal TarReader(IByteSource source, ArchiveOptions options)
     {
@@ -96,6 +110,7 @@ internal sealed class TarReader : ArchiveReader
                     case 'X':
                         _local = new(StringComparer.Ordinal);
                         _paxExtents = [];
+                        _isPax = true;
                         ReadPax(text, _local);
                         break;
                     default:
@@ -110,8 +125,8 @@ internal sealed class TarReader : ArchiveReader
                 throw new ImageLimitExceededException($"The archive has more than {_options.MaxEntries} entries.");
             if (Pax("size") is { } declared && !TryNumber(declared, out size))
                 throw Damaged();
-            // Links and folders may name a size that is not there.
-            long stored = type is '1' or '2' or '3' or '4' or '5' or '6' ? 0 : size;
+            // Links and folders may name a size that is not there; only pax may keep the content of a hard link.
+            long stored = type is '2' or '3' or '4' or '5' or '6' || (type == '1' && !HasContent(at)) ? 0 : size;
             if (stored < 0)
                 throw Damaged();
             string path = Pax("GNU.sparse.name") ?? Pax("path") ?? longName ?? NameOf(header);
@@ -125,9 +140,16 @@ internal sealed class TarReader : ArchiveReader
             longName = longLink = null;
             _local = new(StringComparer.Ordinal);
             _paxExtents = [];
+            _isPax = false;
         }
 
         return entries;
+    }
+
+    private bool HasContent(long at)
+    {
+        byte[] next = new byte[Block];
+        return _isPax || (_source.ReadAt(at, next) == Block && next.AsSpan().ContainsAnyExcept((byte)0) && !IsHeader(next));
     }
 
     private ArchiveEntry EntryOf(int index, string path, char type, byte[] header, TarFile file, string? link)
@@ -187,7 +209,7 @@ internal sealed class TarReader : ArchiveReader
         }
 
         long end = type == 'S' ? start + size : at + size;
-        if (end < 0 || end > long.MaxValue - Block)
+        if (length < 0 || end < 0 || end > long.MaxValue - Block)
             throw Damaged();
         at = Padded(end);
         if (extents is not null)
@@ -222,6 +244,7 @@ internal sealed class TarReader : ArchiveReader
             if (_source.ReadAt(at, more) != Block || extents.Count > MaxExtent)
                 throw Damaged();
             at += Block;
+            Account(Block);
             Add(more, 21);
             goesOn = more[504] != 0;
         }
@@ -253,6 +276,7 @@ internal sealed class TarReader : ArchiveReader
             if (at > end - Block || _source.ReadAt(at, block) != Block)
                 throw Damaged();
             at += Block;
+            Account(Block);
             foreach (byte letter in block)
             {
                 if (isComment || (letter == '#' && digits == 0))
@@ -284,13 +308,15 @@ internal sealed class TarReader : ArchiveReader
 
     private static List<Extent> ReadMap(string map)
     {
-        string[] parts = map.Split(',');
         var extents = new List<Extent>();
-        for (int i = 0; i + 1 < parts.Length; i += 2)
+        long? offset = null;
+        foreach (Range part in map.AsSpan().Split(','))
         {
-            if (!TryNumber(parts[i], out long offset) || !TryNumber(parts[i + 1], out long length))
+            if (!TryNumber(map.AsSpan(part), out long number) || extents.Count == MaxExtent)
                 throw Damaged();
-            extents.Add(new Extent(offset, length));
+            if (offset is { } start)
+                extents.Add(new Extent(start, number));
+            offset = offset is null ? number : null;
         }
 
         return extents;
@@ -315,7 +341,9 @@ internal sealed class TarReader : ArchiveReader
             int equals = line.IndexOf((byte)'=');
             if (equals < 1)
                 throw Damaged();
-            string name = Encoding.UTF8.GetString(line[..equals]);
+            string name = equals > 32 ? "" : Encoding.UTF8.GetString(line[..equals]);
+            if (!s_paxNames.Contains(name) && name is not ("GNU.sparse.offset" or "GNU.sparse.numbytes"))
+                continue;
             ReadOnlySpan<byte> bytes = line[(equals + 1)..];
             if (bytes is [.., (byte)'\n'])
                 bytes = bytes[..^1];
@@ -334,18 +362,18 @@ internal sealed class TarReader : ArchiveReader
 
     private byte[] ReadText(long at, long size)
     {
-        _headerBytes += Math.Max(size, 0);
-        if (_headerBytes > _options.MaxHeaderBytes)
-        {
-            throw new ImageLimitExceededException(
-                $"The headers of the archive have more than the {_options.MaxHeaderBytes} bytes that are allowed."
-            );
-        }
-
+        Account(Math.Max(size, 0));
         if (size < 0 || size > _source.Length - at)
             throw Damaged();
         byte[] text = new byte[size];
         return _source.ReadAt(at, text) == size ? text : throw Damaged();
+    }
+
+    private void Account(long size)
+    {
+        _headerBytes += size;
+        if (_headerBytes > _options.MaxHeaderBytes)
+            throw ArchiveFile.TooManyHeaders(_options);
     }
 
     private string NameOf(byte[] header)
@@ -365,7 +393,7 @@ internal sealed class TarReader : ArchiveReader
 
     private static long Padded(long size) => (size + Block - 1) & ~(Block - 1L);
 
-    private static bool TryNumber(string? text, out long value) =>
+    private static bool TryNumber(ReadOnlySpan<char> text, out long value) =>
         long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
     /// <summary>A number in octal digits, or in binary when its first bit is set.</summary>

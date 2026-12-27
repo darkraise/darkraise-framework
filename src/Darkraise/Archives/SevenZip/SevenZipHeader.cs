@@ -49,13 +49,13 @@ internal sealed class SevenZipHeader
         ulong id = reader.SevenZipNumber();
         if (id == (ulong)Id.PackInfo)
         {
-            ReadPackInfo(ref reader);
+            ReadPackInfo(ref reader, maxEntries);
             id = reader.SevenZipNumber();
         }
 
         if (id == (ulong)Id.UnpackInfo)
         {
-            ReadFolders(ref reader);
+            ReadFolders(ref reader, maxEntries);
             id = reader.SevenZipNumber();
         }
 
@@ -118,10 +118,13 @@ internal sealed class SevenZipHeader
         return value <= long.MaxValue ? (long)value : throw Damaged();
     }
 
-    private void ReadPackInfo(ref HeaderReader reader)
+    private void ReadPackInfo(ref HeaderReader reader, int maxEntries)
     {
         PackedAt = Size(ref reader);
         int count = Count(ref reader, reader.Left);
+        // The most that one folder of 7-Zip has is four.
+        if (count > maxEntries * 4L)
+            throw TooMany(maxEntries);
         ulong id = reader.SevenZipNumber();
         if (id == (ulong)Id.Size)
         {
@@ -140,10 +143,13 @@ internal sealed class SevenZipHeader
         Expect(id, Id.End);
     }
 
-    private void ReadFolders(ref HeaderReader reader)
+    private void ReadFolders(ref HeaderReader reader, int maxEntries)
     {
         Expect(reader.SevenZipNumber(), Id.Folder);
-        Folders = new SevenZipFolder[Count(ref reader, reader.Left)];
+        int count = Count(ref reader, reader.Left);
+        if (count > maxEntries)
+            throw TooMany(maxEntries);
+        Folders = new SevenZipFolder[count];
         if (reader.Byte() != 0)
             throw new UnsupportedFormatException("The 7z archive keeps parts of its list in streams of their own.");
         int packed = 0;

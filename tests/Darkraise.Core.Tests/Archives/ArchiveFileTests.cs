@@ -2,6 +2,7 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text;
 using Darkraise.Archives;
+using Darkraise.Archives.Reading;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Testing;
@@ -76,6 +77,8 @@ public sealed class ArchiveFileTests
     [InlineData("C:\\b\\a.txt", "b/a.txt")]
     [InlineData("b/.. /a.txt", "b/a.txt")]
     [InlineData("a.txt:stream", "a.txt_stream")]
+    [InlineData("b/NUL.txt", "b/NUL_.txt")]
+    [InlineData("com1", "com1_")]
     public void Paths_do_not_lead_out_of_a_folder(string stored, string path)
     {
         using ArchiveFile archive = Open(Zip((stored, "one")));
@@ -123,6 +126,66 @@ public sealed class ArchiveFileTests
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    [Theory]
+    [InlineData("x.rar")]
+    [InlineData("x.r00")]
+    [InlineData("x.r01")]
+    public void Any_volume_leads_to_the_first_one(string name)
+    {
+        string folder = Directory.CreateTempSubdirectory("archives-").FullName;
+        try
+        {
+            string[] names = ["x.rar", "x.r00", "x.r01"];
+            foreach (string volume in names)
+                File.WriteAllBytes(Path.Combine(folder, volume), []);
+
+            Assert.Equal(names.Select(volume => Path.Combine(folder, volume)), ArchiveVolumes.Find(Path.Combine(folder, name)));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_hard_link_may_have_content()
+    {
+        using var file = new MemoryStream();
+        using (var writer = new TarWriter(file, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            writer.WriteEntry(
+                new PaxTarEntry(TarEntryType.RegularFile, "link") { DataStream = new MemoryStream("text"u8.ToArray()) }
+            );
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.Directory, "after"));
+        }
+
+        byte[] bytes = file.ToArray();
+        // The first header is that of the pax records; the second becomes one of a link.
+        Span<byte> header = bytes.AsSpan(1024, 512);
+        header[156]++;
+        int sum = header.ToArray().Sum(one => one) - header.Slice(148, 8).ToArray().Sum(one => one) + (8 * ' ');
+        Encoding.ASCII.GetBytes(Convert.ToString(sum, 8).PadLeft(6, '0') + "\0 ").CopyTo(header[148..]);
+        using ArchiveFile archive = Open(bytes);
+
+        Assert.Equal(["link", "after"], archive.Entries.Select(entry => entry.Path));
+        Assert.Equal(ArchiveEntryKind.Link, archive.Entries[0].Kind);
+        Assert.Equal("text", Read(archive, archive.Entries[0]));
+    }
+
+    [Fact]
+    public void Content_that_is_longer_than_told_is_not_given()
+    {
+        byte[] file = Zip(("a.txt", new string('a', 100_000)));
+        int list = file.AsSpan().LastIndexOf("PK\u0001\u0002"u8);
+        BitConverter.TryWriteBytes(file.AsSpan(list + 24), 10);
+        using ArchiveFile archive = Open(file);
+        using Stream entry = archive.OpenEntry(archive.Entries[0]);
+        using var given = new MemoryStream();
+
+        Assert.Throws<MalformedFileException>(() => entry.CopyTo(given));
+        Assert.True(given.Length <= 10);
     }
 
     [Fact]

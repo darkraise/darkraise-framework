@@ -349,12 +349,9 @@ internal sealed class Rar4Decoder(long maxMemory) : RarDecoder(WindowBytes)
                 order = 16 + ((order - 16) * 3);
             if (order == 1)
                 throw new MalformedFileException("The RAR data has a PPMd block without an order.");
-            if (_model?.Size != (int)memory)
-            {
-                _model = null;
-                _model = new Ppmd7Model((uint)memory);
-            }
-
+            _model ??= new Ppmd7Model((uint)memory);
+            if (_model.Size != (int)memory)
+                _model.Resize((uint)memory);
             _model.Start(order);
             _isModelStarted = true;
         }

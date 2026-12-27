@@ -29,9 +29,9 @@ internal sealed class Ppmd7Model
     private static readonly ushort[] s_escapes = [0x3CDD, 0x1F3F, 0x59BF, 0x48F3, 0x64A1, 0x5ABC, 0x6632, 0x6051];
     private static readonly byte[] s_expandedEscapes = [25, 14, 9, 7, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2];
 
-    private readonly byte[] _memory;
-    private readonly int _start;
-    private readonly int _size;
+    private byte[] _memory = [];
+    private int _start;
+    private int _size;
     private readonly byte[] _indexToUnits = new byte[Indexes];
     private readonly byte[] _unitsToIndex = new byte[128];
     private readonly byte[] _statesToIndex = new byte[256];
@@ -60,9 +60,7 @@ internal sealed class Ppmd7Model
 
     internal Ppmd7Model(uint memory)
     {
-        _size = (int)memory;
-        _start = 4 - (_size & 3);
-        _memory = new byte[_start + _size + UnitSize];
+        Resize(memory);
         int units = 0;
         for (int i = 0; i < Indexes; i++)
         {
@@ -82,6 +80,20 @@ internal sealed class Ppmd7Model
             if (--left == 0)
                 left = ++value - 2;
         }
+    }
+
+    /// <summary>Changes the memory; the model has to be started again.</summary>
+    internal void Resize(uint memory)
+    {
+        _size = (int)memory;
+        _start = 4 - (_size & 3);
+        long needed = (long)_start + _size + UnitSize;
+        if (needed <= _memory.Length)
+            return;
+        // Data that asks for a little more each time gets much more at once.
+        long size = Math.Max(needed, Math.Min(_memory.Length * 2L, 1L << 28));
+        _memory = [];
+        _memory = new byte[size];
     }
 
     internal int Size => _size;

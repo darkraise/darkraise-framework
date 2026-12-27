@@ -28,6 +28,7 @@ internal sealed class Rar4Headers(ArchiveOptions options) : RarHeaders(options)
                 size = BinaryPrimitives.ReadUInt16LittleEndian(start.AsSpan(5));
             if (size < BlockBytes)
                 throw Damaged();
+            Account(size);
             byte[] header = new byte[size];
             if (source.ReadAt(at, header) != size)
                 throw Damaged();

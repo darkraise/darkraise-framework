@@ -16,6 +16,7 @@ internal abstract class RarDecoder
     private const int Reserve = 1 << 13;
 
     private const int MaxFilters = 8192;
+    private const int MaxFiltersOfPart = 16;
 
     private readonly Queue<RarFilter> _filters = [];
     private byte[] _filtered = [];
@@ -160,9 +161,12 @@ internal abstract class RarDecoder
         Window.AsSpan(from, first).CopyTo(data);
         Window.AsSpan(0, data.Length - first).CopyTo(data.AsSpan(first));
         long start = filter.Start;
-        int length = filter.Length;
+        int length = filter.Length,
+            count = 0;
         do
         {
+            if (++count > MaxFiltersOfPart)
+                throw new ImageLimitExceededException("The RAR data has too many filters at one place.");
             data = filter.Run(data, start - FileStart);
             _filters.Dequeue();
         } while (_filters.TryPeek(out filter) && filter.Start == start && filter.Length == length);

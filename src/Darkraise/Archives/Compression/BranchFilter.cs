@@ -64,8 +64,9 @@ internal sealed class BranchFilter(BranchKind kind, uint start = 0)
         int limit = data.Length - 4;
         while (true)
         {
-            int found = data[at..limit].IndexOfAny((byte)0xE8, (byte)0xE9);
-            int next = found < 0 ? limit : at + found;
+            // A call that was changed may reach over the limit.
+            int found = at < limit ? data[at..limit].IndexOfAny((byte)0xE8, (byte)0xE9) : -1;
+            int next = found < 0 ? Math.Max(at, limit) : at + found;
             int gap = next - last - 1;
             // `last` is the place before which nothing is known any more.
             mask = gap > 2 ? 0 : mask >> gap;

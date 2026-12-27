@@ -25,6 +25,7 @@ internal sealed class Rar5Headers(ArchiveOptions options) : RarHeaders(options)
             ulong size = sizes.RarNumber();
             if (size is 0 or > MaxHeader || at + sizes.Position + (long)size > source.Length)
                 throw Damaged();
+            Account((int)size);
             byte[] header = new byte[sizes.Position - 4 + (int)size];
             if (source.ReadAt(at + 4, header) != header.Length || (Crc32.Compute(header) != crc && !IgnoresChecksums))
                 throw Damaged();

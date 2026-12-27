@@ -61,11 +61,7 @@ internal static class FileNames
         {
             isAscii &= one.IsAscii;
             hasSpace |= Rune.IsWhiteSpace(one);
-            if (
-                (one.IsAscii && Forbidden.Contains((char)one.Value, StringComparison.Ordinal))
-                || one.Value is < 0x20 or 0x7F or (>= 0x80 and < 0xA0) or (>= 0xE000 and < 0xF900) or (>= 0xFFF0 and <= 0xFFFF)
-                || one.Value is (>= 0xFDD0 and <= 0xFDEF) or (>= 0xE0000 and not (>= 0xE0020 and <= 0xE007F))
-            )
+            if (!IsAllowed(one))
             {
                 string text = one.IsAscii && one.Value > 0x20 ? $"U+{one.Value:X4} ({one})" : $"U+{one.Value:X4}";
                 if (!wrong.Contains(text))
@@ -89,6 +85,14 @@ internal static class FileNames
         if (!isAscii)
             context.Add(new("PKG-012", EpubSeverity.Usage, "The name has characters other than ASCII.", path));
     }
+
+    /// <summary>Whether a name in an EPUB may have a character.</summary>
+    internal static bool IsAllowed(Rune one) =>
+        !(
+            (one.IsAscii && Forbidden.Contains((char)one.Value, StringComparison.Ordinal))
+            || one.Value is < 0x20 or 0x7F or (>= 0x80 and < 0xA0) or (>= 0xE000 and < 0xF900) or (>= 0xFFF0 and <= 0xFFFF)
+            || one.Value is (>= 0xFDD0 and <= 0xFDEF) or (>= 0xE0000 and not (>= 0xE0020 and <= 0xE007F))
+        );
 
     /// <summary>A name with its letters and marks composed, as names are compared.</summary>
     internal static string Normalize(string path)

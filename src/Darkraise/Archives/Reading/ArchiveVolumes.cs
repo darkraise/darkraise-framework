@@ -8,6 +8,8 @@ internal static class ArchiveVolumes
 {
     private const int MaxVolumes = 10_000;
 
+    private static readonly string[] s_firstExtensions = [".rar", ".cbr"];
+
     /// <summary>All files of the archive that a file belongs to, the first one first; the file itself when it is alone.</summary>
     internal static List<string> Find(string path)
     {
@@ -26,13 +28,26 @@ internal static class ArchiveVolumes
         if (digits > 0 && stem.AsSpan(0, mark).EndsWith(".part", StringComparison.OrdinalIgnoreCase))
             return Collect(path, index => $"{folder}{stem[..mark]}{Number(index + 1, digits)}{extension}");
 
-        if (extension.Length != 4 || extension[1] is not ('r' or 'R' or 'c' or 'C'))
-            return [path];
         // RAR once called them .rar, .r00 to .r99, .s00 and so on.
-        char letter = char.IsUpper(extension[1]) ? 'R' : 'r';
+        bool isUpper = extension.Length == 4 && char.IsUpper(extension[1]);
+        char letter = isUpper ? 'R' : 'r';
+        string first = path;
+        if (
+            extension.Length == 4
+            && char.ToLowerInvariant(extension[1]) is >= 'r' and <= 'z'
+            && char.IsAsciiDigit(extension[2])
+            && char.IsAsciiDigit(extension[3])
+        )
+            first =
+                s_firstExtensions
+                    .Select(end => $"{folder}{stem}{(isUpper ? end.ToUpperInvariant() : end)}")
+                    .FirstOrDefault(File.Exists)
+                ?? path;
+        else if (extension.ToLowerInvariant() is not (".rar" or ".cbr"))
+            return [path];
         return Collect(
             path,
-            index => index == 0 ? path : $"{folder}{stem}.{(char)(letter + ((index - 1) / 100))}{Number((index - 1) % 100, 2)}"
+            index => index == 0 ? first : $"{folder}{stem}.{(char)(letter + ((index - 1) / 100))}{Number((index - 1) % 100, 2)}"
         );
     }
 

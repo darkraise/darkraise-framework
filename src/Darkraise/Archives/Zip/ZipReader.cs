@@ -55,6 +55,20 @@ internal sealed class ZipReader : ArchiveReader
         || start.StartsWith("PK00PK\u0003\u0004"u8)
         || FindEnd(source, out _) >= 0;
 
+    /// <summary>Whether the source ends with the end of a ZIP archive that is whole.</summary>
+    internal static bool IsAtEnd(IByteSource source)
+    {
+        long end = FindEnd(source, out byte[] record);
+        if (end < 0 || end + record.Length != source.Length)
+            return false;
+        long size = BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(12));
+        byte[] mark = new byte[4];
+        return size >= 4
+            && size <= end
+            && source.ReadAt(end - size, mark) == 4
+            && BinaryPrimitives.ReadUInt32LittleEndian(mark) == EntryMark;
+    }
+
     internal override OpenedEntry Open(ArchiveEntry entry)
     {
         ZipEntry file = _files[entry.Index];
@@ -149,9 +163,9 @@ internal sealed class ZipReader : ArchiveReader
         }
 
         // Something may be written before the archive without its offsets being changed, a program that unpacks it for one.
-        _start = listEnd - size - offset;
-        if (size < 0 || offset < 0 || _start < 0)
+        if (size < 0 || offset < 0 || size > listEnd || offset > listEnd - size)
             throw Damaged();
+        _start = listEnd - size - offset;
         return (_start + offset, size, count, comment);
     }
 
@@ -190,8 +204,11 @@ internal sealed class ZipReader : ArchiveReader
     {
         var entries = new List<ArchiveEntry>();
         var reader = new HeaderReader(list);
-        while (reader.Left >= 4 && entries.Count < _options.MaxEntries && reader.UInt32() == EntryMark)
+        while (reader.Left >= 4 && reader.UInt32() == EntryMark)
         {
+            // The number at the end of the file starts at 0 again behind 65,535 when a program knows no better.
+            if (entries.Count == _options.MaxEntries)
+                throw new ImageLimitExceededException($"The archive has more than {_options.MaxEntries} entries.");
             int system = reader.UInt16() >> 8;
             reader.Take(2);
             int flags = reader.UInt16(),

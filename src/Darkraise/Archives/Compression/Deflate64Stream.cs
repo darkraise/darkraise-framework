@@ -82,6 +82,7 @@ internal sealed class Deflate64Stream(Stream input) : DecodingStream
     private readonly SlidingWindow _window = new(1 << 16);
     private readonly Table _literals = new(288);
     private readonly Table _distances = new(32);
+    private readonly Table _codes = new(19);
     private ulong _bits;
     private int _bitCount;
     private int _stored;
@@ -156,14 +157,13 @@ internal sealed class Deflate64Stream(Stream input) : DecodingStream
         lengths.Clear();
         for (int i = 0; i < count; i++)
             lengths[s_order[i]] = (byte)Bits(3);
-        var table = new Table(19);
-        table.Build(lengths[..19]);
+        _codes.Build(lengths[..19]);
         lengths.Clear();
         if (literals > 288)
             throw Damaged();
         for (int i = 0; i < literals + distances; )
         {
-            int symbol = Symbol(table);
+            int symbol = Symbol(_codes);
             if (symbol < 16)
             {
                 lengths[i++] = (byte)symbol;
@@ -267,8 +267,10 @@ internal sealed class Deflate64Stream(Stream input) : DecodingStream
             _bitCount += 8;
         }
 
-        int entry = table.Entries[(int)_bits & ((1 << MaxBits) - 1)],
-            length = entry & 15;
+        int entry = table.Entries[(int)_bits & ((1 << Table.FastBits) - 1)];
+        if (entry == 0)
+            entry = table.Find(_bits);
+        int length = entry & 15;
         if (length == 0 || length > _bitCount)
             throw Damaged();
         _bits >>= length;
@@ -278,40 +280,69 @@ internal sealed class Deflate64Stream(Stream input) : DecodingStream
 
     private static MalformedFileException Damaged() => new("The Deflate64 data is damaged.");
 
+    /// <summary>The codes of a block: the short ones are looked up, the few long ones counted off bit by bit.</summary>
     private sealed class Table(int symbols)
     {
-        private readonly int[] _next = new int[MaxBits + 1];
+        internal const int FastBits = 10;
 
-        internal ushort[] Entries { get; } = new ushort[1 << MaxBits];
+        private readonly ushort[] _counts = new ushort[MaxBits + 1];
+        private readonly ushort[] _sorted = new ushort[symbols];
+
+        internal ushort[] Entries { get; } = new ushort[1 << FastBits];
 
         internal void Build(ReadOnlySpan<byte> lengths)
         {
             Array.Clear(Entries);
-            Span<int> counts = stackalloc int[MaxBits + 1];
-            counts.Clear();
+            Array.Clear(_counts);
             foreach (byte length in lengths)
-                counts[length]++;
-            counts[0] = 0;
-            int code = 0;
+                _counts[length]++;
+            _counts[0] = 0;
+            Span<int> next = stackalloc int[MaxBits + 1],
+                places = stackalloc int[MaxBits + 1];
+            next[0] = places[0] = 0;
             for (int bits = 1; bits <= MaxBits; bits++)
             {
-                code = (code + counts[bits - 1]) << 1;
-                _next[bits] = code;
-                if (code + counts[bits] > 1 << bits)
+                next[bits] = (next[bits - 1] + _counts[bits - 1]) << 1;
+                places[bits] = places[bits - 1] + _counts[bits - 1];
+                if (next[bits] + _counts[bits] > 1 << bits)
                     throw Damaged();
             }
 
-            for (int symbol = 0; symbol < Math.Min(symbols, lengths.Length); symbol++)
+            for (int symbol = 0; symbol < lengths.Length; symbol++)
             {
                 int length = lengths[symbol];
                 if (length == 0)
                     continue;
-                int reversed = 0;
-                for (int bit = 0, value = _next[length]++; bit < length; bit++, value >>= 1)
-                    reversed = (reversed << 1) | (value & 1);
+                _sorted[places[length]++] = (ushort)symbol;
+                int code = next[length]++,
+                    reversed = 0;
+                if (length > FastBits)
+                    continue;
+                for (int bit = 0; bit < length; bit++, code >>= 1)
+                    reversed = (reversed << 1) | (code & 1);
                 for (; reversed < Entries.Length; reversed += 1 << length)
                     Entries[reversed] = (ushort)((symbol << 4) | length);
             }
+        }
+
+        /// <summary>Finds a code that is too long to be looked up, as symbol and length; 0 when there is none.</summary>
+        internal int Find(ulong bits)
+        {
+            int code = 0,
+                first = 0,
+                place = 0;
+            for (int length = 1; length <= MaxBits; length++, bits >>= 1)
+            {
+                code |= (int)(bits & 1);
+                int count = _counts[length];
+                if (code - first < count)
+                    return (_sorted[place + code - first] << 4) | length;
+                place += count;
+                first = (first + count) << 1;
+                code <<= 1;
+            }
+
+            return 0;
         }
     }
 }

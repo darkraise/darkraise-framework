@@ -193,6 +193,9 @@ public sealed class ArchiveFile : IDisposable
     internal static ImageLimitExceededException TooLarge(ArchiveOptions options) =>
         new($"More than {options.MaxExpandedBytes} bytes would have to be decoded for one entry.");
 
+    internal static ImageLimitExceededException TooManyHeaders(ArchiveOptions options) =>
+        new($"The headers of the archive have more than the {options.MaxHeaderBytes} bytes that are allowed.");
+
     private static ImageLimitExceededException TooLong(int max) => new($"The entry has more than {max} bytes.");
 
     private static ArchiveReader ReaderFor(IReadOnlyList<IByteSource> sources, ArchiveOptions options)
@@ -239,7 +242,8 @@ public sealed class ArchiveFile : IDisposable
                 found = Math.Min(found, at);
         }
 
-        return found == int.MaxValue ? 0 : found;
+        // A program that unpacks a ZIP archive may well hold another archive, as an entry of it.
+        return found == int.MaxValue || ZipReader.IsAtEnd(source) ? 0 : found;
     }
 
     // The decoders of .NET report damage in types of their own.
@@ -269,7 +273,9 @@ public sealed class ArchiveFile : IDisposable
             int read;
             try
             {
-                read = entry.Content.Read(buffer);
+                if (entry.Length - _length is { } left && left < buffer.Length)
+                    buffer = buffer[..(int)left];
+                read = buffer.IsEmpty ? 0 : entry.Content.Read(buffer);
             }
             catch (Exception error) when (error is InvalidDataException or EndOfStreamException or MalformedFileException)
             {
@@ -298,11 +304,26 @@ public sealed class ArchiveFile : IDisposable
         private void Finish()
         {
             _isEnded = true;
+            if (_length == entry.Length && HasMore())
+                throw new MalformedFileException("The entry is damaged: it has more bytes than the archive says.");
             if (_length == (entry.Length ?? _length) && entry.Checksum?.Matches() != false)
                 return;
             throw entry.IsEncrypted
                 ? ArchivePasswordException.Of("")
                 : new MalformedFileException("The entry is damaged: its length or its checksum is wrong.");
+        }
+
+        private bool HasMore()
+        {
+            try
+            {
+                return entry.Content.ReadByte() >= 0;
+            }
+            catch (Exception error) when (error is InvalidDataException or EndOfStreamException or MalformedFileException)
+            {
+                // All bytes were there; what is wrong behind them does not matter.
+                return false;
+            }
         }
     }
 }

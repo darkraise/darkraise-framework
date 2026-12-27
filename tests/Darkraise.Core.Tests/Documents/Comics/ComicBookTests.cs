@@ -49,6 +49,14 @@ public sealed class ComicBookTests
     }
 
     [Fact]
+    public void Names_are_ones_that_a_book_may_have()
+    {
+        using ComicBook comic = Open(["a/cover.png", "A/Cover.png", "b\u0001?.png", "c./d.png"]);
+
+        Assert.Equal(["A/Cover.png", "a/cover-2.png", "b__.png", "c_/d.png"], comic.Pages.Select(page => page.Path));
+    }
+
+    [Fact]
     public void What_the_comic_says_is_read()
     {
         using ComicBook comic = Open(["1.png", "2.png"], Info);

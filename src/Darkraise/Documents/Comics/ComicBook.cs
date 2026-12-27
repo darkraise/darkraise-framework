@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Darkraise.Archives;
+using Darkraise.Documents.Epub.Validation;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.IO;
@@ -54,7 +55,6 @@ public sealed class ComicBook : IBook
                     && !IsHidden(entry.Path)
                     && s_types.ContainsKey(Path.GetExtension(entry.Path))
                 )
-                .DistinctBy(entry => PathOf(entry.Path))
                 .OrderBy(entry => entry.Path, NaturalOrder.Instance),
         ];
         if (_entries.Length == 0)
@@ -64,11 +64,12 @@ public sealed class ComicBook : IBook
 
         var pages = new ComicPage[_entries.Length];
         var sections = new BookSection[pages.Length];
+        var names = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < pages.Length; i++)
         {
-            string path = PathOf(_entries[i].Path);
+            string path = PathOf(_entries[i].Path, names);
             ComicPageInfo? info = Info?.Pages.GetValueOrDefault(i);
-            pages[i] = new ComicPage(path, s_types[Path.GetExtension(path)], info);
+            pages[i] = new ComicPage(path, s_types[Path.GetExtension(_entries[i].Path)], info);
             sections[i] = new BookSection(DocumentOf(i), "application/xhtml+xml") { IsFixedLayout = true };
             _byPath.Add(path, i);
             _byPath[sections[i].Path] = i;
@@ -162,8 +163,20 @@ public sealed class ComicBook : IBook
     private static bool IsHidden(string path) =>
         path.Split('/').Any(part => part.StartsWith('.') || part.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase));
 
-    // A book has no place for the names that Windows does not allow.
-    private static string PathOf(string path) => string.Join('_', path.Split('"', '*', '<', '>', '?', '|', '\u007F'));
+    // Not every name is one that a book may have, nor two that differ only in what some systems take for the same.
+    private static string PathOf(string path, HashSet<string> names)
+    {
+        var clean = new StringBuilder(path.Length);
+        foreach (Rune one in path.EnumerateRunes())
+            clean.Append(one.Value == '/' || FileNames.IsAllowed(one) ? one.ToString() : "_");
+        clean.Replace("./", "_/");
+        string wish = clean.ToString(),
+            name = wish,
+            end = Path.GetExtension(wish);
+        for (int number = 2; !names.Add(FileNames.Fold(name)); number++)
+            name = string.Create(CultureInfo.InvariantCulture, $"{wish[..^end.Length]}-{number}{end}");
+        return name;
+    }
 
     private static string DocumentOf(int page) =>
         string.Create(CultureInfo.InvariantCulture, $"pages/page-{page + 1:0000}.xhtml");
@@ -263,7 +276,7 @@ public sealed class ComicBook : IBook
 }
 
 /// <summary>A page of a comic.</summary>
-/// <param name="Path">The path of its picture in the archive, by which <see cref="IBook.ReadResource"/> reads it too.</param>
+/// <param name="Path">The path of its picture in the archive, changed where a book may not have it, by which <see cref="IBook.ReadResource"/> reads it too.</param>
 /// <param name="MediaType">Its media type by the end of its name, which a file may have wrong.</param>
 /// <param name="Info">What the comic tells of it; null when it tells nothing.</param>
 public sealed record ComicPage(string Path, string MediaType, ComicPageInfo? Info);
