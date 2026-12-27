@@ -42,15 +42,19 @@ internal static class HarmlessHtml
             throw new InvalidOperationException($"{name} of <{tag}> was left.");
         if (name is not ("href" or "src" or "cite"))
             return;
-        string plain = string.Concat(value.Where(character => character > ' ')).ToLowerInvariant();
-        string scheme = plain.Split('/', '\\', '?', '#')[0];
-        int colon = scheme.IndexOf(':', StringComparison.Ordinal);
-        bool isPicture = tag == "img" && name == "src" && plain.StartsWith("data:image/", StringComparison.Ordinal);
+        // As the URL standard has it: other characters before the colon make it an address within the page's site.
+        string plain = string.Concat(value.Where(character => character is not ('\t' or '\n' or '\r')))
+            .TrimStart([.. Enumerable.Range(0, 33).Select(code => (char)code)])
+            .ToLowerInvariant();
+        int colon = plain.IndexOf(':', StringComparison.Ordinal);
         if (
-            colon >= 0
-            && !s_schemes.Contains(scheme[..colon])
-            && !(isPicture && !plain.StartsWith("data:image/svg", StringComparison.Ordinal))
+            colon <= 0
+            || !char.IsAsciiLetter(plain[0])
+            || !plain[..colon].All(one => char.IsAsciiLetterOrDigit(one) || one is '+' or '-' or '.')
         )
+            return;
+        bool isPicture = tag == "img" && name == "src" && plain.StartsWith("data:image/", StringComparison.Ordinal);
+        if (!s_schemes.Contains(plain[..colon]) && !(isPicture && !plain.StartsWith("data:image/svg", StringComparison.Ordinal)))
             throw new InvalidOperationException($"The address {value} was left.");
     }
 }
