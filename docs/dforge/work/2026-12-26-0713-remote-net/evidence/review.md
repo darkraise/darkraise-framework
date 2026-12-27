@@ -72,3 +72,7 @@ All 44 confirmed findings are gone; no changed test asks less; no new test was f
 - F601 [Medium] Routing/RouteTracer.cs:163: with `ContinuousMode = false`, a trace that ends while `progress.Report` runs is not reported again, so the last report can still lack the names. Mended: such a trace is reported once more, one that was stopped or disposed is not
 - F602 [Low] Http/Internal/RedirectHandler.cs:133: a plain GET behind a 300 to 303 carries the mark too. When an authenticator or a middleware fetches with a `RestClient` of its own, is sent by a 302 to a host that is down and lets the exception out, the outer POST is not sent again, though it never left. It errs to the safe side; left
 - F603 [Low] plan.md:368: the `Owner choice` lines left out four effects and part of what choice 1 affects. Choice 3 names them
+
+## The judge on the mend of F601, 407bf1c
+
+F601 and F603 are gone; nothing is broken; the two new tests can fail; no test asks less. New: F701 [Low], choice 3 did not name `RouteTracingOptions.cs`: mended.
