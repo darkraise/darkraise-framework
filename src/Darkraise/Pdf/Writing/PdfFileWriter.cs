@@ -96,7 +96,7 @@ internal sealed class PdfFileWriter : IDisposable
         else
             _count =
                 canAppend && size <= Math.Min(source.Source.Length, LargestNumber / 2) ? Math.Max(size - 1, _largest) : _largest;
-        MoveOn();
+        _count++;
         _work = new PdfWork(checked(source.Limits.MaxStructureBytes + (4 * source.Source.Length)), "streams");
         IsAppended = canAppend;
         _encryption = source.Trailer.GetWritten("Encrypt") is PdfReference encryption ? encryption.Number : 0;
@@ -174,8 +174,9 @@ internal sealed class PdfFileWriter : IDisposable
     /// <summary>Takes a number for an object that is written later.</summary>
     internal PdfReference Reserve()
     {
+        SkipTaken();
         var reference = new PdfReference(null, _count, 0);
-        MoveOn();
+        _count++;
         return reference;
     }
 
@@ -229,6 +230,7 @@ internal sealed class PdfFileWriter : IDisposable
     internal void Finish(PdfDictionary trailer, Func<byte[], byte[]>? sign = null)
     {
         WritePack();
+        SkipTaken();
         long size = Math.Max(_count, _largest + 1) + (_usesStream ? 1 : 0);
         byte[] id = _hash.GetHashAndReset()[..16];
         PdfString first =
@@ -260,11 +262,11 @@ internal sealed class PdfFileWriter : IDisposable
         _held?.Dispose();
     }
 
-    // To the next number that no object has.
-    private void MoveOn()
+    // To the next number that no object has, and that nothing means which was read so far.
+    private void SkipTaken()
     {
-        do _count++;
-        while (_taken?.Contains(_count) == true);
+        while (_taken?.Contains(_count) == true || _source?.IsMissed(_count) == true)
+            _count++;
     }
 
     private void Start(string version)

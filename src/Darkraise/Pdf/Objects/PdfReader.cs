@@ -290,13 +290,16 @@ internal sealed class PdfReader(IByteSource source, PdfFile file, PdfWork? work 
 
     private bool EndsObject() => IsKeyword("endobj"u8) || IsKeyword("stream"u8) || IsKeyword("endstream"u8) || IsKeyword("obj"u8);
 
-    private PdfObject CreateReference(long number, long generation) =>
-        number is 0 or > int.MaxValue
-            ? PdfNull.Instance
-            : new PdfReference(file, (int)number, (int)Math.Min(generation, int.MaxValue));
+    private PdfObject CreateReference(long number, long generation)
+    {
+        if (number is 0 or > int.MaxValue)
+            return PdfNull.Instance;
+        file?.NoteReference((int)number);
+        return new PdfReference(file, (int)number, (int)Math.Min(generation, int.MaxValue));
+    }
 
-    /// <summary>The last word, which is a number.</summary>
-    internal PdfNumber CreateNumber() => PdfNumber.Create(_number, _isInteger);
+    /// <summary>The last word, which is a number, and finite, because it is calculated with and written again.</summary>
+    internal PdfNumber CreateNumber() => PdfNumber.Create(Math.Clamp(_number, float.MinValue, float.MaxValue), _isInteger);
 
     private PdfStream ReadStream(PdfDictionary dictionary, int number, int generation, bool mayUseObjectStreams)
     {

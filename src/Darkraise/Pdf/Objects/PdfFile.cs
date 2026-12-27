@@ -23,6 +23,7 @@ internal sealed class PdfFile : IDisposable
     private readonly long _origin;
     private readonly ConcurrentDictionary<int, PdfObject> _objects = new();
     private readonly ConcurrentDictionary<int, ObjectStream?> _objectStreams = new();
+    private readonly ConcurrentDictionary<int, bool> _missed = new();
     private readonly Lazy<CrossReferences> _searched;
     private CrossReferences _places = new();
 
@@ -124,6 +125,15 @@ internal sealed class PdfFile : IDisposable
     }
 
     internal bool Has(int number) => _places.Entries.TryGetValue(number, out PdfEntry entry) && entry.Kind != PdfEntryKind.Free;
+
+    /// <summary>Whether something that was read so far refers to an object that is not there, which a new one must not become.</summary>
+    internal bool IsMissed(int number) => _missed.ContainsKey(number);
+
+    internal void NoteReference(int number)
+    {
+        if (!Has(number))
+            _missed.TryAdd(number, true);
+    }
 
     /// <summary>The generation of an object, which is 0 of most.</summary>
     internal int GetGeneration(int number) =>
