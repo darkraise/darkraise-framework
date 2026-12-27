@@ -134,7 +134,7 @@ internal sealed class ArchiveRules(ValidationContext context, string name)
                     $"The archive has the name '{path}' twice, or one that some systems take for it."
                 );
             FileNames.Check(context, path);
-            _files.TryAdd(path.Normalize(NormalizationForm.FormC), () => Read(entry));
+            _files.TryAdd(FileNames.Normalize(path), () => Read(entry));
         }
 
         return true;
@@ -191,7 +191,7 @@ internal sealed class ArchiveRules(ValidationContext context, string name)
     {
         foreach ((string path, byte[] bytes) in files)
         {
-            _files[path.Normalize(NormalizationForm.FormC)] = () => bytes;
+            _files[FileNames.Normalize(path)] = () => bytes;
             FileNames.Check(context, path);
         }
 

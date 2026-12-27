@@ -114,6 +114,18 @@ public sealed class EpubValidatorTests
     }
 
     [Theory]
+    [InlineData("""<head><base href="//"/><title>T</title></head><body><a href="x">x</a></body>""")]
+    [InlineData("""<head><base href="ftp://["/><title>T</title></head><body><a href="x">x</a></body>""")]
+    [InlineData("""<head><title>T</title></head><body><a href="a%EF%BF%BE.xhtml">x</a></body>""")]
+    public void A_link_that_cannot_be_resolved_is_no_failure(string content)
+    {
+        byte[] page = Encoding.UTF8.GetBytes($"""<html xmlns="http://www.w3.org/1999/xhtml">{content}</html>""");
+        byte[] book = Replace(EpubPackageFixture.Create(), "OEBPS/chapter.xhtml", page);
+
+        Assert.True(EpubValidator.Validate(new MemoryStream(book)).IsComplete);
+    }
+
+    [Theory]
     [InlineData("elements in each other", "<div>", "</div>", 240, 200)]
     [InlineData("lists in each other", "<ol><li>", "</li></ol>", 120, 200)]
     [InlineData("tables in each other", "<table><tr><td headers=\"x\">", "</td></tr></table>", 80, 200)]

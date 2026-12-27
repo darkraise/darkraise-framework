@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -89,7 +88,7 @@ internal readonly partial record struct BookUrl(UrlKind Kind, string Path, strin
             }
         }
 
-        return new BookUrl(UrlKind.Local, string.Join('/', segments).Normalize(NormalizationForm.FormC), fragment)
+        return new BookUrl(UrlKind.Local, FileNames.Normalize(string.Join('/', segments)), fragment)
         {
             HasQuery = query >= 0,
             Leaks = leaks,
@@ -104,7 +103,11 @@ internal readonly partial record struct BookUrl(UrlKind Kind, string Path, strin
         {
             BookUrl origin = Resolve(path, baseUrl);
             if (origin.Kind == UrlKind.Remote)
-                text = Uri.TryCreate(new Uri(origin.Path), text.Trim(), out Uri? joined) ? joined.AbsoluteUri : text;
+                text =
+                    Uri.TryCreate(origin.Path, UriKind.Absolute, out Uri? root)
+                    && Uri.TryCreate(root, text.Trim(), out Uri? joined)
+                        ? joined.AbsoluteUri
+                        : text;
             else if (origin.Kind == UrlKind.Local && !text.StartsWith('#'))
                 start = baseUrl.EndsWith('/') ? origin.Path + "/_" : origin.Path;
         }

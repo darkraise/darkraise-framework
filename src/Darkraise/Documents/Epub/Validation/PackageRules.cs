@@ -13,6 +13,7 @@ internal sealed partial class PackageRules(ValidationContext context, Publicatio
 
     private Vocabularies _words = null!;
     private XElement _root = null!;
+    private string? _layout;
     private Dictionary<string, XElement> _ids = null!;
 
     internal void Check(XmlFile file)
@@ -296,23 +297,23 @@ internal sealed partial class PackageRules(ValidationContext context, Publicatio
 
     private void CheckLayout(XElement element, ManifestItem item, string[] properties)
     {
-        string? layout = GlobalLayout();
+        _layout ??= GlobalLayout() ?? "";
         foreach (string word in properties)
         {
-            if (layout == "roll" && word is "rendition:layout-pre-paginated" or "rendition:layout-reflowable")
+            if (_layout == "roll" && word is "rendition:layout-pre-paginated" or "rendition:layout-reflowable")
                 context.Schema(path, element, $"\"{word}\" must not be used in roll publications");
         }
 
         bool isPaginated =
             properties.Contains("rendition:layout-pre-paginated")
-            || (!properties.Contains("rendition:layout-reflowable") && layout == "pre-paginated");
+            || (!properties.Contains("rendition:layout-reflowable") && _layout == "pre-paginated");
         if (!isPaginated)
         {
             foreach (string word in properties.Where(one => one.Contains("page-spread-", StringComparison.Ordinal)))
                 context.Usage("OPF-100", path, element, $"The property '{word}' is only for documents of fixed layout.");
         }
 
-        if (!isPaginated && layout != "roll")
+        if (!isPaginated && _layout != "roll")
             return;
         book.FallbackOf(
             item,

@@ -88,16 +88,31 @@ internal static class FileNames
             context.Add(new("PKG-012", EpubSeverity.Usage, "The name has characters other than ASCII.", path));
     }
 
+    /// <summary>A name with its letters and marks composed, as names are compared.</summary>
+    internal static string Normalize(string path)
+    {
+        try
+        {
+            return path.Normalize(NormalizationForm.FormC);
+        }
+        catch (ArgumentException)
+        {
+            // It has something that is no character.
+            return path;
+        }
+    }
+
     /// <summary>What two names have in common that some systems take for the same.</summary>
     internal static string Fold(string path)
     {
-        string text = path.Normalize(NormalizationForm.FormC).ToUpperInvariant().ToLowerInvariant();
-        return text.Replace("ß", "ss", StringComparison.Ordinal)
-            .Replace("ς", "σ", StringComparison.Ordinal)
-            .Replace("ﬀ", "ff", StringComparison.Ordinal)
-            .Replace("ﬁ", "fi", StringComparison.Ordinal)
-            .Replace("ﬂ", "fl", StringComparison.Ordinal)
-            .Normalize(NormalizationForm.FormC);
+        string text = Normalize(path).ToUpperInvariant().ToLowerInvariant();
+        return Normalize(
+            text.Replace("ß", "ss", StringComparison.Ordinal)
+                .Replace("ς", "σ", StringComparison.Ordinal)
+                .Replace("ﬀ", "ff", StringComparison.Ordinal)
+                .Replace("ﬁ", "fi", StringComparison.Ordinal)
+                .Replace("ﬂ", "fl", StringComparison.Ordinal)
+        );
     }
 
     internal static string ExtensionOf(string path) =>
