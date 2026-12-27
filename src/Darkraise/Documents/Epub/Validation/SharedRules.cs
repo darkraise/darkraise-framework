@@ -31,9 +31,11 @@ internal static partial class Languages
 {
     internal static void Check(ValidationContext context, string path, XObject at, string tag, bool mayBeEmpty)
     {
-        if ((tag.Length != 0 || !mayBeEmpty) && !TagPattern().IsMatch(tag))
+        if ((tag.Length != 0 || !mayBeEmpty) && !IsValid(tag))
             context.Error("OPF-092", path, at, $"The language tag '{tag}' is not well-formed.");
     }
+
+    internal static bool IsValid(string tag) => TagPattern().IsMatch(tag);
 
     [GeneratedRegex(
         @"^(?:(?:[a-z]{2,3}(?:-[a-z]{3}){0,3}|[a-z]{4,8})(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*(?:-[a-wyz0-9](?:-[a-z0-9]{2,8})+)*(?:-x(?:-[a-z0-9]{1,8})+)?|x(?:-[a-z0-9]{1,8})+|i-[a-z]{3,8}|en-GB-oed|sgn-(?:BE-FR|BE-NL|CH-DE)|zh-min(?:-nan)?|art-lojban|cel-gaulish|no-(?:bok|nyn))$",

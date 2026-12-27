@@ -1,0 +1,64 @@
+# Documents
+
+`Darkraise.Documents` reads, writes, checks and converts books. It references only .NET, `Darkraise.IO`, the HTML and CSS
+modules, and the file-format failures of `Darkraise.Imaging`.
+
+## Any book
+
+`IBook` is a book of any format as a reader or a converter needs it: `Metadata`, `Sections` (XHTML documents in reading
+order), `Resources`, `Navigation` and `CoverPath`; `ReadResource(path)` gives the bytes of a file. `EpubPackage` and
+`FictionBookFile` implement it, and each writer takes it:
+
+```csharp
+using FictionBookFile book = FictionBookFile.Read("book.fb2");
+EpubWriter.Write(book, "book.epub");
+
+using EpubPackage epub = EpubPackage.Open("other.epub");
+using FictionBookFile made = FictionBookFile.From(epub);
+using FileStream file = File.Create("other.fb2");
+made.Save(file);
+```
+
+A damaged file throws a `FileFormatException`; one over a limit throws `ImageLimitExceededException`. A book is used by one
+thread at a time.
+
+## EPUB (`Darkraise.Documents.Epub`)
+
+- `EpubPackage` opens EPUB 2 and 3 without unpacking them, under the limits of `EpubPackageOptions`: the manifest, the spine,
+  the table of contents, renditions (`GetRendition`) and read-aloud text (`GetMediaOverlay`). Obfuscated fonts are given
+  plain. A book with a copy protection throws `EpubProtectedException`.
+- `EpubReader` and `EpubWriter` read a whole book to change it. What was read and not changed is written as it was.
+- `EpubWriter.Write(IBook, …)` makes an EPUB 3 of any book: its files keep their paths, and the package document, the table of
+  contents and an NCX for older readers are new.
+- `EpubPackageProbe` reads the metadata and the cover fast, and `EpubPackageEditor` changes the metadata of a file in place.
+
+### Checking a book
+
+```csharp
+EpubValidationReport report = EpubValidator.Validate("book.epub");
+foreach (EpubFinding finding in report.Findings)
+    Console.WriteLine(finding);
+```
+
+`EpubValidator` checks the archive, the package document, the navigation, XHTML, SVG, CSS, links and overlays against EPUB 2 and
+3, in the words and numbers of epubcheck 5.4.0 (`RSC-005`, `OPF-014`). `IsValid` is false when there is an error or when the
+check was not finished (`MaxFindings`). It is checked against epubcheck's own test books: the few that differ, and why, are in
+`tests/assets/verification/conformance/epub/cases.json`.
+
+## FictionBook 2 (`Darkraise.Documents.FictionBook`)
+
+`FictionBookFile` reads `.fb2` files in any encoding .NET knows, and `.fbz` or `.fb2.zip` archives. A file that is not
+well-formed XML is mended as far as it can be, and `IsRepaired` is true. `SetMetadata` and `SetCover` change a book and leave the
+rest as it is; `Save` writes it, packed or not.
+
+- **As XHTML:** each section of the body is a document; one with more than 100,000 letters is divided into the sections in it.
+  Notes are one document that is not in the reading order, with links marked as notes.
+- **From another book:** documents, `section` elements and headings become sections as the table of contents nests them. Notes
+  that `epub:type` or `role` names go to the body of notes. The format has no lists, sounds, scripts, styles or drawings inside a
+  text: lists become paragraphs with their signs, and the rest is left out. Pictures are taken over as they are; many readers
+  know only JPEG and PNG.
+- **Metadata:** authors, translators (`trl`) and the maker of the file (`mrk`) are kept, other contributors are not. A subject
+  that is a genre code of the format becomes a genre, the others are keywords. A subtitle and the rights are written as
+  `custom-info`. A date of publication is written as its year.
+
+Files written by `From` follow the FictionBook 2.2 schema, but for a place in a series that is no whole number.

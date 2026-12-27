@@ -139,6 +139,31 @@ public class EpubWriter
         writer.Write(stream);
     }
 
+    /// <summary>Writes a book of any format as an EPUB 3.</summary>
+    /// <param name="book">The book, whose files and paths are kept.</param>
+    /// <param name="filename">The path of the new file, which must not be the one the book is read from.</param>
+    /// <param name="cancellationToken">Ends the writing.</param>
+    /// <exception cref="Darkraise.Imaging.FileFormatException">A file of the book cannot be read.</exception>
+    public static void Write(IBook book, string filename, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        ArgumentException.ThrowIfNullOrWhiteSpace(filename);
+        using var file = File.Create(filename);
+        EpubConverter.Write(book, file, cancellationToken);
+    }
+
+    /// <summary>Writes a book of any format as an EPUB 3.</summary>
+    /// <param name="book">The book, whose files and paths are kept.</param>
+    /// <param name="stream">Gets the archive.</param>
+    /// <param name="cancellationToken">Ends the writing.</param>
+    /// <exception cref="Darkraise.Imaging.FileFormatException">A file of the book cannot be read.</exception>
+    public static void Write(IBook book, Stream stream, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        ArgumentNullException.ThrowIfNull(stream);
+        EpubConverter.Write(book, stream, cancellationToken);
+    }
+
     /// <summary>
     /// Clones the book instance by writing and reading it from memory.
     /// </summary>

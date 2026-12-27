@@ -2214,6 +2214,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.book-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/book-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.text-shaping",
       "kind": "corpus",
       "requirementIds": [

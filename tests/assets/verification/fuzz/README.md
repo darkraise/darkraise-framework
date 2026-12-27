@@ -192,6 +192,13 @@ are chosen by what they draw: every kind of shading, pattern, mask, colour space
 which begins with the byte 0x30 (`PdfSignatureTarget.cs`). The new signature alone covers the whole file. Its seeds were signed
 with keys made for them and thrown away: with and without a field of the form, twice, filled in later, and with time stamps.
 
+## The book target
+
+`book-read` takes an EPUB, a FictionBook, packed or not, or one XHTML page, which stands for a book of its own, up to 64 KiB
+(`BookReadTarget.cs`). An EPUB is checked by the validator. Each book is then written as a FictionBook and as an EPUB: the first
+is well formed, and the second has no faults in its package and text when it was made of a FictionBook. `seeds/` was written for
+the target.
+
 ## The SVG drawing target
 
 `svg-draw` takes the whole input as an SVG document and draws it on a picture of 40 by 40 pixels with one small font

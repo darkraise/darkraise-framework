@@ -44,6 +44,7 @@ internal static class CheckRegistry
         AssetsChecks.Register(checks);
         SvgChecks.Register(checks);
         CssChecks.Register(checks);
+        DocumentsChecks.Register(checks);
         LayoutChecks.Register(checks);
         GraphicsChecks.Register(checks);
         SvgDrawingChecks.Register(checks);
