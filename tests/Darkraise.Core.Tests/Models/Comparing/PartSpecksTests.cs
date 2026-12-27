@@ -60,9 +60,9 @@ public sealed class PartSpecksTests
     [InlineData(false, 0)]
     public void Find_APlaceBesideTheBackground_IsNone(bool hasLid, int count)
     {
-        // The plate is seen through a gap of 8 by 8 dots. Without the lid the gap is open to the background above it.
+        // The plate comes through a gap of 8 by 8 dots. Without the lid the gap is open to the background above it.
         MadeFigure figure = new MadeFigure(Ground)
-            .Box("plate", -90, 90, -21, -20, 4, Ground)
+            .Box("plate", -90, 90, -22.5, -20, 4, Ground)
             .Box("front", -100, -4, -23, -22, 0, Ground)
             .Box("front", 4, 100, -23, -22, 0, Ground)
             .Box("front", -4, 4, -23, -22, 12, Ground);
@@ -70,6 +70,55 @@ public sealed class PartSpecksTests
             figure.Box("front", -4, 4, -23, -22, 0, 4);
 
         Assert.Equal(count, PartSpecks.Find(figure.Build()).All.Count);
+    }
+
+    [Fact]
+    public void Find_ABodySeenThroughAGapBeforeIt_IsNone()
+    {
+        // The same gap, and the plate lies 8 dots behind it: nothing comes through anything.
+        MadeFigure figure = new MadeFigure(Ground)
+            .Box("plate", -90, 90, -14, -12, 0, Ground)
+            .Box("front", -100, -4, -23, -22, 0, Ground)
+            .Box("front", 4, 100, -23, -22, 0, Ground)
+            .Box("front", -4, 4, -23, -22, 0, 300)
+            .Box("front", -4, 4, -23, -22, 308, Ground);
+
+        Assert.Empty(PartSpecks.Find(figure.Build()).All);
+    }
+
+    [Fact]
+    public void Find_ANeedleAsThinInsideAsOutside_IsToldFromASideThatShowsItsLength()
+    {
+        MadeFigure figure = Dressed().Box("needle", 28.5, 31.5, -25, 0, 298, 302);
+
+        PartSpeck speck = Assert.Single(PartSpecks.Find(figure.Build()).All);
+
+        Assert.Equal(("needle", "sheet"), (speck.Part, speck.Around));
+        Assert.NotEqual(0, speck.Turn);
+    }
+
+    [Fact]
+    public void Find_APlaceSeenOnlyBetweenTheMainSides_IsTold()
+    {
+        // Three posts stand before the pin where the viewer of 0, 45 and 315 degrees would see it.
+        MadeFigure figure = Pinned()
+            .Box("post", -17, 3, -62, -60, 200, 400)
+            .Box("post", 24, 36, -62, -60, 200, 400)
+            .Box("post", 57, 77, -62, -60, 200, 400);
+
+        PartSpeck speck = Assert.Single(PartSpecks.Find(figure.Build()).All);
+
+        Assert.Equal(("pin", "sheet"), (speck.Part, speck.Around));
+        Assert.True(speck.Turn is 22.5 or 337.5, $"seen from {speck.Turn}");
+    }
+
+    [Fact]
+    public void Find_APlaceOfOneOrTwoDots_IsNotWorthTelling()
+    {
+        // The cap that comes through is 1.9 dots wide.
+        MadeFigure figure = Dressed().Oval("pin", 30, -20, 300, 16, 6.04, 16);
+
+        Assert.Empty(PartSpecks.Find(figure.Build()).All);
     }
 
     [Fact]

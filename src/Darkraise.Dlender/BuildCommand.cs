@@ -171,6 +171,7 @@ internal static class BuildCommand
             Colours = measured.ColoursAnswer,
             Face = measured.FaceAnswer,
             Motion = measured.DescribeMotion(file.MetresPerDot, file.GroundRow),
+            Specks = measured.DescribeSpecks(file.MetresPerDot, file.GroundRow),
             MeshFaults = measured.DescribeFaults(file.MetresPerDot, file.GroundRow),
             EmptyTriangles = measured.Faults.EmptyTriangles,
             Parts = figure.Parts.ToDictionary(

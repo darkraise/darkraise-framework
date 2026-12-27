@@ -12,13 +12,20 @@ namespace Darkraise.Models.Comparing;
 internal sealed class SpeckSearch
 {
     /// <summary>How many times the place itself its part covers just there when it is drawn alone.</summary>
-    private const int LeastCovered = 4;
+    private const int LeastCovered = 2;
+
+    /// <summary>The share of a place's edge where its part goes on right under the skin round it: there it comes through.</summary>
+    private const double LeastTouching = 0.25;
+
+    /// <summary>How far under that skin it may lie just beyond the edge, in pixels: a steep one sinks as much within one.</summary>
+    private const double Touching = 2;
 
     private readonly Model _model;
     private readonly IReadOnlyList<int> _nodes;
     private readonly SideViews _views;
     private readonly Matrix4x4[] _world;
     private readonly int _height;
+    private readonly int _least;
     private readonly int _most;
 
     // One number for every pixel of a side, used again for the next.
@@ -26,6 +33,10 @@ internal sealed class SpeckSearch
     private readonly int[] _visited;
     private readonly int[] _drawn;
     private readonly float[] _depth;
+    private readonly float[] _skin;
+
+    /// <summary>Which parts touch a patch of the side: only their skin is looked at.</summary>
+    private readonly bool[] _isAround;
 
     private readonly List<Patch> _patches = [];
     private readonly List<int> _pixels = [];
@@ -45,12 +56,15 @@ internal sealed class SpeckSearch
         _world = EditTools.RestWorld(model);
         _height = height;
         double tall = views.Tall * views.PixelsPerMetre;
+        _least = Math.Max((int)Math.Round(PartSpecks.LeastShare * tall * tall), 1);
         _most = (int)(PartSpecks.MostShare * tall * tall);
         int pixels = views.Widths.Max() * height;
         _partAt = new int[pixels];
         _visited = new int[pixels];
         _drawn = new int[pixels];
         _depth = new float[pixels];
+        _skin = new float[pixels];
+        _isAround = new bool[nodes.Count + 1];
     }
 
     /// <summary>Adds what one side shows to <paramref name="found"/>.</summary>
@@ -70,6 +84,7 @@ internal sealed class SpeckSearch
         ModelCamera camera = _views.Camera(view);
         Matrix4x4 toImage = camera.View * camera.Projection((float)_width / _height);
         Matrix4x4.Invert(toImage, out Matrix4x4 toModel);
+        bool hasSkin = false;
         _patches.Sort((a, b) => (a.Part, a.First).CompareTo((b.Part, b.First)));
         for (int from = 0, to; from < _patches.Count; from = to)
         {
@@ -81,7 +96,15 @@ internal sealed class SpeckSearch
             DrawAlone(first.Part, box, toImage, cancellationToken);
             for (int p = from; p < to; p++)
             {
-                if (IsMostlyHidden(_patches[p], p + 1) && PlaceOf(_patches[p], toModel) is Vector3 place)
+                if (!IsMostlyHidden(_patches[p], p + 1))
+                    continue;
+                if (!hasSkin)
+                {
+                    DrawSkin(toImage, cancellationToken);
+                    hasSkin = true;
+                }
+
+                if (ComesThrough(_patches[p], toModel) && PlaceOf(_patches[p], toModel) is Vector3 place)
                 {
                     double area = _patches[p].Count / (_views.PixelsPerMetre * _views.PixelsPerMetre);
                     found.Add(new SeenSpeck(_patches[p].Part, _patches[p].Around, view, place, area));
@@ -90,11 +113,12 @@ internal sealed class SpeckSearch
         }
     }
 
-    /// <summary>The connected patches of one part that are small and have only other parts round them.</summary>
+    /// <summary>The connected patches of one part that are small, but not too small to matter, and have only other parts round them.</summary>
     private void FindPatches(PixelBuffer image, CancellationToken cancellationToken)
     {
         _patches.Clear();
         _pixels.Clear();
+        Array.Clear(_isAround);
         Array.Clear(_visited);
         for (int y = 0; y < _height; y++)
         {
@@ -117,7 +141,7 @@ internal sealed class SpeckSearch
         }
     }
 
-    /// <summary>Visits all of the patch a pixel belongs to; null when it is too large or lies beside the background.</summary>
+    /// <summary>Visits all of the patch a pixel belongs to; null when it is too large or too small or lies beside the background.</summary>
     private Patch? Follow(int start)
     {
         int part = _partAt[start];
@@ -166,7 +190,11 @@ internal sealed class SpeckSearch
             }
         }
 
-        return isOpen || count > _most || _around.Count == 0 ? null : new Patch(part, MostOften(_around), first, count, box);
+        if (isOpen || count < _least || count > _most || _around.Count == 0)
+            return null;
+        foreach (int other in _around)
+            _isAround[other] = true;
+        return new Patch(part, MostOften(_around), first, count, box);
     }
 
     private static int MostOften(List<int> numbers)
@@ -183,8 +211,25 @@ internal sealed class SpeckSearch
         return best;
     }
 
+    /// <summary>How far away the skin is that each pixel beside a patch shows; infinitely far where a material may cut it away.</summary>
+    private void DrawSkin(in Matrix4x4 toImage, CancellationToken cancellationToken)
+    {
+        Array.Fill(_skin, float.PositiveInfinity);
+        Box near = _patches[0].Wide(_width, _height);
+        foreach (Patch patch in _patches)
+            near = near.With(patch.Wide(_width, _height));
+        for (int part = 1; part <= _nodes.Count; part++)
+        {
+            if (_isAround[part])
+                Draw(part, near, isAlone: false, toImage, cancellationToken);
+        }
+    }
+
     /// <summary>Draws one part as if there were no other, within a box: which pixels it covers, and how far away its nearest skin is.</summary>
-    private void DrawAlone(int part, in Box box, in Matrix4x4 toImage, CancellationToken cancellationToken)
+    private void DrawAlone(int part, in Box box, in Matrix4x4 toImage, CancellationToken cancellationToken) =>
+        Draw(part, box, isAlone: true, toImage, cancellationToken);
+
+    private void Draw(int part, in Box box, bool isAlone, in Matrix4x4 toImage, CancellationToken cancellationToken)
     {
         int node = _nodes[part - 1];
         ModelMesh mesh = _model.Meshes[_model.Nodes[node].Mesh!.Value];
@@ -211,12 +256,12 @@ internal sealed class SpeckSearch
                 if (t % 3072 == 0)
                     cancellationToken.ThrowIfCancellationRequested();
                 if (indices[t] < points.Length && indices[t + 1] < points.Length && indices[t + 2] < points.Length)
-                    DrawTriangle(part, box, points[indices[t]], points[indices[t + 1]], points[indices[t + 2]]);
+                    DrawTriangle(part, box, isAlone, points[indices[t]], points[indices[t + 1]], points[indices[t + 2]]);
             }
         }
     }
 
-    private void DrawTriangle(int part, in Box box, Vector3 a, Vector3 b, Vector3 c)
+    private void DrawTriangle(int part, in Box box, bool isAlone, Vector3 a, Vector3 b, Vector3 c)
     {
         Vector3 low = Vector3.Min(a, Vector3.Min(b, c));
         Vector3 high = Vector3.Max(a, Vector3.Max(b, c));
@@ -240,6 +285,13 @@ internal sealed class SpeckSearch
                     continue;
                 float depth = (float)((ofA * a.Z) + (ofB * b.Z) + (ofC * c.Z));
                 int at = (y * _width) + x;
+                if (!isAlone)
+                {
+                    if (_partAt[at] == part && depth < _skin[at])
+                        _skin[at] = depth;
+                    continue;
+                }
+
                 if (_drawn[at] == part && _depth[at] <= depth)
                     continue;
                 _drawn[at] = part;
@@ -283,6 +335,34 @@ internal sealed class SpeckSearch
         return count >= LeastCovered * patch.Count;
     }
 
+    /// <summary>
+    /// Whether the part goes on right under the skin round the patch, along enough of its edge. Where it only shows through
+    /// a gap, that skin lies well before it.
+    /// </summary>
+    private bool ComesThrough(in Patch patch, in Matrix4x4 toModel)
+    {
+        (int edge, int touching) = (0, 0);
+        double most = Touching / _views.PixelsPerMetre;
+        foreach (int at in Pixels(patch))
+        {
+            // No pixel of a patch lies at the image's border: such a one is open.
+            foreach (int next in (ReadOnlySpan<int>)[at - 1, at + 1, at - _width, at + _width])
+            {
+                if (_partAt[next] == patch.Part)
+                    continue;
+                edge++;
+                if (
+                    _drawn[next] == patch.Part
+                    && float.IsFinite(_skin[next])
+                    && Vector3.Distance(PointAt(next, _depth[next], toModel), PointAt(next, _skin[next], toModel)) < most
+                )
+                    touching++;
+            }
+        }
+
+        return touching >= LeastTouching * edge;
+    }
+
     /// <summary>The place on the part's skin that the patch's pixel nearest its middle shows.</summary>
     private Vector3? PlaceOf(in Patch patch, in Matrix4x4 toModel)
     {
@@ -304,13 +384,13 @@ internal sealed class SpeckSearch
                 (best, nearest) = (at, away);
         }
 
-        if (best < 0)
-            return null;
-        var seen = new Vector3(
-            (((best % _width) + 0.5f) / _width * 2) - 1,
-            1 - (((best / _width) + 0.5f) / _height * 2),
-            _depth[best]
-        );
+        return best < 0 ? null : PointAt(best, _depth[best], toModel);
+    }
+
+    /// <summary>The point of the model's space that a pixel shows at a depth.</summary>
+    private Vector3 PointAt(int at, float depth, in Matrix4x4 toModel)
+    {
+        var seen = new Vector3((((at % _width) + 0.5f) / _width * 2) - 1, 1 - (((at / _width) + 0.5f) / _height * 2), depth);
         Vector4 place = Vector4.Transform(seen, toModel);
         return new Vector3(place.X, place.Y, place.Z) / place.W;
     }

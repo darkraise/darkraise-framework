@@ -17,6 +17,9 @@ internal sealed class Measured
     private const int MostWorst = 8;
     private const int MostNotes = 8;
 
+    /// <summary>The small places lie all over a figure, and a small one may be the one that is seen.</summary>
+    private const int MostSpecks = 30;
+
     /// <summary>The share of a face that a part alone has to cover to be measured as that face.</summary>
     private const double Covering = 0.9;
 
@@ -35,6 +38,9 @@ internal sealed class Measured
 
     /// <summary>What the model's first clip does to it; null when <see cref="NotMeasured"/> says why.</summary>
     public required MotionFaults? Motion { get; init; }
+
+    /// <summary>Where a part comes through another at rest; null when <see cref="NotMeasured"/> says why.</summary>
+    public required PartSpecks? Specks { get; init; }
 
     public required IReadOnlyDictionary<string, string> NotMeasured { get; init; }
 
@@ -159,6 +165,17 @@ internal sealed class Measured
             notMeasured["motion"] = noMotion;
         }
 
+        PartSpecks? specks = null;
+        if (wanted.Part is not null)
+        {
+            notMeasured["specks"] = "one part alone has no other to come through";
+        }
+        else
+        {
+            specks = PartSpecks.Find(inParts.Value, cancellationToken: cancellationToken);
+            steps.Done("specks");
+        }
+
         // What was left out while the model was read or drawn; cameras show nothing of it.
         string[] leftOut =
         [
@@ -206,6 +223,7 @@ internal sealed class Measured
             Colours = colours,
             Face = face,
             Motion = motion,
+            Specks = specks,
             NotMeasured = notMeasured,
         };
         steps.Done("faults");
@@ -262,6 +280,21 @@ internal sealed class Measured
             return string.Create(
                 CultureInfo.InvariantCulture,
                 $"at rest at x {place.X:0.#}, y {place.Y:0.#}, row {place.Row:0.#}"
+            );
+        }
+    }
+
+    /// <summary>The small places where a part comes through another, in dots; null when they were not looked for.</summary>
+    public SpecksAnswer? DescribeSpecks(double metresPerDot, double groundRow)
+    {
+        return Specks is null ? null : new SpecksAnswer(Specks.All.Count, [.. Specks.All.Take(MostSpecks).Select(Told)]);
+
+        string Told(PartSpeck speck)
+        {
+            FigurePlace place = FigurePlace.Of(speck.Place, metresPerDot, groundRow);
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"{speck.Part} through {speck.Around}: {speck.Area / (metresPerDot * metresPerDot):0.#} dots² large, seen from turn {speck.Turn:0.#}, at x {place.X:0.#}, y {place.Y:0.#}, row {place.Row:0.#}"
             );
         }
     }

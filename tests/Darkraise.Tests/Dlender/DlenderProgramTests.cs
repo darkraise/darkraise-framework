@@ -146,6 +146,47 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public void Compare_names_the_places_where_a_part_comes_through_another()
+    {
+        string pinned = WriteModel(20, figure => figure.Oval("pin", 5, -8, 150, 10, 4.1, 10));
+
+        (_, JsonElement answer) = Run("compare", pinned, "--views", WriteViews(), "--out", In("out"));
+        (_, JsonElement alone) = Run("compare", pinned, "--views", WriteViews(), "--part", "pin", "--out", In("alone"));
+
+        // It is told beside "ok", without a bar.
+        Assert.True(answer.GetProperty("ok").GetBoolean(), answer.ToString());
+        Assert.False(answer.GetProperty("gates").TryGetProperty("specks", out _));
+        JsonElement specks = answer.GetProperty("specks");
+        Assert.Equal(1, specks.GetProperty("count").GetInt32());
+        string worst = Assert.Single(specks.GetProperty("worst").EnumerateArray()).GetString()!;
+        Assert.StartsWith("pin through body: ", worst, StringComparison.Ordinal);
+        Assert.Contains("dots² large, seen from turn 0", worst, StringComparison.Ordinal);
+        Assert.Matches("at x (4\\.[5-9]|5|5\\.[0-4]), y -10[0-9.]*, row 1(49\\.[5-9]|50|50\\.[0-4])$", worst);
+        Assert.False(alone.TryGetProperty("specks", out _));
+        Assert.Contains("alone", alone.GetProperty("notMeasured").GetProperty("specks").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_names_the_places_where_a_part_comes_through_another()
+    {
+        const string Pinned = """
+            { "dlender": 1, "name": "pinned", "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+              { "name": "body", "shape": "loft", "rows": { "10": [-30, 30, -30, 30], "200": [-30, 30, -30, 30] } },
+              { "name": "pin", "shape": "tube", "columns": 8, "path": [[0, -10, 100, 3], [0, -31, 100, 0.6]] } ] }
+            """;
+
+        (int code, JsonElement answer) = Run("build", Write("pinned.json", Pinned), "--out", In("out"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(1, answer.GetProperty("specks").GetProperty("count").GetInt32());
+        Assert.StartsWith(
+            "pin through body: ",
+            answer.GetProperty("specks").GetProperty("worst")[0].GetString(),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public void What_is_not_measured_is_said_with_its_reason()
     {
         string coloured = WriteColoured("right.glb");
@@ -357,6 +398,14 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.Equal(255, cutout.GetRow(0, 150)[(80 * 4) + 3]);
         using PixelBuffer zoom = Open(files.GetProperty("zoom.front").GetString()!);
         Assert.True(zoom.Width > 800);
+    }
+
+    [Fact]
+    public void Look_without_out_leaves_the_folder_of_the_rounds_alone()
+    {
+        Assert.Equal("dlender-look", Path.GetFileName(OutputFiles.FolderOf(null, LookCommand.UsualFolder)));
+        Assert.Equal("dlender-out", Path.GetFileName(OutputFiles.FolderOf(null)));
+        Assert.Equal(In("mine"), OutputFiles.FolderOf(In("mine"), LookCommand.UsualFolder));
     }
 
     [Fact]
@@ -812,6 +861,12 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.Contains("dlender look", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("dlender build", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("dlender compare", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("dlender-look", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("\"specks\"", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("\"poking\" is a fault", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("\"sinking\" is none", output.ToString(), StringComparison.Ordinal);
+        string numbers = output.ToString().Split("4000")[1].Split("1000")[0];
+        Assert.Contains("views", numbers, StringComparison.Ordinal);
         string only = output.ToString().Split("--only <part>")[1].Split("--zoom")[0];
         foreach (string word in new[] { "outlines", "colours", "copied", "walk" })
             Assert.Contains(word, only, StringComparison.Ordinal);

@@ -39,7 +39,9 @@ internal static class HelpText
                                  colour, in columns and rows of the picture; may be given often
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
             --strict             also: at most 5 % of the triangles from raw points, 300 numbers for the shape of a part, 4000
-                                 for all shapes; of a painted figure at most 5 % of its surface copied (picture, table), and
+                                 for the whole file, which are all it holds but those of paint, bones and walk: shapes,
+                                 modifiers and guides, and a views block typed into it too, but not one in a file of its
+                                 own; of a painted figure at most 5 % of its surface copied (picture, table), and
                                  1000 numbers for paint, bones and walk together
 
         dlender compare <model> --views <views file> | front=<picture> …
@@ -63,14 +65,19 @@ internal static class HelpText
                                  a piece of the picture and beside it the same piece of the model, enlarged and in
                                  colour, in columns and rows of the picture; may be given often
 
-        All: --out <folder>      where files are written (dlender-out)
+        All: --out <folder>      where files are written (dlender-out; for look dlender-look, so that the folder of the
+                                 rounds holds nothing else)
 
         In the answer of build and compare "gates" are the numbers with their bars, and "notMeasured" says what has no
         number and why: "ok" says nothing about that; "model" there is what could not be read or drawn of a model, such as
         a missing picture. A colour's distance is that of CIELAB: 2 is hardly seen, 100 is
         white from black. compare.png and figure.png show a model in its colours when it has any, and compare.grey.png
-        and figure.grey.png beside them its shape. "motion" is what the clip does: its places are those of the figure at
-        rest, and "sinking", parts that go into others, is told without a bar. "steps" are the seconds each step took.
+        and figure.grey.png beside them its shape. "motion" is what the clip does, its places are those of the figure at
+        rest: "poking" is a fault and has a bar, a part hidden at rest that comes out through the part that hides it, as a
+        knee does through trousers; "sinking" is none, skin that goes into another part, as at the inside of a bent elbow.
+        "specks" are small places where a part comes through another at rest, as the tip of a lock does that went through a
+        collar: the part that comes through, the part round it, how large it is seen and from which turn, and where. They
+        have no bar, and in hair some are meant: look at each with a zoom. "steps" are the seconds each step took.
 
         Measures: x in dots from the figure's middle towards its own left, y towards its back, r the picture's row,
         downwards. A turn is how far the viewer has walked round the figure: 0 front, 90 its own left side, 180 back,
@@ -117,8 +124,9 @@ internal static class HelpText
                   of a figure that moves no torn edge, its lowest point at most {bars.GroundGap} mm from the ground and at most
                   {bars.PokingPercent} % of its surface come through other parts.
                   With --strict also: at most {bars.RawPercent} % of the triangles from raw points, at most {bars.PartNumbers} numbers
-                  for the shape of a part and {bars.FileNumbers} for all shapes; and of a painted figure at most {bars.CopiedPercent} % of the
-                  surface copied by the layers picture and table, and {bars.PaintRigNumbers} numbers for paint, bones and walk together.
+                  for the shape of a part and {bars.FileNumbers} for the whole file without paint, bones and walk; and of a
+                  painted figure at most {bars.CopiedPercent} % of the surface copied by the layers picture and table, and
+                  {bars.PaintRigNumbers} numbers for paint, bones and walk together.
                   A part alone (--only) has no bar for outlines, colours and what is copied, and no walk.
                 dlender format <name> prints the page of a shape, modifier or layer, or of rig, bones or walk.
                 """

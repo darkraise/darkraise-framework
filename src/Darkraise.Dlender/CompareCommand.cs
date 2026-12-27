@@ -85,6 +85,7 @@ internal static class CompareCommand
             Colours = measured.ColoursAnswer,
             Face = measured.FaceAnswer,
             Motion = measured.DescribeMotion(references.MetresPerDot, references.GroundRow),
+            Specks = measured.DescribeSpecks(references.MetresPerDot, references.GroundRow),
             MeshFaults = measured.DescribeFaults(references.MetresPerDot, references.GroundRow),
             EmptyTriangles = measured.Faults.EmptyTriangles,
             Parts = parts.GroupBy(part => part.Name).ToDictionary(same => same.Key, same => same.Sum(part => part.Triangles)),

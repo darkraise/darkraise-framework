@@ -20,8 +20,8 @@ internal sealed class OutputFiles(string folder) : IDisposable
     /// <summary>What was written: a name for each file and its path.</summary>
     public Dictionary<string, string> Written { get; } = [];
 
-    /// <summary>The whole path of the folder given with <c>--out</c>.</summary>
-    public static string FolderOf(string? given) => Path.GetFullPath(given ?? "dlender-out");
+    /// <summary>The whole path of the folder given with <c>--out</c>, or of the usual one.</summary>
+    public static string FolderOf(string? given, string usual = "dlender-out") => Path.GetFullPath(given ?? usual);
 
     public void WritePicture(string name, string file, PixelBuffer picture, CancellationToken cancellationToken) =>
         Write(

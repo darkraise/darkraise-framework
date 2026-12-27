@@ -7,6 +7,9 @@ namespace Darkraise.Dlender;
 /// <summary><c>dlender look</c>: what the reference pictures say, measured.</summary>
 internal static class LookCommand
 {
+    /// <summary>Not the folder of build and compare: that one counts the rounds of a figure.</summary>
+    internal const string UsualFolder = "dlender-look";
+
     private const double UsualHeight = 1.7;
     private const int UsualStep = 20;
 
@@ -16,7 +19,7 @@ internal static class LookCommand
         int step = (int)(arguments.Number("--rows", 1, 10_000) ?? UsualStep);
         var zooms = Zooms.Of(arguments);
         string? views = arguments.Text("--views");
-        using var files = new OutputFiles(OutputFiles.FolderOf(arguments.Text("--out")));
+        using var files = new OutputFiles(OutputFiles.FolderOf(arguments.Text("--out"), UsualFolder));
         arguments.RefuseOthers();
         if (arguments.Files.Count > (views is null ? 1 : 0))
             throw new ArgumentsException("one file with the views is expected: dlender look <file>");

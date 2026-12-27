@@ -125,6 +125,10 @@ internal abstract class FigureAnswer : Answer
     [JsonPropertyOrder(-5)]
     public required MotionAnswer? Motion { get; init; }
 
+    /// <summary>Where a part comes through another at rest, or null when only one part was looked at.</summary>
+    [JsonPropertyOrder(-5)]
+    public required SpecksAnswer? Specks { get; init; }
+
     [JsonPropertyOrder(-5)]
     public required IReadOnlyList<string> MeshFaults { get; init; }
 
@@ -200,6 +204,10 @@ internal sealed record MotionAnswer(
     double? SinkingPercent,
     IReadOnlyList<string>? Sinking
 );
+
+/// <param name="Count">How many small places there are where a part comes through another.</param>
+/// <param name="Worst">The largest of them, the largest first.</param>
+internal sealed record SpecksAnswer(int Count, IReadOnlyList<string> Worst);
 
 /// <summary>JSON put into the answer as it is, so that short lists stay on one line.</summary>
 [JsonConverter(typeof(RawConverter))]

@@ -6,10 +6,11 @@ using Darkraise.Models.Rendering;
 namespace Darkraise.Models.Comparing;
 
 /// <summary>
-/// The small places where one part of a model shows through another at rest, as a lock of hair that comes through a collar
-/// does. The model is looked at from eight sides. A place is told when it is small beside the figure, when only other
-/// parts lie round it, and when most of its part is hidden just there: a button that lies whole on a coat is none. So is a
-/// needle that is as thin where it is hidden as where it is seen.
+/// The small places where one part of a model comes through another at rest, as a lock of hair does whose tip has gone through
+/// a collar. The model is looked at from sixteen sides. A place is told when it is small beside the figure, when only other
+/// parts lie round it, when at least half of its part is hidden just there, and when the part goes on right under the skin
+/// round it: neither a button that lies on a coat nor a neck seen between two locks is one. Nor is a long spike, most of
+/// whose edge stands free.
 /// </summary>
 /// <remarks>
 /// A part is a node with a mesh; <see cref="ModelPieces.TakeApart"/> gives a model of one mesh its parts. A part whose
@@ -24,9 +25,12 @@ public sealed class PartSpecks
     /// <summary>A place is smaller than this share of the figure's height squared.</summary>
     internal const double MostShare = 1e-4;
 
+    /// <summary>And at least this share of it: four pixels of a side drawn at <see cref="MostHeight"/>.</summary>
+    internal const double LeastShare = 4e-6;
+
     private const int LeastHeight = 64;
 
-    private static readonly double[] s_turns = [0, 45, 90, 135, 180, 225, 270, 315];
+    private static readonly double[] s_turns = [.. Enumerable.Range(0, 16).Select(side => side * 22.5)];
 
     private PartSpecks(IReadOnlyList<PartSpeck> all) => All = all;
 
