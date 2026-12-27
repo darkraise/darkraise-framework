@@ -44,11 +44,11 @@ internal sealed class PageCopier
 
     /// <summary>Notes a page, so that links lead to it, and the fields on it.</summary>
     /// <param name="page">The page.</param>
-    /// <param name="copy">What it becomes.</param>
     /// <param name="names">The names of the form's fields that are taken.</param>
-    internal void Prepare(PdfPage page, PdfReference copy, FieldNames names)
+    internal void Prepare(PageEntry page, FieldNames names)
     {
-        if (!_pages.TryAdd(page.Dictionary, copy) || page.Dictionary.GetArray("Annots") is not { } notes)
+        PdfDictionary dictionary = page.Page!.Dictionary;
+        if (!_pages.TryAdd(dictionary, page.Reference) || (page.Dictionary ?? dictionary).GetArray("Annots") is not { } notes)
             return;
         for (int i = 0; i < notes.Count; i++)
         {
@@ -77,7 +77,15 @@ internal sealed class PageCopier
     internal PdfObject Translate(PdfObject value)
     {
         _cancellationToken.ThrowIfCancellationRequested();
-        _work.Charge(ValueBytes);
+        _work.Charge(
+            ValueBytes
+                + value switch
+                {
+                    PdfString text => text.Bytes.Length,
+                    PdfName name => name.Value.Length,
+                    _ => 0,
+                }
+        );
         return value switch
         {
             PdfReference reference when reference.IsOf(_source) => Copy(reference),
@@ -144,6 +152,7 @@ internal sealed class PageCopier
         var all = new Dictionary<string, PdfObject>(dictionary.Count);
         foreach ((string key, PdfObject value) in dictionary.Entries)
         {
+            _work.Charge(key.Length);
             // The tree of tags stays behind.
             if (key is not ("StructParent" or "StructParents"))
                 all[key] = Translate(value);
@@ -216,7 +225,10 @@ internal sealed class PageCopier
         return page is not null && _pages.TryGetValue(page, out PdfReference? copy)
             ? Values.Array([
                 copy,
-                .. place.Items.Skip(1).Take(MostNumbers).Select(item => item is PdfName or PdfNumber ? item : PdfNull.Instance),
+                .. place
+                    .Items.Skip(1)
+                    .Take(MostNumbers)
+                    .Select(item => item is PdfName or PdfNumber ? Translate(item) : PdfNull.Instance),
             ])
             : null;
     }

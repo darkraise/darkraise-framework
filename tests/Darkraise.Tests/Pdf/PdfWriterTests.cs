@@ -356,7 +356,7 @@ public sealed class PdfWriterTests
     }
 
     [Fact]
-    public void A_page_that_is_the_encryption_too_is_not_drawn_on()
+    public void A_page_that_is_the_encryption_too_becomes_one_of_its_own()
     {
         byte[] locked = PdfWritten.Write(
             "both",
@@ -367,11 +367,15 @@ public sealed class PdfWriterTests
         string encryption = Regex.Match(file, @"/Encrypt (\d+) 0 R").Groups[1].Value;
         file = Regex.Replace(file, @"/Kids \[\d+ 0 R", $"/Kids [{encryption} 0 R");
 
-        using PdfDocument document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
-        using var writer = PdfWriter.Append(document, new MemoryStream());
+        byte[] written = PdfWritten.Append(
+            "both-drawn",
+            Encoding.Latin1.GetBytes(file),
+            (writer, document) => writer.DrawOn(document.Pages[0]).AddLink(new RectD(0, 0, 10, 10), "http://a")
+        );
 
-        writer.DrawOn(document.Pages[0]).Dispose();
-        Assert.Throws<MalformedFileException>(writer.Finish);
+        using PdfDocument document = PdfDocument.Open(written);
+        Assert.False(document.IsRepaired);
+        Assert.Equal(1, Assert.Single(document.Pages).Dictionary.GetArray("Annots")!.Count);
     }
 
     [Fact]

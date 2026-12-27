@@ -136,6 +136,88 @@ public sealed class PdfConformanceTests
 
     [Theory]
     [MemberData(nameof(Files))]
+    public void A_flat_form_shows_what_its_fields_did(string name)
+    {
+        CorpusGate.SkipOrFail(Asset, file => Path.Combine(Folder, file), "cases/pdfium.zip");
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        using JsonDocument cases = ReadCases();
+        cases.RootElement.GetProperty("files").GetProperty(name).TryGetProperty("password", out JsonElement password);
+        string word = password.ValueKind == JsonValueKind.String ? password.GetString()! : "";
+        byte[] file = ReadFile(name),
+            flat;
+        PdfDocument source;
+        try
+        {
+            source = PdfDocument.Open(file, new PdfOpenOptions { Password = word }, cancellationToken);
+        }
+        catch (FileFormatException)
+        {
+            return;
+        }
+
+        using (source)
+        {
+            if (source.GetForm(cancellationToken) is not { } form)
+                return;
+            WriteFields(name, form);
+            flat = PdfWritten.Append(
+                "flat-" + Path.GetFileNameWithoutExtension(name),
+                file,
+                (writer, _) =>
+                {
+                    writer.FieldFont = PdfWritten.Load();
+                    writer.FlattenForm();
+                },
+                password: word
+            );
+            using PdfDocument written = PdfDocument.Open(flat, new PdfOpenOptions { Password = word }, cancellationToken);
+            Assert.Null(written.GetForm(cancellationToken));
+            Assert.Equal(source.Pages.Count, written.Pages.Count);
+            foreach (PdfPage page in source.Pages)
+            {
+                // A field without a look is drawn by the writer alone.
+                if (
+                    form
+                        .Fields.SelectMany(field => field.Widgets)
+                        .All(widget => widget.Dictionary.GetDictionary("AP") is not null)
+                )
+                    Assert.Equal(Hash(page), Hash(written.Pages[page.Index]));
+            }
+        }
+
+        string Hash(PdfPage page)
+        {
+            var options = new PdfRenderOptions { Scale = Math.Min(1, 600 / Math.Max(page.Width, page.Height)) };
+            try
+            {
+                using Darkraise.Imaging.Pixels.PixelBuffer picture = page.Render(options, cancellationToken);
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                for (int y = 0; y < picture.Height; y++)
+                    hash.AppendData(picture.GetRow(0, y));
+                return Convert.ToHexString(hash.GetHashAndReset());
+            }
+            catch (FileFormatException error)
+            {
+                return error.GetType().Name;
+            }
+        }
+    }
+
+    private static void WriteFields(string name, Darkraise.Pdf.Forms.PdfForm form)
+    {
+        if (Environment.GetEnvironmentVariable("DARKRAISE_PDF_WRITTEN") is not { Length: > 0 } folder)
+            return;
+        var all = form.Fields.Select(field =>
+            new object[] { field.Name, field.Kind.ToString(), field.Value, field.Places.Count }
+        );
+        File.WriteAllText(
+            Path.Combine(folder, Path.ChangeExtension(name, ".json").Replace('/', '_')),
+            JsonSerializer.Serialize(all)
+        );
+    }
+
+    [Theory]
+    [MemberData(nameof(Files))]
     public void A_file_says_what_pdfium_finds_in_it(string name)
     {
         CorpusGate.SkipOrFail(Asset, file => Path.Combine(Folder, file), "cases/pdfium.zip");

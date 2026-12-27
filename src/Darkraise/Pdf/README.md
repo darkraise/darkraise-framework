@@ -101,7 +101,38 @@ valid for what it signed. `AddPage`, `DrawOn` (over or beneath what a page has, 
 than the file. A damaged file is written anew with the objects that were found, which ends its signatures. The permissions of a file
 are not looked at; that is the host's part.
 
-Not in it: filling forms, signing, taking pages out or over from other files, tags for screen readers, and PDF/A.
+Pages can be moved, turned and taken out (`MovePage`, `TurnPage`, `RemovePage`), and `AddPage` and `AddPages` copy pages of other
+documents, with what they show, their links to each other, their notes, their form fields and their layers. A field whose name is
+taken gets another (`name-2`), and a copied signature loses its value. What a removed page held stays in a file that is added to; a
+copy of the other pages into a new file is without it.
+
+Not in it: signing, tags for screen readers, and PDF/A.
+
+## Forms
+
+```csharp
+using PdfDocument document = PdfDocument.Open("form.pdf");
+PdfForm form = document.GetForm()!;
+using FileStream output = File.Create("filled.pdf");
+using var writer = PdfWriter.Append(document, output);
+if (form.TryGetField("person.name", out PdfField? name))
+    writer.SetField(name, "Ann");
+writer.Finish();
+```
+
+`PdfDocument.GetForm` lists the fields (namespace `Darkraise.Pdf.Forms`) with their full names, kinds, values, entries and places
+on the pages, those included that only a page knows. Fields of one name are one field.
+
+`PdfWriter.SetField` gives a field its value and draws how it looks with it: text in one or several lines or in cells, lists, and
+buttons, whose own looks are used where the file has them. The text is written in the field's font. When that has not every
+character, `PdfWriter.FieldFont` is used, and without one `Finish` throws. A value the field does not take is refused, but
+whether a field is read-only is the host's to heed.
+
+`PdfWriter.FlattenForm` makes the fields a part of what the pages show and takes the form out, also from pages that are copied. A
+field without a look gets one. Notes that lay beneath a field then lie over it.
+
+A form's scripts are not run, so values that others are calculated from do not change those. A form in the format XFA
+(`PdfForm.HasXfa`) is neither read nor changed, and a program that shows it shows the old values.
 
 ## Bookmarks and attachments
 
@@ -147,7 +178,8 @@ read until they take about 256 MiB, and reads them again after that.
 | `Fonts` | the kinds of font, maps of codes (`CMap`, `ToUnicodeMap`), the 14 standard fonts, and `FontRepair` for damaged ones |
 | `Color` | colour spaces and functions; `Data` has PDFium's table of CMYK colours |
 | `Rendering` | `PageRenderer` draws what `ContentReader` found on a `Canvas`; pictures, glyph masks, shadings, patterns, layers and notes have files of their own |
-| `Writing` | `PdfFileWriter` (objects, object streams, cross-references), `SyntaxWriter` (values and operators), `FontWriter`, `ShadingWriter`, `PictureWriter`, `TextWriter`, and `PdfWriter` and `PdfPageWriter` over them |
+| `Forms` | `FormReader` finds the fields of a form |
+| `Writing` | `PdfFileWriter` (objects, object streams, cross-references), `SyntaxWriter` (values and operators), `FontWriter`, `ShadingWriter`, `PictureWriter`, `TextWriter`, `PageCopier` (pages of other files), `FormFiller` and `FieldLook` (values and looks of fields), and `PdfWriter` and `PdfPageWriter` over them |
 | `Text` | `PageTextReader` (PDFium's order, gaps and hyphens) and `LayoutReader` (words, lines and blocks) |
 
 `tools/pdf/fonts_generate.py` writes `Fonts/Data` and the `.g.cs` tables from PDFium's sources, and `color_generate.py` writes
@@ -156,6 +188,6 @@ read until they take about 256 MiB, and reads them again after that.
 The module names nothing of the framework but `Darkraise.IO`, `Darkraise.Text.Fonts`, `Darkraise.Text.Unicode`,
 `Darkraise.Text.Shaping`, `Darkraise.Graphics`, the engine's codecs, colours, pixels and primitives, and the exceptions of file formats
 (`PdfLayeringTests`). Its corpus is PDFium's test files (`tests/assets/verification/conformance/pdf`), checked against PDFium and
-qpdf, pictures included; its fuzz targets are `pdf-read`, which adds to each file too, and
+qpdf, pictures included; its fuzz targets are `pdf-read`, which adds to each file, copies its pages and fills its form too, and
 `pdf-draw`. The writer's tests draw each scene on a `Canvas` and on a page and compare the two. With `DARKRAISE_PDF_WRITTEN` set to
 a folder they keep their files there, for qpdf, PDFium and poppler to check.

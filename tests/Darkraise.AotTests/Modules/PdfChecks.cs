@@ -4,6 +4,7 @@ using Darkraise.Graphics;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Pdf;
+using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Security;
 using Darkraise.Pdf.Text;
@@ -36,6 +37,7 @@ internal static class PdfChecks
         checks.Add(new("Pdf/Color", "Spaces and functions give colours", Colors));
         checks.Add(new("Pdf/Rendering", "Paths, pictures, masks and glyphs are drawn", Rendering));
         checks.Add(new("Pdf/Writing", "Written pages, texts and pictures are read", Writing));
+        checks.Add(new("Pdf/Forms", "A form is filled and made flat", Forms));
         checks.Add(new("Pdf/Security", "Encrypted texts are read", Security));
     }
 
@@ -75,6 +77,24 @@ internal static class PdfChecks
             "in",
             Stream("/Subtype/Form/Resources<</Font<</F<</Subtype/Type1/BaseFont/Courier>>>>>>", "BT/F 9 Tf 9 9 Td(in)Tj ET")
         );
+
+    private static void Forms(CheckContext context)
+    {
+        using PdfDocument document = PdfDocument.Open(
+            Show("", "", "/AcroForm<</Fields[5 0 R]>>", "<</T(a)/Subtype/Widget/FT/Tx/DA(/F 9 Tf)/Rect[0 0 90 20]>>")
+        );
+        PdfField? field = document.GetForm()?.Fields.SingleOrDefault();
+        context.Require(field is { Name: "a", Kind: PdfFieldKind.Text }, $"{field?.Name}, {field?.Kind}");
+        using var output = new MemoryStream();
+        using (var writer = PdfWriter.Append(document, output))
+        {
+            writer.SetField(field!, "one");
+            writer.Finish();
+        }
+
+        using PdfDocument filled = PdfDocument.Open(output.ToArray());
+        context.Require(filled.GetForm()?.Fields[0].Value == "one", "the value is not there");
+    }
 
     private static void Fonts(CheckContext context) =>
         RequireText(

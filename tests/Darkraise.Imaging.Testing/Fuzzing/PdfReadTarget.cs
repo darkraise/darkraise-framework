@@ -1,6 +1,7 @@
 using System.Text;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Pdf;
+using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Text;
 using Darkraise.Pdf.Writing;
@@ -94,6 +95,7 @@ public static class PdfReadTarget
 
         CheckWriting(document, context.CancellationToken);
         CheckCopying(document, context.CancellationToken);
+        CheckForm(document, context.CancellationToken);
     }
 
     // What is added to a file is there afterwards, and so are the pages it had.
@@ -152,6 +154,84 @@ public static class PdfReadTarget
             copy = written.Pages[0];
         if (copy.CropBox != last.CropBox || copy.Rotation != last.Rotation)
             throw new InvalidOperationException("A copied page has another size.");
+    }
+
+    // Fields have the values they were given, and a flat form has none.
+    private static void CheckForm(PdfDocument document, CancellationToken cancellationToken)
+    {
+        const int MostFields = 20;
+        byte[] filled,
+            flat;
+        var values = new Dictionary<string, string>();
+        try
+        {
+            if (document.GetForm(cancellationToken) is not { } form)
+                return;
+            filled = Append(
+                document,
+                writer =>
+                {
+                    foreach (PdfField field in form.Fields.Take(MostFields))
+                    {
+                        string? value = field.Kind switch
+                        {
+                            PdfFieldKind.Text => "1",
+                            PdfFieldKind.DropDown or PdfFieldKind.ListBox when field.Options.Count > 0 => field.Options[^1].Value,
+                            PdfFieldKind.CheckBox or PdfFieldKind.RadioButtons => field
+                                .Places.Select(place => place.State)
+                                .LastOrDefault(state => state is not null),
+                            _ => null,
+                        };
+                        // Two fields of one name and other kinds cannot be told apart.
+                        if (string.IsNullOrEmpty(value) || !form.TryGetField(field.Name, out PdfField? named) || named != field)
+                            continue;
+                        try
+                        {
+                            writer.SetField(field, value);
+                            values[field.Name] = value;
+                        }
+                        catch (MalformedFileException) { }
+                    }
+                },
+                cancellationToken
+            );
+            flat = Append(document, writer => writer.FlattenForm(), cancellationToken);
+        }
+        catch (FileFormatException)
+        {
+            return;
+        }
+        // The file's fonts have not every character, and there is no other here.
+        catch (InvalidOperationException error)
+            when (error.Message.Contains(nameof(PdfWriter.FieldFont), StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        using PdfDocument written = Open(filled, cancellationToken);
+        PdfForm? after = written.GetForm(cancellationToken);
+        if (written.IsRepaired || written.Pages.Count != document.Pages.Count)
+            throw new InvalidOperationException($"Of {document.Pages.Count} pages {written.Pages.Count} are in the filled file.");
+        foreach ((string name, string value) in values)
+        {
+            if (after is null || !after.TryGetField(name, out PdfField? field) || field.Value != value)
+                throw new InvalidOperationException($"The field '{name}' has not the value '{value}'.");
+        }
+
+        using PdfDocument plain = Open(flat, cancellationToken);
+        if (plain.IsRepaired || plain.Pages.Count != document.Pages.Count)
+            throw new InvalidOperationException($"Of {document.Pages.Count} pages {plain.Pages.Count} are in the flat file.");
+        if (plain.GetForm(cancellationToken) is { Fields.Count: > 0 })
+            throw new InvalidOperationException("A flat file has a form.");
+    }
+
+    private static byte[] Append(PdfDocument document, Action<PdfWriter> write, CancellationToken cancellationToken)
+    {
+        using var output = new MemoryStream();
+        using var writer = PdfWriter.Append(document, output, cancellationToken: cancellationToken);
+        write(writer);
+        writer.Finish();
+        return output.ToArray();
     }
 
     private static void CheckText(PdfPage page, CancellationToken cancellationToken)

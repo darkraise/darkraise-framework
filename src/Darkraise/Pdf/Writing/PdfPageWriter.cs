@@ -372,17 +372,7 @@ public sealed class PdfPageWriter : IDisposable
         PdfObject contents;
         if (_isAddition)
         {
-            var drawn = new SyntaxWriter();
-            drawn.Raw(_isBeneath ? "q\n" : "\nQ q\n").Raw(_level.Content.Written.Span).Operator("Q");
-            PdfReference own = file.AddStream(PdfDictionary.Empty, drawn.Written);
-            PdfObject[] before =
-                _page["Contents"] is PdfArray several ? [.. several.Items]
-                : _page.GetWritten("Contents") is { } one and not PdfNull ? [one]
-                : [];
-            // What the page changes, it changes for itself.
-            contents = _isBeneath
-                ? Values.Array([own, .. before])
-                : Values.Array([file.AddStream(PdfDictionary.Empty, "q\n"u8.ToArray()), .. before, own]);
+            contents = PageEntry.AddContent(file, _page, _level.Content.Written, _isBeneath);
         }
         else
         {

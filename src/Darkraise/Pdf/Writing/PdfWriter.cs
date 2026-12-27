@@ -4,10 +4,12 @@ using Darkraise.Graphics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Navigation;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Security;
 using Darkraise.Text.Fonts;
+using Darkraise.Text.Shaping;
 
 namespace Darkraise.Pdf.Writing;
 
@@ -22,12 +24,15 @@ public sealed class PdfWriter : IDisposable
     // Beyond it programs refuse a page, as ISO 32000-1, annex C says.
     private const double LargestPage = 14_400;
 
+    // What a box is called when it is ticked, where the file does not say.
+    internal const string On = "Yes";
+
     private readonly PdfFile? _source;
     private readonly PdfReference _pageTree;
     private readonly List<PageEntry> _pages = [];
     private readonly Dictionary<PdfPage, PageEntry> _own = [];
     private readonly Dictionary<PdfDocument, PageCopier> _copiers = [];
-    private bool _isArranged;
+    private readonly FormFiller _filler;
     private readonly List<PdfPageWriter> _open = [];
     private readonly List<Action> _atEnd = [];
     private readonly List<(PdfString Name, PdfObject File)> _attachments = [];
@@ -37,7 +42,12 @@ public sealed class PdfWriter : IDisposable
     private readonly ConditionalWeakTable<Paint, PdfReference> _colors = [];
     private readonly ConditionalWeakTable<Paint, PdfReference> _alphas = [];
     private readonly HashSet<int> _changed = [];
+
+    // What the trailer names, which is written at the end.
+    private readonly HashSet<int> _reserved = [];
     private readonly PdfDictionary _trailer;
+    private bool _isArranged;
+    private bool _isFlat;
 
     /// <summary>Starts a new file.</summary>
     /// <param name="output">Where it is written to. It stays open.</param>
@@ -47,6 +57,7 @@ public sealed class PdfWriter : IDisposable
     {
         ArgumentNullException.ThrowIfNull(output);
         (Options, CancellationToken) = (options ?? new PdfWriterOptions(), cancellationToken);
+        _filler = new FormFiller(this);
         PdfDictionary? encryption = null;
         PdfSecurity? security = Options.Encryption is { } wanted ? PdfSecurity.Create(wanted, out encryption) : null;
         File = new PdfFileWriter(output, Options.UsesObjectStreams, Options.Compression, security);
@@ -57,12 +68,20 @@ public sealed class PdfWriter : IDisposable
     private PdfWriter(PdfDocument document, Stream output, PdfWriterOptions options, CancellationToken cancellationToken)
     {
         (Options, CancellationToken, _source) = (options, cancellationToken, document.File);
+        _filler = new FormFiller(this);
         IReadOnlyList<PdfPage> pages = document.Pages;
         File = new PdfFileWriter(output, _source, options.Compression, cancellationToken);
+        PdfDictionary trailer = _source.Trailer;
+        foreach (string key in (ReadOnlySpan<string>)["Root", "Info", "Encrypt"])
+        {
+            if (trailer.GetWritten(key) is PdfReference one)
+                _reserved.Add(one.Number);
+        }
+
         foreach (PdfPage page in pages)
         {
-            // One that is written inside another object, or is a stream too, becomes an object of its own.
-            bool isPart = page.Number <= 0 || _source.Load(page.Number) is PdfStream;
+            // One that is written inside another object, or is something else too, becomes an object of its own.
+            bool isPart = page.Number <= 0 || _reserved.Contains(page.Number) || _source.Load(page.Number) is PdfStream;
             _isArranged |= isPart;
             PdfReference reference = isPart ? File.Reserve() : new PdfReference(_source, page.Number, 0);
             var entry = new PageEntry(reference, page.CropBox, page.Rotation) { Page = page };
@@ -70,23 +89,32 @@ public sealed class PdfWriter : IDisposable
             _own.Add(page, entry);
         }
 
-        PdfDictionary trailer = _source.Trailer;
         _trailer = Values.Dictionary(
             ("Root", trailer.GetWritten("Root")),
             ("Info", trailer.GetWritten("Info")),
             ("Encrypt", trailer.GetWritten("Encrypt"))
         );
         // A page may stand in the place of the tree, which then needs a tree around it.
+        bool isTree =
+            _source.Root.GetWritten("Pages") is PdfReference { Resolved: PdfDictionary root }
+            && root.GetArray("Kids") is not null;
         _pageTree =
-            _source.Root.GetWritten("Pages") is PdfReference tree
-            && tree.Resolved is PdfDictionary root
-            && root.GetArray("Kids") is not null
+            isTree && _source.Root.GetWritten("Pages") is PdfReference tree && !_reserved.Contains(tree.Number)
                 ? tree
                 : File.Reserve();
+        // The pages of one that cannot be changed get another around them.
+        _isArranged |=
+            isTree && _pages.Count > 0 && _source.Root.GetWritten("Pages") is PdfReference old && old.Number != _pageTree.Number;
     }
 
     /// <summary>The bookmarks of the file, which are written after those a file already has.</summary>
     public IList<PdfBookmark> Bookmarks { get; } = [];
+
+    /// <summary>
+    /// What draws the text of a form field whose own font has not all its characters; null when there is none, and such a text
+    /// is refused.
+    /// </summary>
+    public ShapingFont? FieldFont { get; set; }
 
     /// <summary>How many pages the file has so far.</summary>
     public int PageCount => _pages.Count;
@@ -226,6 +254,83 @@ public sealed class PdfWriter : IDisposable
         if (degrees % 90 != 0)
             throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "A page is turned by quarters.");
         entry.Turn(degrees);
+    }
+
+    /// <summary>
+    /// Gives a form field a value, and draws it as it looks with it. The scripts of the form, which may calculate or check
+    /// values, are not run.
+    /// </summary>
+    /// <param name="field">The field, of the document that is added to.</param>
+    /// <param name="value">
+    /// A text; the <see cref="PdfFieldOption.Value"/> of an entry; the <see cref="PdfFieldPlace.State"/> of the button that is
+    /// on. Empty for none.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The field is of another document, or does not take the value: its text is too long, or there is no such entry or state.
+    /// </exception>
+    /// <exception cref="MalformedFileException">The field is written inside another object, which cannot be changed.</exception>
+    /// <remarks>
+    /// <see cref="Finish"/> throws <see cref="InvalidOperationException"/> when neither the field's font nor
+    /// <see cref="FieldFont"/> can write the text.
+    /// </remarks>
+    public void SetField(PdfField field, string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        SetField(field, value.Length == 0 ? [] : [value]);
+    }
+
+    /// <summary>Ticks a box, or takes the tick away.</summary>
+    /// <param name="field">The field, of the document that is added to.</param>
+    /// <param name="isOn">Whether it is ticked.</param>
+    /// <exception cref="ArgumentException">The field is of another document, or no box to tick.</exception>
+    /// <exception cref="MalformedFileException">The field is written inside another object, which cannot be changed.</exception>
+    public void SetField(PdfField field, bool isOn)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        if (field.Kind != PdfFieldKind.CheckBox)
+            throw new ArgumentException($"The field '{field.Name}' is no box to tick.", nameof(field));
+        SetField(field, isOn ? [field.Places.Select(place => place.State).FirstOrDefault(state => state is not null) ?? On] : []);
+    }
+
+    /// <summary>Gives a form field its values, of which only a list may take several.</summary>
+    /// <param name="field">The field, of the document that is added to.</param>
+    /// <param name="values">The values; none to leave it empty.</param>
+    /// <exception cref="ArgumentException">The field is of another document, or does not take the values.</exception>
+    /// <exception cref="MalformedFileException">The field is written inside another object, which cannot be changed.</exception>
+    public void SetField(PdfField field, IReadOnlyList<string> values)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        ArgumentNullException.ThrowIfNull(values);
+        CheckOpen();
+        if (field.File != _source)
+            throw new ArgumentException("The field is of another document.", nameof(field));
+        if (values.Count > 1 && !field.TakesSeveral)
+            throw new ArgumentException($"The field '{field.Name}' takes one value.", nameof(values));
+        bool isKnown = field.Kind switch
+        {
+            PdfFieldKind.Text => field.MaxLength is not { } most || values.All(value => value.Length <= most),
+            PdfFieldKind.CheckBox or PdfFieldKind.RadioButtons => values.All(value =>
+                field.Places.Any(place => place.State == value || (place.State is null && value.Length > 0))
+            ),
+            PdfFieldKind.DropDown or PdfFieldKind.ListBox => field.IsEditable
+                || values.All(value => field.Options.Any(option => option.Value == value)),
+            _ => false,
+        };
+        if (!isKnown)
+            throw new ArgumentException($"The field '{field.Name}' does not take the value.", nameof(values));
+        if (field.Nodes.Concat(field.Widgets).Any(node => !IsOwn(node.Number)))
+            throw new MalformedFileException($"The field '{field.Name}' is not an object of its own.");
+        _filler.Set(field, [.. values]);
+    }
+
+    /// <summary>
+    /// Makes the form fields of all pages that were there or are copied a part of what the pages show, after which nothing
+    /// is left to fill. Signatures end with it. Fields that are hidden are left out.
+    /// </summary>
+    public void FlattenForm()
+    {
+        CheckOpen();
+        _isFlat = true;
     }
 
     /// <summary>Adds a picture, which pages then draw with <see cref="PdfPageWriter.DrawPicture"/>.</summary>
@@ -448,6 +553,8 @@ public sealed class PdfWriter : IDisposable
                 catalog = catalog.With(("Pages", _pageTree));
         }
 
+        if (_isFlat)
+            catalog = catalog.With(("AcroForm", null));
         if (Options.Language is { } language)
             catalog = catalog.With(("Lang", Values.Text(language)));
         if (Bookmarks.Count > 0)
@@ -466,6 +573,12 @@ public sealed class PdfWriter : IDisposable
             catalog = catalog.With(("Names", NameAttachments(catalog.GetDictionary("Names") ?? PdfDictionary.Empty)));
         return catalog;
     }
+
+    private bool IsOwn(int number) =>
+        number > 0
+        && number != _pageTree.Number
+        && !_reserved.Contains(number)
+        && !_pages.Exists(page => page.Reference.Number == number);
 
     // Whether the pages of the file are not those of its tree any more.
     private bool IsTreeNew => _isArranged || _pages.Any(IsNew);
@@ -497,9 +610,19 @@ public sealed class PdfWriter : IDisposable
 
     private void WritePages(PdfDictionary catalog)
     {
+        _filler.Write();
+        if (_isFlat)
+        {
+            foreach (PageEntry page in _pages)
+            {
+                if (page.Page is not null)
+                    page.Dictionary = _filler.Flatten(page) ?? page.Dictionary;
+            }
+        }
+
         FieldNames names = CatalogMerger.GetFieldNames(catalog, _source?.Structure ?? new PdfWork(long.MaxValue, "names"));
         foreach (PageEntry page in _pages)
-            page.Copier?.Prepare(page.Page!, page.Reference, names);
+            page.Copier?.Prepare(page, names);
         // A page that stood in the place of the tree gets one around it.
         bool isAlone = IsTreeNew && catalog.GetDictionary("Pages")?.GetArray("Kids") is null;
         foreach (PageEntry page in _pages)

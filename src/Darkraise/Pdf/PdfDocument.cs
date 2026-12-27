@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Navigation;
 using Darkraise.Pdf.Objects;
 
@@ -17,6 +19,7 @@ public sealed class PdfDocument : IDisposable
     private readonly Lazy<IReadOnlyList<PdfPage>> _pages;
     private IReadOnlyList<PdfOutlineItem>? _outline;
     private IReadOnlyList<PdfAttachment>? _attachments;
+    private StrongBox<PdfForm?>? _form;
 
     private PdfDocument(PdfFile file)
     {
@@ -110,6 +113,15 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="OperationCanceledException">The search was stopped.</exception>
     public IReadOnlyList<PdfAttachment> GetAttachments(CancellationToken cancellationToken = default) =>
         _attachments ??= PdfAttachment.ReadAll(_file, cancellationToken);
+
+    /// <summary>Reads the document's form. It is kept for the next call.</summary>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <returns>The form; null when the document has none.</returns>
+    /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
+    /// <exception cref="MalformedFileException">The fields lie too deep in each other.</exception>
+    /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
+    public PdfForm? GetForm(CancellationToken cancellationToken = default) =>
+        (_form ??= new StrongBox<PdfForm?>(FormReader.Read(this, cancellationToken))).Value;
 
     /// <summary>Closes the file.</summary>
     public void Dispose() => _file.Dispose();

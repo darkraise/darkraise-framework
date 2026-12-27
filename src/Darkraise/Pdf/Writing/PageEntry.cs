@@ -46,5 +46,21 @@ internal sealed class PageEntry(PdfReference reference, PdfRectangle shown, int 
             ("Rotate", from.Rotation == 0 ? null : Values.Integer(from.Rotation))
         );
 
+    /// <summary>The contents of a page with something drawn over or beneath what it has.</summary>
+    internal static PdfArray AddContent(PdfFileWriter file, PdfDictionary page, ReadOnlyMemory<byte> content, bool isBeneath)
+    {
+        var drawn = new SyntaxWriter();
+        drawn.Raw(isBeneath ? "q\n" : "\nQ q\n").Raw(content.Span).Operator("Q");
+        PdfReference own = file.AddStream(PdfDictionary.Empty, drawn.Written);
+        PdfObject[] before =
+            page["Contents"] is PdfArray several ? [.. several.Items]
+            : page.GetWritten("Contents") is { } one and not PdfNull ? [one]
+            : [];
+        // What the page changes, it changes for itself.
+        return isBeneath
+            ? Values.Array([own, .. before])
+            : Values.Array([file.AddStream(PdfDictionary.Empty, "q\n"u8.ToArray()), .. before, own]);
+    }
+
     private static PdfArray ToArray(PdfRectangle box) => Values.Numbers(box.Left, box.Bottom, box.Right, box.Top);
 }
