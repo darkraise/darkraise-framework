@@ -36,7 +36,8 @@ internal sealed class DestinationReader
             ? TextString.Read(address.Bytes, _work)
             : null;
 
-    private PdfDestination? Find(PdfObject written)
+    /// <summary>The place that is written, or that a name stands for; null when there is none.</summary>
+    internal PdfArray? FindPlace(PdfObject written)
     {
         string? name = written switch
         {
@@ -49,7 +50,12 @@ internal sealed class DestinationReader
             written = _named.GetValueOrDefault(name, PdfNull.Instance);
         if (written is PdfDictionary dictionary)
             written = dictionary["D"];
-        if (written is not PdfArray { Count: > 0 } place)
+        return written is PdfArray { Count: > 0 } place ? place : null;
+    }
+
+    private PdfDestination? Find(PdfObject written)
+    {
+        if (FindPlace(written) is not { } place)
             return null;
         int page = place[0] switch
         {

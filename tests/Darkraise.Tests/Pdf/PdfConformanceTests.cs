@@ -75,6 +75,67 @@ public sealed class PdfConformanceTests
 
     [Theory]
     [MemberData(nameof(Files))]
+    public void Copied_pages_say_and_show_the_same(string name)
+    {
+        const int MostPages = 5;
+        CorpusGate.SkipOrFail(Asset, file => Path.Combine(Folder, file), "cases/pdfium.zip");
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        using JsonDocument cases = ReadCases();
+        cases.RootElement.GetProperty("files").GetProperty(name).TryGetProperty("password", out JsonElement password);
+        string word = password.ValueKind == JsonValueKind.String ? password.GetString()! : "";
+        PdfDocument source;
+        try
+        {
+            source = PdfDocument.Open(ReadFile(name), new PdfOpenOptions { Password = word }, cancellationToken);
+        }
+        catch (FileFormatException)
+        {
+            return;
+        }
+
+        using (source)
+        {
+            PdfPage[] pages = [.. source.Pages.Take(MostPages)];
+            if (pages.Length == 0)
+                return;
+            // The way a file is read decides about the order of its texts, and is not copied with a page.
+            bool isBackwards = source.File.Root.GetDictionary("ViewerPreferences")?.GetName("Direction") == "R2L";
+            byte[] written = PdfWritten.Write("copy-" + Path.GetFileNameWithoutExtension(name), writer => writer.AddPages(pages));
+
+            using PdfDocument copy = PdfDocument.Open(written, cancellationToken: cancellationToken);
+            Assert.False(copy.IsRepaired);
+            Assert.Equal(pages.Length, copy.Pages.Count);
+            foreach (PdfPage page in pages)
+            {
+                PdfPage other = copy.Pages[page.Index];
+                Assert.Equal((page.MediaBox, page.CropBox, page.Rotation), (other.MediaBox, other.CropBox, other.Rotation));
+                Assert.Equal(Describe(page, isBackwards), Describe(other, isBackwards));
+            }
+        }
+
+        string Describe(PdfPage page, bool isSorted)
+        {
+            var options = new PdfRenderOptions { Scale = Math.Min(1, 300 / Math.Max(page.Width, page.Height)) };
+            try
+            {
+                string text = page.GetText(cancellationToken).Text;
+                if (isSorted)
+                    text = string.Concat(text.Order());
+                using Darkraise.Imaging.Pixels.PixelBuffer picture = page.Render(options, cancellationToken);
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                for (int y = 0; y < picture.Height; y++)
+                    hash.AppendData(picture.GetRow(0, y));
+                return $"{picture.Width}x{picture.Height} {Convert.ToHexString(hash.GetHashAndReset())} {text}";
+            }
+            catch (FileFormatException error)
+            {
+                return error.GetType().Name;
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Files))]
     public void A_file_says_what_pdfium_finds_in_it(string name)
     {
         CorpusGate.SkipOrFail(Asset, file => Path.Combine(Folder, file), "cases/pdfium.zip");

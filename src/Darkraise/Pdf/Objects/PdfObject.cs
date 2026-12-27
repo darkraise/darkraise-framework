@@ -132,5 +132,7 @@ internal sealed class PdfReference(PdfFile? file, int number, int generation) : 
     /// <summary>Whether the file that has it has no such object, so that a new one may get the number.</summary>
     internal bool IsMissing => file is not null && !file.Has(number);
 
+    internal bool IsOf(PdfFile other) => file == other;
+
     internal override PdfObject Resolved => file?.Load(number) ?? PdfNull.Instance;
 }

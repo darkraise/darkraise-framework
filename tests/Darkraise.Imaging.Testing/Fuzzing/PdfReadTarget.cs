@@ -93,6 +93,7 @@ public static class PdfReadTarget
         }
 
         CheckWriting(document, context.CancellationToken);
+        CheckCopying(document, context.CancellationToken);
     }
 
     // What is added to a file is there afterwards, and so are the pages it had.
@@ -102,9 +103,10 @@ public static class PdfReadTarget
         try
         {
             using var writer = PdfWriter.Append(document, output, cancellationToken: cancellationToken);
-            if (document.Pages is [{ Number: > 0 } first, ..])
+            if (document.Pages is [var first, ..])
                 writer.DrawOn(first).AddLink(new RectD(0, 0, 10, 10), 0);
             writer.AddPage(100, 100).AddLink(new RectD(0, 0, 10, 10), document.Pages.Count);
+            writer.TurnPage(0, 90);
             writer.Bookmarks.Add(new PdfBookmark("New", 0));
             writer.Attach("new", new byte[] { 1 });
             writer.Finish();
@@ -115,12 +117,41 @@ public static class PdfReadTarget
         }
 
         using PdfDocument written = Open(output.ToArray(), cancellationToken);
-        if (written.IsRepaired || written.Pages.Count <= document.Pages.Count)
+        if (written.IsRepaired || written.Pages.Count != document.Pages.Count + 1)
             throw new InvalidOperationException(
                 $"Of {document.Pages.Count} pages and a new one {written.Pages.Count} were written."
             );
         if (!written.GetAttachments(cancellationToken).Any(one => one.Name == "new"))
             throw new InvalidOperationException("What was attached is not there.");
+    }
+
+    // Copies of the first pages are read as the pages are.
+    private static void CheckCopying(PdfDocument document, CancellationToken cancellationToken)
+    {
+        const int MostPages = 3;
+        if (document.Pages.Count == 0)
+            return;
+        using var output = new MemoryStream();
+        PdfPage[] pages = [.. document.Pages.Take(MostPages)];
+        try
+        {
+            using var writer = new PdfWriter(output, cancellationToken: cancellationToken);
+            writer.AddPages(pages);
+            writer.MovePage(pages.Length - 1, 0);
+            writer.Finish();
+        }
+        catch (FileFormatException)
+        {
+            return;
+        }
+
+        using PdfDocument written = Open(output.ToArray(), cancellationToken);
+        if (written.IsRepaired || written.Pages.Count != pages.Length)
+            throw new InvalidOperationException($"Of {pages.Length} copied pages {written.Pages.Count} were written.");
+        PdfPage last = pages[^1],
+            copy = written.Pages[0];
+        if (copy.CropBox != last.CropBox || copy.Rotation != last.Rotation)
+            throw new InvalidOperationException("A copied page has another size.");
     }
 
     private static void CheckText(PdfPage page, CancellationToken cancellationToken)

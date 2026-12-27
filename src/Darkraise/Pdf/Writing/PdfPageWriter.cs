@@ -22,7 +22,7 @@ public sealed class PdfPageWriter : IDisposable
     private static readonly string[] s_digits = [.. Enumerable.Range(0, 10).Select(count => "0." + new string('#', count))];
 
     private readonly PdfWriter _writer;
-    private readonly PdfReference _reference;
+    private readonly PageEntry _entry;
     private readonly PdfDictionary _page;
     private readonly PdfDictionary _resources;
     private readonly string _prefix;
@@ -35,9 +35,9 @@ public sealed class PdfPageWriter : IDisposable
     private State _state = State.Start;
     private bool _isWritten;
 
-    internal PdfPageWriter(PdfWriter writer, PdfReference reference, double width, double height)
+    internal PdfPageWriter(PdfWriter writer, PageEntry entry, double width, double height)
     {
-        (_writer, _reference, Width, Height) = (writer, reference, width, height);
+        (_writer, _entry, Width, Height) = (writer, entry, width, height);
         (_resources, _prefix) = (PdfDictionary.Empty, "D");
         _page = Values.Dictionary(
             ("Type", Values.Name("Page")),
@@ -52,9 +52,9 @@ public sealed class PdfPageWriter : IDisposable
         _level.Content.Matrix(_toPage).Operator("cm");
     }
 
-    internal PdfPageWriter(PdfWriter writer, PdfReference reference, PdfPage page, bool isBeneath)
+    internal PdfPageWriter(PdfWriter writer, PageEntry entry, PdfPage page, bool isBeneath)
     {
-        (_writer, _reference, Width, Height) = (writer, reference, page.Width, page.Height);
+        (_writer, _entry, Width, Height) = (writer, entry, page.Width, page.Height);
         (_page, _resources, _isBeneath, _isAddition) = (page.Dictionary, page.Resources, isBeneath, true);
         _prefix = PageResources.FindPrefix(_resources);
         _toPage = page.ToView.Invert();
@@ -393,9 +393,10 @@ public sealed class PdfPageWriter : IDisposable
             _annotations.Count == 0
                 ? _page.GetWritten("Annots")
                 : Values.Array([.. _page.GetArray("Annots")?.Items ?? [], .. _annotations]);
-        file.Write(
-            _reference.Number,
-            _page.With(("Contents", contents), ("Resources", _level.Resources.ToDictionary(_resources)), ("Annots", links))
+        _entry.Dictionary = _page.With(
+            ("Contents", contents),
+            ("Resources", _level.Resources.ToDictionary(_resources)),
+            ("Annots", links)
         );
         _writer.Close(this);
     }

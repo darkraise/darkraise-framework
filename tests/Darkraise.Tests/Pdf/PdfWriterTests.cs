@@ -370,8 +370,8 @@ public sealed class PdfWriterTests
         using PdfDocument document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
         using var writer = PdfWriter.Append(document, new MemoryStream());
 
-        PdfPageWriter page = writer.DrawOn(document.Pages[0]);
-        Assert.Throws<MalformedFileException>(page.Dispose);
+        writer.DrawOn(document.Pages[0]).Dispose();
+        Assert.Throws<MalformedFileException>(writer.Finish);
     }
 
     [Fact]

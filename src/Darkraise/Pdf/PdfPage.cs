@@ -15,10 +15,11 @@ public sealed class PdfPage
 {
     private readonly PdfFile _file;
 
-    internal PdfPage(int index, PdfDictionary dictionary, int number, PageAttributes attributes, PdfFile file)
+    internal PdfPage(int index, PdfDictionary dictionary, int number, PageAttributes attributes, PdfDocument document)
     {
         Number = number;
-        _file = file;
+        Document = document;
+        _file = document.File;
         Index = index;
         Dictionary = dictionary;
         Resources = attributes.Resources;
@@ -48,6 +49,8 @@ public sealed class PdfPage
 
     internal PdfDictionary Dictionary { get; }
 
+    internal PdfDocument Document { get; }
+
     internal PdfFile File => _file;
 
     /// <summary>The number of its object; 0 when it is a part of another.</summary>
@@ -56,13 +59,15 @@ public sealed class PdfPage
     internal PdfDictionary Resources { get; }
 
     /// <summary>From the coordinates of the page's content to those of its picture, a pixel a point.</summary>
-    internal Matrix3x2D ToView =>
-        Rotation switch
+    internal Matrix3x2D ToView => GetView(CropBox, Rotation);
+
+    internal static Matrix3x2D GetView(PdfRectangle shown, int rotation) =>
+        rotation switch
         {
-            90 => new Matrix3x2D(0, 1, 1, 0, -CropBox.Bottom, -CropBox.Left),
-            180 => new Matrix3x2D(-1, 0, 0, 1, CropBox.Right, -CropBox.Bottom),
-            270 => new Matrix3x2D(0, -1, -1, 0, CropBox.Top, CropBox.Right),
-            _ => new Matrix3x2D(1, 0, 0, -1, -CropBox.Left, CropBox.Top),
+            90 => new Matrix3x2D(0, 1, 1, 0, -shown.Bottom, -shown.Left),
+            180 => new Matrix3x2D(-1, 0, 0, 1, shown.Right, -shown.Bottom),
+            270 => new Matrix3x2D(0, -1, -1, 0, shown.Top, shown.Right),
+            _ => new Matrix3x2D(1, 0, 0, -1, -shown.Left, shown.Top),
         };
 
     /// <summary>Reads the text of the page, which is not kept.</summary>

@@ -24,8 +24,10 @@ public sealed class PdfWriter : IDisposable
 
     private readonly PdfFile? _source;
     private readonly PdfReference _pageTree;
-    private readonly List<(PdfReference Reference, Matrix3x2D ToPage)> _pages = [];
-    private readonly List<PdfReference> _added = [];
+    private readonly List<PageEntry> _pages = [];
+    private readonly Dictionary<PdfPage, PageEntry> _own = [];
+    private readonly Dictionary<PdfDocument, PageCopier> _copiers = [];
+    private bool _isArranged;
     private readonly List<PdfPageWriter> _open = [];
     private readonly List<Action> _atEnd = [];
     private readonly List<(PdfString Name, PdfObject File)> _attachments = [];
@@ -55,9 +57,19 @@ public sealed class PdfWriter : IDisposable
     private PdfWriter(PdfDocument document, Stream output, PdfWriterOptions options, CancellationToken cancellationToken)
     {
         (Options, CancellationToken, _source) = (options, cancellationToken, document.File);
-        foreach (PdfPage page in document.Pages)
-            _pages.Add((new PdfReference(_source, page.Number, 0), page.ToView.Invert()));
+        IReadOnlyList<PdfPage> pages = document.Pages;
         File = new PdfFileWriter(output, _source, options.Compression, cancellationToken);
+        foreach (PdfPage page in pages)
+        {
+            // One that is written inside another object becomes an object of its own.
+            bool isPart = page.Number <= 0;
+            _isArranged |= isPart;
+            PdfReference reference = isPart ? File.Reserve() : new PdfReference(_source, page.Number, 0);
+            var entry = new PageEntry(reference, page.CropBox, page.Rotation) { Page = page };
+            _pages.Add(entry);
+            _own.Add(page, entry);
+        }
+
         PdfDictionary trailer = _source.Trailer;
         _trailer = Values.Dictionary(
             ("Root", trailer.GetWritten("Root")),
@@ -67,8 +79,8 @@ public sealed class PdfWriter : IDisposable
         // A page may stand in the place of the tree, which then needs a tree around it.
         _pageTree =
             _source.Root.GetWritten("Pages") is PdfReference tree
-            && tree.Resolved is PdfDictionary pages
-            && pages.GetArray("Kids") is not null
+            && tree.Resolved is PdfDictionary root
+            && root.GetArray("Kids") is not null
                 ? tree
                 : File.Reserve();
     }
@@ -127,10 +139,9 @@ public sealed class PdfWriter : IDisposable
         CheckOpen();
         CheckSide(width, nameof(width));
         CheckSide(height, nameof(height));
-        PdfReference reference = File.Reserve();
-        _pages.Add((reference, new Matrix3x2D(1, 0, 0, -1, 0, height)));
-        _added.Add(reference);
-        return Open(new PdfPageWriter(this, reference, width, height));
+        var entry = new PageEntry(File.Reserve(), new PdfRectangle(0, 0, width, height), 0);
+        _pages.Add(entry);
+        return Open(new PdfPageWriter(this, entry, width, height));
     }
 
     /// <summary>Draws on a page the file already has, whose own content stays.</summary>
@@ -138,19 +149,83 @@ public sealed class PdfWriter : IDisposable
     /// <param name="isBeneath">Whether it is drawn beneath the page's content, and not over it.</param>
     /// <returns>What draws on the page, in the coordinates the page is shown in.</returns>
     /// <exception cref="ArgumentException">The page is of another document.</exception>
-    /// <exception cref="InvalidOperationException">The page is being drawn on, or was drawn on by this writer.</exception>
-    /// <exception cref="MalformedFileException">The page is not an object of its own, which cannot be changed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The page is being drawn on, or was drawn on by this writer, or was removed.
+    /// </exception>
     public PdfPageWriter DrawOn(PdfPage page, bool isBeneath = false)
     {
         ArgumentNullException.ThrowIfNull(page);
         CheckOpen();
         if (_source is null || page.File != _source)
             throw new ArgumentException("The page is of another document.", nameof(page));
-        if (page.Number <= 0)
-            throw new MalformedFileException("The page is not an object of its own.");
-        if (!_changed.Add(page.Number))
+        PageEntry entry = _own[page];
+        if (!_pages.Contains(entry))
+            throw new InvalidOperationException("The page was removed.");
+        if (!_changed.Add(entry.Reference.Number))
             throw new InvalidOperationException("The page was drawn on before.");
-        return Open(new PdfPageWriter(this, _pages[page.Index].Reference, page, isBeneath));
+        return Open(new PdfPageWriter(this, entry, page, isBeneath));
+    }
+
+    /// <summary>
+    /// Adds a copy of a page behind the others, with all that it shows, its form fields, notes, and the links that lead to
+    /// addresses or to pages that are copied too.
+    /// </summary>
+    /// <param name="page">The page, whose document stays open at least until <see cref="Finish"/>.</param>
+    /// <param name="isBeneath">Whether what is drawn lies beneath the page's content, and not over it.</param>
+    /// <returns>What draws on the copy, in the coordinates the page is shown in.</returns>
+    public PdfPageWriter AddPage(PdfPage page, bool isBeneath = false)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        CheckOpen();
+        return Open(new PdfPageWriter(this, AddCopy(page), page, isBeneath));
+    }
+
+    /// <summary>Adds copies of pages behind the others, as <see cref="AddPage(PdfPage, bool)"/> does.</summary>
+    /// <param name="pages">The pages, in the order they get, of one document or of several.</param>
+    public void AddPages(IEnumerable<PdfPage> pages)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+        CheckOpen();
+        foreach (PdfPage page in pages)
+            AddCopy(page ?? throw new ArgumentException("One of the pages is null.", nameof(pages)));
+    }
+
+    /// <summary>Puts a page to another place among the pages there are so far.</summary>
+    /// <param name="from">The page, from 0.</param>
+    /// <param name="to">The place it has afterwards.</param>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such page or place.</exception>
+    public void MovePage(int from, int to)
+    {
+        PageEntry entry = GetPage(from, nameof(from));
+        GetPage(to, nameof(to));
+        _pages.RemoveAt(from);
+        _pages.Insert(to, entry);
+        _isArranged = true;
+    }
+
+    /// <summary>
+    /// Takes a page out. Its content stays in a file that is added to, where it can be found: to be rid of it, copy the
+    /// other pages to a new file.
+    /// </summary>
+    /// <param name="index">The page, from 0.</param>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such page.</exception>
+    public void RemovePage(int index)
+    {
+        GetPage(index, nameof(index));
+        _pages.RemoveAt(index);
+        _isArranged = true;
+    }
+
+    /// <summary>Turns a page as a whole, with what is on it. What draws on it goes on as if it was not turned.</summary>
+    /// <param name="index">The page, from 0.</param>
+    /// <param name="degrees">How far it is turned clockwise: a multiple of 90, which is added to the turn it has.</param>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such page, or it cannot be turned so far.</exception>
+    public void TurnPage(int index, int degrees)
+    {
+        PageEntry entry = GetPage(index, nameof(index));
+        if (degrees % 90 != 0)
+            throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "A page is turned by quarters.");
+        entry.Turn(degrees);
     }
 
     /// <summary>Adds a picture, which pages then draw with <see cref="PdfPageWriter.DrawPicture"/>.</summary>
@@ -230,11 +305,12 @@ public sealed class PdfWriter : IDisposable
             throw new InvalidOperationException("The file has no page.");
         foreach (PdfPageWriter page in _open.ToArray())
             page.Dispose();
+        PdfDictionary catalog = _source?.Root ?? Values.Dictionary(("Type", Values.Name("Catalog")));
+        WritePages(catalog);
         foreach (Action rest in _atEnd)
             rest();
         foreach (FontWriter font in _fonts.Values)
             font.Write(File, CancellationToken);
-        PdfDictionary catalog = _source?.Root ?? Values.Dictionary(("Type", Values.Name("Catalog")));
         PdfDictionary changed = ChangeCatalog(catalog);
         PdfObject root = _trailer.GetWritten("Root") ?? File.Reserve();
         if (!ReferenceEquals(changed, catalog))
@@ -263,8 +339,8 @@ public sealed class PdfWriter : IDisposable
     {
         if (pageIndex >= _pages.Count)
             throw new InvalidOperationException($"A link or bookmark leads to page {pageIndex}, and there are {_pages.Count}.");
-        (PdfReference reference, Matrix3x2D toPage) = _pages[pageIndex];
-        PointD place = toPage.Transform(new PointD(0, top ?? 0));
+        PdfReference reference = _pages[pageIndex].Reference;
+        PointD place = _pages[pageIndex].ToPage.Transform(new PointD(0, top ?? 0));
         return Values.Array(
             reference,
             Values.Name("XYZ"),
@@ -365,7 +441,7 @@ public sealed class PdfWriter : IDisposable
 
     private PdfDictionary ChangeCatalog(PdfDictionary catalog)
     {
-        if (_added.Count > 0)
+        if (IsTreeNew)
         {
             WritePageTree(catalog);
             if ((catalog.GetWritten("Pages") as PdfReference)?.Number != _pageTree.Number)
@@ -376,25 +452,93 @@ public sealed class PdfWriter : IDisposable
             catalog = catalog.With(("Lang", Values.Text(language)));
         if (Bookmarks.Count > 0)
             catalog = catalog.With(("Outlines", OutlineWriter.Write(this, Bookmarks, catalog)));
+        foreach (PageCopier copier in _copiers.Values)
+        {
+            // The layers are known when everything that may lie on one is copied.
+            copier.WriteWaiting();
+            catalog = CatalogMerger.AddForm(catalog, copier);
+            copier.WriteWaiting();
+            catalog = CatalogMerger.AddLayers(catalog, copier);
+            copier.WriteWaiting();
+        }
+
         if (_attachments.Count > 0)
             catalog = catalog.With(("Names", NameAttachments(catalog.GetDictionary("Names") ?? PdfDictionary.Empty)));
         return catalog;
     }
 
+    // Whether the pages of the file are not those of its tree any more.
+    private bool IsTreeNew => _isArranged || _pages.Any(IsNew);
+
+    private static bool IsNew(PageEntry page) => page.Page is null || page.Copier is not null || page.IsSecond;
+
+    private PageEntry GetPage(int index, string name)
+    {
+        CheckOpen();
+        return index >= 0 && index < _pages.Count
+            ? _pages[index]
+            : throw new ArgumentOutOfRangeException(name, index, $"There are {_pages.Count} pages.");
+    }
+
+    private PageEntry AddCopy(PdfPage page)
+    {
+        PageCopier? copier = null;
+        if (page.File != _source && !_copiers.TryGetValue(page.Document, out copier))
+            _copiers.Add(page.Document, copier = new PageCopier(page.Document, File, CancellationToken));
+        var entry = new PageEntry(File.Reserve(), page.CropBox, page.Rotation)
+        {
+            Page = page,
+            Copier = copier,
+            IsSecond = copier is null,
+        };
+        _pages.Add(entry);
+        return entry;
+    }
+
+    private void WritePages(PdfDictionary catalog)
+    {
+        HashSet<string> names =
+            _copiers.Count == 0
+                ? []
+                : CatalogMerger.GetFieldNames(catalog, _source?.Structure ?? new PdfWork(long.MaxValue, "names"));
+        foreach (PageEntry page in _pages)
+            page.Copier?.Prepare(page.Page!, page.Reference, names);
+        // A page that stood in the place of the tree gets one around it.
+        bool isAlone = IsTreeNew && catalog.GetDictionary("Pages")?.GetArray("Kids") is null;
+        foreach (PageEntry page in _pages)
+        {
+            CancellationToken.ThrowIfCancellationRequested();
+            PdfDictionary? written = page.Dictionary;
+            if (page.Copier is { } copier)
+            {
+                written = copier.Translate(page).With(("Parent", _pageTree));
+            }
+            else if (page.Page is { } own && (page.IsSecond || _isArranged || isAlone))
+            {
+                written = PageEntry.GetWhole(written ?? own.Dictionary, own).With(("Parent", _pageTree));
+            }
+
+            if (page.IsTurned)
+                written = (written ?? page.Page!.Dictionary).With(("Rotate", Values.Integer(page.Rotation)));
+            if (written is not null)
+                File.Write(page.Reference.Number, written);
+        }
+    }
+
     private void WritePageTree(PdfDictionary catalog)
     {
         PdfDictionary before = catalog.GetDictionary("Pages") ?? PdfDictionary.Empty;
-        // The number of one that is missing may be a new object's by now.
-        PdfObject[] kids =
-            before.GetArray("Kids") is { } old ? [.. old.Items.Where((_, i) => old.GetDictionary(i) is not null)]
-            : catalog.GetWritten("Pages") is PdfReference page ? [page]
-            : [];
-        if (before.GetArray("Kids") is null)
+        // One that is not a tree is a page, and one with another order has the pages without the nodes around them.
+        bool isKept = !_isArranged && before.GetArray("Kids") is not null;
+        IEnumerable<PdfObject> kids = _pages.Where(page => !isKept || IsNew(page)).Select(page => page.Reference);
+        if (isKept)
+            kids = before
+                .GetArray("Kids")!
+                .Items.Where((_, i) => before.GetArray("Kids")!.GetDictionary(i) is not null)
+                .Concat(kids);
+        else
             before = Values.Dictionary(("Type", Values.Name("Pages")));
-        File.Write(
-            _pageTree.Number,
-            before.With(("Kids", Values.Array([.. kids, .. _added])), ("Count", Values.Integer(_pages.Count)))
-        );
+        File.Write(_pageTree.Number, before.With(("Kids", Values.Array(kids)), ("Count", Values.Integer(_pages.Count))));
     }
 
     private PdfDictionary NameAttachments(PdfDictionary names)

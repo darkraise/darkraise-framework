@@ -152,7 +152,7 @@ public sealed class PdfDocument : IDisposable
         {
             if (pages.Count == _file.Limits.MaxPages)
                 throw new ImageLimitExceededException($"The PDF file has more than {_file.Limits.MaxPages} pages.");
-            pages.Add(new PdfPage(pages.Count, node, number, attributes, _file));
+            pages.Add(new PdfPage(pages.Count, node, number, attributes, this));
             return;
         }
 
