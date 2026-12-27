@@ -877,6 +877,21 @@ with libmobi's `mobitool` when they were made, which gave the same parts.
 To regenerate, run `python3 tools/conformance/kindle_generate.py FOLDER`; the tool names the files it needs. With `--seeds DIR` it
 writes the small books for the fuzz target `kindle-read` too.
 
+## HTML corpus
+
+`html/cases/html.zip` holds the tree tests of web-platform-tests (`trees/`) and the tokenizer tests of html5lib (`tokens/`),
+unchanged. `HtmlConformanceTests` runs all but those that need scripts, processing instructions or `selectedcontent`: 1,823
+trees and 6,913 token lists, with no tolerance; only the case of SVG and MathML names is not compared.
+
+## Markdown corpus
+
+`markdown/cases/markdown.zip` holds the specifications of CommonMark 0.31.2 and of GitHub Flavored Markdown 0.29 with their
+examples, and the regression and extension tests of cmark and cmark-gfm, unchanged. `MarkdownConformanceTests` compares the HTML
+of each example; fifteen of GitHub's are left out by name, for the differences that `src/Darkraise/Documents/README.md` lists.
+
+`python3 tools/conformance/markup_fetch.py` fetches both corpora from the pinned commits and tags; `--check` compares them with
+the committed ones.
+
 ## DjVu corpus
 
 `djvu/cases/djvu.zip` holds pages the generator draws and the tools of DjVuLibre 3.5.28 and minidjvu pack, one for each part of

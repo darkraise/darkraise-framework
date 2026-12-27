@@ -1023,6 +1023,17 @@
       "passCriteriaRef": "conformance/html"
     },
     {
+      "id": "conformance.markdown",
+      "kind": "corpus",
+      "requirementIds": ["R79"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/markdown/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "markup_fetch.py: the examples of the CommonMark and GitHub Flavored Markdown specifications (CC-BY-SA-4.0) and the tests of cmark and cmark-gfm (BSD-2-Clause), unchanged, pinned by tag and SHA-256 in source.json",
+      "passCriteriaRef": "conformance/markdown"
+    },
+    {
       "id": "conformance.unicode",
       "kind": "corpus",
       "requirementIds": [
@@ -2290,6 +2301,15 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/djvu-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.markdown-read",
+      "kind": "corpus",
+      "requirementIds": ["R3", "R11"],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/markdown-read/**",
       "storage": "git",
       "gate": "commit"
     },

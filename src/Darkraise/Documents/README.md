@@ -1,6 +1,6 @@
 # Documents
 
-`Darkraise.Documents` reads, writes, checks and converts books. It references only .NET, `Darkraise.IO`, the HTML and CSS
+`Darkraise.Documents` reads, writes, checks and converts books, and reads Markdown. It references only .NET, `Darkraise.IO`, the HTML and CSS
 modules, and the file-format failures of `Darkraise.Imaging`; its comics also reference `Darkraise.Archives` and the image
 codecs, and its DjVu reader the codecs, the resizing and the fax decoder of `Darkraise.IO.Compression`.
 
@@ -108,6 +108,28 @@ string text = page.GetText().Text;
 - A document and its pages are used by one thread at a time.
 
 After [djvu-rs](https://crates.io/crates/djvu-rs). The samples are in `conformance/djvu`.
+
+## Markdown (`Darkraise.Documents.Markdown`)
+
+`MarkdownDocument.Parse` reads [CommonMark](https://spec.commonmark.org/0.31.2/) with what
+[GitHub](https://github.github.com/gfm/) adds to it: tables, struck text, tasks, and addresses without brackets as links. Any
+text is a document. `Root` is a tree of `MarkdownNode`s that know their lines, and `ToHtml` writes what belongs into the body
+of a page:
+
+```csharp
+MarkdownDocument document = MarkdownDocument.Parse("# Notes\n\n- [x] one\n- two");
+string html = document.ToHtml();
+IEnumerable<string> headings = document.Root.Children.Where(node => node.Kind == MarkdownNodeKind.Heading).Select(node => node.GetText());
+```
+
+- **HTML in a document** is made harmless by default (`MarkdownRawHtml.Sanitize`, by `HtmlSanitizer`); `Omit` leaves it out
+  and `Keep` writes it, and links to scripts, as they are, for documents of one's own.
+- `MarkdownOptions` turns GitHub's additions off or typographic quotes and dashes on; `MarkdownHtmlOptions.BreakLines` keeps
+  the lines of the source.
+- It is ported from cmark 0.31.2 and cmark-gfm 0.29.0.gfm.13 and gives what the examples of both specifications and the tests of
+  both programs say (corpus `conformance/markdown`), but for these: no notes at the foot of a page (`[^1]`), strong text in strong
+  text is written twice as CommonMark says, and HTML is cleaned by the sanitizer, not by GitHub's list of nine tags.
+- The work grows with the length of the text, whatever the text is.
 
 ## Comics (`Darkraise.Documents.Comics`)
 

@@ -133,8 +133,9 @@ and WOFF2 files.
 
 ## The HTML target
 
-`html-parse` reads a selector byte, then the rest of the input as UTF-8: `selector % 4` parses it as a document, or as
-a fragment in a `div`, a table row or a `template`, and the result is written back as markup. Tree construction runs
+`html-parse` reads a selector byte, then the rest of the input as UTF-8: `selector % 5` parses it as a document, or as
+a fragment in a `div`, a table row or a `template`, and the result is written back as markup; with 4, up to 16 KiB are
+sanitized, and what is left, read again, must have nothing but the elements, attributes and addresses that are kept. Tree construction runs
 with `RethrowInternalErrors`, so an exception the parser would otherwise skip with its token is a finding, as is any
 exception at all: the parser refuses nothing. The run parses under a `MaxNodes` of 300,000 (`HtmlParseTarget.MaxNodes`),
 because the formatting elements the parser reopens make far more nodes than input bytes and the default cap of 1,000,000
@@ -211,6 +212,12 @@ RAR ones are from the tests of libarchive and SharpCompress (`conformance/archiv
 `kindle-read` takes a Kindle book up to 64 KiB (`KindleReadTarget.cs`). Its documents are well formed and the same when they are
 read again, and the table of contents and the cover lead to files it has. `seeds/` holds the small books that
 `tools/conformance/kindle_generate.py` writes with `--seeds`.
+
+## The Markdown target
+
+`markdown-read` takes a byte whose bits choose the options, then a document of up to 32 KiB in UTF-8 (`MarkdownReadTarget.cs`).
+Nothing is refused. The tree hangs together, the lines it names are in the text, and with the HTML cleaned or left out nothing
+that could run is in the result (`HarmlessHtml.cs`). `seeds/` holds one small document for each part of the language.
 
 ## The DjVu target
 

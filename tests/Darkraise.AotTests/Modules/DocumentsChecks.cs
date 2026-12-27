@@ -6,6 +6,7 @@ using Darkraise.Documents.Epub;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Documents.FictionBook;
 using Darkraise.Documents.Kindle;
+using Darkraise.Documents.Markdown;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 
@@ -26,6 +27,16 @@ internal static class DocumentsChecks
         checks.Add(new("Documents", "A FictionBook becomes a valid EPUB and comes back", Convert));
         checks.Add(new("Documents", "Text for Palm devices is read", ReadPalmText));
         checks.Add(new("Documents", "A DjVu page is drawn", DrawDjvuPage));
+        checks.Add(new("Documents", "Markdown becomes harmless HTML", WriteMarkdown));
+    }
+
+    private static void WriteMarkdown(CheckContext context)
+    {
+        string html = MarkdownDocument.Parse("# A &copy;\n\n- [x] *b* <i onclick=x()>c</i>\n\n|d|\n|-|\n").ToHtml();
+        const string Expected =
+            "<h1>A ©</h1>\n<ul>\n<li><input type=\"checkbox\" checked=\"\" disabled=\"\" /> <em>b</em> <i>c</i></li>\n</ul>\n"
+            + "<table>\n<thead>\n<tr>\n<th>d</th>\n</tr>\n</thead>\n</table>\n";
+        context.Require(html == Expected, $"the page is '{html}'");
     }
 
     private static void ReadPalmText(CheckContext context)

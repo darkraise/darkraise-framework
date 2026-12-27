@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "sources": [
+    {
+      "name": "cmark, with the examples of the CommonMark specification 0.31.2",
+      "version": "0.31.2",
+      "url": "https://raw.githubusercontent.com/commonmark/cmark/0.31.2/",
+      "licence": "BSD-2-Clause; spec.txt CC-BY-SA-4.0, (C) 2014-2024 John MacFarlane (cmark/COPYING)",
+      "sha256": {
+        "cmark/COPYING": "c22e885f33b821bddb24cf007145e5540655b6c0f403e49e6c76a93c28e6d9a9",
+        "cmark/regression.txt": "aaa16d0e50464dfd03628acb4eaa4db462efb3ae523d7419ba15787add74d3ed",
+        "cmark/smart_punct.txt": "b1dcfb0e0b6f314cf087edc06f47d9271849da539acfbfac0b9d7b16f10139c9",
+        "cmark/spec.txt": "257c41ad946f7a1414a499aca402a1aa8fdac3678532266611348c1cf54f4b80"
+      }
+    },
+    {
+      "name": "cmark-gfm, with the examples of the GitHub Flavored Markdown specification 0.29",
+      "version": "0.29.0.gfm.13",
+      "url": "https://raw.githubusercontent.com/github/cmark-gfm/0.29.0.gfm.13/",
+      "licence": "BSD-2-Clause; spec.txt CC-BY-SA-4.0, (C) 2014-2019 John MacFarlane, GitHub (gfm/COPYING)",
+      "sha256": {
+        "gfm/COPYING": "c22e885f33b821bddb24cf007145e5540655b6c0f403e49e6c76a93c28e6d9a9",
+        "gfm/extensions.txt": "a2a45e98be9fca95f564f927265a0f63beea6cae5369d1cf4bde44caa51b2a3a",
+        "gfm/spec.txt": "7d8e5814befec287ac116786d81ff14e0adc9b13295b4494649e995408fd871c"
+      }
+    }
+  ],
+  "origin": "tools/conformance/markup_fetch.py"
+}
