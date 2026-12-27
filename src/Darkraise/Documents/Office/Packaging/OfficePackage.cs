@@ -95,14 +95,10 @@ internal sealed class OfficePackage : IDisposable
         if (path is null || !_parts.TryGetValue(path, out ArchiveEntry? entry))
             return null;
         Check(entry);
-        if (!isAsked)
-        {
-            if (_opened.Add(path))
-                CountUnpacked(entry);
-            else if ((_readAgain += (entry.Length ?? 0) + OpeningBytes) > _options.MaxPartBytes)
-                throw new ImageLimitExceededException($"The document reads more than {_options.MaxPartBytes} bytes again.");
-        }
-
+        if (_opened.Add(path))
+            CountUnpacked(entry, ref _unpacked);
+        else if (!isAsked && (_readAgain += (entry.Length ?? 0) + OpeningBytes) > _options.MaxPartBytes)
+            throw new ImageLimitExceededException($"The document reads more than {_options.MaxPartBytes} bytes again.");
         return new PartReader(_archive.OpenBeside(entry), _options.MaxPartBytes);
     }
 
@@ -111,6 +107,8 @@ internal sealed class OfficePackage : IDisposable
         if (!_parts.TryGetValue(path, out ArchiveEntry? entry))
             return null;
         Check(entry);
+        if (_opened.Add(path))
+            CountUnpacked(entry, ref _unpacked);
         return _archive.ReadEntry(entry, (int)Math.Min(_options.MaxPartBytes, Array.MaxLength));
     }
 
@@ -121,9 +119,9 @@ internal sealed class OfficePackage : IDisposable
     }
 
     // Many names in an archive can stand for the same packed bytes.
-    private void CountUnpacked(ArchiveEntry entry)
+    private void CountUnpacked(ArchiveEntry entry, ref long unpacked)
     {
-        if ((_unpacked += entry.Length ?? _options.MaxPartBytes) > _options.MaxTotalBytes)
+        if ((unpacked += entry.Length ?? _options.MaxPartBytes) > _options.MaxTotalBytes)
             throw new ImageLimitExceededException($"The parts of the file have more than {_options.MaxTotalBytes} bytes.");
     }
 
@@ -241,7 +239,7 @@ internal sealed class OfficePackage : IDisposable
     internal void CopyTo(ZipArchive archive, Dictionary<string, byte[]> changed)
     {
         var left = new Dictionary<string, byte[]>(changed, StringComparer.OrdinalIgnoreCase);
-        _unpacked = 0;
+        long unpacked = 0;
         foreach (ArchiveEntry entry in _archive.Entries)
         {
             if (entry.Kind is not ArchiveEntryKind.File)
@@ -264,7 +262,7 @@ internal sealed class OfficePackage : IDisposable
             }
 
             Check(entry);
-            CountUnpacked(entry);
+            CountUnpacked(entry, ref unpacked);
             using Stream part = _archive.OpenBeside(entry);
             part.CopyTo(target);
         }

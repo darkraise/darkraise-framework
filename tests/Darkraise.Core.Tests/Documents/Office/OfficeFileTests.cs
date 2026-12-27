@@ -202,6 +202,48 @@ public sealed class OfficeFileTests
         );
     }
 
+    [Fact]
+    public void Pictures_and_sheets_that_are_asked_for_count_too()
+    {
+        var options = new OfficeOptions { MaxTotalBytes = 100_000 };
+        (string, string)[] pictures =
+        [
+            .. Enumerable.Range(1, 20).Select(number => ($"word/{number}.png", new string('a', 10_000))),
+        ];
+        byte[] file = MakeWord(
+            string.Concat(
+                Enumerable
+                    .Range(1, 20)
+                    .Select(number => $"<w:p><w:r><w:drawing><a:blip r:embed=\"r{number}\"/></w:drawing></w:r></w:p>")
+            ),
+            [Relate("word/document.xml", [.. Enumerable.Range(1, 20).Select(number => ("image", $"{number}.png"))]), .. pictures]
+        );
+        using (WordDocument document = WordDocument.Open(Source(file), options))
+        {
+            Assert.Throws<ImageLimitExceededException>(() => document.Save(Stream.Null));
+            // What was read once may be read again.
+            using WordDocument small = WordDocument.Open(Source(file), new OfficeOptions { MaxTotalBytes = 210_000 });
+            Assert.Equal(small.ToHtml(), small.ToHtml());
+        }
+
+        const string Rows = "<sheetData><row><c><v>1</v></c></row></sheetData>";
+        string names = string.Concat(
+            Enumerable.Range(1, 20).Select(number => $"<sheet name=\"s{number}\" sheetId=\"{number}\" r:id=\"r{number}\"/>")
+        );
+        byte[] book = Make([
+            Types("xl/workbook.xml", "spreadsheetml.sheet.main"),
+            Relate("", ("officeDocument", "xl/workbook.xml")),
+            Relate("xl/workbook.xml", [.. Enumerable.Range(1, 20).Select(number => ("worksheet", $"{number}.xml"))]),
+            ("xl/workbook.xml", $"<workbook {Sheet}><sheets>{names}</sheets></workbook>"),
+            .. Enumerable
+                .Range(1, 20)
+                .Select(number => ($"xl/{number}.xml", $"<worksheet {Sheet}>{Rows}{new string(' ', 10_000)}</worksheet>")),
+        ]);
+        using Workbook workbook = Workbook.Open(Source(book), options);
+        Assert.Throws<ImageLimitExceededException>(() => workbook.Sheets.Sum(sheet => sheet.ReadRows().Count()));
+        Assert.Equal(1, workbook.Sheets[0].ReadRows().Count());
+    }
+
     [Theory]
     [InlineData("x")]
     [InlineData("99999999999")]

@@ -135,7 +135,7 @@ internal static class OggPages
         && body[5] == (byte)'i'
         && body[6] == (byte)'s';
 
-    private static long FindCapture(IByteSource source, long from, CancellationToken cancellationToken)
+    public static long FindCapture(IByteSource source, long from, CancellationToken cancellationToken)
     {
         var chunk = new byte[65_536];
         while (true)
@@ -152,7 +152,7 @@ internal static class OggPages
     }
 
     // The CRC field itself counts as zero.
-    private static uint Crc(ReadOnlySpan<byte> page)
+    public static uint Crc(ReadOnlySpan<byte> page)
     {
         uint crc = 0;
         for (int i = 0; i < page.Length; i++)
