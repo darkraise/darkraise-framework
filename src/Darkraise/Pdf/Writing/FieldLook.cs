@@ -38,7 +38,7 @@ internal sealed class FieldLook
         (_writer, _field, _widget) = (writer, field, widget);
         _marks = widget.GetDictionary("MK") ?? PdfDictionary.Empty;
         PdfRectangle area = PdfRectangle.Read(widget.GetArray("Rect")) ?? default;
-        _rotation = ((_marks.GetInt32("R") / 90 % 4) + 4) % 4 * 90;
+        _rotation = GetRotation(widget);
         (_width, _height) = _rotation % 180 == 0 ? (area.Width, area.Height) : (area.Height, area.Width);
         PdfDictionary? style = widget.GetDictionary("BS");
         _borderStyle = style?.GetName("S") ?? "S";
@@ -75,6 +75,20 @@ internal sealed class FieldLook
             look.DrawTick();
         return look.Finish();
     }
+
+    /// <summary>How far a field is turned, anticlockwise.</summary>
+    internal static int GetRotation(PdfDictionary widget) =>
+        (((widget.GetDictionary("MK")?.GetInt32("R") ?? 0) / 90 % 4) + 4) % 4 * 90;
+
+    /// <summary>Turns a look of a size; null when it stays as it is.</summary>
+    internal static PdfArray? GetMatrix(int rotation, double width, double height) =>
+        rotation switch
+        {
+            90 => Values.Matrix(new Matrix3x2D(0, -1, 1, 0, height, 0)),
+            180 => Values.Matrix(new Matrix3x2D(-1, 0, 0, -1, width, height)),
+            270 => Values.Matrix(new Matrix3x2D(0, 1, -1, 0, 0, width)),
+            _ => null,
+        };
 
     // The size, font and colour, which are written as a page's operators.
     private void ReadStyle()
@@ -144,18 +158,11 @@ internal sealed class FieldLook
             resources = resources.With(
                 ("Font", (resources.GetDictionary("Font") ?? PdfDictionary.Empty).With((_fontName, _ownFont)))
             );
-        Matrix3x2D turn = _rotation switch
-        {
-            90 => new Matrix3x2D(0, -1, 1, 0, _height, 0),
-            180 => new Matrix3x2D(-1, 0, 0, -1, _width, _height),
-            270 => new Matrix3x2D(0, 1, -1, 0, 0, _width),
-            _ => Matrix3x2D.Identity,
-        };
         PdfDictionary form = Values.Dictionary(
             ("Type", Values.Name("XObject")),
             ("Subtype", Values.Name("Form")),
             ("BBox", Values.Numbers(0, 0, _width, _height)),
-            ("Matrix", _rotation == 0 ? null : Values.Matrix(turn)),
+            ("Matrix", GetMatrix(_rotation, _width, _height)),
             ("Resources", resources)
         );
         return (form, _content.Written);
@@ -228,8 +235,9 @@ internal sealed class FieldLook
         if (_field.Kind == PdfFieldKind.ListBox)
         {
             _field.File.Structure.Charge(ItemBytes * (_field.Options.Count + (long)values.Count));
+            // Many entries may have one long text.
+            Charge(_field.Options.Sum(option => option.Label.Length + 1L));
             text = string.Join('\n', _field.Options.Select(option => option.Label));
-            Charge(text);
         }
         else if (_field.Kind == PdfFieldKind.PushButton)
             text = _marks["CA"] is PdfString caption ? TextString.Read(caption.Bytes, _field.File.Structure) : "";
@@ -286,7 +294,9 @@ internal sealed class FieldLook
     }
 
     // A few long texts may be drawn in many places. Each is measured several times.
-    private void Charge(string text) => _field.File.Structure.Charge(64 * (text.Length + 4L));
+    private void Charge(string text) => Charge(text.Length);
+
+    private void Charge(long length) => _field.File.Structure.Charge(64 * (length + 4));
 
     private double Middle(FieldFont font, double size) => (_height / 2) + ((font.Ascent - font.Descent) * size / 2);
 

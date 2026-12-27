@@ -357,6 +357,25 @@ public sealed class PdfPageWriter : IDisposable
         _writer.AtEnd(() => _writer.File.Write(link.Number, dictionary.With(("Dest", _writer.GetDestination(pageIndex, top)))));
     }
 
+    /// <summary>Gives what was drawn as a form that others show.</summary>
+    internal (PdfDictionary Dictionary, ReadOnlyMemory<byte> Content) FinishForm()
+    {
+        if (_levels.Count > 0)
+            throw new InvalidOperationException("A group is not ended.");
+        if (_annotations.Count > 0)
+            throw new InvalidOperationException("The look of a signature has no links.");
+        _isWritten = true;
+        while (_level.States.TryPop(out _))
+            _level.Content.Operator("Q");
+        PdfDictionary form = Values.Dictionary(
+            ("Type", Values.Name("XObject")),
+            ("Subtype", Values.Name("Form")),
+            ("BBox", Values.Numbers(0, 0, Width, Height)),
+            ("Resources", _level.Resources.ToDictionary(PdfDictionary.Empty))
+        );
+        return (form, _level.Content.Written);
+    }
+
     /// <summary>Writes the page. Nothing more can be drawn on it.</summary>
     /// <exception cref="InvalidOperationException">A group was begun and not ended.</exception>
     public void Dispose()

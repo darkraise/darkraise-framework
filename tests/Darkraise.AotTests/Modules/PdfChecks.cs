@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Darkraise.Graphics;
 using Darkraise.Imaging.Pixels;
@@ -7,6 +9,7 @@ using Darkraise.Pdf;
 using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Security;
+using Darkraise.Pdf.Signatures;
 using Darkraise.Pdf.Text;
 using Darkraise.Pdf.Writing;
 using Darkraise.Text.Fonts;
@@ -38,6 +41,7 @@ internal static class PdfChecks
         checks.Add(new("Pdf/Rendering", "Paths, pictures, masks and glyphs are drawn", Rendering));
         checks.Add(new("Pdf/Writing", "Written pages, texts and pictures are read", Writing));
         checks.Add(new("Pdf/Forms", "A form is filled and made flat", Forms));
+        checks.Add(new("Pdf/Signatures", "A signed file is intact", Signatures));
         checks.Add(new("Pdf/Security", "Encrypted texts are read", Security));
     }
 
@@ -94,6 +98,42 @@ internal static class PdfChecks
 
         using PdfDocument filled = PdfDocument.Open(output.ToArray());
         context.Require(filled.GetForm()?.Fields[0].Value == "one", "the value is not there");
+    }
+
+    private static void Signatures(CheckContext context)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=Check", key, HashAlgorithmName.SHA256);
+        using X509Certificate2 certificate = request.CreateSelfSigned(
+            DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddYears(99)
+        );
+        using var output = new MemoryStream();
+        using (
+            var writer = new PdfWriter(
+                output,
+                new PdfWriterOptions { Signing = new PdfSigning { Signer = new PdfSigner(certificate) } }
+            )
+        )
+        {
+            writer.AddPage(9, 9).Dispose();
+            writer.Finish();
+        }
+
+        using PdfDocument document = PdfDocument.Open(output.ToArray());
+        PdfSignatureReport? report = document
+            .GetSignatures()
+            .SingleOrDefault()
+            ?.Check(new PdfSignatureCheck { TrustedRoots = [certificate] });
+        context.Require(
+            report
+                is {
+                    Status: PdfSignatureStatus.Intact,
+                    Coverage: PdfSignatureCoverage.File,
+                    ChainStatus: X509ChainStatusFlags.NoError
+                },
+            $"{report?.Status}, {report?.Coverage}, {report?.ChainStatus}"
+        );
     }
 
     private static void Fonts(CheckContext context) =>

@@ -2191,6 +2191,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.pdf-signature",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/pdf-signature/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.text-shaping",
       "kind": "corpus",
       "requirementIds": [

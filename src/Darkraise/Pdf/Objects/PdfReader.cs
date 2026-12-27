@@ -255,6 +255,7 @@ internal sealed class PdfReader(IByteSource source, PdfFile file, PdfWork? work 
     private PdfDictionary ReadDictionary(Security.PdfCipher? cipher, int depth)
     {
         var entries = new Dictionary<string, PdfObject>();
+        long contents = 0;
         while (true)
         {
             PdfToken token = Next();
@@ -269,8 +270,19 @@ internal sealed class PdfReader(IByteSource source, PdfFile file, PdfWork? work 
             if (token != PdfToken.Name || _length == 0)
                 continue;
             string key = Encoding.Latin1.GetString(Text);
+            if (key == "Contents")
+                contents = Position;
             if (ReadObject(cipher, depth + 1) is { } value)
                 entries[key] = value;
+        }
+
+        // The message of a signature is never encrypted.
+        if (cipher is not null && entries.ContainsKey("ByteRange") && entries.GetValueOrDefault("Contents") is PdfString)
+        {
+            long after = Position;
+            Position = contents;
+            entries["Contents"] = ReadObject(null, depth + 1) ?? PdfNull.Instance;
+            Position = after;
         }
 
         return new PdfDictionary(entries);

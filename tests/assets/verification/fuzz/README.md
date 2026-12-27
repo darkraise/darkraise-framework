@@ -188,6 +188,10 @@ crop box lies in its paper. `seeds/` holds small files of `conformance/pdf`: who
 mutation of what a page draws costs little. Every picture has the page's size and, on a white sheet, no clear pixel. Its seeds
 are chosen by what they draw: every kind of shading, pattern, mask, colour space, function, picture filter and note.
 
+`pdf-signature` takes a PDF file, whose signatures it checks before it signs the file itself, or the message of a signature,
+which begins with the byte 0x30 (`PdfSignatureTarget.cs`). The new signature alone covers the whole file. Its seeds were signed
+with keys made for them and thrown away: with and without a field of the form, twice, filled in later, and with time stamps.
+
 ## The SVG drawing target
 
 `svg-draw` takes the whole input as an SVG document and draws it on a picture of 40 by 40 pixels with one small font

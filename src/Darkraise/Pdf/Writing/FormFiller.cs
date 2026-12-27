@@ -11,7 +11,12 @@ internal sealed class FormFiller(PdfWriter writer)
     private readonly Dictionary<PdfField, IReadOnlyList<string>> _values = [];
     private readonly Dictionary<PdfDictionary, PdfDictionary> _changed = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<int, PdfDictionary> _drawn = [];
+    private (PdfField Field, PdfReference Value, PdfReference? Look)? _signature;
     private readonly Dictionary<PdfDocument, Dictionary<PdfDictionary, PdfField>> _fields = [];
+
+    /// <summary>Gives an empty field a signature.</summary>
+    internal void SetSignature(PdfField field, PdfReference signature, PdfReference? look) =>
+        _signature = (field, signature, look);
 
     internal void Set(PdfField field, IReadOnlyList<string> values) => _values[field] = values;
 
@@ -57,6 +62,13 @@ internal sealed class FormFiller(PdfWriter writer)
                 else
                     Change(widget, ("AP", Values.Dictionary(("N", Draw(field, widget.Dictionary, values, null)))));
             }
+        }
+
+        if (_signature is { } signed)
+        {
+            Change(signed.Field.Nodes[0], ("V", signed.Value));
+            if (signed.Look is not null)
+                Change(signed.Field.Widgets[0], ("AP", Values.Dictionary(("N", signed.Look))));
         }
 
         foreach ((int number, PdfDictionary dictionary) in numbers)

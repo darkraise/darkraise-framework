@@ -1,10 +1,12 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Security;
+using Darkraise.Pdf.Signatures;
 
 namespace Darkraise.Pdf.Writing;
 
@@ -15,6 +17,9 @@ namespace Darkraise.Pdf.Writing;
 internal sealed class PdfFileWriter : IDisposable
 {
     private const int MostPacked = 100;
+
+    // Four numbers of at most 19 digits.
+    private const int RangeLength = 84;
 
     // ISO 32000-1, annex C.
     private const int LargestNumber = 8_388_607;
@@ -38,9 +43,25 @@ internal sealed class PdfFileWriter : IDisposable
     private int _count;
     private long _position;
 
+    // What a signature is made over but for its own bytes, which are known when the file is whole.
+    private IncrementalHash? _signed;
+    private MemoryStream? _held;
+    private long _heldStart;
+    private long _rangeAt;
+    private long _messageAt;
+    private int _messageBytes;
+
     /// <summary>Starts a new file.</summary>
-    internal PdfFileWriter(Stream output, bool packs, CompressionLevel compression, PdfSecurity? security)
+    internal PdfFileWriter(
+        Stream output,
+        bool packs,
+        CompressionLevel compression,
+        PdfSecurity? security,
+        HashAlgorithmName? signed
+    )
     {
+        if (signed is { } digest)
+            _signed = IncrementalHash.CreateHash(digest);
         (_output, _packs, _usesStream, _compression, _security) = (output, packs, packs, compression, security);
         _count = 1;
         Start(security is not null ? "2.0" : "1.7");
@@ -49,8 +70,16 @@ internal sealed class PdfFileWriter : IDisposable
     /// <summary>
     /// Goes on with a file: its bytes come first as they are, or, when it is damaged, its objects as far as they were found.
     /// </summary>
-    internal PdfFileWriter(Stream output, PdfFile source, CompressionLevel compression, CancellationToken cancellationToken)
+    internal PdfFileWriter(
+        Stream output,
+        PdfFile source,
+        CompressionLevel compression,
+        HashAlgorithmName? signed,
+        CancellationToken cancellationToken
+    )
     {
+        if (signed is { } digest)
+            _signed = IncrementalHash.CreateHash(digest);
         (_output, _source, _compression, _security) = (output, source, compression, source.Security);
         // Other programs open no file with numbers past the limit; those objects are left out.
         int[] numbers = [.. source.Numbers.Where(number => number is > 0 and <= LargestNumber)];
@@ -89,6 +118,52 @@ internal sealed class PdfFileWriter : IDisposable
             if (value is not PdfNull && type is not ("XRef" or "ObjStm"))
                 Write(number, value, number == _encryption);
         }
+    }
+
+    /// <summary>
+    /// Writes a signature that has its message when the file is finished, until when it and all that follows are held back.
+    /// </summary>
+    internal void WriteSignature(int number, PdfDictionary dictionary, int messageBytes)
+    {
+        WritePack();
+        (_held, _heldStart, _messageBytes) = (new MemoryStream(), _position, messageBytes);
+        _places[number] = new PdfEntry(PdfEntryKind.Plain, _position, 0);
+        _syntax.Clear();
+        _syntax.Integer(number).Raw("0 obj\n").Value(dictionary, _security?.ForStrings(number, 0), _keepsGenerations);
+        // The entries that end the dictionary have places of a fixed size.
+        ReadOnlySpan<byte> start = _syntax.Written.Span;
+        Write(start[..start.LastIndexOf(">>"u8)]);
+        Write("/ByteRange "u8);
+        _rangeAt = _position;
+        Write(new string(' ', RangeLength).Select(one => (byte)one).ToArray());
+        Write("/Contents "u8);
+        _messageAt = _position;
+        byte[] message = new byte[(2 * messageBytes) + 2];
+        message.AsSpan().Fill((byte)'0');
+        (message[0], message[^1]) = ((byte)'<', (byte)'>');
+        Write(message);
+        Write(" >>\nendobj\n"u8);
+    }
+
+    private void Sign(Func<byte[], byte[]> sign)
+    {
+        byte[] held = _held!.ToArray();
+        int message = (int)(_messageAt - _heldStart),
+            after = message + (2 * _messageBytes) + 2;
+        string range = string.Create(
+            CultureInfo.InvariantCulture,
+            $"[0 {_messageAt} {_heldStart + after} {_position - _heldStart - after}]"
+        );
+        System.Text.Encoding.ASCII.GetBytes(range, held.AsSpan((int)(_rangeAt - _heldStart)));
+        _signed!.AppendData(held, 0, message);
+        _signed.AppendData(held, after, held.Length - after);
+        byte[] made = sign(_signed.GetHashAndReset());
+        if (made.Length > _messageBytes)
+            throw new InvalidOperationException(
+                $"The signature takes {made.Length} bytes, and {_messageBytes} are kept for it. {nameof(PdfSigning.ReservedBytes)} keeps more."
+            );
+        System.Text.Encoding.ASCII.GetBytes(Convert.ToHexString(made), held.AsSpan(message + 1));
+        _output.Write(held);
     }
 
     /// <summary>Whether the bytes of the source came first, so that only what changed has to be written.</summary>
@@ -151,7 +226,7 @@ internal sealed class PdfFileWriter : IDisposable
     internal void Write(int number, PdfObject value) => Write(number, value, false);
 
     /// <summary>Writes where the objects are, and what a reader begins with.</summary>
-    internal void Finish(PdfDictionary trailer)
+    internal void Finish(PdfDictionary trailer, Func<byte[], byte[]>? sign = null)
     {
         WritePack();
         long size = Math.Max(_count, _largest + 1) + (_usesStream ? 1 : 0);
@@ -173,10 +248,17 @@ internal sealed class PdfFileWriter : IDisposable
         _syntax.Clear();
         _syntax.Raw("startxref\n").Integer(start).Raw("\n%%EOF\n");
         Write(_syntax.Written.Span);
+        if (sign is not null)
+            Sign(sign);
         _output.Flush();
     }
 
-    public void Dispose() => _hash.Dispose();
+    public void Dispose()
+    {
+        _hash.Dispose();
+        _signed?.Dispose();
+        _held?.Dispose();
+    }
 
     // To the next number that no object has.
     private void MoveOn()
@@ -378,7 +460,16 @@ internal sealed class PdfFileWriter : IDisposable
 
     private void Write(ReadOnlySpan<byte> bytes)
     {
-        _output.Write(bytes);
+        if (_held is not null)
+        {
+            _held.Write(bytes);
+        }
+        else
+        {
+            _output.Write(bytes);
+            _signed?.AppendData(bytes);
+        }
+
         _hash.AppendData(bytes);
         _position += bytes.Length;
     }

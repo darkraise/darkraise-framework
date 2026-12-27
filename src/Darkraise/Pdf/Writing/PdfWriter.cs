@@ -8,6 +8,7 @@ using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Navigation;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Security;
+using Darkraise.Pdf.Signatures;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping;
 
@@ -33,6 +34,7 @@ public sealed class PdfWriter : IDisposable
     private readonly Dictionary<PdfPage, PageEntry> _own = [];
     private readonly Dictionary<PdfDocument, PageCopier> _copiers = [];
     private readonly FormFiller _filler;
+    private readonly SignatureWriter? _signature;
     private readonly List<PdfPageWriter> _open = [];
     private readonly List<Action> _atEnd = [];
     private readonly List<(PdfString Name, PdfObject File)> _attachments = [];
@@ -61,9 +63,11 @@ public sealed class PdfWriter : IDisposable
         _filler = new FormFiller(this);
         PdfDictionary? encryption = null;
         PdfSecurity? security = Options.Encryption is { } wanted ? PdfSecurity.Create(wanted, out encryption) : null;
-        File = new PdfFileWriter(output, Options.UsesObjectStreams, Options.Compression, security);
+        File = new PdfFileWriter(output, Options.UsesObjectStreams, Options.Compression, security, Options.Signing?.Digest);
         _trailer = Values.Dictionary(("Encrypt", encryption is null ? null : File.AddPlain(encryption)));
         _pageTree = File.Reserve();
+        if (Options.Signing is { } signing)
+            _signature = new SignatureWriter(this, signing, null);
     }
 
     private PdfWriter(PdfDocument document, Stream output, PdfWriterOptions options, CancellationToken cancellationToken)
@@ -71,7 +75,7 @@ public sealed class PdfWriter : IDisposable
         (Options, CancellationToken, _source) = (options, cancellationToken, document.File);
         _filler = new FormFiller(this);
         IReadOnlyList<PdfPage> pages = document.Pages;
-        File = new PdfFileWriter(output, _source, options.Compression, cancellationToken);
+        File = new PdfFileWriter(output, _source, options.Compression, options.Signing?.Digest, cancellationToken);
         PdfDictionary trailer = _source.Trailer;
         foreach (string key in (ReadOnlySpan<string>)["Root", "Info", "Encrypt"])
         {
@@ -107,6 +111,8 @@ public sealed class PdfWriter : IDisposable
         // The pages of one that cannot be changed get another around them.
         _isArranged |=
             isTree && _pages.Count > 0 && _source.Root.GetWritten("Pages") is PdfReference old && old.Number != _pageTree.Number;
+        if (options.Signing is { } signing)
+            _signature = new SignatureWriter(this, signing, document);
     }
 
     /// <summary>The bookmarks of the file, which are written after those a file already has.</summary>
@@ -320,8 +326,7 @@ public sealed class PdfWriter : IDisposable
         };
         if (!isKnown)
             throw new ArgumentException($"The field '{field.Name}' does not take the value.", nameof(values));
-        if (field.Nodes.Concat(field.Widgets).Any(node => !IsOwn(node.Number)))
-            throw new MalformedFileException($"The field '{field.Name}' is not an object of its own.");
+        RequireOwn(field);
         _filler.Set(field, [.. values]);
     }
 
@@ -329,9 +334,12 @@ public sealed class PdfWriter : IDisposable
     /// Makes the form fields of all pages that were there or are copied a part of what the pages show, after which nothing
     /// is left to fill. Signatures end with it. Fields that are hidden are left out.
     /// </summary>
+    /// <exception cref="InvalidOperationException">One of the fields is to be signed (<see cref="PdfSigning.FieldName"/>).</exception>
     public void FlattenForm()
     {
         CheckOpen();
+        if (_signature is { IsNew: false })
+            throw new InvalidOperationException("A field that is to be signed cannot be made flat. A new one can be signed.");
         _isFlat = true;
     }
 
@@ -426,7 +434,8 @@ public sealed class PdfWriter : IDisposable
         PdfDictionary about = Describe(_source?.Trailer.GetDictionary("Info") ?? PdfDictionary.Empty);
         if (about.Count > 0 && HasDescription())
             info = Rewrite(info ?? File.Reserve(), about);
-        File.Finish(_trailer.With(("Root", root), ("Info", info)));
+        _signature?.Write();
+        File.Finish(_trailer.With(("Root", root), ("Info", info)), Options.Signing is { } signing ? signing.Sign : null);
         IsFinished = true;
     }
 
@@ -571,9 +580,17 @@ public sealed class PdfWriter : IDisposable
             copier.WriteWaiting();
         }
 
+        if (_signature is not null)
+            catalog = _signature.ChangeCatalog(catalog);
         if (_attachments.Count > 0)
             catalog = catalog.With(("Names", NameAttachments(catalog.GetDictionary("Names") ?? PdfDictionary.Empty)));
         return catalog;
+    }
+
+    internal void RequireOwn(PdfField field)
+    {
+        if (field.Nodes.Concat(field.Widgets).Any(node => !IsOwn(node.Number)))
+            throw new MalformedFileException($"The field '{field.Name}' is not an object of its own.");
     }
 
     private bool IsOwn(int number) =>
@@ -609,6 +626,7 @@ public sealed class PdfWriter : IDisposable
 
     private void WritePages(PdfDictionary catalog)
     {
+        _signature?.Fill(_filler);
         _filler.Write();
         if (_isFlat)
         {
@@ -622,6 +640,7 @@ public sealed class PdfWriter : IDisposable
         FieldNames names = CatalogMerger.GetFieldNames(catalog, _source?.Structure ?? new PdfWork(long.MaxValue, "names"));
         foreach (PageEntry page in _pages)
             page.Copier?.Prepare(page, names);
+        _signature?.AddField(_pages, names);
         // A page that stood in the place of the tree gets one around it.
         bool isAlone = IsTreeNew && catalog.GetDictionary("Pages")?.GetArray("Kids") is null;
         foreach (PageEntry page in _pages)
@@ -631,6 +650,8 @@ public sealed class PdfWriter : IDisposable
             if (page.Copier is { } copier)
             {
                 written = copier.Translate(page).With(("Parent", _pageTree));
+                if (page.Added.Count > 0)
+                    written = written.With(("Annots", Values.Array([.. written.GetArray("Annots")?.Items ?? [], .. page.Added])));
             }
             else if (page.Page is { } own && (page.IsSecond || _isArranged || isAlone))
             {

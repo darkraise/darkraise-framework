@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Darkraise.Pdf.Signatures;
 
 namespace Darkraise.Pdf.Writing;
 
@@ -52,6 +53,9 @@ public sealed record PdfWriterOptions
                     ? value
                     : throw new ArgumentOutOfRangeException(nameof(value), value, "The resolution is a positive number.");
     } = 200;
+
+    /// <summary>How the file is signed when it is finished; null for not at all.</summary>
+    public PdfSigning? Signing { get; init; }
 
     /// <summary>
     /// How a new file is encrypted; null for not at all. An encrypted file has other bytes each time it is written, and one

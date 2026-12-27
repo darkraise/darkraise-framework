@@ -24,6 +24,9 @@ internal sealed class PageEntry(PdfReference reference, PdfRectangle shown, int 
     /// <summary>Whether it is a second page like <see cref="Page"/>, which stays what it is.</summary>
     internal bool IsSecond { get; init; }
 
+    /// <summary>Notes of this file that a copied page gets beside its own.</summary>
+    internal List<PdfObject> Added { get; } = [];
+
     /// <summary>What was drawn on or made anew; null when nothing was.</summary>
     internal PdfDictionary? Dictionary { get; set; }
 

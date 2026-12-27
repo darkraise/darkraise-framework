@@ -84,6 +84,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "svg-draw",
         "pdf-read",
         "pdf-draw",
+        "pdf-signature",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -229,8 +230,8 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
-            // PdfReadTargetTests and PdfDrawTargetTests pin the rest of them.
-            if (id is "pdf-read" or "pdf-draw")
+            // PdfReadTargetTests, PdfDrawTargetTests and PdfSignatureTargetTests pin the rest of them.
+            if (id is "pdf-read" or "pdf-draw" or "pdf-signature")
             {
                 Assert.Equal(new[] { "Darkraise.Pdf" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

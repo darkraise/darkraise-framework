@@ -91,6 +91,19 @@ internal sealed class PdfFile : IDisposable
 
     public void Dispose() => _source.Dispose();
 
+    /// <summary>The file as it was when it ended earlier; null when it was none that ends there.</summary>
+    internal PdfFile? OpenRevision(long length, CancellationToken cancellationToken)
+    {
+        var file = new PdfFile(new Beginning(_source, length), Limits, _origin, HeaderVersion);
+        if (file.TryReadPlaces(cancellationToken) is not { } places)
+            return null;
+        file._places = places;
+        file.Trailer = places.Trailer;
+        file.Security = Security;
+        file.Forget(file.Trailer.GetDictionary("Encrypt"));
+        return file.HasPages() ? file : null;
+    }
+
     /// <summary>An object by its number; <see cref="PdfNull"/> when it is missing, deleted or damaged.</summary>
     internal PdfObject Load(int number)
     {
@@ -201,6 +214,17 @@ internal sealed class PdfFile : IDisposable
         byte[] id = Trailer.GetArray("ID")?[0] is PdfString first ? first.Bytes.ToArray() : [];
         Security = PdfSecurity.Open(encryption, id, password);
         Forget(encryption);
+    }
+
+    // It does not close the file.
+    private sealed class Beginning(IByteSource source, long length) : IByteSource
+    {
+        public long Length => length;
+
+        public int ReadAt(long offset, Span<byte> destination) =>
+            offset >= length ? 0 : source.ReadAt(offset, destination[..(int)Math.Min(destination.Length, length - offset)]);
+
+        public void Dispose() { }
     }
 
     // Objects that were read before all was known are read again, but for the one that says how the others are encrypted:

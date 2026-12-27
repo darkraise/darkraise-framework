@@ -1,7 +1,7 @@
 # Darkraise.Pdf
 
-Reads and writes PDF files on any system, with .NET alone: their pages, text, bookmarks, attachments and encryption. It draws
-pages, makes new files, and adds to files that are there.
+Reads and writes PDF files on any system, with .NET alone: their pages, text, forms, bookmarks, attachments, signatures and
+encryption. It draws pages, makes new files, and adds to files that are there.
 
 ```csharp
 using PdfDocument document = PdfDocument.Open("report.pdf", new PdfOpenOptions { Password = "secret" });
@@ -92,8 +92,8 @@ disposed, a picture or an attachment when it is added, and `Finish` writes the r
 - **Links, bookmarks and attachments** may lead to pages that are added later.
 - **Encryption.** `PdfEncryption` encrypts a new file with 256 bits of AES (revision 6), its attachments and description included.
   Permissions are a request that programs may ignore.
-- **The same bytes.** The same calls with the same options give the same bytes, unless the file is encrypted. No date is written
-  that is not given.
+- **The same bytes.** The same calls with the same options give the same bytes, unless the file is encrypted or signed. No
+  date is written that is not given.
 
 `PdfWriter.Append` adds to a file: its own bytes come first as they are, and what is new or changed after them, so a signature stays
 valid for what it signed. `AddPage`, `DrawOn` (over or beneath what a page has, in the coordinates it is shown in, turned or not),
@@ -106,7 +106,7 @@ documents, with what they show, their links to each other, their notes, their fo
 taken gets another (`name-2`), and a copied signature loses its value. What a removed page held stays in a file that is added to; a
 copy of the other pages into a new file is without it.
 
-Not in it: signing, tags for screen readers, and PDF/A.
+Not in it: tags for screen readers, and PDF/A.
 
 ## Forms
 
@@ -133,6 +133,52 @@ field without a look gets one. Notes that lay beneath a field then lie over it.
 
 A form's scripts are not run, so values that others are calculated from do not change those. A form in the format XFA
 (`PdfForm.HasXfa`) is neither read nor changed, and a program that shows it shows the old values.
+
+## Signatures
+
+```csharp
+using PdfDocument document = PdfDocument.Open("contract.pdf");
+foreach (PdfSignature signature in document.GetSignatures())
+{
+    PdfSignatureReport report = signature.Check();
+    bool isAsSigned =
+        report is { Status: PdfSignatureStatus.Intact, ChainStatus: X509ChainStatusFlags.NoError, LaterChanges: PdfLaterChanges.None }
+        && report.Coverage != PdfSignatureCoverage.Part;
+}
+```
+
+`PdfSignature.Check` (namespace `Darkraise.Pdf.Signatures`) gives a `PdfSignatureReport`. No part of it is enough alone:
+
+- `Status`: whether what the signature covers is what was signed.
+- `Coverage`: the whole file, the file as it was at an earlier save, or only a part, which says nothing about the document.
+- `LaterChanges`: what later saves changed: other signatures, form values, notes, or contents. `Contents` is also the answer for
+  what the reader has no better name for. Notes and fields that were added may lie over what a page shows.
+- `ChainStatus`: whether the certificate leads to a root of the system, or of `PdfSignatureCheck.TrustedRoots`, at the time a
+  trusted time stamp gives, else now. Nothing is fetched and no revocation is looked up unless `PdfSignatureCheck.IsOnline` is
+  set, because the file names the addresses. What a certificate may be used for is not looked at.
+
+`SignerName`, `Time`, `Reason` and the like are the signer's own words, and `Certification` is what the author allows to change,
+which a host compares with `LaterChanges`. RSA (PKCS #1 and PSS) and ECDSA are checked, in the formats `adbe.pkcs7.detached`,
+`adbe.pkcs7.sha1`, `adbe.x509.rsa_sha1`, `ETSI.CAdES.detached` and `ETSI.RFC3161`. MD5 and SHA-1 can be forged, so `Digest` says
+which it was.
+
+```csharp
+var signing = new PdfSigning
+{
+    Signer = new PdfSigner(certificate) { Chain = [intermediate] },
+    Reason = "Agreed",
+    Area = new RectD(72, 700, 200, 40),
+    Draw = page => page.DrawText(text, line, new PointD(4, 24), ink),
+};
+using var writer = PdfWriter.Append(document, output, new PdfWriterOptions { Signing = signing });
+writer.Finish();
+```
+
+`PdfWriterOptions.Signing` signs the file at `Finish` (PAdES, `ETSI.CAdES.detached`), in a new field or in an empty one of the form
+(`FieldName`), on the page or unseen. The key may be one of a card or a service (`PdfSigner`'s second argument). `TimeAuthority`
+gets the bytes of a time-stamp request and returns the answer, so the host does the sending; without a `Signer` the file gets
+only the time stamp. The output need not be one that can be read or gone back in. Several people sign one after the other, each
+with `Append`. Revocation data for the long term (`DSS`) is not written.
 
 ## Bookmarks and attachments
 
@@ -179,7 +225,8 @@ read until they take about 256 MiB, and reads them again after that.
 | `Color` | colour spaces and functions; `Data` has PDFium's table of CMYK colours |
 | `Rendering` | `PageRenderer` draws what `ContentReader` found on a `Canvas`; pictures, glyph masks, shadings, patterns, layers and notes have files of their own |
 | `Forms` | `FormReader` finds the fields of a form |
-| `Writing` | `PdfFileWriter` (objects, object streams, cross-references), `SyntaxWriter` (values and operators), `FontWriter`, `ShadingWriter`, `PictureWriter`, `TextWriter`, `PageCopier` (pages of other files), `FormFiller` and `FieldLook` (values and looks of fields), and `PdfWriter` and `PdfPageWriter` over them |
+| `Signatures` | `SignatureChecker` and `RevisionComparer` (what a file was when it was signed, and is now); `Cms` reads, checks and makes the messages of signatures and time stamps |
+| `Writing` | `PdfFileWriter` (objects, object streams, cross-references), `SyntaxWriter` (values and operators), `FontWriter`, `ShadingWriter`, `PictureWriter`, `TextWriter`, `PageCopier` (pages of other files), `FormFiller` and `FieldLook` (values and looks of fields), `SignatureWriter`, and `PdfWriter` and `PdfPageWriter` over them |
 | `Text` | `PageTextReader` (PDFium's order, gaps and hyphens) and `LayoutReader` (words, lines and blocks) |
 
 `tools/pdf/fonts_generate.py` writes `Fonts/Data` and the `.g.cs` tables from PDFium's sources, and `color_generate.py` writes
@@ -188,6 +235,6 @@ read until they take about 256 MiB, and reads them again after that.
 The module names nothing of the framework but `Darkraise.IO`, `Darkraise.Text.Fonts`, `Darkraise.Text.Unicode`,
 `Darkraise.Text.Shaping`, `Darkraise.Graphics`, the engine's codecs, colours, pixels and primitives, and the exceptions of file formats
 (`PdfLayeringTests`). Its corpus is PDFium's test files (`tests/assets/verification/conformance/pdf`), checked against PDFium and
-qpdf, pictures included; its fuzz targets are `pdf-read`, which adds to each file, copies its pages and fills its form too, and
-`pdf-draw`. The writer's tests draw each scene on a `Canvas` and on a page and compare the two. With `DARKRAISE_PDF_WRITTEN` set to
+qpdf, pictures included; its fuzz targets are `pdf-read`, which adds to each file, copies its pages and fills its form too,
+`pdf-draw` and `pdf-signature`. The writer's tests draw each scene on a `Canvas` and on a page and compare the two. With `DARKRAISE_PDF_WRITTEN` set to
 a folder they keep their files there, for qpdf, PDFium and poppler to check.

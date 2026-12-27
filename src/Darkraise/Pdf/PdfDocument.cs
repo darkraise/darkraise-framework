@@ -4,6 +4,7 @@ using Darkraise.IO;
 using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Navigation;
 using Darkraise.Pdf.Objects;
+using Darkraise.Pdf.Signatures;
 
 namespace Darkraise.Pdf;
 
@@ -122,6 +123,14 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
     public PdfForm? GetForm(CancellationToken cancellationToken = default) =>
         (_form ??= new StrongBox<PdfForm?>(FormReader.Read(this, cancellationToken))).Value;
+
+    /// <summary>Lists the signatures of the document, and its time stamps, in the order of its form.</summary>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
+    /// <exception cref="MalformedFileException">The fields lie too deep in each other.</exception>
+    /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
+    public IReadOnlyList<PdfSignature> GetSignatures(CancellationToken cancellationToken = default) =>
+        PdfSignature.Read(this, cancellationToken);
 
     /// <summary>Closes the file.</summary>
     public void Dispose() => _file.Dispose();

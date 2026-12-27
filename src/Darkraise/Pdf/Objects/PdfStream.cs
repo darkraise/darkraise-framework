@@ -14,6 +14,11 @@ internal sealed class PdfStream(PdfDictionary dictionary, IByteSource source, lo
     /// <summary>How many bytes it takes in the file.</summary>
     internal long Length => length;
 
+    /// <summary>Whether another stream has its bytes at the same place, of a file that is the same up to there.</summary>
+    internal bool IsAt(PdfStream other) => other.Start == offset && other.Length == length;
+
+    private long Start => offset;
+
     /// <summary>The bytes of the file, decrypted but packed as they are.</summary>
     internal byte[] ReadRaw(PdfWork work)
     {

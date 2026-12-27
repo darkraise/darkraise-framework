@@ -70,6 +70,7 @@ public static class FuzzTargets
         SvgDrawTarget.Target,
         PdfReadTarget.Target,
         PdfDrawTarget.Target,
+        PdfSignatureTarget.Target,
         TextShapingTarget.Target,
         TextParagraphTarget.Target,
         TiffDecodeTarget.Target,
