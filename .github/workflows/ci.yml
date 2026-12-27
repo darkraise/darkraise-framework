@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       windows:
-        description: Also run the Windows suite on windows-latest.
+        description: Run the Windows suite on windows-latest; the portable suite runs beside it only with rest, corpus, macos or aot.
         type: boolean
         default: false
       macos:
@@ -85,7 +85,7 @@ on:
   workflow_call:
     inputs:
       windows:
-        description: Also run the Windows suite on windows-latest.
+        description: Run the Windows suite on windows-latest; the portable suite runs beside it only with rest, corpus, macos or aot.
         type: boolean
         default: false
       macos:
@@ -1333,7 +1333,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
   portable:
-    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))
+    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' && !inputs.webview && !inputs.windows || inputs.windows && (inputs.rest || inputs.corpus) || inputs.macos || inputs.aot))
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name != 'push' && inputs.macos }}

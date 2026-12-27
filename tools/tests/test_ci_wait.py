@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -38,6 +39,17 @@ def timed(name, made, started, ended, conclusion="success"):
             "started_at": ago(started if started else made), "completed_at": ago(ended) if done else None}
 
 
+def dispatches(calls):
+    """The dispatches of ci.yml among gh's calls, each as its branch and its inputs."""
+    found = []
+    for call in calls:
+        if call[0] == "api" and call[1].endswith("/actions/workflows/ci.yml/dispatches"):
+            fields = [call[i + 1] for i, word in enumerate(call) if word == "-f"]
+            found.append([field.removeprefix("ref=") if field.startswith("ref=") else re.sub(r"^inputs\[(\w+)\]=", r"\1=", field)
+                          for field in fields])
+    return found
+
+
 class CiFixture:
     def __init__(self):
         self.dir = tempfile.mkdtemp(prefix="ci-wait-")
@@ -67,9 +79,9 @@ class CiFixture:
                 "conclusion": conclusion, "jobs": jobs if jobs is not None else [job(f"job-{run_id}", conclusion)],
                 "log": log}
 
-    def scenario_with(self, runs, dispatch=(), late=()):
+    def scenario_with(self, runs, dispatch=(), foreign=()):
         with open(self.scenario, "w", encoding="utf-8") as handle:
-            json.dump({"repo": "owner/repo", "runs": list(runs), "dispatch": list(dispatch), "late": list(late)}, handle)
+            json.dump({"repo": "owner/repo", "runs": list(runs), "dispatch": list(dispatch), "foreign": list(foreign)}, handle)
 
     def run(self, script, *args, env=None):
         env = {**os.environ, **GIT_ENV, "PATH": FAKE_GH + os.pathsep + os.environ["PATH"],
@@ -139,7 +151,7 @@ class CiWaitTests(unittest.TestCase):
         self.assertEqual(1, code, out + err)
         self.assertIn("job-22 | failure", out)
         self.assertNotIn("job-20", out)
-        self.assertIn(["workflow", "run", "ci.yml", "--ref", BRANCH, "-f", "corpus=true"], f.gh_calls())
+        self.assertEqual([[BRANCH, "corpus=true"]], dispatches(f.gh_calls()))
 
     def test_dispatch_branch_override(self):
         f = self.fixture()
@@ -147,11 +159,11 @@ class CiWaitTests(unittest.TestCase):
         f.scenario_with([], [f.run_record(22, "workflow_dispatch")])
         code, out, err = f.run(CI_DISPATCH, "corpus=true")
         self.assertEqual(2, code, out + err)
-        self.assertFalse([call for call in f.gh_calls() if call[:2] == ["workflow", "run"]])
+        self.assertEqual([], dispatches(f.gh_calls()))
 
         code, out, err = f.run(CI_DISPATCH, "corpus=true", env={"CI_DISPATCH_BRANCH": BRANCH})
         self.assertEqual(0, code, out + err)
-        self.assertIn(["workflow", "run", "ci.yml", "--ref", BRANCH, "-f", "corpus=true"], f.gh_calls())
+        self.assertEqual([[BRANCH, "corpus=true"]], dispatches(f.gh_calls()))
 
         with open(os.path.join(f.work, "b.txt"), "w", encoding="utf-8") as handle:
             handle.write("b\n")
@@ -160,7 +172,7 @@ class CiWaitTests(unittest.TestCase):
         calls = len(f.gh_calls())
         code, out, err = f.run(CI_DISPATCH, "corpus=true", env={"CI_DISPATCH_BRANCH": BRANCH})
         self.assertEqual(2, code, out + err)
-        self.assertFalse([call for call in f.gh_calls()[calls:] if call[:2] == ["workflow", "run"]])
+        self.assertEqual([], dispatches(f.gh_calls()[calls:]))
 
     def test_expect_step(self):
         for step, expected in (("skipped", 1), ("success", 0)):
@@ -189,22 +201,36 @@ class CiWaitTests(unittest.TestCase):
         f.scenario_with([], [f.run_record(22, "workflow_dispatch")])
         code, out, err = f.run(CI_DISPATCH, "--expect-step")
         self.assertEqual(2, code, out + err)
-        self.assertFalse([c for c in f.gh_calls() if c[:2] == ["workflow", "run"]])
+        self.assertEqual([], dispatches(f.gh_calls()))
 
-    def test_dispatch_refuses_two_new_runs(self):
-        f = self.fixture()
-        f.scenario_with([], [f.run_record(22, "workflow_dispatch"), f.run_record(23, "workflow_dispatch")])
-        code, out, err = f.run(CI_DISPATCH, "corpus=true")
-        self.assertEqual(2, code, out + err)
-        self.assertIn("ambiguous dispatch runs: 22 23", err)
+    def test_each_of_two_dispatches_started_together_waits_for_its_own_run(self):
+        for own, foreign in ((22, 23), (23, 22)):
+            with self.subTest(own=own):
+                f = self.fixture()
+                f.scenario_with([], [f.run_record(own, "workflow_dispatch")],
+                                [f.run_record(foreign, "workflow_dispatch", "failure")])
+                code, out, err = f.run(CI_DISPATCH, "corpus=true")
+                self.assertEqual(0, code, out + err)
+                self.assertIn(f"job-{own}", out)
+                self.assertNotIn(f"job-{foreign}", out)
 
-    def test_dispatch_refuses_a_run_listed_after_a_foreign_one(self):
-        f = self.fixture()
-        f.scenario_with([], [f.run_record(22, "workflow_dispatch")], [f.run_record(23, "workflow_dispatch")])
-        code, out, err = f.run(CI_DISPATCH, "corpus=true")
-        self.assertEqual(2, code, out + err)
-        self.assertIn("ambiguous dispatch runs: 22 23", err)
-        self.assertNotIn("job-22", out)
+    def test_a_dispatch_that_is_not_answered_with_a_run_id_exits_2(self):
+        for refusal in (None, "gh: Unexpected inputs provided (HTTP 422)"):
+            with self.subTest(refusal=refusal):
+                f = self.fixture()
+                f.scenario_with([f.run_record(20, "workflow_dispatch")], [], [f.run_record(23, "workflow_dispatch")])
+                if refusal:
+                    with open(f.scenario, encoding="utf-8") as handle:
+                        scenario = json.load(handle)
+                    with open(f.scenario, "w", encoding="utf-8") as handle:
+                        json.dump({**scenario, "refuse_dispatch": refusal}, handle)
+                run_file = os.path.join(f.dir, "run-file")
+                code, out, err = f.run(CI_DISPATCH, "corpus=true", env={"CI_DISPATCH_RUN_FILE": run_file})
+                self.assertEqual(2, code, out + err)
+                self.assertIn(refusal or "a run may have started", err)
+                self.assertEqual(1, len(dispatches(f.gh_calls())))
+                self.assertEqual("", out)
+                self.assertFalse(os.path.exists(run_file))
 
     def test_run_file_holds_the_run_id(self):
         f = self.fixture()
@@ -241,7 +267,7 @@ class CiWaitTests(unittest.TestCase):
                 arrange(f)
                 code, out, err = f.run(CI_DISPATCH, "corpus=true")
                 self.assertEqual(2, code, out + err)
-                self.assertFalse([c for c in f.gh_calls() if c[:2] == ["workflow", "run"]])
+                self.assertEqual([], dispatches(f.gh_calls()))
 
 
 class PushRunLimitTests(unittest.TestCase):

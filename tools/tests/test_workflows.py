@@ -22,7 +22,8 @@ CONCURRENCY_GROUP = (
 REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
 PORTABLE_SKIP = (
     "github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
-    " && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))"
+    " && (inputs.captures == '' && !inputs.webview && !inputs.windows || inputs.windows && (inputs.rest || inputs.corpus)"
+    " || inputs.macos || inputs.aot))"
 )
 BENCH_IF = "github.event_name != 'push' && inputs.bench"
 BENCH_REFUSAL_IF = (
@@ -2486,8 +2487,11 @@ class CapturesJobTests(unittest.TestCase):
         self.assertEqual(PORTABLE_SKIP, portable_if)
         self.assertEqual(CONCURRENCY_GROUP, self.ci["concurrency"]["group"])
         self.assertFalse(self.evaluate(portable_if, captures="Card"))
-        for name in ("windows", "macos", "aot"):
+        for name in ("macos", "aot"):
             self.assertTrue(self.evaluate(portable_if, captures="Card", **{name: True}), name)
+        self.assertFalse(self.evaluate(portable_if, windows=True))
+        for name in ("rest", "corpus", "macos", "aot"):
+            self.assertTrue(self.evaluate(portable_if, windows=True, **{name: True}), name)
         self.assertTrue(self.evaluate(portable_if, "push"))
         self.assertTrue(self.evaluate(portable_if))
 

@@ -2,6 +2,8 @@
 
 **Panel:** requirements, design, feasibility, verification by judge-fable; judge judge-opus; 10 confirmed and fixed, 0 refuted; its second look: 3 more fixed
 **Approved:** 2026-12-27, as recommended
+**Branch:** feat/remote-windows-suite
+**From:** feat/remote-net at 0ddf9ebc9
 **Closed:** -
 **Lands by:** keep
 
@@ -67,7 +69,7 @@ Both are answered as recommended: 1 `keep`, 2 no.
 
 `W/` is this folder. **The check of every phase:** `bash W/evidence/tool_check.sh test_ci_wait test_ci_capture.CiCaptureTests.test_dispatch_inputs test_gates_declared_acceptance.CiScriptsAcceptance test_windows_captures_ci_acceptance.DispatchRunFileTests test_windows_captures_ci_acceptance.WorkflowShapeTests test_testing_framework_qa_acceptance test_acceptance_assembly test_workflows test_data_base_exit test_data_aot_test_app_acceptance test_webview_ci test_nightly_sweep test_remote_ci_scope test_fuzz_harness_acceptance.FuzzWorkflowAcceptance test_guides test_gates_manifest`, from phase 3 on with `test_windows_parts`. It takes 40 to 60 s and exits 0 today; it knows the two tests that cannot run on this PC. `exit 124` of a file means that the PC was busy: run that file again. The push run holds the others.
 
-### Phase 1: A dispatch that knows its run, and the yardstick
+### Phase 1: A dispatch that knows its run, and the yardstick (done)
 Delivers: asked 2, 3 · Needs: none · Changes: `tools/ci-dispatch.sh`, the fake `gh`, the dispatch tests of `test_ci_wait.py`, `test_ci_capture.py`, `test_gates_declared_acceptance.py` and `test_windows_captures_ci_acceptance.py`; the condition of `portable` in `ci.yml` and its pins in `test_workflows.py`, `test_fuzz_harness_acceptance.py`, `test_webview_ci.py`, `test_nightly_sweep.py` and `WorkflowShapeTests`; a line of `docs/guides/commands.md` · about 60 KB to read, of the test files the named classes alone
 - Make `feat/remote-windows-suite` from `feat/remote-net`; commit this folder as it was approved, with `git add -f`
 - The fake `gh` answers the dispatch call with a run's id, also while a foreign run of the same commit appears. The two tests that expect "ambiguous" become: each of two dispatches started together waits for its own run. See them red first. Then D9, the script's header and the guide's line
@@ -117,3 +119,11 @@ Session 1: phases 1-2 · Session 2: phases 3-4 · Session 3: Verify — each end
 - Known: 15 red tests in `windows (core)` and `windows (solution)`, so `ci-dispatch.sh windows=true` exits 1; the two tests that `tool_check.sh` names, on this PC; gate 1 while `master` is ahead; gates 4, 6 and 14, which need a nightly of the branch, are the owner's at the landing, as for part 12. When other projects hold the account's 20 runners, a run waits in GitHub's queue, and its end says nothing about the split: `windows_run.py` prints each job's start
 
 ## Log
+
+- 2026-12-27 · Built from 0ddf9ebc9. The branch has the name the plan and its approvals give it, not `dforge/<piece>`; it carries the commits of part 12, whose plan is open on `feat/remote-net`.
+- 2026-12-27 · Owner's files: everything untracked under `.superpowers/run/` when the run began: the `ci-capture-20261227-*` folders, `core-native.journal`, `plan-before.md`, `tc.txt`, `tool-check/*.txt`, `try-shape.txt`, `windows-run/51992173615` and `windows-run/52000457812`, `wr.txt`. They are never committed. `tool_check.sh` writes its outputs into `tool-check/` by the plan's own command.
+- 2026-12-27 · phase 1 · The inputs' condition of `portable`: a `captures` dispatch with `windows` no longer brings the portable suite either; `windows` with `rest` or `corpus`, and `macos` or `aot` with anything, bring it as before. The input's description says so.
+- 2026-12-27 · phase 1 · A refused dispatch exits 2 now, not 1, because a refusal is a dispatch without an id in its answer; `scene_budgets.py` and `ci-capture.sh` treat both alike.
+- 2026-12-27 · phase 1 · Seen on this PC alone and red on 0ddf9ebc9 with the same causes: 6 tests of `test_ci_capture.py` and 3 of `CiCaptureDispatchTests`, which compare Windows paths with those of Git Bash. The push run holds them.
+- 2026-12-27 · phase 1 · The mark is set before the push run and the yardstick's dispatch, because nothing is committed between a push and its dispatch (D10); `baseline.txt` comes with phase 2's commit.
+- 2026-12-27 · phase 1 · Push 1 of 4 went out with the plan's commit d7dbb6c26 alone: the phase's commit had failed and the push was started beside it. Its run proves nothing and is cancelled by the next push. So phases 1, 3 and 4 take the three that are left, and Verify has none in reserve (D10).

@@ -37,7 +37,7 @@ def finish(run, conclusion):
 FILTERS = {
     ".nameWithOwner": lambda d: lines([d["nameWithOwner"]]),
     ".[0].databaseId // empty": lambda d: lines([d[0]["databaseId"]] if d else []),
-    ".[].databaseId": lambda d: lines(r["databaseId"] for r in d),
+    ".workflow_run_id // empty": lambda d: lines([d["workflow_run_id"]] if "workflow_run_id" in d else []),
     ".status": lambda d: lines([d["status"]]),
     ".event": lambda d: lines([d["event"]]),
     '.jobs[] | select(.status == "in_progress") | .id': lambda d: lines(
@@ -77,13 +77,6 @@ def main(args):
     if args[:2] == ["repo", "view"]:
         data = {"nameWithOwner": scenario["repo"]}
     elif args[:2] == ["run", "list"]:
-        # "late" runs join on the second run list after the dispatch, as a concurrent dispatch's run can.
-        if "lists_after_dispatch" in scenario:
-            scenario["lists_after_dispatch"] += 1
-            if scenario["lists_after_dispatch"] == 2:
-                runs.extend(scenario.pop("late", []))
-            with open(path, "w", encoding="utf-8") as handle:
-                json.dump(scenario, handle)
         chosen = [r for r in runs
                   if r["workflow"] == option(args, "--workflow")
                   and r["headSha"] == option(args, "--commit")
@@ -116,15 +109,18 @@ def main(args):
             with open(path, "w", encoding="utf-8", newline="") as handle:
                 handle.write(content)
         return 0
-    elif args[:2] == ["workflow", "run"] and "refuse_dispatch" in scenario:
-        sys.stderr.write(scenario["refuse_dispatch"] + "\n")
-        return 1
-    elif args[:2] == ["workflow", "run"]:
-        runs.extend(scenario.pop("dispatch", []))
-        scenario["lists_after_dispatch"] = 0
+    elif args[0] == "api" and args[1] == f"repos/{scenario['repo']}/actions/workflows/ci.yml/dispatches":
+        if "refuse_dispatch" in scenario:
+            sys.stderr.write(scenario["refuse_dispatch"] + "\n")
+            return 1
+        # "foreign" runs are of a dispatch of the same commit that starts together with this one.
+        own = scenario.pop("dispatch", [])
+        runs.extend(own + scenario.pop("foreign", []))
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(scenario, handle)
-        return 0
+        # GitHub names the run only when it is asked to, by a boolean: -F, where -f would send text.
+        asked = ["-F", "return_run_details=true"] in [args[i:i + 2] for i in range(len(args))]
+        data = {"workflow_run_id": own[0]["databaseId"]} if own and asked else {}
     elif args[0] == "api" and re.fullmatch(r"repos/[^/]+/[^/]+/actions/jobs/\d+/logs", args[1]):
         job_id = int(args[1].split("/")[-2])
         sys.stdout.write(next(j for r in runs for j in r["jobs"] if j["id"] == job_id).get("log", ""))

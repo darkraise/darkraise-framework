@@ -109,6 +109,9 @@ class NightlySweepTests(unittest.TestCase):
         self.assertEqual(["portable", "scenes"], running("push", {}))
         self.assertEqual(["scenes"], running("workflow_dispatch", {"scenes": True}))
         self.assertIn("aot", running("schedule", {"aot": True}))
+        self.assertEqual(["windows"], running("workflow_dispatch", {"windows": True}))
+        for beside in ("rest", "corpus", "macos", "aot"):
+            self.assertIn("portable", running("workflow_dispatch", {"windows": True, beside: True}), beside)
 
     def test_a_sweep_call_runs_only_its_leg(self):
         portable = jobs(read("ci.yml"))["portable"]
