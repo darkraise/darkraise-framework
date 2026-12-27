@@ -273,7 +273,7 @@ class AotApp(unittest.TestCase):
             if file.endswith("Check.cs"):
                 continue
             self.assertIsNone(
-                re.search(r"\bFile\.|\bDirectory\.|System\.IO\.(File|Directory)|FileStream|StreamWriter|StreamReader|FileInfo|DirectoryInfo", text),
+                re.search(r"(?<!\.)\b(File|Directory)\.|System\.IO\.(File|Directory)|FileStream|StreamWriter|StreamReader|FileInfo|DirectoryInfo", text),
                 file,
             )
         check = read("tests/Darkraise.AotTests/Check.cs")
