@@ -98,9 +98,13 @@ public static class OfficeReadTarget
                     var text = new StringBuilder();
                     foreach (Worksheet sheet in workbook.Sheets)
                     {
-                        // A cell with nothing but a formula that leads out of the file is left out of a copy.
-                        IEnumerable<string> rows = sheet.GetText().Split('\n').Select(line => line.TrimEnd('\t'));
-                        text.Append(sheet.Name).Append('\n').Append(string.Join('\n', rows).TrimEnd('\n')).Append('\n');
+                        // A cell with nothing but a formula that leads out of the file is left out of a copy, and so may its row be.
+                        IEnumerable<string> rows = sheet
+                            .GetText()
+                            .Split('\n')
+                            .Select(line => line.TrimEnd('\t'))
+                            .Where(line => line.Length > 0);
+                        text.Append(sheet.Name).Append('\n').Append(string.Join('\n', rows)).Append('\n');
                         text.Append(sheet.Notes.Count).Append('\n');
                     }
 
