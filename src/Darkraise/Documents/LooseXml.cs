@@ -323,7 +323,8 @@ internal static class LooseXml
         private XName? NameOf(string key)
         {
             string local = LocalOf(key);
-            if (!XmlReader.IsName(local) || key.StartsWith("xmlns", StringComparison.Ordinal))
+            // However the name is written, and whatever its prefix is: such an attribute could not be written again.
+            if (!XmlReader.IsName(local) || local == "xmlns" || key.StartsWith("xmlns:", StringComparison.OrdinalIgnoreCase))
                 return null;
             int colon = key.IndexOf(':', StringComparison.Ordinal);
             if (colon < 0)
