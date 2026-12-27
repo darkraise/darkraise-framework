@@ -50,7 +50,8 @@ public static class BookFile
         ReadOnlySpan<byte> start = buffer[..source.ReadAt(0, buffer)];
         if (start.Length == 68 && (start[60..].SequenceEqual("BOOKMOBI"u8) || start[60..].SequenceEqual("TEXtREAd"u8)))
             return Kind.Kindle;
-        if (start.StartsWith("AT&TFORM"u8))
+        // Some files lack the first mark.
+        if (start.StartsWith("AT&TFORM"u8) || start.StartsWith("FORM"u8) && start.Length > 12 && start[8..].StartsWith("DJV"u8))
             return Kind.Djvu;
         try
         {

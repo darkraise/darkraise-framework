@@ -15,6 +15,11 @@ namespace Darkraise.Documents.Djvu;
 /// </summary>
 public sealed class DjvuBook : IBook
 {
+    private const int MaxPixels = 1 << 26;
+
+    // More are no text that anybody reads. What comes after them is there without a place.
+    private const int MaxWords = 1 << 16;
+
     private static readonly CodecRegistry s_codecs = CodecRegistry.CreateDefault();
 
     private readonly DjvuDocument _document;
@@ -26,6 +31,7 @@ public sealed class DjvuBook : IBook
     /// <param name="options">How its pages become pictures; null for <see cref="DjvuBookOptions.Default"/>.</param>
     /// <param name="title">The title of a document that does not say one.</param>
     /// <exception cref="FileFormatException">The document is damaged, or a file of it is not there.</exception>
+    /// <exception cref="IOException">The document cannot be read.</exception>
     public DjvuBook(DjvuDocument document, DjvuBookOptions? options = null, string? title = null)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -70,6 +76,7 @@ public sealed class DjvuBook : IBook
     /// <param name="options">How its pages become pictures; null for <see cref="DjvuBookOptions.Default"/>.</param>
     /// <param name="documentOptions">The limits; null for <see cref="DjvuOptions.Default"/>.</param>
     /// <exception cref="FileFormatException">The file is no DjVu document that can be read.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
     public static DjvuBook Open(string path, DjvuBookOptions? options = null, DjvuOptions? documentOptions = null)
     {
         DjvuDocument document = DjvuDocument.Open(path, documentOptions);
@@ -128,7 +135,8 @@ public sealed class DjvuBook : IBook
     {
         try
         {
-            return page.GetParts()
+            // What pages share are shapes and notes, which tell nothing.
+            return page.GetOwnParts()
                 .TrueForAll(part =>
                     part.Name is not ("BG44" or "BM44" or "PM44" or "BGjp" or "BG2k" or "FG44" or "FGjp" or "FG2k" or "FGbz")
                 );
@@ -143,7 +151,12 @@ public sealed class DjvuBook : IBook
     private static BookNavigationItem ToNavigation(DjvuOutlineItem item) =>
         new(item.Title, item.PageIndex is { } page ? DocumentOf(page) : null, null, [.. item.Children.Select(ToNavigation)]);
 
-    private double ScaleOf(DjvuPage page) => Math.Min(1, (double)_options.MaxDpi / page.Dpi);
+    private double ScaleOf(DjvuPage page)
+    {
+        double scale = Math.Min(1, (double)_options.MaxDpi / page.Dpi);
+        // A page can say that it is huge and have nothing on it.
+        return Math.Min(scale, Math.Sqrt(MaxPixels / ((double)page.Width * page.Height)));
+    }
 
     private byte[] Draw(int index)
     {
@@ -180,14 +193,15 @@ public sealed class DjvuBook : IBook
                 <style>
                   body { margin: 0; }
                   img { display: block; width: {{width}}px; height: {{height}}px; }
+                  div { position: absolute; left: 0; top: 0; width: {{width}}px; height: {{height}}px; overflow: hidden;
+                    color: transparent; font-size: 1px; line-height: 1; white-space: pre; }
                   span, a { position: absolute; }
-                  span { color: transparent; line-height: 1; white-space: pre; }
                 </style>
               </head>
               <body><img src="../{{PictureOf(index, IsInk(page))}}" alt=""/><div>
             """
         );
-        AppendText(html, page.GetText(), new RectI(0, 0, page.Width, page.Height), scale);
+        AppendText(html, page.GetText(), scale);
         html.Append("</div>");
         foreach (DjvuLink link in page.GetLinks())
         {
@@ -202,62 +216,81 @@ public sealed class DjvuBook : IBook
             html.Append("<a href=\"").Append(Escape(target)).Append('"');
             if (link.Description.Length > 0)
                 html.Append(" title=\"").Append(Escape(link.Description)).Append('"');
-            AppendPlace(html, link.Bounds, scale, isText: false);
+            AppendPlace(html, link.Bounds, scale);
             html.Append("></a>");
         }
 
         return html.Append("</body>\n</html>\n").ToString();
     }
 
-    // Each letter once, whatever the places say, with that of its word.
-    private static void AppendText(StringBuilder html, DjvuPageText text, RectI page, double scale)
+    // Each letter once, whatever the places say, with the first word that has it.
+    private static void AppendText(StringBuilder html, DjvuPageText text, double scale)
     {
-        int at = 0;
-        Append(
-            text.Root
-                ?? new DjvuTextZone(
-                    DjvuTextZoneKind.Page,
-                    page with
-                    {
-                        Height = Math.Min(page.Height, 16),
-                    },
-                    0,
-                    text.Text.Length,
-                    []
-                )
-        );
+        List<DjvuTextZone> words = [];
+        if (text.Root is { } root)
+            Collect(root);
+        int at = 0,
+            read = 0;
+        // Some files list the words in another order than the text has them.
+        foreach (DjvuTextZone word in words.OrderBy(word => word.Start))
+        {
+            int start = Math.Max(word.Start, read),
+                end = word.Start + word.Length;
+            if (end <= start)
+                continue;
+            read = end;
+            int length = text.Text.AsSpan(start, end - start).TrimEnd().Length;
+            if (length == 0)
+                continue;
+            html.Append(Escape(text.Text[at..start])).Append("<span");
+            string letters = text.Text.Substring(start, length);
+            AppendPlace(html, word.Bounds, scale, FindSize(word, letters));
+            html.Append('>').Append(Escape(letters)).Append("</span>");
+            at = start + length;
+        }
+
         html.Append(Escape(text.Text[at..]));
 
-        void Append(DjvuTextZone zone)
+        void Collect(DjvuTextZone zone)
         {
             if (zone.Kind < DjvuTextZoneKind.Word && zone.Children.Count > 0)
             {
                 foreach (DjvuTextZone child in zone.Children)
-                    Append(child);
-                return;
+                    Collect(child);
             }
-
-            int start = Math.Max(zone.Start, at),
-                end = zone.Start + zone.Length;
-            string words = end > start ? text.Text[start..end].TrimEnd() : "";
-            if (words.Length == 0)
-                return;
-            html.Append(Escape(text.Text[at..start])).Append("<span");
-            AppendPlace(html, zone.Bounds, scale, isText: true);
-            html.Append('>').Append(Escape(words)).Append("</span>");
-            at = start + words.Length;
+            else if (words.Count < MaxWords)
+            {
+                words.Add(zone);
+            }
         }
     }
 
-    private static void AppendPlace(StringBuilder html, RectI place, double scale, bool isText)
+    // How high the letters of a piece of text are.
+    private static double FindSize(DjvuTextZone zone, string letters)
     {
-        // Words that stand on their side are as high as they are wide.
-        int height = isText && place.Height > 2 * place.Width ? Math.Max(place.Width, 1) : place.Height;
+        double height = zone.Bounds.Height,
+            width = zone.Bounds.Width;
+        if (zone.Kind >= DjvuTextZoneKind.Line)
+        {
+            // Words that stand on their side are as high as they are wide. One or two letters may well be narrow.
+            return letters.Length > 2 && height > 2 * width ? width : height;
+        }
+
+        string[] lines = letters.Split('\n');
+        // Letters are about half as wide as they are high.
+        return Math.Min(height / lines.Length, 2 * width / lines.Max(line => line.Length));
+    }
+
+    private static void AppendPlace(StringBuilder html, RectI place, double scale, double? size = null)
+    {
         html.Append(
             CultureInfo.InvariantCulture,
             $" style=\"left: {place.X * scale:0.#}px; top: {place.Y * scale:0.#}px; width: {place.Width * scale:0.#}px; "
         );
-        html.Append(CultureInfo.InvariantCulture, $"{(isText ? "font-size" : "height")}: {height * scale:0.#}px\"");
+        html.Append(
+            CultureInfo.InvariantCulture,
+            $"{(size is null ? "height" : "font-size")}: {Math.Max((size ?? place.Height) * scale, 1):0.#}px\""
+        );
     }
 
     private static string Escape(string text) => WebUtility.HtmlEncode(LooseXml.Clean(text));

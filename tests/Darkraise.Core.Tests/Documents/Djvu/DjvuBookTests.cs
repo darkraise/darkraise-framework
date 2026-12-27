@@ -89,6 +89,51 @@ public sealed class DjvuBookTests
         Assert.Equal("a <b> c", Body(book, book.Sections[0]).Value);
     }
 
+    [Fact]
+    public void Words_have_their_places_in_any_order_and_letters_a_size_that_fits()
+    {
+        // The last word comes first, and the "I" is narrow without standing on its side.
+        byte[] places = [.. Zone(1, 7, 3), .. Word(5, 1, 40, 30), .. Word(-6, 1, 6, 30), .. Word(1, 3, 6, 30)];
+        using var book = new DjvuBook(
+            DjvuDocument.Open(ByteSource.FromMemory(Page([0, 0, 7, .. "I amit "u8, 1, .. places], [])))
+        );
+
+        XElement body = Body(book, book.Sections[0]);
+
+        Assert.Equal("I amit ", body.Value);
+        Assert.Equal(
+            [("I", "font-size: 30px"), ("ami", "font-size: 6px"), ("t", "font-size: 30px")],
+            body.Descendants()
+                .Where(one => one.Name.LocalName == "span")
+                .Select(one => (one.Value, ((string)one.Attribute("style")!).Split("; ")[^1]))
+        );
+    }
+
+    [Fact]
+    public void The_text_of_a_page_without_places_of_its_words_is_not_as_high_as_the_page()
+    {
+        byte[] text = [.. "all the text"u8];
+        byte[] place = [1, 0x80, 0, 0x80, 0, 0x89, 0xF6, 0x8C, 0xE4, 0x80, 0, 0, 0, (byte)text.Length, 0, 0, 0];
+        using var book = new DjvuBook(DjvuDocument.Open(ByteSource.FromMemory(Page([0, 0, 12, .. text, 1, .. place], []))));
+
+        string style = (string)
+            Body(book, book.Sections[0]).Descendants().Single(one => one.Name.LocalName == "span").Attribute("style")!;
+
+        Assert.EndsWith("font-size: 425px", style, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_page_that_says_it_is_huge_becomes_smaller()
+    {
+        byte[] file = Page([], []);
+        // The width and the height are the first of what the page says.
+        int info = file.AsSpan().IndexOf("INFO"u8) + 8;
+        new byte[] { 0x40, 0, 0x40, 0 }.CopyTo(file, info);
+        using var book = new DjvuBook(DjvuDocument.Open(ByteSource.FromMemory(file)));
+
+        Assert.Contains("width=8192, height=8192", Encoding.UTF8.GetString(book.ReadResource(book.Sections[0].Path)));
+    }
+
     private static DjvuDocument Open(string name) =>
         DjvuDocument.Open(RepositoryFiles.Path($"tests/assets/verification/fuzz/djvu-read/seeds/{name}"));
 
@@ -110,6 +155,14 @@ public sealed class DjvuBookTests
 
     private static byte[] Zone(byte kind, int length, byte children) =>
         [kind, 0x80, 0, 0x80, 0, 0x80, 8, 0x80, 6, 0x80, 0, 0, 0, (byte)length, 0, 0, children];
+
+    private static byte[] Word(int start, byte length, byte width, byte height)
+    {
+        // Each says how far it starts behind the end of the one before.
+        byte[] zone = [6, 0x80, 0, 0x80, 0, 0x80, width, 0x80, height, 0, 0, 0, 0, length, 0, 0, 0];
+        BinaryPrimitives.WriteUInt16BigEndian(zone.AsSpan(9), (ushort)(0x8000 + start));
+        return zone;
+    }
 
     private static byte[] Page(byte[] text, byte[] notes)
     {

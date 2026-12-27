@@ -1,10 +1,11 @@
-﻿using System;
+using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Format;
 using Darkraise.Documents.Epub.Format.Writers;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Epub;
 
@@ -141,25 +142,17 @@ public class EpubWriter
 
     /// <summary>Writes a book of any format as an EPUB 3.</summary>
     /// <param name="book">The book, whose files and paths are kept.</param>
-    /// <param name="filename">The path of the new file, which must not be the one the book is read from.</param>
+    /// <param name="filename">
+    /// The path of the new file, which must not be the one the book is read from. A file that is there stays until the new one is
+    /// whole.
+    /// </param>
     /// <param name="cancellationToken">Ends the writing.</param>
     /// <exception cref="Darkraise.Imaging.FileFormatException">A file of the book cannot be read.</exception>
     public static void Write(IBook book, string filename, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(book);
         ArgumentException.ThrowIfNullOrWhiteSpace(filename);
-        FileStream file = File.Create(filename);
-        try
-        {
-            using (file)
-                EpubConverter.Write(book, file, cancellationToken);
-        }
-        catch
-        {
-            // Half a book is none.
-            File.Delete(filename);
-            throw;
-        }
+        FileReplacement.Write(filename, file => EpubConverter.Write(book, file, cancellationToken));
     }
 
     /// <summary>Writes a book of any format as an EPUB 3.</summary>

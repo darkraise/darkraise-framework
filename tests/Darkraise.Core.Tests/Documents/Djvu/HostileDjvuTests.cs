@@ -281,6 +281,16 @@ public sealed class HostileDjvuTests
     private static byte[] Form(string kind, params byte[][] parts) =>
         Part("FORM", [.. kind.Select(letter => (byte)letter), .. parts.SelectMany(part => part)]);
 
+    [Fact]
+    public void Two_pages_at_one_place_are_refused()
+    {
+        byte[] file = Bundle([], Form("DJVU", Info(8, 6)), Form("DJVU", Info(8, 6)));
+        int directory = file.AsSpan().IndexOf("DIRM"u8) + 11;
+        file.AsSpan(directory, 4).CopyTo(file.AsSpan(directory + 4));
+
+        Assert.Throws<MalformedFileException>(() => Open(file));
+    }
+
     private static byte[] Bundle(byte[] names, params byte[][] forms)
     {
         byte[] directory = [0x80, 0, (byte)forms.Length, .. new byte[forms.Length * 4], .. names];

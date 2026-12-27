@@ -29,10 +29,7 @@ internal static class EpubPictures
             using var output = new MemoryStream();
             string format = s_codecs.Identify(source, s_limits, cancellationToken: cancellationToken).FormatId;
             // Many of these are JPEG files that were only packed anew.
-            if (
-                format == JpegXlCodec.FormatId
-                && new JpegXlCodec().TryReconstructJpeg(source, output, s_limits, cancellationToken)
-            )
+            if (format == JpegXlCodec.FormatId && TryUnpack(source, output, cancellationToken))
                 return output.ToArray();
             using PixelBuffer picture = Turn(
                 s_codecs.DecodeToProfile(
@@ -45,7 +42,7 @@ internal static class EpubPictures
             );
             output.SetLength(0);
             // Photographs come in these formats, and drawings in the others.
-            bool isPhotograph = format is "avif" or "heic" or "jxl" or "jp2" or "j2k" && IsOpaque(picture);
+            bool isPhotograph = format is "avif" or "heic" or "jxl" or "jpeg2000" && IsOpaque(picture);
             s_codecs.Encode(
                 isPhotograph ? "jpeg" : "png",
                 [new EncodeFrame(picture)],
@@ -58,6 +55,19 @@ internal static class EpubPictures
         catch (FileFormatException)
         {
             return null;
+        }
+    }
+
+    // A JPEG that does not come back as it was still has a picture.
+    private static bool TryUnpack(IByteSource source, Stream output, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return new JpegXlCodec().TryReconstructJpeg(source, output, s_limits, cancellationToken);
+        }
+        catch (FileFormatException)
+        {
+            return false;
         }
     }
 

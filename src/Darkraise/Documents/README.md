@@ -1,8 +1,9 @@
 # Documents
 
 `Darkraise.Documents` reads, writes, checks and converts books, reads and writes Office files, and reads Markdown. It
-references only .NET, `Darkraise.IO`, the HTML and CSS modules, and the file-format failures of `Darkraise.Imaging`; its comics
-and Office files also reference `Darkraise.Archives`, the comics the image codecs, and its DjVu reader the codecs, the resizing and the fax decoder of `Darkraise.IO.Compression`.
+references only .NET, `Darkraise.IO`, the HTML and CSS modules, and the file-format failures of `Darkraise.Imaging`;
+`BookFile`, the comics and the Office files also reference `Darkraise.Archives`, the comics the image codecs, `EpubWriter` the
+codecs and the colour management, and the DjVu reader the codecs, the resizing and the fax decoder of `Darkraise.IO.Compression`.
 
 ## Any book
 
@@ -33,7 +34,8 @@ thread at a time.
 - `EpubWriter.Write(IBook, …)` makes an EPUB 3 of any book: its files keep their paths, and the package document, the table of
   contents and an NCX for older readers are new. A picture that is no JPEG, PNG, GIF, WebP or SVG becomes a JPEG (AVIF, HEIC,
   JPEG 2000 and JPEG XL without transparency; a JPEG that JPEG XL packed comes back as it was) or a PNG, under the same path; one
-  that cannot be read stays as it is. When writing fails, no file is left.
+  that cannot be read stays as it is. A file of the
+  same name stays as it was until the new one is whole.
 - `EpubPackageProbe` reads the metadata and the cover fast, and `EpubPackageEditor` changes the metadata of a file in place.
 
 ### Checking a book

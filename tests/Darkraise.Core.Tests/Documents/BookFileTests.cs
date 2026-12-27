@@ -34,6 +34,39 @@ public sealed class BookFileTests : IDisposable
     }
 
     [Fact]
+    public void A_DjVu_file_without_its_first_mark_is_opened()
+    {
+        string path = Path.Combine(_folder, "book");
+        File.WriteAllBytes(
+            path,
+            File.ReadAllBytes(RepositoryFiles.Path("tests/assets/verification/fuzz/djvu-read/seeds/text.djvu"))[4..]
+        );
+
+        using IBook book = BookFile.Open(path, TestContext.Current.CancellationToken);
+
+        Assert.IsType<DjvuBook>(book);
+    }
+
+    [Fact]
+    public void A_file_stays_until_the_new_one_is_whole()
+    {
+        string path = Path.Combine(_folder, "book.epub");
+        File.WriteAllText(path, "old");
+        using IBook book = BookFile.Open(
+            RepositoryFiles.Path("tests/assets/verification/fuzz/book-read/seeds/whole.fb2"),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.ThrowsAny<OperationCanceledException>(() => EpubWriter.Write(book, path, new CancellationToken(true)));
+        Assert.Equal("old", File.ReadAllText(path));
+        Assert.Equal(path, Assert.Single(Directory.GetFiles(_folder)));
+
+        EpubWriter.Write(book, path, TestContext.Current.CancellationToken);
+        using EpubPackage epub = EpubPackage.Open(path);
+        Assert.NotEmpty(epub.Sections);
+    }
+
+    [Fact]
     public void Any_other_archive_is_a_comic_and_an_Office_file_is_no_book()
     {
         string comic = Pack("comic", "1.png"),

@@ -233,6 +233,8 @@ internal sealed class DjvuFile : IDisposable
         byte[] names = ReadNames(data.AsSpan(at), count, isTogether);
         // Three bytes of size and one of flags for each come first.
         int next = count * 4;
+        // One place for many pages would make a small file a long document.
+        var starts = new HashSet<long>();
         for (int i = 0; i < count; i++)
         {
             long start = isTogether ? BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(3 + (i * 4))) : -1;
@@ -252,6 +254,8 @@ internal sealed class DjvuFile : IDisposable
             // A name is one of a file beside this one, and never leads elsewhere.
             if (!isTogether && !IsPlain(name))
                 throw Damaged("a name in its directory is not one of a file");
+            if (isTogether && kind == DjvuComponentKind.Page && !starts.Add(start))
+                throw Damaged("two pages are at the same place");
             var component = new DjvuComponent(name, kind, start);
             if (kind == DjvuComponentKind.Page)
                 _pages.Add(component);
