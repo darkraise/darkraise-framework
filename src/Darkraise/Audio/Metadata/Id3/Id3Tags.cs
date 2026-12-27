@@ -241,8 +241,16 @@ internal sealed class Id3Tags
         else
             ForgetPlaces();
 
+        long start = _soundStart;
+        // Some files have several tags in a row. Without the first, the next would count.
+        while (_frames.Count == 0 && Id3Reader.LengthAt(_source, start) is > 0 and var length && length < _soundEnd - start)
+        {
+            _source.CountItem();
+            start += length;
+        }
+
         destination.Write(Id3Writer.Write(_frames, _soundStart));
-        _source.Copy(_soundStart, _soundEnd - _soundStart, destination);
+        _source.Copy(start, _soundEnd - start, destination);
         if (HasOld)
             destination.Write(WriteOld(tags));
     }

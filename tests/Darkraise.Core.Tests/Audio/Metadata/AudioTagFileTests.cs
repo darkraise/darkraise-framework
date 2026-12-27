@@ -524,6 +524,17 @@ public sealed class AudioTagFileTests
     }
 
     [Fact]
+    public void Tags_in_a_row_go_together()
+    {
+        byte[] file = Tag(4, 0, Frame24("TIT2", [3, (byte)'a']), Tag(4, 0, Frame24("TIT2", [3, (byte)'b']), Sound(3)));
+
+        byte[] cleared = Write(file, new AudioTags());
+
+        Assert.Equal("a", Read(file).Tags.Title);
+        Assert.Equal(Sound(3), cleared);
+    }
+
+    [Fact]
     public void The_space_of_a_free_field_and_a_first_chapter_without_a_title_stay()
     {
         byte[] file = Write(Make("mp4"), Named("org.example:Key", "a"));
