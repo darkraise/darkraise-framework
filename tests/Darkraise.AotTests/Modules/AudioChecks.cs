@@ -1,7 +1,9 @@
 using Darkraise.Audio;
+using Darkraise.Audio.Metadata;
 using Darkraise.Audio.Vorbis;
 using Darkraise.Audio.Wav;
 using Darkraise.DependencyInjection;
+using Darkraise.Imaging;
 using Darkraise.IO;
 
 namespace Darkraise.AotTests.Modules;
@@ -67,6 +69,17 @@ internal static class AudioChecks
         checks.Add(new("Audio", "AudioDecoderRegistry finds each decoder and AddAudio resolves it", Registry));
         checks.Add(new("Audio/Wav", "WavDecoder decodes PCM and extensible float exactly and seeks", Wav));
         checks.Add(new("Audio/Vorbis", "VorbisDecoder decodes a tone and seeks to the exact frame", Vorbis));
+        checks.Add(new("Audio/Metadata", "Bytes that are no audio file are refused", NoTags));
+        checks.Add(new("Audio/Metadata/Id3", "Tags of an MP3 file are written and read", context => Tags(context, Mp3File())));
+        checks.Add(new("Audio/Metadata/Mp4", "Tags of an MP4 file are written and read", context => Tags(context, Mp4File())));
+        checks.Add(new("Audio/Metadata/Flac", "Tags of a FLAC file are written and read", context => Tags(context, FlacFile())));
+        checks.Add(
+            new(
+                "Audio/Metadata/Ogg",
+                "Tags of an Ogg file are written and read",
+                context => Tags(context, Convert.FromBase64String(ToneOgg))
+            )
+        );
         checks.Add(new("Audio", "WaveformPeaks spreads a stream's minimum and maximum over its columns per lane", Peaks));
     }
 
@@ -117,6 +130,55 @@ internal static class AudioChecks
             context.Require(samples.AsSpan().SequenceEqual(values), $"float samples [{string.Join(", ", samples)}]");
         }
     }
+
+    private static void NoTags(CheckContext context)
+    {
+        try
+        {
+            AudioTagFile.Read(ByteSource.FromMemory(new byte[100]));
+        }
+        catch (UnsupportedFormatException)
+        {
+            return;
+        }
+
+        context.Require(false, "a hundred zeros were read as an audio file");
+    }
+
+    private static void Tags(CheckContext context, byte[] file)
+    {
+        var tags = new AudioTags
+        {
+            Title = "Native \u00FC",
+            Genres = ["Jazz"],
+            Chapters = [new(TimeSpan.FromSeconds(1), "One")],
+            Other = new Dictionary<string, IReadOnlyList<string>> { ["MOOD"] = ["calm"] },
+        };
+        using var copy = new MemoryStream();
+        AudioTagFile.Write(ByteSource.FromMemory(file), tags, copy);
+        AudioTags read = AudioTagFile.Read(ByteSource.FromMemory(copy.ToArray())).Tags;
+        context.Require(read.Title == tags.Title, $"the title is '{read.Title}'");
+        context.Require(read.Genres is ["Jazz"], $"the genres are '{string.Join(',', read.Genres)}'");
+        context.Require(read.Chapters.SequenceEqual(tags.Chapters), $"there are {read.Chapters.Count} chapters");
+        context.Require(read.Other["mood"] is ["calm"], "the other text is missing");
+    }
+
+    // Three silent frames of 128 kbit/s.
+    private static byte[] Mp3File()
+    {
+        var sound = new byte[3 * 417];
+        for (int i = 0; i < sound.Length; i += 417)
+            ((ReadOnlySpan<byte>)[0xFF, 0xFB, 0x90, 0]).CopyTo(sound.AsSpan(i));
+        return sound;
+    }
+
+    // Only the header of the sound: 44,100 Hz.
+    private static byte[] FlacFile() =>
+        [.. "fLaC"u8, 0x80, 0, 0, 34, 16, 0, 16, 0, .. new byte[6], 0x0A, 0xC4, 0x42, 0xF0, 0, 0, 0xAC, 0x44, .. new byte[16]];
+
+    // A movie header and no track.
+    private static byte[] Mp4File() =>
+        [0, 0, 0, 12, .. "ftypM4A "u8, 0, 0, 0, 116, .. "moov"u8, 0, 0, 0, 108, .. "mvhd"u8, .. new byte[100]];
 
     private static void Vorbis(CheckContext context)
     {
