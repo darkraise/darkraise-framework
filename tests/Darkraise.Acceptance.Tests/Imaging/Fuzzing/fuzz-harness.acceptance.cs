@@ -91,6 +91,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "djvu-read",
         "markdown-read",
         "office-read",
+        "audio-tags",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -272,6 +273,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "markdown-read")
             {
                 Assert.Equal(new[] { "Darkraise.Documents.Markdown", "Darkraise.Text.Html.Sanitizing" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // AudioTagsTargetTests pins the rest of it.
+            if (id is "audio-tags")
+            {
+                Assert.Equal(new[] { "Darkraise.Audio" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

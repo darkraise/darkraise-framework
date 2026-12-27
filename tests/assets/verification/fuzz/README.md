@@ -219,6 +219,12 @@ read again, and the table of contents and the cover lead to files it has. `seeds
 Nothing is refused. The tree hangs together, the lines it names are in the text, and with the HTML cleaned or left out nothing
 that could run is in the result (`HarmlessHtml.cs`). `seeds/` holds one small document for each part of the language.
 
+## The audio tags target
+
+`audio-tags` takes an audio file up to 64 KiB, gives it a new title, a chapter and a text of its own name, and reads the copy: it
+has these, what did not change is still there, and it plays as long as before; then it loses all tags (`AudioTagsTarget.cs`).
+`seeds/` holds the files that `tools/conformance/audio_tags_generate.py` writes with `--seeds`.
+
 ## The Office target
 
 `office-read` takes an Office file up to 64 KiB, or its parts in plain text, which it packs itself (`OfficeReadTarget.cs`): a

@@ -1097,6 +1097,17 @@
       "passCriteriaRef": "conformance/office"
     },
     {
+      "id": "conformance.audio-tags",
+      "kind": "corpus",
+      "requirementIds": ["R81"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/audio-tags/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "audio_tags_generate.py: 18 tones of one second that FFmpeg 7.1.5 writes in MP3, MP2, MP4, FLAC, Ogg Vorbis and Opus, some with tags of mutagen 1.48.1, in one archive with cases.json, which holds what mutagen and ffprobe read in them",
+      "passCriteriaRef": "conformance/audio-tags"
+    },
+    {
       "id": "conformance.djvu",
       "kind": "corpus",
       "requirementIds": ["R72"],
@@ -2321,6 +2332,15 @@
       "requirementIds": ["R3", "R11"],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/office-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.audio-tags",
+      "kind": "corpus",
+      "requirementIds": ["R3", "R11"],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/audio-tags/**",
       "storage": "git",
       "gate": "commit"
     },

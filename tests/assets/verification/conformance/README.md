@@ -883,6 +883,13 @@ writes the small books for the fuzz target `kindle-read` too.
 unchanged. `HtmlConformanceTests` runs all but those that need scripts, processing instructions or `selectedcontent`: 1,823
 trees and 6,913 token lists, with no tolerance; only the case of SVG and MathML names is not compared.
 
+## Audio tags
+
+`audio-tags/cases/audio-tags.zip` holds 18 tones of one second in MP3, MP2, MP4, FLAC, Ogg Vorbis and Opus, made by FFmpeg, some
+with tags that mutagen wrote, and in `cases.json` what mutagen and ffprobe read in them. `AudioTagsConformanceTests` compares
+all of it, and checks of rewritten copies that they have the new tags and the same sound.
+`tools/conformance/audio_tags_generate.py` writes the archive.
+
 ## Office files
 
 `office/cases/office.zip` holds the sample files of calamine, python-docx, python-mammoth and python-pptx, 210 in all, and in

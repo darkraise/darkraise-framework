@@ -77,6 +77,7 @@ public static class FuzzTargets
         DjvuReadTarget.Target,
         MarkdownReadTarget.Target,
         OfficeReadTarget.Target,
+        AudioTagsTarget.Target,
         TextShapingTarget.Target,
         TextParagraphTarget.Target,
         TiffDecodeTarget.Target,
