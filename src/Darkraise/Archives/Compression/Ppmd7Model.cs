@@ -60,7 +60,7 @@ internal sealed class Ppmd7Model
 
     internal Ppmd7Model(uint memory)
     {
-        Resize(memory);
+        Resize(memory, memory);
         int units = 0;
         for (int i = 0; i < Indexes; i++)
         {
@@ -83,17 +83,22 @@ internal sealed class Ppmd7Model
     }
 
     /// <summary>Changes the memory; the model has to be started again.</summary>
-    internal void Resize(uint memory)
+    /// <param name="memory">How much of it there is.</param>
+    /// <param name="max">How much may be taken, so that more is there for the next time.</param>
+    internal void Resize(uint memory, long max)
     {
-        _size = (int)memory;
-        _start = 4 - (_size & 3);
-        long needed = (long)_start + _size + UnitSize;
-        if (needed <= _memory.Length)
-            return;
-        // Data that asks for a little more each time gets much more at once.
-        long size = Math.Max(needed, Math.Min(_memory.Length * 2L, 1L << 28));
-        _memory = [];
-        _memory = new byte[size];
+        int start = 4 - ((int)memory & 3);
+        long needed = (long)start + memory + UnitSize;
+        if (needed > _memory.Length)
+        {
+            // Data that asks for a little more each time gets much more at once.
+            long size = Math.Max(needed, Math.Min(_memory.Length * 2L, Math.Min(max, 1L << 28)));
+            // The old memory goes first, and nothing is left of it when the new one cannot be had.
+            (_memory, _size) = ([], 0);
+            _memory = new byte[size];
+        }
+
+        (_size, _start) = ((int)memory, start);
     }
 
     internal int Size => _size;
@@ -301,7 +306,7 @@ internal sealed class Ppmd7Model
 
     private ref byte At(int at)
     {
-        if ((uint)at > (uint)(_memory.Length - sizeof(int)))
+        if (at < 0 || at > _memory.Length - sizeof(int))
             throw Damaged();
         return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_memory), at);
     }

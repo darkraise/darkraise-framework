@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Archives;
 using Darkraise.Documents.Epub.Validation;
@@ -64,7 +65,7 @@ public sealed class ComicBook : IBook
 
         var pages = new ComicPage[_entries.Length];
         var sections = new BookSection[pages.Length];
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var names = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int i = 0; i < pages.Length; i++)
         {
             string path = PathOf(_entries[i].Path, names);
@@ -164,7 +165,7 @@ public sealed class ComicBook : IBook
         path.Split('/').Any(part => part.StartsWith('.') || part.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase));
 
     // Not every name is one that a book may have, nor two that differ only in what some systems take for the same.
-    private static string PathOf(string path, HashSet<string> names)
+    private static string PathOf(string path, Dictionary<string, int> names)
     {
         var clean = new StringBuilder(path.Length);
         foreach (Rune one in path.EnumerateRunes())
@@ -173,8 +174,18 @@ public sealed class ComicBook : IBook
         string wish = clean.ToString(),
             name = wish,
             end = Path.GetExtension(wish);
-        for (int number = 2; !names.Add(FileNames.Fold(name)); number++)
-            name = string.Create(CultureInfo.InvariantCulture, $"{wish[..^end.Length]}-{number}{end}");
+        ref int number = ref CollectionsMarshal.GetValueRefOrAddDefault(names, FileNames.Fold(wish), out bool isTaken);
+        if (!isTaken)
+            return name;
+        // The numbers go on where they stopped for the same name; adding a name ends the use of the reference.
+        int next = number;
+        do
+        {
+            next = Math.Max(next + 1, 2);
+            name = string.Create(CultureInfo.InvariantCulture, $"{wish[..^end.Length]}-{next}{end}");
+        } while (names.ContainsKey(FileNames.Fold(name)));
+        number = next;
+        names.Add(FileNames.Fold(name), 0);
         return name;
     }
 
