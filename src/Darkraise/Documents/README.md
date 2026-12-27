@@ -123,13 +123,15 @@ IEnumerable<string> headings = document.Root.Children.Where(node => node.Kind ==
 ```
 
 - **HTML in a document** is made harmless by default (`MarkdownRawHtml.Sanitize`, by `HtmlSanitizer`); `Omit` leaves it out
-  and `Keep` writes it, and links to scripts, as they are, for documents of one's own.
+  and `Keep` writes it, and links to scripts, as they are, for documents of one's own. Tags like `<script>` and `<title>`,
+  which would take the rest of the page with them, are shown as text when it is cleaned.
 - `MarkdownOptions` turns GitHub's additions off or typographic quotes and dashes on; `MarkdownHtmlOptions.BreakLines` keeps
   the lines of the source.
 - It is ported from cmark 0.31.2 and cmark-gfm 0.29.0.gfm.13 and gives what the examples of both specifications and the tests of
   both programs say (corpus `conformance/markdown`), but for these: no notes at the foot of a page (`[^1]`), strong text in strong
-  text is written twice as CommonMark says, and HTML is cleaned by the sanitizer, not by GitHub's list of nine tags.
-- The work grows with the length of the text, whatever the text is.
+  text is written twice as CommonMark says, and what GitHub escapes beyond its nine tags is left to the sanitizer.
+- The work grows with the length of the text, whatever the text is. Rows of tables that lack cells get them until these are
+  65,536, or more than the text has characters; the rows after that are text.
 
 ## Comics (`Darkraise.Documents.Comics`)
 

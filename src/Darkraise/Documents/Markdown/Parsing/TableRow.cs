@@ -5,8 +5,11 @@ namespace Darkraise.Documents.Markdown.Parsing;
 /// <summary>A row of a table: the text of its cells, in which a pipe has lost its backslash.</summary>
 internal sealed class TableRow
 {
-    /// <summary>How many cells that a table's rows lack are added.</summary>
-    internal const int MostEmptyCells = 0x80000;
+    /// <summary>
+    /// How many cells that the rows of a document lack are added, unless the document has more characters. Further rows are
+    /// text.
+    /// </summary>
+    internal const int EmptyCells = 1 << 16;
 
     private const string Spaces = " \t\v\f";
 

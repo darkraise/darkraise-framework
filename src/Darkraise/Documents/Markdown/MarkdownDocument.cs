@@ -33,14 +33,14 @@ public sealed class MarkdownDocument
         // What the marks of Markdown make is harmless; only HTML needs a look at the whole.
         return options.RawHtml switch
         {
-            MarkdownRawHtml.Keep => Render((address, _) => address, keepsHtml: true),
-            MarkdownRawHtml.Omit => Render(s_plainLinks.CleanAddress, keepsHtml: false),
-            _ when HasHtml() => HtmlSanitizer.Default.Sanitize(Render((address, _) => address, keepsHtml: true)),
-            _ => Render(HtmlSanitizer.Default.CleanAddress, keepsHtml: false),
+            MarkdownRawHtml.Keep => Render((address, _) => address),
+            MarkdownRawHtml.Omit => Render(s_plainLinks.CleanAddress),
+            _ when HasHtml() => HtmlSanitizer.Default.Sanitize(Render((address, _) => address)),
+            _ => Render(HtmlSanitizer.Default.CleanAddress),
         };
 
-        string Render(Func<string, bool, string?> cleanAddress, bool keepsHtml) =>
-            new HtmlRenderer(keepsHtml, options.BreakLines, cleanAddress).Render(Root);
+        string Render(Func<string, bool, string?> cleanAddress) =>
+            new HtmlRenderer(options.RawHtml, options.BreakLines, cleanAddress).Render(Root);
     }
 
     private bool HasHtml()

@@ -23,6 +23,7 @@ internal sealed class BlockParser
     private int _start;
     private int _length;
     private int _line;
+    private int _emptyCells;
     private bool _isOver;
 
     // How far it is read, in characters and in columns.
@@ -465,7 +466,11 @@ internal sealed class BlockParser
         {
             AddLine();
             if (Scanner.IsHtmlBlockEnd(Rest(_next), container.HtmlKind))
+            {
+                MarkdownNode html = container.Node;
                 container = Close(container);
+                html.EndLine = _line;
+            }
         }
         else if (!_isBlank)
         {
@@ -522,7 +527,7 @@ internal sealed class BlockParser
     private bool AddRow(Block table, ReadOnlySpan<char> rest)
     {
         // A short file may otherwise have rows with very many empty cells.
-        if (table.EmptyCells > TableRow.MostEmptyCells || TableRow.Read(rest) is not { } row)
+        if (_emptyCells > Math.Max(TableRow.EmptyCells, _text.Length) || TableRow.Read(rest) is not { } row)
             return false;
         AddCells(table, row, _line, false);
         return true;
@@ -538,7 +543,7 @@ internal sealed class BlockParser
             IsHeader = isHeader,
         };
         table.Node.Append(node);
-        table.EmptyCells += Math.Max(0, alignments.Length - row.Cells.Count);
+        _emptyCells += Math.Max(0, alignments.Length - row.Cells.Count);
         for (int i = 0; i < alignments.Length; i++)
         {
             var cell = new MarkdownNode(MarkdownNodeKind.TableCell)
@@ -689,8 +694,6 @@ internal sealed class BlockParser
         internal bool IsNoTable { get; set; }
 
         internal MarkdownAlignment[]? Alignments { get; set; }
-
-        internal int EmptyCells { get; set; }
 
         internal bool TakesLines =>
             Node.Kind is MarkdownNodeKind.Paragraph or MarkdownNodeKind.Heading or MarkdownNodeKind.CodeBlock;

@@ -28,7 +28,7 @@ public sealed class MarkdownDocumentTests
     }
 
     [Theory]
-    [InlineData("a <b onclick=x()>c</b><script>d</script>", "<p>a <b>c</b></p>\n", "<p>a cd</p>\n")]
+    [InlineData("a <b onclick=x()>c</b><script>d</script>", "<p>a <b>c</b>&lt;script&gt;d&lt;/script&gt;</p>\n", "<p>a cd</p>\n")]
     [InlineData("[a](javascript:x)", "<p><a>a</a></p>\n", "<p><a>a</a></p>\n")]
     [InlineData("[a](#b)", "<p><a href=\"#user-content-b\">a</a></p>\n", "<p><a href=\"#b\">a</a></p>\n")]
     [InlineData("![a](x.png)", "<p><img src=\"x.png\" alt=\"a\" /></p>\n", "<p><img src=\"x.png\" alt=\"a\" /></p>\n")]
@@ -72,6 +72,15 @@ public sealed class MarkdownDocumentTests
     [InlineData("```")]
     [InlineData("|")]
     public void Any_text_is_a_document(string text) => Assert.NotNull(MarkdownDocument.Parse(text).ToHtml());
+
+    [Fact]
+    public void Rows_that_lack_cells_do_not_fill_the_memory()
+    {
+        string table =
+            $"{string.Join('|', Enumerable.Repeat("a", 512))}\n{string.Join('|', Enumerable.Repeat("-", 512))}\n{string.Concat(Enumerable.Repeat("a\n", 1_024))}\n";
+        string html = MarkdownDocument.Parse(string.Concat(Enumerable.Repeat(table, 20))).ToHtml();
+        Assert.InRange(html.Length, 100_000, 10_000_000);
+    }
 
     // Each of these makes a careless reader look at the rest of the text again for every mark.
     [Theory]

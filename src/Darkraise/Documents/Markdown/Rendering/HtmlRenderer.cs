@@ -4,15 +4,16 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Darkraise.Documents.Markdown.Parsing;
 
 namespace Darkraise.Documents.Markdown.Rendering;
 
 /// <summary>Writes a document as HTML.</summary>
-/// <param name="keepsHtml">Whether HTML in the document is written as it is.</param>
+/// <param name="rawHtml">What becomes of HTML in the document. To sanitize the result is left to the caller.</param>
 /// <param name="breaksLines">Whether the ends of the source's lines break lines.</param>
 /// <param name="cleanAddress">Gives the address to write for that of a link or, when it says so, a picture; null for none.</param>
-internal sealed class HtmlRenderer(bool keepsHtml, bool breaksLines, Func<string, bool, string?> cleanAddress)
+internal sealed partial class HtmlRenderer(MarkdownRawHtml rawHtml, bool breaksLines, Func<string, bool, string?> cleanAddress)
 {
     private static readonly SearchValues<char> s_escaped = SearchValues.Create("&<>\"");
     private static readonly SearchValues<char> s_spaces = SearchValues.Create(" \t\n\v\f\r");
@@ -72,8 +73,9 @@ internal sealed class HtmlRenderer(bool keepsHtml, bool breaksLines, Func<string
             case MarkdownNodeKind.CodeBlock:
                 WriteCode(node);
                 break;
-            case MarkdownNodeKind.HtmlBlock when keepsHtml:
-                Block(node.Text);
+            case MarkdownNodeKind.HtmlBlock when rawHtml is not MarkdownRawHtml.Omit:
+                BeginLine();
+                WriteHtml(node.Text);
                 BeginLine();
                 break;
             case MarkdownNodeKind.Paragraph when !IsInTightList(node):
@@ -121,8 +123,8 @@ internal sealed class HtmlRenderer(bool keepsHtml, bool breaksLines, Func<string
                 Escape(node.Text);
                 _html.Append("</code>");
                 break;
-            case MarkdownNodeKind.Html when keepsHtml:
-                _html.Append(node.Text);
+            case MarkdownNodeKind.Html when rawHtml is not MarkdownRawHtml.Omit:
+                WriteHtml(node.Text);
                 break;
             case MarkdownNodeKind.Emphasis:
                 _html.Append("<em>");
@@ -209,6 +211,17 @@ internal sealed class HtmlRenderer(bool keepsHtml, bool breaksLines, Func<string
         return _html.Append(tag);
     }
 
+    // The tags that make a browser read all that follows as their text are text here, or the rest of the document would be
+    // lost with them.
+    private void WriteHtml(string html) =>
+        _html.Append(rawHtml is MarkdownRawHtml.Sanitize ? TextTag().Replace(html, "&lt;") : html);
+
+    [GeneratedRegex(
+        @"<(?=/?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)(?:[\s/>]|$))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex TextTag();
+
     private void WriteCode(MarkdownNode node)
     {
         if (node.Info is { } info)
@@ -263,7 +276,10 @@ internal sealed class HtmlRenderer(bool keepsHtml, bool breaksLines, Func<string
     {
         for (MarkdownNode? node = root.FirstChild; node is not null; node = node.NextWithin(root))
         {
-            if (node.Kind is MarkdownNodeKind.Text or MarkdownNodeKind.Code || (node.Kind is MarkdownNodeKind.Html && keepsHtml))
+            if (
+                node.Kind is MarkdownNodeKind.Text or MarkdownNodeKind.Code
+                || (node.Kind is MarkdownNodeKind.Html && rawHtml is not MarkdownRawHtml.Omit)
+            )
                 Escape(node.Text);
             else if (node.Kind is MarkdownNodeKind.LineBreak or MarkdownNodeKind.SoftBreak)
                 _html.Append(' ');
