@@ -326,6 +326,20 @@ public sealed class AudioTagFileTests
     }
 
     [Fact]
+    public void An_old_tag_behind_the_sound_is_no_sound()
+    {
+        // The bytes before the sound would be a frame of 480 bytes if the title of the tag were the next one.
+        byte[] frame = [0xFF, 0xFE, 0xA8, 0],
+            sound = Sound(1),
+            file = [.. frame, .. sound],
+            tag = new byte[128];
+        "TAG"u8.CopyTo(tag);
+        frame.CopyTo(tag, 480 - file.Length);
+
+        Assert.Equal(Read(sound).Duration, Read([.. file, .. tag]).Duration);
+    }
+
+    [Fact]
     public void Many_chapters_are_listed_in_parts()
     {
         AudioChapter[] chapters =

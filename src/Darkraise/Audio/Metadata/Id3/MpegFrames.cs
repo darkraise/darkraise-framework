@@ -24,7 +24,7 @@ internal static class MpegFrames
         if (Find(source, start, end) is not { } found)
             return null;
         (long offset, Header first) = found;
-        if (CountedFrames(source, offset, first) is { } counted)
+        if (CountedFrames(source, offset, end, first) is { } counted)
             return TimeSpan.FromSeconds((double)counted * first.Samples / first.SampleRate);
 
         // One bit rate makes the length of the file say how long it plays. If it changes, the frames are counted.
@@ -59,7 +59,8 @@ internal static class MpegFrames
             if (Header.Read(left[at..]) is not { } header)
                 continue;
             long after = start + at + header.Length;
-            if (after == end || (Header.Read(source.Peek(after, buffer)) is { } second && second.IsLike(header)))
+            // What is behind the end belongs to a tag.
+            if (after == end || (after < end && Header.Read(source.Peek(after, buffer)) is { } second && second.IsLike(header)))
                 return (start + at, header);
         }
 
@@ -67,10 +68,10 @@ internal static class MpegFrames
     }
 
     // The first frame of many files is silent and says how many follow it.
-    private static long? CountedFrames(TagSource source, long offset, Header header)
+    private static long? CountedFrames(TagSource source, long offset, long end, Header header)
     {
         Span<byte> buffer = stackalloc byte[64];
-        ReadOnlySpan<byte> frame = source.Peek(offset, buffer);
+        ReadOnlySpan<byte> frame = source.Peek(offset, buffer[..(int)Math.Min(end - offset, buffer.Length)]);
         int side = 4 + (header.IsFirstVersion ? (header.IsMono ? 17 : 32) : (header.IsMono ? 9 : 17));
         if (frame.Length >= side + 12 && (frame[side..].StartsWith("Xing"u8) || frame[side..].StartsWith("Info"u8)))
             return (frame[side + 7] & 1) != 0 && BinaryPrimitives.ReadUInt32BigEndian(frame[(side + 8)..]) is > 0 and var count
