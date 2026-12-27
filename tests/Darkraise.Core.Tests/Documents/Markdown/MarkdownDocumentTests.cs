@@ -6,6 +6,15 @@ namespace Darkraise.Tests.Documents.Markdown;
 public sealed class MarkdownDocumentTests
 {
     [Fact]
+    public void A_document_of_nothing_is_one_empty_line()
+    {
+        MarkdownNode root = MarkdownDocument.Parse("").Root;
+
+        Assert.Equal((1, 1), (root.Line, root.EndLine));
+        Assert.Empty(root.Children);
+    }
+
+    [Fact]
     public void A_document_is_a_tree_that_knows_its_lines()
     {
         MarkdownDocument document = MarkdownDocument.Parse(

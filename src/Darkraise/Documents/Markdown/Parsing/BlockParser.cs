@@ -575,7 +575,9 @@ internal sealed class BlockParser
         MarkdownNode node = block.Node;
         block.IsOpen = false;
         node.EndLine =
-            _isOver || block.FenceLength > 0 || block.IsUnderlined || node.Kind is MarkdownNodeKind.Document ? _line : _line - 1;
+            _isOver || block.FenceLength > 0 || block.IsUnderlined || node.Kind is MarkdownNodeKind.Document
+                ? Math.Max(_line, node.Line)
+                : _line - 1;
         switch (node.Kind)
         {
             case MarkdownNodeKind.Paragraph:
