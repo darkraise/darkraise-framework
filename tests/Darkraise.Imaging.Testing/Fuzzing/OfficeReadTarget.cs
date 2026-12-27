@@ -103,7 +103,9 @@ public static class OfficeReadTarget
                 using (SlideShow show = SlideShow.Open(source, options))
                 {
                     HarmlessHtml.Check(show.ToHtml());
-                    return Compare(kind, show.GetText(), isSaved, show.Save, token);
+                    // The rows of a new table are all as long as the longest.
+                    string words = string.Join('\n', show.GetText().Split('\n').Select(line => line.TrimEnd('\t')));
+                    return Compare(kind, words, isSaved, show.Save, token);
                 }
 
             default:
