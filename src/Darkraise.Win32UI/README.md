@@ -31,6 +31,9 @@ dotnet add package Darkraise.Win32UI
 - **Windows automation** — windows, UI elements, keyboard and mouse input, clipboard, screen capture and image search,
   OCR, triggers and dialogs (`Darkraise.Win32UI.Automation`), and local crash dumps
   (`Darkraise.Win32UI.Diagnostics.CrashDump`).
+- **Serial ports, Pageant and stored secrets** — the Windows half of the Remote module of `Darkraise`: a COM port as a
+  terminal, PuTTY's agent for SSH logins, and passwords and passphrases in the user's Credential Manager
+  (`Darkraise.Win32UI.Remote`).
 
 ## Quick start
 
@@ -198,6 +201,183 @@ the system).
 
 To measure the five fixed scenes, run `tools/scenes.sh` on Windows or the `scenes` dispatch of `ci.yml`
 (`tools/ci-dispatch.sh --expect-step "Fixed scenes" scenes=true`) from anywhere: `tests/Darkraise.Win32UI.Scenes/README.md`.
+
+## Serial ports
+
+```csharp
+var options = new SerialTerminalOptions(portName) { BaudRate = 115_200 };
+await using SerialTerminal terminal = await SerialTerminal.OpenAsync(options, cancellationToken);
+try
+{
+    // Many a console shows its prompt only when a key is pressed.
+    await terminal.WriteAsync("\r"u8.ToArray(), cancellationToken);
+    byte[] buffer = new byte[4096];
+    while (true)
+    {
+        int read = await terminal.ReadAsync(buffer, cancellationToken);
+        await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+    }
+}
+catch (RemoteConnectionException e)
+{
+    // The adapter was pulled out. Once it is back, the same name opens a new terminal.
+    ShowWarning(e.Message);
+}
+```
+
+**`SerialTerminal`** is a serial port as an `ITerminalChannel`, the contract of the Remote module of `Darkraise`: what
+shows an SSH shell shows the console of a router or a board too. `portName` is one of the names that
+`SerialTerminal.GetPortNames()` gives, `COM3` say, and `output` is any `Stream`. The list is empty when there is no
+port, and also when Windows does not let the program look. The types are in the namespace `Darkraise.Win32UI.Remote`.
+`samples/Darkraise.Remote.WindowsSample` is a console program over this section and the next two.
+
+- **A port is opened, not connected.** Nobody answers, and nothing says whether a device is there. A failed open is a
+  `RemoteConnectionException`. It is transient when the same call may succeed later: the port is open already, here or in
+  another program, or it is not there now, as after a pull-out or while a board with USB of its own restarts. So an
+  application that waits for its adapter tries again while `IsTransient`, with a pause between, and gives up by a limit
+  of its own, because a mistyped name looks the same. It is not transient when the driver refuses the settings or the
+  name is that of no serial port. The open has no time limit of its own, so pass a token that ends.
+- **To open a port may restart the board behind it.** The lines DTR and RTS are raised, because most devices want that
+  before they talk, and some boards, the Arduino Uno among them, take a rising DTR for a reset: what they were doing
+  is lost. `DtrActive = false` in the options lowers the line as soon as the port is open, and `SetDtrAsync` raises it
+  later. That is no promise: the driver may raise it at the open itself, and the board then restarts all the same.
+- **An ESP32 and boards like it need both lines false.** Their reset hangs on DTR and RTS together, and RTS raised while
+  DTR is low holds them in reset. `DtrActive = false` alone does just that, and the console stays dead: set
+  `RtsActive = false` too.
+- **`ReadAsync` never returns 0,** because a line has no orderly end. The loop above ends when the port is lost, when
+  the token is cancelled or when the terminal is disposed. A loss shows within a few seconds, whether or not anyone
+  reads: what was received before it is read first, and then every call throws the same `RemoteConnectionException`.
+  The terminal does not open the port again by itself: await `Completion`, and then open the name again.
+- **A driver that hangs hides a loss.** When it does not come back from a read or from the question whether the port is
+  still there, a waiting call learns of the loss only when the terminal is disposed, which takes two seconds at most.
+  Writes go on meanwhile. So an application that needs an answer by some time sets a limit of its own.
+- **What was read is cleared** in the memory that the terminal shares with the rest of the program, because a console may
+  show a password. The bytes in your own buffer are yours to clear.
+- **What nobody reads is kept up to 1 MiB.** After that the flow control holds the device. Without flow control, the
+  default, what comes in then is lost, and the `Logger` of the options gets a warning when the driver reports it.
+- **`WriteAsync` ends when the driver has the bytes,** which is before the device has them. Disposing the terminal right
+  behind it can cut off the last ones without an error, so wait for the device's answer first. A terminal over Telnet or
+  TCP gives what was written a second to leave; this one cannot know when the line has it. After a cancelled write the
+  device may have a part of the bytes.
+- **`SendBreakAsync` returns false** when the device has no break, as with some USB adapters, and the terminal goes
+  on. A break and a change of DTR or RTS do not wait for a write that the flow control holds. A resize does nothing,
+  because a line carries no size.
+
+## Pageant
+
+```csharp
+// One object for the login and for every terminal that forwards the agent.
+var pageant = new PageantConnector();
+options.Authentication =
+[
+    // The agent of OpenSSH, which comes with Windows, and then Pageant. One that does not run is passed over.
+    new SshAgentAuthentication(),
+    new SshAgentAuthentication(pageant),
+];
+
+// Whoever controls the server can sign with the keys while the terminal is open, so only for one that you trust so far.
+var terminal = new SshShellOptions { ForwardAgent = pageant };
+```
+
+**`PageantConnector`** is the way to Pageant, PuTTY's SSH agent, and to the programs that stand in for it, such as
+gpg-agent with its option `enable-putty-support`. `options` is the `SshConnectionOptions` of a login over SSH, which
+the [README of the Remote
+module](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md) describes. The
+connector is in the namespace `Darkraise.Win32UI.Remote`.
+
+- **What is checked:** only a pipe that belongs to the user of this program is asked, and only a window whose program
+  runs as that user. That keeps other users of the computer out and nothing else: any program of the same user can
+  stand in for Pageant.
+- Pageant is looked for anew at each connect: its named pipe first, which it has since version 0.75, then its window,
+  which every version has.
+- **Over the window, one request of this program at a time.** Pageant answers none while it asks its user for a
+  passphrase, and the question stays on the screen when the login that caused it is cancelled. Until it is answered, or
+  for ten minutes, every other request over the window fails at once with `Pageant still waits for its user.`, and a
+  login goes on with its next method. Where Pageant is the only method, the login fails with an
+  `SshAuthenticationException`, which is not transient, so an `SshReconnectingConnection` stops: connect again once the
+  question is answered. A request whose caller has left counts as such a question until Pageant has answered it, also a
+  short one, and a server that Pageant is forwarded to can bring that about again and again.
+- **One object for a connection.** Terminals and commands that are open at once have to forward the same connector
+  object, and another one is an `InvalidOperationException`. One object also serves the jump hosts, every reconnect and
+  any number of connections.
+- **Two agents beside each other:** either may be missing. The agent service of Windows is off unless somebody has
+  switched it on, and a login then goes on after a quarter of a second; `WhyNotTried` of the attempt says why. When both
+  hold the same key and the first one declines to sign, the second is not asked for that key.
+- **The question may open behind other windows,** and nobody tells the application of it, while the server's own limit
+  for a login goes on. An application that waits long for a login with Pageant can say so to its user.
+- gpg-agent's window takes 16,384 bytes for a message. A longer one, as a login with a large certificate may need, is not
+  answered.
+- A server counts each key that it refuses, and OpenSSH closes the connection after six by default. Two agents may
+  hold more: `OnlyKeys` of `SshAgentAuthentication` names the keys to offer.
+
+**With a host from `ssh_config`,** resolved by an `SshHostResolver` of the Remote module, the application adds the
+connector to what the files say:
+
+```csharp
+SshResolvedHost host = await resolver.ResolveAsync("web", cancellationToken);
+foreach (SshConnectionOptions one in host.JumpHosts.Append(host.Options))
+{
+    one.Authentication = [new SshAgentAuthentication(pageant), .. one.Authentication];
+}
+
+// Only where the files forward an agent at all.
+host.ShellOptions.ForwardAgent = host.ShellOptions.ForwardAgent is null ? null : pageant;
+```
+
+This offers every key of Pageant, also where the files say `IdentitiesOnly yes`; `OnlyKeys` narrows it. A command that is
+run without a terminal takes its agent from `host.CommandOptions`.
+
+**Without the application's help,** `pageant.exe --openssh-config FILE` writes the `IdentityAgent` line that names its
+pipe, for an `Include` in the user's file. The Remote module reads that line as `ssh` does. A file that is not there is no
+error, and Pageant empties its own when it ends. Two things to know:
+
+- **Nobody checks who owns that pipe,** as Windows' own `ssh.exe` does not. On a computer with other users one of them can
+  stand in for a Pageant that does not run, and learn which hosts and users are logged in to; it gets no key.
+  `PageantConnector` is the way that checks.
+- Pageant writes the file in the code page of Windows and the module reads UTF-8. When the user's name is not ASCII, the
+  resolver reports that line by its file and number, and does not go on. `PageantConnector` is the way there too.
+
+## Secret storage
+
+```csharp
+await store.SetAsync("id_ed25519", passphrase, cancellationToken);
+
+foreach (string name in await store.GetNamesAsync(cancellationToken))
+{
+    // Another program of the user may have written this one.
+    ShowEntry(RemoteText.Escape(name, 512));
+}
+
+// Null when the entry is gone, for the user can remove it at any time. Then ask for the passphrase again.
+using RemoteSecret? kept = await store.GetAsync("id_ed25519", cancellationToken);
+
+bool isRemoved = await store.RemoveAsync("id_ed25519", cancellationToken);
+```
+
+`var store = new WindowsSecretStore("Example");` makes the store of an application, and `passphrase` is a
+`RemoteSecret` that the user has typed. **`WindowsSecretStore`** is an `IRemoteSecretStore` of the Remote module over
+the Credential Manager of the Windows user: the entry above is the generic credential `Example/id_ed25519`, which the
+user finds in the Control Panel under Credential Manager. Tell the user to delete it there and to change it in the
+application: the store gives the bytes of an entry as they are, and the editor there may write a text as UTF-16, which
+is then a wrong passphrase. Names that differ only in case are one name, and an application of the same name has the
+same entries. The name of an application has 1 to 64 characters, and that of a secret 1 to 512. Neither has
+a control character, `*`, `?` or `:target=`, by which Windows marks names of its own, and an application has no `/`
+either. Nothing in the module calls a store: the section Keeping secrets of the [README of the Remote
+module](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md) shows a login
+that does. The type is in the namespace `Darkraise.Win32UI.Remote`.
+
+It keeps a secret out of the application's own files. It does not promise:
+
+- **Protection from other programs of the same user, or from an administrator.** They can read and write every entry.
+  So a name that `GetNamesAsync` returns may have been written by another program: pass it through `RemoteText.Escape`
+  before it is shown or logged.
+- **That an entry survives.** The user removes it, an administrator resets the user's password, or Windows is
+  installed anew. `GetAsync` then returns null, which is no error: ask the user.
+- **Another computer.** An entry stays on the one where it was written.
+- **A network logon,** such as an SSH session into Windows. It has no such store, and every call throws a
+  `RemoteException`.
+- **More than 2,560 bytes** (`MaxSecretLength`), the limit of Windows. So a private key stays a file, encrypted, and
+  its passphrase goes here.
 
 ## Requirements
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Compare selected test IDs and their terminal outcomes for two completed runs."""
+"""Compare selected test IDs and their terminal outcomes for two completed runs, the second in one journal or in several
+that share no test."""
 
 import re
 import sys
@@ -59,8 +60,8 @@ def outcomes(path):
 
 
 def main(argv):
-    if len(argv) != 2:
-        print("usage: ci-journal-outcomes.py <jit.journal> <native.journal>", file=sys.stderr)
+    if len(argv) < 2 or len(set(argv)) != len(argv):
+        print("usage: ci-journal-outcomes.py <jit.journal> <native.journal>...", file=sys.stderr)
         return 2
     results = []
     for path in argv:
@@ -69,7 +70,13 @@ def main(argv):
         except (OSError, ValueError) as error:
             print(f"cannot compare {path}: {error}", file=sys.stderr)
             return 1
-    jit, native = results
+    jit, native = results[0], {}
+    for path, part in zip(argv[1:], results[1:]):
+        for uid in part:
+            if uid in native:
+                print(f"{uid!r} is in {path} and in a native journal before it", file=sys.stderr)
+                return 1
+        native.update(part)
     if jit != native:
         for uid in sorted(jit.keys() | native.keys()):
             if jit.get(uid) != native.get(uid):

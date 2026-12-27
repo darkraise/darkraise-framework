@@ -1,0 +1,9 @@
+build-Darkraise.Win32UI.Tests: exit 0 after 191 s (artifacts/before-push/build-Darkraise.Win32UI.Tests.log)
+Darkraise.Win32UI.Tests: exit 2 after 4 s (artifacts/before-push/Darkraise.Win32UI.Tests.log)
+failed Darkraise.Win32UI.Tests.Architecture.InteropDeclarationTests.EachNativeEntryPointHasOneDeclaringType (184ms)
+ total: 429 failed: 1 succeeded: 387 skipped: 41 
+build-Darkraise.Tests: exit 0 after 165 s (artifacts/before-push/build-Darkraise.Tests.log)
+Darkraise.Tests: exit 0 after 46 s (artifacts/before-push/Darkraise.Tests.log)
+ total: 136 failed: 0 succeeded: 136 skipped: 0 
+something is red
+exit 1, 408 s

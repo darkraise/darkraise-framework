@@ -15,6 +15,7 @@ internal sealed class ManualClock : TimeProvider
     private readonly List<ManualTimer> _timers = [];
     private readonly Queue<ManualTimer> _deferred = new();
     private long _now;
+    private int _created;
     private Exception? _nextTimerFailure;
 
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
@@ -56,6 +57,9 @@ internal sealed class ManualClock : TimeProvider
         }
     }
 
+    // How many timers were ever made: a test sees by it that the code under test waits once more.
+    public int Created => Volatile.Read(ref _created);
+
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         lock (_gate)
@@ -66,6 +70,7 @@ internal sealed class ManualClock : TimeProvider
                 throw failure;
             }
         }
+        Interlocked.Increment(ref _created);
         var context = CapturesExecutionContext ? ExecutionContext.Capture() ?? CleanContext : null;
         var timer = new ManualTimer(this, callback, state, context);
         timer.Change(dueTime, period);

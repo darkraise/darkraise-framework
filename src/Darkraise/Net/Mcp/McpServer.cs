@@ -120,6 +120,11 @@ public sealed class McpServer
     /// <see cref="Console.Out"/> is pointed at standard error, so a stray <c>Console.WriteLine</c> cannot corrupt the
     /// protocol stream; nothing else may write to standard output.
     /// </summary>
+    /// <remarks>
+    /// On Linux and macOS .NET lets one write to the console go on at a time, standard output and standard error together.
+    /// While the client does not read a message, what a tool writes to the console waits there with it, until the client
+    /// reads. Requests and cancellations are taken meanwhile.
+    /// </remarks>
     /// <param name="cancellationToken">Stops the server; running tool calls are cancelled.</param>
     /// <returns>A task that completes when standard input has closed and every running tool call has finished.</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>

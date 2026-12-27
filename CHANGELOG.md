@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Remote`, a client for remote hosts over SSH 2, with no package and no native import: shells, commands,
+  subsystems, tunnels, SFTP with resumed transfers and whole trees, port forwards, jump hosts, forwarded agents and a
+  connection that comes back after a loss; `known_hosts`, `ssh_config`, certificates, security keys, OpenSSH's and
+  PuTTY's key files; and terminals over Telnet and raw TCP. `SshAlgorithms.Legacy` reaches old servers, by the
+  application's own choice alone. `samples/Darkraise.Remote.Sample` is a program over it
+  ([README](src/Darkraise/Remote/README.md)).
+- `Darkraise.Win32UI.Remote`, the Windows half of the Remote module: `SerialTerminal`
+  opens a serial port as an `ITerminalChannel`, with breaks, the lines DTR and RTS, and a loss that shows when the
+  adapter is pulled out; `PageantConnector` lets an SSH login use the keys of PuTTY's agent, by its named pipe or its
+  window; and `WindowsSecretStore` keeps passwords and passphrases in the user's Credential Manager, behind the new
+  `Darkraise.Remote.IRemoteSecretStore` (`src/Darkraise.Win32UI/README.md`, "Serial ports", "Pageant" and "Secret
+  storage").
 - `CrashLog` (`Darkraise.Logging`): an exception that nobody catches, on any thread, is written to a file and the process ends with exit
   code -1 on Windows, without the error window of Windows. `CrashLog.Install` is the first line of a console program's `Main`.
 - `Control.BindTokens(apply)`: runs `apply` with the active tokens now and again after each theme change, once the control
@@ -184,7 +196,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - REST client: `RestRequest.SafeToRetry` and `RestRequestBuilder.WithSafeToRetry` mark a request a retry policy may
   replay whatever its method; `RestClientOptions.MaxResponseBytes` (default 64 MiB) caps the body `ExecuteAsync`
   buffers; `RestClientOptions.PooledConnectionLifetime` (default two minutes) bounds how long a pooled connection
-  is reused.
+  is reused; `RestClientOptions.UseCookies` (default true) set to false keeps no cookie, for a client whose calls are
+  made for several users. `RestClient.OpenResponseAsync` opens a response whose body is read as it arrives.
+- Server-sent events (`Darkraise.Net.Sse`): `SseReader.ReadAsync` reads a byte stream as `ServerSentEvent`s by the
+  WHATWG rules, with a bound on each line (1 MiB) and on the data of an event (eight times that), and
+  `ReadServerSentEventsAsync` does so for a response opened with `RestClient.OpenResponseAsync`.
+- `JsonRpcConnection` (`Darkraise.Net.JsonRpc`): a JSON-RPC 2.0 peer over two streams, for requests and notifications
+  both ways, with a message on each line or behind a `Content-Length` header (`JsonRpcFraming`), a bound on the size of a
+  message (64 MiB) and `CancelIncomingRequest`. A handler refuses a request with a `JsonRpcException`. Batches are not
+  supported.
+- `McpServer` (`Darkraise.Net.Mcp`): a Model Context Protocol server that offers tools (`McpTool`) to one client, over a
+  pair of streams with `RunAsync` or as a program with `RunStdioAsync`, with progress and cancellation of a call. It
+  serves the revisions 2024-11-05 to 2025-11-25 by their handshake, and 2026-07-28 without one.
+  These three are new since v1.0.1; what has changed in them since they were first in the tree stands under "Changed".
 - Text and documents: `TextEncryptor.DecryptUnauthenticated` and `TextEncryptor.MigrateUnauthenticated` (both
   obsolete) read and re-encrypt a value in the old AES-CBC format; `HtmlNodeType.Attribute`; the `options` parameter
   of the three `EpubReader.Read` overloads; `ZipArchiveExt.CreateEntry(archive, file, data, level)`.
@@ -634,7 +658,130 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `ExecuteAsync` refuses a response body over 64 MiB after decompression: the response keeps its status
   and headers, has no content, and carries an `HttpRequestException` with
   `HttpRequestError.ConfigurationLimitExceeded`. Raise `MaxResponseBytes` or read the body with `OpenResponseAsync`.
+- **Breaking:** `RestClient` follows redirects itself, and a redirect to another origin no longer takes along the
+  authenticator's headers, `Cookie` and `Host`. An origin is scheme, host and port; an upgrade from `http` to `https` on
+  the same host and the default ports keeps them. A key given with `DefaultHeaders`, `AddHeader` or a middleware still
+  goes along. Where the second host needs the key, call it with a request of its own. A redirect that leads to no usable
+  `http` or `https` URL is the response, where .NET threw or connected to the port of another scheme, and .NET's telemetry
+  no longer has an event for a redirect.
+- **Breaking:** In the REST client, a resource that begins with `http://` or `https://` is a URL of its own, and
+  every other one goes behind `BaseUrl`, `documents:commit` too; a space in such a URL is escaped. In v1.0.1 `BaseUrl`
+  stood before every resource. `RestClientOptions.Authenticator` is used for the origin of `BaseUrl` alone, with the
+  same upgrade to `https`: a call of another host brings its own with `WithAuthenticator`. Without a `BaseUrl` it is
+  used everywhere.
+- **Breaking:** In the REST client, a request's `Timeout` replaces the client's also when it is longer; the client's cut
+  it short before. `Timeout.InfiniteTimeSpan` on a request means no limit, not on a read of a stream either, and
+  a request timeout that is zero, negative or too long for a timer is refused with `ArgumentOutOfRangeException` when
+  the call begins.
+- **Breaking:** The timeout of a REST call bounds its authenticator too: an authenticator that does not end no longer
+  hangs the call. It is left behind and runs on by itself.
+- In the REST client, the message of a timeout says how long it was: `ErrorException` is a `TaskCanceledException` as
+  before, with a `TimeoutException` inside.
+- **Breaking:** `RetryOptions` refuses negative values with `ArgumentOutOfRangeException`; `MaxRetries = -1` sent nothing
+  at all. `MaxDelay = Timeout.InfiniteTimeSpan` is taken and cuts no wait, where the first retry waited for ever, and a
+  response is disposed when `ShouldRetry` throws. An exception of `ShouldRetry` ends the call, also an
+  `HttpRequestException`, which counted as a failed attempt. A `Retry-After` of more than 2,147,483,647 seconds waits
+  `MaxDelay`; it was ignored.
+- **Breaking:** With a retry policy, a POST that a server has acted on is not sent again, and neither is a PATCH or a
+  request marked with `WithSafeToRetry(false)`. A server that takes an order
+  and answers with 300, 301, 302 or 303 got it twice when the page behind it said 429 or could not be reached, and so did
+  one whose answer a response middleware failed on. Behind a 307 or 308, which asks for the same POST elsewhere, it is
+  still sent again. Mark a request with `WithSafeToRetry()` to repeat it all the same.
+- **Breaking:** `RestClient` throws `ArgumentException` for a header with a line break or a NUL character in its name or
+  value, from the request, an authenticator, a middleware or a body's type, and its constructor does so for one in
+  `DefaultHeaders`. Such a value was sent as it stood and made a second header of its rest. Trim a key that is read from
+  a file.
+- **Breaking:** In the REST client, a content header given with `AddHeader` reaches the body and replaces the body's
+  own; `Content-Type`, `Content-Language` and the others were dropped. The type of `WithMultipartBody`, which holds the
+  boundary, is never replaced, `Content-Length` is left out, and those in `DefaultHeaders` are still ignored.
+- **Breaking:** In the REST client, a body without a content type is sent: `RestRequest.BodyBytes` was lost when
+  `BodyContentType` was null.
+- **Breaking:** In the REST client, a `User-Agent` in `DefaultHeaders` replaces the client's own, to which it was
+  appended before.
+- In the REST client, the header names of a request compare without case, so `AddHeader("accept", …)` and `AcceptJson()`
+  give one header, the later; and the header names of a response compare without case.
+- **Breaking:** In `ExecuteAsync<T>`, a 204 or 205 answer and one to HEAD is a success without `Data`; it was a failed
+  deserialization. An empty 200 or 201 still fails. `RawBytes` is kept when the JSON is malformed.
+- **Breaking:** In the REST client, a body that does not decompress is a failed response with status 0 and an
+  `HttpRequestException` with `HttpRequestError.InvalidResponse`, and a retry policy sends the request again when that
+  is safe; it was an exception out of `ExecuteAsync`.
+- In the REST client, a charset in quotes is read, a charset that .NET refuses falls back to UTF-8 where `utf-7` threw,
+  and a byte order mark is not part of `Content`, so JSON behind one is read; `RawBytes` has it.
+- In the REST client, the exception of `DownloadStreamAsync` carries the status in its `StatusCode`.
 - A `RestClient` closes a pooled connection two minutes after it was opened, when the request on it ends.
+- The `LoggingMiddleware` of the REST client masks more names of credentials: a parameter whose name contains `token`,
+  `secret`, `password`, `signature`, `credential` or `apikey`, or is `auth`, `key`, `sig` or `pwd`, whatever its case,
+  its escapes and its `-` and `_`, in the fragment as in the query. It masks the parameter that an
+  `ApiKeyAuthenticator` adds, whatever its name, it masks user information, and it masks every bot token in a path
+  where it masked the first; a host or a query that contains `/bot` is no longer cut. It writes URLs in their escaped
+  form, `my%20file` for `my file`.
+- No await of the REST client resumes on the caller's context, so a window that blocks on a call no longer waits for
+  itself: middleware may run off the caller's context, and so may `RetryOptions.ShouldRetry` and the authenticator of a
+  second attempt. One that touches a window has to go to its thread itself.
+- **Breaking:** `JsonRpcConnection.RunAsync` ends when the other side goes away while a handler waits for an answer; it
+  hung before. The requests whose answer has not been read fail first, with `EndOfStreamException`, and so does a later
+  one. A run that is cancelled after the input has ended throws `OperationCanceledException`, where it returned.
+- **Breaking:** In `JsonRpcConnection`, the handler of a notification may wait for the answer to a request it sent itself;
+  the connection hung before. Reading no longer stops while such a handler runs: the messages behind it wait in memory
+  without a bound, so the other side is not held back any more. When `SendRequestAsync` returns, the notifications that
+  came before the answer have been handled, as before, except inside such a handler, and except when the other side has
+  gone: then the answer waits for them five seconds at the most. Such a handler must still not wait for the answer to a
+  request of other code, nor for one that the other side gives only after it has asked something back. The error replies
+  to messages that are none wait in memory too when the other side does not read them.
+- **Breaking:** In `JsonRpcConnection` a cancelled message never leaves half a frame: the token withdraws a message whose
+  turn to be written has not come, and after that it ends the caller's wait only, while the message goes out whole. A send
+  whose write fails throws an `IOException` around the failure, which came out as it was before; every later send does the
+  same, and `RunAsync` when the input has ended. A send after a cancelled or failed run throws an `IOException` too, and
+  one after `Dispose` an `ObjectDisposedException`. `Dispose` cuts a message that is being written.
+- In `JsonRpcConnection`, `Dispose` fails the requests that wait for an answer with `ObjectDisposedException`; they waited
+  for ever when nobody ran the connection.
+- `JsonRpcConnection`: `CancelIncomingRequest` returns before the handler has seen the cancel, so a handler that cleans up
+  slowly no longer stops the connection. What a callback on its token throws no longer comes out of the call.
+- In `JsonRpcConnection`, an `error` that is no object fails the request, with that value as `ErrorData`; it passed for a
+  success with a null result.
+- In `JsonRpcConnection`, a reply that cannot be written as JSON is answered with an error, `-32603` and the reason; the
+  request got no answer.
+- In `JsonRpcConnection`, text that is no text no longer ends the connection: a lone surrogate or broken UTF-8 in the
+  parts that every message has is answered with `-32700`, and in the message of an error it counts as absent.
+- In `JsonRpcConnection`, a byte order mark before the first message is skipped, with both framings.
+- **Breaking:** `ReadServerSentEventsAsync` throws for a status that is no success: an `HttpRequestException` with the
+  `StatusCode`, when it is called, and the body can still be read. An error page read as a stream without events. A type
+  other than `text/event-stream` is read as before, but when such a stream ends without one event, the read throws and
+  names the type, also one that .NET cannot read, as `text/html;`; `SseReader.ReadAsync` reads whatever there is.
+- In a server-sent event stream, a `retry` without data is given with the next event; it was lost.
+- **Breaking:** In `RouteTracer`, a trace with `ContinuousMode = false` ends by itself once the destination has answered
+  and each hop has had one probe answered or lost, and the names of the hops are there. It ran until `StopAsync` and probed the destination without a pause.
+- **Breaking:** `RouteTracer` takes the lowest hop that the destination answered as the destination, where it took the
+  first one to answer, and `HopInfo.IsDestination` is true for that hop alone.
+- **Breaking:** In `RouteTracer`, the hops before the destination have a round-trip time, measured by the tracer; .NET
+  gives none, and they showed 0 ms.
+- In `RouteTracer` and `PingWatcher`, a probe that cannot be sent counts as lost; it ended the hop, and on some systems
+  the watcher. They work where the system sends no payload of ours, as for a process without rights on Linux: their
+  probes go without it there.
+- `HopInfo.LastStatus` is set without a history, and it is the status of the last probe. A `HopInfo` that is made by hand
+  has `IPStatus.Unknown`, whatever is added to its `Stats`.
+- In `RouteTracer`, the name of a hop follows its address: it is looked up at each change, and the old one goes at once.
+- In `HopInfo`, `LastUpdatedAt` moves with every probe; it stayed at the start of the hop.
+- In `RouteTracer`, a tracer that starts again forgets the run before; a second start is refused also while the first
+  one resolves the destination, and a tracer that is disposed meanwhile starts nothing.
+- In `RouteTracer`, `IPStatus.TimeExceeded` is a router's answer, like `TtlExpired`.
+- In the ping and proxy services, a call that waits when `Pinger` or `ProxyService` is disposed ends, with
+  `ObjectDisposedException`; it waited for ever.
+- In `DnsHelper`, the token ends a reverse lookup, which then gives the address without a name; it waited for the system.
+- **Breaking:** `ProxyService.GetNewProxyAsync` ends when no provider has a proxy it has not tried, with the documented
+  `InvalidOperationException`; where pings are blocked it never ended. One call pings a proxy once, asks a provider no
+  more once its answer held nothing new, and asks each one ten times at most.
+- **Breaking:** In `ProxyService`, a proxy provider that throws no longer keeps the others from being asked: it is passed
+  over for that call and asked again by the next one. Its exception comes out only when no provider gave a list.
+- In `ProxyService`, a proxy with an impossible port is dropped; it threw out of the call.
+- In `ProxyModel`, a proxy with an IPv6 host can be used: `ToWebProxy` threw for it, and `ToString` writes it in brackets.
+- In `ProxyModel`, names below `localhost` are private addresses, and so are `localhost.` and an address like `10.0.0.1.`,
+  so `TryParse` refuses them, and a private IPv6 address stays one with a zone behind it, as in `[::1%1]`.
+- `ProxyScrapeProvider` asks for HTTP proxies alone; SOCKS proxies came back as HTTP ones.
+- In `Pinger`, `DnsHelper`, `ProxyService` and its providers no await resumes on the caller's context: a blocking `Ping`
+  beside a `PingAsync` no longer hangs on a window's thread, and neither does a `Reset` during a fetch. An `IPinger` or
+  `IProxyProvider` of the caller's may therefore be called off the caller's context. The two
+  `PollResultsAsync` still report where they were called.
 - **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
   `bool?`.
 - **Breaking:** `RateLimiter.UseAsync` throws `ArgumentOutOfRangeException` for a negative count and "Rate limit

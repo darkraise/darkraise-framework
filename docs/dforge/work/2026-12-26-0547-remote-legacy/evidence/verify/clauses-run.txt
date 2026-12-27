@@ -1,0 +1,12 @@
+10 faults in one build after 30 s
+XA1: found, 60 s
+XA2: found, 0 s
+XB1: found, 0 s
+XB2: found, 0 s
+XC1: found, 0 s
+XC2: found, 0 s
+XD1: found, 0 s
+XD2: found, 0 s
+XE2: found, 0 s
+XF1: found, 0 s
+every fault was found after 92 s

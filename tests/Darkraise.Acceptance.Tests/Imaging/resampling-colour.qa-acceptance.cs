@@ -3240,7 +3240,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         while (dir is not null)
         {
             if (
-                File.Exists(System.IO.Path.Combine(dir, "CLAUDE.md"))
+                File.Exists(System.IO.Path.Combine(dir, "Darkraise Framework.slnx"))
                 && Directory.Exists(System.IO.Path.Combine(dir, "src", "Darkraise", "Imaging"))
             )
                 return dir;

@@ -167,9 +167,10 @@ public sealed class SimdGuardTests
     }
 
     [Fact]
-    public void Only_SimdSupport_reads_the_acceleration_flags()
+    public void Only_the_two_probes_read_the_acceleration_flags()
     {
-        Assert.Equal(["SimdSupport"], SimdGuard.FlagReaders(Core));
+        // The Remote module's kernels have a probe of their own, because its layer table keeps SimdSupport out of their reach.
+        Assert.Equal(["KernelAcceleration", "SimdSupport"], SimdGuard.FlagReaders(Core));
         Assert.Equal(["FlagReader"], SimdGuard.FlagReaders([typeof(FlagReader)]));
     }
 

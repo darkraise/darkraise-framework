@@ -15,8 +15,8 @@ fuzz/<target>/
 ```
 
 `corpus/` and `repros/` each hold a `.gitkeep`, and git treats their files as binary (`-text`). Each target has a
-register asset `fuzz.<target>` in `../register.json` (`kind` `corpus`, `R3` and `R11`, or `R4` for a `data-` target
-and `R68` for a `games-` target, `gate` `commit`).
+register asset `fuzz.<target>` in `../register.json` (`kind` `corpus`, `R3` and `R11`, or `R4` for a `data-` or a
+`remote-` target and `R68` for a `games-` target, `gate` `commit`).
 
 The code lives elsewhere:
 
@@ -256,6 +256,115 @@ JPEG it writes does not start with SOI. Its `seeds/` hold each `jbrd-*` case of 
 remarks of `JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` record the peak inputs' measurements. `serving` serves a JPEG XL
 source under its own budgets (`seeds/jxl.jxl`).
 
+## The Remote targets
+
+A `remote-` target feeds one namespace of the Remote module what a server, a proxy, an agent or a file may send, on the
+oracle's thread and without a socket. The names say which: `remote-ssh-keys-` is for `Darkraise.Remote.Ssh.Keys`, and guard
+RG8 asks every namespace that parses for such a target. A run may end in a `RemoteException`, which is the module's
+refusal. Any other exception is a finding, an `IOException` that is not one included, and so is each broken promise that
+the remarks of the target's class name. `RemoteRun.cs` holds what they share: the ratios of the budgets, and the hook that
+counts the module's buffers against them.
+
+- `remote-connections-proxies`: a selector byte, a chunk byte, then what a proxy sends until its tunnel stands, and what the
+  tunnel carries behind that. `selector % 3` is 0 for a SOCKS5 proxy that is offered a user name and a password, 1 for one
+  that is offered no login, 2 for an HTTP proxy that answers a CONNECT. The chunk byte is the number of bytes handed over
+  at a time, 0 for all at once. The bytes are read a second time as a route reads them, and both ways have to end alike.
+- `remote-ssh-keys-public`: a selector byte, then what `selector % 3` says: the blob of a key, which then judges a signature
+  of the right form; the line of a `.pub` file; or a signature blob over the data `fuzz` for the fixed key that
+  `selector / 3 % 5` picks (Ed25519, P-256, P-384, P-521, RSA).
+- `remote-ssh-keys-private`: a selector byte, then a private key file. `selector % 6` is 0 for a whole file as text. From 1
+  to 5 the rest is what a PEM block holds, and the target writes the block around it: OpenSSH's own format, PKCS#8,
+  encrypted PKCS#8, PKCS#1 or SEC 1. The passphrase is always `correct horse`, and the limits allow one round of bcrypt,
+  1,000 iterations of PBKDF2, and Argon2 64 KiB of memory, 256 KiB of work and 4 lanes. A seed must ask for no more, but
+  for the one that shows such a file refused.
+- `remote-ssh-keys-putty`: a selector byte, then a private key file of PuTTY when the byte is even. When it is odd,
+  the rest is the parts of one behind its MAC, which no change of a file gets past: the algorithm and the public half,
+  each behind its length in four bytes, then the private half in the clear. The passphrase is always `fuzz`, and the
+  limits allow Argon2 64 KiB of memory, 256 KiB of work and 4 lanes, so a seed must ask for no more.
+- `remote-ssh-keys-certificate`: a selector byte, then what `selector % 4` says: the blob of a certificate that is
+  read without its signature and then judged for a host that trusts its own authority; the same blob, read with its
+  signature; the text of a `-cert.pub` file; or a signature blob over the data `fuzz` for the fixed security key that
+  `selector / 4 % 2` picks (Ed25519, P-256).
+- `remote-ssh-knownhosts-file`: a selector byte, then a `known_hosts` file with lines of at most 4,096 bytes. `selector % 4`
+  picks the host (`host.example.org` on port 22, the same on port 2222, `other.example.org`, `2001:db8::1`), bit 4
+  writes its name hashed, and bit 8 has each of the four show a fixed certificate over the key that a run adds. It
+  counts for a host when a line names its authority and none revokes that or the key. A run adds a fixed Ed25519 key for
+  the host, adds it again, and removes the host. It is a finding when a neighbour's keys, a revocation, an authority or
+  which hosts are covered change, when another key of the type stays known, or when the second time changes the file.
+- `remote-ssh-transport-packets`: two selector bytes, then what an SSH server sends. The second one, below 252, picks
+  the key exchange method, `byte % 6` of those of the default policy. When the first is even, the rest is the server's stream from its first byte on, in the clear, read in
+  pieces of `byte / 16` bytes (0: no limit). When it is odd, both sides have their first keys, and the rest is payloads,
+  each behind its length in two bytes: bit 2 is a user who is logged in, bit 4 this side wanting new keys, bit 8 answers
+  that leave after each payload. The keys of a run are random, on which no verdict depends. A second byte from 252 on
+  chooses what only an old server sends. 252 and 253: the rest is packets in the clear, from the length in front to the
+  padding, which the target encrypts with `aes256-ctr` and gives a MAC that holds, `hmac-sha1` for 252 and
+  `hmac-sha2-256` for 253, before they are read in pieces of the same size as above. 254: the rest is one message 31
+  whole, with the group that a server names. 255: it is one reply in a finite field, whole. Neither raises a number to a
+  power.
+- `remote-ssh-agent-messages`: two selector bytes, then the answers of an SSH agent, each behind its length in four bytes.
+  When the first bit of the first is clear, the client asks for the agent's keys and then for signatures with them, else
+  for signatures with a key of the target alone. When its second bit is set, the first message is the answer to the
+  binding of the connection; an agent that breaks off there is connected to once more and says the same bytes again. The
+  second is the most bytes that one read returns, 0 for no limit.
+- `remote-ssh-authentication-messages`: a selector byte, then what an SSH server says during a login. `selector % 4` picks the
+  client's methods: 0 a password that may be changed, 1 keyboard-interactive, 2 two Ed25519 keys (from seeds of 32 bytes
+  0x01 and 32 bytes 0x02), 3 all of them. `selector / 4 % 2` is 1 for a client that shows banners. Each message stands
+  behind two bytes: the lower 15 bits are its length, and the top bit says that the next message follows at once, before the
+  client has said anything more.
+- `remote-ssh-channels-messages`: a selector byte, then the steps of a connection with four channels. A step starts with two
+  bytes. When they are not zero, they are the length of a server's message, which follows. When they are, one more byte says
+  what the client does: `byte % 4` names the channel, and `byte / 4 % 8` is 0 to write, 1 to end the data, 2 to close, 3 and 4
+  for a request with and without a reply, 5 and 6 to stop reading the data and the error output, 7 for a global request, and
+  for a new channel where that one is closed. The bits of the selector: 1 a server that confirms each channel by itself, 2 a
+  client that reads now and then, 4 a clock that moves, 8 a link that takes packets now and then.
+- `remote-ssh-forwarding-requests`: a selector byte, then what others send to a forward. `selector % 6` is 0 for a
+  program that asks for a connection in SOCKS5, 1 for the same a byte at a time, 2 for the fields of a forwarded TCP
+  connection, 3 for those of a forwarded socket, 4 for the reply to a request for port 0, and 5 for the requests to a
+  forwarded agent, each behind its length in four bytes.
+- `remote-ssh-configuration-files`: files in the format of `ssh_config` with a NUL between them, and what they hold for
+  the host `web`. The first is the user's and the second the system's; then come `a`, `b`, `d/web` and `d/.c` in the
+  user's `.ssh` and `a` beside the system's, which an `Include` can find. What stands behind these seven is the name
+  that DNS gives to every host that does not start with an `x`. Parts at the end may be left out. One pass reads up to
+  16 KiB in lines of up to 2 KiB, 32 files, and `Include`s four deep. The environment (`PATHS`, `HOSTS`, `EMPTY`) and
+  the addresses of the machine are tables of the target. The files are read twice and have to say the same both times.
+- `remote-sftp-replies`: two selector bytes, then what an SFTP server sends, message behind message with their lengths.
+  The first byte is the most bytes that arrive at a time, 0 for no limit. When the second is even, the client opens its
+  session: the server's `VERSION` comes first, and behind it the answer about its limits, which has the id 1. When it is
+  odd, ten requests with the ids 1 to 10 are open: `OPEN`, `READ`, `READDIR`, `REALPATH`, `STAT`, `REMOVE`, one for a
+  volume, one for the names of two users and a group, and an `OPEN` and a `READ` that nobody waits for any more. A
+  message has at most 34,000 bytes. Each answer is read as the client reads it, and each name in it goes through the
+  rules for local names of Windows and of Unix.
+- `remote-telnet-stream`: a selector byte, then what a Telnet server sends, at most 64 KiB. The bits of the selector: 1
+  a session that begins with its offers, 2 `BINARY` among them, 4 variables that a server may ask for; its four high
+  bits are the length of a cut less one. One session reads the bytes in blocks of 4 KiB, a second one reads each block
+  in cuts, and both have to come to the same text, answers and mode. The answers have to be whole commands, at most two
+  for each `IAC`. The text of a block is also sent through two more sessions, once as text and once in binary, and has
+  to arrive as it was. A sub-negotiation may have 256 bytes, so that many inputs pass that limit.
+
+Each store has the layout above. `seeds/` holds a valid input for each path, message and key type and one for each refusal,
+named by its SHA-1; the keys in them were made for this purpose and open nothing. Until the first campaign `corpus/` is a
+copy of `seeds/`. `RemoteFuzzTargetTests` passes the seeds of every target through the oracle, and the dearest inputs found by
+measurement, which it builds itself.
+
+## The Net targets
+
+A `net-` target feeds one parser of `src/Darkraise/Net` what the other side of a connection sends, on the oracle's thread
+and without a socket. Its input starts with two selector bytes: the first picks the mode, and the second is the most bytes
+that one read returns, 0 for no limit. The rest is read twice, whole and in such pieces, and it is a finding when the two
+readings differ or end differently. A run may end in an `InvalidDataException`, which is the parsers' refusal; any other
+exception is a finding, and so is each broken promise that the remarks of the target's class name. The module takes nothing
+from the pools that the oracle counts, so the heap ceiling is the one budget.
+
+- `net-sse`: `SseReader`. An odd first byte bounds a line to 1 KiB, and with it the data of one event to 8 KiB; an even one
+  leaves the default of 1 MiB, which no input exceeds.
+- `net-jsonrpc`: the framing of JSON-RPC messages and the reading of each, but not the connection, which has threads of its
+  own. An even first byte frames the messages as lines, an odd one with `Content-Length` headers. A message holds at most
+  64 KiB, and an input of more than 80 KiB is not run.
+
+These stores have no `seeds/`: the first inputs, written by hand and named by their SHA-1, stand in `corpus/`, so that every
+push replays them and no workflow has to name them. `NetFuzzTargetTests` passes each corpus through the oracle, and the
+dearest inputs, which it builds itself.
+
 ## The figure target
 
 `figure-read` takes the whole input as a parts file (`src/Darkraise/Models/README.md`, "Building a figure"). It reads
@@ -322,7 +431,7 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    skinned Blender scenes), and `figure-read` and `polygon-mesh-read` from their own. `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in
    units, by a `viewBox` alone and without the SVG namespace), and `unity-meta` from its own (the texts of a sprite
    sheet's and a model's `.meta` files and of a `.mat` file, named `.yaml` since the repository ignores `*.meta`).
-   A `data-` target starts from its store's `seeds/` when it has one.
+   A `data-` or `remote-` target starts from its store's `seeds/` when it has one.
    `run.py` writes each seed of the six selector targets (`png-decode`, `gif-decode`, `dds-decode`, `webp-decode`,
    `ico-decode`, `avif-decode`) three times, behind selector bytes 3, 4 and 5; every other target's seeds are written unchanged.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.

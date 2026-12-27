@@ -118,6 +118,17 @@ internal static class BenchCommand
         new(SqlServerOrmRows.PageId, SqlServerOrmRows.PageAsync, TakesOptions: true),
         new(SqlServerOrmRows.ProjectionId, SqlServerOrmRows.ProjectionAsync, TakesOptions: true),
         new(SqlServerOrmRows.InsertId, SqlServerOrmRows.InsertAsync, TakesOptions: true),
+        new(RemoteRows.ConnectEd25519Id, RemoteRows.ConnectAsync, TakesOptions: true),
+        new(RemoteRows.ConnectMlKemId, RemoteRows.ConnectAsync, TakesOptions: true),
+        new(RemoteRows.DownloadAes256GcmId, RemoteRows.DownloadAsync, TakesOptions: true),
+        new(RemoteRows.UploadAes256GcmId, RemoteRows.UploadAsync, TakesOptions: true),
+        new(RemoteRows.DownloadChaCha20Id, RemoteRows.DownloadAsync, TakesOptions: true),
+        new(RemoteRows.UploadChaCha20Id, RemoteRows.UploadAsync, TakesOptions: true),
+        new(RemoteRows.KeystrokeId, RemoteRows.KeystrokeAsync, TakesOptions: true),
+        new(RemoteRows.ChannelsId, RemoteRows.ChannelsAsync, TakesOptions: true),
+        new(RemoteRows.RekeyCurve25519Id, RemoteRows.RekeyAsync, TakesOptions: true),
+        new(RemoteRows.RekeyMlKemId, RemoteRows.RekeyAsync, TakesOptions: true),
+        new(RemoteRows.RekeyNistP256Id, RemoteRows.RekeyAsync, TakesOptions: true),
     ];
 
     private static BenchRow WebPDecode(string id, WebPInputKind kind) =>
@@ -322,6 +333,11 @@ internal static class BenchCommand
             if (result.AllocBytesPerOp is double alloc)
             {
                 json.WriteNumber("allocBytesPerOp", alloc);
+            }
+
+            if (result.CpuSecondsPerPass is double cpu)
+            {
+                json.WriteNumber("cpuSecondsPerPass", cpu);
             }
 
             json.WriteString("runtime", RuntimeInformation.FrameworkDescription);

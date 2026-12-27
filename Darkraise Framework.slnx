@@ -52,6 +52,7 @@
     <Project Path="tests/Darkraise.Imaging.MemoryProbe/Darkraise.Imaging.MemoryProbe.csproj" />
     <Project Path="tests/Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
     <Project Path="tests/Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
+    <Project Path="tests/Darkraise.Remote.Testing/Darkraise.Remote.Testing.csproj" />
     <Project Path="tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj" />
     <Project Path="tests/Darkraise.Imaging.Editor.Testing/Darkraise.Imaging.Editor.Testing.csproj" />
     <Project Path="tests/Darkraise.Imaging.Editor.Tests/Darkraise.Imaging.Editor.Tests.csproj" />
@@ -59,6 +60,8 @@
   <Folder Name="/samples/">
     <Project Path="samples/Darkraise.AutomationHelper/Darkraise.AutomationHelper.csproj" />
     <Project Path="samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj" />
+    <Project Path="samples/Darkraise.Remote.Sample/Darkraise.Remote.Sample.csproj" />
+    <Project Path="samples/Darkraise.Remote.WindowsSample/Darkraise.Remote.WindowsSample.csproj" />
     <Project Path="samples/Darkraise.ThemeDemo/Darkraise.ThemeDemo.csproj" />
     <Project Path="samples/Darkraise.WebViewer/Darkraise.WebViewer.csproj" />
     <Project Path="samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj" />

@@ -104,6 +104,64 @@ public sealed class JsonRpcConnectionTests
     }
 
     [Fact]
+    public async Task CancelIncomingRequest_DoesNotWaitForAHandlerThatCleansUpSlowly()
+    {
+        using var script = new JsonRpcScript();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cleaning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cleaned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        script.Connection.OnRequest(
+            "work",
+            async context =>
+            {
+                context.CancellationToken.UnsafeRegister(
+                    _ =>
+                    {
+                        cleaning.TrySetResult();
+                        release.Wait(TimeSpan.FromSeconds(30));
+                        cleaned.TrySetResult();
+                        throw new InvalidOperationException("The clean-up failed.");
+                    },
+                    null
+                );
+                started.TrySetResult();
+                await cleaning.Task;
+                return "ended"; // So the source of the token is disposed while the clean-up still runs.
+            }
+        );
+        script.Connection.OnRequest("ping", (_, _) => Task.FromResult<JsonNode?>("pong"));
+        script.Connection.OnNotification(
+            "cancel",
+            (parameters, _) =>
+            {
+                script.Connection.CancelIncomingRequest(parameters!["id"], suppressResponse: false);
+                return Task.CompletedTask;
+            }
+        );
+        var run = script.Connection.RunAsync(TestTimeout.Token);
+        await script.SendAsync("""{"jsonrpc":"2.0","id":1,"method":"work"}""");
+        await started.Task.WaitAsync(TestTimeout.Token);
+
+        await script.SendAsync("""{"jsonrpc":"2.0","method":"cancel","params":{"id":1}}""");
+        try
+        {
+            Assert.Equal("ended", (await script.ReceiveAsync())["result"]!.GetValue<string>());
+            await script.SendAsync("""{"jsonrpc":"2.0","id":2,"method":"ping"}""");
+            Assert.Equal("pong", (await script.ReceiveAsync())["result"]!.GetValue<string>());
+            Assert.False(cleaned.Task.IsCompleted);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await cleaned.Task.WaitAsync(TestTimeout.Token);
+        script.Close();
+        await run.Limited();
+    }
+
+    [Fact]
     public async Task RunAsync_AnswersMalformedInputAndEndsAtEndOfInput()
     {
         var lines = await RunRawAsync(
@@ -123,6 +181,53 @@ public sealed class JsonRpcConnectionTests
         Assert.Equal(2, lines[2]["id"]!.GetValue<int>());
         Assert.Equal("s", lines[3]["id"]!.GetValue<string>());
         Assert.Equal("pong", lines[3]["result"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task RunAsync_AnswersAMessageNestedTooDeepAndOneWithAMemberTwice()
+    {
+        var deep = new string('[', 65) + new string(']', 65);
+
+        var lines = await RunRawAsync(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":"
+                + deep
+                + "}\n"
+                + "{\"jsonrpc\":\"2.0\",\"id\":2,\"id\":3,\"method\":\"ping\"}\n"
+                + "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ping\"}\n"
+        );
+
+        Assert.Equal(3, lines.Count);
+        Assert.All(
+            lines.Take(2),
+            line =>
+            {
+                Assert.Equal(JsonRpcErrorCodes.ParseError, line["error"]!["code"]!.GetValue<int>());
+                Assert.Null(line["id"]);
+            }
+        );
+        Assert.Equal("pong", lines[2]["result"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(JsonRpcFraming.NewlineDelimited)]
+    [InlineData(JsonRpcFraming.ContentLength)]
+    public async Task RunAsync_SkipsAByteOrderMarkBeforeTheFirstMessage(JsonRpcFraming framing)
+    {
+        using var script = new JsonRpcScript(framing: framing);
+        script.Connection.OnRequest("ping", (_, _) => Task.FromResult<JsonNode?>("pong"));
+        var run = script.Connection.RunAsync(TestTimeout.Token);
+
+        await script.SendRawAsync([0xEF, 0xBB, 0xBF]);
+        for (var id = 1; id <= 2; id++)
+        {
+            await script.SendAsync($$"""{"jsonrpc":"2.0","id":{{id}},"method":"ping"}""");
+            var reply = await script.ReceiveAsync();
+            Assert.Equal("pong", reply["result"]?.GetValue<string>());
+            Assert.Equal(id, reply["id"]!.GetValue<int>());
+        }
+
+        script.Close();
+        await run.Limited();
     }
 
     [Fact]

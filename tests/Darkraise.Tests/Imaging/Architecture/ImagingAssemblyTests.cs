@@ -16,12 +16,14 @@ public sealed class ImagingAssemblyTests
     private static readonly Assembly Core = typeof(ImagingException).Assembly;
 
     // D-IM11: internals reach the test projects and the test support libraries, and nothing else (the data
-    // module's behaviour suite since the PostgreSQL driver, whose write hook it uses under NativeAOT).
+    // module's behaviour suite since the PostgreSQL driver, whose write hook it uses under NativeAOT; the Remote
+    // module's doubles, which stand in for its internal packet seam and share its framing).
     private static readonly string[] AllowedGrants =
     [
         "Darkraise.Acceptance.Tests",
         "Darkraise.Data.Testing",
         "Darkraise.Imaging.Testing",
+        "Darkraise.Remote.Testing",
         "Darkraise.Tests",
         "Darkraise.Win32UI.Tests",
         "darkraise-aot",

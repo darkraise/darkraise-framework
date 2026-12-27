@@ -1,0 +1,28 @@
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:05:22.18
+skipped Darkraise.Tests.Data.Model.Acceptance.DataEntityModelAcceptanceTests.A2_entities_written_through_the_binders_read_back_equal_nulls_included_on_every_postgresql_server (0ms)
+  no database server announced (DARKRAISE_DATA_SERVERS)
+skipped Darkraise.Tests.Data.Model.Acceptance.DataEntityModelAcceptanceTests.A2_a_narrowing_enum_row_out_of_range_throws_naming_the_entity_and_the_property_but_not_the_value (0ms)
+  no database server announced (DARKRAISE_DATA_SERVERS)
+failed Darkraise.Imaging.Tests.SimpleFormatsQaAcceptanceTests.a29_no_project_and_no_native_import_are_added_and_the_core_is_strict (171ms)
+  Xunit.MicrosoftTestingPlatform.XunitException: System.ComponentModel.Win32Exception : An error occurred trying to start process 'git' with working directory 'D:\Repositories\Personal\darkraise-framework-remote'. The filename or extension is too long.
+    at System.Diagnostics.Process.StartWithCreateProcess(ProcessStartInfo startInfo)
+    at System.Diagnostics.Process.Start(ProcessStartInfo startInfo)
+    at Darkraise.Imaging.Tests.Sq.Git(String[] args) in D:\Repositories\Personal\darkraise-framework-remote\tests\Darkraise.Acceptance.Tests\Imaging\simple-formats-qa.acceptance.cs:576
+    at Darkraise.Imaging.Tests.SimpleFormatsQaAcceptanceTests.AddedProjects(String start, String end) in D:\Repositories\Personal\darkraise-framework-remote\tests\Darkraise.Acceptance.Tests\Imaging\simple-formats-qa.acceptance.cs:3116
+    at Darkraise.Imaging.Tests.SimpleFormatsQaAcceptanceTests.a29_no_project_and_no_native_import_are_added_and_the_core_is_strict() in D:\Repositories\Personal\darkraise-framework-remote\tests\Darkraise.Acceptance.Tests\Imaging\simple-formats-qa.acceptance.cs:3137
+    at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+    at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+skipped Darkraise.Imaging.Tests.SimpleFormatsQaAcceptanceTests.a2_the_public_suites_give_the_outcome_their_manifest_records (0ms)
+  73 suite rows skipped, the first: bmp-suite/b-badbitcount: corpus not generated: cases/b-badbitcount.bmp
+
+Test run summary: Failed! - D:\Repositories\Personal\darkraise-framework-remote\tests\Darkraise.Acceptance.Tests\bin\Release\net10.0\Darkraise.Acceptance.Tests.dll (net10.0|x64)
+  total: 222
+  failed: 1
+  succeeded: 218
+  skipped: 3
+  duration: 55s 083ms

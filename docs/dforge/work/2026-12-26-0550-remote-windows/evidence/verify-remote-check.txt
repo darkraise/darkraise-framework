@@ -1,0 +1,30 @@
+compiled after 3 s
+result: 5940 passed, 0 failed, 124 skipped
+the Windows half:
+result: 381 passed, 0 failed, 41 skipped
+not run, because DARKRAISE_CREDENTIAL_TESTS is not 1:
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Windows_keeps_a_generic_credential_without_a_user_name
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.The_store_keeps_its_secrets_in_the_credential_manager
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Windows_keeps_spaces_at_the_ends_of_a_name(" name")
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Windows_keeps_spaces_at_the_ends_of_a_name("name ")
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Windows_keeps_spaces_at_the_ends_of_a_name("  name  ")
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Windows_keeps_a_colon_and_an_equals_sign_in_an_application("a=b")
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Windows_finds_an_entry_without_the_LegacyGeneric_at_its_start
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Windows_takes_two_cases_of_a_name_for_one("name", "NAME")
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Windows_takes_two_cases_of_a_name_for_one("rénée", "RÉNÉE")
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Windows_takes_two_cases_of_a_name_for_one("αβγ", "ΑΒΓ")
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Windows_takes_two_cases_of_a_name_for_one("имя", "ИМЯ")
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.A_newer_secret_replaces_the_old_one_and_each_length_up_to_the_limit_is_kept
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.An_application_and_a_name_in_another_case_mean_the_same_entry
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.The_list_holds_every_name_that_the_store_wrote_and_each_has_its_own_secret
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.The_longest_application_and_the_longest_name_are_written_listed_and_removed
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.A_name_without_an_entry_is_none_and_no_failure
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.The_list_leaves_out_what_is_another_programs
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.The_list_of_the_vault_leaves_out_the_password_of_a_server
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.An_entry_has_no_user_name_and_no_comment_also_in_place_of_one_that_had_both
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Another_program_may_delete_an_entry_or_write_it_as_UTF_16
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Many_calls_at_once_each_get_what_is_theirs
+  Darkraise.Win32UI.Tests.Remote.CredentialManagerTests.Each_import_that_reads_credentials_reaches_Windows
+  Darkraise.Win32UI.Tests.Remote.RunnerCredentialTests.What_the_store_keeps_outlives_the_logon_and_stays_on_this_computer
+passed after 53 s
+exit 0, 55 s

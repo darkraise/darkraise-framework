@@ -1,0 +1,9 @@
+skipped Darkraise.Imaging.Tests.SimpleFormatsQaAcceptanceTests.a2_the_public_suites_give_the_outcome_their_manifest_records (0ms)
+  73 suite rows skipped, the first: bmp-suite/b-badbitcount: corpus not generated: cases/b-badbitcount.bmp
+
+Test run summary: Passed! - D:\Repositories\Personal\darkraise-framework-remote\tests\Darkraise.Acceptance.Tests\bin\Release\net10.0\Darkraise.Acceptance.Tests.dll (net10.0|x64)
+  total: 44
+  failed: 0
+  succeeded: 43
+  skipped: 1
+  duration: 7s 302ms

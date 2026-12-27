@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from capture_values import ACCEPTED, REJECTED  # noqa: E402
-from test_ci_wait import BRANCH, CiFixture  # noqa: E402  (helpers only)
+from test_ci_wait import BRANCH, CiFixture, dispatches  # noqa: E402  (helpers only)
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 CI_CAPTURE = os.path.join(ROOT, "tools", "ci-capture.sh")
@@ -51,21 +51,20 @@ class CiCaptureTests(unittest.TestCase):
 
     @staticmethod
     def dispatches(f):
-        return [call for call in f.gh_calls() if call[:2] == ["workflow", "run"]]
+        return dispatches(f.gh_calls())
 
     def test_dispatch_inputs(self):
         f = self.fixture(artifact=CARD_ARTIFACT)
         out_dir = os.path.join(f.dir, "a")
         self.capture(f, "--out", out_dir, "--size", "1400x900", "Card", "Margins & padding")
         call = self.dispatches(f)[-1]
-        self.assertEqual(["workflow", "run", "ci.yml", "--ref", BRANCH], call[:5])
-        self.assertEqual(["-f", "captures=Card,Margins & padding", "-f", "captures_args=--size 1400x900"], call[5:])
+        self.assertEqual([BRANCH, "captures=Card,Margins & padding", "captures_args=--size 1400x900"], call)
 
         self.capture(f, "--out", os.path.join(f.dir, "b"), "Card")
-        self.assertEqual(["-f", "captures=Card"], self.dispatches(f)[-1][5:])
+        self.assertEqual([BRANCH, "captures=Card"], self.dispatches(f)[-1])
 
         self.capture(f, "--out", os.path.join(f.dir, "c"), "--showcase")
-        self.assertEqual(["-f", "captures=--showcase"], self.dispatches(f)[-1][5:])
+        self.assertEqual([BRANCH, "captures=--showcase"], self.dispatches(f)[-1])
 
     def test_green_run_prints_local_paths(self):
         for relative in (False, True):
@@ -198,7 +197,7 @@ class CiCaptureTests(unittest.TestCase):
         f.git(f.work, "switch", "-q", "-c", "auto/x")
         code, out, err = self.capture(f, "--out", os.path.join(f.dir, "out"), "Card", env={"CI_DISPATCH_BRANCH": BRANCH})
         self.assertEqual(0, code, out + err)
-        self.assertEqual(["--ref", BRANCH], self.dispatches(f)[-1][3:5])
+        self.assertEqual(BRANCH, self.dispatches(f)[-1][0])
 
     def test_default_output_directory(self):
         f = self.fixture(artifact=CARD_ARTIFACT)

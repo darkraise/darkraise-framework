@@ -18,7 +18,7 @@ public sealed class ProxyListProvider : HttpProxyProviderBase
     {
         try
         {
-            var content = await FetchStringAsync(ApiUrl, cancellationToken);
+            var content = await FetchStringAsync(ApiUrl, cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrEmpty(content))
                 return GetProxiesResult.Failed("Empty response from API");
 

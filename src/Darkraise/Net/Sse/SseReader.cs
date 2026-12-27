@@ -171,10 +171,10 @@ public static class SseReader
                     _lastId,
                     _retry
                 );
+                _retry = null; // Kept until then: a server may send the time in a block of its own.
             }
             _data.Clear();
             _event = null;
-            _retry = null;
             _hasData = false;
             return result;
         }

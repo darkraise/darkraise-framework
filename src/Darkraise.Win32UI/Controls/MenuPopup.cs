@@ -788,7 +788,7 @@ internal partial class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayH
         return result;
     }
 
-    private POINT? _lastMove;
+    private (int X, int Y)? _lastMove;
 
     /// <summary>False for a WM_MOUSEMOVE at the place the last one came from: Windows sends one whenever a window over
     /// the pointer opens or goes, such as an item's tooltip, and it must not take the highlight back from the keys.</summary>
@@ -797,7 +797,7 @@ internal partial class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayH
         InputState.GetCursorPos(out var pt);
         if (_lastMove is { } last && last.X == pt.X && last.Y == pt.Y)
             return false;
-        _lastMove = pt;
+        _lastMove = (pt.X, pt.Y);
         return true;
     }
 

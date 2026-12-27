@@ -9,8 +9,8 @@ namespace Darkraise.Tests.Net.Http;
 
 public sealed class RestClientBodyTimeoutTests
 {
-    // On the real clock this bounds only connecting and the response headers, so it is generous; a test
-    // times out a body read by advancing its manual clock past it once the body has started.
+    // Every deadline of the client runs on the clock it was given, so a test times out a body read by
+    // advancing its manual clock past this once the body has started.
     private static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(10);
 
     [Theory]

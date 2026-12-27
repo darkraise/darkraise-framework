@@ -920,6 +920,7 @@ class CorpusPinTests(unittest.TestCase):
 def good_report(**overrides):
     report = {
         "schemaVersion": 1,
+        "build": "v3",
         "commit": SHA,
         "runId": "9001",
         "runAttempt": 1,

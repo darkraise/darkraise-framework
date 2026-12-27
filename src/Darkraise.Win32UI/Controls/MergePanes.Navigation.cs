@@ -17,6 +17,8 @@ public sealed partial class MergePanes
         VkY = 0x59,
         VkZ = 0x5A;
 
+    private static bool AltDown => InputState.IsKeyDown(VirtualKeys.Alt);
+
     private readonly Label _counter = new() { Wrap = false };
     private readonly Button _previous = new()
     {
@@ -90,7 +92,7 @@ public sealed partial class MergePanes
         // result, the key is claimed with nothing to undo, and passes on while the result is read-only.
         bool ctrl = InputState.IsKeyDown(VkControl);
         bool shift = InputState.IsKeyDown(VkShift);
-        bool alt = InputState.IsKeyDown(VirtualKeys.Alt);
+        bool alt = AltDown;
         CodeEditorCommand? command = (keyCode, ctrl, shift, alt) switch
         {
             (VkZ, true, false, false) => CodeEditorCommand.Undo,
@@ -273,7 +275,7 @@ public sealed partial class MergePanes
         {
             bool ctrl = InputState.IsKeyDown(VkControl);
             bool shift = InputState.IsKeyDown(VkShift);
-            bool alt = InputState.IsKeyDown(VirtualKeys.Alt);
+            bool alt = AltDown;
             return owner.Claims(this, keyCode, ctrl, shift, alt)
                 ? owner.PaneKey(this, keyCode, ctrl, shift, alt)
                 : base.OnKeyDown(keyCode);

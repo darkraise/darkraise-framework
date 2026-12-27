@@ -140,7 +140,12 @@ class GatesManifestAcceptance(unittest.TestCase):
         self.assertEqual(900, seconds(gates[5]["Budget"]))
         for number in group:
             self.assertLessEqual(seconds(gates[number]["Budget"]), 900, f"gate {number}")
-        serial = sum(seconds(g["Budget"]) for n, g in gates.items() if g["Tier"] == "branch" and n not in group)
+        # "Rest of the suite" is no part of any other branch's path; its own dispatch is held to the same 1800 s.
+        rest = gate_by_title(gates, "Rest of the suite")
+        self.assertIn("a branch whose name starts with", gates[rest]["Applies"])
+        self.assertIn("feat/remote", gates[rest]["Applies"])
+        self.assertLessEqual(seconds(gates[rest]["Budget"]), 1800)
+        serial = sum(seconds(g["Budget"]) for n, g in gates.items() if g["Tier"] == "branch" and n not in group | {rest})
         self.assertLessEqual(serial + 900, 1800, f"serial branch gates sum to {serial} s")
 
     def test_a3_no_branch_gate_dispatches_fuzz_corpus_or_the_aot_matrix(self):
@@ -349,6 +354,9 @@ def events(wf):
     return wf.get("on", wf.get(True))
 
 
+# The branch the expressions are read for: not one of the Remote programme, whose refs start the SSH test servers.
+REF_NAME = "feat/fixture"
+
 TOKEN = re.compile(r"\s*(?:('(?:[^']|'')*')|(&&|\|\||==|!=|!|\(|\))|([A-Za-z_][\w.]*))")
 
 
@@ -359,6 +367,9 @@ def evaluate(expression, event, inputs):
     text = expression.strip()
     for call, value in (("always()", "true"), ("success()", "true"), ("cancelled()", "false"), ("failure()", "false")):
         text = text.replace(call, value)
+    text = re.sub(
+        r"startsWith\(github\.ref_name, '([^']*)'\)", lambda m: "true" if REF_NAME.startswith(m.group(1)) else "false", text
+    )
     wrapped = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.S)
     if wrapped:
         text = wrapped.group(1).strip()
@@ -390,7 +401,15 @@ def input_defaults(wf):
 
 
 def jobs_running(wf, event, inputs):
-    return [name for name, job in wf["jobs"].items() if bool(evaluate(job.get("if", True), event, inputs))]
+    """The jobs that run: one is skipped when a job it needs is, unless its condition asks for the run's status."""
+
+    def runs(name):
+        condition, needs = wf["jobs"][name].get("if", True), wf["jobs"][name].get("needs", [])
+        needs = [needs] if isinstance(needs, str) else needs
+        asks = re.search(r"\b(always|cancelled|failure)\(\)", str(condition))
+        return (bool(asks) or all(map(runs, needs))) and bool(evaluate(condition, event, inputs))
+
+    return [name for name in wf["jobs"] if runs(name)]
 
 
 def called_inputs(job, event, caller_inputs, target):

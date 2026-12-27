@@ -8,13 +8,32 @@
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
     <Title>Darkraise Framework</Title>
-    <Description>Zero-dependency, cross-platform .NET application framework core: DI container, repository pattern, CQRS, logging, jobs, REST client, SMTP, Telegram, HTML/XPath parsing, shared MVVM abstractions, and a tiled, layered image engine.</Description>
-    <PackageTags>framework;dependency-injection;ioc;cqrs;repository;logging;jobs;cron;rest;http-client;smtp;email;telegram;html;xpath;mvvm;cross-platform;zero-dependencies;imaging;image-editor</PackageTags>
+    <Description>Zero-dependency, cross-platform .NET application framework core: DI container, repository pattern, CQRS, logging, jobs, REST client, SSH, SFTP and Telnet client, SMTP, Telegram, HTML/XPath parsing, shared MVVM abstractions, and a tiled, layered image engine.</Description>
+    <PackageTags>framework;dependency-injection;ioc;cqrs;repository;logging;jobs;cron;rest;http-client;ssh;sftp;telnet;terminal;smtp;email;telegram;html;xpath;mvvm;cross-platform;zero-dependencies;imaging;image-editor</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
+
+  <!-- For tools/remote-check.sh alone, which compiles the Remote module by itself against the rest of the library: a library without
+       the module, in folders of its own, so that nothing the module no longer declares is still found in an older copy of it. -->
+  <PropertyGroup Condition="'$(WithoutRemote)' == 'true'">
+    <OutputPath>bin/without-remote/</OutputPath>
+    <IntermediateOutputPath>obj/without-remote/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithoutRemote)' == 'true'">
+    <Compile Remove="Remote/**" />
+  </ItemGroup>
+
+  <!-- The same for tools/net-check.sh, with the two folders that use Net. -->
+  <PropertyGroup Condition="'$(WithoutNet)' == 'true'">
+    <OutputPath>bin/without-net/</OutputPath>
+    <IntermediateOutputPath>obj/without-net/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithoutNet)' == 'true'">
+    <Compile Remove="Net/**;Telegram/**;Crawling/**" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
@@ -23,6 +42,7 @@
     <InternalsVisibleTo Include="Darkraise.Imaging.Testing" />
     <InternalsVisibleTo Include="darkraise-aot" />
     <InternalsVisibleTo Include="Darkraise.Data.Testing" />
+    <InternalsVisibleTo Include="Darkraise.Remote.Testing" />
     <InternalsVisibleTo Include="darkraise-core-tests" />
     <InternalsVisibleTo Include="darkraise-memory-probe" />
   </ItemGroup>

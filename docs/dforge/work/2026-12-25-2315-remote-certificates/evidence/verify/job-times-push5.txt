@@ -1,0 +1,17 @@
+test-remote                      success    started   0.3  ran   6.6  at 1.6  10.6 of 15
+aot-app                          success    started   3.9  ran   6.4  at 1.6  10.2 of 15
+framework-jit                    success    started  14.5  ran   4.2  at 1.6   6.7 of 15
+framework-aot (remote)           success    started  14.5  ran   4.5  at 1.6   7.1 of 15
+tools                            success    started  16.6  ran   3.1  at 1.6   4.9 of 15
+remote                           success    started  12.6  ran   7.5  at 1.6  12.0 of 20
+framework-aot (others)           cancelled  started  25.1  ran   5.4  at 1.6   8.6 of 15
+framework-aot (remote): Publish the framework tests at 1.6 6.1 of 8
+framework-aot (remote): Framework tests (linux-x64) at 1.6 0.1 of 4
+framework-aot (others): Publish the framework tests at 1.6 7.0 of 8
+framework-aot (others): Framework tests (linux-x64) at 1.6 0.9 of 4
+7 jobs, 2257 s of runners, last job ended after 30.5 minutes; longest chain at 1.6: 12.0 (remote)
+of these 30.5 minutes 7.5 were work (the longest chain as measured) and 23.0 queue
+queue and work are INCOMPLETE, these jobs never started or were cut off: framework-aot (others), framework-agree
+framework-aot (others) is not green: cancelled
+framework-agree is not green: cancelled
+the run took more than 30 minutes

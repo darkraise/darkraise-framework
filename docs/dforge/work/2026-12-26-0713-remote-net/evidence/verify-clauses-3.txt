@@ -1,0 +1,29 @@
+26 faults in one build after 10 s
+R1: found, 0 s
+R2: found, 0 s
+R3: found, 0 s
+R4: found, 1 s
+R5: found, 0 s
+R6: found, 0 s
+R7: found, 30 s
+R8: found, 30 s
+R9: found, 0 s
+R10: found, 10 s
+R11: found, 10 s
+R12: found, 10 s
+R13: found, 0 s
+R14: found, 30 s
+V1: found, 0 s
+V2: found, 0 s
+V3: found, 30 s
+V4: found, 0 s
+V5: found, 0 s
+V6: found, 0 s
+V7: found, 0 s
+V8: found, 0 s
+V9: found, 30 s
+V10: found, 10 s
+V11: found, 0 s
+V12: found, 0 s
+every fault was found after 83 s
+exit 0

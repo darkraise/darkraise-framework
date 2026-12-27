@@ -73,7 +73,7 @@ public sealed class ReadmeResamplingColourTests
         foreach (string name in names)
             Assert.True(changelog.Contains($"`{name}`", StringComparison.Ordinal), $"CHANGELOG.md does not name {name}");
 
-        string[] claude = File.ReadAllLines(Path.Combine(root, "CLAUDE.md"));
+        string[] claude = File.ReadAllLines(Path.Combine(root, "src", "Darkraise", "Imaging", "CLAUDE.md"));
         string principle = Assert.Single(claude, line => line.StartsWith("1a. ", StringComparison.Ordinal));
         string module = Assert.Single(
             claude,

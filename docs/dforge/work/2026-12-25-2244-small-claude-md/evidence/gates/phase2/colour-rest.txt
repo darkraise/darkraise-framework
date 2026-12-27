@@ -1,0 +1,7 @@
+
+Test run summary: Passed! - D:\Repositories\Personal\darkraise-framework-remote\tests\Darkraise.Acceptance.Tests\bin\Release\net10.0\Darkraise.Acceptance.Tests.dll (net10.0|x64)
+  total: 34
+  failed: 0
+  succeeded: 34
+  skipped: 0
+  duration: 10s 831ms

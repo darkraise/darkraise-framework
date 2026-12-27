@@ -1,0 +1,13 @@
+scenes | success | GitHub Actions 1000034183 | windows-latest | waited 4.1 min | ran 4.3 min
+windows | skipped | - | windows-latest
+portable | skipped | - | 
+bench | skipped | - | ubuntu-24.04
+fuzz | skipped | - | ubuntu-24.04
+aot | skipped | - | 
+webview-pixels | skipped | - | windows-latest
+references | skipped | - | ubuntu-24.04
+captures | skipped | - | windows-latest
+https://github.com/darkraise/darkraise-framework/actions/runs/52035513133
+step 'Fixed scenes': success
+step 'Scene budgets': success
+exit 0

@@ -53,7 +53,7 @@ public class PopoverResizeAnchorTests
     [InlineData(PopoverPlacement.TopEnd, 400, 400, 40, true)] // and stays flipped when it shrinks
     [InlineData(PopoverPlacement.BottomEnd, 400, 966, 100, true)]
     [InlineData(PopoverPlacement.BottomEnd, 401, 966, 100, false)] // wider than the room to its right
-    public void ResizedStaysInside_IsFalseOnlyPastTheWorkArea(
+    public void ResizedInPlace_FitsUntilItPassesTheWorkArea(
         PopoverPlacement placement,
         int width,
         int left,
@@ -68,15 +68,9 @@ public class PopoverResizeAnchorTests
             Right = 1366,
             Bottom = 728,
         };
-        var current = new RECT
-        {
-            Left = left,
-            Top = 400,
-            Right = left + 400,
-            Bottom = 500,
-        };
+        int top = Popover.ResizeAnchoredTop(placement, 400, 500, height);
 
-        Assert.Equal(stays, Popover.ResizedStaysInside(placement, current, width, height, work));
+        Assert.Equal(stays, PopoverPositioner.FitsOnScreen(left, top, width, height, work));
     }
 
     [Fact]

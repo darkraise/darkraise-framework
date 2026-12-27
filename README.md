@@ -8,7 +8,7 @@ provider packages.
 
 | Project | Description |
 | --- | --- |
-| `Darkraise` | Core library (BCL only): dependency injection, repository pattern, CQRS, logging, background jobs, REST client, SMTP, Telegram bot, HTML/XPath parsing, shared MVVM (`DarkraiseScreen`, conductors, `RelayCommand`), dialogs abstraction. Runs on Windows, Linux and macOS. |
+| `Darkraise` | Core library (BCL only): dependency injection, repository pattern, CQRS, logging, background jobs, REST client, SMTP, Telegram bot, HTML/XPath parsing, an SSH and SFTP client that also speaks Telnet ([Remote](src/Darkraise/Remote/README.md)), shared MVVM (`DarkraiseScreen`, conductors, `RelayCommand`), dialogs abstraction. Runs on Windows, Linux and macOS. |
 | `Darkraise.Win32UI` | Pure Win32/Direct2D desktop UI framework — 90+ themed controls, fluent builder API, draml runtime XML markup views, MVVM with convention-based View resolution, data binding, theming (light/dark, accents, surfaces, density), NativeAOT compatible. No WPF, no WinForms. Also Windows automation (input, windows, screen capture, OCR, triggers) and crash dumps. |
 | `Darkraise.WpfEx` | WPF framework: custom MVVM, runtime light/dark theming with 15 accent presets, ~1900 Lucide icons, themed control styles, dialogs. |
 | `Darkraise.DataProvider.EFCore` (+ `SqlServer` / `Postgresql` / `Sqlite` / `MySql`) | EF Core bounded-context implementation of the core repository abstractions, one package per database provider. |
@@ -26,7 +26,7 @@ dotnet add package Darkraise.Win32UI.Generators   # compiles .drui/.draml markup
 dotnet add package Darkraise.WpfEx
 ```
 
-Releases publish to GitHub Packages on every push to `master` (as `1.0.0-preview.<run>`) and to both GitHub Packages and
+Releases publish to GitHub Packages on every push to `master` (as `2.0.0-preview.<run>`) and to both GitHub Packages and
 nuget.org on a `v*` tag — see [.github/workflows/publish.yml](.github/workflows/publish.yml). To build a package
 locally:
 
@@ -141,6 +141,8 @@ Requires the .NET 10 SDK. The Win32UI framework and its demo/tests run on Window
 
 - [Win32UI getting started](docs/win32ui/getting-started.md) — full application walkthrough: lifecycle, theming,
   dialogs, multi-window, shutdown modes, exception handling, single instance, NativeAOT.
+- [The Remote module](src/Darkraise/Remote/README.md) — SSH shells, commands, SFTP, tunnels, forwards, jump hosts,
+  `ssh_config`, Telnet and raw TCP: a first program, every option, limits, failures, speed.
 - [Win32UI known limitations](docs/win32ui/known-limitations.md) — current gaps and platform constraints.
 
 ## License

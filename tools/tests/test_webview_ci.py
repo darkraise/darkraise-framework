@@ -42,7 +42,7 @@ class WebviewJobTests(unittest.TestCase):
         text = "\n".join(body)
         self.assertIn("    runs-on: ubuntu-24.04", body)
         self.assertIn("    timeout-minutes: 12", body)
-        self.assertIn("    if: ${{ inputs.only == '' }}", body)
+        self.assertIn("    if: ${{ inputs.only == '' || inputs.only == 'rest' }}", body)
         by_name = named(body)
         order = ["Build the Webview tests", "Webview tests (JIT)", "Rebuild the Webview report from its journal", "Summary"]
         self.assertEqual([by_name[name][0] for name in order], sorted(by_name[name][0] for name in order))
@@ -77,9 +77,9 @@ class WebviewJobTests(unittest.TestCase):
         self.assertGreaterEqual(minimum, facts(), "raise the webview job's --minimum-expected-tests")
 
     def test_the_pool_and_the_shards_leave_the_webview_tests_out(self):
-        pool = named(self.portable["aot-framework"])
+        jit, native = named(self.portable["framework-jit"]), named(self.portable["framework-aot"])
         coverage = named(self.portable["framework-coverage"])
-        for job, name in ((pool, "Framework tests (JIT)"), (pool, "Framework tests (linux-x64)"), (coverage, "Framework coverage")):
+        for job, name in ((jit, "Framework tests (JIT)"), (native, "Framework tests (linux-x64)"), (coverage, "Framework coverage")):
             with self.subTest(step=name):
                 self.assertIn("--not-trait Category=Timing --not-trait Category=Webview ", flat(job[name][1]))
         shard = "\n".join(next(step for step in steps(self.portable["test"]) if step[0].startswith("      - name: Test (")))
@@ -115,7 +115,7 @@ class WebviewPixelsJobTests(unittest.TestCase):
 
     def test_a_webview_dispatch_alone_skips_the_portable_suite(self):
         portable = "\n".join(jobs(self.lines)["portable"])
-        self.assertIn("inputs.captures == '' && !inputs.webview || inputs.windows", portable)
+        self.assertIn("inputs.captures == '' && !inputs.webview && !inputs.windows ||", portable)
 
     def test_the_steps_publish_install_capture_compare_and_upload_in_order(self):
         order = [

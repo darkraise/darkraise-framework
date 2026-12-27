@@ -230,6 +230,8 @@ class ScenesWorkflow(unittest.TestCase):
         if event != "workflow_dispatch":
             values = {key: (False if isinstance(value, bool) else "") for key, value in values.items()}
         expression = expression.replace("github.event_name", repr(event))
+        # Read for a branch that is not of the Remote programme.
+        expression = re.sub(r"startsWith\(github\.ref_name, '[^']*'\)", "False", expression)
         expression = re.sub(r"inputs\.([A-Za-z_]+)", lambda m: f"values[{m.group(1)!r}]", expression)
         expression = re.sub(r"!(?!=)", " not ", expression)
         expression = expression.replace("&&", " and ").replace("||", " or ")

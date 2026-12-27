@@ -40,7 +40,11 @@ internal static class CheckRegistry
         CssChecks.Register(checks);
         LayoutChecks.Register(checks);
         WebChecks.Register(checks);
-        LoggingChecks.Register(checks);
+        RemoteChecks.Register(checks);
+        CryptographyChecks.Register(checks);
+        MlKemChecks.Register(checks);
+        KeyDerivationChecks.Register(checks);
+        FiniteFieldChecks.Register(checks);
         return checks;
     }
 }

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASE = "03df0f17738d3bfb8ab950d000d521a4e103b673"
@@ -304,13 +305,16 @@ class ExpectedTexts(unittest.TestCase):
             text=True,
             check=True,
         ).stdout
-        current, changed = None, []
+        # A text that only moved, because its line was wrapped anew, stands among the added lines of the same file.
+        current, gone, new = None, Counter(), Counter()
         for line in diff.splitlines():
             if line.startswith("diff --git"):
                 current = line.split(" b/")[-1]
-            elif line.startswith("-") and not line.startswith("---") and self.SQL.search(line):
-                changed.append(f"{current}: {line[:140]}")
-        self.assertEqual(changed, [])
+            elif line.startswith("-") and not line.startswith("---"):
+                gone.update((current, text.group()) for text in self.SQL.finditer(line))
+            elif line.startswith("+") and not line.startswith("+++"):
+                new.update((current, text.group()) for text in self.SQL.finditer(line))
+        self.assertEqual([f"{file}: {text[:140]}" for file, text in gone - new], [])
 
     def test_A4_no_golden_text_file_of_the_data_tests_was_modified_or_deleted(self):
         names = subprocess.run(

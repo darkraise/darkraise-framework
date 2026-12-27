@@ -1,0 +1,26 @@
+up to phase 12: 110 tests to write and 46 planted faults looked at
+new limit: .github/workflows/portable-tests.yml / remote-windows: 15.0
+new limit: .github/workflows/portable-tests.yml / remote-windows / name: Remote check #1: 10.0
+new limit: .github/workflows/portable-tests.yml / remote-windows / name: Real programs #1: 2.0
+new limit: .github/workflows/portable-tests.yml / remote-windows / name: Runner tests (agent off) #1: 5.0
+new limit: .github/workflows/portable-tests.yml / remote-windows / name: Runner tests #1: 5.0
+new limit: tools/remote-check.sh / dotnet "$host" / 1: 300.0
+NOT RUN HERE, so not passed: 18 of 18 tests of the Credential Manager skipped without DARKRAISE_CREDENTIAL_TESTS; CI's job remote-windows runs them
+  skipped CredentialManagerTests.A_name_without_an_entry_is_none_and_no_failure
+  skipped CredentialManagerTests.A_newer_secret_replaces_the_old_one_and_each_length_up_to_the_limit_is_kept
+  skipped CredentialManagerTests.An_application_and_a_name_in_another_case_mean_the_same_entry
+  skipped CredentialManagerTests.An_entry_has_no_user_name_and_no_comment_also_in_place_of_one_that_had_both
+  skipped CredentialManagerTests.Another_program_may_delete_an_entry_or_write_it_as_UTF_16
+  skipped CredentialManagerTests.Each_import_that_reads_credentials_reaches_Windows
+  skipped CredentialManagerTests.Many_calls_at_once_each_get_what_is_theirs
+  skipped CredentialManagerTests.The_list_holds_every_name_that_the_store_wrote_and_each_has_its_own_secret
+  skipped CredentialManagerTests.The_list_leaves_out_what_is_another_programs
+  skipped CredentialManagerTests.The_list_of_the_vault_leaves_out_the_password_of_a_server
+  skipped CredentialManagerTests.The_longest_application_and_the_longest_name_are_written_listed_and_removed
+  skipped CredentialManagerTests.The_store_keeps_its_secrets_in_the_credential_manager
+  skipped CredentialManagerTests.Windows_finds_an_entry_without_the_LegacyGeneric_at_its_start
+  skipped CredentialManagerTests.Windows_keeps_a_colon_and_an_equals_sign_in_an_application
+  skipped CredentialManagerTests.Windows_keeps_a_generic_credential_without_a_user_name
+  skipped CredentialManagerTests.Windows_keeps_spaces_at_the_ends_of_a_name
+  skipped CredentialManagerTests.Windows_takes_two_cases_of_a_name_for_one
+  skipped RunnerCredentialTests.What_the_store_keeps_outlives_the_logon_and_stays_on_this_computer

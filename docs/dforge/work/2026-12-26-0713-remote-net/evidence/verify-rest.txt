@@ -1,0 +1,42 @@
+portable / webview | success | GitHub Actions 1000034171 | ubuntu-24.04 | waited 0.0 min | ran 3.4 min
+portable / test (3/4) | success | GitHub Actions 1000034173 | ubuntu-24.04 | waited 0.0 min | ran 10.3 min
+portable / framework-coverage | success | GitHub Actions 1000034175 | ubuntu-24.04 | waited 0.0 min | ran 7.5 min
+portable / test (1/4) | success | GitHub Actions 1000034172 | ubuntu-24.04 | waited 0.0 min | ran 11.8 min
+portable / tools | success | GitHub Actions 1000034174 | ubuntu-24.04 | waited 0.0 min | ran 5.8 min
+portable / data-jit (sqlserver-2022) | success | GitHub Actions 1000034177 | ubuntu-24.04 | waited 0.0 min | ran 9.7 min
+portable / data-selection | success | GitHub Actions 1000034176 | ubuntu-24.04 | waited 0.1 min | ran 9.7 min
+portable / test (4/4) | success | GitHub Actions 1000034180 | ubuntu-24.04 | waited 3.1 min | ran 11.7 min
+portable / data-sample | success | GitHub Actions 1000034182 | ubuntu-24.04 | waited 4.0 min | ran 6.5 min
+portable / data-aot (sqlserver-2022) | success | GitHub Actions 1000034179 | ubuntu-24.04 | waited 2.6 min | ran 9.0 min
+portable / data-jit (sqlserver-2025) | success | GitHub Actions 1000034178 | ubuntu-24.04 | waited 1.7 min | ran 11.2 min
+portable / test (2/4) | success | GitHub Actions 1000034181 | ubuntu-24.04 | waited 3.5 min | ran 8.9 min
+portable / data-jit (postgres) | success | GitHub Actions 1000034187 | ubuntu-24.04 | waited 5.6 min | ran 6.3 min
+portable / data-aot (sqlserver-2025) | success | GitHub Actions 1000034184 | ubuntu-24.04 | waited 4.2 min | ran 11.9 min
+portable / data-aot (mysql) | success | GitHub Actions 1000034185 | ubuntu-24.04 | waited 4.2 min | ran 8.4 min
+portable / data-jit (mysql) | success | GitHub Actions 1000034188 | ubuntu-24.04 | waited 5.8 min | ran 8.4 min
+portable / data-aot (postgres) | success | GitHub Actions 1000034186 | ubuntu-24.04 | waited 4.2 min | ran 6.1 min
+bench | skipped | - | ubuntu-24.04
+references | skipped | - | ubuntu-24.04
+portable / macos | skipped | - | macos-latest
+portable / remote-windows (${{ matrix.leg }}) | skipped | - | windows-latest
+scenes | skipped | - | windows-latest
+portable / remote | skipped | - | ubuntu-24.04
+webview-pixels | skipped | - | windows-latest
+portable / framework-aot (${{ matrix.part }}) | skipped | - | ubuntu-24.04
+fuzz | skipped | - | ubuntu-24.04
+portable / framework-jit | skipped | - | ubuntu-24.04
+portable / remote-sample | skipped | - | ubuntu-24.04
+portable / corpus | skipped | - | ubuntu-24.04
+aot | skipped | - | 
+portable / aot-app | skipped | - | ubuntu-24.04
+portable / remote-sample-windows | skipped | - | windows-latest
+portable / framework-agree | skipped | - | ubuntu-24.04
+windows | skipped | - | windows-latest
+portable / test-remote (${{ matrix.part }}) | skipped | - | ubuntu-24.04
+portable / serving-memory | skipped | - | ubuntu-24.04
+captures | skipped | - | windows-latest
+portable / data-agree | success | GitHub Actions 1000034190 | ubuntu-24.04 | waited 0.0 min | ran 0.3 min
+https://github.com/darkraise/darkraise-framework/actions/runs/52035511958
+step 'Data runs agree': success
+step 'Webview tests (JIT)': success
+exit 0

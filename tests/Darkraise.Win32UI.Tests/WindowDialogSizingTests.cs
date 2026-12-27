@@ -110,7 +110,7 @@ public class WindowDialogSizingTests
     [InlineData(1500, 700, 1920, 1032, 1454, 152)]
     [InlineData(-400, 100, 300, 900, 0, 60)]
     [InlineData(400, 100, 1500, 1000, 717, 110)]
-    public void CenteredPlacement_CentersOnTheOwnerAndKeepsTheWindowInsideTheWorkArea(
+    public void CenteredOn_CentersOnTheOwnerAndKeepsTheWindowInsideTheWorkArea(
         int left,
         int top,
         int right,
@@ -119,9 +119,10 @@ public class WindowDialogSizingTests
         int expectedY
     )
     {
-        var owner = new RECT(left, top, right, bottom);
+        var size = new Size(466, 880);
 
-        var placed = WindowDialog.CenteredPlacement(owner, (_, _) => Area(1920, 1032), new Size(466, 880));
+        var centred = WindowDialog.CenteredOn(new Rectangle(left, top, right - left, bottom - top), size);
+        var placed = WindowDialog.ManualPlacement(centred, 1f, (_, _) => Area(1920, 1032), size);
 
         Assert.Equal((expectedX, expectedY), placed);
     }

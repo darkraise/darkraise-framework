@@ -51,6 +51,14 @@ SIMPLE_ROWS = ("bmp.decode", "bmp.encode", "tga.decode", "tga.encode", "pnm.deco
 RESAMPLE_COLOUR_ROWS = ("resample.lanczos3.down", "resample.bicubic.down.linear", "resample.mitchell.up",
                         "colour.rgb.matrix", "colour.cmyk.table", "colour.rgb.table16")
 SERVE_AVIF_ROWS = ("serve.jpeg.tiers", "avif.encode.s6", "avif.encode.s9", "avif.decode")
+REMOTE_ROWS = (
+    "remote.connect-ed25519",
+    "remote.connect-mlkem",
+    *(f"remote.sftp-{way}-{cipher}" for cipher in ("aes256gcm", "chacha20") for way in ("download", "upload")),
+    "remote.keystroke",
+    "remote.channels",
+    *(f"remote.rekey-{kex}" for kex in ("curve25519", "mlkem", "nistp256")),
+)
 SERVER_PROVIDERS = ("postgres", "mysql", "sqlserver")
 SERVICES = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
 OPERATIONS = [
@@ -301,7 +309,9 @@ class Sandbox:
 
 def ledger(test, sandbox, results=None):
     results = results or os.path.join(sandbox.dir, "results.jsonl")
-    proc = subprocess.run([sys.executable, RUN, "ledger", sandbox.out, results], capture_output=True, text=True, timeout=60)
+    # By the script that wrote the report: today's refuses one that does not name its build.
+    command = [sys.executable, sandbox.script, "ledger", sandbox.out, results]
+    proc = subprocess.run(command, capture_output=True, text=True, timeout=60)
     return proc, results
 
 
@@ -327,7 +337,7 @@ class RowTable(unittest.TestCase):
             self.assertEqual(sum(row["provider"] == provider for row in data), 10)
         self.assertEqual([row["id"] for row in table["rows"] if not row["id"].startswith("data.")],
                          ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
-                          *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS])
+                          *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS, *REMOTE_ROWS])
         self.assertEqual(set(table["servers"]), set(SERVER_PROVIDERS))
         compose = json.loads(read("tools/data/compose.yml"))["services"]
         for provider, service in table["servers"].items():
@@ -366,9 +376,10 @@ class Selection(unittest.TestCase):
         box.table["natives"]["lcms2"] = dict(box.table["natives"]["png"])
         box.table["natives"]["serve"] = dict(box.table["natives"]["png"])
         box.table["natives"]["avif"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["openssh"] = dict(box.table["natives"]["png"])
         box.config["list"] = ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
                               *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS,
-                              *MANAGED_ROWS]
+                              *MANAGED_ROWS, *REMOTE_ROWS]
 
     def test_A10_prefix_selects_exactly_the_ten_postgres_rows(self):
         box = Sandbox(self)
@@ -443,14 +454,18 @@ class PngRowsUnchanged(unittest.TestCase):
         before = self.png_run(self.base_script(self))
         after = self.png_run(RUN)
         report = after.report()
-        self.assertEqual(shape(report), shape(before.report()))
+        # The name of the managed build is the one field that every report has got since.
+        self.assertEqual(report["build"], "v3")
+        self.assertEqual(shape(report), {**shape(before.report()), "build": "str"})
         self.assertEqual([r["id"] for r in report["rows"]], ["png.decode", "png.encode"])
         for forbidden in FORBIDDEN_PNG_KEYS:
             self.assertNotIn(forbidden, set(all_keys(report)))
         self.assertNotIn("servers", report["host"])
         self.assertEqual(list(after.row("png.decode")), list(before.row("png.decode")))
         with open(before.summary) as f, open(after.summary) as g:
-            self.assertEqual(g.read(), f.read())
+            text = g.read()
+            self.assertEqual(text.count("Managed build: v3\n\n"), 1)
+            self.assertEqual(text.replace("Managed build: v3\n\n", ""), f.read())
         old_proc, old_results = ledger(self, before)
         new_proc, new_results = ledger(self, after)
         self.assertEqual((old_proc.returncode, new_proc.returncode), (0, 0), old_proc.stderr + new_proc.stderr)

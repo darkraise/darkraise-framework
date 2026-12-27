@@ -24,7 +24,6 @@ class WindowsDataStepsTests(unittest.TestCase):
         "Start database server",
         "Data tests",
         "Data tests (NativeAOT)",
-        "Data runs agree",
         "Stop database server",
         "Installed server unchanged",
         "Summary",
@@ -32,7 +31,8 @@ class WindowsDataStepsTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.steps = workflow("ci.yml")["jobs"]["windows"]["steps"]
+        cls.jobs = workflow("ci.yml")["jobs"]
+        cls.steps = cls.jobs["windows-data"]["steps"]
 
     def step(self, name):
         matches = [step for step in self.steps if step.get("name") == name]
@@ -50,15 +50,17 @@ class WindowsDataStepsTests(unittest.TestCase):
     def test_server_steps_run_only_after_the_server_started(self):
         start = self.step("Start database server")
         self.assertEqual(start.get("id"), "data-server")
-        self.assertEqual(start.get("if"), "${{ !cancelled() && steps.build.outcome == 'success' }}")
+        # The native part builds nothing: what it tests is published.
+        self.assertEqual(
+            start.get("if"), "${{ !cancelled() && (steps.build.outcome == 'success' || matrix.part == 'aot') }}"
+        )
         self.assertIn(f'servers.py native-up --out "{SERVERS_FILE}"', str(start["run"]))
 
-        for name in ("Data tests", "Data tests (NativeAOT)", "Data runs agree"):
+        for name in ("Data tests", "Data tests (NativeAOT)"):
             condition = str(self.step(name).get("if", ""))
             self.assertIn("!cancelled()", condition, name)
             self.assertIn("steps.data-server.outcome == 'success'", condition, name)
-        for name in ("Data tests (NativeAOT)", "Data runs agree"):
-            self.assertIn("steps.data-aot.outcome == 'success'", str(self.step(name)["if"]), name)
+        self.assertIn("steps.data-aot.outcome == 'success'", str(self.step("Data tests (NativeAOT)")["if"]))
 
         for name, directory in (("Data tests", "test-results/data"), ("Data tests (NativeAOT)", "test-results/data-aot")):
             step = self.step(name)
@@ -70,7 +72,9 @@ class WindowsDataStepsTests(unittest.TestCase):
             self.assertIsNotNone(minimum, name)
             self.assertGreaterEqual(int(minimum.group(1)), 12, name)
 
-        agree = str(self.step("Data runs agree")["run"])
+        # Both parts have to pass before their results are compared.
+        self.assertEqual("windows-data", self.jobs["windows-agree"]["needs"])
+        (agree,) = [str(step["run"]) for step in self.jobs["windows-agree"]["steps"] if step.get("name") == "Data runs agree"]
         self.assertIn("--same-counts", agree)
         self.assertIn("data=", agree)
         self.assertIn("data-aot=", agree)
@@ -122,7 +126,7 @@ class LinuxSampleStepsTests(StepsMixin, unittest.TestCase):
     def test_publish_step(self):
         publish = self.step("Publish the data sample")
         self.assertEqual(publish.get("id"), "data-sample")
-        self.assertEqual(self.job.get("if"), "${{ inputs.database && inputs.only == '' }}")
+        self.assertEqual(self.job.get("if"), "${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}")
         self.assertIsNone(publish.get("if"))
         self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", str(publish["run"]))
         self.assertIn(
@@ -166,17 +170,17 @@ class LinuxSampleStepsTests(StepsMixin, unittest.TestCase):
 class WindowsSampleStepsTests(StepsMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.steps = workflow("ci.yml")["jobs"]["windows"]["steps"]
+        cls.steps = workflow("ci.yml")["jobs"]["windows-data"]["steps"]
 
     def test_publish_and_run_steps(self):
         publish = self.step("Publish the data sample")
         self.assertEqual(publish.get("id"), "data-sample")
-        self.assertEqual(publish.get("if"), "${{ !cancelled() && steps.build.outcome == 'success' }}")
+        self.assertEqual(publish.get("if"), "${{ !cancelled() && matrix.part == 'aot' }}")
         self.assertIn('-r win-x64 -o "${{ runner.temp }}/data-sample"', str(publish["run"]))
         self.assert_between("Publish the data sample", "Publish the data test app", "Installed server state")
 
         name = "Data sample (win-x64)"
-        self.assert_between(name, "Data runs agree", "Stop database server")
+        self.assert_between(name, "Data tests (NativeAOT)", "Stop database server")
         step = self.step(name)
         condition = str(step.get("if", ""))
         for text in ("!cancelled()", "steps.data-server.outcome == 'success'", "steps.data-sample.outcome == 'success'"):
