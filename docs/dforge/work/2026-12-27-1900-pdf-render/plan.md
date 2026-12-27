@@ -22,7 +22,7 @@
 | 1,105 first pages of pdf.js's files (not committed) | 517 equal, 1,011 within 0.5 %, 1,077 within 5 %; the rest are missing fonts, form fields and PDFium's own errors |
 | speed at 144 dots per inch, 201 of those pages | 2.0 times PDFium's time in the median and in total; JBIG2 with refinement and some pages of small texts up to 13 times (10 to 50 ms) |
 | automated security review | seven ways to hang, crash or overspend, all fixed |
-| fuzz, `pdf-draw` | 2.0 million inputs found one overspending page, fixed; see the handoff for later campaigns |
+| fuzz, `pdf-draw` | 2.0 million inputs found one overspending page, fixed; 4.7 million more over the fixes found nothing |
 | NativeAOT, Linux x64 | 333 checks are registered and pass under the JIT; the native build has not been run since |
 | Windows, macOS, Arm | not run yet; the single CI run at the end |
 

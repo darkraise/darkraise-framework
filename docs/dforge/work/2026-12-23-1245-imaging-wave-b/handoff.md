@@ -59,8 +59,9 @@ Scratch folder: `/var/tmp/claude/claude-0/s/342469330342/scratchpad`. `bin/dn.sh
 
 ## State on 2026-12-27
 
-- **The stack, nothing pushed, each on the one before:** `feat/imaging-codec-hardening`, `feat/imaging-canvas`, `feat/imaging-glyphs`, `feat/imaging-text-backend`, `feat/imaging-svg`, `feat/imaging-pdf`, `feat/imaging-pdf-text`, `feat/imaging-pdf-render` (the home worktree). Each has a plan with its results under `docs/dforge/work/`.
-- **Next:** the PDF writer (R45), then waves F and G of the programme plan; hinting last.
+- **The stack, nothing pushed, each on the one before:** `feat/imaging-codec-hardening`, `feat/imaging-canvas`, `feat/imaging-glyphs`, `feat/imaging-text-backend`, `feat/imaging-svg`, `feat/imaging-pdf`, `feat/imaging-pdf-text`, `feat/imaging-pdf-render`, `feat/imaging-pdf-write` (the home worktree). Each has a plan with its results under `docs/dforge/work/`.
+- **Next:** PDF editing, forms and signatures (R46), then the rest of waves F and G of the programme plan; hinting last.
+- `DARKRAISE_PDF_WRITTEN=N/written` keeps the files the writer's tests make, and `O/skvenv/bin/python N/check.py N/written` checks them with qpdf, poppler and PDFium. The fuzz findings are replayed by `FuzzReplayTests`, not by the tests of a target.
 - **Left for the end of the wave:** one seeded campaign each for `font-sfnt`, `font-woff2`, `font-charstrings`, `graphics-canvas`, `graphics-glyphs`, `font-subset`, `svg-draw`, `svg-read`, `pdf-read` and `pdf-draw`, taken with `run.py take`; the strict .NET 11 build; all acceptance tests; the tool tests; `local_run.py` push set and sweep on the last branch.
 - `O/pdftext` holds the comparison with PDFium: `run.sh DIR ORACLE` reads a folder's files and compares them with `oa/` (PDFium's files) or `ja/` (`O/ref/pdfjs`, 1,134 files, only for comparison, never committed); `norc.py` compares bookmarks and attachments.
 - `O/pdfrender` holds the picture comparison: `go.sh` builds, `run.sh SET` draws a set (`pixel`, `zip`, `js`) and compares it, `side.py SET OUT NAME.PAGE…` puts both pictures side by side, `speed/` and `speed.py` time both programs.
