@@ -106,7 +106,7 @@ internal static class GreyModel
     }
 
     /// <summary>A primitive's material when it cuts something out of the surface, else null.</summary>
-    private static ModelMaterial? MaskOf(Model model, MeshPrimitive primitive) =>
+    public static ModelMaterial? MaskOf(Model model, MeshPrimitive primitive) =>
         primitive.Material is int index
         && (uint)index < (uint)model.Materials.Count
         && model.Materials[index] is { AlphaMode: AlphaMode.Mask } material

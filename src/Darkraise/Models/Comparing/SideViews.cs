@@ -46,11 +46,30 @@ internal sealed class SideViews
         _distance = Away * Math.Max(bounds.Size.Length(), tall);
         // What stands nearest looks a little larger; the margin holds it.
         _dots = (height - (2 * Margin)) / (2 * tall);
+        Tall = 2 * tall;
         Widths = [.. _views.Select(view => (int)Math.Ceiling(2 * view.Half * _dots) + (2 * Margin))];
     }
 
     /// <summary>The width of every view, in pixels.</summary>
     public IReadOnlyList<int> Widths { get; }
+
+    /// <summary>How much of the model's height every view has room for, in metres: all of it, more when it is very wide.</summary>
+    public float Tall { get; }
+
+    /// <summary>How many pixels a metre has at the model's middle.</summary>
+    public double PixelsPerMetre => _dots;
+
+    /// <summary>The camera of one view, for a picture of its width and the height of all.</summary>
+    /// <param name="view">The number of the view.</param>
+    public ModelCamera Camera(int view) =>
+        new()
+        {
+            Position = _bounds.Center + (_views[view].Towards * _distance),
+            Target = _bounds.Center,
+            VerticalFieldOfView = 2 * MathF.Atan(_height / (2 * _dots * _distance)),
+            Near = _distance / 2,
+            Far = _distance * 2,
+        };
 
     /// <summary>A dark sheet to put views on.</summary>
     /// <exception cref="ModelLimitExceededException">It would be too large.</exception>
@@ -90,14 +109,6 @@ internal sealed class SideViews
         CancellationToken cancellationToken
     )
     {
-        var camera = new ModelCamera
-        {
-            Position = _bounds.Center + (_views[view].Towards * _distance),
-            Target = _bounds.Center,
-            VerticalFieldOfView = 2 * MathF.Atan(_height / (2 * _dots * _distance)),
-            Near = _distance / 2,
-            Far = _distance * 2,
-        };
         var options = new RenderOptions
         {
             Supersampling = 2,
@@ -106,7 +117,7 @@ internal sealed class SideViews
         };
         int width = Widths[view];
         using PixelBuffer drawn = PixelBuffer.Allocate(width, _height, PixelFormat.Bgra8);
-        new SoftwareRenderer().Render(shown, camera, drawn, options, cancellationToken);
+        new SoftwareRenderer().Render(shown, Camera(view), drawn, options, cancellationToken);
         for (int y = 0; y < _height; y++)
         {
             Span<byte> row = drawn.GetRow(0, y)[..(width * 4)];
