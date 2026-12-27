@@ -34,9 +34,8 @@ internal sealed class Strength
     /// <summary>The keys of a layer of paint.</summary>
     public static readonly FormatKey[] PlaceKeys = [.. Keys, Between];
 
-    /// <summary>Why along and across cannot be used on a melt, and what can.</summary>
-    public const string NoPlaces =
-        "along and across begin anew at each of its pieces; say where with 'rows' or 'between' instead";
+    /// <summary>Why along and across cannot be used on a melt.</summary>
+    public const string NoPlaces = "along and across begin anew at each of its pieces";
 
     private readonly SoftCurve? _rows;
     private readonly SoftCurve? _along;
@@ -65,12 +64,15 @@ internal sealed class Strength
     /// <summary>Whether nothing says where, so that it works everywhere alike.</summary>
     public bool IsEverywhere => _rows is null && _along is null && _across is null && _between is null;
 
+    /// <summary>Whether a table by rows or along the shape gives it a beginning and an end.</summary>
+    public bool HasEnds => _rows is not null || _along is not null;
+
     /// <summary>Refuses along and across, on a melt.</summary>
     public static void RefusePlaces(FileNode node)
     {
         foreach (FormatKey key in (FormatKey[])[Along, Across])
             if (key.Find(node) is FileNode table)
-                throw table.Refuse("this is not for a melt: " + NoPlaces);
+                throw table.Refuse($"this is not for a melt: {NoPlaces}; say where with 'rows' or 'between' instead");
     }
 
     /// <summary>The strength at a point of a surface, from 0 to 1.</summary>
@@ -80,10 +82,23 @@ internal sealed class Strength
     /// <param name="place">Where it lies on the figure.</param>
     /// <param name="along">How far down its shape it lies.</param>
     /// <param name="across">How far through its row it lies.</param>
-    public double At(Spot place, double along, double across)
+    /// <param name="ends">
+    /// How far up the shape the first and the last strength of rows and along are moved there, as shares of the way from
+    /// the one to the other: at most half of it.
+    /// </param>
+    public double At(Spot place, double along, double across, (double First, double Last) ends = default)
     {
-        double strength = (_rows?.At(place.R) ?? 1) * (_along?.At(along) ?? 1) * (_across?.At(across) ?? 1);
+        double strength = At(_rows, place.R, ends) * At(_along, along, ends) * (_across?.At(across) ?? 1);
         return _between is (Spot from, Spot way) ? strength * Math.Clamp(Spot.Dot(place - from, way), 0, 1) : strength;
+    }
+
+    private static double At(SoftCurve? table, double at, (double First, double Last) ends)
+    {
+        if (table is null)
+            return 1;
+        (double from, double length) = table.Span;
+        double share = length > 0 ? Math.Clamp((at - from) / length, 0, 1) : 0;
+        return table.At(at + (length * double.Lerp(ends.First, ends.Last, share)));
     }
 
     private static SoftCurve? Read(FormatKey key, FileNode owner, string what, double least, double most)

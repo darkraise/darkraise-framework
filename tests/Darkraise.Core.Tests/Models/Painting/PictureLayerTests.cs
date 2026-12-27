@@ -196,6 +196,24 @@ public sealed class PictureLayerTests
     }
 
     [Fact]
+    public void Creases_AreNotOnTheInsideOfASleeveBehindItsFront()
+    {
+        DrawnPicture front = SeenFigure.Plain().Patch(-30, 138, 30, 142, (140, 140, 147));
+        PaintedFigure figure = SeenFigure.Paint(
+            front,
+            Black(
+                    """{ "kind": "creases", "colour": "#802000", "size": 12 }""",
+                    """, "lids": false, "modifiers": [{ "kind": "thickness", "by": 3 }]"""
+                )
+                .Replace("#000000", "#C8C8D2", StringComparison.Ordinal)
+        );
+
+        Assert.InRange(figure.At("a", 0, -20, 140).G, 0, 160);
+        IsNear((200, 200, 210), figure.At("a", 0, 16, 140));
+        IsNear((200, 200, 210), figure.At("a", 0, 20, 140));
+    }
+
+    [Fact]
     public void APastedPicture_CountsAsCopied()
     {
         PaintedFigure figure = SeenFigure.Paint(

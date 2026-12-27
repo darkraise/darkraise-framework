@@ -27,6 +27,15 @@ internal abstract class PaintLayer
     /// <summary>Whether it shades the folds that pictures show, whose share of the figure is told.</summary>
     public virtual bool IsCreases => false;
 
+    /// <summary>A skin that faces the viewer less than this gets nothing of what is seen from there, and one that does more than the second all of it.</summary>
+    private const double Edgewise = 0.05;
+    private const double Open = 0.3;
+
+    /// <summary>How much a skin gets of what is laid on from a viewer's side, from 0 to 1.</summary>
+    /// <param name="facing">Where the skin faces.</param>
+    /// <param name="way">The way to the viewer.</param>
+    protected static double OpenTo(Spot facing, Spot way) => Soft((Spot.Dot(facing, way) - Edgewise) / (Open - Edgewise));
+
     /// <summary>Grows softly from 0 to 1 while the share does; before and behind it stays.</summary>
     protected static float Soft(double share)
     {
@@ -55,7 +64,7 @@ internal abstract class PaintLayer
 internal readonly record struct PaintPoint(Spot Place, double Along, double Across, Spot Facing, bool IsMirrored, double Side)
 {
     /// <summary>Where it really lies on the figure.</summary>
-    public Spot OnFigure => IsMirrored ? Place with { X = -Place.X } : Place;
+    public Spot OnFigure => IsMirrored ? Place.Turned() : Place;
 }
 
 /// <summary>A kind of layer: its page and how it is read.</summary>

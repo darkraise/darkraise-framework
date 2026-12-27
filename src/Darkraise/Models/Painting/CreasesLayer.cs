@@ -93,29 +93,46 @@ internal sealed class CreasesLayer : PaintLayer
                 );
             }
         );
-        return new Laid(this, folds);
+        return new Laid(this, folds, new OwnSkin(file, mesh));
     }
 
     /// <summary>The layer with the folds of the views.</summary>
-    private sealed class Laid(CreasesLayer layer, (SeenFrom Seen, FoldMap Map)[] folds) : PaintLayer
+    private sealed class Laid(CreasesLayer layer, (SeenFrom Seen, FoldMap Map)[] folds, OwnSkin skin) : PaintLayer
     {
         public override bool IsCreases => true;
 
         public override (Vector3 Colour, double Share) At(in PaintPoint point)
         {
+            if (!IsInAFold(point))
+                return default;
             (double sum, double all) = (0, Believed);
             foreach ((SeenFrom seen, FoldMap map) in folds)
             {
                 double facing = Spot.Dot(point.Facing, seen.Way);
-                if (facing <= 0)
+                // The inside of a sleeve's back faces the viewer too, but what is seen there is the front.
+                if (facing <= 0 || skin.Hides(point.OnFigure, seen.WayFrom(point.OnFigure)))
                     continue;
                 double weight = Math.Pow(facing, Falls);
-                (double x, double row) = seen.Of(point.OnFigure);
-                sum += weight * map.At(x, row);
+                sum += weight * FoldAt(point, seen, map);
                 all += weight;
             }
 
             return (layer._colour, layer._by * sum / all);
+        }
+
+        /// <summary>Whether a view shows a fold there, of this skin or of what hides it: most places have none, and that is quickly said.</summary>
+        private bool IsInAFold(in PaintPoint point)
+        {
+            foreach ((SeenFrom seen, FoldMap map) in folds)
+                if (Spot.Dot(point.Facing, seen.Way) > 0 && FoldAt(point, seen, map) > 0)
+                    return true;
+            return false;
+        }
+
+        private static double FoldAt(in PaintPoint point, SeenFrom seen, FoldMap map)
+        {
+            (double x, double row) = seen.Of(point.OnFigure);
+            return map.At(x, row);
         }
     }
 }

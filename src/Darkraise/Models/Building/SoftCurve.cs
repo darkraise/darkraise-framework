@@ -49,6 +49,9 @@ internal sealed class SoftCurve
 
     private double First { get; }
 
+    /// <summary>The first given place, and the way from there to the last; for a curve that does not go round.</summary>
+    public (double From, double Length) Span => (_at[0], _at[^1] - _at[0]);
+
     public double At(double z)
     {
         if (_period > 0)

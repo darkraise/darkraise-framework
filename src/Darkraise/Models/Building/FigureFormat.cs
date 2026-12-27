@@ -143,6 +143,7 @@ public static class FigureFormat
         RampLayer.Kind,
         SpotLayer.Kind,
         StrandsLayer.Kind,
+        LineLayer.Kind,
         PictureLayer.Kind,
         CreasesLayer.Kind,
         TableLayer.Kind,

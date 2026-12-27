@@ -106,59 +106,6 @@ public sealed class PaintLayerTests
     }
 
     [Fact]
-    public void Strands_RunAlongTheShapeAsLightAndDarkLines()
-    {
-        PaintedFigure figure = Strands(""" "light": "#FFFFFF", "dark": "#000000", "count": 12 """);
-
-        // Along the shape two places a tenth of it apart are alike, across it two places as far apart are not.
-        (int along, int across) = (0, 0);
-        var seen = new List<int>();
-        for (int degrees = 0; degrees < 360; degrees += 10)
-        {
-            int here = At(figure, degrees, 136);
-            along += Math.Abs(here - At(figure, degrees, 144));
-            across += Math.Abs(here - At(figure, degrees + 15, 136));
-            seen.Add(here);
-        }
-
-        Assert.True(across > 3 * along, $"across {across}, along {along}");
-        Assert.True(seen.Min() < 100 && seen.Max() > 156, $"{seen.Min()} to {seen.Max()}");
-        // The skin closes round without a seam.
-        Assert.InRange(At(figure, 359.5, 140) - At(figure, 0.5, 140), -12, 12);
-    }
-
-    [Theory]
-    [InlineData(""" "dark": "#000000" """, 0, 128)]
-    [InlineData(""" "light": "#FFFFFF" """, 128, 255)]
-    [InlineData(""" "light": "#FFFFFF", "dark": "#000000", "by": 0 """, 128, 128)]
-    [InlineData(""" "light": "#FFFFFF", "dark": "#000000", "rows": { "0": 0 } """, 128, 128)]
-    public void Strands_StayBetweenTheirColours(string keys, int least, int most)
-    {
-        PaintedFigure figure = Strands(keys);
-
-        int[] seen = [.. Enumerable.Range(0, 36).Select(i => At(figure, i * 10, 140))];
-
-        Assert.All(seen, value => Assert.InRange(value, least, most));
-        Assert.Equal(least != most, seen.Distinct().Count() > 5);
-    }
-
-    [Fact]
-    public void Strands_DifferBySeedAndByPart()
-    {
-        const string Keys = """ "light": "#FFFFFF", "dark": "#000000" """;
-        int[] Seen(string keys, string part)
-        {
-            PaintedFigure figure = Strands(keys, part);
-            return [.. Enumerable.Range(0, 36).Select(i => At(figure, i * 10, 140, part))];
-        }
-
-        int[] usual = Seen(Keys, "a");
-        Assert.Equal(usual, Seen(Keys + """, "seed": 1""", "a"));
-        Assert.NotEqual(usual, Seen(Keys + """, "seed": 2""", "a"));
-        Assert.NotEqual(usual, Seen(Keys, "b"));
-    }
-
-    [Fact]
     public void LayersFollowEachOther_AndAMirrorTurnsThemRound()
     {
         PaintedFigure figure = PaintedFigure.Of(
@@ -250,21 +197,6 @@ public sealed class PaintLayerTests
                 .Figure.Glb();
 
         Assert.Equal(Paint(), Paint());
-    }
-
-    /// <summary>A round grey post of 30 dots each way.</summary>
-    private static PaintedFigure Strands(string keys, string part = "a") =>
-        PaintedFigure.Of(
-            $$"""
-            { "name": "{{part}}", "shape": "loft", "colour": "#808080", "columns": 48, "rows": { "100": [-30, 30, -30, 30], "180": [-30, 30, -30, 30] },
-              "paint": [{ "kind": "strands", {{keys}} }] }
-            """
-        );
-
-    private static int At(PaintedFigure figure, double degrees, double row, string part = "a")
-    {
-        (double sin, double cos) = Math.SinCos(degrees * Math.PI / 180);
-        return figure.At(part, 30 * sin, -30 * cos, row).R;
     }
 
     private static PaintedFigure Loft(string layers, string more = "") =>

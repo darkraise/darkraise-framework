@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
-using Darkraise.Models.Editing;
 
 namespace Darkraise.Models.Painting;
 
@@ -10,13 +9,6 @@ namespace Darkraise.Models.Painting;
 [Experimental("DRMODEL001")]
 internal sealed class PictureLayer : PaintLayer
 {
-    /// <summary>A skin that faces the viewer less than this gets nothing, and one that does more than the second all of it.</summary>
-    private const double Edgewise = 0.05;
-    private const double Open = 0.3;
-
-    /// <summary>How far before the skin it is looked whether something of the part hides it, in dots.</summary>
-    private const double OffTheSkin = 1;
-
     private static readonly FormatKey View = new(
         "view",
         "a view's name",
@@ -157,14 +149,11 @@ internal sealed class PictureLayer : PaintLayer
 
         /// <summary>The ground marks are told from; null when all of the picture is laid on, or when it has no ground.</summary>
         private readonly GroundColours? _ground;
-        private readonly MeshSurfaceIndex _skin;
-        private readonly double _metresPerDot;
-        private readonly double _groundRow;
+        private readonly OwnSkin _skin;
 
         public Laid(PictureLayer layer, FigureFile file, in PaintedMesh mesh, CancellationToken cancellationToken)
         {
             _layer = layer;
-            (_metresPerDot, _groundRow) = (file.MetresPerDot, file.GroundRow);
             (double Left, double Top, double Right, double Bottom) area = layer._area;
             if (layer._view is not null)
             {
@@ -190,7 +179,7 @@ internal sealed class PictureLayer : PaintLayer
                 _ground = ground.IsNone ? null : ground;
             }
 
-            _skin = mesh.Surface.Value;
+            _skin = new OwnSkin(file, mesh);
         }
 
         public override bool IsCopied => true;
@@ -204,8 +193,6 @@ internal sealed class PictureLayer : PaintLayer
             return otherShare > share ? (other, otherShare) : (colour, share);
         }
 
-        private static Spot Turned(Spot spot) => spot with { X = -spot.X };
-
         private (double Column, double Row) PixelOf(double x, double row) =>
             (_start.Column + (x * _scale.Across), _start.Row + (row * _scale.Down));
 
@@ -217,10 +204,10 @@ internal sealed class PictureLayer : PaintLayer
         private (Vector3 Colour, double Share) At(in PaintPoint point, bool isTurned)
         {
             (Spot place, Spot facing) = isTurned
-                ? (Turned(point.OnFigure), Turned(point.Facing))
+                ? (point.OnFigure.Turned(), point.Facing.Turned())
                 : (point.OnFigure, point.Facing);
             Spot way = _seen.WayFrom(place);
-            double open = Soft((Spot.Dot(facing, way) - Edgewise) / (Open - Edgewise));
+            double open = OpenTo(facing, way);
             if (open <= 0)
                 return default;
             (double x, double row) = _seen.Of(place);
@@ -242,7 +229,7 @@ internal sealed class PictureLayer : PaintLayer
             }
 
             share *= solid;
-            return share > 0 && IsSeen(point.OnFigure, isTurned ? Turned(way) : way) ? (colour, share) : default;
+            return share > 0 && !_skin.Hides(point.OnFigure, isTurned ? way.Turned() : way) ? (colour, share) : default;
         }
 
         /// <summary>
@@ -267,17 +254,6 @@ internal sealed class PictureLayer : PaintLayer
             return share <= 0
                 ? default
                 : (Vector3.Clamp(ground + (off / share), default, Vector3.One), share * Soft((most - Grain) / Sure));
-        }
-
-        /// <summary>Whether nothing of the part stands between a place of it and the viewer.</summary>
-        private bool IsSeen(Spot place, Spot way)
-        {
-            Spot from = place + (way * OffTheSkin);
-            return _skin.Raycast(
-                new Vector3((float)from.X, (float)(_groundRow - from.R), (float)-from.Y) * (float)_metresPerDot,
-                new Vector3((float)way.X, (float)-way.R, (float)-way.Y)
-            )
-                is null;
         }
     }
 }

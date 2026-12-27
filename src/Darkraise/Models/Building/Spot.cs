@@ -29,6 +29,9 @@ internal readonly record struct Spot(double X, double Y, double R)
 
     public static Spot Of(Vector3 place) => new(place.X, place.Y, place.Z);
 
+    /// <summary>The same on the figure's other side.</summary>
+    public Spot Turned() => this with { X = -X };
+
     public Vector3 ToVector() => new((float)X, (float)Y, (float)R);
 
     /// <summary>The direction alone; none when the length is 0.</summary>

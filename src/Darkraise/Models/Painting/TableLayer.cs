@@ -37,7 +37,9 @@ internal sealed class TableLayer : PaintLayer
     private TableLayer(FileNode node, PaintedPart part)
     {
         if (!part.HasPlaces)
-            throw FigureFormat.LayerKindKey.Need(node).Refuse("a melt has no table: " + Strength.NoPlaces);
+            throw FigureFormat
+                .LayerKindKey.Need(node)
+                .Refuse($"a melt has no table: {Strength.NoPlaces}; use 'ramp', 'spot' or 'line' instead");
         _colours = new PlaceTable(Colours.Need(node), item => item.IsNull ? Vector4.Zero : new Vector4(part.ColourOf(item), 1));
         _by = By.Read(node);
     }
