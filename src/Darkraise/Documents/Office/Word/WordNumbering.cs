@@ -11,6 +11,7 @@ internal sealed class WordNumbering
 
     private readonly Dictionary<int, Definition> _definitions = [];
     private readonly Dictionary<int, Instance> _instances = [];
+    private int _lastList;
 
     internal static WordNumbering Read(OfficePackage package, string? path)
     {
@@ -124,30 +125,36 @@ internal sealed class WordNumbering
     /// <returns>The item, or null when there is no such list.</returns>
     internal WordListItem? Next(int list, int? level, string? style, WordStyles styles)
     {
-        if (
-            Find(list, styles) is not { Definition: var id } instance
-            || !_definitions.TryGetValue(id, out Definition? definition)
-        )
+        if (Find(list, styles) is not { } instance || !_definitions.TryGetValue(instance.Definition, out Definition? definition))
             return null;
         int at = level ?? Math.Max(0, style is null ? 0 : Array.FindIndex(definition.Levels, one => one?.Style == style));
         if (at is < 0 or >= Levels)
             return null;
 
         int?[] counts = definition.Counts;
+        int[] ids = definition.Ids;
+        if (ids[at] == 0)
+            Array.Fill(ids, ++_lastList);
         if (instance.Starts[at] is { } start && instance.IsFresh[at])
+        {
+            // The items go on in the same definition, but they are another list.
+            if (counts[at] is not null)
+                Array.Fill(ids, ++_lastList, at, Levels - at);
             counts[at] = start;
+        }
         else
             counts[at] = counts[at] is { } count ? count + 1 : LevelOf(at).Start;
         instance.IsFresh[at] = false;
         for (int deeper = at + 1; deeper < Levels; deeper++)
         {
+            ids[deeper] = ids[at];
             if (LevelOf(deeper).Restart is not { } restart || restart > at)
                 counts[deeper] = null;
         }
 
         Level look = LevelOf(at);
         bool isOrdered = look.Format is not ("bullet" or "none");
-        return new WordListItem(id, at, isOrdered) { Number = counts[at] ?? 1, Label = Label() };
+        return new WordListItem(ids[at], at, isOrdered) { Number = counts[at] ?? 1, Label = Label() };
 
         Level LevelOf(int number) => instance.Levels[number] ?? definition.Levels[number] ?? Level.Default;
 
@@ -238,6 +245,9 @@ internal sealed class WordNumbering
         internal Level?[] Levels { get; } = new Level?[WordNumbering.Levels];
 
         internal int?[] Counts { get; } = new int?[WordNumbering.Levels];
+
+        /// <summary>The lists that the levels count for.</summary>
+        internal int[] Ids { get; } = new int[WordNumbering.Levels];
 
         internal string? Style { get; set; }
     }

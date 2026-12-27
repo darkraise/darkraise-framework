@@ -186,4 +186,39 @@ public sealed class OfficeFileTests
             catch (FileFormatException) { }
         }
     }
+
+    [Fact]
+    public void All_parts_together_have_a_limit()
+    {
+        (string, string)[] parts =
+        [
+            .. Enumerable.Range(0, 20).Select(number => ($"word/x{number}.xml", new string(' ', 10_000))),
+        ];
+        byte[] file = MakeWord("", parts);
+        var options = new OfficeOptions { MaxTotalBytes = 100_000 };
+        using var changed = new MemoryStream();
+        Assert.Throws<ImageLimitExceededException>(() =>
+            OfficeFile.WriteProperties(Source(file), changed, new OfficeProperties(), options)
+        );
+    }
+
+    [Theory]
+    [InlineData("x")]
+    [InlineData("99999999999")]
+    [InlineData("2147483647")]
+    public void Properties_with_damaged_numbers_are_replaced(string number)
+    {
+        byte[] file = MakeWord(
+            "",
+            (
+                "docProps/custom.xml",
+                "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">"
+                    + $"<property fmtid=\"x\" pid=\"{number}\" name=\"old\"><vt:empty/></property></Properties>"
+            )
+        );
+        using var changed = new MemoryStream();
+        var properties = new OfficeProperties { Custom = new Dictionary<string, object> { ["one"] = 1L } };
+        OfficeFile.WriteProperties(Source(file), changed, properties);
+        Assert.Equal(1L, OfficeFile.ReadProperties(Source(changed.ToArray())).Custom["one"]);
+    }
 }

@@ -18,6 +18,9 @@ internal sealed class NumberSection
 
     internal bool IsDate { get; private set; }
 
+    /// <summary>Whether it counts hours, minutes or seconds on.</summary>
+    internal bool IsDuration { get; private set; }
+
     internal bool HasText { get; private set; }
 
     /// <summary>How many digits of a second's fraction are shown.</summary>
@@ -219,12 +222,19 @@ internal sealed class NumberSection
             if (currency.Length > 0)
                 _tokens.Add(new Token(TokenKind.Literal, currency));
         }
-        else if (lower.Trim('h').Length == 0)
-            AddDate(TokenKind.AllHours, lower);
-        else if (lower.Trim('m').Length == 0)
-            AddDate(TokenKind.AllMinutes, lower);
-        else if (lower.Trim('s').Length == 0)
-            AddDate(TokenKind.AllSeconds, lower);
+        else if (lower.Trim('h').Length == 0 || lower.Trim('m').Length == 0 || lower.Trim('s').Length == 0)
+        {
+            IsDuration = true;
+            AddDate(
+                lower[0] switch
+                {
+                    'h' => TokenKind.AllHours,
+                    'm' => TokenKind.AllMinutes,
+                    _ => TokenKind.AllSeconds,
+                },
+                lower
+            );
+        }
         else if (text[0] is '<' or '>' or '=')
         {
             int length = text.Length > 1 && text[1] is '=' or '>' ? 2 : 1;
@@ -297,33 +307,34 @@ internal sealed class NumberSection
         int first = _tokens.FindIndex(token => token.Kind is TokenKind.Digit);
         int point = _tokens.FindIndex(token => token.Kind is TokenKind.Point);
         int whole = point < 0 ? last : _tokens.FindLastIndex(point, token => token.Kind is TokenKind.Digit);
+        bool followsDigit = false;
         for (int i = 0; i < _tokens.Count; i++)
         {
             if (_tokens[i].Kind is not TokenKind.Comma)
+            {
+                if (_tokens[i] is not { Kind: TokenKind.Literal, Text: "" })
+                    followsDigit = _tokens[i].Kind is TokenKind.Digit or TokenKind.Point;
                 continue;
+            }
+
             if (first < 0 || i < first)
             {
                 _tokens[i] = new Token(TokenKind.Literal, ",");
                 continue;
             }
 
-            if ((i > last && FollowsDigit(i)) || (i > whole && i < point))
+            if ((i > last && followsDigit) || (i > whole && i < point))
                 _scale++;
             else if (i < whole)
                 _groups = true;
             else if (i > last)
             {
                 _tokens[i] = new Token(TokenKind.Literal, ",");
+                followsDigit = false;
                 continue;
             }
 
             _tokens[i] = new Token(TokenKind.Literal, "");
-        }
-
-        bool FollowsDigit(int at)
-        {
-            while (_tokens[--at] is { Kind: TokenKind.Literal, Text: "" }) { }
-            return _tokens[at].Kind is TokenKind.Digit or TokenKind.Point;
         }
     }
 

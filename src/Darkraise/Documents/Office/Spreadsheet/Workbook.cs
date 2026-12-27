@@ -129,7 +129,8 @@ public sealed class Workbook : IDisposable
     /// <returns>The sheet.</returns>
     public Worksheet AddSheet(string name)
     {
-        var sheet = new Worksheet(name);
+        ArgumentNullException.ThrowIfNull(name);
+        var sheet = new Worksheet(name, Uses1904Dates);
         Sheets.Add(sheet);
         return sheet;
     }

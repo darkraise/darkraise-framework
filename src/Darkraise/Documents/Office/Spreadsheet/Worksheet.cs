@@ -20,6 +20,7 @@ public sealed class Worksheet
     private SortedDictionary<int, SortedDictionary<int, SheetCell>>? _cells;
     private HashSet<int> _hidden = [];
     private bool _hasExtras;
+    private readonly bool _uses1904;
 
     /// <summary>Makes an empty sheet.</summary>
     /// <param name="name">Its name.</param>
@@ -31,10 +32,14 @@ public sealed class Worksheet
         _hasExtras = true;
     }
 
+    internal Worksheet(string name, bool uses1904)
+        : this(name) => _uses1904 = uses1904;
+
     internal Worksheet(string name, WorkbookContext context, string path)
     {
         Name = name;
         _context = context;
+        _uses1904 = context.Uses1904;
         _reader = new SheetReader(context, path);
     }
 
@@ -83,7 +88,9 @@ public sealed class Worksheet
     public IEnumerable<SheetRow> ReadRows() =>
         _cells is null
             ? _reader!.ReadRows().Where(row => row.Cells.Count > 0)
+            // A caller may ask for cells in between, which makes rows.
             : _cells
+                .ToArray()
                 .Select(row => new SheetRow(
                     row.Key,
                     [.. row.Value.Values.Where(cell => !cell.IsEmpty)],
@@ -126,7 +133,19 @@ public sealed class Worksheet
         if (!_hasExtras)
         {
             _hasExtras = true;
-            _reader!.ReadExtras(this);
+            try
+            {
+                _reader!.ReadExtras(this);
+            }
+            catch
+            {
+                _hasExtras = false;
+                _merged.Clear();
+                _links.Clear();
+                _notes.Clear();
+                _widths.Clear();
+                throw;
+            }
         }
 
         return this;
@@ -146,7 +165,11 @@ public sealed class Worksheet
                 if (!cells.TryGetValue(row.Index, out SortedDictionary<int, SheetCell>? columns))
                     cells[row.Index] = columns = [];
                 foreach (SheetCell cell in row.Cells)
+                {
+                    _context.Package.CountText(cell.Formula?.Length ?? 0);
+                    cell.IsStreamed = false;
                     columns[cell.Address.Column] = cell;
+                }
             }
 
             (_cells, _hidden) = (cells, hidden);
@@ -154,13 +177,13 @@ public sealed class Worksheet
 
         if (!_cells.TryGetValue(address.Row, out SortedDictionary<int, SheetCell>? line))
         {
-            var first = new SheetCell(address) { Uses1904 = _context?.Uses1904 ?? false };
+            var first = new SheetCell(address) { Uses1904 = _uses1904 };
             _cells[address.Row] = new SortedDictionary<int, SheetCell> { [address.Column] = first };
             return first;
         }
 
         if (!line.TryGetValue(address.Column, out SheetCell? found))
-            line[address.Column] = found = new SheetCell(address) { Uses1904 = _context?.Uses1904 ?? false };
+            line[address.Column] = found = new SheetCell(address) { Uses1904 = _uses1904 };
         return found;
     }
 }

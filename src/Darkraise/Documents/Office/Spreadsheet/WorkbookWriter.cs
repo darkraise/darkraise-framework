@@ -21,15 +21,20 @@ internal sealed class WorkbookWriter
     private readonly List<string> _texts = [];
     private readonly Dictionary<(string Format, bool IsBold), int> _looks = new() { [("General", false)] = 0 };
     private long _uses;
+    private readonly bool _uses1904;
     private bool _needsResults;
 
-    private WorkbookWriter(PackageWriter package) => _package = package;
+    private WorkbookWriter(PackageWriter package, bool uses1904)
+    {
+        _package = package;
+        _uses1904 = uses1904;
+    }
 
     internal static void Write(Workbook workbook, Stream stream)
     {
         Check(workbook);
         using var package = new PackageWriter(stream);
-        new WorkbookWriter(package).Write(workbook);
+        new WorkbookWriter(package, workbook.Uses1904Dates).Write(workbook);
         package.Finish(workbook.Properties);
     }
 
@@ -49,7 +54,86 @@ internal sealed class WorkbookWriter
                 throw new InvalidOperationException($"\"{sheet.Name}\" cannot be the name of a sheet.");
             if (!names.Add(sheet.Name))
                 throw new InvalidOperationException($"Two sheets have the name \"{sheet.Name}\".");
+            foreach ((int column, double width) in sheet.ColumnWidths)
+            {
+                if (column is < 1 or > CellAddress.MaxColumn || !(width is >= 0 and <= 255))
+                    throw new InvalidOperationException($"\"{sheet.Name}\" has a column {column} of the width {width}.");
+            }
+
+            CheckMerged(sheet);
         }
+
+        var known = new HashSet<(string, string)>();
+        foreach (WorkbookName name in workbook.Names)
+        {
+            if (!IsName(name.Name) || !known.Add((name.Name.ToUpperInvariant(), name.Sheet?.ToUpperInvariant() ?? "")))
+                throw new InvalidOperationException($"\"{name.Name}\" cannot be a name, or there are two of it.");
+        }
+    }
+
+    // From the top down, with the ranges that reach the row by their first columns: two neighbours of them may not touch.
+    private static void CheckMerged(Worksheet sheet)
+    {
+        var open = new SortedList<int, CellRange>();
+        var ends = new PriorityQueue<int, int>();
+        foreach (CellRange range in sheet.MergedRanges.OrderBy(range => range.First.Row))
+        {
+            while (ends.TryPeek(out int column, out int last) && last < range.First.Row)
+            {
+                ends.Dequeue();
+                open.Remove(column);
+            }
+
+            int at = Place(open.Keys, range.First.Column);
+            if (
+                !range.First.IsValid
+                || !range.Last.IsValid
+                || (at > 0 && open.Values[at - 1].Last.Column >= range.First.Column)
+                || (at < open.Count && open.Keys[at] <= range.Last.Column)
+            )
+                throw new InvalidOperationException($"The merged cells {range} of \"{sheet.Name}\" meet others.");
+            open.Add(range.First.Column, range);
+            ends.Enqueue(range.First.Column, range.Last.Row);
+        }
+
+        static int Place(IList<int> columns, int column)
+        {
+            int low = 0,
+                high = columns.Count;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (columns[middle] < column)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+
+            return low;
+        }
+    }
+
+    private static bool IsName(string name) =>
+        name.Length is > 0 and <= 255
+        && (char.IsLetter(name[0]) || name[0] is '_' or '\\' || name[0] > '\u007F')
+        && name.All(letter => char.IsLetterOrDigit(letter) || letter is '_' or '.' or '\\' or '?' || letter > '\u007F')
+        && !name.Equals("R", StringComparison.OrdinalIgnoreCase)
+        && !name.Equals("C", StringComparison.OrdinalIgnoreCase)
+        && !CellAddress.TryParse(name, out _);
+
+    // Other workbooks and tables, whose parts a new file does not have, stand in brackets.
+    private static bool IsAlone(string formula)
+    {
+        bool isText = false;
+        foreach (char letter in formula)
+        {
+            if (letter == '"')
+                isText = !isText;
+            else if (letter == '[' && !isText)
+                return false;
+        }
+
+        return true;
     }
 
     private void Write(Workbook workbook)
@@ -116,7 +200,7 @@ internal sealed class WorkbookWriter
                 .Names.Select(name =>
                     (name, name.Sheet is null ? -1 : workbook.Sheets.TakeWhile(sheet => sheet.Name != name.Sheet).Count())
                 )
-                .Where(one => one.Item2 < workbook.Sheets.Count && one.name.Formula.Length > 0),
+                .Where(one => one.Item2 < workbook.Sheets.Count && one.name.Formula.Length > 0 && IsAlone(one.name.Formula)),
         ];
         if (names.Count == 0)
             return;
@@ -161,10 +245,11 @@ internal sealed class WorkbookWriter
             }
 
             xml.End();
-            if (sheet.MergedRanges.Count > 0)
+            List<CellRange> merged = [.. sheet.MergedRanges.Where(range => range.First != range.Last)];
+            if (merged.Count > 0)
             {
-                xml.Start("mergeCells").Set("count", sheet.MergedRanges.Count);
-                foreach (CellRange range in sheet.MergedRanges)
+                xml.Start("mergeCells").Set("count", merged.Count);
+                foreach (CellRange range in merged)
                     xml.Start("mergeCell").Set("ref", range.ToString()).End();
                 xml.End();
             }
@@ -185,14 +270,15 @@ internal sealed class WorkbookWriter
         xml.Start("c").Set("r", cell.Address.ToString());
         if (LookOf(cell) is > 0 and var look)
             xml.Set("s", look);
-        string? value = null;
+        string? value = null,
+            formula = cell.Formula is { Length: > 0 } written && IsAlone(written) ? SheetStrings.Encode(written) : null;
         switch (cell.Value)
         {
             case string text:
                 if (text.Length > MaxText)
                     throw new InvalidOperationException($"The text of cell {cell.Address} has more than {MaxText} characters.");
-                xml.Set("t", cell.Formula is null ? "s" : "str");
-                value = cell.Formula is null ? StringOf(text).ToString(CultureInfo.InvariantCulture) : SheetStrings.Encode(text);
+                xml.Set("t", formula is null ? "s" : "str");
+                value = formula is null ? StringOf(text).ToString(CultureInfo.InvariantCulture) : SheetStrings.Encode(text);
                 break;
             case bool flag:
                 xml.Set("t", "b");
@@ -203,12 +289,33 @@ internal sealed class WorkbookWriter
                 value = error.Code;
                 break;
             case double number:
-                value = Number(number);
+                value = Number(cell.Uses1904 == _uses1904 ? number : Converted(cell, number));
                 break;
         }
 
-        _needsResults |= cell.Formula is not null && value is null;
-        xml.Element("f", cell.Formula is null ? null : SheetStrings.Encode(cell.Formula)).Element("v", value).End();
+        _needsResults |= formula is not null && value is null;
+        if (formula is not null)
+        {
+            xml.Start("f");
+            if (cell.ArrayRange is { } range && range.First == cell.Address)
+                xml.Set("t", "array").Set("ref", range.ToString());
+            xml.Text(formula).End();
+        }
+
+        xml.Element("v", value).End();
+    }
+
+    // A cell of a sheet that comes from a workbook with the other count of days.
+    private double Converted(SheetCell cell, double value)
+    {
+        if (value < 1 || !cell.Look.IsDate || cell.Look.IsDuration)
+            return value;
+        double converted = SheetDate.Convert(value, _uses1904);
+        return converted >= 0
+            ? converted
+            : throw new InvalidOperationException(
+                $"The workbook counts from 1904, and the date of cell {cell.Address} is before."
+            );
     }
 
     private static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);

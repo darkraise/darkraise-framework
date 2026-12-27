@@ -223,7 +223,10 @@ internal static class OfficePropertiesWriter
         XNamespace space = root.Name.Namespace;
         XNamespace values = root.GetNamespaceOfPrefix("vt") ?? s_values;
         // The numbers begin with 2.
-        int number = root.Elements().Select(one => (int?)one.Attribute("pid") ?? 1).DefaultIfEmpty(1).Max();
+        int number = root.Elements()
+            .Select(one => PartReader.ParseNumber((string?)one.Attribute("pid")) is < int.MaxValue / 2 and var pid ? pid : 1)
+            .DefaultIfEmpty(1)
+            .Max();
         foreach ((string name, object value) in properties.Custom)
             root.Add(
                 new XElement(

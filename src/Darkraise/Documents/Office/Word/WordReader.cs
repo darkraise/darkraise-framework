@@ -115,13 +115,15 @@ internal sealed class WordReader
         paragraph.IsRightToLeft = look.IsRightToLeft ?? styles.Find(look.Style, style => style.Paragraph.IsRightToLeft) ?? false;
         paragraph.StartsPage = look.StartsPage ?? styles.Find(look.Style, style => style.Paragraph.StartsPage) ?? false;
         int list = look.List ?? styles.Find(look.Style, style => style.Paragraph.List) ?? 0;
-        if (list != 0)
-            paragraph.ListItem = _context.Numbering.Next(
-                list,
-                look.Level ?? styles.Find(look.Style, style => style.Paragraph.Level),
-                look.Style,
-                styles
-            );
+        if (list == 0)
+            return;
+        paragraph.ListItem = _context.Numbering.Next(
+            list,
+            look.Level ?? styles.Find(look.Style, style => style.Paragraph.Level),
+            look.Style,
+            styles
+        );
+        _package.CountText(paragraph.ListItem?.Label.Length ?? 0);
     }
 
     private void ReadBookmark(PartReader xml)
@@ -173,7 +175,7 @@ internal sealed class WordReader
             xml.GetRelation("id") is { } id && _relationships.TryGetValue(id, out Relationship? relationship)
                 ? relationship.Target
                 : null;
-        return OfficeAddress.At(target, xml.Get("anchor"));
+        return _package.AddressAt(target, xml.Get("anchor"));
     }
 
     // The letters of a formula in their order.
@@ -529,6 +531,8 @@ internal sealed class WordReader
     private void ReadSection(PartReader xml)
     {
         WordPage page = _context.Page;
+        var texts = new List<(bool IsHeader, string Path, string? Pages)>();
+        bool hasFirst = false;
         int depth = xml.Depth;
         while (xml.NextChild(depth))
         {
@@ -540,7 +544,10 @@ internal sealed class WordReader
                         && _relationships.TryGetValue(id, out Relationship? relationship)
                         && !relationship.IsExternal
                     )
-                        _context.AddPageText(xml.Name == "headerReference", relationship.Target, xml.Get("type"));
+                        texts.Add((xml.Name == "headerReference", relationship.Target, xml.Get("type")));
+                    break;
+                case "titlePg":
+                    hasFirst = xml.GetSwitch("val", true);
                     break;
                 case "pgSz":
                     page = page with { Width = Points("w", page.Width), Height = Points("h", page.Height) };
@@ -558,7 +565,13 @@ internal sealed class WordReader
         }
 
         _context.Page = page;
+        foreach ((bool isHeader, string path, string? pages) in texts)
+        {
+            // The program keeps those that are switched off.
+            if (pages != "first" || hasFirst)
+                _context.AddPageText(isHeader, path, pages);
+        }
 
-        double Points(string name, double missing) => xml.GetNumber(name) / TwipsPerPoint ?? missing;
+        double Points(string name, double missing) => xml.GetPoints(name, TwipsPerPoint) ?? missing;
     }
 }

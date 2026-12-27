@@ -8,7 +8,9 @@ namespace Darkraise.Documents.Office.Spreadsheet;
 public sealed class SheetCell(CellAddress address)
 {
     private object? _value;
-    private string _format = "General";
+    private NumberFormat _format = NumberFormat.General;
+    private string? _formula;
+    private bool _isBold;
 
     /// <summary>Where it is.</summary>
     public CellAddress Address { get; } =
@@ -23,7 +25,9 @@ public sealed class SheetCell(CellAddress address)
     public object? Value
     {
         get => _value;
-        set =>
+        set
+        {
+            CheckChange();
             _value = value switch
             {
                 null or double or string or bool or CellError => value is double number && !double.IsFinite(number)
@@ -41,42 +45,79 @@ public sealed class SheetCell(CellAddress address)
                 ),
                 _ => throw new ArgumentException($"A cell cannot hold a {value.GetType().Name}.", nameof(value)),
             };
+        }
     }
 
     /// <summary>The formula without its <c>=</c>; null when it has none. It is not worked out here.</summary>
-    public string? Formula { get; set; }
+    public string? Formula
+    {
+        get => _formula;
+        set
+        {
+            CheckChange();
+            _formula = value;
+        }
+    }
+
+    /// <summary>
+    /// The cells that a formula fills together (one that is entered with Ctrl+Shift+Enter), for the first of them. The others
+    /// have values only.
+    /// </summary>
+    public CellRange? ArrayRange { get; set; }
 
     /// <summary>How the value is shown, for example <c>0.00%</c>.</summary>
     /// <exception cref="ArgumentException">It has more characters than a format may have.</exception>
     public string Format
     {
-        get => _format;
+        get => _format.Code;
         set
         {
-            _ = NumberFormat.Parse(value);
-            _format = value;
+            CheckChange();
+            _format = NumberFormat.Parse(value);
         }
     }
 
     /// <summary>Whether it is bold.</summary>
-    public bool IsBold { get; set; }
+    public bool IsBold
+    {
+        get => _isBold;
+        set
+        {
+            CheckChange();
+            _isBold = value;
+        }
+    }
 
     /// <summary>The value as it is shown, but for the width of the column and the language of the reader's system.</summary>
     public string Text =>
         _value switch
         {
             null => "",
-            string text => NumberFormat.Parse(_format).Format(text),
-            double number => NumberFormat.Parse(_format).Format(number, Uses1904),
+            string text => _format.Format(text),
+            double number => _format.Format(number, Uses1904),
             bool flag => flag ? "TRUE" : "FALSE",
             _ => _value.ToString()!,
         };
 
     /// <summary>The time that the value stands for; null when it is no number, or its format shows no date.</summary>
-    public DateTime? Date =>
-        _value is double days && NumberFormat.Parse(_format).IsDate ? SheetDate.ToDateTime(days, Uses1904) : null;
+    public DateTime? Date => _value is double days && _format.IsDate ? SheetDate.ToDateTime(days, Uses1904) : null;
 
     internal bool Uses1904 { get; init; }
+
+    /// <summary>Whether it was read with its row, and nothing would see a change.</summary>
+    internal bool IsStreamed { get; set; }
+
+    internal NumberFormat Look => _format;
+
+    internal void SetFormat(NumberFormat format) => _format = format;
+
+    private void CheckChange()
+    {
+        if (IsStreamed)
+            throw new InvalidOperationException(
+                $"The cell {Address} was read with its row. Ask the sheet for it by its address to change it."
+            );
+    }
 
     internal bool IsEmpty => _value is null && Formula is null;
 
@@ -84,8 +125,8 @@ public sealed class SheetCell(CellAddress address)
     {
         if (days < 0)
             throw new ArgumentException("A cell cannot hold a time before the year 1900 or a span below zero.", nameof(days));
-        if (!NumberFormat.Parse(_format).IsDate)
-            _format = format;
+        if (!_format.IsDate)
+            _format = NumberFormat.Parse(format);
         return days;
     }
 }

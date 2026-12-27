@@ -50,6 +50,9 @@ public sealed class NumberFormat
     /// <summary>The format as it is written.</summary>
     public string Code { get; }
 
+    /// <summary>Whether it counts hours, minutes or seconds on, instead of naming a time of a day.</summary>
+    internal bool IsDuration => Array.Exists(_sections, section => section.IsDuration);
+
     /// <summary>Whether it shows a date, a time or a duration.</summary>
     public bool IsDate { get; }
 
@@ -62,7 +65,7 @@ public sealed class NumberFormat
         ArgumentNullException.ThrowIfNull(code);
         if (code.Length > MaxLength)
             throw new ArgumentException($"A number format has at most {MaxLength} characters.", nameof(code));
-        if (code.Length == 0 || code.Equals("General", StringComparison.OrdinalIgnoreCase))
+        if (IsGeneral(code))
             return General;
         if (s_common.TryGetValue(code, out NumberFormat? format))
             return format;
@@ -71,6 +74,11 @@ public sealed class NumberFormat
             s_common.TryAdd(code, format);
         return format;
     }
+
+    private static bool IsGeneral(string code) => code.Length == 0 || code.Equals("General", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Reads a format of a file, which is not kept for others.</summary>
+    internal static NumberFormat ParseAlone(string code) => IsGeneral(code) ? General : new NumberFormat(code);
 
     /// <summary>Shows a number, or a date given as the days since the end of 1899.</summary>
     /// <param name="value">The number.</param>

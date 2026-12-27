@@ -5,11 +5,15 @@ namespace Darkraise.Documents.Office.Spreadsheet;
 /// <summary>How the cells of a workbook show their values, by the numbers that the cells name.</summary>
 internal sealed class SheetStyles
 {
+    private readonly OfficePackage _package;
     private readonly List<(string Format, bool IsBold)> _looks = [];
+    private readonly Dictionary<string, NumberFormat> _formats = new(StringComparer.Ordinal);
+
+    private SheetStyles(OfficePackage package) => _package = package;
 
     internal static SheetStyles Read(OfficePackage package, string? path)
     {
-        var styles = new SheetStyles();
+        var styles = new SheetStyles(package);
         using PartReader? xml = package.OpenXml(path);
         if (xml is null)
             return styles;
@@ -64,8 +68,20 @@ internal sealed class SheetStyles
         return isBold;
     }
 
-    internal (string Format, bool IsBold) LookOf(int? number) =>
-        number is >= 0 and var index && index < _looks.Count ? _looks[index] : ("General", false);
+    internal (NumberFormat Format, bool IsBold) LookOf(int? number)
+    {
+        if (number is not (>= 0 and var index) || index >= _looks.Count)
+            return (NumberFormat.General, false);
+        (string code, bool isBold) = _looks[index];
+        if (!_formats.TryGetValue(code, out NumberFormat? format))
+        {
+            // A format is much larger when it is read than when it is written.
+            _package.Count(code.Length);
+            _formats.Add(code, format = NumberFormat.ParseAlone(code));
+        }
+
+        return (format, isBold);
+    }
 
     /// <summary>The formats that a file names without writing them (ECMA-376 part 1, 18.8.30), as English versions have them.</summary>
     internal static string BuiltIn(int number) =>

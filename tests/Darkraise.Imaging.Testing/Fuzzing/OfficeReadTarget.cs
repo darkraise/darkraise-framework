@@ -120,7 +120,12 @@ public static class OfficeReadTarget
             else
             {
                 foreach (WordCell cell in ((WordTable)block).Rows.SelectMany(row => row.Cells))
+                {
                     Append(text, cell.Blocks);
+                    // A cell of a new document ends with a paragraph.
+                    if (cell.Blocks.LastOrDefault() is not WordParagraph)
+                        text.Append('\n');
+                }
             }
         }
     }

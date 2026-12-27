@@ -213,4 +213,101 @@ public sealed class WordDocumentTests
 
         Assert.Equal("https://example.com/", ((WordParagraph)document.Blocks[0]).Inlines[0].Link);
     }
+
+    private static (string, string) Styles(string content) => ("word/styles.xml", $"<w:styles {Word}>{content}</w:styles>");
+
+    [Fact]
+    public void A_list_that_begins_again_is_another_list()
+    {
+        static string Item(int list, int level, string text) =>
+            P($"<w:r><w:t>{text}</w:t></w:r>", $"<w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"{list}\"/></w:numPr>");
+        const string Again = "<w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"1\"/></w:lvlOverride>";
+        using WordDocument document = Open(
+            Item(1, 0, "a") + Item(1, 1, "b") + Item(1, 0, "c") + Item(1, 1, "d") + Item(2, 0, "e") + Item(2, 0, "f"),
+            Relate("word/document.xml", ("numbering", "numbering.xml")),
+            (
+                "word/numbering.xml",
+                $"<w:numbering {Word}><w:abstractNum w:abstractNumId=\"0\"/>"
+                    + "<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>"
+                    + $"<w:num w:numId=\"2\"><w:abstractNumId w:val=\"0\"/>{Again}</w:num></w:numbering>"
+            )
+        );
+        using WordDocument again = WordDocument.Open(Source(Save(document.Save)));
+        foreach (WordDocument one in new[] { document, again })
+        {
+            WordListItem[] items = [.. one.Blocks.Cast<WordParagraph>().Select(paragraph => paragraph.ListItem!)];
+            Assert.Equal([1, 1, 2, 1, 1, 2], items.Select(item => item.Number));
+            Assert.Equal(items[0].ListId, items[3].ListId);
+            Assert.NotEqual(items[0].ListId, items[4].ListId);
+            Assert.Equal(items[4].ListId, items[5].ListId);
+        }
+
+        Assert.EndsWith("<ol>\n<li>e</li>\n<li>f</li>\n</ol>\n", document.ToHtml());
+    }
+
+    [Fact]
+    public void A_paragraph_without_a_style_has_the_usual_one()
+    {
+        using WordDocument document = Open(
+            P("<w:r><w:t>a</w:t></w:r>") + P("<w:r><w:t>b</w:t></w:r>", "<w:pStyle w:val=\"Left\"/>"),
+            Relate("word/document.xml", ("styles", "styles.xml")),
+            Styles(
+                "<w:docDefaults><w:pPrDefault><w:pPr><w:bidi/></w:pPr></w:pPrDefault></w:docDefaults>"
+                    + "<w:style w:type=\"character\" w:default=\"1\" w:styleId=\"C\"/>"
+                    + "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"N\"><w:name w:val=\"Normal\"/><w:pPr><w:jc w:val=\"both\"/></w:pPr></w:style>"
+                    + "<w:style w:type=\"paragraph\" w:styleId=\"Left\"><w:pPr><w:bidi w:val=\"0\"/></w:pPr></w:style>"
+            )
+        );
+        WordParagraph[] paragraphs = [.. document.Blocks.Cast<WordParagraph>()];
+        Assert.Equal((WordAlignment.Justify, true), (paragraphs[0].Alignment, paragraphs[0].IsRightToLeft));
+        Assert.Equal((WordAlignment.Start, false), (paragraphs[1].Alignment, paragraphs[1].IsRightToLeft));
+    }
+
+    [Theory]
+    [InlineData("", "", "all")]
+    [InlineData("<w:titlePg/>", "", "all first")]
+    [InlineData("<w:titlePg w:val=\"0\"/>", "<w:evenAndOddHeaders/>", "all even")]
+    public void Headers_that_are_switched_off_are_not_there(string first, string even, string expected)
+    {
+        static string Header(string text) => $"<w:hdr {Word}>{P($"<w:r><w:t>{text}</w:t></w:r>")}</w:hdr>";
+        const string References =
+            "<w:headerReference w:type=\"default\" r:id=\"r1\"/><w:headerReference w:type=\"first\" r:id=\"r2\"/><w:headerReference w:type=\"even\" r:id=\"r3\"/>";
+        using WordDocument document = Open(
+            P("", $"<w:sectPr><w:headerReference w:type=\"default\" r:id=\"r4\"/></w:sectPr>")
+                + $"<w:sectPr>{References}<w:pgSz w:w=\"11in\" w:h=\"612pt\"/><w:pgMar w:left=\"2.54cm\" w:top=\"25.4mm\" w:right=\"6pc\" w:bottom=\"720\"/>{first}</w:sectPr>",
+            Relate(
+                "word/document.xml",
+                ("header", "a.xml"),
+                ("header", "b.xml"),
+                ("header", "c.xml"),
+                ("header", "d.xml"),
+                ("settings", "e.xml")
+            ),
+            ("word/a.xml", Header("all")),
+            ("word/b.xml", Header("first")),
+            ("word/c.xml", Header("even")),
+            ("word/d.xml", Header("early")),
+            ("word/e.xml", $"<w:settings {Word}>{even}</w:settings>")
+        );
+        Assert.Equal((792, 612, 72, 72, 72, 36), Rounded(document.Page));
+        Assert.Equal($"early {expected}", Texts(document));
+        using WordDocument again = WordDocument.Open(Source(Save(document.Save)));
+        Assert.Equal(expected.Split(' ').Order(), Texts(again).Split(' ').Order());
+
+        static string Texts(WordDocument document) =>
+            string.Join(' ', document.Headers.Select(header => ((WordParagraph)header.Blocks[0]).Text));
+        static (int, int, int, int, int, int) Rounded(WordPage page) =>
+            ((int)page.Width, (int)page.Height, (int)page.Left, (int)page.Top, (int)page.Right, (int)page.Bottom);
+    }
+
+    [Fact]
+    public void Parts_are_found_by_names_that_are_escaped()
+    {
+        using WordDocument document = Open(
+            "<w:p><w:r><w:drawing><a:blip r:embed=\"r1\"/></w:drawing></w:r></w:p>",
+            Relate("word/document.xml", ("image", "media/my%20image.png")),
+            ("word/media/my%20image.png", "x")
+        );
+        Assert.Contains("<img", document.ToHtml());
+    }
 }

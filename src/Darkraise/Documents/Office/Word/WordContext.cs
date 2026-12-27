@@ -3,7 +3,7 @@ using Darkraise.Documents.Office.Packaging;
 namespace Darkraise.Documents.Office.Word;
 
 /// <summary>What the parts of a document share while they are read.</summary>
-internal sealed class WordContext(WordStyles styles, WordNumbering numbering)
+internal sealed class WordContext(WordStyles styles, WordNumbering numbering, bool hasEvenPages)
 {
     private readonly Dictionary<(WordNoteKind, string), WordNote> _marked = [];
     private readonly HashSet<(bool, string)> _known = [];
@@ -32,6 +32,8 @@ internal sealed class WordContext(WordStyles styles, WordNumbering numbering)
 
     internal void AddPageText(bool isHeader, string path, string? pages)
     {
+        if (pages == "even" && !hasEvenPages)
+            return;
         if (_known.Add((isHeader, path)))
             PageTexts.Add(
                 (

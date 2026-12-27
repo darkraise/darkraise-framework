@@ -24,6 +24,7 @@ internal sealed class OfficePackage : IDisposable
     private readonly Dictionary<string, string> _extensions = new(StringComparer.OrdinalIgnoreCase);
     private int _items;
     private long _readAgain;
+    private long _unpacked;
 
     private OfficePackage(ArchiveFile archive, OfficeOptions options)
     {
@@ -33,7 +34,7 @@ internal sealed class OfficePackage : IDisposable
         {
             // Some writers use the separators of Windows; the reader of archives has made them equal.
             if (entry.Kind is ArchiveEntryKind.File)
-                _parts.TryAdd(entry.Path, entry);
+                _parts.TryAdd(NameOf(entry), entry);
         }
 
         ReadTypes();
@@ -78,6 +79,9 @@ internal sealed class OfficePackage : IDisposable
         }
     }
 
+    // The names of parts are those of addresses: a space is written %20.
+    private static string NameOf(ArchiveEntry entry) => Uri.UnescapeDataString(entry.Path);
+
     internal bool Has(string? path) => path is not null && _parts.ContainsKey(path);
 
     /// <summary>
@@ -91,8 +95,14 @@ internal sealed class OfficePackage : IDisposable
         if (path is null || !_parts.TryGetValue(path, out ArchiveEntry? entry))
             return null;
         Check(entry);
-        if (!isAsked && !_opened.Add(path) && (_readAgain += (entry.Length ?? 0) + OpeningBytes) > _options.MaxPartBytes)
-            throw new ImageLimitExceededException($"The document reads more than {_options.MaxPartBytes} bytes again.");
+        if (!isAsked)
+        {
+            if (_opened.Add(path))
+                CountUnpacked(entry);
+            else if ((_readAgain += (entry.Length ?? 0) + OpeningBytes) > _options.MaxPartBytes)
+                throw new ImageLimitExceededException($"The document reads more than {_options.MaxPartBytes} bytes again.");
+        }
+
         return new PartReader(_archive.OpenBeside(entry), _options.MaxPartBytes);
     }
 
@@ -108,6 +118,25 @@ internal sealed class OfficePackage : IDisposable
     {
         if (entry.Length > _options.MaxPartBytes)
             throw new ImageLimitExceededException($"{entry.Path} is longer than {_options.MaxPartBytes} bytes.");
+    }
+
+    // Many names in an archive can stand for the same packed bytes.
+    private void CountUnpacked(ArchiveEntry entry)
+    {
+        if ((_unpacked += entry.Length ?? _options.MaxPartBytes) > _options.MaxTotalBytes)
+            throw new ImageLimitExceededException($"The parts of the file have more than {_options.MaxTotalBytes} bytes.");
+    }
+
+    /// <summary>Counts a text that is made anew for each item that names it: one item for 64 characters.</summary>
+    internal void CountText(int length) => Count(length >> 6);
+
+    /// <summary>An address with a place in what it leads to; without it when that would be too long.</summary>
+    internal string? AddressAt(string? address, string? place)
+    {
+        if (place is not { Length: > 0 } || (address?.Length ?? 0) + place.Length >= OfficeAddress.MaxLength)
+            return address;
+        CountText((address?.Length ?? 0) + place.Length);
+        return $"{address}#{place}";
     }
 
     /// <summary>Counts what is kept in memory.</summary>
@@ -212,13 +241,14 @@ internal sealed class OfficePackage : IDisposable
     internal void CopyTo(ZipArchive archive, Dictionary<string, byte[]> changed)
     {
         var left = new Dictionary<string, byte[]>(changed, StringComparer.OrdinalIgnoreCase);
+        _unpacked = 0;
         foreach (ArchiveEntry entry in _archive.Entries)
         {
             if (entry.Kind is not ArchiveEntryKind.File)
                 continue;
             if (Encoding.UTF8.GetByteCount(entry.StoredPath) is 0 or > ushort.MaxValue)
                 throw new MalformedFileException("A part of the file has no name, or one that is too long.");
-            string path = entry.Path;
+            string path = NameOf(entry);
             bool isChanged = left.Remove(path, out byte[]? content);
             // The second of two with one name.
             if (!isChanged && changed.ContainsKey(path))
@@ -234,6 +264,7 @@ internal sealed class OfficePackage : IDisposable
             }
 
             Check(entry);
+            CountUnpacked(entry);
             using Stream part = _archive.OpenBeside(entry);
             part.CopyTo(target);
         }

@@ -1,11 +1,17 @@
 using System.Globalization;
 using Darkraise.Documents.Office.Packaging;
+using Darkraise.Imaging;
 
 namespace Darkraise.Documents.Office.Spreadsheet;
 
 /// <summary>Reads the part of a sheet, from its start each time.</summary>
 internal sealed class SheetReader(WorkbookContext context, string path)
 {
+    // The most characters that the shared formulas of one row may make.
+    private const int MaxShifted = 1 << 25;
+
+    private int _shifted;
+
     /// <summary>Reads the rows one by one, without keeping them.</summary>
     internal IEnumerable<SheetRow> ReadRows()
     {
@@ -36,6 +42,7 @@ internal sealed class SheetReader(WorkbookContext context, string path)
     private List<SheetCell> ReadCells(PartReader xml, int row, Dictionary<string, (CellAddress, string)> shared)
     {
         var cells = new List<SheetCell>();
+        _shifted = 0;
         int column = 0;
         int depth = xml.Depth;
         while (xml.NextChild(depth))
@@ -46,8 +53,11 @@ internal sealed class SheetReader(WorkbookContext context, string path)
             if (column > CellAddress.MaxColumn)
                 continue;
             SheetCell cell = ReadCell(xml, new CellAddress(row, column), shared);
-            if (!cell.IsEmpty)
-                cells.Add(cell);
+            if (cell.IsEmpty)
+                continue;
+            if (cells.Count == CellAddress.MaxColumn)
+                throw new MalformedFileException($"Row {row} of a sheet names cells more than once.");
+            cells.Add(cell);
         }
 
         return cells;
@@ -59,7 +69,7 @@ internal sealed class SheetReader(WorkbookContext context, string path)
         Dictionary<string, (CellAddress Address, string Formula)> shared
     )
     {
-        (string format, bool isBold) = context.Styles.LookOf(xml.GetNumber("s"));
+        (NumberFormat format, bool isBold) = context.Styles.LookOf(xml.GetNumber("s"));
         var cell = new SheetCell(address) { Uses1904 = context.Uses1904, IsBold = isBold };
         string type = xml.Get("t") ?? "n";
         string? value = null;
@@ -75,14 +85,20 @@ internal sealed class SheetReader(WorkbookContext context, string path)
                     value = SheetStrings.ReadText(xml);
                     break;
                 case "f":
+                    if (xml.Get("t") == "array" && CellRange.TryParse(xml.Get("ref"), out CellRange range))
+                        cell.ArrayRange = range;
                     cell.Formula = ReadFormula(xml, address, shared);
                     break;
             }
         }
 
-        cell.Format = format;
+        cell.SetFormat(format);
         if (value is null)
+        {
+            cell.IsStreamed = true;
             return cell;
+        }
+
         switch (type)
         {
             case "s":
@@ -104,7 +120,7 @@ internal sealed class SheetReader(WorkbookContext context, string path)
             case "d":
                 if (
                     DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out DateTime time)
-                    && time.Year >= 1900
+                    && time.Year >= (context.Uses1904 ? 1904 : 1900)
                 )
                     cell.Value = time;
                 break;
@@ -117,10 +133,11 @@ internal sealed class SheetReader(WorkbookContext context, string path)
                 break;
         }
 
+        cell.IsStreamed = true;
         return cell;
     }
 
-    private static string? ReadFormula(
+    private string? ReadFormula(
         PartReader xml,
         CellAddress address,
         Dictionary<string, (CellAddress Address, string Formula)> shared
@@ -137,9 +154,11 @@ internal sealed class SheetReader(WorkbookContext context, string path)
         }
 
         // Excel takes 8,192 characters; a longer one would be written again for each cell.
-        return shared.TryGetValue(group, out var first) && first.Formula.Length <= 8192
-            ? FormulaShift.Shift(first.Formula, address.Row - first.Address.Row, address.Column - first.Address.Column)
-            : null;
+        if (!shared.TryGetValue(group, out var first) || first.Formula.Length > 8192)
+            return null;
+        if ((_shifted += first.Formula.Length) > MaxShifted)
+            throw new ImageLimitExceededException($"The formulas of row {address.Row} are too long.");
+        return FormulaShift.Shift(first.Formula, address.Row - first.Address.Row, address.Column - first.Address.Column);
     }
 
     /// <summary>Reads what a sheet has beside its cells.</summary>
@@ -195,8 +214,8 @@ internal sealed class SheetReader(WorkbookContext context, string path)
             sheet.ColumnWidths[column] = width;
     }
 
-    private static string? ReadLink(PartReader xml, Dictionary<string, Relationship> relationships) =>
-        OfficeAddress.At(
+    private string? ReadLink(PartReader xml, Dictionary<string, Relationship> relationships) =>
+        context.Package.AddressAt(
             xml.GetRelation("id") is { } id ? relationships.GetValueOrDefault(id)?.Target : null,
             xml.Get("location")
         );

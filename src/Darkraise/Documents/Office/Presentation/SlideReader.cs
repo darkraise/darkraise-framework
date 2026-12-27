@@ -9,6 +9,9 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
     private readonly Dictionary<string, Relationship> _relationships = package.RelationshipsById(path);
     private readonly Stack<SlideFrame> _groups = new();
 
+    // How many frames there may be: one for each group around the shape that is read.
+    private int _depth;
+
     internal Slide Read()
     {
         var slide = new Slide();
@@ -54,17 +57,24 @@ internal sealed class SlideReader(OfficePackage package, string path, SlideTempl
                     break;
                 case "grpSp":
                     int groups = _groups.Count;
+                    _depth = groups + 1;
                     ReadShapes(xml, shapes);
                     while (_groups.Count > groups)
                         _groups.Pop();
+                    _depth = groups;
                     break;
                 case "grpSpPr" when depth > 2:
                     int inner = xml.Depth;
+                    SlideFrame? own = null;
                     while (xml.NextChild(inner))
                     {
-                        if (xml.Name == "xfrm" && SlideFrame.Read(xml) is { } frame)
-                            _groups.Push(frame);
+                        if (xml.Name == "xfrm")
+                            own ??= SlideFrame.Read(xml);
                     }
+
+                    // A group has one place; a second list of properties has nothing to say.
+                    if (own is { } frame && _groups.Count < _depth)
+                        _groups.Push(frame);
 
                     break;
                 case "sp" or "cxnSp" or "pic" or "graphicFrame":

@@ -82,7 +82,7 @@ internal sealed record TextLook
                     look.Font = xml.Get("ascii") ?? xml.Get("hAnsi") ?? xml.Get("cs") ?? xml.Get("eastAsia");
                     break;
                 case "sz":
-                    look.Size = xml.GetNumber("val") / 2.0;
+                    look.Size = xml.GetPoints("val", 2);
                     break;
                 case "color":
                     look.Color = ReadColor(xml.Get("val"));

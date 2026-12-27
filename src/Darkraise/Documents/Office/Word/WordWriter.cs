@@ -36,8 +36,8 @@ internal sealed class WordWriter
         _package.Relate("", "officeDocument", Main);
         List<(string Tag, WordPageText Text, string Path)> pageTexts =
         [
-            .. document.Headers.Select((text, i) => ("header", text, $"word/header{i + 1}.xml")),
-            .. document.Footers.Select((text, i) => ("footer", text, $"word/footer{i + 1}.xml")),
+            .. Last(document.Headers).Select((text, i) => ("header", text, $"word/header{i + 1}.xml")),
+            .. Last(document.Footers).Select((text, i) => ("footer", text, $"word/footer{i + 1}.xml")),
         ];
         foreach ((string tag, _, string path) in pageTexts)
             _package.Relate(Main, tag, path);
@@ -81,6 +81,10 @@ internal sealed class WordWriter
             .End();
         settings.End();
     }
+
+    // The one section of the new document takes one text for each kind of pages.
+    private static IEnumerable<WordPageText> Last(IEnumerable<WordPageText> texts) =>
+        texts.Reverse().DistinctBy(text => text.Pages);
 
     private PartWriter Open(string path, string root, string type) =>
         new(

@@ -186,4 +186,185 @@ public sealed class WorkbookTests
 
         Assert.InRange(most, long.MinValue, 4 << 20);
     }
+
+    private static byte[] Save(Workbook workbook) => OfficeArchive.Save(workbook.Save);
+
+    private static Workbook Again(Workbook workbook) => Workbook.Open(OfficeArchive.Source(Save(workbook)));
+
+    [Fact]
+    public void Dates_follow_the_count_of_the_workbook_they_are_in()
+    {
+        byte[] old = OfficeArchive.Make([
+            OfficeArchive.Types("xl/workbook.xml", "spreadsheetml.sheet.main"),
+            OfficeArchive.Relate("", ("officeDocument", "xl/workbook.xml")),
+            OfficeArchive.Relate("xl/workbook.xml", ("worksheet", "s.xml")),
+            (
+                "xl/workbook.xml",
+                $"<workbook {OfficeArchive.Sheet}><workbookPr date1904=\"1\"/><sheets><sheet name=\"One\" sheetId=\"1\" r:id=\"r1\"/></sheets></workbook>"
+            ),
+            (
+                "xl/s.xml",
+                $"<worksheet {OfficeArchive.Sheet}><sheetData><row r=\"1\"><c r=\"A1\" t=\"d\"><v>1902-05-01</v></c><c r=\"B1\" t=\"d\"><v>2024-01-01</v></c></row></sheetData></worksheet>"
+            ),
+        ]);
+        using Workbook workbook = Workbook.Open(OfficeArchive.Source(old));
+        var day = new DateTime(2024, 1, 1);
+        Assert.Equal(["B1"], workbook.Sheets[0].ReadRows().Single().Cells.Select(cell => cell.Address.ToString()));
+        workbook.AddSheet("Two")["A1"].Value = day;
+        var other = new Worksheet("Three");
+        other["A1"].Value = day;
+        other["A2"].Value = TimeSpan.FromHours(50);
+        workbook.Sheets.Add(other);
+        using Workbook again = Again(workbook);
+        Assert.Equal(day, again.Sheets[0]["B1"].Date);
+        Assert.Equal(day, again.Sheets[1]["A1"].Date);
+        Assert.Equal(day, again.Sheets[2]["A1"].Date);
+        Assert.Equal("50:00:00", again.Sheets[2]["A2"].Text);
+
+        using var modern = new Workbook();
+        modern.Sheets.Add(again.Sheets[0]);
+        using Workbook moved = Again(modern);
+        Assert.Equal(day, moved.Sheets[0]["B1"].Date);
+        other["A1"].Value = new DateTime(1901, 1, 1);
+        Assert.Throws<InvalidOperationException>(() => Save(workbook));
+    }
+
+    [Fact]
+    public void The_last_moment_that_can_be_shown_is_a_date()
+    {
+        var cell = new SheetCell(new CellAddress(1, 1)) { Value = 2958465.9999999995, Format = "yyyy" };
+        Assert.Equal(9999, cell.Date?.Year);
+    }
+
+    [Fact]
+    public void A_formula_for_several_cells_stays_one_and_one_that_needs_other_parts_becomes_its_value()
+    {
+        using Workbook workbook = Open(
+            "<sheetData><row r=\"1\"><c r=\"A1\"><f t=\"array\" ref=\"A1:A2\">B1:B2*2</f><v>4</v></c>"
+                + "<c r=\"B1\"><f>[1]Sheet!A1</f><v>5</v></c><c r=\"C1\" t=\"str\"><f>\"[\"&amp;1</f><v>[1</v></c></row></sheetData>"
+        );
+        workbook.Names.Add(new WorkbookName("Far", "[1]Sheet!A1"));
+        using Workbook again = Again(workbook);
+        Worksheet sheet = again.Sheets[0];
+        Assert.Equal(("B1:B2*2", "A1:A2"), (sheet["A1"].Formula, sheet["A1"].ArrayRange.ToString()));
+        Assert.Null(sheet["B1"].Formula);
+        Assert.Equal(5.0, sheet["B1"].Value);
+        Assert.Equal("\"[\"&1", sheet["C1"].Formula);
+        Assert.Empty(again.Names);
+    }
+
+    [Theory]
+    [InlineData("A1:B2", "B2:C3")]
+    [InlineData("C5:D9", "A1:C5")]
+    [InlineData("A1:XFD1", "C1:C9")]
+    [InlineData("A1:B2", "A1:B2")]
+    public void Merged_cells_that_meet_are_not_saved(string first, string second)
+    {
+        using var workbook = new Workbook();
+        Worksheet sheet = workbook.AddSheet("A");
+        sheet.MergedRanges.Add(CellRange.Parse(first));
+        Save(workbook);
+        sheet.MergedRanges.Add(CellRange.Parse(second));
+        Assert.Throws<InvalidOperationException>(() => Save(workbook));
+    }
+
+    [Fact]
+    public void Merged_cells_beside_each_other_are_saved()
+    {
+        using var workbook = new Workbook();
+        Worksheet sheet = workbook.AddSheet("A");
+        foreach (string range in new[] { "A1:B2", "C1:D9", "A3:B4", "E1:E1", "A5:B5" })
+            sheet.MergedRanges.Add(CellRange.Parse(range));
+        using Workbook again = Again(workbook);
+        Assert.Equal(["A1:B2", "C1:D9", "A3:B4", "A5:B5"], again.Sheets[0].MergedRanges.Select(range => range.ToString()));
+    }
+
+    [Theory]
+    [InlineData("Tax Rate")]
+    [InlineData("AB12")]
+    [InlineData("r")]
+    [InlineData("1st")]
+    [InlineData("")]
+    [InlineData("Known")]
+    public void Names_that_Excel_would_refuse_are_not_saved(string name)
+    {
+        using var workbook = new Workbook();
+        workbook.AddSheet("A");
+        workbook.Names.Add(new WorkbookName("known", "A!$A$1"));
+        workbook.Names.Add(new WorkbookName("Known", "A!$A$1", "A"));
+        workbook.Names.Add(new WorkbookName("_xlnm.Print_Area", "A!$A$1"));
+        Save(workbook);
+        workbook.Names.Add(new WorkbookName(name, "A!$A$1"));
+        Assert.Throws<InvalidOperationException>(() => Save(workbook));
+    }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(1, 256)]
+    [InlineData(16385, 10)]
+    public void Columns_that_Excel_would_refuse_are_not_saved(int column, double width)
+    {
+        using var workbook = new Workbook();
+        workbook.AddSheet("A").ColumnWidths[column] = width;
+        Assert.Throws<InvalidOperationException>(() => Save(workbook));
+    }
+
+    [Theory]
+    [InlineData("other.xlsx#'My Sheet'!A1", "other.xlsx#'My%20Sheet'!A1")]
+    [InlineData("a%20b.xlsx", "a%20b.xlsx")]
+    [InlineData("100% é.xlsx?x=1&y", "100%25%20%C3%A9.xlsx?x=1&y")]
+    public void Links_to_files_beside_the_workbook_stay_links(string address, string saved)
+    {
+        using var workbook = new Workbook();
+        workbook.AddSheet("A").Links.Add(new SheetLink(CellRange.Parse("A1"), address));
+        using Workbook again = Again(workbook);
+        Assert.Equal(saved, again.Sheets[0].Links.Single().Address);
+    }
+
+    [Fact]
+    public void Cells_of_a_row_that_is_read_cannot_be_changed_unseen()
+    {
+        using Workbook workbook = Open(
+            "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"3\"><c r=\"A3\"><v>3</v></c></row></sheetData>"
+        );
+        Worksheet sheet = workbook.Sheets[0];
+        Assert.Throws<InvalidOperationException>(() => sheet.ReadRows().First().Cells[0].Value = 2);
+        sheet["A1"].Value = 2;
+        foreach (SheetRow row in sheet.ReadRows())
+            sheet[row.Index + 1, 1].Value = row.Index;
+        Assert.Equal("2\n1\n3\n3\n", sheet.GetText());
+    }
+
+    [Fact]
+    public void A_sheet_whose_links_cannot_be_read_says_so_each_time()
+    {
+        using Workbook workbook = Open("<sheetData/><mergeCells><mergeCell ref=\"A1:B2\"/></mergeCells><hyperlinks><x");
+        Assert.Throws<MalformedFileException>(() => workbook.Sheets[0].Links.Count);
+        Assert.Throws<MalformedFileException>(() => workbook.Sheets[0].MergedRanges.Count);
+    }
+
+    [Fact]
+    public void Formats_and_repeated_cells_cost_little()
+    {
+        string format = "0" + new string(',', 1000);
+        using Workbook workbook = Open(
+            $"<sheetData>{string.Concat(Enumerable.Repeat("<row><c s=\"0\"><v>1</v></c></row>", 100_000))}</sheetData>",
+            (
+                "xl/styles.xml",
+                $"<styleSheet {OfficeArchive.Sheet}><numFmts><numFmt numFmtId=\"200\" formatCode=\"{format}\"/></numFmts><cellXfs><xf numFmtId=\"200\"/></cellXfs></styleSheet>"
+            )
+        );
+        Assert.Equal(100_000, workbook.Sheets[0].ReadRows().Count());
+
+        using Workbook repeated = Open(
+            $"<sheetData><row r=\"1\">{string.Concat(Enumerable.Repeat("<c r=\"B1\"><v>1</v></c>", 16385))}</row></sheetData>"
+        );
+        Assert.Throws<MalformedFileException>(() => repeated.Sheets[0].ReadRows().Count());
+
+        using Workbook shared = Open(
+            $"<sheetData><row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"0\">\"{new string('a', 8000)}\"</f></c>"
+                + $"{string.Concat(Enumerable.Repeat("<c><f t=\"shared\" si=\"0\"/></c>", 5000))}</row></sheetData>"
+        );
+        Assert.Throws<ImageLimitExceededException>(() => shared.Sheets[0].ReadRows().Count());
+    }
 }

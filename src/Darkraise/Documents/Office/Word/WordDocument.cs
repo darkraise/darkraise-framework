@@ -37,7 +37,8 @@ public sealed class WordDocument : IDisposable
         List<Relationship> parts = package.Relationships(root);
         var context = new WordContext(
             WordStyles.Read(package, PathOf("styles")),
-            WordNumbering.Read(package, PathOf("numbering"))
+            WordNumbering.Read(package, PathOf("numbering")),
+            HasEvenPages(package, PathOf("settings"))
         );
         int depth = xml.Depth;
         while (xml.NextChild(depth))
@@ -65,16 +66,31 @@ public sealed class WordDocument : IDisposable
         string? PathOf(string type) => parts.Find(one => one.Type == type && !one.IsExternal)?.Target;
     }
 
+    private static bool HasEvenPages(OfficePackage package, string? path)
+    {
+        using PartReader? xml = package.OpenXml(path);
+        if (xml is null)
+            return false;
+        int depth = xml.Depth;
+        while (xml.NextChild(depth))
+        {
+            if (xml.Name == "evenAndOddHeaders")
+                return xml.GetSwitch("val", true);
+        }
+
+        return false;
+    }
+
     /// <summary>What the document says about itself.</summary>
     public OfficeProperties Properties { get; set; } = new();
 
     /// <summary>The paragraphs and tables of the body.</summary>
     public IList<WordBlock> Blocks { get; } = [];
 
-    /// <summary>The texts at the head of the pages. A new document has at most one for each kind of pages.</summary>
+    /// <summary>The texts at the head of the pages, without those that are switched off. A saved document has the last of each kind.</summary>
     public IList<WordPageText> Headers { get; } = [];
 
-    /// <summary>The texts at the foot of the pages. A new document has at most one for each kind of pages.</summary>
+    /// <summary>The texts at the foot of the pages, without those that are switched off. A saved document has the last of each kind.</summary>
     public IList<WordPageText> Footers { get; } = [];
 
     /// <summary>The notes and comments of a document that was read, in the order of their marks.</summary>

@@ -141,6 +141,36 @@ internal sealed class PartReader : IDisposable
 
     internal int? GetNumber(string name) => ParseNumber(Get(name));
 
+    /// <summary>Reads a length: a number of the usual unit, or in the strict spelling one with its unit, such as <c>2.5cm</c>.</summary>
+    /// <param name="name">The attribute.</param>
+    /// <param name="unitsPerPoint">How many of the usual unit are a point.</param>
+    internal double? GetPoints(string name, double unitsPerPoint)
+    {
+        if (Get(name) is not { } text)
+            return null;
+        ReadOnlySpan<char> number = text.AsSpan().Trim();
+        double? unit =
+            number.Length < 3 ? null
+            : number[^2..] is "pt" ? 1
+            : number[^2..] is "in" ? 72
+            : number[^2..] is "cm" ? 72 / 2.54
+            : number[^2..] is "mm" ? 72 / 25.4
+            : number[^2..] is "pc" or "pi" ? 12
+            : null;
+        return unit is { } points ? ParseReal(number[..^2]) * points : ParseReal(number) / unitsPerPoint;
+    }
+
+    private static double? ParseReal(ReadOnlySpan<char> text) =>
+        double.TryParse(
+            text,
+            System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out double value
+        )
+        && Math.Abs(value) <= int.MaxValue
+            ? value
+            : null;
+
     /// <summary>Whether an attribute says yes; also when it is missing, if that is what it means.</summary>
     internal bool GetSwitch(string name, bool missing) =>
         Get(name) switch
@@ -202,16 +232,7 @@ internal sealed class PartReader : IDisposable
             .All(prefix => _xml.LookupNamespace(prefix) is { } uri && OfficeNamespaces.Find(uri) is not OfficeNamespace.Other);
 
     /// <summary>Reads a whole number, also one that was written with a fraction.</summary>
-    internal static int? ParseNumber(string? text) =>
-        double.TryParse(
-            text,
-            System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture,
-            out double value
-        )
-        && Math.Abs(value) <= int.MaxValue
-            ? (int)value
-            : null;
+    internal static int? ParseNumber(string? text) => (int?)ParseReal(text);
 
     public void Dispose() => _xml.Dispose();
 }

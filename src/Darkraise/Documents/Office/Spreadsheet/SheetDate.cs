@@ -67,10 +67,15 @@ internal readonly record struct SheetDate(long Days, int Seconds, int Fraction, 
         value += uses1904 ? Days1904 : 0;
         if (value < 0 || value >= End)
             return null;
-        // To the millisecond, which is what the number holds.
-        var time = TimeSpan.FromMilliseconds(Math.Round(value * SecondsPerDay * 1000));
+        // To the millisecond, which is what the number holds, but not into the year 10000.
+        var time = TimeSpan.FromMilliseconds(
+            Math.Min(Math.Round(value * SecondsPerDay * 1000), (End * SecondsPerDay * 1000) - 1)
+        );
         return new DateTime(1899, 12, 30).AddDays(value < 60 ? 1 : 0) + time;
     }
+
+    /// <summary>Counts a date of one kind of workbook as the other kind does.</summary>
+    internal static double Convert(double value, bool to1904) => value + (to1904 ? -Days1904 : Days1904);
 
     internal static double FromDateTime(DateTime time, bool uses1904)
     {

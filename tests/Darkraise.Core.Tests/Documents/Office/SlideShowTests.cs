@@ -276,4 +276,17 @@ public sealed class SlideShowTests
             SlideShow.Open(Source(file), new OfficeOptions { MaxPartBytes = 10_000_000 })
         );
     }
+
+    [Fact]
+    public void A_group_has_one_place()
+    {
+        const string Frame =
+            "<a:xfrm><a:off x=\"127000\" y=\"0\"/><a:ext cx=\"127000\" cy=\"127000\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"127000\" cy=\"127000\"/></a:xfrm>";
+        using SlideShow show = Open(
+            $"<p:grpSp><p:grpSpPr>{Frame}{Frame}</p:grpSpPr><p:grpSpPr>{Frame}</p:grpSpPr>"
+                + "<p:sp><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"12700\" cy=\"12700\"/></a:xfrm></p:spPr>"
+                + "<p:txBody><a:p><a:r><a:t>a</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>"
+        );
+        Assert.Equal(10, show.Slides[0].Shapes.Single().Box.Left);
+    }
 }

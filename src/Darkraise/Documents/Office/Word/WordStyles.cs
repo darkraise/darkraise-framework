@@ -12,6 +12,8 @@ internal sealed class WordStyles
 
     private readonly Dictionary<string, Style> _styles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TextLook> _looks = new(StringComparer.Ordinal);
+    private string? _usual;
+    private Style? _defaults;
 
     internal static WordStyles Read(OfficePackage package, string? path)
     {
@@ -22,13 +24,36 @@ internal sealed class WordStyles
         int depth = xml.Depth;
         while (xml.NextChild(depth))
         {
+            if (xml.Name == "docDefaults")
+                styles._defaults = ReadDefaults(xml);
             if (xml.Name != "style" || xml.Get("styleId") is not { } id)
                 continue;
             package.Count();
+            if (xml.Get("type") is null or "paragraph" && xml.GetSwitch("default", false))
+                styles._usual ??= id;
             styles._styles.TryAdd(id, ReadStyle(xml));
         }
 
         return styles;
+    }
+
+    private static Style ReadDefaults(PartReader xml)
+    {
+        var defaults = new Style();
+        int depth = xml.Depth;
+        while (xml.NextChild(depth))
+        {
+            if (xml.Name != "pPrDefault")
+                continue;
+            int inner = xml.Depth;
+            while (xml.NextChild(inner))
+            {
+                if (xml.Name == "pPr")
+                    defaults.Paragraph = ParagraphLook.Read(xml, null);
+            }
+        }
+
+        return defaults;
     }
 
     private static Style ReadStyle(PartReader xml)
@@ -60,23 +85,23 @@ internal sealed class WordStyles
     /// <summary>The name of a style; its identifier when it is not known.</summary>
     internal string? NameOf(string? id) => id is null ? null : _styles.GetValueOrDefault(id)?.Name ?? id;
 
-    /// <summary>The first thing that a style or one of those it is based on says.</summary>
+    /// <summary>The first thing that a paragraph's style, one of those it is based on or the defaults of the document say.</summary>
     internal T? Find<T>(string? id, Func<Style, T?> read)
         where T : struct
     {
-        foreach (Style style in Chain(id))
+        foreach (Style style in Chain(UsualFor(id)))
         {
             if (read(style) is { } value)
                 return value;
         }
 
-        return null;
+        return _defaults is null ? null : read(_defaults);
     }
 
     /// <summary>The level of a heading, from 1; 0 when the style is none.</summary>
     internal int HeadingLevel(string? id)
     {
-        foreach (Style style in Chain(id))
+        foreach (Style style in Chain(UsualFor(id)))
         {
             if (style.Paragraph.OutlineLevel is { } level)
                 return level is >= 0 and < 9 ? level + 1 : 0;
@@ -107,6 +132,9 @@ internal sealed class WordStyles
             _looks[id] = look;
         return look;
     }
+
+    // A paragraph without a style, or with one that is not there, has the usual one.
+    private string? UsualFor(string? id) => id is not null && _styles.ContainsKey(id) ? id : _usual;
 
     private IEnumerable<Style> Chain(string? id)
     {
