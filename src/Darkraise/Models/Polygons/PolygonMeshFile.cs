@@ -1,0 +1,478 @@
+using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Darkraise.Imaging;
+using Darkraise.IO;
+using Darkraise.Models.Comparing;
+
+namespace Darkraise.Models.Polygons;
+
+/// <summary>
+/// A mesh file: a <see cref="PolygonMesh"/> and the steps to do to it, as JSON. A row of numbers stands there as a list
+/// or as base64 of little-endian 32-bit values, which another program writes at once and which rounds nothing.
+/// </summary>
+/// <param name="Mesh">The mesh.</param>
+/// <param name="Steps">What to do to it, in this order.</param>
+[Experimental("DRMODEL001")]
+public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep> Steps)
+{
+    /// <summary>The version a file names.</summary>
+    public const int Version = 1;
+
+    private const int LongestName = 200;
+    private const int Depth = 8;
+
+    // Past any model, and far enough from the end of single precision that no step's sums leave it.
+    private const float Largest = 1e6f;
+
+    private static readonly string[] FileKeys =
+    [
+        "version",
+        "name",
+        "points",
+        "sizes",
+        "corners",
+        "materials",
+        "faceMaterials",
+        "uvs",
+        "colours",
+        "normals",
+        "marks",
+        "nodes",
+        "steps",
+    ];
+
+    private static readonly string[] StepNames = ["soften", "evenNormals", "shade", "reduce"];
+
+    /// <summary>Reads a mesh file.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="limits">The limits to hold; <see cref="PolygonLimits.Default"/> when null.</param>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <returns>The mesh and its steps.</returns>
+    /// <exception cref="FileFormatException">Something in the file is wrong or past a limit; the message names the place.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    public static PolygonMeshFile Read(string path, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        limits ??= PolygonLimits.Default;
+        using IByteSource source = ByteSource.FromFile(path);
+        return Read(ReferenceSet.ReadAll(source, limits.MaxFileBytes, "the file"), limits, cancellationToken);
+    }
+
+    /// <summary>Reads a mesh file from its bytes.</summary>
+    /// <param name="file">The file, JSON in UTF-8.</param>
+    /// <param name="limits">The limits to hold; <see cref="PolygonLimits.Default"/> when null.</param>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <returns>The mesh and its steps.</returns>
+    /// <exception cref="FileFormatException">Something in the file is wrong or past a limit; the message names the place.</exception>
+    public static PolygonMeshFile Read(
+        ReadOnlyMemory<byte> file,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        limits ??= PolygonLimits.Default;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (file.Length > limits.MaxFileBytes)
+            throw new ModelLimitExceededException($"the file has {file.Length} bytes, allowed are {limits.MaxFileBytes}");
+        using JsonDocument document = FileNode.Parse(file, Depth);
+        FileNode root = FileNode.Root(document);
+        root.Allow(FileKeys);
+        root.Need("version").Number(Version, Version);
+
+        Vector3[] points = Rows<Vector3>(root.Need("points"), 3, null, "point", limits, cancellationToken);
+        FileNode sizesNode = root.Need("sizes");
+        int[] sizes = sizesNode.Wholes(limits.MaxPoints, 3, limits.MaxPoints, cancellationToken);
+        FileNode cornersNode = root.Need("corners");
+        int[] corners = cornersNode.Wholes(limits.MaxPoints, 0, points.Length - 1, cancellationToken);
+        CheckFaces(sizesNode, sizes, cornersNode, corners, points.Length, cancellationToken);
+
+        FileNode[] materialNodes = root.Need("materials").Items(limits.MaxMaterials, 1);
+        var materials = new PolygonMaterial[materialNodes.Length];
+        for (int i = 0; i < materials.Length; i++)
+            materials[i] = ReadMaterial(materialNodes[i]);
+        Unlike(materialNodes, materials.Select(m => m.Name));
+
+        var mesh = new PolygonMesh
+        {
+            Name = root.Find("name") is FileNode name ? ReadName(name) : "mesh",
+            Points = points,
+            Sizes = sizes,
+            Corners = corners,
+            Materials = materials,
+            FaceMaterials = root.Find("faceMaterials") is FileNode faces
+                ? Exactly(faces, faces.Wholes(limits.MaxPoints, 0, materials.Length - 1, cancellationToken), sizes.Length, "face")
+                : default,
+            Uvs = Layers<Vector2>(root.Find("uvs"), 2, limits.MaxUvLayers, corners.Length, limits, cancellationToken),
+            Colours = Layers<Vector4>(root.Find("colours"), 4, limits.MaxColourLayers, corners.Length, limits, cancellationToken),
+            Normals = root.Find("normals") is FileNode normals
+                ? Rows<Vector3>(normals, 3, corners.Length, "corner", limits, cancellationToken)
+                : default,
+            Marks = ReadMarks(root.Find("marks"), sizes.Length, limits, cancellationToken),
+            Nodes = ReadNodes(root.Find("nodes"), limits),
+        };
+        FileNode[] steps = root.Find("steps")?.Items(limits.MaxSteps) ?? [];
+        return new PolygonMeshFile(mesh, [.. steps.Select(step => ReadStep(step, mesh, limits))]);
+    }
+
+    /// <summary>Writes the file; every row of numbers goes out as base64, so reading it again gives the same bits.</summary>
+    /// <param name="output">Where it goes.</param>
+    /// <param name="cancellationToken">Stops the writing.</param>
+    public void Write(Stream output, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        Mesh.Check();
+        using var json = new Utf8JsonWriter(output);
+        json.WriteStartObject();
+        json.WriteNumber("version", Version);
+        json.WriteString("name", Mesh.Name);
+        Row("points", Mesh.Points.Span);
+        Row("sizes", Mesh.Sizes.Span);
+        Row("corners", Mesh.Corners.Span);
+        List(
+            "materials",
+            Mesh.Materials,
+            material =>
+            {
+                json.WriteString("name", material.Name);
+                Numbers("colour", material.Colour.X, material.Colour.Y, material.Colour.Z);
+            }
+        );
+        if (Mesh.FaceMaterials.Length > 0)
+            Row("faceMaterials", Mesh.FaceMaterials.Span);
+        List(
+            "uvs",
+            Mesh.Uvs,
+            layer =>
+            {
+                json.WriteString("name", layer.Name);
+                Row("values", layer.Values.Span);
+            }
+        );
+        List(
+            "colours",
+            Mesh.Colours,
+            layer =>
+            {
+                json.WriteString("name", layer.Name);
+                Row("values", layer.Values.Span);
+            }
+        );
+        if (Mesh.Normals.Length > 0)
+            Row("normals", Mesh.Normals.Span);
+        List(
+            "marks",
+            Mesh.Marks,
+            mark =>
+            {
+                json.WriteString("name", mark.Name);
+                Row<int>("faces", [.. Enumerable.Range(0, mark.Faces.Length).Where(face => mark.Faces.Span[face])]);
+            }
+        );
+        List(
+            "nodes",
+            Mesh.Nodes,
+            node =>
+            {
+                json.WriteString("name", node.Name);
+                Numbers("place", node.Place.X, node.Place.Y, node.Place.Z);
+                Numbers("turn", node.Turn.X, node.Turn.Y, node.Turn.Z, node.Turn.W);
+                json.WriteNumber("scale", node.Scale);
+            }
+        );
+        List("steps", Steps, WriteStep);
+        json.WriteEndObject();
+
+        void Row<T>(string key, ReadOnlySpan<T> values)
+            where T : unmanaged
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            NeedLittleEndian();
+            json.WriteBase64String(key, MemoryMarshal.AsBytes(values));
+        }
+
+        void Numbers(string key, params ReadOnlySpan<float> values)
+        {
+            json.WriteStartArray(key);
+            foreach (float value in values)
+                json.WriteNumberValue(value);
+            json.WriteEndArray();
+        }
+
+        void Names(string key, IReadOnlyList<string> names)
+        {
+            json.WriteStartArray(key);
+            foreach (string name in names)
+                json.WriteStringValue(name);
+            json.WriteEndArray();
+        }
+
+        void List<T>(string key, IReadOnlyList<T> items, Action<T> write)
+        {
+            if (items.Count == 0)
+                return;
+            json.WriteStartArray(key);
+            foreach (T item in items)
+            {
+                json.WriteStartObject();
+                write(item);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+        }
+
+        void WriteStep(PolygonStep step)
+        {
+            switch (step)
+            {
+                case SoftenStep soften:
+                    json.WriteString("do", "soften");
+                    json.WriteNumber("levels", soften.Levels);
+                    Names("clamp", soften.Clamp);
+                    break;
+                case EvenNormalsStep even:
+                    json.WriteString("do", "evenNormals");
+                    json.WriteNumber("passes", even.Passes);
+                    Names("materials", even.Materials);
+                    break;
+                case ShadeStep shade:
+                    json.WriteString("do", "shade");
+                    json.WriteNumber("rays", shade.Rays);
+                    json.WriteNumber("distance", shade.Distance);
+                    json.WriteNumber("least", shade.Least);
+                    break;
+                case ReduceStep reduce:
+                    json.WriteString("do", "reduce");
+                    json.WriteNumber("triangles", reduce.Triangles);
+                    break;
+            }
+        }
+    }
+
+    private static void CheckFaces(
+        FileNode sizesNode,
+        int[] sizes,
+        FileNode cornersNode,
+        int[] corners,
+        int points,
+        CancellationToken cancellationToken
+    )
+    {
+        if (sizes.Length == 0)
+            throw sizesNode.Refuse("one face at least is needed");
+        long sum = 0;
+        foreach (int size in sizes)
+            sum += size;
+        if (sum != corners.Length)
+            throw sizesNode.Refuse($"the faces have {sum} corners, but 'corners' has {corners.Length}");
+        int[] lastFace = new int[points];
+        int corner = 0;
+        for (int face = 0; face < sizes.Length; face++)
+        {
+            if ((face & 0xFFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            for (int end = corner + sizes[face]; corner < end; corner++)
+            {
+                if (lastFace[corners[corner]] == face + 1)
+                    throw cornersNode.At(corner).Refuse($"face {face} has the point {corners[corner]} twice");
+                lastFace[corners[corner]] = face + 1;
+            }
+        }
+    }
+
+    private static PolygonMaterial ReadMaterial(FileNode node)
+    {
+        node.Allow("name", "colour");
+        Vector3 colour = new(0.8f);
+        if (node.Find("colour") is FileNode given)
+        {
+            FileNode[] parts = given.Items(3, 3);
+            colour = new((float)parts[0].Number(0, 1), (float)parts[1].Number(0, 1), (float)parts[2].Number(0, 1));
+        }
+
+        return new PolygonMaterial(ReadName(node.Need("name")), colour);
+    }
+
+    private static PolygonMark[] ReadMarks(FileNode? list, int faces, PolygonLimits limits, CancellationToken cancellationToken)
+    {
+        FileNode[] nodes = list?.Items(limits.MaxMarks) ?? [];
+        var marks = new PolygonMark[nodes.Length];
+        for (int i = 0; i < marks.Length; i++)
+        {
+            nodes[i].Allow("name", "faces");
+            bool[] flags = new bool[faces];
+            foreach (int face in nodes[i].Need("faces").Wholes(faces, 0, faces - 1, cancellationToken))
+                flags[face] = true;
+            marks[i] = new PolygonMark(ReadName(nodes[i].Need("name")), flags);
+        }
+
+        Unlike(nodes, marks.Select(mark => mark.Name));
+        return marks;
+    }
+
+    private static PolygonNode[] ReadNodes(FileNode? list, PolygonLimits limits)
+    {
+        FileNode[] items = list?.Items(limits.MaxNodes) ?? [];
+        var nodes = new PolygonNode[items.Length];
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            items[i].Allow("name", "place", "turn", "scale");
+            FileNode[] place = items[i].Need("place").Items(3, 3);
+            var turn = Quaternion.Identity;
+            if (items[i].Find("turn") is FileNode given)
+            {
+                FileNode[] parts = given.Items(4, 4);
+                turn = new(Part(parts[0]), Part(parts[1]), Part(parts[2]), Part(parts[3]));
+                if (turn.LengthSquared() is < 0.98f or > 1.02f)
+                    throw given.Refuse("a turn is x, y, z, w of a quaternion of length 1");
+                turn = Quaternion.Normalize(turn);
+            }
+
+            nodes[i] = new PolygonNode(
+                ReadName(items[i].Need("name")),
+                new Vector3(Coordinate(place[0]), Coordinate(place[1]), Coordinate(place[2])),
+                turn,
+                items[i].Find("scale") is FileNode scale ? (float)scale.Number(1e-6, Largest) : 1
+            );
+        }
+
+        Unlike(items, nodes.Select(node => node.Name));
+        return nodes;
+
+        static float Part(FileNode node) => (float)node.Number(-1.01, 1.01);
+        static float Coordinate(FileNode node) => (float)node.Number(-Largest, Largest);
+    }
+
+    private static PolygonStep ReadStep(FileNode node, PolygonMesh mesh, PolygonLimits limits)
+    {
+        FileNode kind = node.Need("do");
+        switch (kind.String())
+        {
+            case "soften":
+                node.Allow("do", "levels", "clamp");
+                return new SoftenStep(
+                    node.Find("levels") is FileNode levels ? Whole(levels, 1, limits.MaxLevels) : 1,
+                    KnownNames(node.Find("clamp"), [.. mesh.Uvs.Select(layer => layer.Name)], "UV layer")
+                );
+            case "evenNormals":
+                node.Allow("do", "passes", "materials");
+                string[] materials = [.. mesh.Materials.Select(material => material.Name)];
+                return new EvenNormalsStep(
+                    node.Find("passes") is FileNode passes ? Whole(passes, 1, 100) : 2,
+                    node.Find("materials") is FileNode some ? KnownNames(some, materials, "material") : materials
+                );
+            case "shade":
+                node.Allow("do", "rays", "distance", "least");
+                if (mesh.Colours.Count == 0)
+                    throw node.Refuse("there is no layer in 'colours' to shade");
+                return new ShadeStep(
+                    node.Find("rays") is FileNode rays ? Whole(rays, 1, limits.MaxRays) : 32,
+                    (float)node.Need("distance").Number(1e-6, Largest),
+                    node.Find("least") is FileNode least ? (float)least.Number(0, 1) : 0
+                );
+            case "reduce":
+                node.Allow("do", "triangles");
+                return new ReduceStep(Whole(node.Need("triangles"), 1, limits.MaxPoints));
+            default:
+                throw kind.Refuse($"this step is not known; the nearest is '{FileNode.Nearest(kind.String(), StepNames)}'");
+        }
+    }
+
+    private static string[] KnownNames(FileNode? list, string[] known, string what)
+    {
+        FileNode[] items = list?.Items(known.Length) ?? [];
+        string[] names = new string[items.Length];
+        for (int i = 0; i < names.Length; i++)
+        {
+            names[i] = items[i].String();
+            if (!known.Contains(names[i]))
+                throw items[i].Refuse($"there is no {what} of this name; the nearest is '{FileNode.Nearest(names[i], known)}'");
+        }
+
+        return names;
+    }
+
+    private static PolygonLayer<T>[] Layers<T>(
+        FileNode? list,
+        int width,
+        int most,
+        int corners,
+        PolygonLimits limits,
+        CancellationToken cancellationToken
+    )
+        where T : unmanaged
+    {
+        FileNode[] nodes = list?.Items(most) ?? [];
+        var layers = new PolygonLayer<T>[nodes.Length];
+        for (int i = 0; i < layers.Length; i++)
+        {
+            nodes[i].Allow("name", "values");
+            layers[i] = new PolygonLayer<T>(
+                ReadName(nodes[i].Need("name")),
+                Rows<T>(nodes[i].Need("values"), width, corners, "corner", limits, cancellationToken)
+            );
+        }
+
+        Unlike(nodes, layers.Select(layer => layer.Name));
+        return layers;
+    }
+
+    /// <summary>Numbers taken <paramref name="width"/> at a time, for exactly <paramref name="count"/> things when that is given.</summary>
+    private static T[] Rows<T>(
+        FileNode node,
+        int width,
+        int? count,
+        string thing,
+        PolygonLimits limits,
+        CancellationToken cancellationToken
+    )
+        where T : unmanaged
+    {
+        float[] values = node.Singles((long)(count ?? limits.MaxPoints) * width, Largest, cancellationToken);
+        if (values.Length == 0 || values.Length % width != 0)
+            throw node.Refuse($"{width} numbers for each {thing} are expected, here are {values.Length}");
+        Exactly(node, values, (long)(count ?? (values.Length / width)) * width, thing);
+        return MemoryMarshal.Cast<float, T>(values).ToArray();
+    }
+
+    private static T[] Exactly<T>(FileNode node, T[] values, long expected, string thing) =>
+        values.Length == expected
+            ? values
+            : throw node.Refuse($"{expected} numbers are expected, the same for each {thing}, here are {values.Length}");
+
+    /// <summary>Refuses the second of two things of one name.</summary>
+    private static void Unlike(FileNode[] nodes, IEnumerable<string> names)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        int i = 0;
+        foreach (string name in names)
+        {
+            if (!seen.Add(name))
+                throw nodes[i].Need("name").Refuse("another one has this name already");
+            i++;
+        }
+    }
+
+    private static string ReadName(FileNode node)
+    {
+        string name = node.String();
+        return name.Length is > 0 and <= LongestName && !name.Any(char.IsControl)
+            ? name
+            : throw node.Refuse($"a name of 1 to {LongestName} letters is expected here");
+    }
+
+    private static int Whole(FileNode node, int least, int most)
+    {
+        double value = node.Number(least, most);
+        return value == Math.Floor(value) ? (int)value : throw node.Refuse("a whole number is expected here");
+    }
+
+    internal static void NeedLittleEndian()
+    {
+        if (!BitConverter.IsLittleEndian)
+            throw new PlatformNotSupportedException("Mesh files are read and written on little-endian hosts only.");
+    }
+}

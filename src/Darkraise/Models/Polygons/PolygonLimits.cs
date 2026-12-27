@@ -1,0 +1,51 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Darkraise.Models.Polygons;
+
+/// <summary>
+/// What a <see cref="PolygonMeshFile"/> and its steps refuse before memory is taken for it. A value past one ends in a
+/// <see cref="ModelLimitExceededException"/>.
+/// </summary>
+[Experimental("DRMODEL001")]
+public sealed record PolygonLimits
+{
+    /// <summary>The limits used when none are given.</summary>
+    public static PolygonLimits Default { get; } = new();
+
+    /// <summary>The largest mesh file, in bytes.</summary>
+    public long MaxFileBytes { get; init; } = 64 * 1024 * 1024;
+
+    /// <summary>The most points, and the most corners of all faces together; a step that makes more is refused too.</summary>
+    public int MaxPoints { get; init; } = 1_000_000;
+
+    /// <summary>The most UV layers.</summary>
+    public int MaxUvLayers { get; init; } = 8;
+
+    /// <summary>The most colour layers.</summary>
+    public int MaxColourLayers { get; init; } = 4;
+
+    /// <summary>The most materials.</summary>
+    public int MaxMaterials { get; init; } = 64;
+
+    /// <summary>The most named marks on faces.</summary>
+    public int MaxMarks { get; init; } = 64;
+
+    /// <summary>The most nodes.</summary>
+    public int MaxNodes { get; init; } = 4_096;
+
+    /// <summary>The most steps of a file.</summary>
+    public int MaxSteps { get; init; } = 16;
+
+    /// <summary>The most levels of one <see cref="SoftenStep"/>; each makes about four faces of one.</summary>
+    public int MaxLevels { get; init; } = 3;
+
+    /// <summary>The most rays a <see cref="ShadeStep"/> sends from one point.</summary>
+    public int MaxRays { get; init; } = 1_024;
+
+    /// <summary>Refuses a number of points or corners past <see cref="MaxPoints"/>.</summary>
+    internal void CheckPoints(long count, string what)
+    {
+        if (count > MaxPoints)
+            throw new ModelLimitExceededException($"{what}: {count} are asked for, allowed are {MaxPoints}");
+    }
+}

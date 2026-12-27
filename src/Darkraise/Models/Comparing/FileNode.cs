@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Darkraise.Imaging;
 
@@ -111,6 +113,79 @@ internal readonly struct FileNode
         if (!(value >= least && value <= most))
             throw Refuse($"{Cut(_element.GetRawText())} is out of range, allowed is {Text(least)} to {Text(most)}");
         return value + 0.0; // -0 becomes 0, so equal files stay equal
+    }
+
+    /// <summary>The place of an item of this list, for a refusal that names it.</summary>
+    public FileNode At(int index) => new(_element, $"{Place}[{index}]");
+
+    /// <summary>
+    /// A row of numbers in single precision: a list, or base64 of little-endian 32-bit values. More than
+    /// <paramref name="most"/>, or one farther from 0 than <paramref name="largest"/>, are refused.
+    /// </summary>
+    public float[] Singles(long most, float largest, CancellationToken cancellationToken) =>
+        Row<float>(most, -largest, largest, cancellationToken);
+
+    /// <summary>A row of whole numbers, written as one of <see cref="Singles"/> is.</summary>
+    public int[] Wholes(long most, int least, int greatest, CancellationToken cancellationToken) =>
+        Row<int>(most, least, greatest, cancellationToken);
+
+    private T[] Row<T>(long most, T least, T greatest, CancellationToken cancellationToken)
+        where T : unmanaged, INumber<T>
+    {
+        T[] values;
+        if (IsText)
+        {
+            if (!BitConverter.IsLittleEndian)
+                throw new PlatformNotSupportedException("Base64 rows of numbers are read on little-endian hosts only.");
+            // Decoded, the text takes three quarters of what it took in the file.
+            if (!_element.TryGetBytesFromBase64(out byte[]? bytes))
+                throw Refuse("this text is no base64; a list [ ] of numbers or base64 of 32-bit values is expected here");
+            if (bytes.Length % 4 != 0)
+                throw Refuse($"base64 of 32-bit values has 4 bytes for each, here are {bytes.Length} bytes");
+            CheckCount(bytes.Length / 4, most);
+            values = MemoryMarshal.Cast<byte, T>(bytes).ToArray();
+        }
+        else if (IsArray)
+        {
+            CheckCount(_element.GetArrayLength(), most);
+            values = new T[_element.GetArrayLength()];
+            int next = 0;
+            foreach (JsonElement item in _element.EnumerateArray())
+            {
+                if ((next & 0xFFFF) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
+                double value = item.ValueKind == JsonValueKind.Number && item.TryGetDouble(out double read) ? read : double.NaN;
+                if (!(value >= double.CreateChecked(least) && value <= double.CreateChecked(greatest)))
+                    throw At(next).Refuse(Range("a number"));
+                values[next] = T.CreateSaturating(value);
+                if (typeof(T) == typeof(int) && double.CreateChecked(values[next]) != value)
+                    throw At(next).Refuse(Range("a whole number"));
+                next++;
+            }
+        }
+        else
+        {
+            throw Refuse("a list [ ] of numbers or base64 of 32-bit values is expected here");
+        }
+
+        for (int i = 0; i < values.Length; i++)
+        {
+            if ((i & 0xFFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            if (!(values[i] >= least && values[i] <= greatest))
+                throw At(i).Refuse(Range("a number"));
+        }
+
+        return values;
+
+        string Range(string what) =>
+            string.Create(CultureInfo.InvariantCulture, $"{what} from {least} to {greatest} is expected here");
+    }
+
+    private void CheckCount(int count, long most)
+    {
+        if (count > most)
+            throw new ModelLimitExceededException($"{Place}: {count} numbers, allowed are {most}");
     }
 
     /// <summary>
