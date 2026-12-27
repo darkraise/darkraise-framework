@@ -201,9 +201,10 @@ jobs:
 
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
+      # The limit is below the job's, so that a program that hangs is named by tools/test.sh before the job is cut off.
       - name: Core tests
         shell: bash
-        run: tools/test.sh --project core --program ${{ matrix.program }} --timeout 3600 --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/core"
+        run: tools/test.sh --project core --program ${{ matrix.program }} --timeout 900 --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/core"
 
       # SystemFontDependent goldens were pinned from a Windows-shipped font, whose outlines and hinting
       # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the

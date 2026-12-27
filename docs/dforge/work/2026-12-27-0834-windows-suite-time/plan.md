@@ -65,6 +65,13 @@ Both are answered as recommended: 1 `keep`, 2 no.
 5. `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true`, twice: the rest of the suite on this branch (gate 20), free — approved
 6. `python tools/gates/scene_budgets.py`, twice: the fixed scenes (gate 13), one Windows runner for about 12 minutes, free; it dispatches once more by itself when a budget was passed — approved
 
+Given by the owner on 2026-12-27, after the report, for phase 5:
+
+7. `ALLOW_PUSH=1 git push origin feat/remote-windows-suite`, once; its push run is read with `tools/ci-wait.sh` — approved
+8. `CI_DISPATCH_RUN_FILE=.superpowers/run/windows-run.txt tools/ci-dispatch.sh windows=true`, once — approved
+9. `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true`, once — approved
+10. `python tools/gates/scene_budgets.py`, one run — approved
+
 ## Phases
 
 `W/` is this folder. **The check of every phase:** `bash W/evidence/tool_check.sh test_ci_wait test_ci_capture.CiCaptureTests.test_dispatch_inputs test_gates_declared_acceptance.CiScriptsAcceptance test_windows_captures_ci_acceptance.DispatchRunFileTests test_windows_captures_ci_acceptance.WorkflowShapeTests test_testing_framework_qa_acceptance test_acceptance_assembly test_workflows test_data_base_exit test_data_aot_test_app_acceptance test_webview_ci test_nightly_sweep test_remote_ci_scope test_fuzz_harness_acceptance.FuzzWorkflowAcceptance test_guides test_gates_manifest`, from phase 3 on with `test_windows_parts`. It takes 40 to 60 s and exits 0 today; it knows the two tests that cannot run on this PC. `exit 124` of a file means that the PC was busy: run that file again. The push run holds the others.
@@ -93,9 +100,14 @@ Delivers: asked 1, 2 · Needs: phases 1, 3 · Changes: `docs/guides/ci.md`, the 
 - When both runs have ended: `python W/evidence/windows_run.py <baseline> <split>`. What is gone, newly skipped or in no job is always mended. A newly red test is mended too, or stands in the Log with its cause and the run of the old job in which the same test was red already; one of these is known, `a20_the_worst_case_seed_…` in run 51992173615. D11 where it applies. Commit and push once, with the guides; when `ci.yml` or `test.sh` changed, approval 4 follows once more
 - Check: as above, and `windows_run.py` without a finding that the Log does not name
 
+### Phase 5: What the report left open (done)
+Delivers: asked 1, 2 · Needs: phases 3, 4 · Changes: the step `Core tests` in `ci.yml` and its pin in `test_windows_parts.py`; `WindowsProcessLauncherTests.cs`; `evidence/tool_check.sh`; the line on the results in `docs/guides/ci.md`
+- Item 3 of `deferred.md`: `--timeout 900` for `Core tests` in all three parts. Findings F3, F5 and F7 of the report. F4, F6 and F8 stay listed
+- Check: as above. Commit, push (approval 7), then approvals 8 to 10 on that commit, and the comparison with the yardstick once more
+
 ## Sessions
 
-Session 1: phases 1-2 · Session 2: phases 3-4 · Session 3: Verify — each ends with a handoff note
+Session 1: phases 1-2 · Session 2: phases 3-4 · Session 3: Verify · Session 4: phase 5 — each ends with a handoff note
 
 ## Acceptance
 
@@ -116,7 +128,7 @@ Session 1: phases 1-2 · Session 2: phases 3-4 · Session 3: Verify — each end
 - Scene budgets (13): `python tools/gates/scene_budgets.py` — budget 720 s
   both are started in the same second (A4), after the Windows suite has ended, so that they take no runner from it
 - On CI: gates 5, 15 and 16 by the push run, gate 20 by the rest of the suite, on the last pushed head
-- Known: 15 red tests in `windows (core)` and `windows (solution)`, so `ci-dispatch.sh windows=true` exits 1; the two tests that `tool_check.sh` names, on this PC; gate 1 while `master` is ahead; gates 4, 6 and 14, which need a nightly of the branch, are the owner's at the landing, as for part 12. When other projects hold the account's 20 runners, a run waits in GitHub's queue, and its end says nothing about the split: `windows_run.py` prints each job's start
+- Known: 15 red tests in `windows (core)` and `windows (solution)`, so `ci-dispatch.sh windows=true` exits 1; the one test that `tool_check.sh` names, on this PC; gate 1 while `master` is ahead; gates 4, 6 and 14, which need a nightly of the branch, are the owner's at the landing, as for part 12. When other projects hold the account's 20 runners, a run waits in GitHub's queue, and its end says nothing about the split: `windows_run.py` prints each job's start
 
 ## Log
 
@@ -150,3 +162,8 @@ Session 1: phases 1-2 · Session 2: phases 3-4 · Session 3: Verify — each end
 - 2026-12-27 · Verify · The Windows suite's gate exits 1 by the one finding that phase 4 names, the mended test's file, and by nothing else.
 - 2026-12-27 · Verify · Finding F2, confirmed Medium and mended: the tests' helper `dispatches()` took an input without `inputs[…]` for a right one, so they asked less than the old ones. It marks such a field now; seen on a copy of `ci-dispatch.sh` that leaves the brackets out. No expected value changed.
 - 2026-12-27 · Verify · Owner choice 1 (leave both time limits as approved): shall a core program that hangs be ended before its job is, finding F1? — because each mend changes D3 or D4, a shorter limit could turn a slow run red, and no push is left to prove it; not `--timeout 900` for `Core tests` now, nor a longer job limit; affects no asked item, `deferred.md` 3
+- 2026-12-27 · phase 5 · The owner, on the report: "Yes to item 3: `--timeout 900` for the step `Core tests` in all three parts, with its pin", "Fix F3 (wait for the killed children in the one test that starts them, not after every test of the class; the comment claims no cause that nobody found), F5 and F7 too", "Leave F4, F6 and F8 listed", "The branch is kept: merge nothing". This changes D3 for that one limit, which goes down; no limit goes up. The report and the items are brought up to date after the runs, with no further push.
+- 2026-12-27 · phase 5 · Item 3: the pin was red first, "900" against the 3600 of `ci.yml`, then green; `break_parts.py` as before. Git Bash's `timeout` ends a Windows program with 124 on this PC, which is what `test.sh` answers with `TIMED OUT after`.
+- 2026-12-27 · phase 5 · F3: after the kill the test reads each child's output to its end, which comes only when the last process that writes to it has ended, the shell and the sleep below the git too; at most 30 s, then it is red. `Dispose` is the one of before a1f955575. The race of run 52048058676 cannot be brought about, so the wait was seen red instead: with a kill that ends the git alone, the test was red after 30 s in that read. Green 15 times of 15, and the class with it. Both on this PC with at most 8 children, a change that was not kept, because `tools/dq/dq` allows 64 processes; the Windows run holds it with 200.
+- 2026-12-27 · phase 5 · F5: with a fault planted in `test_core_runs_both_assemblies` the old `tool_check.sh` exits 0 and the new one 1. From here on it names one test, and the Gates say so. F7 is a line of a guide, with no test.
+- 2026-12-27 · phase 5 · dforge:judge-opus read the diff before the push: every mend is sound, two Low lines of documents, one mended here and one that comes with the report. The mark is set before the push, because nothing is committed between it and the dispatches (D10).

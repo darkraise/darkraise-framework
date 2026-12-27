@@ -17,7 +17,7 @@ RESULTS = '"${{ github.workspace }}/test-results/'
 APP = '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe"'
 
 CORE = (
-    "tools/test.sh --project core --program {} --timeout 3600 --no-build -c Release --exclude-trait Category=Timing"
+    "tools/test.sh --project core --program {} --timeout 900 --no-build -c Release --exclude-trait Category=Timing"
     " --trx " + WORKSPACE + 'core"'
 )
 SOLUTION = '"Darkraise Framework.slnx"'

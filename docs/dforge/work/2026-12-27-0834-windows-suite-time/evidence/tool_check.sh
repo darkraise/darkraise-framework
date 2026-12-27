@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tool_check.sh MODULE[.CLASS]...: tool tests side by side on the Windows PC, from the repository's root in Git Bash, with what
 # this PC lacks for them: a python3, PyYAML and Git's bash. The environment is made once, in .superpowers/run/py.
-# Exit 0 when no test is red but the two that cannot run here and are green in the push run.
+# Exit 0 when no test is red but the one that cannot run here and is green in the push run.
 set -uo pipefail
-known='test_captures_step_checks_the_manifest|test_core_runs_both_assemblies'
+known='test_captures_step_checks_the_manifest'
 py=.superpowers/run/py
 if [ ! -x "$py/Scripts/python3.exe" ]; then
     python -m venv "$py" && "$py/Scripts/python" -m pip install -q --disable-pip-version-check pyyaml || exit 2

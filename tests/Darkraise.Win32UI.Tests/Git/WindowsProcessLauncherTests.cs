@@ -314,8 +314,17 @@ public sealed class WindowsProcessLauncherTests : IDisposable
                         child.Kill(entireProcessTree: true);
                     }
                     catch (Exception exception) when (exception is InvalidOperationException or Win32Exception) { }
-                    child.Dispose();
                 }
+            }
+
+            // Every child runs in the folder that Dispose deletes, so they all end here first. An output ends when the
+            // last process that writes to it has: the git, and the shell and the sleep below it.
+            using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            foreach (var child in children)
+            {
+                await child.StandardOutput.ReadToEndAsync(bound.Token);
+                await child.WaitForExitAsync(bound.Token);
+                child.Dispose();
             }
         }
     }
@@ -454,19 +463,8 @@ public sealed class WindowsProcessLauncherTests : IDisposable
 
     public void Dispose()
     {
-        // The folder is the working folder of every git here, and Windows may hold it a moment after they have ended.
-        var clock = Stopwatch.StartNew();
-        while (Directory.Exists(_root))
-        {
-            try
-            {
-                Directory.Delete(_root, recursive: true);
-            }
-            catch (IOException) when (clock.Elapsed < TimeSpan.FromSeconds(10))
-            {
-                Thread.Sleep(50);
-            }
-        }
+        if (Directory.Exists(_root))
+            Directory.Delete(_root, recursive: true);
     }
 }
 
