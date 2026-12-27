@@ -266,7 +266,7 @@ internal static class LooseXml
                 if (end >= 0 && tag < 0)
                 {
                     at = end + 1;
-                    return WebUtility.HtmlDecode(text[start..end]);
+                    return Clean(WebUtility.HtmlDecode(text[start..end]));
                 }
             }
 
@@ -276,7 +276,7 @@ internal static class LooseXml
             string value = text[start..at];
             if (at < text.Length && text[at] is '"' or '\'')
                 at++;
-            return WebUtility.HtmlDecode(value);
+            return Clean(WebUtility.HtmlDecode(value));
         }
 
         private void Push(string name, string local, List<(string Name, string Value)> attributes, bool isEmpty)
@@ -293,21 +293,21 @@ internal static class LooseXml
             CloseBefore(local);
             foreach ((string key, string value) in attributes)
             {
-                if (key.StartsWith("xmlns:", StringComparison.Ordinal))
+                if (key.StartsWith("xmlns:", StringComparison.Ordinal) && value != XNamespace.Xmlns.NamespaceName)
                     _prefixes[key[6..]] = value;
             }
 
             int colon = name.IndexOf(':', StringComparison.Ordinal);
             string? own = attributes.Find(one => one.Name == "xmlns").Value;
             XNamespace names =
-                own is { Length: > 0 } ? own
+                own is { Length: > 0 } && own != XNamespace.Xmlns.NamespaceName ? own
                 : colon > 0 && _prefixes.TryGetValue(name[..colon], out XNamespace? known) ? known
                 : _current?.Name.Namespace ?? space;
             var element = new XElement(names + local);
             foreach ((string key, string value) in attributes.Take(MaxAttributes))
             {
                 if (NameOf(key) is { } attribute && element.Attribute(attribute) is null)
-                    element.Add(new XAttribute(attribute, Clean(value)));
+                    element.Add(new XAttribute(attribute, value));
             }
 
             if (_current is null)
