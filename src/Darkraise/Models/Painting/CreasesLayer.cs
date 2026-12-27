@@ -31,8 +31,8 @@ internal sealed class CreasesLayer : PaintLayer
     public static readonly LayerKind Kind = new(
         new FormatPage(
             "creases",
-            "The soft folds of cloth as the reference views show them, as shade in a colour you name; the pictures' own colours are not taken. Only what has the part's colour in the pictures counts, lighter or darker, so a cloth needs its right colour first, and what hides it is no fold. Every view adds what it sees from its side. Its share of the surface is printed as creasedPercent. Painted folds on a smooth skin soon look false: use it for a sash or a sleeve, weakly, and shape the large folds.",
-            [FoldColour, Size, By],
+            "The soft folds of cloth as the reference views show them, as shade in a colour you name; the pictures' own colours are not taken. Only what has the part's colour in the pictures counts, lighter or darker, so a cloth needs its right colour first, and what hides it is no fold. Every view adds what it sees from its side. Its share of the surface is printed as creasedPercent. Painted folds on a smooth skin soon look false: use it for a sash or a sleeve, weakly, and shape the large folds. Where another cloth of nearly the same colour hangs before it, its edge would count as a fold: leave that place out with the keys that say where.",
+            [FoldColour, Size, By, .. Strength.PlaceKeys],
             """
             { "name": "sash", "shape": "loft", "colour": "#8070B0", "columns": 32, "rows": { "90": [-15, 15, -12, 11], "112": [-15, 15, -12, 11] },
               "paint": [{ "kind": "creases", "colour": "#4A4078", "size": 5, "by": 0.6 }] }
@@ -44,12 +44,16 @@ internal sealed class CreasesLayer : PaintLayer
     private readonly Vector3 _colour;
     private readonly double _size;
     private readonly double _by;
+    private readonly Strength _strength;
 
     private CreasesLayer(FileNode node, PaintedPart part)
     {
         _colour = part.ColourOf(FoldColour.Need(node));
         _size = Size.Read(node);
         _by = By.Read(node);
+        if (!part.HasPlaces)
+            Strength.RefusePlaces(node);
+        _strength = new Strength(node);
         part.Pictures.Add(new PictureNeed(null, true, FigureFormat.LayerKindKey.Need(node)));
     }
 
@@ -103,7 +107,8 @@ internal sealed class CreasesLayer : PaintLayer
 
         public override (Vector3 Colour, double Share) At(in PaintPoint point)
         {
-            if (!IsInAFold(point))
+            double strength = layer._strength.At(point.Place, point.Along, point.Across);
+            if (strength <= 0 || !IsInAFold(point))
                 return default;
             (double sum, double all) = (0, Believed);
             foreach ((SeenFrom seen, FoldMap map) in folds)
@@ -117,7 +122,7 @@ internal sealed class CreasesLayer : PaintLayer
                 all += weight;
             }
 
-            return (layer._colour, layer._by * sum / all);
+            return (layer._colour, layer._by * strength * sum / all);
         }
 
         /// <summary>Whether a view shows a fold there, of this skin or of what hides it: most places have none, and that is quickly said.</summary>

@@ -196,6 +196,23 @@ public sealed class PictureLayerTests
     }
 
     [Fact]
+    public void Creases_AreOnlyWhereTheirTablesSay()
+    {
+        DrawnPicture front = SeenFigure
+            .Plain()
+            .Patch(-30, 123, 30, 127, (140, 140, 147))
+            .Patch(-30, 153, 30, 157, (140, 140, 147));
+        PaintedFigure figure = SeenFigure.Paint(
+            front,
+            Black("""{ "kind": "creases", "colour": "#802000", "size": 12, "rows": { "138": 1, "142": 0 } }""")
+                .Replace("#000000", "#C8C8D2", StringComparison.Ordinal)
+        );
+
+        Assert.InRange(figure.At("a", 0, -20, 125).G, 0, 160);
+        IsNear((200, 200, 210), figure.At("a", 0, -20, 155));
+    }
+
+    [Fact]
     public void Creases_AreNotOnTheInsideOfASleeveBehindItsFront()
     {
         DrawnPicture front = SeenFigure.Plain().Patch(-30, 138, 30, 142, (140, 140, 147));
@@ -284,6 +301,7 @@ public sealed class PictureLayerTests
         "left"
     )]
     [InlineData("""{ "kind": "creases" }""", "", "'colour' is missing")]
+    [InlineData("""{ "kind": "creases", "colour": "red", "rows": {} }""", ".rows", "at least one strength")]
     public void AWrongPictureLayer_IsNamedWithItsPlace(string layer, string place, string says)
     {
         var error = Assert.Throws<MalformedFileException>(() =>
