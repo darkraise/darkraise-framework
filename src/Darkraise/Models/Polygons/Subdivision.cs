@@ -39,13 +39,15 @@ public static class Subdivision
 
         int[] corners = mesh.Corners.ToArray();
         int[] sizes = mesh.Sizes.ToArray();
-        var places = new SmoothSheet(
+        var places = SmoothSheet.Of(
             FaceGraph.Of(corners, sizes, mesh.Points.Length, cancellationToken),
             Widen<Vector3>(mesh.Points.Span),
             3,
-            straightBorders: false
+            straightBorders: false,
+            cancellationToken
         );
         SmoothSheet[] uvs = [.. mesh.Uvs.Select(layer => UvSheet(layer.Values.Span, corners, sizes, cancellationToken))];
+        Vector3[]? exact = step.Levels == 1 ? OnPatches(mesh, places, uvs, cancellationToken) : null;
         double[][] colours = [.. mesh.Colours.Select(layer => Widen<Vector4>(layer.Values.Span))];
         int[] faceOf = [.. Enumerable.Range(0, sizes.Length)];
         for (int level = 1; level <= step.Levels; level++)
@@ -63,7 +65,7 @@ public static class Subdivision
         return new PolygonMesh
         {
             Name = mesh.Name,
-            Points = Narrow<Vector3>(places.Values),
+            Points = exact ?? Narrow<Vector3>(places.Values),
             Sizes = places.Graph.Sizes,
             Corners = places.Graph.Corners,
             Materials = mesh.Materials,
@@ -73,6 +75,48 @@ public static class Subdivision
             Marks = [.. mesh.Marks.Select(mark => mark with { Faces = Take(mark.Faces.Span, faceOf) })],
             Nodes = mesh.Nodes,
         };
+    }
+
+    /// <summary>
+    /// The points after one level, to the last bit as other programs have them. More levels at once are asked for where the
+    /// shape alone counts, and get it from the masks.
+    /// </summary>
+    private static Vector3[] OnPatches(
+        PolygonMesh mesh,
+        SmoothSheet places,
+        SmoothSheet[] uvs,
+        CancellationToken cancellationToken
+    )
+    {
+        bool[] odd = new bool[places.Graph.PointCount];
+        foreach (FaceGraph layer in uvs.Select(uv => uv.Graph))
+            MarkOdd(places.Graph, layer, odd);
+        return PatchSurface.AfterOneLevel(places.Graph, mesh.Points.Span, places.Kinds, odd, cancellationToken);
+    }
+
+    /// <summary>
+    /// Marks the points at which a UV layer has a border and still two faces that hang together: the patches of such a layer
+    /// need finer levels there, and the mesh is refined along with it.
+    /// </summary>
+    private static void MarkOdd(FaceGraph mesh, FaceGraph layer, bool[] odd)
+    {
+        bool[] atBorder = new bool[odd.Length];
+        for (int corner = 0; corner < layer.Edge.Length; corner++)
+        {
+            if (!layer.IsBorder(layer.Edge[corner]))
+                continue;
+            (int a, int b) = mesh.EdgeEnds[mesh.Edge[corner]];
+            atBorder[a] = atBorder[b] = true;
+        }
+
+        int[] facesAt = new int[layer.PointCount];
+        foreach (int point in layer.Corners)
+            facesAt[point]++;
+        for (int corner = 0; corner < layer.Corners.Length; corner++)
+        {
+            int point = mesh.Corners[corner];
+            odd[point] |= atBorder[point] && facesAt[layer.Corners[corner]] > 1;
+        }
     }
 
     /// <summary>
@@ -103,11 +147,12 @@ public static class Subdivision
             }
         }
 
-        return new SmoothSheet(
+        return SmoothSheet.Of(
             FaceGraph.Of(points, sizes, known.Count, cancellationToken),
             [.. values],
             2,
-            straightBorders: true
+            straightBorders: true,
+            cancellationToken
         );
     }
 

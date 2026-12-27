@@ -1,5 +1,18 @@
 namespace Darkraise.Models.Polygons;
 
+/// <summary>What Catmull-Clark subdivision does with a point.</summary>
+internal enum PointKind : byte
+{
+    /// <summary>Faces lie all round it.</summary>
+    Inside,
+
+    /// <summary>It slides along the two border edges it lies on.</summary>
+    Border,
+
+    /// <summary>It stays where it is.</summary>
+    Fixed,
+}
+
 /// <summary>
 /// Which edges the faces of a mesh, or of one of its UV layers, share. Edges are numbered as the faces are walked, for each
 /// face the edge that closes it first.
@@ -86,5 +99,139 @@ internal sealed class FaceGraph
         }
 
         return graph;
+    }
+
+    /// <summary>What subdivision does with each point.</summary>
+    /// <param name="straightBorders">Whether borders stay as they are; else they bend smoothly between their corners.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    public PointKind[] Kinds(bool straightBorders, CancellationToken cancellationToken)
+    {
+        int[] fans = Fans(cancellationToken);
+        int[] fansAt = new int[PointCount];
+        int[] facesAt = new int[PointCount];
+        for (int corner = 0; corner < Corners.Length; corner++)
+        {
+            facesAt[Corners[corner]]++;
+            if (fans[corner] == corner)
+                fansAt[Corners[corner]]++;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        int[] rims = new int[PointCount];
+        int[] torn = new int[PointCount];
+        for (int edge = 0; edge < EdgeEnds.Count; edge++)
+        {
+            if (!IsBorder(edge))
+                continue;
+            int[] of = IsTorn(edge) ? torn : rims;
+            of[EdgeEnds[edge].A]++;
+            of[EdgeEnds[edge].B]++;
+        }
+
+        // A fan between two torn edges ends once on each: the sum of its ends is then the sum of the two.
+        long[] sums = new long[Corners.Length];
+        long[] both = new long[PointCount];
+        bool[] turnsBack = new bool[PointCount];
+        int first = 0;
+        foreach (int size in Sizes)
+        {
+            for (int i = 0; i < size; i++)
+            {
+                int edge = Edge[first + i];
+                if (!IsBorder(edge))
+                    continue;
+                End(first + i, edge);
+                End(first + ((i + 1) % size), edge);
+            }
+
+            first += size;
+        }
+
+        for (int edge = 0; edge < EdgeEnds.Count; edge++)
+        {
+            if (!IsTorn(edge))
+                continue;
+            both[EdgeEnds[edge].A] += edge + 1L;
+            both[EdgeEnds[edge].B] += edge + 1L;
+        }
+
+        for (int corner = 0; corner < Corners.Length; corner++)
+        {
+            if (fans[corner] == corner)
+                turnsBack[Corners[corner]] |= sums[corner] != both[Corners[corner]];
+        }
+
+        var kinds = new PointKind[PointCount];
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            // Where separate fans of faces meet in a point, it is held; and the corner of a sheet, which has one face alone.
+            // A line that three or more sheets share bends like a rim, one between two turned against each other does not.
+            bool bends = (rims[i], torn[i]) switch
+            {
+                (2, 0) => fansAt[i] == 1 && facesAt[i] > 1,
+                (0, 2) => fansAt[i] > 2 && !turnsBack[i],
+                _ => false,
+            };
+            kinds[i] =
+                rims[i] + torn[i] == 0 && fansAt[i] == 1 ? PointKind.Inside
+                : bends && !straightBorders ? PointKind.Border
+                : PointKind.Fixed;
+        }
+
+        return kinds;
+
+        void End(int corner, int edge) => sums[fans[corner]] += edge + 1L;
+    }
+
+    /// <summary>
+    /// For each corner the first of its fan: the faces at its point that hang together over edges of two faces.
+    /// </summary>
+    public int[] Fans(CancellationToken cancellationToken)
+    {
+        int[] fans = new int[Corners.Length];
+        for (int corner = 0; corner < fans.Length; corner++)
+            fans[corner] = corner;
+        var seen = new (int Corner, int Next)[EdgeEnds.Count];
+        Array.Fill(seen, (-1, -1));
+        int first = 0;
+        for (int face = 0; face < Sizes.Length; first += Sizes[face++])
+        {
+            if ((face & 0xFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            for (int i = 0; i < Sizes[face]; i++)
+            {
+                int corner = first + i;
+                int next = first + ((i + 1) % Sizes[face]);
+                int edge = Edge[corner];
+                if (IsBorder(edge))
+                    continue;
+                if (seen[edge].Corner < 0)
+                {
+                    seen[edge] = (corner, next);
+                    continue;
+                }
+
+                // The other face walks the edge the other way.
+                Join(corner, seen[edge].Next);
+                Join(next, seen[edge].Corner);
+            }
+        }
+
+        for (int corner = 0; corner < fans.Length; corner++)
+            fans[corner] = Find(corner);
+        return fans;
+
+        int Find(int corner)
+        {
+            while (fans[corner] != corner)
+                corner = fans[corner] = fans[fans[corner]];
+            return corner;
+        }
+
+        void Join(int a, int b)
+        {
+            (a, b) = (Find(a), Find(b));
+            fans[Math.Max(a, b)] = Math.Min(a, b);
+        }
     }
 }

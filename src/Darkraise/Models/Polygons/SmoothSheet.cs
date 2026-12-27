@@ -8,7 +8,8 @@ namespace Darkraise.Models.Polygons;
 /// <param name="values"><paramref name="width"/> numbers for each point.</param>
 /// <param name="width">How many numbers a point has.</param>
 /// <param name="straightBorders">Whether borders stay as they are; else they bend smoothly between their corners.</param>
-internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, bool straightBorders)
+/// <param name="kinds">What becomes of each point: <see cref="FaceGraph.Kinds"/> of the first level, handed on by each.</param>
+internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, bool straightBorders, PointKind[] kinds)
 {
     // The place of each corner within its face.
     private readonly int[] _places = Places(graph.Sizes, graph.Corners.Length);
@@ -16,6 +17,17 @@ internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, b
     public FaceGraph Graph => graph;
 
     public double[] Values => values;
+
+    public PointKind[] Kinds => kinds;
+
+    /// <summary>The sheet of the first level.</summary>
+    public static SmoothSheet Of(
+        FaceGraph graph,
+        double[] values,
+        int width,
+        bool straightBorders,
+        CancellationToken cancellationToken
+    ) => new(graph, values, width, straightBorders, graph.Kinds(straightBorders, cancellationToken));
 
     /// <summary>The number of points one level on.</summary>
     public long RefinedPoints => (long)graph.PointCount + graph.EdgeEnds.Count + graph.Sizes.Length;
@@ -54,11 +66,11 @@ internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, b
             Add(edgePoints, edge, values, b, border ? 0.5 : 0.25);
         }
 
-        PointKind[] kinds = Kinds(out int[] valence, out int[] facesAt);
-        double[] oldPoints = OldPoints(kinds, valence, facesAt, facePoints, faceOf);
+        (int[] valence, int[] facesAt) = Count();
+        double[] oldPoints = OldPoints(valence, facesAt, facePoints, faceOf);
         double[] refined =
         [
-            .. onLimit ? OldOnLimit(kinds, valence, oldPoints, edgePoints, facePoints, faceOf) : oldPoints,
+            .. onLimit ? OldOnLimit(valence, oldPoints, edgePoints, facePoints, faceOf) : oldPoints,
             .. onLimit ? EdgesOnLimit(oldPoints, edgePoints, facePoints, faceOf, cancellationToken) : edgePoints,
             .. onLimit ? FacesOnLimit(oldPoints, edgePoints, facePoints, cancellationToken) : facePoints,
         ];
@@ -85,7 +97,18 @@ internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, b
             FaceGraph.Of(newCorners, squares, refined.Length / width, cancellationToken),
             refined,
             width,
-            straightBorders
+            straightBorders,
+            [
+                .. kinds,
+                .. Enumerable
+                    .Range(0, edges)
+                    .Select(edge =>
+                        !graph.IsBorder(edge) ? PointKind.Inside
+                        : straightBorders ? PointKind.Fixed
+                        : PointKind.Border
+                    ),
+                .. Enumerable.Repeat(PointKind.Inside, sizes.Length),
+            ]
         );
     }
 
@@ -95,13 +118,6 @@ internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, b
     /// same side of it, so a texture's grain and the way they are cut into triangles run on across them.
     /// </summary>
     public int Side(int corner, int face, int i) => graph.Sizes[face] == 4 ? (i + 4 - _places[corner]) % 4 : i;
-
-    private enum PointKind : byte
-    {
-        Inside,
-        Border,
-        Fixed,
-    }
 
     private static int[] Places(int[] sizes, int corners)
     {
@@ -113,43 +129,23 @@ internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, b
         return places;
     }
 
-    private PointKind[] Kinds(out int[] valence, out int[] facesAt)
+    /// <summary>The number of edges and of faces at each point.</summary>
+    private (int[] Valence, int[] FacesAt) Count()
     {
-        valence = new int[graph.PointCount];
-        facesAt = new int[graph.PointCount];
-        int[] borders = new int[graph.PointCount];
-        bool[] torn = new bool[graph.PointCount];
-        for (int edge = 0; edge < graph.EdgeEnds.Count; edge++)
+        int[] valence = new int[graph.PointCount];
+        int[] facesAt = new int[graph.PointCount];
+        foreach ((int a, int b) in graph.EdgeEnds)
         {
-            (int a, int b) = graph.EdgeEnds[edge];
             valence[a]++;
             valence[b]++;
-            if (!graph.IsBorder(edge))
-                continue;
-            borders[a]++;
-            borders[b]++;
-            torn[a] |= graph.IsTorn(edge);
-            torn[b] |= graph.IsTorn(edge);
         }
 
         foreach (int point in graph.Corners)
             facesAt[point]++;
-        var kinds = new PointKind[graph.PointCount];
-        for (int i = 0; i < kinds.Length; i++)
-        {
-            // The corner of a sheet belongs to one face alone and stays; so does a point where borders cross or end.
-            bool bends = borders[i] == 2 && facesAt[i] > 1 && !torn[i] && !straightBorders;
-            kinds[i] =
-                valence[i] == 0 ? PointKind.Fixed
-                : borders[i] == 0 ? PointKind.Inside
-                : bends ? PointKind.Border
-                : PointKind.Fixed;
-        }
-
-        return kinds;
+        return (valence, facesAt);
     }
 
-    private double[] OldPoints(PointKind[] kinds, int[] valence, int[] facesAt, double[] facePoints, int[] faceOf)
+    private double[] OldPoints(int[] valence, int[] facesAt, double[] facePoints, int[] faceOf)
     {
         double[] moved = new double[values.Length];
         for (int i = 0; i < kinds.Length; i++)
@@ -195,14 +191,7 @@ internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, b
         return moved;
     }
 
-    private double[] OldOnLimit(
-        PointKind[] kinds,
-        int[] valence,
-        double[] oldPoints,
-        double[] edgePoints,
-        double[] facePoints,
-        int[] faceOf
-    )
+    private double[] OldOnLimit(int[] valence, double[] oldPoints, double[] edgePoints, double[] facePoints, int[] faceOf)
     {
         double[] limit = new double[oldPoints.Length];
         for (int i = 0; i < kinds.Length; i++)
