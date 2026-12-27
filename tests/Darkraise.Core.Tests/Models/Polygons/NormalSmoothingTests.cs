@@ -1,0 +1,139 @@
+using System.Numerics;
+using Darkraise.Models.Polygons;
+
+namespace Darkraise.Tests.Models.Polygons;
+
+public sealed class NormalSmoothingTests
+{
+    private static readonly EvenNormalsStep Twice = new(2, ["a"]);
+
+    [Fact]
+    public void HowAFaceIsCut_DoesNotCount()
+    {
+        PolygonMesh cube = Polygons.Cube();
+        int[][] faces = [.. cube.Corners.ToArray().Chunk(4)];
+        int[][] cut = [.. faces[1..], [faces[0][0], faces[0][1], faces[0][2]], [faces[0][0], faces[0][2], faces[0][3]]];
+
+        Vector3[] whole = NormalSmoothing.ByPoint(cube);
+        Vector3[] split = NormalSmoothing.ByPoint(Polygons.Of(cube.Points.ToArray(), cut));
+
+        for (int i = 0; i < whole.Length; i++)
+        {
+            AssertNear(Vector3.Normalize(cube.Points.Span[i]), whole[i]);
+            AssertNear(whole[i], split[i]);
+        }
+    }
+
+    [Fact]
+    public void AMeshWithNormals_GivesTheMeanOfTheirs()
+    {
+        PolygonMesh mesh = NormalSmoothing.Even(Polygons.Grid(1, 1), new EvenNormalsStep(1, ["a"]));
+
+        Assert.All(NormalSmoothing.ByPoint(mesh), n => Assert.Equal(Vector3.UnitZ, n));
+    }
+
+    [Fact]
+    public void APointWithoutAFace_HasNoDirection()
+    {
+        PolygonMesh mesh = Polygons.Of([new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(5, 5, 5)], [0, 1, 2]);
+
+        Assert.Equal(Vector3.Zero, NormalSmoothing.ByPoint(mesh)[3]);
+    }
+
+    [Fact]
+    public void ACrease_IsEvenedOutAlongTheEdges()
+    {
+        // Three squares: flat, a slope of 45 degrees, flat. One pass by hand at the first point: its own normal, its
+        // neighbour's along the rim and the one across.
+        Vector3[] points = [new(0, 0, 0), new(1, 0, 0), new(2, 0, 1), new(0, 1, 0), new(1, 1, 0), new(2, 1, 1)];
+        PolygonMesh mesh = Polygons.Of(points, [0, 1, 4, 3], [1, 2, 5, 4]);
+        Vector3 up = Vector3.UnitZ;
+        Vector3 slope = Vector3.Normalize(new Vector3(-1, 0, 1));
+        Vector3 between = Vector3.Normalize(up + slope);
+
+        Vector3[] own = NormalSmoothing.ByPoint(mesh);
+        PolygonMesh even = NormalSmoothing.Even(mesh, new EvenNormalsStep(1, ["a"]));
+
+        AssertNear(between, own[1]);
+        // Point 0 leads to 1 and to 3; point 1 to 0, 2 and 4.
+        AssertNear(Vector3.Normalize(up + between + up), At(even, 0));
+        AssertNear(Vector3.Normalize(between + up + slope + between), At(even, 1));
+        Assert.Equal(mesh.Points.ToArray(), even.Points.ToArray());
+    }
+
+    [Fact]
+    public void ASheetFoldedOntoItself_KeepsBothItsSides()
+    {
+        // The same places twice, the second time turned over; each side bends on its own.
+        PolygonMesh side = Polygons.Grid(3, 3, (x, y) => 0.1f * x * x);
+        int count = side.Points.Length;
+        int[][] faces =
+        [
+            .. side.Corners.ToArray().Chunk(4),
+            .. side.Corners.ToArray().Chunk(4).Select(face => face.Reverse().Select(p => p + count).ToArray()),
+        ];
+        PolygonMesh doubled = Polygons.Of([.. side.Points.ToArray(), .. side.Points.ToArray()], faces);
+
+        PolygonMesh even = NormalSmoothing.Even(doubled, Twice);
+        PolygonMesh alone = NormalSmoothing.Even(side, Twice);
+
+        for (int i = 0; i < count; i++)
+        {
+            AssertNear(At(alone, i), At(even, i));
+            AssertNear(-At(alone, i), At(even, i + count));
+        }
+    }
+
+    [Fact]
+    public void ASheetCutAtASeam_BendsAsIfWhole()
+    {
+        PolygonMesh whole = Polygons.Grid(2, 1, (x, _) => x == 1 ? 0.5f : 0);
+        Vector3[] p = whole.Points.ToArray();
+        // Points 1 and 4 a second time, for the right square alone.
+        PolygonMesh cut = Polygons.Of([.. p, p[1], p[4]], [0, 1, 4, 3], [6, 2, 5, 7]);
+
+        PolygonMesh even = NormalSmoothing.Even(cut, Twice);
+
+        AssertNear(At(even, 1), At(even, 6));
+        AssertNear(At(even, 4), At(even, 7));
+        Assert.True(Vector3.Dot(At(even, 1), Vector3.UnitZ) > 0.999f, At(even, 1).ToString());
+    }
+
+    [Fact]
+    public void OtherMaterials_KeepTheirNormals()
+    {
+        PolygonMesh bent = Polygons.Grid(2, 1, (x, _) => x == 1 ? 0.5f : 0);
+        var mesh = new PolygonMesh
+        {
+            Name = "two",
+            Points = bent.Points,
+            Sizes = bent.Sizes,
+            Corners = bent.Corners,
+            Materials = [new("a", Vector3.One), new("b", Vector3.One)],
+            FaceMaterials = new[] { 0, 1 },
+        };
+        Vector3[] own = NormalSmoothing.ByPoint(mesh);
+
+        PolygonMesh even = NormalSmoothing.Even(mesh, Twice);
+
+        // Points 2 and 5 belong to the second material alone; 1 and 4 to both, so they take part.
+        AssertNear(own[2], At(even, 2));
+        AssertNear(own[5], At(even, 5));
+        Assert.True(Vector3.Distance(own[0], At(even, 0)) > 0.05f);
+    }
+
+    [Fact]
+    public void AStop_IsHeard()
+    {
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => NormalSmoothing.Even(Polygons.Cube(), Twice, stop.Token));
+        Assert.Throws<OperationCanceledException>(() => NormalSmoothing.ByPoint(Polygons.Cube(), stop.Token));
+    }
+
+    private static Vector3 At(PolygonMesh mesh, int point) => mesh.Normals.Span[mesh.Corners.ToArray().AsSpan().IndexOf(point)];
+
+    private static void AssertNear(Vector3 expected, Vector3 actual) =>
+        Assert.True(Vector3.Distance(expected, actual) < 1e-6f, $"{actual}, not {expected}");
+}

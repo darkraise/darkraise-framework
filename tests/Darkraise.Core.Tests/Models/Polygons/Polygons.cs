@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Models.Polygons;
@@ -37,4 +38,59 @@ internal static class Polygons
     /// <summary>Numbers as a file holds them in base64.</summary>
     public static string Base64<T>(params ReadOnlySpan<T> values)
         where T : unmanaged => "\"" + Convert.ToBase64String(MemoryMarshal.AsBytes(values)) + "\"";
+
+    /// <summary>A mesh of one material, "a", with faces of any size.</summary>
+    public static PolygonMesh Of(Vector3[] points, params int[][] faces) =>
+        new()
+        {
+            Name = "mesh",
+            Points = points,
+            Sizes = faces.Select(face => face.Length).ToArray(),
+            Corners = faces.SelectMany(face => face).ToArray(),
+            Materials = [new PolygonMaterial("a", Vector3.One)],
+        };
+
+    /// <summary>The same mesh with one UV layer, "UVMap".</summary>
+    public static PolygonMesh With(PolygonMesh mesh, params Vector2[] uvs) =>
+        new()
+        {
+            Name = mesh.Name,
+            Points = mesh.Points,
+            Sizes = mesh.Sizes,
+            Corners = mesh.Corners,
+            Materials = mesh.Materials,
+            Uvs = [new PolygonLayer<Vector2>("UVMap", uvs)],
+        };
+
+    /// <summary>A cube from -1 to 1.</summary>
+    public static PolygonMesh Cube() =>
+        Of(
+            [.. Enumerable.Range(0, 8).Select(i => new Vector3((i & 1) * 2 - 1, (i & 2) - 1, ((i & 4) / 2) - 1))],
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 4, 6, 2],
+            [1, 3, 7, 5]
+        );
+
+    /// <summary>Squares of one metre side by side, row by row, as high as <paramref name="height"/> says.</summary>
+    public static PolygonMesh Grid(int columns, int rows, Func<int, int, float>? height = null)
+    {
+        int width = columns + 1;
+        Vector3[] points =
+        [
+            .. Enumerable
+                .Range(0, width * (rows + 1))
+                .Select(i => new Vector3(i % width, i / width, height?.Invoke(i % width, i / width) ?? 0)),
+        ];
+        int[][] faces =
+        [
+            .. Enumerable
+                .Range(0, columns * rows)
+                .Select(i => (i / columns * width) + (i % columns))
+                .Select(first => new[] { first, first + 1, first + width + 1, first + width }),
+        ];
+        return Of(points, faces);
+    }
 }
