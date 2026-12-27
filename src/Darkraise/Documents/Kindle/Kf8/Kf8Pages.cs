@@ -69,7 +69,7 @@ internal sealed partial class Kf8Pages : IMobiPages
             var names = new Dictionary<int, string>();
             int body = Math.Max(pages[i].IndexOf("<body", StringComparison.OrdinalIgnoreCase), 0);
             // A link to what is before the text leads to the whole document.
-            string marked = MarkupPlaces.Mark(pages[i], places[i].Where(place => place > body), names);
+            string marked = MarkupPlaces.Mark(pages[i], places[i].Where(place => place > body), _encoding, names);
             _pages.Add(new Page(string.Create(CultureInfo.InvariantCulture, $"text/part{i + 1:0000}.xhtml"), marked, names));
         }
 

@@ -94,6 +94,7 @@ internal sealed partial class MobiPages : IMobiPages
             string part = MarkupPlaces.Mark(
                 text[start..end],
                 places.GetViewBetween(start, last).Select(place => place - start),
+                _encoding,
                 names
             );
             string path = string.Create(CultureInfo.InvariantCulture, $"text/part{i + 1:0000}.xhtml");

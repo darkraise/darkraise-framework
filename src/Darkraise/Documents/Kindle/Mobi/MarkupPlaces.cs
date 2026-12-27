@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -18,8 +19,9 @@ internal static partial class MarkupPlaces
     /// <summary>Gives the text with the names in it.</summary>
     /// <param name="text">The text.</param>
     /// <param name="places">The places.</param>
-    /// <param name="names">Takes the name of each place.</param>
-    internal static string Mark(string text, IEnumerable<int> places, Dictionary<int, string> names)
+    /// <param name="encoding">What the bytes of the names mean.</param>
+    /// <param name="names">Takes the name of each place that can have one.</param>
+    internal static string Mark(string text, IEnumerable<int> places, Encoding encoding, Dictionary<int, string> names)
     {
         var known = new Dictionary<int, string>();
         var added = new List<(int At, string Text)>();
@@ -28,7 +30,7 @@ internal static partial class MarkupPlaces
             (int at, int length) = FindTag(text, Math.Clamp(place, 0, text.Length));
             if (!known.TryGetValue(at, out string? name))
             {
-                name = NameIn(text.AsSpan(at, length));
+                name = NameIn(text.AsSpan(at, length), encoding);
                 if (name is null)
                 {
                     name = $"p{place}";
@@ -38,7 +40,8 @@ internal static partial class MarkupPlaces
                 known.Add(at, name);
             }
 
-            names[place] = name;
+            if (name.Length > 0)
+                names[place] = name;
         }
 
         added.Sort((one, other) => one.At.CompareTo(other.At));
@@ -93,12 +96,15 @@ internal static partial class MarkupPlaces
         return at;
     }
 
-    private static string? NameIn(ReadOnlySpan<char> tag)
+    // As the reader of the markup gives it later; empty where nothing is left of it then.
+    private static string? NameIn(ReadOnlySpan<char> tag, Encoding encoding)
     {
         if (tag.IsEmpty)
             return null;
         Match name = NamePattern().Match(tag.ToString());
-        return name.Success ? name.Groups[1].Value : null;
+        return name.Success
+            ? LooseXml.Clean(WebUtility.HtmlDecode(encoding.GetString(Encoding.Latin1.GetBytes(name.Groups[1].Value))))
+            : null;
     }
 
     [GeneratedRegex("""(?:\sid|^<a\s(?:[^>]*\s)?name)\s*=\s*["']?([^"'\s>/]+)""", RegexOptions.IgnoreCase)]

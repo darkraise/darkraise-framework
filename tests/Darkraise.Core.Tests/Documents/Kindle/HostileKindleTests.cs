@@ -87,17 +87,31 @@ public sealed class HostileKindleTests
         Assert.Throws<ImageLimitExceededException>(() => new MobiMarkup(_ => null, _ => null).Fill(body, source));
     }
 
+    [Fact]
+    public void A_link_to_a_name_that_is_not_plain_leads_to_it()
+    {
+        const string Start = "<a filepos=0000000060>Go</a>";
+        using KindleBook book = OpenOld($"{Start.PadRight(60)}<p id=\"é&amp;\u0001b\">There.</p>");
+
+        string page = Encoding.UTF8.GetString(book.ReadResource(book.Sections[0].Path));
+
+        Assert.Contains("href=\"part0001.xhtml#é&amp;b\"", page);
+        Assert.Contains("<p id=\"é&amp;b\">", page);
+    }
+
     private static KindleBook OpenOld(string text)
     {
         byte[][] records = Records("old.mobi");
+        byte[] bytes = Encoding.UTF8.GetBytes(text);
         int old = BinaryPrimitives.ReadUInt16BigEndian(records[0].AsSpan(8));
         // The text as it is, in one record; the others stay, empty, so that the numbers of the files are still right.
         BinaryPrimitives.WriteUInt16BigEndian(records[0], 1);
-        BinaryPrimitives.WriteUInt32BigEndian(records[0].AsSpan(4), (uint)text.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(records[0].AsSpan(4), (uint)bytes.Length);
         BinaryPrimitives.WriteUInt16BigEndian(records[0].AsSpan(8), 1);
+        BinaryPrimitives.WriteUInt32BigEndian(records[0].AsSpan(28), 65001);
         BinaryPrimitives.WriteUInt32BigEndian(records[0].AsSpan(240), 0);
         for (int i = 1; i <= old; i++)
-            records[i] = i == 1 ? Encoding.UTF8.GetBytes(text) : [];
+            records[i] = i == 1 ? bytes : [];
         return KindleBook.Open(ByteSource.FromMemory(Join(records, Read("old.mobi"))));
     }
 
