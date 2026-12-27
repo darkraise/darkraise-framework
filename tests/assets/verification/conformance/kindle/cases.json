@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "samples": {
+    "old.mobi": {
+      "format": "Mobi",
+      "pages": [
+        "OnecaféTwo.Three,two,three,two.",
+        "SecondAnentry",
+        "ContentsOneSecond"
+      ],
+      "titles": [
+        "One",
+        " Second"
+      ]
+    },
+    "old-index.mobi": {
+      "format": "Mobi",
+      "pages": [
+        "OnecaféTwo.Three,two,three,two.",
+        "SecondAnentry",
+        "ContentsOneSecond"
+      ],
+      "titles": [
+        "One",
+        " Second"
+      ]
+    },
+    "old-phrases.mobi": {
+      "format": "Mobi",
+      "pages": [
+        "OnecaféTwo.Three,two,three,two.",
+        "SecondAnentry",
+        "ContentsOneSecond"
+      ],
+      "titles": [
+        "One",
+        " Second"
+      ]
+    },
+    "new.azw3": {
+      "format": "Kf8",
+      "pages": [
+        "First–partSeethere.",
+        "Beforeit.Thesecondpart,thesecondpart."
+      ],
+      "titles": [
+        "One",
+        "Two",
+        " In two"
+      ]
+    },
+    "new-plain.azw3": {
+      "format": "Kf8",
+      "pages": [
+        "First–partSeethere.",
+        "Beforeit.Thesecondpart,thesecondpart."
+      ],
+      "titles": [
+        "One",
+        "Two",
+        " In two"
+      ]
+    },
+    "new-phrases.azw3": {
+      "format": "Kf8",
+      "pages": [
+        "First–partSeethere.",
+        "Beforeit.Thesecondpart,thesecondpart."
+      ],
+      "titles": [
+        "One",
+        "Two",
+        " In two"
+      ]
+    },
+    "both.mobi": {
+      "format": "Kf8",
+      "pages": [
+        "First–partSeethere.",
+        "Beforeit.Thesecondpart,thesecondpart."
+      ],
+      "titles": [
+        "One",
+        "Two",
+        " In two"
+      ]
+    },
+    "text.pdb": {
+      "format": "PalmDoc",
+      "pages": [
+        "Aline&another.The<second>line."
+      ],
+      "titles": []
+    },
+    "locked.mobi": {
+      "isRefused": true
+    },
+    "11.kf8.images.mobi": {
+      "format": "Kf8",
+      "length": 132120,
+      "sha256": "abffbefacfde9551faac32edfe346cc209090c2e1528dbda404ea41599bb36c3"
+    },
+    "11.kindle.images.mobi": {
+      "format": "Mobi",
+      "length": 132120,
+      "sha256": "abffbefacfde9551faac32edfe346cc209090c2e1528dbda404ea41599bb36c3"
+    },
+    "84.kf8.images.mobi": {
+      "format": "Kf8",
+      "length": 359257,
+      "sha256": "e1f4b3d161d4c4df8809d67805dafad3ed85196a27b4793398d31d6363271349"
+    },
+    "84.kindle.images.mobi": {
+      "format": "Mobi",
+      "length": 359257,
+      "sha256": "e1f4b3d161d4c4df8809d67805dafad3ed85196a27b4793398d31d6363271349"
+    }
+  }
+}

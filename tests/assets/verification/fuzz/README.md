@@ -206,6 +206,12 @@ the target.
 paths are safe, and an archive with pictures is opened as a comic. `seeds/` holds an archive for each method and filter: the
 RAR ones are from the tests of libarchive and SharpCompress (`conformance/archives`), the others were written for the target.
 
+## The Kindle target
+
+`kindle-read` takes a Kindle book up to 64 KiB (`KindleReadTarget.cs`). Its documents are well formed and the same when they are
+read again, and the table of contents and the cover lead to files it has. `seeds/` holds the small books that
+`tools/conformance/kindle_generate.py` writes with `--seeds`.
+
 ## The SVG drawing target
 
 `svg-draw` takes the whole input as an SVG document and draws it on a picture of 40 by 40 pixels with one small font

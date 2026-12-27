@@ -866,6 +866,17 @@ is taken out. Files damaged on purpose are left out; the fuzz target covers such
 
 To regenerate, run `python3 tools/conformance/archives_generate.py LIBARCHIVE SHARPCOMPRESS TOOLS`, which keeps the reasons.
 
+## Kindle corpus
+
+`kindle/cases/kindle.zip` holds two books of Project Gutenberg, each as the KF8 and the older file its site offers, and nine
+small books the generator writes itself, one for each part of the formats. `cases.json` holds for the first the hash of the text
+of the EPUB of the same book, without white space, and for the others their text and table of contents.
+`KindleConformanceTests` compares them, and checks that every link leads to a place that is there. The small books were read
+with libmobi's `mobitool` when they were made, which gave the same parts.
+
+To regenerate, run `python3 tools/conformance/kindle_generate.py FOLDER`; the tool names the files it needs. With `--seeds DIR` it
+writes the small books for the fuzz target `kindle-read` too.
+
 ## PDF corpus
 
 `pdf/cases/pdfium.zip` holds the PDF files of PDFium's tests, unchanged (`source.json`), and under `made/` six that qpdf wrote for

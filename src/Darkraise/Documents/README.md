@@ -7,7 +7,7 @@ modules, and the file-format failures of `Darkraise.Imaging`; its comics also re
 
 `IBook` is a book of any format as a reader or a converter needs it: `Metadata`, `Sections` (XHTML documents in reading
 order), `Resources`, `Navigation`, `CoverPath` and `IsRightToLeft`; `ReadResource(path)` gives the bytes of a file.
-`EpubPackage`, `FictionBookFile` and `ComicBook` implement it, and each writer takes it:
+`EpubPackage`, `FictionBookFile`, `KindleBook` and `ComicBook` implement it, and each writer takes it:
 
 ```csharp
 using FictionBookFile book = FictionBookFile.Read("book.fb2");
@@ -62,6 +62,26 @@ rest as it is; `Save` writes it, packed or not.
   `custom-info`. A date of publication is written as its year.
 
 Files written by `From` follow the FictionBook 2.2 schema, but for a place in a series that is no whole number.
+
+## Kindle books (`Darkraise.Documents.Kindle`)
+
+```csharp
+using KindleBook book = KindleBook.Open("book.azw3");
+EpubWriter.Write(book, "book.epub");
+```
+
+`KindleBook` reads `.mobi`, `.prc`, `.azw` and `.azw3` files and the text files of Palm devices; it writes none.
+
+- **Formats:** `Format` tells the one of the book. A file that has a book twice, as old HTML and as KF8, gives the KF8 one, or
+  the old one when the other is damaged.
+- **Old books** are HTML 3, which becomes XHTML: attributes for the look become styles, and page breaks divide the text into
+  documents. Without an index of its own, such a book has the contents that its contents page lists.
+- **KF8 books** keep their documents and styles; what links to a place or a file by its number links to its path instead.
+- **Not read:** books with a copy protection, KFX (`.kfx`), Topaz (`.azw1`, `.tpz`) and PDF files in a Kindle container. Each throws
+  `UnsupportedFormatException`.
+- `KindleOptions` limits the size of the unpacked text and of each file.
+
+After [foliate-js](https://github.com/johnfactotum/foliate-js). The samples are in `conformance/kindle`.
 
 ## Comics (`Darkraise.Documents.Comics`)
 

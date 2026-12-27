@@ -1053,6 +1053,17 @@
       "passCriteriaRef": "conformance/archives"
     },
     {
+      "id": "conformance.kindle",
+      "kind": "corpus",
+      "requirementIds": ["R70"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/kindle/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "kindle_generate.py: two books of Project Gutenberg (public domain in the USA) in both formats its site offers, whose text has to be that of the EPUB beside them, and nine small books the tool writes for the parts of the formats, in one archive; cases.json holds what each must give",
+      "passCriteriaRef": "conformance/kindle"
+    },
+    {
       "id": "conformance.epub",
       "kind": "corpus",
       "requirementIds": ["R69"],
@@ -2233,6 +2244,18 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/archive-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.kindle-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/kindle-read/**",
       "storage": "git",
       "gate": "commit"
     },

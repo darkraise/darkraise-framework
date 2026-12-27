@@ -3,6 +3,8 @@ using Darkraise.Documents;
 using Darkraise.Documents.Epub;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Documents.FictionBook;
+using Darkraise.Documents.Kindle;
+using Darkraise.IO;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -16,8 +18,31 @@ internal static class DocumentsChecks
         <body name="notes"><section id="n"><p>Note</p></section></body></FictionBook>
         """;
 
-    internal static void Register(List<Check> checks) =>
+    internal static void Register(List<Check> checks)
+    {
         checks.Add(new("Documents", "A FictionBook becomes a valid EPUB and comes back", Convert));
+        checks.Add(new("Documents", "Text for Palm devices is read", ReadPalmText));
+    }
+
+    private static void ReadPalmText(CheckContext context)
+    {
+        byte[] text = "A line & another."u8.ToArray();
+        byte[] file = new byte[78 + 16 + 2 + 16 + text.Length];
+        "Palm"u8.CopyTo(file);
+        "TEXtREAd"u8.CopyTo(file.AsSpan(60));
+        file[77] = 2;
+        file[81] = 96;
+        file[89] = 112;
+        file[97] = 1;
+        file[103] = (byte)text.Length;
+        file[105] = 1;
+        file[106] = 16;
+        text.CopyTo(file, 112);
+
+        using KindleBook book = KindleBook.Open(ByteSource.FromMemory(file));
+        string page = Encoding.UTF8.GetString(book.ReadResource(book.Sections[0].Path));
+        context.Require(page.Contains("<p>A line &amp; another.</p>", StringComparison.Ordinal), $"the page is '{page}'");
+    }
 
     private static void Convert(CheckContext context)
     {
