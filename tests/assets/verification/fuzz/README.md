@@ -262,7 +262,7 @@ source under its own budgets (`seeds/jxl.jxl`).
 the input as a set of reference pictures, measures it and checks that the set's own text is taken and reads back with
 the same hash; then it reads it as a figure, builds it, paints it, gives it its bones and its walk, writes it as a
 GLB, looks for faults of the mesh and of the walk and for places where a part comes through another (sides of 256
-pixels, 64 for a figure more than twice as wide as high), and compares outlines and colours with its pictures. A
+pixels), and compares outlines and colours with its pictures. A
 `FileFormatException` ends its step only, but for a set's own text, which no one may refuse; any other exception is a
 finding. Every picture the file names is one of 48 by 64 pixels that the target makes itself: a dark box on a grey
 ground, over which each seven bytes after a zero byte in the input paint a rectangle (left, top, width, height, red,

@@ -93,6 +93,22 @@ public sealed class FigureReadTargetTests
         Assert.All(places, place => Assert.Equal("body", place.Around));
     }
 
+    [Fact]
+    public void Of_a_figure_much_wider_than_high_the_target_finds_places_too()
+    {
+        // Two metres high and six wide.
+        const string Wide = """
+            { "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+              { "name": "body", "shape": "loft", "rows": { "0": [-300, 300, -40, 40], "200": [-300, 300, -40, 40] } },
+              { "name": "pin", "shape": "tube", "path": [[0, -20, 100, 4], [0, -40.9, 100, 0.6]] } ] }
+            """;
+        Model figure = FigureBuilder
+            .Build(FigureFile.Read(Encoding.UTF8.GetBytes(Wide), _ => throw new FileNotFoundException()))
+            .Model;
+
+        Assert.Contains(PartSpecks.Find(figure, FigureReadTarget.SpecksHeight).All, place => place.Part == "pin");
+    }
+
     private static void Make(ReadOnlyMemory<byte> json, byte[] picture)
     {
         FigureFile file = FigureFile.Read(json, Open, FigureReadTarget.Limits);

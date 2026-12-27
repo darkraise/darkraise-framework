@@ -173,6 +173,11 @@ internal sealed class Measured
         else
         {
             specks = PartSpecks.Find(inParts.Value, cancellationToken: cancellationToken);
+            if (specks.NotJudged.Count > 0)
+                notMeasured["specks"] =
+                    $"the material of {string.Join(", ", specks.NotJudged.Take(MostNotes).Select(part => $"'{part}'"))}"
+                    + (specks.NotJudged.Count > MostNotes ? $" and {specks.NotJudged.Count - MostNotes} more" : "")
+                    + " cuts holes into it: neither what comes through there is told nor where it comes through others";
             steps.Done("specks");
         }
 

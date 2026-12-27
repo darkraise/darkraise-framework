@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Numerics;
 using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Building;
@@ -56,9 +55,6 @@ public static class FigureReadTarget
     /// The height the sides are drawn at to find what comes through: a place of up to 5 pixels is small enough there.
     /// </summary>
     internal const int SpecksHeight = 256;
-
-    /// <summary>The height for a figure much wider than high, whose sixteen sides are up to eight times as wide as high.</summary>
-    private const int WideSpecksHeight = 64;
 
     /// <summary>The limits every run reads with, built on each access (see <see cref="Target"/>).</summary>
     // Built on every access, never in a static initializer: under a campaign, instrumented code may run only once the
@@ -153,9 +149,7 @@ public static class FigureReadTarget
             using var glb = new MemoryStream();
             GlbWriter.Write(built.Model, glb, null, token);
             _ = MeshFaults.Find(built.Model, token);
-            Vector3 size = ModelGeometry.Bounds(built.Model).Size;
-            bool isWide = Math.Max(size.X, size.Z) > 2 * size.Y;
-            _ = PartSpecks.Find(built.Model, isWide ? WideSpecksHeight : SpecksHeight, token);
+            _ = PartSpecks.Find(built.Model, SpecksHeight, token);
             if (figure.IsWalking)
                 _ = MotionFaults.Find(built.Model, built.Model.Animations[0], figure.MetresPerDot, token);
             if (figure.References is not { } references || !IsNear(references))

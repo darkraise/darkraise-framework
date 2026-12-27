@@ -167,6 +167,41 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public void Compare_names_the_parts_with_holes_for_which_it_cannot_tell_that()
+    {
+        // The body is the first part with a material, the pin the last.
+        Model pinned = new MadeFigure(220)
+            .Box("body", -20, 20, -10, 10, 60, 220)
+            .Coloured(190, 40, 40)
+            .Oval("pin", 5, -8, 150, 10, 4.1, 10)
+            .Coloured(40, 40, 190)
+            .Build();
+        ModelMaterial cut = pinned.Materials[0] with
+        {
+            AlphaMode = Darkraise.Models.AlphaMode.Mask,
+            BaseColorTexture = new TextureSlot(0, 0),
+        };
+        var laced = new Model
+        {
+            Nodes = pinned.Nodes,
+            SceneRoots = pinned.SceneRoots,
+            Meshes = pinned.Meshes,
+            Materials = [cut, pinned.Materials[1]],
+            Textures = [new ModelTexture(0, TextureSampler.Default)],
+            Images = [new ModelImage { MimeType = "image/png", Data = new DrawnPicture(2, 2).Png() }],
+        };
+        using (FileStream file = File.Create(In("laced.glb")))
+            GlbWriter.Write(laced, file);
+
+        (_, JsonElement answer) = Run("compare", In("laced.glb"), "--views", WriteViews(), "--out", In("out"));
+
+        Assert.Equal(0, answer.GetProperty("specks").GetProperty("count").GetInt32());
+        string why = answer.GetProperty("notMeasured").GetProperty("specks").GetString()!;
+        Assert.Contains("body", why, StringComparison.Ordinal);
+        Assert.DoesNotContain("pin", why, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_names_the_places_where_a_part_comes_through_another()
     {
         const string Pinned = """

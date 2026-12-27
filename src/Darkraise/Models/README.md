@@ -316,8 +316,9 @@ An outline does not see everything: a flat face in front of the right silhouette
 `PartSpecks.Find` names the small places where one part comes through another at rest, such as the tip of a lock that went
 through a collar: it looks at any model from sixteen sides, and each `PartSpeck` tells both parts, the place, its size and the
 turn it is seen best from, the largest first. A button that lies whole on a coat is none, and neither is a neck seen between
-two locks. A part is a node, so a model of one mesh is taken apart with `ModelPieces.TakeApart` first. It is a list to look
-at and not a verdict: in hair some are meant.
+two locks. A part is a node, so a model of one mesh is taken apart with `ModelPieces.TakeApart` first. Parts whose
+material cuts holes into them, as a card of lashes has, are not judged: `NotJudged` names them. It is a list to look at and
+not a verdict: in hair some are meant.
 
 ## Building a figure
 

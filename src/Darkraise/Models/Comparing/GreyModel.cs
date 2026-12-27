@@ -113,6 +113,14 @@ internal static class GreyModel
             ? material
             : null;
 
+    /// <summary>
+    /// Whether a primitive's material can cut holes into it: with a picture or with the alpha of its points. A material that
+    /// has neither shows all of the surface or nothing of it.
+    /// </summary>
+    public static bool HasHoles(Model model, MeshPrimitive primitive) =>
+        MaskOf(model, primitive) is ModelMaterial mask
+        && (mask.BaseColorTexture is not null || !primitive.Colors.IsEmpty || mask.BaseColorFactor.W < mask.AlphaCutoff);
+
     /// <summary>The picture in white with its own alpha, or no picture when it cannot be read: then it is drawn without.</summary>
     private static ModelImage Whitened(ModelImage image, CancellationToken cancellationToken)
     {

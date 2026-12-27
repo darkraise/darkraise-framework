@@ -155,6 +155,23 @@ public sealed class HairShapeTests
         Assert.True(named[0] < named[1]);
     }
 
+    [Fact]
+    public void LocksThatWouldCross_BecauseOneIsShorterAndTurnsSooner_AreRefused_WithBothAngles()
+    {
+        // The flow is the same for all, so the locks end side by side; on the way the short one passes the long one.
+        const string Sweep = "\"locks\": 12, \"uneven\": 0, \"tuck\": 0, \"tips\": 0, \"crown\": 36, \"flow\": 20, ";
+
+        var error = Assert.ThrowsAny<FileFormatException>(() =>
+            Build(Sweep + "\"hem\": { \"0\": 45, \"40\": 50, \"60\": 95, \"180\": 98 }")
+        );
+        Build(Sweep + "\"hem\": { \"0\": 45, \"180\": 98 }");
+
+        Assert.StartsWith("parts[1].flow: ", error.Message, StringComparison.Ordinal);
+        double[] named = [.. error.Message.Split(' ').Where(word => char.IsAsciiDigit(word[0])).Select(Figures.Number)];
+        Assert.InRange(named[0], 0, 60);
+        Assert.InRange(named[1], named[0], 60);
+    }
+
     [Theory]
     [InlineData("\"flow\": 361", "flow")]
     [InlineData("\"flow\": { \"-70\": 3 }", "flow.-70")]
@@ -261,7 +278,7 @@ public sealed class HairShapeTests
     public void AFringe_HasTheSameBytesTwice_AndHearsAStop()
     {
         const string Fringe =
-            "\"hem\": { \"0\": 60, \"80\": 80, \"290\": 70 }, \"arc\": [-70, 80], \"flow\": { \"0\": 25, \"80\": 15, \"290\": 10 }";
+            "\"tips\": 3, \"hem\": { \"0\": 60, \"80\": 80, \"290\": 70 }, \"arc\": [-70, 80], \"flow\": { \"0\": 25, \"80\": 15, \"290\": 10 }";
 
         Assert.Equal(Build(Fringe).Glb(), Build(Fringe).Glb());
         Assert.Throws<OperationCanceledException>(() => Make(Fringe, new CancellationToken(true)));

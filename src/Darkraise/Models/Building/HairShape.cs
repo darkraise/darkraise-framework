@@ -30,7 +30,7 @@ internal sealed class HairShape : Shape
     private static readonly FormatKey Flow = new(
         "flow",
         "degrees, or { \"<degrees>\": degrees, … }",
-        "How far a lock has gone round the head by the time it reaches the hem, from -360 to 360: towards greater angles, below 0 the other way. In a table each lock takes the number of the angle where it leaves the crown; a table up to 180 degrees counts for both sides and turns them opposite ways, as in a mirror, so locks that sweep towards the back need 0 at 180 and those that sweep towards the front 0 at 0, or the two sides cross there, while one number turns all the same way. hem counts where the lock ends. With tips a lock's edges end higher and so earlier on this way, which bends its tip like a hook. 0 when missing: straight down."
+        "How far a lock has gone round the head by the time it reaches the hem, from -360 to 360: towards greater angles, below 0 the other way. In a table each lock takes the number of the angle where it leaves the crown; a table up to 180 degrees counts for both sides and turns them opposite ways, as in a mirror, so locks that sweep towards the back need 0 at 180 and those that sweep towards the front 0 at 0, or the two sides cross there, while one number turns all the same way. What ends higher turns sooner, so a steep hem, or long tips on short uneven locks, can make neighbours cross as well. Locks that would cross are refused. hem counts where the lock ends. With tips a lock's edges end higher and so earlier on this way, which bends its tip like a hook. 0 when missing: straight down."
     );
     private static readonly FormatKey Arc = new(
         "arc",
@@ -124,6 +124,7 @@ internal sealed class HairShape : Shape
 
     private readonly PartRef _over;
     private readonly FileNode _node;
+    private readonly FileNode? _flow;
     private readonly (double X, double Y) _parting;
     private readonly LoftShape.AngleTable _hem;
     private readonly (double From, double To)? _arc;
@@ -156,6 +157,7 @@ internal sealed class HairShape : Shape
         _crown = Crown.Find(node)?.Number(-Far, Far);
         _columns = Columns.Read(node) ?? 6;
         _steps = Steps.Read(node) ?? 17;
+        _flow = Flow.Find(node);
         _strands = ReadStrands(new Dice(Dice.Seed.Read(node) ?? 1));
     }
 
@@ -186,6 +188,7 @@ internal sealed class HairShape : Shape
             );
         if (!hull.Holds(_parting.X, _parting.Y, crown))
             throw _node.Refuse("the parting lies outside the hull at the crown's row");
+        RefuseCrossings(crown, cancellationToken);
 
         var places = new List<Spot>((int)Points);
         for (int row = 0; row < _steps; row++)
@@ -225,13 +228,55 @@ internal sealed class HairShape : Shape
         double tucked = _tuck * Math.Pow(Math.Clamp((down - 0.6) / 0.4, 0, 1), 2);
         // It leaves the crown straight down and goes on evenly from about half the way. The strands of a lock go side by
         // side, so one that ends above the lock's tip has not come round as far: that bends the tip like a hook.
-        double most = Math.Max(crown + 1, strand.Hem) - crown;
-        double gone = way * Math.Pow(most / (Math.Max(crown + 1, strand.Tip) - crown), 1 / 1.2);
-        double turned = strand.Flow * gone * gone * (2 - gone);
+        double most = WayOf(strand.Hem, crown);
+        double gone = way * Math.Pow(most / WayOf(strand.Tip, crown), 1 / 1.2);
+        double turned = Turned(strand, gone);
         double at = crown + (most * down);
         Spot on = hull.OvalAt(at, at, strand.Angle + turned);
         Spot outward = (on with { R = 0 } - hull.MiddleAt(at) with { R = 0 }).Unit();
         return on + (outward * (strand.Groove - tucked - wall));
+    }
+
+    /// <summary>How far it is from the crown down to a row, at least one dot.</summary>
+    private static double WayOf(double row, double crown) => Math.Max(crown + 1, row) - crown;
+
+    /// <summary>How many degrees a strand has turned when it has gone this share of the way to its tip.</summary>
+    private static double Turned(Strand strand, double gone) => strand.Flow * gone * gone * (2 - gone);
+
+    /// <summary>
+    /// Refuses neighbours that pass each other on the way, at any row both of them reach: the skin would fold over itself.
+    /// The one with the shorter way turns sooner, so that happens though they end side by side.
+    /// </summary>
+    private void RefuseCrossings(double crown, CancellationToken cancellationToken)
+    {
+        if (_flow is not FileNode flow)
+            return;
+        int rows = _steps - CapRows;
+        for (int j = 0; j < _strands.Length; j++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Strand one = _strands[j];
+            bool isLast = j + 1 == _strands.Length;
+            if (isLast && _arc is not null)
+                break;
+            Strand next = isLast ? _strands[0] with { Angle = _strands[0].Angle + 360 } : _strands[j + 1];
+            double both = Math.Min(WayOf(one.Hem, crown), WayOf(next.Hem, crown));
+            for (int row = 1; row <= rows; row++)
+            {
+                double down = both * row / rows;
+                if (AngleAt(next, down) > AngleAt(one, down))
+                    continue;
+                throw flow.Refuse(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"the hair that leaves the crown at {one.Angle:0.#} and at {next.Angle:0.#} degrees would cross on its way down: the shorter one turns sooner, so make them more alike in length, with hem, tips or uneven, or give less flow there"
+                    )
+                );
+            }
+        }
+
+        double AngleAt(Strand strand, double down) =>
+            strand.Angle + Turned(strand, Math.Pow(down / WayOf(strand.Tip, crown), 1 / 1.2));
     }
 
     /// <summary>Closes hair that goes all round: two rings further in and up, where they are not seen, and lids.</summary>
@@ -321,8 +366,7 @@ internal sealed class HairShape : Shape
     /// <summary>The strands of a row: those of all locks, and for an arc the last lock's far edge.</summary>
     private Strand[] ReadStrands(Dice dice)
     {
-        FileNode? flowNode = Flow.Find(_node);
-        LoftShape.AngleTable? flow = flowNode is FileNode table ? new LoftShape.AngleTable(table, 360) : null;
+        LoftShape.AngleTable? flow = _flow is FileNode table ? new LoftShape.AngleTable(table, 360) : null;
         LoftShape.AngleTable? lean = Lean.Find(_node) is FileNode leanNode ? new LoftShape.AngleTable(leanNode, 1) : null;
         double[] uneven = [.. dice.Next(_locks).Select(number => number * 0.4 * _uneven)];
         double[] longer = [.. dice.Next(_locks).Select(number => number * 2 * _uneven * _tips)];
@@ -362,7 +406,7 @@ internal sealed class HairShape : Shape
                 break;
             Strand next = isLast ? strands[0] with { Angle = strands[0].Angle + 360 } : strands[j + 1];
             if (next.Angle + next.Flow <= one.Angle + one.Flow)
-                throw flowNode!.Value.Refuse(
+                throw _flow!.Value.Refuse(
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"the hair that leaves the crown at {one.Angle:0.#} and at {next.Angle:0.#} degrees would cross on its way down: let the flow fall by less than a degree for each degree round the head"

@@ -20,6 +20,9 @@ internal sealed class SpeckSearch
     /// <summary>How far under that skin it may lie just beyond the edge, in pixels: a steep one sinks as much within one.</summary>
     private const double Touching = 2;
 
+    /// <summary>After how many pixels a stop is asked for again: some hundredths of a second.</summary>
+    private const int MostBetweenStops = 1 << 20;
+
     private readonly Model _model;
     private readonly IReadOnlyList<int> _nodes;
     private readonly SideViews _views;
@@ -43,6 +46,9 @@ internal sealed class SpeckSearch
     private readonly List<int> _around = [];
     private readonly Stack<int> _pending = [];
     private int _width;
+
+    /// <summary>The pixels looked at since a stop was last asked for: a triangle may be as large as the side.</summary>
+    private int _looked;
 
     /// <param name="model">The model.</param>
     /// <param name="nodes">The node of every part, which has the number of its place here, counted from 1.</param>
@@ -237,7 +243,7 @@ internal sealed class SpeckSearch
         float[] weights = [.. mesh.Weights];
         foreach (MeshPrimitive primitive in mesh.Primitives)
         {
-            if (GreyModel.MaskOf(_model, primitive) is not null)
+            if (GreyModel.HasHoles(_model, primitive))
                 continue;
             Vector3[] points = placement.Positions(primitive, weights);
             for (int i = 0; i < points.Length; i++)
@@ -256,12 +262,28 @@ internal sealed class SpeckSearch
                 if (t % 3072 == 0)
                     cancellationToken.ThrowIfCancellationRequested();
                 if (indices[t] < points.Length && indices[t + 1] < points.Length && indices[t + 2] < points.Length)
-                    DrawTriangle(part, box, isAlone, points[indices[t]], points[indices[t + 1]], points[indices[t + 2]]);
+                    DrawTriangle(
+                        part,
+                        box,
+                        isAlone,
+                        points[indices[t]],
+                        points[indices[t + 1]],
+                        points[indices[t + 2]],
+                        cancellationToken
+                    );
             }
         }
     }
 
-    private void DrawTriangle(int part, in Box box, bool isAlone, Vector3 a, Vector3 b, Vector3 c)
+    private void DrawTriangle(
+        int part,
+        in Box box,
+        bool isAlone,
+        Vector3 a,
+        Vector3 b,
+        Vector3 c,
+        CancellationToken cancellationToken
+    )
     {
         Vector3 low = Vector3.Min(a, Vector3.Min(b, c));
         Vector3 high = Vector3.Max(a, Vector3.Max(b, c));
@@ -276,6 +298,13 @@ internal sealed class SpeckSearch
             return;
         for (int y = top; y <= bottom; y++)
         {
+            _looked += right - left + 1;
+            if (_looked >= MostBetweenStops)
+            {
+                _looked = 0;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             for (int x = left; x <= right; x++)
             {
                 double ofA = Twice(b, c, x + 0.5, y + 0.5) / area;

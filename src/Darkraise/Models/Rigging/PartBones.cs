@@ -130,7 +130,7 @@ internal sealed class PartBones
         {
             Strength.RefusePlaces(node);
             if (table is FileNode own)
-                throw own.Refuse("a melt has no table: " + Strength.NoPlaces);
+                throw own.Refuse($"a melt has no table: {Strength.NoPlaces}; say where with 'rows' or 'between' instead");
         }
 
         var strength = new Strength(node);

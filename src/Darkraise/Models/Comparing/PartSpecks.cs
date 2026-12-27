@@ -13,8 +13,8 @@ namespace Darkraise.Models.Comparing;
 /// whose edge stands free.
 /// </summary>
 /// <remarks>
-/// A part is a node with a mesh; <see cref="ModelPieces.TakeApart"/> gives a model of one mesh its parts. A part whose
-/// material cuts holes out of it is not judged.
+/// A part is a node with a mesh; <see cref="ModelPieces.TakeApart"/> gives a model of one mesh its parts. What a
+/// material cuts holes out of is not judged; <see cref="NotJudged"/> names such parts.
 /// </remarks>
 [Experimental("DRMODEL001")]
 public sealed class PartSpecks
@@ -28,18 +28,25 @@ public sealed class PartSpecks
     /// <summary>And at least this share of it: four pixels of a side drawn at <see cref="MostHeight"/>.</summary>
     internal const double LeastShare = 4e-6;
 
-    private const int LeastHeight = 64;
+    /// <summary>The least height of a side: a place has at most five pixels there.</summary>
+    internal const int LeastHeight = 256;
 
     private static readonly double[] s_turns = [.. Enumerable.Range(0, 16).Select(side => side * 22.5)];
 
-    private PartSpecks(IReadOnlyList<PartSpeck> all) => All = all;
+    private PartSpecks(IReadOnlyList<PartSpeck> all, IReadOnlyList<string> notJudged) => (All, NotJudged) = (all, notJudged);
 
     /// <summary>Every place once, the largest first.</summary>
     public IReadOnlyList<PartSpeck> All { get; }
 
+    /// <summary>
+    /// The parts whose material cuts holes out of them: neither what of them comes through another part is told, nor what
+    /// comes through them.
+    /// </summary>
+    public IReadOnlyList<string> NotJudged { get; }
+
     /// <summary>Looks for such places in <paramref name="model"/>.</summary>
     /// <param name="model">The model, its up +Y and its front +Z.</param>
-    /// <param name="height">The height each side is drawn at, from 64 to <see cref="MostHeight"/> pixels; what is smaller than a pixel is not seen.</param>
+    /// <param name="height">The height each side is drawn at, from 256 to <see cref="MostHeight"/> pixels; what is smaller than a pixel is not seen.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The places.</returns>
     /// <exception cref="ModelLimitExceededException">The model has too many triangles to draw.</exception>
@@ -53,7 +60,7 @@ public sealed class PartSpecks
         var renderer = new SoftwareRenderer();
         using IPreparedModel prepared = renderer.Prepare(numbered, cancellationToken);
         if (prepared.Bounds.Size.Length() is not (> 0 and < float.PositiveInfinity))
-            return new PartSpecks([]);
+            return new PartSpecks([], []);
 
         var views = new SideViews(prepared.Bounds, s_turns, height);
         var search = new SpeckSearch(model, parts, views, height);
@@ -65,7 +72,15 @@ public sealed class PartSpecks
             search.Look(v, image, seen, cancellationToken);
         }
 
-        return new PartSpecks(Once(model, parts, seen, (float)(2 * Math.Sqrt(MostShare) * views.Tall)));
+        string[] notJudged =
+        [
+            .. parts
+                .Where(node =>
+                    model.Meshes[model.Nodes[node].Mesh!.Value].Primitives.Any(primitive => GreyModel.HasHoles(model, primitive))
+                )
+                .Select(node => GreyModel.NameOf(model, node)),
+        ];
+        return new PartSpecks(Once(model, parts, seen, (float)(2 * Math.Sqrt(MostShare) * views.Tall)), notJudged);
     }
 
     /// <summary>
