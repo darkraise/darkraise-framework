@@ -145,6 +145,7 @@ In `src/`:
 - `Darkraise.Win32UI.Generators` - compiles `.drui` and `.draml` markup at build time
 - `Darkraise.Imaging.Editor` - the embeddable image editor
 - `Darkraise.WpfEx` - the WPF framework
+- `Darkraise.Dlender` - `dlender`, the command-line program that builds figures from reference pictures
 - `Darkraise.Testing` - the test framework, with `.Generators`, `.CodeFixes` and the `.Platform` adapter
 
 In `tests/`:

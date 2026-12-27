@@ -248,6 +248,187 @@ Win32UI's `ModelView` does this for a host: it plays `ClipIndex` (the first clip
 `IsPlaying`, `Loop`, `Speed`, `Time` and `StepFrame` (1/30 s), poses each frame on its worker just before drawing it, and
 draws the skeleton over the model with `ShowSkeleton`. `ModelFacts.Bones` counts the distinct joints of every skin.
 
+## Measuring reference pictures
+
+```csharp
+ReferencePicture[] pictures =
+[
+    new("front", "front.png", File.ReadAllBytes(Path.Combine(folder, "front.png")), Turn: 0),
+    new("left", "left.png", File.ReadAllBytes(Path.Combine(folder, "left.png")), Turn: 90),
+];
+ReferenceSet references = ReferenceSet.FromPictures(pictures, height: 1.7);
+PictureMeasures measures = PictureMeasures.Of(references);
+
+string[] rows = [.. measures.Views[0].Rows.Select(row => $"{row.Row}: {string.Join(", ", row.Spans)}")];
+string[] disagreements = [.. measures.Disagreements];
+File.WriteAllText(Path.Combine(folder, "views.json"), references.ToJson());
+```
+
+The namespaces `Darkraise.Models.Comparing`, `.Building`, `.Painting` and `.Rigging` measure a figure's reference pictures,
+hold a model against them, and build, paint and rig a figure out of a file of plain numbers. Their public types are marked
+`[Experimental("DRMODEL001")]` and may still change; a project that uses them sets `NoWarn` for that id. The program
+`dlender` (`src/Darkraise.Dlender`, made by `tools/dlender.sh publish` as one file) does the same from a command line.
+
+Everything is measured as it is read off a picture, in dots: x from the figure's middle towards its own left, y towards
+its back, rows downwards. A `ReferenceView.Turn` says how far the viewer has walked round the figure: 0 is the front, 90
+its own left side, 180 its back, 270 its right side. `ReferenceSet.MetresPerDot` and `GroundRow` turn dots into metres,
+and `PlaceOf` turns a model's point back into dots.
+
+`ReferenceSet.FromPictures` proposes scale, ground and middles from the pictures and the figure's height; `ToJson` writes
+them as a file to correct by hand, which `ReferenceSet.Read` reads. Its `Hash` covers the numbers and the pictures'
+bytes, so two results with one hash were measured against the same pictures. `PictureCutout` tells the figure from the
+ground: a picture with transparent pixels is taken as it is, of any other the ground is worked out from its border, so
+it needs one figure in front of an even ground. A picture stored on its side with a note how to turn it is turned
+upright first. What the cut-out gets wrong is mended by a view's `Fill` and `Cut` polygons, and
+`LeaveOut` areas are not compared; `PictureZoom.Draw` enlarges a piece with its columns and rows at the edges.
+
+`PictureMeasures.Of` gives each view's box, the stretches of figure in every row and its colours, and
+`Disagreements`, a sentence for each thing in which the views contradict each other. Outlines from two opposite sides are
+mirror images, so no model fits two opposite pictures better than they fit each other: `Ceiling` is the best mean these
+pictures allow.
+
+## Comparing with pictures
+
+```csharp
+ReferenceSet references = ReferenceSet.Read(views);
+Model model = ModelReaderRegistry.CreateDefault().ReadFile(path);
+OutlineComparison outlines = OutlineComparison.Compare(model, references);
+MeshFaults faults = MeshFaults.Find(model);
+
+bool looksTheSame = outlines.Mean > 95 && faults.BadEdges == 0;
+string[] wrong = [.. outlines.Views.SelectMany(view => view.Faults).Select(fault => fault.ToString())];
+using PixelBuffer sheet = ComparisonSheet.Draw(model, references, outlines);
+```
+
+`OutlineComparison.Compare` takes a model from anywhere that stands at the origin in metres, up +Y and front +Z. It draws
+the model from each view's side and gives `Agreement`, the area model and figure share in percent of the area either
+covers, and `Mean` over the views. An `OutlineFault` is a stretch of rows where the model is too wide or too narrow,
+with its side, its dots and the part that lies there. What the model covers beyond the picture counts as too wide too,
+also when the figure touches the picture's edge; a view's `LeaveOut` may reach out there. Only a picture that ends above
+the ground row, such as a bust, cuts its figure off: below it the model does not count down to the ground. `MeshFaults.Find` names open edges, edges with more than two
+triangles, neighbours wound against each other (these three are `BadEdges`) and triangles without area, each with its
+part and place; points at one place count as one, so a texture seam is no fault. `ComparisonSheet.Draw` puts the
+reference, the model in grey and their difference under each other for a look by eye, and `ModelSheet.Draw` shows a model
+alone from five sides. `ModelParts` lists a model's parts and takes one out.
+
+An outline does not see everything: a flat face in front of the right silhouette passes. Look at the sheet too.
+
+`PartSpecks.Find` names the small places where one part comes through another at rest, such as the tip of a lock that went
+through a collar: it looks at any model from sixteen sides, and each `PartSpeck` tells both parts, the place, its size and the
+turn it is seen best from, the largest first. A button that lies whole on a coat is none, and neither is a neck seen between
+two locks. A part is a node, so a model of one mesh is taken apart with `ModelPieces.TakeApart` first. Parts whose
+material cuts holes into them, as a card of lashes has, are not judged: `NotJudged` names them. It is a list to look at and
+not a verdict: in hair some are meant.
+
+## Building a figure
+
+```csharp
+FigureFile file = FigureFile.Read(path);
+BuiltFigure figure = FigureBuilder.Build(file);
+using (FileStream output = File.Create(target))
+    GlbWriter.Write(figure.Model, output);
+
+string[] parts = [.. figure.Parts.Select(part => $"{part.Name}: {part.Triangles} triangles")];
+double? mean = file.References is { } references ? OutlineComparison.Compare(figure.Model, references).Mean : null;
+```
+
+A parts file is JSON that describes a figure as parts, each a shape with a few numbers and changes made to it:
+`FigureFormat.Overview` explains it, `FigureFormat.Page(name)` each shape (`loft`, `tube`, `outlines`, `hair`, `melt`,
+`grid`), modifier (`bump`, `crease`, `folds`, `pleats`, `gathers`, `lay`, `thickness`, `mirror`) and layer of paint, the
+`views`, the bones and the walk, and `FigureFormat.Doll` is a whole small file. These texts are written from the tables the
+reader checks a file with, so they name every key there is, and they end in what figures built with them have taught. A head
+of `hair` is two or three parts: one all round, whose locks sweep round the head by `flow`, and over it a fringe, a piece of
+the round (`arc`) on a hull of its own whose tips `lean` to one side.
+
+The file's `views` may name the reference pictures, in the file or in one of their own, and then `FigureFile.References`
+holds them; without pictures it needs `metresPerDot` and `groundRow` alone.
+
+`FigureBuilder.Build` makes one node a part under a root, in metres, and the same file gives the same bytes. A point's
+first texture coordinate is its place in its shape, from 0 to 1 round and down it. `BuiltFigure` counts the triangles
+and the typed numbers of each part and the share of raw input (`RawShare`): a grid, outlines with hardly more points than
+were typed, and what lies on a guide of that kind. Its `Guides` are the parts that others lie on and that are not in the
+model. `RoundLog` keeps each round of building in a folder and says whether it is better or worse than the best one
+before that had the same pictures and the same things measured; programs that build into one folder at the same time wait for each other there.
+
+## Painting a figure
+
+```csharp
+FigureFile file = FigureFile.Read(path);
+BuiltFigure figure = FigurePainter.Paint(file, FigureBuilder.Build(file));
+double copied = figure.Sheet!.CopiedShare;
+
+FigureColours colours = FigureColours.Compare(figure.Model, file.References!, file.Face);
+bool looksRight = colours.Mean <= FigureBars.Default.Colours && !(colours.Face?.Difference > FigureBars.Default.Face);
+string[] wrong = [.. colours.Parts.Take(3).Select(part => part.ToString())];
+```
+
+`FigurePainter.Paint` paints a figure whose file has the key `paint` (`FigureFile.IsPainted`). All parts get their colours
+from one picture, the sheet, which the GLB brings along: `TextureLayout.Of` takes the surface of any model apart into pieces,
+lays them flat and gives every triangle a place of its own. The colours are layers, one over the other on a part's own
+colour, each with a page in `FigureFormat`: `ramp`, `spot`, `strands` (a band of them gets torn edges by `ragged`), `line` (a thin
+line along typed points, also on a melt), `picture`, `creases` and `table`; most take keys that say where on the part they
+are. `paint.shade` darkens the corners where parts meet.
+
+`PaintedSheet` tells how full the sheet is and which share of the surface was copied out of a
+picture or a table instead of being said (`CopiedShare`). In a painted figure the model's texture coordinates are its places
+on the sheet; a point's place in its shape is in `BuiltFigure.Places`.
+
+`FigureColours.Compare` holds the colours of any model against the pictures, for each part in each view the mean colour of
+both under the same dots, as distances in CIELAB; `Parts` begins with the part that is most in the way. With a `FaceBox` the
+face is compared by itself: every small field of the picture's face is looked for in the model, so a face without its eyes is
+told. `FaceColours.Difference` is what 95 of 100 fields stay under: one eye or a mouth alone can be missing and it still holds,
+and in a box with a side under 60 dots both eyes can (`CanTellMarks`), so read `Worst` and look at the face enlarged.
+`FigureBars.Default` holds the numbers above which `dlender` says no.
+
+## Rigging a figure
+
+```csharp
+FigureFile file = FigureFile.Read(path);
+BuiltFigure figure = FigureBuilder.Build(file);
+if (file.IsPainted)
+    figure = FigurePainter.Paint(file, figure);
+if (file.IsRigged)
+    figure = FigureRig.Bind(file, figure);
+if (file.IsWalking)
+    figure = WalkClip.Make(file, figure);
+
+using (FileStream output = File.Create(target))
+    GlbWriter.Write(figure.Model, output);
+string[] bones = [.. figure.Bones.Select(bone => bone.Name)];
+```
+
+`FigureRig.Bind` gives a figure whose file has the key `rig` its bones and one skin, with at most four bones a point; the
+figure stands as it did. `WalkClip.Make` adds the clip `walk`, 32 frames on the spot at 30 a second whose last key is the
+first again, and sets the body on its lowest point in every frame. The pages `rig`, `bones` and `walk` of `FigureFormat`
+explain the keys. Do it in the order of the sample: paint, bones, walk. A part built alone
+(`FigureBuilder.Build(file, "arm.L")`) can be rigged, and has no walk.
+
+## Checking a walk
+
+```csharp
+Model model = ModelPieces.TakeApart(ModelReaderRegistry.CreateDefault().ReadFile(path));
+ModelAnimation clip = model.Animations[0];
+MotionFaults faults = MotionFaults.Find(model, clip, metresPerDot: 0.001);
+
+FigureBars bars = FigureBars.Default;
+bool walksWell =
+    faults.TornEdges == 0 && faults.GroundGap * 1000 <= bars.GroundGap && faults.PokingShare * 100 <= bars.PokingPercent;
+string[] through =
+[
+    .. faults.Poking.Select(meeting => $"{meeting.Part} through {meeting.Other} at {meeting.Time:0.00} s"),
+];
+using PixelBuffer moments = MotionSheet.Draw(model, clip);
+```
+
+`MotionFaults.Find` looks at a clip of any model that stands at the origin in metres, up +Y, in 32 moments, and at the ground
+in 64, from its first key on, and at its last key. It names torn edges (more than three times as long as at rest), the lowest and the highest height of the lowest point,
+and the parts that poke through: skin that another part hides at rest and that stands outside of it in the clip, with
+both parts, the depth, the place and the moment. `Sinking` is told beside them and is no fault by itself: a part that is seen
+at rest and lies inside another in the clip, such as a lock in a shoulder. A part is a node, so a model of one mesh is
+taken apart into its connected pieces with `ModelPieces.TakeApart` first. `metresPerDot` says what near and far mean; without
+pictures take a thousandth of the figure's height. `MotionSheet.Draw` shows eight moments from the front and from its left:
+look at them too, because a stiff or odd walk is no fault that can be measured.
+
 ## Untrusted input
 
 A read checks every declared size against `ModelLimits` (input and JSON bytes, JSON nesting, nodes, meshes, primitives,
@@ -260,6 +441,15 @@ positions, texture coordinates and normals against the vertex limit and the corn
 as it reads them. A glTF URI resolves only as a relative path: a scheme, a drive or a leading slash is refused before
 the resolver is called. A read checks its `CancellationToken` in every loop. Readers are stateless and safe to call from
 several threads at once.
+
+A parts file and the pictures it names are held the same way by `BuildLimits`, whose `References` are the
+`ReferenceLimits` of the pictures: bytes, nesting, parts, points of a part and of all, cells of a melt, the side of the
+painted sheet, views, the pixels and the sides of a picture and polygon points, each checked before memory is taken for it.
+The pictures that layers of paint name share the pixels of the views. A part has at most 64 layers and 32 blends of bones,
+a figure 256 bones. What is wrong ends in a `FileFormatException` whose message names the
+place in the file (such as `parts[2].rows`) and, for an unknown key, the nearest known one; building, comparing and drawing take
+a `CancellationToken` as well. The files a parts file names are opened by the caller's function, or by the path overload
+beside the file, which does not keep a path inside that folder: give untrusted files to the overload with the function.
 
 A new format's reader implements `IModelReader` and joins a registry passed to the `ModelReaderRegistry`
 constructor (`[.. ModelReaderRegistry.CreateDefault().Readers, reader]`); the steps,

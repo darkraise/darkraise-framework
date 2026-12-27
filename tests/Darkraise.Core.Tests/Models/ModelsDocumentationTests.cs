@@ -2,8 +2,15 @@ using System.Numerics;
 using Darkraise.DependencyInjection;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Models;
+using Darkraise.Models.Building;
+using Darkraise.Models.Comparing;
 using Darkraise.Models.Gltf;
+using Darkraise.Models.Painting;
 using Darkraise.Models.Rendering;
+using Darkraise.Models.Rigging;
+using Darkraise.Tests.Models.Comparing;
+using Darkraise.Tests.Models.Painting;
+using Darkraise.Tests.Models.Rigging;
 using static Darkraise.Tests.Models.GltfTestFiles;
 
 namespace Darkraise.Tests.Models;
@@ -19,6 +26,12 @@ public sealed class ModelsDocumentationTests : IDisposable
     [InlineData("## Writing GLB", "glb")]
     [InlineData("## Rendering a model", "render")]
     [InlineData("## Animating a model", "animate")]
+    [InlineData("## Measuring reference pictures", "look")]
+    [InlineData("## Comparing with pictures", "compare")]
+    [InlineData("## Building a figure", "build")]
+    [InlineData("## Painting a figure", "paint")]
+    [InlineData("## Rigging a figure", "rig")]
+    [InlineData("## Checking a walk", "walk")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
         string root = RepositoryFiles.Root;
@@ -198,6 +211,188 @@ public sealed class ModelsDocumentationTests : IDisposable
 
         Assert.InRange(opaque, 10_000, 1280 * 720 / 2);
         Assert.Equal(0, image.GetRow(0, 0)[3]);
+    }
+
+    [Fact]
+    public void ReadmeLookSample()
+    {
+        string folder = DrawPictures();
+
+        // README:look
+        ReferencePicture[] pictures =
+        [
+            new("front", "front.png", File.ReadAllBytes(Path.Combine(folder, "front.png")), Turn: 0),
+            new("left", "left.png", File.ReadAllBytes(Path.Combine(folder, "left.png")), Turn: 90),
+        ];
+        ReferenceSet references = ReferenceSet.FromPictures(pictures, height: 1.7);
+        PictureMeasures measures = PictureMeasures.Of(references);
+
+        string[] rows = [.. measures.Views[0].Rows.Select(row => $"{row.Row}: {string.Join(", ", row.Spans)}")];
+        string[] disagreements = [.. measures.Disagreements];
+        File.WriteAllText(Path.Combine(folder, "views.json"), references.ToJson());
+        // README:end
+
+        Assert.Equal(170, rows.Length);
+        Assert.Empty(disagreements);
+        Assert.Equal((80, 40), (measures.Views[0].Width, measures.Views[1].Width));
+        Assert.Equal(references.Hash, ReferenceSet.Read(Path.Combine(folder, "views.json")).Hash);
+    }
+
+    [Fact]
+    public void ReadmeCompareSample()
+    {
+        string views = Path.Combine(DrawPictures(), "views.json");
+        File.WriteAllText(
+            views,
+            """
+            { "metresPerDot": 0.01, "groundRow": 180,
+              "front": { "picture": "front.png", "centre": 100 }, "left": { "picture": "left.png", "centre": 100 } }
+            """
+        );
+        string path = Path.Combine(_folder.FullName, "figure.glb");
+        using (FileStream file = File.Create(path))
+            GlbWriter.Write(
+                new MadeFigure(180)
+                    .Box("body", -39.8, 39.8, -19.8, 19.8, 10.2, 179.8)
+                    .Box("bulge", 39, 45.8, -10, 10, 100.2, 139.8)
+                    .Build(),
+                file
+            );
+
+        // README:compare
+        ReferenceSet references = ReferenceSet.Read(views);
+        Model model = ModelReaderRegistry.CreateDefault().ReadFile(path);
+        OutlineComparison outlines = OutlineComparison.Compare(model, references);
+        MeshFaults faults = MeshFaults.Find(model);
+
+        bool looksTheSame = outlines.Mean > 95 && faults.BadEdges == 0;
+        string[] wrong = [.. outlines.Views.SelectMany(view => view.Faults).Select(fault => fault.ToString())];
+        using PixelBuffer sheet = ComparisonSheet.Draw(model, references, outlines);
+        // README:end
+
+        Assert.True(looksTheSame);
+        Assert.Equal(
+            "front, rows 100 to 139, its own left around 43: 6 dots too wide, 6 at row 100, part bulge",
+            Assert.Single(wrong)
+        );
+        Assert.True(sheet.Height > 3 * ComparisonSheet.UsualHeight);
+    }
+
+    [Fact]
+    public void ReadmeBuildSample()
+    {
+        string path = Path.Combine(_folder.FullName, "doll.json");
+        File.WriteAllText(path, FigureFormat.Doll);
+        string target = Path.Combine(_folder.FullName, "doll.glb");
+
+        // README:build
+        FigureFile file = FigureFile.Read(path);
+        BuiltFigure figure = FigureBuilder.Build(file);
+        using (FileStream output = File.Create(target))
+            GlbWriter.Write(figure.Model, output);
+
+        string[] parts = [.. figure.Parts.Select(part => $"{part.Name}: {part.Triangles} triangles")];
+        double? mean = file.References is { } references ? OutlineComparison.Compare(figure.Model, references).Mean : null;
+        // README:end
+
+        Assert.Equal(["head", "body", "arm.L", "arm.R", "skirt"], parts.Select(part => part[..part.IndexOf(':')]));
+        Assert.Null(mean);
+        Assert.Equal(0, MeshFaults.Find(ModelReaderRegistry.CreateDefault().ReadFile(target)).BadEdges);
+    }
+
+    [Fact]
+    public void ReadmePaintSample()
+    {
+        File.WriteAllBytes(Path.Combine(_folder.FullName, "front.png"), SeenFigure.Plain(200, 60, 60).Png());
+        File.WriteAllBytes(Path.Combine(_folder.FullName, "back.png"), SeenFigure.Plain(60, 60, 200).Png());
+        string path = Path.Combine(_folder.FullName, "block.json");
+        // Red before and red behind, where the picture is blue.
+        File.WriteAllText(path, SeenFigure.Text($$"""{ {{SeenFigure.Block}}, "rough": 1, "colour": "#C83C3C" }"""));
+
+        // README:paint
+        FigureFile file = FigureFile.Read(path);
+        BuiltFigure figure = FigurePainter.Paint(file, FigureBuilder.Build(file));
+        double copied = figure.Sheet!.CopiedShare;
+
+        FigureColours colours = FigureColours.Compare(figure.Model, file.References!, file.Face);
+        bool looksRight = colours.Mean <= FigureBars.Default.Colours && !(colours.Face?.Difference > FigureBars.Default.Face);
+        string[] wrong = [.. colours.Parts.Take(3).Select(part => part.ToString())];
+        // README:end
+
+        Assert.Equal(0, copied);
+        Assert.False(looksRight);
+        Assert.StartsWith("back, part a, rows ", wrong[0], StringComparison.Ordinal);
+        Assert.True(colours.Views.Single(view => view.Name == "front").Difference < FigureBars.Default.Colours);
+    }
+
+    [Fact]
+    public void ReadmeRigSample()
+    {
+        string path = Path.Combine(_folder.FullName, "doll.json");
+        File.WriteAllText(path, WalkingDoll.Text);
+        string target = Path.Combine(_folder.FullName, "doll.glb");
+
+        // README:rig
+        FigureFile file = FigureFile.Read(path);
+        BuiltFigure figure = FigureBuilder.Build(file);
+        if (file.IsPainted)
+            figure = FigurePainter.Paint(file, figure);
+        if (file.IsRigged)
+            figure = FigureRig.Bind(file, figure);
+        if (file.IsWalking)
+            figure = WalkClip.Make(file, figure);
+
+        using (FileStream output = File.Create(target))
+            GlbWriter.Write(figure.Model, output);
+        string[] bones = [.. figure.Bones.Select(bone => bone.Name)];
+        // README:end
+
+        Model read = ModelReaderRegistry.CreateDefault().ReadFile(target);
+        Assert.Contains("thigh.R", bones);
+        Assert.Equal(bones.Length, Assert.Single(read.Skins).Joints.Count);
+        Assert.Equal("walk", Assert.Single(read.Animations).Name);
+        Assert.Single(read.Images);
+    }
+
+    [Fact]
+    public void ReadmeWalkSample()
+    {
+        // One mesh, as a program that joins all parts writes it: a leg that swings out of its tube.
+        Model joined = new MovedFigure { Swing = 6 }
+            .Column("leg", MovedFigure.Swinging, 0, 0, 5, 100, 200)
+            .Tube("trousers", MovedFigure.Still, 8, 9, 90, 160)
+            .Build(("figure", [0, 1]));
+        string path = Path.Combine(_folder.FullName, "walk.glb");
+        using (FileStream made = File.Create(path))
+            GlbWriter.Write(joined, made);
+
+        // README:walk
+        Model model = ModelPieces.TakeApart(ModelReaderRegistry.CreateDefault().ReadFile(path));
+        ModelAnimation clip = model.Animations[0];
+        MotionFaults faults = MotionFaults.Find(model, clip, metresPerDot: 0.001);
+
+        FigureBars bars = FigureBars.Default;
+        bool walksWell =
+            faults.TornEdges == 0 && faults.GroundGap * 1000 <= bars.GroundGap && faults.PokingShare * 100 <= bars.PokingPercent;
+        string[] through =
+        [
+            .. faults.Poking.Select(meeting => $"{meeting.Part} through {meeting.Other} at {meeting.Time:0.00} s"),
+        ];
+        using PixelBuffer moments = MotionSheet.Draw(model, clip);
+        // README:end
+
+        Assert.False(walksWell);
+        Assert.Contains(through, line => line.StartsWith("figure#", StringComparison.Ordinal));
+        Assert.Equal(0, faults.TornEdges);
+        Assert.True(moments.Height > MotionSheet.UsualRowHeight);
+    }
+
+    /// <summary>A figure 170 dots tall, 80 wide and 40 deep, from the front and from its left.</summary>
+    private string DrawPictures()
+    {
+        File.WriteAllBytes(Path.Combine(_folder.FullName, "front.png"), new DrawnPicture(200, 200).Box(60, 10, 140, 180).Png());
+        File.WriteAllBytes(Path.Combine(_folder.FullName, "left.png"), new DrawnPicture(200, 200).Box(80, 10, 120, 180).Png());
+        return _folder.FullName;
     }
 
     [Fact]

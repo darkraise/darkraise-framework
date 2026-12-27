@@ -1,0 +1,8 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "hand.L", "shape": "melt", "size": 2, "triangles": 200, "pieces": [
+  { "shape": "tube", "columns": 12, "path": [[40, 0, 110, 5, 3], [42, 0, 124, 7, 3], [42, 0, 134, 6, 2.5]] },
+  { "shape": "tube", "path": [[37, 0, 132, 2], [35, 0, 148, 1.5]] },
+  { "shape": "tube", "path": [[42, 0, 132, 2], [42, 0, 151, 1.5]] },
+  { "shape": "tube", "path": [[47, 0, 132, 2], [49, 0, 148, 1.5]] },
+  { "shape": "tube", "path": [[37, 0, 118, 2.4], [29, -3, 126, 2], [26, -4, 133, 1.4]] } ],
+  "modifiers": [{ "kind": "mirror" }] } ] }

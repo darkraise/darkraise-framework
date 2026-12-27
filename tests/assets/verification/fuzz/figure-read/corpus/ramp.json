@@ -1,0 +1,4 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 60 }, "paint": { "sheet": 512 },
+  "parts": [ { "name": "box", "shape": "loft", "columns": 16, "steps": 4, "rows": { "8": [-10, 10, -8, 8], "60": [-10, 10, -8, 8] }, "colour": "#A0B0C0", "rough": 0.3, "opacity": 0.5, "detail": 2,
+    "paint": [{ "kind": "ramp", "colour": "#304060", "rows": { "20": 0, "50": 1 } },
+      { "kind": "ramp", "colour": "#F0F0F0", "by": 0.5, "across": { "0.2": 0, "0.3": 1 }, "between": [[-10, 0, 8], [10, 0, 60]] }] } ] }

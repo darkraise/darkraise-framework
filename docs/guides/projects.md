@@ -12,6 +12,10 @@ and samples.
 - **Darkraise.Logging.OpenTelemetry** - OpenTelemetry enricher
 - **Darkraise.Api** - ASP.NET Core: `DarkraiseApi`/`DarkraiseApiBuilder`, extension methods for auth, logging, validation, business, CQRS, data provider. Swagger and its UI are mapped only in the Development environment unless `WithSwagger()` is called (`EnableSwagger` is `bool?`).
 
+### Figure Tool (`Darkraise.Dlender`)
+
+The command-line program `dlender` (`net10.0`, NativeAOT, no package, not packed) over `Darkraise.Models.Comparing`, `.Building`, `.Painting` and `.Rigging`: it only reads arguments, writes files and prints JSON, everything else is a library type. Exit codes: 0 the work was done (`"ok"` says whether every gate holds), 1 a file is wrong, 2 the arguments are, -1 it failed itself (nothing is printed; the error is in `%LOCALAPPDATA%/dlender/crashes`). Tests: `tests/Darkraise.Tests/Dlender`; published by `tools/dlender.sh`.
+
 ### Tests & Samples
 
 - **Darkraise.Tests** - xUnit tests for the portable core (`net10.0`) that stay off the framework host, acceptance files apart: the engine's portable tests (`Imaging/`, against a fake text backend), Data, Api, Aot, Benchmarks, `Games/DontStarve`, the Remote module's guards and the README sample that reads a terminal channel (`Remote/`), the reflection guards (`CorePortabilityTests`, `CoreAotGuardTests`, `TimingTraitTests`, `ReflectionFallbackTests`, `EpubNamespaceTests`, `ManualClockGuardTests`), `QuestModelCopyTests`, `MigrationBaselineTests` (every test of the migration baseline runs on exactly one host) and the testing framework's own tests (`Testing/`, with `Xunit.Assert` as the oracle of every assertion); CI runs it on Windows, Ubuntu and macOS

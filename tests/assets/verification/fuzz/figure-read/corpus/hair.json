@@ -1,0 +1,7 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+{ "name": "hair hull", "shape": "loft", "guide": true,
+  "rows": { "17": [-3, 3, -1, 5], "22": [-13, 13, -13, 15], "36": [-22, 22, -22, 24], "60": [-23, 23, -20, 25], "76": [-20, 20, -12, 22] } },
+{ "name": "hair", "shape": "hair", "over": "hair hull", "parting": [-4, -3], "locks": 14, "bulge": 2, "tips": 4,
+  "hem": { "0": 33, "50": 40, "75": 70, "180": 74 } },
+{ "name": "lock", "shape": "tube", "on": "hair", "from": "front", "above": [-3, 0, 0.5, 1],
+  "path": [[-4, 0, 20, 3, 1.5], [2, 0, 27, 4, 2], [7, 0, 38, 3.5, 2], [6, 0, 46, 0.3]] } ] }

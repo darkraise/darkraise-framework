@@ -10,8 +10,8 @@
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
-    <!-- CA1707: xUnit's Method_Scenario_Result names; CA1861: literal arrays in assertions; DRDATA001: the experimental data module. -->
-    <NoWarn>$(NoWarn);CA1707;CA1861;DRDATA001</NoWarn>
+    <!-- CA1707: xUnit's Method_Scenario_Result names; CA1861: literal arrays in assertions; DRDATA001 and DRMODEL001: the experimental data and figure modules. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861;DRDATA001;DRMODEL001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,6 +31,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
     <ProjectReference Include="../../src/Darkraise.Api/Darkraise.Api.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Dlender/Darkraise.Dlender.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj" />
@@ -64,6 +65,10 @@
   <!-- Files of the framework host that tests here still use. -->
   <ItemGroup>
     <Compile Include="../Darkraise.Core.Tests/ManualClock.cs" Link="ManualClock.cs" />
+    <Compile Include="../Darkraise.Core.Tests/Models/Comparing/DrawnPicture.cs" Link="Dlender/DrawnPicture.cs" />
+    <Compile Include="../Darkraise.Core.Tests/Models/Comparing/MadeFigure.cs" Link="Dlender/MadeFigure.cs" />
+    <Compile Include="../Darkraise.Core.Tests/Models/Rigging/MovedFigure.cs" Link="Dlender/MovedFigure.cs" />
+    <Compile Include="../Darkraise.Core.Tests/Models/Rigging/WalkingDoll.cs" Link="Dlender/WalkingDoll.cs" />
     <Compile Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/QuestFixtures.cs" Link="Games/SpaceRanger/Quests/QuestFixtures.cs" />
     <Compile Include="../Darkraise.Core.Tests/Remote/LimitedProgram.cs" Link="Remote/LimitedProgram.cs" />
   </ItemGroup>

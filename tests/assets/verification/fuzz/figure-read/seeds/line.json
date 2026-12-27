@@ -1,0 +1,6 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 60, "front": { "picture": "p", "centre": 24 }, "back": { "picture": "p", "centre": 24 } }, "paint": { "sheet": 512 },
+  "parts": [ { "name": "box", "shape": "loft", "columns": 16, "steps": 4, "rows": { "8": [-10, 10, -8, 8], "60": [-10, 10, -8, 8] },
+    "paint": [{ "kind": "line", "colour": "#20140E", "view": "front", "points": [[-6, 20, 0.5], [-2, 18, 1.5], [3, 19, 0.3]], "both": true },
+      { "kind": "line", "colour": "#A06048", "width": 0.8, "points": [[10, 2, 30], [10, 2, 30], [10, 5, 40, 0]], "by": 0.7 }] },
+    { "name": "knob.L", "shape": "melt", "size": 1, "triangles": 200, "pieces": [{ "shape": "tube", "path": [[13, 0, 30, 3], [16, 0, 36, 3]] }],
+      "paint": [{ "kind": "line", "colour": "#304060", "points": [[13, -3, 30], [16, -3, 36]] }], "modifiers": [{ "kind": "mirror" }] } ] }
