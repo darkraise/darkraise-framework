@@ -90,6 +90,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "kindle-read",
         "djvu-read",
         "markdown-read",
+        "office-read",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -271,6 +272,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "markdown-read")
             {
                 Assert.Equal(new[] { "Darkraise.Documents.Markdown", "Darkraise.Text.Html.Sanitizing" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // OfficeReadTargetTests pins the rest of it.
+            if (id is "office-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Documents.Office" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

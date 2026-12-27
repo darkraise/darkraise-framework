@@ -18,7 +18,7 @@ public sealed class BookReadTargetTests
         Assert.Equal(["Darkraise.Documents"], target.InstrumentPrefixes);
         Assert.Equal("book-read.dict", target.Dictionary);
         Assert.False(target.SelfTest);
-        Assert.Contains("src/Darkraise/Documents", target.SourcePaths);
+        Assert.Contains("src/Darkraise/Documents/Epub", target.SourcePaths);
         Assert.Contains("tests/Darkraise.Imaging.Testing/Fuzzing/BookReadTarget.cs", target.SourcePaths);
     }
 

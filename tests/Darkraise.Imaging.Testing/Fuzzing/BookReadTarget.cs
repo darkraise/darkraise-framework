@@ -25,7 +25,12 @@ public static class BookReadTarget
             "book-read",
             ["Darkraise.Documents"],
             [
-                "src/Darkraise/Documents",
+                "src/Darkraise/Documents/BookMetadata.cs",
+                "src/Darkraise/Documents/BookSection.cs",
+                "src/Darkraise/Documents/IBook.cs",
+                "src/Darkraise/Documents/LooseXml.cs",
+                "src/Darkraise/Documents/Epub",
+                "src/Darkraise/Documents/FictionBook",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/BookReadTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",

@@ -219,6 +219,14 @@ read again, and the table of contents and the cover lead to files it has. `seeds
 Nothing is refused. The tree hangs together, the lines it names are in the text, and with the HTML cleaned or left out nothing
 that could run is in the result (`HarmlessHtml.cs`). `seeds/` holds one small document for each part of the language.
 
+## The Office target
+
+`office-read` takes an Office file up to 64 KiB, or its parts in plain text, which it packs itself (`OfficeReadTarget.cs`): a
+path, a line end and the content, with a zero byte between two parts. The kinds of the parts and the main one may be left out.
+What is read can be saved, and the copy says the same; the HTML has nothing that could run (`HarmlessHtml.cs`); and the file
+with new properties has these and the same content. `seeds/` holds the small files that `tools/conformance/office_generate.py`
+writes with `--seeds`.
+
 ## The DjVu target
 
 `djvu-read` takes a DjVu document in one file up to 64 KiB (`DjvuReadTarget.cs`). Its pages have the size they say and look the

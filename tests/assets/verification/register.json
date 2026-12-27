@@ -1086,6 +1086,17 @@
       "passCriteriaRef": "conformance/kindle"
     },
     {
+      "id": "conformance.office",
+      "kind": "corpus",
+      "requirementIds": ["R80"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/office/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "office_generate.py: the sample files of calamine, python-docx, python-mammoth and python-pptx (MIT and BSD-2-Clause) at pinned commits, in one archive with cases.json, which holds what python-docx 1.2.0, openpyxl 3.1.5, LibreOffice 26.8.3 and python-pptx 1.0.2 read in them, and SheetJS's tables of numbers in Excel's formats (Apache-2.0)",
+      "passCriteriaRef": "conformance/office"
+    },
+    {
       "id": "conformance.djvu",
       "kind": "corpus",
       "requirementIds": ["R72"],
@@ -2301,6 +2312,15 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/djvu-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.office-read",
+      "kind": "corpus",
+      "requirementIds": ["R3", "R11"],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/office-read/**",
       "storage": "git",
       "gate": "commit"
     },

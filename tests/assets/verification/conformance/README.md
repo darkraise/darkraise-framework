@@ -883,6 +883,15 @@ writes the small books for the fuzz target `kindle-read` too.
 unchanged. `HtmlConformanceTests` runs all but those that need scripts, processing instructions or `selectedcontent`: 1,823
 trees and 6,913 token lists, with no tolerance; only the case of SVG and MathML names is not compared.
 
+## Office files
+
+`office/cases/office.zip` holds the sample files of calamine, python-docx, python-mammoth and python-pptx, 210 in all, and in
+`cases.json` what other programs read in them: python-docx the paragraphs and tables of a document, openpyxl the values, formats
+and formulas of a workbook, LibreOffice the text a cell shows, python-pptx the shapes and notes of a presentation. SheetJS's
+tables add about 2,400 numbers in formats as Excel shows them. `OfficeConformanceTests` compares all of it, and a saved copy with
+its original. `tools/conformance/office_generate.py` writes the archive and says of each file it does not compare why the other
+program is wrong or reads something else on purpose.
+
 ## Markdown corpus
 
 `markdown/cases/markdown.zip` holds the specifications of CommonMark 0.31.2 and of GitHub Flavored Markdown 0.29 with their
