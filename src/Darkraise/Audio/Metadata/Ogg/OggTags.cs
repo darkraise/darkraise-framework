@@ -13,6 +13,7 @@ internal sealed class OggTags
     // How far from the end the last page of the stream is looked for.
     private const int EndBytes = 1 << 20;
     private const int MaxEndPages = 1000;
+    private const int MaxDamagedPages = 1000;
 
     private readonly TagSource _source;
     private readonly bool _isOpus;
@@ -224,12 +225,15 @@ internal sealed class OggTags
     {
         var page = new byte[OggPages.MaxPageBytes];
         long offset = _headersEnd;
+        int damaged = 0;
         while (offset < _source.Length)
         {
             int length = OggPages.TryReadPage(_source.Bytes, offset, page);
             if (length <= 0)
             {
-                // What is no page stays as it is.
+                // What is no page stays as it is. Each try may read a whole page's length, so there is an end to them.
+                if (++damaged > MaxDamagedPages)
+                    throw new MalformedFileException("The Ogg file has too many damaged pages.");
                 long next = OggPages.FindCapture(_source.Bytes, offset + 1, CancellationToken.None);
                 if (next < 0)
                     break;

@@ -82,14 +82,15 @@ public static class AudioTagFile
         try
         {
             using (IByteSource source = ByteSource.FromFile(target))
-            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+            using (var file = new FileStream(temporary, NewFile()))
             {
+                // Before the first byte: what is in the file may be for its owner only.
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(file.SafeFileHandle, File.GetUnixFileMode(target));
                 Write(source, tags, file, options);
                 file.Flush(flushToDisk: true);
             }
 
-            if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(temporary, File.GetUnixFileMode(target));
             File.Move(temporary, target, overwrite: true);
         }
         catch
@@ -97,6 +98,14 @@ public static class AudioTagFile
             File.Delete(temporary);
             throw;
         }
+    }
+
+    private static FileStreamOptions NewFile()
+    {
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return options;
     }
 
     private static (AudioTagInfo Info, Action<TagChanges, Stream> Write) Open(TagSource source)

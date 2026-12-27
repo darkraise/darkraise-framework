@@ -6,15 +6,22 @@ namespace Darkraise.Audio.Metadata.Id3;
 internal static class Id3Text
 {
     /// <summary>Reads all texts that stand in a row, without empty ones at the end.</summary>
-    internal static List<string> ReadAll(byte kind, ReadOnlySpan<byte> data)
+    internal static List<string> ReadAll(TagSource source, byte kind, ReadOnlySpan<byte> data)
     {
         var texts = new List<string>();
         while (data.Length > 0)
+        {
+            source.CountItem();
             texts.Add(Read(kind, ref data));
+        }
+
         while (texts.Count > 0 && texts[^1].Length == 0)
             texts.RemoveAt(texts.Count - 1);
         return texts;
     }
+
+    /// <summary>Reads the first text.</summary>
+    internal static string ReadFirst(byte kind, ReadOnlySpan<byte> data) => Read(kind, ref data);
 
     /// <summary>Reads a text up to the 0 that ends it, or to the end.</summary>
     internal static string Read(byte kind, ref ReadOnlySpan<byte> data)

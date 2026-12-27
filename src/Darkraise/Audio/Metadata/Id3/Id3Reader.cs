@@ -258,9 +258,7 @@ internal static class Id3Reader
         return frames;
 
         string? TextOf(string id) =>
-            frames.Find(frame => frame.Id == id).Data is [var kind, .. var text]
-                ? Id3Text.ReadAll(kind, text).FirstOrDefault()?.Trim()
-                : null;
+            frames.Find(frame => frame.Id == id).Data is [var kind, .. var text] ? Id3Text.ReadFirst(kind, text).Trim() : null;
     }
 
     private static uint Synchsafe(ReadOnlySpan<byte> bytes) =>

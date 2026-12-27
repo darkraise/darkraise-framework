@@ -51,7 +51,7 @@ internal static class Id3Chapters
                     break;
                 if (left.StartsWith("TIT2"u8) && size > 1)
                 {
-                    title = Id3Text.ReadAll(left[10], left.Slice(11, size - 1)).FirstOrDefault() ?? "";
+                    title = Id3Text.ReadFirst(left[10], left.Slice(11, size - 1));
                     break;
                 }
 

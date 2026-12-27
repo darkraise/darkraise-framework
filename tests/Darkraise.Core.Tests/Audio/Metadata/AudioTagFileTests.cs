@@ -162,6 +162,38 @@ public sealed class AudioTagFileTests
     }
 
     [Fact]
+    public void Every_text_and_genre_of_a_frame_counts()
+    {
+        var options = new AudioTagOptions { MaxItems = 1000 };
+        byte[] texts = Tag(4, 0, Frame24("TPE1", [3, .. Encoding.UTF8.GetBytes(string.Join('\0', new string[5000]))]), Sound(3));
+        byte[] genres = Tag(
+            4,
+            0,
+            Frame24("TCON", [3, .. Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("(1)", 5000)))]),
+            Sound(3)
+        );
+
+        Assert.Throws<AudioLimitExceededException>(() => AudioTagFile.Read(ByteSource.FromMemory(texts), options));
+        Assert.Throws<AudioLimitExceededException>(() => AudioTagFile.Read(ByteSource.FromMemory(genres), options));
+        Assert.Equal(5000, Read(genres).Tags.Genres.Count);
+    }
+
+    [Fact]
+    public void Damaged_pages_are_copied_up_to_a_number()
+    {
+        // The start of a page of 65,025 bytes that has another checksum.
+        byte[] damaged = [.. "OggS"u8, .. new byte[22], 255, .. Enumerable.Repeat((byte)255, 255)];
+        var longer = new AudioTags { Lyrics = new string('l', 100_000) };
+        byte[] With(int count) =>
+            [.. Make("opus"), .. Enumerable.Repeat(damaged, count).SelectMany(page => page), .. new byte[70_000]];
+
+        byte[] written = Write(With(3), longer);
+
+        Assert.Equal(3 * damaged.Length + 70_000, written.AsSpan().Length - written.AsSpan().IndexOf(damaged));
+        Assert.Throws<MalformedFileException>(() => Write(With(2000), longer));
+    }
+
+    [Fact]
     public void Frames_of_version_2_2_get_their_new_names()
     {
         byte[] picture = [0, .. "PNG"u8, 3, .. "Cover\0"u8, .. s_png];

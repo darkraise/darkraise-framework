@@ -41,7 +41,7 @@ internal sealed class Id3Tags
         TimeSpan? duration = MpegFrames.Measure(source, _soundStart, _soundEnd);
         if (duration is null)
             throw new UnsupportedFormatException("The file has no MPEG sound of layers I to III.");
-        AudioTags tags = Read(source);
+        AudioTags tags = Read();
         Info = new(AudioFormat.Mp3, duration, HasOld ? Join(tags, ReadOld()) : tags);
     }
 
@@ -49,7 +49,7 @@ internal sealed class Id3Tags
 
     private bool HasOld => _soundEnd < _source.Length;
 
-    private AudioTags Read(TagSource source)
+    private AudioTags Read()
     {
         (int? track, int? trackCount) = TagFields.ReadPair(First("TRCK"));
         (int? disc, int? discCount) = TagFields.ReadPair(First("TPOS"));
@@ -71,8 +71,6 @@ internal sealed class Id3Tags
                 others.AddRange(Texts(frame).Select(text => (frame.Id, text)));
         }
 
-        foreach ((string, string) _ in others)
-            source.CountItem();
         return new()
         {
             Title = First("TIT2"),
@@ -80,7 +78,7 @@ internal sealed class Id3Tags
             Artists = All("TPE1"),
             AlbumArtists = All("TPE2"),
             Composers = All("TCOM"),
-            Genres = [.. Id3Genres.Read(All("TCON"))],
+            Genres = [.. Id3Genres.Read(_source, All("TCON"))],
             TrackNumber = track,
             TrackCount = trackCount,
             DiscNumber = disc,
@@ -96,9 +94,9 @@ internal sealed class Id3Tags
         };
     }
 
-    private static List<string> Texts(Id3Frame frame) => Id3Text.ReadAll(frame.Data[0], frame.Data.AsSpan(1));
+    private List<string> Texts(Id3Frame frame) => Id3Text.ReadAll(_source, frame.Data[0], frame.Data.AsSpan(1));
 
-    private static string NameOf(Id3Frame frame) => Texts(frame).FirstOrDefault() ?? "";
+    private static string NameOf(Id3Frame frame) => Id3Text.ReadFirst(frame.Data[0], frame.Data.AsSpan(1));
 
     private string[] All(string id) =>
         [.. _frames.Where(frame => frame.Id == id).SelectMany(Texts).Where(text => text.Length > 0)];

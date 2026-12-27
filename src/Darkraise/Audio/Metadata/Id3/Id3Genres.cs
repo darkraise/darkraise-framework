@@ -40,30 +40,34 @@ internal static class Id3Genres
     }
 
     /// <summary>Reads the texts of a frame, whose genres may be names, numbers, or numbers in brackets before a name.</summary>
-    internal static IEnumerable<string> Read(IEnumerable<string> texts)
+    internal static List<string> Read(TagSource source, IEnumerable<string> texts)
     {
+        var genres = new List<string>();
         foreach (string text in texts)
         {
-            string left = text.Trim();
-            while (left.StartsWith('(') && !left.StartsWith("((", StringComparison.Ordinal))
+            ReadOnlySpan<char> left = text.AsSpan().Trim();
+            while (left.StartsWith('(') && !left.StartsWith("(("))
             {
-                int end = left.IndexOf(')', StringComparison.Ordinal);
+                int end = left.IndexOf(')');
                 if (end < 0 || Known(left[1..end]) is not { } name)
                     break;
-                left = left[(end + 1)..].Trim();
+                source.CountItem();
+                left = left[(end + 1)..].TrimStart();
                 // The name behind a number often repeats it.
                 if (!left.Equals(name, StringComparison.OrdinalIgnoreCase))
-                    yield return name;
+                    genres.Add(name);
             }
 
-            if (left.StartsWith("((", StringComparison.Ordinal))
+            if (left.StartsWith("(("))
                 left = left[1..];
             if (left.Length > 0)
-                yield return Known(left) ?? left;
+                genres.Add(Known(left) ?? left.ToString());
         }
+
+        return genres;
     }
 
-    private static string? Known(string text) =>
+    private static string? Known(ReadOnlySpan<char> text) =>
         text switch
         {
             "RX" => "Remix",
