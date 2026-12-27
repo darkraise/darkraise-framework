@@ -105,6 +105,7 @@ string text = page.GetText().Text;
 - **Differences from DjVuLibre:** a page with a ground but no colours for its ink, or with ink colours but no ground, is drawn
   with what it has, where DjVuLibre shows black and white; a shape that begins under the page is not left out.
 - **Not read:** fax masks in stripes, and thumbnails. `DjvuOptions` limits the pixels of a page and the bytes of a part.
+- A document and its pages are used by one thread at a time.
 
 After [djvu-rs](https://crates.io/crates/djvu-rs). The samples are in `conformance/djvu`.
 

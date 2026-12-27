@@ -10,6 +10,7 @@ namespace Darkraise.Documents.Djvu.Content;
 internal ref struct PageTextReader
 {
     private const int MaxTextBytes = 1 << 24;
+    private const int MaxZones = 1 << 20;
     private const int MaxDepth = 64;
     private const int ZoneBytes = 17;
 
@@ -18,11 +19,15 @@ internal ref struct PageTextReader
     private readonly PagePlaces _page;
     private int _at;
 
+    // How many pieces no other one has claimed.
+    private int _free;
+
     private PageTextReader(ReadOnlySpan<byte> zones, int[] places, PagePlaces page)
     {
         _zones = zones;
         _places = places;
         _page = page;
+        _free = Math.Min(zones.Length / ZoneBytes, MaxZones) - 1;
     }
 
     // A place as the file has it.
@@ -33,7 +38,8 @@ internal ref struct PageTextReader
         DjvuPart part = page.GetOwnParts().Find(part => part.Name is "TXTa" or "TXTz");
         if (part.Name is null)
             return DjvuPageText.Empty;
-        byte[] data = part.Name == "TXTz" ? BzzDecoder.Decode(part.Read(), page.Options.MaxPartBytes) : part.Read();
+        long most = Math.Min(MaxTextBytes + (MaxZones * ZoneBytes), page.Options.MaxPartBytes);
+        byte[] data = part.Name == "TXTz" ? BzzDecoder.Decode(part.Read(), most) : part.Read();
         if (data.Length < 3)
             return DjvuPageText.Empty;
         int length = (data[0] << 16) | (data[1] << 8) | data[2];
@@ -110,8 +116,9 @@ internal ref struct PageTextReader
         }
 
         place = new Place(left, bottom, width, height, start, length);
-        if (count > (_zones.Length - _at) / ZoneBytes)
+        if (count > _free)
             throw DjvuFile.Damaged("the places of a page's text end too early");
+        _free -= count;
         var children = new DjvuTextZone[count];
         Place? last = null;
         for (int i = 0; i < count; i++)

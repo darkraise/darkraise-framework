@@ -36,8 +36,9 @@ internal readonly record struct DjvuPart(string Name, IByteSource Source, long S
 /// <summary>The container of a DjVu document: forms with parts in them (DjVu 3 specification, sections 6 to 8).</summary>
 internal sealed class DjvuFile : IDisposable
 {
-    private const int MaxParts = 1 << 16;
+    private const int MaxParts = 1 << 17;
     private const int MaxIncluded = 1 << 10;
+    private const int MaxNameBytes = 1 << 24;
 
     // How many components a page may be made of, one in another.
     private const int MaxDepth = 8;
@@ -47,6 +48,8 @@ internal sealed class DjvuFile : IDisposable
     private readonly Dictionary<string, DjvuComponent> _byName = new(StringComparer.Ordinal);
     private readonly List<DjvuComponent> _pages = [];
     private readonly Dictionary<DjvuComponent, int> _places = new(ReferenceEqualityComparer.Instance);
+    private readonly bool _isPageAlone;
+    private bool _isClosed;
 
     internal DjvuFile(IByteSource source, DjvuOptions options)
     {
@@ -61,6 +64,8 @@ internal sealed class DjvuFile : IDisposable
         if (kind.SequenceEqual("DJVM"u8))
             ReadDirectory(form);
         else if (KindOf(kind) == DjvuComponentKind.Page)
+            _isPageAlone = true;
+        if (_isPageAlone)
             _pages.Add(new DjvuComponent("", DjvuComponentKind.Page, form));
         if (_pages.Count == 0)
             throw Damaged("it has no pages");
@@ -80,6 +85,18 @@ internal sealed class DjvuFile : IDisposable
     /// <summary>The component of a name; null when there is none.</summary>
     private DjvuComponent? Find(string name) => _byName.GetValueOrDefault(name);
 
+    // A page of a document in several files that is opened alone has no list of the others.
+    private DjvuComponent? FindIncluded(string name)
+    {
+        if (Find(name) is { } known)
+            return known;
+        if (!_isPageAlone || !IsPlain(name))
+            return null;
+        var component = new DjvuComponent(name, DjvuComponentKind.Shared, -1);
+        _byName.Add(name, component);
+        return component;
+    }
+
     /// <summary>The place among the pages of the one a name stands for; null when there is none.</summary>
     internal int? FindPage(string name) =>
         Find(name) is { } component && _places.TryGetValue(component, out int place) ? place : null;
@@ -90,18 +107,23 @@ internal sealed class DjvuFile : IDisposable
         var parts = new List<DjvuPart>();
         // What two components include is there once.
         var read = new HashSet<DjvuComponent>(ReferenceEqualityComparer.Instance) { component };
+        int count = 0;
         Read(component, 0);
         return parts;
 
         void Read(DjvuComponent one, int depth)
         {
-            foreach (DjvuPart part in ReadOwnParts(one))
+            List<DjvuPart> own = ReadOwnParts(one);
+            count += own.Count;
+            if (count > MaxParts)
+                throw TooManyParts();
+            foreach (DjvuPart part in own)
             {
                 if (part.Name != "INCL")
                 {
                     parts.Add(part);
                 }
-                else if (Find(ReadName(part)) is not { } other)
+                else if (FindIncluded(ReadName(part)) is not { } other)
                 {
                     throw Damaged($"\"{ReadName(part)}\" is not there");
                 }
@@ -113,16 +135,17 @@ internal sealed class DjvuFile : IDisposable
                         throw new ImageLimitExceededException("A page of the DjVu file is made of too many components.");
                     Read(other, depth + 1);
                 }
-
-                if (parts.Count > MaxParts)
-                    throw TooManyParts();
             }
         }
 
         static string ReadName(DjvuPart part) => Encoding.UTF8.GetString(part.Read(1024)).Trim('\0', ' ', '\r', '\n', '\t');
     }
 
-    public void Dispose() => _source.Dispose();
+    public void Dispose()
+    {
+        _isClosed = true;
+        _source.Dispose();
+    }
 
     /// <summary>Reads until there is no more; gives how much there was.</summary>
     internal static int ReadUpTo(IByteSource source, long offset, Span<byte> destination)
@@ -138,11 +161,12 @@ internal sealed class DjvuFile : IDisposable
         : form.SequenceEqual("THUM"u8) ? DjvuComponentKind.Thumbnails
         : DjvuComponentKind.Shared;
 
-    private static ImageLimitExceededException TooManyParts() => new("A component of the DjVu file has too many parts.");
+    private static ImageLimitExceededException TooManyParts() => new("A page of the DjVu file has too many parts.");
 
     /// <summary>Lists the parts of a component alone.</summary>
     internal List<DjvuPart> ReadOwnParts(DjvuComponent component)
     {
+        ObjectDisposedException.ThrowIf(_isClosed, typeof(DjvuDocument));
         if (component.Start >= 0)
             return ReadForm(_source, component.Start);
         IByteSource file =
@@ -170,15 +194,22 @@ internal sealed class DjvuFile : IDisposable
             throw Damaged("a page is not where it should be");
         long end = Math.Min(start + 8 + BinaryPrimitives.ReadUInt32BigEndian(header[4..]), source.Length);
         var parts = new List<DjvuPart>();
+        int count = 0;
         for (long at = start + 12; at + 8 <= end; )
         {
             if (ReadUpTo(source, at, header[..8]) < 8)
                 break;
             long length = Math.Min(BinaryPrimitives.ReadUInt32BigEndian(header[4..]), end - at - 8);
-            if (length > _options.MaxPartBytes)
-                throw new ImageLimitExceededException($"A part of the DjVu file has {length} bytes.");
-            parts.Add(new DjvuPart(Encoding.Latin1.GetString(header[..4]), source, at + 8, (int)length));
-            if (parts.Count > MaxParts)
+            string name = Encoding.Latin1.GetString(header[..4]);
+            // The pages of a document are forms in its form, whose parts are measured alone.
+            if (name != "FORM")
+            {
+                if (length > _options.MaxPartBytes)
+                    throw new ImageLimitExceededException($"A part of the DjVu file has {length} bytes.");
+                parts.Add(new DjvuPart(name, source, at + 8, (int)length));
+            }
+
+            if (++count > MaxParts)
                 throw TooManyParts();
             at += 8 + length + (length & 1);
         }
@@ -237,7 +268,7 @@ internal sealed class DjvuFile : IDisposable
     {
         try
         {
-            byte[] names = BzzDecoder.Decode(data, _options.MaxPartBytes);
+            byte[] names = BzzDecoder.Decode(data, Math.Min(MaxNameBytes, _options.MaxPartBytes));
             if (names.Length >= count * 4)
                 return names;
         }
@@ -261,5 +292,19 @@ internal sealed class DjvuFile : IDisposable
         return Encoding.UTF8.GetString(rest[..length]);
     }
 
-    private static bool IsPlain(string name) => name is not ("" or "." or "..") && name.AsSpan().IndexOfAny("/\\:\0") < 0;
+    private static bool IsPlain(string name) =>
+        name is not ("" or "." or "..") && name.AsSpan().IndexOfAny("/\\:\0") < 0 && !IsDevice(name);
+
+    // Windows opens a device by these names in any folder, whatever follows a point.
+    private static bool IsDevice(string name)
+    {
+        ReadOnlySpan<char> stem = name.AsSpan();
+        int point = stem.IndexOf('.');
+        stem = (point < 0 ? stem : stem[..point]).TrimEnd(' ');
+        if (stem.Length == 4 && (char.IsAsciiDigit(stem[3]) || stem[3] is '\u00b9' or '\u00b2' or '\u00b3'))
+            return Is(stem[..3], "COM") || Is(stem[..3], "LPT");
+        return Is(stem, "CON") || Is(stem, "PRN") || Is(stem, "AUX") || Is(stem, "NUL");
+
+        static bool Is(ReadOnlySpan<char> name, string device) => name.Equals(device, StringComparison.OrdinalIgnoreCase);
+    }
 }

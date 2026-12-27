@@ -8,12 +8,13 @@ namespace Darkraise.Documents.Djvu.Content;
 internal static class OutlineReader
 {
     private const int MaxDepth = 64;
+    private const int MaxBytes = 1 << 24;
 
     internal static IReadOnlyList<DjvuOutlineItem> Read(DjvuDocument document)
     {
         if (document.File.Contents is not { } part)
             return [];
-        byte[] data = BzzDecoder.Decode(part.Read(), document.File.Options.MaxPartBytes);
+        byte[] data = BzzDecoder.Decode(part.Read(), Math.Min(MaxBytes, document.File.Options.MaxPartBytes));
         if (data.Length < 2)
             return [];
         int left = BinaryPrimitives.ReadUInt16BigEndian(data),

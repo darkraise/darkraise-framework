@@ -14,22 +14,33 @@ internal ref struct MaskDecoder
     private const int MaxRecords = 1 << 21;
     private const int MaxShapePixels = 1 << 26;
 
+    private const int MaxCommentLetters = 1 << 20;
+
     // How many pixels the shapes of a part may have together.
-    private const long MaxPixels = 1L << 28;
+    private const long MaxPixels = 1L << 27;
 
     private readonly byte[] _direct = new byte[1 << 10];
     private readonly byte[] _refined = new byte[1 << 11];
     private readonly CancellationToken _cancellationToken;
     private readonly List<Shape> _shapes = [];
+    private readonly long _maxPixels;
     private MaskNumbers _numbers = new();
     private ZpDecoder _decoder;
     private long _pixels;
     private int _imageWidth;
     private int _imageHeight;
     private int _records;
+    private int _letters;
 
-    private MaskDecoder(ReadOnlySpan<byte> data, IReadOnlyList<Shape>? inherited, CancellationToken cancellationToken)
+    private MaskDecoder(
+        ReadOnlySpan<byte> data,
+        IReadOnlyList<Shape>? inherited,
+        long maxPixels,
+        CancellationToken cancellationToken
+    )
     {
+        // The shapes of a dictionary are those of several pages.
+        _maxPixels = Math.Min(maxPixels, MaxPixels / 4) * 4;
         _decoder = new ZpDecoder(data);
         _cancellationToken = cancellationToken;
         int count = 0;
@@ -51,14 +62,16 @@ internal ref struct MaskDecoder
     /// <summary>Reads a dictionary.</summary>
     /// <param name="data">The bytes of its part (Djbz).</param>
     /// <param name="inherited">The dictionary it goes on from.</param>
+    /// <param name="maxPixels">The most pixels a page may have.</param>
     /// <param name="cancellationToken">Ends the work.</param>
     internal static List<Shape> ReadDictionary(
         ReadOnlySpan<byte> data,
         IReadOnlyList<Shape>? inherited,
+        long maxPixels,
         CancellationToken cancellationToken
     )
     {
-        var decoder = new MaskDecoder(data, inherited, cancellationToken);
+        var decoder = new MaskDecoder(data, inherited, maxPixels, cancellationToken);
         while (decoder.ReadRecord() is var record && record != 11)
         {
             if (record is 2 or 5)
@@ -84,7 +97,7 @@ internal ref struct MaskDecoder
         CancellationToken cancellationToken
     )
     {
-        var decoder = new MaskDecoder(data, inherited, cancellationToken);
+        var decoder = new MaskDecoder(data, inherited, maxPixels, cancellationToken);
         return decoder.ReadPage(maxPixels, findColour);
     }
 
@@ -139,7 +152,11 @@ internal ref struct MaskDecoder
             _numbers = new MaskNumbers();
         if (record == 10)
         {
-            for (int left = _numbers.CommentLength.Read(ref _decoder, 0, ZpNumber.Most); left > 0 && !_decoder.IsPastEnd; left--)
+            int length = _numbers.CommentLength.Read(ref _decoder, 0, ZpNumber.Most);
+            _letters += length;
+            if (_letters > MaxCommentLetters)
+                throw new ImageLimitExceededException("The comments of a mask are too long.");
+            for (; length > 0 && !_decoder.IsPastEnd; length--)
                 _numbers.CommentLetter.Read(ref _decoder, 0, 255);
         }
 
@@ -163,7 +180,7 @@ internal ref struct MaskDecoder
         if (width < 0 || height < 0)
             throw DjvuFile.Damaged("a shape has no size");
         _pixels += width * height;
-        if (width * height > MaxShapePixels || _pixels > MaxPixels)
+        if (width * height > MaxShapePixels || _pixels > _maxPixels)
             throw new ImageLimitExceededException("The shapes of a mask have too many pixels.");
         if (width == 0 || height == 0)
             return new Shape((int)width, (int)height, []);

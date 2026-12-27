@@ -15,6 +15,9 @@ internal sealed class PageLayers
     // Pictures are smaller than the masks over them, and take more memory for each pixel.
     private const long MaxPicturePixels = 1L << 26;
 
+    // A picture may be larger than its page, but not by so much that it takes more than the page may.
+    private const long MaxFreePixels = 1L << 20;
+
     // A page has one of its own at most, and that goes on from a shared one.
     private const int MaxDictionaries = 4;
 
@@ -30,7 +33,8 @@ internal sealed class PageLayers
 
     internal static PageLayers Read(DjvuPage page, DjvuDocument document, CancellationToken cancellationToken)
     {
-        long maxPixels = page.Options.MaxPixels,
+        long pagePixels = (long)page.Info.Width * page.Info.Height,
+            maxPixels = Math.Min(page.Options.MaxPixels, Math.Max(pagePixels * 4, MaxFreePixels)),
             maxPicture = Math.Min(maxPixels, MaxPicturePixels),
             maxBytes = page.Options.MaxPartBytes;
         List<DjvuPart> parts = page.GetParts();
@@ -49,7 +53,7 @@ internal sealed class PageLayers
                 case "Djbz":
                     if (++dictionaries > MaxDictionaries)
                         throw new ImageLimitExceededException("A page of the DjVu file has too many dictionaries.");
-                    shapes = ReadShapes(part.Read(), shapes, document, cancellationToken);
+                    shapes = ReadShapes(part.Read(), shapes, document, page.Options.MaxPixels, cancellationToken);
                     break;
                 case "Sjbz" when layers.Mask is null:
                     layers.Mask = MaskDecoder.ReadPage(
@@ -89,12 +93,13 @@ internal sealed class PageLayers
         byte[] data,
         List<Shape>? inherited,
         DjvuDocument document,
+        long maxPixels,
         CancellationToken cancellationToken
     )
     {
         if (inherited is null && document.SharedShapes is { } shared && shared.Data.AsSpan().SequenceEqual(data))
             return shared.Shapes;
-        List<Shape> shapes = MaskDecoder.ReadDictionary(data, inherited, cancellationToken);
+        List<Shape> shapes = MaskDecoder.ReadDictionary(data, inherited, maxPixels, cancellationToken);
         if (inherited is null)
             document.SharedShapes = (data, shapes);
         return shapes;

@@ -19,11 +19,12 @@ internal sealed record Expression(string? Text, IReadOnlyList<Expression> Items)
     internal string? Head => Items.Count > 0 ? Items[0].Text : null;
 
     /// <summary>Reads all there is. What is not closed at the end is closed there.</summary>
-    internal static IReadOnlyList<Expression> Read(ReadOnlySpan<byte> data)
+    /// <param name="data">The letters.</param>
+    /// <param name="count">How many expressions the page has by now.</param>
+    internal static IReadOnlyList<Expression> Read(ReadOnlySpan<byte> data, ref int count)
     {
         var open = new Stack<List<Expression>>();
         var items = new List<Expression>();
-        int count = 0;
         for (int i = 0; i < data.Length; )
         {
             byte letter = data[i];

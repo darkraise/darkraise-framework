@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using Darkraise.Documents.Djvu;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Testing;
@@ -78,6 +80,39 @@ public sealed class DjvuDocumentTests
     }
 
     [Theory]
+    [InlineData("turned-1.djvu", 110, 130, 50, 100)]
+    [InlineData("turned-2.djvu", 130, 20, 100, 50)]
+    [InlineData("turned-3.djvu", 20, 10, 50, 100)]
+    public void Links_of_a_turned_page_turn_with_it(string name, int left, int top, int width, int height)
+    {
+        using DjvuDocument document = Open(name);
+
+        Assert.Equal(new RectI(left, top, width, height), document.Pages[0].GetLinks()[0].Bounds);
+    }
+
+    [Fact]
+    public void A_smaller_picture_shows_the_page_too()
+    {
+        using DjvuDocument document = Open("photo-120x90.djvu");
+
+        using PixelBuffer full = document.Pages[0].Render();
+        using PixelBuffer half = document.Pages[0].Render(new DjvuRenderOptions { Scale = 0.5 });
+
+        for (int y = 5; y < 40; y++)
+        {
+            for (int x = 5; x < 55; x++)
+            {
+                int expected =
+                    full.GetRow(0, y * 2)[x * 8]
+                    + full.GetRow(0, y * 2)[(x * 8) + 4]
+                    + full.GetRow(0, (y * 2) + 1)[x * 8]
+                    + full.GetRow(0, (y * 2) + 1)[(x * 8) + 4];
+                Assert.InRange(half.GetRow(0, y)[x * 4], (expected / 4) - 24, (expected / 4) + 24);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(1, 180, 240)]
     [InlineData(0.5, 90, 120)]
     [InlineData(2, 360, 480)]
@@ -106,6 +141,50 @@ public sealed class DjvuDocumentTests
         stop.Cancel();
 
         Assert.Throws<OperationCanceledException>(() => document.Pages[0].Render(null, stop.Token));
+    }
+
+    [Fact]
+    public void A_document_in_several_files_finds_them_beside_it()
+    {
+        string folder = Directory.CreateTempSubdirectory("djvu").FullName;
+        try
+        {
+            using (
+                ZipArchive corpus = ZipFile.OpenRead(
+                    RepositoryFiles.Path("tests/assets/verification/conformance/djvu/cases/djvu.zip")
+                )
+            )
+            {
+                foreach (
+                    ZipArchiveEntry entry in corpus.Entries.Where(entry =>
+                        entry.FullName.StartsWith("split/", StringComparison.Ordinal)
+                    )
+                )
+                    entry.ExtractToFile(Path.Combine(folder, entry.Name));
+            }
+
+            using DjvuDocument document = DjvuDocument.Open(Path.Combine(folder, "index.djvu"));
+            Assert.Equal([240, 17, 130], document.Pages.Select(page => page.Width));
+
+            File.Delete(Path.Combine(folder, "two.djvu"));
+            Assert.Throws<UnsupportedFormatException>(() => document.Pages[1].Render());
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("document.djvu")]
+    [InlineData("text.djvu")]
+    public void A_closed_document_gives_nothing(string name)
+    {
+        DjvuDocument document = Open(name);
+        document.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => document.Pages[0].Render());
+        Assert.Throws<ObjectDisposedException>(() => document.Pages[0].GetText());
     }
 
     private static DjvuDocument Open(string name) =>

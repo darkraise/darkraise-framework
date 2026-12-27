@@ -9,18 +9,22 @@ public sealed record DjvuOptions
     public static DjvuOptions Default { get; } = new();
 
     /// <summary>The most pixels a page may have, as it is stored and as it is drawn: 2^28 unless set.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1 or more than an array holds.</exception>
     public long MaxPixels
     {
         get;
         init
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, Array.MaxLength);
             field = value;
         }
     } = 1L << 28;
 
-    /// <summary>The most bytes a part of a page may have, packed or not: 2^28 unless set.</summary>
+    /// <summary>
+    /// The most bytes a part of a page may have, packed or not, and each file of a document that is spread over several: 2^28
+    /// unless set.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than 1 or more than an array holds.</exception>
     public long MaxPartBytes
     {

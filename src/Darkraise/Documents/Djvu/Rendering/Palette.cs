@@ -25,7 +25,7 @@ internal sealed record Palette(byte[] Colours, ushort[] Places)
         if ((data[0] & 0x80) == 0 || data.Length < end + 3)
             return new Palette(colours, []);
         int shapes = (data[end] << 16) | (data[end + 1] << 8) | data[end + 2];
-        byte[] places = BzzDecoder.Decode(data[(end + 3)..], maxBytes);
+        byte[] places = BzzDecoder.Decode(data[(end + 3)..], maxBytes, shapes * 2L);
         ushort[] found = new ushort[Math.Min(shapes, places.Length / 2)];
         for (int i = 0; i < found.Length; i++)
             found[i] = BinaryPrimitives.ReadUInt16BigEndian(places.AsSpan(i * 2));

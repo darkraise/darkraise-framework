@@ -17,7 +17,8 @@ internal static class BzzDecoder
     /// <summary>Unpacks a part of a file.</summary>
     /// <param name="data">The part.</param>
     /// <param name="maxBytes">The most it may give.</param>
-    internal static byte[] Decode(ReadOnlySpan<byte> data, long maxBytes)
+    /// <param name="enough">How many bytes the caller needs; blocks after them are not read.</param>
+    internal static byte[] Decode(ReadOnlySpan<byte> data, long maxBytes, long enough = long.MaxValue)
     {
         var decoder = new ZpDecoder(data);
         Span<byte> states = stackalloc byte[300];
@@ -29,7 +30,7 @@ internal static class BzzDecoder
             while (size < 1 << 24)
                 size = (size << 1) | (decoder.ReadEven() ? 1 : 0);
             size -= 1 << 24;
-            if (size == 0)
+            if (size == 0 || output.Length >= enough)
                 return output.ToArray();
             if (size > MaxBlock)
                 throw DjvuFile.Damaged("a block of text is too large");

@@ -21,25 +21,35 @@ public sealed class DjvuPage
 
     /// <summary>The width in scanned pixels, as the page is shown.</summary>
     /// <exception cref="MalformedFileException">The page is damaged.</exception>
+    /// <exception cref="UnsupportedFormatException">The page needs a later reader, or a file that is not there.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
     public int Width => Info.Rotation is 90 or 270 ? Info.Height : Info.Width;
 
     /// <summary>The height in scanned pixels, as the page is shown.</summary>
     /// <exception cref="MalformedFileException">The page is damaged.</exception>
+    /// <exception cref="UnsupportedFormatException">The page needs a later reader, or a file that is not there.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
     public int Height => Info.Rotation is 90 or 270 ? Info.Width : Info.Height;
 
     /// <summary>How many scanned pixels an inch has.</summary>
     /// <exception cref="MalformedFileException">The page is damaged.</exception>
+    /// <exception cref="UnsupportedFormatException">The page needs a later reader, or a file that is not there.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
     public int Dpi => Info.Dpi;
 
     internal PageInfo Info => _info ??= PageInfo.Read(GetOwnParts());
 
     /// <summary>Reads the text of the page, which is not kept.</summary>
     /// <exception cref="MalformedFileException">The page is damaged.</exception>
+    /// <exception cref="UnsupportedFormatException">The page needs a later reader, or a file that is not there.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
     /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
     public DjvuPageText GetText() => PageTextReader.Read(this);
 
     /// <summary>Lists the links of the page, which are not kept.</summary>
     /// <exception cref="MalformedFileException">The page is damaged.</exception>
+    /// <exception cref="UnsupportedFormatException">The page needs a later reader, or a file that is not there.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
     /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
     public IReadOnlyList<DjvuLink> GetLinks() => LinkReader.Read(this, _document);
 
@@ -48,6 +58,8 @@ public sealed class DjvuPage
     /// <param name="cancellationToken">Stops the drawing.</param>
     /// <returns>A picture of <see cref="PixelFormat.Rgba8"/>, which the caller disposes.</returns>
     /// <exception cref="MalformedFileException">The page is damaged.</exception>
+    /// <exception cref="UnsupportedFormatException">The page needs a later reader, or a file that is not there.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
     /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
     /// <exception cref="OperationCanceledException">The drawing was stopped.</exception>
     public PixelBuffer Render(DjvuRenderOptions? options = null, CancellationToken cancellationToken = default) =>
