@@ -48,6 +48,33 @@ internal static class CmsAlgorithms
             _ => throw new ArgumentException($"Signatures are made with SHA-256, SHA-384 or SHA-512, not with {digest.Name}."),
         };
 
+    /// <summary>The weaker of two digests, on which what both are used for rests.</summary>
+    internal static HashAlgorithmName GetWeaker(HashAlgorithmName one, HashAlgorithmName? other)
+    {
+        return other is { } second && GetStrength(second) < GetStrength(one) ? second : one;
+
+        static int GetStrength(HashAlgorithmName digest) =>
+            digest == HashAlgorithmName.MD5 ? 0
+            : digest == HashAlgorithmName.SHA1 ? 1
+            : 2;
+    }
+
+    /// <summary>The digest that a signature is made over; null when its algorithm is not known.</summary>
+    /// <param name="algorithm">What it was made with.</param>
+    /// <param name="digest">The digest that the message names beside it.</param>
+    internal static HashAlgorithmName? FindSigned(CmsAlgorithm algorithm, HashAlgorithmName digest) =>
+        algorithm.Oid switch
+        {
+            CmsOids.Rsa or CmsOids.Ec => digest,
+            CmsOids.RsaPss => ReadPss(algorithm.Parameters)?.Digest,
+            "1.2.840.113549.1.1.4" => HashAlgorithmName.MD5,
+            "1.2.840.113549.1.1.5" or "1.2.840.10045.4.1" => HashAlgorithmName.SHA1,
+            "1.2.840.113549.1.1.11" or "1.2.840.10045.4.3.2" => HashAlgorithmName.SHA256,
+            "1.2.840.113549.1.1.12" or "1.2.840.10045.4.3.3" => HashAlgorithmName.SHA384,
+            "1.2.840.113549.1.1.13" or "1.2.840.10045.4.3.4" => HashAlgorithmName.SHA512,
+            _ => null,
+        };
+
     /// <summary>Checks a signature over a digest; null when its algorithm is not known.</summary>
     /// <param name="signer">The certificate whose key made it.</param>
     /// <param name="algorithm">What it was made with.</param>
@@ -62,41 +89,22 @@ internal static class CmsAlgorithms
         ReadOnlySpan<byte> signature
     )
     {
-        switch (algorithm.Oid)
+        if (FindSigned(algorithm, digest) is not { } signed)
+            return null;
+        byte[] hash = message.GetDigest(signed);
+        if (algorithm.Oid == CmsOids.RsaPss)
         {
-            case CmsOids.Rsa:
-                return VerifyRsa(signer, message.GetDigest(digest), digest, RSASignaturePadding.Pkcs1, signature);
-            case CmsOids.RsaPss:
-                if (ReadPss(algorithm.Parameters) is not { } pss)
-                    return null;
-                byte[] hash = message.GetDigest(pss.Digest);
-                if (hash.Length == pss.SaltLength)
-                    return VerifyRsa(signer, hash, pss.Digest, RSASignaturePadding.Pss, signature);
-                using (RSA? key = GetKey(signer))
-                    return key is not null
-                        && PssSignature.Verify(key.ExportParameters(false), hash, pss.Digest, pss.SaltLength, signature);
+            int salt = ReadPss(algorithm.Parameters)!.Value.SaltLength;
+            if (hash.Length == salt)
+                return VerifyRsa(signer, hash, signed, RSASignaturePadding.Pss, signature);
+            using RSA? key = GetKey(signer);
+            return key is not null && PssSignature.Verify(key.ExportParameters(false), hash, signed, salt, signature);
         }
 
-        (HashAlgorithmName? own, bool isEc) = algorithm.Oid switch
-        {
-            "1.2.840.113549.1.1.4" => (HashAlgorithmName.MD5, false),
-            "1.2.840.113549.1.1.5" => (HashAlgorithmName.SHA1, false),
-            "1.2.840.113549.1.1.11" => (HashAlgorithmName.SHA256, false),
-            "1.2.840.113549.1.1.12" => (HashAlgorithmName.SHA384, false),
-            "1.2.840.113549.1.1.13" => (HashAlgorithmName.SHA512, false),
-            "1.2.840.10045.4.1" => (HashAlgorithmName.SHA1, true),
-            "1.2.840.10045.4.3.2" => (HashAlgorithmName.SHA256, true),
-            "1.2.840.10045.4.3.3" => (HashAlgorithmName.SHA384, true),
-            "1.2.840.10045.4.3.4" => (HashAlgorithmName.SHA512, true),
-            CmsOids.Ec => (digest, true),
-            _ => ((HashAlgorithmName?)null, false),
-        };
-        if (own is not { } with)
-            return null;
-        if (!isEc)
-            return VerifyRsa(signer, message.GetDigest(with), with, RSASignaturePadding.Pkcs1, signature);
+        if (!algorithm.Oid.StartsWith(CmsOids.EcPrefix, StringComparison.Ordinal))
+            return VerifyRsa(signer, hash, signed, RSASignaturePadding.Pkcs1, signature);
         using ECDsa? curve = signer.GetECDsaPublicKey();
-        return curve?.VerifyHash(message.GetDigest(with), signature, DSASignatureFormat.Rfc3279DerSequence) ?? false;
+        return curve?.VerifyHash(hash, signature, DSASignatureFormat.Rfc3279DerSequence) ?? false;
     }
 
     private static bool VerifyRsa(

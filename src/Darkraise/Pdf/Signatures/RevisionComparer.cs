@@ -16,7 +16,7 @@ internal sealed class RevisionComparer
     private readonly Stack<(PdfObject Before, PdfObject After, Role Role)> _waiting = [];
     private readonly HashSet<(int Before, int After, Role Role)> _seen = [];
     private readonly HashSet<int> _pages = [];
-    private readonly HashSet<int> _notes = [];
+    private readonly HashSet<int> _widgets = [];
     private PdfLaterChanges _changes;
 
     internal RevisionComparer(PdfFile before, PdfDocument document, CancellationToken cancellationToken) =>
@@ -40,20 +40,33 @@ internal sealed class RevisionComparer
 
     internal PdfLaterChanges Compare()
     {
-        foreach (PdfPage page in _document.Pages)
-        {
-            _pages.Add(page.Number);
-            foreach (PdfObject note in page.Dictionary.GetArray("Annots")?.Items ?? [])
-            {
-                _work.Charge(PairBytes);
-                if (note is PdfReference reference)
-                    _notes.Add(reference.Number);
-            }
-        }
-
+        // Only what was a page or a field's place then, and is one now, is compared where it is.
+        (HashSet<int> pages, HashSet<int> widgets) = Find(new PdfDocument(_before));
+        (HashSet<int> pagesNow, HashSet<int> widgetsNow) = Find(_document);
+        _pages.UnionWith(pages.Intersect(pagesNow));
+        _widgets.UnionWith(widgets.Intersect(widgetsNow));
         _waiting.Push((_before.Root, _document.File.Root, Role.Catalog));
         Run();
         return _changes;
+    }
+
+    private (HashSet<int> Pages, HashSet<int> Widgets) Find(PdfDocument document)
+    {
+        var pages = new HashSet<int>();
+        var widgets = new HashSet<int>();
+        foreach (PdfPage page in document.Pages)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            pages.Add(page.Number);
+            foreach (PdfObject note in page.Dictionary.GetArray("Annots")?.Items ?? [])
+            {
+                _work.Charge(PairBytes);
+                if (note is PdfReference { Resolved: PdfDictionary place } reference && place.GetName("Subtype") == "Widget")
+                    widgets.Add(reference.Number);
+            }
+        }
+
+        return (pages, widgets);
     }
 
     /// <summary>Whether two values are the same, and refer to objects of the same numbers.</summary>
@@ -125,11 +138,11 @@ internal sealed class RevisionComparer
             (PdfObject before, PdfObject after, Role role) = pair;
             if (before is PdfReference one && after is PdfReference other)
             {
-                // Pages and their notes are compared where they are, with what may change in them.
+                // The tags of a page, and actions, lead to pages and fields, which have parts that may change.
                 bool isElsewhere =
-                    role is not (Role.Pages or Role.Widget or Role.Drawn)
+                    role == Role.Contents
                     && one.Number == other.Number
-                    && (_pages.Contains(one.Number) || (_notes.Contains(one.Number) && role != Role.Notes));
+                    && (_pages.Contains(one.Number) || _widgets.Contains(one.Number));
                 if (isElsewhere || !_seen.Add((one.Number, other.Number, role)))
                     continue;
             }
@@ -169,7 +182,8 @@ internal sealed class RevisionComparer
 
     private void CompareEntries(PdfDictionary before, PdfDictionary after, Role role, bool isStream)
     {
-        bool isSignature = role == Role.Widget && FormReader.Find(after, "FT") is PdfName { Value: "Sig" };
+        bool isSignature = role == Role.Widget && FormReader.Find(after, "FT") is PdfName { Value: "Sig" },
+            isSigned = isSignature && FormReader.Find(before, "V") is not PdfNull;
         foreach (string key in before.Entries.Keys.Union(after.Entries.Keys))
         {
             // Another length of the same bytes is none of the data.
@@ -218,9 +232,9 @@ internal sealed class RevisionComparer
                 case (Role.Notes, "Parent" or "Popup" or "IRT"):
                     CompareLink(old, changed, role, role);
                     break;
-                // What is signed stays.
-                case (Role.Widget, "V") when isSignature:
-                    _waiting.Push((old, changed, old.Resolved is PdfNull ? Role.Signatures : Role.Contents));
+                // What is signed stays, and looks as it did.
+                case (Role.Widget, _) when isSigned:
+                    _waiting.Push((old, changed, Role.Contents));
                     break;
                 case (Role.Widget, "AP" or "AS" or "MK" or "DA" or "M" or "V" or "RV" or "I" or "F"):
                     _waiting.Push((old, changed, isSignature ? Role.Signatures : Role.FormValue));

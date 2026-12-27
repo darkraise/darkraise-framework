@@ -399,6 +399,61 @@ public sealed class PdfSignatureTests
     }
 
     [Fact]
+    public void An_action_that_becomes_a_field_is_compared()
+    {
+        byte[] file = PdfFiles.Write(
+            "<</Type/Catalog/Pages 2 0 R/OpenAction 4 0 R>>",
+            PdfFiles.Pages,
+            PdfFiles.Page,
+            "<</S/URI/URI(a)>>"
+        );
+        byte[] signed = Sign("action", file, new PdfSigning { Signer = s_certificates.Signer });
+        PdfReference[] notes = GetNotes(signed);
+        string all = string.Concat(notes.Select(note => $"{note.Number} 0 R "));
+        byte[] listed = Add(signed, 3, $"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[{all}4 0 R]>>"),
+            changed = Add(listed, 4, "<</Type/Annot/Subtype/Widget/FT/Sig/S/URI/URI(b)>>");
+
+        PdfSignatureReport report = CheckOnly(changed);
+
+        Assert.Equal(PdfSignatureCoverage.Revision, report.Coverage);
+        Assert.True(report.LaterChanges.HasFlag(PdfLaterChanges.Contents), report.LaterChanges.ToString());
+
+        static PdfReference[] GetNotes(byte[] file)
+        {
+            using PdfDocument document = PdfDocument.Open(file);
+            return [.. document.Pages[0].Dictionary.GetArray("Annots")!.Items.Cast<PdfReference>()];
+        }
+    }
+
+    [Fact]
+    public void Another_look_of_what_is_signed_is_none_of_a_signature()
+    {
+        byte[] signed = Sign("look", s_form, new PdfSigning { Signer = s_certificates.Signer, FieldName = "sign" });
+        int value;
+        using (PdfDocument document = PdfDocument.Open(signed))
+            value = ((PdfReference)document.GetSignatures()[0].Node.Dictionary.GetWritten("V")!).Number;
+        byte[] changed = Add(signed, 5, $"<<{Widget}/T(sign)/FT/Sig/Rect[100 10 180 30]/MK<</R 90/CA(Paid)>>/V {value} 0 R>>");
+
+        PdfSignatureReport report = CheckOnly(changed);
+
+        Assert.Equal((PdfSignatureCoverage.Revision, PdfLaterChanges.Contents), (report.Coverage, report.LaterChanges));
+    }
+
+    [Theory]
+    [InlineData("1.2.840.113549.1.1.5", "SHA1")]
+    [InlineData("1.2.840.113549.1.1.4", "MD5")]
+    [InlineData("1.2.840.113549.1.1.10", "SHA1")]
+    [InlineData("1.2.840.113549.1.1.1", "SHA256")]
+    [InlineData("1.2.840.113549.1.1.13", "SHA256")]
+    public void The_weaker_digest_is_told(string algorithm, string expected)
+    {
+        HashAlgorithmName? signed = CmsAlgorithms.FindSigned(new CmsAlgorithm(algorithm, default), HashAlgorithmName.SHA256);
+
+        Assert.NotNull(signed);
+        Assert.Equal(expected, CmsAlgorithms.GetWeaker(HashAlgorithmName.SHA256, signed).Name);
+    }
+
+    [Fact]
     public void A_flat_form_is_signed_in_a_new_field_only()
     {
         var signing = new PdfSigning { Signer = s_certificates.Signer };

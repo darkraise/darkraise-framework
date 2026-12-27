@@ -33,7 +33,7 @@ public sealed record PdfSignatureReport
     /// </summary>
     public X509ChainStatusFlags ChainStatus { get; init; }
 
-    /// <summary>The digest that ties it to the file; null when it is not known. MD5 and SHA-1 can be forged.</summary>
+    /// <summary>The weakest digest that it rests on; null when it is not known. MD5 and SHA-1 can be forged.</summary>
     public HashAlgorithmName? Digest { get; init; }
 
     /// <summary>What an authority says about when it was made; null when there is nothing.</summary>

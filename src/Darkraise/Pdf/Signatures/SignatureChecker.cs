@@ -77,7 +77,12 @@ internal sealed class SignatureChecker(
             result = CmsResult.OtherContent;
         PdfTimestamp? stamp = ReadStamp(message);
         PdfSignatureReport report = Describe(message, result, stamp);
-        return isIndirect ? report with { Digest = HashAlgorithmName.SHA1 } : report;
+        return isIndirect && report.Digest is { } digest
+            ? report with
+            {
+                Digest = CmsAlgorithms.GetWeaker(digest, HashAlgorithmName.SHA1),
+            }
+            : report;
     }
 
     private PdfTimestamp? ReadStamp(SignedMessage message)
@@ -92,7 +97,7 @@ internal sealed class SignatureChecker(
         }
         catch (MalformedFileException)
         {
-            return new PdfTimestamp(default, PdfSignatureStatus.Damaged, null, X509ChainStatusFlags.PartialChain);
+            return new PdfTimestamp(default, PdfSignatureStatus.Damaged, null, null, X509ChainStatusFlags.PartialChain);
         }
     }
 
@@ -100,6 +105,7 @@ internal sealed class SignatureChecker(
         new(
             stamp.Time,
             ToStatus(result),
+            stamp.WeakestDigest,
             stamp.Message.Signer,
             CheckChain(stamp.Message.Signer, stamp.Message.Certificates, check.Time ?? stamp.Time, CmsOids.TimestampPurpose)
         );
@@ -108,7 +114,8 @@ internal sealed class SignatureChecker(
     {
         var stamp = TimestampMessage.Read(bytes);
         CmsResult result = stamp.Verify(new IncrementalMessage(Digest));
-        return Describe(stamp.Message, result, Describe(stamp, result));
+        PdfTimestamp time = Describe(stamp, result);
+        return Describe(stamp.Message, result, time) with { Digest = time.Digest };
     }
 
     private PdfSignatureReport Describe(SignedMessage message, CmsResult result, PdfTimestamp? stamp) =>
@@ -117,7 +124,7 @@ internal sealed class SignatureChecker(
             Status = ToStatus(result),
             Signer = message.Signer,
             Certificates = message.Certificates,
-            Digest = message.Digest,
+            Digest = message.WeakestDigest,
             Timestamp = stamp,
             ChainStatus = CheckChain(message.Signer, message.Certificates, GetTime(stamp), null),
         };
@@ -127,6 +134,8 @@ internal sealed class SignatureChecker(
         check.Time
         ?? (
             stamp is { Status: PdfSignatureStatus.Intact, ChainStatus: X509ChainStatusFlags.NoError }
+            && stamp.Digest != HashAlgorithmName.MD5
+            && stamp.Digest != HashAlgorithmName.SHA1
                 ? stamp.Time
                 : DateTimeOffset.UtcNow
         );

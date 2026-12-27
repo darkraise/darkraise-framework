@@ -33,6 +33,10 @@ internal sealed class TimestampMessage
 
     internal byte[]? Nonce { get; }
 
+    /// <summary>The weakest digest that it rests on.</summary>
+    internal HashAlgorithmName? WeakestDigest =>
+        Message.WeakestDigest is { } digest ? CmsAlgorithms.GetWeaker(digest, CmsAlgorithms.FindDigest(_digestOid)) : null;
+
     internal static TimestampMessage Read(ReadOnlyMemory<byte> bytes)
     {
         SignedMessage message = SignedMessage.Read(bytes);

@@ -94,6 +94,12 @@ internal sealed class SignedMessage
 
     internal HashAlgorithmName? Digest => CmsAlgorithms.FindDigest(DigestOid);
 
+    /// <summary>The weakest digest that the signature rests on.</summary>
+    internal HashAlgorithmName? WeakestDigest =>
+        Digest is { } digest
+            ? Guard<HashAlgorithmName?>(() => CmsAlgorithms.GetWeaker(digest, CmsAlgorithms.FindSigned(_algorithm, digest)))
+            : null;
+
     internal byte[] Signature { get; }
 
     /// <summary>When the signer says to have signed.</summary>
