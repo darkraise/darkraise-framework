@@ -45,6 +45,7 @@ public sealed class PdfWriter : IDisposable
 
     // What the trailer names, which is written at the end.
     private readonly HashSet<int> _reserved = [];
+    private readonly HashSet<int> _pageNumbers = [];
     private readonly PdfDictionary _trailer;
     private bool _isArranged;
     private bool _isFlat;
@@ -87,6 +88,7 @@ public sealed class PdfWriter : IDisposable
             var entry = new PageEntry(reference, page.CropBox, page.Rotation) { Page = page };
             _pages.Add(entry);
             _own.Add(page, entry);
+            _pageNumbers.Add(reference.Number);
         }
 
         _trailer = Values.Dictionary(
@@ -575,10 +577,7 @@ public sealed class PdfWriter : IDisposable
     }
 
     private bool IsOwn(int number) =>
-        number > 0
-        && number != _pageTree.Number
-        && !_reserved.Contains(number)
-        && !_pages.Exists(page => page.Reference.Number == number);
+        number > 0 && number != _pageTree.Number && !_reserved.Contains(number) && !_pageNumbers.Contains(number);
 
     // Whether the pages of the file are not those of its tree any more.
     private bool IsTreeNew => _isArranged || _pages.Any(IsNew);

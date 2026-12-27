@@ -32,7 +32,9 @@ internal sealed class FormFiller(PdfWriter writer)
                         : values.Count == 1
                             ? Values.Text(values[0])
                             : Values.Array(values.Select(Values.Text));
-            int[] chosen = [.. Enumerable.Range(0, field.Options.Count).Where(i => values.Contains(field.Options[i].Value))];
+            var nodes = new HashSet<int>(field.Nodes.Select(node => node.Number));
+            var wanted = new HashSet<string>(values, StringComparer.Ordinal);
+            int[] chosen = [.. Enumerable.Range(0, field.Options.Count).Where(i => wanted.Contains(field.Options[i].Value))];
             foreach (FormNode node in field.Nodes)
                 Change(
                     node,
@@ -48,7 +50,7 @@ internal sealed class FormFiller(PdfWriter writer)
             foreach (FormNode widget in field.Widgets)
             {
                 // A place that has a value of its own would keep it.
-                if (!field.Nodes.Contains(widget))
+                if (!nodes.Contains(widget.Number))
                     Change(widget, ("V", null));
                 if (field.IsSwitch)
                     Switch(field, widget, values);
@@ -100,6 +102,7 @@ internal sealed class FormFiller(PdfWriter writer)
     /// <summary>A page whose fields are a part of its content; null when it has none.</summary>
     internal PdfDictionary? Flatten(PageEntry entry)
     {
+        const long ItemBytes = 64;
         const int Hidden = 2,
             NotOnScreen = 32;
         PdfDictionary page = entry.Dictionary ?? entry.Page!.Dictionary;
@@ -107,13 +110,16 @@ internal sealed class FormFiller(PdfWriter writer)
             return null;
         var kept = new List<PdfObject>();
         var drawn = new SyntaxWriter();
-        PdfDictionary resources = page.GetDictionary("Resources") ?? entry.Page!.Resources,
-            forms = resources.GetDictionary("XObject") ?? PdfDictionary.Empty;
+        PdfDictionary resources = page.GetDictionary("Resources") ?? entry.Page!.Resources;
+        var forms = new Dictionary<string, PdfObject>((resources.GetDictionary("XObject") ?? PdfDictionary.Empty).Entries);
+        PdfWork work = entry.Page!.File.Structure;
+        work.Charge(ItemBytes * forms.Count);
         string prefix = PageResources.FindPrefix(resources);
         int count = 0;
         for (int i = 0; i < notes.Count; i++)
         {
             writer.CancellationToken.ThrowIfCancellationRequested();
+            work.Charge(ItemBytes);
             if (notes.GetDictionary(i) is not { } note || note.GetName("Subtype") != "Widget")
             {
                 kept.Add(notes.Items[i]);
@@ -130,7 +136,7 @@ internal sealed class FormFiller(PdfWriter writer)
             double across = box.Width == 0 ? 1 : (double)place.Width / box.Width,
                 down = box.Height == 0 ? 1 : (double)place.Height / box.Height;
             string name = FormattableString.Invariant($"{prefix}F{count++}");
-            forms = forms.With((name, look.Reference));
+            forms[name] = look.Reference;
             drawn.Raw("q ").Number(across, "0.########").Raw("0 0 ").Number(down, "0.########");
             drawn.Number(place.Left - (box.Left * across)).Number(place.Bottom - (box.Bottom * down)).Raw("cm ");
             drawn.Name(name).Operator("Do Q");
@@ -143,7 +149,7 @@ internal sealed class FormFiller(PdfWriter writer)
             ? page
             : page.With(
                 ("Contents", PageEntry.AddContent(writer.File, page, drawn.Written, isBeneath: false)),
-                ("Resources", resources.With(("XObject", forms)))
+                ("Resources", resources.With(("XObject", new PdfDictionary(forms))))
             );
     }
 

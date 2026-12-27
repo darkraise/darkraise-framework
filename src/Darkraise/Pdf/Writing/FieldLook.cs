@@ -11,6 +11,8 @@ namespace Darkraise.Pdf.Writing;
 /// <summary>Draws a form field as it looks with a value (ISO 32000-2, 12.7.4.3).</summary>
 internal sealed class FieldLook
 {
+    private const long ItemBytes = 32;
+
     private const double SmallestSize = 4,
         UsualSize = 12;
 
@@ -222,9 +224,13 @@ internal sealed class FieldLook
 
     private void DrawValues(IReadOnlyList<string> values)
     {
-        string text = string.Join('\n', values.Select(GetLabel));
+        string text = values.Count > 0 ? GetLabel(values[0]) : "";
         if (_field.Kind == PdfFieldKind.ListBox)
+        {
+            _field.File.Structure.Charge(ItemBytes * (_field.Options.Count + (long)values.Count));
             text = string.Join('\n', _field.Options.Select(option => option.Label));
+            Charge(text);
+        }
         else if (_field.Kind == PdfFieldKind.PushButton)
             text = _marks["CA"] is PdfString caption ? TextString.Read(caption.Bytes, _field.File.Structure) : "";
         else if (_field.IsPassword)
@@ -252,6 +258,7 @@ internal sealed class FieldLook
 
     private string GetLabel(string value)
     {
+        _field.File.Structure.Charge(ItemBytes * _field.Options.Count);
         foreach (PdfFieldOption option in _field.Options)
         {
             if (option.Value == value)
@@ -346,12 +353,13 @@ internal sealed class FieldLook
         double size = _size > 0 ? _size : UsualSize,
             top = Inset,
             across = Math.Max(_width - (2 * Padding), 1);
+        var chosen = new HashSet<string>(values, StringComparer.Ordinal);
         int first = Math.Clamp((FormReader.Find(_widget, "TI") as PdfNumber)?.ToInt32() ?? 0, 0, _field.Options.Count);
         foreach (PdfFieldOption option in _field.Options.Skip(first))
         {
             if (top >= _height - Inset)
                 break;
-            if (values.Contains(option.Value))
+            if (chosen.Contains(option.Value))
             {
                 _content.Raw("q 0.6 0.75686 0.8549 rg ").Number(Inset).Number(top).Number(_width - (2 * Inset));
                 _content.Number(font.Height * size).Operator("re f Q");

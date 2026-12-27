@@ -8,6 +8,7 @@ internal sealed class FormReader
 {
     private const int MaxDepth = 32;
     private const int NodeBytes = 256;
+    private const int ItemBytes = 32;
 
     private readonly PdfDocument _document;
     private readonly PdfWork _work;
@@ -74,7 +75,12 @@ internal sealed class FormReader
             return value is PdfNull or PdfDictionary ? [] : [ReadText(value)];
         var all = new List<string>();
         for (int i = 0; i < several.Count; i++)
+        {
+            _work.Charge(NodeBytes);
+            _cancellationToken.ThrowIfCancellationRequested();
             all.Add(ReadText(several[i]));
+        }
+
         return all;
     }
 
@@ -84,6 +90,7 @@ internal sealed class FormReader
         for (int i = 0; i < (options?.Count ?? 0); i++)
         {
             _work.Charge(NodeBytes);
+            _cancellationToken.ThrowIfCancellationRequested();
             if (options![i] is PdfArray { Count: >= 2 } pair)
                 all.Add(new PdfFieldOption(ReadText(pair[0]), ReadText(pair[1])));
             else if (ReadText(options[i]) is var text)
@@ -101,7 +108,7 @@ internal sealed class FormReader
             _cancellationToken.ThrowIfCancellationRequested();
             if (page.Dictionary.GetArray("Annots") is not { } notes)
                 continue;
-            _work.Charge(notes.Count);
+            _work.Charge(ItemBytes * (long)notes.Count);
             for (int i = 0; i < notes.Count; i++)
             {
                 if (notes.GetDictionary(i) is { } note && note.GetName("Subtype") == "Widget" && _pages.TryAdd(note, page.Index))
@@ -114,6 +121,7 @@ internal sealed class FormReader
 
     private void AddKids(PdfArray kids, string around, int depth)
     {
+        _work.Charge(ItemBytes * (long)kids.Count);
         for (int i = 0; i < kids.Count; i++)
         {
             if (kids.GetDictionary(i) is { } kid)
@@ -140,6 +148,7 @@ internal sealed class FormReader
         }
 
         PdfArray? kids = node.Dictionary.GetArray("Kids");
+        _work.Charge(ItemBytes * (kids?.Count ?? 0L));
         // What has fields below it is a group, and what has none of its own name is a place of its field.
         if (kids is not null && Enumerable.Range(0, kids.Count).Any(i => kids.GetDictionary(i)?["T"] is PdfString))
         {

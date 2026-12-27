@@ -152,9 +152,18 @@ public static class PdfReadTarget
             throw new InvalidOperationException($"Of {pages.Length} copied pages {written.Pages.Count} were written.");
         PdfPage last = pages[^1],
             copy = written.Pages[0];
-        if (copy.CropBox != last.CropBox || copy.Rotation != last.Rotation)
+        if (!IsNear(copy.CropBox, last.CropBox) || copy.Rotation != last.Rotation)
             throw new InvalidOperationException("A copied page has another size.");
     }
+
+    // Numbers are written with ten decimals.
+    private static bool IsNear(PdfRectangle one, PdfRectangle other) =>
+        IsNear(one.Left, other.Left)
+        && IsNear(one.Bottom, other.Bottom)
+        && IsNear(one.Right, other.Right)
+        && IsNear(one.Top, other.Top);
+
+    private static bool IsNear(double one, double other) => Math.Abs(one - other) <= 1e-9 * Math.Max(1, Math.Abs(other));
 
     // Fields have the values they were given, and a flat form has none.
     private static void CheckForm(PdfDocument document, CancellationToken cancellationToken)

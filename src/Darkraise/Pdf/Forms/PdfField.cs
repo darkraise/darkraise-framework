@@ -40,7 +40,8 @@ public sealed class PdfField
             Kind == PdfFieldKind.Text && FormReader.Find(node, "MaxLen") is PdfNumber most && most.ToInt32() > 0
                 ? most.ToInt32()
                 : null;
-        Options = Kind == PdfFieldKind.PushButton ? [] : reader.ReadOptions(FormReader.Find(node, "Opt") as PdfArray);
+        if (Kind is PdfFieldKind.DropDown or PdfFieldKind.ListBox)
+            Options = reader.ReadOptions(FormReader.Find(node, "Opt") as PdfArray);
         Values = Kind is PdfFieldKind.PushButton or PdfFieldKind.Signature ? [] : reader.ReadValues(FormReader.Find(node, "V"));
         // A button that is off has no value.
         if (IsSwitch && Values is [Off])
@@ -66,7 +67,7 @@ public sealed class PdfField
     public IReadOnlyList<string> Values { get; }
 
     /// <summary>The entries of a list.</summary>
-    public IReadOnlyList<PdfFieldOption> Options { get; }
+    public IReadOnlyList<PdfFieldOption> Options { get; } = [];
 
     /// <summary>Whether the file asks not to change it. A host has to honour that itself.</summary>
     public bool IsReadOnly => Has(ReadOnly);
