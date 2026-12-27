@@ -139,6 +139,31 @@ public sealed class OfficeFileTests
         );
     }
 
+    [Theory]
+    [InlineData(10)]
+    [InlineData(5000)]
+    [InlineData(50_000)]
+    public void Letters_that_are_none_are_damage(int before)
+    {
+        byte[] file = MakeWord($"<w:p><w:r><w:t>{new string('a', before)}\u0001</w:t></w:r></w:p>");
+        using var archive = new MemoryStream(file);
+        using var changed = new MemoryStream();
+        using (var from = new ZipArchive(archive))
+        using (var to = new ZipArchive(changed, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (ZipArchiveEntry entry in from.Entries)
+            {
+                using var content = new MemoryStream();
+                using (Stream part = entry.Open())
+                    part.CopyTo(content);
+                using Stream copy = to.CreateEntry(entry.FullName).Open();
+                copy.Write([.. content.ToArray().Select(one => one == 1 ? (byte)0xFF : one)]);
+            }
+        }
+
+        Assert.Throws<MalformedFileException>(() => WordDocument.Open(Source(changed.ToArray())).GetText());
+    }
+
     [Fact]
     public void A_file_can_be_cut_or_changed_anywhere()
     {

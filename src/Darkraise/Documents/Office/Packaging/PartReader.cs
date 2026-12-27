@@ -23,19 +23,28 @@ internal sealed class PartReader : IDisposable
 
     internal PartReader(Stream stream, long maxCharacters)
     {
-        _xml = XmlReader.Create(
-            stream,
-            new XmlReaderSettings
-            {
-                CloseInput = true,
-                DtdProcessing = DtdProcessing.Prohibit,
-                IgnoreComments = true,
-                IgnoreProcessingInstructions = true,
-                MaxCharactersInDocument = maxCharacters,
-                XmlResolver = null,
-                CheckCharacters = false,
-            }
-        );
+        try
+        {
+            _xml = XmlReader.Create(
+                stream,
+                new XmlReaderSettings
+                {
+                    CloseInput = true,
+                    DtdProcessing = DtdProcessing.Prohibit,
+                    IgnoreComments = true,
+                    IgnoreProcessingInstructions = true,
+                    MaxCharactersInDocument = maxCharacters,
+                    XmlResolver = null,
+                    CheckCharacters = false,
+                }
+            );
+        }
+        catch (XmlException exception)
+        {
+            stream.Dispose();
+            throw Damaged(exception);
+        }
+
         while (_xml.NodeType is not XmlNodeType.Element && Read()) { }
     }
 
@@ -56,6 +65,19 @@ internal sealed class PartReader : IDisposable
         try
         {
             _xml.Skip();
+        }
+        catch (XmlException exception)
+        {
+            throw Damaged(exception);
+        }
+    }
+
+    // A long text is read only when it is asked for.
+    private string Value()
+    {
+        try
+        {
+            return _xml.Value;
         }
         catch (XmlException exception)
         {
@@ -147,9 +169,9 @@ internal sealed class PartReader : IDisposable
             )
             {
                 if (text.Length == 0)
-                    text = _xml.Value;
+                    text = Value();
                 else
-                    (longer ??= new StringBuilder(text)).Append(_xml.Value);
+                    (longer ??= new StringBuilder(text)).Append(Value());
             }
         }
 
