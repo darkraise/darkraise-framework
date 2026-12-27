@@ -25,7 +25,7 @@ internal sealed record PaintSpec(int Sheet, FaceBox? Face, ShadeSpec Shade)
     private static readonly FormatKey FaceKey = new(
         "face",
         """{ "view": "front", "from": [x, r], "to": [x, r] }""",
-        "Where the face is in the picture of a view: its left top and right bottom corner, x in dots from the figure's middle as the picture shows it, to the left of it below 0, and r the row, as the zoom of look has them below and beside it. Every small field of the picture's face is looked for in the figure, so that a face without its eyes is told. The number is the difference 95 of 100 fields stay under: one eye or a mouth alone can be missing and it still holds, and in a box with a side under 60 dots both eyes can, so read what is told as worst and look at the face enlarged. The box is at least 8 dots a side. Without it no face is compared."
+        "Where the face is in the picture of a view: its left top and right bottom corner, x in dots from the figure's middle, to the left of it in the picture below 0 from every side, which is the picture's column less the view's centre, and r the row. Every small field of the picture's face is looked for in the figure, so that a face without its eyes is told. The number is the difference 95 of 100 fields stay under: one eye or a mouth alone can be missing and it still holds, and in a box with a side under 60 dots both eyes can, so read what is told as worst and look at the face enlarged. The box is at least 8 dots a side. Without it no face is compared."
     );
     private static readonly FormatKey View = new("view", "", "");
     private static readonly FormatKey From = new("from", "", "");

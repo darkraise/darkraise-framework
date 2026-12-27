@@ -79,6 +79,7 @@ internal static class ViewsPage
         [
             "Let look write the block and correct it by eye: scale, ground and middles are measured there. From the side it takes the middle of the outline, which is not the figure's when something reaches far out to one side.",
             "Two opposite pictures are mirror images of each other. What look tells under disagreements no figure can meet: leave the place out in the picture that is wrong.",
+            "A drawing often shows the feet a little from above and all else level. Soles that stand flat on the ground then miss the outline by some rows, and that is right: do not bend them to it.",
             "Settle all of this before the first round. After a change here a round is held only against later ones, not against those before it.",
         ],
     };

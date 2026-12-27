@@ -27,9 +27,9 @@ internal static class HelpText
             Makes the figure of a parts file: a GLB, its faults, a picture of it from five sides, and when the file names
             pictures its outlines and the sheet of compare. Counts the round in the folder of --out, keeps its parts file
             in rounds/, and says whether it is better or worse than the best round before that had the same pictures and the
-            same things measured. In the answer "number" counts every build in the folder and names its file in rounds/;
-            "tries" counts the rounds of the whole figure alone, or with --only those of this part. A round is better with no
-            bad edge, then with fewer gates missed, then when all numbers together are nearer to their bars: one that looks
+            same things measured. In the answer "number" counts every build in the folder and names its file in rounds/, and
+            the verdict names rounds by it; "tries" counts the rounds of the whole figure alone, or with --only those of
+            this part. A round is better with no bad edge, then with fewer gates missed, then when all numbers together are nearer to their bars: one that looks
             better may be told worse, so look at the sheets too. The first round with paint, a face or a walk has none to be
             held against, and is told as the first with it. Of a part alone the outlines do not count.
             --only <part>        one part alone, counted by itself and without a bar for the outlines, the colours and, with
@@ -44,7 +44,8 @@ internal static class HelpText
                                  for the whole file, which are all it holds but those of paint, bones and walk: shapes,
                                  modifiers and guides, and a views block typed into it too, but not one in a file of its
                                  own; of a painted figure at most 5 % of its surface copied (picture, table), and
-                                 1000 numbers for paint, bones and walk together
+                                 1000 numbers for paint, bones and walk together. Every number typed counts, and every
+                                 key that is one, as the rows and shares of a table are; words and colours do not
 
         dlender compare <model> --views <views file> | front=<picture> …
             Holds a model (GLB, glTF, OBJ, FBX) against the pictures: the outline of each view, where it is too wide or
@@ -57,8 +58,8 @@ internal static class HelpText
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
             --part <name>        only the parts of this name, without a bar for outlines and colours
             --face <view>:<left>,<top>,<right>,<bottom>
-                                 where the face is, from left to right in dots from the figure's middle, from top to
-                                 bottom in rows, as the zoom of look has them below and beside it: every small field of
+                                 where the face is, from left to right in dots from the figure's middle, what lies to
+                                 the left of it in the picture below 0, from top to bottom in rows: every small field of
                                  the picture's face is looked for in the model, so that a face without its eyes is told.
                                  The number is the difference 95 of 100 fields stay under: one eye or a mouth alone can be
                                  missing and it still holds, and in a box with a side under 60 dots both eyes can, so read
@@ -73,8 +74,9 @@ internal static class HelpText
         In the answer of build and compare "gates" are the numbers with their bars, and "notMeasured" says what has no
         number and why: "ok" says nothing about that; "model" there is what could not be read or drawn of a model, such as
         a missing picture. A colour's distance is that of CIELAB: 2 is hardly seen, 100 is
-        white from black. compare.png and figure.png show a model in its colours when it has any, and compare.grey.png
-        and figure.grey.png beside them its shape. "motion" is what the clip does, its places are those of the figure at
+        white from black. "worst" of "colours" lists the parts that add most to it, not all; --only <part> tells those of
+        one part, also where others hide it in the figure. compare.png and figure.png show a model in its colours when it
+        has any, and compare.grey.png and figure.grey.png beside them its shape. "motion" is what the clip does, its places are those of the figure at
         rest: "poking" is a fault and has a bar, a part hidden at rest that comes out through the part that hides it, as a
         knee does through trousers; "sinking" is none, skin that goes into another part, as at the inside of a bent elbow.
         "specks" are small places where a part comes through another at rest, as the tip of a lock does that went through a

@@ -64,6 +64,14 @@ public sealed class RoundLogTests : IDisposable
     }
 
     [Fact]
+    public void Add_ANumberThatReadsTheSame_IsNotTold()
+    {
+        Add(Painted(90, 7.001));
+
+        Assert.Equal("worse than round 1, the best so far", Add(Painted(90, 7.004)).Verdict);
+    }
+
+    [Fact]
     public void Add_WhatOneRoundWasNotAskedFor_DoesNotDecide()
     {
         Add(Round(90, 88));

@@ -160,6 +160,7 @@ public static class FigureFormat
         "A face is not round like an egg. Seen from 45 degrees the far eye goes behind the brow and the hair, unless the eye sockets are set back, with bump and by below 0, by about half a hundredth of the figure's height. No outline tells it: look at the picture from 45 degrees.",
         "A nose is a small bump with a thin line under its tip; a spot of dark there looks like a smudge. An ear is a tube with a hollow, a darker spot in it and a line along its fold.",
         "Paint what is large with ramp, spot and strands, and copy only the marks of the face with picture. Shade in the corners of hair and skin wants little strength, a third or less for the tight one, or it looks like cracks.",
+        "The colour of a part is compared as the mean of all dots where it is seen, in the picture and in the figure. In a drawing with black lines the picture's mean is darker than its colour: paint the lines with line and the shadows with spot or ramp, and only then darken the part.",
         "When a part and its other side come out differently, keep the better one and mirror it.",
     ];
 

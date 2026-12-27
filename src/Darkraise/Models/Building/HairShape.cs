@@ -30,7 +30,7 @@ internal sealed class HairShape : Shape
     private static readonly FormatKey Flow = new(
         "flow",
         "degrees, or { \"<degrees>\": degrees, … }",
-        "How far a lock has gone round the head by the time it reaches the hem, from -360 to 360: towards greater angles, below 0 the other way. In a table each lock takes the number of the angle where it leaves the crown; a table up to 180 degrees counts for both sides and turns them opposite ways, as in a mirror, while one number turns all the same way. hem counts where the lock ends. With tips a lock's edges end higher and so earlier on this way, which bends its tip like a hook. 0 when missing: straight down."
+        "How far a lock has gone round the head by the time it reaches the hem, from -360 to 360: towards greater angles, below 0 the other way. In a table each lock takes the number of the angle where it leaves the crown; a table up to 180 degrees counts for both sides and turns them opposite ways, as in a mirror, so locks that sweep towards the back need 0 at 180 and those that sweep towards the front 0 at 0, or the two sides cross there, while one number turns all the same way. hem counts where the lock ends. With tips a lock's edges end higher and so earlier on this way, which bends its tip like a hook. 0 when missing: straight down."
     );
     private static readonly FormatKey Arc = new(
         "arc",

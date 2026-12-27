@@ -37,7 +37,7 @@ internal sealed class LoftShape : Shape
     private static readonly FormatKey At = new(
         "at",
         "[row, …]",
-        "Rows to put points on, in addition to steps; without steps, only these. With top or bottom the whole length is drawn out between the two edges, and these rows go with it: each keeps its share of the way from the first of rows to the last."
+        "Rows to put points on, in addition to steps; without steps, only these: then name the first and the last of rows too, or the shape ends before them. With top or bottom the whole length is drawn out between the two edges, and these rows go with it: each keeps its share of the way from the first of rows to the last."
     );
     private static readonly NumberKey Round = new(
         "round",

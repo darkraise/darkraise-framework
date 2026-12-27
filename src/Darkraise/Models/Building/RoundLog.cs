@@ -251,11 +251,14 @@ public sealed class RoundLog
 
         void Tell(string what, double? from, double? to, bool isMoreBetter)
         {
-            if (from != to)
+            // What reads the same is no change to tell, though it counts.
+            if (Shown(from) != Shown(to))
                 (to > from == isMoreBetter ? better : worse).Add(
-                    string.Create(CultureInfo.InvariantCulture, $"{what} {from:0.##} to {to:0.##}")
+                    string.Create(CultureInfo.InvariantCulture, $"{what} {Shown(from)} to {Shown(to)}")
                 );
         }
+
+        static string Shown(double? number) => string.Create(CultureInfo.InvariantCulture, $"{number:0.##}");
     }
 
     /// <summary>Opens a file no other program can open meanwhile. It stays: to delete it would let two hold it.</summary>

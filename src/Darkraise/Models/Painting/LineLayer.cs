@@ -23,7 +23,7 @@ internal sealed class LineLayer : PaintLayer
     private static readonly FormatKey Points = new(
         "points",
         "with view [[x, r], …], else [[x, y, r], …]",
-        "The 2 to 200 points it runs through, softly; the same point twice makes a corner. Behind a point's place may stand the line's width there, [x, r, width] or [x, y, r, width]: 0 ends it in a tip. With view x and r are as the zoom of look has them below and beside it. Without view every place of the line is laid on the skin nearest to it."
+        "The 2 to 200 points it runs through, softly; the same point twice makes a corner. Behind a point's place may stand the line's width there, [x, r, width] or [x, y, r, width]: 0 ends it in a tip. With view x is in dots from the figure's middle, to the left of it in the picture below 0 from every side, which is the picture's column less the view's centre, and r is the row. Without view every place of the line is laid on the skin nearest to it."
     );
     private static readonly NumberKey Width = new(
         "width",

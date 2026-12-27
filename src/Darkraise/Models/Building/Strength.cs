@@ -20,7 +20,7 @@ internal sealed class Strength
     private static readonly FormatKey Across = new(
         "across",
         "{ \"<share>\": strength, … }",
-        "The same by the place in a row, from 0 to 1. In a loft that goes all round it is the angle: 0 and 1 are the front, 0.25 the own left side, 0.5 the back; with an arc 0 is its first angle and 1 its last."
+        "The same by the place in a row, from 0 to 1. In a loft that goes all round it is the angle: 0 and 1 are the front, 0.25 the own left side, 0.5 the back; with an arc 0 is its first angle and 1 its last. In a tube 0 and 0.5 are the two edges of its width and 0.25 is the middle of the side up points to, which on another part is the outer one."
     );
     private static readonly FormatKey Between = new(
         "between",

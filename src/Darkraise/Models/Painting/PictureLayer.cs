@@ -34,7 +34,7 @@ internal sealed class PictureLayer : PaintLayer
     private static readonly FormatKey From = new(
         "from",
         "[x, r]",
-        "The left top corner of the area it covers, as seen from that side: x in dots from the figure's middle, to the left of it below 0, and r the row, as the zoom of look has them below and beside it."
+        "The left top corner of the area it covers, as seen from that side: x in dots from the figure's middle, to the left of it in the picture below 0 from every side, which is the picture's column less the view's centre, and r the row."
     );
     private static readonly FormatKey To = new("to", "[x, r]", "The right bottom corner, the same way.");
     private static readonly NumberKey Edge = new(
@@ -47,7 +47,7 @@ internal sealed class PictureLayer : PaintLayer
     private static readonly FlagKey OnlyMarks = new(
         "onlyMarks",
         false,
-        "Whether only what differs from the ground round it is taken, such as eyes, brows and a mouth from a face, or a print from cloth; the paint below stays wherever the picture shows bare ground. The ground is the main colour along the area's rim, light or dark; where the picture is clear all along the rim there is none, and everything it shows is a mark."
+        "Whether only what differs from the ground round it is taken, such as eyes, brows and a mouth from a face, or a print from cloth; the paint below stays wherever the picture shows bare ground. The ground is the main colour along the area's rim, light or dark; where the picture is clear all along the rim there is none, and everything it shows is a mark. The black line round a drawn figure or a part of it is a mark as well: keep the area inside it."
     );
     private static readonly FlagKey Mirror = new(
         "mirror",
