@@ -121,7 +121,7 @@ public sealed class RestClientRetryTests
         client.Middleware.AddRequest(counter);
 
         var response = await client
-            .Post($"http://127.0.0.1:{LoopbackServer.UnusedPort()}/")
+            .Post($"http://127.0.0.1:{LoopbackServer.ClosedPort()}/")
             .WithStringBody("0123456789")
             .ExecuteAsync();
 

@@ -308,7 +308,7 @@ public sealed class NetMailingApiDefectsAcceptanceTests
     [Fact]
     public async Task a7_a_closed_port_gives_status_0()
     {
-        var options = new RestClientOptions { BaseUrl = new Uri($"http://127.0.0.1:{LoopbackServer.UnusedPort()}/") };
+        var options = new RestClientOptions { BaseUrl = new Uri($"http://127.0.0.1:{LoopbackServer.ClosedPort()}/") };
         using var client = new RestClient(options);
 
         var response = await client.ExecuteAsync(new RestRequest(HttpMethod.Get, "r"));
