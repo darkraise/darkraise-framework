@@ -21,7 +21,7 @@ public static class NormalSmoothing
     {
         ArgumentNullException.ThrowIfNull(mesh);
         mesh.Check();
-        return Narrow(PointNormals(mesh, cancellationToken));
+        return [.. PointNormals(mesh, cancellationToken).Select(normal => normal.ToSingle())];
     }
 
     /// <summary>
@@ -69,35 +69,20 @@ public static class NormalSmoothing
                 normals[i] = evened[i].Unit();
         }
 
+        Double3[] wanted = [.. own];
         for (int i = 0; i < own.Length; i++)
         {
             if (soft[i])
-                own[i] = normals[group[i]];
+                wanted[i] = normals[group[i]];
         }
 
-        return WithNormals(mesh, Narrow(own), corners);
-    }
+        if (step.Rounded)
+            NormalRounding.Round(graph, mesh.Points.Span, own, wanted, cancellationToken);
 
-    /// <summary>The mesh with the normal of its point at every corner.</summary>
-    internal static PolygonMesh WithNormals(PolygonMesh mesh, Vector3[] byPoint, ReadOnlySpan<int> corners)
-    {
-        var normals = new Vector3[corners.Length];
-        for (int i = 0; i < normals.Length; i++)
-            normals[i] = byPoint[corners[i]];
-        return new PolygonMesh
-        {
-            Name = mesh.Name,
-            Points = mesh.Points,
-            Sizes = mesh.Sizes,
-            Corners = mesh.Corners,
-            Materials = mesh.Materials,
-            FaceMaterials = mesh.FaceMaterials,
-            Uvs = mesh.Uvs,
-            Colours = mesh.Colours,
-            Normals = normals,
-            Marks = mesh.Marks,
-            Nodes = mesh.Nodes,
-        };
+        var byCorner = new Vector3[corners.Length];
+        for (int i = 0; i < corners.Length; i++)
+            byCorner[i] = wanted[corners[i]].ToSingle();
+        return mesh.With(normals: byCorner);
     }
 
     private static Double3[] PointNormals(PolygonMesh mesh, CancellationToken cancellationToken)
@@ -186,6 +171,4 @@ public static class NormalSmoothing
 
         static long Cell(float value) => (long)Math.Round(value / SamePlace);
     }
-
-    private static Vector3[] Narrow(Double3[] values) => [.. values.Select(value => value.ToSingle())];
 }

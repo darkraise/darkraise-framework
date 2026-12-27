@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Darkraise.Models.Wavefront;
 
 namespace Darkraise.Models.Polygons;
@@ -120,6 +121,40 @@ public sealed class PolygonMesh
         }
     }
 
+    /// <summary>The same mesh with other normals or other colours.</summary>
+    internal PolygonMesh With(ReadOnlyMemory<Vector3>? normals = null, IReadOnlyList<PolygonLayer<Vector4>>? colours = null) =>
+        new()
+        {
+            Name = Name,
+            Points = Points,
+            Sizes = Sizes,
+            Corners = Corners,
+            Materials = Materials,
+            FaceMaterials = FaceMaterials,
+            Uvs = Uvs,
+            Colours = colours ?? Colours,
+            Normals = normals ?? Normals,
+            Marks = Marks,
+            Nodes = Nodes,
+        };
+
+    /// <summary>
+    /// The corners, counted from the face's first, of the triangles a face is cut into. A square is cut from its first
+    /// corner to its third, or the other way where that would fold it.
+    /// </summary>
+    internal static void Cut(ReadOnlySpan<Vector3> face, List<int> triangles)
+    {
+        if (face.Length != 4)
+        {
+            ObjTriangulator.Triangulate(face, triangles);
+            return;
+        }
+
+        Vector3 across = face[2] - face[0];
+        bool folds = Vector3.Dot(Vector3.Cross(face[1] - face[0], across), Vector3.Cross(across, face[3] - face[0])) < 0;
+        triangles.AddRange(folds ? [0, 1, 3, 1, 2, 3] : [0, 1, 2, 0, 2, 3]);
+    }
+
     /// <summary>The material of a face.</summary>
     internal int MaterialOf(int face) => FaceMaterials.Length == 0 ? 0 : FaceMaterials.Span[face];
 
@@ -158,7 +193,7 @@ public sealed class PolygonMesh
             split.Clear();
             foreach (int point in Corners.Span.Slice(first, sizes[face]))
                 place.Add(points[point]);
-            ObjTriangulator.Triangulate(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(place), split);
+            Cut(CollectionsMarshal.AsSpan(place), split);
             foreach (int corner in split)
                 indices.Add((uint)(kept.Count + corner));
             for (int i = 0; i < sizes[face]; i++)

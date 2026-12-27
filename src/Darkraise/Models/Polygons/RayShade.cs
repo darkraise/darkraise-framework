@@ -1,0 +1,149 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using Darkraise.Models.Editing;
+
+namespace Darkraise.Models.Polygons;
+
+/// <summary>Darkens a <see cref="PolygonMesh"/> where it stands in its own light.</summary>
+[Experimental("DRMODEL001")]
+public static class RayShade
+{
+    // A ray starts this far off its point, in metres, or it would meet the faces there.
+    private const double OffThePoint = 1e-5;
+
+    // A normal that leans no more than this out of the vertical has no direction of its own to turn the rays by.
+    private const double Upright = 1e-4;
+
+    // The turn from one ray to the next round the normal that spreads them evenly.
+    private static readonly double GoldenAngle = Math.PI * (3 - Math.Sqrt(5));
+
+    /// <summary>
+    /// Sends the step's rays from every point over the half of the sky its normal faces, and multiplies red, green and blue
+    /// of the first colour layer by the share of them that meet none of the mesh's own faces within the step's distance.
+    /// What the fourth number of a colour holds is left alone.
+    /// </summary>
+    /// <param name="mesh">The mesh, with a colour layer.</param>
+    /// <param name="step">How many rays, how far they look, and the darkest a colour gets.</param>
+    /// <param name="limits">The limits to hold; <see cref="PolygonLimits.Default"/> when null.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The mesh with the shade in its colours; the same on any number of processors.</returns>
+    /// <exception cref="ArgumentException">The mesh has no colour layer.</exception>
+    public static PolygonMesh Shade(
+        PolygonMesh mesh,
+        ShadeStep step,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => Shade(mesh, step, limits, new ParallelOptions { CancellationToken = cancellationToken });
+
+    internal static PolygonMesh Shade(PolygonMesh mesh, ShadeStep step, PolygonLimits? limits, ParallelOptions parallel)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentOutOfRangeException.ThrowIfLessThan(step.Rays, 1, nameof(step));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(step.Rays, (limits ?? PolygonLimits.Default).MaxRays, nameof(step));
+        if (mesh.Colours.Count == 0)
+            throw new ArgumentException("The mesh has no colour layer to shade.", nameof(mesh));
+        Vector3[] normals = NormalSmoothing.ByPoint(mesh, parallel.CancellationToken);
+        float[] open = OpenShares(mesh, normals, step, parallel);
+
+        PolygonLayer<Vector4> layer = mesh.Colours[0];
+        Vector4[] colours = layer.Values.ToArray();
+        ReadOnlySpan<int> corners = mesh.Corners.Span;
+        for (int i = 0; i < colours.Length; i++)
+        {
+            Vector4 shaded = Vector4.Clamp(colours[i] * open[corners[i]], new Vector4(step.Least), Vector4.One);
+            colours[i] = shaded with { W = colours[i].W };
+        }
+
+        return mesh.With(colours: [layer with { Values = colours }, .. mesh.Colours.Skip(1)]);
+    }
+
+    /// <summary>For each point the share of its rays that meet nothing.</summary>
+    private static float[] OpenShares(PolygonMesh mesh, Vector3[] normals, ShadeStep step, ParallelOptions parallel)
+    {
+        const int Chunk = 256;
+        var faces = MeshSurfaceIndex.Build(mesh.Points, Triangles(mesh, parallel.CancellationToken));
+        Double3[] rays = Spread(step.Rays);
+        float[] open = new float[normals.Length];
+        Parallel.For(
+            0,
+            (normals.Length + Chunk - 1) / Chunk,
+            parallel,
+            chunk =>
+            {
+                int end = Math.Min(normals.Length, (chunk + 1) * Chunk);
+                for (int i = chunk * Chunk; i < end; i++)
+                {
+                    Double3 normal = new Double3(normals[i]).Unit();
+                    Vector3 from = (new Double3(mesh.Points.Span[i]) + (normal * OffThePoint)).ToSingle();
+                    // A point whose faces cancel out looks nowhere; its rays go straight up.
+                    if (normal == default)
+                        normal = new Double3(0, 0, 1);
+                    (Double3 side, Double3 up) = Across(normal);
+                    int blocked = 0;
+                    foreach (Double3 ray in rays)
+                    {
+                        Vector3 way = ((side * ray.X) + (up * ray.Y) + (normal * ray.Z)).ToSingle();
+                        blocked += faces.Meets(from, way, step.Distance, step.Distance) > 0 ? 1 : 0;
+                    }
+
+                    open[i] = (float)(1 - ((double)blocked / rays.Length));
+                }
+            }
+        );
+        return open;
+    }
+
+    /// <summary>Rays spread evenly over half a sphere around +Z.</summary>
+    private static Double3[] Spread(int count)
+    {
+        var rays = new Double3[count];
+        for (int i = 0; i < count; i++)
+        {
+            double z = 1 - ((i + 0.5) / count);
+            double off = Math.Sqrt(Math.Max(0, 1 - (z * z)));
+            (double sin, double cos) = Math.SinCos(i * GoldenAngle);
+            rays[i] = new Double3(off * cos, off * sin, z);
+        }
+
+        return rays;
+    }
+
+    /// <summary>Two directions across a normal and each other, the second as near to straight up as it can be.</summary>
+    private static (Double3 Side, Double3 Up) Across(Double3 normal)
+    {
+        if (Math.Abs(normal.X) + Math.Abs(normal.Y) < Upright)
+        {
+            var west = new Double3(-1, 0, 0);
+            return (west, Double3.Cross(normal, west));
+        }
+
+        Double3 up = (new Double3(0, 0, 1) - (normal * normal.Z)).Unit();
+        return (Double3.Cross(up, normal), up);
+    }
+
+    private static uint[] Triangles(PolygonMesh mesh, CancellationToken cancellationToken)
+    {
+        ReadOnlySpan<int> corners = mesh.Corners.Span;
+        ReadOnlySpan<Vector3> points = mesh.Points.Span;
+        var triangles = new List<uint>(mesh.TriangleCount * 3);
+        var cut = new List<int>();
+        Span<Vector3> place = stackalloc Vector3[4];
+        int first = 0;
+        for (int face = 0; face < mesh.Sizes.Length; first += mesh.Sizes.Span[face++])
+        {
+            if ((face & 0xFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            int size = mesh.Sizes.Span[face];
+            Span<Vector3> own = size <= 4 ? place[..size] : new Vector3[size];
+            for (int i = 0; i < size; i++)
+                own[i] = points[corners[first + i]];
+            cut.Clear();
+            PolygonMesh.Cut(own, cut);
+            foreach (int corner in cut)
+                triangles.Add((uint)corners[first + corner]);
+        }
+
+        return [.. triangles];
+    }
+}

@@ -123,6 +123,52 @@ public sealed class NormalSmoothingTests
     }
 
     [Fact]
+    public void RoundedNormals_TiltByWholeStepsOfTheMeanEdgeAngle()
+    {
+        PolygonMesh hills = Polygons.Grid(6, 6, (x, y) => 0.3f * MathF.Sin(x * 1.7f) * MathF.Cos(y * 1.3f));
+        Vector3[] own = NormalSmoothing.ByPoint(hills);
+
+        PolygonMesh fine = NormalSmoothing.Even(hills, Twice);
+        PolygonMesh rounded = NormalSmoothing.Even(hills, Twice with { Rounded = true });
+
+        int moved = 0;
+        for (int row = 1; row < 6; row++)
+        for (int column = 1; column < 6; column++)
+        {
+            int point = (row * 7) + column;
+            Vector3 at = hills.Points.Span[point];
+            double mean = new[] { point - 7, point - 1, point + 1, point + 7 }.Average(other =>
+                Angle(hills.Points.Span[other] - at, own[point])
+            );
+            double steps = Angle(At(rounded, point), own[point]) / mean * 32767;
+            Assert.True(Math.Abs(steps - Math.Round(steps)) < 0.02, $"point {point}: {steps} steps");
+            double off = Angle(At(rounded, point), At(fine, point));
+            Assert.InRange(off, 0, 2e-4);
+            moved += off > 1e-6 ? 1 : 0;
+        }
+
+        Assert.True(moved > 20, $"{moved} of 25 moved");
+    }
+
+    [Fact]
+    public void RoundedNormals_OfAFlatSheetAndOfTwoFansAtOnePoint_StayAsTheyAre()
+    {
+        PolygonMesh sheet = Polygons.Grid(2, 2);
+        // Two triangles that touch in one point.
+        PolygonMesh bow = Polygons.Of(
+            [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0.5f), new(-1, 0, 0), new(-1, -1, 0.2f)],
+            [0, 1, 2],
+            [0, 3, 4]
+        );
+
+        Assert.All(
+            NormalSmoothing.Even(sheet, Twice with { Rounded = true }).Normals.ToArray(),
+            n => Assert.Equal(Vector3.UnitZ, n)
+        );
+        Assert.Equal(At(NormalSmoothing.Even(bow, Twice), 0), At(NormalSmoothing.Even(bow, Twice with { Rounded = true }), 0));
+    }
+
+    [Fact]
     public void AStop_IsHeard()
     {
         using var stop = new CancellationTokenSource();
@@ -133,6 +179,9 @@ public sealed class NormalSmoothingTests
     }
 
     private static Vector3 At(PolygonMesh mesh, int point) => mesh.Normals.Span[mesh.Corners.ToArray().AsSpan().IndexOf(point)];
+
+    private static double Angle(Vector3 a, Vector3 b) =>
+        2 * Math.Asin(Math.Min(1, (Vector3.Normalize(a) - Vector3.Normalize(b)).Length() / 2.0));
 
     private static void AssertNear(Vector3 expected, Vector3 actual) =>
         Assert.True(Vector3.Distance(expected, actual) < 1e-6f, $"{actual}, not {expected}");

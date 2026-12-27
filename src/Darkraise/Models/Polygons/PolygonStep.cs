@@ -18,8 +18,12 @@ public sealed record SoftenStep(int Levels, IReadOnlyList<string> Clamp) : Polyg
 /// <summary>Evens the normals out, so that folds and coarse faces shade as one gently bent surface.</summary>
 /// <param name="Passes">How many times each normal takes in its neighbours'.</param>
 /// <param name="Materials">The materials whose faces take part.</param>
+/// <param name="Rounded">
+/// Whether all normals are then rounded to two angles of 16 bits, as modelling programs keep them; wanted only to get to
+/// the last ray the shade that such a program makes.
+/// </param>
 [Experimental("DRMODEL001")]
-public sealed record EvenNormalsStep(int Passes, IReadOnlyList<string> Materials) : PolygonStep;
+public sealed record EvenNormalsStep(int Passes, IReadOnlyList<string> Materials, bool Rounded = false) : PolygonStep;
 
 /// <summary>Darkens the first colour layer where the mesh itself stands in the light.</summary>
 /// <param name="Rays">How many rays leave each point, spread over the half of the sky it faces.</param>

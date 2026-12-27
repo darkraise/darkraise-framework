@@ -237,6 +237,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     json.WriteString("do", "evenNormals");
                     json.WriteNumber("passes", even.Passes);
                     Names("materials", even.Materials);
+                    if (even.Rounded)
+                        json.WriteBoolean("rounded", true);
                     break;
                 case ShadeStep shade:
                     json.WriteString("do", "shade");
@@ -358,11 +360,12 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     KnownNames(node.Find("clamp"), [.. mesh.Uvs.Select(layer => layer.Name)], "UV layer")
                 );
             case "evenNormals":
-                node.Allow("do", "passes", "materials");
+                node.Allow("do", "passes", "materials", "rounded");
                 string[] materials = [.. mesh.Materials.Select(material => material.Name)];
                 return new EvenNormalsStep(
                     node.Find("passes") is FileNode passes ? Whole(passes, 1, 100) : 2,
-                    node.Find("materials") is FileNode some ? KnownNames(some, materials, "material") : materials
+                    node.Find("materials") is FileNode some ? KnownNames(some, materials, "material") : materials,
+                    node.Find("rounded") is FileNode rounded && rounded.Flag()
                 );
             case "shade":
                 node.Allow("do", "rays", "distance", "least");

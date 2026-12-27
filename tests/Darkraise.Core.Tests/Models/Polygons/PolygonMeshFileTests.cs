@@ -44,7 +44,7 @@ public sealed class PolygonMeshFileTests
         // The next value above a third, the smallest number there is, and a zero with a sign.
         float[] odd = [MathF.BitIncrement(1f / 3), float.Epsilon, -0f, 1, 0, 0, 1, 1, 0];
         string steps =
-            """, "steps": [{ "do": "evenNormals", "passes": 3, "materials": ["a"] }, { "do": "soften" }, { "do": "reduce", "triangles": 9 }]""";
+            """, "steps": [{ "do": "evenNormals", "passes": 3, "materials": ["a"], "rounded": true }, { "do": "soften" }, { "do": "reduce", "triangles": 9 }]""";
         PolygonMeshFile file = Read(Triangle.Replace("[0,0,0, 1,0,0, 1,1,0]", Base64(odd)) + steps);
 
         byte[] written = Write(file);
@@ -54,6 +54,7 @@ public sealed class PolygonMeshFileTests
         Assert.Equal(written, Write(again));
         Assert.Equal(3, again.Steps.Count);
         Assert.Equal(new ReduceStep(9), again.Steps[2]);
+        Assert.True(Assert.IsType<EvenNormalsStep>(again.Steps[0]).Rounded);
         Assert.Equal(Write(Read(Leaf)), Write(PolygonMeshFile.Read(Write(Read(Leaf)))));
 
         static IEnumerable<float> Floats(PolygonMesh mesh) => mesh.Points.ToArray().SelectMany(p => new[] { p.X, p.Y, p.Z });
@@ -72,7 +73,7 @@ public sealed class PolygonMeshFileTests
 
         Assert.Equal(new ShadeStep(32, 0.02f, 0.5f), file.Steps[0]);
         var even = Assert.IsType<EvenNormalsStep>(file.Steps[1]);
-        Assert.Equal((2, "green"), (even.Passes, Assert.Single(even.Materials)));
+        Assert.Equal((2, "green", false), (even.Passes, Assert.Single(even.Materials), even.Rounded));
         var soften = Assert.IsType<SoftenStep>(file.Steps[2]);
         Assert.Equal((2, "UVMap"), (soften.Levels, Assert.Single(soften.Clamp)));
     }
