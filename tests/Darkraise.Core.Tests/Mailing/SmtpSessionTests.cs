@@ -65,7 +65,7 @@ public sealed class SmtpSessionTests
             new SmtpOptions
             {
                 Host = host,
-                Port = LoopbackServer.ClosedPort(),
+                Port = LoopbackServer.ClosedPort,
                 ReadWriteTimeout = TimeSpan.FromSeconds(30),
                 SocketType = SmtpSocketType.PlainText,
             }

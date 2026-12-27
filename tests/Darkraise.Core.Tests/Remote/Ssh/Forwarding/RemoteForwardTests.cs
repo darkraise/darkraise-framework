@@ -278,9 +278,8 @@ public sealed class RemoteForwardTests : IDisposable
     public async Task A_target_that_nobody_listens_on_is_refused_as_well()
     {
         await using var face = new ForwardFace();
-        using var idle = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        idle.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        SshForwardAddress target = SshForwardAddress.Tcp("0.0.0.0", ForwardFace.PortOf(idle));
+        // Nobody listens there on any host. A port that is bound alone refuses nothing on macOS.
+        SshForwardAddress target = SshForwardAddress.Tcp("0.0.0.0", 1);
         SshForward forward = face.Forwards.Add(SshForwardRequest.Remote(SshForwardAddress.Loopback(8080), target));
         var events = new ForwardEvents(forward);
         await face.StartRemoteAsync(forward);

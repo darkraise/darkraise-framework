@@ -38,7 +38,7 @@ public sealed class RestClientReplayTests
     [InlineData(303)]
     public async Task A_post_that_a_server_took_is_not_sent_again_when_its_page_cannot_be_reached(int status)
     {
-        var closed = LoopbackServer.ClosedPort();
+        var closed = LoopbackServer.ClosedPort;
         await using var orders = new HttpSite(call =>
             call.AnswerAsync(status, "", $"Location: http://127.0.0.1:{closed}/receipt")
         );
@@ -71,7 +71,7 @@ public sealed class RestClientReplayTests
         int status
     )
     {
-        var closed = LoopbackServer.ClosedPort();
+        var closed = LoopbackServer.ClosedPort;
         await using var pages = new HttpSite(call => call.AnswerAsync(429, "later"));
         await using var orders = new HttpSite(call =>
             call.AnswerAsync(
@@ -161,7 +161,7 @@ public sealed class RestClientReplayTests
     [InlineData(308)]
     public async Task A_post_that_was_only_sent_on_is_sent_again_after_a_failed_connection(int status)
     {
-        var closed = LoopbackServer.ClosedPort();
+        var closed = LoopbackServer.ClosedPort;
         await using var site = new HttpSite(call =>
             call.Request.Target == "/desk" ? call.AnswerAsync(200, "taken")
             : call.Request.Headers["X-Attempt"] == "1" ? call.AnswerAsync(status, "", $"Location: http://127.0.0.1:{closed}/desk")

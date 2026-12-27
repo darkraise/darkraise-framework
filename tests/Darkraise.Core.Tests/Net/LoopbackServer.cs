@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Buffers;
 using System.Globalization;
 using System.Net;
@@ -74,17 +73,9 @@ internal sealed class LoopbackServer : IAsyncDisposable
         return X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pfx), null);
     }
 
-    private static readonly ConcurrentBag<Socket> Closed = [];
-
-    /// <summary>A port that refuses every connection for as long as the process runs: it is bound, so no other test can be
-    /// given it, and nobody listens on it.</summary>
-    public static int ClosedPort()
-    {
-        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        Closed.Add(socket);
-        return ((IPEndPoint)socket.LocalEndPoint!).Port;
-    }
+    /// <summary>A port that refuses every connection: nobody listens there on any host, and no test is ever given it. A port
+    /// that is bound and not listened on is none on macOS, where the connection waits for an answer.</summary>
+    public const int ClosedPort = 1;
 
     /// <summary>A port to listen on at once. Another test can take it first, so it is no port that surely refuses: for
     /// that there is <see cref="ClosedPort"/>.</summary>
