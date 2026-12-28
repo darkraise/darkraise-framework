@@ -35,6 +35,9 @@ internal sealed class SelectorContext
     // A checkbox that a script made show neither state, which the page alone knows; null matches none.
     internal Func<HtmlElement, bool>? IsIndeterminate { get; set; }
 
+    // The states of a form control that its value decides, which the page alone knows; null matches none.
+    internal Func<HtmlElement, PseudoClass, bool>? HasFieldState { get; set; }
+
     // :modal, which the page alone knows; null matches nothing.
     internal Func<HtmlElement, bool>? IsModal { get; set; }
 
@@ -58,6 +61,7 @@ internal sealed class SelectorContext
             IsChecked = IsChecked,
             IsIndeterminate = IsIndeterminate,
             IsModal = IsModal,
+            HasFieldState = HasFieldState,
             Meter = Meter,
         };
 

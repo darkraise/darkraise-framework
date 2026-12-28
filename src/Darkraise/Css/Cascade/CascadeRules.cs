@@ -338,8 +338,8 @@ internal sealed class CascadeRuleSet
                     case AttributeSelector attribute:
                         AttributeNames.Add(attribute.Name);
                         break;
-                    case PseudoClassSelector { Kind: PseudoClass.Indeterminate }:
-                        AttributeNames.Add(FormStates.ProgressValue);
+                    case PseudoClassSelector pseudo:
+                        AttributeNames.UnionWith(FormStates.AttributesOf(pseudo.Kind));
                         break;
                     case LogicalSelector logical:
                         UsesHas |= logical.Kind == LogicalKind.Has;

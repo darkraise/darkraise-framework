@@ -869,6 +869,7 @@ internal sealed partial class DomBindings
             IsChecked = page.IsChecked,
             IsIndeterminate = page.IsIndeterminate,
             IsModal = page.IsModal,
+            HasFieldState = page.HasFieldState,
             Meter = TaskMeter.Instance,
         };
     }

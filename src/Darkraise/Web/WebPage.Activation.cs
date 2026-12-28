@@ -308,6 +308,8 @@ public sealed partial class WebPage
     // A script set a field's value, choice or checkedness: no event fires, and an open editor shows it.
     private void FieldSetByScript(FormFieldState field)
     {
+        field.IsUserEdited = false;
+        FieldStatesChanged(field);
         _paintDirty = true;
         if (_editorOpen == field)
             _editorStale = true;

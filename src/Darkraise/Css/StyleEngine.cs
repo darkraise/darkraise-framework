@@ -507,6 +507,22 @@ public sealed class StyleEngine : IDisposable
     // A field's checkedness changed outside its attributes (a click or a script).
     internal void CheckedStateChanged(HtmlElement element) => MarkDirty(element);
 
+    // Whether a selector tells the states of a form control that its value decides.
+    internal bool ReadsFieldStates => _rules?.Subjects.Reads(PointerStates.Field) != false;
+
+    // Such a state of a control, or of a form or fieldset around it, changed.
+    internal void FieldStateChanged(HtmlElement element) => MarkIfRead(element, PointerStates.Field);
+
+    // What a form or fieldset holds decides whether it is valid.
+    private void MarkFieldContainers(HtmlNode parent)
+    {
+        if (!ReadsFieldStates)
+            return;
+        for (HtmlElement? e = parent as HtmlElement; e is not null; e = e.ParentElement)
+            if (e.LocalName is "form" or "fieldset")
+                MarkIfRead(e, PointerStates.Field);
+    }
+
     // Builds the rules again now, asking the sheet loader for every link and import once more: the page runtime calls
     // it after reading the sheets the last build missed. Element styles follow at the next Update, and so do the rules
     // when the meter ends this.
@@ -1269,6 +1285,7 @@ public sealed class StyleEngine : IDisposable
                 && (added.LocalName == "link" || added.DescendantElements().Any(e => e.LocalName == "link"));
         }
         Raise(StyleImpact.Layout);
+        MarkFieldContainers(parent);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
@@ -1296,6 +1313,7 @@ public sealed class StyleEngine : IDisposable
         if (TouchesSheets(parent, child))
             SheetsChanged(parent);
         Raise(StyleImpact.Layout);
+        MarkFieldContainers(parent);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else

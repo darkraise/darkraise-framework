@@ -96,8 +96,10 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   combinators, `&`, `:is() :where() :not() :has()`, `:nth-child() :nth-last-child()` (with `of`),
   `:nth-of-type() :nth-last-of-type()`, the child and type positions, `:root :scope :empty :defined`, `:link
   :any-link :visited` (never matches), `:target`, `:hover :active :focus :focus-visible :focus-within`, `:checked
-  :disabled :enabled`, `:indeterminate` (a progress bar without a value and a checkbox a script put in that state; not
-  a radio group with nothing chosen), `:modal` (a dialog the page runtime shows as modal); pseudo-elements
+  :disabled :enabled`, `:required :optional :read-only :read-write :open` (a `details` or `dialog`), `:indeterminate` (a
+  progress bar without a value, a checkbox a script put in that state and a radio group with nothing chosen), and those the
+  page runtime answers from the live value of a field: `:placeholder-shown :default :valid :invalid :user-valid
+  :user-invalid :in-range :out-of-range` (none matches in an engine without a page); `:modal` (a dialog the page runtime shows as modal); pseudo-elements
   `::before ::after ::marker ::placeholder ::selection ::backdrop ::file-selector-button` (with its older name
   `::-webkit-file-upload-button`), the legacy `:before` and `:after`. `::first-line`, `::first-letter` and the other
   `::-webkit-` names keep a rule valid and never match, as in Chrome; any other unknown name makes the selector invalid.

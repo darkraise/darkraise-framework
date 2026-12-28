@@ -71,7 +71,9 @@
     "pseudoClasses": [
       "hover", "focus", "focus-visible", "focus-within", "active", "checked", "disabled", "enabled", "link", "visited",
       "target", "root", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child",
-      "first-of-type", "last-of-type", "nth-of-type", "not", "is", "where", "has"
+      "first-of-type", "last-of-type", "nth-of-type", "not", "is", "where", "has",
+      "placeholder-shown", "required", "optional", "valid", "invalid", "user-valid", "user-invalid", "read-only",
+      "read-write", "in-range", "out-of-range", "default", "open", "indeterminate"
     ],
     "pseudoElements": ["before", "after", "marker", "placeholder", "selection", "backdrop"],
     "keywords": {

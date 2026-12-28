@@ -1,0 +1,143 @@
+using System.Text.Json;
+using Darkraise.Tests.Web.Bindings;
+using Darkraise.Tests.Web.Page;
+using Darkraise.Web;
+using static Darkraise.Tests.Web.Page.WebInteraction;
+
+namespace Darkraise.Tests.Web.Forms;
+
+// Constraint validation and the pseudo-classes that tell it, against Chrome's answers.
+[Trait("Category", "Webview")]
+public sealed class WebFieldValidityTests
+{
+    private const string Read = """
+        const F = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooLong', 'tooShort', 'rangeUnderflow', 'rangeOverflow',
+          'stepMismatch', 'badInput', 'customError'];
+        const P = [':placeholder-shown', ':required', ':optional', ':valid', ':invalid', ':user-invalid', ':user-valid', ':read-only',
+          ':read-write', ':in-range', ':out-of-range', ':default', ':open', ':indeterminate'];
+        const show = markup => {
+          t.innerHTML = markup;
+          const e = t.querySelector('datalist input, fieldset[disabled] input') || t.firstChild;
+          const v = e.validity;
+          return (markup + ' => ' + (v === undefined ? '-' : (e.willValidate ? 'W' : '.') + (v.valid ? 'V' : '') + ' ' + F.filter(f => v[f]).join())
+            + ' [' + (e.validationMessage ?? '-') + '] ' + P.filter(p => e.matches(p)).map(p => p.slice(1)).join(' ')).trim();
+        };
+        const tell = markup => {
+          t.innerHTML = markup;
+          const e = t.firstChild;
+          return markup + ' => ' + ['typeMismatch', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch'].filter(k => e.validity[k]).join()
+            + ' [' + e.validationMessage + ']';
+        };
+        """;
+
+    [Fact]
+    public void Controls_are_valid_as_in_Chrome() => Compare(FieldValidityChromeCases.Controls, "show");
+
+    [Fact]
+    public void Messages_are_Chromes() => Compare(FieldValidityChromeCases.Messages, "tell");
+
+    private static void Compare(string cases, string function)
+    {
+        using Scripted.Page page = Scripted.Open("<div id=t></div>", Read);
+        var differences = new List<string>();
+        foreach (string expected in cases.Split('\n'))
+        {
+            string markup = expected[..expected.IndexOf(" => ", StringComparison.Ordinal)];
+            string actual = page.Eval($"{function}(\"{JsonEncodedText.Encode(markup)}\")");
+            if (actual != expected)
+                differences.Add($"{expected}\n  was {actual}");
+        }
+        Assert.True(differences.Count == 0, string.Join("\n", differences));
+    }
+
+    private const string Form = """
+        <form id=f><input id=a required name=r><fieldset id=s><input id=b type=radio name=g required><input id=c type=radio name=g>
+        </fieldset><button id=x>1</button><button id=y>2</button><input id=z type=submit></form>
+        """;
+
+    private const string FormScript = """
+        const log = [];
+        f.addEventListener('invalid', e => log.push('inv ' + e.target.id + ' b' + e.bubbles + ' c' + e.cancelable), true);
+        f.addEventListener('submit', e => { log.push('submit'); e.preventDefault(); });
+        const take = () => { const text = log.join('|'); log.length = 0; return text; };
+        const is = (e, state) => e.matches(state) ? 1 : 0;
+        const st = () => 'f' + is(f, ':invalid') + ' s' + is(s, ':invalid') + ' b' + is(b, ':invalid') + ' c' + is(c, ':invalid') + ' x'
+          + is(x, ':default') + ' y' + is(y, ':default') + ' z' + is(z, ':default') + ' ui' + is(a, ':user-invalid') + is(b, ':user-invalid');
+        """;
+
+    [Fact]
+    public void A_form_is_checked_reported_and_submitted_as_in_Chrome()
+    {
+        const string All = "inv a bfalse ctrue|inv b bfalse ctrue|inv c bfalse ctrue";
+        using Scripted.Page page = Scripted.Open(Form, FormScript);
+        Assert.Equal("f1 s1 b1 c1 x1 y0 z0 ui00", Text("st()"));
+        Assert.Equal("false " + All + " f1 s1 b1 c1 x1 y0 z0 ui00", Text("f.checkValidity() + ' ' + take() + ' ' + st()"));
+        Assert.Equal("false a " + All, Text("f.reportValidity() + ' ' + document.activeElement.id + ' ' + take()"));
+        Assert.Equal(
+            "a " + All + " f1 s1 b1 c1 x1 y0 z0 ui11",
+            Text("(document.activeElement.blur(), f.requestSubmit(), document.activeElement.id + ' ' + take() + ' ' + st())")
+        );
+        Assert.Equal("f0 s0 b0 c0 x1 y0 z0 ui00", Text("(c.checked = true, a.value = 'x', st())"));
+        Assert.Equal("submit", Text("(f.requestSubmit(), take())"));
+        Assert.Equal(
+            "false Nope true 1 inv a bfalse ctrue",
+            Text(
+                "(a.setCustomValidity('Nope'), a.checkValidity() + ' ' + a.validationMessage + ' ' + a.validity.customError + ' '"
+                    + " + is(a, ':user-invalid') + ' ' + take())"
+            )
+        );
+        Assert.Equal("submit", Text("(f.noValidate = true, f.requestSubmit(), take())"));
+        Assert.Equal("submit", Text("(f.noValidate = false, x.formNoValidate = true, x.click(), take())"));
+        Assert.Equal("f1 s1 b1 c1 x1 y0 z0 ui00 Nope", Text("(f.reset(), st() + ' ' + a.validationMessage)"));
+        Assert.Equal(
+            "false false [object ValidityState] true",
+            Text("[s.willValidate, 'willValidate' in f, String(a.validity), a.validity === a.validity].join(' ')")
+        );
+        Assert.Equal(
+            "Failed to execute 'setCustomValidity' on 'HTMLInputElement': 1 argument required, but only 0 present.",
+            Text("(() => { try { a.setCustomValidity() } catch (e) { return e.message } })()")
+        );
+
+        string Text(string script) => page.Eval(script);
+    }
+
+    // What the user types restyles the field once it says something else, and its form with it.
+    [Fact]
+    public void Typing_styles_what_the_field_became()
+    {
+        (WebPage page, _) = Open(
+            """
+            <style>
+              input:invalid { color: rgb(1, 0, 0) } input:valid { color: rgb(2, 0, 0) } input:user-invalid { background-color: rgb(3, 0, 0) }
+              input:placeholder-shown + label { color: rgb(4, 0, 0) } form:invalid { color: rgb(5, 0, 0) }
+            </style>
+            <form><input id=i type=email placeholder=" " required><label id=l>Mail</label></form><button id=other>b</button>
+            """
+        );
+        using (page)
+        {
+            string Color(string selector) => page.Styles!.StyleOf(Element(page, selector))!.GetPropertyValue("color");
+            Assert.Equal(["rgb(1, 0, 0)", "rgb(4, 0, 0)", "rgb(5, 0, 0)"], [Color("#i"), Color("#l"), Color("form")]);
+            Click(page, "#i");
+            page.DispatchTextInput("a");
+            page.Update();
+            Assert.Equal(["rgb(1, 0, 0)", "rgb(5, 0, 0)", "rgb(5, 0, 0)"], [Color("#i"), Color("#l"), Color("form")]);
+            string Back() => page.Styles!.StyleOf(Element(page, "#i"))!.GetPropertyValue("background-color");
+            Assert.NotEqual("rgb(3, 0, 0)", Back());
+            Key(page, "Tab");
+            page.Update();
+            Assert.Equal("rgb(3, 0, 0)", Back());
+        }
+    }
+
+    // As the patterns of a page are its own, a slow one must not stop it.
+    [Fact]
+    public void A_pattern_that_backtracks_for_ever_ends()
+    {
+        using Scripted.Page page = Scripted.Open(
+            $"<input id=i pattern='(a+)+b' value='{new string('a', 5000)}'><input id=j pattern='(?=(a+)+b)a' value='{new string('a', 5000)}'>",
+            ""
+        );
+        Assert.Equal("true true", page.Eval("i.validity.valid + ' ' + j.validity.valid"));
+    }
+}

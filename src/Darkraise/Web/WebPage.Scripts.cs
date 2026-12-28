@@ -612,6 +612,25 @@ public sealed partial class WebPage
             Engine.Realm.Interpreter.RequestCheck();
         }
 
+        public bool WillValidate(HtmlElement element) => IsShown && _page.WillValidate(element);
+
+        public FieldFaults FaultsOf(HtmlElement element) => IsShown ? _page.FaultsOf(element) : FieldFaults.None;
+
+        public string ValidationMessage(HtmlElement element) => IsShown ? _page.ValidationMessage(element) : "";
+
+        public void CustomErrorChanged(HtmlElement element)
+        {
+            if (IsShown)
+                _page.CustomErrorChanged(_load, element);
+        }
+
+        public bool CheckValidity(HtmlElement element, bool report)
+        {
+            bool isValid = !IsShown || _page.CheckValidity(_load, element, report);
+            Engine.Realm.Interpreter.RequestCheck();
+            return isValid;
+        }
+
         public void Reset(HtmlElement form)
         {
             if (IsShown)

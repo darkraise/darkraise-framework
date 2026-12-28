@@ -528,6 +528,8 @@ public sealed partial class WebPage
         _submitting = form;
         try
         {
+            if (!MaySubmit(page, form, submitter))
+                return;
             if (page.Scripting is { Dom: { } dom })
             {
                 JsValue by = dom.Wrap(submitter);

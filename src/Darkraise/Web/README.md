@@ -163,6 +163,11 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   `NavigationRequested` with the resolved location and whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click); an empty
   address is the page's own. Submitting a form is reported, not done, unless a script takes its `submit` event;
   `method=dialog` closes the dialog around the form.
+- **Validation** (`FieldValidity`). `required`, `type=email` and `url`, `pattern`, `min`, `max`, `step`, `minlength`, `maxlength`
+  and `setCustomValidity` are checked as in Chrome and told by `validity`, `validationMessage` (Chrome's English words), `:invalid`
+  and the other pseudo-classes, which are styled again only where a field came to match others of them. A form that is not valid
+  is not submitted (unless `novalidate` or `formnovalidate`): `invalid` fires at each control and the first one gets the focus. The
+  message itself is not drawn. A pattern of more than 2,048 characters, or one that takes over 100 ms, lets everything through.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
   toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options.
   Home, End, Page Up, Page Down and the first letters of a label choose in a focused select, shut or not;
@@ -282,8 +287,7 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `getSelection`, `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
 - of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
   `getAnimations`, `requestFullscreen`, `showPopover`, `contentEditable`, `draggable`, `role` and the `aria` properties
-  (their attributes can be set), `setRangeText`, `checkValidity`, `reportValidity`, `setCustomValidity`, `validity`,
-  `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
+  (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
   `decode` of an image, `sheet` of a `style`;
 - the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
   elements without members of their own (`HTMLDivElement`).
