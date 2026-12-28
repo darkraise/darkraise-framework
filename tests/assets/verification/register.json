@@ -2378,6 +2378,15 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.sound-decode",
+      "kind": "corpus",
+      "requirementIds": ["R3", "R11"],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/sound-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.ocr-read",
       "kind": "corpus",
       "requirementIds": ["R3", "R11"],

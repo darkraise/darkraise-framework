@@ -94,6 +94,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "ocr-read",
         "media-read",
         "audio-tags",
+        "sound-decode",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -291,6 +292,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "ocr-read")
             {
                 Assert.Equal(new[] { "Darkraise.Ocr" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // SoundDecodeTargetTests pins the rest of it.
+            if (id is "sound-decode")
+            {
+                Assert.Equal(new[] { "Darkraise.Audio" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

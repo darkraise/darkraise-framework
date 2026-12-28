@@ -80,6 +80,7 @@ public static class FuzzTargets
         OcrReadTarget.Target,
         MediaReadTarget.Target,
         AudioTagsTarget.Target,
+        SoundDecodeTarget.Target,
         TextShapingTarget.Target,
         TextParagraphTarget.Target,
         TiffDecodeTarget.Target,

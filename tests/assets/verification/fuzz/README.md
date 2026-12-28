@@ -231,6 +231,12 @@ has these, what did not change is still there, and it plays as long as before; t
 copied into every container that can hold its tracks; the copies can be read, and those in MP4 and Matroska have the same packets.
 `seeds/` holds what `SampleFiles.Create` gives, which `MediaReadTargetTests` compares.
 
+## The sound target
+
+`sound-decode` takes an `F` and a file with sound up to 64 KiB, which is read, sought and read again, or a `P` and the packets of a
+track of Opus, Vorbis, FLAC, MPEG audio or uncompressed sound (`SoundDecodeTarget.cs` has their form). The checksum in the header of
+a FLAC frame is made right first. `seeds/` holds fractions of a second of tones and noise that FFmpeg 7.1 encodes.
+
 ## The OCR target
 
 `ocr-read` takes an `M` and a recognition model up to 64 KiB, which reads a small line, or a `P`, a byte of options, the width
