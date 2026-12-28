@@ -345,7 +345,7 @@ internal static class SupportsCondition
         List<CssComponentValue> value = [.. inner.Rest()];
         CssParser.RemoveImportant(value);
         if (value.Count == 0)
-            return static _ => false;
+            return _ => name.Value.Length > 2 && name.Value.StartsWith("--", StringComparison.Ordinal);
         bool supported = Declares(Lower(name.Value), value);
         return _ => supported;
     }
@@ -353,6 +353,7 @@ internal static class SupportsCondition
     // Whether a declaration of a property, its name in lower case, is read.
     internal static bool Declares(string name, IReadOnlyList<CssComponentValue> value) =>
         value.Count > 0
+        && name != "--"
         && Values.CssDeclarationParser.Parse(name, value).Status
             is not (CssDeclarationStatus.Unknown or CssDeclarationStatus.Invalid);
 
