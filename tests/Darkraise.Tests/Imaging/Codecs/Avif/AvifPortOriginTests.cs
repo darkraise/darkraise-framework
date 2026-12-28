@@ -13,6 +13,7 @@ public sealed class AvifPortOriginTests
     private static readonly Dictionary<string, string> Original = new()
     {
         ["Imaging/Codecs/Avif/Av1/Av1Picture.cs"] = "plane and picture holders shaped for this codec's allocation hook",
+        ["Imaging/Codecs/Avif/Av1/Av1Rows.cs"] = "a loop over rows on several threads",
         ["Imaging/Codecs/Avif/Av1/Decoding/DecodedFrame.cs"] = "records of a frame and of what the frames behind it need",
         ["Imaging/Codecs/Avif/Av1/Decoding/InterModes.cs"] = "enums of the specification's modes",
         ["Imaging/Codecs/Avif/Av1/Decoding/MotionVector.cs"] = "a pair of numbers",

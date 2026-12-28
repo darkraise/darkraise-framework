@@ -38,6 +38,7 @@ internal static partial class SimdChecks
         checks.Add(new(AvifModule, "simd RestorationSimd.SelfGuided", AvifSelfGuided));
         checks.Add(new(AvifModule, "simd FilmGrainSimd.BlendLuma", AvifGrainLuma));
         checks.Add(new(AvifModule, "simd FilmGrainSimd.BlendChroma", AvifGrainChroma));
+        RegisterAv1Motion(checks);
     }
 
     // Runs one trial at every width and requires the scalar fingerprint.
@@ -153,6 +154,25 @@ internal static partial class SimdChecks
                 {
                     ushort[] dest = (ushort[])start.Clone();
                     InverseTransform.AddTo(dq, dest, w, size, type, depth, dq.Length);
+                    return Fingerprint(dest);
+                }
+            );
+            if (type != TxType.DctDct)
+                continue;
+
+            // The first coefficient alone takes a way of its own, which must end where the long one does.
+            int[] flat = new int[dq.Length];
+            flat[0] = random.Next(-(1 << (depth + 7)), 1 << (depth + 7));
+            AvifAgree(
+                context,
+                $"InverseTransform.AddTo {size} of one coefficient",
+                () =>
+                {
+                    ushort[] dest = (ushort[])start.Clone();
+                    InverseTransform.AddTo(flat, dest, w, size, type, depth, 1);
+                    ushort[] whole = (ushort[])start.Clone();
+                    InverseTransform.AddTo(flat, whole, w, size, type, depth, flat.Length);
+                    context.Require(dest.AsSpan().SequenceEqual(whole), $"{size}: one coefficient alone differs.");
                     return Fingerprint(dest);
                 }
             );

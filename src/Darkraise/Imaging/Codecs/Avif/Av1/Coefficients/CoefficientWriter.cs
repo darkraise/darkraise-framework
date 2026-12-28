@@ -41,6 +41,9 @@ internal static class CoefficientWriter
     private const int SigCoefContexts2D = 26;
     internal const int LevelsSize = (32 + PadHorizontal) * (32 + PadBottom) + PadEnd;
 
+    // What a block's levels need of it.
+    internal static int LevelsLength(int width, int bhl) => ((1 << bhl) + PadHorizontal) * (width + PadBottom) + PadEnd;
+
     private static readonly byte[] EobToPosSmall =
     [
         0,

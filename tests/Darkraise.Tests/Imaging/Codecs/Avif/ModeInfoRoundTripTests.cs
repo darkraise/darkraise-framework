@@ -74,7 +74,11 @@ public sealed class ModeInfoRoundTripTests
             Assert.True(expected.Eob == actual.Eob, $"{where}: eob {expected.Eob} written, {actual.Eob} read");
             if (expected.Eob > 0)
                 Assert.True(expected.TxType == actual.TxType, $"{where}: {expected.TxType} written, {actual.TxType} read");
-            Assert.True(expected.Levels.AsSpan().SequenceEqual(actual.Levels), $"{where}: the levels differ");
+            int[] none = new int[expected.Levels.Length];
+            Assert.True(
+                expected.Levels.AsSpan().SequenceEqual(actual.Eob > 0 ? actual.Levels : none),
+                $"{where}: the levels differ"
+            );
         }
 
         Assert.All(decoded.Transforms.Where(t => t.Block.Mode.Skip), t => Assert.Equal(0, t.Eob));

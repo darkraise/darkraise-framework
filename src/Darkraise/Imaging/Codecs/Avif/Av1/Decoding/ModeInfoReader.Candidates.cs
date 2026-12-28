@@ -490,7 +490,11 @@ internal sealed partial class ModeInfoReader
     }
 
     private MotionVector Toward(int reference, int from, MotionVector vector) =>
-        DistanceTo(reference) < 0 == DistanceTo(from) < 0 ? vector : new((short)-vector.Row, (short)-vector.Col);
+        IsLater(reference) == IsLater(from) ? vector : new((short)-vector.Row, (short)-vector.Col);
+
+    // ref_frame_sign_bias. Half of all order hints away the distance is negative both ways, so its order matters.
+    private bool IsLater(int reference) =>
+        FrameHeaderReader.OrderDistance(_sequence, _header.ReferenceOrderHints[reference - 1], _header.OrderHint) > 0;
 
     // process_compound_ref_mv_candidate and the pairs made of what it finds: for each reference first vectors to it,
     // then to others, then the global one.

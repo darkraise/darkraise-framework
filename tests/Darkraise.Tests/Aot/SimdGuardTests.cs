@@ -13,6 +13,7 @@ public sealed class SimdGuardTests
     // the IL call graph does not follow to the lane type, so no check can list them as helpers.
     private static readonly string[] AvifLaneMembers =
     [
+        "AddTo",
         "Clamp",
         "Dot4RoundShift",
         "HalfBtf",
@@ -171,6 +172,12 @@ public sealed class SimdGuardTests
         .Concat(
             new[] { "Vp9Motion.AddWide", "Vp9Motion.Filter", "Vp9Motion.FilterWide" }.Select(key =>
                 KeyValuePair.Create(key, Vp9Wide)
+            )
+        )
+        .Append(
+            KeyValuePair.Create(
+                "SimdOps.NarrowHalves",
+                "Arm takes two halves with Vector128; simd MotionSimd.Filter runs it at every width"
             )
         )
         .ToDictionary();

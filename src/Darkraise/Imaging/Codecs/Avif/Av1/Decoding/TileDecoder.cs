@@ -21,8 +21,8 @@ internal interface ITileBlockVisitor
     void Block(BlockInfo block);
 
     // One transform block of the block: its plane, its top-left sample in the plane, its size and type, and its
-    // quantized coefficients (the coded area, column by column as TxSizes.Scan addresses it), all zero and eob 0 where
-    // the block is skipped. Every transform block is visited, coded or not, as libaom predicts each one.
+    // quantized coefficients (the coded area, column by column as TxSizes.Scan addresses it), none and eob 0 where it
+    // has none. Every transform block is visited, coded or not, as libaom predicts each one.
     void TransformBlock(
         BlockInfo block,
         int plane,
@@ -144,6 +144,34 @@ internal sealed class TileDecoder
                 (header.UpscaledWidth + sx) >> sx,
                 (header.FrameHeight + sy) >> sy
             );
+        }
+    }
+
+    // A decoder of other tiles of the frame of one.
+    internal TileDecoder(TileDecoder other, ITileBlockVisitor visitor)
+    {
+        _start = other._start;
+        EndContext = _start;
+        _sequence = other._sequence;
+        _header = other._header;
+        _visitor = visitor;
+        _modeInfo = new ModeInfoReader(other._modeInfo);
+        _planes = other._planes;
+        _subX = other._subX;
+        _subY = other._subY;
+        _typeMapStride = other._typeMapStride;
+        _txTypeMap = other._txTypeMap;
+        _restoration = other._restoration;
+        _aboveEntropy = new byte[_planes][];
+        _leftEntropy = new byte[_planes][];
+        _wienerReference = new short[_planes][];
+        _sgrReference = new int[_planes][];
+        for (int p = 0; p < _planes; p++)
+        {
+            _aboveEntropy[p] = AllocationHook.Allocate<byte>(other._aboveEntropy[p].Length);
+            _leftEntropy[p] = new byte[MaxMib];
+            _wienerReference[p] = new short[2 * RestorationPlane.WienerTaps];
+            _sgrReference[p] = new int[2];
         }
     }
 
@@ -469,8 +497,7 @@ internal sealed class TileDecoder
         Span<int> coefficients = _coefficients.AsSpan(0, TxSizes.CodedArea(txSize));
         if (block.Mode.Skip)
         {
-            coefficients.Clear();
-            _visitor.TransformBlock(block, plane, x, y, txSize, plane == 0 ? TxType.DctDct : chromaType, coefficients, 0);
+            _visitor.TransformBlock(block, plane, x, y, txSize, plane == 0 ? TxType.DctDct : chromaType, [], 0);
             return;
         }
 
@@ -523,7 +550,7 @@ internal sealed class TileDecoder
         left[..leftCount].Fill(context);
         left[leftCount..txHigh].Clear();
 
-        _visitor.TransformBlock(block, plane, x, y, txSize, txType, coefficients, eob);
+        _visitor.TransformBlock(block, plane, x, y, txSize, txType, eob == 0 ? [] : coefficients, eob);
     }
 
     // av1_read_tx_type's (or an all-zero block's DCT_DCT) entry in tx_type_map at the luma transform block's top-left

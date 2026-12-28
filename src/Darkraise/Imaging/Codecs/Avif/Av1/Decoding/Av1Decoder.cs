@@ -57,6 +57,9 @@ internal sealed class Av1Decoder
     // The spatial layer each temporal unit shows, null for the highest it has (output_all_layers 0).
     internal int? Layer { get; init; }
 
+    // The threads that decode a frame.
+    internal int Threads { get; init; } = 1;
+
     // When set, each frame's size, and for a picture the sequence header's maximum frame size, are checked against these
     // limits before anything is allocated for them.
     internal DecodeLimits? Limits { get; init; }
@@ -310,7 +313,7 @@ internal sealed class Av1Decoder
 
                     Limits?.CheckImage(header.UpscaledWidth, header.FrameHeight);
                     Charge?.Invoke(FrameBytes(_sequence, header), $"an AV1 {header.UpscaledWidth}x{header.FrameHeight} frame");
-                    current = new FrameDecoding(_sequence, header, Start(header), References(header));
+                    current = new FrameDecoding(_sequence, header, Start(header), References(header), Threads);
                     if (frameObu)
                         current = TileGroup(current, data, obu, headerBytes, implicitStart: true, shown, cancellationToken);
                     break;
@@ -402,12 +405,7 @@ internal sealed class Av1Decoder
     {
         ReadOnlySpan<byte> payload = data.AsSpan(obu.PayloadOffset, obu.PayloadLength);
         TileGroup group = FrameHeaderReader.ReadTileGroup(payload, offset, frame.Header, frame.NextTile, implicitStart);
-        for (int tile = group.Start; tile <= group.End; tile++)
-        {
-            (int tileOffset, int tileLength) = group.Tiles[tile - group.Start];
-            frame.DecodeTile(data, obu.PayloadOffset + tileOffset, tileLength, tile, cancellationToken);
-        }
-
+        frame.DecodeTiles(data, obu.PayloadOffset, group, cancellationToken);
         frame.NextTile = group.End + 1;
         if (frame.NextTile < frame.Header.Tiles.Count)
             return frame;
@@ -423,10 +421,20 @@ internal sealed class Av1Decoder
     {
         private readonly TileDecoder _tiles;
         private readonly FrameReconstruction _reconstruction;
+        private readonly int _threads;
+        private FrameContext _end;
 
-        internal FrameDecoding(SequenceHeader sequence, FrameHeader header, FrameContext start, FrameReferences? references)
+        internal FrameDecoding(
+            SequenceHeader sequence,
+            FrameHeader header,
+            FrameContext start,
+            FrameReferences? references,
+            int threads
+        )
         {
             Header = header;
+            _threads = threads;
+            _end = start;
             _reconstruction = new FrameReconstruction(sequence, header);
             _tiles = new TileDecoder(sequence, header, _reconstruction, start, references);
             _reconstruction.Start(_tiles, references);
@@ -436,17 +444,35 @@ internal sealed class Av1Decoder
 
         internal int NextTile { get; set; }
 
-        internal void DecodeTile(byte[] data, int offset, int length, int tile, CancellationToken cancellationToken)
+        // Tiles need nothing of one another.
+        internal void DecodeTiles(byte[] data, int payload, TileGroup group, CancellationToken cancellationToken)
         {
-            _reconstruction.StartTile(tile);
-            _tiles.DecodeTile(data, offset, length, tile, cancellationToken);
+            Av1Rows.Run(group.End - group.Start + 1, _threads, Begin, DecodeTile);
+
+            (TileDecoder Tiles, FrameReconstruction Reconstruction) Begin(int thread)
+            {
+                if (thread == 0)
+                    return (_tiles, _reconstruction);
+                var reconstruction = new FrameReconstruction(_reconstruction);
+                return (reconstruction.Share(_tiles), reconstruction);
+            }
+
+            void DecodeTile((TileDecoder Tiles, FrameReconstruction Reconstruction) worker, int index)
+            {
+                int tile = group.Start + index;
+                (int offset, int length) = group.Tiles[index];
+                worker.Reconstruction.StartTile(tile);
+                worker.Tiles.DecodeTile(data, payload + offset, length, tile, cancellationToken);
+                if (tile == Header.Tiles.ContextUpdateTileId)
+                    _end = worker.Tiles.EndContext;
+            }
         }
 
         internal DecodedFrame Finish(CancellationToken cancellationToken) =>
             new(
-                _reconstruction.Finish(cancellationToken),
+                _reconstruction.Finish(_threads, cancellationToken),
                 Header,
-                _tiles.EndContext,
+                _end,
                 _tiles.ModeInfo.Motion,
                 _tiles.ModeInfo.Segments
             );
@@ -472,6 +498,7 @@ internal sealed class Av1Decoder
         private readonly int _subX;
         private readonly int _subY;
         private InterPredictor? _inter;
+        private FrameReferences? _references;
         private int _tileRowEnd;
         private int _tileColEnd;
 
@@ -495,12 +522,37 @@ internal sealed class Av1Decoder
                 _deblock = new DeblockGrid(header.MiRows, header.MiCols, blockLevels: true);
         }
 
+        // Another that writes the same frame.
+        internal FrameReconstruction(FrameReconstruction other)
+        {
+            _sequence = other._sequence;
+            _header = other._header;
+            _dequantizer = other._dequantizer;
+            _planes = other._planes;
+            _deblock = other._deblock;
+            _bitDepth = other._bitDepth;
+            _subX = other._subX;
+            _subY = other._subY;
+            _references = other._references;
+            if (other._cfl is not null)
+                _cfl = new ChromaFromLuma(_subX, _subY);
+        }
+
         private ModeInfoReader? ModeInfo { get; set; }
 
         private IReadOnlyList<RestorationPlane?>? Restoration { get; set; }
 
+        // A decoder of other tiles whose blocks come here.
+        internal TileDecoder Share(TileDecoder tiles)
+        {
+            var own = new TileDecoder(tiles, this);
+            Start(own, _references);
+            return own;
+        }
+
         internal void Start(TileDecoder tiles, FrameReferences? references)
         {
+            _references = references;
             ModeInfo = tiles.ModeInfo;
             Restoration = tiles.Restoration;
             if (references is not null)
@@ -777,7 +829,7 @@ internal sealed class Av1Decoder
         // The planes cropped to the coded size, deblocked (av1_loop_filter_frame), their stripe boundaries saved for
         // loop restoration, CDEF-filtered (av1_cdef_frame), upscaled (superres_post_decode) or cropped to the frame's
         // size, and restored (av1_loop_restoration_filter_frame), as av1_decode_tg_tiles_and_wrapup orders them.
-        internal Av1Picture Finish(CancellationToken cancellationToken)
+        internal Av1Picture Finish(int threads, CancellationToken cancellationToken)
         {
             var coded = new Av1Plane[_planes.Length];
             for (int p = 0; p < _planes.Length; p++)
@@ -799,7 +851,7 @@ internal sealed class Av1Decoder
             {
                 int[] levels = _header.LoopFilterLevel;
                 var loopFilter = new LoopFilterLevels(levels[0], levels[1], levels[2], levels[3], _header.LoopFilterSharpness);
-                Deblock.Apply(coded, widths, heights, _deblock, loopFilter, _subX, _subY, cancellationToken);
+                Deblock.Apply(coded, widths, heights, _deblock, loopFilter, _subX, _subY, cancellationToken, threads);
             }
 
             bool superres = _header.FrameWidth != _header.UpscaledWidth;
@@ -836,7 +888,8 @@ internal sealed class Av1Decoder
                     _header.MiRows,
                     _header.MiCols,
                     _bitDepth,
-                    cancellationToken
+                    cancellationToken,
+                    threads
                 );
             }
 
@@ -850,7 +903,7 @@ internal sealed class Av1Decoder
             }
 
             if (_header.UsesLr)
-                frame = LoopRestoration.Apply(frame, restoration, boundaries, _subX, _subY, cancellationToken);
+                frame = LoopRestoration.Apply(frame, restoration, boundaries, _subX, _subY, cancellationToken, threads);
             if (frame.Length == 1)
                 return new Av1Picture(frame[0], null, null, Av1ChromaLayout.Mono);
             Av1ChromaLayout layout = (_subX, _subY) switch

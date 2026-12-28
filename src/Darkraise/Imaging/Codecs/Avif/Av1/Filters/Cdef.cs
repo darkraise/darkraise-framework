@@ -223,7 +223,7 @@ internal static class Cdef
         }
     }
 
-    // av1_cdef_frame on one thread: each 64x64 unit with a block that is not skipped is filtered at its strengths
+    // av1_cdef_frame: each 64x64 unit with a block that is not skipped is filtered at its strengths
     // from the pre-CDEF frame. planes are the reconstruction at the coded size (miCols * 4 by miRows * 4, subsampled
     // for chroma), filtered in place; the token is checked before each row of units.
     internal static void Apply(
@@ -235,7 +235,8 @@ internal static class Cdef
         int miRows,
         int miCols,
         int bitDepth,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        int threads = 1
     )
     {
         var unfiltered = new Av1Plane[planes.Length];
@@ -246,13 +247,15 @@ internal static class Cdef
         }
 
         int coeffShift = Math.Max(bitDepth - 8, 0);
-        ushort[] buffer = AllocationHook.Allocate<ushort>(BufferSize);
-        Span<CdefBlock> list = stackalloc CdefBlock[Blocks * Blocks];
-        Span<int> dir = stackalloc int[Blocks * Blocks];
-        Span<int> variance = stackalloc int[Blocks * Blocks];
-        int unit = 0;
-        for (int fbr = 0; fbr * UnitMi < miRows; fbr++)
+        int columns = (miCols + UnitMi - 1) / UnitMi;
+        Av1Rows.Run((miRows + UnitMi - 1) / UnitMi, threads, static _ => AllocationHook.Allocate<ushort>(BufferSize), FilterRow);
+
+        void FilterRow(ushort[] buffer, int fbr)
         {
+            Span<CdefBlock> list = stackalloc CdefBlock[Blocks * Blocks];
+            Span<int> dir = stackalloc int[Blocks * Blocks];
+            Span<int> variance = stackalloc int[Blocks * Blocks];
+            int unit = fbr * columns;
             AvifCheckpoints.Check(AvifCheckpoint.Cdef, fbr * UnitMi, cancellationToken);
             for (int fbc = 0; fbc * UnitMi < miCols; fbc++, unit++)
             {

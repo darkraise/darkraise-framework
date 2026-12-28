@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
@@ -20,6 +21,9 @@ internal interface ITransformLane<T>
     static abstract T Load(ReadOnlySpan<int> values);
 
     static abstract void Store(T value, Span<int> values);
+
+    // The values added to as many samples, which stay between 0 and max.
+    static abstract void AddTo(T value, Span<ushort> samples, int max);
 
     static abstract T operator +(T a, T b);
 
@@ -68,6 +72,9 @@ internal readonly struct ScalarLane(int value) : ITransformLane<ScalarLane>
     public static ScalarLane Load(ReadOnlySpan<int> values) => new(values[0]);
 
     public static void Store(ScalarLane value, Span<int> values) => values[0] = value._value;
+
+    public static void AddTo(ScalarLane value, Span<ushort> samples, int max) =>
+        samples[0] = (ushort)Math.Clamp(samples[0] + value._value, 0, max);
 
     public static ScalarLane operator +(ScalarLane a, ScalarLane b) => new(a._value + b._value);
 
@@ -121,39 +128,62 @@ internal readonly struct Vector128Lane(Vector128<int> value) : ITransformLane<Ve
 
     public static int Count => Vector128<int>.Count;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane Load(ReadOnlySpan<int> values) => new(Vector128.Create(values));
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Store(Vector128Lane value, Span<int> values) => value._value.CopyTo(values);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void AddTo(Vector128Lane value, Span<ushort> samples, int max)
+    {
+        Span<byte> bytes = MemoryMarshal.AsBytes(samples[..Count]);
+        Vector128<ushort> narrow = Vector128.CreateScalar(MemoryMarshal.Read<ulong>(bytes)).AsUInt16();
+        Vector128<int> sum = Vector128.WidenLower(narrow).AsInt32() + value._value;
+        sum = Vector128.Min(Vector128.Max(sum, Vector128<int>.Zero), Vector128.Create(max));
+        MemoryMarshal.Write(bytes, Vector128.Narrow(sum.AsUInt32(), sum.AsUInt32()).AsUInt64().ToScalar());
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane operator +(Vector128Lane a, Vector128Lane b) => new(a._value + b._value);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane operator -(Vector128Lane a, Vector128Lane b) => new(a._value - b._value);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane operator -(Vector128Lane a) => new(-a._value);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane operator *(int w, Vector128Lane a) => new(a._value * w);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane operator *(Vector128Lane a, int w) => new(a._value * w);
 
+    // The same without 64 bits: what the shift drops of each product is summed and shifted by itself.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane HalfBtf(int w0, Vector128Lane in0, int w1, Vector128Lane in1, int bit)
     {
-        (Vector128<long> lo0, Vector128<long> hi0) = Vector128.Widen(in0._value * w0);
-        (Vector128<long> lo1, Vector128<long> hi1) = Vector128.Widen(in1._value * w1);
-        return Shift(lo0 + lo1, hi0 + hi1, bit);
+        Vector128<int> a = in0._value * w0;
+        Vector128<int> b = in1._value * w1;
+        Vector128<int> dropped = Vector128.Create((1 << bit) - 1);
+        Vector128<int> rest = (a & dropped) + (b & dropped) + Vector128.Create(1 << (bit - 1));
+        return new((a >> bit) + (b >> bit) + (rest >> bit));
     }
 
-    public static Vector128Lane RoundShift(Vector128Lane value, int bit)
-    {
-        (Vector128<long> lo, Vector128<long> hi) = Vector128.Widen(value._value);
-        return Shift(lo, hi, bit);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128Lane RoundShift(Vector128Lane value, int bit) =>
+        new((value._value >> bit) + ((value._value >> (bit - 1)) & Vector128<int>.One));
 
+    // factor times 1 << bit is less than 1 << 31.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane MulRoundShift(Vector128Lane value, long factor, int bit)
     {
-        (Vector128<long> lo, Vector128<long> hi) = Vector128.Widen(value._value);
-        return Shift(lo * factor, hi * factor, bit);
+        Vector128<int> by = Vector128.Create((int)factor);
+        Vector128<int> rest = (value._value & Vector128.Create((1 << bit) - 1)) * by + Vector128.Create(1 << (bit - 1));
+        return new((value._value >> bit) * by + (rest >> bit));
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane Dot4RoundShift(
         long w0,
         Vector128Lane a,
@@ -173,12 +203,13 @@ internal readonly struct Vector128Lane(Vector128<int> value) : ITransformLane<Ve
         return Shift(aLo * w0 + bLo * w1 + cLo * w2 + dLo * w3, aHi * w0 + bHi * w1 + cHi * w2 + dHi * w3, bit);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane Clamp(Vector128Lane value, int bit)
     {
         if (bit <= 0)
             return value;
-        (int min, int max) = TransformLanes.ClampBounds(bit);
-        return new(Vector128.Min(Vector128.Max(value._value, Vector128.Create(min)), Vector128.Create(max)));
+        Vector128<int> max = Vector128.Create((int)(uint.MaxValue >> (33 - bit)));
+        return new(Vector128.Min(Vector128.Max(value._value, ~max), max));
     }
 
     private static Vector128Lane Shift(Vector128<long> lo, Vector128<long> hi, int bit)
@@ -196,39 +227,61 @@ internal readonly struct Vector256Lane(Vector256<int> value) : ITransformLane<Ve
 
     public static int Count => Vector256<int>.Count;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane Load(ReadOnlySpan<int> values) => new(Vector256.Create(values));
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Store(Vector256Lane value, Span<int> values) => value._value.CopyTo(values);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void AddTo(Vector256Lane value, Span<ushort> samples, int max)
+    {
+        Vector128<ushort> narrow = Vector128.Create<ushort>(samples);
+        Vector256<int> sum = Vector256.Create(Vector128.WidenLower(narrow), Vector128.WidenUpper(narrow)).AsInt32();
+        sum = Vector256.Min(Vector256.Max(sum + value._value, Vector256<int>.Zero), Vector256.Create(max));
+        Vector128.Narrow(sum.GetLower().AsUInt32(), sum.GetUpper().AsUInt32()).CopyTo(samples);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane operator +(Vector256Lane a, Vector256Lane b) => new(a._value + b._value);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane operator -(Vector256Lane a, Vector256Lane b) => new(a._value - b._value);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane operator -(Vector256Lane a) => new(-a._value);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane operator *(int w, Vector256Lane a) => new(a._value * w);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane operator *(Vector256Lane a, int w) => new(a._value * w);
 
+    // The same without 64 bits: what the shift drops of each product is summed and shifted by itself.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane HalfBtf(int w0, Vector256Lane in0, int w1, Vector256Lane in1, int bit)
     {
-        (Vector256<long> lo0, Vector256<long> hi0) = Vector256.Widen(in0._value * w0);
-        (Vector256<long> lo1, Vector256<long> hi1) = Vector256.Widen(in1._value * w1);
-        return Shift(lo0 + lo1, hi0 + hi1, bit);
+        Vector256<int> a = in0._value * w0;
+        Vector256<int> b = in1._value * w1;
+        Vector256<int> dropped = Vector256.Create((1 << bit) - 1);
+        Vector256<int> rest = (a & dropped) + (b & dropped) + Vector256.Create(1 << (bit - 1));
+        return new((a >> bit) + (b >> bit) + (rest >> bit));
     }
 
-    public static Vector256Lane RoundShift(Vector256Lane value, int bit)
-    {
-        (Vector256<long> lo, Vector256<long> hi) = Vector256.Widen(value._value);
-        return Shift(lo, hi, bit);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256Lane RoundShift(Vector256Lane value, int bit) =>
+        new((value._value >> bit) + ((value._value >> (bit - 1)) & Vector256<int>.One));
 
+    // factor times 1 << bit is less than 1 << 31.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane MulRoundShift(Vector256Lane value, long factor, int bit)
     {
-        (Vector256<long> lo, Vector256<long> hi) = Vector256.Widen(value._value);
-        return Shift(lo * factor, hi * factor, bit);
+        Vector256<int> by = Vector256.Create((int)factor);
+        Vector256<int> rest = (value._value & Vector256.Create((1 << bit) - 1)) * by + Vector256.Create(1 << (bit - 1));
+        return new((value._value >> bit) * by + (rest >> bit));
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane Dot4RoundShift(
         long w0,
         Vector256Lane a,
@@ -248,12 +301,13 @@ internal readonly struct Vector256Lane(Vector256<int> value) : ITransformLane<Ve
         return Shift(aLo * w0 + bLo * w1 + cLo * w2 + dLo * w3, aHi * w0 + bHi * w1 + cHi * w2 + dHi * w3, bit);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane Clamp(Vector256Lane value, int bit)
     {
         if (bit <= 0)
             return value;
-        (int min, int max) = TransformLanes.ClampBounds(bit);
-        return new(Vector256.Min(Vector256.Max(value._value, Vector256.Create(min)), Vector256.Create(max)));
+        Vector256<int> max = Vector256.Create((int)(uint.MaxValue >> (33 - bit)));
+        return new(Vector256.Min(Vector256.Max(value._value, ~max), max));
     }
 
     private static Vector256Lane Shift(Vector256<long> lo, Vector256<long> hi, int bit)

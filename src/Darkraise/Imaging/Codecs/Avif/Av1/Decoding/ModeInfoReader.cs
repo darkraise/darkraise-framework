@@ -185,6 +185,28 @@ internal sealed partial class ModeInfoReader
             Motion = new MotionField(sequence, header);
     }
 
+    // A reader of another tile of the frame of one.
+    internal ModeInfoReader(ModeInfoReader other)
+    {
+        _references = other._references;
+        _sequence = other._sequence;
+        _header = other._header;
+        _miRows = other._miRows;
+        _miCols = other._miCols;
+        _subX = other._subX;
+        _subY = other._subY;
+        _monochrome = other._monochrome;
+        _superblock = other._superblock;
+        _superblockMi = other._superblockMi;
+        _grid = other._grid;
+        _segmentMap = other._segmentMap;
+        _cdefCols = other._cdefCols;
+        _cdef = other._cdef;
+        _abovePartition = AllocationHook.Allocate<byte>(other._abovePartition.Length);
+        _aboveTxfm = AllocationHook.Allocate<byte>(other._aboveTxfm.Length);
+        Motion = other.Motion;
+    }
+
     // The motion of an inter frame, for the frames behind it.
     internal MotionField? Motion { get; }
 

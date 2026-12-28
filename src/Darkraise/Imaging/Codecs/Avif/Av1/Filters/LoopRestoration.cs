@@ -148,11 +148,11 @@ internal static class LoopRestoration
         StripeBoundaries?[] boundaries,
         int subX,
         int subY,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        int threads = 1
     )
     {
         var result = new Av1Plane[frame.Length];
-        var scratch = new Scratch();
         for (int p = 0; p < frame.Length; p++)
         {
             RestorationPlane? info = restoration[p];
@@ -165,7 +165,7 @@ internal static class LoopRestoration
             int ssX = p == 0 ? 0 : subX;
             int ssY = p == 0 ? 0 : subY;
             var output = new Av1Plane(frame[p].Width, frame[p].Height, frame[p].BitDepth);
-            FilterPlane(frame[p], output, info, boundaries[p]!, p, ssX, ssY, scratch, cancellationToken);
+            FilterPlane(frame[p], output, info, boundaries[p]!, p, ssX, ssY, threads, cancellationToken);
             result[p] = output;
         }
 
@@ -182,7 +182,7 @@ internal static class LoopRestoration
         int plane,
         int ssX,
         int ssY,
-        Scratch scratch,
+        int threads,
         CancellationToken cancellationToken
     )
     {
@@ -191,12 +191,17 @@ internal static class LoopRestoration
         int unitSize = info.UnitSize;
         int extended = unitSize * 3 / 2;
         int offset = StripeOffset >> ssY;
-        int row = 0;
-        for (int y0 = 0; y0 < height; row++)
+
+        // The last row of units is up to half as high again.
+        int rows = info.VertUnits;
+        Av1Rows.Run(rows, threads, static _ => new Scratch(), FilterRow);
+
+        void FilterRow(Scratch scratch, int row)
         {
+            int y0 = row * unitSize;
             RowHook?.Invoke(plane, row);
             AvifCheckpoints.Check(AvifCheckpoint.Restoration, row, cancellationToken);
-            int unitHeight = height - y0 < extended ? height - y0 : unitSize;
+            int unitHeight = row == rows - 1 ? height - y0 : unitSize;
             int vStart = Math.Max(0, y0 - offset);
             int vEnd = y0 + unitHeight;
             if (vEnd < height)
@@ -210,8 +215,6 @@ internal static class LoopRestoration
                 FilterUnit(source, output, info, unit, boundaries, limits, ssY, scratch);
                 x0 += unitWidth;
             }
-
-            y0 += unitHeight;
         }
     }
 

@@ -190,7 +190,8 @@ internal static class Deblock
         in LoopFilterLevels levels,
         int subX,
         int subY,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        int threads = 1
     )
     {
         if (!levels.FiltersLuma)
@@ -198,32 +199,73 @@ internal static class Deblock
         Span<int> limits = stackalloc int[3 * (MaxLoopFilter + 1)];
         for (int level = 0; level <= MaxLoopFilter; level++)
             (limits[3 * level], limits[3 * level + 1], limits[3 * level + 2]) = Limits(level, levels.Sharpness);
-        int row = 0;
-        for (int miRow = 0; miRow < grid.MiRows; miRow += SuperblockMi)
+        int rows = (grid.MiRows + SuperblockMi - 1) / SuperblockMi;
+        if (threads <= 1)
         {
-            RowHook?.Invoke(row++);
-            AvifCheckpoints.Check(AvifCheckpoint.Deblock, miRow, cancellationToken);
-            for (int p = 0; p < planes.Length; p++)
+            for (int row = 0; row < rows; row++)
             {
-                if ((p == 1 && levels.U == 0) || (p == 2 && levels.V == 0))
-                    continue;
-                int sx = p == 0 ? 0 : subX;
-                int sy = p == 0 ? 0 : subY;
-                for (int direction = 0; direction < 2; direction++)
+                RowHook?.Invoke(row);
+                AvifCheckpoints.Check(AvifCheckpoint.Deblock, row * SuperblockMi, cancellationToken);
+                for (int p = 0; p < planes.Length; p++)
                 {
-                    int uniform = grid.HasBlockLevels ? -1 : IntraLevel(levels, p, direction);
-                    if (uniform == 0)
-                        continue;
-                    var plane = new PlaneEdges(planes[p], widths[p], heights[p], grid, p, direction, uniform, sx, sy, limits);
-                    for (int miCol = 0; miCol < grid.MiCols; miCol += SuperblockMi)
-                    {
-                        if (direction == 0)
-                            plane.Vertical(miRow, miCol);
-                        else
-                            plane.Horizontal(miRow, miCol);
-                    }
+                    FilterRow(planes, widths, heights, grid, levels, subX, subY, limits, row * SuperblockMi, p, 0);
+                    FilterRow(planes, widths, heights, grid, levels, subX, subY, limits, row * SuperblockMi, p, 1);
                 }
             }
+
+            return;
+        }
+
+        // With every upright edge done, a row's lying edges need no other row.
+        int[] ownWidths = [.. widths];
+        int[] ownHeights = [.. heights];
+        int[] ownLimits = [.. limits];
+        LoopFilterLevels ownLevels = levels;
+        for (int direction = 0; direction < 2; direction++)
+        {
+            int way = direction;
+            Av1Rows.Run(
+                rows,
+                threads,
+                row =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    int miRow = row * SuperblockMi;
+                    for (int p = 0; p < planes.Length; p++)
+                        FilterRow(planes, ownWidths, ownHeights, grid, ownLevels, subX, subY, ownLimits, miRow, p, way);
+                }
+            );
+        }
+    }
+
+    private static void FilterRow(
+        Av1Plane[] planes,
+        ReadOnlySpan<int> widths,
+        ReadOnlySpan<int> heights,
+        DeblockGrid grid,
+        in LoopFilterLevels levels,
+        int subX,
+        int subY,
+        ReadOnlySpan<int> limits,
+        int miRow,
+        int p,
+        int direction
+    )
+    {
+        if ((p == 1 && levels.U == 0) || (p == 2 && levels.V == 0))
+            return;
+        int uniform = grid.HasBlockLevels ? -1 : IntraLevel(levels, p, direction);
+        if (uniform == 0)
+            return;
+        int sx = p == 0 ? 0 : subX;
+        int sy = p == 0 ? 0 : subY;
+        var plane = new PlaneEdges(planes[p], widths[p], heights[p], grid, p, direction, uniform, sx, sy, limits);
+        for (int miCol = 0; miCol < grid.MiCols; miCol += SuperblockMi)
+        {
+            if (direction == 0)
+                plane.Vertical(miRow, miCol);
+            else
+                plane.Horizontal(miRow, miCol);
         }
     }
 

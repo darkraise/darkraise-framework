@@ -86,6 +86,15 @@ internal static partial class SimdChecks
                 "Vp9Motion.Copy",
                 "Vp9Within.MakeSlope",
             ],
+            ["simd MotionSimd.Filter"] =
+            [
+                "MotionSimd.Finish",
+                "MotionSimd.Load",
+                "MotionSimd.Store",
+                "SimdOps.NarrowHalves",
+                "SimdOps.ZipLower",
+                "SimdOps.ZipUpper",
+            ],
             ["simd Vp9Motion.Filter"] =
             [
                 "SampleVectors.ZipLower",

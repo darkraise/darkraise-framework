@@ -593,7 +593,7 @@ internal sealed class InterPredictor
             Span<short> result = _middle.AsSpan(row * MaxSide, width);
             for (int x = 0, at = startX & part; x < result.Length; x++, at += stepX)
             {
-                int sum = Sum(
+                int sum = MotionSimd.Sum(
                     samples.Slice(at >> StepBits, InterFilters.Taps),
                     across.Slice(((at & part) >> 6) * InterFilters.Taps, InterFilters.Taps)
                 );
@@ -625,14 +625,6 @@ internal sealed class InterPredictor
         }
     }
 
-    private static int Sum(ReadOnlySpan<short> samples, ReadOnlySpan<short> taps)
-    {
-        int sum = 0;
-        for (int i = 0; i < taps.Length; i++)
-            sum += samples[i] * taps[i];
-        return sum;
-    }
-
     // warp_affine: squares of 8 samples, each row and column of which has filters of its own.
     private void Warp(
         WarpModel model,
@@ -661,7 +653,7 @@ internal sealed class InterPredictor
                 Shift = 7 + _between,
             };
         int shift = 7 - _between;
-        Span<short> column = stackalloc short[InterFilters.Taps];
+        Span<short> filters = stackalloc short[Side * InterFilters.Taps];
         for (int row = 0; row < height; row += Side)
         {
             int middleY = (y + row + 4) << sy;
@@ -677,24 +669,21 @@ internal sealed class InterPredictor
                 ReadOnlySpan<short> source = Fetch(from, left, top, Side + Around, Side + Around, out int sourceStride);
                 for (int i = 0; i < Side + Around; i++, partX += model.Beta)
                 {
-                    ReadOnlySpan<short> samples = source.Slice(i * sourceStride, Side + Around);
                     for (int j = 0, at = partX; j < Side; j++, at += model.Alpha)
-                    {
-                        int sum = Sum(samples.Slice(j, InterFilters.Taps), InterFilters.Warp(at));
-                        middle[i * Side + j] = (short)((sum + (1 << shift >> 1)) >> shift);
-                    }
+                        InterFilters.Warp(at).CopyTo(filters[(j * InterFilters.Taps)..]);
+                    MotionSimd.WarpAcross(
+                        source.Slice(i * sourceStride, Side + Around),
+                        filters,
+                        middle.Slice(i * Side, Side),
+                        shift
+                    );
                 }
 
                 for (int i = 0; i < Side; i++, partY += model.Delta)
                 {
-                    Span<short> result = to.Slice((row + i) * stride + col, Side);
                     for (int j = 0, at = partY; j < Side; j++, at += model.Gamma)
-                    {
-                        for (int k = 0; k < column.Length; k++)
-                            column[k] = middle[(i + k) * Side + j];
-                        int sum = Sum(column, InterFilters.Warp(at)) + rounding.Round;
-                        result[j] = (short)Math.Clamp(sum >> rounding.Shift, rounding.Low, rounding.High);
-                    }
+                        InterFilters.Warp(at).CopyTo(filters[(j * InterFilters.Taps)..]);
+                    MotionSimd.WarpDown(middle[(i * Side)..], filters, to.Slice((row + i) * stride + col, Side), rounding);
                 }
             }
         }
