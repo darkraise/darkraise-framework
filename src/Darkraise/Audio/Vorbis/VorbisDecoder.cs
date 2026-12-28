@@ -1,10 +1,13 @@
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Media;
+using Darkraise.Media.Ogg;
 
 namespace Darkraise.Audio.Vorbis;
 
 /// <summary>
-/// Decodes Ogg Vorbis files, written from the Vorbis I specification. A chained file decodes its first link; floor type
+/// Decodes Ogg Vorbis files, written from the Vorbis I specification. Files that stand behind each
+/// other are one sound when they have the same channels and sample rate, or else only the first is heard; floor type
 /// 0, which no libvorbis release since 2002 writes, is refused as unsupported. Seeking is exact to the frame.
 /// </summary>
 public sealed class VorbisDecoder : IAudioDecoder
@@ -14,8 +17,17 @@ public sealed class VorbisDecoder : IAudioDecoder
 
     /// <inheritdoc />
     public bool CanDecode(ReadOnlySpan<byte> header, string? extension) =>
-        header.StartsWith("OggS"u8)
-        || (extension is not null && Format.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
+        IsVorbis(header) || (extension is not null && Format.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
+
+    // Ogg files hold other codecs too; a header too short to tell counts as Vorbis.
+    private static bool IsVorbis(ReadOnlySpan<byte> header)
+    {
+        const int PageHead = 27;
+        if (!header.StartsWith("OggS"u8))
+            return false;
+        int packet = header.Length < PageHead ? header.Length : PageHead + header[PageHead - 1];
+        return header.Length < packet + 7 || header[packet..].StartsWith("\u0001vorbis"u8);
+    }
 
     /// <inheritdoc />
     public AudioStream Open(IByteSource source, AudioDecodeOptions options, CancellationToken cancellationToken = default)
@@ -29,7 +41,34 @@ public sealed class VorbisDecoder : IAudioDecoder
                 $"the file holds {source.Length} bytes, over the MaxInputBytes cap of {limits.MaxInputBytes}."
             );
         List<OggPage> pages = OggPages.Index(source, limits, cancellationToken);
-        return VorbisStream.Open(source, pages, limits, cancellationToken);
+        return OpenChained(source, pages[^1], options, cancellationToken)
+            ?? (AudioStream)VorbisStream.Open(source, pages, limits, cancellationToken);
+    }
+
+    private static MediaAudioStream? OpenChained(
+        IByteSource source,
+        in OggPage last,
+        AudioDecodeOptions options,
+        CancellationToken cancellationToken
+    )
+    {
+        long end = last.Offset + last.HeaderLength + last.BodyLength;
+        byte[] next = new byte[OggPages.MaxPageBytes];
+        if (OggPages.TryReadPage(source, end, next) <= 0 || (next[5] & OggPage.BeginOfStream) == 0)
+            return null;
+        OggReader reader = OggReader.Open(source, MediaLimits.Default, cancellationToken);
+        if (
+            reader is { IsUniform: true, Tracks: [{ Codec: MediaCodecs.Vorbis } track, ..] }
+            && AudioPacketDecoder.TryCreate(track, options) is { } decoder
+        )
+            return MediaAudioStream.Open(
+                new MediaSound(reader, track, decoder, options, source.Length),
+                source,
+                options.Limits,
+                cancellationToken
+            );
+        reader.Dispose();
+        return null;
     }
 }
 
@@ -40,6 +79,7 @@ internal sealed class VorbisStream : AudioStream
     private readonly VorbisCodec _codec;
     private readonly VorbisBits _bits = new();
     private readonly float[] _decoded;
+    private readonly int[] _order;
     private readonly long _start; // the granule of frame 0
     private readonly long _end; // the granule past the last frame
     private readonly int _endPage; // the page whose granule is _end, or -1
@@ -68,6 +108,7 @@ internal sealed class VorbisStream : AudioStream
         _reader = reader;
         _codec = codec;
         _decoded = new float[codec.MaxFramesPerPacket * codec.Channels];
+        _order = ChannelOrder.FromVorbis(codec.Channels);
         _start = start;
         _end = end;
         _endPage = endPage;
@@ -189,6 +230,7 @@ internal sealed class VorbisStream : AudioStream
         {
             _bits.Start(_reader.Packet, packet.Length);
             int frames = _codec.Decode(_bits, _decoded);
+            ChannelOrder.Turn(_decoded.AsSpan(0, Math.Max(frames, 0) * Info.Channels), _order);
             long first = _nextGranule;
             if (frames > 0)
                 _nextGranule += frames;

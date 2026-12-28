@@ -1097,6 +1097,17 @@
       "passCriteriaRef": "conformance/office"
     },
     {
+      "id": "conformance.audio",
+      "kind": "corpus",
+      "requirementIds": ["R62"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/audio/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "audio_generate.py: 38 short files of FLAC, MP3, MPEG layer II, Opus, Vorbis and uncompressed sound that FFmpeg 7.1 writes from tones and noise the script makes, also in MP4, Matroska and transport streams, in one archive with what libopus and FFmpeg decode",
+      "passCriteriaRef": "conformance/audio"
+    },
+    {
       "id": "conformance.media",
       "kind": "corpus",
       "requirementIds": ["R59"],

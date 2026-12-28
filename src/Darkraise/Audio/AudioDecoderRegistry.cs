@@ -21,10 +21,13 @@ public sealed class AudioDecoderRegistry
     /// <summary>The decoders, first asked first.</summary>
     public IReadOnlyList<IAudioDecoder> Decoders { get; }
 
-    /// <summary>A registry of every decoder in core: WAV, Ogg Vorbis, FLAC, and MP3 with layers I and II.</summary>
+    /// <summary>
+    /// A registry of every decoder in core: WAV, Ogg Vorbis, FLAC, MP3 with layers I and II, and the sound of media files, Opus among
+    /// it.
+    /// </summary>
     /// <returns>The registry.</returns>
     public static AudioDecoderRegistry CreateDefault() =>
-        new([new WavDecoder(), new VorbisDecoder(), new FlacDecoder(), new MpegDecoder()]);
+        new([new WavDecoder(), new VorbisDecoder(), new FlacDecoder(), new MpegDecoder(), new MediaAudioDecoder()]);
 
     /// <summary>A registry of these decoders followed by <paramref name="more"/>.</summary>
     /// <param name="more">The decoders asked after these.</param>
@@ -42,7 +45,8 @@ public sealed class AudioDecoderRegistry
     public IAudioDecoder? Find(IByteSource source, string? extensionHint)
     {
         ArgumentNullException.ThrowIfNull(source);
-        Span<byte> header = stackalloc byte[16];
+        const int HeaderLength = 64;
+        Span<byte> header = stackalloc byte[HeaderLength];
         // What the sound is stands behind an ID3 tag, and the tag may stand before any of them.
         for (long at = Id3v2.LengthOf(source); ; at = 0)
         {

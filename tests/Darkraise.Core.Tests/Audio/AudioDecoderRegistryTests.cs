@@ -1,4 +1,5 @@
 using Darkraise.Audio;
+using Darkraise.Audio.Mpeg;
 using Darkraise.Audio.Vorbis;
 using Darkraise.Audio.Wav;
 using Darkraise.DependencyInjection;
@@ -11,11 +12,11 @@ namespace Darkraise.Tests.Audio;
 public sealed class AudioDecoderRegistryTests
 {
     [Fact]
-    public void CreateDefault_ListsWavThenVorbis()
+    public void CreateDefault_ListsEveryDecoderOfCore()
     {
         AudioDecoderRegistry registry = AudioDecoderRegistry.CreateDefault();
 
-        Assert.Equal(["wav", "ogg"], registry.Decoders.Select(decoder => decoder.Format.Id));
+        Assert.Equal(["wav", "ogg", "flac", "mp3", "media"], registry.Decoders.Select(decoder => decoder.Format.Id));
     }
 
     [Fact]
@@ -27,8 +28,9 @@ public sealed class AudioDecoderRegistryTests
 
         Assert.IsType<VorbisDecoder>(registry.Find(ogg, ".wav"));
         Assert.IsType<WavDecoder>(registry.Find(unknown, ".wav"));
-        Assert.Null(registry.Find(unknown, ".mp3"));
-        Assert.Throws<UnsupportedFormatException>(() => registry.Open(unknown, ".mp3"));
+        Assert.IsType<MpegDecoder>(registry.Find(unknown, ".mp3"));
+        Assert.Null(registry.Find(unknown, ".wma"));
+        Assert.Throws<UnsupportedFormatException>(() => registry.Open(unknown, ".wma"));
     }
 
     [Fact]
@@ -38,8 +40,8 @@ public sealed class AudioDecoderRegistryTests
 
         AudioDecoderRegistry registry = AudioDecoderRegistry.CreateDefault().With(extra);
 
-        Assert.Equal(3, registry.Decoders.Count);
-        Assert.Same(extra, registry.Decoders[2]);
+        Assert.Equal(6, registry.Decoders.Count);
+        Assert.Same(extra, registry.Decoders[^1]);
     }
 
     [Fact]
@@ -70,6 +72,6 @@ public sealed class AudioDecoderRegistryTests
 
         container.AddAudio();
 
-        Assert.Equal(2, container.GetRequiredService<AudioDecoderRegistry>().Decoders.Count);
+        Assert.Equal(5, container.GetRequiredService<AudioDecoderRegistry>().Decoders.Count);
     }
 }

@@ -193,6 +193,7 @@ internal sealed class VorbisEncoderCore
         int blocks = Math.Max(1, (frames + Half - 1) / Half);
         var mdct = new Mdct(BlockSize);
         var input = new float[BlockSize];
+        int[] order = ChannelOrder.FromVorbis(channels);
         var spectrum = new float[channels][];
         for (int c = 0; c < channels; c++)
             spectrum[c] = new float[Half];
@@ -214,12 +215,13 @@ internal sealed class VorbisEncoderCore
         {
             cancellationToken.ThrowIfCancellationRequested();
             long start = ((long)block - 1) * Half;
-            for (int c = 0; c < channels; c++)
+            for (int own = 0; own < channels; own++)
             {
+                int c = order[own];
                 for (int i = 0; i < BlockSize; i++)
                 {
                     long frame = start + i;
-                    input[i] = frame >= 0 && frame < frames ? samples[(int)(frame * channels) + c] * _window[i] : 0;
+                    input[i] = frame >= 0 && frame < frames ? samples[(int)(frame * channels) + own] * _window[i] : 0;
                 }
 
                 mdct.Forward(input, spectrum[c], scale);

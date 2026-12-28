@@ -1,0 +1,68 @@
+using Darkraise.Imaging;
+using Darkraise.IO;
+using Darkraise.Media;
+using Darkraise.Media.Mp4;
+
+namespace Darkraise.Audio;
+
+/// <summary>
+/// Decodes the sound of media files: MP4, Matroska and WebM, Ogg, and MPEG transport streams, with sound that
+/// <see cref="AudioPacketDecoder"/> knows. Of several tracks it takes the first that is a default one, or else the first.
+/// </summary>
+/// <remarks>
+/// Silence stands where the file has a gap. Transport streams, and most Matroska files, tell times that are rounded, so that
+/// there a seek and the number of frames may be off by up to a millisecond. After a seek the samples of Opus are not to the
+/// last bit what they are when the file is read from its start.
+/// </remarks>
+public sealed class MediaAudioDecoder : IAudioDecoder
+{
+    /// <inheritdoc />
+    public AudioFormatInfo Format { get; } =
+        new("media", "Media file", [".opus", ".oga", ".m4a", ".m4b", ".mp4", ".mov", ".mka", ".mkv", ".webm", ".ts", ".m2ts"]);
+
+    /// <inheritdoc />
+    public bool CanDecode(ReadOnlySpan<byte> header, string? extension) =>
+        header.StartsWith("OggS"u8)
+        || header.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])
+        || Mp4Reader.Is(header)
+        || (extension is not null && Format.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
+
+    /// <inheritdoc />
+    public AudioStream Open(IByteSource source, AudioDecodeOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(options);
+        AudioLimits limits = options.Limits;
+        if (source.Length > limits.MaxInputBytes)
+            throw new AudioLimitExceededException(
+                $"The file has {source.Length} bytes, and the limit is {limits.MaxInputBytes}."
+            );
+        MediaReader reader = MediaReader.Open(source, null, cancellationToken);
+        try
+        {
+            IEnumerable<MediaTrack> tracks = reader
+                .Tracks.Where(track => track.Kind == MediaKind.Audio)
+                .OrderBy(track => track.IsDefault ? 0 : 1);
+            foreach (MediaTrack track in tracks)
+            {
+                if (AudioPacketDecoder.TryCreate(track, options) is { } decoder)
+                    return MediaAudioStream.Open(
+                        new MediaSound(reader, track, decoder, options, source.Length),
+                        source,
+                        limits,
+                        cancellationToken
+                    );
+            }
+
+            string names = string.Join(", ", tracks.Select(track => track.Codec).Distinct());
+            throw new UnsupportedFormatException(
+                names.Length == 0 ? "The file has no sound." : $"The sound of the file is not supported: {names}."
+            );
+        }
+        catch
+        {
+            reader.Dispose();
+            throw;
+        }
+    }
+}

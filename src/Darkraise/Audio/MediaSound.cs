@@ -1,0 +1,173 @@
+using Darkraise.Imaging;
+using Darkraise.Media;
+
+namespace Darkraise.Audio;
+
+/// <summary>Decodes one track of a media file and tells where on its timeline the samples belong.</summary>
+internal sealed class MediaSound : IDisposable
+{
+    private readonly MediaReader _reader;
+    private readonly MediaTrack _track;
+    private readonly AudioDecodeOptions _options;
+    private readonly MediaTimeBase _frames;
+    private readonly int _tick;
+    private readonly int _slack;
+    private readonly long _length;
+    private AudioPacketDecoder _decoder;
+    private float[] _held = [];
+    private long? _origin;
+    private long _shift;
+    private long _changed;
+    private int _packetFrames;
+    private bool _isPlaced;
+
+    internal MediaSound(MediaReader reader, MediaTrack track, AudioPacketDecoder decoder, AudioDecodeOptions options, long length)
+    {
+        // Players write times that are a little off; what follows a packet by less than this follows it at once.
+        const int SlackPerSecond = 100;
+        (_reader, _track, _decoder, _options, _length) = (reader, track, decoder, options, length);
+        _frames = MediaTimeBase.PerSecond(decoder.SampleRate);
+        MediaTimeBase unit = track.TimeBase;
+        IsExact = unit.Numerator == 1 && unit.Denominator % decoder.SampleRate == 0;
+        _tick = IsExact ? 0 : (int)Math.Min((long)unit.Numerator * decoder.SampleRate / unit.Denominator + 1, decoder.SampleRate);
+        _slack = Math.Max(2 * _tick, decoder.SampleRate / SlackPerSecond);
+        reader.SelectTracks(track.Index);
+    }
+
+    internal AudioPacketDecoder Decoder => _decoder;
+
+    /// <summary>Whether the times of the file are those of samples, and not rounded.</summary>
+    internal bool IsExact { get; }
+
+    /// <summary>How many frames the file says there are.</summary>
+    internal long? Told =>
+        _track.Duration is { } duration ? MediaTimeBase.Scale(duration, _track.TimeBase, _frames) - _shift
+        : _reader.Duration is { } time ? _frames.FromTimeSpan(time) - _shift
+        : null;
+
+    /// <summary>The place of the first of <see cref="Samples"/>, which is before 0 for what is not to be heard.</summary>
+    internal long Position { get; private set; }
+
+    /// <summary>The place behind the last of them.</summary>
+    internal long End { get; private set; }
+
+    internal ReadOnlyMemory<float> Samples { get; private set; }
+
+    /// <summary>Decodes on until there are samples; false at the end of the track.</summary>
+    internal bool TryNext(CancellationToken cancellationToken)
+    {
+        int channels = _decoder.Channels;
+        while (_reader.TryRead(out MediaPacket packet, cancellationToken))
+        {
+            if (!packet.CodecData.IsEmpty)
+                Change(packet.CodecData);
+            // What cannot be decoded leaves a gap before the next packet.
+            if (!_decoder.TryDecode(packet.Data.Span, out ReadOnlySpan<float> samples))
+                continue;
+            int count = samples.Length / channels;
+            // Vorbis gives nothing for the first packet, whose time then says nothing.
+            if (count == 0)
+                continue;
+            long place = MediaTimeBase.Scale(packet.Time, _track.TimeBase, _frames);
+            if (_isPlaced && Math.Abs(place - _shift - End) <= _slack)
+                place = End;
+            else
+                place = Settle(place, count);
+            _isPlaced = true;
+            // The end of a track may be told as a packet that is shorter than what it holds.
+            long told = MediaTimeBase.Scale(packet.Duration, _track.TimeBase, _frames);
+            if (packet.Duration > 0 && told + _tick < count)
+                count = (int)told;
+            (Position, End) = (place, place + count);
+            if (count == 0)
+                continue;
+            if (_held.Length < count * channels)
+                _held = new float[count * channels];
+            samples[..(count * channels)].CopyTo(_held);
+            Samples = _held.AsMemory(0, count * channels);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Goes back to the first packet.</summary>
+    internal void Rewind(CancellationToken cancellationToken)
+    {
+        _reader.Rewind(cancellationToken);
+        Forget();
+    }
+
+    /// <summary>Goes to a packet so far before a place that the place is right once it is decoded.</summary>
+    internal void Approach(long frame, CancellationToken cancellationToken)
+    {
+        long from = frame + _shift - _decoder.LeadFrames - _slack;
+        if (from <= 0)
+        {
+            Rewind(cancellationToken);
+            return;
+        }
+
+        _reader.Seek(_frames.ToTimeSpan(from), cancellationToken);
+        Forget();
+    }
+
+    public void Dispose() => _reader.Dispose();
+
+    private void Forget()
+    {
+        _decoder.Reset();
+        (_isPlaced, _changed) = (false, 0);
+    }
+
+    // Finds the place that a rounded time stands for, knowing that most codecs have packets of one length.
+    private long Settle(long place, int count)
+    {
+        if (_origin is null)
+        {
+            // Sound that should begin before the time 0, or at it, may be told to begin a little later.
+            long late = place + _decoder.Delay;
+            if (late > 0 && late <= _slack + _decoder.Delay || late < 0 && -late <= _tick && _decoder.Delay > 0)
+                _shift = late;
+            (_origin, _packetFrames) = (place - _shift, _decoder.HasEqualPackets ? count : 0);
+        }
+
+        place -= _shift;
+        if (_packetFrames == 0)
+            return place;
+        long whole = (long)Math.Round((double)(place - _origin.Value) / _packetFrames) * _packetFrames + _origin.Value;
+        return Math.Abs(whole - place) <= _tick ? whole : place;
+    }
+
+    // Files that were put behind each other begin anew.
+    private void Change(ReadOnlyMemory<byte> data)
+    {
+        const int ChannelBytes = 2048,
+            FreeBytes = 1 << 20,
+            ValuesPerByte = 256;
+        // A small file must not make many decoders, or large ones.
+        _changed += data.Length + (long)ChannelBytes * _decoder.Channels;
+        if (_changed > _length + FreeBytes)
+            throw new AudioLimitExceededException("The sound of the file begins anew more often than a file of its size should.");
+        AudioLimits limits = _options.Limits with
+        {
+            MaxCodebookValues = Math.Min(_options.Limits.MaxCodebookValues, (long)ValuesPerByte * data.Length),
+        };
+        AudioPacketDecoder? next = AudioPacketDecoder.TryCreate(
+            _track with
+            {
+                CodecData = data,
+            },
+            _options with
+            {
+                Limits = limits,
+            }
+        );
+        if (next is null || next.Channels != _decoder.Channels || next.SampleRate != _decoder.SampleRate)
+            throw new UnsupportedFormatException("The file changes its channels or its sample rate, which is not supported.");
+        _decoder = next;
+        _isPlaced = false;
+        // Nothing is known of how long its packets are.
+        _packetFrames = 0;
+    }
+}

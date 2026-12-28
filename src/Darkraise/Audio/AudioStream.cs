@@ -93,7 +93,7 @@ public abstract class AudioStream : IDisposable
 /// <summary>What an audio stream holds.</summary>
 /// <param name="Codec">The codec's name, such as <c>PCM</c> or <c>Vorbis</c>.</param>
 /// <param name="SampleRate">Frames per second.</param>
-/// <param name="Channels">Samples per frame.</param>
+/// <param name="Channels">Samples per frame. They have the order of WAVE files, such as left, right, centre, low, back left, back right.</param>
 /// <param name="FrameCount">The number of frames, or null when the file does not say.</param>
 /// <param name="BitRate">The encoded bits per second (nominal for a variable rate), or null when unknown.</param>
 /// <param name="BitsPerSample">The stored bits per sample of an uncompressed codec, or null.</param>
