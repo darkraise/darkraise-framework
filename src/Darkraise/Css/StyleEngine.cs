@@ -284,7 +284,7 @@ public sealed class StyleEngine : IDisposable
         Update();
         // Only a halted engine has elements it never styled.
         if (!_styles.TryGetValue(element, out ElementStyle? data))
-            return Finish(new CascadedValues(), null, isRoot: false, pseudo);
+            return Finish(new CascadedValues([]), null, isRoot: false, pseudo);
         if (pseudo == CssPseudoElement.None)
             return data.Style;
         if (pseudo == CssPseudoElement.FileSelectorButton && data.Style.FileButton is { } button)
@@ -293,7 +293,7 @@ public sealed class StyleEngine : IDisposable
         if (!data.Pseudo.TryGetValue(pseudo, out ComputedStyle? style))
             data.Pseudo[pseudo] = style =
                 _halted && !StylesPseudoElements
-                    ? Finish(new CascadedValues(), data.Style, isRoot: false, pseudo)
+                    ? Finish(new CascadedValues([]), data.Style, isRoot: false, pseudo)
                     : ComputePseudo(element, pseudo, data.Style);
         return style;
     }
@@ -543,7 +543,7 @@ public sealed class StyleEngine : IDisposable
         if (_hidden is not null)
             return _hidden;
         _issues.AddOnce(CssIssueKind.StyleSize, "", default);
-        var cascaded = new CascadedValues();
+        var cascaded = new CascadedValues([]);
         cascaded.Slots[Display.Id] = new CascadeSlot { Value = CssKeyword.Of("none") };
         return _hidden = Finish(cascaded, null, isRoot, CssPseudoElement.None);
     }
@@ -568,14 +568,13 @@ public sealed class StyleEngine : IDisposable
         matched.Sort(
             static (a, b) =>
                 a.Origin != b.Origin ? a.Origin.CompareTo(b.Origin)
+                : a.Layer != b.Layer ? a.Layer.Rank.CompareTo(b.Layer.Rank)
                 : a.Specificity != b.Specificity ? a.Specificity.CompareTo(b.Specificity)
                 : a.Order.CompareTo(b.Order)
         );
         return [.. matched];
     }
 
-    // CSS Cascade 5 §6.1: user agent normal, author normal (presentational hints first, the style attribute last),
-    // animations, author important, user agent important.
     private CascadedValues Cascade(
         CascadeRule[] matched,
         DeclarationBlock? hints,
@@ -583,61 +582,11 @@ public sealed class StyleEngine : IDisposable
         ComputedStyle? parent
     )
     {
-        var cascaded = new CascadedValues();
-        foreach (CascadeRule rule in matched)
-            if (rule.Origin == CssOrigin.UserAgent)
-                Apply(cascaded, rule.Block, important: false);
-        cascaded.UserAgent = (CascadeSlot[])cascaded.Slots.Clone();
-        if (hints is not null)
-            Apply(cascaded, hints, important: false, isAttribute: true);
-        foreach (CascadeRule rule in matched)
-            if (rule.Origin == CssOrigin.Author)
-                Apply(cascaded, rule.Block, important: false);
-        if (inline is not null)
-            Apply(cascaded, inline, important: false, isAttribute: true);
+        var cascaded = new CascadedValues(matched, hints, inline, Context.Meter);
+        cascaded.ApplyNormal();
         ApplyAnimations(cascaded, parent);
-        foreach (CascadeRule rule in matched)
-            if (rule.Origin == CssOrigin.Author)
-                Apply(cascaded, rule.Block, important: true);
-        if (inline is not null)
-            Apply(cascaded, inline, important: true, isAttribute: true);
-        foreach (CascadeRule rule in matched)
-            if (rule.Origin == CssOrigin.UserAgent)
-                Apply(cascaded, rule.Block, important: true);
+        cascaded.ApplyImportant();
         return cascaded;
-    }
-
-    private static void Apply(CascadedValues cascaded, DeclarationBlock block, bool important, bool isAttribute = false)
-    {
-        if (important ? !block.HasImportant : !block.HasNormal)
-            return;
-        // The user agent's normal rules come first and its sheet has no important ones.
-        bool isAuthor = cascaded.UserAgent is not null;
-        foreach (CascadeDeclaration declaration in block.Items)
-        {
-            if (declaration.Important != important)
-                continue;
-            CssParsedDeclaration parsed = declaration.Parsed;
-            switch (parsed.Status)
-            {
-                case CssDeclarationStatus.Custom:
-                    (cascaded.Custom ??= new(StringComparer.Ordinal))[declaration.Name] = declaration;
-                    break;
-                case CssDeclarationStatus.Valid:
-                    foreach (CssPropertyValue value in parsed.Values)
-                        cascaded.Slots[value.Property.Id] = new CascadeSlot
-                        {
-                            Value = value.Value,
-                            IsAttribute = isAttribute,
-                            IsAuthor = isAuthor,
-                        };
-                    break;
-                case CssDeclarationStatus.NeedsSubstitution:
-                    foreach (CssProperty longhand in parsed.Property!.Longhands)
-                        cascaded.Slots[longhand.Id] = new CascadeSlot { Pending = declaration, IsAuthor = isAuthor };
-                    break;
-            }
-        }
     }
 
     // D3: a finite animation that fills forwards shows its last keyframe's declarations; any other shows the base style.
@@ -649,12 +598,9 @@ public sealed class StyleEngine : IDisposable
         Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
         IReadOnlyList<CssValue> Longhand(CssProperty property)
         {
-            CascadeSlot slot = cascaded.Slots[property.Id];
-            if (slot.Pending is not null)
-                variables ??= Variables(cascaded, parent);
-            CssValue? value = slot.Pending is null
-                ? slot.Value
-                : StyleComputer.Resolve(slot, property.Id, variables!, ref substituted, _issues);
+            CssValue? value = cascaded.Slots[property.Id].Value;
+            if (value is null or CssKeyword { IsCssWide: true })
+                value = cascaded.Resolve(property.Id, variables ??= Variables(cascaded, parent), ref substituted, _issues);
             return Items(
                 value switch
                 {
@@ -688,7 +634,7 @@ public sealed class StyleEngine : IDisposable
                 if (Math.Abs(frameOffset - offset) < 1e-9)
                 {
                     Context.Meter?.Step(block.ValueCount);
-                    Apply(cascaded, block, important: false);
+                    cascaded.ApplyAnimation(block);
                 }
         }
     }

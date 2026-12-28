@@ -62,7 +62,7 @@
       "translateY", "scale", "scaleX", "scaleY", "rotate", "skew", "skewX", "skewY", "matrix", "inset",
       "cubic-bezier", "steps", "format", "local", "rect"
     ],
-    "atRules": ["media", "supports", "font-face", "keyframes", "import"],
+    "atRules": ["media", "supports", "font-face", "keyframes", "import", "layer"],
     "ignoredAtRules": ["page", "charset"],
     "pseudoClasses": [
       "hover", "focus", "focus-visible", "focus-within", "active", "checked", "disabled", "enabled", "link", "visited",

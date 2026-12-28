@@ -2,31 +2,6 @@ using Darkraise.Css.Values;
 
 namespace Darkraise.Css.Cascade;
 
-/// <summary>A longhand's cascaded value: a specified value, or a declaration whose <c>var()</c> is still to substitute.</summary>
-internal struct CascadeSlot
-{
-    internal CssValue? Value;
-    internal CascadeDeclaration? Pending;
-
-    // The value comes from the element's own style or presentational attributes, not from a sheet.
-    internal bool IsAttribute;
-
-    // The value comes from the page rather than from the user agent's sheet.
-    internal bool IsAuthor;
-
-    internal readonly bool IsSet => Value is not null || Pending is not null;
-}
-
-/// <summary>What the cascade chose for one element: a slot per longhand, the user agent's slots (for <c>revert</c>) and the custom properties.</summary>
-internal sealed class CascadedValues
-{
-    internal CascadeSlot[] Slots { get; } = new CascadeSlot[CssProperties.Longhands.Count];
-
-    internal CascadeSlot[]? UserAgent { get; set; }
-
-    internal Dictionary<string, CascadeDeclaration>? Custom { get; set; }
-}
-
 /// <summary>The element-independent inputs of computed values.</summary>
 internal sealed record StyleEnvironment(
     CssMedia Media,
@@ -296,12 +271,9 @@ internal static class StyleComputer
         CssIssueLog issues
     )
     {
-        CascadeSlot slot = cascaded.Slots[id];
-        CssValue? value = Resolve(slot, id, variables, ref substituted, issues);
-        if (value is CssKeyword { Name: "revert" or "revert-layer" })
-            value = cascaded.UserAgent is { } ua ? Resolve(ua[id], id, variables, ref substituted, issues) : null;
+        CssValue? value = cascaded.Resolve(id, variables, ref substituted, issues);
         CssProperty property = CssProperties.Longhands[id];
-        if (value is null || value is CssKeyword { Name: "unset" or "revert" or "revert-layer" })
+        if (value is null or CssKeyword { Name: "unset" })
             return property.Inherited ? CssKeyword.Of("inherit") : InitialValues[id];
         if (value is CssKeyword { Name: "initial" })
             return InitialValues[id];
@@ -516,11 +488,7 @@ internal static class StyleComputer
     private static bool KeepsControlFrame(CssValue[] values, CascadedValues cascaded) =>
         cascaded.UserAgent?[Appearance.Id].Value is CssKeyword { Name: not "none" }
         && values[Appearance.Id] is not CssKeyword { Name: "none" }
-        && Array.TrueForAll(
-            ControlFrame,
-            property =>
-                cascaded.Slots[property.Id] is { IsAuthor: false } or { Value: CssKeyword { Name: "revert" or "revert-layer" } }
-        );
+        && Array.TrueForAll(ControlFrame, property => !cascaded.IsAuthorSet(property.Id));
 
     // A border whose style draws nothing has no width; a width, and an outline's distance on either side of the edge, is
     // rounded down to whole device pixels, less than a pixel rounding up to one (CSS Values 4 §6.1.3, as Chrome computes it).

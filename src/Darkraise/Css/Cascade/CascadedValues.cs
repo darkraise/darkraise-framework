@@ -1,0 +1,200 @@
+using Darkraise.Css.Selectors;
+using Darkraise.Css.Values;
+
+namespace Darkraise.Css.Cascade;
+
+/// <summary>A longhand's cascaded value: a specified value, or a declaration whose <c>var()</c> is still to substitute.</summary>
+internal struct CascadeSlot
+{
+    internal CssValue? Value;
+    internal CascadeDeclaration? Pending;
+
+    // The value comes from the element's own style or presentational attributes, not from a sheet.
+    internal bool IsAttribute;
+
+    // The value comes from the page rather than from the user agent's sheet.
+    internal bool IsAuthor;
+
+    // The layer it comes from, which revert-layer goes below: one of the levels of CascadedValues.
+    internal int Level;
+
+    internal readonly bool IsSet => Value is not null || Pending is not null;
+}
+
+/// <summary>
+/// What the cascade chose for one element out of the rules it matches, lowest first: a slot per longhand, the user agent's
+/// slots (for <c>revert</c>) and the custom properties.
+/// </summary>
+internal sealed class CascadedValues(
+    CascadeRule[] matched,
+    DeclarationBlock? hints = null,
+    DeclarationBlock? inline = null,
+    ISelectorMeter? meter = null
+)
+{
+    // Where a declaration comes from, lowest first: presentational hints and the style attribute are layers of their own, and
+    // the page's layers are between them by their rank.
+    private const int UserAgentLevel = 0;
+    private const int HintLevel = 1;
+    private const int FirstLayerLevel = 2;
+    private const int InlineLevel = int.MaxValue - 1;
+    private const int AnimationLevel = int.MaxValue;
+
+    private long _limit = long.MaxValue;
+    private Dictionary<int, CascadedValues>? _below;
+
+    // The level of each custom property that says revert-layer.
+    private Dictionary<string, int>? _customToRevert;
+
+    internal CascadeSlot[] Slots { get; } = new CascadeSlot[CssProperties.Longhands.Count];
+
+    internal CascadeSlot[]? UserAgent { get; private set; }
+
+    internal Dictionary<string, CascadeDeclaration>? Custom { get; private set; }
+
+    // CSS Cascade 5 §6.1: user agent normal, author normal (presentational hints first, then the layers in their order, the
+    // style attribute last), animations, author important with the layers the other way round, user agent important.
+    internal void ApplyNormal()
+    {
+        foreach (CascadeRule rule in matched)
+            if (rule.Origin == CssOrigin.UserAgent)
+                Apply(rule.Block, important: false, UserAgentLevel);
+        UserAgent = (CascadeSlot[])Slots.Clone();
+        if (hints is not null)
+            Apply(hints, important: false, HintLevel, isAttribute: true);
+        foreach (CascadeRule rule in matched)
+            if (rule.Origin == CssOrigin.Author)
+                Apply(rule.Block, important: false, LevelOf(rule));
+        if (inline is not null)
+            Apply(inline, important: false, InlineLevel, isAttribute: true);
+        RevertCustom();
+    }
+
+    internal void ApplyAnimation(DeclarationBlock frame) => Apply(frame, important: false, AnimationLevel);
+
+    internal void ApplyImportant()
+    {
+        int end = matched.Length;
+        while (end > 0 && matched[end - 1].Origin == CssOrigin.Author)
+        {
+            int start = end - 1;
+            while (start > 0 && matched[start - 1].Origin == CssOrigin.Author && matched[start - 1].Layer == matched[start].Layer)
+                start--;
+            for (int i = start; i < end; i++)
+                Apply(matched[i].Block, important: true, LevelOf(matched[i]));
+            end = start;
+        }
+        if (inline is not null)
+            Apply(inline, important: true, InlineLevel, isAttribute: true);
+        for (int i = 0; i < end; i++)
+            Apply(matched[i].Block, important: true, UserAgentLevel);
+        RevertCustom();
+    }
+
+    // A longhand's value with its var() substituted: what revert and revert-layer uncover in place of them, and null for one
+    // that no declaration sets.
+    internal CssValue? Resolve(
+        int id,
+        VarResolver variables,
+        ref Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted,
+        CssIssueLog issues
+    )
+    {
+        CascadeSlot slot = Slots[id];
+        CssValue? value = StyleComputer.Resolve(slot, id, variables, ref substituted, issues);
+        while (value is CssKeyword { Name: "revert-layer" })
+        {
+            slot = Below(slot.Level).Slots[id];
+            value = StyleComputer.Resolve(slot, id, variables, ref substituted, issues);
+        }
+        if (value is CssKeyword { Name: "revert" } && UserAgent is { } ua)
+            value = StyleComputer.Resolve(ua[id], id, variables, ref substituted, issues);
+        return value is CssKeyword { Name: "revert" } ? null : value;
+    }
+
+    // Whether the page sets the longhand, other than to give it back to the user agent.
+    internal bool IsAuthorSet(int id)
+    {
+        CascadeSlot slot = Slots[id];
+        while (slot.Value is CssKeyword { Name: "revert-layer" })
+            slot = Below(slot.Level).Slots[id];
+        return slot.IsAuthor && slot.Value is not CssKeyword { Name: "revert" };
+    }
+
+    private static int LevelOf(CascadeRule rule) => FirstLayerLevel + rule.Layer.Rank;
+
+    // The cascade of the levels below one, normal and important declarations alike.
+    private CascadedValues Below(int level)
+    {
+        _below ??= [];
+        if (!_below.TryGetValue(level, out CascadedValues? values))
+        {
+            _below[level] = values = new CascadedValues(matched, hints, inline, meter) { _limit = level, _below = _below };
+            foreach (CascadeRule rule in matched)
+                meter?.Step(1 + rule.Block.ValueCount);
+            values.ApplyNormal();
+            values.ApplyImportant();
+        }
+        return values;
+    }
+
+    private void RevertCustom()
+    {
+        if (_customToRevert is null)
+            return;
+        foreach ((string name, int from) in _customToRevert)
+        {
+            if (!Custom!.TryGetValue(name, out CascadeDeclaration? declaration) || !SaysRevertLayer(declaration))
+                continue;
+            if (Below(from).Custom?.GetValueOrDefault(name) is { } below)
+                Custom[name] = below;
+            else
+                Custom.Remove(name);
+        }
+        _customToRevert = null;
+    }
+
+    private static bool SaysRevertLayer(CascadeDeclaration custom) =>
+        custom.Raw is [CssToken { Kind: CssTokenKind.Ident } word]
+        && word.Value.Equals("revert-layer", StringComparison.OrdinalIgnoreCase);
+
+    private void Apply(DeclarationBlock block, bool important, int level, bool isAttribute = false)
+    {
+        if (level >= _limit || (important ? !block.HasImportant : !block.HasNormal))
+            return;
+        bool isAuthor = level != UserAgentLevel;
+        foreach (CascadeDeclaration declaration in block.Items)
+        {
+            if (declaration.Important != important)
+                continue;
+            CssParsedDeclaration parsed = declaration.Parsed;
+            switch (parsed.Status)
+            {
+                case CssDeclarationStatus.Custom:
+                    (Custom ??= new(StringComparer.Ordinal))[declaration.Name] = declaration;
+                    if (SaysRevertLayer(declaration))
+                        (_customToRevert ??= new(StringComparer.Ordinal))[declaration.Name] = level;
+                    break;
+                case CssDeclarationStatus.Valid:
+                    foreach (CssPropertyValue value in parsed.Values)
+                        Slots[value.Property.Id] = new CascadeSlot
+                        {
+                            Value = value.Value,
+                            IsAttribute = isAttribute,
+                            IsAuthor = isAuthor,
+                            Level = level,
+                        };
+                    break;
+                case CssDeclarationStatus.NeedsSubstitution:
+                    foreach (CssProperty longhand in parsed.Property!.Longhands)
+                        Slots[longhand.Id] = new CascadeSlot
+                        {
+                            Pending = declaration,
+                            IsAuthor = isAuthor,
+                            Level = level,
+                        };
+                    break;
+            }
+        }
+    }
+}

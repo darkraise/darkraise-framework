@@ -74,7 +74,7 @@ internal static class ReportClassification
             ),
             CssIssueKind.SheetNotLoaded => (
                 PageIssueKind.Css,
-                $"Style sheet {subject} not loaded: an import cycle, too deep, or a layer() or supports() condition."
+                $"Style sheet {subject} not loaded: an import cycle, or too deep."
             ),
             CssIssueKind.InvalidVariable => (PageIssueKind.Css, $"Variable {subject} could not be substituted."),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),

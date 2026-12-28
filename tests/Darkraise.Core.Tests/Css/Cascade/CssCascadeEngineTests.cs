@@ -612,7 +612,7 @@ public sealed class CssCascadeEngineTests
             """
             <style>
             a { color: red; flot: left; filter: blur(2px); transition: color 1s; -moz-transform: none; transform: none; width: -5px }
-            @layer base { a { color: blue } }
+            @container (width > 1px) { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
             p::first-line { color: red }
@@ -632,7 +632,7 @@ public sealed class CssCascadeEngineTests
                 "Ignored IgnoredProperty transition",
                 "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
-                "NotShown UnsupportedAtRule @layer",
+                "NotShown UnsupportedAtRule @container",
                 "Ignored IgnoredAtRule @media print",
                 "Ignored IgnoredAtRule @page",
                 "NotShown UnsupportedSelector ::first-line",
@@ -735,17 +735,6 @@ public sealed class CssCascadeEngineTests
         CascadeRuleSet rules = CascadeRuleSet.Build([input], CssMedia.Default, null, issues);
         Assert.Equal(CascadeRuleSet.MaxRules, rules.RuleCount);
         Assert.Equal(1, Assert.Single(issues.Items, i => i.Kind == CssIssueKind.SheetLimit).Count);
-    }
-
-    [Theory]
-    [InlineData("layer")]
-    [InlineData("LAYER screen")]
-    [InlineData("layer(base)")]
-    public void An_import_into_a_layer_is_reported(string condition)
-    {
-        HtmlDocument document = HtmlDocument.Parse($"<style>@import 'a.css' {condition};</style><div id=x></div>");
-        using var engine = new StyleEngine(document, CssMedia.Default, (href, _) => new CssLoadedSheet("", href), observe: true);
-        Assert.Equal(["NotShown SheetNotLoaded a.css"], engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject}"));
     }
 
     [Theory]

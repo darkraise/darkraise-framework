@@ -22,7 +22,7 @@ bool important = hover.Declarations[0].Important;
 - Property and at-rule names are ASCII-lowercased; custom property names (`--name`) keep their case, and their values
   may hold any tokens, braces included.
 - At-rules are kept whatever their name, with their prelude and block: `@media`, `@supports`, `@font-face`,
-  `@keyframes` and `@import` are read by the later stages.
+  `@keyframes`, `@layer` and `@import` are read by the later stages.
 
 ## Limits
 
@@ -135,9 +135,13 @@ string color = style.GetPropertyValue("color");
 string size = style.GetPropertyValue("font-size");
 ```
 
-- Order: user agent normal, author normal (width and height attributes of images, tables and cells first, the
-  `style` attribute last), the end state of animations, author `!important`, user agent `!important`. `inherit`,
-  `initial`, `unset` and `revert` (to the user agent's value) work on every property.
+- Order: user agent normal, author normal (width and height attributes of images, tables and cells first, then the layers,
+  then the rules in none, the `style` attribute last), the end state of animations, author `!important` (the layers the
+  other way round), user agent `!important`. `inherit`, `initial`, `unset`, `revert` (to the user agent's value) and
+  `revert-layer` (to the value the layers below give) work on every property.
+- `@layer` blocks, statements, nested and anonymous layers, and `@import` with `layer`, `layer(name)` and `supports()`. A
+  layer takes its place where it is first named in a sheet or a condition that applies; keyframes and font faces of one
+  name follow the layers too.
 - `var()` with fallbacks: properties in a cycle are invalid, and so is a substitution past 64 KiB of text, built
   through more than 32 nested references, or nested over 64 blocks and functions (the parser's own cap). Once an
   element's substitutions have built 1 MiB of text, or one restyle's 64 MiB (each rebuilt block counted as up to 12
@@ -149,7 +153,7 @@ string size = style.GetPropertyValue("font-size");
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by
   the page runtime; here they are reported. A restyle follows at most 256 `@import` rules, 16 deep, and the rest are
-  reported, as is an import into a `layer`. A restyle keeps at most 1,000,000 rules, one per selector of a block's
+  reported. A restyle keeps at most 1,000,000 rules, one per selector of a block's
   rule; the rest are left out and reported.
 - `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
   other shows the base style (D3). `!important` in a keyframe is ignored.
