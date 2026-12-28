@@ -281,6 +281,10 @@ public sealed class PopoverTests
         "(m.showPopover(), getComputedStyle(m, \"::backdrop\").backgroundColor + getComputedStyle(m, \"::backdrop\").pointerEvents)",
         "rgba(0, 0, 0, 0)none"
     )]
+    [InlineData(
+        "(dlg.popover = \"auto\", dlg.showPopover(), dlg.show(), dlg.matches(\":popover-open\") + \" \" + dlg.open)",
+        "false true"
+    )]
     [InlineData("new CommandEvent(\"command\", { command: \"x\", source: a }).source.id", "a")]
     [InlineData("CSS.supports(\"selector(:popover-open)\")", "true")]
     [InlineData("(a.popover = \"manual\", a.showPopover(), a.popover = \"auto\", open())", " body")]

@@ -67,7 +67,7 @@ public sealed partial class WebPage
     {
         if (_popovers.Count > 0)
         {
-            HidePopoversOver(page, NearestPopover(dialog), onlyHints: false, focusBack: false);
+            HidePopoversOver(page, NearestPopover(dialog.ParentElement), onlyHints: false, focusBack: false);
             if (!IsLive(page) || dialog.HasAttribute("open"))
                 return;
         }
