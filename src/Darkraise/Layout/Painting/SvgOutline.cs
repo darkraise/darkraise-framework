@@ -34,6 +34,47 @@ internal sealed class SvgOutline(int maxPoints)
     internal ReadOnlySpan<Vector2> Points((int Line, int Point) from, (int Line, int Point) to) =>
         CollectionsMarshal.AsSpan(_points)[from.Point..to.Point];
 
+    /// <summary>
+    /// Where a marker may stand, and the directions of the line before it and after it. A line without a length has the
+    /// direction (0, 0), as in Chrome.
+    /// </summary>
+    internal record struct Vertex(Vector2 At, Vector2 In, Vector2 Out, bool HasIn, bool HasOut)
+    {
+        /// <summary>The way <c>orient="auto"</c> turns a marker here, in degrees.</summary>
+        internal readonly float Angle()
+        {
+            float to = Degrees(Out);
+            // A point no line goes to is the end of the way there from the one before it.
+            float from = Degrees(In);
+            if (HasIn != HasOut || !HasIn)
+                return HasOut ? to : from;
+            return (from + to + (Math.Abs(from - to) >= 180 ? 360 : 0)) / 2;
+        }
+
+        private static float Degrees(Vector2 way) => MathF.Atan2(way.Y, way.X) * (180 / MathF.PI);
+    }
+
+    /// <summary>Gets the vertices of the paths and polylines added while it is set.</summary>
+    internal List<Vertex>? Vertices { get; set; }
+
+    // The vertex the open subpath starts at.
+    private int _firstVertex;
+
+    private void Turn(Vector2 leaves, Vector2 arrives, Vector2 end)
+    {
+        if (Vertices is not { Count: > 0 } vertices || vertices.Count > maxPoints)
+            return;
+        ref Vertex last = ref CollectionsMarshal.AsSpan(vertices)[^1];
+        if (!last.HasOut)
+            (last.Out, last.HasOut) = (leaves, true);
+        vertices.Add(new Vertex(end, arrives, default, true, false));
+    }
+
+    private static Vector2 FirstOf(Vector2 a, Vector2 b, Vector2 c) =>
+        a != default ? a
+        : b != default ? b
+        : c;
+
     private void Put(Vector2 point)
     {
         if (_points.Count >= maxPoints || !float.IsFinite(point.X) || !float.IsFinite(point.Y))
@@ -46,6 +87,11 @@ internal sealed class SvgOutline(int maxPoints)
 
     internal void MoveTo(Vector2 point)
     {
+        if (Vertices is { } vertices && vertices.Count <= maxPoints)
+        {
+            _firstVertex = vertices.Count;
+            vertices.Add(new Vertex(point, point - _last, default, false, false));
+        }
         (_start, _last) = (point, point);
         _isOpen = false;
     }
@@ -62,6 +108,7 @@ internal sealed class SvgOutline(int maxPoints)
 
     internal void LineTo(Vector2 point)
     {
+        Turn(point - _last, point - _last, point);
         Begin();
         Put(point);
         _last = point;
@@ -69,6 +116,17 @@ internal sealed class SvgOutline(int maxPoints)
 
     internal void Close()
     {
+        if (Vertices is { Count: > 0 } vertices && vertices.Count <= maxPoints)
+        {
+            // The last vertex leads back to the first, and both turn about the corner there.
+            Vector2 back = _start - _last;
+            Turn(back, back, _start);
+            Span<Vertex> all = CollectionsMarshal.AsSpan(vertices);
+            ref Vertex first = ref all[_firstVertex];
+            (first.In, first.HasIn) = (back, true);
+            (all[^1].Out, all[^1].HasOut) = (first.Out, true);
+            _firstVertex = vertices.Count - 1;
+        }
         if (_isOpen)
             CollectionsMarshal.AsSpan(_lines)[^1].Closed = true;
         _isOpen = false;
@@ -79,8 +137,9 @@ internal sealed class SvgOutline(int maxPoints)
 
     internal void CurveTo(Vector2 a, Vector2 b, Vector2 end)
     {
-        Begin();
         Vector2 from = _last;
+        Turn(FirstOf(a - from, b - from, end - from), FirstOf(end - b, end - a, end - from), end);
+        Begin();
         float length = Vector2.Distance(from, a) + Vector2.Distance(a, b) + Vector2.Distance(b, end);
         int count = float.IsFinite(length) ? Segments(length) : 1;
         for (int i = 1; i < count && !IsFull; i++)
@@ -109,7 +168,6 @@ internal sealed class SvgOutline(int maxPoints)
             LineTo(end);
             return;
         }
-        Begin();
         Matrix3x2 turn = Matrix3x2.CreateRotation(SvgReader.Radians(degrees));
         Vector2 half = Vector2.TransformNormal((from - end) / 2, Matrix3x2.CreateRotation(-SvgReader.Radians(degrees)));
         Vector2 unit = half / radii;
@@ -128,6 +186,13 @@ internal sealed class SvgOutline(int maxPoints)
             sweepAngle += MathF.Tau;
         else if (!sweep && sweepAngle > 0)
             sweepAngle -= MathF.Tau;
+        Vector2 Along(float angle)
+        {
+            (float sin, float cos) = MathF.SinCos(angle);
+            return Vector2.TransformNormal(new Vector2(-sin, cos) * radii, turn) * MathF.Sign(sweepAngle);
+        }
+        Turn(Along(first), Along(first + sweepAngle), end);
+        Begin();
         Vector2 middle = (from + end) / 2;
         float length = Math.Abs(sweepAngle) * Math.Max(radii.X, radii.Y);
         int count = float.IsFinite(length) ? Segments(length) : 1;
@@ -187,7 +252,7 @@ internal sealed class SvgOutline(int maxPoints)
         char command = '\0';
         char before = '\0';
         Vector2 control = default;
-        MoveTo(default);
+        (_start, _last, _isOpen) = (default, default, false);
         while (!IsFull && reader.Peek() is not '\0' and var next)
         {
             if (char.IsAsciiLetter(next))

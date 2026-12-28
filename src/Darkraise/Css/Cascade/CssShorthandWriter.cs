@@ -75,6 +75,8 @@ internal sealed class CssShorthandWriter
                 return Layers(0, (layer, _) => $"{layer(0)} {layer(1)}");
             case "background":
                 return Background();
+            case "marker":
+                return Text(0) == Text(1) && Text(1) == Text(2) ? Text(0) : "";
             case "mask":
                 return Mask();
             case "animation":

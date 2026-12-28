@@ -432,8 +432,13 @@ internal static class CssProperties
         );
         L("accent-color", true, "auto", G.Or(G.Keywords("auto"), G.Color));
         // SVG paint, read when inline svg is serialized for the host's rasterizer (D13).
-        L("fill", true, "black", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
-        L("stroke", true, "none", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
+        L("fill", true, "black", G.Or(G.Keywords("none context-fill context-stroke"), G.Color, reader => CssGrammar.Url(reader)));
+        L(
+            "stroke",
+            true,
+            "none",
+            G.Or(G.Keywords("none context-fill context-stroke"), G.Color, reader => CssGrammar.Url(reader))
+        );
         L("stroke-width", true, "1px", G.StrokeWidth);
         L("fill-opacity", true, "1", G.Opacity);
         L("stroke-opacity", true, "1", G.Opacity);
@@ -444,6 +449,10 @@ internal static class CssProperties
         L("stroke-miterlimit", true, "4", G.NonNegativeNumber);
         L("stroke-dasharray", true, "none", G.StrokeDashArray);
         L("stroke-dashoffset", true, "0px", G.StrokeDashOffset);
+        string[] markers = ["marker-start", "marker-mid", "marker-end"];
+        foreach (string marker in markers)
+            L(marker, true, "none", G.Or(G.Keywords("none"), reader => CssGrammar.Url(reader)));
+        Shorthand("marker", markers, S.Marker);
         L("text-anchor", true, "start", G.Keywords("start middle end"));
         L(
             "dominant-baseline",

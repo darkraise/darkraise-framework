@@ -113,6 +113,12 @@ internal static class CssShorthands
         return [x, G.Overflow(reader) ?? x];
     };
 
+    internal static readonly Func<CssValueReader, CssValue?[]?> Marker = reader =>
+    {
+        CssValue? marker = reader.TryKeyword("none") ? CssKeyword.None : CssGrammar.Url(reader);
+        return marker is null ? null : [marker, marker, marker];
+    };
+
     // none | auto | <grow> <shrink>? || <basis>; a number alone sets the basis to 0%.
     internal static readonly Func<CssValueReader, CssValue?[]?> Flex = reader =>
     {

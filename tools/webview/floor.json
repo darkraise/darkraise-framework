@@ -53,7 +53,7 @@
       "src", "font-display", "unicode-range", "color-scheme", "resize", "clip", "fill", "stroke", "stroke-width",
       "fill-opacity", "stroke-opacity", "fill-rule", "clip-rule", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
       "stroke-dasharray", "stroke-dashoffset", "stop-color", "stop-opacity",
-      "text-anchor", "dominant-baseline", "alignment-baseline"
+      "text-anchor", "dominant-baseline", "alignment-baseline", "marker", "marker-start", "marker-mid", "marker-end"
     ],
     "ignoredProperties": [
       "transition", "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
