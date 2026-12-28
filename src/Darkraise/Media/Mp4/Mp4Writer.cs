@@ -1,0 +1,295 @@
+using System.Buffers.Binary;
+using Darkraise.Media.Codecs;
+
+namespace Darkraise.Media.Mp4;
+
+/// <summary>Writes MP4 files, in one piece or in fragments (ISO/IEC 14496-12).</summary>
+internal sealed class Mp4Writer : MediaWriter
+{
+    private const int MovieScale = 1000;
+
+    private readonly bool _isFragmented;
+    private readonly TimeSpan _fragmentDuration;
+    private readonly List<Mp4TrackWriter> _tracks = [];
+    private readonly List<List<ReadOnlyMemory<byte>>> _data = [];
+    private readonly long _start;
+    private long _position;
+    private long _dataStart = -1;
+
+    // The packets of a track that were written since one of another was.
+    private int _chunkTrack = -1;
+    private long _chunkOffset;
+    private int _chunkSamples;
+
+    private int _lead = -1;
+    private int _sequence;
+    private bool _hasHead;
+
+    internal Mp4Writer(Stream output, MediaWriteOptions options)
+        : base(MediaFormat.Mp4, output)
+    {
+        (_isFragmented, _fragmentDuration) = (options.IsFragmented, options.FragmentDuration);
+        _start = output.CanSeek ? output.Position : 0;
+    }
+
+    internal static bool CanHold(MediaTrack track) =>
+        track.Codec switch
+        {
+            MediaCodecs.H264 or MediaCodecs.Hevc or MediaCodecs.Mpeg4 or MediaCodecs.Aac or MediaCodecs.Vorbis => !track
+                .CodecData
+                .IsEmpty,
+            MediaCodecs.Opus => OpusConfig.IsHead(track.CodecData.Span),
+            MediaCodecs.Flac => !FlacConfig.StreamInfoOf(track.CodecData.Span).IsEmpty,
+            MediaCodecs.Alac => track.CodecData.Length >= 24,
+            MediaCodecs.PcmLittleEndian or MediaCodecs.PcmBigEndian or MediaCodecs.PcmFloat => track
+                is { BitsPerSample: >= 16, Channels: > 0, SampleRate: > 0 },
+            MediaCodecs.Av1
+            or MediaCodecs.Vp8
+            or MediaCodecs.Vp9
+            or MediaCodecs.Mpeg2
+            or MediaCodecs.MotionJpeg
+            or MediaCodecs.Mp3
+            or MediaCodecs.Ac3
+            or MediaCodecs.Eac3
+            or MediaCodecs.TimedText
+            or MediaCodecs.WebVtt => true,
+            _ => false,
+        };
+
+    private protected override void OnTrackAdded(MediaTrack track)
+    {
+        var added = new Mp4TrackWriter(track);
+        if (_isFragmented && added.IsPlain)
+            throw new ArgumentException("Uncompressed sound is not written in fragments.", nameof(track));
+        _tracks.Add(added);
+        _data.Add([]);
+        if (_lead < 0 || (Tracks[_lead].Kind != MediaKind.Video && track.Kind == MediaKind.Video))
+            _lead = track.Index;
+    }
+
+    private protected override void WriteNext(in MediaPacket packet)
+    {
+        Mp4TrackWriter track = _tracks[packet.Track];
+        if (track.Track.Codec is not (MediaCodecs.WebVtt or MediaCodecs.TimedText))
+        {
+            Add(track, packet, packet.Data);
+            return;
+        }
+
+        // A sample lasts until the next, so an empty one stands between two that do not touch.
+        long end = track.DecodeEnd + track.First,
+            time = packet.Time * track.Track.TimeBase.Numerator;
+        if (track.IsBegun && time > end)
+        {
+            long from = end / track.Track.TimeBase.Numerator;
+            byte[] empty = track.Track.Codec == MediaCodecs.WebVtt ? [0, 0, 0, 8, .. "vtte"u8] : [0, 0];
+            Add(track, new MediaPacket(packet.Track, from, from, packet.Time - from, true, empty), empty);
+        }
+
+        if (track.Track.Codec == MediaCodecs.TimedText)
+        {
+            Add(track, packet, packet.Data);
+            return;
+        }
+
+        var cue = new Mp4BoxWriter();
+        byte[] text = packet.Data.ToArray();
+        cue.Box("vttc", () => cue.Box("payl", () => cue.Bytes(text)));
+        Add(track, packet, cue.ToArray());
+    }
+
+    private void Add(Mp4TrackWriter track, in MediaPacket packet, ReadOnlyMemory<byte> data)
+    {
+        if (_isFragmented)
+        {
+            if (IsFull(packet))
+                WriteFragment();
+            track.Add(packet, data.Length);
+            _data[packet.Track].Add(data);
+            return;
+        }
+
+        if (_dataStart < 0)
+            BeginData();
+        track.Add(packet, data.Length);
+        if (_chunkTrack != packet.Track)
+        {
+            EndChunk();
+            (_chunkTrack, _chunkOffset, _chunkSamples) = (packet.Track, _position, 0);
+        }
+
+        _chunkSamples++;
+        Put(data.Span);
+    }
+
+    private protected override void FinishAll()
+    {
+        if (_isFragmented)
+        {
+            WriteFragment();
+            return;
+        }
+
+        if (_dataStart < 0)
+            BeginData();
+        EndChunk();
+        long end = _position;
+        Put(MakeMovie());
+        Span<byte> size = stackalloc byte[8];
+        BinaryPrimitives.WriteInt64BigEndian(size, end - _dataStart);
+        Output.Position = _start + _dataStart + 8;
+        Output.Write(size);
+        Output.Position = _start + _position;
+    }
+
+    private void Put(ReadOnlySpan<byte> data)
+    {
+        Output.Write(data);
+        _position += data.Length;
+    }
+
+    private void BeginData()
+    {
+        WriteType();
+        _dataStart = _position;
+        // The size stands in 8 bytes, and is known at the end.
+        Put([0, 0, 0, 1, (byte)'m', (byte)'d', (byte)'a', (byte)'t', 0, 0, 0, 0, 0, 0, 0, 0]);
+    }
+
+    private void WriteType()
+    {
+        const int Minor = 0x200;
+        var box = new Mp4BoxWriter();
+        box.Box(
+            "ftyp",
+            () =>
+            {
+                box.Text(_isFragmented ? "iso6" : "isom");
+                box.U32(Minor);
+                box.Text("isomiso6mp41");
+            }
+        );
+        Put(box.ToArray());
+    }
+
+    private void EndChunk()
+    {
+        if (_chunkTrack >= 0)
+            _tracks[_chunkTrack].AddChunk(_chunkOffset, _chunkSamples, _position - _chunkOffset);
+    }
+
+    private byte[] MakeMovie()
+    {
+        var box = new Mp4BoxWriter();
+        long length = _isFragmented
+            ? 0
+            : _tracks.Max(track =>
+                MediaTimeBase.Scale(track.End, MediaTimeBase.PerSecond(track.Scale), MediaTimeBase.PerSecond(MovieScale))
+            );
+        box.Box(
+            "moov",
+            () =>
+            {
+                box.FullBox(
+                    "mvhd",
+                    1,
+                    0,
+                    () =>
+                    {
+                        const int Speed = 0x10000,
+                            Volume = 0x100;
+                        box.Zeros(16);
+                        box.U32(MovieScale);
+                        box.I64(length);
+                        box.U32(Speed);
+                        box.U16(Volume);
+                        box.Zeros(10);
+                        Mp4TrackWriter.WriteMatrix(box, 0);
+                        box.Zeros(24);
+                        box.U32(_tracks.Count + 1);
+                    }
+                );
+                foreach (Mp4TrackWriter track in _tracks)
+                    track.Write(box, MovieScale, _isFragmented);
+                if (_isFragmented)
+                    box.Box("mvex", () => WriteDefaults(box));
+            }
+        );
+        return box.ToArray();
+    }
+
+    private void WriteDefaults(Mp4BoxWriter box)
+    {
+        foreach (Mp4TrackWriter track in _tracks)
+        {
+            box.FullBox(
+                "trex",
+                0,
+                0,
+                () =>
+                {
+                    box.U32(track.Track.Id);
+                    box.U32(1);
+                    box.Zeros(12);
+                }
+            );
+        }
+    }
+
+    private bool IsFull(in MediaPacket packet)
+    {
+        Mp4TrackWriter lead = _tracks[_lead];
+        return packet.Track == _lead
+            && packet.IsKey
+            && lead.Samples.Count > 0
+            && MediaTimeBase
+                .PerSecond(lead.Scale)
+                .ToTimeSpan(lead.Samples[^1].DecodeTime - lead.Samples[0].DecodeTime + lead.LastDuration) >= _fragmentDuration;
+    }
+
+    private void WriteFragment()
+    {
+        if (!_hasHead)
+        {
+            WriteType();
+            Put(MakeMovie());
+            _hasHead = true;
+        }
+
+        Mp4TrackWriter[] tracks = [.. _tracks.Where(track => track.Samples.Count > 0)];
+        if (tracks.Length == 0)
+            return;
+        var box = new Mp4BoxWriter();
+        var places = new List<int>();
+        box.Box(
+            "moof",
+            () =>
+            {
+                box.FullBox("mfhd", 0, 0, () => box.U32(++_sequence));
+                foreach (Mp4TrackWriter track in tracks)
+                    places.Add(track.WriteFragment(box));
+            }
+        );
+        const int BoxHead = 8;
+        long at = box.Length + BoxHead;
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            box.Patch(places[i], checked((int)at));
+            at += _data[tracks[i].Track.Index].Sum(data => (long)data.Length);
+        }
+
+        Put(box.ToArray());
+        Span<byte> head = stackalloc byte[BoxHead];
+        BinaryPrimitives.WriteUInt32BigEndian(head, checked((uint)(at - box.Length)));
+        "mdat"u8.CopyTo(head[4..]);
+        Put(head);
+        foreach (Mp4TrackWriter track in tracks)
+        {
+            List<ReadOnlyMemory<byte>> all = _data[track.Track.Index];
+            foreach (ReadOnlyMemory<byte> data in all)
+                Put(data.Span);
+            all.Clear();
+            track.Forget();
+        }
+    }
+}
