@@ -33,6 +33,19 @@ internal sealed partial class Interpreter
             if (function is ScriptFunction script)
                 return NewFrame(script, thisValue, arguments, null);
         }
+        if (function is NativeFunction { IsResumption: true } native)
+        {
+            JsValue value = arguments.Length > 0 ? arguments[0] : JsValue.Undefined;
+            if (native.Resumes is { } mode && thisValue.ObjectOrNull is JsGenerator generator)
+            {
+                Frame? frame = Resume(generator, mode, value, Delivery.Result, out JsValue last);
+                if (frame is null)
+                    result = _realm.IteratorResult(last, done: true);
+                return frame;
+            }
+            if (native.ResumesAsync is { } asyncMode && thisValue.ObjectOrNull is JsAsyncGenerator asyncGenerator)
+                return Request(asyncGenerator, asyncMode, value, out result);
+        }
         result = function.Call(thisValue, arguments);
         return null;
     }

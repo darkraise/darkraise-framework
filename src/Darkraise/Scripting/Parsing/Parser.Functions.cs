@@ -13,15 +13,21 @@ internal sealed partial class Parser
     // After the `function` keyword: the name, the parameters and the body.
     private FunctionNode ParseFunction(Token start, bool isAsync, bool isExpression)
     {
-        if (_token.Kind == TokenKind.Star)
-            throw Error("Generators are not supported", _token.Start);
+        bool isGenerator = Eat(TokenKind.Star);
         Identifier? name = null;
         if (_token.Kind == TokenKind.Identifier)
+        {
+            // An expression's name is a binding inside it, a declaration's one outside.
+            bool inGenerator = _function.InGenerator;
+            if (isExpression)
+                _function.InGenerator = isGenerator;
             name = ParseBindingIdentifier(lexical: false, inAsync: isExpression ? isAsync : _function.InAsync);
+            _function.InGenerator = inGenerator;
+        }
         else if (!isExpression)
             throw Unexpected(_token);
 
-        var function = new FunctionNode(name, FunctionKind.Normal, isAsync);
+        var function = new FunctionNode(name, FunctionKind.Normal, isAsync, isGenerator);
         Scope? nameScope = null;
         if (!isExpression)
         {
@@ -44,12 +50,12 @@ internal sealed partial class Parser
     }
 
     // A method of an object literal or a class, from its parameters.
-    private FunctionNode ParseMethod(Token start, FunctionKind kind, bool isAsync, bool allowSuperCall)
+    private FunctionNode ParseMethod(Token start, FunctionKind kind, bool isAsync, bool isGenerator, bool allowSuperCall)
     {
         if (_token.Kind != TokenKind.LeftParen)
             throw Unexpected(_token);
         int parameters = _token.Start;
-        var function = new FunctionNode(null, kind, isAsync);
+        var function = new FunctionNode(null, kind, isAsync, isGenerator);
         ParseFunctionRest(function, start, allowSuperProperty: true, allowSuperCall);
         if (kind == FunctionKind.Getter && (function.Parameters.Count != 0 || function.Rest is not null))
             throw Error("Getter must not have any formal parameters.", parameters);
@@ -71,6 +77,7 @@ internal sealed partial class Parser
             Function = function,
             Strict = outer.Strict,
             InAsync = function.IsAsync,
+            InGenerator = function.IsGenerator,
             AllowSuperProperty = allowSuperProperty,
             AllowSuperCall = allowSuperCall,
             AllowNewTarget = allowNewTarget,
@@ -93,6 +100,7 @@ internal sealed partial class Parser
     }
 
     private const string AwaitInParameters = "Illegal await-expression in formal parameters of async function";
+    private const string YieldInParameters = "Yield expression not allowed in formal parameter";
 
     private void ParseFunctionRest(FunctionNode function, Token start, bool allowSuperProperty, bool allowSuperCall)
     {
@@ -121,6 +129,8 @@ internal sealed partial class Parser
         }
         if (function.IsAsync && _function.Await is { } awaited)
             throw Error(AwaitInParameters, awaited);
+        if (function.IsGenerator && _function.Yield is { } yielded)
+            throw Error(YieldInParameters, yielded);
         Next();
         DeclareParameters(function, strictDuplicates: function.Kind != FunctionKind.Normal);
         ParseFunctionBody(function);
@@ -194,15 +204,32 @@ internal sealed partial class Parser
         }
     }
 
-    // From "=>", with the parameters read before it, `awaited` telling where they have an await.
+    // Where the `await` and the `yield` read since are, for what may turn out to be an arrow function's parameters.
+    private (int? Await, int? Yield) TakeSuspensions()
+    {
+        (int?, int?) taken = (_function.Await, _function.Yield);
+        _function.Await = null;
+        _function.Yield = null;
+        return taken;
+    }
+
+    // Puts back what TakeSuspensions took; `keep` leaves those read since, when nothing was there before.
+    private void RestoreSuspensions((int? Await, int? Yield) outer, bool keep)
+    {
+        _function.Await = keep ? outer.Await ?? _function.Await : outer.Await;
+        _function.Yield = keep ? outer.Yield ?? _function.Yield : outer.Yield;
+    }
+
+    // From "=>", with the parameters read before it, `suspensions` telling where they have an await or a yield.
     private FunctionExpression ParseArrowFunction(
         List<Expression> items,
         Expression? rest,
         bool isAsync,
         Token start,
-        int? awaited = null
+        (int? Await, int? Yield) suspensions = default
     )
     {
+        (int? awaited, int? yielded) = suspensions;
         if (awaited is { } at && _function.InAsync)
             throw Error(AwaitInParameters, at);
         if (awaited is not null && isAsync)
@@ -221,6 +248,8 @@ internal sealed partial class Parser
             function.Parameters.Add(ToBindingPattern(item, isAsync));
         if (rest is not null)
             function.Rest = ToBindingPattern(rest, isAsync);
+        if (yielded is not null)
+            throw Error(YieldInParameters, yielded.Value);
         DeclareParameters(function, strictDuplicates: true);
 
         Expect(TokenKind.Arrow);
@@ -242,7 +271,11 @@ internal sealed partial class Parser
     }
 
     // async(a, b) => …, read as a call's arguments first.
-    private FunctionExpression ParseArrowFromArguments(List<Expression> arguments, Token start, int? awaited)
+    private FunctionExpression ParseArrowFromArguments(
+        List<Expression> arguments,
+        Token start,
+        (int? Await, int? Yield) suspensions
+    )
     {
         Expression? rest = null;
         if (arguments.Count > 0 && arguments[^1] is SpreadElement spread && !_spreadWithComma.Contains(spread))
@@ -255,7 +288,7 @@ internal sealed partial class Parser
             if (argument is SpreadElement)
                 throw Error("Rest parameter must be last formal parameter", argument);
         }
-        return ParseArrowFunction(arguments, rest, isAsync: true, start, awaited);
+        return ParseArrowFunction(arguments, rest, isAsync: true, start, suspensions);
     }
 
     private ClassDeclaration ParseClassDeclaration()

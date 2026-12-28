@@ -132,7 +132,11 @@ internal static class ScriptDump
                 text.Append('(');
                 if (function.IsAsync)
                     text.Append("async ");
-                text.Append(function.IsArrow ? "arrow" : "function");
+                text.Append(
+                    function.IsArrow ? "arrow"
+                    : function.IsGenerator ? "function*"
+                    : "function"
+                );
                 if (function.Name is not null)
                     text.Append(' ').Append(function.Name.Name);
                 text.Append(" (");
@@ -255,6 +259,9 @@ internal static class ScriptDump
             case SequenceExpression sequence:
                 List(text, ",", sequence.Expressions);
                 break;
+            case YieldExpression yieldExpression:
+                List(text, yieldExpression.Delegates ? "yield*" : "yield", [yieldExpression.Argument]);
+                break;
             case AwaitExpression awaitExpression:
                 List(text, "await", [awaitExpression.Argument]);
                 break;
@@ -327,7 +334,13 @@ internal static class ScriptDump
                 List(text, "for", [forStatement.Init, forStatement.Test, forStatement.Update, forStatement.Body]);
                 break;
             case ForInOfStatement forInOf:
-                List(text, forInOf.IsOf ? "for-of" : "for-in", [forInOf.Left, forInOf.Right, forInOf.Body]);
+                List(
+                    text,
+                    forInOf.IsAwait ? "for-await-of"
+                        : forInOf.IsOf ? "for-of"
+                        : "for-in",
+                    [forInOf.Left, forInOf.Right, forInOf.Body]
+                );
                 break;
             case WhileStatement whileStatement:
                 List(text, "while", [whileStatement.Test, whileStatement.Body]);

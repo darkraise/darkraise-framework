@@ -4,16 +4,21 @@ using System.Text;
 
 namespace Darkraise.Scripting.Runtime;
 
-// Intl with NumberFormat, always in en-US: a page's other locales are read and formatted as en-US.
+// Intl, always in en-US: a page's other locales are read and formatted as en-US, which resolvedOptions names.
 internal sealed partial class Realm
 {
     private JsObject? _numberFormatPrototype;
     private NativeFunction? _numberFormatConstructor;
 
+    // Those of the other formats, whose constructors hold them too.
+    private readonly List<JsObject> _intlPrototypes = [];
+
     private void TraceIntl(HeapTracer tracer)
     {
         tracer.Visit(_numberFormatPrototype);
         tracer.Visit(_numberFormatConstructor);
+        foreach (JsObject prototype in _intlPrototypes)
+            tracer.Visit(prototype);
     }
 
     private void AddIntl()
@@ -32,21 +37,7 @@ internal sealed partial class Realm
         _numberFormatConstructor.Add("prototype", _numberFormatPrototype.AsValue(), PropertyFlags.None);
         _numberFormatPrototype.Add("constructor", _numberFormatConstructor.AsValue(), PropertyFlags.Hidden);
         intl.Add("NumberFormat", _numberFormatConstructor.AsValue(), PropertyFlags.Hidden);
-        Method(
-            _numberFormatConstructor,
-            "supportedLocalesOf",
-            1,
-            static (realm, _, arguments) =>
-            {
-                var supported = new JsArray(realm.ArrayPrototype);
-                foreach (string locale in Locales(realm, Argument(arguments, 0)))
-                {
-                    if (locale is "en" or "en-US")
-                        supported.Append(locale);
-                }
-                return supported.AsValue();
-            }
-        );
+        AddSupportedLocales(_numberFormatConstructor);
         Accessor(
             _numberFormatPrototype,
             "format",
@@ -85,6 +76,102 @@ internal sealed partial class Realm
             }
         );
         _numberFormatPrototype.Add(SymbolToStringTag, "Intl.NumberFormat", PropertyFlags.Configurable);
+        AddDateTimeFormat(intl);
+        AddPluralRules(intl);
+        AddRelativeTimeFormat(intl);
+        AddListFormat(intl);
+        AddCollator(intl);
+    }
+
+    private delegate JsObject MakeFormat(Realm realm, JsObject prototype, string locale, JsValue options);
+
+    // A format's constructor and prototype. A constructor that may be called without `new` makes its object all the same.
+    private JsObject AddFormat(JsObject intl, string name, bool callable, MakeFormat make)
+    {
+        var prototype = new JsObject(ObjectPrototype);
+        _intlPrototypes.Add(prototype);
+        NativeFunction constructor = null!;
+        constructor = new NativeFunction(
+            this,
+            name,
+            0,
+            (realm, _, arguments) =>
+                callable ? New(realm, arguments, constructor) : throw JsException.Type($"Constructor Intl.{name} requires 'new'"),
+            New
+        );
+        constructor.Add("prototype", prototype.AsValue(), PropertyFlags.None);
+        prototype.Add("constructor", constructor.AsValue(), PropertyFlags.Hidden);
+        prototype.Add(SymbolToStringTag, $"Intl.{name}", PropertyFlags.Configurable);
+        intl.Add(name, constructor.AsValue(), PropertyFlags.Hidden);
+        AddSupportedLocales(constructor);
+        return prototype;
+
+        JsValue New(Realm realm, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
+        {
+            JsObject target = PrototypeFor(newTarget, prototype);
+            string locale = FirstLocale(realm, Argument(arguments, 0));
+            JsValue options = Argument(arguments, 1);
+            if (options.IsNull && name != "ListFormat")
+                throw JsException.Type($"Intl.{name} called on null or undefined");
+            return make(realm, target, locale, options).AsValue();
+        }
+    }
+
+    private void AddSupportedLocales(JsObject constructor) =>
+        Method(
+            constructor,
+            "supportedLocalesOf",
+            1,
+            static (realm, _, arguments) =>
+            {
+                var supported = new JsArray(realm.ArrayPrototype);
+                foreach (string locale in Locales(realm, Argument(arguments, 0)))
+                {
+                    if (locale is "en" or "en-US")
+                        supported.Append(locale);
+                }
+                return supported.AsValue();
+            }
+        );
+
+    private static T ThisFormat<T>(JsValue self, string name, string method)
+        where T : JsObject =>
+        self.ObjectOrNull as T
+        ?? throw JsException.Type(
+            $"Method Intl.{name}.prototype.{method} called on incompatible receiver {Operations.DescribeTyped(self)}"
+        );
+
+    // An option that is one of a few texts, null when it is not given.
+    internal static string? IntlChoice(
+        Realm realm,
+        JsObject options,
+        string owner,
+        string name,
+        params ReadOnlySpan<string> allowed
+    )
+    {
+        JsValue value = options.Get(name);
+        if (value.IsUndefined)
+            return null;
+        string text = Operations.ToString(realm, value);
+        return allowed.Contains(text)
+            ? text
+            : throw JsException.Range($"Value {Operations.Shortened(text)} out of range for {owner} options property {name}");
+    }
+
+    private static JsArray PartsArray(Realm realm, IEnumerable<TextPart> parts, string? unit = null)
+    {
+        var array = new JsArray(realm.ArrayPrototype);
+        foreach ((string type, string value) in parts)
+        {
+            var part = new JsObject(realm.ObjectPrototype);
+            part.CreateDataProperty("type", type);
+            part.CreateDataProperty("value", Allocated(value));
+            if (unit is not null && type != "literal")
+                part.CreateDataProperty("unit", unit);
+            array.Append(part.AsValue());
+        }
+        return array;
     }
 
     private static JsNumberFormat ThisNumberFormat(JsValue self, string method) =>
@@ -132,6 +219,8 @@ internal sealed partial class Realm
         }
         return locales;
     }
+
+    private static string FirstLocale(Realm realm, JsValue value) => Locales(realm, value) is [string first, ..] ? first : "";
 
     private static string CheckLocale(string tag)
     {
@@ -194,7 +283,7 @@ internal sealed partial class Realm
     }
 
     // The value of a keyword of a locale's `u` extension: "" when it has none, null when it is not there.
-    private static string? LocaleKeyword(string locale, string key)
+    internal static string? LocaleKeyword(string locale, string key)
     {
         string tag = locale.ToLowerInvariant();
         int start = tag.IndexOf("-u-", StringComparison.Ordinal);
@@ -238,26 +327,13 @@ internal sealed class JsNumberFormat(JsObject prototype, NumberFormatOptions opt
             result.CreateDataProperty("currencyDisplay", Options.CurrencyDisplay);
             result.CreateDataProperty("currencySign", Options.CurrencySign);
         }
-        result.CreateDataProperty("minimumIntegerDigits", Options.MinimumIntegerDigits);
-        if (Options.Fraction)
-        {
-            result.CreateDataProperty("minimumFractionDigits", Options.MinimumFractionDigits);
-            result.CreateDataProperty("maximumFractionDigits", Options.MaximumFractionDigits);
-        }
-        if (Options.Significant)
-        {
-            result.CreateDataProperty("minimumSignificantDigits", Options.MinimumSignificantDigits);
-            result.CreateDataProperty("maximumSignificantDigits", Options.MaximumSignificantDigits);
-        }
+        Options.AddDigits(result);
         result.CreateDataProperty("useGrouping", Options.Grouping == "false" ? JsValue.False : Options.Grouping);
         result.CreateDataProperty("notation", Options.Notation);
         if (Options.Notation == "compact")
             result.CreateDataProperty("compactDisplay", Options.CompactDisplay);
         result.CreateDataProperty("signDisplay", Options.SignDisplay);
-        result.CreateDataProperty("roundingIncrement", 1);
-        result.CreateDataProperty("roundingMode", Options.RoundingMode);
-        result.CreateDataProperty("roundingPriority", Options.RoundingPriority);
-        result.CreateDataProperty("trailingZeroDisplay", Options.TrailingZeroDisplay);
+        Options.AddRounding(result);
         return result;
     }
 
@@ -326,7 +402,7 @@ internal sealed class NumberFormatOptions
         {
             string code = Operations.ToString(realm, currency);
             if (code.Length != 3 || !code.All(char.IsAsciiLetter))
-                throw JsException.Range($"Invalid currency code : {code}");
+                throw JsException.Range($"Invalid currency code : {Operations.Shortened(code)}");
             options.Currency = code.ToUpperInvariant();
         }
         options.CurrencyDisplay = Choice(realm, obj, "currencyDisplay", "symbol", "code", "symbol", "narrowSymbol", "name");
@@ -413,7 +489,7 @@ internal sealed class NumberFormatOptions
                 "min2" => "min2",
                 "true" or "false" => defaultGrouping,
                 var other => throw JsException.Range(
-                    $"Value {other} out of range for Intl.NumberFormat options property useGrouping"
+                    $"Value {Operations.Shortened(other)} out of range for Intl.NumberFormat options property useGrouping"
                 ),
             };
         options.SignDisplay = Choice(realm, obj, "signDisplay", "auto", "auto", "never", "always", "exceptZero", "negative");
@@ -428,7 +504,9 @@ internal sealed class NumberFormatOptions
         string text = Operations.ToString(realm, value);
         return Array.IndexOf(allowed, text) >= 0
             ? text
-            : throw JsException.Range($"Value {text} out of range for Intl.NumberFormat options property {name}");
+            : throw JsException.Range(
+                $"Value {Operations.Shortened(text)} out of range for Intl.NumberFormat options property {name}"
+            );
     }
 
     private static int Digits(Realm realm, JsObject obj, string name, int min, int max, int fallback) =>
@@ -442,6 +520,29 @@ internal sealed class NumberFormatOptions
         if (double.IsNaN(number) || number < min || number > max)
             throw JsException.Range($"{name} value is out of range.");
         return (int)Math.Floor(number);
+    }
+
+    public void AddDigits(JsObject result)
+    {
+        result.CreateDataProperty("minimumIntegerDigits", MinimumIntegerDigits);
+        if (Fraction)
+        {
+            result.CreateDataProperty("minimumFractionDigits", MinimumFractionDigits);
+            result.CreateDataProperty("maximumFractionDigits", MaximumFractionDigits);
+        }
+        if (Significant)
+        {
+            result.CreateDataProperty("minimumSignificantDigits", MinimumSignificantDigits);
+            result.CreateDataProperty("maximumSignificantDigits", MaximumSignificantDigits);
+        }
+    }
+
+    public void AddRounding(JsObject result)
+    {
+        result.CreateDataProperty("roundingIncrement", 1);
+        result.CreateDataProperty("roundingMode", RoundingMode);
+        result.CreateDataProperty("roundingPriority", RoundingPriority);
+        result.CreateDataProperty("trailingZeroDisplay", TrailingZeroDisplay);
     }
 
     // The text of a number.

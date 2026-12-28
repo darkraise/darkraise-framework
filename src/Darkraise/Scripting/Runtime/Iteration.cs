@@ -85,6 +85,9 @@ internal enum IterableUse
 
     // The argument of a built-in.
     Argument,
+
+    // The argument of yield*.
+    Delegation,
 }
 
 /// <summary>
@@ -99,7 +102,16 @@ internal sealed class IteratorRecord : HeapItem
     private readonly JsObject _iterator;
     private readonly JsValue _next;
     private readonly JsIterator? _builtIn;
-    private bool _done;
+
+    public JsObject Iterator => _iterator;
+
+    // The generator behind it, which the interpreter resumes in its own loop.
+    public JsGenerator? Generator => _builtIn as JsGenerator;
+
+    public bool IsDone { get; set; }
+
+    // Of a for await or an async yield* over a sync iterable: its values are awaited.
+    public bool IsFromSync { get; private init; }
 
     private IteratorRecord(Realm realm, JsObject iterator, JsValue next)
         : base(Bytes)
@@ -130,14 +142,36 @@ internal sealed class IteratorRecord : HeapItem
         return new IteratorRecord(realm, iterator, iterator.Get("next"));
     }
 
+    // GetIterator with the hint async: a sync iterable's iterator is stepped with its values awaited.
+    public static IteratorRecord FromAsync(Realm realm, JsValue iterable, string? text)
+    {
+        JsValue method = Operations.GetValue(realm, iterable, realm.SymbolAsyncIterator);
+        if (!method.IsNullish)
+        {
+            if (method.ObjectOrNull is not JsFunction function)
+                throw JsException.Type($"{Operations.DescribeTyped(method)} is not a function");
+            if (function.Call(iterable, []).ObjectOrNull is not { } iterator)
+                throw JsException.Type("Result of the Symbol.asyncIterator method is not an object");
+            return new IteratorRecord(realm, iterator, iterator.Get("next"));
+        }
+        if (Operations.GetValue(realm, iterable, realm.SymbolIterator).ObjectOrNull is not JsFunction sync)
+            throw JsException.Type($"{text ?? Operations.Describe(iterable)} is not async iterable");
+        if (sync.Call(iterable, []).ObjectOrNull is not { } source)
+            throw JsException.Type("Result of the Symbol.iterator method is not an object");
+        return new IteratorRecord(realm, source, source.Get("next")) { IsFromSync = true };
+    }
+
     public static JsException NotIterable(JsValue value, string? text, IterableUse use)
     {
-        if (use == IterableUse.Argument || (value.IsNullish && text is null))
+        bool isPrimitive = !value.IsObject && !value.IsNullish;
+        if (use == IterableUse.Argument || (value.IsNullish && text is null) || use == IterableUse.Delegation && isPrimitive)
         {
             return JsException.Type(
                 $"{Operations.DescribeTyped(value)} is not iterable (cannot read property Symbol(Symbol.iterator))"
             );
         }
+        if (use == IterableUse.Delegation)
+            return JsException.Type("yield* (intermediate value) is not iterable");
         return use == IterableUse.Call
             ? JsException.Type("Spread syntax requires ...iterable[Symbol.iterator] to be a function")
             : JsException.Type($"{text ?? Operations.Describe(value)} is not iterable");
@@ -168,14 +202,14 @@ internal sealed class IteratorRecord : HeapItem
     public bool MoveNext(out JsValue value)
     {
         value = default;
-        if (_done)
+        if (IsDone)
             return false;
         // Done until the step succeeds: a step that throws leaves nothing to close.
-        _done = true;
+        IsDone = true;
         if (_builtIn is not null)
         {
-            _done = !_builtIn.MoveNext(_realm, out value);
-            return !_done;
+            IsDone = !_builtIn.MoveNext(_realm, out value);
+            return !IsDone;
         }
         if (_next.ObjectOrNull is not JsFunction next)
             throw JsException.Type($"{Operations.Describe(_next)} is not a function");
@@ -183,7 +217,7 @@ internal sealed class IteratorRecord : HeapItem
         if (Operations.ToBoolean(result.Get("done")))
             return false;
         value = result.Get("value");
-        _done = false;
+        IsDone = false;
         return true;
     }
 
@@ -206,18 +240,39 @@ internal sealed class IteratorRecord : HeapItem
 
     private JsValue? CallReturn()
     {
-        if (_done)
+        if (IsDone)
             return null;
-        _done = true;
-        JsValue method = _iterator.Get("return");
-        if (method.IsNullish)
-            return null;
-        return method.ObjectOrNull is JsFunction function
-            ? function.Call(_iterator.AsValue(), [])
-            : throw JsException.Type($"{Operations.Describe(method)} is not a function");
+        IsDone = true;
+        return MethodFor(ResumeMode.Return)?.Call(_iterator.AsValue(), []);
     }
 
-    private static JsObject ResultObject(JsValue result) =>
+    // The iterator's next, throw or return; null for one of the last two it has not.
+    public JsFunction? MethodFor(ResumeMode mode)
+    {
+        JsValue method = mode switch
+        {
+            ResumeMode.Next => _next,
+            ResumeMode.Throw => _iterator.Get("throw"),
+            _ => _iterator.Get("return"),
+        };
+        if (mode != ResumeMode.Next && method.IsNullish)
+            return null;
+        return method.ObjectOrNull as JsFunction
+            ?? throw JsException.Type($"{Operations.DescribeTyped(method)} is not a function");
+    }
+
+    // A built-in iterator's step without a result object; false when it has no built-in next.
+    public bool TryStepBuiltIn(out bool done, out JsValue value)
+    {
+        value = default;
+        done = false;
+        if (_builtIn is null)
+            return false;
+        done = !_builtIn.MoveNext(_realm, out value);
+        return true;
+    }
+
+    public static JsObject ResultObject(JsValue result) =>
         result.ObjectOrNull ?? throw JsException.Type($"Iterator result {Operations.Describe(result)} is not an object");
 
     internal override void Trace(HeapTracer tracer)

@@ -22,6 +22,12 @@ internal sealed partial class Parser
     {
         Enter();
         Token start = _token;
+        if (_function.InGenerator && IsContextual("yield"))
+        {
+            Expression yield = ParseYield();
+            Leave();
+            return yield;
+        }
         CoverError? outerCover = _coverError;
         _coverError = null;
         Expression left = ParseConditional();
@@ -57,6 +63,32 @@ internal sealed partial class Parser
         _coverError = outerCover ?? _coverError;
         Leave();
         return left;
+    }
+
+    private YieldExpression ParseYield()
+    {
+        Token start = _token;
+        _function.Yield ??= start.Start;
+        Next();
+        bool delegates = false;
+        Expression? argument = null;
+        if (!_token.NewlineBefore)
+        {
+            delegates = Eat(TokenKind.Star);
+            bool ends =
+                _token.Kind
+                is TokenKind.EndOfInput
+                    or TokenKind.Semicolon
+                    or TokenKind.RightBrace
+                    or TokenKind.RightBracket
+                    or TokenKind.RightParen
+                    or TokenKind.Colon
+                    or TokenKind.Comma
+                    or TokenKind.In;
+            if (delegates || !ends)
+                argument = ParseAssignment();
+        }
+        return Finish(new YieldExpression(argument, delegates), start);
     }
 
     // What was read is an expression after all.
@@ -383,22 +415,21 @@ internal sealed partial class Parser
                 {
                     bool asyncArrow = asyncCall && !_token.NewlineBefore;
                     CoverError? outerCover = _coverError;
-                    int? outerAwait = _function.Await;
+                    (int?, int?) outerSuspensions = TakeSuspensions();
                     _coverError = null;
-                    _function.Await = null;
                     List<Expression> arguments = ParseArguments(cover: asyncArrow);
                     if (asyncArrow && _token.Kind == TokenKind.Arrow)
                     {
                         if (_token.NewlineBefore)
                             throw Unexpected(_token);
                         _coverError = outerCover;
-                        int? awaited = _function.Await;
-                        _function.Await = outerAwait;
-                        return ParseArrowFromArguments(arguments, start, awaited);
+                        (int?, int?) suspensions = TakeSuspensions();
+                        RestoreSuspensions(outerSuspensions, keep: false);
+                        return ParseArrowFromArguments(arguments, start, suspensions);
                     }
                     RefuseCover();
                     _coverError = outerCover;
-                    _function.Await = outerAwait ?? _function.Await;
+                    RestoreSuspensions(outerSuspensions, keep: true);
                     expression = Finish(new CallExpression(expression, arguments, optional: false), start);
                     break;
                 }
@@ -664,10 +695,18 @@ internal sealed partial class Parser
                 throw Error("Unexpected reserved word", _token.Start);
             _function.Await ??= _token.Start;
         }
+        RefuseYieldName(_token);
         if (name == "arguments" && _function.InClassInitializer)
             throw Error(ArgumentsInInitializer, _token.Start);
         Next();
         return Finish(new Identifier(name), start);
+    }
+
+    // In a generator `yield` names nothing.
+    private void RefuseYieldName(in Token token)
+    {
+        if (_function.InGenerator && token.Value == "yield")
+            throw token.Escaped ? Error("Keyword must not contain escaped characters", token.Start) : Unexpected(token);
     }
 
     private TemplateLiteral ParseTemplate()
@@ -732,9 +771,8 @@ internal sealed partial class Parser
         bool allowIn = _allowIn;
         _allowIn = true;
         CoverError? outerCover = _coverError;
-        int? outerAwait = _function.Await;
+        (int?, int?) outerSuspensions = TakeSuspensions();
         _coverError = null;
-        _function.Await = null;
         List<Expression> items = [];
         Expression? rest = null;
         int trailingComma = -1;
@@ -768,9 +806,9 @@ internal sealed partial class Parser
         if (_token.Kind == TokenKind.Arrow && !_token.NewlineBefore)
         {
             _coverError = outerCover;
-            int? awaited = _function.Await;
-            _function.Await = outerAwait;
-            return ParseArrowFunction(items, rest, isAsync: false, start, awaited);
+            (int?, int?) suspensions = TakeSuspensions();
+            RestoreSuspensions(outerSuspensions, keep: false);
+            return ParseArrowFunction(items, rest, isAsync: false, start, suspensions);
         }
         if (items.Count == 0 || rest is not null)
             throw Unexpected(rest is null ? close : _token);
@@ -778,7 +816,7 @@ internal sealed partial class Parser
             throw Unexpected(close);
         RefuseCover();
         _coverError = outerCover;
-        _function.Await = outerAwait ?? _function.Await;
+        RestoreSuspensions(outerSuspensions, keep: true);
         Expression expression = items.Count == 1 ? items[0] : FinishSequence(items);
         _parenthesized.Add(expression);
         return expression;
@@ -887,12 +925,10 @@ internal sealed partial class Parser
             Next();
             return Finish(new SpreadElement(ParseAssignment(cover: true)), start);
         }
-        if (_token.Kind == TokenKind.Star)
-            throw Error("Generators are not supported", _token.Start);
-
+        bool isGenerator = Eat(TokenKind.Star);
         bool isAsync = false;
         PropertyKind kind = PropertyKind.Init;
-        if (_token.Kind == TokenKind.Identifier && !_token.Escaped && _token.Value is "get" or "set" or "async")
+        if (!isGenerator && _token.Kind == TokenKind.Identifier && !_token.Escaped && _token.Value is "get" or "set" or "async")
         {
             Token next = PeekToken();
             bool modifier =
@@ -906,14 +942,13 @@ internal sealed partial class Parser
                 else
                     kind = _token.Value == "get" ? PropertyKind.Get : PropertyKind.Set;
                 Next();
-                if (_token.Kind == TokenKind.Star)
-                    throw Error("Generators are not supported", _token.Start);
+                isGenerator = isAsync && Eat(TokenKind.Star);
             }
         }
 
         Token keyToken = _token;
         (Expression key, bool computed) = ParsePropertyKey();
-        if (kind != PropertyKind.Init || isAsync || _token.Kind == TokenKind.LeftParen)
+        if (kind != PropertyKind.Init || isAsync || isGenerator || _token.Kind == TokenKind.LeftParen)
         {
             FunctionKind functionKind = kind switch
             {
@@ -921,7 +956,7 @@ internal sealed partial class Parser
                 PropertyKind.Set => FunctionKind.Setter,
                 _ => FunctionKind.Method,
             };
-            FunctionNode method = ParseMethod(start, functionKind, isAsync, allowSuperCall: false);
+            FunctionNode method = ParseMethod(start, functionKind, isAsync, isGenerator, allowSuperCall: false);
             Expression value = FinishLike(new FunctionExpression(method), method);
             return Finish(new Property(key, computed, value, kind) { Method = kind == PropertyKind.Init }, start);
         }
@@ -938,6 +973,7 @@ internal sealed partial class Parser
             throw Error("Unexpected strict mode reserved word", keyToken.Start);
         if ((_function.InAsync || _function.InStaticBlock || _isModule) && keyToken.Value == "await")
             throw Error("Unexpected reserved word", keyToken.Start);
+        RefuseYieldName(keyToken);
         if (_function.InClassInitializer && keyToken.Value == "arguments")
             throw Error(ArgumentsInInitializer, keyToken.Start);
         var reference = new Identifier(keyToken.Value!);

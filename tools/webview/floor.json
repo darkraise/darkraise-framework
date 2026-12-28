@@ -99,14 +99,15 @@
   },
   "js": {
     "excludedSyntax": [
-      "generator", "async generator", "module import", "with", "new Function",
+      "module import", "with", "new Function",
       "regexp flag d", "regexp flag v", "hashbang", "bigint"
     ],
     "builtinObjects": [
       "Object", "Function", "Array", "String", "Number", "Boolean", "Math", "JSON", "Map", "Set", "WeakMap",
       "WeakSet", "WeakRef", "FinalizationRegistry", "Reflect",
       "Symbol", "Promise", "Date", "RegExp", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError",
-      "EvalError", "URIError", "Intl", "Intl.NumberFormat"
+      "EvalError", "URIError", "Intl", "Intl.NumberFormat",
+      "Intl.DateTimeFormat", "Intl.PluralRules", "Intl.RelativeTimeFormat", "Intl.ListFormat", "Intl.Collator"
     ],
     "globals": [
       "Object", "Function", "Array", "String", "Number", "Boolean", "Math", "JSON", "Map", "Set", "WeakMap",

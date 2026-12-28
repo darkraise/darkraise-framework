@@ -3,7 +3,7 @@
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
 only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, with
 logical assignment (`??=`, `||=`, `&&=`), numeric separators, class fields, private names and static blocks, and without
-generators, `with`, `eval` or the rest of the syntax after ES2020; such syntax is a
+`with`, `eval` or the rest of the syntax after ES2020; such syntax is a
 `SyntaxError` naming what is not supported.
 
 ## Parsing a script
@@ -77,14 +77,16 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   while its `next` is the built-in one.
 - Built-ins: `Object`, `Function`, `Array`, `String`, `Number`, `Boolean`, `Math`, `JSON`, `Symbol`, `Map`, `Set`,
   `WeakMap`, `WeakSet`, `WeakRef` (which keeps its target), `FinalizationRegistry` (which never calls back), `Reflect`,
-  `Promise`, `Date`, `RegExp`, `Intl.NumberFormat`, the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
+  `Promise`, `Date`, `RegExp`, `Intl` (`NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat` and
+  `Collator`), the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
   `escape`, `unescape`,
   `globalThis`, `NaN`, `Infinity`, `undefined` and `console`. Each has every function of ES2020, and the later ones
   pages use: `at`, `findLast`, `findLastIndex`, `toReversed`, `toSorted`, `toSpliced`, `with`, `Object.hasOwn`,
   `Object.groupBy`, `Map.groupBy`, `replaceAll`, `isWellFormed`, `toWellFormed`, `Math.f16round` and the set methods
   (`union`, `intersection` and the others), `Promise.try` and `Promise.withResolvers`. Left out:
   `Symbol.isConcatSpreadable`, `Array.fromAsync`, `__defineGetter__` with its kin, the HTML methods of
-  strings, `RegExp.prototype.compile`, `RegExp.$1` with its kin, `Intl`'s other formats. `Function` and `new Function` refuse code from strings. Errors have V8's
+  strings, `RegExp.prototype.compile`, `RegExp.$1` with its kin, `Intl.Locale`, `Intl.DisplayNames`, `Intl.Segmenter`, `Intl.DurationFormat` and
+  `Intl.getCanonicalLocales`. `Function` and `new Function` refuse code from strings. Errors have V8's
   `stack` (their `toString` and the place they were made) and `Error.captureStackTrace`.
 - Text as V8 gives it, in a process with invariant globalization: number formats round the double's exact value
   (`NumberConversions`, a radix's digits as V8 computes them), `toLocaleString` is en-US, case mapping is full
@@ -106,6 +108,14 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   too), and run on their own heap frame until an `await`; the frame then waits in the awaited promise's reaction and a
   promise job resumes it, so awaits need no native stack. Jobs run in V8's order, ticks included (`Realm.Promise.cs`,
   `JsPromise.cs`), and each is a `HeapItem` the heap walk sees, as is a waiting frame.
+- Generators (`JsGenerator`, `Interpreter.Generators.cs`) run on the same waiting frames: `yield` leaves the frame in the
+  generator's object, and a step pushes it on the frame that asks for one, a `for...of`, a `yield*` or a call of `next`,
+  `throw` or `return`. Generators nested in each other therefore need no native stack and reach `MaxCallDepth`; only a
+  built-in or a spread that steps one nests the loop. A `return()` leaves through the `finally` blocks around the `yield`
+  as a return statement compiled there. A generator whose task was ended while it ran is over.
+- Async generators (`JsAsyncGenerator`) queue the calls they have not answered yet, each counted with its promise. `for await`
+  and an async `yield*` step sync iterables too, with their values awaited, in V8's order of jobs and closing the iterator
+  of a rejected value. `Symbol.asyncDispose` and the methods of `Iterator.prototype` are not there.
 - `RegExp` translates a pattern into .NET's (`RegExpTranslator`): every capture numbered as in JavaScript, `.`, `^`,
   `$`, `\b`, `\d`, `\w` and `\s` with JavaScript's sets, a backreference to a group that did not take part matching
   empty, code points under `u` (never half of a surrogate pair), `\p{…}` for general categories, Annex B's leniencies
@@ -133,6 +143,15 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `percent` and `currency` (eleven currencies by symbol, any by code), fraction and significant digits, grouping, sign
   display, `roundingMode`, `roundingPriority` and `trailingZeroDisplay` (not `roundingIncrement`), and `compact`, `scientific` and `engineering` notation, rounding the value's shortest digits, half away
   from zero unless asked otherwise. `formatToParts` gives one literal part.
+- The other formats of `Intl` are en-US too, whatever locale is asked, and `resolvedOptions().locale` says so
+  (`en` for `PluralRules`, as in V8).
+  `DateTimeFormat` takes the options `toLocaleString` does (they share `DateTimeFormatOptions`), with every `hourCycle`,
+  `formatToParts`, `formatRange` and `formatRangeToParts`; its `resolvedOptions().timeZone` is the engine's zone or the
+  one asked for, under the name V8 has for it (`America/New_York` for `US/Eastern`, `Asia/Calcutta` for
+  `Asia/Kolkata`; `DateZone.Links.cs`), and a name the system lacks is read by any other of its zone. `PluralRules` has both types,
+  `RelativeTimeFormat`, `ListFormat` and their parts are whole, and `Collator` compares as `localeCompare` does. A
+  range of a weekday with an hour alone, and components ICU has no pattern for (a year with a day, an hour with
+  fractional seconds alone), can read differently.
 - `arguments` is never mapped to the parameters.
 
 ## Limits

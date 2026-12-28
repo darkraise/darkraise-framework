@@ -352,7 +352,7 @@ internal sealed partial class Compiler
                     break;
                 case IteratorControl iteratorControl:
                     Code.Emit(OpCode.LeaveTry, 0);
-                    Code.Emit(OpCode.IteratorClose, 0, iteratorControl.Register);
+                    EmitIteratorClose(iteratorControl.Register, iteratorControl.IsAwait, quietly: false);
                     break;
             }
         }
@@ -367,7 +367,17 @@ internal sealed partial class Compiler
         if (statement.Argument is null)
             Code.Emit(OpCode.PushUndefined, 1);
         else
+        {
             CompileExpression(statement.Argument);
+            if (InAsyncGenerator)
+                EmitAwait();
+        }
+        EmitReturnValue();
+    }
+
+    // Returns the value on the stack from where the code is.
+    private void EmitReturnValue()
+    {
         // A derived constructor's result is checked once it has left its handlers, so its own catch never sees the error.
         if (!_f.Controls.Exists(c => c is TryFinallyControl or IteratorControl || _f.IsDerived && c is TryCatchControl))
         {
@@ -377,6 +387,11 @@ internal sealed partial class Compiler
         // The finally blocks run and the iterators close on the way out, with the handlers inside them left first.
         int value = _f.NewRegister();
         Code.Emit(OpCode.StoreLocal, -1, value);
+        // A yield returns from inside an expression, whose operands the finally blocks have no room for. A statement holds
+        // nothing on the stack but the return addresses of the finally blocks it is in.
+        int operands = Code.Depth - _f.Controls.Count(c => c is FinallyBodyControl);
+        if (operands > 0)
+            Code.Emit(OpCode.Drop, -operands, operands);
         int depth = _f.ThisLocation is { } location ? location.Environment + 1 : int.MaxValue;
         EmitExits(0, depth);
         Code.Emit(OpCode.LoadLocal, 1, value);

@@ -22,6 +22,8 @@ internal sealed partial class Realm
         ObjectPrototype = new JsObject(null) { HasFixedPrototype = true };
         FunctionPrototype = new NativeFunction(this, ObjectPrototype);
         AsyncFunctionPrototype = new JsObject(FunctionPrototype);
+        GeneratorFunctionPrototype = new JsObject(FunctionPrototype);
+        AsyncGeneratorFunctionPrototype = new JsObject(FunctionPrototype);
         ArrayPrototype = new JsArray(ObjectPrototype);
         StringPrototype = new JsPrimitiveObject(ObjectPrototype, "");
         NumberPrototype = new JsPrimitiveObject(ObjectPrototype, 0);
@@ -30,6 +32,9 @@ internal sealed partial class Realm
         IteratorPrototype = new JsObject(ObjectPrototype);
         ArrayIteratorPrototype = new JsObject(IteratorPrototype);
         StringIteratorPrototype = new JsObject(IteratorPrototype);
+        GeneratorPrototype = new JsObject(IteratorPrototype);
+        AsyncIteratorPrototype = new JsObject(ObjectPrototype);
+        AsyncGeneratorPrototype = new JsObject(AsyncIteratorPrototype);
         GlobalObject = new JsObject(ObjectPrototype);
         Interpreter = new Interpreter(this);
         Heap = new Heap(this);
@@ -72,6 +77,8 @@ internal sealed partial class Realm
 
     public JsSymbol SymbolIterator { get; } = new("Symbol.iterator");
 
+    public JsSymbol SymbolAsyncIterator { get; } = new("Symbol.asyncIterator");
+
     public JsSymbol SymbolToPrimitive { get; } = new("Symbol.toPrimitive");
 
     public JsSymbol SymbolHasInstance { get; } = new("Symbol.hasInstance");
@@ -99,6 +106,7 @@ internal sealed partial class Realm
         tracer.Visit(IteratorPrototype);
         tracer.Visit(ArrayIteratorPrototype);
         tracer.Visit(StringIteratorPrototype);
+        TraceGenerators(tracer);
         foreach (JsObject prototype in _errorPrototypes)
             tracer.Visit(prototype);
         // Built-ins the realm hands out itself, which a script may have deleted from where it finds them.

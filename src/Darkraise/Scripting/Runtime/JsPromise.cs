@@ -86,7 +86,10 @@ internal sealed class PromiseReaction : HeapItem
         tracer.Visit(Capability);
         tracer.Visit(OnFulfilled);
         tracer.Visit(OnRejected);
-        Resume?.Trace(tracer);
+        if (Resume?.AsyncGenerator is { } generator)
+            tracer.Visit(generator);
+        else
+            Resume?.Trace(tracer);
     }
 }
 
@@ -289,12 +292,21 @@ internal enum PromiseFunctionKind
     CatchFinally,
     ReturnValue,
     ThrowValue,
+
+    // The value of a return() on an ended async generator settled.
+    GeneratorReturn,
+    GeneratorThrow,
+
+    // %AsyncFromSyncIterator%: the value of a step settled.
+    SyncIteratorValue,
+    SyncIteratorDone,
+    SyncIteratorClose,
 }
 
 /// <summary>The functions promises hand to scripts, with the state each closes over.</summary>
 internal sealed class PromiseFunction : JsFunction
 {
-    private const int ExtraBytes = 64;
+    private const int ExtraBytes = 80;
 
     public PromiseFunction(Realm realm, PromiseFunctionKind kind, int length)
         : base(realm, realm.FunctionPrototype)
@@ -321,6 +333,10 @@ internal sealed class PromiseFunction : JsFunction
     public JsValue Value { get; init; }
 
     public JsObject? Constructor { get; init; }
+
+    public JsAsyncGenerator? Generator { get; init; }
+
+    public IteratorRecord? Iterator { get; init; }
 
     public override bool IsConstructor => false;
 
@@ -355,6 +371,8 @@ internal sealed class PromiseFunction : JsFunction
         tracer.Visit(Elements);
         tracer.Visit(Value);
         tracer.Visit(Constructor);
+        tracer.Visit(Generator);
+        tracer.Visit(Iterator);
     }
 }
 

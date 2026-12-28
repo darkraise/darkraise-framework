@@ -140,6 +140,8 @@ internal sealed partial class Parser
         }
         if (name == "await" && (inAsync || _function.InStaticBlock || _isModule))
             throw Error("Unexpected reserved word", identifier);
+        if (name == "yield" && _function.InGenerator)
+            throw Error("Unexpected identifier 'yield'", identifier);
         if (lexical && name == "let")
             throw Error("let is disallowed as a lexically bound name", identifier);
     }

@@ -233,6 +233,9 @@ internal sealed partial class Parser
                 "In non-strict mode code, functions can only be declared at top level, inside a block, or as the body of an if statement.",
                 _token.Start
             );
+        Token next = PeekToken();
+        if (next.Kind == TokenKind.Star)
+            throw Error("Generators can only be declared at the top level or inside a block.", next.Start);
     }
 
     // In sloppy code, `if (x) function f() {}` is a function in a block of its own.
@@ -297,8 +300,13 @@ internal sealed partial class Parser
     {
         Token start = _token;
         Next();
-        if (IsContextual("await"))
-            throw Error("for await is not supported", _token.Start);
+        bool isAwait = IsContextual("await");
+        if (isAwait)
+        {
+            if (!_function.InAsync)
+                throw Error("Unexpected reserved word", _token.Start);
+            Next();
+        }
         Expect(TokenKind.LeftParen);
         Scope outer = _scope;
         Scope? scope = null;
@@ -329,7 +337,8 @@ internal sealed partial class Parser
             if (_token.Kind == TokenKind.In || IsContextual("of"))
             {
                 if (
-                    IsContextual("of")
+                    !isAwait
+                    && IsContextual("of")
                     && expression is Identifier { Name: "async" }
                     && expressionStart.Kind == TokenKind.Identifier
                     && !expressionStart.Escaped
@@ -354,18 +363,18 @@ internal sealed partial class Parser
         if (init is not null && (_token.Kind == TokenKind.In || IsContextual("of")))
         {
             bool isOf = _token.Kind != TokenKind.In;
+            if (isAwait && !isOf)
+                throw Unexpected(_token);
+            string loop =
+                isAwait ? "for-await-of"
+                : isOf ? "for-of"
+                : "for-in";
             if (init is VariableDeclaration declaration)
             {
                 if (declaration.Declarations.Count != 1)
-                    throw Error(
-                        $"Invalid left-hand side in {(isOf ? "for-of" : "for-in")} loop: Must have a single binding.",
-                        declaration
-                    );
+                    throw Error($"Invalid left-hand side in {loop} loop: Must have a single binding.", declaration);
                 if (declaration.Declarations[0].Init is not null)
-                    throw Error(
-                        $"{(isOf ? "for-of" : "for-in")} loop variable declaration may not have an initializer.",
-                        declaration
-                    );
+                    throw Error($"{loop} loop variable declaration may not have an initializer.", declaration);
             }
             Next();
             bool outerAllowIn = _allowIn;
@@ -374,10 +383,15 @@ internal sealed partial class Parser
             _allowIn = outerAllowIn;
             Expect(TokenKind.RightParen);
             Statement body = ParseLoopBody();
-            result = new ForInOfStatement(isOf, init, right, body, scope is { Bindings.Count: > 0 } ? scope : null);
+            result = new ForInOfStatement(isOf, init, right, body, scope is { Bindings.Count: > 0 } ? scope : null)
+            {
+                IsAwait = isAwait,
+            };
         }
         else
         {
+            if (isAwait)
+                throw Unexpected(_token);
             if (init is VariableDeclaration declaration)
             {
                 foreach (VariableDeclarator declarator in declaration.Declarations)

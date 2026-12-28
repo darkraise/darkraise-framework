@@ -139,11 +139,13 @@ internal sealed partial class Compiler
                 Code.At(classExpression.Start);
                 CompileClass(classExpression.Class, name);
                 return;
+            case YieldExpression yieldExpression:
+                CompileYield(yieldExpression);
+                return;
             case AwaitExpression awaitExpression:
                 CompileExpression(awaitExpression.Argument);
                 Code.At(awaitExpression.Start);
-                Code.Emit(OpCode.Await, 1);
-                Code.Emit(OpCode.AwaitResume, -1);
+                EmitAwait();
                 return;
             default:
                 throw Unsupported($"{expression.GetType().Name} is not supported yet", expression);

@@ -33,13 +33,12 @@ internal sealed partial class Parser
                 Next();
             }
         }
-        if (_token.Kind == TokenKind.Star)
-            throw Error("Generators are not supported", _token.Start);
+        bool isGenerator = kind == MethodKind.Method && Eat(TokenKind.Star);
 
         Token keyToken = _token;
         bool isPrivate = keyToken.Kind == TokenKind.PrivateName;
         (Expression key, bool computed) = isPrivate ? (ParsePrivateKey(), false) : ParsePropertyKey();
-        bool isField = _token.Kind != TokenKind.LeftParen && kind == MethodKind.Method && !isAsync;
+        bool isField = _token.Kind != TokenKind.LeftParen && kind == MethodKind.Method && !isAsync && !isGenerator;
         string? keyName = computed ? null : (key as StringLiteral)?.Value;
         if (isStatic && keyName == "prototype")
             throw Error("Classes may not have a static property named 'prototype'", key);
@@ -63,6 +62,8 @@ internal sealed partial class Parser
                 throw Error("Class constructor may not be an accessor", key);
             if (isAsync)
                 throw Error("Class constructor may not be an async method", key);
+            if (isGenerator)
+                throw Error("Class constructor may not be a generator", key);
             if (node.Constructor is not null)
                 throw Error("A class may only have one constructor", key);
             kind = MethodKind.Constructor;
@@ -70,7 +71,7 @@ internal sealed partial class Parser
             functionKind = allowSuperCall ? FunctionKind.DerivedConstructor : FunctionKind.ClassConstructor;
         }
 
-        FunctionNode function = ParseMethod(functionStart, functionKind, isAsync, allowSuperCall);
+        FunctionNode function = ParseMethod(functionStart, functionKind, isAsync, isGenerator, allowSuperCall);
         if (kind == MethodKind.Constructor)
             node.Constructor = function;
         var method = new ClassMethod(key, computed, isStatic, kind, function) { PrivateName = privateName };

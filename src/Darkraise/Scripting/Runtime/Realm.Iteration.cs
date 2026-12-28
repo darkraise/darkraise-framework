@@ -52,6 +52,7 @@ internal sealed partial class Realm
             construct: null
         );
         symbol.Add("iterator", JsValue.From(SymbolIterator), PropertyFlags.None);
+        symbol.Add("asyncIterator", JsValue.From(SymbolAsyncIterator), PropertyFlags.None);
         symbol.Add("toPrimitive", JsValue.From(SymbolToPrimitive), PropertyFlags.None);
         symbol.Add("hasInstance", JsValue.From(SymbolHasInstance), PropertyFlags.None);
         symbol.Add("species", JsValue.From(SymbolSpecies), PropertyFlags.None);

@@ -48,13 +48,15 @@ internal enum FunctionKind
     DerivedConstructor,
 }
 
-internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isAsync) : Node
+internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isAsync, bool isGenerator = false) : Node
 {
     public Identifier? Name { get; } = name;
 
     public FunctionKind Kind { get; } = kind;
 
     public bool IsAsync { get; } = isAsync;
+
+    public bool IsGenerator { get; } = isGenerator;
 
     public bool IsArrow => Kind == FunctionKind.Arrow;
 
@@ -315,6 +317,9 @@ internal sealed class ForStatement(Node? init, Expression? test, Expression? upd
 internal sealed class ForInOfStatement(bool isOf, Node left, Expression right, Statement body, Scope? scope) : Statement
 {
     public bool IsOf { get; } = isOf;
+
+    // for await (… of …).
+    public bool IsAwait { get; init; }
 
     // A VariableDeclaration with one declarator and no initializer, or an assignment target.
     public Node Left { get; } = left;
@@ -798,6 +803,16 @@ internal sealed class SequenceExpression(List<Expression> expressions) : Express
 internal sealed class AwaitExpression(Expression argument) : Expression
 {
     public Expression Argument { get; } = argument;
+
+    public override IEnumerable<Node?> Children() => [Argument];
+}
+
+// yield or, delegating, yield*, which always has an argument.
+internal sealed class YieldExpression(Expression? argument, bool delegates) : Expression
+{
+    public Expression? Argument { get; } = argument;
+
+    public bool Delegates { get; } = delegates;
 
     public override IEnumerable<Node?> Children() => [Argument];
 }
