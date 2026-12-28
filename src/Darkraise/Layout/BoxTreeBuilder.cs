@@ -657,8 +657,7 @@ internal sealed class BoxTreeBuilder(
         run = null;
     }
 
-    private static bool IsCollapsibleWhiteSpace(LayoutBox box) =>
-        IsWhiteSpace(box) && box.Style.Keyword(BoxStyles.WhiteSpace) is "normal" or "nowrap";
+    private static bool IsCollapsibleWhiteSpace(LayoutBox box) => IsWhiteSpace(box) && !box.Style.KeepsNewlines();
 
     private static bool IsWhiteSpace(LayoutBox box) =>
         box.Kind == BoxKind.Text && box.Text.AsSpan().IndexOfAnyExcept(" \t\n\r\f") < 0;

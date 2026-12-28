@@ -375,7 +375,11 @@ internal static class CssProperties
         );
         L("text-decoration-skip-ink", true, "auto", G.Keywords("auto none all"));
         L("text-underline-offset", true, "auto", G.Or(G.Keywords("auto"), G.LengthPercentage));
-        L("white-space", true, "normal", G.Keywords("normal pre nowrap pre-wrap pre-line break-spaces"));
+        L("white-space-collapse", true, "collapse", G.WhiteSpaceCollapse);
+        L("text-wrap-mode", true, "wrap", G.TextWrapMode);
+        L("text-wrap-style", true, "auto", G.TextWrapStyle);
+        Shorthand("white-space", ["white-space-collapse", "text-wrap-mode"], S.WhiteSpace);
+        Shorthand("text-wrap", ["text-wrap-mode", "text-wrap-style"], S.TextWrap);
         L("tab-size", true, "8", G.TabSize);
         L("text-overflow", false, "clip", G.Keywords("clip ellipsis"));
         L("-webkit-line-clamp", false, "none", G.LineClamp);

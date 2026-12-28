@@ -119,8 +119,8 @@ public sealed class ComputedStyle
     /// layout: lengths in pixels (<c>16px</c>), colours as <c>rgb()</c> or <c>rgba()</c>, a numeric
     /// <c>line-height</c> in pixels; a custom property (<c>--name</c>) as its substituted tokens.
     /// </summary>
-    /// <param name="propertyName">A longhand, a logical alias or a custom property name.</param>
-    /// <returns>The value, or an empty string for a shorthand, an unknown property or an unset custom property.</returns>
+    /// <param name="propertyName">A longhand, <c>white-space</c>, a logical alias or a custom property name.</param>
+    /// <returns>The value, or an empty string for any other shorthand, an unknown property or an unset custom property.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="propertyName"/> is null.</exception>
     public string GetPropertyValue(string propertyName)
     {
@@ -129,8 +129,11 @@ public sealed class ComputedStyle
             return CustomProperties.TryGetValue(propertyName, out CustomValue? custom)
                 ? CssComponentWriter.Write(custom.Values)
                 : "";
-        return CssProperties.Find(propertyName.ToLowerInvariant()) is { IsShorthand: false } property
-            ? CssValueWriter.Write(property, Get(property), this)
-            : "";
+        return CssProperties.Find(propertyName.ToLowerInvariant()) switch
+        {
+            { IsShorthand: false } property => CssValueWriter.Write(property, Get(property), this),
+            { Name: "white-space" } shorthand => CssShorthandWriter.Write(shorthand, Get, this),
+            _ => "",
+        };
     }
 }

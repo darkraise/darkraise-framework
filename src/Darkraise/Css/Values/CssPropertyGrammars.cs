@@ -353,6 +353,14 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> FlexDirection = Keywords("row row-reverse column column-reverse");
 
+    internal static readonly Func<CssValueReader, CssValue?> WhiteSpaceCollapse = Keywords(
+        "collapse preserve preserve-breaks break-spaces"
+    );
+
+    internal static readonly Func<CssValueReader, CssValue?> TextWrapMode = Keywords("wrap nowrap");
+
+    internal static readonly Func<CssValueReader, CssValue?> TextWrapStyle = Keywords("auto balance pretty stable");
+
     internal static readonly Func<CssValueReader, CssValue?> FlexWrap = Keywords("nowrap wrap wrap-reverse");
 
     internal static readonly Func<CssValueReader, CssValue?> FlexBasis = Or(Keywords("content"), Size);

@@ -67,6 +67,19 @@ internal sealed class CssShorthandWriter
                 return Parts([0, 1, 2], all: true, otherwise: "");
             case "flex-flow":
                 return Parts([0, 1], all: _style is not null, otherwise: "row");
+            case "white-space":
+                return (Text(0), Text(1)) switch
+                {
+                    ("collapse", "wrap") => "normal",
+                    ("collapse", "nowrap") => "nowrap",
+                    ("preserve", "nowrap") => "pre",
+                    ("preserve", "wrap") => "pre-wrap",
+                    ("preserve-breaks", "wrap") => "pre-line",
+                    ("break-spaces", "wrap") => "break-spaces",
+                    var (collapse, mode) => $"{collapse} {mode}",
+                };
+            case "text-wrap":
+                return Parts([0, 1], all: false, otherwise: "wrap");
             case "list-style":
                 return Parts([1, 2, 0], all: _style is not null, otherwise: "outside none disc");
             case "text-decoration":

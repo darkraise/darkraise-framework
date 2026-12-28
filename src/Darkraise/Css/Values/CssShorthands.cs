@@ -113,6 +113,36 @@ internal static class CssShorthands
         return [x, G.Overflow(reader) ?? x];
     };
 
+    // One of CSS 2's keywords, each of which stands for a collapse and a wrap mode, or the two in any order.
+    internal static readonly Func<CssValueReader, CssValue?[]?> WhiteSpace = reader =>
+    {
+        if (reader.TryKeyword("normal"))
+            return [CssKeyword.Of("collapse"), CssKeyword.Of("wrap")];
+        if (reader.TryKeyword("pre"))
+            return [CssKeyword.Of("preserve"), CssKeyword.Of("nowrap")];
+        if (reader.TryKeyword("pre-wrap"))
+            return [CssKeyword.Of("preserve"), CssKeyword.Of("wrap")];
+        if (reader.TryKeyword("pre-line"))
+            return [CssKeyword.Of("preserve-breaks"), CssKeyword.Of("wrap")];
+        return AnyOrder(reader, G.WhiteSpaceCollapse, G.TextWrapMode);
+    };
+
+    internal static readonly Func<CssValueReader, CssValue?[]?> TextWrap = reader =>
+        AnyOrder(reader, G.TextWrapMode, G.TextWrapStyle);
+
+    // One or both of two values, null for one that is missing.
+    private static CssValue?[]? AnyOrder(
+        CssValueReader reader,
+        Func<CssValueReader, CssValue?> first,
+        Func<CssValueReader, CssValue?> second
+    )
+    {
+        CssValue? a = first(reader);
+        CssValue? b = second(reader);
+        a ??= first(reader);
+        return a is null && b is null ? null : [a, b];
+    }
+
     // none | auto | <grow> <shrink>? || <basis>; a number alone sets the basis to 0%.
     internal static readonly Func<CssValueReader, CssValue?[]?> Flex = reader =>
     {

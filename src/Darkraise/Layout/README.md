@@ -56,6 +56,10 @@ whose polytonic letters keep their accents; `capitalize` changes the first lette
 `WordScan` says, for a double click too (`in_progress`, `don't` and `3.14` are one, `foo-bar` two).
 The unit pages under `tests/assets/verification/webview/units/` hold Chrome's boxes for these features.
 
+`text-wrap: balance` lays the lines up to the first forced break, at most six, in the narrowest width that takes no more
+of them, found by halving as Chrome finds it; a line clamp, a line that overflows and one that ends within a word that is
+too long for it leave the lines as they are. `pretty` and `stable` wrap normally.
+
 ## Replaced elements, lists and positioning
 
 Internal: `ReplacedLayout` sizes replaced elements and form fields by CSS 2.1 §10.3.2, §10.6.2 and §10.4's min and max
