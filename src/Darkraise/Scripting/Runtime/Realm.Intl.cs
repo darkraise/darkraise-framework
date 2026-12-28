@@ -402,7 +402,7 @@ internal sealed class NumberFormatOptions
         {
             string code = Operations.ToString(realm, currency);
             if (code.Length != 3 || !code.All(char.IsAsciiLetter))
-                throw JsException.Range($"Invalid currency code : {code}");
+                throw JsException.Range($"Invalid currency code : {Operations.Shortened(code)}");
             options.Currency = code.ToUpperInvariant();
         }
         options.CurrencyDisplay = Choice(realm, obj, "currencyDisplay", "symbol", "code", "symbol", "narrowSymbol", "name");
@@ -489,7 +489,7 @@ internal sealed class NumberFormatOptions
                 "min2" => "min2",
                 "true" or "false" => defaultGrouping,
                 var other => throw JsException.Range(
-                    $"Value {other} out of range for Intl.NumberFormat options property useGrouping"
+                    $"Value {Operations.Shortened(other)} out of range for Intl.NumberFormat options property useGrouping"
                 ),
             };
         options.SignDisplay = Choice(realm, obj, "signDisplay", "auto", "auto", "never", "always", "exceptZero", "negative");
@@ -504,7 +504,9 @@ internal sealed class NumberFormatOptions
         string text = Operations.ToString(realm, value);
         return Array.IndexOf(allowed, text) >= 0
             ? text
-            : throw JsException.Range($"Value {text} out of range for Intl.NumberFormat options property {name}");
+            : throw JsException.Range(
+                $"Value {Operations.Shortened(text)} out of range for Intl.NumberFormat options property {name}"
+            );
     }
 
     private static int Digits(Realm realm, JsObject obj, string name, int min, int max, int fallback) =>

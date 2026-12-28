@@ -63,4 +63,17 @@ public sealed class LanguageErrorTests
         Assert.InRange(error.Message.Length, 200, 300);
         Assert.StartsWith("Cannot read properties of null (reading 'kkkk", error.Message);
     }
+
+    [Theory]
+    [InlineData("new Intl.NumberFormat('en', { style: key })", "Value kkkk")]
+    [InlineData("new Intl.NumberFormat('en', { useGrouping: key })", "Value kkkk")]
+    [InlineData("new Intl.NumberFormat('en', { style: 'currency', currency: key })", "Invalid currency code : kkkk")]
+    [InlineData("new Intl.DateTimeFormat('en', { timeZone: key })", "Invalid time zone specified: kkkk")]
+    [InlineData("new Intl.PluralRules('en', { type: key })", "Value kkkk")]
+    public void A_long_option_is_cut_in_a_message(string call, string start)
+    {
+        ScriptError error = Js.Error($"const key = 'k'.repeat(4096); {call}");
+        Assert.InRange(error.Message.Length, 200, 300);
+        Assert.StartsWith(start, error.Message);
+    }
 }
