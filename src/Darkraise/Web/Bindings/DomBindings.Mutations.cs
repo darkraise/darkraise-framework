@@ -40,7 +40,8 @@ internal sealed partial class DomBindings
                     Realm.PrototypeFor(newTarget, Of(realm)._mutationPrototype),
                     ObserverCallback(arguments, MutationType),
                     ++Of(realm)._mutationObservers
-                ).AsValue()
+                ).AsValue(),
+            length: 1
         );
         _mutationRecordPrototype = EntryInterface(
             "MutationRecord",

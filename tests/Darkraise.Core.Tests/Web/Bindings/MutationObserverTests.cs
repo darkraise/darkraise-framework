@@ -222,4 +222,34 @@ public sealed class MutationObserverTests
         ScriptResult result = page.View.Dom!.Engine.Evaluate(script);
         Assert.Equal("The scripts hold more than 16 MiB", result.Error?.Message);
     }
+
+    // Read from Chrome 150: what a style has already is no change of it, and its whole text is written once.
+    [Theory]
+    [InlineData("$('c').style.color = 'red'; $('c').style.color = 'RED'", "attributes c style null null")]
+    [InlineData("$('c').style.margin = '1px'; $('c').style.marginTop = '1px'", "attributes c style null null")]
+    [InlineData("$('c').style.margin = 'var(--m)'; $('c').style.margin = 'var(--m)'", "attributes c style null null")]
+    [InlineData("$('c').style.setProperty('--x', '1'); $('c').style.setProperty('--x', '1')", "attributes c style null null")]
+    [InlineData(
+        "$('c').style.color = 'red'; $('c').style.setProperty('color', 'red', 'important')",
+        "attributes c style null null; attributes c style null color: red;"
+    )]
+    [InlineData("$('c').style.cssText = 'zzz:1;color:RED'", "attributes c style null null")]
+    public void A_style_tells_of_a_change_once(string change, string records)
+    {
+        using Scripted.Page page = Open();
+        Run(page, $"const o = W($('host'), all); {change}; log.push(T(o));");
+        Assert.Equal(records, page.Eval("log[0]"));
+    }
+
+    [Fact]
+    public void An_observer_that_sets_the_style_it_watches_hears_of_it_once()
+    {
+        using Scripted.Page page = Open();
+        Run(
+            page,
+            "new MutationObserver(() => { log.push(1); $('c').style.color = 'red'; }).observe($('c'), { attributes: true }); $('c').style.color = 'red';"
+        );
+        Assert.Equal("1", page.Eval("log.length"));
+        Assert.Equal("1,1,1", page.Eval("[MutationObserver, ResizeObserver, IntersectionObserver].map(f => f.length)"));
+    }
 }

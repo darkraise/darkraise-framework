@@ -254,12 +254,18 @@ internal sealed partial class DomBindings
 
     // Interface objects.
 
-    private NativeFunction Interface(string name, JsObject prototype, JsObject? parent, NativeConstruct? construct)
+    private NativeFunction Interface(
+        string name,
+        JsObject prototype,
+        JsObject? parent,
+        NativeConstruct? construct,
+        int length = 0
+    )
     {
         var constructor = new NativeFunction(
             Realm,
             name,
-            0,
+            length,
             (_, _, _) =>
                 throw JsException.Type(
                     $"Failed to construct '{name}': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
