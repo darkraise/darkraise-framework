@@ -170,6 +170,8 @@ internal static class PaintStyles
                     : 1;
                 if (function.Name is "grayscale" or "sepia" or "invert" or "opacity")
                     amount = Math.Clamp(amount, 0, 1);
+                else if (function.Name != "hue-rotate")
+                    amount = Math.Max(amount, 0);
                 if (float.IsFinite(amount))
                     filter = DisplayFilter.OfColors(function.Name, amount);
             }

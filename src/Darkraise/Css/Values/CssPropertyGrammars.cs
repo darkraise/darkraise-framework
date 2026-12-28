@@ -645,7 +645,7 @@ internal static class CssPropertyGrammars
         if (CssGrammar.NumberOrPercentage(reader) is not { } amount)
             return null;
         return isShare && amount.IsLiteral(out double value, out CssUnit unit) && value > (unit == CssUnit.Percent ? 100 : 1)
-            ? CssNumeric.Number(1)
+            ? (unit == CssUnit.Percent ? CssNumeric.Percent(100) : CssNumeric.Number(1))
             : amount;
     }
 

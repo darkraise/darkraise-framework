@@ -31,6 +31,7 @@ public sealed class LayerTests
     [InlineData("hue-rotate(200deg)", 64, 125, 209)]
     [InlineData("invert(1)", 55, 155, 205)]
     [InlineData("invert(.25)", 164, 114, 89)]
+    [InlineData("contrast(calc(-1))", 128, 128, 128)]
     [InlineData("brightness(2) brightness(.5)", 128, 100, 50)]
     public void Colour_functions_give_chromes_colours(string filter, int red, int green, int blue)
     {

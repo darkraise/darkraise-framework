@@ -309,7 +309,10 @@ internal sealed class CssValueWriter
                 }
             );
         else if (amount.IsLiteral(out double value, out CssUnit unit) && unit == CssUnit.Percent)
-            _text.Append(Number(value / 100));
+            _text.Append(Number(Math.Max(value, 0) / 100));
+        // What a math function came to is held to what may be written plainly.
+        else if (value < 0 && name != "hue-rotate")
+            _text.Append(name == "blur" ? "0px" : "0");
         else
             Value(amount);
     }
