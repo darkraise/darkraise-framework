@@ -8,6 +8,9 @@ namespace Darkraise.Models.Polygons;
 [Experimental("DRMODEL001")]
 internal static class PolygonPlacing
 {
+    // A mesh lower than this share of its longest side is flat, and its height what turning it left over in single precision.
+    private const double LeastHeight = 1e-6;
+
     public static PolygonMesh Turn(PolygonMesh mesh, TurnStep step, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mesh);
@@ -26,18 +29,38 @@ internal static class PolygonPlacing
     {
         ArgumentNullException.ThrowIfNull(mesh);
         (Vector3 from, Vector3 to) = mesh.Bounds();
-        double scale = step.Height / ((double)to.Z - from.Z);
-        if (!double.IsFinite(scale))
+        double height = (double)to.Z - from.Z;
+        double scale = step.Height / height;
+        if (!(height > LeastHeight * mesh.Largest()) || !double.IsFinite(scale))
             throw new MalformedFileException("the mesh is flat, so it cannot be given a height");
         double middleX = ((double)from.X + to.X) / 2;
         double middleY = ((double)from.Y + to.Y) / 2;
         return mesh.With(
             points: Each(mesh.Points, Placed, cancellationToken),
-            nodes: [.. mesh.Nodes.Select(node => node with { Place = Placed(node.Place), Scale = (float)(node.Scale * scale) })]
+            nodes: [.. mesh.Nodes.Select(node => node with { Place = Placed(node.Place), Scale = Grown(node) })]
         );
 
-        Vector3 Placed(Vector3 v) =>
-            new((float)((v.X - middleX) * scale), (float)((v.Y - middleY) * scale), (float)(((double)v.Z - from.Z) * scale));
+        float Grown(PolygonNode node) =>
+            (float)(node.Scale * scale) is var grown && float.IsFinite(grown)
+                ? grown
+                : throw new ModelLimitExceededException(
+                    $"at this height the node {node.Name} would have no size that can be told"
+                );
+
+        Vector3 Placed(Vector3 v)
+        {
+            var placed = new Vector3(
+                (float)((v.X - middleX) * scale),
+                (float)((v.Y - middleY) * scale),
+                (float)(((double)v.Z - from.Z) * scale)
+            );
+            Vector3 far = Vector3.Abs(placed);
+            return MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= PolygonMeshFile.Largest
+                ? placed
+                : throw new ModelLimitExceededException(
+                    $"at this height the mesh would reach farther out than {PolygonMeshFile.Largest} metres"
+                );
+        }
     }
 
     private static Vector3[] Each(

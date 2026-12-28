@@ -8,8 +8,8 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
 /// The <c>polygon-mesh-read</c> target: the whole input is a mesh file, which is read, written and read back, taken through
-/// its steps, measured, seen from its views, drawn up as a model, opened from that model again and written as FBX, which
-/// <see cref="FbxReader"/> then has to read.
+/// its steps, measured, seen from its views, written as FBX, which <see cref="FbxReader"/> then has to read, drawn up as a
+/// model and opened from that model again.
 /// </summary>
 /// <remarks>
 /// Reading and each step may refuse with a <see cref="FileFormatException"/>, which ends the run. Any other exception is a
@@ -75,7 +75,9 @@ public static class PolygonMeshReadTarget
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
             ],
-            // The sum has room for nine bakes, each of three PNG files whose encoder takes a buffer of 1 MiB whatever their size.
+            // A run has the identify budget until its first bake, and one without a bake to its end. Each bake then writes three
+            // PNG files, whose encoder takes a buffer of 1 MiB whatever their size: 27 MiB for the nine that ten steps have room
+            // for, and the rest for the pictures that are opened again.
             new FuzzBudgets(MaxRequest: 1_048_576, IdentifyBudget: 1_048_576, BufferBudget: 33_554_432, HeapCeiling: 268_435_456),
             "polygon-mesh-read.dict",
             false,
@@ -86,7 +88,6 @@ public static class PolygonMeshReadTarget
     {
         if (input.Length > MaxFileBytes)
             return;
-        context.MarkIdentifyDone();
         PolygonLimits limits = Limits;
         CancellationToken token = context.CancellationToken;
         PolygonMeshFile file = PolygonMeshFile.Read(input, limits, token);
@@ -95,6 +96,8 @@ public static class PolygonMeshReadTarget
         var work = new PolygonWork(file.Mesh, limits);
         foreach (PolygonStep step in file.Steps)
         {
+            if (step is BakeStep)
+                context.MarkIdentifyDone();
             int before = work.Mesh.TriangleCount;
             work.Do(step, token);
             Hold(work.Mesh, step, before, limits);
@@ -111,10 +114,11 @@ public static class PolygonMeshReadTarget
                 throw new InvalidOperationException($"the view {view.Name} is seen from {eye}");
         }
 
-        _ = PolygonModel.Open(mesh.ToModel(token), mesh.Name, limits, token);
         using var fbx = new MemoryStream();
         FbxWriter.Write(mesh, fbx, token);
         HoldFbx(mesh, fbx.ToArray(), token);
+        // Last, for it refuses a mesh whose faces make more corners as triangles than are allowed.
+        _ = PolygonModel.Open(mesh.ToModel(token), mesh.Name, limits, token);
     }
 
     /// <summary>Writes a file and reads it back, which has to be allowed and to say the same, byte for byte.</summary>

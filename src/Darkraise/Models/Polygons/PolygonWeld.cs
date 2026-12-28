@@ -133,6 +133,19 @@ internal static class PolygonWeld
 
         bool Distinct(ReadOnlySpan<int> corners, ReadOnlySpan<int> of)
         {
+            if (of.Length > 16)
+            {
+                // Each against each would take minutes for a face of a million corners.
+                var points = new HashSet<int>(of.Length);
+                foreach (int corner in of)
+                {
+                    if (!points.Add(PointOf(corners, corner)))
+                        return false;
+                }
+
+                return true;
+            }
+
             for (int i = 1; i < of.Length; i++)
             {
                 for (int k = 0; k < i; k++)

@@ -120,13 +120,16 @@ public static class MikkTangents
         {
             FindSame();
             for (int t = 0; t < _triangles.Length; t++)
+            {
+                Listen(t);
                 _triangles[t] = Directions(t);
+            }
+
             FindNeighbours();
             var members = new List<int>();
             for (int corner = 0; corner < _same.Length; corner++)
             {
-                if ((corner & 0xFFF) == 0)
-                    _cancellation.ThrowIfCancellationRequested();
+                Listen(corner);
                 Kind kind = _triangles[corner / 3].Kind;
                 if ((kind & (Kind.WithAny | Kind.Empty)) != 0 || _groupOf[corner] >= 0)
                     continue;
@@ -139,11 +142,18 @@ public static class MikkTangents
             return _tangents;
         }
 
+        private void Listen(int count)
+        {
+            if ((count & 0xFFF) == 0)
+                _cancellation.ThrowIfCancellationRequested();
+        }
+
         private void FindSame()
         {
             var first = new Dictionary<(Vector3, Vector3, Vector2), int>(_same.Length);
             for (int corner = 0; corner < _same.Length; corner++)
             {
+                Listen(corner);
                 ref int same = ref CollectionsMarshal.GetValueRefOrAddDefault(
                     first,
                     (_positions[corner], _normals[corner], _uvs[corner]),
@@ -192,6 +202,7 @@ public static class MikkTangents
             var sidesAt = new Dictionary<(int, int), List<int>>(_same.Length / 2);
             for (int side = 0; side < _same.Length; side++)
             {
+                Listen(side);
                 if ((_triangles[side / 3].Kind & Kind.Empty) != 0)
                     continue;
                 (int from, int to) = (_same[side], _same[Next(side)]);
@@ -207,6 +218,8 @@ public static class MikkTangents
             {
                 for (int i = 0; i < sides.Count; i++)
                 {
+                    // All triangles of a mesh may stand on one edge, and each is then held against each.
+                    _cancellation.ThrowIfCancellationRequested();
                     for (int k = i + 1; k < sides.Count && _neighbours[sides[i]] < 0; k++)
                     {
                         if (_same[sides[i]] == _same[sides[k]] || _neighbours[sides[k]] >= 0)
@@ -340,12 +353,14 @@ public static class MikkTangents
             var good = new Dictionary<int, int>();
             for (int corner = 0; corner < _same.Length; corner++)
             {
+                Listen(corner);
                 if ((_triangles[corner / 3].Kind & Kind.Empty) == 0)
                     good.TryAdd(_same[corner], corner);
             }
 
             for (int corner = 0; corner < _same.Length; corner++)
             {
+                Listen(corner);
                 if ((_triangles[corner / 3].Kind & Kind.Empty) != 0 && good.TryGetValue(_same[corner], out int other))
                     _tangents[corner] = _tangents[other];
             }

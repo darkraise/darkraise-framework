@@ -60,6 +60,11 @@ public static class PolygonModel
         private readonly Dictionary<int, int> _materialOf = [];
         private readonly List<PolygonMaterial> _materials = [];
         private readonly HashSet<string> _materialNames = new(StringComparer.Ordinal);
+        private readonly List<int> _used = [];
+
+        // For each vertex of the primitive in hand its place, and its point; only those of its faces are written and cleared.
+        private Vector3[] _places = [];
+        private int[] _pointOf = [];
         private List<Vector2>[] _uvs = [];
 
         public PolygonMesh Run(string name)
@@ -119,8 +124,10 @@ public static class PolygonModel
         private void Take(Drawn drawn, bool normals, bool colours)
         {
             MeshPrimitive primitive = drawn.Primitive;
-            int[] pointOf = Points(drawn);
-            Vector3[] normalOf = normals && EditTools.Has(primitive.Normals, pointOf.Length) ? Normals(drawn) : [];
+            int vertices = primitive.Positions.Length;
+            FindPoints(drawn);
+            bool hasNormals = normals && EditTools.Has(primitive.Normals, vertices);
+            Matrix4x4 turn = hasNormals ? EditTools.NormalTransform(drawn.Placement.World) : default;
             bool mirrored = drawn.Placement.World.GetDeterminant() < 0 && drawn.Placement.Influences(primitive).IsEmpty;
             ReadOnlySpan<uint> indices = primitive.Indices.Span;
             int material = -1;
@@ -130,12 +137,10 @@ public static class PolygonModel
                 if (i % 3072 == 0)
                     cancellation.ThrowIfCancellationRequested();
                 (uint a, uint b, uint c) = (indices[i], indices[i + 1], indices[i + 2]);
-                if (Math.Max(a, Math.Max(b, c)) >= (uint)pointOf.Length)
-                    throw new MalformedFileException("a face of the model names a vertex that is not there");
                 (face[0], face[1], face[2]) = mirrored ? ((int)a, (int)c, (int)b) : ((int)a, (int)b, (int)c);
-                (int p, int q, int r) = (pointOf[face[0]], pointOf[face[1]], pointOf[face[2]]);
-                if (p == q || q == r || r == p)
+                if (!HasSurface(face[0], face[1], face[2]))
                     continue;
+                (int p, int q, int r) = (_pointOf[face[0]], _pointOf[face[1]], _pointOf[face[2]]);
                 if (material < 0)
                     material = MaterialOf(primitive.Material);
                 _faceMaterials.Add(material);
@@ -147,13 +152,11 @@ public static class PolygonModel
                 foreach (int vertex in face)
                 {
                     if (normals)
-                        _normals.Add(normalOf.Length > 0 ? EditTools.SafeNormalize(normalOf[vertex], across) : across);
+                        _normals.Add(hasNormals ? EditTools.SafeNormalize(NormalOf(drawn, turn, vertex), across) : across);
                     if (colours)
-                        _colours.Add(
-                            EditTools.Has(primitive.Colors, pointOf.Length) ? primitive.Colors.Span[vertex] : Vector4.One
-                        );
+                        _colours.Add(EditTools.Has(primitive.Colors, vertices) ? primitive.Colors.Span[vertex] : Vector4.One);
                     for (int layer = 0; layer < _uvs.Length; layer++)
-                        _uvs[layer].Add(UvOf(primitive, layer, vertex, pointOf.Length));
+                        _uvs[layer].Add(UvOf(primitive, layer, vertex, vertices));
                 }
             }
         }
@@ -166,43 +169,75 @@ public static class PolygonModel
             return float.IsFinite(uv.X) && float.IsFinite(uv.Y) ? new Vector2(uv.X, 1 - uv.Y) : default;
         }
 
-        /// <summary>The point each vertex stands on; vertices on one place share it, over all meshes.</summary>
-        private int[] Points(Drawn drawn)
+        /// <summary>
+        /// Finds the point of each vertex that a face with a surface has; vertices on one place share it, over all meshes. What
+        /// no face shows is no part of the mesh, and nothing is done for it: many nodes may draw a little of one long list.
+        /// </summary>
+        private void FindPoints(Drawn drawn)
         {
-            Vector3[] places = drawn.Placement.Positions(drawn.Primitive);
-            int[] pointOf = new int[places.Length];
-            for (int vertex = 0; vertex < places.Length; vertex++)
+            ReadOnlySpan<Vector3> positions = drawn.Primitive.Positions.Span;
+            ReadOnlySpan<JointInfluences> influences = drawn.Placement.Influences(drawn.Primitive);
+            ReadOnlySpan<uint> indices = drawn.Primitive.Indices.Span;
+            foreach (int vertex in _used)
+                _pointOf[vertex] = 0;
+            _used.Clear();
+            if (_pointOf.Length < positions.Length)
+                (_pointOf, _places) = (new int[positions.Length], new Vector3[positions.Length]);
+
+            // 0 is a vertex nobody asked for yet, -1 one whose place is known.
+            for (int i = 0; i + 2 < indices.Length; i += 3)
             {
-                Vector3 far = Vector3.Abs(places[vertex]);
-                if (!(MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= PolygonMeshFile.Largest))
-                    throw new MalformedFileException($"vertex {vertex} of the model lies nowhere, or too far out");
-                Vector3 place = PolygonMesh.ZUp(places[vertex]);
-                ref int point = ref CollectionsMarshal.GetValueRefOrAddDefault(_pointAt, place, out bool there);
+                if (i % 3072 == 0)
+                    cancellation.ThrowIfCancellationRequested();
+                for (int corner = i; corner < i + 3; corner++)
+                {
+                    if (indices[corner] >= (uint)positions.Length)
+                        throw new MalformedFileException("a face of the model names a vertex that is not there");
+                    int vertex = (int)indices[corner];
+                    if (_pointOf[vertex] != 0)
+                        continue;
+                    Vector3 place = Vector3.Transform(positions[vertex], drawn.Placement.At(influences, vertex));
+                    Vector3 far = Vector3.Abs(place);
+                    if (!(MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= PolygonMeshFile.Largest))
+                        throw new MalformedFileException($"vertex {vertex} of the model lies nowhere, or too far out");
+                    _places[vertex] = PolygonMesh.ZUp(place);
+                    _pointOf[vertex] = -1;
+                    _used.Add(vertex);
+                }
+            }
+
+            const int Shown = -2;
+            for (int i = 0; i + 2 < indices.Length; i += 3)
+            {
+                (int a, int b, int c) = ((int)indices[i], (int)indices[i + 1], (int)indices[i + 2]);
+                if (HasSurface(a, b, c))
+                    _pointOf[a] = _pointOf[b] = _pointOf[c] = Shown;
+            }
+
+            _used.Sort();
+            foreach (int vertex in _used)
+            {
+                if (_pointOf[vertex] != Shown)
+                    continue;
+                ref int point = ref CollectionsMarshal.GetValueRefOrAddDefault(_pointAt, _places[vertex], out bool there);
                 if (!there)
                 {
                     point = _points.Count;
-                    _points.Add(place);
+                    _points.Add(_places[vertex]);
                 }
 
-                pointOf[vertex] = point;
+                _pointOf[vertex] = point;
             }
-
-            return pointOf;
         }
 
-        private static Vector3[] Normals(Drawn drawn)
+        private bool HasSurface(int a, int b, int c) =>
+            _places[a] != _places[b] && _places[b] != _places[c] && _places[c] != _places[a];
+
+        private static Vector3 NormalOf(Drawn drawn, Matrix4x4 whole, int vertex)
         {
             ReadOnlySpan<JointInfluences> influences = drawn.Placement.Influences(drawn.Primitive);
-            ReadOnlySpan<Vector3> normals = drawn.Primitive.Normals.Span;
-            Matrix4x4 whole = EditTools.NormalTransform(drawn.Placement.World);
-            var turned = new Vector3[normals.Length];
-            for (int vertex = 0; vertex < turned.Length; vertex++)
-            {
-                Matrix4x4 by = influences.IsEmpty ? whole : EditTools.NormalTransform(drawn.Placement.At(influences, vertex));
-                turned[vertex] = PolygonMesh.ZUp(Vector3.TransformNormal(normals[vertex], by));
-            }
-
-            return turned;
+            Matrix4x4 by = influences.IsEmpty ? whole : EditTools.NormalTransform(drawn.Placement.At(influences, vertex));
+            return PolygonMesh.ZUp(Vector3.TransformNormal(drawn.Primitive.Normals.Span[vertex], by));
         }
 
         /// <summary>The mesh's number of a material of the model, which comes along with its first face.</summary>

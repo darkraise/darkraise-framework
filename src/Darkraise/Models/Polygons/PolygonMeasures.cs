@@ -10,16 +10,20 @@ namespace Darkraise.Models.Polygons;
 /// <param name="OpenEdges">How many of them have not exactly two faces.</param>
 /// <param name="Inward">
 /// The share of its area, 0 to 1, that looks inwards: from the middle of such a triangle a ray along its normal meets an
-/// odd number of faces. The meshes of an opened file are measured each by itself.
+/// odd number of faces; one that meets more than 64 says nothing, and its triangle does not count as inward. The meshes of
+/// an opened file are measured each by itself.
 /// </param>
 [Experimental("DRMODEL001")]
 public sealed record PolygonMeasures(int Edges, int OpenEdges, double Inward)
 {
     // Past so many hits a ray runs along a face, and its count says nothing.
-    private const int MostHits = 64;
+    internal const int MostHits = 64;
 
     // How far a ray starts off its face, and goes on behind a face it has met, as a share of the mesh's size.
     private const float Off = 1e-5f;
+
+    // The same as a share of how far out the mesh lies: single precision swallows a smaller step there.
+    private const float OffFarOut = 1e-6f;
 
     /// <summary>Measures a mesh.</summary>
     /// <param name="mesh">The mesh.</param>
@@ -32,6 +36,17 @@ public sealed record PolygonMeasures(int Edges, int OpenEdges, double Inward)
         cancellationToken.ThrowIfCancellationRequested();
         (int edges, int open) = CountEdges(mesh, cancellationToken);
         return new PolygonMeasures(edges, open, InwardShare(mesh, cancellationToken));
+    }
+
+    /// <summary>How far off a face a ray has to start so that it does not meet that face again.</summary>
+    internal static float OffFace(Vector3 low, Vector3 high)
+    {
+        Vector3 size = high - low;
+        Vector3 far = Vector3.Max(Vector3.Abs(low), Vector3.Abs(high));
+        return MathF.Max(
+            Off * MathF.Max(size.X, MathF.Max(size.Y, size.Z)),
+            OffFarOut * MathF.Max(far.X, MathF.Max(far.Y, far.Z))
+        );
     }
 
     private static (int Edges, int Open) CountEdges(PolygonMesh mesh, CancellationToken cancellationToken)
@@ -86,8 +101,7 @@ public sealed record PolygonMeasures(int Edges, int OpenEdges, double Inward)
     )
     {
         MeshSurfaceIndex index = whole ?? MeshSurfaceIndex.Build(points, indices);
-        Vector3 size = index.Bounds.Max - index.Bounds.Min;
-        float off = Off * MathF.Max(size.X, MathF.Max(size.Y, size.Z));
+        float off = OffFace(index.Bounds.Min, index.Bounds.Max);
         double[] areas = new double[indices.Length / 3];
         bool[] inwards = new bool[areas.Length];
         Parallel.For(
@@ -111,7 +125,7 @@ public sealed record PolygonMeasures(int Edges, int OpenEdges, double Inward)
                     from = hit.Position + (normal * off);
                 }
 
-                inwards[t] = hits % 2 == 1;
+                inwards[t] = hits <= MostHits && hits % 2 == 1;
             }
         );
         double inward = 0;

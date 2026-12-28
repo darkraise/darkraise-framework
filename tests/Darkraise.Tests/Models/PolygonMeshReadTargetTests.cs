@@ -70,5 +70,49 @@ public sealed class PolygonMeshReadTargetTests
         }
     }
 
+    // The most bakes a file has room for, of sixteen materials that share the pictures of the bake before.
+    [Fact]
+    public void NineBakesOfManyMaterials_StayWithinTheBudgets()
+    {
+        const int Side = 4;
+        string points = string.Join(
+            ",",
+            Enumerable
+                .Range(0, Side * Side)
+                .SelectMany(i => new[] { (0f, 0f), (0.9f, 0f), (0.9f, 0.9f), (0f, 0.9f) }.Select(at => (i, at)))
+                .Select(p =>
+                    FormattableString.Invariant($"{(p.i % Side) + p.at.Item1},{(p.i / Side) + p.at.Item2},{p.at.Item1 / 9}")
+                )
+        );
+        string uvs = string.Join(
+            ",",
+            Enumerable
+                .Range(0, Side * Side)
+                .SelectMany(i => new[] { (0f, 0f), (0.9f, 0f), (0.9f, 0.9f), (0f, 0.9f) }.Select(at => (i, at)))
+                .Select(p =>
+                    FormattableString.Invariant($"{((p.i % Side) + p.at.Item1) / Side},{((p.i / Side) + p.at.Item2) / Side}")
+                )
+        );
+        IEnumerable<string> steps = Enumerable
+            .Repeat("""{"do":"bake","from":"b","size":64}""", 7)
+            .Prepend("""{"do":"keep","as":"b"}""")
+            .Prepend("""{"do":"bake","from":"a","size":64}""")
+            .Prepend("""{"do":"keep","as":"a"}""");
+        string file = $$"""
+            {"version":1,"points":[{{points}}],"sizes":[{{string.Join(",", Enumerable.Repeat(4, 16))}}],
+             "corners":[{{string.Join(",", Enumerable.Range(0, 64))}}],"uvs":[{"name":"m","values":[{{uvs}}]}],
+             "materials":[{{string.Join(",", Enumerable.Range(0, 16).Select(i => $"{{\"name\":\"m{i}\"}}"))}}],
+             "faceMaterials":[{{string.Join(",", Enumerable.Range(0, 16))}}],"steps":[{{string.Join(",", steps)}}]}
+            """;
+        byte[] input = System.Text.Encoding.UTF8.GetBytes(file);
+        Assert.True(input.Length <= PolygonMeshReadTarget.MaxFileBytes, $"{input.Length} bytes");
+        using var oracle = new FuzzOracle();
+
+        FuzzVerdict verdict = oracle.Evaluate(Target, input, FuzzOracle.TheoryDeadline);
+
+        Assert.True(verdict.Kind == FuzzKind.Pass && verdict.Message is null, $"{verdict.Kind}: {verdict.Message}");
+        Assert.True(verdict.BufferBytes > Target.Budgets.IdentifyBudget, "it bakes");
+    }
+
     private static byte[] Seed(string name) => File.ReadAllBytes(VerificationAssets.Path($"fuzz/polygon-mesh-read/seeds/{name}"));
 }

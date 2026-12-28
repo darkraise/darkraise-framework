@@ -212,16 +212,16 @@ File.WriteAllBytes(Path.Combine(folder, "new-normals.png"), pictures.Normals.Spa
 ```
 
 A mesh file may name a finished model, `"model": "chair.glb"`, in place of points and faces; `PolygonModel.Open` does the same
-to any `Model`. All its meshes become one `PolygonMesh`, with the pictures of its materials. `PolygonFormat.ModelExample` is a
-whole file for the sample. `PolygonWork` runs the steps where one needs what another left behind:
+to any `Model`. All its meshes become one `PolygonMesh`, with the pictures of its materials; `PolygonMeshFile.Notes` tells what
+was left out, such as a picture that is not there. `PolygonFormat.ModelExample` is a whole file for the sample. `PolygonWork` runs the steps where one needs what another left behind:
 
 - `SplitStep` cuts one thing out of several that stand in a row; small loose pieces go with the nearest. `TurnStep` turns about
   the up axis, and `PlaceStep` scales to a height and stands the mesh on the floor.
 - `WeldStep` joins points that lie close together; `Bare` drops everything but the shape. `MendStep` also closes small holes and
   takes fins, walls inside and loose scraps. `TurnOutStep` turns closed pieces outwards and makes the faces of open ones agree.
 - `KeepStep` keeps the mesh under a name, `UnwrapStep` lays it out on one square sheet, and `BakeStep` makes `Baked`: colours,
-  a normal map and a mask of what they cover, taken by rays from the kept mesh, the normal map of its materials included. How
-  metallic it is does not count. A mesh without normals gets those of the kept one, with an edge where that has one. The map is
+  a normal map and a mask of what they cover, taken by rays from the kept mesh, the normal map of its materials and its first
+  colour layer included; the mesh's own colour layers go. How metallic it is does not count. A mesh without normals gets those of the kept one, with an edge where that has one. The map is
   for tangents as MikkTSpace gives them (`MikkTangents`), which are Unity's; those of `ModelGeometry.ComputeTangents` differ.
 
 A step that cannot be done throws `MalformedFileException`, and one past `PolygonLimits` `ModelLimitExceededException`; both name
@@ -535,8 +535,10 @@ place in the file (such as `parts[2].rows`) and, for an unknown key, the nearest
 a `CancellationToken` as well. The files a parts file names are opened by the caller's function, or by the path overload
 beside the file, which does not keep a path inside that folder: give untrusted files to the overload with the function.
 
-A mesh file is held by `PolygonLimits`: 64 MB, 1,000,000 points and corners, after rounding too, 8 UV and 4 colour layers, 64
-materials and marks, 4,096 nodes, 16 steps, 3 levels and 1,024 rays. Each is checked before memory is taken for it, an error
+A mesh file is held by `PolygonLimits`: 64 MB, 256 MB for a model it names, 1,000,000 points and corners, after rounding too, 8
+UV and 4 colour layers, 64 materials and marks, 4,096 nodes, 16 steps, 3 levels, 1,024 rays, and pictures of 8,192 texels a
+side. The model and the pictures it names are taken from its own folder or by a whole path of this computer; a path of the
+network or of a device is refused. Each is checked before memory is taken for it, an error
 names its place in the file (`steps[0].levels`) and, for an unknown key or step, the nearest known one, and every step
 hears a `CancellationToken`.
 

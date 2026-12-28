@@ -13,6 +13,9 @@ internal static class MeshCommand
 {
     private const int PictureSize = 640;
 
+    // So many things that were left out are told one by one.
+    private const int MostNotes = 8;
+
     public static MeshAnswer Run(Arguments arguments, CancellationToken cancellationToken)
     {
         string? meshPath = arguments.Text("--out-mesh");
@@ -57,6 +60,7 @@ internal static class MeshCommand
         if ((colourPath ?? normalsPath ?? maskPath) is not null && !file.Steps.Any(step => step is BakeStep))
             throw new ArgumentsException("--colour, --normals and --mask write what the step bake makes, and the file has none");
 
+        AddNotes(file.Notes);
         var work = new PolygonWork(file.Mesh);
         steps.Done("read");
         foreach (PolygonStep step in file.Steps)
@@ -87,6 +91,7 @@ internal static class MeshCommand
         if (picturePath is not null)
         {
             using IPreparedModel shown = new SoftwareRenderer().Prepare(mesh.ToModel(cancellationToken), cancellationToken);
+            AddNotes([.. shown.Report.Notes.Select(note => note.Message)]);
             if (file.Views.Count == 0)
             {
                 using PixelBuffer picture = Draw(
@@ -136,6 +141,13 @@ internal static class MeshCommand
             string path = Path.GetFullPath(picturePath);
             string name = $"{Path.GetFileNameWithoutExtension(path)}-{view.Name}{Path.GetExtension(path)}";
             return Path.Combine(Path.GetDirectoryName(path)!, name);
+        }
+
+        void AddNotes(IReadOnlyList<string> leftOut)
+        {
+            notes.AddRange(leftOut.Take(MostNotes));
+            if (leftOut.Count > MostNotes)
+                notes.Add(string.Create(CultureInfo.InvariantCulture, $"and {leftOut.Count - MostNotes} more were left out"));
         }
 
         void WriteBaked(string name, string? path, ReadOnlyMemory<byte>? picture)

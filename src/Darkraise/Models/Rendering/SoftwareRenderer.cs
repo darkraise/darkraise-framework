@@ -16,7 +16,10 @@ public sealed class SoftwareRenderer : IModelRenderer
     public CodecRegistry Codecs { get; init; } = CodecRegistry.CreateDefault();
 
     /// <summary>The limits each texture image is decoded under; an image past them is drawn without, and reported.</summary>
-    public DecodeLimits TextureLimits { get; init; } =
+    public DecodeLimits TextureLimits { get; init; } = PictureLimits;
+
+    /// <summary>The usual <see cref="TextureLimits"/>.</summary>
+    internal static DecodeLimits PictureLimits =>
         DecodeLimits.Default with
         {
             MaxWidth = 16_384,

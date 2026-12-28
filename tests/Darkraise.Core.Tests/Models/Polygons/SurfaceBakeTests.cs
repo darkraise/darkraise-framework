@@ -124,6 +124,43 @@ public sealed class SurfaceBakeTests
     }
 
     [Fact]
+    public void TheColoursOfTheSourcesPoints_AreInThePicture_AndNoLongerOnTheMesh()
+    {
+        // Half as bright in linear light is 188 of 255.
+        PolygonMesh square = Square(Straight);
+        PolygonMesh source = Painted(square, _ => 0, [Red])
+            .With(
+                colours:
+                [
+                    new PolygonLayer<Vector4>("Colour", Enumerable.Repeat(new Vector4(0.5f, 1, 1, 1), 4).ToArray()),
+                    new PolygonLayer<Vector4>("Other", new Vector4[4]),
+                ]
+            );
+        var work = new PolygonWork(source);
+        work.Do(new KeepStep("a"));
+
+        work.Do(new BakeStep("a", 16));
+
+        byte[] picture = Pixels(work.Baked!.Colour);
+        Assert.All(Enumerable.Range(0, 256), at => Assert.Equal([188, 0, 0], picture[(at * 4)..((at * 4) + 3)]));
+        Assert.Empty(work.Mesh.Colours);
+    }
+
+    [Fact]
+    public void ALargePictureOrMargin_IsRefused_AlsoWithoutAFile()
+    {
+        PolygonMesh square = Square(Straight);
+        var work = new PolygonWork(square, new PolygonLimits { MaxTexels = 32 });
+        work.Do(new KeepStep("a"));
+
+        string said = Assert.Throws<ModelLimitExceededException>(() => work.Do(new BakeStep("a", 33))).Message;
+
+        Assert.StartsWith("steps[1]: bake: ", said, StringComparison.Ordinal);
+        Assert.Throws<ArgumentOutOfRangeException>(() => SurfaceBake.Of(square, square, new BakeStep("", 16_385)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SurfaceBake.Of(square, square, new BakeStep("", 8, Margin: 65)));
+    }
+
+    [Fact]
     public void OfWallsBehindEachOther_TheNearOneIsTaken_AndOneSeenFromBehindIsPassed()
     {
         PolygonMesh square = Square(Straight);
@@ -358,7 +395,7 @@ public sealed class SurfaceBakeTests
     }
 
     /// <summary>A picture of one colour, 4 by 4 texels.</summary>
-    private static byte[] Picture(byte red, byte green, byte blue)
+    internal static byte[] Picture(byte red, byte green, byte blue)
     {
         byte[] texels = [.. Enumerable.Repeat(new[] { red, green, blue }, 16).SelectMany(texel => texel)];
         using PixelBuffer buffer = PixelBuffer.Wrap(texels, 4, 4, PixelFormat.Rgb8, 12);

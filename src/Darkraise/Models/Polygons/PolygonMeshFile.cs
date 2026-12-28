@@ -50,8 +50,14 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     /// <summary>The pictures it asks for; none for the usual one.</summary>
     public IReadOnlyList<PolygonView> Views { get; init; } = [];
 
-    /// <summary>The files that were read for it beside itself: the model and the pictures it names.</summary>
+    /// <summary>
+    /// The files that were read for it beside itself, as full paths: the model, the buffers, materials and pictures which that
+    /// names, and the pictures it names itself.
+    /// </summary>
     public IReadOnlyList<string> FilesRead { get; init; } = [];
+
+    /// <summary>What was left out of the model, such as a picture that is not there; clips and cameras are not told.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
 
     /// <summary>Reads a mesh file.</summary>
     /// <param name="path">The file.</param>
@@ -98,10 +104,10 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         string? name = root.Find("name") is FileNode given ? ReadName(given) : null;
         PolygonMesh mesh;
         string[] read = [];
+        string[] notes = [];
         if (root.Find("model") is FileNode model)
         {
-            (mesh, string path) = ReadModel(root, model, name, folder, limits, cancellationToken);
-            read = [path];
+            (mesh, read, notes) = ReadModel(root, model, name, folder, limits, cancellationToken);
         }
         else
         {
@@ -110,7 +116,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
         if (root.Find("pictures") is FileNode pictures)
         {
-            (mesh, string[] seen) = Dress(mesh, pictures, folder, limits);
+            (mesh, string[] seen) = Dress(mesh, pictures, folder, limits, cancellationToken);
             read = [.. read, .. seen];
         }
 
@@ -120,6 +126,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         var made = new PolygonMeshFile(mesh, [.. steps.Select(step => ReadStep(step, state, limits))])
         {
             FilesRead = read,
+            Notes = notes,
             Views = [.. views.Select(view => ReadView(view, limits))],
         };
         // Their names become names of files, of which Windows takes two that differ in their case alone for one.
@@ -128,7 +135,13 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     }
 
     /// <summary>Puts the pictures on every material of a mesh that has none yet.</summary>
-    private static (PolygonMesh Mesh, string[] Read) Dress(PolygonMesh mesh, FileNode node, string? folder, PolygonLimits limits)
+    private static (PolygonMesh Mesh, string[] Read) Dress(
+        PolygonMesh mesh,
+        FileNode node,
+        string? folder,
+        PolygonLimits limits,
+        CancellationToken cancellationToken
+    )
     {
         node.Allow(PolygonFormat.PictureKeys);
         if (mesh.Uvs.Count == 0)
@@ -170,7 +183,14 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 byte[] bytes = new byte[source.Length];
                 _ = source.ReadAt(0, bytes);
                 read.Add(path);
-                return new PolygonPicture(bytes, TextureSampler.Default);
+                var picture = new PolygonPicture(bytes, TextureSampler.Default);
+                // Opened once here, so that one that cannot be read is told at its place and not drawn without a word.
+                picture.Open(cancellationToken).Dispose();
+                return picture;
+            }
+            catch (Exception e) when (e is ImagingException and not ModelLimitExceededException or InvalidDataException)
+            {
+                throw new MalformedFileException($"{given.Place}: {given.String()} cannot be read as a picture: {e.Message}", e);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -215,12 +235,16 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         string given = node.String();
         if (folder is null)
             throw node.Refuse($"only a mesh file on disk can name a {what}: it is looked for beside that file");
-        return given.Length > 0 && !given.Contains('\0', StringComparison.Ordinal)
-            ? Path.GetFullPath(Path.Combine(folder, given))
-            : throw node.Refuse($"the path of a {what} file is expected here");
+        if (given.Length == 0 || given.Contains('\0', StringComparison.Ordinal))
+            throw node.Refuse($"the path of a {what} file is expected here");
+        // Such a path reaches another computer or a device: a mesh file from elsewhere must not make this one call there.
+        string start = given.Replace('/', '\\');
+        if (start.StartsWith(@"\\", StringComparison.Ordinal) || start.StartsWith(@"\??\", StringComparison.Ordinal))
+            throw node.Refuse($"a {what} on this computer is expected here, not a path of the network or of a device");
+        return Path.GetFullPath(Path.Combine(folder, given));
     }
 
-    private static (PolygonMesh Mesh, string Path) ReadModel(
+    private static (PolygonMesh Mesh, string[] Read, string[] Notes) ReadModel(
         FileNode root,
         FileNode node,
         string? name,
@@ -242,8 +266,18 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             using IByteSource source = ByteSource.FromFile(path);
             if (source.Length > limits.MaxModelBytes)
                 throw new ModelLimitExceededException($"it has {source.Length} bytes, allowed are {limits.MaxModelBytes}");
+            var read = new List<string> { path };
+            string beside = Path.GetDirectoryName(path) ?? "";
             var options = new ModelReadOptions
             {
+                ResolveFile = relative =>
+                {
+                    string at = Path.GetFullPath(Path.Combine(beside, relative));
+                    if (!File.Exists(at))
+                        return null;
+                    read.Add(at);
+                    return ByteSource.FromFile(at);
+                },
                 Limits = new ModelLimits
                 {
                     MaxInputBytes = limits.MaxModelBytes,
@@ -255,7 +289,13 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             };
             Model model = ModelReaderRegistry.CreateDefault().ReadFile(path, options, cancellationToken);
             name ??= PolygonModel.CleanName(Path.GetFileNameWithoutExtension(path), "mesh");
-            return (PolygonModel.Open(model, name, limits, cancellationToken), path);
+            IEnumerable<string> notes = model
+                .Report.Notes.Where(note =>
+                    note.Kind is not (ModelLoadNoteKind.SkippedCamera or ModelLoadNoteKind.SkippedAnimation)
+                )
+                .Select(note => note.Message)
+                .Distinct();
+            return (PolygonModel.Open(model, name, limits, cancellationToken), [.. read], [.. notes]);
         }
         catch (ModelLimitExceededException e)
         {

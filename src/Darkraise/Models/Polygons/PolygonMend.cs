@@ -199,7 +199,8 @@ internal sealed class PolygonMend
     {
         int inside = 0;
         int samples = Math.Min(PatchSamples, triangles.Length);
-        float off = 1e-5f * _mesh.Largest();
+        (Vector3 low, Vector3 high) = _mesh.Bounds();
+        float off = PolygonMeasures.OffFace(low, high);
         for (int i = 0; i < samples; i++)
         {
             int t = triangles[(int)((long)i * triangles.Length / samples)];

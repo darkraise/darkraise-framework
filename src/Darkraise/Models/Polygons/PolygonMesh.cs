@@ -1,6 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
+using Darkraise.Models.Rendering;
 using Darkraise.Models.Wavefront;
 
 namespace Darkraise.Models.Polygons;
@@ -48,7 +53,7 @@ public sealed class PolygonMesh
 
     /// <summary>
     /// The mesh of the opened file each face came from, or empty when all are of one. <see cref="PolygonMeasures"/> takes
-    /// each by itself; a step that makes other faces forgets it.
+    /// each by itself. A step that takes, joins or cuts faces keeps it; one that makes others, as soften and reduce, forgets it.
     /// </summary>
     internal ReadOnlyMemory<int> FaceMeshes { get; init; }
 
@@ -76,6 +81,7 @@ public sealed class PolygonMesh
         };
         var images = new List<ModelImage>();
         var textures = new List<ModelTexture>();
+        var imageOf = new Dictionary<ReadOnlyMemory<byte>, int>();
         return new Model
         {
             Nodes = [root, .. Nodes.Select(ToModelNode)],
@@ -102,8 +108,14 @@ public sealed class PolygonMesh
         {
             if (picture is null || picture.Layer >= Uvs.Count)
                 return null;
-            images.Add(new ModelImage { Data = picture.Data });
-            textures.Add(new ModelTexture(images.Count - 1, picture.Sampler));
+            // One image for all materials that share it, since each is decoded by itself.
+            if (!imageOf.TryGetValue(picture.Data, out int image))
+            {
+                imageOf[picture.Data] = image = images.Count;
+                images.Add(new ModelImage { Data = picture.Data });
+            }
+
+            textures.Add(new ModelTexture(image, picture.Sampler));
             return new TextureSlot(textures.Count - 1, picture.Layer);
         }
     }
@@ -394,7 +406,19 @@ public sealed record PolygonMaterial(string Name, Vector3 Colour)
 /// <param name="Layer">The UV layer it lies on, from 0.</param>
 /// <param name="Strength">How strong the bumps of a normal map are.</param>
 [Experimental("DRMODEL001")]
-public sealed record PolygonPicture(ReadOnlyMemory<byte> Data, TextureSampler Sampler, int Layer = 0, float Strength = 1);
+public sealed record PolygonPicture(ReadOnlyMemory<byte> Data, TextureSampler Sampler, int Layer = 0, float Strength = 1)
+{
+    /// <summary>Its texels, as large as the renderer takes them at most.</summary>
+    internal PixelBuffer Open(CancellationToken cancellationToken) =>
+        CodecRegistry
+            .CreateDefault()
+            .DecodeToBuffer(
+                ByteSource.FromMemory(Data),
+                target: PixelFormat.Rgba8,
+                limits: SoftwareRenderer.PictureLimits,
+                cancellationToken: cancellationToken
+            );
+}
 
 /// <summary>A layer of a <see cref="PolygonMesh"/>: a value for each corner.</summary>
 /// <typeparam name="T">The kind of value.</typeparam>

@@ -192,7 +192,9 @@ public static class ModelPicking
     /// <param name="y">The point's distance from the image's top edge.</param>
     /// <param name="width">The image's width, in the unit of <paramref name="x"/>.</param>
     /// <param name="height">The image's height, in the unit of <paramref name="y"/>.</param>
-    /// <returns>The ray, from the camera's position.</returns>
+    /// <returns>
+    /// The ray: from the camera's position, or for a parallel camera from the point beside it that this place of the image shows.
+    /// </returns>
     public static Ray RayThrough(ModelCamera camera, float x, float y, float width, float height)
     {
         ArgumentNullException.ThrowIfNull(camera);

@@ -170,6 +170,36 @@ public sealed class DlenderMeshTests : IDisposable
     }
 
     [Fact]
+    public void WhatAModelNames_IsNoTargetEither_AndWhatIsMissingIsTold()
+    {
+        File.WriteAllText(
+            In("sheet.obj"),
+            "mtllib sheet.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0.5\nvt 0 0\nvt 1 0\nvt 0 1\nusemtl oak\nf 1/1 2/2 3/3\n"
+        );
+        File.WriteAllText(In("sheet.mtl"), "newmtl oak\nKd 1 1 1\nmap_Kd oak.png\n");
+        string sheet = Write("sheet.json", """{ "version": 1, "model": "sheet.obj" }""");
+
+        (int code, JsonElement answer) = Run("mesh", sheet, "--picture", In("seen.png"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Contains("oak.png", Assert.Single(Texts(answer.GetProperty("notes"))), StringComparison.Ordinal);
+        File.Copy(In("seen.png"), In("oak.png"));
+        byte[] before = File.ReadAllBytes(In("oak.png"));
+        Assert.Equal(2, Run("mesh", sheet, "--picture", In("OAK.png")).Code);
+        Assert.Equal(2, Run("mesh", sheet, "--out-mesh", In("sheet.mtl")).Code);
+        Assert.Equal(before, File.ReadAllBytes(In("oak.png")));
+        (code, answer) = Run("mesh", sheet, "--picture", In("seen.png"));
+        Assert.True(code == 0, answer.ToString());
+        Assert.False(answer.TryGetProperty("notes", out _));
+
+        // A picture that is there and is none is told too, by what draws it.
+        File.WriteAllBytes(In("oak.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3]);
+        (code, answer) = Run("mesh", sheet, "--picture", In("seen.png"));
+        Assert.True(code == 0, answer.ToString());
+        Assert.Single(Texts(answer.GetProperty("notes")));
+    }
+
+    [Fact]
     public void Steps_AreDoneInTheFilesOrder()
     {
         string shadeFirst = Write(

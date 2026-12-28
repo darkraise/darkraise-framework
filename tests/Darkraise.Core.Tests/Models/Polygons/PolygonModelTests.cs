@@ -159,6 +159,69 @@ public sealed class PolygonModelTests
     }
 
     [Fact]
+    public void AVertexThatNoFaceShows_IsNoPartOfTheMesh()
+    {
+        var part = new MeshPrimitive
+        {
+            Positions = new Vector3[] { new(float.NaN, 0, 0), new(0, 0, 0), new(1, 0, 0), new(5, 5, 5), new(0, 1, 0) },
+            Indices = new uint[] { 1, 2, 4, 1, 1, 3 },
+        };
+
+        PolygonMesh mesh = PolygonModel.Open(Of([new ModelNode { Mesh = 0 }], part));
+
+        Assert.Equal(3, mesh.Points.Length);
+        Assert.Equal([0, 1, 2], mesh.Corners.ToArray());
+    }
+
+    [Fact]
+    public void ManyNodesOnOneLongList_CostWhatTheyShow()
+    {
+        // 400 nodes each draw one triangle out of 200,000 vertices: placed whole each time, that is a gigabyte.
+        Vector3[] places = new Vector3[200_000];
+        (places[^2], places[^1]) = (Vector3.UnitX, Vector3.UnitY);
+        var part = new MeshPrimitive { Positions = places, Indices = new uint[] { 0, 199_998, 199_999 } };
+        ModelNode[] nodes =
+        [
+            .. Enumerable
+                .Range(0, 400)
+                .Select(i => new ModelNode { Mesh = 0, LocalTransform = Matrix4x4.CreateTranslation(0, 0, i) }),
+        ];
+        Model model = Of(nodes, part);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        PolygonMesh mesh = PolygonModel.Open(model);
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 32 * 1024 * 1024);
+        Assert.Equal(1_200, mesh.Points.Length);
+    }
+
+    [Fact]
+    public void MaterialsThatShareAPicture_ShareOneImage()
+    {
+        var picture = new PolygonPicture(Red, TextureSampler.Default);
+        PolygonMesh square = Polygons.With(Polygons.Grid(2, 1), new Vector2[8]);
+        var mesh = new PolygonMesh
+        {
+            Name = "two",
+            Points = square.Points,
+            Sizes = square.Sizes,
+            Corners = square.Corners,
+            Uvs = square.Uvs,
+            FaceMaterials = new[] { 0, 1 },
+            Materials =
+            [
+                new PolygonMaterial("a", Vector3.One) { ColourPicture = picture },
+                new PolygonMaterial("b", Vector3.UnitX) { ColourPicture = picture with { Layer = 0 } },
+            ],
+        };
+
+        Model model = mesh.ToModel();
+
+        Assert.Equal(Red, Assert.Single(model.Images).Data.ToArray());
+        Assert.All(model.Materials, m => Assert.Equal(0, model.Textures[m.BaseColorTexture!.Value.Texture].Image));
+    }
+
+    [Fact]
     public void MoreThanAllowed_IsRefused_AndAStopIsHeard()
     {
         Model model = Of([new ModelNode { Mesh = 0 }, new ModelNode { Mesh = 0 }], Triangle());

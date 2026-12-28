@@ -81,6 +81,27 @@ public sealed class PolygonWorkTests
         MalformedFileException refused = Assert.Throws<MalformedFileException>(() => work.Do(new PlaceStep(1)));
 
         Assert.StartsWith("steps[1]: place: ", refused.Message);
+        // What a turn in space leaves over of a flat sheet is no height either.
+        Assert.Throws<MalformedFileException>(() => Do(Grid(2, 2, (x, _) => x * 1e-7f), new PlaceStep(1)));
+        Assert.Equal(1, Do(Grid(2, 2, (x, _) => x * 1e-5f), new PlaceStep(1)).Points.ToArray().Max(p => p.Z));
+    }
+
+    [Fact]
+    public void APlace_NeverPutsAnythingFartherOutThanAFileMayHold()
+    {
+        PolygonMesh wide = Of([new(0, 0, 0), new(1000, 0, 0), new(0, 1, 0.01f)], [0, 1, 2]);
+        PolygonMesh small = Scaled(Cube(), 1e-35f);
+        PolygonMesh far = Cube().With(nodes: [new PolygonNode("far", new Vector3(0, 0, 1e6f), Quaternion.Identity, 1)]);
+
+        foreach (
+            PolygonMesh mesh in new[] { wide, far, small.With(nodes: [far.Nodes[0] with { Place = default, Scale = 1e6f }]) }
+        )
+        {
+            string said = Assert.Throws<ModelLimitExceededException>(() => Do(mesh, new PlaceStep(1000))).Message;
+            Assert.StartsWith("steps[0]: place: ", said, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(1000, Do(small, new PlaceStep(1000)).Points.ToArray().Max(p => p.Z));
     }
 
     [Fact]
@@ -166,6 +187,22 @@ public sealed class PolygonWorkTests
     }
 
     [Fact]
+    public void AFaceOfVeryManyCorners_IsWeldedAtOnce()
+    {
+        const int Count = 300_000;
+        Vector3[] ring =
+        [
+            .. Enumerable
+                .Range(0, Count)
+                .Select(i => 1000 * new Vector3(MathF.Cos(i * MathF.Tau / Count), MathF.Sin(i * MathF.Tau / Count), 0)),
+        ];
+
+        PolygonMesh welded = Do(Of(ring, [.. Enumerable.Range(0, Count)]), new WeldStep(0));
+
+        Assert.InRange(welded.TriangleCount, Count / 2, Count - 2);
+    }
+
+    [Fact]
     public void AfterAWeld_NoTwoPointsLieWithinItsReach()
     {
         var dice = new Random(3);
@@ -213,6 +250,32 @@ public sealed class PolygonWorkTests
         Assert.Equal(.2, nested.Inward, 1e-6);
         Assert.Equal(new PolygonMeasures(12, 8, 0), PolygonMeasures.Of(Grid(2, 2)));
         Assert.Throws<OperationCanceledException>(() => PolygonMeasures.Of(cube, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    public void FarFromTheOrigin_AMeshIsMeasuredAndMendedAsNearIt()
+    {
+        PolygonMesh near = Triangled(Scaled(Together(Cube(), Scaled(Cube(), 0.5f)), 0.01f));
+        PolygonMesh far = Scaled(near, 1, new Vector3(1000, -1000, 1000));
+
+        Assert.Equal(0, PolygonMeasures.Of(Scaled(Cube(), 0.01f, new Vector3(1000))).Inward);
+        Assert.Equal(PolygonMeasures.Of(near).Inward, PolygonMeasures.Of(far).Inward, 1e-3);
+        var mend = new MendStep(1e-6f, 32, 0);
+        Assert.Equal(Do(near, mend).TriangleCount, Do(far, mend).TriangleCount);
+    }
+
+    [Fact]
+    public void ARayThroughMoreFacesThanAreCounted_SaysNothing()
+    {
+        // Seventy cubes in each other: the ray of the innermost goes through 69 faces.
+        const int Count = 70;
+        PolygonMesh nested = Together([.. Enumerable.Range(0, Count).Select(i => Scaled(Cube(), 1 + (i * 0.1f)))]);
+        double[] areas = [.. Enumerable.Range(0, Count).Select(i => Math.Pow(1 + (i * 0.1), 2))];
+        double turned = areas
+            .Where((_, i) => Count - 1 - i is int hits && hits <= PolygonMeasures.MostHits && hits % 2 == 1)
+            .Sum();
+
+        Assert.Equal(turned / areas.Sum(), PolygonMeasures.Of(nested).Inward, 1e-6);
     }
 
     [Fact]
@@ -294,6 +357,42 @@ public sealed class PolygonWorkTests
     }
 
     [Fact]
+    public void EveryFileOfAModel_IsNamed_AndWhatIsMissingIsTold()
+    {
+        using var folder = new TemporaryFolder();
+        folder.Write("cube.gltf", Gltf);
+        folder.Write("cube.bin", Bin);
+        folder.Write("cube.json", """{ "version": 1, "model": "cube.gltf" }""");
+
+        PolygonMeshFile without = PolygonMeshFile.Read(folder.Path("cube.json"));
+        folder.Write("oak.png", SurfaceBakeTests.Picture(1, 2, 3));
+        PolygonMeshFile whole = PolygonMeshFile.Read(folder.Path("cube.json"));
+
+        Assert.Equal([folder.Path("cube.gltf"), folder.Path("cube.bin")], without.FilesRead);
+        Assert.Contains("oak.png", Assert.Single(without.Notes), StringComparison.Ordinal);
+        Assert.Equal(folder.Path("cube.gltf"), whole.FilesRead[0]);
+        Assert.Equal([folder.Path("cube.bin"), folder.Path("oak.png")], whole.FilesRead.Skip(1).Distinct().Order());
+        Assert.Empty(whole.Notes);
+        Assert.NotNull(whole.Mesh.Materials[0].ColourPicture);
+    }
+
+    [Theory]
+    [InlineData("//host/share/cube.glb")]
+    [InlineData(@"\\host\share\cube.glb")]
+    [InlineData(@"\\?\C:\cube.glb")]
+    [InlineData("//./pipe/cube")]
+    [InlineData(@"\??\C:\cube.glb")]
+    public void APathOfTheNetworkOrOfADevice_IsRefused_BeforeItIsAsked(string path)
+    {
+        using var folder = new TemporaryFolder();
+        folder.Write("mesh.json", $$"""{ "version": 1, "model": "{{path.Replace("\\", "\\\\", StringComparison.Ordinal)}}" }""");
+
+        string said = Assert.Throws<MalformedFileException>(() => PolygonMeshFile.Read(folder.Path("mesh.json"))).Message;
+
+        Assert.StartsWith("model: a model on this computer is expected here", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WithoutAFolder_AModelIsRefused()
     {
         MalformedFileException refused = Assert.Throws<MalformedFileException>(() =>
@@ -310,6 +409,25 @@ public sealed class PolygonWorkTests
             work.Do(step);
         return work.Mesh;
     }
+
+    /// <summary>One triangle with a buffer and a picture beside it.</summary>
+    private const string Gltf = """
+        { "asset": { "version": "2.0" }, "scene": 0, "scenes": [{ "nodes": [0] }], "nodes": [{ "mesh": 0 }],
+          "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 2, "material": 0 }] }],
+          "accessors": [{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0] },
+            { "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2" },
+            { "bufferView": 2, "componentType": 5123, "count": 3, "type": "SCALAR" }],
+          "bufferViews": [{ "buffer": 0, "byteLength": 36 }, { "buffer": 0, "byteOffset": 36, "byteLength": 24 },
+            { "buffer": 0, "byteOffset": 60, "byteLength": 6 }],
+          "buffers": [{ "uri": "cube.bin", "byteLength": 66 }], "images": [{ "uri": "oak.png" }], "textures": [{ "source": 0 }],
+          "materials": [{ "name": "oak", "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 } } }] }
+        """;
+
+    private static byte[] Bin =>
+        [
+            .. new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1 }.SelectMany(BitConverter.GetBytes),
+            .. new ushort[] { 0, 1, 2 }.SelectMany(BitConverter.GetBytes),
+        ];
 
     private static byte[] Glb(Model model)
     {

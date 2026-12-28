@@ -32,6 +32,9 @@ public static class SurfaceBake
     /// <summary>The widest margin, in texels.</summary>
     internal const int LargestMargin = 64;
 
+    /// <summary>The longest side of the pictures, in texels, whatever the limits say.</summary>
+    internal const int LargestSize = 16_384;
+
     // The rows of texels one thread does at a time.
     private const int BandRows = 16;
 
@@ -83,8 +86,7 @@ public static class SurfaceBake
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(step);
-        ArgumentOutOfRangeException.ThrowIfLessThan(step.Size, 1, nameof(step));
-        ArgumentOutOfRangeException.ThrowIfLessThan(step.Margin, 0, nameof(step));
+        CheckStep(step);
         mesh.Check();
         source.Check();
         if (mesh.Uvs.Count == 0)
@@ -104,6 +106,7 @@ public static class SurfaceBake
         CancellationToken cancellationToken
     )
     {
+        CheckStep(step);
         mesh.Check();
         source.Check();
         var from = new Source(source, cancellationToken);
@@ -111,6 +114,14 @@ public static class SurfaceBake
         if (mesh.Normals.Length == 0)
             mesh = mesh.With(normals: NormalsFrom(mesh, from, step, options));
         return (mesh, Of(mesh, from, step, options));
+    }
+
+    private static void CheckStep(BakeStep step)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(step.Size, 1, nameof(step));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(step.Size, LargestSize, nameof(step));
+        ArgumentOutOfRangeException.ThrowIfLessThan(step.Margin, 0, nameof(step));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(step.Margin, LargestMargin, nameof(step));
     }
 
     private static BakedPictures Of(PolygonMesh mesh, Source from, BakeStep step, ParallelOptions options)
@@ -132,7 +143,7 @@ public static class SurfaceBake
             band =>
             {
                 int first = band * BandRows;
-                int[] owners = sheet.Owners(bands[band], first, Math.Min(BandRows, size - first));
+                int[] owners = sheet.Owners(bands[band], first, Math.Min(BandRows, size - first), cancellationToken);
                 for (int texel = 0; texel < owners.Length / Spots.Length; texel++)
                 {
                     if ((texel & 0xFF) == 0)
@@ -269,18 +280,20 @@ public static class SurfaceBake
     /// <summary>The corners of a mesh, three a triangle.</summary>
     private sealed class Triangles
     {
-        private readonly Lazy<Vector4[]> _tangents;
+        private readonly PolygonMesh _mesh;
+        private readonly CancellationToken _cancellation;
+        private readonly Dictionary<int, Vector2[]> _uvs = [];
+        private readonly Dictionary<int, Vector4[]> _tangents = [];
 
-        public Triangles(PolygonMesh mesh, int layer, CancellationToken cancellationToken)
+        public Triangles(PolygonMesh mesh, CancellationToken cancellationToken)
         {
+            (_mesh, _cancellation) = (mesh, cancellationToken);
             (List<int> cut, List<int> faceOf) = PolygonMesh.Triangles(mesh, cancellationToken);
             Corners = [.. cut];
             Materials = [.. faceOf.Select(mesh.MaterialOf)];
             Positions = Array.ConvertAll(Corners, corner => mesh.Points.Span[mesh.Corners.Span[corner]]);
             ReadOnlyMemory<Vector3> normals = mesh.Normals.Length == 0 ? NormalsOf(mesh, cancellationToken) : mesh.Normals;
             Normals = Array.ConvertAll(Corners, corner => normals.Span[corner]);
-            Uvs = mesh.Uvs.Count == 0 ? [] : UvsOf(mesh, layer);
-            _tangents = new(() => MikkTangents.Of(Positions, Normals, Uvs, cancellationToken));
         }
 
         public int[] Corners { get; }
@@ -291,12 +304,21 @@ public static class SurfaceBake
 
         public Vector3[] Normals { get; }
 
-        public Vector2[] Uvs { get; }
+        /// <summary>The UVs of a layer; made once, however many materials ask.</summary>
+        public Vector2[] UvsOf(int layer)
+        {
+            if (!_uvs.TryGetValue(layer, out Vector2[]? uvs))
+                _uvs[layer] = uvs = Array.ConvertAll(Corners, corner => _mesh.Uvs[layer].Values.Span[corner]);
+            return uvs;
+        }
 
-        public Vector4[] Tangents => _tangents.Value;
-
-        public Vector2[] UvsOf(PolygonMesh mesh, int layer) =>
-            Array.ConvertAll(Corners, corner => mesh.Uvs[layer].Values.Span[corner]);
+        /// <summary>The tangents for the UVs of a layer; made once too.</summary>
+        public Vector4[] TangentsOf(int layer)
+        {
+            if (!_tangents.TryGetValue(layer, out Vector4[]? tangents))
+                _tangents[layer] = tangents = MikkTangents.Of(Positions, Normals, UvsOf(layer), _cancellation);
+            return tangents;
+        }
     }
 
     /// <summary>The mesh that gets the pictures, as it lies on them.</summary>
@@ -310,9 +332,9 @@ public static class SurfaceBake
         public Sheet(PolygonMesh mesh, int size, CancellationToken cancellationToken)
         {
             _size = size;
-            _of = new Triangles(mesh, 0, cancellationToken);
-            _tangents = _of.Tangents;
-            _texels = Array.ConvertAll(_of.Uvs, uv => new Vector2(uv.X, 1 - uv.Y) * size);
+            _of = new Triangles(mesh, cancellationToken);
+            _tangents = _of.TangentsOf(0);
+            _texels = Array.ConvertAll(_of.UvsOf(0), uv => new Vector2(uv.X, 1 - uv.Y) * size);
         }
 
         /// <summary>For each so many rows the triangles that may lie there.</summary>
@@ -336,12 +358,13 @@ public static class SurfaceBake
         }
 
         /// <summary>For each sample of the texels of some rows the first triangle it lies in, or -1.</summary>
-        public int[] Owners(List<int> triangles, int first, int rows)
+        public int[] Owners(List<int> triangles, int first, int rows, CancellationToken cancellationToken)
         {
             int[] owners = new int[rows * _size * Spots.Length];
             Array.Fill(owners, -1);
             foreach (int triangle in triangles)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 (Vector2 low, Vector2 high) = Box(triangle);
                 (int left, int right) = ((int)MathF.Max(low.X, 0), (int)MathF.Min(high.X, _size - 1));
                 (int top, int bottom) = ((int)MathF.Max(low.Y, first), (int)MathF.Min(high.Y, first + rows - 1));
@@ -395,18 +418,26 @@ public static class SurfaceBake
         private readonly MeshSurfaceIndex _index;
         private readonly Skin[] _skins;
 
+        // The colours of the first layer, which the renderer too lays over those of the materials; none when there is none.
+        private readonly Vector3[] _colours;
+
         public Source(PolygonMesh mesh, CancellationToken cancellationToken)
         {
-            _of = new Triangles(mesh, 0, cancellationToken);
+            _of = new Triangles(mesh, cancellationToken);
+            _colours =
+                mesh.Colours.Count == 0
+                    ? []
+                    : Array.ConvertAll(_of.Corners, corner => mesh.Colours[0].Values.Span[corner].AsVector3());
             uint[] points = Array.ConvertAll(_of.Corners, corner => (uint)mesh.Corners.Span[corner]);
             _index = MeshSurfaceIndex.Build(mesh.Points, points);
             if (_index.TriangleCount == 0)
                 throw new MalformedFileException("the mesh to bake from has no surface");
             var used = new HashSet<int>(_of.Materials);
+            var pictures = new Dictionary<(ReadOnlyMemory<byte> Data, bool Srgb), SoftwareTexture>();
             _skins =
             [
                 .. mesh.Materials.Select(
-                    (material, i) => used.Contains(i) ? new Skin(mesh, material, _of, cancellationToken) : default
+                    (material, i) => used.Contains(i) ? new Skin(mesh, material, _of, pictures, cancellationToken) : default
                 ),
             ];
         }
@@ -421,7 +452,10 @@ public static class SurfaceBake
             int a = hit.Triangle * 3;
             Vector3 own = Facing(hit);
             Skin skin = _skins[_of.Materials[hit.Triangle]];
-            return (skin.Colour(a, hit.Barycentric), skin.Normal(a, hit.Barycentric, own));
+            Vector3 colour = skin.Colour(a, hit.Barycentric);
+            if (_colours.Length > 0)
+                colour *= Between(_colours, a, hit.Barycentric);
+            return (colour, skin.Normal(a, hit.Barycentric, own));
         }
 
         /// <summary>The normal alone, as the corners have it, without the normal map.</summary>
@@ -475,25 +509,38 @@ public static class SurfaceBake
         private readonly TextureSampler _normalSampler = TextureSampler.Default;
         private readonly float _strength;
 
-        public Skin(PolygonMesh mesh, PolygonMaterial material, Triangles of, CancellationToken cancellationToken)
+        public Skin(
+            PolygonMesh mesh,
+            PolygonMaterial material,
+            Triangles of,
+            Dictionary<(ReadOnlyMemory<byte> Data, bool Srgb), SoftwareTexture> pictures,
+            CancellationToken cancellationToken
+        )
         {
             _tint = material.Colour;
             if (material.ColourPicture is PolygonPicture colour && colour.Layer < mesh.Uvs.Count)
             {
-                _colourUvs = of.UvsOf(mesh, colour.Layer);
-                _colour = Decode(colour, material.Name, srgb: true, cancellationToken);
+                _colourUvs = of.UvsOf(colour.Layer);
+                _colour = Decoded(colour, srgb: true);
                 _colourSampler = colour.Sampler;
             }
 
             if (material.NormalPicture is PolygonPicture bumps && bumps.Layer < mesh.Uvs.Count)
             {
-                _normalUvs = of.UvsOf(mesh, bumps.Layer);
+                _normalUvs = of.UvsOf(bumps.Layer);
                 _normals = of.Normals;
-                _tangents =
-                    bumps.Layer == 0 ? of.Tangents : MikkTangents.Of(of.Positions, of.Normals, _normalUvs, cancellationToken);
-                _normal = Decode(bumps, material.Name, srgb: false, cancellationToken);
+                _tangents = of.TangentsOf(bumps.Layer);
+                _normal = Decoded(bumps, srgb: false);
                 _normalSampler = bumps.Sampler;
                 _strength = bumps.Strength;
+            }
+
+            // Many materials share a picture, and it is large once it is open.
+            SoftwareTexture Decoded(PolygonPicture picture, bool srgb)
+            {
+                if (!pictures.TryGetValue((picture.Data, srgb), out SoftwareTexture? texture))
+                    pictures[(picture.Data, srgb)] = texture = Decode(picture, material.Name, srgb, cancellationToken);
+                return texture;
             }
         }
 
@@ -536,13 +583,7 @@ public static class SurfaceBake
         {
             try
             {
-                using PixelBuffer pixels = CodecRegistry
-                    .CreateDefault()
-                    .DecodeToBuffer(
-                        ByteSource.FromMemory(picture.Data),
-                        target: PixelFormat.Rgba8,
-                        cancellationToken: cancellationToken
-                    );
+                using PixelBuffer pixels = picture.Open(cancellationToken);
                 return SoftwareTexture.Create(pixels, srgb, cancellationToken);
             }
             catch (Exception error) when (error is ImagingException or InvalidDataException or EndOfStreamException)
@@ -613,6 +654,7 @@ public static class SurfaceBake
                 left = left[1..];
                 for (int at = 0; at < side.Count; at++)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     for (int other = left.Length - 1; other >= 0; other--)
                     {
                         if (Vector3.Dot(seen[side[at]], seen[left[other]]) < SameSide)

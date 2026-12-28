@@ -123,14 +123,16 @@ public sealed class PolygonViewTests : IDisposable
     [Fact]
     public void Pictures_DressAMeshThatNamesNone()
     {
-        File.WriteAllBytes(In("a.png"), [1, 2]);
-        File.WriteAllBytes(In("b.png"), [3]);
+        byte[] colour = SurfaceBakeTests.Picture(1, 2, 3);
+        byte[] normals = SurfaceBakeTests.Picture(128, 128, 255);
+        File.WriteAllBytes(In("a.png"), colour);
+        File.WriteAllBytes(In("b.png"), normals);
 
         PolygonMeshFile file = ReadHere($$"""{{Sheet}}, "pictures": { "colour": "a.png", "normals": "./b.png" }""");
 
         PolygonMaterial material = Assert.Single(file.Mesh.Materials);
-        Assert.Equal([1, 2], material.ColourPicture!.Data.ToArray());
-        Assert.Equal([3], material.NormalPicture!.Data.ToArray());
+        Assert.Equal(colour, material.ColourPicture!.Data.ToArray());
+        Assert.Equal(normals, material.NormalPicture!.Data.ToArray());
         Assert.Equal(Vector3.One, material.Colour);
         Assert.Equal([In("a.png"), In("b.png")], file.FilesRead);
     }
@@ -141,6 +143,8 @@ public sealed class PolygonViewTests : IDisposable
         File.WriteAllBytes(In("a.png"), [1, 2]);
 
         Refuses($$"""{{Sheet}}, "pictures": { "colour": "gone.png" }""", "pictures.colour: gone.png");
+        Refuses($$"""{{Sheet}}, "pictures": { "colour": "a.png" }""", "pictures.colour: a.png cannot be read as a picture");
+        Refuses($$"""{{Sheet}}, "pictures": { "colour": "//host/share/a.png" }""", "pictures.colour: a picture on this computer");
         Refuses($$"""{{Sheet}}, "pictures": { "colour": "" }""", "pictures.colour");
         Refuses($$"""{{Sheet}}, "pictures": { }""", "pictures: ");
         Refuses($$"""{{Triangle}}, "pictures": { "colour": "a.png" }""", "no UV layer");

@@ -123,8 +123,9 @@ public static class PolygonFormat
         Keys of the file; version and either model or points, sizes, corners and materials have to be there:
           version        1
           name           a text; when missing the name of the model's file, or "mesh"
-          model          the path of a GLB, glTF, FBX or OBJ file, from the folder of this one. All its meshes become one
-                         mesh, with their materials and pictures. The keys from points to nodes are then left out
+          model          the path of a GLB, glTF, FBX or OBJ file of up to 256 MB and 1,000,000 corners: from the folder of
+                         this file, or a whole one on this computer; one of the network is refused. All its meshes become
+                         one mesh, with their materials and pictures. The keys from points to nodes are then left out
           points         three numbers a point: x, y, z
           sizes          the number of corners of each face
           corners        the point of each corner, face after face, counter-clockwise seen from outside
@@ -249,7 +250,8 @@ public static class PolygonFormat
         Step bake: makes a picture of the colours and a normal map for the mesh from one that was kept, such as itself before
         it was reduced. Both have to lie on the same place. How metallic the other is does not count. The normal map is for
         tangents as MikkTSpace gives them, green points up the picture. A mesh without normals gets the other's, with an
-        edge where that has one. --colour, --normals and --mask write the pictures.
+        edge where that has one. Colours of the other's points, its first colour layer, are in the picture too, so the mesh
+        loses its own colour layers. --colour, --normals and --mask write the pictures.
           do             "bake"
           from           the name the other mesh is kept under. It has to be there
           size           1 to 8192, the side of the pictures in texels. It has to be there
@@ -260,7 +262,7 @@ public static class PolygonFormat
 
         Step place: scales the mesh to a height and stands it on the floor, its middle over 0, 0; its nodes go with it.
           do             "place"
-          height         the height in metres, above 0. It has to be there
+          height         0.000001 to 1000000, the height in metres. It has to be there. A flat mesh is refused
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
         points' normals in single precision and often leaves a card with front and back on the same points dark in the open.
