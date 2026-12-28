@@ -537,7 +537,7 @@ place in the file (such as `parts[2].rows`) and, for an unknown key, the nearest
 a `CancellationToken` as well. The files a parts file names are opened by the caller's function, or by the path overload
 beside the file, which does not keep a path inside that folder: give untrusted files to the overload with the function.
 
-A mesh file is held by `PolygonLimits`: 64 MB, 256 MB for a model it names, 1,000,000 points and corners, after rounding too, 8
+A mesh file is held by `PolygonLimits`: 64 MB, 256 MB and 2,000,000 FBX records for a model it names, 1,000,000 points and corners, after rounding too, 8
 UV and 4 colour layers, 64 materials and marks, 4,096 nodes, 16 steps, 3 levels, 1,024 rays, and pictures of 8,192 texels a
 side. A bake and `dlender mesh --picture` open pictures of 268,435,456 pixels together at most (`PolygonMesh.CheckPictures`). Each is checked before memory is taken for it, an error
 names its place in the file (`steps[0].levels`) and, for an unknown key or step, the nearest known one, and every step

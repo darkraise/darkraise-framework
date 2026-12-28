@@ -148,9 +148,10 @@ internal sealed class FbxSkin
             list = list.ToArray().OrderByDescending(influence => influence.Weight).Take(4).ToArray();
         }
 
-        float total = 0;
+        double sum = 0;
         foreach ((_, float each) in list)
-            total += each;
+            sum += each;
+        var total = (float)sum;
         Span<ushort> joint = stackalloc ushort[4];
         Span<float> weight = stackalloc float[4];
         for (int i = 0; i < list.Length; i++)

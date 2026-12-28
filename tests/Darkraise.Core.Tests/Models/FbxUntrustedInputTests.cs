@@ -172,6 +172,37 @@ public sealed class FbxUntrustedInputTests
     }
 
     [Fact]
+    public void ALayerLinkedAgain_CountsOnce_AndWhatLayersMoveIsCharged()
+    {
+        const int Nodes = 100;
+        byte[] Take(int links, int layers) =>
+            Scene(
+                [
+                    .. Enumerable.Range(1, Nodes).Select(node => Model(node, "N", "Null")),
+                    Stack(1000, "Take"),
+                    .. Enumerable.Range(2000, layers).Select(layer => AnimationLayer(layer, "L", Integer("BlendMode", 0))),
+                    CurveNode(1002, "T", 0, 0, 0),
+                    Curve(1003, [0, 1], [0, 1], [0x4], new float[4]),
+                ],
+                [
+                    .. Enumerable.Range(0, links * layers).Select(link => (2000L + (link % layers), 1000L, (string?)null)),
+                    .. Enumerable.Range(2000, layers).Select(layer => (1002L, (long)layer, (string?)null)),
+                    (1003, 1002, "d|X"),
+                    .. Enumerable.Range(1, Nodes).Select(node => (1002L, (long)node, (string?)"Lcl Translation")),
+                ]
+            );
+
+        // An additive layer that counted twice would move the node twice as far.
+        AnimationChannel once = FbxReaderTests.Read(Take(1, 2)).Animations[0].Channels[0];
+        AnimationChannel again = FbxReaderTests.Read(Take(50, 2)).Animations[0].Channels[0];
+        Assert.Equal(once.Values.ToArray(), again.Values.ToArray());
+        // 64 bytes for each node of each layer: 200 layers are 1.28 MB of them, two are next to nothing.
+        var limits = new ModelLimits { MaxBufferBytes = 1_000_000 };
+        FbxReaderTests.Read(Take(1, 2), limits: limits);
+        Assert.Throws<ModelLimitExceededException>(() => FbxReaderTests.Read(Take(1, 200), limits: limits));
+    }
+
+    [Fact]
     public void AClusterLinkedAgain_WeighsOnce()
     {
         double[] still = TranslationMatrix(0, 0, 0);

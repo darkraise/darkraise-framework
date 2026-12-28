@@ -99,11 +99,13 @@ internal sealed class FbxAnimations(
     private List<Layer> ReadLayers(FbxObject stack, Dictionary<long, int> nodeOf)
     {
         var layers = new List<Layer>();
+        // One that is linked more than once counts once.
+        var seen = new HashSet<long>();
         foreach (
             FbxObject layer in document
                 .ChildrenOf(stack.Id)
                 .Select(link => link.Child)
-                .Where(child => child.Type == "AnimationLayer")
+                .Where(child => child.Type == "AnimationLayer" && seen.Add(child.Id))
         )
         {
             FbxProperties properties = layer.Properties;
@@ -127,7 +129,11 @@ internal sealed class FbxAnimations(
                     if (target is { Type: "Deformer", Subclass: "BlendShapeChannel" })
                     {
                         if (property == "DeformPercent" && ShapeCurve(curveNode) is { } curve)
+                        {
+                            budget.BufferBytes(64);
                             read.Shapes[target.Id] = curve;
+                        }
+
                         continue;
                     }
 
@@ -145,6 +151,8 @@ internal sealed class FbxAnimations(
                         continue;
                     }
 
+                    // Any number of layers may hold one curve node, and it may move any number of nodes.
+                    budget.BufferBytes(64);
                     read.Tracks[(target.Id, path)] = ReadTrack(curveNode);
                 }
             }

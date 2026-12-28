@@ -109,6 +109,7 @@ internal sealed class FbxMaterials(
     {
         if (_textures.TryGetValue(texture.Id, out int index))
             return index;
+        ModelBudget.Check(Textures.Count + 1L, budget.Limits.MaxMaterials, "textures");
         FbxProperties properties = texture.Properties;
         var sampler = new TextureSampler(
             TextureFilter.Linear,
