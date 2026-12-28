@@ -565,12 +565,12 @@ internal sealed partial class DomBindings
     // Replaces a node's children with one node, or none.
     private void ReplaceAll(HtmlNode parent, HtmlNode? node)
     {
-        using ChildChange? change = BeginChange(parent, node, null, null);
+        using ChangeScope change = BeginChange(parent, node, null, null);
         if (parent is HtmlElement { LocalName: "select" or "optgroup" } list && SelectFieldOf(list) is { } field)
             field.Empty(() => RemoveAll(parent));
         else
             RemoveAll(parent);
-        change?.EndRemoval();
+        change.EndRemoval();
         if (node is not null)
             parent.AppendChild(node);
     }
@@ -598,10 +598,10 @@ internal sealed partial class DomBindings
         CheckInsertion(parent, node, child, method, type);
         if (ReferenceEquals(child, node))
             child = node.NextSibling;
-        using ChildChange? change =
+        using ChangeScope change =
             node is HtmlDocumentFragment
                 ? BeginChange(parent, node, child is null ? parent.LastChild : child.PreviousSibling, child)
-                : null;
+                : default;
         if (child is null)
             parent.AppendChild(node);
         else
@@ -681,9 +681,9 @@ internal sealed partial class DomBindings
             return;
         node.ParentNode?.RemoveChild(node);
         HtmlNode? reference = child.NextSibling;
-        using ChildChange? change = BeginChange(parent, node, child.PreviousSibling, reference);
+        using ChangeScope change = BeginChange(parent, node, child.PreviousSibling, reference);
         parent.RemoveChild(child);
-        change?.EndRemoval();
+        change.EndRemoval();
         if (reference is null)
             parent.AppendChild(node);
         else

@@ -718,6 +718,14 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     }
 }
 
+/// <summary>How a scroll gets to its end (CSSOM View): as the box's <c>scroll-behavior</c> says, at once or smoothly.</summary>
+internal enum ScrollBehavior
+{
+    Auto,
+    Instant,
+    Smooth,
+}
+
 /// <summary>
 /// What a page gives its scripts: its clock, viewport, styles and layout, scrolling, focus and fields, its address and
 /// storage, what the host does for it, and its report.
@@ -744,11 +752,11 @@ internal interface IScriptPage
 
     (float X, float Y) Scroll { get; }
 
-    // Scrolls the page (null) or a scroll container, clamped.
-    void ScrollTo(HtmlElement? element, float x, float y);
+    // Scrolls the page (null) or a scroll container, clamped; smoothly where asked and the user does not mind motion.
+    void ScrollTo(HtmlElement? element, float x, float y, ScrollBehavior behavior);
 
     // Block and inline: start, center, end or nearest.
-    void ScrollIntoView(HtmlElement element, string block, string inline);
+    void ScrollIntoView(HtmlElement element, string block, string inline, ScrollBehavior behavior);
 
     HtmlElement? FocusedElement { get; }
 

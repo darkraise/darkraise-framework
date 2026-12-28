@@ -366,12 +366,16 @@ public sealed partial class WebPage
             return false;
         if (selectors is null)
         {
+            StopGlide(null);
             _layout.ScrollTo(null, x, y);
             (_scrollX, _scrollY) = (_layout.ScrollX, _layout.ScrollY);
             _paintDirty = true;
             return true;
         }
-        return page.Document.QuerySelector(selectors) is { } element && ScrollElement(_layout, element, x, y);
+        if (page.Document.QuerySelector(selectors) is not { } element)
+            return false;
+        StopGlide(element);
+        return ScrollElement(_layout, element, x, y);
     }
 
     /// <summary>
@@ -458,9 +462,10 @@ public sealed partial class WebPage
         if (target is null)
         {
             _scrollTarget = null;
-            _scrollX = 0;
-            _scrollY = 0;
-            _layout?.ScrollTo(null, 0, 0);
+            if (_layout is { } layout)
+                ScrollBox(layout, null, 0, 0, ScrollBehavior.Auto);
+            else
+                (_scrollX, _scrollY) = (0, 0);
             _paintDirty = true;
             return true;
         }
@@ -483,7 +488,8 @@ public sealed partial class WebPage
             layout,
             target,
             _scrollTargetIsFragment ? "start" : "shown",
-            _scrollTargetIsFragment ? "nearest" : "touched"
+            _scrollTargetIsFragment ? "nearest" : "touched",
+            ScrollBehavior.Auto
         );
         return true;
     }
@@ -583,6 +589,7 @@ public sealed partial class WebPage
         _alertsShown = 0;
         ClearEvents();
         _scrolled = new(ReferenceEqualityComparer.Instance);
+        StopGlides();
         _selection = null;
         _focused = null;
         _pressed = null;

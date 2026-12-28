@@ -382,10 +382,19 @@ internal sealed partial class DomBindings
     }
 
     // Children put in or taken out by one call, which observers hear of as one change; null while nobody watches.
-    private ChildChange? BeginChange(HtmlNode parent, HtmlNode? node, HtmlNode? previous, HtmlNode? next) =>
-        _mutationWatches.Count == 0
-            ? null
-            : _change = new ChildChange(this, parent, node as HtmlDocumentFragment, previous, next);
+    private ChangeScope BeginChange(HtmlNode parent, HtmlNode? node, HtmlNode? previous, HtmlNode? next)
+    {
+        if (_mutationWatches.Count > 0)
+            _change = new ChildChange(this, parent, node as HtmlDocumentFragment, previous, next);
+        return new ChangeScope(_mutationWatches.Count > 0 ? _change : null);
+    }
+
+    private readonly ref struct ChangeScope(ChildChange? change)
+    {
+        public void EndRemoval() => change?.EndRemoval();
+
+        public void Dispose() => change?.End();
+    }
 
     private sealed class ChildChange(
         DomBindings dom,
@@ -393,7 +402,7 @@ internal sealed partial class DomBindings
         HtmlDocumentFragment? fragment,
         HtmlNode? previous,
         HtmlNode? next
-    ) : IDisposable
+    )
     {
         private readonly List<HtmlNode> _added = [];
         private readonly List<HtmlNode> _removed = [];
@@ -425,7 +434,7 @@ internal sealed partial class DomBindings
             return true;
         }
 
-        public void Dispose()
+        public void End()
         {
             dom._change = null;
             if (_moved.Count > 0)

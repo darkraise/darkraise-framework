@@ -195,7 +195,7 @@ internal sealed partial class DomBindings
         if (!IsRunnable)
             return;
         if (entry.RestoresScroll && ReferenceEquals(entry, Current))
-            Page.ScrollTo(null, entry.Scroll.X, entry.Scroll.Y);
+            Page.ScrollTo(null, entry.Scroll.X, entry.Scroll.Y, ScrollBehavior.Instant);
         if (Hash != oldHash && ReferenceEquals(entry, Current) && IsRunnable)
             Fire(
                 null,

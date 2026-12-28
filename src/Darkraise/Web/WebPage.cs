@@ -182,6 +182,7 @@ public sealed partial class WebPage : IDisposable
             return null;
         if (_layoutStopped is null)
         {
+            AdvanceGlides();
             page.Scripting?.Dom.RunDue();
             if (!ReferenceEquals(_current, page))
                 return null;

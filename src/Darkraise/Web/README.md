@@ -177,6 +177,10 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   arrows, Space, Page Up, Page Down, Home and End do the same from the focused element, or else from what was pressed
   last. A page whose own `overflow` is `hidden` is scrolled by scripts and by the focus alone. When nothing moves,
   `DispatchKey` and `DispatchPointer` return false.
+- **Smooth scrolling.** `behavior: 'smooth'` and `scroll-behavior: smooth` move the page and scroll containers a step at each
+  `Update` (`NextWake` asks for them) for as long as Chrome does, on a curve near its own, so scroll events, observers and
+  animation frames see what is painted. A scroll by the user ends it where it is, and `PrefersReducedMotion` makes it one jump.
+  The scroll methods return `undefined`, where Chrome 150 returns a promise, and there is no `scrollend`.
 - **Focus.** Tab and Shift+Tab follow the sequential focus order (positive `tabindex` first, one stop per radio group);
   `DispatchKey` returns false when the focus leaves the page. With nothing focused they go on from what was pressed last,
   from the fragment's target, or from where the element that had the focus is or stood. An element that takes the focus is

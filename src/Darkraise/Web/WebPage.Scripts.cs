@@ -27,7 +27,7 @@ public sealed partial class WebPage
             CheckAccess();
             if (_layoutStopped is not null)
                 return _stoppedUnpainted ? _host.Now : null;
-            return _current?.Scripting?.Dom.NextWake;
+            return IsGliding ? _host.Now : _current?.Scripting?.Dom.NextWake;
         }
     }
 
@@ -561,23 +561,20 @@ public sealed partial class WebPage
             return _page._layout;
         }
 
-        public void ScrollTo(HtmlElement? element, float x, float y)
+        public void ScrollTo(HtmlElement? element, float x, float y, ScrollBehavior behavior)
         {
             if (Layout() is not { } layout)
                 return;
             Engine.Realm.Interpreter.RequestCheck();
-            if (element is null)
-                _page.ScrollPage(layout, x, y);
-            else
-                _page.ScrollElement(layout, element, x, y);
+            _page.ScrollBox(layout, element, x, y, behavior);
         }
 
-        public void ScrollIntoView(HtmlElement element, string block, string inline)
+        public void ScrollIntoView(HtmlElement element, string block, string inline, ScrollBehavior behavior)
         {
             if (Layout() is not { } layout)
                 return;
             Engine.Realm.Interpreter.RequestCheck();
-            _page.ScrollIntoView(layout, element, block, inline);
+            _page.ScrollIntoView(layout, element, block, inline, behavior);
         }
 
         public void Focus(HtmlElement? element, bool scroll)
