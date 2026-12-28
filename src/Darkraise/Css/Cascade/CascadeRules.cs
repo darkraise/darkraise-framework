@@ -525,7 +525,7 @@ internal sealed class CascadeRuleSet
         // False, once and for all the rules after, when they would keep more than they may.
         private bool Take(long bytes)
         {
-            budget.Step(1 + (int)(bytes / SelectorPartBytes));
+            budget.Step((int)Math.Min(1 + bytes / SelectorPartBytes, int.MaxValue));
             if (set._full)
                 return false;
             if (budget.Take(bytes))

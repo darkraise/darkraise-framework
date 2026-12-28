@@ -108,11 +108,9 @@ public sealed class ElementStateTests
     public void An_unsupported_style_is_reported_once_whatever_sets_it()
     {
         using Scripted.Page page = Scripted.Open("<div id=d></div>", "var d = document.getElementById('d');");
-        page.Eval(
-            "(d.style.filter = 'blur(2px)', d.style.setProperty('filter', 'x'), d.style.width = 'wide', d.style.transition = 'none')"
-        );
+        page.Eval("(d.style.zoom = '2', d.style.setProperty('zoom', 'x'), d.style.width = 'wide', d.style.transition = 'none')");
         Assert.Equal(
-            ["Unsupported property filter.", "Unsupported value width: wide."],
+            ["Unsupported property zoom.", "Unsupported value width: wide."],
             page.View.Report.Items.Where(item => item.Kind == PageIssueKind.Css && item.Severity == PageIssueSeverity.NotShown)
                 .Select(item => item.Message)
         );

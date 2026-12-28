@@ -23,12 +23,13 @@ internal sealed partial class Realm
             static (realm, self, _) =>
             {
                 JsDateTimeFormat format = ThisFormat<JsDateTimeFormat>(self, Name, "format");
+                DateTimeFormatOptions options = format.Options;
                 return (
                     format.Bound ??= new NativeFunction(
                         realm,
                         "",
                         1,
-                        (r, _, arguments) => Allocated(format.Options.Format(r.TimeToFormat(Argument(arguments, 0))))
+                        (r, _, arguments) => Allocated(options.Format(r.TimeToFormat(Argument(arguments, 0))))
                     )
                 ).AsValue();
             }

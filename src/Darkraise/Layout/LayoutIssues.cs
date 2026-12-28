@@ -21,6 +21,9 @@ internal enum LayoutIssueKind : byte
     // A gradient with more than LayoutLimits.MaxGradientStops colour stops: the rest are left out.
     GradientStops,
 
+    // A mask-image naming an SVG mask element of the page: the box is painted without its mask.
+    MaskElement,
+
     // The boxes and their text reached LayoutLimits.MaxContentBytes: the rest of the document is not laid out.
     ContentSize,
 

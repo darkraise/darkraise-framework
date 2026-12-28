@@ -70,15 +70,23 @@ internal sealed class BoxTreeBuilder(
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ReportBackgrounds(ComputedStyle style)
     {
-        for (int i = CutGradients(style); i > 0; i--)
-            Report(LayoutIssueKind.GradientStops, "background-image");
+        for (int i = CutGradients(style, PaintStyles.BackgroundImage); i > 0; i--)
+            Report(LayoutIssueKind.GradientStops, PaintStyles.BackgroundImage.Name);
+        for (int i = CutGradients(style, PaintStyles.MaskImage); i > 0; i--)
+            Report(LayoutIssueKind.GradientStops, PaintStyles.MaskImage.Name);
+        if (style.NamesMaskElement())
+            Report(LayoutIssueKind.MaskElement, PaintStyles.MaskImage.Name);
     }
 
+    // Whether two styles of a box have the same issues with their pictures.
+    internal static bool ReportsAlike(ComputedStyle a, ComputedStyle b) =>
+        CutGradients(a, PaintStyles.BackgroundImage) == CutGradients(b, PaintStyles.BackgroundImage)
+        && CutGradients(a, PaintStyles.MaskImage) == CutGradients(b, PaintStyles.MaskImage)
+        && a.NamesMaskElement() == b.NamesMaskElement();
+
     // How many gradients of a box with the style are cut, each of which is an issue.
-    internal static int CutGradients(ComputedStyle style) =>
-        style
-            .Layers(PaintStyles.BackgroundImage)
-            .Count(layer => layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops });
+    private static int CutGradients(ComputedStyle style, CssProperty property) =>
+        style.Layers(property).Count(layer => layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops });
 
     private IReadOnlyList<ComputedStyle> Propagate(IReadOnlyList<ComputedStyle> outer, ComputedStyle style, BoxKind kind) =>
         Propagate(outer, style, kind, _budget);

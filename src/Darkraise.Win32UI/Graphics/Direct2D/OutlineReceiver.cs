@@ -1,46 +1,18 @@
 namespace Darkraise.Win32UI.Graphics.Direct2D;
 
-using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Text.Fonts;
-
-// ID2D1SimplifiedGeometrySink as DirectWrite calls it, its arrays as they come.
-[GeneratedComInterface]
-[Guid("2cd9069e-12e2-11dc-9fed-001143a055f9")]
-internal unsafe partial interface IOutlineReceiver
-{
-    [PreserveSig]
-    void SetFillMode(int fillMode);
-
-    [PreserveSig]
-    void SetSegmentFlags(int vertexFlags);
-
-    [PreserveSig]
-    void BeginFigure(D2D1_POINT_2F startPoint, int figureBegin);
-
-    [PreserveSig]
-    void AddLines(D2D1_POINT_2F* points, uint pointsCount);
-
-    [PreserveSig]
-    void AddBeziers(D2D1_BEZIER_SEGMENT* beziers, uint beziersCount);
-
-    [PreserveSig]
-    void EndFigure(int figureEnd);
-
-    [PreserveSig]
-    int Close();
-}
 
 // Hands glyph outlines on to managed code, stretched along the line and moved to their place.
 [GeneratedComClass]
 internal sealed unsafe partial class OutlineReceiver(IGlyphOutlineSink sink, float scaleX, float left, float baseline)
-    : IOutlineReceiver
+    : ID2D1SimplifiedGeometrySink
 {
-    public void SetFillMode(int fillMode) { }
+    public void SetFillMode(D2D1_FILL_MODE fillMode) { }
 
     public void SetSegmentFlags(int vertexFlags) { }
 
-    public void BeginFigure(D2D1_POINT_2F startPoint, int figureBegin) => sink.MoveTo(X(startPoint), Y(startPoint));
+    public void BeginFigure(D2D1_POINT_2F startPoint, D2D1_FIGURE_BEGIN figureBegin) => sink.MoveTo(X(startPoint), Y(startPoint));
 
     public void AddLines(D2D1_POINT_2F* points, uint pointsCount)
     {
@@ -57,7 +29,7 @@ internal sealed unsafe partial class OutlineReceiver(IGlyphOutlineSink sink, flo
         }
     }
 
-    public void EndFigure(int figureEnd) => sink.Close();
+    public void EndFigure(D2D1_FIGURE_END figureEnd) => sink.Close();
 
     public int Close() => 0;
 

@@ -129,9 +129,9 @@ internal sealed partial class Direct2DDrawingContext
 
     // The wrapper of a generated call is shared and keeps its target's memory until a finalizer runs, too late for a page that
     // changes a shadow in every frame. This one is freed by FinalRelease.
-    private unsafe ID2D1BitmapRenderTarget CreateOwnTarget(int width, int height)
+    private unsafe ID2D1BitmapRenderTarget CreateOwnTarget(int width, int height, float dpiX = 96, float dpiY = 96)
     {
-        var size = new D2D1_SIZE_F { Width = width, Height = height };
+        var size = new D2D1_SIZE_F { Width = width * 96f / dpiX, Height = height * 96f / dpiY };
         var pixels = new D2D1_SIZE_U((uint)width, (uint)height);
         var format = new D2D1_PIXEL_FORMAT { Format = DxgiFormat.B8G8R8A8_UNORM, AlphaMode = D2D1_ALPHA_MODE.Premultiplied };
         IntPtr created = IntPtr.Zero;

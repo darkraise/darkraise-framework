@@ -307,10 +307,10 @@ internal sealed class StyleMotion
             string direction = Keyword(style, MotionProperties.AnimationDirection, i);
             string fill = Keyword(style, MotionProperties.AnimationFillMode, i);
             animation.Timing = new MotionTiming(
-                Milliseconds(style, MotionProperties.AnimationDuration, i),
+                Math.Max(0, Milliseconds(style, MotionProperties.AnimationDuration, i)),
                 Milliseconds(style, MotionProperties.AnimationDelay, i),
                 At(style, MotionProperties.AnimationIterationCount, i) is CssNumeric count
-                    ? Math.Max(0, count.Resolve(default, 0))
+                    ? IterationsOf(count.Resolve(default, 0))
                     : double.PositiveInfinity,
                 Reversed: direction is "reverse" or "alternate-reverse",
                 Alternates: direction is "alternate" or "alternate-reverse",
@@ -464,7 +464,7 @@ internal sealed class StyleMotion
                 from = new MotionValue(running.Target, after);
             if (StyleDifference.Same(from.Value, to.Value, meter) || _count >= MaxRunning)
                 return;
-            double duration = Milliseconds(after, MotionProperties.TransitionDuration, entry);
+            double duration = Math.Max(0, Milliseconds(after, MotionProperties.TransitionDuration, entry));
             double delay = Milliseconds(after, MotionProperties.TransitionDelay, entry);
             if (duration + delay <= 0)
                 return;
@@ -558,12 +558,14 @@ internal sealed class StyleMotion
     private static double Milliseconds(ComputedStyle style, CssProperty property, int index) =>
         At(style, property, index) is CssNumeric time ? Milliseconds(time) : 0;
 
+    private static double IterationsOf(double count) => double.IsNaN(count) ? 0 : Math.Max(0, count);
+
     private static double Milliseconds(CssNumeric time)
     {
         double value = time is CssNumericLiteral literal
             ? CssUnits.Canonical(literal.Value, literal.Unit).Value
             : time.Resolve(default, 0);
-        return Math.Clamp(value, -1e9, 1e9) * 1000;
+        return double.IsNaN(value) ? 0 : Math.Clamp(value, -1e9, 1e9) * 1000;
     }
 
     // Whether a style has a transition that takes any time.

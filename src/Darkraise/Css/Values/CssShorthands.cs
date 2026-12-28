@@ -143,6 +143,12 @@ internal static class CssShorthands
         return a is null && b is null ? null : [a, b];
     }
 
+    internal static readonly Func<CssValueReader, CssValue?[]?> Marker = reader =>
+    {
+        CssValue? marker = reader.TryKeyword("none") ? CssKeyword.None : CssGrammar.Url(reader);
+        return marker is null ? null : [marker, marker, marker];
+    };
+
     // none | auto | <grow> <shrink>? || <basis>; a number alone sets the basis to 0%.
     internal static readonly Func<CssValueReader, CssValue?[]?> Flex = reader =>
     {
@@ -337,6 +343,56 @@ internal static class CssShorthands
         for (int i = 0; i < 8; i++)
             values[i + 1] = new CssValueList(lists[i], CssSeparator.Comma);
         return values;
+    };
+
+    // mask: layers separated by commas. Longhands: image, position-x, position-y, size, repeat, origin, clip, composite, mode.
+    internal static readonly Func<CssValueReader, CssValue?[]?> Mask = reader =>
+    {
+        var lists = new List<CssValue>[9];
+        for (int i = 0; i < lists.Length; i++)
+            lists[i] = [];
+        do
+        {
+            var layer = new CssValue?[9];
+            bool any = false;
+            while (!reader.AtEnd && !reader.PeekComma)
+            {
+                if (layer[0] is null && G.ImageOrNone(reader) is { } image)
+                    layer[0] = image;
+                else if (layer[1] is null && CssGrammar.Position(reader) is { } position)
+                {
+                    (layer[1], layer[2]) = (position.X, position.Y);
+                    if (reader.TryDelim('/') && (layer[3] = G.BackgroundSize(reader)) is null)
+                        return null;
+                }
+                else if (layer[4] is null && G.BackgroundRepeat(reader) is { } repeat)
+                    layer[4] = repeat;
+                // One box sets both; a second is the clip, which no-clip always is.
+                else if (layer[5] is null && G.VisualBox(reader) is { } origin)
+                    layer[5] = origin;
+                else if (layer[6] is null && G.MaskClip(reader) is { } clip)
+                    layer[6] = clip;
+                else if (layer[7] is null && G.MaskComposite(reader) is { } composite)
+                    layer[7] = composite;
+                else if (layer[8] is null && G.MaskMode(reader) is { } mode)
+                    layer[8] = mode;
+                else
+                    return null;
+                any = true;
+            }
+            if (!any)
+                return null;
+            lists[0].Add(layer[0] ?? CssKeyword.None);
+            lists[1].Add(layer[1] ?? CssNumeric.Percent(0));
+            lists[2].Add(layer[2] ?? CssNumeric.Percent(0));
+            lists[3].Add(layer[3] ?? new CssValueList([CssKeyword.Auto, CssKeyword.Auto], CssSeparator.Space));
+            lists[4].Add(layer[4] ?? new CssValueList([CssKeyword.Of("repeat"), CssKeyword.Of("repeat")], CssSeparator.Space));
+            lists[5].Add(layer[5] ?? CssKeyword.Of("border-box"));
+            lists[6].Add(layer[6] ?? layer[5] ?? CssKeyword.Of("border-box"));
+            lists[7].Add(layer[7] ?? CssKeyword.Of("add"));
+            lists[8].Add(layer[8] ?? CssKeyword.Of("match-source"));
+        } while (reader.TryComma());
+        return [.. lists.Select(list => new CssValueList(list, CssSeparator.Comma))];
     };
 
     internal static readonly Func<CssValueReader, CssValue?[]?> BackgroundPosition = reader =>

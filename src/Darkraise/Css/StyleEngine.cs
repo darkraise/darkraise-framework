@@ -59,6 +59,9 @@ public sealed class StyleEngine : IDisposable
         "stroke-miterlimit",
         "stroke-dasharray",
         "stroke-dashoffset",
+        "marker-start",
+        "marker-mid",
+        "marker-end",
         "stop-color",
         "stop-opacity",
         "font-size",
@@ -109,6 +112,9 @@ public sealed class StyleEngine : IDisposable
         "stroke-miterlimit",
         "stroke-dasharray",
         "stroke-dashoffset",
+        "marker-start",
+        "marker-mid",
+        "marker-end",
         "stop-color",
         "stop-opacity",
         "font-size",
@@ -1281,6 +1287,11 @@ public sealed class StyleEngine : IDisposable
             if (style.FileButton is { } button)
                 Count(button);
         }
+        void CountValue(CssValue? value)
+        {
+            if (value is not null && seen.Add(value))
+                bytes += CssMemory.Of(value);
+        }
         foreach (ElementStyle style in _styles.Values)
         {
             Count(style.Style);
@@ -1298,11 +1309,23 @@ public sealed class StyleEngine : IDisposable
             if (moving.Input.Parent is { } parent)
                 Count(parent);
             foreach (RunningTransition transition in moving.Transitions)
-            foreach (CssValue end in (CssValue[])[transition.From, transition.Target, transition.ReversingStart])
-                if (seen.Add(end))
-                    bytes += CssMemory.Of(end);
-            foreach (ComputedStyle frame in moving.Animations.SelectMany(animation => animation.FrameStyles.Values))
-                Count(frame);
+            {
+                CountValue(transition.From);
+                CountValue(transition.To);
+                CountValue(transition.Target);
+                CountValue(transition.ReversingStart);
+                CountValue(transition.Easing);
+                if (bytes > cap)
+                    return bytes;
+            }
+            foreach (RunningAnimation animation in moving.Animations)
+            {
+                CountValue(animation.Easing);
+                foreach (ComputedStyle frame in animation.FrameStyles.Values)
+                    Count(frame);
+                if (bytes > cap)
+                    return bytes;
+            }
             if (bytes > cap)
                 return bytes;
         }

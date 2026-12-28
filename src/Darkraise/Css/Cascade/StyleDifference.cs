@@ -40,7 +40,9 @@ internal static class StyleDifference
 
     private static readonly CssProperty[] Transforms =
     [
-        .. new[] { "transform", "translate", "rotate", "scale" }.Select(name => CssProperties.Find(name)!),
+        .. new[] { "transform", "translate", "rotate", "scale", "filter", "backdrop-filter" }.Select(name =>
+            CssProperties.Find(name)!
+        ),
     ];
 
     private static readonly CssProperty[] BorderColors =
@@ -78,7 +80,7 @@ internal static class StyleDifference
             }
         if (impact >= StyleImpact.Paint && IsCollapsedPart(after) && BordersDiffer(before, after, meter))
             return StyleImpact.Layout;
-        // A transformed box holds the absolute and fixed boxes inside it.
+        // A transformed or filtered box holds the absolute and fixed boxes inside it.
         if (impact == StyleImpact.Overflow && IsTransformed(before) != IsTransformed(after))
             return StyleImpact.Layout;
         if (before.FileButton is null && after.FileButton is null)

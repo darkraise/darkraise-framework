@@ -45,12 +45,14 @@ internal sealed partial class Realm
             static (realm, self, _) =>
             {
                 JsNumberFormat format = ThisNumberFormat(self, "format");
+                // Not the format, which a page can hang things on that a measurement does not see from here.
+                NumberFormatOptions options = format.Options;
                 return (
                     format.Bound ??= new NativeFunction(
                         realm,
                         "",
                         1,
-                        (r, _, arguments) => format.Format(r, Argument(arguments, 0))
+                        (r, _, arguments) => JsNumberFormat.Format(r, options, Argument(arguments, 0))
                     )
                 ).AsValue();
             }
@@ -71,7 +73,7 @@ internal sealed partial class Realm
                 JsNumberFormat format = ThisNumberFormat(self, "formatToParts");
                 var part = new JsObject(realm.ObjectPrototype);
                 part.CreateDataProperty("type", "literal");
-                part.CreateDataProperty("value", format.Format(realm, Argument(arguments, 0)));
+                part.CreateDataProperty("value", JsNumberFormat.Format(realm, format.Options, Argument(arguments, 0)));
                 return new JsArray(realm.ArrayPrototype, [part.AsValue()]).AsValue();
             }
         );
@@ -285,18 +287,23 @@ internal sealed partial class Realm
     // The value of a keyword of a locale's `u` extension: "" when it has none, null when it is not there.
     internal static string? LocaleKeyword(string locale, string key)
     {
-        string tag = locale.ToLowerInvariant();
-        int start = tag.IndexOf("-u-", StringComparison.Ordinal);
-        int privateUse = tag.IndexOf("-x-", StringComparison.Ordinal);
+        Heap.StepText(locale.Length);
+        int start = locale.IndexOf("-u-", StringComparison.OrdinalIgnoreCase);
+        int privateUse = locale.IndexOf("-x-", StringComparison.OrdinalIgnoreCase);
         if (start < 0 || (privateUse >= 0 && privateUse < start))
             return null;
-        string[] parts = tag[(start + 3)..].Split('-');
-        for (int i = 0; i < parts.Length && parts[i].Length > 1; i++)
+        ReadOnlySpan<char> tag = locale.AsSpan(start + 3);
+        bool isFound = false;
+        foreach (Range range in tag.Split('-'))
         {
-            if (parts[i] == key)
-                return i + 1 < parts.Length && parts[i + 1].Length > 2 ? parts[i + 1] : "";
+            ReadOnlySpan<char> part = tag[range];
+            if (isFound)
+                return part.Length > 2 ? part.ToString().ToLowerInvariant() : "";
+            if (part.Length <= 1)
+                return null;
+            isFound = part.Equals(key, StringComparison.OrdinalIgnoreCase);
         }
-        return null;
+        return isFound ? "" : null;
     }
 }
 
@@ -308,9 +315,9 @@ internal sealed class JsNumberFormat(JsObject prototype, NumberFormatOptions opt
     // The function the format getter gives, made once.
     public NativeFunction? Bound { get; set; }
 
-    public JsValue Format(Realm realm, JsValue value)
+    public static JsValue Format(Realm realm, NumberFormatOptions options, JsValue value)
     {
-        string text = Options.Format(Operations.ToNumber(realm, value));
+        string text = options.Format(Operations.ToNumber(realm, value));
         Heap.Allocate(Heap.StringBytes(text.Length));
         return text;
     }

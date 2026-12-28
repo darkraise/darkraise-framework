@@ -42,6 +42,19 @@ internal static class PaintStyles
     internal static readonly CssProperty ImageRendering = P("image-rendering");
     internal static readonly CssProperty AccentColor = P("accent-color");
 
+    internal static readonly CssProperty Filter = P("filter");
+    internal static readonly CssProperty BackdropFilter = P("backdrop-filter");
+    internal static readonly CssProperty MixBlendMode = P("mix-blend-mode");
+    internal static readonly CssProperty Isolation = P("isolation");
+    internal static readonly CssProperty MaskImage = P("mask-image");
+    internal static readonly CssProperty MaskPositionX = P("-webkit-mask-position-x");
+    internal static readonly CssProperty MaskPositionY = P("-webkit-mask-position-y");
+    internal static readonly CssProperty MaskSize = P("mask-size");
+    internal static readonly CssProperty MaskRepeat = P("mask-repeat");
+    internal static readonly CssProperty MaskOrigin = P("mask-origin");
+    internal static readonly CssProperty MaskClip = P("mask-clip");
+    internal static readonly CssProperty MaskComposite = P("mask-composite");
+
     private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
     private static readonly CssProperty[] BorderStyles = [.. SideNames.Select(s => P($"border-{s}-style"))];
     private static readonly CssProperty[] BorderColors = [.. SideNames.Select(s => P($"border-{s}-color"))];
@@ -71,6 +84,109 @@ internal static class PaintStyles
         || style.Get(Translate) is not CssKeyword
         || style.Get(Rotate) is not CssKeyword
         || style.Get(Scale) is not CssKeyword;
+
+    // Whether the box holds its absolute and fixed descendants for a filter of its own or of what is behind it.
+    internal static bool HasFilter(this ComputedStyle style) =>
+        style.Get(Filter) is not CssKeyword || style.Get(BackdropFilter) is not CssKeyword;
+
+    internal static bool HasMask(this ComputedStyle style) =>
+        style.Get(MaskImage) is not CssKeyword && style.Layers(MaskImage).Any(image => image is not CssKeyword);
+
+    // Such a mask is not drawn, and hiding the box for it would lose more than showing all of it.
+    internal static bool NamesMaskElement(this ComputedStyle style) =>
+        style.Get(MaskImage) is not CssKeyword
+        && style
+            .Layers(MaskImage)
+            .Any(image => image is CssUrl { Address: var address } && address.AsSpan().TrimStart() is ['#', ..]);
+
+    internal static DisplayBlend BlendOf(this ComputedStyle style) =>
+        style.Keyword(MixBlendMode) switch
+        {
+            "multiply" => DisplayBlend.Multiply,
+            "screen" => DisplayBlend.Screen,
+            "overlay" => DisplayBlend.Overlay,
+            "darken" => DisplayBlend.Darken,
+            "lighten" => DisplayBlend.Lighten,
+            "color-dodge" => DisplayBlend.ColorDodge,
+            "color-burn" => DisplayBlend.ColorBurn,
+            "hard-light" => DisplayBlend.HardLight,
+            "soft-light" => DisplayBlend.SoftLight,
+            "difference" => DisplayBlend.Difference,
+            "exclusion" => DisplayBlend.Exclusion,
+            "hue" => DisplayBlend.Hue,
+            "saturation" => DisplayBlend.Saturation,
+            "color" => DisplayBlend.Color,
+            "luminosity" => DisplayBlend.Luminosity,
+            "plus-lighter" => DisplayBlend.PlusLighter,
+            _ => DisplayBlend.Normal,
+        };
+
+    internal static MaskComposite CompositeOf(CssValue value) =>
+        value is CssKeyword { Name: var name }
+            ? name switch
+            {
+                "subtract" or "source-out" => Painting.MaskComposite.Subtract,
+                "intersect" or "source-in" => Painting.MaskComposite.Intersect,
+                "exclude" or "xor" => Painting.MaskComposite.Exclude,
+                _ => Painting.MaskComposite.Add,
+            }
+            : Painting.MaskComposite.Add;
+
+    // A list has no more functions than this, and its blurs reach no further together: what they would ask of a host grows
+    // with both.
+    internal const int MostFilters = 64;
+    internal const float MostFilterReach = 1024;
+
+    internal static IReadOnlyList<DisplayFilter> FiltersOf(this ComputedStyle style, CssProperty property)
+    {
+        if (style.Get(property) is not CssValueList { Items: var functions })
+            return [];
+        style.Step(Math.Min(functions.Count, MostFilters));
+        var filters = new List<DisplayFilter>();
+        float left = MostFilterReach / 3;
+        float Deviation(CssNumeric value)
+        {
+            float deviation = (float)value.Resolve(style.Lengths, 0);
+            deviation = deviation > 0 ? Math.Min(deviation, left) : 0;
+            left -= deviation;
+            return deviation;
+        }
+        for (int i = 0; i < functions.Count && i < MostFilters; i++)
+        {
+            var function = (CssFunctionValue)functions[i];
+            CssValue? argument = function.Arguments is [var first] ? first : null;
+            DisplayFilter? filter = null;
+            if (function.Name == "blur")
+            {
+                if (argument is CssNumeric radius && Deviation(radius) is > 0 and var deviation)
+                    filter = DisplayFilter.Blurring(deviation);
+            }
+            else if (argument is CssShadow shadow)
+                filter = DisplayFilter.Shadow(
+                    (float)shadow.OffsetX.Resolve(style.Lengths, 0),
+                    (float)shadow.OffsetY.Resolve(style.Lengths, 0),
+                    // As in Chrome, a drop-shadow's blur is the deviation, twice what a box-shadow's gives.
+                    Deviation(shadow.Blur),
+                    DisplayColor.Of(style.ResolveColor(shadow.Color))
+                );
+            else
+            {
+                float amount =
+                    argument is CssNumeric number ? (float)number.Resolve(style.Lengths, 1)
+                    : function.Name == "hue-rotate" ? 0
+                    : 1;
+                if (function.Name is "grayscale" or "sepia" or "invert" or "opacity")
+                    amount = Math.Clamp(amount, 0, 1);
+                else if (function.Name != "hue-rotate")
+                    amount = Math.Max(amount, 0);
+                if (float.IsFinite(amount))
+                    filter = DisplayFilter.OfColors(function.Name, amount);
+            }
+            if (filter is not null)
+                filters.Add(filter);
+        }
+        return filters;
+    }
 
     internal static bool HasClipPath(this ComputedStyle style) => style.Get(ClipPath) is CssFunctionValue or CssValueList;
 

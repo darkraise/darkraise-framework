@@ -238,6 +238,7 @@ internal sealed partial class Realm
             static (realm, self, _) =>
             {
                 JsCollator collator = ThisFormat<JsCollator>(self, Name, "compare");
+                CollatorOptions options = collator.Options;
                 return (
                     collator.Bound ??= new NativeFunction(
                         realm,
@@ -247,7 +248,7 @@ internal sealed partial class Realm
                         {
                             string a = Operations.ToString(r, Argument(arguments, 0));
                             string b = Operations.ToString(r, Argument(arguments, 1));
-                            return TextFunctions.Compare(a, b, collator.Options.Collation);
+                            return TextFunctions.Compare(a, b, options.Collation);
                         }
                     )
                 ).AsValue();

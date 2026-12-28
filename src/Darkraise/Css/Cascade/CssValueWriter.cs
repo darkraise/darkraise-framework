@@ -163,7 +163,7 @@ internal sealed class CssValueWriter
     {
         switch (_property)
         {
-            case "background-repeat":
+            case "background-repeat" or "mask-repeat":
                 return items switch
                 {
                     [CssKeyword { Name: "repeat" }, CssKeyword { Name: "no-repeat" }] => [CssKeyword.Of("repeat-x")],
@@ -171,7 +171,7 @@ internal sealed class CssValueWriter
                     [CssKeyword x, CssKeyword y] when x == y => [x],
                     _ => items,
                 };
-            case "background-size":
+            case "background-size" or "mask-size":
                 return items is [_, CssKeyword { Name: "auto" }] ? [items[0]] : items;
             case "border-spacing":
             case "border-top-left-radius":
@@ -281,7 +281,9 @@ internal sealed class CssValueWriter
     {
         _text.Append(FunctionName(function.Name)).Append('(');
         IReadOnlyList<CssValue> arguments = function.Arguments;
-        if (function.Name == "inset")
+        if (_property is "filter" or "backdrop-filter" && _style is not null && function.Name is not "drop-shadow")
+            FilterAmount(function.Name, arguments);
+        else if (function.Name == "inset")
         {
             _text.Append(CssShorthandWriter.Sides([.. ((CssValueList)arguments[0]).Items.Select(TextOf)]));
             if (arguments.Count > 1)
@@ -292,6 +294,27 @@ internal sealed class CssValueWriter
         else
             Join(arguments, ", ");
         _text.Append(')');
+    }
+
+    // A computed filter names the amount that was left out, and has a number for a percentage.
+    private void FilterAmount(string name, IReadOnlyList<CssValue> arguments)
+    {
+        if (arguments is not [CssNumeric amount])
+            _text.Append(
+                name switch
+                {
+                    "blur" => "0px",
+                    "hue-rotate" => "0deg",
+                    _ => "1",
+                }
+            );
+        else if (amount.IsLiteral(out double value, out CssUnit unit) && unit == CssUnit.Percent)
+            _text.Append(Number(Math.Max(value, 0) / 100));
+        // What a math function came to is held to what may be written plainly.
+        else if (value < 0 && name != "hue-rotate")
+            _text.Append(name == "blur" ? "0px" : "0");
+        else
+            Value(amount);
     }
 
     // A transform function's name as it is written; the grammars keep every name in lower case.

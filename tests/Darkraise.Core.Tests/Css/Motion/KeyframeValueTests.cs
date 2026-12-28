@@ -8,6 +8,50 @@ namespace Darkraise.Tests.Css.Motion;
 public sealed class KeyframeValueTests
 {
     [Theory]
+    [InlineData("from{filter:none}to{filter:blur(10px)}", "1s linear -.4s paused", "filter", "blur(4px)")]
+    [InlineData("from{filter:blur(10px)}to{filter:none}", "1s linear -.4s paused", "filter", "blur(6px)")]
+    [InlineData("from{filter:brightness(50%)}to{filter:none}", "1s linear -.4s paused", "filter", "brightness(0.7)")]
+    [InlineData("from{filter:none}to{filter:opacity(.5)}", "1s linear -.4s paused", "filter", "opacity(0.8)")]
+    [InlineData(
+        "from{filter:none}to{filter:drop-shadow(10px 10px 10px red)}",
+        "1s linear -.4s paused",
+        "filter",
+        "drop-shadow(rgba(255, 0, 0, 0.4) 4px 4px 4px)"
+    )]
+    [InlineData(
+        "from{filter:blur(10px)}to{filter:blur(20px) contrast(3)}",
+        "1s linear -.4s paused",
+        "filter",
+        "blur(14px) contrast(1.8)"
+    )]
+    [InlineData(
+        "from{filter:blur(10px) grayscale(1)}to{filter:blur(20px)}",
+        "1s linear -.4s paused",
+        "filter",
+        "blur(14px) grayscale(0.6)"
+    )]
+    [InlineData("from{filter:blur(10px)}to{filter:contrast(2)}", "1s linear -.4s paused", "filter", "blur(10px)")]
+    [InlineData("from{filter:none}to{filter:hue-rotate(90deg)}", "1s linear -.4s paused", "filter", "hue-rotate(36deg)")]
+    [InlineData("from{filter:blur(1px)}to{filter:blur(20px)}", "1s cubic-bezier(.5,-3,.5,4) -.2s paused", "filter", "blur(0px)")]
+    [InlineData("from{filter:brightness()}to{filter:brightness(3)}", "1s linear -.4s paused", "filter", "brightness(1.8)")]
+    [InlineData(
+        "from{filter:drop-shadow(0 0 0 blue)}to{filter:drop-shadow(10px 10px 10px red)}",
+        "1s linear -.4s paused",
+        "filter",
+        "drop-shadow(rgb(102, 0, 153) 4px 4px 4px)"
+    )]
+    [InlineData(
+        "from{filter:none}to{filter:invert(1) sepia(1) saturate(3)}",
+        "1s linear -.4s paused",
+        "filter",
+        "invert(0.4) sepia(0.4) saturate(1.8)"
+    )]
+    [InlineData(
+        "from{filter:grayscale(.9)}to{filter:grayscale(1)}",
+        "1s cubic-bezier(.5,-3,.5,4) -.8s paused",
+        "filter",
+        "grayscale(1)"
+    )]
     [InlineData("from{opacity:0}to{opacity:1}", "1s linear -.3s paused", "opacity", "0.3")]
     [InlineData("from{opacity:0}to{opacity:1}", "1s -.3s paused", "opacity", "0.513315")]
     [InlineData("from{opacity:0}to{opacity:1}", "1s ease-in -.3s paused", "opacity", "0.129577")]

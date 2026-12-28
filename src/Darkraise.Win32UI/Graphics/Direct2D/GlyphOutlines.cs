@@ -59,14 +59,14 @@ internal sealed class GlyphOutlines : IDisposable
             placement.DestinationX + (placement.BaselineX - placement.NaturalLeft) * placement.ScaleX,
             run.Y - text.Ascent
         );
-        void* pointer = ComInterfaceMarshaller<IOutlineReceiver>.ConvertToUnmanaged(receiver);
+        void* pointer = ComInterfaceMarshaller<ID2D1SimplifiedGeometrySink>.ConvertToUnmanaged(receiver);
         try
         {
             Write(batch, placement, run, pointer);
         }
         finally
         {
-            ComInterfaceMarshaller<IOutlineReceiver>.Free(pointer);
+            ComInterfaceMarshaller<ID2D1SimplifiedGeometrySink>.Free(pointer);
         }
     }
 

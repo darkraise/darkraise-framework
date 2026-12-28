@@ -302,6 +302,12 @@ public sealed class WebImageStore
                 case PushClipItem or PushTextClipItem or PushScrollItem or PushOpacityItem:
                     outer.Push(transform);
                     break;
+                case PushLayerItem layer:
+                    outer.Push(transform);
+                    foreach (MaskLayer mask in layer.Mask)
+                        if (mask.Image is ImageItem masking)
+                            Draw(masking);
+                    break;
                 case PushTransformItem push:
                     outer.Push(transform);
                     transform = push.Transform * transform;
@@ -309,15 +315,8 @@ public sealed class WebImageStore
                 case PopItem when outer.Count > 0:
                     transform = outer.Pop();
                     break;
-                case ImageItem image when EntryFor(image) is { Status: Status.Ready } entry:
-                    if (entry.LastUsed != paint)
-                    {
-                        entry.LastUsed = paint;
-                        entry.Drawn = entry.Wanted = default;
-                        drawn.Add(entry);
-                    }
-                    entry.Drawn = Larger(entry.Drawn, DeviceSize(image, _scale));
-                    entry.Wanted = Larger(entry.Wanted, DeviceSize(image, _scale * Magnification(transform)));
+                case ImageItem image:
+                    Draw(image);
                     break;
             }
         }
@@ -335,6 +334,20 @@ public sealed class WebImageStore
         }
         DropRemoved();
         Pump();
+
+        void Draw(ImageItem image)
+        {
+            if (EntryFor(image) is not { Status: Status.Ready } entry)
+                return;
+            if (entry.LastUsed != paint)
+            {
+                entry.LastUsed = paint;
+                entry.Drawn = entry.Wanted = default;
+                drawn.Add(entry);
+            }
+            entry.Drawn = Larger(entry.Drawn, DeviceSize(image, _scale));
+            entry.Wanted = Larger(entry.Wanted, DeviceSize(image, _scale * Magnification(transform)));
+        }
     }
 
     private static SizeI Larger(SizeI a, SizeI b) => new(Math.Max(a.Width, b.Width), Math.Max(a.Height, b.Height));

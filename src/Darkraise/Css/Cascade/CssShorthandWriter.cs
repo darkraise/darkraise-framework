@@ -84,10 +84,14 @@ internal sealed class CssShorthandWriter
                 return Parts([1, 2, 0], all: _style is not null, otherwise: "outside none disc");
             case "text-decoration":
                 return Parts([0, 3, 1, 2], all: false, otherwise: "none");
-            case "background-position":
+            case "background-position" or "mask-position":
                 return Layers(0, (layer, _) => $"{layer(0)} {layer(1)}");
             case "background":
                 return Background();
+            case "marker":
+                return Text(0) == Text(1) && Text(1) == Text(2) ? Text(0) : "";
+            case "mask":
+                return Mask();
             case "animation":
                 return Animation();
             case "transition":
@@ -210,6 +214,37 @@ internal sealed class CssShorthandWriter
             }
         );
     }
+
+    // Longhands: image, position-x, position-y, size, repeat, origin, clip, composite, mode.
+    private string Mask() =>
+        Layers(
+            0,
+            (layer, _) =>
+            {
+                var parts = new List<string>(8);
+                if (layer(0) is not "none" and var image)
+                    parts.Add(image);
+                string position = $"{layer(1)} {layer(2)}";
+                if (layer(3) is not "auto" and var size)
+                    parts.Add($"{position} / {size}");
+                else if (position != "0% 0%")
+                    parts.Add(position);
+                if (layer(4) is not "repeat" and var repeat)
+                    parts.Add(repeat);
+                (string origin, string clip) = (layer(5), layer(6));
+                if (origin == clip && origin != "border-box")
+                    parts.Add(origin);
+                else if (origin != clip && clip == "no-clip" && origin == "border-box")
+                    parts.Add(clip);
+                else if (origin != clip)
+                    parts.Add($"{origin} {clip}");
+                if (layer(7) is not "add" and var composite)
+                    parts.Add(composite);
+                if (layer(8) is not "match-source" and var mode)
+                    parts.Add(mode);
+                return parts.Count == 0 ? "none" : string.Join(' ', parts);
+            }
+        );
 
     // Longhands: name, duration, timing function, delay, iteration count, direction, fill mode, play state.
     private string Animation()

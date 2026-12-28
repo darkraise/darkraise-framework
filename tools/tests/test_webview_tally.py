@@ -17,7 +17,7 @@ PAGE = """<!doctype html>
 <style>
 /* a comment { with: braces } */
 :root { --accent: oklch(70% 0.1 200); color-scheme: dark; }
-.card { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); filter: blur(2px);
+.card { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); filter: blur(2px); offset-path: path("M0 0h9");
   & > .title:hover { color: var(--accent, red); }
 }
 a[href^="http"]::after, li:nth-child(2n+1) + li ~ p { content: "\\2192"; position: sticky; display: subgrid; }
@@ -84,16 +84,16 @@ class WebviewTallyTests(unittest.TestCase):
         self.assertIn("click", used["js.events"])
         self.assertEqual(["page.html"], used["network.scripts"]["https://cdn.example.com/lib.js"])
 
-        self.assertEqual({"filter"}, set(beyond["css.properties"]))
+        self.assertEqual({"offset-path"}, set(beyond["css.properties"]))
         self.assertIn("color-scheme", used["css.properties"])
-        self.assertEqual({"blur"}, set(beyond["css.functions"]))
+        self.assertEqual({"path"}, set(beyond["css.functions"]))
         self.assertEqual({"container"}, set(beyond["css.atRules"]))
         self.assertEqual({"-webkit-slider-thumb"}, set(beyond["css.pseudoElements"]))
         self.assertEqual({"display: subgrid"}, set(beyond["css.keywords"]))
         self.assertEqual({"canvas", "video"}, set(beyond["html.elements"]))
         self.assertIn("https://fonts.example.com/css", beyond["network.stylesheets"])
         self.assertNotIn("js.syntax", used)
-        self.assertIn("filter  (1: page.html)", report)
+        self.assertIn("offset-path  (1: page.html)", report)
 
     def test_committed_blind_tally_is_current_for_css_and_html(self):
         with open(os.path.join(BLIND, "tally.json"), encoding="utf-8") as handle:

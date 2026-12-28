@@ -43,6 +43,30 @@ public sealed class WebMotionTests
         }
     }
 
+    // calc() can make what a sheet cannot write.
+    [Theory]
+    [InlineData("calc(-1s)", "0s", "1")]
+    [InlineData("calc(-1s)", "calc(2s)", "infinite")]
+    [InlineData("calc(NaN * 1s)", "calc(-1s)", "3")]
+    [InlineData("calc(NaN * 1s)", "calc(NaN * 1s)", "calc(NaN)")]
+    [InlineData("calc(infinity * 1s)", "calc(-infinity * 1s)", "calc(infinity)")]
+    public void Odd_times_do_no_harm(string duration, string delay, string count)
+    {
+        using Scripted.Page page = Open(
+            $"@keyframes k {{ to {{ width: 5px }} }} #a {{ animation: k; animation-duration: {duration}; animation-delay: {delay}; "
+                + $"animation-iteration-count: {count} }} #b {{ width: 1px; transition: width; transition-duration: {duration}; "
+                + $"transition-delay: {delay} }} #b.w {{ width: 9px }}",
+            "<div id=a></div><div id=b></div>"
+        );
+        Start(page);
+        page.Eval("b.className = 'w'");
+        Run(page, 100);
+        page.Eval("(a.style.animation = 'none', b.className = '')");
+        Run(page, 100);
+        Assert.Equal("1px", page.Eval("cs(b, 'width')"));
+        Assert.Empty(page.ScriptIssues);
+    }
+
     [Fact]
     public void Transitions_run_and_tell_of_it()
     {

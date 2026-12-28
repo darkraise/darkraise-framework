@@ -833,6 +833,8 @@ internal static class GridLayout
         private static int Nth(Axis axis, string name, int n)
         {
             List<int> lines = axis.Names.GetValueOrDefault(name) ?? [];
+            // No line is the zeroth, which a sheet cannot say.
+            n = n == 0 ? 1 : n;
             if (n > 0)
                 return n <= lines.Count ? lines[n - 1] : axis.ExplicitCount + (n - lines.Count);
             int back = -n;

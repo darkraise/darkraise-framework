@@ -74,6 +74,7 @@ internal static class UserAgentStyles
         th { font-weight: bold; text-align: -internal-center }
 
         img, svg, video, canvas { overflow: clip }
+        marker { overflow: hidden }
 
         input, textarea, select, button {
           margin: 0; font: 13.333333px Arial; color: fieldtext; letter-spacing: normal; word-spacing: normal;

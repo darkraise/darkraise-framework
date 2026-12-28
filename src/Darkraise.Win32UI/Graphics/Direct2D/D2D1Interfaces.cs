@@ -199,7 +199,7 @@ internal partial interface ID2D1PathGeometry : ID2D1Geometry
 
 [GeneratedComInterface]
 [Guid("2cd9069e-12e2-11dc-9fed-001143a055f9")]
-internal partial interface ID2D1SimplifiedGeometrySink
+internal unsafe partial interface ID2D1SimplifiedGeometrySink
 {
     [PreserveSig]
     void SetFillMode(D2D1_FILL_MODE fillMode);
@@ -211,10 +211,10 @@ internal partial interface ID2D1SimplifiedGeometrySink
     void BeginFigure(D2D1_POINT_2F startPoint, D2D1_FIGURE_BEGIN figureBegin);
 
     [PreserveSig]
-    void AddLines([MarshalAs(UnmanagedType.LPArray)] D2D1_POINT_2F[] points, uint pointsCount);
+    void AddLines(D2D1_POINT_2F* points, uint pointsCount);
 
     [PreserveSig]
-    void AddBeziers([MarshalAs(UnmanagedType.LPArray)] D2D1_BEZIER_SEGMENT[] beziers, uint beziersCount);
+    void AddBeziers(D2D1_BEZIER_SEGMENT* beziers, uint beziersCount);
 
     [PreserveSig]
     void EndFigure(D2D1_FIGURE_END figureEnd);
@@ -230,7 +230,7 @@ internal partial interface ID2D1SimplifiedGeometrySink
 
 [GeneratedComInterface]
 [Guid("2cd9069f-12e2-11dc-9fed-001143a055f9")]
-internal partial interface ID2D1GeometrySink : ID2D1SimplifiedGeometrySink
+internal unsafe partial interface ID2D1GeometrySink : ID2D1SimplifiedGeometrySink
 {
     [PreserveSig]
     void AddLine(D2D1_POINT_2F point);

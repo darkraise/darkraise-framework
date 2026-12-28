@@ -187,8 +187,8 @@ internal static class ScriptingChecks
             error is { Kind: ScriptErrorKind.Syntax, Line: 3, Column: 14, Message: "Identifier 'a' has already been declared" },
             $"the redeclaration gave {error}"
         );
-        ScriptError? unsupported = ScriptParser.Parse("function* g() {}").Error;
-        context.Require(unsupported?.Message == "Generators are not supported", $"the generator gave {unsupported}");
+        ScriptError? generator = ScriptParser.Parse("function* g() { yield* [yield 1]; }").Error;
+        context.Require(generator is null, $"the generator gave {generator}");
 
         string deep = new string('[', 200) + new string(']', 200);
         ScriptError? limit = ScriptParser.Parse(deep).Error;

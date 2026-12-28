@@ -16,6 +16,9 @@ internal sealed partial class InlineSvg
     // Inside a copy, the style of what is around the element being written.
     private ComputedStyle? _around;
 
+    // Whether what is written stands elsewhere in the page, so that its ids are not this document's and it counts as copied.
+    private bool _isCopy;
+
     // What moves the shapes written straight into a clip path, which holds no groups; null elsewhere.
     private Matrix3x2? _clip;
 
@@ -88,22 +91,36 @@ internal sealed partial class InlineSvg
     private void WriteCopy(HtmlElement target, HtmlElement use, ComputedStyle style, Vector2 view, string[] handed, int depth)
     {
         ComputedStyle? around = _around;
-        if (around is null)
-            _copyStart = _builder.Length;
+        bool wasCopy = BeginCopy(target);
         _around = style;
-        _copied.Add(target);
         WriteElement(target, view, handed, depth + 1, use);
-        _copied.RemoveAt(_copied.Count - 1);
         _around = around;
-        if (around is null)
+        EndCopy(wasCopy);
+    }
+
+    private bool BeginCopy(HtmlElement target)
+    {
+        bool wasCopy = _isCopy;
+        if (!wasCopy)
+            _copyStart = _builder.Length;
+        _isCopy = true;
+        _copied.Add(target);
+        return wasCopy;
+    }
+
+    private void EndCopy(bool wasCopy)
+    {
+        _copied.RemoveAt(_copied.Count - 1);
+        _isCopy = wasCopy;
+        if (!wasCopy)
             _targets.AddCopied(_builder.Length - _copyStart);
     }
 
     private bool IsPastCopies()
     {
-        if (_around is null || _targets.TakeCopy(_builder.Length - _copyStart))
+        if (!_isCopy || _targets.TakeCopy(_builder.Length - _copyStart))
             return false;
-        Report("The SVG use elements of the page draw too much: the rest is not shown.");
+        Report("The copies of SVG use elements, markers and patterns of the page draw too much: the rest is not shown.");
         return true;
     }
 

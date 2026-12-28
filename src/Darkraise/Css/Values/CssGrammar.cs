@@ -86,6 +86,10 @@ internal static class CssGrammar
         return percent.Written is { } written ? number.WithText(written) : number;
     }
 
+    // Not negative, and a percentage as it is, which a filter's function keeps until it is computed.
+    internal static CssNumeric? NumberOrPercentage(CssValueReader reader) =>
+        Numeric(reader, k => k is CssNumericKind.Number or CssNumericKind.Percentage, nonNegative: true);
+
     internal static CssNumeric? Angle(CssValueReader reader, bool unitlessZero = false) =>
         Numeric(reader, k => k == CssNumericKind.Angle, zeroAs: unitlessZero ? CssUnit.Deg : CssUnit.None);
 

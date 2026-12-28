@@ -1879,16 +1879,6 @@
   }
  },
  "beyondFloor": {
-  "css.functions": {
-   "brightness": [
-    "variant-picker.html"
-   ]
-  },
-  "css.properties": {
-   "filter": [
-    "variant-picker.html"
-   ]
-  },
   "js.globals": {
    "Blob": [
     "contact-sheet.html"

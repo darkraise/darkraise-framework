@@ -83,6 +83,7 @@ internal sealed class ValueInterpolation(ISelectorMeter? meter)
             "scale" => Three(from.Value, to.Value, isScale: true, progress),
             "rotate" => Mix(OrAngle(from.Value), OrAngle(to.Value), progress),
             "box-shadow" or "text-shadow" => Shadows(from, to, progress),
+            "filter" or "backdrop-filter" => Filters(from, to, progress),
             "letter-spacing" or "word-spacing" => Mix(OrZero(from.Value), OrZero(to.Value), progress),
             "aspect-ratio" => Ratio(from, to, progress),
             "clip-path" => Shape(from, to, progress),
@@ -318,27 +319,89 @@ internal sealed class ValueInterpolation(ISelectorMeter? meter)
         {
             var x = (CssShadow)(i < a.Count ? a[i] : Without((CssShadow)b[i]));
             var y = (CssShadow)(i < b.Count ? b[i] : Without((CssShadow)a[i]));
-            if (
-                x.Inset != y.Inset
-                || Mix(x.OffsetX, y.OffsetX, progress) is not { } offsetX
-                || Mix(x.OffsetY, y.OffsetY, progress) is not { } offsetY
-                || Mix(x.Blur, y.Blur, progress) is not { } blur
-                || Mix(x.Spread, y.Spread, progress) is not { } spread
-            )
+            if (Shadow(@from with { Value = x }, to with { Value = y }, progress) is not { } shadow)
                 return null;
-            CssColor color = from.Style.ResolveColor(x.Color);
-            if (blur is CssNumericLiteral { Value: < 0 })
-                blur = CssNumeric.Zero;
-            shadows[i] = new CssShadow(
-                offsetX,
-                offsetY,
-                blur,
-                spread,
-                Mix(color, to.Style.ResolveColor(y.Color), progress),
-                x.Inset
-            );
+            shadows[i] = shadow;
         }
         return new CssValueList(shadows, CssSeparator.Comma);
+    }
+
+    private CssShadow? Shadow(MotionValue from, MotionValue to, double progress)
+    {
+        (var x, var y) = ((CssShadow)from.Value, (CssShadow)to.Value);
+        if (
+            x.Inset != y.Inset
+            || Mix(x.OffsetX, y.OffsetX, progress) is not { } offsetX
+            || Mix(x.OffsetY, y.OffsetY, progress) is not { } offsetY
+            || Mix(x.Blur, y.Blur, progress) is not { } blur
+            || Mix(x.Spread, y.Spread, progress) is not { } spread
+        )
+            return null;
+        if (blur is CssNumericLiteral { Value: < 0 })
+            blur = CssNumeric.Zero;
+        CssAbsoluteColor color = Mix(from.Style.ResolveColor(x.Color), to.Style.ResolveColor(y.Color), progress);
+        return new CssShadow(offsetX, offsetY, blur, spread, color, x.Inset);
+    }
+
+    // Filter Effects 1 §12: function by function; one that the shorter list lacks is there without an effect.
+    private CssValue? Filters(MotionValue from, MotionValue to, double progress)
+    {
+        IReadOnlyList<CssValue> a = (from.Value as CssValueList)?.Items ?? [];
+        IReadOnlyList<CssValue> b = (to.Value as CssValueList)?.Items ?? [];
+        int count = Math.Max(a.Count, b.Count);
+        if (count == 0)
+            return from.Value;
+        meter?.Step(count);
+        var filters = new CssValue[count];
+        for (int i = 0; i < count; i++)
+        {
+            string name = ((CssFunctionValue)(i < a.Count ? a[i] : b[i])).Name;
+            if (i < b.Count && ((CssFunctionValue)b[i]).Name != name)
+                return null;
+            CssValue? value =
+                name == "drop-shadow"
+                    ? Shadow(
+                        @from with
+                        {
+                            Value = i < a.Count ? ShadowOf(a[i]) : Without(ShadowOf(b[i])),
+                        },
+                        to with
+                        {
+                            Value = i < b.Count ? ShadowOf(b[i]) : Without(ShadowOf(a[i])),
+                        },
+                        progress
+                    )
+                    : Mix(AmountOf(name, i < a.Count ? a[i] : null), AmountOf(name, i < b.Count ? b[i] : null), progress);
+            if (value is null)
+                return null;
+            if (value is CssNumericLiteral amount)
+            {
+                double held = name == "hue-rotate" ? amount.Value : Math.Max(0, amount.Value);
+                if (name is "grayscale" or "sepia" or "invert" or "opacity")
+                    held = Math.Min(held, 1);
+                value = new CssNumericLiteral(held, amount.Unit);
+            }
+            filters[i] = new CssFunctionValue(name, [value]);
+        }
+        return new CssValueList(filters, CssSeparator.Space);
+
+        static CssShadow ShadowOf(CssValue filter) => (CssShadow)((CssFunctionValue)filter).Arguments[0];
+
+        // A filter that is not there at all, and one written without its amount, which is 1.
+        static CssNumeric AmountOf(string name, CssValue? filter)
+        {
+            if (filter is CssFunctionValue { Arguments: [CssNumeric given] })
+                return given is CssNumericLiteral { Unit: CssUnit.Percent } percent
+                    ? CssNumeric.Number(percent.Value / 100)
+                    : given;
+            return name switch
+            {
+                "blur" => CssNumeric.Zero,
+                "hue-rotate" => new CssNumericLiteral(0, CssUnit.Deg),
+                "grayscale" or "sepia" or "invert" when filter is null => CssNumeric.Number(0),
+                _ => CssNumeric.Number(1),
+            };
+        }
     }
 
     private static CssShadow Without(CssShadow other) =>

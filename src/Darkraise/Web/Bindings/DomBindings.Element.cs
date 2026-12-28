@@ -758,18 +758,17 @@ internal sealed partial class DomBindings
     // the body itself and an element without a box.
     private static HtmlElement? OffsetParent(DocumentLayout layout, HtmlElement element)
     {
-        if (
-            layout.UntransformedBox(element) is null
-            || element.LocalName is "body" or "html"
-            || layout.BoxOf(element)?.Position == "fixed"
-        )
+        if (layout.UntransformedBox(element) is null || element.LocalName is "body" or "html")
             return null;
+        bool isFixed = layout.BoxOf(element)?.Position == "fixed";
         bool isStatic = layout.BoxOf(element)?.Position is null or "static";
         for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
         {
             Heap.Step();
-            if (e.LocalName == "body" || layout.BoxOf(e) is { } box && (box.Position != "static" || box.IsTransformed))
+            if (layout.BoxOf(e) is { } box && (box.HoldsFixed || !isFixed && box.Position != "static"))
                 return e;
+            if (e.LocalName == "body")
+                return isFixed ? null : e;
             if (isStatic && e.LocalName is "td" or "th" or "table")
                 return e;
         }

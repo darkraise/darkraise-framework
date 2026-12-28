@@ -103,6 +103,10 @@ internal static class ReportClassification
                 PageIssueKind.Limit,
                 "The page's tables have too many spanned cells: the rest span one row and column."
             ),
+            LayoutIssueKind.MaskElement => (
+                PageIssueKind.Css,
+                "An SVG mask element is not applied to an HTML element: it is shown without its mask."
+            ),
             LayoutIssueKind.GradientStops => (
                 PageIssueKind.Limit,
                 string.Create(

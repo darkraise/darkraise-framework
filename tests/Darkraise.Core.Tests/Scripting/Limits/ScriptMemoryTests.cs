@@ -30,6 +30,31 @@ public sealed class ScriptMemoryTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxCallDepth = 10_001 });
     }
 
+    // A page can keep the function alone, which must not hide what hangs on its object.
+    [Theory]
+    [InlineData("new Intl.NumberFormat()", "format")]
+    [InlineData("new Intl.DateTimeFormat()", "format")]
+    [InlineData("new Intl.Collator()", "compare")]
+    public void The_function_of_a_format_does_not_keep_the_format(string made, string getter)
+    {
+        WeakReference held = Kept(made, getter, out ScriptEngine engine);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(held.IsAlive);
+        Assert.Equal("function", engine.Evaluate("typeof kept").Value.ToString());
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference Kept(string made, string getter, out ScriptEngine engine)
+        {
+            engine = new ScriptEngine(Options());
+            Assert.Null(engine.Evaluate($"var f = {made}; var kept = f.{getter};").Error);
+            var held = new WeakReference(engine.Realm.GlobalObject.Get("f").ObjectOrNull);
+            Assert.Null(engine.Evaluate("f = null;").Error);
+            return held;
+        }
+    }
+
     // The texts of tagged templates live as long as the script's code: also those of a function inside the one kept, and of
     // one that has ended.
     [Theory]

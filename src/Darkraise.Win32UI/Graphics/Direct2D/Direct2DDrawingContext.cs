@@ -25,6 +25,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         IntPtr geomPtr,
         D2D1_RECT_F rect,
         float opacity,
+        D2D1_MATRIX_3X2_F transform,
         D2D1_ANTIALIAS_MODE antialiasMode = D2D1_ANTIALIAS_MODE.PerPrimitive
     )
     {
@@ -33,6 +34,9 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         public readonly D2D1_RECT_F Rect = rect;
         public readonly float Opacity = opacity;
         public readonly D2D1_ANTIALIAS_MODE AntialiasMode = antialiasMode;
+
+        // In force when the entry was pushed: its coordinates are in it.
+        public readonly D2D1_MATRIX_3X2_F Transform = transform;
     }
 
     private readonly ID2D1RenderTarget _rt;
@@ -1151,7 +1155,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         var mode = aliased ? D2D1_ANTIALIAS_MODE.Aliased : D2D1_ANTIALIAS_MODE.PerPrimitive;
         _rt.PushAxisAlignedClip(in rect, mode);
-        _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, rect, 0f, mode));
+        _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, rect, 0f, _currentTransform, mode));
     }
 
     public unsafe void Clear(Color color)
@@ -1185,7 +1189,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
         Marshal.AddRef(geomPtr);
         if (TryPushLayerWithMask(geomPtr))
-            _clipStack.Push(new ClipEntry(ClipKind.GeometryLayer, geomPtr, default, 0f));
+            _clipStack.Push(new ClipEntry(ClipKind.GeometryLayer, geomPtr, default, 0f, _currentTransform));
         else
         {
             Marshal.Release(geomPtr);
@@ -1235,7 +1239,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         {
             if (TryPushLayerWithMask(geomPtr))
             {
-                _clipStack.Push(new ClipEntry(ClipKind.GeometryLayer, geomPtr, default, 0f));
+                _clipStack.Push(new ClipEntry(ClipKind.GeometryLayer, geomPtr, default, 0f, _currentTransform));
                 return;
             }
             Marshal.Release(geomPtr);
@@ -1248,7 +1252,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         int hr = geom.GetBounds(IntPtr.Zero, out var bounds);
         Marshal.ThrowExceptionForHR(hr);
         _rt.PushAxisAlignedClip(in bounds, D2D1_ANTIALIAS_MODE.PerPrimitive);
-        _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, bounds, 0f));
+        _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, bounds, 0f, _currentTransform));
     }
 
     /// <summary>
@@ -1388,7 +1392,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     private void PushOpacity(float opacity, D2D1_RECT_F bounds)
     {
         RawPushOpacityLayer(opacity, bounds);
-        _clipStack.Push(new ClipEntry(ClipKind.OpacityLayer, IntPtr.Zero, bounds, opacity));
+        _clipStack.Push(new ClipEntry(ClipKind.OpacityLayer, IntPtr.Zero, bounds, opacity, _currentTransform));
     }
 
     // Pop every active clip/layer (recording them) so CopyFromRenderTarget can run,
@@ -1414,6 +1418,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         for (int i = saved.Count - 1; i >= 0; i--)
         {
             var e = saved[i];
+            _rt.SetTransform(in e.Transform);
             switch (e.Kind)
             {
                 case ClipKind.AxisAligned:
@@ -1432,6 +1437,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
                     break;
             }
         }
+        _rt.SetTransform(in _currentTransform);
     }
 
     public void PopOpacity()
@@ -1863,6 +1869,11 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     public void RefreshImageData(byte[] bgraPremultiplied, int width, int height, int x, int y, int regionWidth, int regionHeight)
     {
+        if (_outer is not null)
+        {
+            _outer.RefreshImageData(bgraPremultiplied, width, height, x, y, regionWidth, regionHeight);
+            return;
+        }
         // Subtracted rather than added: x + regionWidth can overflow to a negative that passes the bound.
         if (regionWidth <= 0 || regionHeight <= 0 || x < 0 || y < 0 || regionWidth > width - x || regionHeight > height - y)
             return;
@@ -1930,6 +1941,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     /// </summary>
     private unsafe IntPtr GetOrUploadBitmap(byte[] pixels, int width, int height)
     {
+        if (_outer is not null)
+            return _outer.GetOrUploadBitmap(pixels, width, height);
         if (_imageIndex.TryGetValue(pixels, out var node))
         {
             if (node.Value.Width == width && node.Value.Height == height)
@@ -2393,6 +2406,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         ReleaseColorGlyphContext();
         ClearBrushCache();
         ReleaseImageCache();
+        _effects?.Dispose();
+        _effects = null;
 
         foreach (var style in _strokeStyleCache.Values)
         {

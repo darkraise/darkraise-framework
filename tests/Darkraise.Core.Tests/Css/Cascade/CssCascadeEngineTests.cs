@@ -650,7 +650,7 @@ public sealed class CssCascadeEngineTests
         (HtmlDocument document, StyleEngine engine) = Load(
             """
             <style>
-            a { color: red; flot: left; filter: blur(2px); break-after: auto; -moz-transform: none; transform: none; width: -5px }
+            a { color: red; flot: left; offset-path: none; break-after: auto; -moz-transform: none; transform: none; width: -5px }
             @container (width > 1px) { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
@@ -667,7 +667,7 @@ public sealed class CssCascadeEngineTests
             [
                 "NotShown SheetNotLoaded x.css",
                 "NotShown UnknownProperty flot",
-                "NotShown UnknownProperty filter",
+                "NotShown UnknownProperty offset-path",
                 "Ignored IgnoredProperty break-after",
                 "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
