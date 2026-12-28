@@ -227,6 +227,7 @@ internal sealed partial class InlineSvg
             _builder.Append("</g>");
             return;
         }
+        ReportEffects(element, style);
         _isMasked = false;
         if (element.LocalName == "text")
             WriteText(element, style, view, handed);
@@ -269,6 +270,20 @@ internal sealed partial class InlineSvg
             if (grouped)
                 _builder.Append("</g>");
         }
+    }
+
+    // The rasterizer knows no effects. The root's are its box's, which layout paints.
+    private void ReportEffects(HtmlElement element, ComputedStyle style)
+    {
+        if (
+            style.Get(PaintStyles.Filter) is not CssKeyword
+            || element.GetAttributeValue("filter")?.Trim() is not (null or "" or "none")
+        )
+            Report("The filter of an element inside an SVG is not drawn.");
+        if (style.BlendOf() != DisplayBlend.Normal)
+            Report("The mix-blend-mode of an element inside an SVG is not drawn.");
+        if (style.Layers(PaintStyles.MaskImage).Any(image => image is CssGradient or CssUrl { Address: not ['#', ..] }))
+            Report("The mask-image of an element inside an SVG is not drawn.");
     }
 
     private void Report(string issue)

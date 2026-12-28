@@ -75,9 +75,16 @@ public sealed partial class InlineSvgTests
         "<rect width=40 height=40 fill='url(#tiny)' />",
         "An SVG pattern has more than 10,000 tiles in a shape: it is not drawn."
     )]
+    [InlineData("<g style='filter: blur(2px)'></g>", "The filter of an element inside an SVG is not drawn.")]
+    [InlineData("<g filter='url(#a)'></g>", "The filter of an element inside an SVG is not drawn.")]
+    [InlineData("<g style='mix-blend-mode: screen'></g>", "The mix-blend-mode of an element inside an SVG is not drawn.")]
+    [InlineData(
+        "<g style='mask-image: linear-gradient(red, red)'></g>",
+        "The mask-image of an element inside an SVG is not drawn."
+    )]
     [InlineData("<path d='M0 0h9' stroke='url(#a)' />", "An SVG pattern is drawn only as the fill of a shape.")]
     [InlineData("<use href='#elsewhere' />", "An SVG pattern on a shape that a use element shows is not drawn.")]
-    public void A_pattern_that_is_not_drawn_is_reported(string shape, string message)
+    public void What_is_not_drawn_in_an_svg_is_reported(string shape, string message)
     {
         (WebPage page, ManualWebHost host) = Load(
             Tiles

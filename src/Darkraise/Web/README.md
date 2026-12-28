@@ -112,7 +112,8 @@ copies too, turned as Chrome turns them and cut off at their box, with `context-
 are not drawn. A `pattern` that fills a shape is written as copies of its tile cut out with the shape, 10,000 at most; a turned
 or scaled one can show faint seams between its tiles, and one on a stroke, on text or on a shape a `use` element shows is
 reported. A `mask` of plain opaque white shapes is written as a clip path of them, without the mask's own box; any other is
-reported and hides nothing. The copies of all a page's svgs together end at 100,000 elements. A gradient or `clipPath` of another inline svg that is displayed is written along.
+reported and hides nothing, as are a `filter`, a `mix-blend-mode` and a `mask-image` picture on an element inside the svg.
+The copies of all a page's svgs together end at 100,000 elements. A gradient or `clipPath` of another inline svg that is displayed is written along.
 The `svg` is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
 to and focused as other elements are (`SvgDrawing`, in the layout module's README).
 
