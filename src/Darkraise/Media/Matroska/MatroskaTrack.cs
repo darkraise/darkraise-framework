@@ -190,7 +190,11 @@ internal sealed class MatroskaTrack
             if ((scope & (isPrivate ? 2 : 1)) == 0)
                 continue;
             if (algorithm == Strip)
+            {
+                if ((long)settings.Length + data.Length > limits.MaxPacketBytes)
+                    throw TooLong(limits);
                 data = (byte[])[.. settings, .. data.Span];
+            }
             else if (algorithm == Zlib)
                 data = Inflate(data, limits);
             else
@@ -289,6 +293,9 @@ internal sealed class MatroskaTrack
         }
     }
 
+    internal static ImageLimitExceededException TooLong(MediaLimits limits) =>
+        new($"A packet of the media file has more than {limits.MaxPacketBytes} bytes.");
+
     private static byte[] Inflate(ReadOnlyMemory<byte> data, MediaLimits limits)
     {
         const int PartBytes = 1 << 14;
@@ -301,9 +308,7 @@ internal sealed class MatroskaTrack
             for (int count; (count = stream.Read(part)) > 0; )
             {
                 if (output.Length + count > limits.MaxPacketBytes)
-                    throw new ImageLimitExceededException(
-                        $"A packet of the media file has more than {limits.MaxPacketBytes} bytes."
-                    );
+                    throw TooLong(limits);
                 output.Write(part, 0, count);
             }
         }

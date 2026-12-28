@@ -258,7 +258,8 @@ internal sealed class TsStream(TsStreamInfo info)
     // Takes the frames that begin before some place.
     private void TakeFrames(List<Packet> packets, bool isEnd, int before = int.MaxValue)
     {
-        const int HeadLength = 9;
+        const int HeadLength = 9,
+            MostDependent = 8;
         int at = 0;
         while (at < before && _left.Length - at >= (isEnd ? 1 : HeadLength))
         {
@@ -271,9 +272,9 @@ internal sealed class TsStream(TsStreamInfo info)
             int end = at + frame.Length;
             // What adds channels to a frame belongs to it, so the start of the next has to be seen.
             bool isWhole = info.Codec != MediaCodecs.Eac3;
-            while (!isWhole && _left.Length - end >= HeadLength)
+            for (int added = 0; !isWhole && _left.Length - end >= HeadLength; added++)
             {
-                if (ReadFrame(_left.AsSpan(end)) is { IsDependent: true } more)
+                if (added < MostDependent && ReadFrame(_left.AsSpan(end)) is { IsDependent: true } more)
                     end += more.Length;
                 else
                     isWhole = true;

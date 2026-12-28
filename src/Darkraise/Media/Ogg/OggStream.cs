@@ -164,6 +164,8 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     private void Finish()
     {
         const int FlacStart = 9;
+        if (_headers.Count == 0)
+            throw new MalformedFileException("The media file is damaged: a stream of the Ogg file begins without its header.");
         switch (codec)
         {
             case MediaCodecs.Opus:

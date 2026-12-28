@@ -161,7 +161,7 @@ internal sealed class MatroskaReader : MediaReader
         while (_waiting.Count == 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (NextBlock(ref _walk) is not { } block)
+            if (NextBlock(ref _walk, cancellationToken) is not { } block)
                 return _filter.TryTakeLast(out packet);
 
             if (block.Track >= 0 && IsSelected(block.Track) && !(block.Track == _lead && block.Offset < _leadStart))
@@ -219,7 +219,7 @@ internal sealed class MatroskaReader : MediaReader
         var clusters = new List<long>();
         Walk walk = From(_start);
         (long, Block)? first = null;
-        while (NextCluster(ref walk))
+        while (NextCluster(ref walk, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (walk.ClusterTime - _tracks[lead].Delay > time && clusters.Count > 0)
@@ -253,11 +253,8 @@ internal sealed class MatroskaReader : MediaReader
     {
         (long, Block)? best = null;
         Walk walk = From(cluster);
-        while (NextBlock(ref walk) is { } block)
+        while (NextBlock(ref walk, cancellationToken, isOneCluster ? cluster : -1) is { } block)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (isOneCluster && walk.Cluster != cluster)
-                break;
             if (block.Track != lead || !block.IsKey)
                 continue;
             if (block.Time > time)
@@ -271,14 +268,14 @@ internal sealed class MatroskaReader : MediaReader
     private static Walk From(long at) => new() { At = at, Cluster = -1 };
 
     // Moves to the next cluster, past what is in this one when the file tells where it ends.
-    private bool NextCluster(ref Walk walk)
+    private bool NextCluster(ref Walk walk, CancellationToken cancellationToken)
     {
         long before = walk.Cluster;
         if (before >= 0 && walk.ClusterEnd < _end)
             walk = From(walk.ClusterEnd);
         else if (before >= 0)
         {
-            while (NextBlock(ref walk) is not null)
+            while (NextBlock(ref walk, cancellationToken) is not null)
             {
                 if (walk.Cluster != before)
                     return true;
@@ -328,12 +325,15 @@ internal sealed class MatroskaReader : MediaReader
         walk.ClusterTime = 0;
     }
 
-    private Block? NextBlock(ref Walk walk)
+    private Block? NextBlock(ref Walk walk, CancellationToken cancellationToken, long only = -1)
     {
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (walk.Cluster >= 0 && walk.At >= walk.ClusterEnd)
                 (walk.At, walk.Cluster) = (walk.ClusterEnd, -1);
+            if (only >= 0 && walk.Cluster < 0 && walk.At != only)
+                return null;
             if (walk.At >= _end || ReadHead(_source, walk.At) is not { } head)
                 return null;
             long at = walk.At,
@@ -426,12 +426,18 @@ internal sealed class MatroskaReader : MediaReader
         List<int>? sizes = ReadLacing(ref data, flags >> 1 & 3);
         long time = block.Time;
         int count = sizes?.Count ?? 1;
+        long bytes = 0;
         for (int i = 0; i < count; i++)
         {
             ReadOnlyMemory<byte> frame = sizes is null ? data : data[..sizes[i]];
             data = data[frame.Length..];
             if (!track.Track.IsEncrypted)
+            {
                 frame = track.Decode(frame, false, _source.Limits);
+                bytes += frame.Length;
+                if (bytes > _source.Limits.MaxPacketBytes)
+                    throw MatroskaTrack.TooLong(_source.Limits);
+            }
             long duration = block.Duration >= 0 ? block.Duration / count : track.DurationOf(frame.Span);
             if (i == count - 1)
                 duration = Math.Max(duration - block.Cut, 0);
@@ -503,7 +509,11 @@ internal sealed class MatroskaReader : MediaReader
         {
             var shown = new List<long>();
             Walk walk = From(_start);
-            for (int i = 0; i < MostBlocks && shown.Count < MostPictures && NextBlock(ref walk) is { } block; i++)
+            for (
+                int i = 0;
+                i < MostBlocks && shown.Count < MostPictures && NextBlock(ref walk, cancellationToken) is { } block;
+                i++
+            )
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (block.Track == track)
@@ -517,7 +527,11 @@ internal sealed class MatroskaReader : MediaReader
         {
             long earliest = time;
             Walk walk = _walk;
-            for (int i = 0, left = DecodeTimes.MostDepth; i < MostBlocks && left > 0 && NextBlock(ref walk) is { } block; i++)
+            for (
+                int i = 0, left = DecodeTimes.MostDepth;
+                i < MostBlocks && left > 0 && NextBlock(ref walk, cancellationToken) is { } block;
+                i++
+            )
             {
                 if (block.Track != track)
                     continue;

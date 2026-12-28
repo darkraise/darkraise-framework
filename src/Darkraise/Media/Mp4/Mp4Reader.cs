@@ -112,6 +112,9 @@ internal sealed class Mp4Reader : MediaReader
             cursors.Add(read.Cursor);
         }
 
+        // Of a file in fragments the head tells only how long the first part is.
+        if (fragments.Count > 0)
+            length = 0;
         var defaults = new Dictionary<uint, Mp4FragmentDefaults>();
         foreach (IsoBox mvex in parts.Where(part => part.TypeName == "mvex"))
         {

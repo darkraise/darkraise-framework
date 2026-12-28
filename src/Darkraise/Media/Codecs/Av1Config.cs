@@ -67,6 +67,8 @@ internal static class Av1Config
     // The sequence header up to the colours (AV1 Bitstream & Decoding Process, 5.5).
     private static Description? ReadSequence(ReadOnlySpan<byte> content, ReadOnlySpan<byte> obu)
     {
+        if (content.IsEmpty)
+            return null;
         var bits = new MsbBitReader(content);
         uint profile = bits.Read(3),
             level,

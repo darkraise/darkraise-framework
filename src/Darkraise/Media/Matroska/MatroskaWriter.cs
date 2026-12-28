@@ -30,6 +30,9 @@ internal sealed class MatroskaWriter : MediaWriter
 
         internal bool HasPacket { get; set; }
 
+        /// <summary>The layer of MPEG audio.</summary>
+        internal int Layer { get; set; } = 3;
+
         internal List<long> Starts { get; } = [];
     }
 
@@ -80,6 +83,8 @@ internal sealed class MatroskaWriter : MediaWriter
         _waitingBytes += packet.Data.Length;
         Track track = _tracks[packet.Track];
         track.First = Math.Min(track.First, packet.Time);
+        if (!track.HasPacket && Tracks[packet.Track].Codec == MediaCodecs.Mp3)
+            track.Layer = MpegAudioHeader.Read(packet.Data.Span)?.Layer ?? track.Layer;
         track.HasPacket = true;
         track.Starts.Add(packet.Time);
         if (
@@ -311,7 +316,7 @@ internal sealed class MatroskaWriter : MediaWriter
                     entry.Text(MatroskaIds.Language, language.Length == 3 ? language : "und");
                     if (language.Length != 3)
                         entry.Text(MatroskaIds.LanguageTag, language);
-                    entry.Text(MatroskaIds.CodecId, CodecIdOf(track)!);
+                    entry.Text(MatroskaIds.CodecId, track.Codec == MediaCodecs.Mp3 ? $"A_MPEG/L{own.Layer}" : CodecIdOf(track)!);
                     if (!track.CodecData.IsEmpty && track.Codec != MediaCodecs.Vp9)
                         entry.Bytes(MatroskaIds.CodecPrivate, track.CodecData.Span);
                     if (own.Delay > 0)
