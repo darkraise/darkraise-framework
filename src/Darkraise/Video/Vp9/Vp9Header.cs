@@ -161,9 +161,17 @@ internal sealed class Vp9Header
             {
                 ReadMark(ref bits);
                 if (profile > 0)
+                {
                     ReadFormat(ref bits, profile);
+                }
                 else
+                {
                     Format = new Vp9Format(8, true, true);
+                    // Red, green and blue would need as many samples each.
+                    if (Color?.Matrix == 0)
+                        Color = null;
+                }
+
                 Kept = bits.Read(8);
                 ReadSize(ref bits, limits);
             }

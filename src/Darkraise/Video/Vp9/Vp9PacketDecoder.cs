@@ -12,6 +12,7 @@ internal sealed class Vp9PacketDecoder(MediaTrack track, VideoDecodeOptions opti
     private protected override bool TryDecodeNext(in MediaPacket packet)
     {
         ReadOnlySpan<byte> data = packet.Data.Span;
+        Vp9Reference? shown = null;
         try
         {
             Span<int> sizes = stackalloc int[8];
@@ -22,15 +23,18 @@ internal sealed class Vp9PacketDecoder(MediaTrack track, VideoDecodeOptions opti
                     throw new MalformedFileException("A frame is longer than its packet.");
                 // A frame without bytes stands for one that was left out.
                 if (size > 0)
-                    Decode(data[..size], packet);
+                    _decoder.Decode(data[..size], out shown);
                 data = data[size..];
             }
 
-            // Without an index one frame may follow the other, and zeros may follow the last.
-            while (count == 0 && data.ContainsAnyExcept((byte)0))
+            // Without an index a frame may follow one that shows another again, and zeros may follow the last.
+            bool isMore = count == 0 && !data.IsEmpty;
+            while (isMore)
             {
-                data = data[Decode(data, packet)..];
-                data = data[Math.Max(data.IndexOfAnyExcept((byte)0), 0)..];
+                data = data[_decoder.Decode(data, out shown)..];
+                int next = data.IndexOfAnyExcept((byte)0);
+                isMore = next >= 0;
+                data = data[Math.Max(next, 0)..];
             }
         }
         catch (MalformedFileException)
@@ -39,16 +43,16 @@ internal sealed class Vp9PacketDecoder(MediaTrack track, VideoDecodeOptions opti
             return false;
         }
 
+        // As in libvpx a packet has one picture, that of its last frame.
+        if (shown is not null)
+            Show(shown, packet);
         return true;
     }
 
     private protected override void Forget() => _decoder.Forget();
 
-    private int Decode(ReadOnlySpan<byte> data, in MediaPacket packet)
+    private void Show(Vp9Reference shown, in MediaPacket packet)
     {
-        int length = _decoder.Decode(data, out Vp9Reference? shown);
-        if (shown is null)
-            return length;
         Vp9Format format = shown.Format;
         Show(
             new VideoFrame(shown.Picture, shown.Width, shown.Height, format.Depth, ChromaOf(format), shown.Color)
@@ -58,7 +62,6 @@ internal sealed class Vp9PacketDecoder(MediaTrack track, VideoDecodeOptions opti
                 IsKey = _decoder.IsKey,
             }
         );
-        return length;
     }
 
     private static ChromaFormat ChromaOf(Vp9Format format) =>

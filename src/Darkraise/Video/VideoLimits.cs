@@ -8,7 +8,9 @@ public sealed record VideoLimits
     /// <summary>The limits a decode uses when given none.</summary>
     public static VideoLimits Default { get; } = new();
 
-    /// <summary>The most pixels of a picture.</summary>
+    /// <summary>
+    /// The most pixels of a picture. A decoder of VP9 may hold ten pictures at once, and each has two bytes a sample.
+    /// </summary>
     public long MaxPixels { get; init; } = 8192L * 4352;
 
     /// <summary>The largest compressed packet, in bytes.</summary>
@@ -18,5 +20,8 @@ public sealed record VideoLimits
     {
         if ((long)width * height > MaxPixels)
             throw new ImageLimitExceededException($"A picture has {width} x {height} pixels, and the limit is {MaxPixels}.");
+        // Decoders round the size up to squares of 64, and make each plane as one array.
+        if ((width + 63L & ~63L) * (height + 63L & ~63L) > Array.MaxLength - 64)
+            throw new ImageLimitExceededException($"A picture has {width} x {height} pixels, which is too many.");
     }
 }

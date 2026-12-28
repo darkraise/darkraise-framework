@@ -45,7 +45,7 @@ internal sealed class Vp9FrameDecoder(VideoLimits limits, int threads)
         _frame.SetData(data);
         var values = new BoolReader(_frame.Data, bits.Bytes, header.OddsLength);
         _frame.Odds.CopyFrom(_odds[header.Odds]);
-        if (values.Read())
+        if (!_frame.Odds.IsSet || values.Read())
             throw new MalformedFileException("The odds of a frame are damaged.");
         _frame.Odds.Read(ref values, header, _frame.Modes);
         if (values.IsOver)
@@ -239,26 +239,45 @@ internal sealed class Vp9FrameDecoder(VideoLimits limits, int threads)
             _progress = new int[rows];
         Array.Clear(_progress);
         int next = -1;
+        bool hasFailed = false;
         Parallel.For(
             0,
             workers,
             new ParallelOptions { MaxDegreeOfParallelism = workers },
             worker =>
             {
-                for (int row = Interlocked.Increment(ref next); row < rows; row = Interlocked.Increment(ref next))
+                try
                 {
-                    var wait = new SpinWait();
-                    for (int column = 0; column < columns; column++)
-                    {
-                        int needed = Math.Min(column + 2, columns);
-                        while (row > 0 && Volatile.Read(ref _progress[row - 1]) < needed)
-                            wait.SpinOnce(-1);
-                        SmoothOne(_filters[worker], row, column);
-                        Volatile.Write(ref _progress[row], column + 1);
-                    }
+                    SmoothRows(_filters[worker]);
+                }
+                catch
+                {
+                    Volatile.Write(ref hasFailed, true);
+                    throw;
                 }
             }
         );
+
+        void SmoothRows(Vp9EdgeFilter filter)
+        {
+            for (int row = Interlocked.Increment(ref next); row < rows; row = Interlocked.Increment(ref next))
+            {
+                var wait = new SpinWait();
+                for (int column = 0; column < columns; column++)
+                {
+                    int needed = Math.Min(column + 2, columns);
+                    while (row > 0 && Volatile.Read(ref _progress[row - 1]) < needed)
+                    {
+                        if (Volatile.Read(ref hasFailed))
+                            return;
+                        wait.SpinOnce(-1);
+                    }
+
+                    SmoothOne(filter, row, column);
+                    Volatile.Write(ref _progress[row], column + 1);
+                }
+            }
+        }
     }
 
     private void SmoothOne(Vp9EdgeFilter filter, int row, int column)

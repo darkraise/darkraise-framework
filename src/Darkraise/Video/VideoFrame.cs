@@ -33,7 +33,7 @@ public sealed class VideoFrame : IDisposable
     /// <summary>How many samples its colours have.</summary>
     public ChromaFormat Chroma { get; }
 
-    /// <summary>What its colours mean, or null when neither the video nor the file says.</summary>
+    /// <summary>What its colours mean, or null when the video does not say.</summary>
     public CicpColour? Color { get; internal init; }
 
     /// <summary>When it is shown.</summary>

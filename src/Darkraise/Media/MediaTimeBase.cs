@@ -17,8 +17,19 @@ public readonly record struct MediaTimeBase(int Numerator, int Denominator)
     /// <summary>Gives the last time in this unit that <see cref="ToTimeSpan"/> does not put behind another.</summary>
     internal long LastUntil(TimeSpan time)
     {
-        long nearest = FromTimeSpan(time);
-        return ToTimeSpan(nearest) > time ? nearest - 1 : nearest;
+        // The nearest and the one before it hold it, but many times of a fine unit can be one tick.
+        long low = FromTimeSpan(time) - 1,
+            high = time == TimeSpan.MaxValue ? low + 1 : FromTimeSpan(time + new TimeSpan(1));
+        while (low < high)
+        {
+            long middle = high - (high - low) / 2;
+            if (ToTimeSpan(middle) <= time)
+                low = middle;
+            else
+                high = middle - 1;
+        }
+
+        return low;
     }
 
     /// <summary>Tells a time of one unit in another, to the nearest one.</summary>

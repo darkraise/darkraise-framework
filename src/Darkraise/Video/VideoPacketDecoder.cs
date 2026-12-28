@@ -14,6 +14,7 @@ public abstract class VideoPacketDecoder : IDisposable
 {
     private readonly Queue<VideoFrame> _ready = [];
     private readonly MediaTrack _track;
+    private bool _isDisposed;
 
     private protected VideoPacketDecoder(string codec, MediaTrack track, VideoDecodeOptions options)
     {
@@ -50,14 +51,25 @@ public abstract class VideoPacketDecoder : IDisposable
     /// False when the packet is damaged, or needs others that are missing. Those behind it are then left out up to one with which
     /// decoding can begin.
     /// </returns>
-    /// <exception cref="ImageLimitExceededException">The packet or its picture is over a limit.</exception>
+    /// <exception cref="ImageLimitExceededException">
+    /// The packet or its picture is over a limit. Those behind it are left out as behind a damaged one.
+    /// </exception>
     public bool TryDecode(in MediaPacket packet)
     {
-        if (packet.Data.Length > Options.Limits.MaxPacketBytes)
-            throw new ImageLimitExceededException(
-                $"A packet has {packet.Data.Length} bytes, and the limit is {Options.Limits.MaxPacketBytes}."
-            );
-        return TryDecodeNext(packet);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        try
+        {
+            if (packet.Data.Length > Options.Limits.MaxPacketBytes)
+                throw new ImageLimitExceededException(
+                    $"A packet has {packet.Data.Length} bytes, and the limit is {Options.Limits.MaxPacketBytes}."
+                );
+            return TryDecodeNext(packet);
+        }
+        catch
+        {
+            Forget();
+            throw;
+        }
     }
 
     /// <summary>Takes the next frame, in the order in which they are shown.</summary>
@@ -77,6 +89,7 @@ public abstract class VideoPacketDecoder : IDisposable
     /// <summary>Gives back what the decoder holds. Frames that were taken stay good.</summary>
     public void Dispose()
     {
+        _isDisposed = true;
         Reset();
         GC.SuppressFinalize(this);
     }

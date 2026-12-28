@@ -237,6 +237,20 @@ public sealed class MediaHostileTests
         Assert.Equal(long.MaxValue, MediaTimeBase.Scale(long.MaxValue / 2, film, new MediaTimeBase(1, int.MaxValue)));
     }
 
+    [Fact]
+    public void The_last_time_until_another_is_not_behind_it()
+    {
+        MediaTimeBase fine = MediaTimeBase.PerSecond(1_000_000_000);
+        var tick = new TimeSpan(1);
+
+        // Those from 50 to 149 are told as the first tick.
+        Assert.Equal(tick, fine.ToTimeSpan(149));
+        Assert.Equal((149, 49), (fine.LastUntil(tick), fine.LastUntil(TimeSpan.Zero)));
+        MediaTimeBase film = new(1001, 30000);
+        Assert.Equal((0, 1), (film.LastUntil(TimeSpan.FromMilliseconds(33)), film.LastUntil(TimeSpan.FromMilliseconds(34))));
+        Assert.True(film.ToTimeSpan(film.LastUntil(TimeSpan.MaxValue)) <= TimeSpan.MaxValue);
+    }
+
     private static void WriteCompression(EbmlWriter one, bool isStripped, byte[] zeros) =>
         one.Group(
             MatroskaIds.ContentCompression,

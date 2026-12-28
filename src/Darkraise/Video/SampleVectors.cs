@@ -16,7 +16,7 @@ internal static class SampleVectors
             return Sse2.UnpackLow(a, b);
         if (AdvSimd.Arm64.IsSupported)
             return AdvSimd.Arm64.ZipLow(a, b);
-        return (Vector128.WidenLower(a) | Vector128.WidenLower(b) << 16).AsUInt16();
+        return Vector128.Create(a[0], b[0], a[1], b[1], a[2], b[2], a[3], b[3]);
     }
 
     /// <summary>Takes the upper halves of two vectors by turns.</summary>
@@ -27,7 +27,7 @@ internal static class SampleVectors
             return Sse2.UnpackHigh(a, b);
         if (AdvSimd.Arm64.IsSupported)
             return AdvSimd.Arm64.ZipHigh(a, b);
-        return (Vector128.WidenUpper(a) | Vector128.WidenUpper(b) << 16).AsUInt16();
+        return Vector128.Create(a[4], b[4], a[5], b[5], a[6], b[6], a[7], b[7]);
     }
 
     /// <summary>Exchanges the rows and columns of 8 x 8 samples.</summary>

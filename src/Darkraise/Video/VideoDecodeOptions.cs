@@ -9,8 +9,8 @@ public sealed record VideoDecodeOptions
     /// <summary>What is refused as too large.</summary>
     public VideoLimits Limits { get; init; } = VideoLimits.Default;
 
-    /// <summary>How many threads may work on a picture; 0 for as many as there are processors, up to 8.</summary>
+    /// <summary>How many threads may work on a picture; 0 for as many as there are processors, up to 8. More than 64 count as 64.</summary>
     public int Threads { get; init; }
 
-    internal int ThreadCount => Threads > 0 ? Threads : Math.Min(Environment.ProcessorCount, 8);
+    internal int ThreadCount => Threads > 0 ? Math.Min(Threads, 64) : Math.Min(Environment.ProcessorCount, 8);
 }

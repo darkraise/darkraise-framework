@@ -110,6 +110,101 @@ public sealed class VideoReaderTests
     }
 
     [Theory]
+    [InlineData("vp8")]
+    [InlineData("vp9")]
+    public void Behind_what_is_over_a_limit_nothing_is_made_from_older_pictures(string name)
+    {
+        (MediaTrack track, List<MediaPacket> packets) = Sample(name).Read();
+        int most = packets.Max(packet => packet.Data.Length);
+        var options = new VideoDecodeOptions { Limits = new VideoLimits { MaxPacketBytes = most } };
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, options)!;
+
+        Assert.True(decoder.TryDecode(packets[0]));
+        Assert.Throws<ImageLimitExceededException>(() => decoder.TryDecode(packets[1] with { Data = new byte[most + 1] }));
+        Assert.False(decoder.TryDecode(packets[1]));
+        Assert.True(decoder.TryDecode(packets[GroupLength]));
+    }
+
+    [Fact]
+    public void A_packet_gives_one_picture_however_often_it_shows_one()
+    {
+        VideoSample sample = VideoSample.Vp9;
+        (MediaTrack track, List<MediaPacket> packets) = sample.Read();
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        // Each byte shows the first of the pictures that are kept.
+        byte[] again = [.. Enumerable.Repeat((byte)0x88, 1000)];
+
+        Assert.True(decoder.TryDecode(packets[0]));
+        Assert.True(decoder.TryDecode(packets[1] with { Data = again }));
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.True(decoder.TryTake(out VideoFrame? frame));
+            using (frame)
+                Assert.Equal((sample.Sums[0], i == 0), (VideoSample.SumOf(frame), frame.IsKey));
+        }
+
+        Assert.False(decoder.TryTake(out _));
+    }
+
+    [Fact]
+    public void A_packet_of_zeros_is_damaged()
+    {
+        (MediaTrack track, List<MediaPacket> packets) = VideoSample.Vp9.Read();
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+
+        Assert.True(decoder.TryDecode(packets[0]));
+        Assert.False(decoder.TryDecode(packets[1] with { Data = new byte[100] }));
+        Assert.False(decoder.TryDecode(packets[2]));
+    }
+
+    [Fact]
+    public void A_video_cannot_begin_with_odds_that_no_frame_set()
+    {
+        (MediaTrack track, List<MediaPacket> packets) = VideoSample.Vp9.Read();
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        (int Value, int Count)[] header =
+        [
+            (2, 2), // the mark
+            (0, 2), // the profile
+            (0, 1),
+            (1, 1), // not a key,
+            (0, 1), // not shown,
+            (0, 1),
+            (1, 1), // but without others,
+            (0, 2), // and the odds stay
+            (0x498342, 24),
+            (0xFF, 8), // kept in all places
+            (15, 16),
+            (15, 16),
+            (0, 1),
+            (1, 1),
+            (1, 1),
+            (0, 2), // the first odds
+            (0, 9),
+            (0, 1),
+            (60, 8),
+            (0, 3),
+            (0, 1),
+            (0, 1),
+            (1, 16),
+        ];
+        string bits = string.Concat(header.Select(part => Convert.ToString(part.Value, 2).PadLeft(part.Count, '0')));
+        byte[] data = [.. bits.Chunk(8).Select(part => Convert.ToByte(new string(part).PadRight(8, '0'), 2)), .. new byte[40]];
+
+        Assert.False(decoder.TryDecode(packets[0] with { Data = data }));
+    }
+
+    [Fact]
+    public void A_decoder_that_is_gone_decodes_nothing()
+    {
+        (MediaTrack track, List<MediaPacket> packets) = VideoSample.Vp9.Read();
+        VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        decoder.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => decoder.TryDecode(packets[0]));
+    }
+
+    [Theory]
     [MemberData(nameof(Names))]
     public void A_picture_stays_what_it_is_until_it_is_disposed(string name)
     {

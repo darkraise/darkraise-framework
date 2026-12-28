@@ -45,7 +45,14 @@ internal sealed class Vp9Odds
 
     internal byte[] All { get; } = new byte[Length];
 
-    internal void CopyFrom(Vp9Odds other) => other.All.CopyTo(All.AsSpan());
+    internal void CopyFrom(Vp9Odds other)
+    {
+        other.All.CopyTo(All.AsSpan());
+        IsSet = other.IsSet;
+    }
+
+    /// <summary>Whether a video began with them already.</summary>
+    internal bool IsSet { get; private set; }
 
     /// <summary>Sets what a video begins with.</summary>
     internal void Begin()
@@ -53,6 +60,7 @@ internal sealed class Vp9Odds
         Vp9Tables.Coefficients.CopyTo(All);
         Vp9Tables.Modes.CopyTo(All.AsSpan(BrightModes));
         Vp9Tables.Vectors.CopyTo(All.AsSpan(Directions));
+        IsSet = true;
     }
 
     /// <summary>Reads what differs in a frame.</summary>

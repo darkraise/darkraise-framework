@@ -118,6 +118,7 @@ public sealed class VideoReader : IDisposable
     /// <param name="time">The time.</param>
     /// <param name="cancellationToken">Ends the search.</param>
     /// <exception cref="FileFormatException">The file is damaged, or a picture is over a limit.</exception>
+    /// <remarks>When it ends with an exception the place is not known, and another call has to set it.</remarks>
     public void Seek(TimeSpan time, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
