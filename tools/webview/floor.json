@@ -95,17 +95,18 @@
   },
   "js": {
     "excludedSyntax": [
-      "generator", "async generator", "module", "with", "tagged template", "new Function", "import.meta",
-      "logical assignment", "numeric separator", "class field", "private name", "static block", "top-level await",
-      "regexp flag d", "regexp flag v", "hashbang", "bigint", "operator ??=", "operator ||=", "operator &&="
+      "generator", "async generator", "module import", "with", "new Function",
+      "regexp flag d", "regexp flag v", "hashbang", "bigint"
     ],
     "builtinObjects": [
       "Object", "Function", "Array", "String", "Number", "Boolean", "Math", "JSON", "Map", "Set", "WeakMap",
+      "WeakSet", "WeakRef", "FinalizationRegistry", "Reflect",
       "Symbol", "Promise", "Date", "RegExp", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError",
       "EvalError", "URIError", "Intl", "Intl.NumberFormat"
     ],
     "globals": [
       "Object", "Function", "Array", "String", "Number", "Boolean", "Math", "JSON", "Map", "Set", "WeakMap",
+      "WeakSet", "WeakRef", "FinalizationRegistry", "Reflect",
       "Symbol", "Promise", "Date", "RegExp", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError",
       "EvalError", "URIError", "Intl", "parseInt", "parseFloat", "isNaN", "isFinite", "encodeURI",
       "encodeURIComponent", "decodeURI", "decodeURIComponent", "globalThis", "console", "structuredClone",

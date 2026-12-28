@@ -21,6 +21,8 @@ internal sealed partial class Realm
         AddMath();
         AddJson();
         AddCollections();
+        AddWeak();
+        AddReflect();
         AddStructuredClone();
         AddPromise();
         AddRegExp();

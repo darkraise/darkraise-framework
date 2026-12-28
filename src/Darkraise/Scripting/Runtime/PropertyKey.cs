@@ -1,7 +1,9 @@
+using Darkraise.Scripting.Compiling;
+
 namespace Darkraise.Scripting.Runtime;
 
 /// <summary>A symbol: a unique property key with an optional description.</summary>
-internal sealed class JsSymbol(string? description)
+internal class JsSymbol(string? description)
 {
     public string? Description { get; } = description;
 
@@ -10,6 +12,16 @@ internal sealed class JsSymbol(string? description)
         Heap.Allocate(Heap.StringBytes(Description?.Length ?? 0));
         return $"Symbol({Description})";
     }
+}
+
+/// <summary>A private name of one evaluation of a class: the key of an object's private elements, never seen by scripts.</summary>
+internal sealed class PrivateName(string text, string className, PrivateKind kind) : JsSymbol(text)
+{
+    public string Text { get; } = text;
+
+    public string ClassName { get; } = className;
+
+    public PrivateKind Kind { get; } = kind;
 }
 
 /// <summary>A property key: a string or a symbol.</summary>

@@ -1,8 +1,10 @@
 # Darkraise.Scripting
 
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
-only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, without generators, modules, `with`, `eval`, tagged
-templates, class fields or the syntax after ES2020; such syntax is a `SyntaxError` naming what is not supported.
+only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, with
+logical assignment (`??=`, `||=`, `&&=`), numeric separators, class fields, private names and static blocks, and without
+generators, `with`, `eval` or the rest of the syntax after ES2020; such syntax is a
+`SyntaxError` naming what is not supported.
 
 ## Parsing a script
 
@@ -55,6 +57,15 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   global lexical environment across scripts. A `finally` block is a subroutine that normal exits, jumps out and
   exceptions call. `for...of` and array patterns step an iterator kept in a register and close it on every way out
   but its own end.
+- A class's instance fields and private methods are one function, its initializer, which the base constructor calls first
+  and a derived one after `super()`; each static field and block is a function called once with the class. What they need
+  of the class's evaluation (computed keys, private methods, the initializer itself) are hidden bindings of its scope, as
+  is each private name (`#x`): a `PrivateName` made per evaluation, the key of a private element that `JsObject` keeps
+  apart from its properties.
+- A tagged template is a call whose first argument is its place's array of texts (`TemplateSite`), made once and frozen
+  with its `raw`; an escape that means nothing leaves `undefined` there and is an error in any other template.
+- A module (`ScriptEngine.EvaluateModule`, internal) is an async function whose hidden parameter is `import.meta`: exports
+  are checked and dropped, an import from anywhere is an error, and `import()` gives a rejected promise.
 - `Scripting/Runtime` (internal) holds the values and the interpreter: `JsObject` keeps own properties in insertion
   order (array indices first), `JsArray` is dense with holes and turns sparse for a far index or an element with
   attributes, `ScriptFunction` is compiled code with the environment it closes over and, for a method, the object it was
@@ -65,13 +76,14 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `html += row` copies each row once. A built-in iterator (`JsIterator`) is stepped directly, without result objects,
   while its `next` is the built-in one.
 - Built-ins: `Object`, `Function`, `Array`, `String`, `Number`, `Boolean`, `Math`, `JSON`, `Symbol`, `Map`, `Set`,
-  `WeakMap`, `Promise`, `Date`, `RegExp`, `Intl.NumberFormat`, the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
+  `WeakMap`, `WeakSet`, `WeakRef` (which keeps its target), `FinalizationRegistry` (which never calls back), `Reflect`,
+  `Promise`, `Date`, `RegExp`, `Intl.NumberFormat`, the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
   `escape`, `unescape`,
   `globalThis`, `NaN`, `Infinity`, `undefined` and `console`. Each has every function of ES2020, and the later ones
   pages use: `at`, `findLast`, `findLastIndex`, `toReversed`, `toSorted`, `toSpliced`, `with`, `Object.hasOwn`,
   `Object.groupBy`, `Map.groupBy`, `replaceAll`, `isWellFormed`, `toWellFormed`, `Math.f16round` and the set methods
   (`union`, `intersection` and the others), `Promise.try` and `Promise.withResolvers`. Left out:
-  `Symbol.isConcatSpreadable`, `Array.fromAsync`, `__defineGetter__` with its kin, `WeakSet`, the HTML methods of
+  `Symbol.isConcatSpreadable`, `Array.fromAsync`, `__defineGetter__` with its kin, the HTML methods of
   strings, `RegExp.prototype.compile`, `RegExp.$1` with its kin, `Intl`'s other formats. `Function` and `new Function` refuse code from strings. Errors have V8's
   `stack` (their `toString` and the place they were made) and `Error.captureStackTrace`.
 - Text as V8 gives it, in a process with invariant globalization: number formats round the double's exact value

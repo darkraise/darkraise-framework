@@ -7,8 +7,8 @@ using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web;
 
-// The page's scripts (D11): classic scripts found in the document, local files read with the sheets, run in document
-// order once the load completes (deferred and async ones after the others), and the timers, events and animation frames
+// The page's scripts (D11): classic scripts and inline modules found in the document, local files read with the sheets,
+// run in document order once the load completes (deferred and async ones and modules after the others), and the timers, events and animation frames
 // they leave, run by Update, in the share of the time they may take (D10).
 public sealed partial class WebPage
 {
@@ -33,7 +33,7 @@ public sealed partial class WebPage
     // The loaded page's DOM bindings and engine, for tests; null when it has no script.
     internal DomBindings? Dom => _current?.Scripting?.Dom;
 
-    // A classic script of the document: its element, where its text starts and, for a file, the file.
+    // A script of the document: its element, where its text starts and, for a file, the file.
     private sealed class PageScript(HtmlElement element, bool deferred, WebReference? file)
     {
         public HtmlElement Element { get; } = element;
@@ -42,7 +42,10 @@ public sealed partial class WebPage
 
         public WebReference? File { get; } = file;
 
-        // A file's text once read; null when it could not be.
+        // An inline module, which waits for the whole document as a deferred script does.
+        public bool IsModule { get; init; }
+
+        // A file's text once read, null when it could not be; an inserted module's, as it was then.
         public string? Text { get; set; }
 
         // Where the reading of an inserted script's file is.
@@ -63,9 +66,15 @@ public sealed partial class WebPage
         }
         if (type.Equals("module", StringComparison.OrdinalIgnoreCase))
         {
-            load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ModuleNotRun);
+            // A browser loads no module file of a page opened from a file either.
+            if (script.HasAttribute("src"))
+                load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ModuleNotRun);
+            else
+                load.Scripts.Add(new PageScript(script, deferred: true, null) { IsModule = true });
             return;
         }
+        if (script.HasAttribute("nomodule"))
+            return;
         if (script.GetAttributeValue("src") is not { } src)
         {
             load.Scripts.Add(new PageScript(script, deferred: false, null));
@@ -327,9 +336,9 @@ public sealed partial class WebPage
 
         public void Run(PageScript script)
         {
-            string? text = script.File is null ? script.Element.InnerText : script.Text;
+            string? text = script.File is null ? script.Text ?? script.Element.InnerText : script.Text;
             if (text is not null)
-                Run(text, WebPage.OriginOf(_load, script), script.Element);
+                Run(text, WebPage.OriginOf(_load, script), script.Element, script.IsModule);
         }
 
         public void RunLink(string code, HtmlElement? link) =>
@@ -339,22 +348,30 @@ public sealed partial class WebPage
                 null
             );
 
-        private void Run(string text, ScriptOrigin origin, HtmlElement? element)
+        private void Run(string text, ScriptOrigin origin, HtmlElement? element, bool isModule = false)
         {
             if (!IsShown || Engine.StoppedBy is not null)
                 return;
             HtmlElement? outer = Dom.CurrentScript;
-            Dom.CurrentScript = element;
+            Dom.CurrentScript = isModule ? null : element;
             ScriptResult result;
             try
             {
-                result = Engine.EvaluateScript(text, origin);
+                result = isModule
+                    ? Engine.EvaluateModule(text, Address, origin, Dom.Failed)
+                    : Engine.EvaluateScript(text, origin);
             }
             finally
             {
                 Dom.CurrentScript = outer;
             }
-            if (result.Error is { } error)
+            // A browser that cannot load what a module imports tells its element, not the window.
+            if (result.Error is { IsImport: true } import)
+            {
+                Failed(import);
+                Dom.Fire(element!, EventInterface.Event, "error", bubbles: false, cancelable: false);
+            }
+            else if (result.Error is { } error)
                 Dom.Failed(error);
             Dom.Checkpoint();
         }
@@ -364,9 +381,25 @@ public sealed partial class WebPage
         {
             if ((element.GetAttributeValue("type") ?? "").Trim().Equals("module", StringComparison.OrdinalIgnoreCase))
             {
-                Report(PageIssueKind.Script, ReportClassification.ModuleNotRun);
+                if (element.HasAttribute("src"))
+                {
+                    Report(PageIssueKind.Script, ReportClassification.ModuleNotRun);
+                    Settled(element, loaded: false);
+                    return;
+                }
+                _inserted.Enqueue(
+                    new PageScript(element, deferred: true, null)
+                    {
+                        IsModule = true,
+                        Text = element.InnerText,
+                        IsAsked = true,
+                        IsRead = true,
+                    }
+                );
                 return;
             }
+            if (element.HasAttribute("nomodule"))
+                return;
             if (element.GetAttributeValue("src") is not { } src)
             {
                 Run(new PageScript(element, deferred: false, null));
@@ -429,13 +462,16 @@ public sealed partial class WebPage
             Run(script);
             if (!IsShown)
                 return;
-            Dom.Fire(
-                script.Element,
-                EventInterface.Event,
-                script.Text is null ? "error" : "load",
-                bubbles: false,
-                cancelable: false
-            );
+            if (script.File is not null)
+            {
+                Dom.Fire(
+                    script.Element,
+                    EventInterface.Event,
+                    script.Text is null ? "error" : "load",
+                    bubbles: false,
+                    cancelable: false
+                );
+            }
             ReadInserted();
         }
 

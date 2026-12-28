@@ -80,6 +80,9 @@ internal static class ScriptDump
             case NewTargetExpression:
                 text.Append("new.target");
                 break;
+            case TemplateObjectExpression texts:
+                text.Append("(texts ").AppendJoin(' ', texts.Raw.Select(raw => $"\"{raw}\"")).Append(')');
+                break;
             case TemplateLiteral template:
             {
                 text.Append("(template");
@@ -156,24 +159,38 @@ internal static class ScriptDump
                     Write(text, classNode.SuperClass);
                     text.Append(')');
                 }
-                foreach (ClassMethod member in classNode.Members)
+                foreach (ClassMember member in classNode.Members)
                 {
                     text.Append(" (");
                     if (member.IsStatic)
                         text.Append("static ");
                     text.Append(
-                        member.Kind switch
+                        member switch
                         {
-                            MethodKind.Getter => "get",
-                            MethodKind.Setter => "set",
-                            MethodKind.Constructor => "constructor",
+                            ClassMethod { Kind: MethodKind.Getter } => "get",
+                            ClassMethod { Kind: MethodKind.Setter } => "set",
+                            ClassMethod { Kind: MethodKind.Constructor } => "constructor",
+                            ClassField => "field",
+                            StaticBlock => "block",
                             _ => "method",
                         }
                     );
-                    text.Append(' ');
-                    WriteKey(text, member.Key, member.Computed);
-                    text.Append(' ');
-                    Write(text, member.Function);
+                    if (member.Key is not null)
+                    {
+                        text.Append(' ');
+                        WriteKey(text, member.Key, member.Computed);
+                    }
+                    Node? value = member switch
+                    {
+                        ClassMethod method => method.Function,
+                        ClassField field => field.Value,
+                        _ => ((StaticBlock)member).Function,
+                    };
+                    if (value is not null)
+                    {
+                        text.Append(' ');
+                        Write(text, value);
+                    }
                     text.Append(')');
                 }
                 text.Append(')');
@@ -202,19 +219,16 @@ internal static class ScriptDump
                 List(text, BinaryText(binary.Operator), [binary.Left, binary.Right]);
                 break;
             case LogicalExpression logical:
-                List(
-                    text,
-                    logical.Operator switch
-                    {
-                        LogicalOperator.And => "&&",
-                        LogicalOperator.Or => "||",
-                        _ => "??",
-                    },
-                    [logical.Left, logical.Right]
-                );
+                List(text, LogicalText(logical.Operator), [logical.Left, logical.Right]);
                 break;
             case AssignmentExpression assignment:
-                List(text, assignment.Operator is { } op ? BinaryText(op) + "=" : "=", [assignment.Target, assignment.Value]);
+                List(
+                    text,
+                    assignment.Operator is { } op ? BinaryText(op) + "="
+                        : assignment.Logical is { } assigned ? LogicalText(assigned) + "="
+                        : "=",
+                    [assignment.Target, assignment.Value]
+                );
                 break;
             case ConditionalExpression conditional:
                 List(text, "?", [conditional.Test, conditional.Consequent, conditional.Alternate]);
@@ -378,6 +392,14 @@ internal static class ScriptDump
         if (computed)
             text.Append(']');
     }
+
+    private static string LogicalText(LogicalOperator op) =>
+        op switch
+        {
+            LogicalOperator.And => "&&",
+            LogicalOperator.Or => "||",
+            _ => "??",
+        };
 
     private static string BinaryText(BinaryOperator op) =>
         op switch

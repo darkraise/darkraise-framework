@@ -57,6 +57,10 @@ internal sealed partial class Compiler
             case TemplateLiteral template:
                 CompileTemplate(template);
                 return;
+            case TemplateObjectExpression template:
+                _f.TemplateSites.Add(new TemplateSite([.. template.Cooked], [.. template.Raw]));
+                Code.Emit(OpCode.TemplateObject, 1, _f.TemplateSites.Count - 1);
+                return;
             case ArrayExpression array:
                 CompileArray(array);
                 return;
@@ -99,6 +103,22 @@ internal sealed partial class Compiler
                 return;
             case MemberExpression member:
                 CompileMember(member);
+                return;
+            case ImportCall import:
+                CompileExpression(import.Specifier);
+                if (import.Options is not null)
+                    CompileEffect(import.Options);
+                Code.At(import.Start);
+                Code.Emit(OpCode.ImportCall, 0);
+                return;
+            case ImportMetaExpression meta:
+                CompileExpression(meta.Parameter);
+                return;
+            case PrivateInExpression check:
+                EmitLoad(LocationOf(check.Name.Binding, check.Name.Name), check.Name.Binding, check.Name.Name);
+                CompileExpression(check.Object);
+                Code.At(check.Start);
+                Code.Emit(OpCode.HasPrivate, -1);
                 return;
             case CallExpression call:
                 CompileCall(call);
@@ -204,9 +224,8 @@ internal sealed partial class Compiler
             }
             CompileExpression(property.Key);
             Code.Emit(OpCode.ToPropertyKey, 0);
-            CompileExpression(property.Value);
-            bool anonymous = property.Value is FunctionExpression { Function.Name: null } or ClassExpression { Class.Name: null };
-            Code.Emit(OpCode.DefineComputed, -2, anonymous ? 1 : 0);
+            CompileKeyedValue(property.Value);
+            Code.Emit(OpCode.DefineComputed, -2, IsAnonymousFunction(property.Value) ? 1 : 0);
         }
     }
 
@@ -343,21 +362,70 @@ internal sealed partial class Compiler
     {
         var end = new Emitter.Label();
         CompileExpression(logical.Left);
-        OpCode jump = logical.Operator switch
+        Code.Jump(ShortCircuit(logical.Operator), -1, end);
+        CompileExpression(logical.Right);
+        Code.Mark(end);
+    }
+
+    // The jump taken, its value kept, when the left operand is the result.
+    private static OpCode ShortCircuit(LogicalOperator op) =>
+        op switch
         {
             LogicalOperator.And => OpCode.JumpIfFalseKeep,
             LogicalOperator.Or => OpCode.JumpIfTrueKeep,
             _ => OpCode.JumpIfNotNullishKeep,
         };
-        Code.Jump(jump, -1, end);
-        CompileExpression(logical.Right);
-        Code.Mark(end);
-    }
 
     // Assignment.
 
+    // Leaves the value, whether or not it was assigned.
+    private void CompileLogicalAssignment(AssignmentExpression assignment, LogicalOperator op)
+    {
+        var end = new Emitter.Label();
+        if (assignment.Target is Identifier identifier)
+        {
+            Location location = LocationOf(identifier.Binding, identifier.Name);
+            Code.At(identifier.Start);
+            EmitLoad(location, identifier.Binding, identifier.Name);
+            Code.Jump(ShortCircuit(op), -1, end);
+            CompileExpression(assignment.Value, assignment.IsParenthesized ? null : identifier.Name);
+            Code.Emit(OpCode.Dup, 1);
+            Code.At(identifier.Start);
+            EmitStore(location, initialize: false, identifier.Binding);
+            Code.Mark(end);
+            return;
+        }
+        var member = (MemberExpression)assignment.Target;
+        var kept = new Emitter.Label();
+        CompileReference(member);
+        EmitReferenceCopy(member);
+        EmitMemberLoad(member);
+        Code.Jump(ShortCircuit(op), -1, kept);
+        CompileExpression(assignment.Value);
+        EmitMemberStore(member);
+        Code.Jump(OpCode.Jump, 0, end);
+        Code.Mark(kept);
+        // The reference is still under the value.
+        if (KeyIsOnStack(member))
+        {
+            Code.Emit(OpCode.Rot3, 0);
+            Code.Emit(OpCode.Pop, -1);
+        }
+        else
+            Code.Emit(OpCode.Swap, 0);
+        Code.Emit(OpCode.Pop, -1);
+        Code.Mark(end);
+    }
+
     private void CompileAssignment(AssignmentExpression assignment, bool valueNeeded)
     {
+        if (assignment.Logical is { } logical)
+        {
+            CompileLogicalAssignment(assignment, logical);
+            if (!valueNeeded)
+                Code.Emit(OpCode.Pop, -1);
+            return;
+        }
         switch (assignment.Target)
         {
             case Identifier identifier:
@@ -372,7 +440,7 @@ internal sealed partial class Compiler
                     Code.Emit(BinaryOpCode(op), -1);
                 }
                 else
-                    CompileExpression(assignment.Value, identifier.Name);
+                    CompileExpression(assignment.Value, assignment.IsParenthesized ? null : identifier.Name);
                 if (valueNeeded)
                     Code.Emit(OpCode.Dup, 1);
                 Code.At(identifier.Start);
@@ -466,8 +534,7 @@ internal sealed partial class Compiler
         CompileExpression(member.Object);
         if (member.Optional)
             EmitOptionalJump(0);
-        if (member.Computed)
-            CompileExpression(member.Property!);
+        CompileMemberKey(member);
         EmitMemberLoad(member);
     }
 
@@ -478,13 +545,23 @@ internal sealed partial class Compiler
             CompileThis();
         else
             CompileExpression(member.Object);
-        if (member.Computed)
-            CompileExpression(member.Property!);
-        else if (member.Object is SuperExpression)
+        if (member.Object is SuperExpression && !member.Computed)
             EmitString(member.Name!);
+        else
+            CompileMemberKey(member);
     }
 
-    private static bool KeyIsOnStack(MemberExpression member) => member.Computed || member.Object is SuperExpression;
+    // The key of o[key] and of o.#x; o.x keeps its key in the instruction.
+    private void CompileMemberKey(MemberExpression member)
+    {
+        if (member.PrivateName is { } name)
+            EmitLoad(LocationOf(name.Binding, name.Name), name.Binding, name.Name);
+        else if (member.Computed)
+            CompileExpression(member.Property!);
+    }
+
+    private static bool KeyIsOnStack(MemberExpression member) =>
+        member.Computed || member.PrivateName is not null || member.Object is SuperExpression;
 
     private void EmitReferenceCopy(MemberExpression member)
     {
@@ -500,6 +577,8 @@ internal sealed partial class Compiler
         Code.At(NameOffset(member));
         if (member.Object is SuperExpression)
             Code.Emit(OpCode.GetSuper, -1);
+        else if (member.PrivateName is not null)
+            Code.Emit(OpCode.GetPrivate, -1);
         else if (member.Computed)
             Code.Emit(OpCode.GetElement, -1);
         else
@@ -512,6 +591,8 @@ internal sealed partial class Compiler
         Code.At(NameOffset(member));
         if (member.Object is SuperExpression)
             Code.Emit(OpCode.SetSuper, -2);
+        else if (member.PrivateName is not null)
+            Code.Emit(OpCode.SetPrivate, -2);
         else if (member.Computed)
             Code.Emit(OpCode.SetElement, -2);
         else
@@ -559,7 +640,13 @@ internal sealed partial class Compiler
                 CompileExpression(member.Object);
                 if (member.Optional)
                     EmitOptionalJump(0);
-                if (member.Computed)
+                if (member.PrivateName is not null)
+                {
+                    CompileMemberKey(member);
+                    Code.At(NameOffset(member));
+                    Code.Emit(OpCode.GetPrivateMethod, 0);
+                }
+                else if (member.Computed)
                 {
                     CompileExpression(member.Property!);
                     Code.At(member.Property!.Start);

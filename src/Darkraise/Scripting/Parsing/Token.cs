@@ -11,6 +11,9 @@ internal enum TokenKind : byte
     Template,
     RegExp,
 
+    // #name, its value with the #.
+    PrivateName,
+
     LeftBrace,
     RightBrace,
     LeftParen,
@@ -65,8 +68,6 @@ internal enum TokenKind : byte
     AmpAssign,
     PipeAssign,
     CaretAssign,
-
-    // Excluded by the plan's syntax floor, lexed only to name them in the error.
     AmpAmpAssign,
     PipePipeAssign,
     QuestionQuestionAssign,
@@ -134,6 +135,9 @@ internal struct Token
 
     // The identifier's name, the string's or template part's value, or the regular expression's pattern.
     public string? Value;
+
+    // Why a template part has no value: an escape in it that only a tagged template may hold.
+    public ScriptSyntaxException? TemplateError;
 
     // The regular expression's flags.
     public string? Flags;

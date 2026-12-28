@@ -22,7 +22,7 @@ internal abstract class HeapItem
 /// </summary>
 internal sealed class Heap(Realm realm)
 {
-    public const int ObjectBytes = 64;
+    public const int ObjectBytes = 72;
     public const int ValueBytes = 24;
 
     // An array's header, a list's or a dictionary's.

@@ -3,8 +3,7 @@ using Darkraise.Scripting.Runtime;
 namespace Darkraise.Scripting.Parsing;
 
 /// <summary>
-/// A recursive-descent parser for the plan's ECMAScript 2020 subset (D9): scripts, not modules; no generators,
-/// <c>with</c>, tagged templates, class fields or the syntax after ES2020. It stops at the first error.
+/// A recursive-descent parser for the language the module's README lists. It stops at the first error.
 /// </summary>
 /// <remarks>
 /// Binary operators are read by precedence climbing, so one nesting level costs a handful of frames. Every recursive
@@ -23,6 +22,7 @@ internal sealed partial class Parser
     private Scope _scope = null!;
     private FunctionState _function;
     private bool _allowIn = true;
+    private bool _isModule;
 
     // The first thing read that only a pattern may hold, or more than once, not yet taken into one: a `{a = 1}`
     // shorthand initializer, or a second `__proto__: value`.
@@ -60,6 +60,12 @@ internal sealed partial class Parser
         public bool InSwitch;
         public List<Label>? Labels;
 
+        // A field's initializer or a static block, and the arrow functions in it.
+        public bool InClassInitializer;
+
+        // A static block, and the arrow functions in it.
+        public bool InStaticBlock;
+
         // Where `await` was read in what may turn out to be an arrow function's parameters, or is an async function's.
         public int? Await;
     }
@@ -84,6 +90,15 @@ internal sealed partial class Parser
     {
         var parser = new Parser(source, limits, cancellationToken);
         ScriptProgram program = parser.ParseHandlerProgram(name, parameters);
+        ScopeResolver.Resolve(program);
+        return program;
+    }
+
+    // A module's text as an async function of import.meta: a program whose only statement is the function.
+    public static ScriptProgram ParseModule(string source, ScriptLimits limits, CancellationToken cancellationToken)
+    {
+        var parser = new Parser(source, limits, cancellationToken) { _isModule = true };
+        ScriptProgram program = parser.ParseModuleProgram();
         ScopeResolver.Resolve(program);
         return program;
     }
@@ -287,7 +302,7 @@ internal sealed partial class Parser
             TokenKind.EndOfInput => "Unexpected end of input",
             TokenKind.Identifier when _function.Strict && IsStrictReserved(token.Value!) =>
                 "Unexpected strict mode reserved word",
-            TokenKind.Identifier => $"Unexpected identifier '{token.Value}'",
+            TokenKind.Identifier or TokenKind.PrivateName => $"Unexpected identifier '{token.Value}'",
             TokenKind.Number => "Unexpected number",
             TokenKind.String => "Unexpected string",
             TokenKind.Template => "Unexpected template string",
@@ -335,7 +350,10 @@ internal sealed partial class Parser
         Binding? existing = scope.Find(name);
         if (existing is null)
             return scope.Add(name, kind);
-        if (existing.IsLexical)
+        // A module's own functions are lexical declarations: a second one, or a var, of the name is refused.
+        bool redeclared =
+            scope.Function is { IsModule: true } && (kind == BindingKind.Function || existing.Kind == BindingKind.Function);
+        if (existing.IsLexical || redeclared)
             throw Error($"Identifier '{name}' has already been declared", at);
         if (kind == BindingKind.Function && existing.Kind == BindingKind.Var)
             existing.Kind = BindingKind.Function;

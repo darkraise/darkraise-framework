@@ -69,8 +69,16 @@ public sealed class ScriptError
     // The value the script threw, for the window's error event; undefined for any other error.
     internal JsValue Thrown { get; init; }
 
+    // The script is a module that imports another, so nothing of it ran.
+    internal bool IsImport { get; init; }
+
     internal ScriptError WithOrigin(object? origin) =>
-        new(Kind, Name, Message, Line, Column) { Origin = origin, Thrown = Thrown };
+        new(Kind, Name, Message, Line, Column)
+        {
+            Origin = origin,
+            Thrown = Thrown,
+            IsImport = IsImport,
+        };
 
     /// <summary>Returns <c>Name: Message (line:column)</c>.</summary>
     public override string ToString() => $"{Name}: {Message} ({Line}:{Column})";

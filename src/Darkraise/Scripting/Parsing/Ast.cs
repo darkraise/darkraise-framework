@@ -58,6 +58,9 @@ internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isA
 
     public bool IsArrow => Kind == FunctionKind.Arrow;
 
+    // A module's top level, which is run as an async function: it has no `arguments` and no return.
+    public bool IsModule { get; init; }
+
     // Identifiers, patterns, or AssignmentPatterns for those with a default.
     public List<Expression> Parameters { get; } = [];
 
@@ -117,16 +120,27 @@ internal sealed class ClassNode(Identifier? name, Expression? superClass, Scope 
 
     public Binding? InnerBinding { get; set; }
 
-    public List<ClassMethod> Members { get; } = [];
+    // In source order: ClassMethod, ClassField and StaticBlock.
+    public List<ClassMember> Members { get; } = [];
 
     public FunctionNode? Constructor { get; set; }
+
+    // The private names, each with the accessor that a second one may complete, or null.
+    public Dictionary<string, (MethodKind Kind, bool IsStatic)?> PrivateNames { get; } = new(StringComparer.Ordinal);
+
+    // What sets up a new instance: its body adds the private methods, then the fields. Null when the class has neither.
+    public FunctionNode? Initializer { get; set; }
+
+    // Where the class keeps the function of Initializer for its constructor.
+    public Binding? InitializerBinding { get; set; }
 
     public override IEnumerable<Node?> Children()
     {
         yield return Name;
         yield return SuperClass;
-        foreach (ClassMethod member in Members)
+        foreach (ClassMember member in Members)
             yield return member;
+        yield return Initializer;
     }
 }
 
@@ -138,24 +152,67 @@ internal enum MethodKind
     Constructor,
 }
 
-internal sealed class ClassMethod(Expression key, bool computed, bool isStatic, MethodKind kind, FunctionNode function) : Node
+internal abstract class ClassMember(Expression? key, bool computed, bool isStatic) : Node
 {
-    // Without Computed, a StringLiteral or NumberLiteral.
-    public Expression Key { get; } = key;
+    // Without Computed, a StringLiteral or NumberLiteral; #name for a private member, null for a static block.
+    public Expression? Key { get; } = key;
 
     public bool Computed { get; } = computed;
 
     public bool IsStatic { get; } = isStatic;
 
+    // The binding of a private member's name.
+    public Binding? PrivateName { get; init; }
+}
+
+internal sealed class ClassMethod(Expression key, bool computed, bool isStatic, MethodKind kind, FunctionNode function)
+    : ClassMember(key, computed, isStatic)
+{
     public MethodKind Kind { get; } = kind;
 
     public FunctionNode Function { get; } = function;
 
-    public override IEnumerable<Node?> Children()
-    {
-        yield return Key;
-        yield return Function;
-    }
+    // Where the class keeps the function of a private method for its instances.
+    public Binding? FunctionBinding { get; set; }
+
+    public override IEnumerable<Node?> Children() => [Key, Function];
+}
+
+internal sealed class ClassField(Expression key, bool computed, bool isStatic, Expression? value)
+    : ClassMember(key, computed, isStatic)
+{
+    public Expression? Value { get; } = value;
+
+    // Where the class keeps a computed key, which is evaluated once.
+    public Binding? KeyBinding { get; init; }
+
+    // A static field's own initializer, whose body is one FieldDefinition; an instance's is the class's.
+    public FunctionNode? Initializer { get; set; }
+
+    public override IEnumerable<Node?> Children() => [Key, Initializer];
+}
+
+internal sealed class StaticBlock(FunctionNode function) : ClassMember(null, computed: false, isStatic: true)
+{
+    public FunctionNode Function { get; } = function;
+
+    public override IEnumerable<Node?> Children() => [Function];
+}
+
+// In an initializer's body: defines the field on `this`.
+internal sealed class FieldDefinition(ClassField field) : Statement
+{
+    public ClassField Field { get; } = field;
+
+    public override IEnumerable<Node?> Children() => [Field.Value];
+}
+
+// In an initializer's body: gives `this` the private method or accessor.
+internal sealed class PrivateMethodDefinition(ClassMethod method) : Statement
+{
+    public ClassMethod Method { get; } = method;
+
+    public override IEnumerable<Node?> Children() => [];
 }
 
 // Statements.
@@ -437,6 +494,17 @@ internal sealed class TemplateLiteral(List<string> quasis, List<Expression> expr
     public override IEnumerable<Node?> Children() => Expressions;
 }
 
+// The array of texts a tagged template gives its function, one per place in the source: its first argument.
+internal sealed class TemplateObjectExpression(List<string?> cooked, List<string> raw) : Expression
+{
+    // Null where the text has an escape that means nothing.
+    public List<string?> Cooked { get; } = cooked;
+
+    public List<string> Raw { get; } = raw;
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
 internal sealed class ArrayExpression(List<Expression?> elements) : Expression
 {
     // Null for a hole; a SpreadElement for ...x.
@@ -606,6 +674,12 @@ internal sealed class AssignmentExpression(BinaryOperator? @operator, Expression
     // Null for plain =; the operator of a compound assignment (+= is Add).
     public BinaryOperator? Operator { get; } = @operator;
 
+    // The operator of a logical assignment (??= is Coalesce), which assigns only when the target's value calls for it.
+    public LogicalOperator? Logical { get; init; }
+
+    // The target is an identifier in parentheses, which gives an anonymous function no name.
+    public bool IsParenthesized { get; init; }
+
     // An Identifier, a MemberExpression or, for plain =, an ArrayPattern or ObjectPattern.
     public Expression Target { get; } = target;
 
@@ -669,10 +743,41 @@ internal sealed class MemberExpression(Expression @object, string? name, Express
 
     public bool Computed => Property is not null;
 
+    // o.#x, whose Name is the text; bound as an identifier is.
+    public Identifier? PrivateName { get; init; }
+
     // o?.x: short-circuits the enclosing ChainExpression when the object is null or undefined.
     public bool Optional { get; } = optional;
 
-    public override IEnumerable<Node?> Children() => [Object, Property];
+    public override IEnumerable<Node?> Children() => [Object, PrivateName ?? Property];
+}
+
+// import(specifier, options)
+internal sealed class ImportCall(Expression specifier, Expression? options) : Expression
+{
+    public Expression Specifier { get; } = specifier;
+
+    public Expression? Options { get; } = options;
+
+    public override IEnumerable<Node?> Children() => [Specifier, Options];
+}
+
+// import.meta: the module function's parameter, read as a value, so that it is no assignment's target.
+internal sealed class ImportMetaExpression(Identifier parameter) : Expression
+{
+    public Identifier Parameter { get; } = parameter;
+
+    public override IEnumerable<Node?> Children() => [Parameter];
+}
+
+// #x in o
+internal sealed class PrivateInExpression(Identifier name, Expression @object) : Expression
+{
+    public Identifier Name { get; } = name;
+
+    public Expression Object { get; } = @object;
+
+    public override IEnumerable<Node?> Children() => [Name, Object];
 }
 
 // The extent of an optional chain: where a short-circuited ?. lands with undefined.

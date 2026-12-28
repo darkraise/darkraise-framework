@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using Darkraise.Scripting.Compiling;
 
@@ -167,6 +168,110 @@ internal sealed partial class Interpreter
             : key.Symbol.Description is { } description ? Operations.Concat(Operations.Concat("[", description), "]")
             : "";
         function.DefineOwnProperty("name", PropertyDescriptor.Data(Operations.Concat(prefix, name), PropertyFlags.Configurable));
+    }
+
+    // A field is created, not assigned: setters and read-only properties of the prototypes do not matter.
+    private static void DefineClassField(JsObject target, in PropertyKey key, JsValue value)
+    {
+        if (target.CreateDataProperty(key, value))
+            return;
+        string name = Operations.KeyText(key);
+        throw JsException.Type(
+            target.HasOwnProperty(key)
+                ? $"Cannot redefine property: {name}"
+                : $"Cannot define property {name}, object is not extensible"
+        );
+    }
+
+    // Private names.
+
+    private static PrivateName PrivateNameAt(JsValue value) => (PrivateName)value.Ref!;
+
+    private static void DefinePrivate(JsObject target, PrivateName name, JsValue value)
+    {
+        if (target.HasPrivate(name))
+            throw JsException.Type($"Cannot initialize {name.Text} twice on the same object");
+        target.AddPrivate(name, value, null, null, PropertyFlags.Writable);
+    }
+
+    private static void DefinePrivateMember(JsObject target, PrivateName name, JsObject function, MemberFlags flags)
+    {
+        bool getter = (flags & MemberFlags.Getter) != 0;
+        bool setter = (flags & MemberFlags.Setter) != 0;
+        ref PropertyMap.Slot existing = ref target.FindPrivate(name);
+        if (Unsafe.IsNullRef(ref existing))
+        {
+            if (getter || setter)
+                target.AddPrivate(name, default, getter ? function : null, setter ? function : null, PropertyFlags.Accessor);
+            else
+                target.AddPrivate(name, function.AsValue(), null, null, PropertyFlags.None);
+        }
+        else if (getter && existing.Getter is null && existing.Setter is not null)
+            existing.Getter = function;
+        else if (setter && existing.Setter is null && existing.Getter is not null)
+            existing.Setter = function;
+        else
+        {
+            throw JsException.Type($"Cannot initialize private methods of class {name.ClassName} twice on the same object");
+        }
+    }
+
+    private static JsException WithoutPrivate(PrivateName name, string field) =>
+        JsException.Type(
+            name.Kind switch
+            {
+                PrivateKind.Method => $"Receiver must be an instance of class {name.ClassName}",
+                PrivateKind.StaticMethod => $"Receiver must be class {name.ClassName}",
+                _ => field,
+            }
+        );
+
+    private static JsValue GetPrivate(JsValue target, PrivateName name)
+    {
+        if (target.IsUndefined || target.IsNull)
+        {
+            throw JsException.Type($"Cannot read properties of {(target.IsNull ? "null" : "undefined")} (reading '{name.Text}')");
+        }
+        if (target.ObjectOrNull is { } owner)
+        {
+            ref PropertyMap.Slot slot = ref owner.FindPrivate(name);
+            if (!Unsafe.IsNullRef(ref slot))
+            {
+                if ((slot.Flags & PropertyFlags.Accessor) == 0)
+                    return slot.Value;
+                return slot.Getter is JsFunction getter
+                    ? getter.Call(target, [])
+                    : throw JsException.Type($"'{name.Text}' was defined without a getter");
+            }
+        }
+        throw WithoutPrivate(name, $"Cannot read private member {name.Text} from an object whose class did not declare it");
+    }
+
+    private static void SetPrivate(JsValue target, PrivateName name, JsValue value)
+    {
+        if (target.IsUndefined || target.IsNull)
+        {
+            throw JsException.Type($"Cannot set properties of {(target.IsNull ? "null" : "undefined")} (setting '{name.Text}')");
+        }
+        if (target.ObjectOrNull is { } owner)
+        {
+            ref PropertyMap.Slot slot = ref owner.FindPrivate(name);
+            if (!Unsafe.IsNullRef(ref slot))
+            {
+                if ((slot.Flags & PropertyFlags.Accessor) != 0)
+                {
+                    if (slot.Setter is not JsFunction setter)
+                        throw JsException.Type($"'{name.Text}' was defined without a setter");
+                    setter.Call(target, [value]);
+                    return;
+                }
+                if ((slot.Flags & PropertyFlags.Writable) == 0)
+                    throw JsException.Type($"Private method '{name.Text}' is not writable");
+                slot.Value = value;
+                return;
+            }
+        }
+        throw WithoutPrivate(name, $"Cannot write private member {name.Text} to an object whose class did not declare it");
     }
 
     private JsValue GetSuper(Frame f, JsValue self, JsValue key)

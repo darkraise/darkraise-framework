@@ -1,3 +1,5 @@
+using Darkraise.Scripting.Runtime;
+
 namespace Darkraise.Scripting.Parsing;
 
 internal sealed partial class Parser
@@ -26,8 +28,6 @@ internal sealed partial class Parser
         if (!IsBareArrow(left) && IsAssignmentOperator(_token.Kind))
         {
             TokenKind operatorKind = _token.Kind;
-            if (operatorKind is TokenKind.AmpAmpAssign or TokenKind.PipePipeAssign or TokenKind.QuestionQuestionAssign)
-                throw Error("Logical assignment operators are not supported", _token.Start);
             Expression target;
             if (operatorKind == TokenKind.Assign)
             {
@@ -43,7 +43,14 @@ internal sealed partial class Parser
             }
             Next();
             Expression value = ParseAssignment();
-            left = Finish(new AssignmentExpression(CompoundOperator(operatorKind), target, value), start);
+            left = Finish(
+                new AssignmentExpression(CompoundOperator(operatorKind), target, value)
+                {
+                    Logical = AssignedLogical(operatorKind),
+                    IsParenthesized = left is Identifier && _parenthesized.Contains(left),
+                },
+                start
+            );
         }
         if (!cover)
             RefuseCover();
@@ -77,6 +84,15 @@ internal sealed partial class Parser
             TokenKind.AmpAssign => BinaryOperator.BitwiseAnd,
             TokenKind.PipeAssign => BinaryOperator.BitwiseOr,
             TokenKind.CaretAssign => BinaryOperator.BitwiseXor,
+            _ => null,
+        };
+
+    private static LogicalOperator? AssignedLogical(TokenKind kind) =>
+        kind switch
+        {
+            TokenKind.AmpAmpAssign => LogicalOperator.And,
+            TokenKind.PipePipeAssign => LogicalOperator.Or,
+            TokenKind.QuestionQuestionAssign => LogicalOperator.Coalesce,
             _ => null,
         };
 
@@ -122,7 +138,7 @@ internal sealed partial class Parser
     private Expression ParseBinary(int minimum)
     {
         Token start = _token;
-        Expression left = ParseUnary();
+        Expression left = _token.Kind == TokenKind.PrivateName ? ParsePrivateIn(minimum) : ParseUnary();
         while (!IsBareArrow(left))
         {
             TokenKind kind = _token.Kind;
@@ -143,6 +159,24 @@ internal sealed partial class Parser
             left = Finish(MakeBinary(kind, left, right), start);
         }
         return left;
+    }
+
+    // #x in o, the one expression that starts with a private name.
+    private PrivateInExpression ParsePrivateIn(int minimum)
+    {
+        Token start = _token;
+        int precedence = Precedence(TokenKind.In);
+        if (precedence <= minimum || PeekToken().Kind != TokenKind.In)
+            throw Unexpected(_token);
+        Next();
+        Identifier name = Finish(new Identifier(start.Value!), start);
+        int operatorStart = _token.Start;
+        Next();
+        Enter();
+        Expression target = ParseBinary(precedence);
+        Leave();
+        CheckOperand(target, operatorStart);
+        return Finish(new PrivateInExpression(name, target), start);
     }
 
     private Expression MakeBinary(TokenKind kind, Expression left, Expression right)
@@ -213,6 +247,9 @@ internal sealed partial class Parser
             Expression argument = ParseOperand(start);
             if (op == UnaryOperator.Delete && _function.Strict && argument is Identifier)
                 throw Error("Delete of an unqualified identifier in strict mode.", argument);
+            Expression deleted = argument is ChainExpression chain ? chain.Expression : argument;
+            if (op == UnaryOperator.Delete && deleted is MemberExpression { PrivateName: { } name } member)
+                throw Error("Private fields can not be deleted", member.End - name.Name.Length);
             return Finish(new UnaryExpression(op.Value, argument), start);
         }
         if (_token.Kind is TokenKind.PlusPlus or TokenKind.MinusMinus)
@@ -307,9 +344,9 @@ internal sealed partial class Parser
             {
                 case TokenKind.Dot:
                 {
+                    Token dot = _token;
                     Next();
-                    string name = ParseIdentifierName();
-                    expression = Finish(new MemberExpression(expression, name, null, optional: false), start);
+                    expression = ParseNamedMember(expression, dot, start, optional: false);
                     break;
                 }
                 case TokenKind.QuestionDot:
@@ -317,6 +354,7 @@ internal sealed partial class Parser
                     if (!allowCalls)
                         throw Error("Invalid optional chain from new expression", _token.Start);
                     chain = true;
+                    Token dot = _token;
                     Next();
                     if (_token.Kind == TokenKind.LeftParen)
                     {
@@ -331,10 +369,7 @@ internal sealed partial class Parser
                     else if (_token.Kind == TokenKind.Template)
                         throw Error("Invalid tagged template on optional chain", _token.Start);
                     else
-                    {
-                        string name = ParseIdentifierName();
-                        expression = Finish(new MemberExpression(expression, name, null, optional: true), start);
-                    }
+                        expression = ParseNamedMember(expression, dot, start, optional: true);
                     break;
                 }
                 case TokenKind.LeftBracket:
@@ -368,12 +403,28 @@ internal sealed partial class Parser
                     break;
                 }
                 case TokenKind.Template:
-                    throw Error("Tagged templates are not supported", _token.Start);
+                    if (chain)
+                        throw Error("Invalid tagged template on optional chain", _token.Start);
+                    expression = ParseTaggedTemplate(expression, start);
+                    break;
                 default:
                     return chain ? Finish(new ChainExpression(expression), start) : expression;
             }
             asyncCall = false;
         }
+    }
+
+    // After the dot: a name, or a private one, whose errors V8 places at the dot.
+    private MemberExpression ParseNamedMember(Expression target, in Token dot, in Token start, bool optional)
+    {
+        if (_token.Kind != TokenKind.PrivateName)
+            return Finish(new MemberExpression(target, ParseIdentifierName(), null, optional), start);
+        if (target is SuperExpression)
+            throw Error("Unexpected private field", _token.Start);
+        string name = _token.Value!;
+        Next();
+        Identifier privateName = Finish(new Identifier(name), dot);
+        return Finish(new MemberExpression(target, name, null, optional) { PrivateName = privateName }, start);
     }
 
     private Expression ParseBracketed()
@@ -448,7 +499,10 @@ internal sealed partial class Parser
         {
             TokenKind.New => ParseNew(),
             TokenKind.Super => ParseSuper(allowCall: false),
-            TokenKind.Import => throw Error("Cannot use new with import", _token.Start),
+            TokenKind.Import when PeekToken().Kind == TokenKind.LeftParen => throw Error(
+                "Cannot use new with import",
+                _token.Start
+            ),
             _ => ParsePrimary(),
         };
         if (IsBareArrow(callee))
@@ -525,10 +579,38 @@ internal sealed partial class Parser
             case TokenKind.Class:
                 return Finish(new ClassExpression(ParseClass(isExpression: true)), start);
             case TokenKind.Import:
-                throw Error("Dynamic import is not supported", _token.Start);
+                return ParseImport();
             default:
                 throw Unexpected(_token);
         }
+    }
+
+    // import(…) or import.meta.
+    private Expression ParseImport()
+    {
+        Token start = _token;
+        Next();
+        if (Eat(TokenKind.Dot))
+        {
+            if (!IsContextual("meta"))
+                throw Unexpected(_token);
+            if (!_isModule)
+                throw Error("Cannot use 'import.meta' outside a module", _token.Start);
+            Next();
+            return Finish(new ImportMetaExpression(Finish(new Identifier(ImportMeta), start)), start);
+        }
+        Expect(TokenKind.LeftParen);
+        if (_token.Kind == TokenKind.RightParen)
+            throw Error("import() requires a specifier", _token.Start);
+        bool allowIn = _allowIn;
+        _allowIn = true;
+        Expression specifier = ParseAssignment();
+        Expression? options = Eat(TokenKind.Comma) && _token.Kind != TokenKind.RightParen ? ParseAssignment() : null;
+        if (options is not null)
+            Eat(TokenKind.Comma);
+        _allowIn = allowIn;
+        Expect(TokenKind.RightParen);
+        return Finish(new ImportCall(specifier, options), start);
     }
 
     // An identifier reference, or the arrow function or async function it starts.
@@ -565,6 +647,9 @@ internal sealed partial class Parser
         return identifier;
     }
 
+    private const string ArgumentsInInitializer =
+        "'arguments' is not allowed in class field initializer or static initialization block";
+
     private Identifier ParseIdentifierReference()
     {
         Token start = _token;
@@ -575,10 +660,12 @@ internal sealed partial class Parser
             throw Error("Unexpected strict mode reserved word", _token.Start);
         if (name == "await")
         {
-            if (_function.InAsync)
+            if (_function.InAsync || _function.InStaticBlock || _isModule)
                 throw Error("Unexpected reserved word", _token.Start);
             _function.Await ??= _token.Start;
         }
+        if (name == "arguments" && _function.InClassInitializer)
+            throw Error(ArgumentsInInitializer, _token.Start);
         Next();
         return Finish(new Identifier(name), start);
     }
@@ -586,8 +673,36 @@ internal sealed partial class Parser
     private TemplateLiteral ParseTemplate()
     {
         Token start = _token;
-        List<string> quasis = [_token.Value!];
+        List<string> quasis = [];
         List<Expression> expressions = [];
+        ParseTemplateParts(part => quasis.Add(part.Value ?? throw part.TemplateError!), expressions);
+        return Finish(new TemplateLiteral(quasis, expressions), start);
+    }
+
+    // tag`…`: a call of the tag with the template's texts and its values.
+    private CallExpression ParseTaggedTemplate(Expression tag, in Token start)
+    {
+        Token template = _token;
+        List<string?> cooked = [];
+        List<string> raw = [];
+        List<Expression> expressions = [];
+        ParseTemplateParts(
+            part =>
+            {
+                Heap.Allocate(Heap.StringBytes(part.End - part.Start));
+                cooked.Add(part.Value);
+                raw.Add(_lexer.RawTemplate(part));
+            },
+            expressions
+        );
+        expressions.Insert(0, Finish(new TemplateObjectExpression(cooked, raw), template));
+        return Finish(new CallExpression(tag, expressions, optional: false), start);
+    }
+
+    private void ParseTemplateParts(Action<Token> addPart, List<Expression> expressions)
+    {
+        Token start = _token;
+        addPart(_token);
         bool tail = _token.TemplateTail;
         Next();
         bool allowIn = _allowIn;
@@ -602,12 +717,11 @@ internal sealed partial class Parser
                     ? Error("Unterminated template literal", start.Start)
                     : Unexpected(_token);
             _token = _lexer.RescanTemplate(_token);
-            quasis.Add(_token.Value!);
+            addPart(_token);
             tail = _token.TemplateTail;
             Next();
         }
         _allowIn = allowIn;
-        return Finish(new TemplateLiteral(quasis, expressions), start);
     }
 
     // ( expression ), or an arrow function's parameters.
@@ -822,8 +936,10 @@ internal sealed partial class Parser
             throw Unexpected(keyToken.Kind == TokenKind.EscapedKeyword ? keyToken : _token);
         if (_function.Strict && IsStrictReserved(keyToken.Value!))
             throw Error("Unexpected strict mode reserved word", keyToken.Start);
-        if (_function.InAsync && keyToken.Value == "await")
+        if ((_function.InAsync || _function.InStaticBlock || _isModule) && keyToken.Value == "await")
             throw Error("Unexpected reserved word", keyToken.Start);
+        if (_function.InClassInitializer && keyToken.Value == "arguments")
+            throw Error(ArgumentsInInitializer, keyToken.Start);
         var reference = new Identifier(keyToken.Value!);
         FinishLike(reference, key);
         if (_token.Kind == TokenKind.Assign)

@@ -50,6 +50,8 @@ internal sealed class FunctionTemplate
 
     public required FunctionTemplate[] Functions { get; init; }
 
+    public required TemplateSite[] TemplateSites { get; init; }
+
     // The initial slots of each environment the code pushes: Empty for a lexical binding, else undefined.
     public required JsValue[][] Environments { get; init; }
 
@@ -64,6 +66,28 @@ internal sealed class FunctionTemplate
         if (index < 0)
             index = ~index - 1;
         return new SourcePosition(Source, index < 0 ? SourceStart : PositionOffsets[index]);
+    }
+}
+
+/// <summary>A tagged template's place in the code, and the array of its texts once it has run.</summary>
+internal sealed class TemplateSite(string?[] cooked, string[] raw)
+{
+    public JsArray? Texts { get; private set; }
+
+    public JsArray GetTexts(Realm realm)
+    {
+        if (Texts is not null)
+            return Texts;
+        var texts = new JsArray(realm.ArrayPrototype);
+        foreach (string? text in cooked)
+            texts.Append(text is null ? JsValue.Undefined : text);
+        var rawTexts = new JsArray(realm.ArrayPrototype);
+        foreach (string text in raw)
+            rawTexts.Append(text);
+        rawTexts.Restrict(freeze: true);
+        texts.Add("raw", rawTexts.AsValue(), PropertyFlags.None);
+        texts.Restrict(freeze: true);
+        return Texts = texts;
     }
 }
 

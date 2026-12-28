@@ -137,6 +137,13 @@ internal sealed class Lexer
         }
         else if (IsIdentifierStart(c) || c == '\\' || char.IsHighSurrogate(c))
             ReadIdentifier(ref token);
+        else if (c == '#' && (IsIdentifierStart(Peek(1)) || Peek(1) == '\\' || char.IsHighSurrogate(Peek(1))))
+        {
+            _position++;
+            ReadIdentifier(ref token);
+            token.Kind = TokenKind.PrivateName;
+            token.Value = Intern("#" + token.Value);
+        }
         else
             ReadPunctuator(ref token, c);
         token.End = _position;
@@ -351,7 +358,6 @@ internal sealed class Lexer
                 _ => (TokenKind.Pipe, 1),
             },
             '^' => n1 == '=' ? (TokenKind.CaretAssign, 2) : (TokenKind.Caret, 1),
-            '#' when IsIdentifierStart(n1) => throw Error("Private names are not supported", _position),
             _ => throw Error("Invalid or unexpected token", _position),
         };
         token.Kind = kind;
@@ -471,12 +477,13 @@ internal sealed class Lexer
                 : 2;
             _position += 2;
             int digitsStart = _position;
-            while (_position < _source.Length && DigitValue(_source[_position]) is var d && d >= 0 && d < radix)
-                _position++;
+            bool separated = ReadDigits(radix);
             if (_position == digitsStart)
                 throw Error("Invalid or unexpected token", start);
-            token.Number = ParseRadix(_source.AsSpan(digitsStart, _position - digitsStart), radix);
+            token.Number = ParseRadix(NumberText(digitsStart, separated), radix);
         }
+        else if (c == '0' && next == '_')
+            throw Error("Numeric separator can not be used after leading 0.", start + 1);
         else if (c == '0' && next is >= '0' and <= '9')
         {
             // Annex B's legacy octal (017), or a decimal with a leading zero (019, 08.5).
@@ -493,24 +500,15 @@ internal sealed class Lexer
                 token.Number = ParseRadix(_source.AsSpan(start + 1, _position - start - 1), 8);
             else
             {
-                ReadDecimalTail();
-                token.Number = double.Parse(
-                    _source.AsSpan(start, _position - start),
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture
-                );
+                bool separated = ReadDecimalTail();
+                token.Number = double.Parse(NumberText(start, separated), NumberStyles.Float, CultureInfo.InvariantCulture);
             }
         }
         else
         {
-            while (_position < _source.Length && _source[_position] is >= '0' and <= '9')
-                _position++;
-            ReadDecimalTail();
-            token.Number = double.Parse(
-                _source.AsSpan(start, _position - start),
-                NumberStyles.Float,
-                CultureInfo.InvariantCulture
-            );
+            bool separated = ReadDigits(10);
+            separated |= ReadDecimalTail();
+            token.Number = double.Parse(NumberText(start, separated), NumberStyles.Float, CultureInfo.InvariantCulture);
         }
 
         if (_position < _source.Length)
@@ -518,21 +516,50 @@ internal sealed class Lexer
             char after = _source[_position];
             if (after == 'n')
                 throw Error("BigInt literals are not supported", start);
-            if (after == '_')
-                throw Error("Numeric separators are not supported", start);
             if (after is >= '0' and <= '9' || IsIdentifierStart(after) || after == '\\' || char.IsHighSurrogate(after))
                 throw Error("Invalid or unexpected token", start);
         }
     }
 
-    // The fraction and exponent after a decimal's integer digits.
-    private void ReadDecimalTail()
+    // Digits, with single underscores between them. Returns whether there were any underscores.
+    private bool ReadDigits(int radix)
     {
+        int start = _position;
+        bool separated = false;
+        while (_position < _source.Length)
+        {
+            char c = _source[_position];
+            if (c == '_' && _position > start)
+            {
+                _position++;
+                separated = true;
+                if (Peek(0) == '_')
+                    throw Error("Only one underscore is allowed as numeric separator", _position);
+                if (DigitValue(Peek(0)) is var next && (next < 0 || next >= radix))
+                    throw Error("Numeric separators are not allowed at the end of numeric literals", _position);
+            }
+            else if (DigitValue(c) is var digit && digit >= 0 && digit < radix)
+                _position++;
+            else
+                break;
+        }
+        return separated;
+    }
+
+    private ReadOnlySpan<char> NumberText(int start, bool separated)
+    {
+        ReadOnlySpan<char> text = _source.AsSpan(start, _position - start);
+        return separated ? text.ToString().Replace("_", "", StringComparison.Ordinal) : text;
+    }
+
+    // The fraction and exponent after a decimal's integer digits. Returns whether they have underscores.
+    private bool ReadDecimalTail()
+    {
+        bool separated = false;
         if (Peek(0) == '.')
         {
             _position++;
-            while (_position < _source.Length && _source[_position] is >= '0' and <= '9')
-                _position++;
+            separated = ReadDigits(10);
         }
         if (Peek(0) is 'e' or 'E')
         {
@@ -542,9 +569,9 @@ internal sealed class Lexer
                 _position++;
             if (Peek(0) is < '0' or > '9')
                 throw Error("Invalid or unexpected token", exponent);
-            while (_position < _source.Length && _source[_position] is >= '0' and <= '9')
-                _position++;
+            separated |= ReadDigits(10);
         }
+        return separated;
     }
 
     private static double ParseRadix(ReadOnlySpan<char> digits, int radix)
@@ -620,6 +647,7 @@ internal sealed class Lexer
     private void ReadTemplatePart(ref Token token)
     {
         int start = _position - 1;
+        token.TemplateError = null;
         _buffer.Clear();
         int runStart = _position;
         while (true)
@@ -644,7 +672,7 @@ internal sealed class Lexer
             if (c == '\\')
             {
                 _buffer.Append(_source, runStart, _position - runStart);
-                ReadEscape(template: true, ref token);
+                ReadTemplateEscape(ref token);
                 runStart = _position;
                 continue;
             }
@@ -663,7 +691,35 @@ internal sealed class Lexer
             _position++;
         }
         token.Kind = TokenKind.Template;
-        token.Value = _buffer.ToString();
+        token.Value = token.TemplateError is null ? _buffer.ToString() : null;
+    }
+
+    // Keeps the first malformed escape for the parser, which knows whether the template is tagged, and reads on.
+    private void ReadTemplateEscape(ref Token token)
+    {
+        int start = _position;
+        bool isLast = start + 1 >= _source.Length;
+        if (token.TemplateError is null || isLast || IsLineTerminator(_source[start + 1]))
+        {
+            try
+            {
+                ReadEscape(template: true, ref token);
+                return;
+            }
+            catch (ScriptSyntaxException e) when (!isLast)
+            {
+                token.TemplateError = e;
+            }
+        }
+        _position = start + 2;
+    }
+
+    // A template part's own text, its CR and CRLF being LF as in its value.
+    public string RawTemplate(in Token part)
+    {
+        int start = part.Start + 1;
+        string text = _source[start..(part.End - (part.TemplateTail ? 1 : 2))];
+        return text.Contains('\r') ? text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n') : text;
     }
 
     // From the backslash; appends the escape's value to the buffer.

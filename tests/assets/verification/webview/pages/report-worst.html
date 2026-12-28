@@ -41,7 +41,7 @@ Forty NotShown items, one per line; not compared with Chrome (the viewer's issue
   34. Network remote image
   35. Network remote stylesheet
   36. Network remote script
-  37. Script type=module refused
+  37. Script module import refused
   38. Limit tree deeper than 256 levels
   39. CSS -webkit-box-reflect on 1,000 elements (count 999+)
   40. CSS -webkit-text-stroke: 1px
@@ -49,7 +49,7 @@ Forty NotShown items, one per line; not compared with Chrome (the viewer's issue
 <link rel="stylesheet" href="missing.css">
 <link rel="stylesheet" href="https://fonts.example.com/css2?family=Remote">
 <script src="https://cdn.example.com/library.js"></script>
-<script type="module">export const unused = 1;</script>
+<script type="module">import "./unused.js";</script>
 <style>
   @import url("missing-import.css");
   @font-face { font-family: "Missing"; src: url("missing-font.woff2") format("woff2"); }
