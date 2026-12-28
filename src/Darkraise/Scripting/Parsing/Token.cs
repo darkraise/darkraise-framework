@@ -65,8 +65,6 @@ internal enum TokenKind : byte
     AmpAssign,
     PipeAssign,
     CaretAssign,
-
-    // Excluded by the plan's syntax floor, lexed only to name them in the error.
     AmpAmpAssign,
     PipePipeAssign,
     QuestionQuestionAssign,

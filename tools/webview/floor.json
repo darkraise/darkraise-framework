@@ -96,8 +96,8 @@
   "js": {
     "excludedSyntax": [
       "generator", "async generator", "module", "with", "tagged template", "new Function", "import.meta",
-      "logical assignment", "numeric separator", "class field", "private name", "static block", "top-level await",
-      "regexp flag d", "regexp flag v", "hashbang", "bigint", "operator ??=", "operator ||=", "operator &&="
+      "class field", "private name", "static block", "top-level await",
+      "regexp flag d", "regexp flag v", "hashbang", "bigint"
     ],
     "builtinObjects": [
       "Object", "Function", "Array", "String", "Number", "Boolean", "Math", "JSON", "Map", "Set", "WeakMap",

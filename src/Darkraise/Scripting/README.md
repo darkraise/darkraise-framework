@@ -1,8 +1,10 @@
 # Darkraise.Scripting
 
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
-only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, without generators, modules, `with`, `eval`, tagged
-templates, class fields or the syntax after ES2020; such syntax is a `SyntaxError` naming what is not supported.
+only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, with
+logical assignment (`??=`, `||=`, `&&=`) and numeric separators, and without generators, modules, `with`, `eval`, tagged
+templates, class fields or the rest of the syntax after ES2020; such syntax is a `SyntaxError` naming what is not
+supported.
 
 ## Parsing a script
 

@@ -3,8 +3,7 @@ using Darkraise.Scripting.Runtime;
 namespace Darkraise.Scripting.Parsing;
 
 /// <summary>
-/// A recursive-descent parser for the plan's ECMAScript 2020 subset (D9): scripts, not modules; no generators,
-/// <c>with</c>, tagged templates, class fields or the syntax after ES2020. It stops at the first error.
+/// A recursive-descent parser for the language the module's README lists. It stops at the first error.
 /// </summary>
 /// <remarks>
 /// Binary operators are read by precedence climbing, so one nesting level costs a handful of frames. Every recursive

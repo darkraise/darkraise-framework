@@ -202,19 +202,16 @@ internal static class ScriptDump
                 List(text, BinaryText(binary.Operator), [binary.Left, binary.Right]);
                 break;
             case LogicalExpression logical:
-                List(
-                    text,
-                    logical.Operator switch
-                    {
-                        LogicalOperator.And => "&&",
-                        LogicalOperator.Or => "||",
-                        _ => "??",
-                    },
-                    [logical.Left, logical.Right]
-                );
+                List(text, LogicalText(logical.Operator), [logical.Left, logical.Right]);
                 break;
             case AssignmentExpression assignment:
-                List(text, assignment.Operator is { } op ? BinaryText(op) + "=" : "=", [assignment.Target, assignment.Value]);
+                List(
+                    text,
+                    assignment.Operator is { } op ? BinaryText(op) + "="
+                        : assignment.Logical is { } assigned ? LogicalText(assigned) + "="
+                        : "=",
+                    [assignment.Target, assignment.Value]
+                );
                 break;
             case ConditionalExpression conditional:
                 List(text, "?", [conditional.Test, conditional.Consequent, conditional.Alternate]);
@@ -378,6 +375,14 @@ internal static class ScriptDump
         if (computed)
             text.Append(']');
     }
+
+    private static string LogicalText(LogicalOperator op) =>
+        op switch
+        {
+            LogicalOperator.And => "&&",
+            LogicalOperator.Or => "||",
+            _ => "??",
+        };
 
     private static string BinaryText(BinaryOperator op) =>
         op switch

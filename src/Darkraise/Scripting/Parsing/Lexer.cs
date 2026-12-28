@@ -471,12 +471,13 @@ internal sealed class Lexer
                 : 2;
             _position += 2;
             int digitsStart = _position;
-            while (_position < _source.Length && DigitValue(_source[_position]) is var d && d >= 0 && d < radix)
-                _position++;
+            bool separated = ReadDigits(radix);
             if (_position == digitsStart)
                 throw Error("Invalid or unexpected token", start);
-            token.Number = ParseRadix(_source.AsSpan(digitsStart, _position - digitsStart), radix);
+            token.Number = ParseRadix(NumberText(digitsStart, separated), radix);
         }
+        else if (c == '0' && next == '_')
+            throw Error("Numeric separator can not be used after leading 0.", start + 1);
         else if (c == '0' && next is >= '0' and <= '9')
         {
             // Annex B's legacy octal (017), or a decimal with a leading zero (019, 08.5).
@@ -493,24 +494,15 @@ internal sealed class Lexer
                 token.Number = ParseRadix(_source.AsSpan(start + 1, _position - start - 1), 8);
             else
             {
-                ReadDecimalTail();
-                token.Number = double.Parse(
-                    _source.AsSpan(start, _position - start),
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture
-                );
+                bool separated = ReadDecimalTail();
+                token.Number = double.Parse(NumberText(start, separated), NumberStyles.Float, CultureInfo.InvariantCulture);
             }
         }
         else
         {
-            while (_position < _source.Length && _source[_position] is >= '0' and <= '9')
-                _position++;
-            ReadDecimalTail();
-            token.Number = double.Parse(
-                _source.AsSpan(start, _position - start),
-                NumberStyles.Float,
-                CultureInfo.InvariantCulture
-            );
+            bool separated = ReadDigits(10);
+            separated |= ReadDecimalTail();
+            token.Number = double.Parse(NumberText(start, separated), NumberStyles.Float, CultureInfo.InvariantCulture);
         }
 
         if (_position < _source.Length)
@@ -518,21 +510,50 @@ internal sealed class Lexer
             char after = _source[_position];
             if (after == 'n')
                 throw Error("BigInt literals are not supported", start);
-            if (after == '_')
-                throw Error("Numeric separators are not supported", start);
             if (after is >= '0' and <= '9' || IsIdentifierStart(after) || after == '\\' || char.IsHighSurrogate(after))
                 throw Error("Invalid or unexpected token", start);
         }
     }
 
-    // The fraction and exponent after a decimal's integer digits.
-    private void ReadDecimalTail()
+    // Digits, with single underscores between them. Returns whether there were any underscores.
+    private bool ReadDigits(int radix)
     {
+        int start = _position;
+        bool separated = false;
+        while (_position < _source.Length)
+        {
+            char c = _source[_position];
+            if (c == '_' && _position > start)
+            {
+                _position++;
+                separated = true;
+                if (Peek(0) == '_')
+                    throw Error("Only one underscore is allowed as numeric separator", _position);
+                if (DigitValue(Peek(0)) is var next && (next < 0 || next >= radix))
+                    throw Error("Numeric separators are not allowed at the end of numeric literals", _position);
+            }
+            else if (DigitValue(c) is var digit && digit >= 0 && digit < radix)
+                _position++;
+            else
+                break;
+        }
+        return separated;
+    }
+
+    private ReadOnlySpan<char> NumberText(int start, bool separated)
+    {
+        ReadOnlySpan<char> text = _source.AsSpan(start, _position - start);
+        return separated ? text.ToString().Replace("_", "", StringComparison.Ordinal) : text;
+    }
+
+    // The fraction and exponent after a decimal's integer digits. Returns whether they have underscores.
+    private bool ReadDecimalTail()
+    {
+        bool separated = false;
         if (Peek(0) == '.')
         {
             _position++;
-            while (_position < _source.Length && _source[_position] is >= '0' and <= '9')
-                _position++;
+            separated = ReadDigits(10);
         }
         if (Peek(0) is 'e' or 'E')
         {
@@ -542,9 +563,9 @@ internal sealed class Lexer
                 _position++;
             if (Peek(0) is < '0' or > '9')
                 throw Error("Invalid or unexpected token", exponent);
-            while (_position < _source.Length && _source[_position] is >= '0' and <= '9')
-                _position++;
+            separated |= ReadDigits(10);
         }
+        return separated;
     }
 
     private static double ParseRadix(ReadOnlySpan<char> digits, int radix)

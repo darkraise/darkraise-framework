@@ -606,6 +606,9 @@ internal sealed class AssignmentExpression(BinaryOperator? @operator, Expression
     // Null for plain =; the operator of a compound assignment (+= is Add).
     public BinaryOperator? Operator { get; } = @operator;
 
+    // The operator of a logical assignment (??= is Coalesce), which assigns only when the target's value calls for it.
+    public LogicalOperator? Logical { get; init; }
+
     // An Identifier, a MemberExpression or, for plain =, an ArrayPattern or ObjectPattern.
     public Expression Target { get; } = target;
 

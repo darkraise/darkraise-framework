@@ -182,8 +182,6 @@ public sealed class ParserErrorTests
     [InlineData("class A { x = 1 }", "Class fields are not supported", 1, 11)]
     [InlineData("class A { x; }", "Class fields are not supported", 1, 11)]
     [InlineData("class A { #x() {} }", "Private names are not supported", 1, 11)]
-    [InlineData("a ||= b", "Logical assignment operators are not supported", 1, 3)]
-    [InlineData("a ??= b", "Logical assignment operators are not supported", 1, 3)]
     [InlineData("import x from 'y'", "Cannot use import statement outside a module", 1, 1)]
     [InlineData("import('y')", "Dynamic import is not supported", 1, 1)]
     [InlineData("export const a = 1", "Unexpected token 'export'", 1, 1)]

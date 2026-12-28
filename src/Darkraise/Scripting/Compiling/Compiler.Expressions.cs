@@ -343,21 +343,70 @@ internal sealed partial class Compiler
     {
         var end = new Emitter.Label();
         CompileExpression(logical.Left);
-        OpCode jump = logical.Operator switch
+        Code.Jump(ShortCircuit(logical.Operator), -1, end);
+        CompileExpression(logical.Right);
+        Code.Mark(end);
+    }
+
+    // The jump taken, its value kept, when the left operand is the result.
+    private static OpCode ShortCircuit(LogicalOperator op) =>
+        op switch
         {
             LogicalOperator.And => OpCode.JumpIfFalseKeep,
             LogicalOperator.Or => OpCode.JumpIfTrueKeep,
             _ => OpCode.JumpIfNotNullishKeep,
         };
-        Code.Jump(jump, -1, end);
-        CompileExpression(logical.Right);
-        Code.Mark(end);
-    }
 
     // Assignment.
 
+    // Leaves the value, whether or not it was assigned.
+    private void CompileLogicalAssignment(AssignmentExpression assignment, LogicalOperator op)
+    {
+        var end = new Emitter.Label();
+        if (assignment.Target is Identifier identifier)
+        {
+            Location location = LocationOf(identifier.Binding, identifier.Name);
+            Code.At(identifier.Start);
+            EmitLoad(location, identifier.Binding, identifier.Name);
+            Code.Jump(ShortCircuit(op), -1, end);
+            CompileExpression(assignment.Value, identifier.Name);
+            Code.Emit(OpCode.Dup, 1);
+            Code.At(identifier.Start);
+            EmitStore(location, initialize: false, identifier.Binding);
+            Code.Mark(end);
+            return;
+        }
+        var member = (MemberExpression)assignment.Target;
+        var kept = new Emitter.Label();
+        CompileReference(member);
+        EmitReferenceCopy(member);
+        EmitMemberLoad(member);
+        Code.Jump(ShortCircuit(op), -1, kept);
+        CompileExpression(assignment.Value);
+        EmitMemberStore(member);
+        Code.Jump(OpCode.Jump, 0, end);
+        Code.Mark(kept);
+        // The reference is still under the value.
+        if (KeyIsOnStack(member))
+        {
+            Code.Emit(OpCode.Rot3, 0);
+            Code.Emit(OpCode.Pop, -1);
+        }
+        else
+            Code.Emit(OpCode.Swap, 0);
+        Code.Emit(OpCode.Pop, -1);
+        Code.Mark(end);
+    }
+
     private void CompileAssignment(AssignmentExpression assignment, bool valueNeeded)
     {
+        if (assignment.Logical is { } logical)
+        {
+            CompileLogicalAssignment(assignment, logical);
+            if (!valueNeeded)
+                Code.Emit(OpCode.Pop, -1);
+            return;
+        }
         switch (assignment.Target)
         {
             case Identifier identifier:

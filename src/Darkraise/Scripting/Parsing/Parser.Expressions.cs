@@ -26,8 +26,6 @@ internal sealed partial class Parser
         if (!IsBareArrow(left) && IsAssignmentOperator(_token.Kind))
         {
             TokenKind operatorKind = _token.Kind;
-            if (operatorKind is TokenKind.AmpAmpAssign or TokenKind.PipePipeAssign or TokenKind.QuestionQuestionAssign)
-                throw Error("Logical assignment operators are not supported", _token.Start);
             Expression target;
             if (operatorKind == TokenKind.Assign)
             {
@@ -43,7 +41,13 @@ internal sealed partial class Parser
             }
             Next();
             Expression value = ParseAssignment();
-            left = Finish(new AssignmentExpression(CompoundOperator(operatorKind), target, value), start);
+            left = Finish(
+                new AssignmentExpression(CompoundOperator(operatorKind), target, value)
+                {
+                    Logical = AssignedLogical(operatorKind),
+                },
+                start
+            );
         }
         if (!cover)
             RefuseCover();
@@ -77,6 +81,15 @@ internal sealed partial class Parser
             TokenKind.AmpAssign => BinaryOperator.BitwiseAnd,
             TokenKind.PipeAssign => BinaryOperator.BitwiseOr,
             TokenKind.CaretAssign => BinaryOperator.BitwiseXor,
+            _ => null,
+        };
+
+    private static LogicalOperator? AssignedLogical(TokenKind kind) =>
+        kind switch
+        {
+            TokenKind.AmpAmpAssign => LogicalOperator.And,
+            TokenKind.PipePipeAssign => LogicalOperator.Or,
+            TokenKind.QuestionQuestionAssign => LogicalOperator.Coalesce,
             _ => null,
         };
 
