@@ -472,7 +472,8 @@ internal static class CssShorthands
             {
                 if (layer[1] is null && CssGrammar.Time(reader, nonNegative: true) is { } duration)
                     layer[1] = duration;
-                else if (layer[1] is not null && layer[3] is null && CssGrammar.Time(reader) is { } delay)
+                // A negative time before any other can only be the delay.
+                else if (layer[3] is null && CssGrammar.Time(reader) is { } delay)
                     layer[3] = delay;
                 else if (layer[2] is null && G.Easing(reader) is { } easing)
                     layer[2] = easing;
@@ -518,7 +519,7 @@ internal static class CssShorthands
             {
                 if (layer[1] is null && CssGrammar.Time(reader, nonNegative: true) is { } duration)
                     layer[1] = duration;
-                else if (layer[1] is not null && layer[3] is null && CssGrammar.Time(reader) is { } delay)
+                else if (layer[3] is null && CssGrammar.Time(reader) is { } delay)
                     layer[3] = delay;
                 else if (layer[2] is null && G.Easing(reader) is { } easing)
                     layer[2] = easing;

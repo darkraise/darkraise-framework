@@ -16,7 +16,24 @@ internal sealed class ValueInterpolation(ISelectorMeter? meter)
     // A calc() that no sum of a length and a percentage stands for stays a formula, up to this many terms.
     private const int MaxTerms = 32;
 
-    private static readonly HashSet<string> Integers = ["z-index", "order", "column-count", "-webkit-line-clamp"];
+    private static readonly HashSet<string> Integers = ["z-index", "order"];
+
+    // Their numbers count things or name lines: there is nothing between two of them.
+    private static readonly HashSet<string> Discrete =
+    [
+        "-webkit-line-clamp",
+        "content",
+        "counter-increment",
+        "counter-reset",
+        "counter-set",
+        "cursor",
+        "font-feature-settings",
+        "grid-column-end",
+        "grid-column-start",
+        "grid-row-end",
+        "grid-row-start",
+        "grid-template-areas",
+    ];
 
     // What an easing that goes past its ends takes below zero as well.
     private static readonly HashSet<string> Signed =
@@ -67,44 +84,104 @@ internal sealed class ValueInterpolation(ISelectorMeter? meter)
             "rotate" => Mix(OrAngle(from.Value), OrAngle(to.Value), progress),
             "box-shadow" or "text-shadow" => Shadows(from, to, progress),
             "letter-spacing" or "word-spacing" => Mix(OrZero(from.Value), OrZero(to.Value), progress),
-            _ => Between(from, to, progress),
+            "aspect-ratio" => Ratio(from, to, progress),
+            "clip-path" => Shape(from, to, progress),
+            _ when Discrete.Contains(property.Name) => StyleDifference.Same(from.Value, to.Value, meter) ? from.Value : null,
+            _ => Between(from, to, progress, Signed.Contains(property.Name)),
         };
-        if (value is not CssNumeric number)
+        if (value is not CssNumericLiteral number)
             return value;
-        if (property.Name == "opacity" && number is CssNumericLiteral opacity)
-            return CssNumeric.Number(Math.Clamp(opacity.Value, 0, 1));
-        if (Integers.Contains(property.Name) && number is CssNumericLiteral whole)
-            return CssNumeric.Number(Math.Floor(whole.Value + 0.5));
-        if (progress is >= 0 and <= 1 || Signed.Contains(property.Name))
-            return number;
-        return number switch
+        if (property.Name is "opacity" or "fill-opacity" or "stroke-opacity")
+            return CssNumeric.Number(Math.Clamp(number.Value, 0, 1));
+        return Integers.Contains(property.Name) ? CssNumeric.Number(Math.Floor(number.Value + 0.5)) : number;
+    }
+
+    private static CssNumeric? NotNegative(CssNumeric? number) =>
+        number switch
         {
-            CssNumericLiteral { Value: >= 0 } => number,
+            null or CssNumericLiteral { Value: >= 0 } => number,
             CssNumericLiteral below => new CssNumericLiteral(0, below.Unit),
             _ => new CssNumericMinMax(isMax: true, [CssNumeric.Zero, number], number.Kind),
         };
+
+    // CSS Values 4 §5.7: by the logarithm of the ratio, so that 1/2 to 2/1 is 1/1 halfway. A degenerate one changes at once.
+    private CssValue? Ratio(MotionValue from, MotionValue to, double progress)
+    {
+        if (StyleDifference.Same(from.Value, to.Value, meter))
+            return from.Value;
+        (CssValueList? a, CssValueList? b) = (from.Value as CssValueList, to.Value as CssValueList);
+        bool isAuto = a?.Separator == CssSeparator.Space;
+        if (a is null || b is null || a.Separator != b.Separator)
+            return null;
+        if (Of(isAuto ? a.Items[1] : a) is not { } start || Of(isAuto ? b.Items[1] : b) is not { } end)
+            return null;
+        double between = Math.Exp(Mix(Math.Log(start), Math.Log(end), progress));
+        if (!double.IsFinite(between) || between == 0)
+            return null;
+        var ratio = new CssValueList([CssNumeric.Number(between), CssNumeric.Number(1)], CssSeparator.Slash);
+        return isAuto ? new CssValueList([a.Items[0], ratio], CssSeparator.Space) : ratio;
+
+        static double? Of(CssValue value) =>
+            value is CssValueList { Items: [CssNumericLiteral { Value: > 0 } width, CssNumericLiteral { Value: > 0 } height] }
+            && width.Value / height.Value is > 0 and < double.PositiveInfinity and var ratio
+                ? ratio
+                : null;
     }
 
+    // inset(), whose corners are square where it does not say, and never less than that.
+    private CssValue? Shape(MotionValue from, MotionValue to, double progress)
+    {
+        if (from.Value is not CssFunctionValue { Name: "inset" } a || to.Value is not CssFunctionValue { Name: "inset" } b)
+            return Between(from, to, progress, isSigned: true);
+        if (StyleDifference.Same(a, b, meter))
+            return a;
+        if (Part(a.Arguments[0], b.Arguments[0], isSigned: true) is not { } offsets)
+            return null;
+        if (a.Arguments.Count == 1 && b.Arguments.Count == 1)
+            return new CssFunctionValue("inset", [offsets]);
+        return Part(CornersOf(a), CornersOf(b), isSigned: false) is { } corners
+            ? new CssFunctionValue("inset", [offsets, corners])
+            : null;
+
+        CssValue? Part(CssValue x, CssValue y, bool isSigned) =>
+            Between(@from with { Value = x }, to with { Value = y }, progress, isSigned);
+
+        static CssValue CornersOf(CssFunctionValue inset) => inset.Arguments.Count > 1 ? inset.Arguments[1] : Square;
+    }
+
+    private static readonly CssValueList Square = new(
+        [.. Enumerable.Repeat(new CssValueList([CssNumeric.Zero, CssNumeric.Zero], CssSeparator.Space), 4)],
+        CssSeparator.Space
+    );
+
     // Values that say the same are the same all the way, those of a kind that is not interpolated included.
-    private CssValue? Between(MotionValue from, MotionValue to, double progress)
+    private CssValue? Between(MotionValue from, MotionValue to, double progress, bool isSigned)
     {
         if (StyleDifference.Same(from.Value, to.Value, meter) && from.Value is not CssColorValue)
             return from.Value;
         switch (from.Value, to.Value)
         {
             case (CssNumeric a, CssNumeric b):
-                return Mix(a, b, progress);
+                return Limited(Mix(a, b, progress));
             case (CssColorValue, CssColorValue):
                 return Mix(from.Style.ResolveColor(from.Value), to.Style.ResolveColor(to.Value), progress);
             case (CssPosition a, CssPosition b):
-                return Mix(a.X, b.X, progress) is { } x && Mix(a.Y, b.Y, progress) is { } y ? new CssPosition(x, y) : null;
+                return Limited(Mix(a.X, b.X, progress)) is { } x && Limited(Mix(a.Y, b.Y, progress)) is { } y
+                    ? new CssPosition(x, y)
+                    : null;
             case (CssValueList a, CssValueList b) when a.Separator == b.Separator:
                 return Items(a.Items, b.Items) is { } items ? new CssValueList(items, a.Separator) : null;
+            // Two repeat() of a grid pair up only when they repeat as often.
+            case (CssFunctionValue { Name: "repeat" } a, CssFunctionValue { Name: "repeat" } b)
+                when !StyleDifference.Same(a.Arguments[0], b.Arguments[0], meter):
+                return null;
             case (CssFunctionValue a, CssFunctionValue b) when a.Name == b.Name && !IsImage(a.Name):
                 return Items(a.Arguments, b.Arguments) is { } arguments ? new CssFunctionValue(a.Name, arguments) : null;
             default:
                 return null;
         }
+
+        CssNumeric? Limited(CssNumeric? number) => isSigned || progress is >= 0 and <= 1 ? number : NotNegative(number);
 
         CssValue[]? Items(IReadOnlyList<CssValue> a, IReadOnlyList<CssValue> b)
         {
@@ -114,7 +191,7 @@ internal sealed class ValueInterpolation(ISelectorMeter? meter)
             var items = new CssValue[a.Count];
             for (int i = 0; i < items.Length; i++)
             {
-                if (Between(@from with { Value = a[i] }, to with { Value = b[i] }, progress) is not { } item)
+                if (Between(@from with { Value = a[i] }, to with { Value = b[i] }, progress, isSigned) is not { } item)
                     return null;
                 items[i] = item;
             }
@@ -293,7 +370,7 @@ internal sealed class ValueInterpolation(ISelectorMeter? meter)
                 functions.Add(TransformFunctions.Mix(start, end, progress));
                 break;
             }
-            if (Between(@from with { Value = x }, to with { Value = y }, progress) is not { } function)
+            if (Between(@from with { Value = x }, to with { Value = y }, progress, isSigned: true) is not { } function)
                 return null;
             functions.Add(function);
         }

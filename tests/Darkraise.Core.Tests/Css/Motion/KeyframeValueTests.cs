@@ -19,6 +19,49 @@ public sealed class KeyframeValueTests
     [InlineData("from{left:0px}to{left:100px}", "1s steps(4,jump-none) -.3s paused", "left", "33.3333px")]
     [InlineData("from{left:0px}to{left:100px}", "1s steps(4,jump-both) -.3s paused", "left", "40px")]
     [InlineData("from{left:0px}to{left:100px}", "1s step-start -.3s paused", "left", "100px")]
+    [InlineData(
+        "from{-webkit-line-clamp:1}to{-webkit-line-clamp:3}",
+        "1s cubic-bezier(.5,-3,.5,4) -.2s paused",
+        "-webkit-line-clamp",
+        "1"
+    )]
+    [InlineData("from{grid-row-start:1}to{grid-row-start:4}", "1s cubic-bezier(.5,-3,.5,4) -.2s paused", "grid-row-start", "1")]
+    [InlineData("from{grid-row-start:span 1}to{grid-row-start:span 3}", "1s linear -.4s paused", "grid-row-start", "span 1")]
+    [InlineData("from{counter-reset:a 1}to{counter-reset:a 5}", "1s linear -.4s paused", "counter-reset", "a 1")]
+    [InlineData(
+        "from{grid-template-columns:repeat(2,10px)}to{grid-template-columns:repeat(3,10px)}",
+        "1s linear -.4s paused",
+        "grid-template-columns",
+        "repeat(2, 10px)"
+    )]
+    [InlineData(
+        "from{background-size:10px 10px}to{background-size:20px 30px}",
+        "1s cubic-bezier(.5,-3,.5,4) -.2s paused",
+        "background-size",
+        "2.51465px 0px"
+    )]
+    [InlineData(
+        "from{border-top-left-radius:0}to{border-top-left-radius:10px}",
+        "1s cubic-bezier(.5,-3,.5,4) -.2s paused",
+        "border-top-left-radius",
+        "0px"
+    )]
+    [InlineData("from{aspect-ratio:1/1}to{aspect-ratio:2/1}", "1s linear -.4s paused", "aspect-ratio", "1.31951 / 1")]
+    [InlineData(
+        "from{aspect-ratio:auto 1/1}to{aspect-ratio:auto 2/1}",
+        "1s cubic-bezier(.5,-3,.5,4) -.2s paused",
+        "aspect-ratio",
+        "auto 0.595208 / 1"
+    )]
+    [InlineData(
+        "from{clip-path:inset(0)}to{clip-path:inset(10px round 4px)}",
+        "1s linear -.4s paused",
+        "clip-path",
+        "inset(4px round 1.6px)"
+    )]
+    [InlineData("from{left:0}to{left:100px}", "1s step-start 1s both paused", "left", "0px")]
+    [InlineData("from{left:0}to{left:100px}", "1s step-start 1s reverse both paused", "left", "100px")]
+    [InlineData("from{left:0}to{left:100px}", "1s step-end -1s reverse both paused", "left", "0px")]
     [InlineData("from{left:0px}to{left:100px}", "1s linear(0, 0.9 25%, 0.2 75%, 1) -.3s paused", "left", "83px")]
     [InlineData("from{left:0px}to{left:100px}", "1s linear(0, 1, 0.5) -.7s paused", "left", "80px")]
     [InlineData("from{left:0px}to{left:100px}", "1s linear -1.3s 2 alternate paused", "left", "70px")]

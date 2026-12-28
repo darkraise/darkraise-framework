@@ -30,6 +30,7 @@ public sealed class TransitionShorthandTests
         "left 1s linear(0 0%, 0.5 20%, 0.5 40%, 1 100%)",
         "left"
     )]
+    [InlineData("left -1s 2s linear", "left 2s linear -1s", "left 2s linear -1s", "left")]
     [InlineData("left 1s linear(0)", "", "all", "all")]
     [InlineData("left 1s 2s 3s", "", "all", "all")]
     public void Transition_reads_as_in_Chrome(string value, string declared, string computed, string names)
