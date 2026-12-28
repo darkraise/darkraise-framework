@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Syntax;
@@ -27,8 +28,6 @@ public sealed class StyleEngine : IDisposable
     // Attributes that pseudo-classes, presentational hints, the sheets and text-transform read, whatever the selectors name.
     private static readonly HashSet<string> StateAttributes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "id",
-        "class",
         "style",
         "href",
         "checked",
@@ -54,6 +53,21 @@ public sealed class StyleEngine : IDisposable
         "visibility",
         "pointer-events",
         "cursor",
+    };
+
+    // Attributes that change a page through the style alone, or not at all.
+    private static readonly HashSet<string> StyledAttributes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "id",
+        "class",
+        "style",
+        "title",
+        "name",
+        "role",
+        "for",
+        "tabindex",
+        "href",
+        "hidden",
     };
 
     // SVG 2 §6.6: the presentation attributes of SVG elements that inline svg's serialization (D13) and its hit test read.
@@ -102,6 +116,7 @@ public sealed class StyleEngine : IDisposable
     private readonly Dictionary<ShareKey, ComputedStyle> _shared = [];
     private readonly HashSet<HtmlElement> _dirty = new(ReferenceEqualityComparer.Instance);
     private readonly List<CascadeRule> _candidates = [];
+    private readonly Dictionary<(ComputedStyle Before, ComputedStyle After), StyleImpact?> _compared = [];
     private readonly CssIssueLog _issues = new();
     private readonly VarBudget _varBudget = new();
     private Dictionary<HtmlElement, ElementStyle> _styles = new(ReferenceEqualityComparer.Instance);
@@ -157,11 +172,20 @@ public sealed class StyleEngine : IDisposable
         }
     }
 
-    // Grows with every restyle: a layout made at an earlier one is out of date, whoever asked for the restyle.
-    internal int Version { get; private set; }
+    // Grow with the restyles, and with the changes of the document layout reads: what was made at earlier ones is out of date,
+    // whoever asked for the restyle.
+    internal StyleVersions Versions { get; private set; }
+
+    // The attributes attr() has shown: a change of one asks for a layout, whatever it is otherwise.
+    private readonly HashSet<string> _shownAttributes = new(StringComparer.OrdinalIgnoreCase);
+
+    internal void ReadsAttribute(string name) => _shownAttributes.Add(name);
+
+    // What the changes since the last update ask for whatever the styles become.
+    private StyleImpact _pending = StyleImpact.Layout;
 
     // Whether the next Update restyles anything: the environment, the sheets, a state or the document changed.
-    internal bool IsDirty => !_halted && (_sheetsDirty || _allDirty || _dirty.Count > 0);
+    internal bool IsDirty => !_halted && (_sheetsDirty || _allDirty || _dirty.Count > 0 || _pending != StyleImpact.None);
 
     // A link changed or its sheet arrived since the rules were last built: building them asks for the sheet or settles the
     // link.
@@ -189,7 +213,12 @@ public sealed class StyleEngine : IDisposable
     }
 
     // Lets go of the sibling positions a pass its meter ended may have left half counted.
-    internal void Interrupted() => Context.Siblings!.Clear();
+    internal void Interrupted()
+    {
+        Context.Siblings!.Clear();
+        // What the styles it did replace were is gone.
+        _pending = StyleImpact.Layout;
+    }
 
     // Restyles nothing any more: the styles stay as they are.
     internal void Halt() => _halted = true;
@@ -259,6 +288,7 @@ public sealed class StyleEngine : IDisposable
         {
             (_exRatio, _chRatio) = value;
             _allDirty = true;
+            _pending = StyleImpact.Layout;
         }
     }
 
@@ -284,7 +314,7 @@ public sealed class StyleEngine : IDisposable
         Update();
         // Only a halted engine has elements it never styled.
         if (!_styles.TryGetValue(element, out ElementStyle? data))
-            return Finish(new CascadedValues(), null, isRoot: false, pseudo);
+            return Finish(new CascadedValues([]), null, isRoot: false, pseudo);
         if (pseudo == CssPseudoElement.None)
             return data.Style;
         if (pseudo == CssPseudoElement.FileSelectorButton && data.Style.FileButton is { } button)
@@ -293,7 +323,7 @@ public sealed class StyleEngine : IDisposable
         if (!data.Pseudo.TryGetValue(pseudo, out ComputedStyle? style))
             data.Pseudo[pseudo] = style =
                 _halted && !StylesPseudoElements
-                    ? Finish(new CascadedValues(), data.Style, isRoot: false, pseudo)
+                    ? Finish(new CascadedValues([]), data.Style, isRoot: false, pseudo)
                     : ComputePseudo(element, pseudo, data.Style);
         return style;
     }
@@ -351,47 +381,54 @@ public sealed class StyleEngine : IDisposable
     // The controls are those of the labels the element is in.
     internal void SetHovered(HtmlElement? element, params HtmlElement[] controls)
     {
-        ChangeState(Context.Hovered, element, e => Context.Hovered = e, chain: true);
-        MarkChanged(Context.HoveredControls, controls);
-        Context.HoveredControls = controls;
+        ChangeState(Context.Hovered, element, PointerStates.Hover);
+        MarkChanged(Context.HoveredControls, controls, PointerStates.Hover);
+        (Context.Hovered, Context.HoveredControls) = (element, controls);
     }
 
     internal void SetActive(HtmlElement? element, params HtmlElement[] controls)
     {
-        ChangeState(Context.Active, element, e => Context.Active = e, chain: true);
-        MarkChanged(Context.ActiveControls, controls);
-        Context.ActiveControls = controls;
+        ChangeState(Context.Active, element, PointerStates.Active);
+        MarkChanged(Context.ActiveControls, controls, PointerStates.Active);
+        (Context.Active, Context.ActiveControls) = (element, controls);
     }
 
-    private void MarkChanged(HtmlElement[] old, HtmlElement[] now)
+    private void MarkChanged(HtmlElement[] old, HtmlElement[] now, PointerStates state)
     {
         if (old.AsSpan().SequenceEqual(now))
             return;
         foreach (HtmlElement control in old)
-            MarkDirty(control);
+            MarkIfRead(control, state);
         foreach (HtmlElement control in now)
-            MarkDirty(control);
+            MarkIfRead(control, state);
     }
 
     internal void SetFocused(HtmlElement? element, bool visible)
     {
-        if (Context.FocusVisible != visible)
-        {
-            Context.FocusVisible = visible;
-            if (Context.Focused is { } focused)
-                MarkDirty(focused);
-        }
         HtmlElement? old = Context.Focused;
-        ChangeState(old, element, e => Context.Focused = e, chain: true);
-        // :focus matches the element alone, which the chain leaves out when the other one is inside it.
-        if (old is not null && element is not null && old != element)
-        {
-            MarkDirty(old);
-            MarkDirty(element);
-        }
+        bool moved = old != element;
+        PointerStates changed =
+            (moved ? PointerStates.Focus : PointerStates.None)
+            | (moved || Context.FocusVisible != visible ? PointerStates.FocusVisible : PointerStates.None);
+        // :focus matches the element alone, and :focus-within its ancestors too.
+        if (old is not null)
+            MarkIfRead(old, changed);
+        if (element is not null)
+            MarkIfRead(element, changed);
+        ChangeState(old, element, PointerStates.FocusWithin);
+        (Context.Focused, Context.FocusVisible) = (element, visible);
     }
 
-    internal void SetTarget(HtmlElement? element) => ChangeState(Context.Target, element, e => Context.Target = e, chain: false);
+    internal void SetTarget(HtmlElement? element)
+    {
+        if (Context.Target == element)
+            return;
+        if (Context.Target is { } old)
+            MarkIfRead(old, PointerStates.Target);
+        if (element is not null)
+            MarkIfRead(element, PointerStates.Target);
+        Context.Target = element;
+    }
 
     // HTML §4.2.6: a style element is disabled through its sheet, so only once it has one, and until it gets another.
     internal bool IsDisabled(HtmlElement style) => _disabledStyles.Contains(style);
@@ -431,12 +468,20 @@ public sealed class StyleEngine : IDisposable
         if (_sheetsDirty)
         {
             RebuildRules();
+            // The layout this asks for reads those of the new rules.
+            _shownAttributes.Clear();
             _sheetsDirty = false;
             _allDirty = true;
+            _pending = StyleImpact.Layout;
         }
-        if (!_allDirty && _dirty.Count == 0)
-            return;
+        if (_allDirty || _dirty.Count > 0)
+            Restyle();
+        Versions = Versions.After(_pending);
+        _pending = StyleImpact.None;
+    }
 
+    private void Restyle()
+    {
         RestyledCount = 0;
         _styleBytes = 0;
         _hidden = null;
@@ -454,8 +499,47 @@ public sealed class StyleEngine : IDisposable
         _styles = styles;
         _dirty.Clear();
         _allDirty = false;
-        Version++;
+        _compared.Clear();
     }
+
+    // Raises what is pending by the difference between an element's old and new style, and those of its pseudo-elements that
+    // something was made with.
+    private void Compare(HtmlElement element, ElementStyle old, ElementStyle now)
+    {
+        if (_pending == StyleImpact.Layout)
+            return;
+        Raise(ImpactOf(old.Style, now.Style));
+        if (
+            old.HasBefore == false && BeginsToGenerate(element, CssPseudoElement.Before, ref now.HasBefore)
+            || old.HasAfter == false && BeginsToGenerate(element, CssPseudoElement.After, ref now.HasAfter)
+        )
+            Raise(StyleImpact.Layout);
+        if (old.Pseudo is null)
+            return;
+        foreach ((CssPseudoElement pseudo, ComputedStyle before) in old.Pseudo)
+        {
+            if (_pending == StyleImpact.Layout)
+                return;
+            ComputedStyle after = ComputePseudo(element, pseudo, now.Style);
+            (now.Pseudo ??= [])[pseudo] = after;
+            Raise(ImpactOf(before, after));
+        }
+    }
+
+    private bool BeginsToGenerate(HtmlElement element, CssPseudoElement pseudo, ref bool? generates)
+    {
+        generates = MatchesContent(element, pseudo);
+        return generates.Value;
+    }
+
+    // Elements that share a style before and after a restyle share the difference.
+    private StyleImpact ImpactOf(ComputedStyle before, ComputedStyle after)
+    {
+        ref StyleImpact? impact = ref CollectionsMarshal.GetValueRefOrAddDefault(_compared, (before, after), out _);
+        return impact ??= StyleDifference.Of(before, after, Context.Meter);
+    }
+
+    private void Raise(StyleImpact impact) => _pending = StyleDifference.Max(_pending, impact);
 
     private void StyleTree(HtmlElement root, Dictionary<HtmlElement, ElementStyle> styles)
     {
@@ -473,7 +557,12 @@ public sealed class StyleEngine : IDisposable
                 style = ComputeElement(element, parent, isRoot);
                 if (isRoot)
                     _rootFontSize = style.FontSize;
-                styles[element] = new ElementStyle(style);
+                var data = new ElementStyle(style);
+                if (_styles.TryGetValue(element, out ElementStyle? old))
+                    Compare(element, old, data);
+                else
+                    _pending = StyleImpact.Layout;
+                styles[element] = data;
                 RestyledCount++;
             }
             else
@@ -543,7 +632,7 @@ public sealed class StyleEngine : IDisposable
         if (_hidden is not null)
             return _hidden;
         _issues.AddOnce(CssIssueKind.StyleSize, "", default);
-        var cascaded = new CascadedValues();
+        var cascaded = new CascadedValues([]);
         cascaded.Slots[Display.Id] = new CascadeSlot { Value = CssKeyword.Of("none") };
         return _hidden = Finish(cascaded, null, isRoot, CssPseudoElement.None);
     }
@@ -568,14 +657,13 @@ public sealed class StyleEngine : IDisposable
         matched.Sort(
             static (a, b) =>
                 a.Origin != b.Origin ? a.Origin.CompareTo(b.Origin)
+                : a.Layer != b.Layer ? a.Layer.Rank.CompareTo(b.Layer.Rank)
                 : a.Specificity != b.Specificity ? a.Specificity.CompareTo(b.Specificity)
                 : a.Order.CompareTo(b.Order)
         );
         return [.. matched];
     }
 
-    // CSS Cascade 5 §6.1: user agent normal, author normal (presentational hints first, the style attribute last),
-    // animations, author important, user agent important.
     private CascadedValues Cascade(
         CascadeRule[] matched,
         DeclarationBlock? hints,
@@ -583,61 +671,11 @@ public sealed class StyleEngine : IDisposable
         ComputedStyle? parent
     )
     {
-        var cascaded = new CascadedValues();
-        foreach (CascadeRule rule in matched)
-            if (rule.Origin == CssOrigin.UserAgent)
-                Apply(cascaded, rule.Block, important: false);
-        cascaded.UserAgent = (CascadeSlot[])cascaded.Slots.Clone();
-        if (hints is not null)
-            Apply(cascaded, hints, important: false, isAttribute: true);
-        foreach (CascadeRule rule in matched)
-            if (rule.Origin == CssOrigin.Author)
-                Apply(cascaded, rule.Block, important: false);
-        if (inline is not null)
-            Apply(cascaded, inline, important: false, isAttribute: true);
+        var cascaded = new CascadedValues(matched, hints, inline, Context.Meter);
+        cascaded.ApplyNormal();
         ApplyAnimations(cascaded, parent);
-        foreach (CascadeRule rule in matched)
-            if (rule.Origin == CssOrigin.Author)
-                Apply(cascaded, rule.Block, important: true);
-        if (inline is not null)
-            Apply(cascaded, inline, important: true, isAttribute: true);
-        foreach (CascadeRule rule in matched)
-            if (rule.Origin == CssOrigin.UserAgent)
-                Apply(cascaded, rule.Block, important: true);
+        cascaded.ApplyImportant();
         return cascaded;
-    }
-
-    private static void Apply(CascadedValues cascaded, DeclarationBlock block, bool important, bool isAttribute = false)
-    {
-        if (important ? !block.HasImportant : !block.HasNormal)
-            return;
-        // The user agent's normal rules come first and its sheet has no important ones.
-        bool isAuthor = cascaded.UserAgent is not null;
-        foreach (CascadeDeclaration declaration in block.Items)
-        {
-            if (declaration.Important != important)
-                continue;
-            CssParsedDeclaration parsed = declaration.Parsed;
-            switch (parsed.Status)
-            {
-                case CssDeclarationStatus.Custom:
-                    (cascaded.Custom ??= new(StringComparer.Ordinal))[declaration.Name] = declaration;
-                    break;
-                case CssDeclarationStatus.Valid:
-                    foreach (CssPropertyValue value in parsed.Values)
-                        cascaded.Slots[value.Property.Id] = new CascadeSlot
-                        {
-                            Value = value.Value,
-                            IsAttribute = isAttribute,
-                            IsAuthor = isAuthor,
-                        };
-                    break;
-                case CssDeclarationStatus.NeedsSubstitution:
-                    foreach (CssProperty longhand in parsed.Property!.Longhands)
-                        cascaded.Slots[longhand.Id] = new CascadeSlot { Pending = declaration, IsAuthor = isAuthor };
-                    break;
-            }
-        }
     }
 
     // D3: a finite animation that fills forwards shows its last keyframe's declarations; any other shows the base style.
@@ -649,12 +687,9 @@ public sealed class StyleEngine : IDisposable
         Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
         IReadOnlyList<CssValue> Longhand(CssProperty property)
         {
-            CascadeSlot slot = cascaded.Slots[property.Id];
-            if (slot.Pending is not null)
-                variables ??= Variables(cascaded, parent);
-            CssValue? value = slot.Pending is null
-                ? slot.Value
-                : StyleComputer.Resolve(slot, property.Id, variables!, ref substituted, _issues);
+            CssValue? value = cascaded.Slots[property.Id].Value;
+            if (value is null or CssKeyword { IsCssWide: true })
+                value = cascaded.Resolve(property.Id, variables ??= Variables(cascaded, parent), ref substituted, _issues);
             return Items(
                 value switch
                 {
@@ -688,7 +723,7 @@ public sealed class StyleEngine : IDisposable
                 if (Math.Abs(frameOffset - offset) < 1e-9)
                 {
                     Context.Meter?.Step(block.ValueCount);
-                    Apply(cascaded, block, important: false);
+                    cascaded.ApplyAnimation(block);
                 }
         }
     }
@@ -1120,50 +1155,26 @@ public sealed class StyleEngine : IDisposable
         return false;
     }
 
-    private void ChangeState(HtmlElement? old, HtmlElement? now, Action<HtmlElement?> set, bool chain)
+    // :hover, :active and :focus-within match ancestors too: the elements whose state changed are those around one of the two
+    // and not around both.
+    private void ChangeState(HtmlElement? old, HtmlElement? now, PointerStates state)
     {
-        if (ReferenceEquals(old, now))
+        if (old == now)
             return;
-        set(now);
-        // :hover, :active and :focus-within match ancestors too: the highest element whose state changed is the
-        // first that is not an ancestor of both.
-        if (chain && old is not null && now is not null)
-        {
-            HashSet<HtmlNode> ancestors = new(ReferenceEqualityComparer.Instance);
-            for (HtmlNode? n = now; n is not null; n = n.ParentNode)
-                ancestors.Add(n);
-            HtmlElement? highestOld = Highest(old, ancestors);
-            ancestors.Clear();
-            for (HtmlNode? n = old; n is not null; n = n.ParentNode)
-                ancestors.Add(n);
-            HtmlElement? highestNew = Highest(now, ancestors);
-            if (highestOld is not null)
-                MarkDirty(highestOld);
-            if (highestNew is not null)
-                MarkDirty(highestNew);
-            return;
-        }
-        if (old is not null)
-            MarkDirty(chain ? Top(old) : old);
-        if (now is not null)
-            MarkDirty(chain ? Top(now) : now);
+        var around = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
+        for (HtmlElement? e = now; e is not null; e = e.ParentElement)
+            around.Add(e);
+        HtmlElement? common = old;
+        for (; common is not null && !around.Contains(common); common = common.ParentElement)
+            MarkIfRead(common, state);
+        for (HtmlElement? e = now; e is not null && e != common; e = e.ParentElement)
+            MarkIfRead(e, state);
     }
 
-    // The highest inclusive ancestor of the element that is not in the other chain.
-    private static HtmlElement? Highest(HtmlElement element, HashSet<HtmlNode> other)
+    private void MarkIfRead(HtmlElement element, PointerStates state)
     {
-        HtmlElement? highest = null;
-        for (HtmlElement? e = element; e is not null && !other.Contains(e); e = e.ParentElement)
-            highest = e;
-        return highest;
-    }
-
-    private static HtmlElement Top(HtmlElement element)
-    {
-        HtmlElement top = element;
-        while (top.ParentElement is { } parent)
-            top = parent;
-        return top;
+        if (_rules is null || _rules.Subjects.ReadsState(element, state, Context))
+            MarkDirty(element);
     }
 
     private void MarkDirty(HtmlElement element)
@@ -1187,6 +1198,7 @@ public sealed class StyleEngine : IDisposable
                 child is HtmlElement added
                 && (added.LocalName == "link" || added.DescendantElements().Any(e => e.LocalName == "link"));
         }
+        Raise(StyleImpact.Layout);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
@@ -1213,6 +1225,7 @@ public sealed class StyleEngine : IDisposable
         }
         if (TouchesSheets(parent, child))
             SheetsChanged(parent);
+        Raise(StyleImpact.Layout);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
@@ -1246,7 +1259,7 @@ public sealed class StyleEngine : IDisposable
         _links.Remove(element);
     }
 
-    private void OnAttributeChanged(HtmlElement element, string name)
+    private void OnAttributeChanged(HtmlElement element, string name, string? oldValue)
     {
         if (!IsConnected(element))
             return;
@@ -1259,8 +1272,42 @@ public sealed class StyleEngine : IDisposable
             if (name.Equals("href", StringComparison.OrdinalIgnoreCase) && _links.TryGetValue(element, out LinkState? link))
                 link.IsSettled = false;
         }
-        if (StateAttributes.Contains(name) || _rules is null || _rules.AttributeNames.Contains(name))
+        string? value = element.GetAttributeValue(name);
+        if (value == oldValue)
+            return;
+        Raise(ImpactOf(element, name));
+        if (_rules is null || _rules.AttributeNames.Contains(name) || StateAttributes.Contains(name))
             MarkDirty(element);
+        else if (name.Equals("class", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_rules.Subjects.TellApart(oldValue, value))
+                MarkDirty(element);
+        }
+        else if (name.Equals("id", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_rules.Subjects.NamesId(oldValue) || _rules.Subjects.NamesId(value))
+                MarkDirty(element);
+        }
+    }
+
+    // What a changed attribute asks for besides the style: a layout, unless layout is known not to read it.
+    private StyleImpact ImpactOf(HtmlElement element, string name)
+    {
+        if (_shownAttributes.Contains(name))
+            return StyleImpact.Layout;
+        // The parts of an inline svg have no boxes: its shapes are read as they are painted.
+        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+            if (e.LocalName == "svg")
+                return StyleImpact.Paint;
+        if (name.Equals("disabled", StringComparison.OrdinalIgnoreCase))
+            return StyleImpact.Paint;
+        return
+            StyledAttributes.Contains(name)
+            || name.StartsWith("data-", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("aria-", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("on", StringComparison.OrdinalIgnoreCase)
+            ? StyleImpact.None
+            : StyleImpact.Layout;
     }
 
     private void OnCharacterDataChanged(HtmlNode node)
@@ -1271,6 +1318,7 @@ public sealed class StyleEngine : IDisposable
             SheetsChanged(parent);
         else
             MarkDirty(parent);
+        Raise(StyleImpact.Layout);
     }
 
     private static bool TouchesSheets(HtmlNode parent, HtmlNode child) =>
@@ -1349,7 +1397,7 @@ public sealed class StyleEngine : IDisposable
         public void AttributeChanged(HtmlElement element, string name, string? oldValue)
         {
             Next?.AttributeChanged(element, name, oldValue);
-            engine.OnAttributeChanged(element, name);
+            engine.OnAttributeChanged(element, name, oldValue);
         }
 
         public void CharacterDataChanged(HtmlNode node)

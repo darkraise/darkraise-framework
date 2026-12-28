@@ -41,6 +41,9 @@ internal sealed class LayoutBudget
         return true;
     }
 
+    // The characters of text that still fit.
+    internal int TextRoom => (int)Math.Min(int.MaxValue - 1, _content / LayoutLimits.BytesPerCharacter);
+
     internal bool TakeBox() => TakeContent(LayoutLimits.BytesPerBox);
 
     // As much of a text box's text as fits, box included; empty when none does.

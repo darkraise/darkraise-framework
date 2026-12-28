@@ -481,6 +481,45 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("rgb(0, 0, 238)", Value(engine, document, "l", "color"));
     }
 
+    [Theory]
+    [InlineData("a:hover { color: red }", 0)]
+    [InlineData(".card.x:hover { color: red }", 0)]
+    [InlineData("[data-a]:hover, #other:hover { color: red }", 0)]
+    [InlineData(".card:active { color: red }", 0)]
+    [InlineData(".card:hover { color: red }", 2)]
+    [InlineData("b:not(:hover) { color: red }", 6)]
+    [InlineData("div.card { &:hover { color: red } }", 2)]
+    [InlineData("b:hover { color: red }", 1)]
+    public void Only_an_element_whose_state_a_rule_reads_is_restyled(string css, int restyled)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load($"<style>{css}</style><div class=card id=c><b id=b></b></div>");
+        engine.Update();
+        engine.SetHovered(document.GetElementById("b"));
+        Assert.Equal(restyled > 0, engine.IsDirty);
+        engine.Update();
+        if (restyled > 0)
+            Assert.Equal(restyled, engine.RestyledCount);
+    }
+
+    [Theory]
+    [InlineData("class", "on b", false)]
+    [InlineData("class", "off b a", false)]
+    [InlineData("class", "a", true)]
+    [InlineData("class", "a b c", true)]
+    [InlineData("id", "y", false)]
+    [InlineData("id", "s", true)]
+    [InlineData("role", "t", false)]
+    [InlineData("data-k", "t", true)]
+    public void Only_a_change_a_selector_can_tell_restyles(string name, string value, bool isRead)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>.b { color: red } p:not(.c) { margin: 0 } #s { top: 0 } [data-k] { left: 0 }</style><p id=x class='a b'>x</p>"
+        );
+        engine.Update();
+        document.GetElementById("x")!.SetAttribute(name, value);
+        Assert.Equal(isRead, engine.IsDirty);
+    }
+
     [Fact]
     public void Equal_siblings_share_one_style()
     {
@@ -612,7 +651,7 @@ public sealed class CssCascadeEngineTests
             """
             <style>
             a { color: red; flot: left; filter: blur(2px); transition: color 1s; -moz-transform: none; transform: none; width: -5px }
-            @layer base { a { color: blue } }
+            @container (width > 1px) { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
             p::first-line { color: red }
@@ -632,7 +671,7 @@ public sealed class CssCascadeEngineTests
                 "Ignored IgnoredProperty transition",
                 "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
-                "NotShown UnsupportedAtRule @layer",
+                "NotShown UnsupportedAtRule @container",
                 "Ignored IgnoredAtRule @media print",
                 "Ignored IgnoredAtRule @page",
                 "NotShown UnsupportedSelector ::first-line",
@@ -738,17 +777,6 @@ public sealed class CssCascadeEngineTests
     }
 
     [Theory]
-    [InlineData("layer")]
-    [InlineData("LAYER screen")]
-    [InlineData("layer(base)")]
-    public void An_import_into_a_layer_is_reported(string condition)
-    {
-        HtmlDocument document = HtmlDocument.Parse($"<style>@import 'a.css' {condition};</style><div id=x></div>");
-        using var engine = new StyleEngine(document, CssMedia.Default, (href, _) => new CssLoadedSheet("", href), observe: true);
-        Assert.Equal(["NotShown SheetNotLoaded a.css"], engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject}"));
-    }
-
-    [Theory]
     [InlineData("animation: fade var(--speed) forwards", "1")]
     [InlineData("animation: var(--name) 1s; animation-fill-mode: var(--fill)", "1")]
     [InlineData("animation: fade var(--missing) forwards", "0")]
@@ -832,6 +860,22 @@ public sealed class CssCascadeEngineTests
             "inline-block",
             engine.GetComputedStyle(document.GetElementById("l")!, "::marker").GetPropertyValue("display")
         );
+    }
+
+    // A script writes such an attribute in one step.
+    [Fact]
+    public void Classes_in_another_order_restyle_nothing_however_many_they_are()
+    {
+        string[] names = [.. Enumerable.Range(0, 40_000).Select(i => $"c{i}")];
+        HtmlDocument document = HtmlDocument.Parse($"<style>.{string.Join(",.", names)} {{ color: red }}</style><i id=x></i>");
+        using var engine = new StyleEngine(document);
+        HtmlElement x = document.GetElementById("x")!;
+        x.SetAttribute("class", string.Join(' ', names));
+        engine.Update();
+        x.SetAttribute("class", string.Join(' ', names.Reverse()) + " unknown c1");
+        Assert.False(engine.IsDirty);
+        x.SetAttribute("class", string.Join(' ', names[1..]));
+        Assert.True(engine.IsDirty);
     }
 
     [Fact]

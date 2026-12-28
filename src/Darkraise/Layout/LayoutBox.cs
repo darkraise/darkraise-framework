@@ -88,7 +88,8 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 {
     internal BoxKind Kind { get; } = kind;
 
-    internal ComputedStyle Style { get; } = style;
+    // A restyle that moves nothing gives a box its new one (StyleRebinding).
+    internal ComputedStyle Style { get; set; } = style;
 
     // The element the box is for; null for an anonymous box, a text box and generated content.
     internal HtmlElement? Element { get; } = element;
@@ -101,6 +102,12 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     // The element whose ::before or ::after a generated text box is; null for any other box.
     internal HtmlElement? Origin { get; init; }
+
+    // The element whose style, or whose pseudo-element's, a box with no Element, Node or Origin takes; null where that is its
+    // parent's.
+    internal HtmlElement? StyledBy { get; init; }
+
+    internal string? Pseudo { get; init; }
 
     // An anonymous block: its non-inherited properties take their initial values.
     internal bool IsAnonymous { get; init; }
@@ -217,7 +224,7 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     internal bool IsMarker { get; init; }
 
     // The boxes whose text-decoration lines reach this text box, outermost first.
-    internal IReadOnlyList<ComputedStyle> Decorations { get; init; } = [];
+    internal IReadOnlyList<ComputedStyle> Decorations { get; set; } = [];
 
     // Geometry.
     internal float X { get; set; }

@@ -51,6 +51,35 @@ public sealed class CssColorTests
     [InlineData("color-mix(in srgb-linear, red, lime)", 188, 188, 0)]
     [InlineData("color-mix(in lab, red, blue)", 193, 0, 136)]
     [InlineData("color-mix(in xyz, red, blue)", 188, 0, 188)]
+    [InlineData("color-mix(in hsl, red, blue)", 255, 0, 255)]
+    [InlineData("color-mix(in hsl longer hue, red, blue)", 0, 255, 0)]
+    [InlineData("color-mix(in hsl increasing hue, red, blue)", 0, 255, 0)]
+    [InlineData("color-mix(in hsl decreasing hue, red, blue)", 255, 0, 255)]
+    [InlineData("color-mix(in hsl longer hue, red, red)", 0, 255, 255)]
+    [InlineData("color-mix(in hsl, red 30%, lime)", 153, 255, 0)]
+    [InlineData("color-mix(in hsl, white, blue)", 159, 159, 223)]
+    [InlineData("color-mix(in hsl, blue, gray)", 64, 64, 191)]
+    [InlineData("color-mix(in hsl, black, gray)", 64, 64, 64)]
+    [InlineData("color-mix(in hsl, white 20%, black)", 51, 51, 51)]
+    [InlineData("color-mix(in hwb longer hue, red 25%, lime)", 0, 255, 255)]
+    [InlineData("color-mix(in hwb, white, blue)", 128, 128, 255)]
+    [InlineData("color-mix(in hwb, rgb(10 200 30), rgb(200 100 50))", 163, 200, 30)]
+    [InlineData("color-mix(in lch, red, blue)", 245, 0, 134)]
+    [InlineData("color-mix(in lch longer hue, red, blue)", 0, 130, 64)]
+    [InlineData("color-mix(in lch, white, blue)", 175, 137, 255)]
+    [InlineData("color-mix(in lch, black, white)", 119, 119, 119)]
+    [InlineData("color-mix(in lch, yellow 80%, purple)", 255, 189, 7)]
+    [InlineData("color-mix(in oklch, red, blue)", 186, 0, 194)]
+    [InlineData("color-mix(in oklch LONGER HUE, red, blue)", 0, 147, 0)]
+    [InlineData("color-mix(in oklch decreasing hue, blue, red)", 0, 147, 0)]
+    [InlineData("color-mix(in oklch, white 40%, green)", 122, 179, 117)]
+    [InlineData("color-mix(in oklch, #888, #777)", 127, 127, 127)]
+    [InlineData("color-mix(in hsl, lab(50 60 20), oklch(0.7 0.1 200))", 120, 60, 199)]
+    [InlineData("color-mix(in oklch, aliceblue, red)", 255, 155, 139)]
+    [InlineData("color-mix(in oklch, rgb(145 128 128), blue 20%)", 161, 103, 125)]
+    [InlineData("color-mix(in oklch longer hue, white, red)", 57, 217, 239)]
+    [InlineData("color-mix(in hsl longer hue, white, blue 20%)", 235, 224, 233)]
+    [InlineData("color-mix(in hwb longer hue, white, blue 20%)", 255, 204, 245)]
     public void Other_spaces_convert_to_srgb_within_a_level_and_clip(string css, int r, int g, int b)
     {
         (byte R, byte G, byte B, byte A) bytes = Parse(css).ToBytes();
@@ -67,6 +96,10 @@ public sealed class CssColorTests
     [InlineData("color-mix(in srgb, rgb(255 0 0 / .5), blue)", 0.334204, 0, 0.665796, 0.75098)]
     // oklab(0.627966 0.22488 0.125859 / 0.6): transparent adds no colour.
     [InlineData("color-mix(in oklab, red 60%, transparent)", 1, 0, 0, 0.6)]
+    // color(srgb 1 0 1 / 0.75098): the hue is not premultiplied.
+    [InlineData("color-mix(in hsl, rgb(255 0 0 / .5), blue)", 1, 0, 1, 0.75098)]
+    [InlineData("color-mix(in hsl, teal 20%, gold 30%)", 0.235525, 0.800784, 0, 0.5)]
+    [InlineData("color-mix(in hwb, teal, transparent)", 0, 0.501961, 0.501961, 0.5)]
     public void Mixes_premultiply_and_scale_alpha_as_Chrome_does(string css, double r, double g, double b, double a)
     {
         CssColor color = Parse(css);
@@ -87,7 +120,10 @@ public sealed class CssColorTests
     [InlineData("lab(1, 2, 3)")]
     [InlineData("color-mix(in srgb, red 0%, blue 0%)")]
     [InlineData("color-mix(in srgb, red 120%, blue)")]
-    [InlineData("color-mix(in hsl, red, blue)")]
+    [InlineData("color-mix(in hsl hue, red, blue)")]
+    [InlineData("color-mix(in hsl longer, red, blue)")]
+    [InlineData("color-mix(in srgb longer hue, red, blue)")]
+    [InlineData("color-mix(longer hue, red, blue)")]
     [InlineData("rgb(1 2 3 / 4 / 5)")]
     [InlineData("notacolor")]
     [InlineData("rgb(calc(1px) 0 0)")]
@@ -110,6 +146,9 @@ public sealed class CssColorTests
         CssColorValue mix = CssColorParser.Parse(Reader("color-mix(in srgb, currentcolor 25%, white)"))!;
         Assert.IsType<CssColorMix>(mix);
         Assert.Equal(((byte)255, (byte)191, (byte)191, (byte)255), mix.Resolve(red, dark: false).ToBytes());
+
+        CssColorValue round = CssColorParser.Parse(Reader("color-mix(in hsl longer hue, currentcolor, blue)"))!;
+        Assert.Equal(((byte)0, (byte)255, (byte)0, (byte)255), round.Resolve(red, dark: false).ToBytes());
     }
 
     [Fact]

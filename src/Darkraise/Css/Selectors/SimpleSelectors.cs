@@ -85,20 +85,24 @@ internal sealed class ClassSelector(string name) : SimpleSelector
         if (word.Length == 0)
             return false;
         ReadOnlySpan<char> rest = list;
-        while (true)
-        {
-            int start = 0;
-            while (start < rest.Length && IsAsciiWhitespace(rest[start]))
-                start++;
-            if (start == rest.Length)
-                return false;
-            int end = start;
-            while (end < rest.Length && !IsAsciiWhitespace(rest[end]))
-                end++;
-            if (rest[start..end].Equals(word, comparison))
+        while (TryNextWord(ref rest, out ReadOnlySpan<char> next))
+            if (next.Equals(word, comparison))
                 return true;
-            rest = rest[end..];
-        }
+        return false;
+    }
+
+    // Takes the first word off a list written with white space between them; false when none is left.
+    internal static bool TryNextWord(ref ReadOnlySpan<char> list, out ReadOnlySpan<char> word)
+    {
+        int start = 0;
+        while (start < list.Length && IsAsciiWhitespace(list[start]))
+            start++;
+        int end = start;
+        while (end < list.Length && !IsAsciiWhitespace(list[end]))
+            end++;
+        word = list[start..end];
+        list = list[end..];
+        return word.Length > 0;
     }
 
     internal static bool IsAsciiWhitespace(char c) => c is ' ' or '\t' or '\n' or '\f' or '\r';

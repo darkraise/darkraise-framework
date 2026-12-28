@@ -26,8 +26,13 @@ internal sealed class BoxTreeBuilder(
     private readonly List<LayoutIssue> _issues = [];
     private readonly Dictionary<(LayoutIssueKind, string), LayoutIssue> _reported = [];
 
-    // The list-item counters in scope, innermost last; the first is the document's own.
+    // The numbers of the lists around, innermost last; the first is the document's own.
     private readonly List<ListCounter> _counters = [new ListCounter(1, 1)];
+
+    private GeneratedContent? _generated;
+
+    private GeneratedContent Generated =>
+        _generated ??= new GeneratedContent(styles, _budget, name => Report(LayoutIssueKind.ListStyle, name));
 
     // The slots the spanning cells of the document's tables cover so far.
     private long _spanArea;
@@ -46,6 +51,7 @@ internal sealed class BoxTreeBuilder(
         if (style.Keyword(BoxStyles.Display) == "none")
             return null;
         var box = new LayoutBox(BoxKind.Block, style, root);
+        Generated.Count(root, style);
         AddChildren(root, style, box, Propagate([], style, box.Kind), depth: 1);
         Fix(box);
         if (_top.Count > 0)
@@ -64,18 +70,35 @@ internal sealed class BoxTreeBuilder(
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ReportBackgrounds(ComputedStyle style)
     {
-        foreach (CssValue layer in style.Layers(PaintStyles.BackgroundImage))
-            if (layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops })
-                Report(LayoutIssueKind.GradientStops, "background-image");
-        if (style.ClipsBackgroundToText() && style.HasBackground())
+        (int gradients, bool isText) = BackgroundIssues(style);
+        for (int i = 0; i < gradients; i++)
+            Report(LayoutIssueKind.GradientStops, "background-image");
+        if (isText)
             Report(LayoutIssueKind.BackgroundClipText, "background-clip: text");
     }
 
+    // The issues a box with the style raises for its background: its gradients that are cut, and one clipped to its text.
+    internal static (int Gradients, bool IsText) BackgroundIssues(ComputedStyle style) =>
+        (
+            style
+                .Layers(PaintStyles.BackgroundImage)
+                .Count(layer => layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops }),
+            style.ClipsBackgroundToText() && style.HasBackground()
+        );
+
+    private IReadOnlyList<ComputedStyle> Propagate(IReadOnlyList<ComputedStyle> outer, ComputedStyle style, BoxKind kind) =>
+        Propagate(outer, style, kind, _budget);
+
     // The decorating boxes a box's descendants see: an atomic inline starts afresh (CSS Text Decoration 3 §2.1).
-    private IReadOnlyList<ComputedStyle> Propagate(IReadOnlyList<ComputedStyle> outer, ComputedStyle style, BoxKind kind)
+    internal static IReadOnlyList<ComputedStyle> Propagate(
+        IReadOnlyList<ComputedStyle> outer,
+        ComputedStyle style,
+        BoxKind kind,
+        LayoutBudget budget
+    )
     {
         IReadOnlyList<ComputedStyle> start = kind == BoxKind.Atomic ? [] : outer;
-        return style.HasTextDecoration() && _budget.TakeContent(8L * start.Count) ? [.. start, style] : start;
+        return style.HasTextDecoration() && budget.TakeContent(8L * start.Count) ? [.. start, style] : start;
     }
 
     // Depth: the element's own, the root element's being 1.
@@ -87,6 +110,7 @@ internal sealed class BoxTreeBuilder(
         int depth
     )
     {
+        int siblings = Generated.Enter();
         if (styles.MayGenerateContent(element, CssPseudoElement.Before))
             AddGenerated(element, "::before", into, decorations);
         for (HtmlNode? node = element.FirstChild; node is not null && !_budget.IsContentCut; node = node.NextSibling)
@@ -114,6 +138,7 @@ internal sealed class BoxTreeBuilder(
         }
         if (styles.MayGenerateContent(element, CssPseudoElement.After))
             AddGenerated(element, "::after", into, decorations);
+        Generated.Leave(siblings);
     }
 
     private void AddElement(HtmlElement element, LayoutBox into, IReadOnlyList<ComputedStyle> decorations, int depth)
@@ -129,9 +154,11 @@ internal sealed class BoxTreeBuilder(
         _budget.Step(topLayer?.Count ?? 0);
         if (!_budget.TakeBox())
             return;
+        int own = Generated.Count(element, style);
         if (topLayer is not null && topLayer.Contains(element))
         {
             AddTopLayer(element, style, depth);
+            Generated.End(own);
             return;
         }
         bool list = name is "ol" or "ul" or "menu" or "dir";
@@ -143,6 +170,7 @@ internal sealed class BoxTreeBuilder(
             AddBox(element, style, display, into, decorations, depth);
         if (list)
             _counters.RemoveAt(_counters.Count - 1);
+        Generated.End(own);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -150,7 +178,15 @@ internal sealed class BoxTreeBuilder(
     {
         ComputedStyle backdrop = styles.GetComputedStyle(element, "::backdrop");
         if (backdrop.Keyword(BoxStyles.Display) != "none")
-            _top.Add(new LayoutBox(BoxKind.Block, backdrop, null) { IsOutOfFlow = true, HitElement = element });
+            _top.Add(
+                new LayoutBox(BoxKind.Block, backdrop, null)
+                {
+                    IsOutOfFlow = true,
+                    HitElement = element,
+                    StyledBy = element,
+                    Pseudo = "::backdrop",
+                }
+            );
         var holder = new LayoutBox(BoxKind.Block, style, null);
         // Blockified (CSS Display 3 §2.7), whatever position the page gives it: a column or a contents has no box of its own.
         string display = style.Keyword(BoxStyles.Display) switch
@@ -186,7 +222,6 @@ internal sealed class BoxTreeBuilder(
         int depth
     )
     {
-        ReportBackgrounds(style);
         string name = element.LocalName;
         if (name == "br")
         {
@@ -196,7 +231,7 @@ internal sealed class BoxTreeBuilder(
         // A word break opportunity has no box of its own (getClientRects() is empty in Chrome).
         if (name == "wbr")
         {
-            into.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = "\u200B" });
+            into.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = "\u200B", StyledBy = element });
             return;
         }
         if (display is "table-column" or "table-column-group")
@@ -204,6 +239,7 @@ internal sealed class BoxTreeBuilder(
             AddColumn(element, style, PartOf(display), into, decorations, depth);
             return;
         }
+        ReportBackgrounds(style);
         ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
         // One the page draws itself is an ordinary box.
         if (replaced is ReplacedKind.CheckBox or ReplacedKind.Radio && style.Keyword(BoxStyles.Appearance) == "none")
@@ -459,10 +495,16 @@ internal sealed class BoxTreeBuilder(
     // A list item's marker (CSS Lists 3 §3): inside, the first of its inline content; outside, beside its first line.
     private void AddMarker(HtmlElement element, ComputedStyle style, LayoutBox item)
     {
-        int ordinal = _counters[^1].Next(element);
+        int ordinal = _counters[^1].Next(element, GeneratedContent.ListItemOf(style));
         ComputedStyle markerStyle = styles.GetComputedStyle(element, "::marker");
         if (
-            ListMarkers.Content(style, markerStyle, ordinal, name => Report(LayoutIssueKind.ListStyle, name))
+            ListMarkers.Content(
+                style,
+                markerStyle,
+                ordinal,
+                content => Generated.TextOf(content, element, markerStyle),
+                name => Report(LayoutIssueKind.ListStyle, name)
+            )
                 is not var (text, symbol)
             || !_budget.TakeBox()
         )
@@ -473,12 +515,19 @@ internal sealed class BoxTreeBuilder(
             marker = new LayoutBox(BoxKind.Atomic, markerStyle, null)
             {
                 IsMarker = true,
+                StyledBy = element,
+                Pseudo = "::marker",
                 Replaced = ReplacedKind.MarkerSymbol,
                 Text = text,
             };
         else
         {
-            marker = new LayoutBox(inside ? BoxKind.Inline : BoxKind.Atomic, markerStyle, null) { IsMarker = true };
+            marker = new LayoutBox(inside ? BoxKind.Inline : BoxKind.Atomic, markerStyle, null)
+            {
+                IsMarker = true,
+                StyledBy = element,
+                Pseudo = "::marker",
+            };
             if (_budget.TakeText(text) is { Length: > 0 } shown)
                 marker.Children.Add(new LayoutBox(BoxKind.Text, markerStyle, null) { Text = shown });
             marker.ChildrenInline = !inside && marker.Children.Count > 0;
@@ -501,10 +550,19 @@ internal sealed class BoxTreeBuilder(
     {
         ComputedStyle style = styles.GetComputedStyle(element, pseudo);
         string display = style.Keyword(BoxStyles.Display);
-        if (display is "none" || ContentText(style) is not { } text || !_budget.TakeBox())
+        if (display is "none" || GeneratedContent.ItemsOf(style) is not { } content || !_budget.TakeBox())
             return;
+        int own = Generated.Count(null, style);
+        string text = Generated.TextOf(content, element, style);
+        Generated.End(own);
         BoxKind kind = KindOf(display == "contents" ? "inline" : display, atomic: false);
-        var box = new LayoutBox(kind, style, null) { Part = PartOf(display), IsOutOfFlow = IsOutOfFlow(style) };
+        var box = new LayoutBox(kind, style, null)
+        {
+            Part = PartOf(display),
+            IsOutOfFlow = IsOutOfFlow(style),
+            StyledBy = element,
+            Pseudo = pseudo,
+        };
         IReadOnlyList<ComputedStyle> inner = Propagate(decorations, style, kind);
         if (_budget.TakeText(text) is { Length: > 0 } shown)
             box.Children.Add(
@@ -519,32 +577,6 @@ internal sealed class BoxTreeBuilder(
             Fix(box);
         into.Children.Add(box);
     }
-
-    // The text a ::before or ::after shows; null when it generates no box.
-    private static string? ContentText(ComputedStyle style)
-    {
-        if (style.Get(BoxStyles.Content) is not CssValueList list)
-            return null;
-        if (list.Separator == CssSeparator.Slash)
-            list = (CssValueList)list.Items[0];
-        // The text of one string is that string, which every element of the rule shares.
-        if (list.Items is [var only])
-            return TextOf(only);
-        style.Step(list.Items.Count);
-        var text = new StringBuilder();
-        foreach (CssValue item in list.Items)
-            text.Append(TextOf(item));
-        return text.ToString();
-    }
-
-    private static string TextOf(CssValue item) =>
-        item switch
-        {
-            CssString s => s.Text,
-            CssKeyword { Name: "open-quote" } => "\u201C",
-            CssKeyword { Name: "close-quote" } => "\u201D",
-            _ => "",
-        };
 
     // A block container holds either block-level boxes alone or inline-level boxes alone: runs of inline-level boxes
     // among block-level ones go into anonymous blocks, and runs of collapsible white space among them go away.

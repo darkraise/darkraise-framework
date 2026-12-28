@@ -108,11 +108,7 @@ internal sealed class DocumentLayout
             Positioning.Run(root, context);
             foreach (LayoutBox box in layout.TopLayer)
                 Positioning.RunTop(box, context);
-            LayoutRect area = ScrollableOverflow.Measure(root, viewportWidth, viewportHeight);
-            double ratio = root.Style.Lengths.DevicePixelRatio;
-            layout.ScrollWidth = ScrollableOverflow.Length(viewportWidth, area.Right, ratio);
-            layout.ScrollHeight = ScrollableOverflow.Length(viewportHeight, area.Bottom, ratio);
-            layout.Collect();
+            layout.MeasureOverflow(root);
         }
         if (context.BudgetSpent)
             layout.Report(LayoutIssueKind.LayoutBudget, "flex or grid");
@@ -121,6 +117,35 @@ internal sealed class DocumentLayout
         if (budget.AreLinesCut)
             layout.Report(LayoutIssueKind.LineSize, "");
         return layout;
+    }
+
+    private void MeasureOverflow(LayoutBox root)
+    {
+        LayoutRect area = ScrollableOverflow.Measure(root, ViewportWidth, ViewportHeight);
+        double ratio = root.Style.Lengths.DevicePixelRatio;
+        ScrollWidth = ScrollableOverflow.Length(ViewportWidth, area.Right, ratio);
+        ScrollHeight = ScrollableOverflow.Length(ViewportHeight, area.Bottom, ratio);
+        Collect();
+    }
+
+    // Takes the styles of a restyle after which every box stays where it is: with movesOverflow what the boxes reach over
+    // changed. False when the page has to be laid out all the same, and this layout is no longer of use.
+    internal bool Restyle(bool movesOverflow, LayoutBudget budget)
+    {
+        if (Root is null || Styles is null || Context is null)
+            return true;
+        if (!new StyleRebinding(Styles, budget).Run(Root, TopLayer))
+            return false;
+        Context.ForgetStyles();
+        _drawings.Clear();
+        _drawingPoints = SvgDrawing.MaxPoints;
+        _transformed = null;
+        if (movesOverflow)
+        {
+            _scrollSizes.Clear();
+            MeasureOverflow(Root);
+        }
+        return true;
     }
 
     private void Report(LayoutIssueKind kind, string subject) => Issues = [.. Issues, new LayoutIssue(kind, subject)];
@@ -187,8 +212,8 @@ internal sealed class DocumentLayout
             ? DrawingOf(svg)?.OwnBoxOf(element)
             : null;
 
-    // The boxes a transform applies to (block-level and atomic ones, CSS Transforms 1 §3), found once: the tree does
-    // not change after layout.
+    // The boxes a transform applies to (block-level and atomic ones, CSS Transforms 1 §3), found once for the
+    // styles the boxes have.
     private Dictionary<HtmlElement, ComputedStyle>? _transformed;
 
     private Dictionary<HtmlElement, ComputedStyle> Transformed()

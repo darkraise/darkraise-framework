@@ -87,7 +87,14 @@ Button inputs are inline blocks around their label; a button centres its content
 wide as its content. `ListMarkers` numbers list items (`ol` `start` and `reversed`, `li` `value`), formats `disc
 circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-roman upper-roman none`, strings and
 `::marker` `content` (any other counter style counts in decimal and is reported), puts an inside marker first in the
-item's line and an outside one before its first line, where an item with no line gets one. `Positioning` runs after
+item's line and an outside one before its first line, where an item with no line gets one. `GeneratedContent` writes the
+`content` of `::before`, `::after` and `::marker`: strings, `attr()`, `counter()`, `counters()` and quotes. Counters
+(`counter-reset`, `counter-increment`, `counter-set`, and `list-item`, which lists reset and an `li` shown as a list item increments) count in the
+scopes Chrome gives them: one made beside another of its name ends with its element where a third is around both, and else
+reaches the siblings after it. As in Chrome, `counter(list-item)` does not follow `li`'s `value` nor the numbers of a
+`reversed` list without `start`. `quotes: auto` takes the language's marks for the languages of `QuotesOf` and English ones
+for any other. `attr()` gives text alone (no `type()`), and `getComputedStyle()` shows it unresolved. An image in `content`
+is not shown. `Positioning` runs after
 the flow: relative offsets, then absolutely positioned and fixed boxes in their containing blocks (the padding box of
 the nearest positioned or transformed ancestor; for fixed boxes the nearest transformed one or the viewport) from the
 static position the flow noted; a box that was inline-level keeps its place on its line and a block-level one starts
@@ -238,6 +245,10 @@ content's margins inside it. A closed
 height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome too) but is neither painted nor hit.
 
 ## Painting
+
+A restyle that moves no box needs no new layout: `DocumentLayout.Restyle` gives the boxes the styles their elements have now
+(`StyleRebinding`), measures the scrollable areas again where a transform changed (they do not count transforms yet, as Chrome's do), and the next `Paint` shows it.
+What a change needs is `StyleEngine.Versions`' to tell; the randomised `RestylingTests` hold every such layout to a fresh one.
 
 `Darkraise.Layout.Painting` holds what a frame draws: a `DisplayList` of `DisplayItem`s in CSS 2.1 Appendix E's
 painting order, at the current scroll offsets. Each stacking context paints its background and border, its negative

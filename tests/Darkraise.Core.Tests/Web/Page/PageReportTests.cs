@@ -217,11 +217,7 @@ public sealed class PageReportTests
                     "Blocked stylesheet https://example.com/a.css (network access is off)",
                     "page.html:4:1"
                 ),
-                Item(
-                    PageIssueKind.Css,
-                    "Style sheet a.css not loaded: an import cycle, too deep, or a layer() or supports() condition.",
-                    "a.css:1:1"
-                ),
+                Item(PageIssueKind.Css, "Style sheet a.css not loaded: an import cycle, or too deep.", "a.css:1:1"),
             ],
             report.Items
         );

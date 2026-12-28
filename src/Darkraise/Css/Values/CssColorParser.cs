@@ -251,7 +251,17 @@ internal static class CssColorParser
             : CssColorSpaces.FromOklab(l, second.Value, third.Value, a.Value);
     }
 
-    // color-mix([in <space>,]? <color> <percentage>?, <color> <percentage>?) by CSS Color 5's percentage
+    private static CssHueMethod? HueMethod(string? keyword) =>
+        keyword switch
+        {
+            "shorter" => CssHueMethod.Shorter,
+            "longer" => CssHueMethod.Longer,
+            "increasing" => CssHueMethod.Increasing,
+            "decreasing" => CssHueMethod.Decreasing,
+            _ => null,
+        };
+
+    // color-mix([in <space> [<method> hue]?,]? <color> <percentage>?, <color> <percentage>?) by CSS Color 5's percentage
     // normalization; without a space it mixes in oklab, as Chrome does.
     private static CssColorValue? Mix(IReadOnlyList<CssComponentValue> arguments)
     {
@@ -267,13 +277,25 @@ internal static class CssColorParser
                 "oklab" => CssMixSpace.Oklab,
                 "xyz" or "xyz-d65" => CssMixSpace.XyzD65,
                 "xyz-d50" => CssMixSpace.XyzD50,
+                "hsl" => CssMixSpace.Hsl,
+                "hwb" => CssMixSpace.Hwb,
+                "lch" => CssMixSpace.Lch,
+                "oklch" => CssMixSpace.Oklch,
                 _ => null,
             };
         if (space is null)
             return null;
+        var hue = CssHueMethod.Shorter;
         if (named)
         {
             reader.Next();
+            if (CssColorSpaces.HasHue(space.Value) && HueMethod(reader.PeekKeyword()) is { } method)
+            {
+                reader.Next();
+                if (!reader.TryKeyword("hue"))
+                    return null;
+                hue = method;
+            }
             if (!reader.TryComma())
                 return null;
         }
@@ -297,8 +319,8 @@ internal static class CssColorParser
         double multiplier = sum < 100 ? sum / 100 : 1;
 
         if (first.Color is CssAbsoluteColor a && second.Color is CssAbsoluteColor b)
-            return new CssAbsoluteColor(CssColorSpaces.Mix(space.Value, a.Color, b.Color, weight, multiplier));
-        return new CssColorMix(space.Value, first.Color, second.Color, weight, multiplier);
+            return new CssAbsoluteColor(CssColorSpaces.Mix(space.Value, hue, a.Color, b.Color, weight, multiplier));
+        return new CssColorMix(space.Value, hue, first.Color, second.Color, weight, multiplier);
     }
 
     private static CssLightDark? LightDark(IReadOnlyList<CssComponentValue> arguments)

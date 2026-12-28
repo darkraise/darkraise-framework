@@ -81,6 +81,12 @@ public sealed class ElementStyleValueTests
     [InlineData("grid-area", "1 / 2", "1 / 2")]
     [InlineData("text-decoration", "UNDERLINE dotted", "underline dotted")]
     [InlineData("content", "'a' \"b\"", "\"a\" \"b\"")]
+    [InlineData(
+        "background-color",
+        "color-mix(in oklch longer hue, currentcolor 20%, red)",
+        "color-mix(in oklch longer hue, currentcolor 20%, red)"
+    )]
+    [InlineData("background-color", "color-mix(in hsl shorter hue, currentcolor, red)", "color-mix(in hsl, currentcolor, red)")]
     [InlineData("line-height", "1.50", "1.5")]
     [InlineData("opacity", "50%", "0.5")]
     [InlineData("z-index", "+3", "3")]
