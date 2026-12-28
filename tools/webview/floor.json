@@ -32,7 +32,7 @@
       "grid", "grid-template", "grid-template-columns", "grid-template-rows", "grid-template-areas", "grid-area",
       "grid-row", "grid-column", "grid-row-start", "grid-row-end", "grid-column-start", "grid-column-end",
       "grid-auto-flow", "grid-auto-rows", "grid-auto-columns",
-      "border-collapse", "border-spacing", "caption-side", "vertical-align",
+      "border-collapse", "border-spacing", "table-layout", "caption-side", "vertical-align",
       "list-style", "list-style-type",
       "background", "background-color", "background-image", "background-size", "background-position",
       "background-position-x", "background-position-y", "background-repeat", "background-clip", "background-origin",

@@ -71,6 +71,7 @@ internal static class BoxStyles
     internal static readonly CssProperty Appearance = P("appearance");
     internal static readonly CssProperty BorderCollapse = P("border-collapse");
     internal static readonly CssProperty BorderSpacing = P("border-spacing");
+    internal static readonly CssProperty TableLayout = P("table-layout");
     internal static readonly CssProperty CaptionSide = P("caption-side");
 
     private static readonly string[] SideNames = ["top", "right", "bottom", "left"];

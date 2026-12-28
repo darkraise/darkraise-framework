@@ -281,6 +281,7 @@ internal static class CssProperties
         // Tables and lists.
         L("border-collapse", true, "separate", G.Keywords("separate collapse"));
         L("border-spacing", true, "0", G.BorderSpacing);
+        L("table-layout", false, "auto", G.Keywords("auto fixed"));
         L("caption-side", true, "top", G.Keywords("top bottom"));
         L("vertical-align", false, "baseline", G.VerticalAlign);
         L("list-style-type", true, "disc", G.ListStyleType);
