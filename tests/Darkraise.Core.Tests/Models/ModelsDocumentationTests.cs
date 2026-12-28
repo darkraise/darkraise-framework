@@ -28,6 +28,7 @@ public sealed class ModelsDocumentationTests : IDisposable
     [InlineData("## Writing GLB", "glb")]
     [InlineData("## Writing FBX", "fbx")]
     [InlineData("## Working on a mesh of any faces", "mesh")]
+    [InlineData("### Making a finished model lighter", "lighter")]
     [InlineData("## Rendering a model", "render")]
     [InlineData("## Animating a model", "animate")]
     [InlineData("## Measuring reference pictures", "look")]
@@ -112,6 +113,41 @@ public sealed class ModelsDocumentationTests : IDisposable
         Assert.Equal(8, triangles);
         Assert.Equal(8, Assert.Single(drawn.Meshes).Primitives.Sum(part => part.Indices.Length / 3));
         Assert.Contains(mesh.Colours[0].Values.ToArray(), colour => colour.X < 0.95f);
+    }
+
+    [Fact]
+    public void ReadmeLighterSample()
+    {
+        string folder = _folder.FullName;
+        string path = Path.Combine(folder, "chair.json");
+        File.WriteAllText(path, PolygonFormat.ModelExample);
+        PolygonMesh cube = Polygons.Polygons.Triangled(Polygons.Polygons.Cube());
+        PolygonMesh round = new SoftenStep(5, []).Run(cube.With(materials: [new("wood", new Vector3(0.6f, 0.2f, 0.1f))]));
+        using (FileStream glb = File.Create(Path.Combine(folder, "chair.glb")))
+            GlbWriter.Write(round.ToModel(), glb);
+
+        // README:lighter
+        PolygonMeshFile file = PolygonMeshFile.Read(path);
+        var work = new PolygonWork(file.Mesh);
+        foreach (PolygonStep step in file.Steps)
+            work.Do(step);
+
+        using (FileStream output = File.Create(Path.Combine(folder, "new.fbx")))
+            FbxWriter.Write(work.Mesh, output);
+        BakedPictures pictures = work.Baked!;
+        File.WriteAllBytes(Path.Combine(folder, "new-colour.png"), pictures.Colour.Span);
+        File.WriteAllBytes(Path.Combine(folder, "new-normals.png"), pictures.Normals.Span);
+        // README:end
+
+        Assert.InRange(round.TriangleCount, 6001, 30_000);
+        Assert.InRange(work.Mesh.TriangleCount, 5000, 6000);
+        Assert.Equal(0, PolygonMeasures.Of(work.Mesh).OpenEdges);
+        Assert.Equal(["front", "side"], file.Views.Select(view => view.Name));
+        ModelMaterial made = Assert.Single(
+            ModelReaderRegistry.CreateDefault().ReadFile(Path.Combine(folder, "new.fbx")).Materials
+        );
+        Assert.Equal("chair", made.Name);
+        Assert.True(File.Exists(Path.Combine(folder, "new-colour.png")) && File.Exists(Path.Combine(folder, "new-normals.png")));
     }
 
     private string WriteTriangle()

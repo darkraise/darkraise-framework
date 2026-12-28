@@ -316,18 +316,36 @@ public sealed class DlenderMeshTests : IDisposable
     }
 
     [Fact]
-    public void ThePageOfTheMeshFile_ShowsAFileThatBuilds()
+    public void ThePageOfTheMeshFile_ShowsFilesThatBuild()
     {
         using var output = new StringWriter();
 
         Assert.Equal(0, DlenderProgram.Run(["format", "mesh"], output, CancellationToken.None));
         string page = output.ToString().ReplaceLineEndings("\n");
-        string example = page[page.IndexOf("\n{", StringComparison.Ordinal)..];
-        (int code, JsonElement answer) = Run("mesh", Write("gutter.json", example), "--fbx", In("gutter.fbx"));
+        string[] examples =
+        [
+            .. page.Split("\n{").Skip(1).Select(rest => "{" + rest[..(rest.IndexOf("\n}", StringComparison.Ordinal) + 2)]),
+        ];
+        Assert.Equal(2, examples.Length);
+        (int code, JsonElement answer) = Run("mesh", Write("gutter.json", examples[0]), "--fbx", In("gutter.fbx"));
 
         Assert.True(code == 0, answer.ToString());
         Assert.Equal(8, answer.GetProperty("triangles").GetInt32());
         Assert.False(answer.TryGetProperty("notes", out _));
+
+        Assert.Equal(In("chair.glb"), Path.GetFullPath(Chair("chair.glb")));
+        (code, answer) = Run(
+            "mesh",
+            Write("chair.json", examples[1]),
+            "--colour",
+            In("new-colour.png"),
+            "--picture",
+            In("new.png")
+        );
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(0, answer.GetProperty("openEdges").GetInt32());
+        Assert.True(File.Exists(In("new-colour.png")) && File.Exists(In("new-front.png")) && File.Exists(In("new-side.png")));
     }
 
     [Fact]

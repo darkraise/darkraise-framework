@@ -82,7 +82,34 @@ public static class PolygonFormat
         }
         """;
 
-    /// <summary>The page of <c>dlender format mesh</c>: what a mesh file is, its keys with their ranges, and <see cref="Example"/>.</summary>
+    /// <summary>
+    /// A whole mesh file for a finished model, <c>chair.glb</c> beside it: the chair with at most 6,000 triangles, closed, seen
+    /// from outside and 0.9 metres high, with new pictures that hold the look it had.
+    /// </summary>
+    public const string ModelExample = """
+        {
+          "version": 1,
+          "model": "chair.glb",
+          "steps": [
+            { "do": "keep", "as": "source" },
+            { "do": "weld", "share": 0.0005, "bare": true },
+            { "do": "mend" },
+            { "do": "turnOut" },
+            { "do": "reduce", "triangles": 6000 },
+            { "do": "mend" },
+            { "do": "turnOut" },
+            { "do": "unwrap", "size": 512 },
+            { "do": "bake", "from": "source", "size": 512 },
+            { "do": "place", "height": 0.9 }
+          ],
+          "views": [{ "name": "front" }, { "name": "side", "turn": 90, "up": 20 }]
+        }
+        """;
+
+    /// <summary>
+    /// The page of <c>dlender format mesh</c>: what a mesh file is, its keys with their ranges, <see cref="Example"/> and
+    /// <see cref="ModelExample"/>.
+    /// </summary>
     public const string Page = $$"""
         mesh - the file of dlender mesh
 
@@ -243,6 +270,14 @@ public static class PolygonFormat
 
         Example, a whole file; dlender mesh gutter.json --fbx gutter.fbx --picture gutter.png:
         {{Example}}
+
+        Usual order for a finished model that is too heavy: keep, weld with bare, mend, turnOut, reduce, mend, turnOut, unwrap,
+        bake, place; of a row of things split comes first. bare drops the look, which the kept mesh still has and bake brings
+        back; reducing opens small holes again, so mend and turnOut come twice. In the answer look at "openEdges" and "inward".
+
+        Example, chair.json beside chair.glb; dlender mesh chair.json --fbx new.fbx --colour new-colour.png --normals new-normals.png
+        --picture new.png, which writes new-front.png and new-side.png:
+        {{ModelExample}}
 
         """;
 }

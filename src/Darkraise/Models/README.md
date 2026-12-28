@@ -196,6 +196,38 @@ the same points dark in the open, as they do. Leave it out for anything new. The
 any number of threads. Every type is
 `[Experimental("DRMODEL001")]`.
 
+### Making a finished model lighter
+
+```csharp
+PolygonMeshFile file = PolygonMeshFile.Read(path);
+var work = new PolygonWork(file.Mesh);
+foreach (PolygonStep step in file.Steps)
+    work.Do(step);
+
+using (FileStream output = File.Create(Path.Combine(folder, "new.fbx")))
+    FbxWriter.Write(work.Mesh, output);
+BakedPictures pictures = work.Baked!;
+File.WriteAllBytes(Path.Combine(folder, "new-colour.png"), pictures.Colour.Span);
+File.WriteAllBytes(Path.Combine(folder, "new-normals.png"), pictures.Normals.Span);
+```
+
+A mesh file may name a finished model, `"model": "chair.glb"`, in place of points and faces; `PolygonModel.Open` does the same
+to any `Model`. All its meshes become one `PolygonMesh`, with the pictures of its materials. `PolygonFormat.ModelExample` is a
+whole file for the sample. `PolygonWork` runs the steps where one needs what another left behind:
+
+- `SplitStep` cuts one thing out of several that stand in a row; small loose pieces go with the nearest. `TurnStep` turns about
+  the up axis, and `PlaceStep` scales to a height and stands the mesh on the floor.
+- `WeldStep` joins points that lie close together; `Bare` drops everything but the shape. `MendStep` also closes small holes and
+  takes fins, walls inside and loose scraps. `TurnOutStep` turns closed pieces outwards and makes the faces of open ones agree.
+- `KeepStep` keeps the mesh under a name, `UnwrapStep` lays it out on one square sheet, and `BakeStep` makes `Baked`: colours,
+  a normal map and a mask of what they cover, taken by rays from the kept mesh, the normal map of its materials included. How
+  metallic it is does not count. A mesh without normals gets those of the kept one, with an edge where that has one. The map is
+  for tangents as MikkTSpace gives them (`MikkTangents`), which are Unity's; those of `ModelGeometry.ComputeTangents` differ.
+
+A step that cannot be done throws `MalformedFileException`, and one past `PolygonLimits` `ModelLimitExceededException`; both name
+the step by its number. `PolygonView` is a picture of the mesh from any side, with or without perspective: `CameraOf` gives the
+camera for `SoftwareRenderer`.
+
 ## Rendering a model
 
 ```csharp
