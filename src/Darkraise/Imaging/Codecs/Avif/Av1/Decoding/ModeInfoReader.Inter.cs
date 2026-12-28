@@ -17,21 +17,21 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 internal sealed partial class ModeInfoReader
 {
     // BWDREF_FRAME and ALTREF_FRAME.
-    private const int BackwardRef = 5;
-    private const int AltRef = 7;
+    internal const int BackwardRef = 5;
+    internal const int AltRef = 7;
 
     // SEG_LVL_REF_FRAME and SEG_LVL_GLOBALMV.
     private const int SegmentRef = 5;
     private const int SegmentGlobal = 7;
 
-    private const int ModeCount = 13;
+    internal const int ModeCount = 13;
 
-    private const int CompoundModes = 8;
+    internal const int CompoundModes = 8;
 
     private const int WedgeTypes = 16;
 
     // SWITCHABLE_FILTERS.
-    private const int SwitchableFilters = 3;
+    internal const int SwitchableFilters = 3;
 
     // LEAST_SQUARES_SAMPLES_MAX.
     private const int MaxWarpSamples = 8;
@@ -42,7 +42,7 @@ internal sealed partial class ModeInfoReader
     private readonly int[] _refCounts = new int[AltRef + 1];
 
     // size_group_lookup.
-    private static ReadOnlySpan<byte> SizeGroup => [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 0, 0, 1, 1, 2, 2];
+    internal static ReadOnlySpan<byte> SizeGroup => [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 0, 0, 1, 1, 2, 2];
 
     private void ReadInterFrameBlock(BlockInfo block, int xMis, int yMis, BlockInfo? above, BlockInfo? left)
     {
@@ -234,10 +234,7 @@ internal sealed partial class ModeInfoReader
             return;
         }
 
-        Array.Clear(_refCounts);
-        Count(above);
-        Count(left);
-        int[] n = _refCounts;
+        int[] n = CountReferences(above, left);
         int forward = n[1] + n[2] + n[3] + n[4];
         int backward = n[5] + n[6] + n[7];
         RangeDecoder reader = _reader!;
@@ -283,11 +280,21 @@ internal sealed partial class ModeInfoReader
         }
 
         bool Read(Span<ushort> cdf) => reader.ReadSymbol(cdf, 2) != 0;
+    }
 
-        static int Compare(int a, int b) =>
-            a == b ? 1
-            : a < b ? 0
-            : 2;
+    // The contexts of what av1_get_pred_context_* compare: how often two sorts of references are used nearby.
+    internal static int Compare(int a, int b) =>
+        a == b ? 1
+        : a < b ? 0
+        : 2;
+
+    // av1_collect_neighbors_ref_counts.
+    internal int[] CountReferences(BlockInfo? above, BlockInfo? left)
+    {
+        Array.Clear(_refCounts);
+        Count(above);
+        Count(left);
+        return _refCounts;
 
         void Count(BlockInfo? neighbour)
         {
@@ -300,7 +307,7 @@ internal sealed partial class ModeInfoReader
     }
 
     // av1_get_intra_inter_context.
-    private static int IntraInterContext(BlockInfo? above, BlockInfo? left)
+    internal static int IntraInterContext(BlockInfo? above, BlockInfo? left)
     {
         if (above is not null && left is not null)
             return !above.IsInter && !left.IsInter ? 3
@@ -312,7 +319,7 @@ internal sealed partial class ModeInfoReader
     private static bool IsBackward(BlockInfo block) => block.Ref0 >= BackwardRef;
 
     // av1_get_reference_mode_context.
-    private static int ReferenceModeContext(BlockInfo? above, BlockInfo? left)
+    internal static int ReferenceModeContext(BlockInfo? above, BlockInfo? left)
     {
         if (above is not null && left is not null)
         {
@@ -335,7 +342,7 @@ internal sealed partial class ModeInfoReader
     private static bool IsOneSided(BlockInfo block) => block.IsCompound && IsBackward(block) == block.Ref1 >= BackwardRef;
 
     // av1_get_comp_reference_type_context.
-    private static int CompoundRefContext(BlockInfo? above, BlockInfo? left)
+    internal static int CompoundRefContext(BlockInfo? above, BlockInfo? left)
     {
         if (above is not null && left is not null)
         {
@@ -372,7 +379,7 @@ internal sealed partial class ModeInfoReader
     }
 
     // av1_mode_context_analyzer of a compound block.
-    private int CompoundContext()
+    internal int CompoundContext()
     {
         ReadOnlySpan<byte> map = [0, 1, 1, 1, 1, 1, 2, 3, 4, 4, 4, 4, 5, 6, 7];
         return map[(_modeContext >> RefContext >> 1) * 5 + Math.Min(_modeContext & 7, 4)];
@@ -402,19 +409,23 @@ internal sealed partial class ModeInfoReader
         {
             if (_stackCount <= i + 1)
                 continue;
-            bool isThis = _stackWeight[i] >= RefCatLevel;
-            bool isNext = _stackWeight[i + 1] >= RefCatLevel;
-            int context =
-                isThis && !isNext ? 1
-                : !isThis && !isNext ? 2
-                : 0;
-            int more = _reader!.ReadSymbol(_fc!.DrlCdf(context), 2);
+            int more = _reader!.ReadSymbol(_fc!.DrlCdf(ListContext(i)), 2);
             index = i - first + more;
             if (more == 0)
                 break;
         }
 
         return index;
+    }
+
+    // av1_drl_ctx.
+    internal int ListContext(int i)
+    {
+        bool isThis = _stackWeight[i] >= RefCatLevel;
+        bool isNext = _stackWeight[i + 1] >= RefCatLevel;
+        return isThis && !isNext ? 1
+            : !isThis && !isNext ? 2
+            : 0;
     }
 
     // The candidates as read_inter_block_mode_info takes them, and assign_mv.
@@ -686,9 +697,7 @@ internal sealed partial class ModeInfoReader
         {
             if (!_sequence.EnableJntComp)
                 return;
-            bool isEven = Math.Abs(DistanceTo(block.Ref0)) == Math.Abs(DistanceTo(block.Ref1));
-            int context = AverageContext(above) + AverageContext(left) + (isEven ? 3 : 0);
-            block.IsCompoundAverage = reader.ReadSymbol(fc.CompoundIndexCdf(context), 2) != 0;
+            block.IsCompoundAverage = reader.ReadSymbol(fc.CompoundIndexCdf(CompoundIndexContext(block, above, left)), 2) != 0;
             block.Compound = block.IsCompoundAverage ? CompoundType.Average : CompoundType.Distance;
             return;
         }
@@ -710,6 +719,13 @@ internal sealed partial class ModeInfoReader
             : neighbour.IsCompound ? (neighbour.IsCompoundMasked ? 1 : 0)
             : neighbour.Ref0 == AltRef ? 3
             : 0;
+    }
+
+    // get_comp_index_context.
+    internal int CompoundIndexContext(BlockInfo block, BlockInfo? above, BlockInfo? left)
+    {
+        bool isEven = Math.Abs(DistanceTo(block.Ref0)) == Math.Abs(DistanceTo(block.Ref1));
+        return AverageContext(above) + AverageContext(left) + (isEven ? 3 : 0);
 
         static int AverageContext(BlockInfo? neighbour) =>
             neighbour is null ? 0
@@ -736,20 +752,8 @@ internal sealed partial class ModeInfoReader
 
         byte Read(int direction)
         {
-            int leftFilter = FilterOf(left);
-            int aboveFilter = FilterOf(above);
-            int context =
-                leftFilter == aboveFilter ? leftFilter
-                : leftFilter == SwitchableFilters ? aboveFilter
-                : aboveFilter == SwitchableFilters ? leftFilter
-                : SwitchableFilters;
-            context += (block.IsCompound ? 4 : 0) + direction * 8;
+            int context = FilterContext(block, above, left, direction);
             return (byte)_reader!.ReadSymbol(_fc!.SwitchableInterpCdf(context), SwitchableFilters);
-
-            int FilterOf(BlockInfo? neighbour) =>
-                neighbour is null || (neighbour.Ref0 != block.Ref0 && neighbour.Ref1 != block.Ref0) ? SwitchableFilters
-                : direction == 0 ? neighbour.FilterY
-                : neighbour.FilterX;
         }
 
         // is_nontrans_global_motion: an unmoved reference counts.
@@ -758,5 +762,23 @@ internal sealed partial class ModeInfoReader
             && block.InterMode is InterMode.Global or InterMode.GlobalGlobal
             && _header.GlobalMotion[block.Ref0 - 1].Type != WarpType.Translation
             && (!block.IsCompound || _header.GlobalMotion[block.Ref1 - 1].Type != WarpType.Translation);
+    }
+
+    // av1_get_pred_context_switchable_interp.
+    internal static int FilterContext(BlockInfo block, BlockInfo? above, BlockInfo? left, int direction)
+    {
+        int leftFilter = FilterOf(left);
+        int aboveFilter = FilterOf(above);
+        int context =
+            leftFilter == aboveFilter ? leftFilter
+            : leftFilter == SwitchableFilters ? aboveFilter
+            : aboveFilter == SwitchableFilters ? leftFilter
+            : SwitchableFilters;
+        return context + (block.IsCompound ? 4 : 0) + direction * 8;
+
+        int FilterOf(BlockInfo? neighbour) =>
+            neighbour is null || (neighbour.Ref0 != block.Ref0 && neighbour.Ref1 != block.Ref0) ? SwitchableFilters
+            : direction == 0 ? neighbour.FilterY
+            : neighbour.FilterX;
     }
 }

@@ -227,7 +227,7 @@ internal sealed class TileDecoder
 
     // av1_reset_cdf_symbol_counters. A default CDF ends with a 0, and all behind it, its counter first, is 0 too; no
     // other word is.
-    private static FrameContext WithoutCounts(FrameContext context)
+    internal static FrameContext WithoutCounts(FrameContext context)
     {
         ushort[] defaults = DefaultCdfs.Create(0).Words;
         var words = (ushort[])context.Words.Clone();

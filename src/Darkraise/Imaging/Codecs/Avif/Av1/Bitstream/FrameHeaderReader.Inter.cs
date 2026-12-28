@@ -179,7 +179,7 @@ internal static partial class FrameHeaderReader
     }
 
     // The nearest references before and after the frame, or the two nearest before it.
-    private static bool FindSkipModeRefs(FrameHeader h, SequenceHeader s)
+    internal static bool FindSkipModeRefs(FrameHeader h, SequenceHeader s)
     {
         int[] hints = h.ReferenceOrderHints;
         int before = -1;

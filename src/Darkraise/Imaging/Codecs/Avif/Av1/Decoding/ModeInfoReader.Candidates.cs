@@ -35,7 +35,7 @@ internal sealed partial class ModeInfoReader
     private MotionVector _global;
     private MotionVector _globalSecond;
 
-    private void FindMotionVectors(BlockInfo block)
+    internal void FindMotionVectors(BlockInfo block)
     {
         int r = block.MiRow;
         int c = block.MiCol;
@@ -164,7 +164,7 @@ internal sealed partial class ModeInfoReader
     }
 
     // lower_mv_precision: whole samples where the frame has only those, else a quarter unless it has eighths.
-    private MotionVector LowerPrecision(MotionVector v)
+    internal MotionVector LowerPrecision(MotionVector v)
     {
         if (_header.ForceIntegerMv)
             return new MotionVector(Whole(v.Row), Whole(v.Col));

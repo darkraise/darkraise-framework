@@ -24,12 +24,12 @@ internal sealed partial class ModeInfoReader
     private const int IntrabcDelaySb64 = IntrabcDelayPixels / 64;
 
     // MV_JOINTS, MV_CLASSES and CLASS0_SIZE.
-    private const int MvJoints = 4;
-    private const int MvClasses = 11;
-    private const int Class0Size = 2;
+    internal const int MvJoints = 4;
+    internal const int MvClasses = 11;
+    internal const int Class0Size = 2;
 
     // MAX_VARTX_DEPTH.
-    private const int MaxVarTxDepth = 2;
+    internal const int MaxVarTxDepth = 2;
 
     // TX_SIZES: the square transforms.
     private const int SquareTxSizes = 5;
@@ -187,8 +187,15 @@ internal sealed partial class ModeInfoReader
         TxSize txSize = lossless || _header.TxMode == TxMode.Only4x4 ? TxSize.Tx4x4 : ModeInfoWriter.MaxTxSize(size);
         block.Mode.TxSize = txSize;
         bool skip = block.Mode.Skip;
-        _aboveTxfm.AsSpan(c, bw).Fill((byte)(skip ? bw * 4 : TxSizes.Width(txSize)));
-        _leftTxfm.AsSpan(r & (MaxMib - 1), bh).Fill((byte)(skip ? bh * 4 : TxSizes.Height(txSize)));
+        SetTxContexts(block, skip ? bw * 4 : TxSizes.Width(txSize), skip ? bh * 4 : TxSizes.Height(txSize));
+    }
+
+    // set_txfm_ctxs.
+    internal void SetTxContexts(BlockInfo block, int width, int height)
+    {
+        BlockSize size = block.Mode.Size;
+        _aboveTxfm.AsSpan(block.MiCol, BlockSizes.MiWidth(size)).Fill((byte)width);
+        _leftTxfm.AsSpan(block.MiRow & (MaxMib - 1), BlockSizes.MiHeight(size)).Fill((byte)height);
     }
 
     // read_tx_size_vartx at (row, col) in 4x4 units of the block: a split flag per level down to MAX_VARTX_DEPTH or
@@ -247,7 +254,7 @@ internal sealed partial class ModeInfoReader
 
     // txfm_partition_context: whether the neighbours' transforms are narrower or shorter than txSize, in the category
     // of the block's largest square transform and whether txSize's square is that one.
-    private int TxfmPartitionContext(int col, int row, BlockSize size, TxSize txSize)
+    internal int TxfmPartitionContext(int col, int row, BlockSize size, TxSize txSize)
     {
         int txw = TxSizes.Width(txSize);
         int txh = TxSizes.Height(txSize);

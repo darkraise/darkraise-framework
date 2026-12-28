@@ -17,6 +17,9 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1.Filters;
 internal readonly record struct LoopFilterLevels(int Luma0, int Luma1, int U, int V, int Sharpness)
 {
     internal bool FiltersLuma => Luma0 != 0 || Luma1 != 0;
+
+    // mode_ref_delta_enabled 0: no block's level differs from the frame's.
+    internal bool HasNoDeltas { get; init; }
 }
 
 // The block size and luma transform size of every 4x4 unit of the frame (the mi grid's fields deblocking reads). A
@@ -145,7 +148,7 @@ internal static class Deblock
         };
         if (plane > 0 && level == 0)
             return 0;
-        return Math.Clamp(level + (1 << (level >> 5)), 0, MaxLoopFilter);
+        return levels.HasNoDeltas ? level : Math.Clamp(level + (1 << (level >> 5)), 0, MaxLoopFilter);
     }
 
     // av1_get_filter_level for a block of segment segmentId with the frame's delta_lf values deltaLfFromBase and deltaLf
@@ -235,6 +238,39 @@ internal static class Deblock
                     for (int p = 0; p < planes.Length; p++)
                         FilterRow(planes, ownWidths, ownHeights, grid, ownLevels, subX, subY, ownLimits, miRow, p, way);
                 }
+            );
+        }
+    }
+
+    // One plane alone at one level, for whoever looks for the best.
+    internal static void ApplyTo(
+        Av1Plane plane,
+        int index,
+        int width,
+        int height,
+        DeblockGrid grid,
+        int level,
+        int subX,
+        int subY,
+        int threads
+    )
+    {
+        var planes = new Av1Plane[index + 1];
+        planes[index] = plane;
+        var widths = new int[index + 1];
+        var heights = new int[index + 1];
+        (widths[index], heights[index]) = (width, height);
+        var limits = new int[3 * (MaxLoopFilter + 1)];
+        for (int i = 0; i <= MaxLoopFilter; i++)
+            (limits[3 * i], limits[3 * i + 1], limits[3 * i + 2]) = Limits(i, 0);
+        var levels = new LoopFilterLevels(level, level, level, level, Sharpness: 0) { HasNoDeltas = true };
+        for (int direction = 0; direction < 2; direction++)
+        {
+            int way = direction;
+            Av1Rows.Run(
+                (grid.MiRows + SuperblockMi - 1) / SuperblockMi,
+                threads,
+                row => FilterRow(planes, widths, heights, grid, levels, subX, subY, limits, row * SuperblockMi, index, way)
             );
         }
     }

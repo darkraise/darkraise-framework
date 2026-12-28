@@ -134,11 +134,19 @@ public sealed class TransformTests
     [InlineData("FlipAdstAdst")]
     [InlineData("VFlipAdst")]
     [InlineData("HFlipAdst")]
-    public void Flipped_types_are_refused_by_the_encoder(string name)
+    public void Flipped_types_undo_their_inverse(string name)
     {
         TxType type = Enum.Parse<TxType>(name);
         Assert.False(TxSizes.Allows(TxSizes.IntraSet(TxSize.Tx8x8), type));
-        Assert.Throws<NotSupportedException>(() => ForwardTransform.Apply(new short[64], 8, new int[64], TxSize.Tx8x8, type, 8));
+        var random = new Random(6);
+        short[] differences = [.. Enumerable.Range(0, 64).Select(_ => (short)random.Next(-100, 101))];
+        var values = new int[64];
+        ForwardTransform.Apply(differences, 8, values, TxSize.Tx8x8, type, 8);
+        var samples = new ushort[64];
+        Array.Fill(samples, (ushort)128);
+        InverseTransform.AddTo(values, samples, 8, TxSize.Tx8x8, type, 8, 64);
+        for (int i = 0; i < 64; i++)
+            Assert.InRange(samples[i] - 128 - differences[i], -1, 1);
     }
 
     // get_flip_cfg: an inverse flipped ADST is the unflipped type's output mirrored down the columns, along the rows,

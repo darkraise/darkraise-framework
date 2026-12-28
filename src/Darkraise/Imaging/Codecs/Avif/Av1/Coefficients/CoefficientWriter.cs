@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
+using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
@@ -23,6 +24,8 @@ internal struct EntropyContexts
     internal int IntraDirection;
 
     internal int BaseQIndex;
+
+    internal bool IsInter;
 
     internal byte Context;
 }
@@ -156,7 +159,9 @@ internal static class CoefficientWriter
         if (eob == 0)
             return;
 
-        if (contexts.Plane == 0)
+        if (contexts.Plane == 0 && contexts.IsInter)
+            WriteInterTxType(w, fc, txSize, txType);
+        else if (contexts.Plane == 0)
             ModeInfoWriter.WriteIntraTxType(w, fc, txSize, txType, contexts.IntraDirection, contexts.BaseQIndex);
 
         int eobPt = EobPosToken(eob, out int eobExtra);
@@ -247,6 +252,17 @@ internal static class CoefficientWriter
 
         contexts.Context = EntropyContextByte(qcoeffs, scan, eob);
     }
+
+    // av1_write_tx_type of an inter luma transform of a lossy block with reduced_tx_set_used 0.
+    private static void WriteInterTxType(RangeEncoder w, FrameContext fc, TxSize txSize, TxType txType)
+    {
+        ReadOnlySpan<byte> types = CoefficientReader.InterTypes(txSize, out int set);
+        if (types.Length > 1)
+            w.WriteSymbol(types.IndexOf((byte)txType), fc.InterExtTxCdf(set, SquareIndex(txSize)), types.Length);
+    }
+
+    // txsize_sqr_map as an index of EXT_TX_SIZES.
+    internal static int SquareIndex(TxSize txSize) => Log2(Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize))) - 2;
 
     // av1_get_txb_entropy_context: the cumulative level, capped at COEFF_CONTEXT_MASK, and the DC sign above it.
     internal static byte EntropyContextByte(ReadOnlySpan<int> qcoeffs, ReadOnlySpan<short> scan, int eob)

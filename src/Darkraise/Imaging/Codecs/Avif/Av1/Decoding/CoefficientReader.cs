@@ -203,6 +203,37 @@ internal static class CoefficientReader
         return Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize)) == 16 ? ExtTxSet.Dtt9Idtx1DDct : ExtTxSet.All16;
     }
 
+    // The types of an inter luma transform in the order of their symbols (av1_ext_tx_inv), one where none is coded, and
+    // ext_tx_set_index, with reduced_tx_set_used 0.
+    internal static ReadOnlySpan<byte> InterTypes(TxSize txSize, out int set)
+    {
+        ExtTxSet type = InterSetType(txSize, false);
+        set =
+            type == ExtTxSet.All16 ? 1
+            : type == ExtTxSet.Dtt9Idtx1DDct ? 2
+            : 3;
+        return type switch
+        {
+            ExtTxSet.All16 => InverseAll16,
+            ExtTxSet.Dtt9Idtx1DDct => InverseDtt9Idtx1DDct,
+            ExtTxSet.DctIdtx => InverseDctIdtx,
+            _ => [(byte)TxType.DctDct],
+        };
+    }
+
+    // The same of an intra luma transform.
+    internal static ReadOnlySpan<byte> IntraTypes(TxSize txSize, out int set)
+    {
+        ExtTxSet type = IntraSetType(txSize, false);
+        set = type == ExtTxSet.Dtt4Idtx1DDct ? 1 : 2;
+        return type switch
+        {
+            ExtTxSet.Dtt4Idtx1DDct => InverseDtt4Idtx1DDct,
+            ExtTxSet.Dtt4Idtx => InverseDtt4Idtx,
+            _ => [(byte)TxType.DctDct],
+        };
+    }
+
     // av1_get_tx_type of an intra chroma transform: intra_mode_to_tx_type of the uv mode where its set allows it,
     // DCT_DCT in a lossless segment.
     internal static TxType ChromaTxType(UvPredictionMode uvMode, TxSize txSize, bool lossless, bool reducedTxSet)

@@ -14,10 +14,12 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 
 // MB_MODE_INFO of a block of an intra frame as the decoder reads it: the elements the encoder codes (Mode), and the
 // position, partition, segment, quantizer index and loop filter deltas the later stages read.
-internal sealed class BlockInfo
+internal class BlockInfo
 {
     // FRAME_LF_COUNT.
     internal const int FrameLfCount = 4;
+
+    private static readonly int[] s_noDeltaLf = new int[FrameLfCount];
 
     internal BlockModeInfo Mode;
     internal int MiRow;
@@ -31,7 +33,7 @@ internal sealed class BlockInfo
 
     // delta_lf_from_base, and delta_lf by loop filter (Y vertical, Y horizontal, U, V) under delta_lf_multi.
     internal int DeltaLfFromBase;
-    internal readonly int[] DeltaLf = new int[FrameLfCount];
+    internal int[] DeltaLf = s_noDeltaLf;
 
     // palette_mode_info: the luma and chroma palette sizes (0 without a palette) and palette_colors (Y, U and V, each
     // PALETTE_MAX_SIZE entries, in ascending order but for V), allocated only for a block with a palette.
@@ -57,6 +59,9 @@ internal sealed class BlockInfo
     // interp_filters, across and down.
     internal byte FilterX;
     internal byte FilterY;
+
+    // ref_mv_idx, which only an encoder keeps: which of the candidates its mode takes.
+    internal byte ListIndex;
 
     // comp_group_idx, compound_idx and interinter_comp; the wedge fields serve inter-intra prediction too.
     internal bool IsCompoundMasked;
@@ -91,7 +96,7 @@ internal sealed class BlockInfo
 internal sealed partial class ModeInfoReader
 {
     // MAX_MIB_SIZE: a 128x128 superblock's side in 4x4 units.
-    private const int MaxMib = 32;
+    internal const int MaxMib = 32;
 
     // A CDEF unit's side (64 samples) in 4x4 units.
     private const int CdefUnitMi = 16;
@@ -185,8 +190,9 @@ internal sealed partial class ModeInfoReader
             Motion = new MotionField(sequence, header);
     }
 
-    // A reader of another tile of the frame of one.
-    internal ModeInfoReader(ModeInfoReader other)
+    // A reader of another tile of the frame of one, or of other superblock rows of the same tiles, which has their
+    // contexts above.
+    internal ModeInfoReader(ModeInfoReader other, bool sharesAbove = false)
     {
         _references = other._references;
         _sequence = other._sequence;
@@ -202,8 +208,8 @@ internal sealed partial class ModeInfoReader
         _segmentMap = other._segmentMap;
         _cdefCols = other._cdefCols;
         _cdef = other._cdef;
-        _abovePartition = AllocationHook.Allocate<byte>(other._abovePartition.Length);
-        _aboveTxfm = AllocationHook.Allocate<byte>(other._aboveTxfm.Length);
+        _abovePartition = sharesAbove ? other._abovePartition : AllocationHook.Allocate<byte>(other._abovePartition.Length);
+        _aboveTxfm = sharesAbove ? other._aboveTxfm : AllocationHook.Allocate<byte>(other._aboveTxfm.Length);
         Motion = other.Motion;
     }
 
@@ -285,37 +291,44 @@ internal sealed partial class ModeInfoReader
     {
         if (!hasRows && !hasCols)
             return PartitionType.Split;
+        Span<ushort> cdf = _fc!.PartitionCdf(PartitionContext(r, c, size));
+        if (hasRows && hasCols)
+            return (PartitionType)_reader!.ReadSymbol(cdf, PartitionCount(size));
+        Span<ushort> gathered = [SplitWord(cdf, size, hasCols), 0, 0];
+        bool split = _reader!.ReadSymbol(gathered, 2) != 0;
+        return split ? PartitionType.Split
+            : hasCols ? PartitionType.Horz
+            : PartitionType.Vert;
+    }
+
+    // partition_plane_context.
+    internal int PartitionContext(int r, int c, BlockSize size)
+    {
         int bsl = BlockSizes.MiWidthLog2(size) - 1;
         int above = (_abovePartition[c] >> bsl) & 1;
         int left = (_leftPartition[r & (MaxMib - 1)] >> bsl) & 1;
-        Span<ushort> cdf = _fc!.PartitionCdf(left * 2 + above + bsl * 4);
-        if (hasRows && hasCols)
-        {
-            int count =
-                size == BlockSize.Block8x8 ? 4
-                : size == BlockSize.Block128x128 ? 8
-                : 10;
-            return (PartitionType)_reader!.ReadSymbol(cdf, count);
-        }
+        return left * 2 + above + bsl * 4;
+    }
 
-        // partition_gather_vert_alike and partition_gather_horz_alike: aom_read_cdf of the gathered two-symbol CDF,
-        // which does not adapt.
-        bool split;
-        if (hasCols)
-        {
-            ReadOnlySpan<PartitionType> gathered =
-            [
-                PartitionType.Vert,
-                PartitionType.Split,
-                PartitionType.HorzA,
-                PartitionType.VertA,
-                PartitionType.VertB,
-                PartitionType.Vert4,
-            ];
-            split = ReadGathered(cdf, gathered, size);
-            return split ? PartitionType.Split : PartitionType.Horz;
-        }
+    // partition_cdf_length.
+    internal static int PartitionCount(BlockSize size) =>
+        size == BlockSize.Block8x8 ? 4
+        : size == BlockSize.Block128x128 ? 8
+        : 10;
 
+    // partition_gather_vert_alike and partition_gather_horz_alike: the first word of the gathered two-symbol CDF, which
+    // does not adapt, of a block that reaches past the last row (hasCols) or column.
+    internal static ushort SplitWord(ReadOnlySpan<ushort> cdf, BlockSize size, bool hasCols)
+    {
+        ReadOnlySpan<PartitionType> vertical =
+        [
+            PartitionType.Vert,
+            PartitionType.Split,
+            PartitionType.HorzA,
+            PartitionType.VertA,
+            PartitionType.VertB,
+            PartitionType.Vert4,
+        ];
         ReadOnlySpan<PartitionType> horizontal =
         [
             PartitionType.Horz,
@@ -325,8 +338,16 @@ internal sealed partial class ModeInfoReader
             PartitionType.VertA,
             PartitionType.Horz4,
         ];
-        split = ReadGathered(cdf, horizontal, size);
-        return split ? PartitionType.Split : PartitionType.Vert;
+        int probability = Cdf.ProbabilityTop;
+        foreach (PartitionType element in hasCols ? vertical : horizontal)
+        {
+            if (size == BlockSize.Block128x128 && element is PartitionType.Horz4 or PartitionType.Vert4)
+                continue;
+            int e = (int)element;
+            probability -= (e > 0 ? cdf[e - 1] : Cdf.ProbabilityTop) - cdf[e];
+        }
+
+        return (ushort)(Cdf.ProbabilityTop - probability);
     }
 
     // get_partition_subsize of a square block, null where libaom has BLOCK_INVALID.
@@ -494,8 +515,7 @@ internal sealed partial class ModeInfoReader
             ReadColorMap(block, 1, r, c);
 
         block.Mode.TxSize = ReadTxSize(r, c, size, lossless, above, leftBlock);
-        _aboveTxfm.AsSpan(c, BlockSizes.MiWidth(size)).Fill((byte)TxSizes.Width(block.Mode.TxSize));
-        _leftTxfm.AsSpan(r & (MaxMib - 1), BlockSizes.MiHeight(size)).Fill((byte)TxSizes.Height(block.Mode.TxSize));
+        SetTxContexts(block, TxSizes.Width(block.Mode.TxSize), TxSizes.Height(block.Mode.TxSize));
     }
 
     // update_partition_context: the above contexts across extent's width and the left contexts down its height take
@@ -506,21 +526,6 @@ internal sealed partial class ModeInfoReader
         _leftPartition
             .AsSpan(r & (MaxMib - 1), BlockSizes.MiHeight(extent))
             .Fill((byte)(PartitionContextBase - BlockSizes.MiHeight(size)));
-    }
-
-    private bool ReadGathered(ReadOnlySpan<ushort> cdf, ReadOnlySpan<PartitionType> gathered, BlockSize size)
-    {
-        int probability = Cdf.ProbabilityTop;
-        foreach (PartitionType element in gathered)
-        {
-            if (size == BlockSize.Block128x128 && element is PartitionType.Horz4 or PartitionType.Vert4)
-                continue;
-            int e = (int)element;
-            probability -= (e > 0 ? cdf[e - 1] : Cdf.ProbabilityTop) - cdf[e];
-        }
-
-        Span<ushort> split = [(ushort)(Cdf.ProbabilityTop - probability), 0, 0];
-        return _reader!.ReadSymbol(split, 2) != 0;
     }
 
     // read_intra_segment_id: the segment read against av1_get_spatial_seg_pred's prediction, or the prediction itself
@@ -583,9 +588,12 @@ internal sealed partial class ModeInfoReader
     {
         if (_header.SegmentationEnabled && _header.FeatureEnabled[segment, SegmentSkip])
             return true;
-        int context = (above?.Mode.Skip == true ? 1 : 0) + (left?.Mode.Skip == true ? 1 : 0);
-        return _reader!.ReadSymbol(_fc!.SkipTxfmCdfs(context), 2) != 0;
+        return _reader!.ReadSymbol(_fc!.SkipTxfmCdfs(SkipContext(above, left)), 2) != 0;
     }
+
+    // av1_get_skip_txfm_context.
+    internal static int SkipContext(BlockInfo? above, BlockInfo? left) =>
+        (above?.Mode.Skip == true ? 1 : 0) + (left?.Mode.Skip == true ? 1 : 0);
 
     // read_cdef: the strength index of each 64x64 unit, on its first block that is not skipped. A block wider or taller
     // than 64 samples gives its index to every unit it covers, as the spec's loop and dav1d's decode.c do.
@@ -628,6 +636,7 @@ internal sealed partial class ModeInfoReader
         if (_header.DeltaLfMulti)
         {
             int count = _sequence.NumPlanes > 1 ? BlockInfo.FrameLfCount : BlockInfo.FrameLfCount - 2;
+            block.DeltaLf = new int[BlockInfo.FrameLfCount];
             for (int i = 0; i < count; i++)
             {
                 int level = _deltaLf[i] + (ReadDelta(_fc!.DeltaLfMultiCdf(i), r, c, size, skip) << _header.DeltaLfResLog2);
@@ -1031,6 +1040,16 @@ internal sealed partial class ModeInfoReader
             return TxSize.Tx4x4;
         if (_header.TxMode != TxMode.Select)
             return ModeInfoWriter.MaxTxSize(size);
+        int depth = _reader!.ReadSymbol(
+            _fc!.TxSizeCdf(ModeInfoWriter.TxSizeCategory(size), TxSizeContext(r, c, size, above, left)),
+            ModeInfoWriter.MaxTxDepth(size) + 1
+        );
+        return ModeInfoWriter.LumaTxSize(size, depth);
+    }
+
+    // get_tx_size_context.
+    internal int TxSizeContext(int r, int c, BlockSize size, BlockInfo? above, BlockInfo? left)
+    {
         TxSize largest = ModeInfoWriter.MaxTxSize(size);
         int aboveTx =
             (above?.IsInter == true ? BlockSizes.Width(above.Mode.Size) : _aboveTxfm[c]) >= TxSizes.Width(largest) ? 1 : 0;
@@ -1038,11 +1057,6 @@ internal sealed partial class ModeInfoReader
             (left?.IsInter == true ? BlockSizes.Height(left.Mode.Size) : _leftTxfm[r & (MaxMib - 1)]) >= TxSizes.Height(largest)
                 ? 1
                 : 0;
-        int context = (Up(r) ? aboveTx : 0) + (Left(c) ? leftTx : 0);
-        int depth = _reader!.ReadSymbol(
-            _fc!.TxSizeCdf(ModeInfoWriter.TxSizeCategory(size), context),
-            ModeInfoWriter.MaxTxDepth(size) + 1
-        );
-        return ModeInfoWriter.LumaTxSize(size, depth);
+        return (Up(r) ? aboveTx : 0) + (Left(c) ? leftTx : 0);
     }
 }
