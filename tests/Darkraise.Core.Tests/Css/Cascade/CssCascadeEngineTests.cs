@@ -481,6 +481,45 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("rgb(0, 0, 238)", Value(engine, document, "l", "color"));
     }
 
+    [Theory]
+    [InlineData("a:hover { color: red }", 0)]
+    [InlineData(".card.x:hover { color: red }", 0)]
+    [InlineData("[data-a]:hover, #other:hover { color: red }", 0)]
+    [InlineData(".card:active { color: red }", 0)]
+    [InlineData(".card:hover { color: red }", 2)]
+    [InlineData("b:not(:hover) { color: red }", 6)]
+    [InlineData("div.card { &:hover { color: red } }", 2)]
+    [InlineData("b:hover { color: red }", 1)]
+    public void Only_an_element_whose_state_a_rule_reads_is_restyled(string css, int restyled)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load($"<style>{css}</style><div class=card id=c><b id=b></b></div>");
+        engine.Update();
+        engine.SetHovered(document.GetElementById("b"));
+        Assert.Equal(restyled > 0, engine.IsDirty);
+        engine.Update();
+        if (restyled > 0)
+            Assert.Equal(restyled, engine.RestyledCount);
+    }
+
+    [Theory]
+    [InlineData("class", "on b", false)]
+    [InlineData("class", "off b a", false)]
+    [InlineData("class", "a", true)]
+    [InlineData("class", "a b c", true)]
+    [InlineData("id", "y", false)]
+    [InlineData("id", "s", true)]
+    [InlineData("role", "t", false)]
+    [InlineData("data-k", "t", true)]
+    public void Only_a_change_a_selector_can_tell_restyles(string name, string value, bool isRead)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>.b { color: red } p:not(.c) { margin: 0 } #s { top: 0 } [data-k] { left: 0 }</style><p id=x class='a b'>x</p>"
+        );
+        engine.Update();
+        document.GetElementById("x")!.SetAttribute(name, value);
+        Assert.Equal(isRead, engine.IsDirty);
+    }
+
     [Fact]
     public void Equal_siblings_share_one_style()
     {

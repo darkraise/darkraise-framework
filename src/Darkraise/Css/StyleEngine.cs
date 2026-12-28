@@ -27,8 +27,6 @@ public sealed class StyleEngine : IDisposable
     // Attributes that pseudo-classes, presentational hints, the sheets and text-transform read, whatever the selectors name.
     private static readonly HashSet<string> StateAttributes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "id",
-        "class",
         "style",
         "href",
         "checked",
@@ -351,47 +349,54 @@ public sealed class StyleEngine : IDisposable
     // The controls are those of the labels the element is in.
     internal void SetHovered(HtmlElement? element, params HtmlElement[] controls)
     {
-        ChangeState(Context.Hovered, element, e => Context.Hovered = e, chain: true);
-        MarkChanged(Context.HoveredControls, controls);
-        Context.HoveredControls = controls;
+        ChangeState(Context.Hovered, element, PointerStates.Hover);
+        MarkChanged(Context.HoveredControls, controls, PointerStates.Hover);
+        (Context.Hovered, Context.HoveredControls) = (element, controls);
     }
 
     internal void SetActive(HtmlElement? element, params HtmlElement[] controls)
     {
-        ChangeState(Context.Active, element, e => Context.Active = e, chain: true);
-        MarkChanged(Context.ActiveControls, controls);
-        Context.ActiveControls = controls;
+        ChangeState(Context.Active, element, PointerStates.Active);
+        MarkChanged(Context.ActiveControls, controls, PointerStates.Active);
+        (Context.Active, Context.ActiveControls) = (element, controls);
     }
 
-    private void MarkChanged(HtmlElement[] old, HtmlElement[] now)
+    private void MarkChanged(HtmlElement[] old, HtmlElement[] now, PointerStates state)
     {
         if (old.AsSpan().SequenceEqual(now))
             return;
         foreach (HtmlElement control in old)
-            MarkDirty(control);
+            MarkIfRead(control, state);
         foreach (HtmlElement control in now)
-            MarkDirty(control);
+            MarkIfRead(control, state);
     }
 
     internal void SetFocused(HtmlElement? element, bool visible)
     {
-        if (Context.FocusVisible != visible)
-        {
-            Context.FocusVisible = visible;
-            if (Context.Focused is { } focused)
-                MarkDirty(focused);
-        }
         HtmlElement? old = Context.Focused;
-        ChangeState(old, element, e => Context.Focused = e, chain: true);
-        // :focus matches the element alone, which the chain leaves out when the other one is inside it.
-        if (old is not null && element is not null && old != element)
-        {
-            MarkDirty(old);
-            MarkDirty(element);
-        }
+        bool moved = old != element;
+        PointerStates changed =
+            (moved ? PointerStates.Focus : PointerStates.None)
+            | (moved || Context.FocusVisible != visible ? PointerStates.FocusVisible : PointerStates.None);
+        // :focus matches the element alone, and :focus-within its ancestors too.
+        if (old is not null)
+            MarkIfRead(old, changed);
+        if (element is not null)
+            MarkIfRead(element, changed);
+        ChangeState(old, element, PointerStates.FocusWithin);
+        (Context.Focused, Context.FocusVisible) = (element, visible);
     }
 
-    internal void SetTarget(HtmlElement? element) => ChangeState(Context.Target, element, e => Context.Target = e, chain: false);
+    internal void SetTarget(HtmlElement? element)
+    {
+        if (Context.Target == element)
+            return;
+        if (Context.Target is { } old)
+            MarkIfRead(old, PointerStates.Target);
+        if (element is not null)
+            MarkIfRead(element, PointerStates.Target);
+        Context.Target = element;
+    }
 
     // HTML §4.2.6: a style element is disabled through its sheet, so only once it has one, and until it gets another.
     internal bool IsDisabled(HtmlElement style) => _disabledStyles.Contains(style);
@@ -1066,50 +1071,26 @@ public sealed class StyleEngine : IDisposable
         return false;
     }
 
-    private void ChangeState(HtmlElement? old, HtmlElement? now, Action<HtmlElement?> set, bool chain)
+    // :hover, :active and :focus-within match ancestors too: the elements whose state changed are those around one of the two
+    // and not around both.
+    private void ChangeState(HtmlElement? old, HtmlElement? now, PointerStates state)
     {
-        if (ReferenceEquals(old, now))
+        if (old == now)
             return;
-        set(now);
-        // :hover, :active and :focus-within match ancestors too: the highest element whose state changed is the
-        // first that is not an ancestor of both.
-        if (chain && old is not null && now is not null)
-        {
-            HashSet<HtmlNode> ancestors = new(ReferenceEqualityComparer.Instance);
-            for (HtmlNode? n = now; n is not null; n = n.ParentNode)
-                ancestors.Add(n);
-            HtmlElement? highestOld = Highest(old, ancestors);
-            ancestors.Clear();
-            for (HtmlNode? n = old; n is not null; n = n.ParentNode)
-                ancestors.Add(n);
-            HtmlElement? highestNew = Highest(now, ancestors);
-            if (highestOld is not null)
-                MarkDirty(highestOld);
-            if (highestNew is not null)
-                MarkDirty(highestNew);
-            return;
-        }
-        if (old is not null)
-            MarkDirty(chain ? Top(old) : old);
-        if (now is not null)
-            MarkDirty(chain ? Top(now) : now);
+        var around = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
+        for (HtmlElement? e = now; e is not null; e = e.ParentElement)
+            around.Add(e);
+        HtmlElement? common = old;
+        for (; common is not null && !around.Contains(common); common = common.ParentElement)
+            MarkIfRead(common, state);
+        for (HtmlElement? e = now; e is not null && e != common; e = e.ParentElement)
+            MarkIfRead(e, state);
     }
 
-    // The highest inclusive ancestor of the element that is not in the other chain.
-    private static HtmlElement? Highest(HtmlElement element, HashSet<HtmlNode> other)
+    private void MarkIfRead(HtmlElement element, PointerStates state)
     {
-        HtmlElement? highest = null;
-        for (HtmlElement? e = element; e is not null && !other.Contains(e); e = e.ParentElement)
-            highest = e;
-        return highest;
-    }
-
-    private static HtmlElement Top(HtmlElement element)
-    {
-        HtmlElement top = element;
-        while (top.ParentElement is { } parent)
-            top = parent;
-        return top;
+        if (_rules is null || _rules.Subjects.ReadsState(element, state, Context))
+            MarkDirty(element);
     }
 
     private void MarkDirty(HtmlElement element)
@@ -1192,7 +1173,7 @@ public sealed class StyleEngine : IDisposable
         _links.Remove(element);
     }
 
-    private void OnAttributeChanged(HtmlElement element, string name)
+    private void OnAttributeChanged(HtmlElement element, string name, string? oldValue)
     {
         if (!IsConnected(element))
             return;
@@ -1205,8 +1186,33 @@ public sealed class StyleEngine : IDisposable
             if (name.Equals("href", StringComparison.OrdinalIgnoreCase) && _links.TryGetValue(element, out LinkState? link))
                 link.IsSettled = false;
         }
-        if (StateAttributes.Contains(name) || _rules is null || _rules.AttributeNames.Contains(name))
+        if (_rules is null || _rules.AttributeNames.Contains(name) || StateAttributes.Contains(name))
             MarkDirty(element);
+        else if (name.Equals("class", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_rules.Subjects.TellApart(oldValue, element.GetAttributeValue(name)))
+                MarkDirty(element);
+        }
+        else if (name.Equals("id", StringComparison.OrdinalIgnoreCase))
+        {
+            if (
+                _rules.Subjects.NamesId(oldValue)
+                || _rules.Subjects.NamesId(element.GetAttributeValue(name))
+                || IsSvgPart(element)
+            )
+                MarkDirty(element);
+        }
+        else if (IsSvgPart(element))
+            MarkDirty(element);
+    }
+
+    // Its shapes, and what refers to them, are read from the attributes.
+    private static bool IsSvgPart(HtmlElement element)
+    {
+        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+            if (e.LocalName == "svg")
+                return true;
+        return false;
     }
 
     private void OnCharacterDataChanged(HtmlNode node)
@@ -1295,7 +1301,7 @@ public sealed class StyleEngine : IDisposable
         public void AttributeChanged(HtmlElement element, string name, string? oldValue)
         {
             Next?.AttributeChanged(element, name, oldValue);
-            engine.OnAttributeChanged(element, name);
+            engine.OnAttributeChanged(element, name, oldValue);
         }
 
         public void CharacterDataChanged(HtmlNode node)

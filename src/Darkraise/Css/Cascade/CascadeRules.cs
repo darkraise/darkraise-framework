@@ -244,6 +244,9 @@ internal sealed class CascadeRuleSet
     // The attribute names the selectors read: a change to any other attribute (data-*, aria-*) restyles nothing.
     internal HashSet<string> AttributeNames { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    // The ids, classes and pointer states the selectors read.
+    internal SelectorSubjects Subjects { get; } = new();
+
     internal IReadOnlyDictionary<string, CssKeyframes> Keyframes => _keyframes;
 
     internal IReadOnlyList<CssFontFace> FontFaces { get; private set; } = [];
@@ -325,31 +328,32 @@ internal sealed class CascadeRuleSet
         foreach (Combinator combinator in selector.Combinators)
             UsesSiblings |= combinator is Combinator.NextSibling or Combinator.SubsequentSibling;
         foreach (SimpleSelector[] compound in selector.Compounds)
-        foreach (SimpleSelector simple in compound)
         {
-            switch (simple)
-            {
-                case AttributeSelector attribute:
-                    AttributeNames.Add(attribute.Name);
-                    break;
-                case PseudoClassSelector { Kind: PseudoClass.Indeterminate }:
-                    AttributeNames.Add(FormStates.ProgressValue);
-                    break;
-                case LogicalSelector logical:
-                    UsesHas |= logical.Kind == LogicalKind.Has;
-                    foreach (ComplexSelector inner in logical.Selectors)
-                        Inspect(inner);
-                    break;
-                case NthSelector nth when nth.Of is { } of:
-                    UsesSiblings = true;
-                    foreach (ComplexSelector inner in of)
-                        Inspect(inner);
-                    break;
-                case NestingSelector { Parent: { } parent }:
-                    foreach (ComplexSelector inner in parent)
-                        Inspect(inner);
-                    break;
-            }
+            Subjects.Add(compound);
+            foreach (SimpleSelector simple in compound)
+                switch (simple)
+                {
+                    case AttributeSelector attribute:
+                        AttributeNames.Add(attribute.Name);
+                        break;
+                    case PseudoClassSelector { Kind: PseudoClass.Indeterminate }:
+                        AttributeNames.Add(FormStates.ProgressValue);
+                        break;
+                    case LogicalSelector logical:
+                        UsesHas |= logical.Kind == LogicalKind.Has;
+                        foreach (ComplexSelector inner in logical.Selectors)
+                            Inspect(inner);
+                        break;
+                    case NthSelector nth when nth.Of is { } of:
+                        UsesSiblings = true;
+                        foreach (ComplexSelector inner in of)
+                            Inspect(inner);
+                        break;
+                    case NestingSelector { Parent: { } parent }:
+                        foreach (ComplexSelector inner in parent)
+                            Inspect(inner);
+                        break;
+                }
         }
     }
 

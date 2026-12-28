@@ -168,7 +168,9 @@ string size = style.GetPropertyValue("font-size");
 - Elements under one parent style that match the same rules share one `ComputedStyle`, and so do their pseudo-elements.
   The styles of one restyle take at most 384 MiB; the elements left then share one style with `display: none`, reported. The engine follows the
   document's changes and restyles only the subtree a change reaches (its parent's, when a sibling combinator is in
-  use; the whole document when a `:has()` is); an attribute no selector reads restyles nothing.
+  use; the whole document when a `:has()` is). What no selector can tell apart restyles nothing: an id, a class or another
+  attribute none names, and `:hover`, `:active`, a focus state or `:target` on an element whose type, id, classes and
+  attributes no selector with that state fits.
 - What the subset leaves out is recorded for the page report (D4): unknown properties and at-rules, unsupported
   values and selectors, sheets not loaded and invalid variables (`NotShown`), and D4's ignored properties,
   vendor-prefixed duplicates of a supported property in the same block, `@media print` and `@page` (`Ignored`).
