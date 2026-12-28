@@ -11,8 +11,12 @@ internal static class BackFaces
     // A ray leaves the back of a face this far behind it, in metres, or it would meet the face itself.
     private const double OffTheFace = 1e-4;
 
-    // A point whose faces stand at an angle goes farther than the offset, but no more than by this.
-    private const double LeastLean = 0.5;
+    // A point whose faces stand at an angle goes farther than the offset, but no more than so many times as far.
+    private const double Farthest = 2;
+
+    // Holds a point back where its faces say nothing, along a flat sheet or a ridge. No place shifts by more than about
+    // a ten thousandth of the offset by it.
+    private const double Hold = 1e-5;
 
     public static PolygonMesh Give(PolygonMesh mesh, BacksStep step, PolygonLimits limits, ParallelOptions parallel)
     {
@@ -122,30 +126,23 @@ internal static class BackFaces
         for (int face = 0; face < mesh.Sizes.Length; face++)
             first[face + 1] = first[face] + mesh.Sizes.Span[face];
 
-        // Where a point goes: along the mean of its turned faces' normals, by the angle each has there.
-        var ways = new Dictionary<int, (Double3 Way, Double3 Normals, int Faces)>();
+        var planes = new Dictionary<int, FacePlanes>();
         foreach (int face in faces)
         {
             ReadOnlySpan<int> own = corners[first[face]..first[face + 1]];
             Double3 back = NormalSmoothing.FaceNormal(own, points) * -1;
             for (int i = 0; i < own.Length; i++)
-            {
-                (Double3 way, Double3 normals, int count) = ways.GetValueOrDefault(own[i]);
-                double angle = NormalSmoothing.AngleAt(own, i, points);
-                ways[own[i]] = (way + (back * angle), normals + back, count + 1);
-            }
+                planes[own[i]] = planes.GetValueOrDefault(own[i]).With(back, NormalSmoothing.AngleAt(own, i, points));
         }
 
-        var places = new List<Vector3>(points.Length + ways.Count);
+        var places = new List<Vector3>(points.Length + planes.Count);
         places.AddRange(points);
         List<int> origins = [.. Enumerable.Range(0, points.Length)];
-        var twinOf = new Dictionary<int, int>(ways.Count);
-        foreach ((int point, (Double3 sum, Double3 normals, int count)) in ways)
+        var twinOf = new Dictionary<int, int>(planes.Count);
+        foreach ((int point, FacePlanes round) in planes)
         {
-            Double3 way = sum.Unit();
-            double lean = Double3.Dot(way, normals) / count;
             twinOf[point] = places.Count;
-            places.Add((new Double3(points[point]) + (way * (offset / Math.Max(lean, LeastLean)))).ToSingle());
+            places.Add((new Double3(points[point]) + (round.Way() * offset)).ToSingle());
             origins.Add(point);
         }
 
@@ -174,5 +171,36 @@ internal static class BackFaces
         for (int corner = corners.Length; corner < turned.Length; corner++)
             turned[corner] = -turned[corner];
         return made.With(normals: turned);
+    }
+
+    /// <summary>The turned faces round a point, each counting by its angle there.</summary>
+    /// <param name="X">With <paramref name="Y"/> and <paramref name="Z"/> the rows of the sum of each normal times itself.</param>
+    /// <param name="Y">The second row.</param>
+    /// <param name="Z">The third row.</param>
+    /// <param name="Normals">The sum of the normals.</param>
+    /// <param name="Weight">The sum of the angles.</param>
+    private readonly record struct FacePlanes(Double3 X, Double3 Y, Double3 Z, Double3 Normals, double Weight)
+    {
+        public FacePlanes With(Double3 normal, double angle)
+        {
+            Double3 by = normal * angle;
+            return new FacePlanes(X + (by * normal.X), Y + (by * normal.Y), Z + (by * normal.Z), Normals + by, Weight + angle);
+        }
+
+        /// <summary>Where the point goes so that each of its faces ends 1 behind where it was: exactly, when they lie in
+        /// up to three planes, else as nearly as the least squares have it.</summary>
+        public Double3 Way()
+        {
+            double hold = Weight * Hold;
+            var (x, y, z) = (X + new Double3(hold, 0, 0), Y + new Double3(0, hold, 0), Z + new Double3(0, 0, hold));
+            Double3 yz = Double3.Cross(y, z);
+            double whole = Double3.Dot(x, yz);
+            if (!(whole > 0))
+                return default;
+            Double3 way =
+                ((yz * Normals.X) + (Double3.Cross(z, x) * Normals.Y) + (Double3.Cross(x, y) * Normals.Z)) * (1 / whole);
+            double length = Math.Sqrt(Double3.Dot(way, way));
+            return length > Farthest ? way * (Farthest / length) : way;
+        }
     }
 }

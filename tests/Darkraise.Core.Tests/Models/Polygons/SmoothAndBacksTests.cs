@@ -166,6 +166,55 @@ public sealed class SmoothAndBacksTests
     }
 
     [Fact]
+    public void ATwin_LiesTheOffsetBehindEachFace_WhereThreeUnlikeFacesMeet()
+    {
+        // A corner of a tent: a wide face, a narrow steep one and a third, so that no mean of them is right for all.
+        PolygonMesh tent = Of(
+            [new(0, 0, 0), new(3, 0, -0.5f), new(1, 2, -0.4f), new(-0.5f, 0.6f, -2), new(-1, 3, -1)],
+            [0, 1, 2],
+            [0, 2, 4],
+            [0, 4, 3]
+        );
+
+        PolygonMesh made = new BacksStep(
+            0.01f,
+            24,
+            2,
+            [
+                [],
+            ]
+        ).Run(tent);
+
+        int[][] faces = FacesOf(made);
+        Assert.Equal(6, faces.Length);
+        ReadOnlySpan<Vector3> at = made.Points.Span;
+        for (int face = 0; face < 3; face++)
+        {
+            int[] own = faces[face];
+            Vector3 normal = Vector3.Normalize(Vector3.Cross(at[own[1]] - at[own[0]], at[own[2]] - at[own[0]]));
+            for (int i = 0; i < 3; i++)
+                Assert.Equal(-0.01f, Vector3.Dot(at[faces[face + 3][2 - i]] - at[own[i]], normal), 3e-6f);
+        }
+
+        // A needle's two sides, nearly back to back, would send their edge far away: it goes twice the offset.
+        PolygonMesh needle = Of(
+            [new(0, 0, 0), new(0, 1, 0), new(0.05f, 1, -1), new(0.05f, 0, -1), new(-0.05f, 1, -1), new(-0.05f, 0, -1)],
+            [0, 3, 2, 1],
+            [0, 1, 4, 5]
+        );
+        made = new BacksStep(
+            0.01f,
+            24,
+            2,
+            [
+                [],
+            ]
+        ).Run(needle);
+        Assert.Equal(4, made.Sizes.Length);
+        Assert.Equal(0.02f, Vector3.Distance(made.Points.Span[0], made.Points.Span[FacesOf(made)[2][^1]]), 1e-6f);
+    }
+
+    [Fact]
     public void AFlapSeenInOnePoseAlone_GetsItsBackByThatPose()
     {
         // A lid that lies close on a block, hung at its hinge: opened, its lower side shows.
