@@ -60,13 +60,14 @@ public static class PolygonFormat
     internal static readonly string[] WeightKeys = ["bones", "values"];
     internal static readonly string[] PictureKeys = ["colour", "normals"];
     internal static readonly string[] ViewKeys = ["name", "turn", "up", "size", "light", "parallel", "ground", "fit", "room"];
-    internal static readonly string[] SoftenKeys = ["do", "levels", "clamp"];
+    internal static readonly string[] SoftenKeys = ["do", "levels", "clamp", "crease"];
+    internal static readonly string[] CreaseKeys = ["angle", "soft"];
     internal static readonly string[] EvenNormalsKeys = ["do", "passes", "materials", "rounded"];
     internal static readonly string[] ShadeKeys = ["do", "rays", "distance", "least", "rounded"];
     internal static readonly string[] ReduceKeys = ["do", "triangles"];
     internal static readonly string[] TurnKeys = ["do", "degrees"];
     internal static readonly string[] PlaceKeys = ["do", "height"];
-    internal static readonly string[] WeldKeys = ["do", "share", "bare"];
+    internal static readonly string[] WeldKeys = ["do", "share", "bare", "middle"];
     internal static readonly string[] SplitKeys = ["do", "parts", "part"];
     internal static readonly string[] MendKeys = ["do", "share", "hole", "piece"];
     internal static readonly string[] TurnOutKeys = ["do"];
@@ -223,6 +224,13 @@ public static class PolygonFormat
           do             "soften"
           levels         1 to 3; 1 when missing
           clamp          names of UV layers whose values are held within 0 to 1 afterwards; none when missing
+          crease         { "angle": …, "soft": … }, the edges that stay sharp; none when missing
+
+        Keys of crease; angle has to be there:
+          angle          0 to 180: edges stay sharp where two faces meet at more degrees than this; those of a flat sheet
+                         meet at 0, those of a cube at 90
+          soft           { "a mark": 0.25, … }: edges of which a face on either side has the mark are only so sharp, from 0,
+                         not at all, to 1, for ever: 0.25 rounds a little less than 0. Of two marks the softer counts
 
         Step evenNormals: evens the normals out, so that folds and coarse faces shade as one gently bent surface.
           do             "evenNormals"
@@ -262,6 +270,8 @@ public static class PolygonFormat
                          joins only points on one place
           bare           true or false: whether only the shape and the bones stay, without UVs, colours, normals and
                          materials; false when missing
+          middle         true or false: whether points that become one go to the middle of their places, not all to the
+                         first of them; false when missing
 
         Step mend: makes the mesh whole. It joins points as weld does, closes small holes, takes fins and walls inside that
         hang at an edge of more than two faces, gives surfaces that only touch points of their own, and takes loose scraps.

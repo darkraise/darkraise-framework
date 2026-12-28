@@ -23,7 +23,38 @@ internal static class PolygonWeld
         if (step.Bare)
             mesh = mesh.Bare();
         int[] stands = Join(mesh, step.Share * mesh.Largest(), cancellationToken);
+        if (step.Middle)
+            mesh = mesh.With(points: Middles(mesh.Points.Span, stands));
         return Rebuilt(mesh.With(skin: mesh.Skin?.Joined(stands)), stands, cancellationToken);
+    }
+
+    /// <summary>The points, each that others stand with in the middle of their places; a place counts once.</summary>
+    private static Vector3[] Middles(ReadOnlySpan<Vector3> points, int[] stands)
+    {
+        var places = new Dictionary<int, List<Vector3>>();
+        for (int i = 0; i < stands.Length; i++)
+        {
+            if (stands[i] != i && points[i] != points[stands[i]])
+                places.TryAdd(stands[i], [points[stands[i]]]);
+        }
+
+        Vector3[] moved = points.ToArray();
+        for (int i = 0; i < stands.Length; i++)
+        {
+            if (places.TryGetValue(stands[i], out List<Vector3>? all) && !all.Contains(points[i]))
+                all.Add(points[i]);
+        }
+
+        foreach ((int point, List<Vector3> all) in places)
+        {
+            // Against the first, so that points far out lose no digits.
+            Double3 off = default;
+            foreach (Vector3 place in all)
+                off += new Double3(place) - new Double3(all[0]);
+            moved[point] = (new Double3(all[0]) + (off * (1.0 / all.Count))).ToSingle();
+        }
+
+        return moved;
     }
 
     /// <summary>

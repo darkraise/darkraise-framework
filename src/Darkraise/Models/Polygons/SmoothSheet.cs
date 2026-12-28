@@ -9,7 +9,15 @@ namespace Darkraise.Models.Polygons;
 /// <param name="width">How many numbers a point has.</param>
 /// <param name="straightBorders">Whether borders stay as they are; else they bend smoothly between their corners.</param>
 /// <param name="kinds">What becomes of each point: <see cref="FaceGraph.Kinds"/> of the first level, handed on by each.</param>
-internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, bool straightBorders, PointKind[] kinds)
+/// <param name="sharp">The sharpness of each edge as <see cref="Creases"/> has it, or null when none is a crease.</param>
+internal sealed class SmoothSheet(
+    FaceGraph graph,
+    double[] values,
+    int width,
+    bool straightBorders,
+    PointKind[] kinds,
+    double[]? sharp = null
+)
 {
     // The place of each corner within its face.
     private readonly int[] _places = Places(graph.Sizes, graph.Corners.Length);
@@ -28,6 +36,10 @@ internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, b
         bool straightBorders,
         CancellationToken cancellationToken
     ) => new(graph, values, width, straightBorders, graph.Kinds(straightBorders, cancellationToken));
+
+    /// <summary>The same sheet with creases.</summary>
+    /// <param name="sharpness">The sharpness of each edge.</param>
+    public SmoothSheet With(double[] sharpness) => new(graph, values, width, straightBorders, kinds, sharpness);
 
     /// <summary>The number of points one level on.</summary>
     public long RefinedPoints => (long)graph.PointCount + graph.EdgeEnds.Count + graph.Sizes.Length;
@@ -64,10 +76,20 @@ internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, b
                 Clear(edgePoints, edge);
             Add(edgePoints, edge, values, a, border ? 0.5 : 0.25);
             Add(edgePoints, edge, values, b, border ? 0.5 : 0.25);
+            if (sharp is not null && !border && sharp[edge] > 0)
+            {
+                double share = Math.Min(1, sharp[edge]);
+                for (int i = edge * width; i < (edge + 1) * width; i++)
+                    edgePoints[i] *= 1 - share;
+                Add(edgePoints, edge, values, a, share / 2);
+                Add(edgePoints, edge, values, b, share / 2);
+            }
         }
 
         (int[] valence, int[] facesAt) = Count();
         double[] oldPoints = OldPoints(valence, facesAt, facePoints, faceOf);
+        if (sharp is not null)
+            Crease(oldPoints, valence, facesAt, facePoints, faceOf);
         double[] refined =
         [
             .. onLimit ? OldOnLimit(valence, oldPoints, edgePoints, facePoints, faceOf) : oldPoints,
@@ -93,8 +115,9 @@ internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, b
         );
         int[] squares = new int[corners.Length];
         Array.Fill(squares, 4);
+        var finer = FaceGraph.Of(newCorners, squares, refined.Length / width, cancellationToken);
         return new SmoothSheet(
-            FaceGraph.Of(newCorners, squares, refined.Length / width, cancellationToken),
+            finer,
             refined,
             width,
             straightBorders,
@@ -108,8 +131,131 @@ internal sealed class SmoothSheet(FaceGraph graph, double[] values, int width, b
                         : PointKind.Border
                     ),
                 .. Enumerable.Repeat(PointKind.Inside, sizes.Length),
-            ]
+            ],
+            sharp is null ? null : Halves(finer, points, points + edges)
         );
+    }
+
+    /// <summary>The values where endless levels would take them, for a sheet with creases whose faces are all squares.</summary>
+    /// <param name="level">How many levels it is from the first.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    public double[] OnLimit(int level, CancellationToken cancellationToken)
+    {
+        double[] limit = [.. values];
+        (int[] firstEdge, int[] edgesAt) = Gathered(graph.EdgeEnds.SelectMany(ends => new[] { ends.A, ends.B }));
+        (int[] firstCorner, int[] cornersAt) = Gathered(graph.Corners);
+        var ring = new CreaseRing(width);
+        int[] number = new int[graph.EdgeEnds.Count];
+        for (int point = 0; point < kinds.Length; point++)
+        {
+            if ((point & 0xFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            if (kinds[point] == PointKind.Fixed)
+                continue;
+            Span<int> spokes = edgesAt.AsSpan(firstEdge[point]..firstEdge[point + 1]);
+            Span<int> corners = cornersAt.AsSpan(firstCorner[point]..firstCorner[point + 1]);
+            ring.Begin(At(point), spokes.Length, corners.Length);
+            for (int i = 0; i < spokes.Length; i++)
+            {
+                int edge = spokes[i] / 2;
+                (int a, int b) = graph.EdgeEnds[edge];
+                number[edge] = i;
+                ring.AddSpoke(At(a == point ? b : a), sharp?[edge] ?? 0, graph.IsBorder(edge));
+            }
+
+            foreach (int corner in corners)
+            {
+                int square = corner & ~3;
+                ring.AddFace(
+                    number[graph.Edge[corner]],
+                    number[graph.Edge[square + ((corner + 3) & 3)]],
+                    At(graph.Corners[square + ((corner + 2) & 3)])
+                );
+            }
+
+            Creases.OnLimit(ring, level, limit.AsSpan(point * width, width));
+        }
+
+        return limit;
+    }
+
+    private ReadOnlySpan<double> At(int point) => values.AsSpan(point * width, width);
+
+    /// <summary>For each point where its entries begin, and the places of all entries, point after point.</summary>
+    private (int[] First, int[] Places) Gathered(IEnumerable<int> pointOf)
+    {
+        int[] of = [.. pointOf];
+        int[] first = new int[kinds.Length + 1];
+        foreach (int point in of)
+            first[point + 1]++;
+        for (int point = 0; point < kinds.Length; point++)
+            first[point + 1] += first[point];
+        int[] next = [.. first];
+        int[] places = new int[of.Length];
+        for (int i = 0; i < of.Length; i++)
+            places[next[of[i]]++] = i;
+        return (first, places);
+    }
+
+    /// <summary>The sharpness of the edges one level on: each half has what is left of its edge's.</summary>
+    /// <param name="finer">The faces one level on.</param>
+    /// <param name="middles">The point in the middle of the first edge; those of the others follow.</param>
+    /// <param name="end">The number after the last of them.</param>
+    private double[] Halves(FaceGraph finer, int middles, int end)
+    {
+        double[] left = new double[finer.EdgeEnds.Count];
+        for (int edge = 0; edge < left.Length; edge++)
+        {
+            (int a, int b) = finer.EdgeEnds[edge];
+            if (a < middles && b >= middles && b < end)
+                left[edge] = Creases.After(sharp![b - middles]);
+        }
+
+        return left;
+    }
+
+    /// <summary>Moves the points at which creases meet as these ask for it.</summary>
+    private void Crease(double[] moved, int[] valence, int[] facesAt, double[] facePoints, int[] faceOf)
+    {
+        bool[] creased = new bool[kinds.Length];
+        for (int edge = 0; edge < sharp!.Length; edge++)
+        {
+            if (graph.IsBorder(edge) || !(sharp[edge] > 0))
+                continue;
+            (int a, int b) = graph.EdgeEnds[edge];
+            creased[a] = creased[b] = true;
+        }
+
+        (int[] first, int[] edgesAt) = Gathered(graph.EdgeEnds.SelectMany(ends => new[] { ends.A, ends.B }));
+        double[] spokes = new double[valence.Max()];
+        var rules = new CreaseRule[kinds.Length];
+        for (int point = 0; point < kinds.Length; point++)
+        {
+            creased[point] &= kinds[point] != PointKind.Fixed;
+            if (!creased[point])
+                continue;
+            for (int i = 0; i < valence[point]; i++)
+                spokes[i] = Sharpness(edgesAt[first[point] + i] / 2);
+            CreaseRule rule = rules[point] = Creases.RuleOf(spokes.AsSpan(0, valence[point]));
+            double n = valence[point];
+            Clear(moved, point);
+            Add(moved, point, values, point, (rule.Smooth * (n - 2) / n) + (rule.Along * 0.75) + rule.Stays);
+            for (int i = 0; i < valence[point]; i++)
+            {
+                (int a, int b) = graph.EdgeEnds[edgesAt[first[point] + i] / 2];
+                double share = (rule.Smooth / (n * n)) + (spokes[i] > rule.Over ? rule.Along / 8 : 0);
+                Add(moved, point, values, a == point ? b : a, share);
+            }
+        }
+
+        for (int corner = 0; corner < faceOf.Length; corner++)
+        {
+            int point = graph.Corners[corner];
+            if (creased[point])
+                Add(moved, point, facePoints, faceOf[corner], rules[point].Smooth / ((double)valence[point] * facesAt[point]));
+        }
+
+        double Sharpness(int edge) => graph.IsBorder(edge) ? Creases.Endless : sharp[edge];
     }
 
     /// <summary>

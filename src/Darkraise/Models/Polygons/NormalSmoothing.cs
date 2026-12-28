@@ -169,7 +169,7 @@ public static class NormalSmoothing
     }
 
     /// <summary>The direction a face looks, whether it is flat or not; zero without an area.</summary>
-    private static Double3 FaceNormal(ReadOnlySpan<int> face, ReadOnlySpan<Vector3> points)
+    internal static Double3 FaceNormal(ReadOnlySpan<int> face, ReadOnlySpan<Vector3> points)
     {
         // Against its first corner, so that a small face far from the middle loses no digits.
         var origin = new Double3(points[face[0]]);

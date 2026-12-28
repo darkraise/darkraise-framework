@@ -123,6 +123,38 @@ public sealed class PolygonWorkTests
         Assert.Equal(new Vector3(1, 1, 0), far.Points.Span[2]);
     }
 
+    [Theory]
+    [InlineData("", 1f)]
+    [InlineData(""", "middle": false""", 1f)]
+    [InlineData(""", "middle": true""", 1.0015f)]
+    public void AWeld_BringsPointsToTheFirst_OrToTheMiddleOfTheirPlaces(string key, float x)
+    {
+        // Three points beside each other, two of them on one place, which counts once.
+        PolygonMesh torn = Of(
+            [
+                new(0, 0, 0),
+                new(1, 0, 0),
+                new(0, 1, 0),
+                new(1.003f, 0, 0),
+                new(2, 0, 0),
+                new(1, 1, 0),
+                new(1.003f, 0, 0),
+                new(1, -1, 0),
+                new(2, -1, 0),
+            ],
+            [0, 1, 2],
+            [3, 4, 5],
+            [6, 7, 8]
+        );
+        PolygonStep step = Read($$"""{{Triangle}}, "steps": [{ "do": "weld", "share": 0.005{{key}} }]""").Steps[0];
+
+        PolygonMesh welded = Do(torn, step);
+
+        Assert.Equal(7, welded.Points.Length);
+        Assert.Equal(new Vector3(x, 0, 0), welded.Points.Span[1]);
+        Assert.Equal(step, PolygonMeshFile.Read(Write(new PolygonMeshFile(torn, [step]))).Steps[0]);
+    }
+
     [Fact]
     public void AWeld_KeepsTheSeamsOfTheUvs_UnlessItIsBare()
     {

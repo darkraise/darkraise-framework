@@ -40,6 +40,9 @@ public abstract record PolygonStep
 [Experimental("DRMODEL001")]
 public sealed record SoftenStep(int Levels, IReadOnlyList<string> Clamp) : PolygonStep
 {
+    /// <summary>Which edges stay sharp; none when null.</summary>
+    public PolygonCreases? Crease { get; init; }
+
     /// <inheritdoc/>
     public override string Name => "soften";
 
@@ -50,6 +53,16 @@ public sealed record SoftenStep(int Levels, IReadOnlyList<string> Clamp) : Polyg
         CancellationToken cancellationToken = default
     ) => Subdivision.Soften(mesh, this, limits, cancellationToken);
 }
+
+/// <summary>The edges that stay sharp when a mesh is rounded: those between two faces that meet at a larger angle.</summary>
+/// <param name="Angle">The angle between the ways the faces look, in degrees: 0 for a flat sheet, 90 for a cube.</param>
+/// <param name="Soft">
+/// For edges of which a face on either side has a mark, how sharp they are instead, from 0, not at all, to 1, for ever: a
+/// crease between loses its edge within some levels, so that what the levels end on is rounded a little. Of several marks the
+/// softest counts.
+/// </param>
+[Experimental("DRMODEL001")]
+public sealed record PolygonCreases(double Angle, IReadOnlyList<KeyValuePair<string, double>> Soft);
 
 /// <summary>Evens the normals out, so that folds and coarse faces shade as one gently bent surface.</summary>
 /// <param name="Passes">How many times each normal takes in its neighbours'.</param>
@@ -156,6 +169,9 @@ public sealed record PlaceStep(float Height) : PolygonStep
 [Experimental("DRMODEL001")]
 public sealed record WeldStep(float Share, bool Bare = false) : PolygonStep
 {
+    /// <summary>Whether points that become one go to the middle of their places; else all go to the first.</summary>
+    public bool Middle { get; init; }
+
     /// <inheritdoc/>
     public override string Name => "weld";
 

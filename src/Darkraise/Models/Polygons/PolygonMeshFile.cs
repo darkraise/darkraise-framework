@@ -645,6 +645,17 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 case SoftenStep soften:
                     json.WriteNumber("levels", soften.Levels);
                     Names("clamp", soften.Clamp);
+                    if (soften.Crease is not null)
+                    {
+                        json.WriteStartObject("crease");
+                        json.WriteNumber("angle", soften.Crease.Angle);
+                        json.WriteStartObject("soft");
+                        foreach ((string mark, double crease) in soften.Crease.Soft)
+                            json.WriteNumber(mark, crease);
+                        json.WriteEndObject();
+                        json.WriteEndObject();
+                    }
+
                     break;
                 case EvenNormalsStep even:
                     json.WriteNumber("passes", even.Passes);
@@ -669,6 +680,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     json.WriteNumber("share", weld.Share);
                     if (weld.Bare)
                         json.WriteBoolean("bare", true);
+                    if (weld.Middle)
+                        json.WriteBoolean("middle", true);
                     break;
                 case KeepStep keep:
                     json.WriteString("as", keep.As);
@@ -939,7 +952,10 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 return new SoftenStep(
                     node.Find("levels") is FileNode levels ? Whole(levels, 1, limits.MaxLevels) : 1,
                     KnownNames(node.Find("clamp"), state.Uvs, "UV layer")
-                );
+                )
+                {
+                    Crease = node.Find("crease") is FileNode crease ? ReadCreases(crease, state) : null,
+                };
             case "evenNormals":
                 node.Allow(PolygonFormat.EvenNormalsKeys);
                 return new EvenNormalsStep(
@@ -969,7 +985,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 bool bare = node.Find("bare") is FileNode bareNode && bareNode.Flag();
                 if (bare)
                     state.Bare();
-                return new WeldStep(share, bare);
+                return new WeldStep(share, bare) { Middle = node.Find("middle") is FileNode middle && middle.Flag() };
             case "keep":
                 node.Allow(PolygonFormat.KeepKeys);
                 FileNode under = node.Need("as");
@@ -1160,6 +1176,28 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         return state.Marks.Count <= limits.MaxMarks
             ? mark
             : throw new ModelLimitExceededException($"{named.Place}: allowed are {limits.MaxMarks} marks");
+    }
+
+    private static PolygonCreases ReadCreases(FileNode node, StepsRead state)
+    {
+        node.Allow(PolygonFormat.CreaseKeys);
+        double angle = node.Need("angle").Number(0, 180);
+        if (node.Find("soft") is not FileNode soft)
+            return new PolygonCreases(angle, []);
+        (string Mark, FileNode Crease)[] all = Members(soft, state.Marks.Count);
+        foreach ((string mark, FileNode crease) in all)
+            CheckMark(crease, mark, state);
+        return new PolygonCreases(angle, [.. all.Select(one => KeyValuePair.Create(one.Mark, one.Crease.Number(0, 1)))]);
+    }
+
+    private static void CheckMark(FileNode node, string name, StepsRead state)
+    {
+        if (!state.Marks.Contains(name))
+            throw node.Refuse(
+                state.Marks.Count == 0
+                    ? "no faces are marked before this step"
+                    : $"no faces are marked so; the nearest is '{FileNode.Nearest(name, [.. state.Marks])}'"
+            );
     }
 
     private static PolygonRect[] ReadRects(FileNode node)

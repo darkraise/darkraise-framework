@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging;
 
 namespace Darkraise.Models.Polygons;
 
@@ -18,7 +19,7 @@ public static class Subdivision
     /// edge whose faces make no surface, being three or turned against each other, stays straight with its points.
     /// UV layers are rounded like the mesh inside and stay straight at their borders, a seam and a fold among them; colours
     /// run straight between corners; materials and marks go with their faces. Normals are dropped, for the old ones no
-    /// longer fit.
+    /// longer fit. A new point goes with the bones as the ones it lies between do on the mean.
     /// </summary>
     /// <param name="mesh">The mesh.</param>
     /// <param name="step">How often, and which UV layers are held within 0 to 1 afterwards.</param>
@@ -34,7 +35,6 @@ public static class Subdivision
     )
     {
         ArgumentNullException.ThrowIfNull(mesh);
-        mesh.RefuseBones();
         ArgumentNullException.ThrowIfNull(step);
         limits ??= PolygonLimits.Default;
         ArgumentOutOfRangeException.ThrowIfLessThan(step.Levels, 1, nameof(step));
@@ -52,8 +52,18 @@ public static class Subdivision
             cancellationToken
         );
         SmoothSheet[] uvs = [.. mesh.Uvs.Select(layer => UvSheet(layer.Values.Span, corners, sizes, cancellationToken))];
+        double[]? sharp = step.Crease is null ? null : Sharpness(mesh, places.Graph, step.Crease, cancellationToken);
+        if (sharp is not null)
+        {
+            uvs = [.. uvs.Select(uv => uv.With(OfLayer(uv.Graph, places.Graph, sharp)))];
+            places = places.With(sharp);
+        }
+
         Vector3[]? exact =
-            step.Levels == 1 && HasSmallFans(places.Graph) ? OnPatches(mesh, places, uvs, cancellationToken) : null;
+            sharp is null && step.Levels == 1 && HasSmallFans(places.Graph)
+                ? OnPatches(mesh, places, uvs, cancellationToken)
+                : null;
+        JointInfluences[]? weights = mesh.Skin?.Weights.ToArray();
         double[][] colours = [.. mesh.Colours.Select(layer => Widen<Vector4>(layer.Values.Span))];
         int[] faceOf = [.. Enumerable.Range(0, sizes.Length)];
         for (int level = 1; level <= step.Levels; level++)
@@ -61,26 +71,135 @@ public static class Subdivision
             limits.CheckPoints(places.RefinedPoints, "points after softening");
             for (int i = 0; i < colours.Length; i++)
                 colours[i] = Between(places, colours[i], cancellationToken);
+            if (weights is not null)
+                weights = Between(places.Graph, weights, cancellationToken);
             faceOf = [.. FacesOfCorners(places.Graph.Sizes, faceOf)];
-            bool last = level == step.Levels;
+            bool last = level == step.Levels && sharp is null;
             places = places.Refine(last, cancellationToken);
             for (int i = 0; i < uvs.Length; i++)
                 uvs[i] = uvs[i].Refine(last, cancellationToken);
         }
 
+        double[] points = sharp is null ? places.Values : places.OnLimit(step.Levels, cancellationToken);
+        double[][] layers = [.. uvs.Select(uv => sharp is null ? uv.Values : uv.OnLimit(step.Levels, cancellationToken))];
         return new PolygonMesh
         {
             Name = mesh.Name,
-            Points = exact ?? Narrow<Vector3>(places.Values),
+            Points = exact ?? Narrow<Vector3>(points),
             Sizes = places.Graph.Sizes,
             Corners = places.Graph.Corners,
             Materials = mesh.Materials,
             FaceMaterials = mesh.FaceMaterials.Length == 0 ? default : Take(mesh.FaceMaterials.Span, faceOf),
-            Uvs = [.. mesh.Uvs.Select((layer, i) => layer with { Values = ByCorner(uvs[i], step.Clamp.Contains(layer.Name)) })],
+            Uvs =
+            [
+                .. mesh.Uvs.Select(
+                    (layer, i) =>
+                        layer with
+                        {
+                            Values = ByCorner(uvs[i].Graph.Corners, layers[i], step.Clamp.Contains(layer.Name)),
+                        }
+                ),
+            ],
             Colours = [.. mesh.Colours.Select((layer, i) => layer with { Values = Narrow<Vector4>(colours[i]) })],
             Marks = [.. mesh.Marks.Select(mark => mark with { Faces = Take(mark.Faces.Span, faceOf) })],
             Nodes = mesh.Nodes,
+            Skin = mesh.Skin?.With(weights!),
         };
+    }
+
+    /// <summary>The sharpness of each edge, or null when none is a crease.</summary>
+    private static double[]? Sharpness(
+        PolygonMesh mesh,
+        FaceGraph graph,
+        PolygonCreases creases,
+        CancellationToken cancellationToken
+    )
+    {
+        double least = Math.Cos(double.DegreesToRadians(creases.Angle));
+        (ReadOnlyMemory<bool> Faces, double Crease)[] soft =
+        [
+            .. creases.Soft.Select(one =>
+                (
+                    mesh.Marks.FirstOrDefault(mark => mark.Name == one.Key)?.Faces
+                        ?? throw new MalformedFileException($"no faces are marked '{one.Key}'"),
+                    one.Value
+                )
+            ),
+        ];
+        double[] sharp = new double[graph.EdgeEnds.Count];
+        int[] seen = new int[sharp.Length];
+        Array.Fill(seen, -1);
+        bool any = false;
+        var normals = new Double3[graph.Sizes.Length];
+        int first = 0;
+        for (int face = 0; face < normals.Length; first += graph.Sizes[face++])
+        {
+            if ((face & 0xFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            normals[face] = NormalSmoothing.FaceNormal(graph.Corners.AsSpan(first, graph.Sizes[face]), mesh.Points.Span).Unit();
+            for (int corner = first; corner < first + graph.Sizes[face]; corner++)
+            {
+                int edge = graph.Edge[corner];
+                if (graph.IsBorder(edge))
+                    continue;
+                int other = seen[edge];
+                seen[edge] = face;
+                // A face without area looks no way, and so meets none at an angle.
+                if (other < 0 || normals[face] == default || normals[other] == default)
+                    continue;
+                if (!(Double3.Dot(normals[face], normals[other]) < least))
+                    continue;
+                double crease = 1;
+                foreach ((ReadOnlyMemory<bool> faces, double softer) in soft)
+                {
+                    if (faces.Span[face] || faces.Span[other])
+                        crease = Math.Min(crease, softer);
+                }
+
+                sharp[edge] = Creases.Sharpness(crease);
+                any |= crease > 0;
+            }
+        }
+
+        return any ? sharp : null;
+    }
+
+    /// <summary>The same for the edges of a UV layer: they lie on those of the mesh.</summary>
+    private static double[] OfLayer(FaceGraph layer, FaceGraph mesh, double[] sharp)
+    {
+        double[] of = new double[layer.EdgeEnds.Count];
+        for (int corner = 0; corner < layer.Edge.Length; corner++)
+            of[layer.Edge[corner]] = sharp[mesh.Edge[corner]];
+        return of;
+    }
+
+    /// <summary>One level of the weights: a point's own, then the mean of an edge's two ends, then that of a face.</summary>
+    private static JointInfluences[] Between(FaceGraph graph, JointInfluences[] weights, CancellationToken cancellationToken)
+    {
+        var refined = new JointInfluences[weights.Length + graph.EdgeEnds.Count + graph.Sizes.Length];
+        weights.CopyTo(refined, 0);
+        var mix = new SkinMix();
+        int next = weights.Length;
+        foreach ((int a, int b) in graph.EdgeEnds)
+        {
+            if ((next & 0xFFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            mix.Add(weights[a]);
+            mix.Add(weights[b]);
+            refined[next++] = mix.Take();
+        }
+
+        int corner = 0;
+        foreach (int size in graph.Sizes)
+        {
+            if ((next & 0xFFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            for (int end = corner + size; corner < end; corner++)
+                mix.Add(weights[graph.Corners[corner]]);
+            refined[next++] = mix.Take();
+        }
+
+        return refined;
     }
 
     private static bool HasSmallFans(FaceGraph graph)
@@ -242,13 +361,12 @@ public static class Subdivision
         return taken;
     }
 
-    private static Vector2[] ByCorner(SmoothSheet sheet, bool clamp)
+    private static Vector2[] ByCorner(int[] corners, double[] uvs, bool clamp)
     {
-        int[] corners = sheet.Graph.Corners;
         var values = new Vector2[corners.Length];
         for (int i = 0; i < values.Length; i++)
         {
-            var uv = new Vector2((float)sheet.Values[corners[i] * 2], (float)sheet.Values[(corners[i] * 2) + 1]);
+            var uv = new Vector2((float)uvs[corners[i] * 2], (float)uvs[(corners[i] * 2) + 1]);
             values[i] = clamp ? Vector2.Clamp(uv, Vector2.Zero, Vector2.One) : uv;
         }
 

@@ -19,6 +19,7 @@ public sealed class PolygonFormatTests
             ("Keys of pictures", PolygonFormat.PictureKeys),
             ("Keys of a view", PolygonFormat.ViewKeys),
             ("Step soften", PolygonFormat.SoftenKeys),
+            ("Keys of crease", PolygonFormat.CreaseKeys),
             ("Step evenNormals", PolygonFormat.EvenNormalsKeys),
             ("Step shade", PolygonFormat.ShadeKeys),
             ("Step reduce", PolygonFormat.ReduceKeys),

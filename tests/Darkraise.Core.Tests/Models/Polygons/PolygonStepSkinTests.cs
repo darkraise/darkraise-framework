@@ -23,6 +23,8 @@ public sealed class PolygonStepSkinTests
         [typeof(BakeStep)] = new BakeStep("source", 8),
         [typeof(ShadeStep)] = new ShadeStep(4, 1, 0),
         [typeof(EvenNormalsStep)] = new EvenNormalsStep(1, ["a"]),
+        // Its edges stay, and with them its height.
+        [typeof(SoftenStep)] = new SoftenStep(2, []) { Crease = new PolygonCreases(45, []) },
         // What these change is in PolygonBoneStepsTests.
         [typeof(BonesStep)] = new BonesStep([], 0, [], [], [], []),
         [typeof(PoseStep)] = new PoseStep([], [new PolygonTurn("foot", 'z', 90)]),
@@ -30,7 +32,7 @@ public sealed class PolygonStepSkinTests
         [typeof(MarkStep)] = new MarkStep("m") { Bones = ["head"] },
     };
 
-    private static readonly Type[] Refuse = [typeof(SoftenStep), typeof(ReduceStep)];
+    private static readonly Type[] Refuse = [typeof(ReduceStep)];
 
     public static TheoryData<string> Names => [.. Keeps.Keys.Select(type => type.Name)];
 
@@ -84,10 +86,7 @@ public sealed class PolygonStepSkinTests
     [MemberData(nameof(AllNames))]
     public void AfterAStep_TheMarkedFacesAreThoseAboveTheMiddleStill(string name)
     {
-        PolygonStep step =
-            name == nameof(SoftenStep) ? new SoftenStep(1, [])
-            : name == nameof(ReduceStep) ? new ReduceStep(36)
-            : Keeps.Single(pair => pair.Key.Name == name).Value;
+        PolygonStep step = name == nameof(ReduceStep) ? new ReduceStep(36) : Keeps.Single(pair => pair.Key.Name == name).Value;
         PolygonMesh figure = step is SplitStep ? Row() : Figure();
         // Two of five storeys and the top.
         figure = figure.With(marks: [new PolygonMark("high", Heights(figure).Select(z => z > 3).ToArray())]);
@@ -204,16 +203,14 @@ public sealed class PolygonStepSkinTests
         Assert.Equal(Count, new MendStep(0, 32, 0).Run(Of(points, faces), cancellationToken: stop.Token).TriangleCount);
     }
 
-    [Theory]
-    [InlineData("soften")]
-    [InlineData("reduce")]
-    public void AStepThatCannotKeepBonesYet_RefusesThem_ByItsName(string name)
+    [Fact]
+    public void AStepThatCannotKeepBonesYet_RefusesThem_ByItsName()
     {
-        PolygonStep step = name == "soften" ? new SoftenStep(1, []) : new ReduceStep(4);
+        PolygonStep step = new ReduceStep(4);
 
         string said = Assert.Throws<MalformedFileException>(() => new PolygonWork(Figure()).Do(step)).Message;
 
-        Assert.StartsWith($"steps[0]: {name}: ", said);
+        Assert.StartsWith("steps[0]: reduce: ", said);
         Assert.Contains("bones", said);
         Assert.Contains("bones", Assert.Throws<MalformedFileException>(() => step.Run(Figure())).Message);
     }
