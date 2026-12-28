@@ -326,9 +326,10 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // The positioning scheme: an anonymous box shares its parent's style object but is never positioned itself.
     internal string Position => IsAnonymous ? "static" : Style.PositionScheme();
 
-    // A transformed box is the containing block of its absolute and fixed descendants (CSS Transforms 1 §3); an inline
-    // box takes no transform.
-    internal bool IsTransformed => Kind is BoxKind.Block or BoxKind.Atomic && !IsAnonymous && Style.HasTransform();
+    // A transformed or filtered box is the containing block of its absolute and fixed descendants (CSS Transforms 1 §3,
+    // Filter Effects 1 §5); an inline box takes no transform.
+    internal bool HoldsFixed =>
+        Kind is BoxKind.Block or BoxKind.Atomic && !IsAnonymous && (Style.HasTransform() || Style.HasFilter());
 
     internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow;
 

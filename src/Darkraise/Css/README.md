@@ -75,6 +75,9 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   (`tests/Darkraise.Core.Tests/Css/Values/CssChromeVerdicts.cs`), but for values outside D3: 3D transforms,
   `clip-path` shapes other than `inset()`, `subgrid`, gradient interpolation
   spaces and the system fonts of `font`.
+- `filter` and `backdrop-filter` take every filter function, 64 at most and together at most 1,024 px of reach; `url()`, a
+  filter of the page's own, is reported. `mix-blend-mode`, `isolation` and the `mask` properties (their `-webkit-` names
+  too) take Chrome's values, but for `mask-mode: luminance` and an SVG `mask` element, which are reported.
 - `@font-face` descriptors are `CssDescriptors.Parse`; `unicode-range` is accepted and covers every character.
 
 ## Selectors
@@ -175,7 +178,7 @@ string size = style.GetPropertyValue("font-size");
   attributes no selector with that state fits.
 - A restyle compares each element's new style with its old one, the styles of its pseudo-elements too, and counts in
   `Versions` what the difference asks for: a new layout, the scrollable areas measured again (a transform that moves), or
-  painting alone (colours, backgrounds, shadows, outlines, `opacity`, `visibility`, `z-index`, decorations). A property
+  painting alone (colours, backgrounds, shadows, outlines, `opacity`, `visibility`, `z-index`, masks, blend modes, decorations). A property
   not known to be read after layout alone asks for a layout (`CssProperty.Impact`), as do an attribute layout may read, a
   text and an element that came or went.
 - What the subset leaves out is recorded for the page report (D4): unknown properties and at-rules, unsupported

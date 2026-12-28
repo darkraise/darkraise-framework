@@ -32,7 +32,7 @@ internal static class Positioning
 
     // Whether an out-of-flow box right inside this one is placed in it.
     internal static bool Contains(LayoutBox box, LayoutBox child) =>
-        box.IsTransformed || (IsPositioned(box) && child.Style.PositionScheme() != "fixed");
+        box.HoldsFixed || (IsPositioned(box) && child.Style.PositionScheme() != "fixed");
 
     private static bool IsPositioned(LayoutBox box) => box.Position is "relative" or "absolute" or "fixed" or "sticky";
 
@@ -41,7 +41,7 @@ internal static class Positioning
     {
         float x = originX + box.X;
         float y = originY + box.Y;
-        bool transformed = box.IsTransformed;
+        bool transformed = box.HoldsFixed;
         if (transformed || IsPositioned(box))
         {
             var padding = new LayoutRect(x + box.Border.Left, y + box.Border.Top, box.ClientWidth, box.ClientHeight);

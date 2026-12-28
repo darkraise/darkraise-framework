@@ -767,7 +767,7 @@ internal sealed partial class DomBindings
         for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
         {
             Heap.Step();
-            if (e.LocalName == "body" || layout.BoxOf(e) is { } box && (box.Position != "static" || box.IsTransformed))
+            if (e.LocalName == "body" || layout.BoxOf(e) is { } box && (box.Position != "static" || box.HoldsFixed))
                 return e;
             if (isStatic && e.LocalName is "td" or "th" or "table")
                 return e;

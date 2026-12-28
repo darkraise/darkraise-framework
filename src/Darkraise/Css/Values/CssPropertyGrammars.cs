@@ -590,6 +590,75 @@ internal static class CssPropertyGrammars
         CommaList(r => Shadow(r, box: false))
     );
 
+    internal const string BlendModes =
+        "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion "
+        + "hue saturation color luminosity plus-lighter";
+
+    // A <filter-function> list. A url() names an svg filter, which nothing draws, so that the declaration is reported.
+    internal static CssValue? Filter(CssValueReader reader)
+    {
+        if (reader.TryKeyword("none"))
+            return CssKeyword.None;
+        var functions = new List<CssValue>();
+        while (FilterFunction(reader) is { } function)
+            functions.Add(function);
+        return functions.Count == 0 ? null : new CssValueList(functions, CssSeparator.Space);
+    }
+
+    private static CssFunctionValue? FilterFunction(CssValueReader reader)
+    {
+        if (reader.Peek is not CssFunction function)
+            return null;
+        string name = CssValueReader.Lower(function.Name);
+        var arguments = new CssValueReader(function.Arguments);
+        CssValue? value;
+        switch (name)
+        {
+            case "blur":
+                value = CssGrammar.Length(arguments, nonNegative: true);
+                break;
+            case "hue-rotate":
+                value = CssGrammar.Angle(arguments, unitlessZero: true);
+                break;
+            case "drop-shadow":
+                value = Shadow(arguments, box: false);
+                if (value is null)
+                    return null;
+                break;
+            case "brightness" or "contrast" or "saturate":
+                value = Amount(arguments, isShare: false);
+                break;
+            case "grayscale" or "sepia" or "invert" or "opacity":
+                value = Amount(arguments, isShare: true);
+                break;
+            default:
+                return null;
+        }
+        if (!arguments.AtEnd)
+            return null;
+        reader.Next();
+        return new CssFunctionValue(name, value is null ? [] : [value]);
+    }
+
+    private static CssNumeric? Amount(CssValueReader reader, bool isShare)
+    {
+        if (CssGrammar.NumberOrPercentage(reader) is not { } amount)
+            return null;
+        return isShare && amount.IsLiteral(out double value, out CssUnit unit) && value > (unit == CssUnit.Percent ? 100 : 1)
+            ? CssNumeric.Number(1)
+            : amount;
+    }
+
+    internal static readonly Func<CssValueReader, CssValue?> MaskClip = Keywords("border-box padding-box content-box no-clip");
+
+    // With the names the prefixed property had for the same.
+    internal static readonly Func<CssValueReader, CssValue?> MaskComposite = Keywords(
+        "add subtract intersect exclude source-over source-out source-in xor"
+    );
+
+    // A mask read by its luminance is not drawn, so that asking for one is reported.
+    internal static readonly Func<CssValueReader, CssValue?> MaskMode = Keywords("match-source alpha");
+
     internal static CssValue? Transform(CssValueReader reader)
     {
         if (reader.TryKeyword("none"))

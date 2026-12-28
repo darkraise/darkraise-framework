@@ -256,12 +256,22 @@ z-index layers, its in-flow blocks' backgrounds and borders, its inline content 
 replaced content, and flex and grid items, each atomically), its positioned boxes and zero z-index layers in tree
 order, its positive z-index layers, and last its outlines. A stacking context comes from the root, a positioned box
 with a z-index, a fixed or sticky box, `opacity` below 1, a `transform` (or `translate`, `rotate`, `scale`),
-`clip-path`, or a z-index on a flex or grid item. Groups (`PushClipItem`, `PushTextClipItem`, `PushScrollItem`, `PushOpacityItem`,
-`PushTransformItem`) open around what they apply to and close with a `PopItem`; a layer painted out of tree order gets
+`clip-path`, a `filter`, a `backdrop-filter`, a mask, a `mix-blend-mode`, `isolation: isolate`, or a z-index on a flex or
+grid item. Groups (`PushClipItem`, `PushTextClipItem`, `PushScrollItem`, `PushOpacityItem`,
+`PushTransformItem`, `PushLayerItem`) open around what they apply to and close with a `PopItem`; a layer painted out of tree order gets
 the overflow clips of the ancestors its containing block chain passes through, so an absolutely positioned box escapes
 a clipping box that does not contain it, and a fixed box held by the viewport escapes all. The top layer (the modal dialogs
 `DocumentLayout.Run` is given, each on its `::backdrop`) is laid out in the viewport and painted after the root's stacking
 context, whatever the dialog's element is inside; the backdrop hits as its dialog.
+
+A `PushLayerItem` holds what is drawn into a picture first: its `Filters` in their order (a blur, a drop shadow, or a colour
+matrix for all the others), its `Mask`'s layers as gradient and image items, its opacity and blend mode, and the
+`BackdropFilters` of what is under its box. A host draws, in this order, the filtered backdrop, the filtered content on it,
+keeps of both what the mask covers, and lays the result on the page with the opacity and the blend mode; one that cannot
+draws the items as they are. `IsReadInside` tells that something inside blends with the layer. A `filter` holds the fixed boxes in
+it, as a transform does. The root's filter, mask and opacity apply to the page's background but not to the canvas under it.
+A mask image that failed to load, or `none` beside another layer, covers nothing, as in Chrome. A hit counts what a mask or a
+filter hides.
 
 The items: the canvas (the `Canvas` colour, then the root's background, or the body's when the root has none),
 `FillItem`, `BorderItem` (outlines too), `BoxShadowItem` (outer ones under the background, inset ones over it),

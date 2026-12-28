@@ -329,6 +329,35 @@ internal static class CssProperties
         L("rotate", false, "none", G.Rotate);
         L("clip-path", false, "none", G.ClipPath);
         L("clip", false, "auto", G.Clip);
+        L("filter", false, "none", G.Filter);
+        L("backdrop-filter", false, "none", G.Filter);
+        L("mix-blend-mode", false, "normal", G.Keywords(CssPropertyGrammars.BlendModes));
+        L("isolation", false, "auto", G.Keywords("auto isolate"));
+        L("mask-image", false, "none", G.CommaList(G.ImageOrNone));
+        L("-webkit-mask-position-x", false, "0%", G.CommaList(G.PositionAxis(horizontal: true)));
+        L("-webkit-mask-position-y", false, "0%", G.CommaList(G.PositionAxis(horizontal: false)));
+        L("mask-size", false, "auto", G.CommaList(G.BackgroundSize));
+        L("mask-repeat", false, "repeat", G.CommaList(G.BackgroundRepeat));
+        L("mask-origin", false, "border-box", G.CommaList(G.VisualBox));
+        L("mask-clip", false, "border-box", G.CommaList(G.MaskClip));
+        L("mask-composite", false, "add", G.CommaList(G.MaskComposite));
+        L("mask-mode", false, "match-source", G.CommaList(G.MaskMode));
+        Shorthand("mask-position", ["-webkit-mask-position-x", "-webkit-mask-position-y"], S.BackgroundPosition);
+        Shorthand(
+            "mask",
+            [
+                "mask-image",
+                "-webkit-mask-position-x",
+                "-webkit-mask-position-y",
+                "mask-size",
+                "mask-repeat",
+                "mask-origin",
+                "mask-clip",
+                "mask-composite",
+                "mask-mode",
+            ],
+            S.Mask
+        );
 
         // Fonts and text.
         L("font-style", true, "normal", G.FontStyle);
@@ -524,8 +553,17 @@ internal static class CssProperties
         "flex-grow",
         "flex-shrink",
         "flex-wrap",
+        "filter",
         "font-feature-settings",
         "justify-content",
+        "mask",
+        "mask-clip",
+        "mask-composite",
+        "mask-image",
+        "mask-origin",
+        "mask-position",
+        "mask-repeat",
+        "mask-size",
         "opacity",
         "order",
         "transform",
@@ -549,6 +587,10 @@ internal static class CssProperties
             "user-select" or "pointer-events" or "accent-color" or "color-scheme" => StyleImpact.Paint,
             "fill" or "stroke" or "stroke-width" or "x" or "y" or "cx" or "cy" or "r" or "rx" or "ry" => StyleImpact.Paint,
             "transform" or "transform-origin" or "transform-box" or "translate" or "rotate" or "scale" => StyleImpact.Overflow,
+            "filter" or "backdrop-filter" => StyleImpact.Overflow,
+            "mix-blend-mode" or "isolation" => StyleImpact.Paint,
+            _ when name.StartsWith("mask-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("-webkit-mask-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("animation-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("scroll-margin-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("background-", StringComparison.Ordinal) => StyleImpact.Paint,

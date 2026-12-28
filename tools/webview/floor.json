@@ -38,6 +38,9 @@
       "background-position-x", "background-position-y", "background-repeat", "background-clip", "background-origin",
       "box-shadow", "text-shadow", "outline", "outline-width", "outline-style", "outline-color", "outline-offset",
       "transform", "transform-origin", "translate", "scale", "rotate", "clip-path",
+      "filter", "-webkit-filter", "backdrop-filter", "mix-blend-mode", "isolation",
+      "mask", "mask-image", "mask-size", "mask-position", "mask-repeat", "mask-origin", "mask-clip", "mask-composite",
+      "mask-mode", "-webkit-mask", "-webkit-mask-image", "-webkit-mask-size", "-webkit-mask-position", "-webkit-mask-repeat",
       "font", "font-family", "font-size", "font-weight", "font-style", "font-variant", "font-variant-numeric",
       "font-feature-settings", "font-stretch", "line-height", "letter-spacing", "word-spacing",
       "text-align", "text-indent", "text-transform", "text-decoration", "text-decoration-line", "text-decoration-style",
@@ -64,7 +67,8 @@
       "attr", "counter", "counters", "color-mix", "url", "linear-gradient", "radial-gradient", "conic-gradient", "repeating-linear-gradient",
       "repeating-radial-gradient", "repeating-conic-gradient", "repeat", "minmax", "translate", "translateX",
       "translateY", "scale", "scaleX", "scaleY", "rotate", "skew", "skewX", "skewY", "matrix", "inset",
-      "cubic-bezier", "steps", "format", "local", "rect"
+      "cubic-bezier", "steps", "format", "local", "rect",
+      "blur", "brightness", "contrast", "drop-shadow", "grayscale", "hue-rotate", "invert", "opacity", "saturate", "sepia"
     ],
     "atRules": ["media", "supports", "font-face", "keyframes", "import", "layer"],
     "ignoredAtRules": ["page", "charset"],

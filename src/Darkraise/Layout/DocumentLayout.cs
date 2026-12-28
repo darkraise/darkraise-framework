@@ -469,7 +469,7 @@ internal sealed class DocumentLayout
             // A sticky child of the scroll container itself is held inside its whole scrollable area (Chrome).
             content = inner.Area;
         }
-        if (box.Position is not ("static" or "") || box.IsTransformed)
+        if (box.Position is not ("static" or "") || box.HoldsFixed)
             _shifts[box] = (shiftX, shiftY, inner);
         float x = originX + box.X;
         float y = originY + box.Y;

@@ -4,6 +4,7 @@ using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
+using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Layout.Painting;
@@ -35,6 +36,9 @@ internal sealed class DisplayListBuilder
     private readonly List<DisplayItem> _groups = [];
     private int _clipBase;
 
+    // The root whose background is painted inside its effects.
+    private LayoutBox? _canvasRoot;
+
     // The body whose background went to the canvas: its own box paints none.
     private LayoutBox? _canvasSource;
 
@@ -57,6 +61,7 @@ internal sealed class DisplayListBuilder
     private const int BytesPerCharacter = 12;
 
     private long _room;
+    private bool _hasLayers;
 
     // Chrome's, in device pixels.
     private const float MostInkMargin = 13;
@@ -77,6 +82,8 @@ internal sealed class DisplayListBuilder
         {
             var builder = new DisplayListBuilder(layout, context, most);
             cut = builder.Paint(root);
+            if (builder._hasLayers)
+                LayerBounds.Measure(builder._items, builder.ReachOf);
             items = [.. builder._items];
             hits = [.. builder._hits];
         }
@@ -91,14 +98,28 @@ internal sealed class DisplayListBuilder
         };
     }
 
+    // What a run's letters may cover: they reach past their line, and slanted ones past their advances.
+    private DisplayRect ReachOf(TextRunItem run)
+    {
+        FontLineMetrics metrics = _context.Measurer.GetMetrics(run.Font);
+        float height = Math.Max(1, metrics.Ascent + metrics.Descent);
+        return new DisplayRect(run.X - height, run.Baseline - 2 * height, run.Width + 2 * height, 3 * height);
+    }
+
     private DisplayListCut Paint(LayoutBox root)
     {
         try
         {
-            var top = new Layer(root, null, stackingContext: true, z: 0, order: 0);
+            var top = new Layer(root, null, null, stackingContext: true, z: 0, order: 0);
             _layers[root] = top;
             CollectLayers(root, top, null, []);
             PaintCanvas(root);
+            // The page's background goes through the root's effects, as in Chrome, but does not move with the root's box.
+            bool isApart = root.Style.HasTransform() || root.Style.HasClipPath();
+            if (isApart)
+                PaintCanvasBackground(root);
+            else
+                _canvasRoot = root;
             PaintLayer(top);
             foreach (LayoutBox box in _layout.TopLayer)
                 PaintTop(box);
@@ -124,6 +145,7 @@ internal sealed class DisplayListBuilder
             open += item switch
             {
                 PushClipItem or PushTextClipItem or PushScrollItem or PushOpacityItem or PushTransformItem => 1,
+                PushLayerItem => 1,
                 PopItem => -1,
                 _ => 0,
             };
@@ -157,7 +179,7 @@ internal sealed class DisplayListBuilder
     // A box of the top layer: a stacking context over everything painted before it.
     private void PaintTop(LayoutBox box)
     {
-        var layer = new Layer(box, null, stackingContext: true, z: 0, _layers.Count);
+        var layer = new Layer(box, null, null, stackingContext: true, z: 0, _layers.Count);
         _layers[box] = layer;
         CollectLayers(box, layer, null, []);
         PaintLayer(layer);
@@ -165,12 +187,19 @@ internal sealed class DisplayListBuilder
 
     // A positioned box or one making a stacking context. Clips are the ancestors whose overflow clip applies to it,
     // outermost first, between it and its stacking context (that one included); Container is the line container whose
-    // lines hold an inline layer.
-    private sealed class Layer(LayoutBox box, LayoutBox? container, bool stackingContext, int z, int order)
+    // lines hold an inline layer; Context is the stacking context around it.
+    private sealed class Layer(LayoutBox box, Layer? context, LayoutBox? container, bool stackingContext, int z, int order)
     {
         internal LayoutBox Box { get; } = box;
 
+        internal Layer? Context { get; } = context;
+
         internal LayoutBox? Container { get; } = container;
+
+        // Whether a layer right in this stacking context blends with what it paints, and whether any inside it filters that.
+        internal bool HasBlending { get; set; }
+
+        internal bool HasBackdropFilter { get; set; }
 
         internal bool IsStackingContext { get; } = stackingContext;
 
@@ -217,6 +246,7 @@ internal sealed class DisplayListBuilder
         int? z = style.ZIndexOf();
         bool atomicOrBlock = child.Kind != BoxKind.Inline;
         // An anonymous box shares its parent's style object: the parent's effects are the parent's alone.
+        bool blends = !child.IsAnonymous && style.BlendOf() != DisplayBlend.Normal;
         bool stacking =
             !child.IsAnonymous
             && (
@@ -224,6 +254,10 @@ internal sealed class DisplayListBuilder
                 || style.OpacityOf() < 1
                 || (atomicOrBlock && style.HasTransform())
                 || style.HasClipPath()
+                || style.HasFilter()
+                || style.HasMask()
+                || blends
+                || style.Keyword(PaintStyles.Isolation) == "isolate"
                 || (z is not null && parent.Style.BlockifiesChildren)
             );
         if (!positioned && !stacking)
@@ -231,8 +265,12 @@ internal sealed class DisplayListBuilder
             CollectLayers(child, context, container, path);
             return;
         }
-        var layer = new Layer(child, container, stacking, stacking ? z ?? 0 : 0, _layers.Count);
+        var layer = new Layer(child, context, container, stacking, stacking ? z ?? 0 : 0, _layers.Count);
         _layers[child] = layer;
+        context.HasBlending |= blends;
+        if (stacking && style.Get(PaintStyles.BackdropFilter) is not CssKeyword)
+            for (Layer? outer = context; outer is { HasBackdropFilter: false }; outer = outer.Context)
+                outer.HasBackdropFilter = true;
         NoteOverBorders(child);
         _context.Step(path.Count);
         layer.Clips = ClipChain(child, context.Box, path);
@@ -324,8 +362,10 @@ internal sealed class DisplayListBuilder
         int outlineBase = _outlines.Count;
         if (layer.IsStackingContext)
         {
-            effects = PushEffects(box);
+            effects = PushEffects(layer);
             _clipBase = _clips.Count;
+            if (ReferenceEquals(box, _canvasRoot))
+                PaintCanvasBackground(box);
         }
         if (box.Kind == BoxKind.Inline)
         {
@@ -366,8 +406,9 @@ internal sealed class DisplayListBuilder
     }
 
     // A stacking context's transform, clip-path and opacity, outermost first; how many groups were opened.
-    private int PushEffects(LayoutBox box)
+    private int PushEffects(Layer layer)
     {
+        LayoutBox box = layer.Box;
         ComputedStyle style = box.Style;
         HtmlElement? element = box.Element;
         DisplayRect border = ReferenceBox(box);
@@ -384,12 +425,86 @@ internal sealed class DisplayListBuilder
             count++;
         }
         float opacity = style.OpacityOf();
-        if (opacity < 1)
+        bool isRoot = layer.Context is null && ReferenceEquals(box, _layout.Root);
+        if (LayerOf(layer, border, opacity, isRoot) is { } picture)
+        {
+            _hasLayers = true;
+            OpenGroup(picture);
+            count++;
+        }
+        else if (opacity < 1)
         {
             OpenGroup(new PushOpacityItem(element, opacity));
             count++;
         }
         return count;
+    }
+
+    // The picture a stacking context is painted into, or null where it needs none. Nothing lies under the page's own but
+    // the canvas.
+    private PushLayerItem? LayerOf(Layer layer, DisplayRect border, float opacity, bool isRoot)
+    {
+        LayoutBox box = layer.Box;
+        ComputedStyle style = box.Style;
+        IReadOnlyList<DisplayFilter> filters = style.FiltersOf(PaintStyles.Filter);
+        IReadOnlyList<DisplayFilter> backdrop = isRoot ? [] : style.FiltersOf(PaintStyles.BackdropFilter);
+        DisplayBlend blend = isRoot ? DisplayBlend.Normal : style.BlendOf();
+        bool isMasked = style.HasMask();
+        bool holds = !isRoot && layer.HasBlending || opacity < 1 && layer.HasBackdropFilter;
+        if (filters.Count == 0 && backdrop.Count == 0 && blend == DisplayBlend.Normal && !isMasked && !holds)
+            return null;
+        Take(LayoutLimits.BytesPerDisplayItem * (long)(filters.Count + backdrop.Count));
+        return new PushLayerItem(box.Element)
+        {
+            Filters = filters,
+            BackdropFilters = backdrop,
+            BackdropBounds = border,
+            BackdropRadii = backdrop.Count == 0 ? default : style.RadiiOf(border.Width, border.Height),
+            Mask = isMasked ? MaskOf(box, border) : [],
+            Opacity = opacity,
+            Blend = blend,
+            IsReadInside = layer.HasBlending || layer.HasBackdropFilter,
+        };
+    }
+
+    private MaskLayer[] MaskOf(LayoutBox box, DisplayRect border)
+    {
+        ComputedStyle style = box.Style;
+        IReadOnlyList<CssValue> images = style.Layers(PaintStyles.MaskImage);
+        IReadOnlyList<CssValue> xs = style.Layers(PaintStyles.MaskPositionX);
+        IReadOnlyList<CssValue> ys = style.Layers(PaintStyles.MaskPositionY);
+        IReadOnlyList<CssValue> sizes = style.Layers(PaintStyles.MaskSize);
+        IReadOnlyList<CssValue> repeats = style.Layers(PaintStyles.MaskRepeat);
+        IReadOnlyList<CssValue> origins = style.Layers(PaintStyles.MaskOrigin);
+        IReadOnlyList<CssValue> clips = style.Layers(PaintStyles.MaskClip);
+        IReadOnlyList<CssValue> composites = style.Layers(PaintStyles.MaskComposite);
+        BoxRadii radii = style.RadiiOf(border.Width, border.Height);
+        Take(LayoutLimits.BytesPerDisplayItem * (long)images.Count);
+        var layers = new MaskLayer[images.Count];
+        for (int i = 0; i < layers.Length; i++)
+        {
+            // A mask without a clip covers what is seen around the box.
+            (DisplayRect area, BoxRadii areaRadii) = Pick(clips, i) is CssKeyword { Name: "no-clip" }
+                ? (border.Inflate(Viewport.Height, Viewport.Width, Viewport.Height, Viewport.Width), default)
+                : ClipBox(Pick(clips, i), border, radii, box.Border, box.Padding);
+            var layer = new BackgroundLayer(
+                Pick(sizes, i),
+                Pick(xs, i),
+                Pick(ys, i),
+                Pick(repeats, i),
+                ClipBox(Pick(origins, i), border, radii, box.Border, box.Padding).Bounds
+            );
+            DisplayItem? image = images[i] switch
+            {
+                CssGradient gradient => GradientOf(box.Element, style, gradient, area, areaRadii, layer),
+                CssUrl url => BackgroundImageOf(box.Element, style, url, area, areaRadii, layer),
+                _ => null,
+            };
+            if (image is GradientItem { Gradient.Stops.Count: var stops })
+                Take((long)stops * BytesPerStop);
+            layers[i] = new MaskLayer(image, PaintStyles.CompositeOf(Pick(composites, i)));
+        }
+        return layers;
     }
 
     // The border box a clip-path is measured against: an inline box's is the union of its fragments.
@@ -1084,26 +1199,49 @@ internal sealed class DisplayListBuilder
         BackgroundLayer layer
     )
     {
+        if (GradientOf(element, style, gradient, area, radii, layer) is { } item)
+            Add(item, (long)item.Gradient.Stops.Count * BytesPerStop);
+    }
+
+    private GradientItem? GradientOf(
+        HtmlElement? element,
+        ComputedStyle style,
+        CssGradient gradient,
+        DisplayRect area,
+        BoxRadii radii,
+        BackgroundLayer layer
+    )
+    {
         _context.Step(gradient.Stops.Count);
         if (
             Tiles(style, layer, null) is not { } tiles
             || GradientResolver.Resolve(gradient, style, tiles.First.Width, tiles.First.Height) is not { } resolved
         )
-            return;
-        Add(
-            new GradientItem(element, area, radii, tiles.First, resolved)
-            {
-                RepeatX = tiles.RepeatX,
-                RepeatY = tiles.RepeatY,
-                SpacingX = tiles.SpacingX,
-                SpacingY = tiles.SpacingY,
-            },
-            (long)resolved.Stops.Count * BytesPerStop
-        );
+            return null;
+        return new GradientItem(element, area, radii, tiles.First, resolved)
+        {
+            RepeatX = tiles.RepeatX,
+            RepeatY = tiles.RepeatY,
+            SpacingX = tiles.SpacingX,
+            SpacingY = tiles.SpacingY,
+        };
     }
 
     // Until the image's natural size is known nothing is painted, as Chrome does.
     private void AddBackgroundImage(
+        HtmlElement? element,
+        ComputedStyle style,
+        CssUrl url,
+        DisplayRect area,
+        BoxRadii radii,
+        BackgroundLayer layer
+    )
+    {
+        if (BackgroundImageOf(element, style, url, area, radii, layer) is { } item)
+            Add(item);
+    }
+
+    private ImageItem? BackgroundImageOf(
         HtmlElement? element,
         ComputedStyle style,
         CssUrl url,
@@ -1117,19 +1255,17 @@ internal sealed class DisplayListBuilder
             || _context.BackgroundSizes?.Invoke(url, element ?? _layout.Root?.Element) is not { Width: > 0, Height: > 0 } natural
             || Tiles(style, layer, natural) is not { } tiles
         )
-            return;
-        Add(
-            new ImageItem(element, url.Address, tiles.First, area, style.Interpolation())
-            {
-                IsBackground = true,
-                Sheet = url.Sheet,
-                ClipRadii = radii,
-                RepeatX = tiles.RepeatX,
-                RepeatY = tiles.RepeatY,
-                SpacingX = tiles.SpacingX,
-                SpacingY = tiles.SpacingY,
-            }
-        );
+            return null;
+        return new ImageItem(element, url.Address, tiles.First, area, style.Interpolation())
+        {
+            IsBackground = true,
+            Sheet = url.Sheet,
+            ClipRadii = radii,
+            RepeatX = tiles.RepeatX,
+            RepeatY = tiles.RepeatY,
+            SpacingX = tiles.SpacingX,
+            SpacingY = tiles.SpacingY,
+        };
     }
 
     // CSS Backgrounds 3 §3.6-3.9; null for a layer that shows nothing. As in Chrome, images fill, or repeat over, the device
@@ -1268,6 +1404,12 @@ internal sealed class DisplayListBuilder
             AddHit(new HitRegion(0, viewport, default, element));
         CssColor canvas = (style.UsesDarkScheme ? CssSystemColor.ByName["canvas"].Dark : CssSystemColor.ByName["canvas"].Light);
         Add(new FillItem(null, viewport, default, DisplayColor.Of(canvas)));
+    }
+
+    private void PaintCanvasBackground(LayoutBox root)
+    {
+        DisplayRect viewport = Viewport;
+        ComputedStyle style = root.Style;
         if (!style.IsVisible())
             return;
         LayoutBox source = root;
@@ -1760,7 +1902,7 @@ internal sealed class DisplayListBuilder
             Padding = button.Padding,
         };
         bool isTransformed = _isTransformed;
-        int effects = PushEffects(box);
+        int effects = PushEffects(new Layer(box, null, null, stackingContext: true, z: 0, order: 0));
         PaintDecorations(box);
         if (style.IsVisible())
         {
