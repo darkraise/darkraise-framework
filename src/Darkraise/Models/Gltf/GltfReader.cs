@@ -601,21 +601,32 @@ public sealed class GltfReader : IModelReader
             return [.. skins];
         }
 
-        private static void CheckJoints(ModelNode[] nodes, ModelMesh[] meshes, ModelSkin[] skins)
+        private void CheckJoints(ModelNode[] nodes, ModelMesh[] meshes, ModelSkin[] skins)
         {
+            // The last joint each mesh names, looked for once: any number of nodes may draw one long mesh.
+            var lastOf = new Dictionary<int, int>();
             foreach (ModelNode node in nodes)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (node is not { Mesh: { } mesh, Skin: { } skin })
                     continue;
                 int joints = skins[skin].Joints.Count;
-                foreach (MeshPrimitive primitive in meshes[mesh].Primitives)
+                if (!lastOf.TryGetValue(mesh, out int last))
+                    lastOf[mesh] = last = LastJoint(meshes[mesh]);
+                if (last >= joints)
+                    throw Malformed($"a vertex names a joint past its skin's {joints} joints.");
+            }
+
+            static int LastJoint(ModelMesh mesh)
+            {
+                int last = -1;
+                foreach (MeshPrimitive primitive in mesh.Primitives)
                 {
                     foreach (JointInfluences at in primitive.Influences.Span)
-                    {
-                        if (Math.Max(Math.Max(at.Joint0, at.Joint1), Math.Max(at.Joint2, at.Joint3)) >= joints)
-                            throw Malformed($"a vertex names a joint past its skin's {joints} joints.");
-                    }
+                        last = Math.Max(last, Math.Max(Math.Max(at.Joint0, at.Joint1), Math.Max(at.Joint2, at.Joint3)));
                 }
+
+                return last;
             }
         }
 

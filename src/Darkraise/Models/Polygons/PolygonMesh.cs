@@ -60,7 +60,10 @@ public sealed class PolygonMesh
     /// <summary>How many triangles the faces make.</summary>
     public int TriangleCount => Corners.Length - (2 * Sizes.Length);
 
-    /// <summary>The mesh as a <see cref="Model"/> to draw or to measure: triangles, Y up, a node for each node here.</summary>
+    /// <summary>
+    /// The mesh as a <see cref="Model"/> to draw or to measure: triangles, Y up, a node for each node here. A material that no
+    /// face has comes along without its pictures.
+    /// </summary>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The model; its vertices are the corners, so none is shared by two faces.</returns>
     public Model ToModel(CancellationToken cancellationToken = default)

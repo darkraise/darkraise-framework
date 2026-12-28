@@ -149,9 +149,17 @@ public sealed class SurfaceBakeTests
     [Fact]
     public void ThePicturesThatFacesShow_AreCountedTogether_BeforeOneIsOpened()
     {
-        // Pictures of 16 pixels each; one that two materials share counts once.
+        // Pictures of 16 pixels each; one that two materials share counts once. Two triangles, each with a material of its own.
         PolygonPicture shared = Of();
-        PolygonMesh square = Square(Straight);
+        PolygonMesh square = With(
+            Triangled(Square(Straight)),
+            Straight[0],
+            Straight[1],
+            Straight[2],
+            Straight[0],
+            Straight[2],
+            Straight[3]
+        );
 
         Source(Of(), 1).CheckPictures(new PolygonLimits { MaxPicturePixels = 32 });
         Source(new PolygonPicture(new byte[] { 1 }, TextureSampler.Default), 1)
@@ -176,7 +184,7 @@ public sealed class SurfaceBakeTests
                 Sizes = square.Sizes,
                 Corners = square.Corners,
                 Uvs = square.Uvs,
-                FaceMaterials = new[] { material },
+                FaceMaterials = new[] { 0, material },
                 Materials =
                 [
                     new PolygonMaterial("a", Vector3.One) { ColourPicture = shared },
