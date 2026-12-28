@@ -11,6 +11,9 @@ internal static class BackFaces
     // A ray leaves the back of a face this far behind it, in metres, or it would meet the face itself.
     private const double OffTheFace = 1e-4;
 
+    // And one that looks on through the face begins so far before it.
+    private const double PastTheFace = 1e-6;
+
     // A point whose faces stand at an angle goes farther than the offset, but no more than so many times as far.
     private const double Farthest = 2;
 
@@ -62,7 +65,7 @@ internal static class BackFaces
                     {
                         int face = open[i];
                         ReadOnlySpan<int> own = mesh.Corners.Span.Slice(first[face], mesh.Sizes.Span[face]);
-                        seen[i] |= IsSeen(surface, own, points.Span, rays, step.Reach);
+                        seen[i] |= IsSeen(surface, own, points.Span, rays, step.Reach, step.Offset);
                     }
                 }
             );
@@ -80,7 +83,8 @@ internal static class BackFaces
         ReadOnlySpan<int> face,
         ReadOnlySpan<Vector3> points,
         Double3[] rays,
-        float reach
+        float reach,
+        float offset
     )
     {
         Double3 back = NormalSmoothing.FaceNormal(face, points) * -1;
@@ -93,6 +97,14 @@ internal static class BackFaces
         for (int place = -1; place < face.Length; place++)
         {
             Double3 on = place < 0 ? middle : (middle + new Double3(points[face[place]])) * 0.5;
+            if (IsLined(surface, on, back, offset))
+            {
+                // A twin covers the lining all over, not at its corners alone.
+                if (place < 0)
+                    return false;
+                continue;
+            }
+
             Vector3 from = (on + (back * OffTheFace)).ToSingle();
             foreach (Double3 ray in rays)
             {
@@ -102,6 +114,19 @@ internal static class BackFaces
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether something that looks the way a face's twin would lies nearer behind the face than the twin, or a hair before the
+    /// face, where two layers cross: it is what is seen there already, and the twin would cover it.
+    /// </summary>
+    private static bool IsLined(MeshSurfaceIndex surface, Double3 on, Double3 back, double offset)
+    {
+        return Meets(on + (back * offset), offset) || Meets(on - (back * PastTheFace), OffTheFace);
+
+        bool Meets(Double3 from, double reach) =>
+            surface.Raycast(from.ToSingle(), (back * -1).ToSingle(), (float)reach) is SurfaceHit hit
+            && Double3.Dot(new Double3(hit.Normal), back) > 0;
     }
 
     /// <summary>The faces of every piece with an edge that has one face alone.</summary>

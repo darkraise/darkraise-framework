@@ -129,6 +129,28 @@ public sealed class SmoothAndBacksTests
         Assert.Equal(1 + 6 + 1, made.Sizes.Length);
     }
 
+    [Theory]
+    [InlineData(0.00005f, 2)]
+    [InlineData(-0.00005f, 2)]
+    [InlineData(0.001f, 2)]
+    [InlineData(0.01f, 4)]
+    public void AFaceWithALiningOfItsOwn_GetsNoBackThatWouldCoverIt(float gap, int faces)
+    {
+        PolygonMesh sheet = Grid(1, 1);
+        PolygonMesh lining = Scaled(Reversed(sheet), 1, new Vector3(0, 0, -gap));
+
+        PolygonMesh made = new BacksStep(
+            0.0015f,
+            24,
+            2,
+            [
+                [],
+            ]
+        ).Run(Together(sheet, lining));
+
+        Assert.Equal(faces, made.Sizes.Length);
+    }
+
     [Fact]
     public void ATwin_LiesTheOffsetBehind_LooksBack_AndHasAllThatItsFaceHas()
     {
