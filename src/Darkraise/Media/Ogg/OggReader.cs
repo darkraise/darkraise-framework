@@ -12,7 +12,8 @@ internal sealed class OggReader : MediaReader
     /// <param name="Offset">Where it begins.</param>
     /// <param name="Starts">When it begins, in the unit of each track.</param>
     /// <param name="Tracks">The tracks that go on in it.</param>
-    private sealed record Link(long Offset, long[] Starts, HashSet<int> Tracks);
+    /// <param name="IsUniform">Whether they have the channels and the sample rates they have in the first.</param>
+    private sealed record Link(long Offset, long[] Starts, HashSet<int> Tracks, bool IsUniform);
 
     private readonly MediaSource _source;
     private readonly long _start;
@@ -26,6 +27,7 @@ internal sealed class OggReader : MediaReader
     private long[] _starts;
     private long _at;
     private bool _isInHeads;
+    private bool _isNextLink;
 
     private OggReader(MediaSource source, IReadOnlyList<MediaTrack> tracks, TimeSpan? duration, long start, List<Link>? links)
         : base(MediaFormat.Ogg, tracks, duration)
@@ -36,6 +38,9 @@ internal sealed class OggReader : MediaReader
         _starts = new long[tracks.Count];
         _filter = new SeekFilter(tracks.Count);
     }
+
+    /// <summary>Whether all files that stand behind each other have the same channels and sample rates.</summary>
+    internal bool IsUniform => _links is null || _links.TrueForAll(link => link.IsUniform);
 
     internal static OggReader Open(IByteSource bytes, MediaLimits limits, CancellationToken cancellationToken)
     {
@@ -63,7 +68,7 @@ internal sealed class OggReader : MediaReader
         if (FindLastPage(source) is not { } last)
             return new OggReader(source, tracks, null, start, null);
         int own = streams.FindIndex(stream => stream.Serial == last.Serial);
-        if (own >= 0)
+        if (own >= 0 && IsOne(source, last))
             return new OggReader(
                 source,
                 tracks,
@@ -94,8 +99,8 @@ internal sealed class OggReader : MediaReader
         _waiting.Clear();
         Link link =
             _links?.FindLast(one => one.Starts[lead] <= time && one.Tracks.Contains(lead))
-            ?? new Link(_start, new long[Tracks.Count], []);
-        (_at, _starts, _isInHeads) = (link.Offset, link.Starts, false);
+            ?? new Link(_start, new long[Tracks.Count], [], true);
+        (_at, _starts, _isInHeads, _isNextLink) = (link.Offset, link.Starts, false, false);
         _streams.Clear();
         _filter.Clear();
         (List<OggStream> streams, _) = ReadHeads(_source, link.Offset, cancellationToken);
@@ -186,6 +191,7 @@ internal sealed class OggReader : MediaReader
     private void NextLink()
     {
         _starts = StartsAfter(Tracks, _starts, _streams.Values, stream => stream.End);
+        _isNextLink = true;
         _streams.Clear();
     }
 
@@ -204,7 +210,7 @@ internal sealed class OggReader : MediaReader
 
     private void Compare(OggStream stream)
     {
-        if (stream.CodecData.Span.SequenceEqual(_codecData[stream.Track].Span))
+        if (!_isNextLink && stream.CodecData.Span.SequenceEqual(_codecData[stream.Track].Span))
             return;
         _codecData[stream.Track] = stream.CodecData;
         _isChanged[stream.Track] = true;
@@ -310,7 +316,18 @@ internal sealed class OggReader : MediaReader
                     before.Add(stream);
                 }
 
-                links.Add(new Link(page.Offset, starts, [.. streams.Select(stream => stream.Track)]));
+                links.Add(
+                    new Link(
+                        page.Offset,
+                        starts,
+                        [.. streams.Select(stream => stream.Track)],
+                        streams.TrueForAll(stream =>
+                            stream.Track >= 0
+                            && stream.Channels == tracks[stream.Track].Channels
+                            && stream.SampleRate == tracks[stream.Track].SampleRate
+                        )
+                    )
+                );
             }
 
             isBody = !page.IsFirst;
@@ -336,6 +353,37 @@ internal sealed class OggReader : MediaReader
         }
 
         return null;
+    }
+
+    // Files behind each other may have the same number, and then the pages tell by their times.
+    private static bool IsOne(MediaSource source, in OggPage last)
+    {
+        const int Probes = 16,
+            PartBytes = 1 << 16;
+        long before = 0;
+        byte[] part = new byte[Math.Min(PartBytes, source.Length)];
+        for (int i = 1; i < Probes; i++)
+        {
+            long from = source.Length / Probes * i;
+            int length = source.Bytes.ReadAt(from, part);
+            for (int at = 0; at < length; at++)
+            {
+                int next = part.AsSpan(at, length - at).IndexOf("OggS"u8);
+                if (next < 0)
+                    break;
+                at += next;
+                if (OggPage.ReadHead(part.AsSpan(at, length - at), from + at) is not { Granule: >= 0 } page)
+                    continue;
+                if (page.Serial != last.Serial)
+                    continue;
+                if (page.Granule < before || page.Granule > last.Granule)
+                    return false;
+                before = page.Granule;
+                break;
+            }
+        }
+
+        return true;
     }
 
     // The next page whose checksum is right.

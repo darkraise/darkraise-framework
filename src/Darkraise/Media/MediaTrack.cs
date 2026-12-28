@@ -39,7 +39,7 @@ public sealed record MediaTrack
     /// <summary>The unit of the times of its packets.</summary>
     public required MediaTimeBase TimeBase { get; init; }
 
-    /// <summary>How long it is in its own unit; null when the file does not say.</summary>
+    /// <summary>When it ends, in its own unit and counted from the time 0; null when the file does not say.</summary>
     public long? Duration { get; init; }
 
     /// <summary>How many pixels a picture is wide; 0 when it is not video, or not known.</summary>

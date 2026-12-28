@@ -20,7 +20,8 @@ public readonly record struct MediaPacket(
 {
     /// <summary>
     /// What a decoder needs from this packet on, in the form of <see cref="MediaTrack.CodecData"/>, when that changes within a
-    /// track; empty for almost all packets.
+    /// track. Where another file begins in an Ogg file of several, it is told even if it is the same, because a decoder has to
+    /// begin anew. Otherwise empty.
     /// </summary>
     public ReadOnlyMemory<byte> CodecData { get; init; }
 }

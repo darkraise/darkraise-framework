@@ -575,7 +575,7 @@ internal sealed class Mp4Reader : MediaReader
             },
             Codec = "",
             TimeBase = MediaTimeBase.PerSecond((int)table.Timescale),
-            Duration = ToLength((long)Math.Min(table.Duration, long.MaxValue)) is > 0 and var length ? length : null,
+            Duration = ToLength((long)Math.Min(table.Duration, long.MaxValue)) is > 0 and var stored ? stored : null,
         };
         IReadOnlyList<IsoBox> boxes = file.Children(trak);
         IsoBox mdia = boxes.First(box => box.TypeName == "mdia");
@@ -596,6 +596,8 @@ internal sealed class Mp4Reader : MediaReader
         }
 
         long start = FindStart(source, file, boxes, movieScale, table.Timescale);
+        if (track.Duration is { } length)
+            track = track with { Duration = Math.Max(length + start, 0) };
         var descriptions = new ReadOnlyMemory<byte>?[table.SampleEntries.Count];
         for (int i = 0; i < descriptions.Length; i++)
         {

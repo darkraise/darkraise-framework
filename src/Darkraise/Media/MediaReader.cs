@@ -175,6 +175,17 @@ public abstract class MediaReader : IDisposable
             SeekTo(lead, Tracks[lead].TimeBase.FromTimeSpan(time < TimeSpan.Zero ? TimeSpan.Zero : time), cancellationToken);
     }
 
+    /// <summary>Moves to the very first packets, also those before the time 0.</summary>
+    internal void Rewind(CancellationToken cancellationToken)
+    {
+        // Far before any time a packet may have, and near enough not to overflow.
+        const long Earliest = -(1L << 58);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        int lead = FindLead();
+        if (lead >= 0)
+            SeekTo(lead, Earliest, cancellationToken);
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

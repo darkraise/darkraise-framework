@@ -51,7 +51,8 @@ public sealed class MediaConformanceTests
         Assert.Equal(101 + 34, packets.Count);
         // The second begins with samples that are not heard, as the first did.
         Assert.Equal(2 * 48000 - 312, packets[101].Time);
-        Assert.True(packets[101].CodecData.IsEmpty, "The second has the same header, and none is told.");
+        Assert.False(packets[101].CodecData.IsEmpty, "The second has the same header, but a decoder has to begin anew.");
+        Assert.Equal(1, packets.Count(packet => !packet.CodecData.IsEmpty));
         reader.Seek(TimeSpan.FromSeconds(3));
         Assert.True(reader.TryRead(out MediaPacket packet));
         Assert.InRange(packet.Time, 3 * 48000 - 2880, 3 * 48000);
