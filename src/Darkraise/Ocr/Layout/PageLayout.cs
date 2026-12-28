@@ -285,10 +285,12 @@ internal sealed class PageLayout
                     all.Add(_marks[mark]);
             }
 
+            // The letters of a title are larger, and so are the spaces between them.
+            double least = Gutter * Math.Max(Median(row.Letters.Select(letter => (double)letter.Height)), _letter);
             int end = int.MinValue;
             foreach (RectI piece in all.OrderBy(piece => piece.X))
             {
-                if (end == int.MinValue || piece.X - end >= Gutter * _letter)
+                if (end == int.MinValue || piece.X - end >= least)
                     row.Free.Add((end, piece.X));
                 end = Math.Max(end, piece.Right);
             }
@@ -360,6 +362,7 @@ internal sealed class PageLayout
             lines.Add(letter);
         if (left.Count > 0)
             lines.Join();
+        lines.JoinAccents();
         return [.. lines.All.Select(line => new PageLine(Around(line.Letters), line.Letters.Count))];
 
         bool IsSmall(RectI letter) => letter.Height < 0.7 * _letter;

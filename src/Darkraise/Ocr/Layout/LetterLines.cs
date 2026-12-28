@@ -10,6 +10,10 @@ internal sealed class LetterLines(double letterHeight)
     private const double LeastOverlap = 0.45;
     private const double SameOverlap = 0.5;
 
+    // How high an accent is and how far from its letter, in heights of the letter, and how many of them have a letter.
+    private const double MostAccent = 0.7;
+    private const double LeastOver = 0.8;
+
     private readonly Dictionary<int, List<LetterLine>> _shelves = [];
 
     /// <summary>The lines from top to bottom.</summary>
@@ -76,6 +80,46 @@ internal sealed class LetterLines(double letterHeight)
 
         if (last is not null)
             Put(last);
+    }
+
+    /// <summary>Gives the accents of large letters, which are as high as the letters of the page, back to these.</summary>
+    internal void JoinAccents()
+    {
+        LetterLine[] lines = [.. All];
+        for (int i = 0; i < lines.Length; i++)
+        {
+            foreach (int beside in (int[])[i + 1, i - 1])
+            {
+                if (beside < 0 || beside >= lines.Length || !IsAccents(lines[i], lines[beside]))
+                    continue;
+                lines[beside].Letters.AddRange(lines[i].Letters);
+                _shelves[ShelfOf(lines[i].Middle)].Remove(lines[i]);
+                break;
+            }
+        }
+    }
+
+    private static bool IsAccents(LetterLine accents, LetterLine line)
+    {
+        double height = line.Bottom - line.Top;
+        if (accents.Bottom - accents.Top > MostAccent * height || accents.Letters.Count > line.Letters.Count)
+            return false;
+        RectI[] letters = [.. line.Letters.OrderBy(letter => letter.X)];
+        int at = 0,
+            over = 0;
+        foreach (RectI accent in accents.Letters.OrderBy(letter => letter.X))
+        {
+            while (at < letters.Length && letters[at].Right <= accent.X)
+                at++;
+            if (
+                at < letters.Length
+                && letters[at].X < accent.Right
+                && Math.Max(letters[at].Y - accent.Bottom, accent.Y - letters[at].Bottom) < MostAccent * height
+            )
+                over++;
+        }
+
+        return over >= LeastOver * accents.Letters.Count;
     }
 
     private int ShelfOf(double middle) => (int)(middle / letterHeight);

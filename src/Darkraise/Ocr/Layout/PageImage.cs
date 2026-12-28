@@ -9,7 +9,8 @@ namespace Darkraise.Ocr.Layout;
 /// <summary>A page in grey, turned so that its lines are level, and the way back to the picture.</summary>
 /// <param name="Pixels">The page.</param>
 /// <param name="ToPicture">Where a place on it is in the picture.</param>
-internal sealed record PageImage(LineImage Pixels, Matrix3x2 ToPicture)
+/// <param name="PictureSize">The size of the picture.</param>
+internal sealed record PageImage(LineImage Pixels, Matrix3x2 ToPicture, Vector2 PictureSize)
 {
     private const long MostGrowth = 4;
 
@@ -79,7 +80,7 @@ internal sealed record PageImage(LineImage Pixels, Matrix3x2 ToPicture)
             2 => new Matrix3x2(-1, 0, 0, -1, width, height),
             _ => new Matrix3x2(0, 1, -1, 0, width, 0),
         };
-        return new PageImage(turned, back * ToPicture);
+        return new PageImage(turned, back * ToPicture, PictureSize);
     }
 
     /// <summary>
@@ -119,7 +120,7 @@ internal sealed record PageImage(LineImage Pixels, Matrix3x2 ToPicture)
             }
         }
 
-        return new PageImage(turned, back * ToPicture);
+        return new PageImage(turned, back * ToPicture, PictureSize);
 
         int At(int x, int y) =>
             (uint)x < (uint)source.Width && (uint)y < (uint)source.Height ? source.Pixels[y * source.Width + x] : 255;
@@ -134,24 +135,18 @@ internal sealed record PageImage(LineImage Pixels, Matrix3x2 ToPicture)
         return crop;
     }
 
-    /// <summary>The smallest rectangle in the picture around one of the page.</summary>
+    /// <summary>The part of the picture that the smallest rectangle around one of the page takes.</summary>
     internal RectD ToPictureBounds(RectD part)
     {
-        Span<Vector2> corners =
-        [
-            new((float)part.X, (float)part.Y),
-            new((float)(part.X + part.Width), (float)part.Y),
-            new((float)part.X, (float)(part.Y + part.Height)),
-            new((float)(part.X + part.Width), (float)(part.Y + part.Height)),
-        ];
-        Vector2 least = new(float.MaxValue),
-            most = new(float.MinValue);
-        foreach (Vector2 corner in corners)
+        Vector2 low = PictureSize,
+            high = Vector2.Zero;
+        foreach ((double x, double y) in ((double, double)[])[(0, 0), (1, 0), (0, 1), (1, 1)])
         {
-            Vector2 place = Vector2.Transform(corner, ToPicture);
-            (least, most) = (Vector2.Min(least, place), Vector2.Max(most, place));
+            var corner = new Vector2((float)(part.X + x * part.Width), (float)(part.Y + y * part.Height));
+            corner = Vector2.Clamp(Vector2.Transform(corner, ToPicture), Vector2.Zero, PictureSize);
+            (low, high) = (Vector2.Min(low, corner), Vector2.Max(high, corner));
         }
 
-        return new RectD(least.X, least.Y, most.X - least.X, most.Y - least.Y);
+        return new RectD(low.X, low.Y, high.X - low.X, high.Y - low.Y);
     }
 }

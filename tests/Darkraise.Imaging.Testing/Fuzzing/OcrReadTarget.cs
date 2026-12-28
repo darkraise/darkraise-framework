@@ -181,11 +181,10 @@ public static class OcrReadTarget
 
     private static void Check(RectD bounds, PixelBuffer picture)
     {
-        // A page that was turned a little has rounded places.
-        const double Slack = 2;
+        const double Rounding = 0.01;
         if (
-            !(bounds.X >= -Slack && bounds.Y >= -Slack && bounds.Width >= 0 && bounds.Height >= 0)
-            || !(bounds.X + bounds.Width <= picture.Width + Slack && bounds.Y + bounds.Height <= picture.Height + Slack)
+            !(bounds.X >= 0 && bounds.Y >= 0 && bounds.Width >= 0 && bounds.Height >= 0)
+            || !(bounds.X + bounds.Width <= picture.Width + Rounding && bounds.Y + bounds.Height <= picture.Height + Rounding)
         )
             throw new InvalidOperationException($"{bounds} is not in the picture.");
     }

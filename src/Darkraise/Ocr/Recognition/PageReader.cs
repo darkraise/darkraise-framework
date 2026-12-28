@@ -45,7 +45,7 @@ internal sealed class PageReader(LineReader[] models, TextRecognizerOptions opti
 
     internal RecognizedPage Read(PixelBuffer picture)
     {
-        var page = new PageImage(PageImage.ToGrey(picture), Matrix3x2.Identity);
+        var page = new PageImage(PageImage.ToGrey(picture), Matrix3x2.Identity, new Vector2(picture.Width, picture.Height));
         if (options.Layout == TextLayout.Line)
         {
             var all = new RectI(0, 0, picture.Width, picture.Height);
