@@ -48,3 +48,8 @@ needs them. Custom elements, PDF output, multi-column, subgrid, BigInt, an MCP s
 ## Log
 
 - 2026-12-28: `master` merged into `feat/webview-scripting` (c5d0d0d87a).
+- 2026-12-29: wave 1 merged from its four lanes (b795b77897). The whole webview trait passes, 4,862 tests, as do the control's
+  556 tests that run on Linux and the guards. Not run: Windows, NativeAOT, the pixel comparison, CI; so no output of Direct2D
+  or DirectWrite for the drawing lane has been seen. Left out: module files, `showPopover`, `textPath` and `textLength`,
+  typed `attr()`, non-decimal counter styles beyond those the README lists.
+- 2026-12-29: wave 2 starts in four lanes. `Blob`, object URLs and `a[download]` wait for the owner.
