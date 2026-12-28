@@ -149,6 +149,13 @@ internal sealed class DocumentLayout
         return _transformed.Count == 0 ? rect : Transform(holder, rect);
     }
 
+    // A rectangle of an element's own box as its transforms and those around it leave it, upright.
+    internal LayoutRect Placed(HtmlElement element, LayoutRect rect)
+    {
+        _transformed ??= Transformed();
+        return _transformed.Count == 0 ? rect : Transform(element, rect);
+    }
+
     // The box of the inline svg an element is a part of; null for any other.
     internal LayoutBox? SvgAround(HtmlElement element)
     {

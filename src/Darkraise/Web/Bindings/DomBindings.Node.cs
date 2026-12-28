@@ -45,6 +45,7 @@ internal sealed partial class DomBindings
         bool passive = type == "wheel" && node is null or HtmlDocument or HtmlElement { LocalName: "html" or "body" };
         bool capture;
         bool once = false;
+        DomAbortSignal? signal = null;
         JsValue options = Argument(arguments, 2);
         if (options.ObjectOrNull is { } bag)
         {
@@ -53,13 +54,21 @@ internal sealed partial class DomBindings
             JsValue given = bag.Get("passive");
             if (!given.IsUndefined)
                 passive = Operations.ToBoolean(given);
+            if (add && bag.Get("signal") is { IsUndefined: false } ends)
+                signal =
+                    ends.ObjectOrNull as DomAbortSignal
+                    ?? throw JsException.Type(
+                        "Failed to execute 'addEventListener' on 'EventTarget': Failed to read the 'signal' property from 'AddEventListenerOptions': Failed to convert value to 'AbortSignal'."
+                    );
         }
         else
             capture = Operations.ToBoolean(options);
         EventListener? known = listeners.Find(type, callback, capture);
-        if (add && known is null)
+        if (add && known is null && signal is not { IsAborted: true })
         {
-            listeners.Add(new EventListener(type, callback, capture, once, passive));
+            var listener = new EventListener(type, callback, capture, once, passive);
+            listeners.Add(listener);
+            signal?.Removes(listeners, listener);
             if (self.ObjectOrNull is MediaList list)
                 dom.Watch(list);
         }
@@ -220,7 +229,7 @@ internal sealed partial class DomBindings
             static (_, self, arguments) =>
                 (int)PositionOf(NodeArgument(arguments, 0, "compareDocumentPosition", "Node"), This(self).Node)
         );
-        Getter(p, "baseURI", static (realm, self, _) => This(self).Dom.Page.Address);
+        Getter(p, "baseURI", static (realm, self, _) => This(self).Dom.Href());
     }
 
     private JsValue Copy(HtmlNode node, bool deep)

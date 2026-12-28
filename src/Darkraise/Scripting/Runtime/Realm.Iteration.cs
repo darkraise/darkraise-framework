@@ -64,7 +64,7 @@ internal sealed partial class Realm
         AddSymbolRegistry(symbol);
     }
 
-    private void AddIteratorPrototype(JsObject prototype, string tag)
+    internal void AddIteratorPrototype(JsObject prototype, string tag)
     {
         var next = new NativeFunction(
             this,

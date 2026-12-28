@@ -21,6 +21,8 @@ internal sealed partial class DomBindings
         AddStorage();
         AddClipboard();
         AddBase64();
+        AddUrl();
+        AddAbort();
         JsObject global = Realm.GlobalObject;
         Method(
             global,

@@ -32,6 +32,7 @@ internal sealed partial class DomBindings
 
     // The window's load event waits for the images, style sheets and scripts the scripts asked for.
     private bool _awaitsLoad;
+    private bool _hasLoaded;
     private JsObject _mediaListPrototype = null!;
     private TimeSpan _origin;
     private int _nextTimer = 1;
@@ -57,9 +58,11 @@ internal sealed partial class DomBindings
                 || Page.HasReadScript
                 || _awaitsLoad && !Page.IsReading
                 || Page.HasScrolled
+                // What the pointer hovers is laid out after the scripts ran.
+                || IsObserving && _measured.Layout is not null && Page.IsLaidOutSince(_measured.Layout)
             )
                 return Page.Now;
-            TimeSpan? due = _frames.Count > 0 ? Page.Now : null;
+            TimeSpan? due = _frames.Count > 0 || _idle.Count > 0 || _mustMeasure ? Page.Now : null;
             while (due is null && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key))
             {
                 if (IsLive(timer, key.Sequence))
@@ -159,6 +162,9 @@ internal sealed partial class DomBindings
         AddMatchMedia(global);
         AddPerformance(global);
         AddLocation(global);
+        AddHistory(global);
+        AddObservers();
+        AddUtilities(global);
     }
 
     // A member of the window that a script's own value takes the place of (Web IDL's [Replaceable]).
@@ -299,6 +305,10 @@ internal sealed partial class DomBindings
         _events.Clear();
         _linkTasks.Clear();
         _awaitsLoad = false;
+        _idle.Clear();
+        _idleOrder.Clear();
+        _resizing.Clear();
+        _sighting.Clear();
     }
 
     // One turn of the event loop before a frame is painted: the events queued and the timers due by now, each a task, until
@@ -306,6 +316,20 @@ internal sealed partial class DomBindings
     // callback that schedules itself with no delay cannot hold the page. While the page's scripts take more than their
     // share of the time, their timers and frames get one task a second.
     public void RunDue()
+    {
+        _updates++;
+        _isUpdating = true;
+        try
+        {
+            RunTurn();
+        }
+        finally
+        {
+            _isUpdating = false;
+        }
+    }
+
+    private void RunTurn()
     {
         TimeSpan now = Page.Now;
         TimeSpan until = now + TurnTime;
@@ -337,6 +361,7 @@ internal sealed partial class DomBindings
             _awaitsLoad = false;
             ReadyState = "complete";
             Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
+            _hasLoaded = true;
         }
         bool isHeld = Page.AreTimersHeld;
         if (!isHeld || now >= _nextTurn)
@@ -358,6 +383,8 @@ internal sealed partial class DomBindings
                 ran = worked = true;
             }
             RunFrame(now, frames: !(ran && isHeld));
+            if (_idle.Count > 0 && !(ran && isHeld))
+                RunIdle(until);
             if (isHeld)
                 _nextTurn = now + HeldInterval;
         }
@@ -399,6 +426,8 @@ internal sealed partial class DomBindings
             Fire(null, EventInterface.Ui, "resize", bubbles: false, cancelable: false);
         }
         foreach (HtmlElement? scrolled in Page.TakeScrolled())
+        {
+            _hasScrolled = true;
             Fire(
                 scrolled is null ? Document : scrolled,
                 EventInterface.Event,
@@ -406,6 +435,7 @@ internal sealed partial class DomBindings
                 bubbles: scrolled is null,
                 cancelable: false
             );
+        }
         foreach (MediaList list in Turned(media))
             Dispatch(
                 Make(
@@ -433,6 +463,7 @@ internal sealed partial class DomBindings
             if (Page.Now >= until)
                 break;
         }
+        MeasureObserved(now);
     }
 
     // The watched media query lists that answer otherwise than before, looked for as a task when the media changed.
@@ -504,6 +535,9 @@ internal sealed partial class DomBindings
             tracer.Visit(callback);
         foreach (MediaList list in _watched)
             tracer.Visit(list);
+        TraceHistory(tracer);
+        TraceObservers(tracer);
+        TraceUtilities(tracer);
         TraceEvents(tracer);
     }
 
@@ -633,7 +667,17 @@ internal sealed partial class DomBindings
         location.Add(Realm.SymbolToStringTag, "Location", PropertyFlags.Configurable);
         Getter(location, "href", static (realm, _, _) => Of(realm).Href(), Navigate);
         Method(location, "assign", 1, Navigate);
-        Method(location, "replace", 1, Navigate);
+        Method(
+            location,
+            "replace",
+            1,
+            static (realm, _, arguments) =>
+            {
+                RequireArguments(arguments, 1, "replace", "Location");
+                Of(realm).MoveLocation(Text(realm, arguments[0]), isReplacing: true);
+                return JsValue.Undefined;
+            }
+        );
         Method(
             location,
             "reload",
@@ -669,16 +713,19 @@ internal sealed partial class DomBindings
         Getter(
             location,
             "search",
-            static (_, _, _) => "",
+            static (realm, _, _) => Of(realm)._search is { Length: > 1 } search ? search : "",
             NavigateTo(static (dom, value) => $"{dom.Page.Address}?{EscapeHash(value.StartsWith('?') ? value[1..] : value)}")
         );
         Getter(
             location,
             "hash",
-            static (realm, _, _) => Of(realm).Hash,
+            static (realm, _, _) => Of(realm).Hash is { Length: > 1 } hash ? hash : "",
             static (realm, _, arguments) =>
             {
-                Of(realm).Page.Navigate("#" + Fragment(Text(realm, Argument(arguments, 0))));
+                string fragment = Fragment(Text(realm, Argument(arguments, 0)));
+                DomBindings dom = Of(realm);
+                if (fragment != (dom.Hash.Length == 0 ? "" : dom.Hash[1..]))
+                    dom.MoveLocation("#" + fragment);
                 return JsValue.Undefined;
             }
         );
@@ -688,7 +735,7 @@ internal sealed partial class DomBindings
 
     private static JsValue Navigate(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
-        Of(realm).Page.Navigate(Text(realm, Argument(arguments, 0)));
+        Of(realm).MoveLocation(Text(realm, Argument(arguments, 0)));
         return JsValue.Undefined;
     }
 
@@ -703,7 +750,7 @@ internal sealed partial class DomBindings
 
     private static string EscapeHash(string part) => part.Replace("#", "%23", StringComparison.Ordinal);
 
-    private string Href() => Page.Address + Hash;
+    private string Href() => Page.Address + _search + Hash;
 
     // Not a Uri: its path of a Windows file lacks the slash before the drive.
     private WebAddress? FileAddress() => WebAddress.Parse(Page.Address, null) is { Scheme: "file" } file ? file : null;

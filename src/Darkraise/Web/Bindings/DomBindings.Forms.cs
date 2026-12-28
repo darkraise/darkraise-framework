@@ -1191,7 +1191,7 @@ internal sealed partial class DomBindings
         Reflect(p, "target");
         Reflect(p, "rel");
         Reflect(p, "download");
-        AddAddressParts(p);
+        AddLinkAddress(p);
         Getter(p, "text", static (_, self, _) => TextContent(ElementThis(self)), SetText);
     }
 
@@ -1209,7 +1209,7 @@ internal sealed partial class DomBindings
         );
 
     // The parts of a link's address, as the URL standard names them; all empty for a link to nowhere.
-    private void AddAddressParts(JsObject p)
+    private void AddLinkAddress(JsObject p)
     {
         Method(
             p,
@@ -1217,6 +1217,26 @@ internal sealed partial class DomBindings
             0,
             static (realm, self, _) => ElementThis(self).GetAttributeValue("href") is { } href ? Of(realm).Absolute(href) : ""
         );
+        Getter(p, "origin", static (realm, self, _) => Of(realm).AddressOf(ElementThis(self))?.Origin ?? "");
+        AddAddressParts(
+            p,
+            static (realm, self) => Of(realm).AddressOf(ElementThis(self)),
+            static (realm, self, part, value) =>
+            {
+                HtmlElement element = ElementThis(self);
+                if (Of(realm).AddressOf(element)?.With(part, value) is { } changed)
+                    SetAttribute(element, "href", changed.ToString());
+            }
+        );
+    }
+
+    // The members for an address's parts, of a link or of a URL.
+    private void AddAddressParts(
+        JsObject p,
+        Func<Realm, JsValue, WebAddress?> addressOf,
+        Action<Realm, JsValue, string, string> set
+    )
+    {
         Part("protocol", static address => address.Scheme + ":", none: ":");
         Part("username", static address => address.Username);
         Part("password", static address => address.Password);
@@ -1226,20 +1246,17 @@ internal sealed partial class DomBindings
         Part("pathname", static address => address.Path);
         Part("search", static address => address.Query is { Length: > 0 } query ? "?" + query : "");
         Part("hash", static address => address.Fragment is { Length: > 0 } fragment ? "#" + fragment : "");
-        Getter(p, "origin", static (realm, self, _) => Of(realm).AddressOf(ElementThis(self))?.Origin ?? "");
 
         void Part(string name, Func<WebAddress, string> read, string none = "") =>
             Getter(
                 p,
                 name,
-                (realm, self, _) => Of(realm).AddressOf(ElementThis(self)) is { } address ? read(address) : none,
+                (realm, self, _) => addressOf(realm, self) is { } address ? read(address) : none,
                 (realm, self, arguments) =>
                 {
-                    HtmlElement element = ElementThis(self);
                     string value = Text(realm, Argument(arguments, 0));
                     Heap.StepText(value.Length);
-                    if (Of(realm).AddressOf(element)?.With(name, value) is { } changed)
-                        SetAttribute(element, "href", changed.ToString());
+                    set(realm, self, name, value);
                     return JsValue.Undefined;
                 }
             );
@@ -1251,7 +1268,7 @@ internal sealed partial class DomBindings
     {
         Heap.StepText(text.Length);
         Heap.Allocate(Heap.StringBytes(text.Length));
-        return WebAddress.Parse(text, WebAddress.Parse(Page.Address, null));
+        return WebAddress.Parse(text, WebAddress.Parse(Href(), null));
     }
 
     // An address in full; one that is none is as it is written.

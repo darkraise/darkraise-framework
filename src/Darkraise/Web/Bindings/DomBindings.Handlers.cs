@@ -49,8 +49,8 @@ internal sealed partial class DomBindings
         "wheel",
     ];
 
-    // The window's own; of these only hashchange fires.
-    private static readonly string[] WindowEvents = ["beforeunload", "hashchange", "pagehide", "pageshow", "unload"];
+    // The window's own; of these only hashchange and popstate fire.
+    private static readonly string[] WindowEvents = ["beforeunload", "hashchange", "pagehide", "pageshow", "popstate", "unload"];
 
     // The handlers of a body element that are the window's (HTML §8.1.8.2.1).
     private static readonly HashSet<string> BodyWindowEvents =

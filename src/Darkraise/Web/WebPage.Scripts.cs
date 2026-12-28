@@ -727,7 +727,18 @@ public sealed partial class WebPage
             Engine.Realm.Interpreter.RequestCheck();
         }
 
+        public void SetFragment(string fragment)
+        {
+            if (IsShown)
+                Styles.SetTarget(FragmentTarget(_load, Uri.UnescapeDataString(fragment)));
+        }
+
         public bool CopyText(string text) => IsShown && _page._host.SetClipboardText(text);
+
+        public bool IsLaidOutSince(DocumentLayout layout) =>
+            IsShown && _page._layout is { } last && !ReferenceEquals(last, layout);
+
+        public void FillRandom(Span<byte> bytes) => _page._host.FillRandom(bytes);
 
         public void Alert(string message)
         {

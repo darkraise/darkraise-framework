@@ -353,10 +353,13 @@ internal sealed partial class Realm
                     throw JsException.Type(
                         "Failed to execute 'structuredClone' on 'Window': 1 argument required, but only 0 present."
                     );
-                return new Cloner(realm).Clone(arguments[0]);
+                return realm.StructuredClone(arguments[0], "Failed to execute 'structuredClone' on 'Window': ");
             }
         );
     }
+
+    // `refusal` stands before the message of a value that cannot be cloned.
+    public JsValue StructuredClone(JsValue value, string refusal) => new Cloner(this, refusal).Clone(value);
 
     private JsException DataCloneError(string message) => DomException("DataCloneError", message);
 
@@ -434,7 +437,7 @@ internal sealed partial class Realm
         ("DATA_CLONE_ERR", 25),
     ];
 
-    private sealed class Cloner(Realm realm)
+    private sealed class Cloner(Realm realm, string refusal)
     {
         private readonly Dictionary<JsObject, JsObject> _copies = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<JsObject> _open = new(ReferenceEqualityComparer.Instance);
@@ -442,7 +445,7 @@ internal sealed partial class Realm
         public JsValue Clone(JsValue value)
         {
             if (value.Tag == JsTag.Symbol)
-                throw realm.DataCloneError($"{value} could not be cloned.");
+                throw realm.DataCloneError($"{refusal}{value} could not be cloned.");
             if (value.ObjectOrNull is not { } source)
                 return value;
             if (_copies.TryGetValue(source, out JsObject? done))
@@ -490,11 +493,13 @@ internal sealed partial class Realm
                     return new JsDate(realm._datePrototype!, date.Time);
                 case JsRegExp regExp:
                     return realm.CreateRegExp(regExp.Source, regExp.Flags);
-                case JsFunction or JsPrimitiveObject:
-                    throw realm.DataCloneError($"{Operations.Describe(source.AsValue())} could not be cloned.");
+                case JsFunction:
+                    throw realm.DataCloneError($"{refusal}{FunctionText(source.AsValue())} could not be cloned.");
+                case JsPrimitiveObject:
+                    throw realm.DataCloneError($"{refusal}{Operations.Describe(source.AsValue())} could not be cloned.");
             }
             if (source.GetType() != typeof(JsObject) && source is not JsArguments)
-                throw realm.DataCloneError($"{Operations.Describe(source.AsValue())} could not be cloned.");
+                throw realm.DataCloneError($"{refusal}{Operations.Describe(source.AsValue())} could not be cloned.");
             var plain = new JsObject(realm.ObjectPrototype);
             CopyProperties(source, plain);
             return plain;

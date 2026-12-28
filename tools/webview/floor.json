@@ -116,7 +116,9 @@
       "cancelAnimationFrame", "queueMicrotask", "getComputedStyle", "matchMedia", "localStorage", "sessionStorage",
       "navigator", "alert", "performance", "location", "Image", "addEventListener", "onload", "onresize",
       "onkeydown", "onkeyup", "isSecureContext", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement",
-      "HTMLSelectElement", "HTMLButtonElement", "HTMLImageElement", "HTMLAnchorElement", "HTMLDialogElement"
+      "HTMLSelectElement", "HTMLButtonElement", "HTMLImageElement", "HTMLAnchorElement", "HTMLDialogElement",
+      "history", "URL", "URLSearchParams", "AbortController", "AbortSignal", "IntersectionObserver", "ResizeObserver",
+      "CSS", "requestIdleCallback", "cancelIdleCallback", "crypto"
     ],
     "domMembers": [
       "document", "innerWidth", "innerHeight", "devicePixelRatio", "scrollX", "scrollY", "scrollTo", "scrollBy",
@@ -145,13 +147,21 @@
       "pageY", "button", "buttons", "deltaX", "deltaY", "altKey", "ctrlKey", "shiftKey", "metaKey", "isTrusted",
       "preventDefault", "stopPropagation", "setPointerCapture", "releasePointerCapture",
       "select", "execCommand", "rows", "maxLength", "placeholder", "htmlFor", "loading", "decoding", "reset",
-      "visibilityState", "isSecureContext", "pointerId"
+      "visibilityState", "isSecureContext", "pointerId",
+      "history", "pushState", "replaceState", "back", "forward", "go", "state", "scrollRestoration", "search",
+      "origin", "host", "hostname", "port", "protocol", "username", "password", "searchParams", "canParse", "getAll",
+      "sort", "abort", "signal", "aborted", "reason", "throwIfAborted", "timeout", "any", "observe", "unobserve",
+      "disconnect", "takeRecords", "root", "rootMargin", "thresholds", "isIntersecting", "intersectionRatio",
+      "intersectionRect", "boundingClientRect", "rootBounds", "contentRect", "contentBoxSize", "borderBoxSize",
+      "devicePixelContentBoxSize", "inlineSize", "blockSize", "escape", "supports", "requestIdleCallback",
+      "cancelIdleCallback", "didTimeout", "timeRemaining", "crypto", "randomUUID", "oldURL", "newURL"
     ],
     "events": [
       "click", "dblclick", "contextmenu", "mousedown", "mouseup", "mousemove", "mouseover", "mouseout",
       "mouseenter", "mouseleave", "pointerdown", "pointermove", "pointerup", "pointerenter", "pointerleave",
       "wheel", "keydown", "keyup", "input", "change", "focus", "blur", "focusin", "focusout", "scroll", "resize",
-      "load", "error", "toggle", "close", "cancel", "DOMContentLoaded"
+      "load", "error", "toggle", "close", "cancel", "DOMContentLoaded",
+      "popstate", "hashchange", "abort"
     ],
     "acceptedEvents": ["pagehide", "visibilitychange", "pointercancel"]
   }

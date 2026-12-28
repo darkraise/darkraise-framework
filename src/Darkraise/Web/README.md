@@ -213,7 +213,7 @@ exceptions (`DOMException`, its names and messages). The window,
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
 creation, navigation, insertion and removal, `insertAdjacentElement`, `textContent`, clones, live `childNodes`,
 `children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
-scrolling, `matchMedia`, `performance.now`, `location`, timers, animation frames, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
+scrolling, `matchMedia`, `performance.now`, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
 also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
@@ -259,11 +259,11 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `URL`, `URLSearchParams`, `crypto`, `AbortController`, `FormData`, `Blob`, `File`, `FileReader`,
-  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`, `ResizeObserver`,
-  `IntersectionObserver`, `PerformanceObserver`, `customElements`, `CSS`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
-  `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `history`, `screen`,
-  `visualViewport`, `requestIdleCallback`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
+- of the window: `FormData`, `Blob`, `File`, `FileReader`,
+  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`,
+  `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
+  `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
+  `visualViewport`, `crypto.subtle` and `getRandomValues`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
   and everything that reaches the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`);
 - of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
   `createEvent`, `createRange`, `createTreeWalker`, `createNodeIterator`, `elementFromPoint`, `elementsFromPoint`,
@@ -275,6 +275,27 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `decode` of an image, `sheet` of a `style`;
 - the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
   elements without members of their own (`HTMLDivElement`).
+
+`history` keeps the entries of the one document, at most 50: `pushState` and `replaceState` give the address another
+fragment or, as Chrome does for a file, another query (`location.search`); another path is a `SecurityError`, and calls
+past 200 in ten seconds do nothing. A fragment of the page makes an entry too, except through `location.replace` and
+what a script sets `location` to before the page has loaded. `back`, `forward` and `go` show an entry
+in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. Going
+past either end does nothing, so the page is never left that way, and `go(0)` asks the host for a reload.
+
+`URL` and `URLSearchParams` read addresses as links do (`WebAddress`), without `URL.createObjectURL`. `AbortSignal` has
+`abort`, `any` and `timeout`, and a listener takes a `signal`.
+
+`ResizeObserver` and `IntersectionObserver` measure in a frame, after its animation callbacks, and only when the layout, a
+style or a scroll offset changed. Sizes come first: a callback that resizes what is deeper in the document is told again in
+the same frame, any other size waits for the next one and the window hears of it (`ResizeObserver loop completed with
+undelivered notifications.`). An `IntersectionObserver` takes `root`, `rootMargin`, `scrollMargin` and `threshold`; it
+compares upright boxes, so what a rotated clip leaves is approximate, and `trackVisibility` and `delay` do nothing. What a
+closed `details` hides is neither in view nor measured.
+
+`CSS.supports` answers for what this renderer reads, not for what Chrome does. An idle callback runs in the time an update
+has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto` has `randomUUID` alone, from
+`IWebHost.FillRandom`. A `popover` stays hidden, since `showPopover` is left out.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
@@ -298,11 +319,11 @@ inside a script with 1 MiB, else the script gets a `RangeError`; a walk that rec
 
 Timers and animation frames run in `Update()`, against `IWebHost.Now`: the events queued and the timers due by then, in
 order of due time and of scheduling, then what a frame brings: `resize`, `scroll`, media queries that turned, and the
-animation frames asked for so far. Each is a task with its microtask checkpoint. What they schedule waits for the next
+animation frames asked for so far, then what observers measure. Each is a task with its microtask checkpoint. What they schedule waits for the next
 update, so a callback that reschedules itself with no delay cannot hold the page, and once an update's tasks have taken
 8 ms the rest wait too, so that the host paints and passes on input in between; nested timers and intervals are held to
-4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now while an event or an
-animation frame waits), or null, as it does once the page stopped updating.
+4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now while an event, an
+animation frame or an idle callback waits), or null, as it does once the page stopped updating.
 
 No script holds the page (D10):
 

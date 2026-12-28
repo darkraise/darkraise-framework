@@ -413,7 +413,7 @@ internal sealed class CssParser
         return index;
     }
 
-    private static bool RemoveImportant(List<CssComponentValue> value)
+    internal static bool RemoveImportant(List<CssComponentValue> value)
     {
         int last = LastNonWhitespace(value, value.Count - 1);
         if (last < 0 || value[last] is not CssToken { Kind: CssTokenKind.Ident } ident)
