@@ -53,7 +53,7 @@ internal static class SampleTracks
                     "0164000AFFE100186764000AACD9447B011000000300100000030320F122596001000668EBE3CB22C0FDF8F800",
                     seconds,
                     isKey => Unit([isKey ? (byte)0x65 : (byte)0x41]),
-                    hasOrder: true
+                    reordered: 2
                 );
             case MediaCodecs.Hevc:
                 return Video(
@@ -62,7 +62,7 @@ internal static class SampleTracks
                         + "210001002942010101600000030090000003000003001EA02083165959AE4CAF016808000003000800000300C84022000100064401C173D089",
                     seconds,
                     isKey => Unit([isKey ? (byte)0x26 : (byte)0x02, 1]),
-                    hasOrder: true
+                    reordered: 2
                 );
             case MediaCodecs.Av1:
                 return Video(
@@ -173,7 +173,7 @@ internal static class SampleTracks
         string data,
         double seconds,
         Func<bool, byte[]> start,
-        bool hasOrder = false,
+        int reordered = 0,
         bool isAllKeys = false
     )
     {
@@ -182,7 +182,7 @@ internal static class SampleTracks
         for (int i = 0; i < (int)Math.Ceiling(seconds * PicturesPerSecond / GroupLength) * GroupLength; i++)
         {
             int place = i % GroupLength,
-                shown = !hasOrder || place == 0 ? i
+                shown = reordered == 0 || place == 0 ? i
                 : place % 3 == 1 ? i + 2
                 : i - 1;
             bool isKey = isAllKeys || place == 0;
@@ -190,7 +190,7 @@ internal static class SampleTracks
             picture = Fill(picture, (isKey ? 300 : 80) + i, i);
             if (codec is MediaCodecs.H264 or MediaCodecs.Hevc)
                 BinaryPrimitives.WriteInt32BigEndian(picture, picture.Length - 4);
-            packets.Add(new MediaPacket(0, shown * PerPicture, (hasOrder ? i - 1 : i) * PerPicture, PerPicture, isKey, picture));
+            packets.Add(new MediaPacket(0, shown * PerPicture, (i - reordered) * PerPicture, PerPicture, isKey, picture));
         }
 
         return new SampleTrack(

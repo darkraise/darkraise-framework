@@ -35,7 +35,7 @@ public sealed class MediaConformanceTests
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
-        Assert.Equal(38, count);
+        Assert.Equal(43, count);
     }
 
     [Fact]

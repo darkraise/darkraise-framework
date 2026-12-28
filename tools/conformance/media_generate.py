@@ -42,6 +42,8 @@ CASES = {
     "h264-aac-fast.mp4": ["=h264-aac.mp4", "-movflags", "+faststart"],
     "h264-aac-fragments.mp4": ["=h264-aac.mp4", "-movflags", "+frag_keyframe+empty_moov+default_base_moof"],
     "h264-aac-fragments-apart.mp4": ["=h264-aac.mp4", "-movflags", "+frag_keyframe+separate_moof+omit_tfhd_offset"],
+    "h264-aac-cmaf.mp4": ["=h264-aac.mp4", "-movflags", "+cmaf"],
+    "h264-aac-early.mp4": ["=h264-aac.mp4", "-movflags", "+negative_cts_offsets"],
     "h264-aac.mkv": ["=h264-aac.mp4"],
     "h264-aac.ts": ["=h264-aac.mp4"],
     "h264.m2ts": ["=h264-aac.mp4", "-an", "-mpegts_m2ts_mode", "1"],
@@ -69,6 +71,9 @@ CASES = {
     "flac.ogg": [*SOUND, *FLAC],
     "alac.mov": [*PCM, "-c:a", "alac"],
     "pcm.mov": [*PCM, "-c:a", "pcm_s16le"],
+    "pcm-24.mov": [*PCM, "-c:a", "pcm_s24le"],
+    "pcm-float.mov": [*PCM, "-c:a", "pcm_f32le"],
+    "pcm-96k.mp4": [*PCM, "-ar", "96000", "-c:a", "pcm_s16le"],
     "pcm.mkv": [*PCM, "-c:a", "pcm_s24le"],
     "subrip.mkv": ["-i", "SUBTITLES", "-c:s", "srt"],
     "ass.mkv": ["-i", "SUBTITLES", "-c:s", "ass"],
@@ -76,7 +81,7 @@ CASES = {
     "text.mp4": [*VIDEO, "-i", "SUBTITLES", *H264, "-c:s", "mov_text"],
 }
 
-NAMES = {"pcm_s16le": "pcm_le", "pcm_s24le": "pcm_le", "mp2": "mp3", "webvtt": "webvtt"}
+NAMES = {"pcm_s16le": "pcm_le", "pcm_s24le": "pcm_le", "pcm_f32le": "pcm_float", "mp2": "mp3", "webvtt": "webvtt"}
 
 
 def run(*command: str) -> bytes:
@@ -123,7 +128,10 @@ def expect(name: str, folder: Path) -> dict:
         # FFmpeg does not tell that the start of Opus in a transport stream is not heard, nor where a picture is in a file whose
         # edit list begins within a group: the list begins 4,864 of 12,800 after the first picture is decoded, which is shown after
         # 1,024.
-        late = -6500 if name == "opus.ts" else 20_000 if name == "h264-aac-cut.mp4" and codec == "h264" else 0
+        # Where pictures are shown before the file says they are decoded, it shows all of them later, and not only decodes earlier.
+        late = {("opus.ts", "opus"): -6500, ("h264-aac-cut.mp4", "h264"): 20_000, ("h264-aac-cmaf.mp4", "h264"): -40_000}.get(
+            (name, codec), 0
+        )
         for packet in packets if late else []:
             packet[0], packet[1] = packet[0] + late, packet[1] + late
         # Nothing is heard of the first packet of Vorbis, which FFmpeg calls earlier than 0 in Ogg.
@@ -143,6 +151,10 @@ def expect(name: str, folder: Path) -> dict:
             }
         )
     duration = data["format"].get("duration")
+    # FFmpeg takes the number of pictures in the head for a time.
+    if kind == "ivf":
+        shown = [packet[0] for packet in tracks[0]["packets"]]
+        duration = (2 * shown[-1] - shown[-2]) / 1_000_000
     return {"duration": duration and float(duration), "tracks": tracks}
 
 

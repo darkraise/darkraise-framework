@@ -140,6 +140,52 @@ public sealed class MediaHostileTests
     }
 
     [Fact]
+    public void A_time_beyond_all_others_is_refused()
+    {
+        byte[] file = SampleTracks.Write(MediaFormat.Ivf, null, SampleTracks.Create(MediaCodecs.Vp8));
+        BinaryPrimitives.WriteInt64LittleEndian(file.AsSpan(32 + 4), long.MinValue + 5);
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+
+        Assert.Throws<MalformedFileException>(() => reader.TryRead(out _));
+    }
+
+    [Fact]
+    public void A_seek_reads_clusters_without_lengths_once()
+    {
+        // Small clusters that do not tell where they end, and only a packet that is no key in each.
+        const int Clusters = 1000,
+            ClusterBytes = 1 << 12;
+        var file = new EbmlWriter();
+        file.Group(MatroskaIds.Header, all => all.Text(MatroskaIds.DocType, "webm"));
+        file.Raw([0x18, 0x53, 0x80, 0x67, 0xFF]);
+        file.Group(
+            MatroskaIds.Tracks,
+            tracks =>
+                tracks.Group(
+                    MatroskaIds.TrackEntry,
+                    track =>
+                    {
+                        track.Number(MatroskaIds.TrackNumber, 1);
+                        track.Number(MatroskaIds.TrackType, 1);
+                        track.Text(MatroskaIds.CodecId, "V_VP8");
+                    }
+                )
+        );
+        for (int i = 0; i < Clusters; i++)
+        {
+            file.Raw([0x1F, 0x43, 0xB6, 0x75, 0xFF]);
+            file.Number(MatroskaIds.Timestamp, i);
+            file.Bytes(MatroskaIds.SimpleBlock, [0x81, 0, 0, 0, .. new byte[ClusterBytes]]);
+        }
+
+        var bytes = new CountingSource(ByteSource.FromMemory(file.Written.ToArray()));
+        using MediaReader reader = MediaReader.Open(bytes);
+        reader.Seek(TimeSpan.FromSeconds(3));
+
+        Assert.InRange(bytes.Reads, 1, 10 * Clusters);
+    }
+
+    [Fact]
     public void Headers_that_are_empty_or_absent_do_no_harm()
     {
         // A sequence header of AV1 without a byte.
@@ -201,4 +247,19 @@ public sealed class MediaHostileTests
                     how.Bytes(MatroskaIds.ContentSettings, zeros);
             }
         );
+
+    private sealed class CountingSource(IByteSource source) : IByteSource
+    {
+        internal int Reads { get; private set; }
+
+        public long Length => source.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            Reads++;
+            return source.ReadAt(offset, destination);
+        }
+
+        public void Dispose() => source.Dispose();
+    }
 }
