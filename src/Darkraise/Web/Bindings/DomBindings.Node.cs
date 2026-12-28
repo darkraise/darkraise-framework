@@ -883,6 +883,7 @@ internal sealed partial class DomBindings
             IsIndeterminate = page.IsIndeterminate,
             IsModal = page.IsModal,
             IsPopoverOpen = page.IsPopoverOpen,
+            HasFieldState = page.HasFieldState,
             Meter = TaskMeter.Instance,
         };
     }

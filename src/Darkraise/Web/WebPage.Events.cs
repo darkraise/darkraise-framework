@@ -531,6 +531,8 @@ public sealed partial class WebPage
         _submitting = form;
         try
         {
+            if (!MaySubmit(page, form, submitter))
+                return;
             if (page.Scripting is { Dom: { } dom })
             {
                 JsValue by = dom.Wrap(submitter);
@@ -587,17 +589,19 @@ public sealed partial class WebPage
     {
         if (!Fire(page, form, EventInterface.Event, "reset", cancelable: true) || !IsLive(page))
             return;
-        foreach (HtmlElement control in DomBindings.Controls(form).Cast<HtmlElement>())
+        List<HtmlElement> controls = ControlsIn(form);
+        foreach (HtmlElement control in controls)
             if (FieldOf(control) is { } field)
             {
                 field.Reset();
                 if (field.IsChecked)
                     RadioCame(control);
                 page.Styles.CheckedStateChanged(control);
-                FieldSetByScript(field);
+                FieldSetByScript(field, compares: false);
             }
             else if (control.LocalName == "output" && page.Scripting is { Dom: { } dom })
                 dom.ResetOutput(control);
+        CompareStates(page, controls);
     }
 
     // Scroll events.

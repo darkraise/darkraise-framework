@@ -86,6 +86,22 @@ internal sealed class EventInterface
         ("source", JsValue.Null)
     );
     public static readonly EventInterface Command = new("CommandEvent", Event, ("source", JsValue.Null), ("command", ""));
+
+    public static readonly EventInterface Animation = new(
+        "AnimationEvent",
+        Event,
+        ("animationName", ""),
+        ("elapsedTime", 0),
+        ("pseudoElement", "")
+    );
+
+    public static readonly EventInterface Transition = new(
+        "TransitionEvent",
+        Event,
+        ("propertyName", ""),
+        ("elapsedTime", 0),
+        ("pseudoElement", "")
+    );
     public static readonly EventInterface HashChange = new("HashChangeEvent", Event, ("oldURL", ""), ("newURL", ""));
     public static readonly EventInterface PopState = new(
         "PopStateEvent",
@@ -120,6 +136,8 @@ internal sealed class EventInterface
         Submit,
         Toggle,
         Command,
+        Animation,
+        Transition,
         HashChange,
         PopState,
         MediaChange,

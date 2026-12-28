@@ -110,9 +110,7 @@ internal sealed class InlineContent
         if (c + 1 == Flags.Length)
             return true;
         InlineItem next = Items[ItemOf[c + 1]];
-        return next.Kind == InlineItemKind.BlockInInline
-            || Flags[c + 1] == CharFlags.ForcedBreak
-                && next.Style.Keyword(BoxStyles.WhiteSpace) is "normal" or "nowrap" or "pre-line";
+        return next.Kind == InlineItemKind.BlockInInline || Flags[c + 1] == CharFlags.ForcedBreak && next.Style.CollapsesSpaces();
     }
 
     // Whether nothing but a space that is gone follows a character.
@@ -285,9 +283,8 @@ internal sealed class InlineContent
         private void AddText(LayoutBox box, HtmlElement? element)
         {
             ComputedStyle style = box.Style;
-            string whiteSpace = style.Keyword(BoxStyles.WhiteSpace);
-            bool collapse = whiteSpace is "normal" or "nowrap" or "pre-line";
-            bool keepNewlines = whiteSpace is not ("normal" or "nowrap");
+            bool collapse = style.CollapsesSpaces();
+            bool keepNewlines = style.KeepsNewlines();
             context.Step(box.Text.Length);
             string source = context.Transform(box.Text, style, element, Before, out int[]? origins);
             int start = _text.Length;
@@ -325,7 +322,7 @@ internal sealed class InlineContent
                         // The space that stays breaks as the one that goes away would.
                         if (
                             _isSpaceUnwrapped
-                            && whiteSpace != "nowrap"
+                            && style.WrapsText()
                             && _flags.Count > 0
                             && _flags[^1] == CharFlags.CollapsibleSpace
                         )
@@ -334,7 +331,7 @@ internal sealed class InlineContent
                     }
                     Append(' ', CharFlags.CollapsibleSpace);
                     _afterCollapsibleSpace = true;
-                    _isSpaceUnwrapped = whiteSpace == "nowrap";
+                    _isSpaceUnwrapped = !style.WrapsText();
                     continue;
                 }
                 Append(c, c == '\u00AD' ? CharFlags.SoftHyphen : CharFlags.None);
@@ -488,7 +485,7 @@ internal sealed class InlineContent
                 if (
                     _flags[i] == CharFlags.PreservedSpace
                     && !nextIsBreak
-                    && style.Keyword(BoxStyles.WhiteSpace) == "break-spaces"
+                    && style.Keyword(BoxStyles.WhiteSpaceCollapse) == "break-spaces"
                 )
                     breaks[i] = LineBreakKind.Allowed;
                 if (_flags[i] == CharFlags.SoftHyphen && style.Keyword(BoxStyles.Hyphens) == "none")

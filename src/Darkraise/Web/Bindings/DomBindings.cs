@@ -652,6 +652,11 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 
     public DomDataset? Dataset { get; set; }
 
+    // A control's ValidityState, once a script asked for it, and what one said is wrong with the control.
+    public DomValidity? Validity { get; set; }
+
+    public string? CustomError { get; set; }
+
     public DomStyle? Style { get; set; }
 
     // The state of the form field this element is, once a script asked for it.
@@ -710,6 +715,8 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
                 DomBindings.TraceTree(tracer, element);
             }
         tracer.Visit(Dataset);
+        tracer.Visit(Validity);
+        tracer.VisitReference(CustomError);
         tracer.Visit(Style);
         if (Field is { IsStale: false } field)
             tracer.VisitReference(field.Value);
@@ -783,6 +790,19 @@ internal interface IScriptPage
 
     // Fires submit at a form, which is not sent.
     void Submit(HtmlElement form, HtmlElement? submitter);
+
+    // Constraint validation of a control, and of the controls of a form or fieldset.
+
+    bool WillValidate(HtmlElement element);
+
+    FieldFaults FaultsOf(HtmlElement element);
+
+    string ValidationMessage(HtmlElement element);
+
+    void CustomErrorChanged(HtmlElement element);
+
+    // Fires invalid at each control that is not valid; with report, gives the first the focus.
+    bool CheckValidity(HtmlElement element, bool report);
 
     // Fires reset at a form, and puts its fields back.
     void Reset(HtmlElement form);

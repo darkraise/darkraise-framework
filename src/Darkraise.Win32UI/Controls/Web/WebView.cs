@@ -46,6 +46,8 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     private IResourceLoader? _pageLoader;
     private bool _runsScripts = true;
     private bool _pageRunsScripts;
+    private bool _runsAnimations = true;
+    private bool _pageRunsAnimations;
     private bool _usesLiveEditor = true;
     private bool _pageUsesLiveEditor;
     private DisplayList? _frame;
@@ -148,6 +150,17 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     {
         get => _runsScripts;
         set => _runsScripts = value;
+    }
+
+    /// <summary>
+    /// Gets or sets whether the page's CSS animations and transitions run, used from the next load. Defaults to true; when
+    /// false, or while the system shows no animations, the end of each shows at once, so a capture does not depend on when
+    /// it is taken.
+    /// </summary>
+    public bool RunsAnimations
+    {
+        get => _runsAnimations;
+        set => _runsAnimations = value;
     }
 
     /// <summary>
@@ -617,6 +630,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
             && ReferenceEquals(_pageMeasurer, _textMeasurer)
             && ReferenceEquals(_pageLoader, _resourceLoader)
             && _pageRunsScripts == _runsScripts
+            && _pageRunsAnimations == _runsAnimations
             && _pageUsesLiveEditor == _usesLiveEditor
         )
             return _page;
@@ -624,6 +638,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _pageMeasurer = _textMeasurer;
         _pageLoader = _resourceLoader;
         _pageRunsScripts = _runsScripts;
+        _pageRunsAnimations = _runsAnimations;
         _pageUsesLiveEditor = _usesLiveEditor;
         _measurer = WebTextMeasurers.Wrap(_textMeasurer ?? new DirectWriteRunMeasurer());
         _painter = new DisplayListPainter(_measurer);
@@ -652,6 +667,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
                 FieldEditor = _usesLiveEditor ? _editorRelay : null,
                 SelectionColor = SelectionFill(),
                 RunsScripts = _runsScripts,
+                RunsAnimations = _runsAnimations,
             },
             Host
         );

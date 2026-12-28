@@ -24,7 +24,6 @@ internal sealed partial class InlineSvg
     private static readonly CssProperty DominantBaseline = CssProperties.Find("dominant-baseline")!;
     private static readonly CssProperty AlignmentBaseline = CssProperties.Find("alignment-baseline")!;
     private static readonly CssProperty Opacity = CssProperties.Find("opacity")!;
-    private static readonly CssProperty WhiteSpace = CssProperties.Find("white-space")!;
 
     // The text directly in one element.
     private sealed record TextPart(
@@ -220,7 +219,7 @@ internal sealed partial class InlineSvg
             "preserve" => true,
             _ => false,
         };
-        keepsSpace |= style.Get(WhiteSpace) is CssKeyword { Name: "pre" or "pre-wrap" or "break-spaces" };
+        keepsSpace |= !style.CollapsesSpaces();
         FontQuery asked = LayoutContext.QueryOf(style);
         float size = Math.Clamp(asked.Size, LeastFontSize, MostFontSize);
         float scale = asked.Size / size;

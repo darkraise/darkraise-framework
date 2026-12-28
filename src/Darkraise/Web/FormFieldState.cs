@@ -105,6 +105,18 @@ public sealed class FormFieldState
     // file input.
     internal bool IsReadOnly => IsText && (Element.HasAttribute("readonly") || TypedFields.IsFile(Element));
 
+    // The readonly attribute, where it says something: a control that has it is not validated.
+    internal bool IsReadOnlyText => IsText && !TypedFields.IsFile(Element) && Element.HasAttribute("readonly");
+
+    // The user, not a script, gave the text its value: only then does its length count against it.
+    internal bool IsUserEdited { get; set; }
+
+    // The user committed a change or tried to submit the form: :user-valid and :user-invalid say so from then on.
+    internal bool IsUserJudged { get; set; }
+
+    // The states of the field that the selectors could tell when they were last asked; null when they were not.
+    internal int? KnownStates { get; set; }
+
     internal bool IsText => Kind is FormFieldKind.TextField or FormFieldKind.TextArea;
 
     internal bool IsPassword => Element.GetAttributeValue("type")?.Equals("password", StringComparison.OrdinalIgnoreCase) == true;
@@ -314,7 +326,7 @@ public sealed class FormFieldState
     // The state the markup gives, as a form's reset does.
     internal void Reset()
     {
-        IsDirty = IsCheckedDirty = false;
+        IsDirty = IsCheckedDirty = IsUserEdited = IsUserJudged = false;
         switch (Kind)
         {
             case FormFieldKind.Select or FormFieldKind.ListBox:
@@ -781,14 +793,7 @@ public sealed class FormFieldState
     internal string? Stepped(int count)
     {
         string type = DomBindings.InputType(Element);
-        // The unit of the step attribute, the step without one, and where steps start without a min or a value.
-        (decimal unit, decimal usual, decimal origin) = type switch
-        {
-            "date" => (86_400_000m, 1, 0),
-            "week" => (604_800_000m, 1, -259_200_000m),
-            "time" or "datetime-local" => (1000m, 60, 0),
-            _ => (1m, 1, 0),
-        };
+        (decimal unit, decimal usual, decimal origin) = StepsOf(type);
         decimal? least = Read(Element.GetAttributeValue("min"));
         decimal? most = Read(Element.GetAttributeValue("max"));
         decimal from = least ?? Read(Element.GetAttributeValue("value")) ?? origin;
@@ -822,11 +827,52 @@ public sealed class FormFieldState
             return null;
         }
 
-        decimal? Read(string? text) =>
-            text is null ? null
-            : DateFieldValue.Is(type) ? (decimal?)DateFieldValue.Parse(type, text)
-            : Exact(text);
+        decimal? Read(string? text) => Exact(type, text);
     }
+
+    // The unit of the step attribute, the step without one, and where steps start without a min or a value.
+    private static (decimal Unit, decimal Usual, decimal Origin) StepsOf(string type) =>
+        type switch
+        {
+            "date" => (86_400_000m, 1, 0),
+            "week" => (604_800_000m, 1, -259_200_000m),
+            "time" or "datetime-local" => (1000m, 60, 0),
+            _ => (1m, 1, 0),
+        };
+
+    // The values on the steps around one that is between two of them, the one above only within max; null for a value on
+    // them, or for no steps.
+    internal (double Below, double? Above)? StepsAround()
+    {
+        string type = DomBindings.InputType(Element);
+        string? given = Element.GetAttributeValue("step");
+        if (Kind == FormFieldKind.Range || given?.Trim().Equals("any", StringComparison.OrdinalIgnoreCase) == true)
+            return null;
+        (decimal unit, decimal usual, decimal origin) = StepsOf(type);
+        try
+        {
+            if (Exact(type, Value) is not { } value)
+                return null;
+            decimal step = (Exact(given) is > 0 and var own ? own : usual) * unit;
+            decimal from =
+                Exact(type, Element.GetAttributeValue("min")) ?? Exact(type, Element.GetAttributeValue("value")) ?? origin;
+            decimal steps = (value - from) / step;
+            decimal below = from + Math.Floor(steps) * step;
+            if (below == value || Math.Abs(steps - Math.Round(steps)) < 1e-15m)
+                return null;
+            decimal above = below + step;
+            return ((double)below, above > Exact(type, Element.GetAttributeValue("max")) ? null : (double)above);
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
+
+    private static decimal? Exact(string type, string? text) =>
+        text is null ? null
+        : DateFieldValue.Is(type) ? (decimal?)DateFieldValue.Parse(type, text)
+        : Exact(text);
 
     // Decimal, so that three steps of 0.1 are 0.3.
     private static decimal? Exact(string? text) =>

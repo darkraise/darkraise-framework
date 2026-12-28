@@ -1,3 +1,4 @@
+using Darkraise.Css.Motion;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 
@@ -75,6 +76,18 @@ internal sealed class CascadedValues(
     }
 
     internal void ApplyAnimation(DeclarationBlock frame) => Apply(frame, important: false, AnimationLevel);
+
+    // Computed values, over what was applied before them: those of transitions stand over important declarations too.
+    internal void ApplyValues(Dictionary<CssProperty, MotionValue> values)
+    {
+        foreach ((CssProperty property, MotionValue value) in values)
+            Slots[property.Id] = new CascadeSlot
+            {
+                Value = value.Value,
+                IsAuthor = true,
+                Level = AnimationLevel,
+            };
+    }
 
     internal void ApplyImportant()
     {

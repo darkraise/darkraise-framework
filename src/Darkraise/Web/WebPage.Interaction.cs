@@ -127,6 +127,8 @@ public sealed partial class WebPage
             if (_prefersReducedMotion == value)
                 return;
             _prefersReducedMotion = value;
+            if (_current is { } page)
+                SetMotion(page);
             ApplyMedia();
         }
     }
@@ -526,6 +528,7 @@ public sealed partial class WebPage
         load.Styles.Context.IsIndeterminate = IsIndeterminateNow;
         load.Styles.Context.IsModal = IsModalNow;
         load.Styles.Context.IsPopoverOpen = _openPopovers.ContainsKey;
+        load.Styles.Context.HasFieldState = HasFieldStateNow;
         SettleMarkup(load);
     }
 
@@ -586,6 +589,8 @@ public sealed partial class WebPage
         _fields = [];
         _checkedRadios.Clear();
         _radios = null;
+        _formControls = null;
+        _groupStates.Clear();
         _activatedAt = null;
         _alertsShown = 0;
         ClearEvents();
@@ -621,8 +626,14 @@ public sealed partial class WebPage
         return FieldOf(element) is { IsChecked: true } field && !(field.Kind == FormFieldKind.CheckBox && field.IsIndeterminate);
     }
 
+    // A checkbox that shows a dash, or a radio button of a group in which none is chosen.
     private bool IsIndeterminateNow(HtmlElement element) =>
-        FieldOf(element) is { Kind: FormFieldKind.CheckBox, IsIndeterminate: true };
+        FieldOf(element) switch
+        {
+            { Kind: FormFieldKind.CheckBox } field => field.IsIndeterminate,
+            { Kind: FormFieldKind.Radio } field => !StateOfGroup(field).HasChecked,
+            _ => false,
+        };
 
     /// <summary>Gets a form field's state, made from its markup the first time it is asked for.</summary>
     /// <param name="element">An element of the loaded document.</param>
@@ -852,7 +863,8 @@ public sealed partial class WebPage
     private void Changed(FormFieldState field, bool change, string? inputType = null, string? data = null)
     {
         _paintDirty = true;
-        field.IsDirty = true;
+        field.IsDirty = field.IsUserEdited = true;
+        FieldStatesChanged(field);
         Load? page = _current;
         EventDispatched?.Invoke(field.Element, "input");
         if (page?.Scripting is { Dom: { } dom })
@@ -879,6 +891,8 @@ public sealed partial class WebPage
         if (field.IsText && field.Value == field.CommittedValue)
             return;
         field.CommittedValue = field.Value;
+        field.IsUserJudged = true;
+        FieldStatesChanged(field);
         FireChange(field.Element);
     }
 
@@ -895,7 +909,9 @@ public sealed partial class WebPage
             return;
         field.IsChecked = value;
         field.IsCheckedDirty = true;
+        _groupStates.Clear();
         _current?.Styles.CheckedStateChanged(field.Element);
+        FieldStatesChanged(field);
         _paintDirty = true;
     }
 
@@ -921,9 +937,12 @@ public sealed partial class WebPage
     private RadioGroups RadiosOf(HtmlNode root)
     {
         if (_current?.Scripting?.Dom is not { NameVersion: var version })
-            return new RadioGroups(root);
+            version = 0;
         if (_radios is not { } radios || !ReferenceEquals(radios.Root, root) || _radiosVersion != version)
+        {
             (_radios, _radiosVersion) = (radios = new RadioGroups(root), version);
+            _groupStates.Clear();
+        }
         return radios;
     }
 

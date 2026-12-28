@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Darkraise.Css.Cascade;
+using Darkraise.Css.Motion;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Syntax;
 using Darkraise.Css.Values;
@@ -20,6 +21,7 @@ public sealed class StyleEngine : IDisposable
     private static readonly Lazy<StyleSheet> UserAgentSheet = new(() => StyleSheet.Parse(UserAgentStyles.Sheet));
 
     private static readonly CssProperty Display = CssProperties.Find("display")!;
+    private static readonly CssProperty Content = CssProperties.Find("content")!;
     private static readonly CssProperty AnimationName = CssProperties.Find("animation-name")!;
     private static readonly CssProperty AnimationIterationCount = CssProperties.Find("animation-iteration-count")!;
     private static readonly CssProperty AnimationDirection = CssProperties.Find("animation-direction")!;
@@ -223,11 +225,40 @@ public sealed class StyleEngine : IDisposable
 
     internal void ReadsAttribute(string name) => _shownAttributes.Add(name);
 
+    private StyleMotion? _motion;
+
+    // The elements whose animations moved since the last update.
+    private readonly HashSet<HtmlElement> _moved = new(ReferenceEqualityComparer.Instance);
+
+    // The properties a rule makes an element inherit that it would not by itself.
+    private readonly bool[] _inheritedByRule = new bool[CssProperties.Longhands.Count];
+
+    // The animations and transitions while they run on a clock; null shows the end of each at once.
+    internal StyleMotion? Motion
+    {
+        get => _motion;
+        set
+        {
+            _motion = value;
+            _moved.Clear();
+            _allDirty = true;
+        }
+    }
+
+    // Moves the clock of the animations: their styles follow at the next update.
+    internal void MoveTo(double now)
+    {
+        if (!_halted)
+            _motion?.Tick(now, _moved);
+    }
+
     // What the changes since the last update ask for whatever the styles become.
     private StyleImpact _pending = StyleImpact.Layout;
 
     // Whether the next Update restyles anything: the environment, the sheets, a state or the document changed.
-    internal bool IsDirty => !_halted && (_sheetsDirty || _allDirty || _dirty.Count > 0 || _pending != StyleImpact.None);
+    internal bool IsDirty =>
+        !_halted
+        && (_sheetsDirty || _allDirty || _dirty.Count > 0 || _moved.Count > 0 || _formsChanged || _pending != StyleImpact.None);
 
     // A link changed or its sheet arrived since the rules were last built: building them asks for the sheet or settles the
     // link.
@@ -366,7 +397,7 @@ public sealed class StyleEngine : IDisposable
             data.Pseudo[pseudo] = style =
                 _halted && !StylesPseudoElements
                     ? Finish(new CascadedValues([]), data.Style, isRoot: false, pseudo)
-                    : ComputePseudo(element, pseudo, data.Style);
+                    : ComputePseudo(element, pseudo, data, before: null);
         return style;
     }
 
@@ -385,7 +416,7 @@ public sealed class StyleEngine : IDisposable
             return parent;
         Context.Meter?.Step(1);
         if (!_copies.TryGetValue((element, parent), out ComputedStyle? style))
-            _copies[(element, parent)] = style = ComputeElement(element, parent, isRoot: false);
+            _copies[(element, parent)] = style = ComputeElement(element, parent, isRoot: false, out _);
         return style;
     }
 
@@ -509,6 +540,43 @@ public sealed class StyleEngine : IDisposable
 
     internal void PopoverStateChanged(HtmlElement element) => MarkDirty(element);
 
+    // Whether a selector tells the states of a form control that its value decides.
+    internal bool ReadsFieldStates => _rules?.Subjects.Reads(PointerStates.Field) != false;
+
+    // Such a state of a control, or of a form or fieldset around it, changed.
+    internal void FieldStateChanged(HtmlElement element) => MarkIfRead(element, PointerStates.Field);
+
+    // A control tied to a form elsewhere by its form attribute came, went or was tied to another.
+    private bool _formsChanged;
+
+    private void MarkForms()
+    {
+        _formsChanged = false;
+        if (!ReadsFieldStates || _document.DocumentElement is not { } root)
+            return;
+        foreach (HtmlElement element in Enumerate(root))
+        {
+            Context.Meter?.Step(1);
+            if (element.LocalName is "form" or "button" || element.LocalName == "input" && element.HasAttribute("form"))
+                MarkIfRead(element, PointerStates.Field);
+        }
+    }
+
+    private bool NamesForm(HtmlNode node) =>
+        ReadsFieldStates
+        && node is HtmlElement element
+        && (element.HasAttribute("form") || element.DescendantElements().Any(inside => inside.HasAttribute("form")));
+
+    // What a form or fieldset holds decides whether it is valid.
+    private void MarkFieldContainers(HtmlNode parent)
+    {
+        if (!ReadsFieldStates)
+            return;
+        for (HtmlElement? e = parent as HtmlElement; e is not null; e = e.ParentElement)
+            if (e.LocalName is "form" or "fieldset")
+                MarkIfRead(e, PointerStates.Field);
+    }
+
     // Builds the rules again now, asking the sheet loader for every link and import once more: the page runtime calls
     // it after reading the sheets the last build missed. Element styles follow at the next Update, and so do the rules
     // when the meter ends this.
@@ -538,7 +606,9 @@ public sealed class StyleEngine : IDisposable
             _allDirty = true;
             _pending = StyleImpact.Layout;
         }
-        if (_allDirty || _dirty.Count > 0)
+        if (_formsChanged)
+            MarkForms();
+        if (_allDirty || _dirty.Count > 0 || _moved.Count > 0)
             Restyle();
         Versions = Versions.After(_pending);
         _pending = StyleImpact.None;
@@ -563,6 +633,7 @@ public sealed class StyleEngine : IDisposable
             StyleTree(root, styles);
         _styles = styles;
         _dirty.Clear();
+        _moved.Clear();
         _allDirty = false;
         _compared.Clear();
     }
@@ -579,16 +650,165 @@ public sealed class StyleEngine : IDisposable
             || old.HasAfter == false && BeginsToGenerate(element, CssPseudoElement.After, ref now.HasAfter)
         )
             Raise(StyleImpact.Layout);
-        if (old.Pseudo is null)
+        if (old.Pseudo is null || _motion is not null)
             return;
         foreach ((CssPseudoElement pseudo, ComputedStyle before) in old.Pseudo)
         {
             if (_pending == StyleImpact.Layout)
                 return;
-            ComputedStyle after = ComputePseudo(element, pseudo, now.Style);
+            ComputedStyle after = ComputePseudo(element, pseudo, now, before: null);
             (now.Pseudo ??= [])[pseudo] = after;
             Raise(ImpactOf(before, after));
         }
+    }
+
+    // A transition starts from the style a pseudo-element had, so all of them are styled again while there may be any.
+    private void MovePseudos(HtmlElement element, ElementStyle old, ElementStyle now)
+    {
+        if (old.Pseudo is null)
+            return;
+        foreach ((CssPseudoElement pseudo, ComputedStyle before) in old.Pseudo)
+        {
+            ComputedStyle after = ComputePseudo(element, pseudo, now, before);
+            (now.Pseudo ??= [])[pseudo] = after;
+            if (_pending != StyleImpact.Layout)
+                Raise(ImpactOf(before, after));
+        }
+    }
+
+    // Moves an element's animations on, and those of its pseudo-elements, without matching its rules again. Whether its
+    // children have to be styled again.
+    private bool Move(HtmlElement element, ElementStyle old, bool isRoot, Dictionary<HtmlElement, ElementStyle> styles)
+    {
+        ComputedStyle style = old.Style;
+        if (_motion!.Find(element, CssPseudoElement.None) is { Basis: { } basis } moving)
+            style = Moved(element, CssPseudoElement.None, moving.Input, basis, null, old.IsShown, isRoot);
+        var now = new ElementStyle(style)
+        {
+            HasBefore = old.HasBefore,
+            HasAfter = old.HasAfter,
+            IsShown = old.IsShown,
+        };
+        bool passesOn = !ReferenceEquals(style, old.Style) && PassesOn(old.Style, style);
+        now.IsShown = old.IsShown || passesOn && !Is(style, Display, "none");
+        styles[element] = now;
+        RestyledCount++;
+        if (_pending != StyleImpact.Layout)
+            Raise(ImpactOf(old.Style, style));
+        if (old.Pseudo is null)
+            return passesOn;
+        foreach ((CssPseudoElement pseudo, ComputedStyle before) in old.Pseudo)
+        {
+            ComputedStyle after = before;
+            if (passesOn)
+                after = ComputePseudo(element, pseudo, now, before);
+            else if (_motion.Find(element, pseudo) is { Basis: { } pseudoBasis } part)
+                after = Moved(element, pseudo, part.Input, pseudoBasis, null, now.IsShown, isRoot: false);
+            (now.Pseudo ??= [])[pseudo] = after;
+            if (_pending != StyleImpact.Layout)
+                Raise(ImpactOf(before, after));
+        }
+        return passesOn;
+    }
+
+    // Whether what changed between two styles of an element reaches its children.
+    private bool PassesOn(ComputedStyle before, ComputedStyle after)
+    {
+        if (before.Lengths != after.Lengths || before.BlockifiesChildren != after.BlockifiesChildren)
+            return true;
+        Context.Meter?.Step(CssProperties.Longhands.Count / 32);
+        foreach (CssProperty property in CssProperties.Longhands)
+            if (
+                (property.Inherited || property == Display || _inheritedByRule[property.Id])
+                && !StyleDifference.Same(before.Get(property), after.Get(property), Context.Meter)
+            )
+                return true;
+        return false;
+    }
+
+    private static bool Is(ComputedStyle style, CssProperty property, string keyword) =>
+        style.Get(property) is CssKeyword { Name: var name } && name == keyword;
+
+    // An element's style with its animations and transitions as they are at the last frame. Before is the style it had when
+    // this is a change of its own, which may start transitions, and null when only the clock moved.
+    private ComputedStyle Moved(
+        HtmlElement element,
+        CssPseudoElement pseudo,
+        in CascadeInput input,
+        ComputedStyle basis,
+        ComputedStyle? before,
+        bool isShown,
+        bool isRoot
+    )
+    {
+        StyleMotion motion = _motion!;
+        MovingElement? moving = motion.Find(element, pseudo);
+        bool isTick = moving is not null && ReferenceEquals(moving.Basis, basis);
+        bool generates =
+            pseudo is not (CssPseudoElement.Before or CssPseudoElement.After)
+            || !(Is(basis, Content, "none") || Is(basis, Content, "normal"));
+        bool animates =
+            !isTick
+            && isShown
+            && generates
+            && !Is(basis, Display, "none")
+            && _rules!.Keyframes.Count > 0
+            && !Is(basis, AnimationName, "none");
+        bool transits =
+            before is not null && motion.StartsTransitions && isShown && generates && StyleMotion.HasTransition(basis);
+        if (moving is null && !animates && !transits)
+            return basis;
+        moving ??= motion.Moving(element, pseudo);
+        CascadeInput made = input;
+        if (!isTick)
+        {
+            foreach (RunningAnimation animation in moving.Animations)
+                animation.FrameStyles.Clear();
+            moving.Basis = basis;
+            moving.Input = input;
+            if (animates)
+                motion.SetAnimations(moving, basis, _rules!.Keyframes, Context.Meter);
+            else
+                motion.CancelAnimations(moving);
+        }
+        Dictionary<CssProperty, MotionValue>? animated = motion.AnimatedValues(
+            moving,
+            basis,
+            frame => Finish(Cascade(made, frame, null, null), made.Parent, isRoot, pseudo),
+            Context.Meter
+        );
+        ComputedStyle style = animated is null
+            ? basis
+            : Finish(Cascade(input, null, animated, null), input.Parent, isRoot, pseudo);
+        if (before is not null && (transits || moving.Transitions.Count > 0))
+            motion.SetTransitions(moving, before, style, animated, Context.Meter);
+        if (motion.TransitionValues(moving, style, Context.Meter) is { } passing)
+            style = Finish(Cascade(input, null, animated, passing), input.Parent, isRoot, pseudo);
+        motion.Settle(moving);
+        // What the button of a file input inherits moves as well.
+        if (basis.FileButton is not null && !ReferenceEquals(style, basis))
+            style.FileButton = PseudoStyle(element, CssPseudoElement.FileSelectorButton, style, out _);
+        return style;
+    }
+
+    private CascadedValues Cascade(
+        in CascadeInput input,
+        DeclarationBlock? frame,
+        Dictionary<CssProperty, MotionValue>? animated,
+        Dictionary<CssProperty, MotionValue>? passing
+    )
+    {
+        Context.Meter?.Step(StepsPerElement);
+        var cascaded = new CascadedValues(input.Matched, input.Hints, input.Inline, Context.Meter);
+        cascaded.ApplyNormal();
+        if (frame is not null)
+            cascaded.ApplyAnimation(frame);
+        if (animated is not null)
+            cascaded.ApplyValues(animated);
+        cascaded.ApplyImportant();
+        if (passing is not null)
+            cascaded.ApplyValues(passing);
+        return cascaded;
     }
 
     private bool BeginsToGenerate(HtmlElement element, CssPseudoElement pseudo, ref bool? generates)
@@ -608,43 +828,69 @@ public sealed class StyleEngine : IDisposable
 
     private void StyleTree(HtmlElement root, Dictionary<HtmlElement, ElementStyle> styles)
     {
-        var stack = new Stack<(HtmlElement Element, ComputedStyle? Parent, bool Force)>();
-        stack.Push((root, null, false));
+        var stack = new Stack<(HtmlElement Element, ComputedStyle? Parent, bool Force, bool IsShown)>();
+        stack.Push((root, null, false, true));
         while (stack.Count > 0)
         {
-            (HtmlElement element, ComputedStyle? parent, bool force) = stack.Pop();
+            (HtmlElement element, ComputedStyle? parent, bool force, bool isShown) = stack.Pop();
             Context.Meter?.Step(1);
             bool restyle = force || _dirty.Contains(element) || !styles.ContainsKey(element);
             ComputedStyle style;
             if (restyle)
             {
                 bool isRoot = parent is null;
-                style = ComputeElement(element, parent, isRoot);
+                _styles.TryGetValue(element, out ElementStyle? old);
+                style = ComputeElement(element, parent, isRoot, out CascadeInput input);
+                if (_motion is not null)
+                {
+                    if (!isShown)
+                        _motion.Cancel(element);
+                    ComputedStyle? before = old is { IsShown: true } ? old.Style : null;
+                    style = Moved(element, CssPseudoElement.None, input, style, before, isShown, isRoot);
+                    isShown &= !Is(style, Display, "none");
+                    if (!isShown)
+                        _motion.Cancel(element);
+                }
                 if (isRoot)
                     _rootFontSize = style.FontSize;
-                var data = new ElementStyle(style);
-                if (_styles.TryGetValue(element, out ElementStyle? old))
-                    Compare(element, old, data);
-                else
+                var data = new ElementStyle(style) { IsShown = isShown };
+                if (old is null)
                     _pending = StyleImpact.Layout;
+                else
+                {
+                    Compare(element, old, data);
+                    if (_motion is not null)
+                        MovePseudos(element, old, data);
+                }
                 styles[element] = data;
                 RestyledCount++;
+            }
+            else if (_moved.Contains(element))
+            {
+                restyle = Move(element, styles[element], parent is null, styles);
+                style = styles[element].Style;
+                isShown = styles[element].IsShown;
+                if (parent is null)
+                    _rootFontSize = style.FontSize;
             }
             else
             {
                 style = styles[element].Style;
+                isShown = styles[element].IsShown;
             }
             // Children pushed last to first, so they are styled in document order.
             HtmlElement? last = null;
             for (HtmlElement? child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
                 last = child;
             for (HtmlElement? child = last; child is not null; child = child.PreviousElementSibling)
-                stack.Push((child, style, restyle));
+                stack.Push((child, style, restyle, isShown));
         }
     }
 
-    private ComputedStyle ComputeElement(HtmlElement element, ComputedStyle? parent, bool isRoot)
+    // The element's style by its rules, with the end of its animations while none run.
+    private ComputedStyle ComputeElement(HtmlElement element, ComputedStyle? parent, bool isRoot, out CascadeInput input)
     {
+        input = new CascadeInput([], null, null, parent);
         if (_styleBytes > MaxStyleBytes)
             return Hidden(isRoot);
         CascadeRuleSet rules = _rules!;
@@ -655,6 +901,7 @@ public sealed class StyleEngine : IDisposable
         CascadeRule[] matched = Match(element, _candidates);
         DeclarationBlock? hints = PresentationalHints(element);
         DeclarationBlock? inline = InlineStyle(element);
+        input = new CascadeInput(matched, hints, inline, parent);
 
         // A file input holds the style of its button, which other rules match than the input.
         bool hasButton = IsInput(element, "file");
@@ -670,17 +917,30 @@ public sealed class StyleEngine : IDisposable
         if (key is { } newKey)
             _shared[newKey] = style;
         if (hasButton)
-            style.FileButton = ComputePseudo(element, CssPseudoElement.FileSelectorButton, style);
+            style.FileButton = PseudoStyle(element, CssPseudoElement.FileSelectorButton, style, out _);
         return style;
     }
 
-    private ComputedStyle ComputePseudo(HtmlElement element, CssPseudoElement pseudo, ComputedStyle elementStyle)
+    private ComputedStyle ComputePseudo(HtmlElement element, CssPseudoElement pseudo, ElementStyle data, ComputedStyle? before)
     {
+        ComputedStyle style = PseudoStyle(element, pseudo, data.Style, out CascadeInput input);
+        return _motion is null ? style : Moved(element, pseudo, input, style, before, data.IsShown, isRoot: false);
+    }
+
+    private ComputedStyle PseudoStyle(
+        HtmlElement element,
+        CssPseudoElement pseudo,
+        ComputedStyle elementStyle,
+        out CascadeInput input
+    )
+    {
+        input = new CascadeInput([], null, null, elementStyle);
         if (_styleBytes > MaxStyleBytes)
             return Hidden(isRoot: false);
         _candidates.Clear();
         _rules!.CollectPseudoCandidates(element, pseudo, withContent: false, _candidates);
         CascadeRule[] matched = Match(element, _candidates);
+        input = input with { Matched = matched };
         var key = new ShareKey(elementStyle, matched, pseudo);
         if (!_shared.TryGetValue(key, out ComputedStyle? style))
             _shared[key] = style = Finish(
@@ -746,7 +1006,7 @@ public sealed class StyleEngine : IDisposable
     // D3: a finite animation that fills forwards shows its last keyframe's declarations; any other shows the base style.
     private void ApplyAnimations(CascadedValues cascaded, ComputedStyle? parent)
     {
-        if (_rules!.Keyframes.Count == 0)
+        if (_rules!.Keyframes.Count == 0 || _motion is not null)
             return;
         VarResolver? variables = null;
         Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
@@ -824,6 +1084,9 @@ public sealed class StyleEngine : IDisposable
 
     private ComputedStyle Finish(CascadedValues cascaded, ComputedStyle? parent, bool isRoot, CssPseudoElement pseudo)
     {
+        if (_motion is not null)
+            for (int i = 0; i < cascaded.Slots.Length; i++)
+                _inheritedByRule[i] |= cascaded.Slots[i].Value is CssKeyword { Name: "inherit" };
         VarResolver resolver = Variables(cascaded, parent);
         IReadOnlyDictionary<string, CustomValue> custom = parent?.CustomProperties ?? EmptyCustom;
         if (cascaded.Custom is { } declared)
@@ -1024,6 +1287,22 @@ public sealed class StyleEngine : IDisposable
             if (style.Pseudo is { } pseudo)
                 foreach (ComputedStyle part in pseudo.Values)
                     Count(part);
+            if (bytes > cap)
+                return bytes;
+        }
+        foreach (MovingElement moving in _motion?.Elements ?? [])
+        {
+            bytes += CopyBytes * (2L + 4 * (moving.Animations.Count + moving.Transitions.Count));
+            if (moving.Basis is { } basis)
+                Count(basis);
+            if (moving.Input.Parent is { } parent)
+                Count(parent);
+            foreach (RunningTransition transition in moving.Transitions)
+            foreach (CssValue end in (CssValue[])[transition.From, transition.Target, transition.ReversingStart])
+                if (seen.Add(end))
+                    bytes += CssMemory.Of(end);
+            foreach (ComputedStyle frame in moving.Animations.SelectMany(animation => animation.FrameStyles.Values))
+                Count(frame);
             if (bytes > cap)
                 return bytes;
         }
@@ -1271,6 +1550,8 @@ public sealed class StyleEngine : IDisposable
                 && (added.LocalName == "link" || added.DescendantElements().Any(e => e.LocalName == "link"));
         }
         Raise(StyleImpact.Layout);
+        MarkFieldContainers(parent);
+        _formsChanged |= NamesForm(child);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
@@ -1298,6 +1579,8 @@ public sealed class StyleEngine : IDisposable
         if (TouchesSheets(parent, child))
             SheetsChanged(parent);
         Raise(StyleImpact.Layout);
+        MarkFieldContainers(parent);
+        _formsChanged |= NamesForm(child);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
@@ -1324,6 +1607,7 @@ public sealed class StyleEngine : IDisposable
 
     private void Forget(HtmlElement element)
     {
+        _motion?.Cancel(element);
         _styles.Remove(element);
         _dirty.Remove(element);
         _countedStyles.Remove(element);
@@ -1347,6 +1631,7 @@ public sealed class StyleEngine : IDisposable
         string? value = element.GetAttributeValue(name);
         if (value == oldValue)
             return;
+        _formsChanged |= name.Equals("form", StringComparison.OrdinalIgnoreCase);
         Raise(ImpactOf(element, name));
         if (_rules is null || _rules.AttributeNames.Contains(name) || StateAttributes.Contains(name))
             MarkDirty(element);
@@ -1419,6 +1704,10 @@ public sealed class StyleEngine : IDisposable
 
         // Whether a rule may give the element a ::before or an ::after box; null until a layout asks.
         internal bool? HasBefore;
+
+        // Neither it nor what it is in has display: none.
+        internal bool IsShown { get; set; } = true;
+
         internal bool? HasAfter;
 
         internal Dictionary<CssPseudoElement, ComputedStyle>? Pseudo { get; set; }

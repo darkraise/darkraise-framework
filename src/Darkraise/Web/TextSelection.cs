@@ -428,8 +428,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         styles.StyleOf(element) is { } style && style.GetPropertyValue("display") != "none" && IsInline(style);
 
     private bool KeepsLines(HtmlTextNode node) =>
-        node.ParentNode is HtmlElement parent
-        && styles.StyleOf(parent)?.GetPropertyValue("white-space") is not (null or "normal" or "nowrap");
+        node.ParentNode is HtmlElement parent && styles.StyleOf(parent)?.KeepsNewlines() == true;
 
     // The first and last selectable text positions inside an element.
     private (TextPoint Start, TextPoint End)? Within(HtmlElement element) =>
@@ -557,8 +556,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         text.ParentNode is not HtmlElement parent || styles.StyleOf(parent)?.IsVisible() == true;
 
     private bool Collapses(HtmlTextNode node) =>
-        node.ParentNode is not HtmlElement parent
-        || styles.StyleOf(parent)?.GetPropertyValue("white-space") is null or "normal" or "nowrap" or "pre-line";
+        node.ParentNode is not HtmlElement parent || styles.StyleOf(parent)?.CollapsesSpaces() != false;
 
     private static bool IsInline(ComputedStyle style) =>
         style.GetPropertyValue("display") is var display

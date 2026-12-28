@@ -15,25 +15,12 @@ internal sealed class RadioGroups
     {
         Root = root;
         List<HtmlElement> radios = [.. DomBindings.Elements(root).Where(IsGrouped)];
-        // A form attribute names a form of the document only (HTML §4.10.17.3).
-        Dictionary<string, HtmlElement>? named = null;
-        if (root is HtmlDocument && radios.Exists(radio => radio.HasAttribute("form")))
-        {
-            named = new(StringComparer.Ordinal);
-            foreach (HtmlElement element in DomBindings.Elements(root))
-                if (element.GetAttributeValue("id") is { } id)
-                    named.TryAdd(id, element);
-        }
+        Dictionary<string, HtmlElement>? named = NamedBy(root, radios);
         var around = new Dictionary<HtmlElement, HtmlElement?>(ReferenceEqualityComparer.Instance);
         var groups = new Dictionary<(string Name, HtmlElement? Form), List<HtmlElement>>();
         foreach (HtmlElement radio in radios)
         {
-            HtmlElement? form =
-                named is not null && radio.GetAttributeValue("form") is { } id
-                    ? named.GetValueOrDefault(id) is { LocalName: "form" } owner
-                        ? owner
-                        : null
-                    : FormAround(radio, around);
+            HtmlElement? form = FormOf(radio, named, around);
             (string, HtmlElement?) key = (radio.GetAttributeValue("name")!, form);
             if (!groups.TryGetValue(key, out List<HtmlElement>? group))
                 groups[key] = group = [];
@@ -52,6 +39,28 @@ internal sealed class RadioGroups
 
     // The radio buttons of an element's group, itself included: one list for all of them. Empty for any other element.
     internal IReadOnlyList<HtmlElement> Of(HtmlElement element) => _groups.GetValueOrDefault(element) ?? None;
+
+    // The elements by their ids, for controls some of which name their form: a form attribute names one of the document only
+    // (HTML §4.10.17.3). Null where none does.
+    internal static Dictionary<string, HtmlElement>? NamedBy(HtmlNode root, List<HtmlElement> controls)
+    {
+        if (root is not HtmlDocument || !controls.Exists(control => control.HasAttribute("form")))
+            return null;
+        var named = new Dictionary<string, HtmlElement>(StringComparer.Ordinal);
+        foreach (HtmlElement element in DomBindings.Elements(root))
+            if (element.GetAttributeValue("id") is { } id)
+                named.TryAdd(id, element);
+        return named;
+    }
+
+    internal static HtmlElement? FormOf(
+        HtmlElement control,
+        Dictionary<string, HtmlElement>? named,
+        Dictionary<HtmlElement, HtmlElement?> around
+    ) =>
+        named is null || control.GetAttributeValue("form") is not { } id ? FormAround(control, around)
+        : named.GetValueOrDefault(id) is { LocalName: "form" } owner ? owner
+        : null;
 
     // Each ancestor is passed once, whatever the number of radio buttons under it.
     private static HtmlElement? FormAround(HtmlElement radio, Dictionary<HtmlElement, HtmlElement?> around)

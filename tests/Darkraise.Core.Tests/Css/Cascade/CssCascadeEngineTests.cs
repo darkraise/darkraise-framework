@@ -650,7 +650,7 @@ public sealed class CssCascadeEngineTests
         (HtmlDocument document, StyleEngine engine) = Load(
             """
             <style>
-            a { color: red; flot: left; filter: blur(2px); transition: color 1s; -moz-transform: none; transform: none; width: -5px }
+            a { color: red; flot: left; filter: blur(2px); break-after: auto; -moz-transform: none; transform: none; width: -5px }
             @container (width > 1px) { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
@@ -668,7 +668,7 @@ public sealed class CssCascadeEngineTests
                 "NotShown SheetNotLoaded x.css",
                 "NotShown UnknownProperty flot",
                 "NotShown UnknownProperty filter",
-                "Ignored IgnoredProperty transition",
+                "Ignored IgnoredProperty break-after",
                 "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
                 "NotShown UnsupportedAtRule @container",
@@ -832,7 +832,7 @@ public sealed class CssCascadeEngineTests
     [InlineData("-webkit-margin-start: 3px", "margin-left", "3px")]
     [InlineData("-webkit-flex: 2", "flex-grow", "2")]
     [InlineData("user-select: none; -webkit-user-select: text", "user-select", "text")]
-    [InlineData("-webkit-transition: none", null, "Ignored IgnoredProperty -webkit-transition")]
+    [InlineData("-webkit-transition: left 1s", "transition-property", "left")]
     [InlineData("-moz-user-select: none", null, "NotShown UnknownProperty -moz-user-select")]
     [InlineData("-moz-user-select: none; user-select: none", null, "Ignored VendorPrefixed -moz-user-select")]
     [InlineData("-webkit-box-align: center", null, "NotShown UnknownProperty -webkit-box-align")]

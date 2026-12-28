@@ -51,6 +51,14 @@ public sealed class WebPageOptions
     /// </summary>
     public bool RunsScripts { get; init; } = true;
 
+    /// <summary>
+    /// Gets whether the page's CSS animations and transitions run on the host's clock (<see cref="WebPage.NextWake"/> tells
+    /// when the next frame is due) and raise their events. Defaults to false: a transition's change shows at once and a
+    /// finite animation that fills forwards shows its end, so a frame does not depend on when it is drawn, as a capture
+    /// needs. <see cref="WebPage.PrefersReducedMotion"/> has the same effect.
+    /// </summary>
+    public bool RunsAnimations { get; init; }
+
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;
 

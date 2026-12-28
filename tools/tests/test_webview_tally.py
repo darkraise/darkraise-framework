@@ -84,7 +84,7 @@ class WebviewTallyTests(unittest.TestCase):
         self.assertIn("click", used["js.events"])
         self.assertEqual(["page.html"], used["network.scripts"]["https://cdn.example.com/lib.js"])
 
-        self.assertEqual({"filter", "text-wrap"}, set(beyond["css.properties"]))
+        self.assertEqual({"filter"}, set(beyond["css.properties"]))
         self.assertIn("color-scheme", used["css.properties"])
         self.assertEqual({"blur"}, set(beyond["css.functions"]))
         self.assertEqual({"container"}, set(beyond["css.atRules"]))

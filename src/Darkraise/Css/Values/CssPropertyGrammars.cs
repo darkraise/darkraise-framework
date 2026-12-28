@@ -353,6 +353,14 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> FlexDirection = Keywords("row row-reverse column column-reverse");
 
+    internal static readonly Func<CssValueReader, CssValue?> WhiteSpaceCollapse = Keywords(
+        "collapse preserve preserve-breaks break-spaces"
+    );
+
+    internal static readonly Func<CssValueReader, CssValue?> TextWrapMode = Keywords("wrap nowrap");
+
+    internal static readonly Func<CssValueReader, CssValue?> TextWrapStyle = Keywords("auto balance pretty stable");
+
     internal static readonly Func<CssValueReader, CssValue?> FlexWrap = Keywords("nowrap wrap wrap-reverse");
 
     internal static readonly Func<CssValueReader, CssValue?> FlexBasis = Or(Keywords("content"), Size);
@@ -1048,11 +1056,81 @@ internal static class CssPropertyGrammars
                     values = null;
             }
         }
+        else if (name == "linear")
+            values = LinearStops(arguments);
         if (values is null)
             return null;
         reader.Next();
         return new CssFunctionValue(name, values);
     }
+
+    // The points of linear(), each with where it stands (CSS Easing 2 §2.2): an output of two places is two points, and one
+    // of none is placed between those around it.
+    private static List<CssValue>? LinearStops(CssValueReader reader)
+    {
+        var points = new List<(double Output, double? At)>();
+        do
+        {
+            var parts = new List<CssNumericLiteral>(3);
+            while (parts.Count < 3 && CssGrammar.Numeric(reader, IsNumberOrPercentage) is CssNumericLiteral part)
+                parts.Add(part);
+            int output = parts.FindIndex(part => part.Unit == CssUnit.None);
+            if (output < 0 || (output == 1 && parts.Count == 3))
+                return null;
+            double value = parts[output].Value;
+            parts.RemoveAt(output);
+            if (parts.Exists(part => part.Unit != CssUnit.Percent))
+                return null;
+            points.Add((value, parts.Count > 0 ? parts[0].Value : null));
+            if (parts.Count > 1)
+                points.Add((value, parts[1].Value));
+        } while (reader.TryComma());
+        if (!reader.AtEnd || points.Count < 2)
+            return null;
+        points[0] = points[0] with { At = points[0].At ?? 0 };
+        points[^1] = points[^1] with { At = points[^1].At ?? 100 };
+        var values = new List<CssValue>(points.Count);
+        double largest = double.NegativeInfinity;
+        for (int i = 0; i < points.Count; )
+        {
+            int next = i;
+            while (points[next].At is null)
+                next++;
+            double from = largest;
+            double to = Math.Max(largest, points[next].At!.Value);
+            int gaps = next - i + 1;
+            for (int k = i; k <= next; k++)
+                values.Add(
+                    new CssValueList(
+                        [
+                            CssNumeric.Number(points[k].Output),
+                            CssNumeric.Percent(k == next ? to : from + (to - from) * (k - i + 1) / gaps),
+                        ],
+                        CssSeparator.Space
+                    )
+                );
+            largest = to;
+            i = next + 1;
+        }
+        return values;
+    }
+
+    // none | [ all | <custom-ident> ]#
+    internal static CssValue? TransitionProperty(CssValueReader reader) =>
+        reader.TryKeyword("none")
+            ? CssKeyword.None
+            : CommaList(r =>
+                r.TryKeyword("all") ? CssKeyword.Of("all")
+                : r.Peek is CssToken { Kind: CssTokenKind.Ident } ident
+                && !IsKeyword(ident.Value, "none")
+                && CssGrammar.CustomIdent(r) is { } name
+                    ? new CssCustomIdent(name.StartsWith("--", StringComparison.Ordinal) ? name : CssValueReader.Lower(name))
+                : null
+            )(reader);
+
+    private static bool IsNumberOrPercentage(CssNumericKind kind) => kind is CssNumericKind.Number or CssNumericKind.Percentage;
+
+    private static bool IsKeyword(string text, string keyword) => text.Equals(keyword, StringComparison.OrdinalIgnoreCase);
 
     private static bool OutsideUnit(CssValue value) => value is CssNumericLiteral { Value: < 0 or > 1 };
 

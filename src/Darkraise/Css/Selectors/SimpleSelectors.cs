@@ -268,6 +268,19 @@ internal enum PseudoClass
     PopoverOpen,
     Disabled,
     Enabled,
+    PlaceholderShown,
+    Required,
+    Optional,
+    Valid,
+    Invalid,
+    UserValid,
+    UserInvalid,
+    ReadOnly,
+    ReadWrite,
+    InRange,
+    OutOfRange,
+    Default,
+    Open,
     Link,
     AnyLink,
     Visited,
@@ -302,6 +315,19 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
             PseudoClass.PopoverOpen => context.IsPopoverOpen?.Invoke(element) == true,
             PseudoClass.Disabled => FormStates.IsDisabled(element, context),
             PseudoClass.Enabled => FormStates.CanBeDisabled(element) && !FormStates.IsDisabled(element, context),
+            PseudoClass.Required => FormStates.CanBeRequired(element) && element.HasAttribute("required"),
+            PseudoClass.Optional => FormStates.IsOptional(element),
+            PseudoClass.ReadWrite => FormStates.IsEditable(element, context),
+            PseudoClass.ReadOnly => !FormStates.IsEditable(element, context),
+            PseudoClass.Open => element.LocalName is "details" or "dialog" && element.HasAttribute("open"),
+            PseudoClass.PlaceholderShown
+            or PseudoClass.Valid
+            or PseudoClass.Invalid
+            or PseudoClass.UserValid
+            or PseudoClass.UserInvalid
+            or PseudoClass.InRange
+            or PseudoClass.OutOfRange
+            or PseudoClass.Default => context.HasFieldState?.Invoke(element, Kind) == true,
             PseudoClass.Link or PseudoClass.AnyLink => element.LocalName is "a" or "area" && element.HasAttribute("href"),
             PseudoClass.Visited => false,
             PseudoClass.Target => element == context.Target,

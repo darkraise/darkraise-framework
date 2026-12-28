@@ -27,7 +27,9 @@ internal static class BoxStyles
     internal static readonly CssProperty FontWeight = P("font-weight");
     internal static readonly CssProperty FontStyle = P("font-style");
     internal static readonly CssProperty LineHeight = P("line-height");
-    internal static readonly CssProperty WhiteSpace = P("white-space");
+    internal static readonly CssProperty WhiteSpaceCollapse = P("white-space-collapse");
+    internal static readonly CssProperty TextWrapMode = P("text-wrap-mode");
+    internal static readonly CssProperty TextWrapStyle = P("text-wrap-style");
     internal static readonly CssProperty TextAlign = P("text-align");
     internal static readonly CssProperty TextIndent = P("text-indent");
     internal static readonly CssProperty TextTransform = P("text-transform");
@@ -71,6 +73,7 @@ internal static class BoxStyles
     internal static readonly CssProperty Appearance = P("appearance");
     internal static readonly CssProperty BorderCollapse = P("border-collapse");
     internal static readonly CssProperty BorderSpacing = P("border-spacing");
+    internal static readonly CssProperty TableLayout = P("table-layout");
     internal static readonly CssProperty CaptionSide = P("caption-side");
 
     private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
@@ -83,6 +86,13 @@ internal static class BoxStyles
     private static CssProperty P(string name) => CssProperties.Find(name) ?? throw new InvalidOperationException(name);
 
     private static CssProperty[] Sides(string pattern) => [.. SideNames.Select(side => P(string.Format(null, pattern, side)))];
+
+    internal static bool WrapsText(this ComputedStyle style) => style.Keyword(TextWrapMode) == "wrap";
+
+    internal static bool CollapsesSpaces(this ComputedStyle style) =>
+        style.Keyword(WhiteSpaceCollapse) is "collapse" or "preserve-breaks";
+
+    internal static bool KeepsNewlines(this ComputedStyle style) => style.Keyword(WhiteSpaceCollapse) != "collapse";
 
     // Lengths become layout units of 1/64 device pixel, truncated and clamped to their 32-bit range, as Chrome stores them.
     internal static float Snap(this ComputedStyle style, double value) => Snap(value, style.Lengths.DevicePixelRatio);

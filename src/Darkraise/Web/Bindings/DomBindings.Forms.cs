@@ -59,6 +59,7 @@ internal sealed partial class DomBindings
 
     private void AddElementTypes()
     {
+        AddValidityState();
         AddInput(ElementType("HTMLInputElement", "input"));
         AddTextArea(ElementType("HTMLTextAreaElement", "textarea"));
         AddSelect(ElementType("HTMLSelectElement", "select"));
@@ -68,9 +69,11 @@ internal sealed partial class DomBindings
         Reflect(button, "value");
         FieldType(button, static (_, e) => ButtonType(e));
         AddInvoker(button, "HTMLButtonElement");
+        ReflectBoolean(button, "formNoValidate", "formnovalidate");
         JsObject fieldset = ElementType("HTMLFieldSetElement", "fieldset");
         Reflect(fieldset, "name");
         ReflectBoolean(fieldset, "disabled");
+        AddValidation(fieldset);
         Getter(fieldset, "type", static (_, _, _) => "fieldset");
         Getter(fieldset, "form", static (realm, self, _) => Of(realm).Wrap(FormOf(ElementThis(self))));
         Getter(
@@ -177,6 +180,7 @@ internal sealed partial class DomBindings
     // An output's value is its text; the default value a reset gives back is the text until the value is set.
     private void AddOutput(JsObject p)
     {
+        AddValidation(p);
         Reflect(p, "name");
         Getter(
             p,
@@ -279,6 +283,7 @@ internal sealed partial class DomBindings
         Reflect(p, "name");
         ReflectBoolean(p, "disabled");
         ReflectBoolean(p, "autofocus");
+        AddValidation(p);
         Getter(p, "form", static (realm, self, _) => Of(realm).Wrap(FormOf(ElementThis(self))));
     }
 
@@ -375,6 +380,8 @@ internal sealed partial class DomBindings
 
     private void AddInput(JsObject p)
     {
+        ReflectBoolean(p, "formNoValidate", "formnovalidate");
+        Reflect(p, "pattern");
         AddFormMember(p);
         AddLabels(p);
         AddInvoker(p, "HTMLInputElement");
@@ -516,6 +523,7 @@ internal sealed partial class DomBindings
         ReflectBoolean(p, "readOnly");
         ReflectBoolean(p, "required");
         ReflectNumber(p, "maxLength", "maxlength", static _ => -1);
+        ReflectNumber(p, "minLength", "minlength", static _ => -1);
         SelectionEdge(
             p,
             "selectionStart",
@@ -1024,6 +1032,8 @@ internal sealed partial class DomBindings
     // Forms are not sent (D11): submitting one is reported, unless a script takes its submit event.
     private void AddForm(JsObject p)
     {
+        ReflectBoolean(p, "noValidate", "novalidate");
+        AddValidityChecks(p);
         Reflect(p, "name");
         Reflect(p, "action");
         Reflect(p, "method");
@@ -1180,12 +1190,10 @@ internal sealed partial class DomBindings
         return null;
     }
 
+    internal static bool IsFormControl(HtmlElement e) => IsListed(e) && !(e.LocalName == "input" && InputType(e) == "image");
+
     internal static List<HtmlNode> Controls(HtmlElement form) =>
-        [
-            .. Elements(RootOf(form))
-                .Where(e => IsListed(e) && !(e.LocalName == "input" && InputType(e) == "image"))
-                .Where(e => ReferenceEquals(FormOf(e), form)),
-        ];
+        [.. Elements(RootOf(form)).Where(IsFormControl).Where(e => ReferenceEquals(FormOf(e), form))];
 
     private void AddAnchor(JsObject p)
     {

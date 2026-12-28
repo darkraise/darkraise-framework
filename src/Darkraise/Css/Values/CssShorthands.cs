@@ -113,6 +113,36 @@ internal static class CssShorthands
         return [x, G.Overflow(reader) ?? x];
     };
 
+    // One of CSS 2's keywords, each of which stands for a collapse and a wrap mode, or the two in any order.
+    internal static readonly Func<CssValueReader, CssValue?[]?> WhiteSpace = reader =>
+    {
+        if (reader.TryKeyword("normal"))
+            return [CssKeyword.Of("collapse"), CssKeyword.Of("wrap")];
+        if (reader.TryKeyword("pre"))
+            return [CssKeyword.Of("preserve"), CssKeyword.Of("nowrap")];
+        if (reader.TryKeyword("pre-wrap"))
+            return [CssKeyword.Of("preserve"), CssKeyword.Of("wrap")];
+        if (reader.TryKeyword("pre-line"))
+            return [CssKeyword.Of("preserve-breaks"), CssKeyword.Of("wrap")];
+        return AnyOrder(reader, G.WhiteSpaceCollapse, G.TextWrapMode);
+    };
+
+    internal static readonly Func<CssValueReader, CssValue?[]?> TextWrap = reader =>
+        AnyOrder(reader, G.TextWrapMode, G.TextWrapStyle);
+
+    // One or both of two values, null for one that is missing.
+    private static CssValue?[]? AnyOrder(
+        CssValueReader reader,
+        Func<CssValueReader, CssValue?> first,
+        Func<CssValueReader, CssValue?> second
+    )
+    {
+        CssValue? a = first(reader);
+        CssValue? b = second(reader);
+        a ??= first(reader);
+        return a is null && b is null ? null : [a, b];
+    }
+
     // none | auto | <grow> <shrink>? || <basis>; a number alone sets the basis to 0%.
     internal static readonly Func<CssValueReader, CssValue?[]?> Flex = reader =>
     {
@@ -442,7 +472,8 @@ internal static class CssShorthands
             {
                 if (layer[1] is null && CssGrammar.Time(reader, nonNegative: true) is { } duration)
                     layer[1] = duration;
-                else if (layer[1] is not null && layer[3] is null && CssGrammar.Time(reader) is { } delay)
+                // A negative time before any other can only be the delay.
+                else if (layer[3] is null && CssGrammar.Time(reader) is { } delay)
                     layer[3] = delay;
                 else if (layer[2] is null && G.Easing(reader) is { } easing)
                     layer[2] = easing;
@@ -473,4 +504,53 @@ internal static class CssShorthands
         } while (reader.TryComma());
         return [.. lists.Select(list => (CssValue?)new CssValueList(list, CssSeparator.Comma))];
     };
+
+    // transition: layers of property, duration, timing, delay and behavior; none is the only layer or it is invalid.
+    internal static readonly Func<CssValueReader, CssValue?[]?> Transition = reader =>
+    {
+        var lists = new List<CssValue>[5];
+        for (int i = 0; i < lists.Length; i++)
+            lists[i] = [];
+        do
+        {
+            var layer = new CssValue?[5];
+            bool any = false;
+            while (!reader.AtEnd && !reader.PeekComma)
+            {
+                if (layer[1] is null && CssGrammar.Time(reader, nonNegative: true) is { } duration)
+                    layer[1] = duration;
+                else if (layer[3] is null && CssGrammar.Time(reader) is { } delay)
+                    layer[3] = delay;
+                else if (layer[2] is null && G.Easing(reader) is { } easing)
+                    layer[2] = easing;
+                else if (layer[4] is null && CssGrammar.Keyword(reader, "normal", "allow-discrete") is { } behavior)
+                    layer[4] = behavior;
+                else if (layer[0] is null && TransitionLayer(reader) is { } property)
+                    layer[0] = property;
+                else
+                    return null;
+                any = true;
+            }
+            if (!any)
+                return null;
+            lists[0].Add(layer[0] ?? CssKeyword.Of("all"));
+            lists[1].Add(layer[1] ?? new CssNumericLiteral(0, CssUnit.S));
+            lists[2].Add(layer[2] ?? CssKeyword.Of("ease"));
+            lists[3].Add(layer[3] ?? new CssNumericLiteral(0, CssUnit.S));
+            lists[4].Add(layer[4] ?? CssKeyword.Normal);
+        } while (reader.TryComma());
+        if (lists[0].Count > 1 && lists[0].Contains(CssKeyword.None))
+            return null;
+        return
+        [
+            lists[0] is [CssKeyword { Name: "none" } none] ? none : new CssValueList(lists[0], CssSeparator.Comma),
+            .. lists.Skip(1).Select(list => (CssValue?)new CssValueList(list, CssSeparator.Comma)),
+        ];
+    };
+
+    private static CssValue? TransitionLayer(CssValueReader reader) =>
+        reader.TryKeyword("none") ? CssKeyword.None
+        : reader.TryKeyword("all") ? CssKeyword.Of("all")
+        : CssGrammar.CustomIdent(reader) is { } name ? new CssCustomIdent(CssValueReader.Lower(name))
+        : null;
 }

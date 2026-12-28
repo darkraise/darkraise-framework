@@ -163,6 +163,12 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   `NavigationRequested` with the resolved location and whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click); an empty
   address is the page's own. Submitting a form is reported, not done, unless a script takes its `submit` event;
   `method=dialog` closes the dialog around the form.
+- **Validation** (`FieldValidity`). `required`, `type=email` and `url`, `pattern`, `min`, `max`, `step`, `minlength`, `maxlength`
+  and `setCustomValidity` are checked as in Chrome and told by `validity`, `validationMessage` (Chrome's English words), `:invalid`
+  and the other pseudo-classes, which are styled again only where a field came to match others of them. A form that is not valid
+  is not submitted (unless `novalidate` or `formnovalidate`): `invalid` fires at each control and the first one gets the focus. The
+  message itself is not drawn. A pattern of more than 2,048 characters, one that takes over 100 ms, or
+  one with the sets of the `v` flag (`[[a-z]--[aeiou]]`), lets everything through.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
   toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options.
   Home, End, Page Up, Page Down and the first letters of a label choose in a focused select, shut or not;
@@ -292,8 +298,7 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `getSelection`, `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
 - of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
   `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
-  (their attributes can be set), `setRangeText`, `checkValidity`, `reportValidity`, `setCustomValidity`, `validity`,
-  `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
+  (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
   `decode` of an image, `sheet` of a `style`;
 - the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
   elements without members of their own (`HTMLDivElement`).
@@ -351,6 +356,13 @@ keeps to this: `Walk` and `Elements` for a subtree, `Heap.Step` in a loop over s
 inside a script with 1 MiB, else the script gets a `RangeError`; a walk that recurses over elements stops at
 `WebLimits.MaxTreeDepth`, since scripts nest them deeper than the parser does.
 
+CSS animations and transitions run when the host sets `WebPageOptions.RunsAnimations`: `Update()` moves them to
+`IWebHost.Now`, at most sixty times a second, and fires `transitionrun`, `transitionstart`, `transitionend`, `transitioncancel`,
+`animationstart`, `animationiteration`, `animationend` and `animationcancel`; `NextWake` tells of the next frame and is null once
+nothing moves. An animation of colours, opacity, shadows or transforms paints again without a layout. A capture leaves the option
+off, or sets `PrefersReducedMotion`: a transition's change and the end of an animation that fills forwards then show at once,
+and no event is raised. A transition starts from what the page showed, so none starts before its first frame.
+
 Timers and animation frames run in `Update()`, against `IWebHost.Now`: the events queued and the timers due by then, in
 order of due time and of scheduling, then what a frame brings: `resize`, `scroll`, media queries that turned, and the
 animation frames asked for so far, then what observers measure. Each is a task with its microtask checkpoint. What they schedule waits for the next
@@ -404,7 +416,7 @@ Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`,
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
 unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
 blocked network references, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
-errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: transitions, `will-change`, vendor-prefixed duplicates,
+errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print`. `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
 first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500

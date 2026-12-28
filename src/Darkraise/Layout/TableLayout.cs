@@ -40,6 +40,9 @@ internal sealed class TableColumn
 
     internal float? Percent;
 
+    // In a fixed table, the border and padding a content-box cell adds to its percentage.
+    internal float PercentEdges;
+
     // A cell of the column has a fixed width.
     internal bool Constrained;
 
@@ -82,6 +85,9 @@ internal sealed class TableGrid
     internal int ColumnCount { get; set; }
 
     internal bool Collapse { get; init; }
+
+    // table-layout: fixed. The columns' widths come from the columns and the first row alone.
+    internal bool IsFixed { get; set; }
 
     internal float SpacingX { get; init; }
 
@@ -216,11 +222,18 @@ internal static class TableLayout
                 grid.ColumnCount = Math.Max(grid.ColumnCount, held.Count);
             }
         }
-        MergeColumns(grid);
+        // A few bytes can span a thousand columns, which a fixed table keeps apart.
+        grid.IsFixed = IsFixed(style) && budget.TakeContent((long)grid.ColumnCount * LayoutLimits.BytesPerColumn);
+        if (!grid.IsFixed)
+            MergeColumns(grid);
         if (collapse)
             new CollapsedBorders(table, grid, budget).Resolve();
         return grid;
     }
+
+    // Chrome lays a table out by table-layout: fixed when it has a width of its own.
+    private static bool IsFixed(ComputedStyle style) =>
+        style.Keyword(BoxStyles.TableLayout) == "fixed" && style.Get(BoxStyles.Width) is CssNumeric;
 
     // A column's box gives its widths to each column it spans, a column group's to the columns it spans when it holds none,
     // and its width to those it holds that have none.
@@ -334,6 +347,8 @@ internal static class TableLayout
     internal static (float Min, float Max) Intrinsic(LayoutBox table, LayoutContext context)
     {
         TableGrid grid = table.Table!;
+        // As in Chrome, a fixed table whose width is a percentage takes all the room its container can give.
+        const float Unbounded = 1_000_000;
         TableColumn[] columns = Columns(table, context);
         float spacing = columns.Length > 0 ? (columns.Length + 1) * grid.SpacingX : 0;
         float min = spacing;
@@ -368,6 +383,8 @@ internal static class TableLayout
         float edges = BorderOf(table).Horizontal + PaddingOf(table, null).Horizontal;
         foreach (LayoutBox caption in grid.Captions)
             min = Math.Max(min, BlockLayout.Intrinsic(caption, context).Min - edges);
+        if (grid.IsFixed && table.Style.Get(BoxStyles.Width) is CssNumeric { HasPercent: true })
+            max = Math.Max(max, Unbounded);
         return (min, Math.Max(min, max));
     }
 
@@ -405,6 +422,13 @@ internal static class TableLayout
             columns[i] = new TableColumn();
         for (int i = 0; i < grid.ColumnWidths.Count; i++)
             Encompass(columns[i], grid.ColumnWidths[i]);
+        if (grid.IsFixed)
+        {
+            FixColumns(grid, columns, context);
+            grid.Columns = columns;
+            grid.ColumnsPass = context.Pass;
+            return columns;
+        }
         List<(TableCell Cell, Contribution Contribution)>? spanning = null;
         foreach (TableCell cell in grid.Cells)
         {
@@ -432,6 +456,44 @@ internal static class TableLayout
         grid.Columns = columns;
         grid.ColumnsPass = context.Pass;
         return columns;
+    }
+
+    // The columns of a fixed table (CSS 2.1 §17.5.2.1): a column no col gives a width takes it from its cell of the first
+    // row, and one spanning more gives each an equal part. No cell's content is measured, and a width is also the least.
+    private static void FixColumns(TableGrid grid, TableColumn[] columns, LayoutContext context)
+    {
+        foreach (TableColumn column in columns)
+            column.Min = column.Constrained ? column.Max : 0;
+        foreach (TableCell cell in grid.Cells)
+        {
+            if (cell.Row > 0)
+                break;
+            if (cell.Box.IsAnonymous)
+                continue;
+            context.Step(1 + cell.ColumnSpan / 8);
+            ComputedStyle style = cell.Box.Style;
+            float edges = BorderOf(cell.Box).Horizontal + PaddingOf(cell.Box, null).Horizontal;
+            float? percent = Percent(style) / cell.ColumnSpan;
+            float? width = style.Get(BoxStyles.Width) is CssNumeric { HasPercent: false } numeric
+                ? Math.Max(0, style.Snap(numeric.Resolve(style.Lengths, 0)))
+                : null;
+            if (width is { } own)
+            {
+                own = style.IsBorderBox() ? Math.Max(own, edges) : own + edges;
+                float between = (cell.ColumnSpan - 1) * grid.SpacingX;
+                width = BoxStyles.Snap(Math.Max(0, own - between) / cell.ColumnSpan, grid.DevicePixelRatio);
+            }
+            for (int i = cell.Column; i < cell.Column + cell.ColumnSpan; i++)
+            {
+                TableColumn column = columns[i];
+                if (column.Constrained || column.Percent is not null)
+                    continue;
+                if (width is { } each)
+                    (column.Min, column.Max, column.Constrained) = (each, each, true);
+                else if (percent is not null)
+                    (column.Percent, column.PercentEdges) = (percent, cell.ColumnSpan == 1 && !style.IsBorderBox() ? edges : 0);
+            }
+        }
     }
 
     // A cell's min-content and max-content border-box widths (CSS Tables 3 §3.9.2), its percentage, and whether its
@@ -541,7 +603,7 @@ internal static class TableLayout
 
     // A percentage column's width at a target: its percentage of it, at least its min-content width.
     private static float PercentWidth(TableColumn column, float target, double ratio) =>
-        Math.Max(column.Min, BoxStyles.Snap(target * column.Percent!.Value / 100, ratio));
+        Math.Max(column.Min, BoxStyles.Snap(target * column.Percent!.Value / 100, ratio) + column.PercentEdges);
 
     // Distributes a width to columns (CSS Tables 3 §3.10, as TablesNG does it): the first guess that reaches the target
     // says which columns grow from the previous guess, each in proportion to its own growth; past the max-content guess

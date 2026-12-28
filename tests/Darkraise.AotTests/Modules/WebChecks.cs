@@ -15,7 +15,7 @@ internal static class WebChecks
         <!DOCTYPE html><html><head>
         <link rel=stylesheet href="data:text/css;base64,I2EgeyB3aWR0aDogNzBweDsgaGVpZ2h0OiAyMHB4OyBiYWNrZ3JvdW5kOiByZWQgfQ==">
         <script src="https://cdn.example.com/app.js"></script>
-        <style>body { margin: 0; transition: color 1s }</style>
+        <style>body { margin: 0; font-kerning: normal }</style>
         </head><body><div id=a></div>
         <img id=png src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8Dwn4Hh/38AD/kD/Wj/froAAAAASUVORK5CYII=">
         <svg id=icon width=4 height=4 fill=red><image href="https://cdn.example.com/x.png" width=1 height=1 /></svg>
@@ -232,7 +232,7 @@ internal static class WebChecks
                 is [
                     "NotShown Network Blocked script https://cdn.example.com/app.js (network access is off)",
                     "NotShown Network Inline SVG: the reference https://cdn.example.com/x.png removed.",
-                    "Ignored Css transition has no effect.",
+                    "Ignored Css font-kerning has no effect.",
                 ],
             $"report [{string.Join("; ", items)}]"
         );

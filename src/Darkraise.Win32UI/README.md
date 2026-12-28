@@ -178,6 +178,8 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   then shows no page.
 - `prefers-color-scheme` follows the theme at once, and `prefers-reduced-motion` the system's "Show animations" setting
   (`MotionSettings`) as it is when a page loads.
+- The page's CSS animations and transitions run while that setting is on; `RunsAnimations = false` shows the end of each at once,
+  as a capture needs.
 - `Source`, `LoadHtml` and the other members belong to the UI thread.
 
 What looks or acts differently from Chrome on Windows:

@@ -32,7 +32,7 @@
       "grid", "grid-template", "grid-template-columns", "grid-template-rows", "grid-template-areas", "grid-area",
       "grid-row", "grid-column", "grid-row-start", "grid-row-end", "grid-column-start", "grid-column-end",
       "grid-auto-flow", "grid-auto-rows", "grid-auto-columns",
-      "border-collapse", "border-spacing", "caption-side", "vertical-align",
+      "border-collapse", "border-spacing", "table-layout", "caption-side", "vertical-align",
       "list-style", "list-style-type",
       "background", "background-color", "background-image", "background-size", "background-position",
       "background-position-x", "background-position-y", "background-repeat", "background-clip", "background-origin",
@@ -41,20 +41,21 @@
       "font", "font-family", "font-size", "font-weight", "font-style", "font-variant", "font-variant-numeric",
       "font-feature-settings", "font-stretch", "line-height", "letter-spacing", "word-spacing",
       "text-align", "text-indent", "text-transform", "text-decoration", "text-decoration-line", "text-decoration-style",
-      "text-decoration-color", "text-decoration-skip-ink", "text-underline-offset", "white-space", "tab-size", "text-overflow",
+      "text-decoration-color", "text-decoration-skip-ink", "text-underline-offset", "white-space", "text-wrap", "tab-size", "text-overflow",
       "-webkit-line-clamp", "-webkit-box-orient", "overflow-wrap", "word-wrap", "word-break", "hyphens",
       "object-fit", "object-position", "image-rendering", "image-orientation", "user-select", "pointer-events",
       "accent-color", "appearance", "scroll-behavior", "scroll-margin-top",
       "animation", "animation-name", "animation-duration", "animation-timing-function", "animation-delay",
       "animation-iteration-count", "animation-direction", "animation-fill-mode", "animation-play-state",
+      "transition", "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
+      "transition-behavior",
       "src", "font-display", "unicode-range", "color-scheme", "resize", "clip", "fill", "stroke", "stroke-width",
       "fill-opacity", "stroke-opacity", "fill-rule", "clip-rule", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
       "stroke-dasharray", "stroke-dashoffset", "stop-color", "stop-opacity",
       "text-anchor", "dominant-baseline", "alignment-baseline"
     ],
     "ignoredProperties": [
-      "transition", "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
-      "transition-behavior", "will-change", "contain", "-webkit-font-smoothing", "-moz-osx-font-smoothing",
+      "will-change", "contain", "-webkit-font-smoothing", "-moz-osx-font-smoothing",
       "-ms-interpolation-mode", "-webkit-user-drag", "touch-action", "font-kerning", "text-rendering",
       "text-size-adjust", "print-color-adjust", "break-before", "break-after", "break-inside", "page-break-before",
       "page-break-after", "page-break-inside", "orphans", "widows"
@@ -71,7 +72,9 @@
     "pseudoClasses": [
       "hover", "focus", "focus-visible", "focus-within", "active", "checked", "disabled", "enabled", "link", "visited",
       "target", "root", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child",
-      "first-of-type", "last-of-type", "nth-of-type", "not", "is", "where", "has"
+      "first-of-type", "last-of-type", "nth-of-type", "not", "is", "where", "has",
+      "placeholder-shown", "required", "optional", "valid", "invalid", "user-valid", "user-invalid", "read-only",
+      "read-write", "in-range", "out-of-range", "default", "open", "indeterminate"
     ],
     "pseudoElements": ["before", "after", "marker", "placeholder", "selection", "backdrop"],
     "keywords": {

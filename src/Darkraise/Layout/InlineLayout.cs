@@ -242,7 +242,9 @@ internal static class InlineLayout
 
     private static bool Hangs(CharFlags flags, ComputedStyle style) =>
         flags == CharFlags.CollapsibleSpace
-        || flags is CharFlags.PreservedSpace or CharFlags.Tab && style.Keyword(BoxStyles.WhiteSpace) == "pre-wrap";
+        || flags is CharFlags.PreservedSpace or CharFlags.Tab
+            && style.WrapsText()
+            && style.Keyword(BoxStyles.WhiteSpaceCollapse) == "preserve";
 
     // word-break: break-word is overflow-wrap: anywhere by an older name.
     private static bool BreaksAnywhere(ComputedStyle style) =>
@@ -252,7 +254,7 @@ internal static class InlineLayout
     private static bool BreaksWhenNeeded(ComputedStyle style) =>
         BreaksAnywhere(style) || style.Keyword(BoxStyles.OverflowWrap) == "break-word" && Wraps(style);
 
-    internal static bool Wraps(ComputedStyle style) => style.Keyword(BoxStyles.WhiteSpace) is not ("nowrap" or "pre");
+    internal static bool Wraps(ComputedStyle style) => style.WrapsText();
 
     // How far text-indent moves a line: the first one of its element, with each-line one after a forced break as well, and with
     // hanging the others instead. A percentage without a basis is 0.
@@ -354,6 +356,9 @@ internal static class InlineLayout
         private readonly List<Entry> _entries = [];
         private readonly FontInfo _rootFont = context.FontOf(container.Style);
 
+        // Whether the last line found overflows or ends within a word that is too long for it.
+        private bool _isOverlong;
+
         // The margins of the blocks inside inlines, by item; null without one.
         private Dictionary<int, CollapsedMargins>? _blockMargins;
 
@@ -410,9 +415,11 @@ internal static class InlineLayout
             allThrough = true;
             pending = default;
             int ev = 0;
+            float balanced =
+                clamp == 0 && style.Keyword(BoxStyles.TextWrapStyle) == "balance" ? BalancedWidth(indent, indentWithin) : width;
             while (ev < events.Length)
             {
-                int end = FindEnd(ev, width - indent);
+                int end = FindEnd(ev, balanced - indent, indent);
                 bool forced = EndsWithForcedBreak(end);
                 CollapsedMargins? block = BlockMargins(ev, end);
                 MarginSet before = pending;
@@ -446,6 +453,8 @@ internal static class InlineLayout
                     SetEllipsis(line, line.Left - indent);
                 }
                 indent = forced || block is not null ? indentAfterBreak : indentWithin;
+                if (forced || block is not null)
+                    balanced = width;
             }
             container.Lines = lines;
             container.PlacedAdvances = _placed;
@@ -461,6 +470,47 @@ internal static class InlineLayout
             if (clampHeight is not null)
                 pending = default;
             return clampHeight ?? Math.Max(0, y);
+        }
+
+        // The narrowest width that takes no more lines than the full one, as Chrome balances lines: up to the first forced
+        // break or block, over at most this many lines, and none that overflows or breaks within a word. Each try stops at
+        // the line past them, so a paragraph costs a fixed number of passes over a few lines.
+        private float BalancedWidth(float firstIndent, float indentWithin)
+        {
+            const int MostLines = 6;
+            const float Precision = 3;
+            if (CountLines(width, MostLines) is not { } count || count < 2)
+                return width;
+            float least = width / count;
+            float most = width;
+            while (least + Precision < most)
+            {
+                float middle = (least + most) / 2;
+                if (CountLines(middle, count) is null)
+                    least = middle;
+                else
+                    most = middle;
+            }
+            return most;
+
+            // Null for more lines than the most, or for one Chrome does not balance.
+            int? CountLines(float room, int limit)
+            {
+                float indent = firstIndent;
+                int ev = 0;
+                for (int lines = 1; lines <= limit; lines++)
+                {
+                    int end = FindEnd(ev, room - indent, indent);
+                    context.Step(end + 1 - ev);
+                    if (_isOverlong)
+                        return null;
+                    if (end + 1 >= content.Events.Length || EndsWithForcedBreak(end) || BlockMargins(ev, end) is not null)
+                        return lines;
+                    ev = end + 1;
+                    indent = indentWithin;
+                }
+                return null;
+            }
         }
 
         // What a line keeps: itself, its fragments, and one of each inline box and text on it.
@@ -517,8 +567,9 @@ internal static class InlineLayout
         // else at one within a word where overflow-wrap allows it, else at the first there is. What fits counts the edges of
         // the boxes that end behind the break, and a box that opens there leaves the line; whether a line is too long is
         // asked only where a character, an atomic inline or a forced break follows, and at the end.
-        private int FindEnd(int start, float available)
+        private int FindEnd(int start, float available, float indent)
         {
+            _isOverlong = false;
             var events = content.Events;
             if (context.Budget.AreLinesCut)
                 return FindBlock(start);
@@ -606,7 +657,7 @@ internal static class InlineLayout
                 }
                 if (flags != CharFlags.Joined)
                     afterContent = solid;
-                float advance = flags == CharFlags.Tab ? TabAdvance(c, width - available + w) : _advance[c];
+                float advance = flags == CharFlags.Tab ? TabAdvance(c, indent + w) : _advance[c];
                 // A text without an advance, as of a wbr, adds nothing.
                 if (item.Kind == InlineItemKind.Text && itemIndex != textItem && advance > 0)
                 {
@@ -618,7 +669,10 @@ internal static class InlineLayout
                 if (!overflowing && afterContent && (takesRoom ? w + rounding + advance : taken) > limit)
                 {
                     if (LastEvent(between, within) is >= 0 and int end)
+                    {
+                        _isOverlong = !between.Fits;
                         return end;
+                    }
                     // Without a break, the space at the start of a box still moves it to the next line.
                     if (
                         flags == CharFlags.CollapsibleSpace
@@ -627,7 +681,7 @@ internal static class InlineLayout
                         && content.Items[events[ev - 1].Item].Kind == InlineItemKind.Open
                     )
                         return BeforeOpens(ev - 1);
-                    overflowing = true;
+                    overflowing = _isOverlong = true;
                 }
                 w += advance;
                 if (!hangs)

@@ -59,6 +59,24 @@ public sealed class TableLayoutTests
         Assert.True(differences.Count == 0, WebUnitLayout.Report(differences));
     }
 
+    [Fact]
+    public void Fixed_tables_match_Chrome()
+    {
+        List<string> differences = WebUnitLayout.Compare("units/table/fixed", "light-1280");
+        // A column has no box of its own here.
+        differences.RemoveAll(difference => difference.Contains("/colgroup", StringComparison.Ordinal));
+        Assert.True(differences.Count == 0, WebUnitLayout.Report(differences));
+    }
+
+    // Fifty bytes of a fixed table can name a thousand columns, which it does not merge.
+    [Fact]
+    public void Fixed_tables_of_wide_spans_stay_within_the_content_budget()
+    {
+        string row = "<table style='table-layout:fixed;width:9px'><tr><td colspan=1000>";
+        (_, DocumentLayout layout) = WebUnitLayout.Load(string.Concat(Enumerable.Repeat(row + "</table>", 20_000)));
+        Assert.Contains(layout.Issues, issue => issue.Kind == LayoutIssueKind.ContentSize);
+    }
+
     // A row whose cells pass the column limit drops them in one pass: comparing every cell with every dropped one
     // would take minutes here.
     [Fact]

@@ -67,6 +67,19 @@ internal sealed class CssShorthandWriter
                 return Parts([0, 1, 2], all: true, otherwise: "");
             case "flex-flow":
                 return Parts([0, 1], all: _style is not null, otherwise: "row");
+            case "white-space":
+                return (Text(0), Text(1)) switch
+                {
+                    ("collapse", "wrap") => "normal",
+                    ("collapse", "nowrap") => "nowrap",
+                    ("preserve", "nowrap") => "pre",
+                    ("preserve", "wrap") => "pre-wrap",
+                    ("preserve-breaks", "wrap") => "pre-line",
+                    ("break-spaces", "wrap") => "break-spaces",
+                    var (collapse, mode) => $"{collapse} {mode}",
+                };
+            case "text-wrap":
+                return Parts([0, 1], all: false, otherwise: "wrap");
             case "list-style":
                 return Parts([1, 2, 0], all: _style is not null, otherwise: "outside none disc");
             case "text-decoration":
@@ -77,6 +90,8 @@ internal sealed class CssShorthandWriter
                 return Background();
             case "animation":
                 return Animation();
+            case "transition":
+                return Transition();
             case "font":
                 return Font();
             case "font-variant":
@@ -220,6 +235,25 @@ internal sealed class CssShorthandWriter
             }
         );
     }
+
+    private string Transition() =>
+        Layers(
+            0,
+            (layer, _) =>
+            {
+                var parts = new List<string>(5);
+                for (int index = 0; index < 5; index++)
+                {
+                    string text = layer(index);
+                    bool shown =
+                        text != CssValueWriter.Write(_shorthand.Longhands[index], _shorthand.Longhands[index].Initial, _style)
+                        || (index == 1 && layer(3) != "0s");
+                    if (shown)
+                        parts.Add(text);
+                }
+                return parts.Count == 0 ? "all" : string.Join(' ', parts);
+            }
+        );
 
     // Longhands: style, variant-caps, weight, stretch, size, line-height, family, variant-numeric, variant-ligatures,
     // feature-settings.

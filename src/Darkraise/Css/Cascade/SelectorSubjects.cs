@@ -13,6 +13,9 @@ internal enum PointerStates : byte
     FocusVisible = 8,
     FocusWithin = 16,
     Target = 32,
+
+    // What a form control's value decides: its validity, its range, whether its placeholder shows.
+    Field = 64,
 }
 
 /// <summary>
@@ -63,6 +66,10 @@ internal sealed class SelectorSubjects
         else
             _compounds.Add((states, compound));
     }
+
+    // Whether any selector asks for one of the states.
+    internal bool Reads(PointerStates states) =>
+        (_anywhere & states) != 0 || _compounds.Exists(compound => (compound.States & states) != 0);
 
     internal bool NamesId(string? id) => id is not null && _ids.Contains(id);
 
@@ -116,6 +123,15 @@ internal sealed class SelectorSubjects
             PseudoClass.FocusVisible => PointerStates.FocusVisible,
             PseudoClass.FocusWithin => PointerStates.FocusWithin,
             PseudoClass.Target => PointerStates.Target,
+            PseudoClass.Indeterminate
+            or PseudoClass.PlaceholderShown
+            or PseudoClass.Valid
+            or PseudoClass.Invalid
+            or PseudoClass.UserValid
+            or PseudoClass.UserInvalid
+            or PseudoClass.InRange
+            or PseudoClass.OutOfRange
+            or PseudoClass.Default => PointerStates.Field,
             _ => PointerStates.None,
         };
 }

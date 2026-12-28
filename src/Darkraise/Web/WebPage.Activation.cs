@@ -217,6 +217,21 @@ public sealed partial class WebPage
     // markup is read again. What a layout reads of the attributes is the style engine's to tell.
     private void MarkupChanged(Load page, HtmlElement element, string? attribute)
     {
+        ReadMarkup(page, element, attribute);
+        if (attribute is "class" or "style" or "id")
+            return;
+        _groupStates.Clear();
+        if (!page.Styles.ReadsFieldStates)
+            return;
+        if (element.LocalName is "button" or "fieldset" || attribute == "type")
+            ControlChanged(page, element);
+        HtmlElement? owner = element.LocalName is "option" or "optgroup" ? OptionState.SelectOf(element) : element;
+        if (owner is not null && FieldOf(owner) is { } field)
+            FieldStatesChanged(field);
+    }
+
+    private void ReadMarkup(Load page, HtmlElement element, string? attribute)
+    {
         if (attribute is null)
             _layoutDirty = true;
         if (attribute is "checked" or "name" or "type" or "form")
@@ -310,8 +325,11 @@ public sealed partial class WebPage
     }
 
     // A script set a field's value, choice or checkedness: no event fires, and an open editor shows it.
-    private void FieldSetByScript(FormFieldState field)
+    private void FieldSetByScript(FormFieldState field, bool compares = true)
     {
+        field.IsUserEdited = false;
+        if (compares)
+            FieldStatesChanged(field);
         _paintDirty = true;
         if (_editorOpen == field)
             _editorStale = true;
