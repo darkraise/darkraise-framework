@@ -1,6 +1,8 @@
 // Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 av1/common/mvref_common.c, av1/common/mvref_common.h, av1/common/mv.h
 // Version: libaom 3.14.1, ported to C#.
 // Licence: BSD 2-Clause with the Alliance for Open Media Patent License 1.0 (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 

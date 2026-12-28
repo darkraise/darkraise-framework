@@ -1,6 +1,8 @@
 // Origin: https://code.videolan.org/videolan/dav1d/-/tree/1.5.1 src/mc_tmpl.c
 // Version: dav1d 1.5.1, ported to C#.
 // Licence: BSD 2-Clause (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 

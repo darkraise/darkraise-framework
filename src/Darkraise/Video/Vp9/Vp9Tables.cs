@@ -1,7 +1,8 @@
-// Origin: https://chromium.googlesource.com/webm/libvpx/+/refs/tags/v1.15.0 vp9/common/{vp9_entropy.c, vp9_entropymode.c,
-// vp9_entropymv.c, vp9_quant_common.c, vp9_filter.c, vp9_scan.c}
+// Origin: https://chromium.googlesource.com/webm/libvpx/+/refs/tags/v1.15.0 vp9/common/vp9_entropy.c, vp9_entropymode.c, vp9_entropymv.c, vp9_quant_common.c, vp9_filter.c, vp9_scan.c
 // Version: libvpx 1.15.0, ported to C#.
 // Licence: BSD 3-Clause with an additional grant of patent rights (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
 
 namespace Darkraise.Video.Vp9;
 
