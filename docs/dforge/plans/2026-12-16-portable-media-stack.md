@@ -209,7 +209,7 @@ Delivers: asked 6 · about 42,000 lines · closes M11 · Waits: wave J
 
 ### Phase 13: Wave L — royalty-free video encode
 Delivers: asked 6 · about 42,000 lines · Waits: wave J
-- **VP9, then AV1** (R64). VP9 is done (`2ba45b69f8`, `docs/dforge/work/2026-12-28-2355-vp9-encode/plan.md`; the shared parts are in `src/Darkraise/Video/Encoders`); AV1 is next, on `feat/imaging-av1-encode`. Folder: `Media/Video/Encoding` (motion search, lookahead, rate control: step 1), `Media/Video/Vp9/Encoding`, `Imaging/Codecs/Avif/Av1/Inter/Encoding`. Origin: libvpx 1.15.0, libaom 3.14.1. Oracle: libvpx and dav1d decode to our own pictures; BD-rate by ffmpeg over a few pinned clips. Spike first; scope by decision 29.
+- **VP9, then AV1** (R64). VP9 is done (`2ba45b69f8`, `docs/dforge/work/2026-12-28-2355-vp9-encode/plan.md`; the shared parts are in `src/Darkraise/Video/Encoders`); AV1 is done on `feat/imaging-av1-encode` (`docs/dforge/work/2026-12-29-1400-av1-encode/plan.md`), compared with libaom 3.12.1 because 3.14.1 is not on the machine. Folder: `Media/Video/Encoding` (motion search, lookahead, rate control: step 1), `Media/Video/Vp9/Encoding`, `Imaging/Codecs/Avif/Av1/Inter/Encoding`. Origin: libvpx 1.15.0, libaom 3.14.1. Oracle: libvpx and dav1d decode to our own pictures; BD-rate by ffmpeg over a few pinned clips. Spike first; scope by decision 29.
 - **Exit:** both encoders are within decision 29's bound.
 
 ### Phase 14: Wave M — H.264 and HEVC encode, transcoding
