@@ -1,0 +1,234 @@
+using Darkraise.IO;
+using Darkraise.Media;
+using Darkraise.Testing;
+
+namespace Darkraise.Tests.Media;
+
+public sealed class MediaRoundTripTests
+{
+    public static TheoryData<MediaFormat, bool, string> Held
+    {
+        get
+        {
+            var data = new TheoryData<MediaFormat, bool, string>();
+            foreach (MediaFormat format in Enum.GetValues<MediaFormat>())
+            {
+                foreach (string codec in SampleTracks.Codecs)
+                {
+                    if (!MediaWriter.CanHold(format, SampleTracks.Create(codec).Track))
+                        continue;
+                    data.Add(format, false, codec);
+                    if (format == MediaFormat.Mp4 && !codec.StartsWith("pcm", StringComparison.Ordinal))
+                        data.Add(format, true, codec);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Fact]
+    public void Each_container_holds_the_codecs_that_it_is_made_for()
+    {
+        string[] held =
+        [
+            .. Enum.GetValues<MediaFormat>()
+                .Select(format =>
+                    $"{format}: "
+                    + string.Join(
+                        ' ',
+                        SampleTracks.Codecs.Where(codec => !MediaWriter.CanHold(format, SampleTracks.Create(codec).Track))
+                    )
+                ),
+        ];
+
+        Assert.Equal(
+            [
+                "Mp4: subrip ass",
+                "Matroska: mov_text",
+                "MpegTs: av1 vp8 vp9 mjpeg vorbis flac alac pcm_le pcm_be pcm_float subrip webvtt ass mov_text",
+                "Ogg: h264 hevc av1 vp8 vp9 mpeg4 mpeg2video mjpeg aac mp3 alac ac3 eac3 pcm_le pcm_be pcm_float subrip webvtt ass "
+                    + "mov_text",
+                "Ivf: h264 hevc mpeg4 mpeg2video mjpeg aac mp3 opus vorbis flac alac ac3 eac3 pcm_le pcm_be pcm_float subrip webvtt "
+                    + "ass mov_text",
+            ],
+            held
+        );
+    }
+
+    [Theory]
+    [MemberData(nameof(Held))]
+    public void A_track_is_read_as_it_was_written(MediaFormat format, bool isFragmented, string codec)
+    {
+        SampleTrack sample = SampleTracks.Create(codec);
+        byte[] file = SampleTracks.Write(format, new MediaWriteOptions { IsFragmented = isFragmented }, sample);
+
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+
+        Assert.Equal(format, reader.Format);
+        MediaTrack track = Assert.Single(reader.Tracks);
+        Assert.Equal((sample.Track.Kind, codec), (track.Kind, track.Codec));
+        Assert.Equal((sample.Track.Width, sample.Track.Height), (track.Width, track.Height));
+        Assert.Equal((sample.Track.SampleRate, sample.Track.Channels), (track.SampleRate, track.Channels));
+        List<MediaPacket> packets = ReadAll(reader);
+        if (codec is not (MediaCodecs.PcmLittleEndian or MediaCodecs.PcmBigEndian or MediaCodecs.PcmFloat))
+            AssertSame(sample, track, packets, format);
+        else
+            Assert.Equal(Join(sample.Packets), Join(packets));
+    }
+
+    [Theory]
+    [InlineData(MediaFormat.Mp4, false)]
+    [InlineData(MediaFormat.Mp4, true)]
+    [InlineData(MediaFormat.Matroska, false)]
+    [InlineData(MediaFormat.MpegTs, false)]
+    public void Tracks_keep_their_times_beside_each_other(MediaFormat format, bool isFragmented)
+    {
+        SampleTrack[] samples = [SampleTracks.Create(MediaCodecs.H264, 5), SampleTracks.Create(MediaCodecs.Aac, 5)];
+        byte[] file = SampleTracks.Write(format, new MediaWriteOptions { IsFragmented = isFragmented }, samples);
+
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+        List<MediaPacket> packets = ReadAll(reader);
+
+        Assert.Equal(samples.Select(sample => sample.Track.Codec), reader.Tracks.Select(track => track.Codec));
+        for (int i = 0; i < samples.Length; i++)
+            AssertSame(samples[i], reader.Tracks[i], [.. packets.Where(packet => packet.Track == i)], format);
+        Assert.InRange(reader.Duration!.Value.TotalSeconds, 4.9, 5.3);
+    }
+
+    [Theory]
+    [InlineData(MediaFormat.Mp4)]
+    [InlineData(MediaFormat.Matroska)]
+    public void What_is_said_of_a_track_is_kept(MediaFormat format)
+    {
+        SampleTrack video = SampleTracks.Create(MediaCodecs.H264),
+            sound = SampleTracks.Create(MediaCodecs.Aac);
+        byte[] file = SampleTracks.Write(
+            format,
+            null,
+            video with
+            {
+                Track = video.Track with { Rotation = 90 },
+            },
+            sound with
+            {
+                Track = sound.Track with { Language = "vie", Name = "L\u1EDDi b\u00ECnh", IsDefault = false },
+            }
+        );
+
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+
+        Assert.Equal(90, reader.Tracks[0].Rotation);
+        Assert.Equal(
+            ("vie", "L\u1EDDi b\u00ECnh", false),
+            (reader.Tracks[1].Language, reader.Tracks[1].Name, reader.Tracks[1].IsDefault)
+        );
+    }
+
+    [Theory]
+    [InlineData(MediaFormat.Mp4)]
+    [InlineData(MediaFormat.Matroska)]
+    [InlineData(MediaFormat.MpegTs)]
+    public void A_file_is_copied_through_every_container_and_stays_the_same(MediaFormat format)
+    {
+        byte[] file = SampleTracks.Write(
+            MediaFormat.Matroska,
+            null,
+            SampleTracks.Create(MediaCodecs.Hevc),
+            SampleTracks.Create(MediaCodecs.Ac3),
+            SampleTracks.Create(MediaCodecs.Ass)
+        );
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+        using var stream = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(stream, format))
+        {
+            IReadOnlyList<MediaTrack> left = writer.CopyFrom(reader);
+            writer.Finish();
+            Assert.Equal(format == MediaFormat.Matroska ? [] : [MediaCodecs.Ass], left.Select(track => track.Codec));
+        }
+
+        using MediaReader copy = MediaReader.Open(ByteSource.FromMemory(stream.ToArray()));
+        List<MediaPacket> packets = ReadAll(copy);
+        AssertSame(
+            SampleTracks.Create(MediaCodecs.Hevc),
+            copy.Tracks[0],
+            [.. packets.Where(packet => packet.Track == 0)],
+            format
+        );
+        AssertSame(SampleTracks.Create(MediaCodecs.Ac3), copy.Tracks[1], [.. packets.Where(packet => packet.Track == 1)], format);
+    }
+
+    [Fact]
+    public void Fragments_need_no_stream_that_can_seek()
+    {
+        using var stream = new OneWayStream();
+        using (MediaWriter writer = MediaWriter.Create(stream, MediaFormat.Mp4, new MediaWriteOptions { IsFragmented = true }))
+        {
+            SampleTrack sample = SampleTracks.Create(MediaCodecs.H264, 6);
+            writer.AddTrack(sample.Track);
+            foreach (MediaPacket packet in sample.Packets)
+                writer.Write(packet);
+            Assert.True(stream.Written > 0, "Nothing was written before the end.");
+            writer.Finish();
+        }
+
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(stream.ToArray()));
+        Assert.Equal(150, ReadAll(reader).Count);
+        Assert.Throws<ArgumentException>(() => MediaWriter.Create(stream, MediaFormat.Mp4));
+    }
+
+    internal static List<MediaPacket> ReadAll(MediaReader reader)
+    {
+        var packets = new List<MediaPacket>();
+        while (reader.TryRead(out MediaPacket packet))
+            packets.Add(packet);
+        return packets;
+    }
+
+    internal static void AssertSame(SampleTrack sample, MediaTrack track, IReadOnlyList<MediaPacket> packets, MediaFormat format)
+    {
+        // Matroska tells times in thousandths of a second, and a transport stream in 90,000 parts.
+        double most = format == MediaFormat.Matroska ? 1.001 : 0.012;
+        Assert.Equal(sample.Packets.Count, packets.Count);
+        for (int i = 0; i < packets.Count; i++)
+        {
+            MediaPacket expected = sample.Packets[i],
+                packet = packets[i];
+            string where = $"{sample.Track.Codec} in {format}, packet {i}";
+            AssertNear(expected.Time, packet.Time, "is shown", i);
+            // The order is found again, but not how much earlier than needed something was decoded.
+            if (format != MediaFormat.Matroska)
+                AssertNear(expected.DecodeTime, packet.DecodeTime, "is decoded", i);
+            Assert.True(packet.DecodeTime <= packet.Time, where);
+            if (packet.Duration != 0 || sample.Track.Kind != MediaKind.Video)
+                AssertNear(expected.Duration, packet.Duration, "lasts", i);
+            Assert.True(expected.IsKey == packet.IsKey, $"{where}: is a key {packet.IsKey}");
+            ReadOnlySpan<byte> data = packet.Data.Span;
+            // A transport stream repeats before a key what a decoder needs.
+            if (format == MediaFormat.MpegTs && expected.IsKey && sample.Track.Kind == MediaKind.Video)
+                data = data[^expected.Data.Length..];
+            Assert.True(expected.Data.Span.SequenceEqual(data), $"{where}: has other bytes");
+        }
+
+        void AssertNear(long one, long other, string what, int i)
+        {
+            double expected = sample.Track.TimeBase.ToTimeSpan(one).TotalMilliseconds,
+                found = track.TimeBase.ToTimeSpan(other).TotalMilliseconds;
+            Assert.True(
+                Math.Abs(expected - found) <= most,
+                $"{sample.Track.Codec} in {format}, packet {i} {what} {found} ms and not {expected}"
+            );
+        }
+    }
+
+    private static byte[] Join(IReadOnlyList<MediaPacket> packets) => [.. packets.SelectMany(packet => packet.Data.ToArray())];
+
+    private sealed class OneWayStream : MemoryStream
+    {
+        internal long Written => base.Length;
+
+        public override bool CanSeek => false;
+
+        public override long Seek(long offset, SeekOrigin loc) => throw new NotSupportedException();
+    }
+}
