@@ -150,6 +150,7 @@ public sealed class WorkTests
     [InlineData("é", "s.localeCompare('e' + s);")]
     [InlineData("-", "s.localeCompare('a', 'en', { ignorePunctuation: true });")]
     [InlineData("1", "('0' + s).localeCompare(s + '1', 'en', { numeric: true });")]
+    [InlineData("1", "new Intl.Collator('en', { numeric: true }).compare('0' + s, s + '1');")]
     [InlineData("é", "escape(s);")]
     [InlineData("é", "s.isWellFormed();")]
     [InlineData(" ", "s.trim();")]

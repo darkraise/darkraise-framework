@@ -19,9 +19,21 @@ internal sealed class DateZone
     public DateZone(TimeZoneInfo zone)
         : this(zone, IanaName(zone.Id)) { }
 
-    private DateZone(TimeZoneInfo zone, string name) => (_zone, _name) = (zone, name);
+    private DateZone(TimeZoneInfo zone, string name) => (_zone, _name, Id) = (zone, name, name);
 
-    private DateZone(double offset) => _offset = offset;
+    private DateZone(double offset)
+    {
+        _offset = offset;
+        double minutes = Math.Abs(offset) / DateMath.MsPerMinute;
+        Id = $"{(offset < 0 ? '-' : '+')}{DateText.Two(Math.Floor(minutes / 60))}:{DateText.Two(minutes % 60)}";
+    }
+
+    /// <summary>The identifier resolvedOptions gives.</summary>
+    public string Id
+    {
+        get => IsUtc ? "UTC" : field;
+        private init;
+    }
 
     /// <summary>A form of timeZoneName.</summary>
     public enum Form
@@ -257,7 +269,7 @@ internal sealed class DateZone
             TimeZoneInfo.TryFindSystemTimeZoneById(name, out TimeZoneInfo? zone)
             || TimeZoneInfo.TryFindSystemTimeZoneById(cased, out zone)
             || (WindowsName(cased) is { } windows && TimeZoneInfo.TryFindSystemTimeZoneById(windows, out zone))
-            ? new DateZone(zone, name)
+            ? new DateZone(zone, name) { Id = zone.Id.Contains('/') || !cased.Contains('/') ? zone.Id : cased }
             : null;
     }
 

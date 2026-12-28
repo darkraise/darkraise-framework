@@ -1,0 +1,86 @@
+other,one,other,other,one,other,other,one,other
+0th 1st 2nd 3rd 4th 10th 11th 12th 13th 14th 21st 22nd 23rd 101st 111th 112th 113th 1001st 1.5th -1st -2nd 1e+21th
+oneother,oneother,oneother
+{"locale":"en","type":"cardinal","minimumIntegerDigits":1,"minimumFractionDigits":0,"maximumFractionDigits":3,"pluralCategories":["one","other"],"roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"auto","trailingZeroDisplay":"auto"}
+{"locale":"en","type":"ordinal","minimumIntegerDigits":1,"minimumSignificantDigits":1,"maximumSignificantDigits":3,"pluralCategories":["one","two","few","other"],"roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"auto","trailingZeroDisplay":"auto"}
+other other other !TypeError
+!TypeError !RangeError !TypeError
+always long 1,234.567 seconds ago | 2 seconds ago | 1 second ago | 0 seconds ago | in 0 seconds | in 1 second | in 1.5 seconds | in 2 seconds
+always long 1,234.567 minutes ago | 2 minutes ago | 1 minute ago | 0 minutes ago | in 0 minutes | in 1 minute | in 1.5 minutes | in 2 minutes
+always long 1,234.567 hours ago | 2 hours ago | 1 hour ago | 0 hours ago | in 0 hours | in 1 hour | in 1.5 hours | in 2 hours
+always long 1,234.567 days ago | 2 days ago | 1 day ago | 0 days ago | in 0 days | in 1 day | in 1.5 days | in 2 days
+always long 1,234.567 weeks ago | 2 weeks ago | 1 week ago | 0 weeks ago | in 0 weeks | in 1 week | in 1.5 weeks | in 2 weeks
+always long 1,234.567 months ago | 2 months ago | 1 month ago | 0 months ago | in 0 months | in 1 month | in 1.5 months | in 2 months
+always long 1,234.567 quarters ago | 2 quarters ago | 1 quarter ago | 0 quarters ago | in 0 quarters | in 1 quarter | in 1.5 quarters | in 2 quarters
+always long 1,234.567 years ago | 2 years ago | 1 year ago | 0 years ago | in 0 years | in 1 year | in 1.5 years | in 2 years
+always short 1,234.567 sec. ago | 2 sec. ago | 1 sec. ago | 0 sec. ago | in 0 sec. | in 1 sec. | in 1.5 sec. | in 2 sec.
+always short 1,234.567 min. ago | 2 min. ago | 1 min. ago | 0 min. ago | in 0 min. | in 1 min. | in 1.5 min. | in 2 min.
+always short 1,234.567 hr. ago | 2 hr. ago | 1 hr. ago | 0 hr. ago | in 0 hr. | in 1 hr. | in 1.5 hr. | in 2 hr.
+always short 1,234.567 days ago | 2 days ago | 1 day ago | 0 days ago | in 0 days | in 1 day | in 1.5 days | in 2 days
+always short 1,234.567 wk. ago | 2 wk. ago | 1 wk. ago | 0 wk. ago | in 0 wk. | in 1 wk. | in 1.5 wk. | in 2 wk.
+always short 1,234.567 mo. ago | 2 mo. ago | 1 mo. ago | 0 mo. ago | in 0 mo. | in 1 mo. | in 1.5 mo. | in 2 mo.
+always short 1,234.567 qtrs. ago | 2 qtrs. ago | 1 qtr. ago | 0 qtrs. ago | in 0 qtrs. | in 1 qtr. | in 1.5 qtrs. | in 2 qtrs.
+always short 1,234.567 yr. ago | 2 yr. ago | 1 yr. ago | 0 yr. ago | in 0 yr. | in 1 yr. | in 1.5 yr. | in 2 yr.
+always narrow 1,234.567s ago | 2s ago | 1s ago | 0s ago | in 0s | in 1s | in 1.5s | in 2s
+always narrow 1,234.567m ago | 2m ago | 1m ago | 0m ago | in 0m | in 1m | in 1.5m | in 2m
+always narrow 1,234.567h ago | 2h ago | 1h ago | 0h ago | in 0h | in 1h | in 1.5h | in 2h
+always narrow 1,234.567d ago | 2d ago | 1d ago | 0d ago | in 0d | in 1d | in 1.5d | in 2d
+always narrow 1,234.567w ago | 2w ago | 1w ago | 0w ago | in 0w | in 1w | in 1.5w | in 2w
+always narrow 1,234.567mo ago | 2mo ago | 1mo ago | 0mo ago | in 0mo | in 1mo | in 1.5mo | in 2mo
+always narrow 1,234.567q ago | 2q ago | 1q ago | 0q ago | in 0q | in 1q | in 1.5q | in 2q
+always narrow 1,234.567y ago | 2y ago | 1y ago | 0y ago | in 0y | in 1y | in 1.5y | in 2y
+auto long 1,234.567 seconds ago | 2 seconds ago | 1 second ago | now | now | in 1 second | in 1.5 seconds | in 2 seconds
+auto long 1,234.567 minutes ago | 2 minutes ago | 1 minute ago | this minute | this minute | in 1 minute | in 1.5 minutes | in 2 minutes
+auto long 1,234.567 hours ago | 2 hours ago | 1 hour ago | this hour | this hour | in 1 hour | in 1.5 hours | in 2 hours
+auto long 1,234.567 days ago | 2 days ago | yesterday | today | today | tomorrow | in 1.5 days | in 2 days
+auto long 1,234.567 weeks ago | 2 weeks ago | last week | this week | this week | next week | in 1.5 weeks | in 2 weeks
+auto long 1,234.567 months ago | 2 months ago | last month | this month | this month | next month | in 1.5 months | in 2 months
+auto long 1,234.567 quarters ago | 2 quarters ago | last quarter | this quarter | this quarter | next quarter | in 1.5 quarters | in 2 quarters
+auto long 1,234.567 years ago | 2 years ago | last year | this year | this year | next year | in 1.5 years | in 2 years
+auto short 1,234.567 sec. ago | 2 sec. ago | 1 sec. ago | now | now | in 1 sec. | in 1.5 sec. | in 2 sec.
+auto short 1,234.567 min. ago | 2 min. ago | 1 min. ago | this minute | this minute | in 1 min. | in 1.5 min. | in 2 min.
+auto short 1,234.567 hr. ago | 2 hr. ago | 1 hr. ago | this hour | this hour | in 1 hr. | in 1.5 hr. | in 2 hr.
+auto short 1,234.567 days ago | 2 days ago | yesterday | today | today | tomorrow | in 1.5 days | in 2 days
+auto short 1,234.567 wk. ago | 2 wk. ago | last wk. | this wk. | this wk. | next wk. | in 1.5 wk. | in 2 wk.
+auto short 1,234.567 mo. ago | 2 mo. ago | last mo. | this mo. | this mo. | next mo. | in 1.5 mo. | in 2 mo.
+auto short 1,234.567 qtrs. ago | 2 qtrs. ago | last qtr. | this qtr. | this qtr. | next qtr. | in 1.5 qtrs. | in 2 qtrs.
+auto short 1,234.567 yr. ago | 2 yr. ago | last yr. | this yr. | this yr. | next yr. | in 1.5 yr. | in 2 yr.
+auto narrow 1,234.567s ago | 2s ago | 1s ago | now | now | in 1s | in 1.5s | in 2s
+auto narrow 1,234.567m ago | 2m ago | 1m ago | this minute | this minute | in 1m | in 1.5m | in 2m
+auto narrow 1,234.567h ago | 2h ago | 1h ago | this hour | this hour | in 1h | in 1.5h | in 2h
+auto narrow 1,234.567d ago | 2d ago | yesterday | today | today | tomorrow | in 1.5d | in 2d
+auto narrow 1,234.567w ago | 2w ago | last wk. | this wk. | this wk. | next wk. | in 1.5w | in 2w
+auto narrow 1,234.567mo ago | 2mo ago | last mo. | this mo. | this mo. | next mo. | in 1.5mo | in 2mo
+auto narrow 1,234.567q ago | 2q ago | last qtr. | this qtr. | this qtr. | next qtr. | in 1.5q | in 2q
+auto narrow 1,234.567y ago | 2y ago | last yr. | this yr. | this yr. | next yr. | in 1.5y | in 2y
+[[{"type":"integer","value":"1","unit":"day"},{"type":"group","value":",","unit":"day"},{"type":"integer","value":"234","unit":"day"},{"type":"decimal","value":".","unit":"day"},{"type":"fraction","value":"5","unit":"day"},{"type":"literal","value":" days ago"}],[{"type":"literal","value":"tomorrow"}],[{"type":"literal","value":"in "},{"type":"integer","value":"3","unit":"hour"},{"type":"literal","value":" hours"}]]
+{"locale":"en-US","style":"long","numeric":"auto","numberingSystem":"latn"} in 3 seconds,in 3 minutes,in 3 hours,in 3 days,in 3 weeks,in 3 months,in 3 quarters,in 3 years
+!RangeError !RangeError !RangeError !RangeError
+!RangeError !RangeError !TypeError
+conjunction long  | a | a and b | a, b, and c | a, b, c, and d
+conjunction short  | a | a & b | a, b, & c | a, b, c, & d
+conjunction narrow  | a | a, b | a, b, c | a, b, c, d
+disjunction long  | a | a or b | a, b, or c | a, b, c, or d
+disjunction short  | a | a or b | a, b, or c | a, b, c, or d
+disjunction narrow  | a | a or b | a, b, or c | a, b, c, or d
+unit long  | a | a, b | a, b, c | a, b, c, d
+unit short  | a | a, b | a, b, c | a, b, c, d
+unit narrow  | a | a b | a b c | a b c d
+[[{"type":"element","value":"a"},{"type":"literal","value":", "},{"type":"element","value":"b"},{"type":"literal","value":", and "},{"type":"element","value":"c"}],[]] {"locale":"en-US","type":"conjunction","style":"long"}
+x and y a, b, and c []
+!TypeError !TypeError !RangeError !TypeError !TypeError
+{} apple,éclair,item 1,item 10,item 9,Item 9,resume,résumé,Zebra
+{numeric: true} apple,éclair,item 1,item 9,Item 9,item 10,resume,résumé,Zebra
+{sensitivity: "base"} apple,éclair,item 1,item 10,Item 9,item 9,résumé,resume,Zebra
+{numeric: true, caseFirst: "upper"} apple,éclair,item 1,Item 9,item 9,item 10,resume,résumé,Zebra
+base 0 0 -1 0
+accent -1 0 -1 0
+case 0 -1 -1 0
+variant -1 -1 -1 0
+true 2 true 0 0 [object Intl.Collator]
+{"locale":"en-US","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"} {"locale":"en-US","usage":"search","sensitivity":"base","ignorePunctuation":false,"collation":"default","numeric":true,"caseFirst":"upper"}
+!RangeError !TypeError !RangeError
+PluralRules 0 PluralRules [object Intl.PluralRules] constructor,resolvedOptions,select,selectRange
+RelativeTimeFormat 0 RelativeTimeFormat [object Intl.RelativeTimeFormat] constructor,format,formatToParts,resolvedOptions
+ListFormat 0 ListFormat [object Intl.ListFormat] constructor,format,formatToParts,resolvedOptions
+Collator 0 Collator [object Intl.Collator] compare,constructor,resolvedOptions

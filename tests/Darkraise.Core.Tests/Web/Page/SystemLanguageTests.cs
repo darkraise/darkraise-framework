@@ -11,6 +11,8 @@ public sealed class SystemLanguageTests
     [InlineData("x.tabIndex", "-3")]
     [InlineData("(x.focus(), document.activeElement.id)", "x")]
     [InlineData("new Intl.NumberFormat('en', { notation: 'scientific' }).format(0.05)", "5E-2")]
+    [InlineData("new Intl.RelativeTimeFormat('en').format(-1234.5, 'day')", "1,234.5 days ago")]
+    [InlineData("new Intl.DateTimeFormat('en', { timeZone: '+05:30', dateStyle: 'medium' }).format(-1e13)", "Feb 10, 1653")]
     [InlineData(
         "[-1.5, (-1.5).toFixed(2), 1e-7, (-1234.5).toLocaleString(), parseFloat('-1.5')].join(' ')",
         "-1.5 -1.50 1e-7 -1,234.5 -1.5"

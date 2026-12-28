@@ -134,6 +134,10 @@ public sealed class ScriptMemoryTests
     [InlineData("var s = 'a'.repeat(4000); for (const m of s.matchAll(/(?=(a+))/g));")]
     [InlineData("var s = 'a'.repeat(2048); for (const m of s.matchAll(/(?=(a)+)/g));")]
     [InlineData("for (;;) (1234.5).toLocaleString('en-US', { style: 'currency', currency: 'USD' });")]
+    [InlineData("const f = new Intl.DateTimeFormat('en-US', { dateStyle: 'full' }); for (;;) f.formatToParts(0);")]
+    [InlineData("const f = new Intl.RelativeTimeFormat(); for (;;) f.format(1e300, 'day');")]
+    [InlineData("const f = new Intl.ListFormat(), s = 'x'.repeat(1 << 16); f.format(Array(1 << 12).fill(s));")]
+    [InlineData("new Intl.ListFormat().format((function* () { for (;;) yield 'x'; })());")]
     public void A_task_past_its_allocation_ends_without_catch_or_finally(string loop)
     {
         var lines = new List<string>();
@@ -256,6 +260,8 @@ public sealed class ScriptMemoryTests
     [InlineData("var held = [], n = 0", "for (let i = 0; i < 2000; i++) held.push(new RegExp('pattern ' + n++));")]
     [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held.push(new Date(i));")]
     [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held.push(new Intl.NumberFormat());")]
+    [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held.push(new Intl.DateTimeFormat().format);")]
+    [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held.push(new Intl.Collator().compare);")]
     public void Scripts_that_hold_too_much_stop_the_engine(string first, string task)
     {
         var engine = new ScriptEngine(Options(live: 4 * MiB));

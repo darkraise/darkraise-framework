@@ -53,6 +53,7 @@ public sealed class RecursionTests
     [InlineData("const f = () => { n++; return 'a'.replace(/a/, f); }; f();")]
     [InlineData("const o = { [Symbol.split]() { n++; return 'a'.split(o); } }; 'a'.split(o);")]
     [InlineData("const o = { valueOf() { n++; return new Intl.NumberFormat().format(o); } }; +o;")]
+    [InlineData("const o = { get month() { n++; return new Intl.DateTimeFormat('en', o).format(0); } }; o.month;")]
     [InlineData("function* g() { n++; yield [...g()]; } g().next();")]
     [InlineData("function* g() { n++; yield Array.from(g()); } for (const x of g()) ;")]
     [InlineData("const o = { valueOf() { n++; return new Date(o).getTime(); } }; new Date(o);")]
