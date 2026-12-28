@@ -64,72 +64,19 @@ public sealed class PolygonMesh
     public int TriangleCount => Corners.Length - (2 * Sizes.Length);
 
     /// <summary>
-    /// The mesh as a <see cref="Model"/> to draw or to measure: triangles, Y up, a node for each node here. A material that no
-    /// face has comes along without its pictures.
+    /// The mesh as a <see cref="Model"/> to draw or to measure: triangles, Y up, a node for each node here, and the bones with
+    /// their weights. A material that no face has comes along without its pictures.
     /// </summary>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The model; its vertices are the corners, so none is shared by two faces.</returns>
-    public Model ToModel(CancellationToken cancellationToken = default)
-    {
-        Check();
-        var primitives = new List<MeshPrimitive>();
-        for (int material = 0; material < Materials.Count; material++)
-        {
-            if (PrimitiveOf(material, cancellationToken) is MeshPrimitive primitive)
-                primitives.Add(primitive);
-        }
+    public Model ToModel(CancellationToken cancellationToken = default) => PolygonToModel.Of(this, false, cancellationToken);
 
-        var root = new ModelNode
-        {
-            Name = Name,
-            Mesh = 0,
-            Children = [.. Enumerable.Range(1, Nodes.Count)],
-        };
-        var images = new List<ModelImage>();
-        var textures = new List<ModelTexture>();
-        var imageOf = new Dictionary<ReadOnlyMemory<byte>, int>();
-        HashSet<int> used = UsedMaterials();
-        return new Model
-        {
-            Nodes = [root, .. Nodes.Select(ToModelNode)],
-            SceneRoots = [0],
-            Meshes = [new ModelMesh { Name = Name, Primitives = primitives }],
-            Materials =
-            [
-                .. Materials.Select(
-                    (m, number) =>
-                        new ModelMaterial
-                        {
-                            Name = m.Name,
-                            BaseColorFactor = new Vector4(m.Colour, 1),
-                            BaseColorTexture = Slot(m.ColourPicture, number),
-                            NormalTexture = Slot(m.NormalPicture, number),
-                            NormalScale = m.NormalPicture?.Strength ?? 1,
-                            MetallicFactor = 0,
-                            DoubleSided = true,
-                        }
-                ),
-            ],
-            Images = images,
-            Textures = textures,
-        };
-
-        TextureSlot? Slot(PolygonPicture? picture, int material)
-        {
-            // What no face shows is left out: whoever draws the model would open it for nothing.
-            if (picture is null || picture.Layer >= Uvs.Count || !used.Contains(material))
-                return null;
-            // One image for all materials that share it, since each is decoded by itself.
-            if (!imageOf.TryGetValue(picture.Data, out int image))
-            {
-                imageOf[picture.Data] = image = images.Count;
-                images.Add(new ModelImage { Data = picture.Data });
-            }
-
-            textures.Add(new ModelTexture(image, picture.Sampler));
-            return new TextureSlot(textures.Count - 1, picture.Layer);
-        }
-    }
+    /// <summary>
+    /// The mesh as <see cref="ToModel"/> gives it, made for a file: corners on one point that are alike in all else share a
+    /// vertex, and a mesh without normals gets its own, by point.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the work.</param>
+    public Model ToSharedModel(CancellationToken cancellationToken = default) => PolygonToModel.Of(this, true, cancellationToken);
 
     /// <summary>Refuses arrays that do not fit each other, which the steps and the writers rely on.</summary>
     /// <exception cref="ArgumentException">An array has another length than the others ask for, or names what is not there.</exception>
@@ -201,7 +148,7 @@ public sealed class PolygonMesh
     }
 
     /// <summary>The numbers of the materials that a face has.</summary>
-    private HashSet<int> UsedMaterials() => FaceMaterials.Length == 0 ? [0] : [.. FaceMaterials.ToArray()];
+    internal HashSet<int> UsedMaterials() => FaceMaterials.Length == 0 ? [0] : [.. FaceMaterials.ToArray()];
 
     /// <summary>The same faces with something else about them.</summary>
     internal PolygonMesh With(
@@ -385,72 +332,6 @@ public sealed class PolygonMesh
 
     /// <summary>A direction or place with Y up as one with Z up.</summary>
     internal static Vector3 ZUp(Vector3 v) => new(v.X, -v.Z, v.Y);
-
-    private static ModelNode ToModelNode(PolygonNode node)
-    {
-        Vector3 axis = YUp(new Vector3(node.Turn.X, node.Turn.Y, node.Turn.Z));
-        var rest = new NodeTransform(YUp(node.Place), new Quaternion(axis, node.Turn.W), new Vector3(node.Scale));
-        return new ModelNode
-        {
-            Name = node.Name,
-            Parent = 0,
-            LocalTransform = rest.ToMatrix(),
-            Rest = rest,
-        };
-    }
-
-    private MeshPrimitive? PrimitiveOf(int material, CancellationToken cancellationToken)
-    {
-        ReadOnlySpan<int> sizes = Sizes.Span;
-        ReadOnlySpan<Vector3> points = Points.Span;
-        var kept = new List<int>();
-        var indices = new List<uint>();
-        var split = new List<int>();
-        var place = new List<Vector3>();
-        int first = 0;
-        for (int face = 0; face < sizes.Length; first += sizes[face++])
-        {
-            if ((face & 0xFFF) == 0)
-                cancellationToken.ThrowIfCancellationRequested();
-            if (MaterialOf(face) != material)
-                continue;
-            place.Clear();
-            split.Clear();
-            foreach (int point in Corners.Span.Slice(first, sizes[face]))
-                place.Add(points[point]);
-            Cut(CollectionsMarshal.AsSpan(place), split);
-            foreach (int corner in split)
-                indices.Add((uint)(kept.Count + corner));
-            for (int i = 0; i < sizes[face]; i++)
-                kept.Add(first + i);
-        }
-
-        if (kept.Count == 0)
-            return null;
-        return new MeshPrimitive
-        {
-            Positions = Pick(corner => YUp(Points.Span[Corners.Span[corner]])),
-            Normals = Normals.Length == 0 ? default : Pick(corner => YUp(Normals.Span[corner])),
-            TexCoords =
-            [
-                .. Uvs.Select(layer =>
-                    (ReadOnlyMemory<Vector2>)
-                        Pick(corner => new Vector2(layer.Values.Span[corner].X, 1 - layer.Values.Span[corner].Y))
-                ),
-            ],
-            Colors = Colours.Count == 0 ? default : Pick(corner => Colours[0].Values.Span[corner]),
-            Indices = indices.ToArray(),
-            Material = material,
-        };
-
-        T[] Pick<T>(Func<int, T> of)
-        {
-            var values = new T[kept.Count];
-            for (int i = 0; i < values.Length; i++)
-                values[i] = of(kept[i]);
-            return values;
-        }
-    }
 }
 
 /// <summary>A material of a <see cref="PolygonMesh"/>.</summary>

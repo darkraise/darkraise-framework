@@ -346,7 +346,7 @@ public static class FbxWriter
     {
         if (mesh.Skin is not PolygonSkin skin)
             yield break;
-        FbxTurn[] turns = [.. skin.Bones.Select(bone => FbxTurn.Of(bone.Turn) ?? throw NoTurn("bone", bone.Name, bone.Turn))];
+        DoubleTurn[] turns = skin.Turns();
         yield return new FbxNode(
             "NodeAttribute",
             [ArmatureKindId, Named(Armature, "NodeAttribute"), "Null"],
@@ -356,15 +356,7 @@ public static class FbxWriter
         for (int i = 0; i < turns.Length; i++)
         {
             PolygonBone bone = skin.Bones[i];
-            var place = new Double3(bone.Place);
-            FbxTurn turn = turns[i];
-            if (bone.Parent >= 0)
-            {
-                FbxTurn back = turns[bone.Parent].Back;
-                place = back.Turned(place - new Double3(skin.Bones[bone.Parent].Place));
-                turn = back * turn;
-            }
-
+            (Double3 place, DoubleTurn turn) = skin.OnParent(i, turns);
             yield return new FbxNode(
                 "NodeAttribute",
                 [BoneId(i) + 1, Named(bone.Name, "NodeAttribute"), "LimbNode"],
@@ -379,11 +371,11 @@ public static class FbxWriter
             );
         }
 
-        double[] upright = FbxTurn.Upright.Matrix(default);
+        double[] upright = DoubleTurn.Upright.Matrix(default);
         double[][] stands =
         [
             .. skin.Bones.Select(
-                (bone, i) => (FbxTurn.Upright * turns[i]).Matrix(FbxTurn.Upright.Turned(new Double3(bone.Place)))
+                (bone, i) => (DoubleTurn.Upright * turns[i]).Matrix(DoubleTurn.Upright.Turned(new Double3(bone.Place)))
             ),
         ];
         yield return new FbxNode(
@@ -410,7 +402,7 @@ public static class FbxWriter
             if (moved[i].Points.Count > 0)
                 records.AddRange([Record("Indexes", moved[i].Points.ToArray()), Record("Weights", moved[i].Weights.ToArray())]);
             // From the mesh into the bone; readers expect it so, although the format's own words say otherwise.
-            FbxTurn back = turns[i].Back;
+            DoubleTurn back = turns[i].Back;
             records.AddRange([
                 Record("Transform", back.Matrix(back.Turned(new Double3(skin.Bones[i].Place) * -1))),
                 Record("TransformLink", stands[i]),
@@ -518,8 +510,8 @@ public static class FbxWriter
     /// <summary>A node's turn as angles about X, then Y, then Z, in degrees and with Y up.</summary>
     private static double[] Degrees(PolygonNode node) =>
         (
-            FbxTurn.Of(node.Turn) is FbxTurn turn
-                ? new FbxTurn(turn.X, turn.Z, -turn.Y, turn.W)
+            DoubleTurn.Of(node.Turn) is DoubleTurn turn
+                ? new DoubleTurn(turn.X, turn.Z, -turn.Y, turn.W)
                 : throw NoTurn("node", node.Name, node.Turn)
         ).Degrees();
 
@@ -529,8 +521,8 @@ public static class FbxWriter
     /// <summary>The turn of a node under a mesh that is turned upright itself.</summary>
     private static double[] DegreesUnder(PolygonNode node)
     {
-        FbxTurn turn = FbxTurn.Of(node.Turn) ?? throw NoTurn("node", node.Name, node.Turn);
-        return (turn * FbxTurn.Upright.Back).Degrees();
+        DoubleTurn turn = DoubleTurn.Of(node.Turn) ?? throw NoTurn("node", node.Name, node.Turn);
+        return (turn * DoubleTurn.Upright.Back).Degrees();
     }
 
     /// <summary>How a place or direction of the mesh stands in the file: Y up, or as it is under a node that is turned.</summary>

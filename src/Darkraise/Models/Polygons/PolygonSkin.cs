@@ -32,6 +32,29 @@ public sealed class PolygonSkin
     /// <summary>How far the weights of a point may be from 1 together.</summary>
     internal const float Off = 0.001f;
 
+    /// <summary>How many bones can be told apart, and one number is left for the points without any.</summary>
+    internal const int MostBones = ushort.MaxValue;
+
+    /// <summary>The turn of each bone, of length 1.</summary>
+    /// <exception cref="ArgumentException">A bone has none.</exception>
+    internal DoubleTurn[] Turns() =>
+        [
+            .. Bones.Select(bone =>
+                DoubleTurn.Of(bone.Turn) ?? throw new ArgumentException($"The bone '{bone.Name}' has no turn: {bone.Turn}.")
+            ),
+        ];
+
+    /// <summary>Where a bone is and how it is turned as its parent sees it; one without a parent as the mesh sees it.</summary>
+    internal (Double3 Place, DoubleTurn Turn) OnParent(int bone, DoubleTurn[] turns)
+    {
+        (_, int parent, Vector3 at, _) = Bones[bone];
+        var place = new Double3(at);
+        if (parent < 0)
+            return (place, turns[bone]);
+        DoubleTurn back = turns[parent].Back;
+        return (back.Turned(place - new Double3(Bones[parent].Place)), back * turns[bone]);
+    }
+
     /// <summary>How many points no bone moves.</summary>
     public int Unweighted
     {

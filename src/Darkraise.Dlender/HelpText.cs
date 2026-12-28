@@ -85,6 +85,8 @@ internal static class HelpText
             --out-mesh <file>    the mesh as a mesh file again, without steps
             --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres; one with bones brings
                                  its skeleton under an empty node named Armature, the weights and the bind pose
+            --glb <file>         the same as GLB, with the pictures of its materials in the file; corners that are alike share a
+                                 vertex, and of the colour layers the first alone is written
             --picture <file>     a PNG of it, seen from above at an angle; or one for each of the file's "views", from any side,
                                  with the view's name behind that of the file
             --colour <file>      the picture of its colours that the step bake makes, a PNG

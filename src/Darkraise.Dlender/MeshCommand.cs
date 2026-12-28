@@ -3,6 +3,7 @@ using System.Numerics;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Models.Comparing;
 using Darkraise.Models.Fbx;
+using Darkraise.Models.Gltf;
 using Darkraise.Models.Polygons;
 using Darkraise.Models.Rendering;
 
@@ -20,6 +21,7 @@ internal static class MeshCommand
     {
         string? meshPath = arguments.Text("--out-mesh");
         string? fbxPath = arguments.Text("--fbx");
+        string? glbPath = arguments.Text("--glb");
         string? picturePath = arguments.Text("--picture");
         string? colourPath = arguments.Text("--colour");
         string? normalsPath = arguments.Text("--normals");
@@ -27,7 +29,7 @@ internal static class MeshCommand
         arguments.RefuseOthers();
         if (arguments.Files.Count != 1 || arguments.Pictures.Count > 0)
             throw new ArgumentsException("one mesh file is expected: dlender mesh <file>");
-        string?[] asked = [meshPath, fbxPath, picturePath, colourPath, normalsPath, maskPath];
+        string?[] asked = [meshPath, fbxPath, glbPath, picturePath, colourPath, normalsPath, maskPath];
         string[] targets = [.. asked.OfType<string>().Select(Path.GetFullPath)];
         if (targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() < targets.Length)
             throw new ArgumentsException("two of the options that name a file name the same one");
@@ -84,6 +86,8 @@ internal static class MeshCommand
             files.Write("mesh", meshPath, stream => new PolygonMeshFile(mesh, []).Write(stream, null, cancellationToken));
         if (fbxPath is not null)
             files.Write("fbx", fbxPath, stream => FbxWriter.Write(mesh, stream, cancellationToken));
+        if (glbPath is not null)
+            files.Write("glb", glbPath, WriteGlb);
         WriteBaked("colour", colourPath, work.Baked?.Colour);
         WriteBaked("normals", normalsPath, work.Baked?.Normals);
         WriteBaked("mask", maskPath, work.Baked?.Mask);
@@ -144,6 +148,14 @@ internal static class MeshCommand
             string path = Path.GetFullPath(picturePath);
             string name = $"{Path.GetFileNameWithoutExtension(path)}-{view.Name}{Path.GetExtension(path)}";
             return Path.Combine(Path.GetDirectoryName(path)!, name);
+        }
+
+        void WriteGlb(Stream stream)
+        {
+            GlbWriteResult written = GlbWriter.Write(mesh.ToSharedModel(cancellationToken), stream, null, cancellationToken);
+            AddNotes([.. written.Notes.Select(note => $"glb: {note.Message}")]);
+            if (mesh.Colours.Count > 1)
+                notes.Add($"glb: it takes one layer of colours, so '{mesh.Colours[0].Name}' alone is in it");
         }
 
         void AddNotes(IReadOnlyList<string> leftOut)

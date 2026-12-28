@@ -59,7 +59,7 @@ internal sealed class ModelBones
             bones += isBone[node] ? 1 : 0;
         }
 
-        int most = Math.Min(limits.MaxBones, ushort.MaxValue + 1);
+        int most = Math.Min(limits.MaxBones, PolygonSkin.MostBones);
         if (bones > most)
             throw new ModelLimitExceededException($"the model has {bones} bones, allowed are {most}");
 

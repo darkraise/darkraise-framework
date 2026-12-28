@@ -65,7 +65,7 @@ public sealed class DlenderMeshTests : IDisposable
     }
 
     [Fact]
-    public void AMeshWithBones_BringsThemToTheFbx_AndTheAnswerNamesThem()
+    public void AMeshWithBones_BringsThemToFbxAndGlb_AndTheAnswerNamesThem()
     {
         string file = Write(
             "flag.json",
@@ -77,14 +77,19 @@ public sealed class DlenderMeshTests : IDisposable
             """
         );
 
-        (int code, JsonElement answer) = Run("mesh", file, "--fbx", In("flag.fbx"));
+        (int code, JsonElement answer) = Run("mesh", file, "--fbx", In("flag.fbx"), "--glb", In("flag.glb"));
 
         Assert.True(code == 0, answer.ToString());
         Assert.Equal(["pole", "cloth"], Texts(answer.GetProperty("bones")));
         Assert.Equal(1, answer.GetProperty("unweighted").GetInt32());
-        PolygonSkin skin = PolygonModel.Open(ReadFbx(In("flag.fbx"))).Skin!;
-        Assert.Equal(["pole", "cloth"], skin.Bones.Select(bone => bone.Name));
-        Assert.Equal(1, skin.Unweighted);
+        Assert.Equal(["fbx", "glb"], answer.GetProperty("files").EnumerateObject().Select(f => f.Name));
+        foreach (Model model in new[] { ReadFbx(In("flag.fbx")), ReadGlb(In("flag.glb")) })
+        {
+            PolygonSkin skin = PolygonModel.Open(model).Skin!;
+            Assert.Equal(["pole", "cloth"], skin.Bones.Select(bone => bone.Name));
+            Assert.Equal(1, skin.Unweighted);
+        }
+
         (_, JsonElement without) = Run("mesh", Made("crate"));
         Assert.False(without.TryGetProperty("bones", out _) || without.TryGetProperty("unweighted", out _));
     }
@@ -478,6 +483,12 @@ public sealed class DlenderMeshTests : IDisposable
     {
         using IByteSource source = ByteSource.FromFile(path);
         return new FbxReader().Read(source, new ModelReadOptions());
+    }
+
+    private static Model ReadGlb(string path)
+    {
+        using IByteSource source = ByteSource.FromFile(path);
+        return new GltfReader().Read(source, new ModelReadOptions());
     }
 
     private static PixelBuffer Open(string path)

@@ -30,7 +30,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     // Past any model, and far enough from the end of single precision that no step's sums leave it.
     internal const float Largest = 1e6f;
 
-    private static readonly string[] StepNames =
+    internal static readonly string[] StepNames =
     [
         "soften",
         "evenNormals",
@@ -709,7 +709,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     {
         if (list is not FileNode named)
             return weights is FileNode alone ? throw alone.Refuse("there are no 'bones' to go with") : null;
-        FileNode[] items = named.Items(Math.Min(limits.MaxBones, ushort.MaxValue + 1), 1);
+        FileNode[] items = named.Items(Math.Min(limits.MaxBones, PolygonSkin.MostBones), 1);
         string[] names = new string[items.Length];
         for (int i = 0; i < items.Length; i++)
         {

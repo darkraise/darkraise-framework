@@ -32,12 +32,15 @@ public sealed class PolygonStepSkinTests
     [Fact]
     public void EveryStepThereIs_IsNamedHere()
     {
-        Type[] all =
-        [
-            .. typeof(PolygonStep).Assembly.GetTypes().Where(type => type.IsSubclassOf(typeof(PolygonStep)) && !type.IsAbstract),
-        ];
+        string[] here = [.. Keeps.Keys.Concat(Refuse).Select(type => type.Name).Order(StringComparer.Ordinal)];
 
-        Assert.Equal(all.Select(type => type.Name).Order(), Keeps.Keys.Concat(Refuse).Select(type => type.Name).Order());
+        // What a mesh file can ask for: a step that it cannot is none.
+        Assert.Equal(
+            PolygonMeshFile
+                .StepNames.Select(name => $"{char.ToUpperInvariant(name[0])}{name[1..]}Step")
+                .Order(StringComparer.Ordinal),
+            here
+        );
     }
 
     [Theory]
