@@ -24,6 +24,8 @@ public sealed class PolygonFormatTests
             ("Step mend", PolygonFormat.MendKeys),
             ("Step turnOut", PolygonFormat.TurnOutKeys),
             ("Step keep", PolygonFormat.KeepKeys),
+            ("Step unwrap", PolygonFormat.UnwrapKeys),
+            ("Step bake", PolygonFormat.BakeKeys),
             ("Step place", PolygonFormat.PlaceKeys),
         ];
 
@@ -41,6 +43,7 @@ public sealed class PolygonFormatTests
         Assert.Contains($"up to {limits.MaxSteps}, done", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxLevels}; 1 when missing", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxRays}, how many", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"64 to {limits.MaxTexels}, a multiple of 4", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"Up to {limits.MaxKept} are kept", PolygonFormat.Page, StringComparison.Ordinal);
     }
 

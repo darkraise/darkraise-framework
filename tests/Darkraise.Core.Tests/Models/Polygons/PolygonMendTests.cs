@@ -314,15 +314,6 @@ public sealed class PolygonMendTests
         Assert.Equal(file.Steps, Read(System.Text.Encoding.UTF8.GetString(Write(file))[1..^1]).Steps);
     }
 
-    private static PolygonMesh Triangled(PolygonMesh mesh)
-    {
-        int[][] faces =
-        [
-            .. FacesOf(mesh).SelectMany(face => new int[][] { [face[0], face[1], face[2]], [face[0], face[2], face[3]] }),
-        ];
-        return Of(mesh.Points.ToArray(), faces);
-    }
-
     /// <summary>A box of 1 by 1 by 2 with a wall at half its height and no lid.</summary>
     private static PolygonMesh WalledBox()
     {

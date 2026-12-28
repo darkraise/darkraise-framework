@@ -148,7 +148,9 @@ public sealed class PolygonMesh
         ReadOnlyMemory<Vector3>? normals = null,
         IReadOnlyList<PolygonLayer<Vector4>>? colours = null,
         ReadOnlyMemory<Vector3>? points = null,
-        IReadOnlyList<PolygonNode>? nodes = null
+        IReadOnlyList<PolygonNode>? nodes = null,
+        IReadOnlyList<PolygonLayer<Vector2>>? uvs = null,
+        IReadOnlyList<PolygonMaterial>? materials = null
     ) =>
         new()
         {
@@ -156,10 +158,10 @@ public sealed class PolygonMesh
             Points = points ?? Points,
             Sizes = Sizes,
             Corners = Corners,
-            Materials = Materials,
+            Materials = materials ?? Materials,
             FaceMaterials = FaceMaterials,
             FaceMeshes = FaceMeshes,
-            Uvs = Uvs,
+            Uvs = uvs ?? Uvs,
             Colours = colours ?? Colours,
             Normals = normals ?? Normals,
             Marks = Marks,

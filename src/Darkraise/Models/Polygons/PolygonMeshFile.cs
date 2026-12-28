@@ -6,6 +6,7 @@ using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Models.Comparing;
+using Darkraise.Models.Painting;
 
 namespace Darkraise.Models.Polygons;
 
@@ -40,6 +41,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         "split",
         "mend",
         "turnOut",
+        "unwrap",
+        "bake",
     ];
 
     /// <summary>The files that were read for it beside itself: the model, when it names one.</summary>
@@ -363,6 +366,16 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     json.WriteNumber("hole", mend.Hole);
                     json.WriteNumber("piece", mend.Piece);
                     break;
+                case UnwrapStep unwrap:
+                    json.WriteNumber("size", unwrap.Size);
+                    break;
+                case BakeStep bake:
+                    json.WriteString("from", bake.From);
+                    json.WriteNumber("size", bake.Size);
+                    json.WriteNumber("margin", bake.Margin);
+                    json.WriteNumber("out", bake.Out);
+                    json.WriteNumber("in", bake.In);
+                    break;
                 case SplitStep split:
                     json.WriteNumber("parts", split.Parts);
                     json.WriteNumber("part", split.Part);
@@ -478,6 +491,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
         public HashSet<string> Kept { get; } = new(StringComparer.Ordinal);
 
+        public void Unwrapped() => Uvs = [PolygonUnwrap.Layer];
+
         public void Bare() => (Uvs, Materials, HasColours) = ([], [mesh.Name], false);
     }
 
@@ -548,10 +563,37 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             case "turnOut":
                 node.Allow(PolygonFormat.TurnOutKeys);
                 return new TurnOutStep();
+            case "unwrap":
+                node.Allow(PolygonFormat.UnwrapKeys);
+                FileNode sheet = node.Need("size");
+                int side = Texels(sheet, TextureLayout.LeastSize, limits);
+                state.Unwrapped();
+                return side % 4 == 0 ? new UnwrapStep(side) : throw sheet.Refuse("a multiple of 4 is expected here");
+            case "bake":
+                node.Allow(PolygonFormat.BakeKeys);
+                if (state.Uvs.Length == 0)
+                    throw node.Refuse("there is no UV layer to bake on; the step unwrap makes one");
+                FileNode source = node.Need("from");
+                if (!state.Kept.Contains(source.String()))
+                    throw source.Refuse(
+                        state.Kept.Count == 0
+                            ? "no mesh is kept before this step"
+                            : $"no mesh is kept under this name; the nearest is '{FileNode.Nearest(source.String(), [.. state.Kept])}'"
+                    );
+                return new BakeStep(
+                    source.String(),
+                    Texels(node.Need("size"), 1, limits),
+                    node.Find("margin") is FileNode margin ? Whole(margin, 0, SurfaceBake.LargestMargin) : 8,
+                    node.Find("out") is FileNode above ? (float)above.Number(0, 1) : 0.013f,
+                    node.Find("in") is FileNode below ? (float)below.Number(0, 1) : 0.02f
+                );
             default:
                 throw kind.Refuse($"this step is not known; the nearest is '{FileNode.Nearest(kind.String(), StepNames)}'");
         }
     }
+
+    private static int Texels(FileNode node, int least, PolygonLimits limits) =>
+        Whole(node, least, Math.Max(least, Math.Min(limits.MaxTexels, TextureLayout.MostSize)));
 
     private static float ReadShare(FileNode node, float usual)
     {

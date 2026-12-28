@@ -1,0 +1,301 @@
+using System.Numerics;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
+using Darkraise.Models;
+using Darkraise.Models.Editing;
+using Darkraise.Models.Polygons;
+using static Darkraise.Tests.Models.Polygons.Polygons;
+
+namespace Darkraise.Tests.Models.Polygons;
+
+public sealed class SurfaceBakeTests
+{
+    private static readonly Vector3 Red = new(1, 0, 0);
+    private static readonly Vector3 Green = new(0, 1, 0);
+    private static readonly Vector3 Blue = new(0, 0, 1);
+
+    // The square's UVs as it lies, and with the picture turned by a quarter.
+    private static readonly Vector2[] Straight = [new(0, 0), new(1, 0), new(1, 1), new(0, 1)];
+    private static readonly Vector2[] Turned = [new(1, 0), new(1, 1), new(0, 1), new(0, 0)];
+
+    [Fact]
+    public void ACubeOfSixColours_GetsThemOnItsNewSheet()
+    {
+        Vector3[] colours = [Red, Green, Blue, Red + Green, Green + Blue, Vector3.One];
+        PolygonMesh cube = Painted(Triangled(Cube()), face => face / 2, colours);
+        PolygonMesh laid = new UnwrapStep(128).Run(cube);
+
+        BakedPictures baked = SurfaceBake.Of(laid, cube, new BakeStep("", 128));
+
+        byte[] picture = Pixels(baked.Colour);
+        for (int triangle = 0; triangle < 12; triangle++)
+            Assert.Equal(colours[triangle / 2], Texel(picture, 128, Middle(laid, triangle)) / 255);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABumpOfTheSource_ShowsInTheNormals(bool turned)
+    {
+        // A gable along y: it rises to the middle of x and falls behind it, a tenth as high as half the square is wide.
+        PolygonMesh gable = Of(
+            [new(0, 0, 0), new(0.5f, 0, 0.05f), new(1, 0, 0), new(0, 1, 0), new(0.5f, 1, 0.05f), new(1, 1, 0)],
+            [0, 1, 4, 3],
+            [1, 2, 5, 4]
+        );
+        gable = gable.With(normals: gable.Corners.ToArray().Select((_, i) => Lean(i < 4 ? -0.1f : 0.1f)).ToArray());
+        PolygonMesh square = Square(turned ? Turned : Straight);
+
+        BakedPictures baked = SurfaceBake.Of(square, gable, new BakeStep("", 64, Out: 0.1f, In: 0.1f));
+
+        AssertNear(Lean(-0.1f), NormalAt(square, baked, new Vector2(0.2f, 0.6f), turned));
+        AssertNear(Lean(0.1f), NormalAt(square, baked, new Vector2(0.8f, 0.3f), turned));
+
+        static Vector3 Lean(float x) => Vector3.Normalize(new Vector3(x, 0, 1));
+    }
+
+    [Fact]
+    public void AFlatSource_GivesAFlatMap()
+    {
+        PolygonMesh square = Square(Straight);
+
+        byte[] normals = Pixels(SurfaceBake.Of(square, square, new BakeStep("", 16)).Normals);
+
+        Assert.All(Enumerable.Range(0, 256), at => Assert.Equal([128, 128, 255], normals[(at * 4)..((at * 4) + 3)]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSourcesOwnNormalMap_ComesThrough(bool turned)
+    {
+        // The whole map leans towards growing U by 0.6 and towards growing V by 0.
+        var map = new PolygonPicture(Picture(204, 128, 230), TextureSampler.Default);
+        PolygonMesh source = Square(Straight).With(materials: [new PolygonMaterial("a", Vector3.One) { NormalPicture = map }]);
+        PolygonMesh square = Square(turned ? Turned : Straight);
+
+        BakedPictures baked = SurfaceBake.Of(square, source, new BakeStep("", 32));
+
+        AssertNear(new Vector3(0.6f, 0, 0.8f), NormalAt(square, baked, new Vector2(0.4f, 0.7f), turned));
+    }
+
+    [Fact]
+    public void Metal_IsTakenByItsBaseColour_AndAPictureIsTinted()
+    {
+        var model = new Model
+        {
+            Nodes = [new ModelNode { Mesh = 0 }],
+            SceneRoots = [0],
+            Images = [new ModelImage { Data = Picture(255, 0, 255) }],
+            Textures = [new ModelTexture(0, TextureSampler.Default)],
+            Materials =
+            [
+                new ModelMaterial
+                {
+                    BaseColorFactor = new Vector4(1, 1, 0, 1),
+                    BaseColorTexture = new TextureSlot(0, 0),
+                    MetallicFactor = 1,
+                    RoughnessFactor = 0,
+                },
+            ],
+            Meshes =
+            [
+                new ModelMesh
+                {
+                    Primitives =
+                    [
+                        new MeshPrimitive
+                        {
+                            Positions = new Vector3[] { new(0, 0, 0), new(1, 0, 0), new(1, 0, -1), new(0, 0, -1) },
+                            TexCoords = [new Vector2[] { new(0, 1), new(1, 1), new(1, 0), new(0, 0) }],
+                            Indices = new uint[] { 0, 1, 2, 0, 2, 3 },
+                            Material = 0,
+                        },
+                    ],
+                },
+            ],
+        };
+
+        BakedPictures baked = SurfaceBake.Of(Square(Straight), PolygonModel.Open(model), new BakeStep("", 8));
+
+        Assert.Equal(new Vector3(255, 0, 0), Texel(Pixels(baked.Colour), 8, new Vector2(0.5f)));
+    }
+
+    [Fact]
+    public void OfWallsBehindEachOther_TheNearOneIsTaken_AndOneSeenFromBehindIsPassed()
+    {
+        PolygonMesh square = Square(Straight);
+        PolygonMesh walls = Painted(
+            Together(Raised(square, 0), Raised(square, -0.01f), Reversed(Raised(square, 0.01f))),
+            face => face,
+            [Red, Blue, Green]
+        );
+        PolygonMesh below = Painted(Raised(square, -0.3f), _ => 0, [Blue]);
+
+        Assert.Equal(Red * 255, Texel(Pixels(SurfaceBake.Of(square, walls, new BakeStep("", 8)).Colour), 8, new Vector2(0.5f)));
+        // Nothing within reach: the nearest place, however far.
+        Assert.Equal(Blue * 255, Texel(Pixels(SurfaceBake.Of(square, below, new BakeStep("", 8)).Colour), 8, new Vector2(0.5f)));
+    }
+
+    [Fact]
+    public void TheMargin_GoesOnWithTheRim_AndTheMaskCoversBoth()
+    {
+        // The square takes 16 by 16 texels in the middle of 64; with a margin of 5 that is 26 by 26.
+        PolygonMesh square = Square([.. Straight.Select(uv => new Vector2(0.375f) + (uv / 4))]);
+        PolygonMesh source = Painted(square, _ => 0, [Red]);
+
+        BakedPictures baked = SurfaceBake.Of(square, source, new BakeStep("", 64, Margin: 5));
+
+        (byte[] colours, byte[] mask) = (Pixels(baked.Colour), Pixels(baked.Mask));
+        for (int at = 0; at < 64 * 64; at++)
+        {
+            bool covered = at % 64 is >= 19 and < 45 && at / 64 is >= 19 and < 45;
+            Assert.Equal(covered ? 255 : 0, mask[at * 4]);
+            Assert.Equal(covered ? 255 : 0, colours[at * 4]);
+        }
+    }
+
+    [Fact]
+    public void OneThreadAndEight_GiveTheSameBytes()
+    {
+        PolygonMesh ball = new SoftenStep(2, []).Run(Cube());
+        ball = Painted(ball, face => face % 3, [Red, Green, Blue]);
+        PolygonMesh laid = new UnwrapStep(128).Run(new ReduceStep(60).Run(ball));
+        var step = new BakeStep("", 128, Out: 0.1f, In: 0.1f);
+
+        BakedPictures one = SurfaceBake.Of(laid, ball, step, 1, default);
+        BakedPictures eight = SurfaceBake.Of(laid, ball, step, 8, default);
+
+        Assert.Equal(one.Colour.ToArray(), eight.Colour.ToArray());
+        Assert.Equal(one.Normals.ToArray(), eight.Normals.ToArray());
+        Assert.Equal(one.Mask.ToArray(), eight.Mask.ToArray());
+    }
+
+    [Fact]
+    public void InAWork_ThePicturesBecomeTheMeshsOwn()
+    {
+        PolygonMeshFile file = Read(
+            $$"""
+            {{Triangle}}, "steps": [{ "do": "keep", "as": "before" }, { "do": "unwrap", "size": 64 },
+              { "do": "bake", "from": "before", "size": 32, "margin": 2, "out": 0.5, "in": 0.25 }]
+            """
+        );
+        Assert.Equal(new BakeStep("before", 32, 2, 0.5f, 0.25f), file.Steps[2]);
+        Assert.Equal(file.Steps, PolygonMeshFile.Read(Write(file)).Steps);
+        var work = new PolygonWork(file.Mesh);
+        Assert.Null(work.Baked);
+
+        foreach (PolygonStep step in file.Steps)
+            work.Do(step);
+
+        PolygonMaterial material = Assert.Single(work.Mesh.Materials);
+        Assert.Equal(work.Baked!.Colour, material.ColourPicture!.Data);
+        Assert.Equal(work.Baked.Normals, material.NormalPicture!.Data);
+        Assert.Equal(32, work.Baked.Size);
+        Assert.Equal(3, work.Mesh.Normals.Length);
+    }
+
+    [Theory]
+    [InlineData("""{ "do": "bake", "from": "a", "size": 8 }""", "steps[0].from: no mesh is kept before")]
+    [InlineData("""{ "do": "keep", "as": "old" }, { "do": "bake", "from": "odl", "size": 8 }""", "nearest is 'old'")]
+    [InlineData("""{ "do": "keep", "as": "a" }, { "do": "bake", "from": "a", "size": 9999 }""", "steps[1].size")]
+    [InlineData("""{ "do": "keep", "as": "a" }, { "do": "bake", "from": "a", "size": 8, "margin": 65 }""", "steps[1].margin")]
+    [InlineData("""{ "do": "weld", "bare": true }, { "do": "bake", "from": "a", "size": 8 }""", "steps[1]: there is no UV layer")]
+    public void WhatCannotBeBaked_IsRefusedAtItsPlace(string steps, string said)
+    {
+        string file = $$"""{{Triangle}}, "uvs": [{ "name": "m", "values": [0,0, 1,0, 1,1] }], "steps": [{{steps}}]""";
+
+        Assert.Contains(said, Assert.ThrowsAny<FileFormatException>(() => Read(file)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnreadablePicture_IsNamed_AndAStopIsHeard()
+    {
+        PolygonMesh square = Square(Straight);
+        var broken = new PolygonPicture(new byte[] { 1, 2, 3 }, TextureSampler.Default);
+        PolygonMesh source = square.With(materials: [new PolygonMaterial("oak", Vector3.One) { ColourPicture = broken }]);
+
+        string said = Assert.Throws<MalformedFileException>(() => SurfaceBake.Of(square, source, new BakeStep("", 8))).Message;
+
+        Assert.Contains("'oak'", said, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => new BakeStep("", 8).Run(square));
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            SurfaceBake.Of(square, square, new BakeStep("", 8), new CancellationToken(canceled: true))
+        );
+    }
+
+    /// <summary>A square of one metre on the ground, seen from above.</summary>
+    private static PolygonMesh Square(Vector2[] uvs) =>
+        With(Of([new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0)], [0, 1, 2, 3]), uvs);
+
+    private static PolygonMesh Raised(PolygonMesh mesh, float by) => Scaled(mesh, 1, new Vector3(0, 0, by));
+
+    private static PolygonMesh Painted(PolygonMesh mesh, Func<int, int> material, Vector3[] colours) =>
+        new()
+        {
+            Name = mesh.Name,
+            Points = mesh.Points,
+            Sizes = mesh.Sizes,
+            Corners = mesh.Corners,
+            Uvs = mesh.Uvs,
+            Materials = [.. colours.Select((colour, i) => new PolygonMaterial($"m{i}", colour))],
+            FaceMaterials = Enumerable.Range(0, mesh.Sizes.Length).Select(material).ToArray(),
+        };
+
+    /// <summary>The middle of a triangle on the sheet.</summary>
+    private static Vector2 Middle(PolygonMesh mesh, int triangle)
+    {
+        ReadOnlySpan<Vector2> uvs = mesh.Uvs[0].Values.Span.Slice(triangle * 3, 3);
+        return (uvs[0] + uvs[1] + uvs[2]) / 3;
+    }
+
+    /// <summary>The normal an engine makes of the map at a place of the square.</summary>
+    private static Vector3 NormalAt(PolygonMesh square, BakedPictures baked, Vector2 place, bool turned)
+    {
+        Vector2 uv = turned ? new Vector2(1 - place.Y, place.X) : place;
+        Vector3 read = (Texel(Pixels(baked.Normals), baked.Size, uv) / 127.5f) - Vector3.One;
+        int[] corners = [0, 1, 2];
+        Vector4 tangent = MikkTangents.Of(
+            [.. corners.Select(corner => square.Points.Span[corner])],
+            [.. corners.Select(_ => Vector3.UnitZ)],
+            [.. corners.Select(corner => square.Uvs[0].Values.Span[corner])]
+        )[0];
+        var along = new Vector3(tangent.X, tangent.Y, tangent.Z);
+        return Vector3.Normalize(
+            (along * read.X) + (Vector3.Cross(Vector3.UnitZ, along) * tangent.W * read.Y) + (Vector3.UnitZ * read.Z)
+        );
+    }
+
+    private static void AssertNear(Vector3 expected, Vector3 found) =>
+        Assert.True(Vector3.Distance(expected, found) < 0.012f, $"{found}, expected {expected}");
+
+    /// <summary>Red, green and blue at a place of the sheet, whose V runs up.</summary>
+    private static Vector3 Texel(byte[] picture, int size, Vector2 uv)
+    {
+        int at = (((int)((1 - uv.Y) * size) * size) + (int)(uv.X * size)) * 4;
+        return new Vector3(picture[at], picture[at + 1], picture[at + 2]);
+    }
+
+    private static byte[] Pixels(ReadOnlyMemory<byte> png)
+    {
+        using PixelBuffer buffer = CodecRegistry
+            .CreateDefault()
+            .DecodeToBuffer(ByteSource.FromMemory(png), target: PixelFormat.Rgba8);
+        byte[] pixels = new byte[buffer.Width * buffer.Height * 4];
+        for (int y = 0; y < buffer.Height; y++)
+            buffer.GetRow(0, y)[..(buffer.Width * 4)].CopyTo(pixels.AsSpan(y * buffer.Width * 4));
+        return pixels;
+    }
+
+    /// <summary>A picture of one colour, 4 by 4 texels.</summary>
+    private static byte[] Picture(byte red, byte green, byte blue)
+    {
+        byte[] texels = [.. Enumerable.Repeat(new[] { red, green, blue }, 16).SelectMany(texel => texel)];
+        using PixelBuffer buffer = PixelBuffer.Wrap(texels, 4, 4, PixelFormat.Rgb8, 12);
+        using var png = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(buffer)], png, new EncoderOptions());
+        return png.ToArray();
+    }
+}

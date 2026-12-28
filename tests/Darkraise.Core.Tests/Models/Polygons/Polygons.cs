@@ -113,6 +113,16 @@ internal static class Polygons
         return Of([.. points], [.. faces]);
     }
 
+    /// <summary>The mesh with every face cut into triangles.</summary>
+    public static PolygonMesh Triangled(PolygonMesh mesh)
+    {
+        int[][] faces =
+        [
+            .. FacesOf(mesh).SelectMany(face => new int[][] { [face[0], face[1], face[2]], [face[0], face[2], face[3]] }),
+        ];
+        return Of(mesh.Points.ToArray(), faces);
+    }
+
     /// <summary>The points of each face.</summary>
     public static int[][] FacesOf(PolygonMesh mesh)
     {

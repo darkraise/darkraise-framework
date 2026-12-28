@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using Darkraise.Imaging;
 
 namespace Darkraise.Models.Polygons;
@@ -235,4 +236,76 @@ public sealed record TurnOutStep : PolygonStep
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
     ) => PolygonFacing.TurnOut(mesh, cancellationToken);
+}
+
+/// <summary>
+/// Lays the mesh out on one square sheet: it becomes triangles with one UV layer, <c>UVMap</c>, on which no two lie on each
+/// other. The layers it had go, and the pictures that lay on them; <see cref="BakeStep"/> makes new ones.
+/// </summary>
+/// <param name="Size">
+/// The side of the sheet in texels, from <see cref="Painting.TextureLayout.LeastSize"/> to
+/// <see cref="Painting.TextureLayout.MostSize"/>, a multiple of 4. Pieces lie 8 of them apart at least.
+/// </param>
+[Experimental("DRMODEL001")]
+public sealed record UnwrapStep(int Size) : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "unwrap";
+
+    /// <inheritdoc/>
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => PolygonUnwrap.Unwrap(mesh, this, cancellationToken);
+}
+
+/// <summary>
+/// Makes the mesh's pictures from a mesh that was kept before, as <see cref="SurfaceBake"/> does. They become those of its
+/// materials, and <see cref="PolygonWork.Baked"/> holds them; a mesh without normals gets those they were made for.
+/// </summary>
+/// <param name="From">The name <see cref="KeepStep"/> kept the other mesh under.</param>
+/// <param name="Size">The side of the pictures in texels.</param>
+/// <param name="Margin">How many texels round each piece are filled as its rim is, so that nothing else bleeds in.</param>
+/// <param name="Out">How far outside the mesh the look at the other begins, as a share of the mesh's longest side.</param>
+/// <param name="In">How far inside it ends.</param>
+[Experimental("DRMODEL001")]
+public sealed record BakeStep(string From, int Size, int Margin = 8, float Out = 0.013f, float In = 0.02f) : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "bake";
+
+    /// <summary>Does not work: a mesh alone does not know the one that was kept.</summary>
+    /// <exception cref="InvalidOperationException">Always; <see cref="PolygonWork.Do"/> or <see cref="SurfaceBake"/> does it.</exception>
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => throw new InvalidOperationException("A bake needs the mesh that was kept: PolygonWork.Do or SurfaceBake.Of does it.");
+
+    internal override void Do(PolygonWork work, CancellationToken cancellationToken)
+    {
+        if (!work.Kept.TryGetValue(From, out PolygonMesh? source))
+            throw new MalformedFileException($"no mesh is kept under the name '{From}'");
+        if (work.Mesh.Uvs.Count == 0)
+            throw new MalformedFileException("the mesh has no UV layer to bake on; unwrap makes one");
+        PolygonMesh mesh =
+            work.Mesh.Normals.Length > 0
+                ? work.Mesh
+                : work.Mesh.With(normals: SurfaceBake.NormalsOf(work.Mesh, cancellationToken));
+        BakedPictures baked = SurfaceBake.Of(mesh, source, this, cancellationToken);
+        var colour = new PolygonPicture(baked.Colour, TextureSampler.Default);
+        var normals = new PolygonPicture(baked.Normals, TextureSampler.Default);
+        work.Baked = baked;
+        work.Mesh = mesh.With(
+            materials:
+            [
+                .. mesh.Materials.Select(material => new PolygonMaterial(material.Name, Vector3.One)
+                {
+                    ColourPicture = colour,
+                    NormalPicture = normals,
+                }),
+            ]
+        );
+    }
 }

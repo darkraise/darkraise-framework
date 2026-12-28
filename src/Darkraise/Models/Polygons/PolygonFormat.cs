@@ -54,6 +54,8 @@ public static class PolygonFormat
     internal static readonly string[] MendKeys = ["do", "share", "hole", "piece"];
     internal static readonly string[] TurnOutKeys = ["do"];
     internal static readonly string[] KeepKeys = ["do", "as"];
+    internal static readonly string[] UnwrapKeys = ["do", "size"];
+    internal static readonly string[] BakeKeys = ["do", "from", "size", "margin", "out", "in"];
 
     /// <summary>A whole mesh file: a gutter of two squares, which is rounded, shaded and taken down to eight triangles.</summary>
     public const string Example = """
@@ -186,6 +188,23 @@ public static class PolygonFormat
         Step keep: keeps the mesh as it is now for a later step; the mesh itself goes on unchanged. Up to 4 are kept.
           do             "keep"
           as             the name it is kept under. It has to be there
+
+        Step unwrap: lays the mesh out on one square sheet, so that a picture can be made for it. It becomes triangles with
+        one UV layer, UVMap, on which none lies on another; the layers it had go, and the pictures on them.
+          do             "unwrap"
+          size           64 to 8192, a multiple of 4: the side of the sheet in texels. It has to be there. Pieces lie 8
+                         texels apart at least
+
+        Step bake: makes a picture of the colours and a normal map for the mesh from one that was kept, such as itself before
+        it was reduced. Both have to lie on the same place. How metallic the other is does not count. The normal map is for
+        tangents as MikkTSpace gives them, green points up the picture. --colour, --normals and --mask write the pictures.
+          do             "bake"
+          from           the name the other mesh is kept under. It has to be there
+          size           1 to 8192, the side of the pictures in texels. It has to be there
+          margin         0 to 64, the texels round each piece that are filled as its rim is; 8 when missing
+          out            0 to 1, how far outside the mesh the look at the other begins, as a share of the mesh's longest
+                         side; 0.013 when missing
+          in             0 to 1, how far inside it ends; 0.02 when missing. Where nothing is met, the nearest place counts
 
         Step place: scales the mesh to a height and stands it on the floor, its middle over 0, 0; its nodes go with it.
           do             "place"

@@ -48,6 +48,9 @@ public sealed record PolygonLimits
     /// <summary>The most meshes that <see cref="KeepStep"/> keeps.</summary>
     public int MaxKept { get; init; } = 4;
 
+    /// <summary>The longest side of a picture that a step makes, in texels.</summary>
+    public int MaxTexels { get; init; } = 8_192;
+
     /// <summary>Refuses a number of points or corners past <see cref="MaxPoints"/>.</summary>
     internal void CheckPoints(long count, string what)
     {

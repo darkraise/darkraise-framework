@@ -18,6 +18,9 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
     /// <summary>The meshes that were kept, by their names.</summary>
     public IReadOnlyDictionary<string, PolygonMesh> Kept => _kept;
 
+    /// <summary>The pictures the last <see cref="BakeStep"/> made, or null.</summary>
+    public BakedPictures? Baked { get; internal set; }
+
     internal PolygonLimits Limits { get; } = limits ?? PolygonLimits.Default;
 
     /// <summary>Does the next step.</summary>
