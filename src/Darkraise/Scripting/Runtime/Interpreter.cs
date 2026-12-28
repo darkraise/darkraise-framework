@@ -8,6 +8,8 @@ internal sealed class Frame
 {
     private const int CountedFrom = 256;
     private const int FrameBytes = 176;
+    private const int FewHandlers = 4;
+    private const int HandlerBytes = 16;
 
     public Frame(FunctionTemplate template, ScriptFunction? function, Environment? environment)
     {
@@ -61,14 +63,24 @@ internal sealed class Frame
     public void CountWaiting()
     {
         if (!Resumed && Slots.Length <= CountedFrom)
-            Heap.Allocate(FrameBytes + (long)Slots.Length * Heap.ValueBytes);
+            Heap.Allocate(FrameBytes + (long)Slots.Length * Heap.ValueBytes + HandlersBytes);
     }
+
+    private int HandlersBytes => (_handlers?.Length ?? 0) * HandlerBytes;
 
     public void PushHandler(int pc, int sp)
     {
-        _handlers ??= new Handler[4];
+        if (_handlers is null)
+        {
+            _handlers = new Handler[FewHandlers];
+            if (Resumed)
+                Heap.Allocate(HandlersBytes);
+        }
         if (HandlerCount == _handlers.Length)
+        {
+            Heap.Allocate(HandlersBytes);
             Array.Resize(ref _handlers, HandlerCount * 2);
+        }
         _handlers[HandlerCount++] = new Handler
         {
             Pc = pc,
@@ -81,7 +93,7 @@ internal sealed class Frame
 
     public void Trace(HeapTracer tracer)
     {
-        tracer.Add(FrameBytes + (Slots.Length + (Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
+        tracer.Add(FrameBytes + HandlersBytes + (Slots.Length + (Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
         tracer.Visit(Function);
         tracer.Visit(Template.Source.TemplateTexts);
         tracer.Visit(Environment);

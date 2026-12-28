@@ -431,6 +431,25 @@ public sealed class ScriptMemoryTests
         Assert.Equal(ScriptErrorKind.Limit, held.StoppedBy!.Kind);
     }
 
+    // A generator that waits inside many try blocks keeps the handler of each.
+    [Fact]
+    public void The_handlers_of_a_waiting_generator_count()
+    {
+        const int Blocks = 40;
+        string nested =
+            string.Concat(Enumerable.Repeat("try {", Blocks))
+            + "yield 1;"
+            + string.Concat(Enumerable.Repeat("} catch {}", Blocks));
+        var engine = new ScriptEngine();
+        Assert.Null(engine.Evaluate($"function* g() {{ {nested} }} var held = [];").Error);
+        const string Hold = "held = []; for (let i = 0; i < 1000; i++) held.push(g());";
+        Assert.Null(engine.Evaluate(Hold).Error);
+        long unstarted = engine.Realm.Heap.LiveBytes();
+        Assert.Null(engine.Evaluate($"{Hold} for (const i of held) i.next();").Error);
+        // Each handler is two numbers and a reference.
+        Assert.InRange(engine.Realm.Heap.LiveBytes() - unstarted, 1000 * Blocks * 16, 1000 * Blocks * 48);
+    }
+
     // The frames of a generator the end of its task found running are held by nothing.
     [Theory]
     [InlineData("(function* () { const a = Array(100000).fill(1); for (;;) ; })()")]
