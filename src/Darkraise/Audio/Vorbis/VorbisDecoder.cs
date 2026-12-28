@@ -301,7 +301,8 @@ internal sealed class VorbisStream : AudioStream
 
             if (!packet.LastOnPage || !pages[packet.Page].HasGranule || previous == 0)
                 continue;
-            if (packet.Page == endPage)
+            // The last page may have no packet, and then the end is cut on the one before, which has the same granule.
+            if (packet.Page == endPage || endPage >= 0 && pages[packet.Page].Granule == pages[endPage].Granule)
                 return null;
             return pages[packet.Page].Granule - offset;
         }
