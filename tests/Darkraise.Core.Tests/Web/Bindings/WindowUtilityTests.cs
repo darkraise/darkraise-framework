@@ -1,6 +1,6 @@
 namespace Darkraise.Tests.Web.Bindings;
 
-// The CSS namespace, idle callbacks and crypto.randomUUID, as Chrome 150 has them.
+// The CSS namespace, idle callbacks, crypto.randomUUID and popovers that are not shown, as Chrome 150 has them.
 [Trait("Category", "Webview")]
 public sealed class WindowUtilityTests
 {
@@ -105,5 +105,22 @@ public sealed class WindowUtilityTests
         Assert.Equal("00010203-0405-4607-8809-0a0b0c0d0e0f", page.Eval("crypto.randomUUID()"));
         Assert.Equal("10111213-1415-4617-9819-1a1b1c1d1e1f", page.Eval("crypto.randomUUID()"));
         Assert.Equal("TypeError: Illegal invocation", page.Throws("crypto.randomUUID.call({})"));
+    }
+
+    [Fact]
+    public void A_popover_is_hidden_until_the_page_shows_it()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=a popover>p</div><div id=b popover style='display:block'>p</div><dialog id=c popover>x</dialog>",
+            "const show = e => getComputedStyle(e).display;"
+        );
+        Assert.Equal("none block none", page.Eval("[a, b, c].map(show).join(' ')"));
+        Assert.Equal("block", page.Eval("(a.removeAttribute('popover'), show(a))"));
+        Assert.Equal(
+            "fixed 0px 0px 3px solid 4px auto rgb(255, 255, 255)",
+            page.Eval(
+                "(s => [s.position, s.top, s.left, s.borderTopWidth, s.borderTopStyle, s.paddingTop, s.overflowX, s.backgroundColor].join(' '))(getComputedStyle(b))"
+            )
+        );
     }
 }

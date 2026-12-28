@@ -291,7 +291,7 @@ boxes, so what a rotated clip leaves is approximate, `scrollMargin` is read and 
 
 `CSS.supports` answers for what this renderer reads, not for what Chrome does. An idle callback runs in the time an update
 has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto` has `randomUUID` alone, from
-`IWebHost.FillRandom`.
+`IWebHost.FillRandom`. A `popover` stays hidden, since `showPopover` is left out.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
