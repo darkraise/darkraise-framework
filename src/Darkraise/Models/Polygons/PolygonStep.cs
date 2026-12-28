@@ -262,7 +262,8 @@ public sealed record UnwrapStep(int Size) : PolygonStep
 
 /// <summary>
 /// Makes the mesh's pictures from a mesh that was kept before, as <see cref="SurfaceBake"/> does. They become those of its
-/// materials, and <see cref="PolygonWork.Baked"/> holds them; a mesh without normals gets those they were made for.
+/// materials, and <see cref="PolygonWork.Baked"/> holds them; a mesh without normals gets the other's,
+/// with an edge where that has one.
 /// </summary>
 /// <param name="From">The name <see cref="KeepStep"/> kept the other mesh under.</param>
 /// <param name="Size">The side of the pictures in texels.</param>
@@ -289,11 +290,7 @@ public sealed record BakeStep(string From, int Size, int Margin = 8, float Out =
             throw new MalformedFileException($"no mesh is kept under the name '{From}'");
         if (work.Mesh.Uvs.Count == 0)
             throw new MalformedFileException("the mesh has no UV layer to bake on; unwrap makes one");
-        PolygonMesh mesh =
-            work.Mesh.Normals.Length > 0
-                ? work.Mesh
-                : work.Mesh.With(normals: SurfaceBake.NormalsOf(work.Mesh, cancellationToken));
-        BakedPictures baked = SurfaceBake.Of(mesh, source, this, cancellationToken);
+        (PolygonMesh mesh, BakedPictures baked) = SurfaceBake.Dressed(work.Mesh, source, this, cancellationToken);
         var colour = new PolygonPicture(baked.Colour, TextureSampler.Default);
         var normals = new PolygonPicture(baked.Normals, TextureSampler.Default);
         work.Baked = baked;

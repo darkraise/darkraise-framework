@@ -38,6 +38,16 @@ public static class SurfaceBake
     // So many faces seen from behind are passed over before the nearest one is taken.
     private const int MostPassed = 32;
 
+    // How far from its corner, as a share of the way to the face's middle, a face asks the source which way it faces there: on
+    // the corner itself an edge of the source would give the way of either side.
+    private const float Beside = 0.05f;
+
+    // The least cosine between that way and the mesh's own; what is farther off belongs to another wall.
+    private const float Alike = 0.5f;
+
+    // The least cosine between the normals of two corners of a point that belong to one side: 45 degrees.
+    private const float SameSide = 0.707f;
+
     // Where in a texel its four samples lie: no two in one row or column of a grid of eight.
     private static readonly Vector2[] Spots =
     [
@@ -80,8 +90,33 @@ public static class SurfaceBake
         if (mesh.Uvs.Count == 0)
             throw new ArgumentException("The mesh has no UV layer to bake on.", nameof(mesh));
         var options = new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = cancellationToken };
-        var sheet = new Sheet(mesh, step.Size, cancellationToken);
+        return Of(mesh, new Source(source, cancellationToken), step, options);
+    }
+
+    /// <summary>
+    /// Makes the pictures of a mesh. Without normals it first gets the source's: at each point the mean of what its faces see
+    /// of the source beside their corners, so that irregular triangles do not bend them, and one for each side of an edge.
+    /// </summary>
+    internal static (PolygonMesh Mesh, BakedPictures Pictures) Dressed(
+        PolygonMesh mesh,
+        PolygonMesh source,
+        BakeStep step,
+        CancellationToken cancellationToken
+    )
+    {
+        mesh.Check();
+        source.Check();
         var from = new Source(source, cancellationToken);
+        var options = new ParallelOptions { CancellationToken = cancellationToken };
+        if (mesh.Normals.Length == 0)
+            mesh = mesh.With(normals: NormalsFrom(mesh, from, step, options));
+        return (mesh, Of(mesh, from, step, options));
+    }
+
+    private static BakedPictures Of(PolygonMesh mesh, Source from, BakeStep step, ParallelOptions options)
+    {
+        CancellationToken cancellationToken = options.CancellationToken;
+        var sheet = new Sheet(mesh, step.Size, cancellationToken);
         float largest = mesh.Largest();
         (float above, float below) = (step.Out * largest, step.In * largest);
 
@@ -382,15 +417,24 @@ public static class SurfaceBake
         /// </summary>
         public (Vector3 Colour, Vector3 Normal) Look(Vector3 place, Vector3 normal, float above, float below)
         {
-            SurfaceHit hit =
-                Ray(place, normal, above, below)
-                ?? _index.Closest(place, MathF.Max(above, below), triangle => Vector3.Dot(Flat(triangle), normal) > 0)
-                ?? _index.Closest(place)!.Value;
+            SurfaceHit hit = Near(place, normal, above, below);
             int a = hit.Triangle * 3;
-            Vector3 own = EditTools.SafeNormalize(Between(_of.Normals, a, hit.Barycentric), hit.Normal);
+            Vector3 own = Facing(hit);
             Skin skin = _skins[_of.Materials[hit.Triangle]];
             return (skin.Colour(a, hit.Barycentric), skin.Normal(a, hit.Barycentric, own));
         }
+
+        /// <summary>The normal alone, as the corners have it, without the normal map.</summary>
+        public Vector3 Facing(Vector3 place, Vector3 normal, float above, float below) =>
+            Facing(Near(place, normal, above, below));
+
+        private Vector3 Facing(SurfaceHit hit) =>
+            EditTools.SafeNormalize(Between(_of.Normals, hit.Triangle * 3, hit.Barycentric), hit.Normal);
+
+        private SurfaceHit Near(Vector3 place, Vector3 normal, float above, float below) =>
+            Ray(place, normal, above, below)
+            ?? _index.Closest(place, MathF.Max(above, below), triangle => Vector3.Dot(Flat(triangle), normal) > 0)
+            ?? _index.Closest(place)!.Value;
 
         private SurfaceHit? Ray(Vector3 place, Vector3 normal, float above, float below)
         {
@@ -509,6 +553,85 @@ public static class SurfaceBake
                 );
             }
         }
+    }
+
+    private static Vector3[] NormalsFrom(PolygonMesh mesh, Source from, BakeStep step, ParallelOptions options)
+    {
+        Vector3[] own = NormalsOf(mesh, options.CancellationToken);
+        int[] corners = mesh.Corners.ToArray();
+        int[] sizes = mesh.Sizes.ToArray();
+        int[] firsts = new int[sizes.Length];
+        for (int face = 1; face < sizes.Length; face++)
+            firsts[face] = firsts[face - 1] + sizes[face - 1];
+        float largest = mesh.Largest();
+        (float above, float below) = (step.Out * largest, step.In * largest);
+        var seen = new Vector3[corners.Length];
+        Parallel.For(
+            0,
+            sizes.Length,
+            options,
+            face =>
+            {
+                ReadOnlySpan<Vector3> points = mesh.Points.Span;
+                Vector3 middle = default;
+                for (int corner = firsts[face]; corner < firsts[face] + sizes[face]; corner++)
+                    middle += points[corners[corner]] / sizes[face];
+                for (int corner = firsts[face]; corner < firsts[face] + sizes[face]; corner++)
+                    seen[corner] = from.Facing(Vector3.Lerp(points[corners[corner]], middle, Beside), own[corner], above, below);
+            }
+        );
+        for (int corner = 0; corner < seen.Length; corner++)
+        {
+            if (Vector3.Dot(seen[corner], own[corner]) < Alike)
+                seen[corner] = own[corner];
+        }
+
+        return Evened(seen, corners, options.CancellationToken);
+    }
+
+    /// <summary>
+    /// Gives the corners of a point one normal, or where the source has an edge there one for each side: corners belong to one
+    /// side when their normals are near each other, or a third's lies between.
+    /// </summary>
+    private static Vector3[] Evened(Vector3[] seen, int[] corners, CancellationToken cancellationToken)
+    {
+        int[] order = [.. Enumerable.Range(0, corners.Length)];
+        Array.Sort(Array.ConvertAll(order, corner => ((long)corners[corner] << 32) | (uint)corner), order);
+        var made = new Vector3[seen.Length];
+        var side = new List<int>();
+        for (int first = 0, last; first < order.Length; first = last)
+        {
+            if ((first & 0xFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            for (last = first + 1; last < order.Length && corners[order[last]] == corners[order[first]]; )
+                last++;
+            Span<int> left = order.AsSpan(first, last - first);
+            while (!left.IsEmpty)
+            {
+                side.Clear();
+                side.Add(left[0]);
+                left = left[1..];
+                for (int at = 0; at < side.Count; at++)
+                {
+                    for (int other = left.Length - 1; other >= 0; other--)
+                    {
+                        if (Vector3.Dot(seen[side[at]], seen[left[other]]) < SameSide)
+                            continue;
+                        side.Add(left[other]);
+                        left[other] = left[0];
+                        left = left[1..];
+                    }
+                }
+
+                Vector3 sum = default;
+                foreach (int corner in side)
+                    sum += seen[corner];
+                foreach (int corner in side)
+                    made[corner] = EditTools.SafeNormalize(sum, seen[corner]);
+            }
+        }
+
+        return made;
     }
 
     private static Vector3 Between(Vector3[] values, int a, Vector3 weights) =>

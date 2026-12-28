@@ -221,7 +221,8 @@ public static class PolygonFormat
 
         Step bake: makes a picture of the colours and a normal map for the mesh from one that was kept, such as itself before
         it was reduced. Both have to lie on the same place. How metallic the other is does not count. The normal map is for
-        tangents as MikkTSpace gives them, green points up the picture. --colour, --normals and --mask write the pictures.
+        tangents as MikkTSpace gives them, green points up the picture. A mesh without normals gets the other's, with an
+        edge where that has one. --colour, --normals and --mask write the pictures.
           do             "bake"
           from           the name the other mesh is kept under. It has to be there
           size           1 to 8192, the side of the pictures in texels. It has to be there

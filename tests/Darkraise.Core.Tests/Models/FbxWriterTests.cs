@@ -107,6 +107,7 @@ public sealed class FbxWriterTests
 
         Assert.Equal("crate.with.dots", Assert.Single(model.Nodes).Name);
         Assert.Equal(["a.lid", "unused", "a.side"], model.Materials.Select(material => material.Name));
+        Assert.All(model.Materials, material => Assert.InRange(material.RoughnessFactor, 0.4999f, 0.5001f));
         Assert.Equal([2, 0], Geometry(Write(mesh)).Child("LayerElementMaterial")!.ChildInts("Materials")!);
         MeshPrimitive[] parts = [.. Assert.Single(model.Meshes).Primitives];
         Assert.Equal(["a.lid", "a.side"], parts.Select(part => model.Materials[part.Material!.Value].Name));

@@ -197,6 +197,74 @@ public sealed class SurfaceBakeTests
         Assert.Equal(3, work.Mesh.Normals.Length);
     }
 
+    [Fact]
+    public void InAWork_ACoarseMeshFacesAsItsSourceDoes()
+    {
+        // A piece of a ball, of 1,800 triangles; at most 60 are left, lying as it comes.
+        PolygonMesh dome = Triangled(Grid(30, 30, (_, _) => 0));
+        Vector3[] points = Array.ConvertAll(
+            dome.Points.ToArray(),
+            p => Raised(new Vector3((p.X / 30) - 0.5f, (p.Y / 30) - 0.5f, 0))
+        );
+        dome = dome.With(points: points);
+        dome = dome.With(normals: Array.ConvertAll(dome.Corners.ToArray(), corner => Facing(points[corner])));
+        var work = new PolygonWork(dome);
+
+        foreach (
+            PolygonStep step in (PolygonStep[])
+                [
+                    new KeepStep("before"),
+                    new WeldStep(0.0005f, Bare: true),
+                    new ReduceStep(60),
+                    new UnwrapStep(64),
+                    new BakeStep("before", 64),
+                ]
+        )
+            work.Do(step);
+
+        PolygonMesh made = work.Mesh;
+        Assert.InRange(made.Sizes.Length, 20, 60);
+        for (int corner = 0; corner < made.Corners.Length; corner++)
+        {
+            Vector3 wanted = Facing(made.Points.Span[made.Corners.Span[corner]]);
+            Assert.InRange(Vector3.Dot(wanted, made.Normals.Span[corner]), 0.999f, 1.001f);
+        }
+
+        // A surface without an edge gets none: the corners of a point face one way.
+        Assert.Equal(
+            made.Corners.ToArray().Distinct().Count(),
+            made.Corners.ToArray().Zip(made.Normals.ToArray()).Distinct().Count()
+        );
+
+        static Vector3 Raised(Vector3 p) => p with { Z = MathF.Sqrt(1 - (p.X * p.X) - (p.Y * p.Y)) };
+        static Vector3 Facing(Vector3 p) => Vector3.Normalize(Raised(p));
+    }
+
+    [Fact]
+    public void InAWork_AnEdgeOfTheSourceStaysAnEdge()
+    {
+        PolygonMesh cube = Triangled(Cube());
+        Vector3[] faces = [.. FacesOf(cube).SelectMany(face => Enumerable.Repeat(FacingOf(cube, face), face.Length))];
+        var work = new PolygonWork(cube.With(normals: faces));
+
+        foreach (
+            PolygonStep step in (PolygonStep[])
+                [new KeepStep("before"), new WeldStep(0.0005f, Bare: true), new UnwrapStep(64), new BakeStep("before", 64)]
+        )
+            work.Do(step);
+
+        Vector3[] made = [.. FacesOf(work.Mesh).SelectMany(face => Enumerable.Repeat(FacingOf(work.Mesh, face), face.Length))];
+        Assert.Equal(8, work.Mesh.Points.Length);
+        for (int corner = 0; corner < made.Length; corner++)
+            Assert.InRange(Vector3.Dot(made[corner], work.Mesh.Normals.Span[corner]), 0.9999f, 1.0001f);
+
+        static Vector3 FacingOf(PolygonMesh mesh, int[] face)
+        {
+            ReadOnlySpan<Vector3> points = mesh.Points.Span;
+            return Vector3.Normalize(Vector3.Cross(points[face[1]] - points[face[0]], points[face[2]] - points[face[0]]));
+        }
+    }
+
     [Theory]
     [InlineData("""{ "do": "bake", "from": "a", "size": 8 }""", "steps[0].from: no mesh is kept before")]
     [InlineData("""{ "do": "keep", "as": "old" }, { "do": "bake", "from": "odl", "size": 8 }""", "nearest is 'old'")]

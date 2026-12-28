@@ -24,6 +24,10 @@ public static class FbxWriter
     private const long FirstMaterialId = 10;
     private const long FirstNodeId = 100_000;
 
+    // Neither dull nor glossy, a roughness of 0.5: a mesh says nothing of its gloss, and this is what programs give a material
+    // that says nothing.
+    private const double MiddlingGloss = 25;
+
     /// <summary>Writes <paramref name="mesh"/> to <paramref name="output"/> as FBX.</summary>
     /// <param name="mesh">The mesh.</param>
     /// <param name="output">The stream the file is written to, from its current position, once all of it is made.</param>
@@ -323,8 +327,8 @@ public static class FbxWriter
                     Property("AmbientFactor", "Number", "", "A", 0.0),
                     Property("SpecularColor", "Color", "", "A", [.. colour]),
                     Property("SpecularFactor", "Number", "", "A", 0.25),
-                    Property("Shininess", "Number", "", "A", 16.0),
-                    Property("ShininessExponent", "Number", "", "A", 16.0),
+                    Property("Shininess", "Number", "", "A", MiddlingGloss),
+                    Property("ShininessExponent", "Number", "", "A", MiddlingGloss),
                     Property("ReflectionFactor", "Number", "", "A", 0.0)
                 ),
             ]
