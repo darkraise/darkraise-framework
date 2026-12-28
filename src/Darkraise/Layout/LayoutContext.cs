@@ -119,6 +119,9 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     internal static FontQuery QueryOf(ComputedStyle style) =>
         new(Families(style.Get(BoxStyles.FontFamily)), (float)style.FontSize, Weight(style), Slant(style));
 
+    // The boxes have other styles now, of the same fonts.
+    internal void ForgetStyles() => _fonts.Clear();
+
     internal FontInfo FontOf(ComputedStyle style)
     {
         if (_fonts.TryGetValue(style, out FontInfo font))

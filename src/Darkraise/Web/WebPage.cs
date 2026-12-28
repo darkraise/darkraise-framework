@@ -41,7 +41,7 @@ public sealed partial class WebPage : IDisposable
     private readonly HtmlParserOptions _parserOptions;
 
     // The version of the styles the layout was made with.
-    private int _laidOutStyles;
+    private StyleVersions _laidOutStyles;
     private bool _paintDirty;
     private TimeSpan? _layoutStopped;
 

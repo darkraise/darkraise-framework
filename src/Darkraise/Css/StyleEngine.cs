@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Syntax;
@@ -54,6 +55,21 @@ public sealed class StyleEngine : IDisposable
         "cursor",
     };
 
+    // Attributes that change a page through the style alone, or not at all.
+    private static readonly HashSet<string> StyledAttributes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "id",
+        "class",
+        "style",
+        "title",
+        "name",
+        "role",
+        "for",
+        "tabindex",
+        "href",
+        "hidden",
+    };
+
     // SVG 2 §6.6: the presentation attributes of SVG elements that inline svg's serialization (D13) and its hit test read.
     private static readonly string[] SvgPaintAttributes =
     [
@@ -100,6 +116,7 @@ public sealed class StyleEngine : IDisposable
     private readonly Dictionary<ShareKey, ComputedStyle> _shared = [];
     private readonly HashSet<HtmlElement> _dirty = new(ReferenceEqualityComparer.Instance);
     private readonly List<CascadeRule> _candidates = [];
+    private readonly Dictionary<(ComputedStyle Before, ComputedStyle After), StyleImpact?> _compared = [];
     private readonly CssIssueLog _issues = new();
     private readonly VarBudget _varBudget = new();
     private Dictionary<HtmlElement, ElementStyle> _styles = new(ReferenceEqualityComparer.Instance);
@@ -155,11 +172,15 @@ public sealed class StyleEngine : IDisposable
         }
     }
 
-    // Grows with every restyle: a layout made at an earlier one is out of date, whoever asked for the restyle.
-    internal int Version { get; private set; }
+    // Grow with the restyles, and with the changes of the document layout reads: what was made at earlier ones is out of date,
+    // whoever asked for the restyle.
+    internal StyleVersions Versions { get; private set; }
+
+    // What the changes since the last update ask for whatever the styles become.
+    private StyleImpact _pending = StyleImpact.Layout;
 
     // Whether the next Update restyles anything: the environment, the sheets, a state or the document changed.
-    internal bool IsDirty => !_halted && (_sheetsDirty || _allDirty || _dirty.Count > 0);
+    internal bool IsDirty => !_halted && (_sheetsDirty || _allDirty || _dirty.Count > 0 || _pending != StyleImpact.None);
 
     // A link changed or its sheet arrived since the rules were last built: building them asks for the sheet or settles the
     // link.
@@ -187,7 +208,12 @@ public sealed class StyleEngine : IDisposable
     }
 
     // Lets go of the sibling positions a pass its meter ended may have left half counted.
-    internal void Interrupted() => Context.Siblings!.Clear();
+    internal void Interrupted()
+    {
+        Context.Siblings!.Clear();
+        // What the styles it did replace were is gone.
+        _pending = StyleImpact.Layout;
+    }
 
     // Restyles nothing any more: the styles stay as they are.
     internal void Halt() => _halted = true;
@@ -257,6 +283,7 @@ public sealed class StyleEngine : IDisposable
         {
             (_exRatio, _chRatio) = value;
             _allDirty = true;
+            _pending = StyleImpact.Layout;
         }
     }
 
@@ -438,10 +465,16 @@ public sealed class StyleEngine : IDisposable
             RebuildRules();
             _sheetsDirty = false;
             _allDirty = true;
+            _pending = StyleImpact.Layout;
         }
-        if (!_allDirty && _dirty.Count == 0)
-            return;
+        if (_allDirty || _dirty.Count > 0)
+            Restyle();
+        Versions = Versions.After(_pending);
+        _pending = StyleImpact.None;
+    }
 
+    private void Restyle()
+    {
         RestyledCount = 0;
         _styleBytes = 0;
         _hidden = null;
@@ -459,8 +492,47 @@ public sealed class StyleEngine : IDisposable
         _styles = styles;
         _dirty.Clear();
         _allDirty = false;
-        Version++;
+        _compared.Clear();
     }
+
+    // Raises what is pending by the difference between an element's old and new style, and those of its pseudo-elements that
+    // something was made with.
+    private void Compare(HtmlElement element, ElementStyle old, ElementStyle now)
+    {
+        if (_pending == StyleImpact.Layout)
+            return;
+        Raise(ImpactOf(old.Style, now.Style));
+        if (
+            old.HasBefore == false && BeginsToGenerate(element, CssPseudoElement.Before, ref now.HasBefore)
+            || old.HasAfter == false && BeginsToGenerate(element, CssPseudoElement.After, ref now.HasAfter)
+        )
+            Raise(StyleImpact.Layout);
+        if (old.Pseudo is null)
+            return;
+        foreach ((CssPseudoElement pseudo, ComputedStyle before) in old.Pseudo)
+        {
+            if (_pending == StyleImpact.Layout)
+                return;
+            ComputedStyle after = ComputePseudo(element, pseudo, now.Style);
+            (now.Pseudo ??= [])[pseudo] = after;
+            Raise(ImpactOf(before, after));
+        }
+    }
+
+    private bool BeginsToGenerate(HtmlElement element, CssPseudoElement pseudo, ref bool? generates)
+    {
+        generates = MatchesContent(element, pseudo);
+        return generates.Value;
+    }
+
+    // Elements that share a style before and after a restyle share the difference.
+    private StyleImpact ImpactOf(ComputedStyle before, ComputedStyle after)
+    {
+        ref StyleImpact? impact = ref CollectionsMarshal.GetValueRefOrAddDefault(_compared, (before, after), out _);
+        return impact ??= StyleDifference.Of(before, after, Context.Meter);
+    }
+
+    private void Raise(StyleImpact impact) => _pending = StyleDifference.Max(_pending, impact);
 
     private void StyleTree(HtmlElement root, Dictionary<HtmlElement, ElementStyle> styles)
     {
@@ -478,7 +550,12 @@ public sealed class StyleEngine : IDisposable
                 style = ComputeElement(element, parent, isRoot);
                 if (isRoot)
                     _rootFontSize = style.FontSize;
-                styles[element] = new ElementStyle(style);
+                var data = new ElementStyle(style);
+                if (_styles.TryGetValue(element, out ElementStyle? old))
+                    Compare(element, old, data);
+                else
+                    _pending = StyleImpact.Layout;
+                styles[element] = data;
                 RestyledCount++;
             }
             else
@@ -1114,6 +1191,7 @@ public sealed class StyleEngine : IDisposable
                 child is HtmlElement added
                 && (added.LocalName == "link" || added.DescendantElements().Any(e => e.LocalName == "link"));
         }
+        Raise(StyleImpact.Layout);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
@@ -1140,6 +1218,7 @@ public sealed class StyleEngine : IDisposable
         }
         if (TouchesSheets(parent, child))
             SheetsChanged(parent);
+        Raise(StyleImpact.Layout);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
@@ -1186,33 +1265,40 @@ public sealed class StyleEngine : IDisposable
             if (name.Equals("href", StringComparison.OrdinalIgnoreCase) && _links.TryGetValue(element, out LinkState? link))
                 link.IsSettled = false;
         }
+        string? value = element.GetAttributeValue(name);
+        if (value == oldValue)
+            return;
+        Raise(ImpactOf(element, name));
         if (_rules is null || _rules.AttributeNames.Contains(name) || StateAttributes.Contains(name))
             MarkDirty(element);
         else if (name.Equals("class", StringComparison.OrdinalIgnoreCase))
         {
-            if (_rules.Subjects.TellApart(oldValue, element.GetAttributeValue(name)))
+            if (_rules.Subjects.TellApart(oldValue, value))
                 MarkDirty(element);
         }
         else if (name.Equals("id", StringComparison.OrdinalIgnoreCase))
         {
-            if (
-                _rules.Subjects.NamesId(oldValue)
-                || _rules.Subjects.NamesId(element.GetAttributeValue(name))
-                || IsSvgPart(element)
-            )
+            if (_rules.Subjects.NamesId(oldValue) || _rules.Subjects.NamesId(value))
                 MarkDirty(element);
         }
-        else if (IsSvgPart(element))
-            MarkDirty(element);
     }
 
-    // Its shapes, and what refers to them, are read from the attributes.
-    private static bool IsSvgPart(HtmlElement element)
+    // What a changed attribute asks for besides the style: a layout, unless layout is known not to read it.
+    private static StyleImpact ImpactOf(HtmlElement element, string name)
     {
-        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        // The parts of an inline svg have no boxes: its shapes are read as they are painted.
+        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
             if (e.LocalName == "svg")
-                return true;
-        return false;
+                return StyleImpact.Paint;
+        if (name.Equals("disabled", StringComparison.OrdinalIgnoreCase))
+            return StyleImpact.Paint;
+        return
+            StyledAttributes.Contains(name)
+            || name.StartsWith("data-", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("aria-", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("on", StringComparison.OrdinalIgnoreCase)
+            ? StyleImpact.None
+            : StyleImpact.Layout;
     }
 
     private void OnCharacterDataChanged(HtmlNode node)
@@ -1223,6 +1309,7 @@ public sealed class StyleEngine : IDisposable
             SheetsChanged(parent);
         else
             MarkDirty(parent);
+        Raise(StyleImpact.Layout);
     }
 
     private static bool TouchesSheets(HtmlNode parent, HtmlNode child) =>

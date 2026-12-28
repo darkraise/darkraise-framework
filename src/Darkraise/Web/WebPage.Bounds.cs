@@ -1,3 +1,4 @@
+using Darkraise.Css.Cascade;
 using Darkraise.Css.Selectors;
 using Darkraise.Layout;
 using Darkraise.Scripting.Runtime;
@@ -76,7 +77,7 @@ public sealed partial class WebPage
         page.Styles.StylesPseudoElements = false;
         if (_layout is null)
             return;
-        Settle(page);
+        Settle(page, StyleImpact.Layout);
         _stoppedUnpainted = _isPart = true;
     }
 

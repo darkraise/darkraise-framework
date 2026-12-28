@@ -213,11 +213,11 @@ public sealed partial class WebPage
             _autofocusing.Add(element);
     }
 
-    // A script changed an attribute, or (attribute null) the children or the text of an element: what layout and the
-    // fields read of the markup is read again.
+    // A script changed an attribute, or (attribute null) the children or the text of an element: what the fields read of the
+    // markup is read again. What a layout reads of the attributes is the style engine's to tell.
     private void MarkupChanged(Load page, HtmlElement element, string? attribute)
     {
-        if (attribute is null || !IsInert(attribute))
+        if (attribute is null)
             _layoutDirty = true;
         if (attribute is "checked" or "name" or "type" or "form")
             RadioCame(element);
@@ -304,13 +304,6 @@ public sealed partial class WebPage
         if (IsGone(_scrollTarget))
             _scrollTarget = null;
     }
-
-    // Attributes that no box, field or image reads; those selectors read are the style engine's.
-    private static bool IsInert(string attribute) =>
-        attribute.StartsWith("data-", StringComparison.OrdinalIgnoreCase)
-        || attribute.StartsWith("aria-", StringComparison.OrdinalIgnoreCase)
-        || attribute.StartsWith("on", StringComparison.OrdinalIgnoreCase)
-        || attribute.ToLowerInvariant() is "id" or "class" or "style" or "title" or "name" or "role" or "for" or "tabindex";
 
     // A script set a field's value, choice or checkedness: no event fires, and an open editor shows it.
     private void FieldSetByScript(FormFieldState field)

@@ -1,3 +1,4 @@
+using Darkraise.Css.Cascade;
 using G = Darkraise.Css.Values.CssPropertyGrammars;
 using S = Darkraise.Css.Values.CssShorthands;
 
@@ -35,6 +36,10 @@ internal sealed class CssProperty
     internal int Id { get; }
 
     internal bool Inherited { get; }
+
+    // What a change of the property's computed value asks of a page that is laid out: a layout, unless the property is known
+    // to be read after it alone.
+    internal StyleImpact Impact { get; init; } = StyleImpact.Layout;
 
     internal Func<CssValueReader, CssValue?>? Grammar { get; }
 
@@ -496,9 +501,33 @@ internal static class CssProperties
     private static readonly string[] PhysicalSides = ["top", "right", "bottom", "left"];
     private static readonly string[] Corners = ["top-left", "top-right", "bottom-right", "bottom-left"];
 
+    // Where one of these properties does need a layout, StyleDifference says so.
+    private static StyleImpact ImpactOf(string name) =>
+        name switch
+        {
+            "scroll-behavior" => StyleImpact.Paint,
+            "color" or "opacity" or "visibility" or "cursor" or "z-index" => StyleImpact.Paint,
+            "box-shadow" or "text-shadow" or "clip-path" or "clip" => StyleImpact.Paint,
+            "text-decoration-line" or "text-decoration-style" => StyleImpact.Paint,
+            "text-decoration-color" or "text-decoration-thickness" or "text-underline-offset" => StyleImpact.Paint,
+            "object-fit" or "object-position" or "image-rendering" => StyleImpact.Paint,
+            "user-select" or "pointer-events" or "accent-color" or "color-scheme" => StyleImpact.Paint,
+            "fill" or "stroke" or "stroke-width" or "x" or "y" or "cx" or "cy" or "r" or "rx" or "ry" => StyleImpact.Paint,
+            "transform" or "transform-origin" or "transform-box" or "translate" or "rotate" or "scale" => StyleImpact.Overflow,
+            _ when name.StartsWith("animation-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("scroll-margin-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("background-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("outline-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("border-", StringComparison.Ordinal)
+                    && (
+                        name.EndsWith("-color", StringComparison.Ordinal) || name.EndsWith("-radius", StringComparison.Ordinal)
+                    ) => StyleImpact.Paint,
+            _ => StyleImpact.Layout,
+        };
+
     private static void L(string name, bool inherited, string initial, Func<CssValueReader, CssValue?> grammar)
     {
-        var property = new CssProperty(name, LonghandList.Count, inherited, initial, grammar);
+        var property = new CssProperty(name, LonghandList.Count, inherited, initial, grammar) { Impact = ImpactOf(name) };
         LonghandList.Add(property);
         ByName.Add(name, property);
     }

@@ -239,6 +239,10 @@ height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome to
 
 ## Painting
 
+A restyle that moves no box needs no new layout: `DocumentLayout.Restyle` gives the boxes the styles their elements have now
+(`StyleRebinding`), measures the scrollable areas again where a transform changed (they do not count transforms yet, as Chrome's do), and the next `Paint` shows it.
+What a change needs is `StyleEngine.Versions`' to tell; the randomised `RestylingTests` hold every such layout to a fresh one.
+
 `Darkraise.Layout.Painting` holds what a frame draws: a `DisplayList` of `DisplayItem`s in CSS 2.1 Appendix E's
 painting order, at the current scroll offsets. Each stacking context paints its background and border, its negative
 z-index layers, its in-flow blocks' backgrounds and borders, its inline content (text runs, inline boxes, inline blocks,

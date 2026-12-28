@@ -154,6 +154,10 @@ internal sealed class CssColorMix(
 
     internal double AlphaMultiplier { get; } = alphaMultiplier;
 
+    // Whether two mixes differ in their colours alone.
+    internal bool IsAs(CssColorMix other) =>
+        Space == other.Space && SecondWeight.Equals(other.SecondWeight) && AlphaMultiplier.Equals(other.AlphaMultiplier);
+
     internal override int Size { get; } = 1 + first.Size + second.Size;
 
     internal override CssColor Resolve(CssColor currentColor, bool dark) =>

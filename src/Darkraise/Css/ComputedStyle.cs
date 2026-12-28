@@ -40,7 +40,7 @@ public sealed class ComputedStyle
     internal IReadOnlyDictionary<string, CustomValue> CustomProperties { get; }
 
     // The properties of StyleComputer.SvgPlacing the cascade set, as bits.
-    internal int DeclaredPlacing { private get; init; }
+    internal int DeclaredPlacing { get; init; }
 
     // Whether a rule or the style attribute sets one of StyleComputer.SvgPlacing, so that the attribute of its name does not.
     internal bool IsDeclared(CssProperty property)

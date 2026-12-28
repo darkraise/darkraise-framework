@@ -171,6 +171,11 @@ string size = style.GetPropertyValue("font-size");
   use; the whole document when a `:has()` is). What no selector can tell apart restyles nothing: an id, a class or another
   attribute none names, and `:hover`, `:active`, a focus state or `:target` on an element whose type, id, classes and
   attributes no selector with that state fits.
+- A restyle compares each element's new style with its old one, the styles of its pseudo-elements too, and counts in
+  `Versions` what the difference asks for: a new layout, the scrollable areas measured again (a transform that moves), or
+  painting alone (colours, backgrounds, shadows, outlines, `opacity`, `visibility`, `z-index`, decorations). A property
+  not known to be read after layout alone asks for a layout (`CssProperty.Impact`), as do an attribute layout may read, a
+  text and an element that came or went.
 - What the subset leaves out is recorded for the page report (D4): unknown properties and at-rules, unsupported
   values and selectors, sheets not loaded and invalid variables (`NotShown`), and D4's ignored properties,
   vendor-prefixed duplicates of a supported property in the same block, `@media print` and `@page` (`Ignored`).
