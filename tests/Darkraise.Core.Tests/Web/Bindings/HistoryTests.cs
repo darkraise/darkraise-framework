@@ -98,7 +98,7 @@ public sealed class HistoryTests : IDisposable
         Run(page, "history.replaceState('kept', ''); l.click()");
         Assert.Equal("popstate null #t true; hashchange undefined #t page.html#x>page.html#t", page.Eval("text()"));
         Run(page, "history.replaceState('kept', ''); l.click()");
-        Assert.Equal("popstate null #t true 3 null", page.Eval("text() + ' ' + history.length + ' ' + history.state"));
+        Assert.Equal("popstate null #t false 3 kept", page.Eval("text() + ' ' + history.length + ' ' + history.state"));
         Run(page, "history.pushState(null, '', '#x')");
         Assert.Equal("t", page.Eval("document.querySelector(':target').id"));
         Run(page, "history.go(-2)");
@@ -159,5 +159,55 @@ public sealed class HistoryTests : IDisposable
         page.Advance(10_000);
         Run(page, "for (let i = 0; i < 70; i++) history.pushState(i, '', '#p' + i)");
         Assert.Equal("50 69 #p69", page.Eval("[history.length, history.state, location.hash].join(' ')"));
+    }
+
+    [Fact]
+    public void An_empty_fragment_is_an_entry_of_its_own()
+    {
+        using Scripted.Page page = Open("<a id=l href='#'>l</a>");
+        const string Shown =
+            "[history.length, history.state, location.href.replace(/.*\\//, ''), '[' + location.hash + ']'].join(' ')";
+        Run(page, "history.replaceState(1, ''); l.click()");
+        Assert.Equal("popstate null  true; hashchange undefined  page.html>page.html#", page.Eval("text()"));
+        Assert.Equal("2  page.html# []", page.Eval(Shown));
+        Run(page, "history.replaceState(2, ''); l.click(); location.hash = ''; location.hash = '#'");
+        Assert.Equal("popstate null  false", page.Eval("text()"));
+        Assert.Equal("2 2 page.html# []", page.Eval(Shown));
+        Assert.Equal("true", page.Eval("document.baseURI === location.href"));
+    }
+
+    [Fact]
+    public void Replace_gives_the_entry_another_fragment()
+    {
+        using Scripted.Page page = Open("<p id=k>k</p>");
+        Run(page, "history.pushState(4, '', '#a'); location.replace('#k')");
+        Assert.Equal("popstate null #k true; hashchange undefined #k page.html#a>page.html#k", page.Eval("text()"));
+        Assert.Equal("2 null", page.Eval("history.length + ' ' + history.state"));
+        Run(page, "history.back()");
+        Assert.Equal("popstate null  true; hashchange undefined  page.html#k>page.html", page.Eval("text()"));
+        Assert.Equal(
+            "TypeError: Failed to execute 'replace' on 'Location': 1 argument required, but only 0 present.",
+            page.Throws("location.replace()")
+        );
+        // What a listener does then adds an entry again.
+        Run(page, "addEventListener('popstate', () => location.hash = 'z', { once: true }); location.replace('#k')");
+        Assert.Equal("2 #z", page.Eval("history.length + ' ' + location.hash"));
+    }
+
+    [Fact]
+    public void A_script_that_sets_the_location_before_the_page_has_loaded_adds_no_entry()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            """
+            const seen = [], see = () => seen.push(history.length + location.hash);
+            location.hash = 'a'; see(); location.href = '#b'; see();
+            const a = document.createElement('a'); a.href = '#c'; document.body.append(a); a.click(); see();
+            history.pushState(2, '', '#p'); see(); location.hash = 'd'; see();
+            addEventListener('load', () => { location.hash = 'load'; see(); setTimeout(() => { location.hash = 't'; see(); }); });
+            """
+        );
+        page.Settle();
+        Assert.Equal("1#a 1#b 2#c 3#p 3#d 3#load 4#t", page.Eval("seen.join(' ')"));
     }
 }

@@ -413,7 +413,7 @@ public sealed partial class WebPage
     {
         if (page.Scripting?.Dom is not { } dom)
             return ShowFragment(page, fragment);
-        if (!dom.MoveTo(fragment.Length == 0 ? "" : "#" + fragment))
+        if (!dom.MoveTo("#" + fragment))
             return false;
         bool found = ShowFragment(page, fragment);
         dom.Moved();

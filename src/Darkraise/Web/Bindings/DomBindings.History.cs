@@ -18,6 +18,9 @@ internal sealed partial class DomBindings
     private TimeSpan _movesFrom;
     private JsObject _history = null!;
 
+    // The fragment a script moves to takes the place of the entry shown.
+    private bool _isReplacing;
+
     // The query of the page's address, with its '?', or "": a script can give the page another one without a load.
     private string _search = "";
 
@@ -205,27 +208,44 @@ internal sealed partial class DomBindings
             );
     }
 
-    // The page moves to a fragment of its address, "" for none, which makes an entry unless it is there already; false when
+    // What a script sets location to. Until the page has loaded that adds no entry, unless the user did something.
+    private void MoveLocation(string address, bool isReplacing = false)
+    {
+        _isReplacing = isReplacing || !_hasLoaded && !Page.HasActivation;
+        try
+        {
+            Page.Navigate(address);
+        }
+        finally
+        {
+            _isReplacing = false;
+        }
+    }
+
+    // The page moves to a fragment of its address, with its '#', which makes an entry unless it is there already; false when
     // scripts moved it too often. The page tells of it with Moved once it has scrolled.
     public bool MoveTo(string hash)
     {
         if (hash == Hash)
-        {
-            Current.State = JsValue.Null;
             return true;
-        }
         if (Realm.Interpreter.IsRunning && !MayMove())
             return false;
         string old = Href();
-        Push();
+        bool isReplacing = _isReplacing;
+        // Not for what the events of this move lead to.
+        _isReplacing = false;
+        if (isReplacing)
+            Current.State = JsValue.Null;
+        else
+            Push();
         Current.Search = _search;
         Current.Hash = Hash = hash;
         Queue(null, EventInterface.HashChange, "hashchange", bubbles: false, ("oldURL", old), ("newURL", Href()));
         return true;
     }
 
-    public void Moved() =>
-        Fire(null, EventInterface.PopState, "popstate", bubbles: false, cancelable: false, ("state", Current.State));
+    // Without a state even where the entry was shown already and keeps its own, as in Chrome.
+    public void Moved() => Fire(null, EventInterface.PopState, "popstate", bubbles: false, cancelable: false);
 
     private void TraceHistory(HeapTracer tracer)
     {

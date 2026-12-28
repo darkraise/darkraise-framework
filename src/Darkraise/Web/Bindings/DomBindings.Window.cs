@@ -32,6 +32,7 @@ internal sealed partial class DomBindings
 
     // The window's load event waits for the images, style sheets and scripts the scripts asked for.
     private bool _awaitsLoad;
+    private bool _hasLoaded;
     private JsObject _mediaListPrototype = null!;
     private TimeSpan _origin;
     private int _nextTimer = 1;
@@ -360,6 +361,7 @@ internal sealed partial class DomBindings
             _awaitsLoad = false;
             ReadyState = "complete";
             Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
+            _hasLoaded = true;
         }
         bool isHeld = Page.AreTimersHeld;
         if (!isHeld || now >= _nextTurn)
@@ -665,7 +667,17 @@ internal sealed partial class DomBindings
         location.Add(Realm.SymbolToStringTag, "Location", PropertyFlags.Configurable);
         Getter(location, "href", static (realm, _, _) => Of(realm).Href(), Navigate);
         Method(location, "assign", 1, Navigate);
-        Method(location, "replace", 1, Navigate);
+        Method(
+            location,
+            "replace",
+            1,
+            static (realm, _, arguments) =>
+            {
+                RequireArguments(arguments, 1, "replace", "Location");
+                Of(realm).MoveLocation(Text(realm, arguments[0]), isReplacing: true);
+                return JsValue.Undefined;
+            }
+        );
         Method(
             location,
             "reload",
@@ -711,8 +723,9 @@ internal sealed partial class DomBindings
             static (realm, _, arguments) =>
             {
                 string fragment = Fragment(Text(realm, Argument(arguments, 0)));
-                if (fragment != Of(realm).Hash.TrimStart('#'))
-                    Of(realm).Page.Navigate("#" + fragment);
+                DomBindings dom = Of(realm);
+                if (fragment != (dom.Hash.Length == 0 ? "" : dom.Hash[1..]))
+                    dom.MoveLocation("#" + fragment);
                 return JsValue.Undefined;
             }
         );
@@ -722,7 +735,7 @@ internal sealed partial class DomBindings
 
     private static JsValue Navigate(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
-        Of(realm).Page.Navigate(Text(realm, Argument(arguments, 0)));
+        Of(realm).MoveLocation(Text(realm, Argument(arguments, 0)));
         return JsValue.Undefined;
     }
 

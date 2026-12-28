@@ -275,7 +275,8 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
 
 `history` keeps the entries of the one document, at most 50: `pushState` and `replaceState` give the address another
 fragment or, as Chrome does for a file, another query (`location.search`); another path is a `SecurityError`, and calls
-past 200 in ten seconds do nothing. A fragment of the page makes an entry too. `back`, `forward` and `go` show an entry
+past 200 in ten seconds do nothing. A fragment of the page makes an entry too, except through `location.replace` and
+what a script sets `location` to before the page has loaded. `back`, `forward` and `go` show an entry
 in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. Going
 past either end does nothing, so the page is never left that way, and `go(0)` asks the host for a reload.
 
