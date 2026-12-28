@@ -13,12 +13,19 @@ internal sealed record PackedSheet(double Scale, IReadOnlyList<PlacedPiece> Piec
     /// Lays the pieces out at a scale: draws each, takes what would lie over itself off it as a piece of its own, and
     /// looks for places, the tallest first.
     /// </summary>
+    /// <param name="surface">The surface the pieces are of.</param>
+    /// <param name="pieces">The pieces.</param>
+    /// <param name="scale">The texels of a unit of length at detail 1.</param>
+    /// <param name="size">The side of the sheet in texels.</param>
+    /// <param name="cell">The texels of a packed cell; <see cref="SheetPacking.Gap"/> cells stay free between two pieces.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The sheet, or null when not all find a place.</returns>
     public static PackedSheet? Try(
         FlatPieces surface,
         IReadOnlyList<FlatPiece> pieces,
         double scale,
         int size,
+        int cell,
         CancellationToken cancellationToken
     )
     {
@@ -30,7 +37,7 @@ internal sealed record PackedSheet(double Scale, IReadOnlyList<PlacedPiece> Piec
             cancellationToken.ThrowIfCancellationRequested();
             if (piece.Size.Y * piece.Detail * scale > size)
                 return null;
-            (PlacedPiece placed, List<int> over) = PlacedPiece.Draw(piece, scale);
+            (PlacedPiece placed, List<int> over) = PlacedPiece.Draw(piece, scale, cell);
             room -= placed.Texels;
             if (room < 0)
                 return null;
@@ -41,12 +48,12 @@ internal sealed record PackedSheet(double Scale, IReadOnlyList<PlacedPiece> Piec
                 waiting.Push(other);
         }
 
-        var packing = new SheetPacking(size / TextureLayout.Cell);
+        var packing = new SheetPacking(size / cell);
         foreach (PlacedPiece placed in drawn.OrderByDescending(p => p.Height).ThenByDescending(p => p.Width))
         {
             if (packing.Put(placed.Cells(), placed.Width, cancellationToken) is not (int x, int y))
                 return null;
-            (placed.X, placed.Y) = (x * TextureLayout.Cell, y * TextureLayout.Cell);
+            (placed.X, placed.Y) = (x * cell, y * cell);
         }
 
         return new PackedSheet(scale, drawn);
@@ -106,7 +113,7 @@ internal sealed class PlacedPiece
 
     /// <summary>Draws a piece from the origin on.</summary>
     /// <returns>The piece, and the triangles that would lie over others of it, which it is without.</returns>
-    public static (PlacedPiece Placed, List<int> Over) Draw(FlatPiece piece, double scale)
+    public static (PlacedPiece Placed, List<int> Over) Draw(FlatPiece piece, double scale, int cell)
     {
         double by = scale * piece.Detail * Steps;
         var corners = new (int X, int Y)[piece.Corners.Length];
@@ -117,11 +124,11 @@ internal sealed class PlacedPiece
             (right, bottom) = (Math.Max(right, corners[i].X), Math.Max(bottom, corners[i].Y));
         }
 
-        const int CellSteps = Steps * TextureLayout.Cell;
-        int width = Math.Max(1, (right + CellSteps - 1) / CellSteps);
-        int height = Math.Max(1, (bottom + CellSteps - 1) / CellSteps);
-        int stride = width * TextureLayout.Cell;
-        var isTaken = new bool[stride * height * TextureLayout.Cell];
+        int cellSteps = Steps * cell;
+        int width = Math.Max(1, (right + cellSteps - 1) / cellSteps);
+        int height = Math.Max(1, (bottom + cellSteps - 1) / cellSteps);
+        int stride = width * cell;
+        var isTaken = new bool[stride * height * cell];
         var cells = new byte[width * height];
         var over = new List<int>();
         var kept = new List<int>(piece.Triangles.Length);
@@ -143,13 +150,13 @@ internal sealed class PlacedPiece
             {
                 isTaken.AsSpan((row * stride) + from, to - from).Fill(true);
                 texels += to - from;
-                int line = row / TextureLayout.Cell * width;
-                for (int cell = from / TextureLayout.Cell; cell <= (to - 1) / TextureLayout.Cell; cell++)
-                    cells[line + cell] = 1;
+                int line = row / cell * width;
+                for (int column = from / cell; column <= (to - 1) / cell; column++)
+                    cells[line + column] = 1;
             }
 
             for (int c = 3 * t; c < (3 * t) + 3; c++)
-                cells[(Math.Min(corners[c].Y / CellSteps, height - 1) * width) + Math.Min(corners[c].X / CellSteps, width - 1)] =
+                cells[(Math.Min(corners[c].Y / cellSteps, height - 1) * width) + Math.Min(corners[c].X / cellSteps, width - 1)] =
                     1;
         }
 

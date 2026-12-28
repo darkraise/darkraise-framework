@@ -24,6 +24,9 @@ public sealed class TextureLayout
     /// <summary>The texels of a packed cell; <see cref="SheetPacking.Gap"/> of them lie at least between two pieces.</summary>
     internal const int Cell = 4;
 
+    /// <summary>The cell for a surface that falls into hundreds of crumbs, of which wider gaps would take most of the sheet.</summary>
+    internal const int FineCell = 2;
+
     /// <summary>How much smaller each try to pack is than the one before.</summary>
     private const double Step = 0.975;
 
@@ -81,6 +84,15 @@ public sealed class TextureLayout
         int size = UsualSize,
         IReadOnlyDictionary<int, double>? details = null,
         CancellationToken cancellationToken = default
+    ) => Of(model, size, details, Cell, cancellationToken);
+
+    /// <summary>Lays out a model with <see cref="Cell"/> or <see cref="FineCell"/>.</summary>
+    internal static TextureLayout Of(
+        Model model,
+        int size,
+        IReadOnlyDictionary<int, double>? details,
+        int cell,
+        CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -99,7 +111,7 @@ public sealed class TextureLayout
             throw new ArgumentException("The model draws nothing.", nameof(model));
         var surface = new FlatPieces(corners, points, detailOf, cancellationToken);
         List<FlatPiece> pieces = surface.TakeApart(cancellationToken);
-        PackedSheet sheet = Pack(surface, pieces, size, cancellationToken);
+        PackedSheet sheet = Pack(surface, pieces, size, cell, cancellationToken);
 
         var owners = new int[size * size];
         Array.Fill(owners, -1);
@@ -181,9 +193,15 @@ public sealed class TextureLayout
     }
 
     /// <summary>The largest scale at which all pieces find a place.</summary>
-    private static PackedSheet Pack(FlatPieces surface, List<FlatPiece> pieces, int size, CancellationToken cancellationToken)
+    private static PackedSheet Pack(
+        FlatPieces surface,
+        List<FlatPiece> pieces,
+        int size,
+        int cell,
+        CancellationToken cancellationToken
+    )
     {
-        int cells = size / Cell;
+        int cells = size / cell;
         double area = pieces.Sum(piece => piece.Area);
         double longest = pieces.Max(piece => piece.Size.Y * piece.Detail);
         // Without area all are points and lines, which any scale lays beside each other.
@@ -202,7 +220,7 @@ public sealed class TextureLayout
                 0,
                 Batch,
                 options,
-                i => tries[i] = PackedSheet.Try(surface, pieces, start * from * Math.Pow(Step, i), size, cancellationToken)
+                i => tries[i] = PackedSheet.Try(surface, pieces, start * from * Math.Pow(Step, i), size, cell, cancellationToken)
             );
             if (Array.Find(tries, sheet => sheet is not null) is PackedSheet largest)
                 return largest;

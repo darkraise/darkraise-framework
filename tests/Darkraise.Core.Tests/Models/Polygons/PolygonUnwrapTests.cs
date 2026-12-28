@@ -3,6 +3,7 @@ using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Fbx;
+using Darkraise.Models.Painting;
 using Darkraise.Models.Polygons;
 using static Darkraise.Tests.Models.Polygons.Polygons;
 
@@ -16,6 +17,29 @@ public sealed class PolygonUnwrapTests
     public void EveryTriangleHasAPlaceOfItsOwn_AndPiecesLieApart()
     {
         PolygonMesh laid = new UnwrapStep(Side).Run(Together(Cube(), Scaled(Cube(), 0.4f, new Vector3(3, 0, 0))));
+
+        CheckPlaces(laid, apart: 8);
+    }
+
+    [Fact]
+    public void CrumbsSmallerThanTheirGaps_AreDrawnLarger_WithNarrowerOnes()
+    {
+        // Three hundred pieces; with eight texels between any two there is room for 441 of one cell, and no more.
+        PolygonMesh crumbs = Together([.. Enumerable.Range(0, 50).Select(i => Scaled(Cube(), 0.1f, new Vector3(i, 0, 0)))]);
+
+        PolygonMesh laid = new UnwrapStep(Side).Run(crumbs);
+
+        CheckPlaces(laid, apart: 4);
+        TextureLayout wide = TextureLayout.Of(laid.ToModel(default), Side);
+        Assert.True(Covered(laid) > 1.5 * wide.Used, $"{Covered(laid)} of the sheet, with wide gaps {wide.Used}");
+
+        static double Covered(PolygonMesh mesh) =>
+            mesh.Uvs[0].Values.ToArray().Chunk(3).Sum(at => Math.Abs(Cross(at[1] - at[0], at[2] - at[0])) / 2);
+    }
+
+    /// <summary>Every triangle has texels of its own, and between two pieces lie so many that are nobody's.</summary>
+    private static void CheckPlaces(PolygonMesh laid, int apart)
+    {
         Vector2[] uvs = laid.Uvs[0].Values.ToArray();
         int[] pieceOf = Pieces(laid);
 
@@ -38,9 +62,9 @@ public sealed class PolygonUnwrapTests
         Assert.All(texels, count => Assert.True(count > 0));
         for (int at = 0; at < owners.Length; at++)
         {
-            for (int far = 0; far < 64 && owners[at] >= 0; far++)
+            for (int far = 0; far < apart * apart && owners[at] >= 0; far++)
             {
-                (int x, int y) = ((at % Side) + (far % 8), (at / Side) + (far / 8));
+                (int x, int y) = ((at % Side) + (far % apart), (at / Side) + (far / apart));
                 if (x < Side && y < Side && owners[(y * Side) + x] is >= 0 and int other)
                     Assert.Equal(pieceOf[owners[at]], pieceOf[other]);
             }

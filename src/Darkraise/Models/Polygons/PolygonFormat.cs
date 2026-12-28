@@ -217,7 +217,7 @@ public static class PolygonFormat
         one UV layer, UVMap, on which none lies on another; the layers it had go, and the pictures on them.
           do             "unwrap"
           size           64 to 8192, a multiple of 4: the side of the sheet in texels. It has to be there. Pieces lie 8
-                         texels apart at least
+                         texels apart at least; 4 when a surface in many crumbs would else leave most of the sheet to gaps
 
         Step bake: makes a picture of the colours and a normal map for the mesh from one that was kept, such as itself before
         it was reduced. Both have to lie on the same place. How metallic the other is does not count. The normal map is for

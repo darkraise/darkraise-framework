@@ -423,12 +423,12 @@ public static class SurfaceBake
         private readonly Vector3 _tint;
         private readonly Vector2[] _colourUvs = [];
         private readonly SoftwareTexture? _colour;
-        private readonly TextureSampler _colourSampler;
+        private readonly TextureSampler _colourSampler = TextureSampler.Default;
         private readonly Vector2[] _normalUvs = [];
         private readonly Vector3[] _normals = [];
         private readonly Vector4[] _tangents = [];
         private readonly SoftwareTexture? _normal;
-        private readonly TextureSampler _normalSampler;
+        private readonly TextureSampler _normalSampler = TextureSampler.Default;
         private readonly float _strength;
 
         public Skin(PolygonMesh mesh, PolygonMaterial material, Triangles of, CancellationToken cancellationToken)

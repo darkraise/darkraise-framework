@@ -89,13 +89,20 @@ internal static class MeshCommand
             using IPreparedModel shown = new SoftwareRenderer().Prepare(mesh.ToModel(cancellationToken), cancellationToken);
             if (file.Views.Count == 0)
             {
-                using PixelBuffer picture = Draw(shown, ModelCamera.Frame(shown.Bounds, 1), PictureSize, false, false);
+                using PixelBuffer picture = Draw(
+                    shown,
+                    ModelCamera.Frame(shown.Bounds, 1),
+                    PictureSize,
+                    false,
+                    false,
+                    cancellationToken
+                );
                 files.WritePicture("picture", picturePath, picture, cancellationToken);
             }
 
             foreach (PolygonView view in file.Views)
             {
-                using PixelBuffer picture = Draw(shown, view.CameraOf(mesh), view.Size, view.Flat, view.Clear);
+                using PixelBuffer picture = Draw(shown, view.CameraOf(mesh), view.Size, view.Flat, view.Clear, cancellationToken);
                 files.WritePicture($"picture.{view.Name}", ViewPath(view), picture, cancellationToken);
             }
 
@@ -130,9 +137,6 @@ internal static class MeshCommand
             string name = $"{Path.GetFileNameWithoutExtension(path)}-{view.Name}{Path.GetExtension(path)}";
             return Path.Combine(Path.GetDirectoryName(path)!, name);
         }
-
-        PixelBuffer Draw(IPreparedModel shown, ModelCamera camera, int size, bool flat, bool clear) =>
-            MeshCommand.Draw(shown, camera, size, flat, clear, cancellationToken);
 
         void WriteBaked(string name, string? path, ReadOnlyMemory<byte>? picture)
         {
