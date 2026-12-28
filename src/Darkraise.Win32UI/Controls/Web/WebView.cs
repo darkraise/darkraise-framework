@@ -725,6 +725,8 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     protected override void OnDisposing()
     {
         ClosePage();
+        _tooltip?.Dispose();
+        _tooltip = null;
         _svg?.Dispose();
         _svg = null;
         _wakeTimer?.Dispose();
