@@ -179,6 +179,33 @@ public sealed partial class WebPage
         }
     }
 
+    /// <summary>
+    /// Gets the text to show beside the pointer: the <c>title</c> attribute of the nearest element under it that has one, or
+    /// the <c>title</c> child of an SVG element; null when there is none, or an empty one.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    public string? HoveredTitle
+    {
+        get
+        {
+            CheckAccess();
+            for (HtmlElement? at = _pointer is null || _overIsGone ? null : _over; at is not null; at = at.ParentElement)
+                if (TitleOf(at) is { } title)
+                    return string.IsNullOrWhiteSpace(title) ? null : title;
+            return null;
+        }
+    }
+
+    private static string? TitleOf(HtmlElement element)
+    {
+        if (!element.IsSvg)
+            return element.GetAttributeValue("title");
+        for (HtmlNode? node = element.FirstChild; node is not null; node = node.NextSibling)
+            if (node is HtmlElement { IsSvg: true, LocalName: "title" } title)
+                return string.Join(' ', title.InnerText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return null;
+    }
+
     /// <summary>Gets the element that has the page's focus, or null.</summary>
     /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
     public HtmlElement? FocusedElement

@@ -24,6 +24,7 @@ internal sealed class WebViewHarness : IDisposable
         {
             TextMeasurer = new FontFileTextMeasurer(BoxFont.Value),
             Host = Host,
+            HwndFreeTooltipForTest = true,
             Modifiers = () => Held,
             CharacterOf = (key, _) => (UsKeyboard(key, (Held & WebModifiers.Shift) != 0), false),
             WakeAfter = delay => WakeAt = Host.Now + delay,

@@ -404,6 +404,31 @@ public sealed class WebViewportTests
         }
     }
 
+    [Theory]
+    [InlineData("#in", "Outer")]
+    [InlineData("#own", "Two\nlines")]
+    [InlineData("#none", null)]
+    [InlineData("#plain", null)]
+    [InlineData("#shape", "The dot")]
+    [InlineData("#other", "A drawing")]
+    public void The_hovered_title_is_that_of_the_nearest_element_with_one(string selector, string? title)
+    {
+        (WebPage page, _) = Open(
+            "<style>body { margin: 0 } div { height: 20px } svg { display: block }</style><div title=Outer><div id=in></div></div>"
+                + "<div title=Outer><div id=own title='Two\nlines'></div></div><div title=Outer><div id=none title=''></div></div>"
+                + "<div id=plain></div><svg width=40 height=20 title=no><title>A drawing</title>"
+                + "<rect id=shape width=20 height=20><title> The\n dot </title></rect><rect id=other x=20 width=20 height=20 /></svg>"
+        );
+        using (page)
+        {
+            Assert.Null(page.HoveredTitle);
+            Move(page, Centre(page, selector));
+            Assert.Equal(title, page.HoveredTitle);
+            page.DispatchPointer(new WebPointerEvent(WebPointerAction.Leave, 0, 0));
+            Assert.Null(page.HoveredTitle);
+        }
+    }
+
     [Fact]
     public void A_fragment_link_scrolls_its_target_under_its_scroll_margin_and_sets_target()
     {

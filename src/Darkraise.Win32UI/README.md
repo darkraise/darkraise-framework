@@ -165,6 +165,8 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
 - The page hears every key before the view acts on it, a letter, a lone modifier and a release included, and a script can
   refuse one, Ctrl+C and the zoom keys too. It does not hear a key held with Alt (but for Alt+Down), a key an input method
   takes, or a shortcut the window's `PreviewKeyDown` claims.
+- The `title` of what the pointer rests on, or an SVG element's `title` child, shows in a `Tooltip`; the live text box of a
+  focused field shows none.
 - The focused text field gets a live text box over it, for the caret, the selection and input methods; with
   `UsesLiveEditor = false`, as for a capture, the page draws the field and takes what is typed itself.
 - `AutoReload` loads the page again 200 ms after its file, or a local style sheet, script or image it read, changes, with

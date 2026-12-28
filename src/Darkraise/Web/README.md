@@ -18,7 +18,7 @@ load cancels an earlier one; until it completes, the page shown so far stays. Ma
 `HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. Where scripts run, what a `noscript`
 holds is its text and no element of it is made. A byte order mark is not part of the page. `Update()` restyles, lays out and paints what changed and returns the new
 `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page or a scroll container at an offset, and
-`HitTest` finds the element at a point. `Title` is the document's title, and `Images.IsDecoding` says whether an image
+`HitTest` finds the element at a point. `Title` is the document's title, `HoveredTitle` the text for a tooltip beside the pointer, and `Images.IsDecoding` says whether an image
 is still being decoded, which a host capturing the page waits out. A pass of style and layout, or of painting, that
 takes `WebLimits.LayoutTimeout` (2 s) is ended there, because selectors such as `:has()` can cost the square of the
 document's size, and the page stops updating: what it showed before stays on screen. When that was nothing yet, the page
