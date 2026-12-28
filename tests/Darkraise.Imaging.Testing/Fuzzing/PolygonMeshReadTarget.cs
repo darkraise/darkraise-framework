@@ -8,13 +8,14 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
 /// The <c>polygon-mesh-read</c> target: the whole input is a mesh file, which is read, written and read back, taken through
-/// its steps, drawn up as a model and written as FBX, which <see cref="FbxReader"/> then has to read.
+/// its steps, measured, seen from its views, drawn up as a model, opened from that model again and written as FBX, which
+/// <see cref="FbxReader"/> then has to read.
 /// </summary>
 /// <remarks>
 /// Reading and each step may refuse with a <see cref="FileFormatException"/>, which ends the run. Any other exception is a
 /// finding, and so is a mesh whose own file is refused or says something else, a mesh a step has made larger than allowed or
-/// left with an index or a number that is none, a reduced mesh with more triangles than before, and an FBX file that is
-/// refused or has another number of nodes.
+/// left with an index or a number that is none, more triangles after a step that only takes some away or lets them be, more
+/// open edges than edges, a view from nowhere, and an FBX file that is refused or has another number of nodes.
 /// </remarks>
 public static class PolygonMeshReadTarget
 {
@@ -32,8 +33,11 @@ public static class PolygonMeshReadTarget
             MaxNodes = 64,
             MaxMaterials = 16,
             MaxMarks = 16,
-            MaxSteps = 6,
+            MaxSteps = 10,
             MaxRays = 32,
+            MaxKept = 2,
+            MaxTexels = 64,
+            MaxViews = 4,
         };
 
     /// <summary>The target.</summary>
@@ -47,6 +51,10 @@ public static class PolygonMeshReadTarget
                 "src/Darkraise/Models/Comparing/FileNode.cs",
                 "src/Darkraise/Models/Editing/EditTools.cs",
                 "src/Darkraise/Models/Editing/MeshSurfaceIndex.cs",
+                "src/Darkraise/Models/Editing/MikkTangents.cs",
+                "src/Darkraise/Models/Painting/TextureLayout.cs",
+                "src/Darkraise/Models/Rendering/ModelCamera.cs",
+                "src/Darkraise/Models/Rendering/SrgbEncoding.cs",
                 "src/Darkraise/Models/Wavefront/ObjTriangulator.cs",
                 "src/Darkraise/Models/ModelBudget.cs",
                 "src/Darkraise/Models/ModelFiles.cs",
@@ -67,7 +75,8 @@ public static class PolygonMeshReadTarget
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
             ],
-            new FuzzBudgets(MaxRequest: 1_048_576, IdentifyBudget: 1_048_576, BufferBudget: 1_048_576, HeapCeiling: 268_435_456),
+            // The sum has room for nine bakes, each of three PNG files whose encoder takes a buffer of 1 MiB whatever their size.
+            new FuzzBudgets(MaxRequest: 1_048_576, IdentifyBudget: 1_048_576, BufferBudget: 33_554_432, HeapCeiling: 268_435_456),
             "polygon-mesh-read.dict",
             false,
             Run
@@ -83,15 +92,26 @@ public static class PolygonMeshReadTarget
         PolygonMeshFile file = PolygonMeshFile.Read(input, limits, token);
         HoldOwnFile(file, limits, token);
 
-        PolygonMesh mesh = file.Mesh;
+        var work = new PolygonWork(file.Mesh, limits);
         foreach (PolygonStep step in file.Steps)
         {
-            int before = mesh.TriangleCount;
-            mesh = step.Run(mesh, limits, token);
-            Hold(mesh, step, before, limits);
+            int before = work.Mesh.TriangleCount;
+            work.Do(step, token);
+            Hold(work.Mesh, step, before, limits);
         }
 
-        _ = mesh.ToModel(token);
+        PolygonMesh mesh = work.Mesh;
+        PolygonMeasures measures = PolygonMeasures.Of(mesh, token);
+        if (measures.OpenEdges > measures.Edges || measures.Inward is not (>= 0 and <= 1))
+            throw new InvalidOperationException($"{measures.OpenEdges} open edges of {measures.Edges}, inward {measures.Inward}");
+        foreach (PolygonView view in file.Views)
+        {
+            System.Numerics.Vector3 eye = view.CameraOf(mesh).Eye;
+            if (!float.IsFinite(eye.LengthSquared()))
+                throw new InvalidOperationException($"the view {view.Name} is seen from {eye}");
+        }
+
+        _ = PolygonModel.Open(mesh.ToModel(token), mesh.Name, limits, token);
         using var fbx = new MemoryStream();
         FbxWriter.Write(mesh, fbx, token);
         HoldFbx(mesh, fbx.ToArray(), token);
@@ -129,8 +149,8 @@ public static class PolygonMeshReadTarget
             throw new InvalidOperationException(
                 $"{step.Name} made {mesh.Points.Length} points and {mesh.Corners.Length} corners"
             );
-        if (step is ReduceStep && mesh.TriangleCount > before)
-            throw new InvalidOperationException($"reduce made {mesh.TriangleCount} triangles of {before}");
+        if (step is not (SoftenStep or MendStep) && mesh.TriangleCount > before)
+            throw new InvalidOperationException($"{step.Name} made {mesh.TriangleCount} triangles of {before}");
         foreach (int point in mesh.Corners.Span)
             if ((uint)point >= (uint)mesh.Points.Length)
                 throw new InvalidOperationException($"{step.Name} left a corner at the point {point} of {mesh.Points.Length}");

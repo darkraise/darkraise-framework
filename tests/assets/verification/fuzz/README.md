@@ -390,11 +390,13 @@ costliest inputs found (`peak-*`); all figures in them are made up. Until the fi
 
 `polygon-mesh-read` takes the whole input as a mesh file (`src/Darkraise/Models/README.md`, "Working on a mesh of any
 faces"). It reads it, writes it and reads that back, which has to give the same bytes; then it does its steps, holds each
-result against the limits (4,000 points and corners, 6 steps, 32 rays) and its numbers against infinity, makes a `Model`
-of it and writes it as FBX, which `FbxReader` has to read with as many nodes. A `FileFormatException` of the reader or of a
+result against the limits (4,000 points and corners, 10 steps, 32 rays, 2 kept meshes, pictures of 64 texels, 4 views) and
+its numbers against infinity, measures it, makes a `Model` of it, opens that again and writes the mesh as FBX, which
+`FbxReader` has to read with as many nodes. A mesh file that names a `model` is refused: the input has no folder. A `FileFormatException` of the reader or of a
 step ends the run; any other exception is a finding. `seeds/` holds made-up meshes: every step in more than one order, three faces
 on an edge, faces turned against each other or without area, fans that share one point, numbers at the edge of what is
-allowed, a misspelt step, a mesh past its limit and the costliest found (`peak-*`). Until the first campaign `corpus/`
+allowed, a finished thing made lighter with its look baked, one of three in a row cut out, a torn body with a fin and a hole, an
+open sheet, a soup of crumbs, a misspelt step, a model named, meshes past a limit and the costliest found (`peak-*`). Until the first campaign `corpus/`
 holds a copy of `seeds/`.
 
 ## Running a campaign

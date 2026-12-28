@@ -28,6 +28,10 @@ public abstract record PolygonStep
     /// <summary>Does the step to a work's mesh, with what the work has kept.</summary>
     internal virtual void Do(PolygonWork work, CancellationToken cancellationToken) =>
         work.Mesh = Run(work.Mesh, work.Limits, cancellationToken);
+
+    /// <summary>For a step whose faces come back as triangles, which have more corners together than one large face.</summary>
+    private protected static void CheckTriangles(PolygonMesh mesh, PolygonLimits? limits) =>
+        (limits ?? PolygonLimits.Default).CheckPoints(3L * mesh.TriangleCount, "corners of the triangles");
 }
 
 /// <summary>Rounds the mesh: each face becomes one square for each of its corners, on the smooth surface the mesh stands for.</summary>
@@ -214,11 +218,13 @@ public sealed record MendStep(float Share, int Hole, int Piece) : PolygonStep
     public override string Name => "mend";
 
     /// <inheritdoc/>
-    public override PolygonMesh Run(
-        PolygonMesh mesh,
-        PolygonLimits? limits = null,
-        CancellationToken cancellationToken = default
-    ) => PolygonMend.Mend(mesh, this, cancellationToken);
+    public override PolygonMesh Run(PolygonMesh mesh, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        CheckTriangles(mesh, limits);
+        PolygonMesh whole = PolygonMend.Mend(mesh, this, cancellationToken);
+        CheckTriangles(whole, limits);
+        return whole;
+    }
 }
 
 /// <summary>
@@ -253,11 +259,11 @@ public sealed record UnwrapStep(int Size) : PolygonStep
     public override string Name => "unwrap";
 
     /// <inheritdoc/>
-    public override PolygonMesh Run(
-        PolygonMesh mesh,
-        PolygonLimits? limits = null,
-        CancellationToken cancellationToken = default
-    ) => PolygonUnwrap.Unwrap(mesh, this, cancellationToken);
+    public override PolygonMesh Run(PolygonMesh mesh, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        CheckTriangles(mesh, limits);
+        return PolygonUnwrap.Unwrap(mesh, this, cancellationToken);
+    }
 }
 
 /// <summary>

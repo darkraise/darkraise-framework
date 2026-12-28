@@ -51,15 +51,17 @@ public sealed class PolygonMeshReadTargetTests
         {
             PolygonMeshFile file = PolygonMeshFile.Read(input, PolygonMeshReadTarget.Limits);
             Assert.NotEmpty(file.Steps);
-            _ = file.Steps.Aggregate(file.Mesh, (mesh, step) => step.Run(mesh, PolygonMeshReadTarget.Limits));
+            var work = new PolygonWork(file.Mesh, PolygonMeshReadTarget.Limits);
+            foreach (PolygonStep step in file.Steps)
+                work.Do(step);
         });
 
         switch (name)
         {
-            case "too-much.json":
+            case "too-much.json" or "three-kept.json":
                 Assert.IsType<ModelLimitExceededException>(error);
                 break;
-            case "misspelt.json" or "no-unicode.json":
+            case "misspelt.json" or "no-unicode.json" or "no-folder.json":
                 Assert.IsType<MalformedFileException>(error);
                 break;
             default:

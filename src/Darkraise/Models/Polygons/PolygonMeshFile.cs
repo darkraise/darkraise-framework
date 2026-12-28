@@ -22,6 +22,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     /// <summary>The version a file names.</summary>
     public const int Version = 1;
 
+    private const int UsualView = 512;
+
     internal const int LongestName = 200;
     private const int Depth = 8;
 
@@ -184,11 +186,13 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         string name = named.String();
         if (name.Length is 0 or > 64 || !name.All(letter => char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_'))
             throw named.Refuse("1 to 64 letters, digits, - and _ are expected here: the name becomes part of a file's");
+        if (node.Find("size") is null && limits.MaxTexels < UsualView)
+            throw node.Refuse($"without size a picture is {UsualView} texels wide, allowed are {limits.MaxTexels}");
         return new PolygonView(name)
         {
             Turn = node.Find("turn")?.Number(-360, 360) ?? 0,
             Up = node.Find("up")?.Number(-90, 90) ?? 0,
-            Size = node.Find("size") is FileNode size ? Texels(size, 16, limits) : 512,
+            Size = node.Find("size") is FileNode size ? Texels(size, 16, limits) : UsualView,
             Flat = One("light", "lit", "flat"),
             Parallel = node.Find("parallel")?.Flag() ?? false,
             Clear = One("ground", "light", "clear"),

@@ -108,6 +108,19 @@ public sealed class PolygonViewTests : IDisposable
     }
 
     [Fact]
+    public void AViewWithoutASize_IsHeldToTheLimitToo()
+    {
+        const string Members = $$"""{{Triangle}}, "views": [{ "name": "a" }]""";
+
+        Assert.Equal(512, ReadHere(Members, new PolygonLimits { MaxTexels = 512 }).Views[0].Size);
+        Assert.Contains(
+            "views[0]: ",
+            Assert.ThrowsAny<FileFormatException>(() => ReadHere(Members, new PolygonLimits { MaxTexels = 511 })).Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public void Pictures_DressAMeshThatNamesNone()
     {
         File.WriteAllBytes(In("a.png"), [1, 2]);

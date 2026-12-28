@@ -11,6 +11,31 @@ namespace Darkraise.Tests.Models.Polygons;
 /// <summary>The steps that move and join, what is kept, and the three measures.</summary>
 public sealed class PolygonWorkTests
 {
+    [Theory]
+    [InlineData("mend")]
+    [InlineData("unwrap")]
+    public void AStepThatCutsFaces_CountsTheTrianglesBeforeIt(string name)
+    {
+        // Two faces of 40 corners each: 80 as they are, and 228 as 76 triangles.
+        Vector3[] ring =
+        [
+            .. Enumerable.Range(0, 40).Select(i => new Vector3(MathF.Cos(i * MathF.Tau / 40), MathF.Sin(i * MathF.Tau / 40), 0)),
+        ];
+        PolygonMesh coins = Of(
+            [.. ring, .. ring.Select(p => p + (3 * Vector3.UnitX))],
+            [.. Enumerable.Range(0, 40)],
+            [.. Enumerable.Range(40, 40)]
+        );
+        PolygonStep step = name == "mend" ? new MendStep(0, 0, 0) : new UnwrapStep(64);
+
+        Assert.Equal(76, step.Run(coins, new PolygonLimits { MaxPoints = 228 }).TriangleCount);
+        ModelLimitExceededException error = Assert.Throws<ModelLimitExceededException>(() =>
+            new PolygonWork(coins, new PolygonLimits { MaxPoints = 227 }).Do(step)
+        );
+        Assert.StartsWith($"steps[0]: {name}: ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("228", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ATurn_GoesAgainstTheClockSeenFromAbove_AndTakesNormalsAndNodesAlong()
     {
