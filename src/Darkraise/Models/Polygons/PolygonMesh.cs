@@ -158,7 +158,8 @@ public sealed class PolygonMesh
         IReadOnlyList<PolygonNode>? nodes = null,
         IReadOnlyList<PolygonLayer<Vector2>>? uvs = null,
         IReadOnlyList<PolygonMaterial>? materials = null,
-        PolygonSkin? skin = null
+        PolygonSkin? skin = null,
+        IReadOnlyList<PolygonMark>? marks = null
     ) =>
         new()
         {
@@ -172,7 +173,7 @@ public sealed class PolygonMesh
             Uvs = uvs ?? Uvs,
             Colours = colours ?? Colours,
             Normals = normals ?? Normals,
-            Marks = Marks,
+            Marks = marks ?? Marks,
             Nodes = nodes ?? Nodes,
             Skin = skin ?? Skin,
         };
@@ -250,6 +251,61 @@ public sealed class PolygonMesh
 
         static ReadOnlyMemory<T> Gathered<T>(ReadOnlyMemory<T> values, int[] at) =>
             values.Length == 0 ? values : Array.ConvertAll(at, i => values.Span[i]);
+    }
+
+    /// <summary>The number of the piece each point belongs to; what hangs together over points of faces is one.</summary>
+    /// <param name="pieces">How many there are.</param>
+    internal int[] PieceOfPoints(out int pieces)
+    {
+        int[] parent = [.. Enumerable.Range(0, Points.Length)];
+        int corner = 0;
+        foreach (int size in Sizes.Span)
+        {
+            int first = Root(Corners.Span[corner]);
+            for (int end = corner + size; corner < end; corner++)
+                parent[Root(Corners.Span[corner])] = first;
+        }
+
+        int[] number = new int[parent.Length];
+        pieces = 0;
+        for (int point = 0; point < parent.Length; point++)
+        {
+            if (Root(point) == point)
+                number[point] = pieces++;
+        }
+
+        int[] of = new int[parent.Length];
+        for (int point = 0; point < of.Length; point++)
+            of[point] = number[Root(point)];
+        return of;
+
+        int Root(int point)
+        {
+            while (parent[point] != point)
+                point = parent[point] = parent[parent[point]];
+            return point;
+        }
+    }
+
+    /// <summary>The mesh without some points and the faces that have one of them.</summary>
+    internal PolygonMesh Without(bool[] points, CancellationToken cancellationToken)
+    {
+        if (!points.Contains(true))
+            return this;
+        var made = new FacesMade(Corners.Length);
+        int first = 0;
+        for (int face = 0; face < Sizes.Length; first += Sizes.Span[face++])
+        {
+            if ((face & 0xFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            bool stays = true;
+            foreach (int point in Corners.Span.Slice(first, Sizes.Span[face]))
+                stays &= !points[point];
+            if (stays)
+                made.Add([.. Enumerable.Range(first, Sizes.Span[face])], face);
+        }
+
+        return made.Count > 0 ? made.Of(this) : throw new MalformedFileException("no face would be left");
     }
 
     /// <summary>For a step that cannot tell yet what becomes of the bones: refuses a mesh that has some.</summary>

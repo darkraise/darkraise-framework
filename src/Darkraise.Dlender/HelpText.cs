@@ -80,7 +80,8 @@ internal static class HelpText
             steps: soften (rounds the mesh), evenNormals, shade (darkens the colours by rays), reduce (fewer triangles), split
             (one thing out of a row), turn, weld (joins points), mend (closes holes, takes fins), turnOut (faces outwards),
             keep and bake (the look of the mesh as it was, as pictures for what became of it), unwrap (a place for every
-            triangle on one sheet), place (height and floor).
+            triangle on one sheet), place (height and floor); for a mesh with bones bones (drops, merges, renames and adds
+            them), pose (bends the mesh), cut (takes pieces out) and mark (marks faces for a later step).
             dlender format mesh explains every key and shows a whole small file.
             --out-mesh <file>    the mesh as a mesh file again, without steps
             --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres; one with bones brings
@@ -95,7 +96,8 @@ internal static class HelpText
             In the answer "edges" are all its edges, "openEdges" those without exactly two faces, and "inward" is the share of
             the area that looks inwards: the last two are 0 on a mesh that is closed and seen from outside. "notes" tell what
             was left out, such as a picture that the model names and that is not there. A mesh with bones also has "bones", their
-            names, and "unweighted", the number of points that none of them moves.
+            names, and "unweighted", the number of points that none of them moves; after the step bones "carried" is the largest share
+            each bone has of a piece.
 
         All but mesh: --out <folder>
                                  where files are written (dlender-out; for look dlender-look). In that of build lie the

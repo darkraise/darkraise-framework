@@ -23,6 +23,11 @@ public sealed class PolygonStepSkinTests
         [typeof(BakeStep)] = new BakeStep("source", 8),
         [typeof(ShadeStep)] = new ShadeStep(4, 1, 0),
         [typeof(EvenNormalsStep)] = new EvenNormalsStep(1, ["a"]),
+        // What these change is in PolygonBoneStepsTests.
+        [typeof(BonesStep)] = new BonesStep([], 0, [], [], [], []),
+        [typeof(PoseStep)] = new PoseStep([], [new PolygonTurn("foot", 'z', 90)]),
+        [typeof(CutStep)] = new CutStep([new PolygonRect(0, 0, 0.5, 1)]),
+        [typeof(MarkStep)] = new MarkStep("m") { Bones = ["head"] },
     };
 
     private static readonly Type[] Refuse = [typeof(SoftenStep), typeof(ReduceStep)];
@@ -71,6 +76,38 @@ public sealed class PolygonStepSkinTests
             Assert.Equal(height, WeightOf(skin.Weights.Span[point], 1), 1e-5f);
             Assert.Equal(1 - height, WeightOf(skin.Weights.Span[point], 0), 1e-5f);
         }
+    }
+
+    public static TheoryData<string> AllNames => [.. Keeps.Keys.Concat(Refuse).Select(type => type.Name)];
+
+    [Theory]
+    [MemberData(nameof(AllNames))]
+    public void AfterAStep_TheMarkedFacesAreThoseAboveTheMiddleStill(string name)
+    {
+        PolygonStep step =
+            name == nameof(SoftenStep) ? new SoftenStep(1, [])
+            : name == nameof(ReduceStep) ? new ReduceStep(36)
+            : Keeps.Single(pair => pair.Key.Name == name).Value;
+        PolygonMesh figure = step is SplitStep ? Row() : Figure();
+        // Two of five storeys and the top.
+        figure = figure.With(marks: [new PolygonMark("high", Heights(figure).Select(z => z > 3).ToArray())]);
+        var work = new PolygonWork(Refuse.Any(type => type.Name == name) ? Bare(figure) : figure);
+        work.Do(new KeepStep("source"));
+
+        work.Do(step);
+
+        PolygonMesh after = work.Mesh;
+        (Vector3 from, Vector3 to) = after.Bounds();
+        Assert.Equal(
+            Heights(after).Select(z => (z - from.Z) / (to.Z - from.Z) > 0.6f),
+            after.Marks.Single(mark => mark.Name == "high").Faces.ToArray()
+        );
+
+        static IEnumerable<float> Heights(PolygonMesh mesh) =>
+            FacesOf(mesh).Select(face => face.Average(point => mesh.Points.Span[point].Z));
+
+        static PolygonMesh Bare(PolygonMesh mesh) =>
+            Of(mesh.Points.ToArray(), FacesOf(mesh)).With(uvs: mesh.Uvs, marks: mesh.Marks);
     }
 
     [Fact]

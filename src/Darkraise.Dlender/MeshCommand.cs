@@ -138,6 +138,7 @@ internal static class MeshCommand
             Nodes = [.. mesh.Nodes.Select(node => node.Name)],
             Bones = mesh.Skin is null ? null : [.. mesh.Skin.Bones.Select(bone => bone.Name)],
             Unweighted = mesh.Skin?.Unweighted,
+            Carried = work.Carried?.ToDictionary(bone => bone.Key, bone => Math.Round(bone.Value, 3)),
             Files = files.Written,
             Steps = steps.Seconds,
             Notes = notes.Count > 0 ? notes : null,

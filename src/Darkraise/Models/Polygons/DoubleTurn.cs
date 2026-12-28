@@ -8,6 +8,35 @@ internal readonly record struct DoubleTurn(double X, double Y, double Z, double 
     /// <summary>What a whole figure with Z up is turned by to stand where Y is up: a quarter back about X.</summary>
     public static readonly DoubleTurn Upright = new(-Math.Sqrt(0.5), 0, 0, Math.Sqrt(0.5));
 
+    /// <summary>A turn about x, y or z, against the clock seen from where the axis points to.</summary>
+    public static DoubleTurn About(char axis, double degrees)
+    {
+        (double sin, double cos) = Math.SinCos(double.DegreesToRadians(degrees) / 2);
+        return axis switch
+        {
+            'x' => new(sin, 0, 0, cos),
+            'y' => new(0, sin, 0, cos),
+            'z' => new(0, 0, sin, cos),
+            _ => throw new ArgumentException($"There is no axis '{axis}'; expected is x, y or z."),
+        };
+    }
+
+    /// <summary>The shortest turn that takes one direction to another, both of length 1.</summary>
+    public static DoubleTurn Between(Double3 from, Double3 to)
+    {
+        double w = 1 + Double3.Dot(from, to);
+        Double3 axis = Double3.Cross(from, to);
+        if (w < 1e-12)
+        {
+            // Straight back: every axis across is as short, and one is taken that is surely across.
+            axis = Double3.Cross(from, Math.Abs(from.X) < 0.6 ? new Double3(1, 0, 0) : new Double3(0, 1, 0));
+            w = 0;
+        }
+
+        double length = Math.Sqrt(Double3.Dot(axis, axis) + (w * w));
+        return new(axis.X / length, axis.Y / length, axis.Z / length, w / length);
+    }
+
     /// <summary>The turn of length 1, or null when it is none.</summary>
     public static DoubleTurn? Of(Quaternion turn)
     {

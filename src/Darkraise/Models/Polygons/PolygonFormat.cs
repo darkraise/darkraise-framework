@@ -73,6 +73,12 @@ public static class PolygonFormat
     internal static readonly string[] KeepKeys = ["do", "as"];
     internal static readonly string[] UnwrapKeys = ["do", "size"];
     internal static readonly string[] BakeKeys = ["do", "from", "size", "margin", "out", "in"];
+    internal static readonly string[] BonesKeys = ["do", "drop", "share", "merge", "rename", "parent", "add"];
+    internal static readonly string[] NewBoneKeys = ["name", "parent", "at", "turn"];
+    internal static readonly string[] CutKeys = ["do", "rects"];
+    internal static readonly string[] PoseKeys = ["do", "aim", "turn", "rest"];
+    internal static readonly string[] AimKeys = ["with", "to"];
+    internal static readonly string[] MarkingKeys = ["do", "as", "bones", "below", "by", "materials", "rects", "without"];
 
     /// <summary>A whole mesh file: a gutter of two squares, which is rounded, shaded and taken down to eight triangles.</summary>
     public const string Example = """
@@ -296,6 +302,56 @@ public static class PolygonFormat
         Step place: scales the mesh to a height and stands it on the floor, its middle over 0, 0; its nodes go with it.
           do             "place"
           height         0.000001 to 1000000, the height in metres. It has to be there. A flat mesh is refused
+
+        Step bones: changes the bones, in the order of the keys here, so that each knows the names the one before it left. A
+        bone that stays keeps its place and its turn. "carried" of the answer then tells for each bone the largest share it
+        has of the weight of a piece; a piece is what hangs together over points.
+          do             "bones"
+          drop           names of bones that go, with all that hang on them and the pieces they carry; none when missing
+          share          0 to 1: a piece goes with them when more than this share of its weight is theirs; 0.05 when missing.
+                         Of a piece that stays, points go that are theirs by a half or more, with their faces, and what is
+                         left of their weight goes to the nearest bone above that stays
+          merge          names of bones that go, with all that hang on them, and leave their whole weight to the nearest bone
+                         above that stays; none when missing
+          rename         { "old name": "new name", … }; none when missing
+          parent         { "bone": "the bone it hangs on from now on", … }; none when missing
+          add            [{ "name": …, "at": …, … }, …], bones that are new and that no point goes with; none when missing
+
+        Keys of an added bone; name and at have to be there:
+          name           its name
+          parent         the name of the bone it hangs on; none when missing
+          at             [x, y, z], where its joint is
+          turn           as the turn of a bone; not turned when missing
+
+        Step cut: takes out every piece whose UVs lie whole in one of some rectangles of the first UV layer, such as a badge
+        that has a corner of the picture to itself. A piece that reaches outside stays whole.
+          do             "cut"
+          rects          [[left, top, right, bottom], …], 1 to 64, in shares of the picture's width and height from its upper
+                         left corner. It has to be there
+
+        Step pose: bends the mesh by its bones and makes that the rest of both. First come the aims, then the turns, each in
+        the order of the file, so name the upper arm before the forearm. All that hangs on a bone goes with it.
+          do             "pose"
+          aim            { "bone": { "with": …, "to": … }, … }; none when missing
+          turn           { "bone": ["z", 40], … }: turned about the x, y or z of the mesh through its joint, by -360 to 360
+                         degrees against the clock seen from where the axis points to; none when missing
+          rest           true, which is what the step does
+
+        Keys of an aim, which turns the bone by the shortest way; both have to be there:
+          with           names of one bone or more that hang on it: the line from its joint to the middle of theirs is aimed
+          to             [x, y, z], the direction the line has afterwards
+
+        Step mark: marks faces for a later step. All that is given has to hold for a face, and one thing at least has to be
+        given. A mark stays with its faces.
+          do             "mark"
+          as             the mark's name, no two the same. It has to be there
+          bones          names of bones the face goes with
+          below          true or false: whether bones that hang on these count with them; false when missing
+          by             "share", when the weight its corners have on them is over a half on the mean, or "main", when for every
+                         corner the bone it goes with most is one of them; share when missing
+          materials      names of materials, one of which it has
+          rects          as in cut: all its corners lie in one of them
+          without        names of materials that it does not have
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
         points' normals in single precision and often leaves a card with front and back on the same points dark in the open.

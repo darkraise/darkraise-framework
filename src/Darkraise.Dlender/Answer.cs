@@ -245,6 +245,9 @@ internal sealed class MeshAnswer : Answer
     /// <summary>How many points no bone moves; left out for a mesh without bones.</summary>
     public int? Unweighted { get; init; }
 
+    /// <summary>After the step bones the largest share each bone has of the weight of a piece, 0 to 1.</summary>
+    public IReadOnlyDictionary<string, double>? Carried { get; init; }
+
     public required IReadOnlyDictionary<string, string> Files { get; init; }
 
     /// <summary>What came out otherwise than the file asks for; left out when nothing did.</summary>

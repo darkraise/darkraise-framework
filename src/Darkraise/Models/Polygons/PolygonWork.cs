@@ -21,6 +21,12 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
     /// <summary>The pictures the last <see cref="BakeStep"/> made, or null.</summary>
     public BakedPictures? Baked { get; internal set; }
 
+    /// <summary>
+    /// After a <see cref="BonesStep"/> the largest share each bone has of the weight of a piece, 0 to 1, or null when there was
+    /// none. A bone that no point goes with is not in it.
+    /// </summary>
+    public IReadOnlyDictionary<string, double>? Carried { get; internal set; }
+
     internal PolygonLimits Limits { get; } = limits ?? PolygonLimits.Default;
 
     /// <summary>Does the next step.</summary>

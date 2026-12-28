@@ -1,7 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging;
+using Darkraise.Models.Comparing;
 
 namespace Darkraise.Models.Polygons;
 
@@ -61,6 +63,46 @@ public sealed class PolygonSkin
             return (place, turns[bone]);
         DoubleTurn back = turns[parent].Back;
         return (back.Turned(place - new Double3(Bones[parent].Place)), back * turns[bone]);
+    }
+
+    /// <summary>What a step says that needs bones and finds none.</summary>
+    internal const string None = "the mesh has no bones";
+
+    /// <summary>The four bones of a point and their weights; one of weight 0 counts for nothing.</summary>
+    internal static FourWeights Of(JointInfluences at)
+    {
+        FourWeights four = default;
+        four[0] = (at.Joint0, at.Weights.X);
+        four[1] = (at.Joint1, at.Weights.Y);
+        four[2] = (at.Joint2, at.Weights.Z);
+        four[3] = (at.Joint3, at.Weights.W);
+        return four;
+    }
+
+    /// <summary>The number of the bone of a name.</summary>
+    internal int Number(string name)
+    {
+        for (int i = 0; i < Bones.Count; i++)
+        {
+            if (Bones[i].Name == name)
+                return i;
+        }
+
+        string nearest = FileNode.Nearest(name, [.. Bones.Select(bone => bone.Name)]);
+        throw new MalformedFileException($"there is no bone named '{name}'; the nearest is '{nearest}'");
+    }
+
+    /// <summary>Which bones are some, or hang on them.</summary>
+    /// <param name="bones">The numbers of those.</param>
+    /// <param name="order">All bones, each after the one it hangs on.</param>
+    internal bool[] Under(ReadOnlySpan<int> bones, int[] order)
+    {
+        bool[] under = new bool[Bones.Count];
+        foreach (int bone in bones)
+            under[bone] = true;
+        foreach (int bone in order)
+            under[bone] |= Bones[bone].Parent >= 0 && under[Bones[bone].Parent];
+        return under;
     }
 
     /// <summary>How many points no bone moves.</summary>
@@ -207,6 +249,13 @@ public sealed class PolygonSkin
 
         return With(joined);
     }
+}
+
+/// <summary>The bones of a point with their weights.</summary>
+[InlineArray(4)]
+internal struct FourWeights
+{
+    private (int Bone, float Weight) _first;
 }
 
 /// <summary>

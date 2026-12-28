@@ -31,6 +31,12 @@ public sealed class PolygonFormatTests
             ("Step unwrap", PolygonFormat.UnwrapKeys),
             ("Step bake", PolygonFormat.BakeKeys),
             ("Step place", PolygonFormat.PlaceKeys),
+            ("Step bones", PolygonFormat.BonesKeys),
+            ("Keys of an added bone", PolygonFormat.NewBoneKeys),
+            ("Step cut", PolygonFormat.CutKeys),
+            ("Step pose", PolygonFormat.PoseKeys),
+            ("Keys of an aim", PolygonFormat.AimKeys),
+            ("Step mark", PolygonFormat.MarkingKeys),
         ];
 
         foreach ((string title, string[] keys) in tables)

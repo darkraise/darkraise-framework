@@ -45,6 +45,10 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         "turnOut",
         "unwrap",
         "bake",
+        "bones",
+        "cut",
+        "pose",
+        "mark",
     ];
 
     /// <summary>The pictures it asks for; none for the usual one.</summary>
@@ -544,6 +548,95 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             json.WriteNumber("room", view.Room);
         }
 
+        void WriteBones(BonesStep step)
+        {
+            Names("drop", step.Drop);
+            json.WriteNumber("share", step.Share);
+            Names("merge", step.Merge);
+            Pairs("rename", step.Rename);
+            Pairs("parent", step.Parent);
+            List(
+                "add",
+                step.Add,
+                bone =>
+                {
+                    json.WriteString("name", bone.Name);
+                    if (bone.Parent is not null)
+                        json.WriteString("parent", bone.Parent);
+                    Numbers("at", bone.At.X, bone.At.Y, bone.At.Z);
+                    Numbers("turn", bone.Turn.X, bone.Turn.Y, bone.Turn.Z, bone.Turn.W);
+                }
+            );
+
+            void Pairs(string key, IReadOnlyList<KeyValuePair<string, string>> pairs)
+            {
+                json.WriteStartObject(key);
+                foreach ((string from, string to) in pairs)
+                    json.WriteString(from, to);
+                json.WriteEndObject();
+            }
+        }
+
+        void WritePose(PoseStep step)
+        {
+            json.WriteStartObject("aim");
+            foreach (PolygonAim aim in step.Aims)
+            {
+                json.WriteStartObject(aim.Bone);
+                Names("with", aim.With);
+                Numbers("to", aim.To.X, aim.To.Y, aim.To.Z);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndObject();
+            WriteTurns("turn", step.Turns);
+            json.WriteBoolean("rest", true);
+        }
+
+        void WriteTurns(string key, IReadOnlyList<PolygonTurn> turns)
+        {
+            json.WriteStartObject(key);
+            foreach (PolygonTurn turn in turns)
+            {
+                json.WriteStartArray(turn.Bone);
+                json.WriteStringValue(turn.Axis.ToString());
+                json.WriteNumberValue(turn.Degrees);
+                json.WriteEndArray();
+            }
+
+            json.WriteEndObject();
+        }
+
+        void WriteMark(MarkStep step)
+        {
+            json.WriteString("as", step.As);
+            if (step.Bones.Count > 0)
+            {
+                Names("bones", step.Bones);
+                json.WriteBoolean("below", step.Below);
+                json.WriteString("by", step.By == PolygonFaceRule.Main ? "main" : "share");
+            }
+
+            Names("materials", step.Materials);
+            Names("without", step.Without);
+            if (step.Rects.Count > 0)
+                Rects(step.Rects);
+        }
+
+        void Rects(IReadOnlyList<PolygonRect> rects)
+        {
+            json.WriteStartArray("rects");
+            foreach (PolygonRect rect in rects)
+            {
+                json.WriteStartArray();
+                foreach (double side in new[] { rect.Left, rect.Top, rect.Right, rect.Bottom })
+                    json.WriteNumberValue(side);
+                json.WriteEndArray();
+            }
+
+            json.WriteEndArray();
+        }
+
         void WriteStep(PolygonStep step)
         {
             json.WriteString("do", step.Name);
@@ -597,6 +690,18 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     json.WriteNumber("margin", bake.Margin);
                     json.WriteNumber("out", bake.Out);
                     json.WriteNumber("in", bake.In);
+                    break;
+                case BonesStep change:
+                    WriteBones(change);
+                    break;
+                case CutStep cut:
+                    Rects(cut.Rects);
+                    break;
+                case PoseStep pose:
+                    WritePose(pose);
+                    break;
+                case MarkStep mark:
+                    WriteMark(mark);
                     break;
                 case SplitStep split:
                     json.WriteNumber("parts", split.Parts);
@@ -795,6 +900,28 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
         public HashSet<string> Kept { get; } = new(StringComparer.Ordinal);
 
+        public PolygonBone[] Bones { get; private set; } = [.. mesh.Skin?.Bones ?? []];
+
+        public HashSet<string> Marks { get; } = new(mesh.Marks.Select(mark => mark.Name), StringComparer.Ordinal);
+
+        public void NeedBones(FileNode node)
+        {
+            if (Bones.Length == 0)
+                throw node.Refuse(PolygonSkin.None);
+        }
+
+        public void Change(FileNode node, BonesStep step, PolygonLimits limits)
+        {
+            try
+            {
+                Bones = BonePlan.Of(Bones, step, limits.MaxBones).Bones;
+            }
+            catch (BoneException e)
+            {
+                throw new MalformedFileException($"{node.Place}.{e.Place}: {e.Message}", e);
+            }
+        }
+
         public void Unwrapped() => Uvs = [PolygonUnwrap.Layer];
 
         public void Bare() => (Uvs, Materials, HasColours) = ([], [mesh.Name], false);
@@ -894,8 +1021,160 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     node.Find("out") is FileNode above ? (float)above.Number(0, 1) : 0.013f,
                     node.Find("in") is FileNode below ? (float)below.Number(0, 1) : 0.02f
                 );
+            case "bones":
+                node.Allow(PolygonFormat.BonesKeys);
+                state.NeedBones(node);
+                BonesStep change = ReadBones(node, limits);
+                state.Change(node, change, limits);
+                return change;
+            case "cut":
+                node.Allow(PolygonFormat.CutKeys);
+                if (state.Uvs.Length == 0)
+                    throw node.Refuse("there is no UV layer for the rectangles to lie on");
+                return new CutStep(ReadRects(node.Need("rects")));
+            case "pose":
+                node.Allow(PolygonFormat.PoseKeys);
+                state.NeedBones(node);
+                if (node.Find("rest") is FileNode rest && !rest.Flag())
+                    throw rest.Refuse("the step always makes the pose the rest of the mesh and its bones");
+                return new PoseStep(ReadAims(node.Find("aim"), state.Bones), ReadTurns(node.Find("turn"), state.Bones));
+            case "mark":
+                node.Allow(PolygonFormat.MarkingKeys);
+                return ReadMark(node, state, limits);
             default:
                 throw kind.Refuse($"this step is not known; the nearest is '{FileNode.Nearest(kind.String(), StepNames)}'");
+        }
+    }
+
+    private static BonesStep ReadBones(FileNode node, PolygonLimits limits)
+    {
+        FileNode[] added = node.Find("add")?.Items(limits.MaxBones) ?? [];
+        return new BonesStep(
+            Texts("drop"),
+            node.Find("share") is FileNode share ? share.Number(0, 1) : BonesStep.UsualShare,
+            Texts("merge"),
+            Pairs("rename", ReadName),
+            Pairs("parent", parent => parent.String()),
+            [.. added.Select(ReadNewBone)]
+        );
+
+        string[] Texts(string key) => [.. (node.Find(key)?.Items(limits.MaxBones) ?? []).Select(item => item.String())];
+
+        KeyValuePair<string, string>[] Pairs(string key, Func<FileNode, string> read) =>
+            node.Find(key) is FileNode pairs
+                ? [.. Members(pairs, limits.MaxBones).Select(one => KeyValuePair.Create(one.Key, read(one.Value)))]
+                : [];
+    }
+
+    private static PolygonNewBone ReadNewBone(FileNode node)
+    {
+        node.Allow(PolygonFormat.NewBoneKeys);
+        return new PolygonNewBone(
+            ReadName(node.Need("name")),
+            node.Find("parent")?.String(),
+            ReadPlace(node.Need("at")),
+            ReadTurn(node.Find("turn"))
+        );
+    }
+
+    /// <summary>The members of an object whose keys are names.</summary>
+    private static (string Key, FileNode Value)[] Members(FileNode node, int most)
+    {
+        (string, FileNode)[] members = [.. node.Members().Take(most + 1)];
+        return members.Length <= most ? members : throw node.Refuse($"it has more than {most} entries");
+    }
+
+    private static PolygonAim[] ReadAims(FileNode? node, PolygonBone[] bones)
+    {
+        if (node is not FileNode aims)
+            return [];
+        return
+        [
+            .. Members(aims, bones.Length)
+                .Select(one =>
+                {
+                    CheckBone(one.Value, one.Key, bones);
+                    one.Value.Allow(PolygonFormat.AimKeys);
+                    FileNode with = one.Value.Need("with");
+                    FileNode to = one.Value.Need("to");
+                    Vector3 direction = ReadPlace(to);
+                    if (with.Items(bones.Length, 1).Length > 0 && direction == Vector3.Zero)
+                        throw to.Refuse("0, 0, 0 is no direction");
+                    return new PolygonAim(one.Key, KnownNames(with, [.. bones.Select(bone => bone.Name)], "bone"), direction);
+                }),
+        ];
+    }
+
+    private static PolygonTurn[] ReadTurns(FileNode? node, PolygonBone[] bones)
+    {
+        if (node is not FileNode turns)
+            return [];
+        return
+        [
+            .. Members(turns, bones.Length)
+                .Select(one =>
+                {
+                    CheckBone(one.Value, one.Key, bones);
+                    FileNode[] turn = one.Value.Items(2, 2);
+                    string axis = turn[0].String();
+                    return axis is "x" or "y" or "z"
+                        ? new PolygonTurn(one.Key, axis[0], turn[1].Number(-360, 360))
+                        : throw turn[0].Refuse("\"x\", \"y\" or \"z\" is expected here");
+                }),
+        ];
+    }
+
+    private static void CheckBone(FileNode node, string name, PolygonBone[] bones)
+    {
+        if (!bones.Any(bone => bone.Name == name))
+            throw node.Refuse(
+                $"there is no bone of this name; the nearest is '{FileNode.Nearest(name, [.. bones.Select(bone => bone.Name)])}'"
+            );
+    }
+
+    private static MarkStep ReadMark(FileNode node, StepsRead state, PolygonLimits limits)
+    {
+        FileNode named = node.Need("as");
+        var mark = new MarkStep(ReadName(named))
+        {
+            Bones = KnownNames(node.Find("bones"), [.. state.Bones.Select(bone => bone.Name)], "bone"),
+            Below = node.Find("below") is FileNode below && below.Flag(),
+            By = node.Find("by") is FileNode by
+                ? by.String() switch
+                {
+                    "share" => PolygonFaceRule.Share,
+                    "main" => PolygonFaceRule.Main,
+                    _ => throw by.Refuse("\"share\" or \"main\" is expected here"),
+                }
+                : PolygonFaceRule.Share,
+            Materials = KnownNames(node.Find("materials"), state.Materials, "material"),
+            Without = KnownNames(node.Find("without"), state.Materials, "material"),
+            Rects = node.Find("rects") is FileNode rects ? ReadRects(rects) : [],
+        };
+        if (mark.Bones.Count + mark.Materials.Count + mark.Without.Count + mark.Rects.Count == 0)
+            throw node.Refuse("it has to say which faces: by 'bones', 'materials', 'without' or 'rects'");
+        if (mark.Rects.Count > 0 && state.Uvs.Length == 0)
+            throw node.Refuse("there is no UV layer for the rectangles to lie on");
+        if (!state.Marks.Add(mark.As))
+            throw named.Refuse("another mark has this name already");
+        return state.Marks.Count <= limits.MaxMarks
+            ? mark
+            : throw new ModelLimitExceededException($"{named.Place}: allowed are {limits.MaxMarks} marks");
+    }
+
+    private static PolygonRect[] ReadRects(FileNode node)
+    {
+        return [.. node.Items(FaceMarking.MostRects, 1).Select(Rect)];
+
+        static PolygonRect Rect(FileNode rect)
+        {
+            FileNode[] sides = rect.Items(4, 4);
+            var read = new PolygonRect(Side(0), Side(1), Side(2), Side(3));
+            return read.Right > read.Left && read.Bottom > read.Top
+                ? read
+                : throw rect.Refuse("left, top, right and bottom are expected, right over left and bottom over top");
+
+            double Side(int i) => sides[i].Number(-Largest, Largest);
         }
     }
 
