@@ -256,7 +256,7 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `URL`, `URLSearchParams`, `AbortController`, `crypto`, `CSS`, `requestIdleCallback`, `FormData`, `Blob`, `File`, `FileReader`,
+- of the window: `AbortController`, `crypto`, `CSS`, `requestIdleCallback`, `FormData`, `Blob`, `File`, `FileReader`,
   `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`,
   `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
   `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
@@ -278,6 +278,8 @@ fragment or, as Chrome does for a file, another query (`location.search`); anoth
 past 200 in ten seconds do nothing. A fragment of the page makes an entry too. `back`, `forward` and `go` show an entry
 in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. Going
 past either end does nothing, so the page is never left that way, and `go(0)` asks the host for a reload.
+
+`URL` and `URLSearchParams` read addresses as links do (`WebAddress`), without `URL.createObjectURL`.
 
 `ResizeObserver` and `IntersectionObserver` measure in a frame, after its animation callbacks, and only when the layout, a
 style or a scroll offset changed. Sizes come first: a callback that resizes what is deeper in the document is told again in

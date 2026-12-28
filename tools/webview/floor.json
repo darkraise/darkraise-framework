@@ -116,7 +116,7 @@
       "navigator", "alert", "performance", "location", "Image", "addEventListener", "onload", "onresize",
       "onkeydown", "onkeyup", "isSecureContext", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement",
       "HTMLSelectElement", "HTMLButtonElement", "HTMLImageElement", "HTMLAnchorElement", "HTMLDialogElement",
-      "history", "IntersectionObserver", "ResizeObserver"
+      "history", "URL", "URLSearchParams", "IntersectionObserver", "ResizeObserver"
     ],
     "domMembers": [
       "document", "innerWidth", "innerHeight", "devicePixelRatio", "scrollX", "scrollY", "scrollTo", "scrollBy",
@@ -147,7 +147,8 @@
       "select", "execCommand", "rows", "maxLength", "placeholder", "htmlFor", "loading", "decoding", "reset",
       "visibilityState", "isSecureContext", "pointerId",
       "history", "pushState", "replaceState", "back", "forward", "go", "state", "scrollRestoration", "search",
-      "origin", "host", "hostname", "port", "protocol", "observe", "unobserve",
+      "origin", "host", "hostname", "port", "protocol", "username", "password", "searchParams", "canParse", "getAll",
+      "sort", "observe", "unobserve",
       "disconnect", "takeRecords", "root", "rootMargin", "thresholds", "isIntersecting", "intersectionRatio",
       "intersectionRect", "boundingClientRect", "rootBounds", "contentRect", "contentBoxSize", "borderBoxSize",
       "devicePixelContentBoxSize", "inlineSize", "blockSize", "oldURL", "newURL"
