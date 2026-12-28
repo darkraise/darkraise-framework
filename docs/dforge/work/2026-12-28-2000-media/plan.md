@@ -19,7 +19,7 @@
 | 43 files FFmpeg writes, every packet against ffprobe | equal, but for the differences `media_generate.py` names |
 | 177 copied tracks, decoded by FFmpeg and compared with their sources | 0 differ (at `de8b9a8505`; the writers' limits changed after) |
 | unit tests, with analysers | 152, none failed |
-| fuzz `media-read` | a clean campaign at the last commit is still to run |
+| fuzz `media-read` | 25 minutes at `8497d74a9f`: 8,166,190 runs, no finding. `833c0febb1` changed the readers after, so a new campaign at the wave's end counts |
 | Windows, macOS, Arm, the NativeAOT app | not run |
 
 ## Review
