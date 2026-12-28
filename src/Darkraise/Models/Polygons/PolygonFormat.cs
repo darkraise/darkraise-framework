@@ -96,6 +96,8 @@ public static class PolygonFormat
     internal static readonly string[] AimKeys = ["with", "to"];
     internal static readonly string[] SmoothKeys = ["do", "angle", "over"];
     internal static readonly string[] BacksKeys = ["do", "offset", "rays", "reach", "poses"];
+    internal static readonly string[] SkeletonKeys = ["do", "view", "marks"];
+    internal static readonly string[] WeighingKeys = ["do", "bones"];
     internal static readonly string[] MarkingKeys = ["do", "as", "bones", "below", "by", "materials", "rects", "without"];
 
     /// <summary>A whole mesh file: a gutter of two squares, which is rounded, shaded and taken down to eight triangles.</summary>
@@ -410,6 +412,39 @@ public static class PolygonFormat
           reach          how far a ray looks, in metres; 2 when missing
           poses          [{ "bone": ["z", 40], … }, …]: poses in which is looked too, each a set of turns as in the step pose,
                          from the rest; {} is the rest itself. [{}] when missing; a file has up to 64 poses
+
+        Step skeleton: gives a figure on two legs its bones, from marks on a picture of its front. First let the file draw that
+        picture: { "name": "front", "size": 1000, "light": "flat", "parallel": true, "fit": "front" }, with "turn" so that the
+        figure looks at you, and one from the side. Then mark on the front one where the joints are inside the figure, not where its
+        clothes end. Right in the picture is the figure's left. How deep a joint lies is found: the middle of the figure there.
+        Hips, spine and collar bones are placed between. Bones the mesh had go; no point goes with the new ones before the
+        step weights.
+          do             "skeleton"
+          view           the name of the view that was marked, as it draws the mesh when this step begins. It has to be there. It
+                         has no pose and no on; for the body, up is -30 to 30
+          marks          { "neck": [500, 262], … }, dots from the picture's upper left corner. It has to be there
+
+        Marks of the body, all of them in one step; when nothing of a side is marked it is mirrored at the neck:
+          neck           where the neck begins, between the collar bones
+          head           where the skull sits on the neck, at the height of the jaw's corners
+          LeftShoulder   the middle of the shoulder's joint. So LeftElbow, LeftWrist and Right… for the others
+          LeftHip        where the thigh turns, below the belt and beside the middle. So LeftKnee, LeftAnkle, Right…
+          LeftToe        the ball of the foot, where the toes bend
+
+        Marks of fingers, in the same step or in one more behind it, for which a picture where they lie side by side is best,
+        such as from above with a box round the hand; a hand of which nothing is marked is mirrored from the other:
+          LeftIndexKnuckle, LeftIndexTip    where the finger leaves the hand, and its end; both or none. So Thumb, Middle, Ring,
+                         Pinky, and Right…. A finger gets three bones; without marks the hand is one bone
+
+        The bones: Hips, Spine, Spine1, Spine2, Neck, Head, and with Left or Right before each Shoulder, Arm, ForeArm, Hand,
+        UpLeg, Leg, Foot, ToeBase, HandIndex1 to HandIndex3 and so on. Each looks along its Y to the next one.
+
+        Step weights: finds how much each point goes with which bone, from where the bones lie in the figure. A place goes with
+        the bone that has the shortest way to it inside the figure, so a skirt goes with the hips and not with the legs in it,
+        and at a joint one bone passes smoothly into the next. Weights that were there go. A piece that touches nothing goes
+        with the bone nearest to it. Do it while the figure stands with its arms off its body, before pose, soften and reduce.
+          do             "weights"
+          bones          1 to 4, how many bones a point goes with at most; 4 when missing
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
         points' normals in single precision and often leaves a card with front and back on the same points dark in the open.

@@ -51,6 +51,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         "mark",
         "smooth",
         "backs",
+        "skeleton",
+        "weights",
     ];
 
     /// <summary>The pictures it asks for; none for the usual one.</summary>
@@ -133,8 +135,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         }
 
         FileNode[] steps = root.Find("steps")?.Items(limits.MaxSteps) ?? [];
-        var state = new StepsRead(mesh);
         FileNode[] views = root.Find("views")?.Items(limits.MaxViews) ?? [];
+        var state = new StepsRead(mesh, views);
         var made = new PolygonMeshFile(mesh, [.. steps.Select(step => ReadStep(step, state, limits))])
         {
             FilesRead = read,
@@ -795,6 +797,16 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                         WriteTurns(null, pose);
                     json.WriteEndArray();
                     break;
+                case SkeletonStep skeleton:
+                    json.WriteString("view", skeleton.View.Name);
+                    json.WriteStartObject("marks");
+                    foreach ((string mark, Vector2 at) in skeleton.Marks)
+                        Numbers(mark, at.X, at.Y);
+                    json.WriteEndObject();
+                    break;
+                case WeightsStep weights:
+                    json.WriteNumber("bones", weights.Bones);
+                    break;
                 case SplitStep split:
                     json.WriteNumber("parts", split.Parts);
                     json.WriteNumber("part", split.Part);
@@ -982,8 +994,10 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     }
 
     /// <summary>What the mesh will have when the next step begins, as far as the names in a step hang on it.</summary>
-    private sealed class StepsRead(PolygonMesh mesh)
+    private sealed class StepsRead(PolygonMesh mesh, FileNode[] views)
     {
+        public FileNode[] Views => views;
+
         public string[] Uvs { get; private set; } = [.. mesh.Uvs.Select(layer => layer.Name)];
 
         public string[] Materials { get; private set; } = [.. mesh.Materials.Select(material => material.Name)];
@@ -1021,6 +1035,15 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             {
                 throw new MalformedFileException($"{node.Place}.{e.Place}: {e.Message}", e);
             }
+        }
+
+        /// <summary>The bones that a skeleton makes; where they are is known only when the step runs.</summary>
+        public void Add((string Bone, string? Parent)[] bones, bool whole)
+        {
+            List<PolygonBone> all = whole ? [] : [.. Bones];
+            foreach ((string bone, string? parent) in bones)
+                all.Add(new PolygonBone(bone, all.FindIndex(one => one.Name == parent), Vector3.Zero, Quaternion.Identity));
+            Bones = [.. all];
         }
 
         public void Unwrapped() => Uvs = [PolygonUnwrap.Layer];
@@ -1169,8 +1192,61 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                             [],
                         ]
                 );
+            case "skeleton":
+                node.Allow(PolygonFormat.SkeletonKeys);
+                return ReadSkeleton(node, state, limits);
+            case "weights":
+                node.Allow(PolygonFormat.WeighingKeys);
+                state.NeedBones(node);
+                return new WeightsStep(node.Find("bones") is FileNode most ? Whole(most, 1, 4) : 4);
             default:
                 throw kind.Refuse($"this step is not known; the nearest is '{FileNode.Nearest(kind.String(), StepNames)}'");
+        }
+    }
+
+    private static SkeletonStep ReadSkeleton(FileNode node, StepsRead state, PolygonLimits limits)
+    {
+        FileNode named = node.Need("view");
+        string[] names = [.. state.Views.Select(view => view.Need("name").String())];
+        int number = Array.IndexOf(names, named.String());
+        if (number < 0)
+            throw named.Refuse(
+                names.Length == 0
+                    ? "the file has no 'views'; the marks lie on the picture of one"
+                    : $"there is no view of this name; the nearest is '{FileNode.Nearest(named.String(), names)}'"
+            );
+        FileNode marked = node.Need("marks");
+        (string Key, FileNode Value)[] marks = Members(marked, JointMarks.All.Length);
+        if (marks.Length == 0)
+            throw marked.Refuse("one mark at least is expected here");
+        string[] given = [.. marks.Select(mark => mark.Key)];
+        // Before the view is read whole: it may name bones that are not there yet, and this says why that cannot be.
+        FileNode shown = state.Views[number];
+        if ((shown.Find("pose") ?? shown.Find("on")) is FileNode bent)
+            throw bent.Refuse("the step skeleton marks this view, which is only for a figure at rest, framed without bones");
+        PolygonView view = ReadView(shown, state, limits);
+        bool body = JointMarks.HasBody(given);
+        if (FigureJoints.WrongView(view, body) is (_, string why))
+            throw named.Refuse(why);
+        try
+        {
+            state.Add(JointMarks.Bones(given, [.. state.Bones.Select(bone => bone.Name)]), body);
+        }
+        catch (BoneException e)
+        {
+            throw new MalformedFileException($"{node.Place}.{e.Place}: {e.Message}", e);
+        }
+
+        if (state.Bones.Length > limits.MaxBones)
+            throw new ModelLimitExceededException(
+                $"{node.Place}: there would be {state.Bones.Length} bones, allowed are {limits.MaxBones}"
+            );
+        return new SkeletonStep(view, [.. marks.Select(mark => KeyValuePair.Create(mark.Key, Dot(mark.Value)))]);
+
+        Vector2 Dot(FileNode mark)
+        {
+            FileNode[] at = mark.Items(2, 2);
+            return new Vector2((float)at[0].Number(0, view.Size), (float)at[1].Number(0, view.Size));
         }
     }
 

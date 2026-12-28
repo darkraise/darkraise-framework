@@ -40,6 +40,8 @@ public sealed class PolygonFormatTests
             ("Step smooth", PolygonFormat.SmoothKeys),
             ("Step backs", PolygonFormat.BacksKeys),
             ("Step mark", PolygonFormat.MarkingKeys),
+            ("Step skeleton", PolygonFormat.SkeletonKeys),
+            ("Step weights", PolygonFormat.WeighingKeys),
         ];
 
         foreach ((string title, string[] keys) in tables)
@@ -61,6 +63,29 @@ public sealed class PolygonFormatTests
         Assert.Contains($"up to {limits.MaxViews} pictures", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"a file has up to {limits.MaxPoses} poses", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"Up to {limits.MaxKept} are kept", PolygonFormat.Page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePage_NamesEveryMark_AndEveryBoneTheyMake()
+    {
+        string page = PolygonFormat.Page;
+        string marks = page[page.IndexOf("Marks of the body", StringComparison.Ordinal)..];
+        foreach (string mark in SkeletonStep.MarkNames)
+            Assert.Contains(
+                mark.Replace("Right", "", StringComparison.Ordinal)
+                    .Replace("Left", "", StringComparison.Ordinal)
+                    .Replace("Knuckle", "", StringComparison.Ordinal)
+                    .Replace("Tip", "", StringComparison.Ordinal),
+                marks,
+                StringComparison.Ordinal
+            );
+        string bones = page[page.IndexOf("The bones: Hips", StringComparison.Ordinal)..];
+        foreach ((string bone, _) in JointMarks.Body)
+            Assert.Contains(
+                bone.Replace("Right", "", StringComparison.Ordinal).Replace("Left", "", StringComparison.Ordinal),
+                bones,
+                StringComparison.Ordinal
+            );
     }
 
     /// <summary>The first words of the lines that stand two spaces in, below a title and above the next empty line.</summary>

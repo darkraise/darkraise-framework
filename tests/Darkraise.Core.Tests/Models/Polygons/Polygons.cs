@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
+using Darkraise.Models;
 using Darkraise.Models.Polygons;
 
 namespace Darkraise.Tests.Models.Polygons;
@@ -139,6 +140,13 @@ internal static class Polygons
                 }),
         ];
     }
+
+    /// <summary>How much a point goes with a bone.</summary>
+    public static float WeightOf(JointInfluences at, int bone) =>
+        (at.Joint0 == bone ? at.Weights.X : 0)
+        + (at.Joint1 == bone ? at.Weights.Y : 0)
+        + (at.Joint2 == bone ? at.Weights.Z : 0)
+        + (at.Joint3 == bone ? at.Weights.W : 0);
 
     /// <summary>The area of all faces.</summary>
     public static double AreaOf(PolygonMesh mesh) =>

@@ -587,12 +587,6 @@ public sealed class PolygonBoneStepsTests
     private static JointInfluences Two(int a, float weightA, int b, float weightB) =>
         new((ushort)a, (ushort)b, 0, 0, new Vector4(weightA, weightB, 0, 0));
 
-    private static float WeightOf(JointInfluences at, int bone) =>
-        (at.Joint0 == bone ? at.Weights.X : 0)
-        + (at.Joint1 == bone ? at.Weights.Y : 0)
-        + (at.Joint2 == bone ? at.Weights.Z : 0)
-        + (at.Joint3 == bone ? at.Weights.W : 0);
-
     private static Vector3 Middle(PolygonSkin skin, string[] names) =>
         names.Select(name => skin.Bones.Single(bone => bone.Name == name).Place).Aggregate((a, b) => a + b) / names.Length;
 

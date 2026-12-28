@@ -17,10 +17,12 @@ internal readonly record struct Double3(double X, double Y, double Z)
     public static Double3 Cross(Double3 a, Double3 b) =>
         new((a.Y * b.Z) - (a.Z * b.Y), (a.Z * b.X) - (a.X * b.Z), (a.X * b.Y) - (a.Y * b.X));
 
+    public double Length() => Math.Sqrt(Dot(this, this));
+
     /// <summary>The same direction with length 1; zero stays zero.</summary>
     public Double3 Unit()
     {
-        double length = Math.Sqrt(Dot(this, this));
+        double length = Length();
         return length > 0 ? this * (1 / length) : default;
     }
 

@@ -42,6 +42,8 @@ public sealed class PolygonStepSkinTests
         ),
         [typeof(MarkStep)] = new MarkStep("m") { Bones = ["head"] },
         [typeof(ReduceStep)] = new ReduceStep(36),
+        // Without marks it leaves all as it is; what it makes of some is in SkeletonTests.
+        [typeof(SkeletonStep)] = new SkeletonStep(new PolygonView("front"), []),
     };
 
     public static TheoryData<string> Names => [.. Keeps.Keys.Select(type => type.Name)];
@@ -49,7 +51,8 @@ public sealed class PolygonStepSkinTests
     [Fact]
     public void EveryStepThereIs_IsNamedHere()
     {
-        string[] here = [.. Keeps.Keys.Select(type => type.Name).Order(StringComparer.Ordinal)];
+        // One finds the weights anew and keeps none: BoneWeightsTests.
+        string[] here = [.. Keeps.Keys.Select(type => type.Name).Append(nameof(WeightsStep)).Order(StringComparer.Ordinal)];
 
         // What a mesh file can ask for: a step that it cannot is none.
         Assert.Equal(
@@ -274,12 +277,6 @@ public sealed class PolygonStepSkinTests
     }
 
     private static JointInfluences Whole(ushort bone) => new(bone, 0, 0, 0, new Vector4(1, 0, 0, 0));
-
-    private static float WeightOf(JointInfluences at, int bone) =>
-        (at.Joint0 == bone ? at.Weights.X : 0)
-        + (at.Joint1 == bone ? at.Weights.Y : 0)
-        + (at.Joint2 == bone ? at.Weights.Z : 0)
-        + (at.Joint3 == bone ? at.Weights.W : 0);
 
     private static void Near(Vector3 expected, Vector3 actual) =>
         Assert.True(Vector3.Distance(expected, actual) < 1e-5f, $"{expected} expected, {actual} is there");
