@@ -88,20 +88,15 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
         CssValueList? increments = style.Get(BoxStyles.CounterIncrement) as CssValueList;
         CssValueList? sets = style.Get(BoxStyles.CounterSet) as CssValueList;
         bool isList = element is { LocalName: "ol" or "ul" or "menu" or "dir" };
-        bool isItem = element is { LocalName: "li" };
+        bool isItem = element is { LocalName: "li" } && style.Keyword(BoxStyles.Display) == "list-item";
         if (resets is null && increments is null && sets is null && !isList && !isItem)
             return _open.Count;
         int own = _open.Count;
         if (isList && !Names(resets, ListItem))
             Reset(ListItem, ListCounter.BeforeFirst(element!));
         Each(resets, Reset);
-        if (
-            isItem
-            && _innermost.TryGetValue(ListItem, out Counter? list)
-            && !Names(resets, ListItem)
-            && !Names(increments, ListItem)
-        )
-            list.Value = Sum(list.Value, IsReversed(element!) ? -1 : 1);
+        if (isItem && !Names(resets, ListItem) && !Names(increments, ListItem))
+            Change(ListItem, value => Sum(value, IsReversed(element!) ? -1 : 1));
         Each(increments, (name, by) => Change(name, value => Sum(value, by)));
         Each(sets, (name, to) => Change(name, _ => to));
         return own;
@@ -294,21 +289,24 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
         string main = (region < 0 ? language : language[..region]).ToLowerInvariant();
         return main switch
         {
-            "fr" => language.Equals("fr-CH", StringComparison.OrdinalIgnoreCase)
-                ? "\u00AB\u00BB\u2039\u203A"
-                : "\u00AB\u00BB\u00AB\u00BB",
-            "de" or "cs" => "\u201E\u201C\u201A\u2018",
-            "it" or "el" => "\u00AB\u00BB\u201C\u201D",
+            "fr" => language.Equals("fr-CH", StringComparison.OrdinalIgnoreCase) ? "\u00AB\u00BB\u2039\u203A"
+            : language.Equals("fr-CA", StringComparison.OrdinalIgnoreCase) ? "\u00AB\u00BB\u201D\u201C"
+            : "\u00AB\u00BB\u00AB\u00BB",
+            "sr" => "\u201E\u201D\u2019\u2019",
+            "pt" when language.Equals("pt-PT", StringComparison.OrdinalIgnoreCase) => "\u00AB\u00BB\u201C\u201D",
+            "de" or "cs" or "hr" or "sl" or "sk" or "et" => "\u201E\u201C\u201A\u2018",
+            "it" or "el" or "ca" => "\u00AB\u00BB\u201C\u201D",
             "ru" or "uk" => "\u00AB\u00BB\u201E\u201C",
             "pl" or "ro" => "\u201E\u201D\u00AB\u00BB",
             "nl" => "\u2018\u2019\u2018\u2019",
             "sv" or "fi" or "he" => "\u201D\u201D\u2019\u2019",
-            "nb" => "\u00AB\u00BB\u2018\u2019",
+            "nb" or "no" or "nn" => "\u00AB\u00BB\u2018\u2019",
             "hu" => "\u201E\u201D\u00BB\u00AB",
-            "ar" => "\u201D\u201C\u2019\u2018",
-            "fa" => "\u00AB\u00BB\u2039\u203A",
+            "ar" or "ur" => "\u201D\u201C\u2019\u2018",
+            "fa" or "am" => "\u00AB\u00BB\u2039\u203A",
+            "zh" when language.Equals("zh-Hant", StringComparison.OrdinalIgnoreCase) => "\u300C\u300D\u300E\u300F",
             "ja" => "\u300C\u300D\u300E\u300F",
-            "bg" => "\u201E\u201C\u201E\u201C",
+            "bg" or "lt" => "\u201E\u201C\u201E\u201C",
             _ => "\u201C\u201D\u2018\u2019",
         };
     }

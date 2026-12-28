@@ -265,6 +265,8 @@ internal static class CssPropertyGrammars
         List<CssValue> arguments = [new CssCustomIdent(name)];
         if (!reader.TryComma())
             return arguments;
+        if (reader.AtEnd)
+            return arguments;
         if (CssGrammar.String(reader) is not { } fallback)
             return null;
         arguments.Add(fallback);

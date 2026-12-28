@@ -89,7 +89,7 @@ circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-roman u
 `::marker` `content` (any other counter style counts in decimal and is reported), puts an inside marker first in the
 item's line and an outside one before its first line, where an item with no line gets one. `GeneratedContent` writes the
 `content` of `::before`, `::after` and `::marker`: strings, `attr()`, `counter()`, `counters()` and quotes. Counters
-(`counter-reset`, `counter-increment`, `counter-set`, and `list-item`, which lists reset and `li` increments) count in the
+(`counter-reset`, `counter-increment`, `counter-set`, and `list-item`, which lists reset and an `li` shown as a list item increments) count in the
 scopes Chrome gives them: one made beside another of its name ends with its element where a third is around both, and else
 reaches the siblings after it. As in Chrome, `counter(list-item)` does not follow `li`'s `value` nor the numbers of a
 `reversed` list without `start`. `quotes: auto` takes the language's marks for the languages of `QuotesOf` and English ones

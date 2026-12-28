@@ -72,6 +72,13 @@ public class GeneratedContentTests
     [InlineData("li { counter-set: list-item 5 }", "<ol><li><li></ol>", "5. |5|5. |5")]
     [InlineData("li { counter-reset: list-item 5 }", "<ol><li><li></ol>", "1. |0.5|2. |0.5")]
     [InlineData("li { counter-increment: list-item -1 }", "<ol start=5><li><li value=9><li></ol>", "3. |3|9. |2|8. |1")]
+    [InlineData("li { display: block }", "<ol><li><li></ol>", "0|0")]
+    [InlineData("li { list-style: none }", "<li></li><li></li><div><li></li></div>", "1|2|3")]
+    [InlineData(
+        "p { display: list-item; list-style: none } p::before { content: counter(list-item) }",
+        "<ol><p></p><p></p></ol>",
+        "0|0"
+    )]
     [InlineData("li::marker { content: counter(list-item) ') ' attr(title) }", "<ol><li title=T><li></ol>", "1) T|1|2) |2")]
     public void Lists_count_the_list_item_counter(string css, string html, string texts) => Check(Numbered + css, html, texts);
 
@@ -83,6 +90,7 @@ public class GeneratedContentTests
     )]
     [InlineData("attr(title)", "<i></i><i title=''></i><i title=' a  b '></i>", " a  b ")]
     [InlineData("attr(title raw-string, 'x')", "<i title=''></i><i></i>", "x")]
+    [InlineData("'a' attr(title,)", "<i title=t></i><i></i>", "at|a")]
     public void An_attribute_is_shown_as_it_is(string content, string html, string texts) =>
         Check($"i::before {{ content: {content} }}", html, texts);
 
@@ -114,6 +122,14 @@ public class GeneratedContentTests
     [InlineData("pl", "\u201Ea\u00ABb\u00BB\u201D")]
     [InlineData("nl", "\u2018a\u2018b\u2019\u2019")]
     [InlineData("sv", "\u201Da\u2019b\u2019\u201D")]
+    [InlineData("no", "\u00ABa\u2018b\u2019\u00BB")]
+    [InlineData("sr", "\u201Ea\u2019b\u2019\u201D")]
+    [InlineData("hr", "\u201Ea\u201Ab\u2018\u201C")]
+    [InlineData("pt", "\u201Ca\u2018b\u2019\u201D")]
+    [InlineData("pt-PT", "\u00ABa\u201Cb\u201D\u00BB")]
+    [InlineData("fr-CA", "\u00ABa\u201Db\u201C\u00BB")]
+    [InlineData("am", "\u00ABa\u2039b\u203A\u00BB")]
+    [InlineData("zh-Hant", "\u300Ca\u300Eb\u300F\u300D")]
     [InlineData("nb", "\u00ABa\u2018b\u2019\u00BB")]
     [InlineData("hu", "\u201Ea\u00BBb\u00AB\u201D")]
     [InlineData("ar", "\u201Da\u2019b\u2018\u201C")]
