@@ -70,20 +70,21 @@ internal sealed class BoxTreeBuilder(
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ReportBackgrounds(ComputedStyle style)
     {
-        foreach (CssValue layer in style.Layers(PaintStyles.BackgroundImage))
-            if (IsCut(layer))
-                Report(LayoutIssueKind.GradientStops, "background-image");
-        if (ShowsTextBackground(style))
+        (int gradients, bool isText) = BackgroundIssues(style);
+        for (int i = 0; i < gradients; i++)
+            Report(LayoutIssueKind.GradientStops, "background-image");
+        if (isText)
             Report(LayoutIssueKind.BackgroundClipText, "background-clip: text");
     }
 
-    private static bool IsCut(CssValue layer) => layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops };
-
-    private static bool ShowsTextBackground(ComputedStyle style) => style.ClipsBackgroundToText() && style.HasBackground();
-
-    // Whether a box with the style raises an issue for its background.
-    internal static bool ReportsBackground(ComputedStyle style) =>
-        ShowsTextBackground(style) || style.Layers(PaintStyles.BackgroundImage).Any(IsCut);
+    // The issues a box with the style raises for its background: its gradients that are cut, and one clipped to its text.
+    internal static (int Gradients, bool IsText) BackgroundIssues(ComputedStyle style) =>
+        (
+            style
+                .Layers(PaintStyles.BackgroundImage)
+                .Count(layer => layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops }),
+            style.ClipsBackgroundToText() && style.HasBackground()
+        );
 
     private IReadOnlyList<ComputedStyle> Propagate(IReadOnlyList<ComputedStyle> outer, ComputedStyle style, BoxKind kind) =>
         Propagate(outer, style, kind, _budget);
@@ -221,7 +222,6 @@ internal sealed class BoxTreeBuilder(
         int depth
     )
     {
-        ReportBackgrounds(style);
         string name = element.LocalName;
         if (name == "br")
         {
@@ -239,6 +239,7 @@ internal sealed class BoxTreeBuilder(
             AddColumn(element, style, PartOf(display), into, decorations, depth);
             return;
         }
+        ReportBackgrounds(style);
         ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
         // One the page draws itself is an ordinary box.
         if (replaced is ReplacedKind.CheckBox or ReplacedKind.Radio && style.Keyword(BoxStyles.Appearance) == "none")

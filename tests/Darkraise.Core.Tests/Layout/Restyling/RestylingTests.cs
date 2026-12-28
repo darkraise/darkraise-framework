@@ -29,6 +29,9 @@ public class RestylingTests
         .back > .edge { color: rgb(4, 4, 4) } .back + .edge { margin-left: 4px } .faint .big { background: rgb(5, 5, 5) }
         .join { border-collapse: collapse } .button::file-selector-button { color: red; padding: 0 9px }
         b:hover { color: rgb(10, 10, 10) } li:hover { background: rgb(11, 11, 11) } p:hover { padding-top: 3px }
+        .drop::backdrop { background: rgb(6, 7, 8) } .hint::placeholder { color: rgb(8, 9, 10) } .fixed { position: fixed; top: 9px }
+        .stick { position: sticky; top: 2px } .clipped { background-image: linear-gradient(red, blue); background-clip: text }
+        .caps { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; width: 40px } .block { display: inline-block }
         a:focus { outline: 1px solid red } div:focus-within { border-top: 1px solid rgb(12, 12, 12) } td:active { color: red }
         """;
 
@@ -43,6 +46,10 @@ public class RestylingTests
         <input id=n3 type=checkbox checked><input id=n4 type=file><input id=n5 value=text><select id=n6><option id=q1>o</select></fieldset>
         <details id=m1><summary id=m2>sum</summary>hidden <b id=m3>part</b></details>
         <svg id=x1 width=20 height=20><circle id=x2 r=5 cx=9 cy=9 /></svg>
+        <div id=h1 style="display: grid; grid-template-columns: 1fr 2fr"><b id=h2 style="float: left">x</b><span id=h3>y z</span></div>
+        <div id=j1 style="display: flex"><div id=j2 class=scroll>one<br>two<br>three<div id=j3 class=stick>s</div></div><p id=j4>w</p></div>
+        <input id=n7 placeholder=hint><textarea id=n8>area</textarea><progress id=n9 value=.5></progress><meter id=n0 value=.3></meter>
+        <dialog id=o2 open>dialog <b id=o3>bold</b><ul id=o4><li id=o5>i</li></ul></dialog>
         <div id=z1 class=scroll>a<br>b<br>c<br><span id=z2>d</span></div></div>
         """;
 
@@ -56,8 +63,38 @@ public class RestylingTests
             .Distinct(),
     ];
 
-    // Those that move what is painted and nothing else, which most of the changes would drown out.
+    // Those that move what is painted and nothing else, and those that only paint: most of the changes would drown them out.
     private static readonly string[] Moving = ["turn", "move", "far", "corner"];
+
+    private static readonly string[] Painting =
+    [
+        "color",
+        "link",
+        "tone",
+        "back",
+        "grad",
+        "edge",
+        "side",
+        "round",
+        "out",
+        "shadow",
+        "under",
+        "wavy",
+        "faint",
+        "gone",
+        "top",
+        "low",
+        "clip",
+        "dark",
+        "accent",
+        "ignore",
+        "still",
+        "mark",
+        "button",
+        "drop",
+        "hint",
+        "clipped",
+    ];
 
     private static readonly (string Name, string Value)[] Attributes =
     [
@@ -104,7 +141,15 @@ public class RestylingTests
         internal (HtmlElement? Hovered, HtmlElement? Active, HtmlElement? Focused) States { get; set; }
 
         private DocumentLayout Run(StyleEngine styles) =>
-            DocumentLayout.Run(Document, styles, _measurer, SimpleLineBreaker.Instance, Width, Height);
+            DocumentLayout.Run(
+                Document,
+                styles,
+                _measurer,
+                SimpleLineBreaker.Instance,
+                Width,
+                Height,
+                topLayer: Document.GetElementById("o2") is { } dialog ? [dialog] : null
+            );
 
         internal StyleImpact Update()
         {
@@ -138,6 +183,7 @@ public class RestylingTests
             List<string> lines = DisplayDump.Of(layout.Paint());
             foreach (HtmlElement element in Document.DescendantElements())
                 lines.Add($"{element.Id} {layout.BorderBox(element)}");
+            lines.AddRange(layout.Issues.Select(issue => issue.ToString()));
             return lines;
         }
 
@@ -172,7 +218,7 @@ public class RestylingTests
             made[(int)page.Update()]++;
             page.AssertAsFresh(change);
         }
-        Assert.True(made[(int)StyleImpact.Paint] > 25 && made[(int)StyleImpact.Overflow] > 3, string.Join(' ', made));
+        Assert.True(made[(int)StyleImpact.Paint] > 40 && made[(int)StyleImpact.Overflow] > 0, string.Join(' ', made));
     }
 
     // A change's effect on an element with every kind of box around it.
@@ -192,6 +238,7 @@ public class RestylingTests
     [InlineData("l1", "value", "7", nameof(StyleImpact.Layout))]
     [InlineData("x2", "r", "7", nameof(StyleImpact.Paint))]
     [InlineData("n4", "class", "button", nameof(StyleImpact.Layout))]
+    [InlineData("v3", "class", "clipped", nameof(StyleImpact.Layout))]
     public void A_change_asks_for_no_more_than_it_moves(string id, string name, string value, string impact)
     {
         using var page = new Watched($"<style>{Sheet}</style>{Body}");
@@ -210,6 +257,19 @@ public class RestylingTests
         page.AssertAsFresh("translate");
     }
 
+    // What the page's report says of a background is known from the layout.
+    [Fact]
+    public void A_background_clipped_to_text_is_laid_out_once()
+    {
+        using var page = new Watched($"<style>{Sheet}</style><div id=root><p id=p class=clipped>x</p></div>");
+        page.Document.GetElementById("root")!.SetAttribute("class", "color");
+        Assert.Equal(StyleImpact.Paint, page.Update());
+        page.AssertAsFresh("color");
+        page.Document.GetElementById("p")!.RemoveAttribute("class");
+        Assert.Equal(StyleImpact.Layout, page.Update());
+        page.AssertAsFresh("no background");
+    }
+
     // A table's collapsed borders are joined by their colours as it is laid out, a column's too.
     [Theory]
     [InlineData("d1", "border-color: red")]
@@ -225,7 +285,12 @@ public class RestylingTests
 
     private static string Change(Watched page, Random random)
     {
-        HtmlElement[] elements = [.. page.Document.GetElementById("root")!.DescendantElements()];
+        HtmlElement[] elements =
+        [
+            page.Document.DocumentElement!,
+            page.Document.Body!,
+            .. page.Document.Body!.DescendantElements(),
+        ];
         HtmlElement element = elements[random.Next(elements.Length)];
         switch (random.Next(20))
         {
@@ -262,7 +327,12 @@ public class RestylingTests
                     element.SetAttribute(name, value);
                 return $"{name}={value} of {element.Id}";
             default:
-                string one = random.Next(6) == 0 ? Moving[random.Next(Moving.Length)] : Classes[random.Next(Classes.Length)];
+                string one = random.Next(6) switch
+                {
+                    0 => Moving[random.Next(Moving.Length)],
+                    < 4 => Painting[random.Next(Painting.Length)],
+                    _ => Classes[random.Next(Classes.Length)],
+                };
                 List<string> own =
                 [
                     .. (element.GetAttributeValue("class") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries),

@@ -13,7 +13,7 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
 
     private readonly Stack<Step> _pending = [];
 
-    // False when the new styles need a new layout after all: they raise issues, which a layout collects, or the lines through
+    // False when the new styles need a new layout after all: they raise other issues, which a layout collects, or the lines through
     // the texts take more than a layout may keep.
     internal bool Run(LayoutBox root, IReadOnlyList<LayoutBox> topLayer)
     {
@@ -34,8 +34,11 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
         LayoutBox box = step.Box;
         if (StyleOf(box, step.Parent) is not { } style)
             return false;
-        bool isNew = !ReferenceEquals(style, box.Style);
-        if (isNew && box.Element is not null && BoxTreeBuilder.ReportsBackground(style))
+        if (
+            !ReferenceEquals(style, box.Style)
+            && box.Element is not null
+            && BoxTreeBuilder.BackgroundIssues(style) != BoxTreeBuilder.BackgroundIssues(box.Style)
+        )
             return false;
         box.Style = style;
         IReadOnlyList<ComputedStyle> decorations = step.Decorations;
