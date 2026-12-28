@@ -48,7 +48,7 @@ internal static class TextPlaces
         Matrix3x2 matrix = Matrix3x2.Identity;
         for (HtmlElement? e = element; e is not null; e = e.ParentElement)
         {
-            if (layout.BoxOf(e) is { HoldsFixed: true } box)
+            if (layout.BoxOf(e) is { IsTransformed: true } box)
                 matrix *= MatrixOf(box);
             // The transforms around a modal dialog's element do not reach it.
             if (layout.TopLayer.Count > 0 && layout.TopLayer.Any(top => ReferenceEquals(top.Element, e)))
@@ -148,7 +148,7 @@ internal static class TextPlaces
             if (inner is null)
                 return In(box);
             box = inner;
-            if (box.HoldsFixed)
+            if (box.IsTransformed)
                 point = Through(MatrixOf(box), point);
         }
     }

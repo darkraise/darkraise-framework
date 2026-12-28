@@ -161,6 +161,34 @@ public sealed class LayerTests
         );
     }
 
+    // In Chrome the root's filter leaves a fixed box where it is on the screen.
+    [Theory]
+    [InlineData("html", "filter: invert(1)", false)]
+    [InlineData("html", "backdrop-filter: blur(1px)", false)]
+    [InlineData("html", "transform: translate(0)", true)]
+    [InlineData("body", "filter: invert(1)", true)]
+    public void The_roots_filter_leaves_fixed_boxes_to_the_viewport(string element, string style, bool holds)
+    {
+        DisplayList list = Load(
+            "<p style='height: 3000px; margin: 0'></p><div id=f style='position: fixed; bottom: 0; background: red'></div>",
+            $"{element} {{ {style} }}"
+        );
+        Assert.Equal(holds ? 2950 : 750, Paint.Single<FillItem>(list, "f").Bounds.Y);
+    }
+
+    [Theory]
+    [InlineData("filter: blur(1px)", "fixed", true)]
+    [InlineData("backdrop-filter: blur(1px)", "absolute", true)]
+    [InlineData("transform: scale(2)", "fixed", false)]
+    public void A_filtered_inline_box_holds_what_is_out_of_the_flow(string style, string position, bool holds)
+    {
+        DisplayList list = Load(
+            $"<div style='margin: 30px 0 0 40px; width: 400px'><span style='{style}'>x<b id=f style='position: {position}; left: 0; top: 0; "
+                + "width: 5px; height: 5px; background: red'></b></span></div>"
+        );
+        Assert.Equal(holds ? 40 : 0, Paint.Single<FillItem>(list, "f").Bounds.X);
+    }
+
     [Theory]
     [InlineData("filter: blur(1px)")]
     [InlineData("backdrop-filter: blur(1px)")]

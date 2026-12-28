@@ -269,7 +269,7 @@ matrix for all the others), its `Mask`'s layers as gradient and image items, its
 `BackdropFilters` of what is under its box. A host draws, in this order, the filtered backdrop, the filtered content on it,
 keeps of both what the mask covers, and lays the result on the page with the opacity and the blend mode; one that cannot
 draws the items as they are. `IsReadInside` tells that something inside blends with the layer. A `filter` holds the fixed boxes in
-it, as a transform does. The root's filter, mask and opacity apply to the page's background but not to the canvas under it.
+it, as a transform does, on an inline box too but not on the root. The root's filter, mask and opacity apply to the page's background but not to the canvas under it.
 A mask image that failed to load, or `none` beside another layer, covers nothing, as in Chrome. A hit counts what a mask or a
 filter hides.
 

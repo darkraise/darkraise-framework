@@ -26,8 +26,8 @@ internal static class Positioning
     }
 
     // The containing blocks of the out-of-flow boxes inside a box, from the viewport's top left, and their boxes (null
-    // for the initial containing block and the viewport): the nearest positioned or transformed box's padding box for
-    // absolute boxes, the nearest transformed one's for fixed boxes.
+    // for the initial containing block and the viewport): the padding box of the nearest box that is positioned or holds
+    // fixed boxes for absolute boxes, and of the nearest that holds them for fixed boxes.
     private readonly record struct Frame(LayoutRect Absolute, LayoutBox? AbsoluteBox, LayoutRect Fixed, LayoutBox? FixedBox);
 
     // Whether an out-of-flow box right inside this one is placed in it.
@@ -89,14 +89,16 @@ internal static class Positioning
                 Shift(box, Offset(box, container), moved, context);
             if (box.Kind == BoxKind.Inline)
             {
-                Frame inner =
-                    IsPositioned(box) && InlinePaddingBox(box, x, y) is { } padding
-                        ? frame with
+                Frame inner = frame;
+                bool holdsFixed = box.HoldsFixed;
+                if ((holdsFixed || IsPositioned(box)) && InlinePaddingBox(box, x, y) is { } padding)
+                    inner = holdsFixed
+                        ? new Frame(padding, box, padding, box)
+                        : frame with
                         {
                             Absolute = padding,
                             AbsoluteBox = box,
-                        }
-                        : frame;
+                        };
                 WalkInline(container, box.Children, x, y, inner, moved, context);
             }
             else

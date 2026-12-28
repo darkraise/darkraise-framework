@@ -50,6 +50,23 @@ public sealed class EffectStyleTests
     public void An_effect_is_written_as_chrome_writes_it(string name, string value, string read, string expected) =>
         Assert.Equal(expected, Written(name, value, read));
 
+    // As in Chrome.
+    [Theory]
+    [InlineData(
+        "<div id=a style='filter: blur(1px)'><div style='position: relative'><p id=f style='position: fixed'></div></div>",
+        "a"
+    )]
+    [InlineData("<div style='position: relative'><p id=f style='position: fixed'></div>", "none")]
+    [InlineData(
+        "<div id=a style='transform: none'><span id=b style='filter: blur(1px)'>x<b id=f style='position: absolute'></b></span></div>",
+        "b"
+    )]
+    public void A_filtered_element_is_the_offset_parent_of_a_fixed_one(string body, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(body);
+        Assert.Equal(expected, page.Eval("f.offsetParent ? f.offsetParent.id : 'none'"));
+    }
+
     [Theory]
     [InlineData("linear-gradient(red, blue)", "linear-gradient(red, blue)")]
     [InlineData("none", "none")]
