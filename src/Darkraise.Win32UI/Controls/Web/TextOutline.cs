@@ -49,13 +49,13 @@ internal sealed class TextOutline : IGlyphOutlineSink
     }
 
     // A page can change a line's place at every frame.
-    private const int MostGaps = 8;
-    private readonly Dictionary<(float, float), (float From, float To)[]> _gaps = [];
+    private const int MostBands = 8;
+    private readonly Dictionary<(float, float), (float From, float To)[]> _crossings = [];
 
     // Where the figures cross the band between two heights, in order and apart, from the run's start.
     internal ReadOnlySpan<(float From, float To)> Crossings(float top, float bottom)
     {
-        if (_gaps.TryGetValue((top, bottom), out (float From, float To)[]? known))
+        if (_crossings.TryGetValue((top, bottom), out (float From, float To)[]? known))
             return known;
         var found = new List<(float From, float To)>();
         int next = 0;
@@ -108,9 +108,9 @@ internal sealed class TextOutline : IGlyphOutlineSink
                     break;
             }
         End();
-        if (_gaps.Count >= MostGaps)
-            _gaps.Clear();
-        return _gaps[(top, bottom)] = Joined(found);
+        if (_crossings.Count >= MostBands)
+            _crossings.Clear();
+        return _crossings[(top, bottom)] = Joined(found);
     }
 
     private static (float From, float To)[] Joined(List<(float From, float To)> parts)

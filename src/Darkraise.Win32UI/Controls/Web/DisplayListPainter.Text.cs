@@ -1,7 +1,6 @@
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Win32UI.Graphics;
-using Darkraise.Win32UI.Graphics.Direct2D;
 using Color = Darkraise.Win32UI.Graphics.Color;
 
 namespace Darkraise.Win32UI.Controls.Web;
@@ -224,7 +223,7 @@ internal sealed partial class DisplayListPainter
             // A host's measurer may know no outlines; the letters drawn have some.
             if (!_measurer.TryWriteOutline(run.Font, run.Text, run.Advances, outline) && _shaper is not null)
                 foreach (TextPiece piece in Shaped(run.Text, run.Font, font, run.Advances))
-                    GlyphOutlines.Write(piece.Text, new MovedOutline(outline, piece.Offset));
+                    piece.WriteOutline(outline);
             _outlines[key.Stored()] = outline;
         }
         outline.LastUsed = _frame;

@@ -1,3 +1,4 @@
+using Darkraise.Text.Fonts;
 using Darkraise.Win32UI.Graphics;
 
 namespace Darkraise.Win32UI.Controls.Web;
@@ -5,6 +6,14 @@ namespace Darkraise.Win32UI.Controls.Web;
 // One shaped piece of a run and where it starts from the run's left edge.
 internal readonly record struct TextPiece(ShapedText Text, float Offset)
 {
+    // From the start of the run's baseline.
+    internal void WriteOutline(IGlyphOutlineSink sink)
+    {
+        var moved = new MovedOutline(sink, Offset);
+        foreach (var batch in Text.DrawBatches)
+            batch.WriteOutline(Text, moved);
+    }
+
     // The widest piece the shaper takes is about twice this; no more of a line can show.
     private const float MaxWidth = 8_000_000;
 

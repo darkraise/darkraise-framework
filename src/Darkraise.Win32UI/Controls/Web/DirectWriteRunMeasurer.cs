@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Fonts;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
 
@@ -92,11 +93,11 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         TextPiece[] pieces = TextPiece.Shape(
             text,
             advances,
-            (piece, clusters) => DirectWriteShaper.Shape(piece, drawn.Family, drawn.Size, drawn.FontStyle, clusters)
+            (piece, clusters) => ShapedText.Create(piece, drawn.Family, drawn.Size, drawn.FontStyle, clusters)
         );
         foreach (TextPiece piece in pieces)
             using (piece.Text)
-                GlyphOutlines.Write(piece.Text, new MovedOutline(sink, piece.Offset));
+                piece.WriteOutline(sink);
         return true;
     }
 

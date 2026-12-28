@@ -46,30 +46,27 @@ internal sealed class GlyphOutlines : IDisposable
         }
     }
 
-    // Writes a text's outlines from the start of its baseline, with y pointing down. A colour glyph has its plain outline.
-    internal static unsafe void Write(ShapedText text, IGlyphOutlineSink sink)
+    // Writes a batch's outlines from the start of the text's baseline, with y pointing down. A colour glyph has its plain one.
+    internal static unsafe void Write(ShapedText text, GlyphDrawBatch batch, IGlyphOutlineSink sink)
     {
-        foreach (GlyphDrawBatch batch in text.DrawBatches)
+        GlyphPlacement placement = text.Placements[batch.PlacementIndex];
+        if (placement.IsHidden)
+            return;
+        GlyphRunData run = text.Runs[placement.RunIndex];
+        var receiver = new OutlineReceiver(
+            sink,
+            placement.ScaleX,
+            placement.DestinationX + (placement.BaselineX - placement.NaturalLeft) * placement.ScaleX,
+            run.Y - text.Ascent
+        );
+        void* pointer = ComInterfaceMarshaller<IOutlineReceiver>.ConvertToUnmanaged(receiver);
+        try
         {
-            GlyphPlacement placement = text.Placements[batch.PlacementIndex];
-            if (placement.IsHidden)
-                continue;
-            GlyphRunData run = text.Runs[placement.RunIndex];
-            var receiver = new OutlineReceiver(
-                sink,
-                placement.ScaleX,
-                placement.DestinationX + (placement.BaselineX - placement.NaturalLeft) * placement.ScaleX,
-                run.Y - text.Ascent
-            );
-            void* pointer = ComInterfaceMarshaller<IOutlineReceiver>.ConvertToUnmanaged(receiver);
-            try
-            {
-                Write(batch, placement, run, pointer);
-            }
-            finally
-            {
-                ComInterfaceMarshaller<IOutlineReceiver>.Free(pointer);
-            }
+            Write(batch, placement, run, pointer);
+        }
+        finally
+        {
+            ComInterfaceMarshaller<IOutlineReceiver>.Free(pointer);
         }
     }
 

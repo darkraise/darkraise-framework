@@ -1,7 +1,11 @@
 namespace Darkraise.Win32UI.Graphics.Direct2D;
 
+using Darkraise.Text.Fonts;
+
 internal readonly record struct GlyphDrawBatch(int PlacementIndex, int GlyphCount, float[]? Advances)
 {
+    internal void WriteOutline(ShapedText text, IGlyphOutlineSink sink) => GlyphOutlines.Write(text, this, sink);
+
     // strokes, when given, tells by text index which characters the caller strokes: a batch never mixes the two.
     internal static GlyphDrawBatch[] Build(
         IReadOnlyList<GlyphRunData> runs,
