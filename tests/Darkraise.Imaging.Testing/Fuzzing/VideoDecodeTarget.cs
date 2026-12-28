@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Video;
+using Darkraise.Video.H264;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
@@ -19,7 +20,7 @@ public static class VideoDecodeTarget
     private const int MaxPixels = 1 << 17,
         MaxWork = 1 << 21;
 
-    private static readonly string[] Codecs = [MediaCodecs.Vp8, MediaCodecs.Vp9, MediaCodecs.Av1];
+    private static readonly string[] Codecs = [MediaCodecs.Vp8, MediaCodecs.Vp9, MediaCodecs.Av1, MediaCodecs.H264];
 
     /// <summary>The target.</summary>
     public static FuzzTarget Target { get; } =
@@ -51,11 +52,11 @@ public static class VideoDecodeTarget
     }
 
     private static VideoDecodeOptions With(int threads) =>
-        new()
+        new VideoDecodeOptions
         {
             Threads = threads,
             Limits = new VideoLimits { MaxPixels = MaxPixels },
-        };
+        }.WithH264();
 
     private static void RunFile(ReadOnlyMemory<byte> file, FuzzContext context)
     {
@@ -101,6 +102,16 @@ public static class VideoDecodeTarget
                 throw new InvalidOperationException($"Packet {time} is damaged on some threads only.");
             // What is decoded and not shown costs too.
             work += MaxPixels / 16;
+            Compare(ref work, time);
+        }
+
+        one.Finish();
+        several.Finish();
+        long rest = MaxWork / 4;
+        Compare(ref rest, -1);
+
+        void Compare(ref long work, long time)
+        {
             while (one.TryTake(out VideoFrame? frame))
             {
                 if (!several.TryTake(out VideoFrame? other))

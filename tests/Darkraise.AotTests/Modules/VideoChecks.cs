@@ -15,6 +15,9 @@ internal static class VideoChecks
         checks.Add(
             new("Video/Vp9", "simd Vp9FrameDecoder.Decode", context => Decode(context, VideoSample.Vp9, VideoSample.Vp9Deep))
         );
+        checks.Add(
+            new("Video/H264", "simd H264SliceDecoder.Decode", context => Decode(context, VideoSample.H264, VideoSample.H264Deep))
+        );
     }
 
     private static void Read(CheckContext context)
@@ -29,12 +32,12 @@ internal static class VideoChecks
         }
     }
 
-    // The frames have the sums that libvpx gives them, whatever vectors there are.
+    // The frames have the sums that libvpx and FFmpeg give them, whatever vectors there are.
     private static void Decode(CheckContext context, params VideoSample[] samples)
     {
         foreach (VideoSample sample in samples)
         {
-            using VideoReader reader = VideoReader.Open(ByteSource.FromMemory(sample.File));
+            using VideoReader reader = VideoReader.Open(ByteSource.FromMemory(sample.File), VideoSample.Options);
             int number = 0;
             while (reader.TryRead(out VideoFrame? frame))
             {

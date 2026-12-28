@@ -18,6 +18,7 @@ public sealed class VideoReader : IDisposable
     // What a search read already: the picture at the time, and the one behind it.
     private readonly Queue<VideoFrame> _held = [];
     private bool _isDisposed;
+    private bool _isFinished;
 
     private VideoReader(MediaReader media, MediaTrack track, VideoPacketDecoder decoder)
     {
@@ -72,15 +73,18 @@ public sealed class VideoReader : IDisposable
                 .Tracks.Where(track => track.Kind == MediaKind.Video)
                 .OrderBy(track => track.IsDefault ? 0 : 1);
             string? codec = null;
+            string hint = "";
             foreach (MediaTrack track in tracks)
             {
                 if (VideoPacketDecoder.TryCreate(track, options) is { } decoder)
                     return new VideoReader(media, track, decoder);
+                if (codec is null && !track.IsEncrypted && track.Codec == MediaCodecs.H264)
+                    hint = " unless the options ask for it (WithH264)";
                 codec ??= track.IsEncrypted ? "encrypted video" : $"video of the codec '{track.Codec}'";
             }
 
             throw new UnsupportedFormatException(
-                codec is null ? "The file has no video." : $"The file has {codec}, which is not supported."
+                codec is null ? "The file has no video." : $"The file has {codec}, which is not supported{hint}."
             );
         }
         catch
@@ -103,7 +107,15 @@ public sealed class VideoReader : IDisposable
         while (!_decoder.TryTake(out frame))
         {
             if (!_media.TryRead(out MediaPacket packet, cancellationToken))
-                return false;
+            {
+                if (_isFinished)
+                    return false;
+                // Some frames wait for others that would be shown before them.
+                _isFinished = true;
+                _decoder.Finish();
+                continue;
+            }
+
             if (packet.Track == Track.Index && !_decoder.TryDecode(packet))
                 DamagedPackets++;
         }
@@ -113,7 +125,8 @@ public sealed class VideoReader : IDisposable
 
     /// <summary>
     /// Moves to a time: the next picture is the one that is seen then, the last whose time is not behind it. When there is none
-    /// it is the first behind it. All pictures from the last one with which decoding can begin are decoded for that.
+    /// it is the first behind it. All pictures from the last one with which decoding can begin are decoded for that, and when that
+    /// one was too late to show the picture, those from an earlier one.
     /// </summary>
     /// <param name="time">The time.</param>
     /// <param name="cancellationToken">Ends the search.</param>
@@ -122,9 +135,26 @@ public sealed class VideoReader : IDisposable
     public void Seek(TimeSpan time, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+        // Some streams have no key pictures, and are only right some time behind the place where decoding begins.
+        TimeSpan from = time,
+            step = TimeSpan.FromSeconds(2);
+        int damaged = DamagedPackets;
+        while (!TrySeek(from, time, cancellationToken) && from > TimeSpan.Zero)
+        {
+            // The next search meets them again.
+            DamagedPackets = damaged;
+            from = from > step ? from - step : TimeSpan.Zero;
+            step *= 2;
+        }
+    }
+
+    // Gives false when no picture was found that is seen at the time.
+    private bool TrySeek(TimeSpan from, TimeSpan time, CancellationToken cancellationToken)
+    {
         LetGo();
         _decoder.Reset();
-        _media.Seek(time, cancellationToken);
+        _isFinished = false;
+        _media.Seek(from, cancellationToken);
         VideoFrame? last = null;
         try
         {
@@ -135,7 +165,7 @@ public sealed class VideoReader : IDisposable
                     if (last is not null)
                         _held.Enqueue(last);
                     _held.Enqueue(next);
-                    return;
+                    return last is not null;
                 }
 
                 last?.Dispose();
@@ -148,8 +178,10 @@ public sealed class VideoReader : IDisposable
             throw;
         }
 
-        if (last is not null)
-            _held.Enqueue(last);
+        if (last is null)
+            return false;
+        _held.Enqueue(last);
+        return true;
     }
 
     /// <inheritdoc />

@@ -4,6 +4,6 @@
   "vectors": "https://storage.googleapis.com/downloads.webmproject.org/test_data/libvpx/",
   "licence": "Made by the generator; the files named vp80-* and vp90-* are test vectors of libvpx (BSD-3-Clause)",
   "sha256": {
-    "cases/video.zip": "0f8052814f8d158dc416341f26eb98b0e6a1ea68368bf769ecf1388a53feda4b"
+    "cases/video.zip": "612e74ac29e96d90bfd98a0d4e7e066b30c32072e642b933082086fcac644cdd"
   }
 }

@@ -5,6 +5,7 @@ using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.IO;
 using Darkraise.Video;
+using Darkraise.Video.H264;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
@@ -26,7 +27,7 @@ public sealed class VideoConformanceTests
         {
             using VideoReader reader = VideoReader.Open(
                 ByteSource.FromMemory(Unpack(archive, name)),
-                new VideoDecodeOptions { Threads = threads }
+                new VideoDecodeOptions { Threads = threads }.WithH264()
             );
             string[] own = [.. ReadAll(reader).Select(frame => frame.Sum)];
             int same = own.AsSpan().CommonPrefixLength(sums);
@@ -36,7 +37,7 @@ public sealed class VideoConformanceTests
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
-        Assert.Equal(1073, count);
+        Assert.Equal(1603, count);
     }
 
     [Fact]
@@ -46,7 +47,10 @@ public sealed class VideoConformanceTests
         var wrong = new List<string>();
         foreach ((string name, string[] _) in ReadCases(archive))
         {
-            using VideoReader reader = VideoReader.Open(ByteSource.FromMemory(Unpack(archive, name)));
+            using VideoReader reader = VideoReader.Open(
+                ByteSource.FromMemory(Unpack(archive, name)),
+                VideoDecodeOptions.Default.WithH264()
+            );
             List<(TimeSpan Time, string Sum)> all = ReadAll(reader);
             foreach (int number in (int[])[all.Count / 2, all.Count - 1, 0, all.Count / 3])
             {

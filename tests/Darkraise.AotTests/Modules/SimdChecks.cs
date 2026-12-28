@@ -74,6 +74,35 @@ internal static partial class SimdChecks
             ],
             ["simd WaveletTransform.Lift"] = ["WaveletTransform.Load", "WaveletTransform.Store", "WaveletTransform.Weigh"],
             ["simd Vp8FrameDecoder.TryDecode"] = ["Vp8Motion.Filter", "Vp8Motion.Load", "Vp8Motion.Mix", "Vp8Motion.Store"],
+            ["simd H264EdgeFilter.Smooth"] =
+            [
+                "H264EdgeFilter.Choose",
+                "H264EdgeFilter.IsNear",
+                "H264EdgeFilter.Limit",
+                "H264EdgeFilter.Move",
+                "H264EdgeFilter.SmoothAcross",
+                "H264EdgeFilter.SmoothBrightness",
+                "H264EdgeFilter.SmoothColors",
+                "H264EdgeFilter.SmoothDown",
+                "H264EdgeFilter.SmoothSide",
+                "H264EdgeFilter.StepOf",
+            ],
+            ["simd H264SliceDecoder.Decode"] =
+            [
+                "H264Interpolation.Copy",
+                "H264Interpolation.Limit",
+                "H264Interpolation.Load",
+                "H264Interpolation.Mean",
+                "H264Interpolation.Middle",
+                "H264Interpolation.Mix",
+                "H264Interpolation.PutMean",
+                "H264Interpolation.PutWeighted",
+                "H264Interpolation.Store",
+                "H264Interpolation.Take",
+                "H264Interpolation.TakeBrightness",
+                "H264Interpolation.TakeColor",
+                "H264Interpolation.Weigh",
+            ],
             ["simd Vp9FrameDecoder.Decode"] =
             [
                 "SampleVectors.Transpose",

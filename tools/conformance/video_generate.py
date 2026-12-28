@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the corpus of compressed video: tests/assets/verification/conformance/video (cases/video.zip, source.json).
 
-Short clips of VP8, VP9 and AV1 that FFmpeg writes with libvpx, libaom and SVT-AV1 from pictures it makes itself, in every depth and layout of colours, and
+Short clips of VP8, VP9, AV1 and H.264 that FFmpeg writes with libvpx, libaom, SVT-AV1 and x264 from pictures it makes itself, in every depth and layout of colours, and
 the MD5 of each frame as FFmpeg decodes it. What its encoders cannot be asked for (frames of another size than those they are made
 from, frames shown again, frames that need no other and are no key) comes from the test vectors of libvpx, with their own sums.
 
@@ -43,6 +43,11 @@ def av1(size: str, pixels: str = "yuv420p", *more: str, frames: int = 12, parame
 
 def svt(size: str, parameters: str, frames: int = 24) -> list[str]:
     return [*pictures(size, frames), "-c:v", "libsvtav1", "-preset", "6", "-crf", "45", "-svtav1-params", f"lp=1:{parameters}"]
+
+
+def h264(size: str, pixels: str = "yuv420p", parameters: str = "", *more: str, frames: int = 12) -> list[str]:
+    own = ":".join(part for part in ("lookahead-threads=1", parameters) if part)
+    return [*pictures(size, frames), "-pix_fmt", pixels, "-c:v", "libx264", "-crf", "30", *more, "-x264-params", own]
 
 
 # The name of a file and what makes it.
@@ -99,6 +104,40 @@ CASES = {
     "av1-444-12.webm": av1("67x35", "yuv444p12le"),
     "av1-svt.webm": svt("130x98", "tile-columns=1:film-grain=5"),
     "av1-superres.webm": svt("192x128", "superres-mode=3:superres-qthres=20"),
+    "h264.mp4": h264("130x98", "yuv420p", "keyint=13:bframes=3:b-pyramid=normal:ref=5:partitions=all:8x8dct=1", frames=30),
+    "h264.mkv": ["=h264.mp4"],
+    "h264.ts": ["=h264.mp4"],
+    "h264-baseline.mp4": h264("98x66", "yuv420p", "cabac=0:bframes=0:8x8dct=0:partitions=all", "-profile:v", "baseline"),
+    "h264-codes.mp4": h264("98x66", "yuv420p", "cabac=0:bframes=2:8x8dct=1:partitions=all"),
+    "h264-tiny.mp4": h264("6x2"),
+    "h264-slices.mp4": h264("98x130", "yuv420p", "slices=4:constrained-intra=1:bframes=2"),
+    "h264-open.mp4": h264("98x66", "yuv420p", "open-gop=1:keyint=8:min-keyint=1:bframes=3:b-adapt=0", frames=30),
+    "h264-refresh.mp4": h264("98x66", "yuv420p", "intra-refresh=1:keyint=8:bframes=2", frames=40),
+    "h264-temporal.mp4": h264("98x66", "yuv420p", "direct=temporal:bframes=3:b-adapt=0:weightb=1", frames=20),
+    "h264-spatial.mp4": h264("98x66", "yuv420p", "direct=spatial:bframes=3:b-adapt=0:8x8dct=0", frames=20),
+    "h264-fade.mp4": [
+        *["-f", "lavfi", "-i", "testsrc2=s=98x66:r=25,fade=in:0:16", "-frames:v", "20", "-pix_fmt", "yuv420p"],
+        *["-c:v", "libx264", "-crf", "30", "-x264-params", "lookahead-threads=1:weightp=2:bframes=2"],
+    ],
+    "h264-smooth.mp4": h264("98x66", "yuv420p", "deblock=6,6", "-crf", "42"),
+    "h264-sharp.mp4": h264("98x66", "yuv420p", "no-deblock=1"),
+    "h264-scales.mp4": h264("98x66", "yuv420p", "cqm=jvt:8x8dct=1"),
+    "h264-offsets.mp4": h264("98x66", "yuv420p", "chroma-qp-offset=-9:aq-mode=2:aq-strength=2"),
+    "h264-rows.mp4": h264("98x132", "yuv420p", "interlaced=1:bframes=3:ref=4:partitions=all:8x8dct=1:weightb=1", frames=30),
+    "h264-rows-codes.mp4": h264("98x68", "yuv420p", "interlaced=1:cabac=0:bframes=2:partitions=all", frames=20),
+    "h264-rows-temporal.mp4": h264("98x68", "yuv420p", "interlaced=1:direct=temporal:bframes=3:b-adapt=0", frames=20),
+    "h264-rows-intra.mp4": h264("98x68", "yuv420p", "interlaced=1:constrained-intra=1:slices=2:keyint=4"),
+    "h264-rows-422.mkv": h264("98x66", "yuv422p10le", "interlaced=1:bframes=2"),
+    "h264-exact.mp4": h264("66x34", "yuv420p", "qp=0"),
+    "h264-exact-444.mp4": h264("67x35", "yuv444p", "qp=0:cabac=0"),
+    "h264-gray.mp4": h264("66x34", "gray"),
+    "h264-422.mp4": h264("66x35", "yuv422p"),
+    "h264-444.mp4": h264("67x35", "yuv444p", "partitions=all:8x8dct=1:cqm=jvt"),
+    "h264-444-codes.mp4": h264("67x35", "yuv444p", "cabac=0:8x8dct=1"),
+    "h264-rgb.mp4": [*pictures("67x35"), "-c:v", "libx264rgb", "-pix_fmt", "bgr24", "-crf", "30"],
+    "h264-10.mp4": h264("98x66", "yuv420p10le", "bframes=2"),
+    "h264-422-10.mp4": h264("66x35", "yuv422p10le", "cabac=0"),
+    "h264-444-10.mp4": h264("67x35", "yuv444p10le", "qp=20"),
 }
 
 # Test vectors of libvpx, with the SHA-256 of each.
@@ -124,7 +163,9 @@ def run(*command: str) -> str:
 
 
 def sums_of(path: Path) -> list[str]:
-    lines = run("ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-fps_mode", "passthrough", "-f", "framemd5", "-")
+    # FFmpeg gives pictures of H.264 without colours gray ones.
+    how = ["-pix_fmt", "gray"] if path.name.startswith("h264-gray") else []
+    lines = run("ffmpeg", "-v", "error", "-nostdin", "-i", str(path), *how, "-fps_mode", "passthrough", "-f", "framemd5", "-")
     return [line.split(",")[-1].strip() for line in lines.splitlines() if line and line[0] != "#"]
 
 

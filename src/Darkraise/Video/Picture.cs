@@ -16,11 +16,11 @@ internal abstract class Picture
     /// <summary>Says that one needs it no more.</summary>
     internal void Release() => Interlocked.Decrement(ref _users);
 
-    /// <summary>Copies the first samples of a row, each as a number of 16 bits.</summary>
-    internal abstract void CopyRow(int plane, int row, Span<ushort> target);
+    /// <summary>Copies samples of a row, beginning with one of them, each as a number of 16 bits.</summary>
+    internal abstract void CopyRow(int plane, int row, int column, Span<ushort> target);
 
-    /// <summary>Copies the first samples of a row, each as a number of 8 bits.</summary>
-    internal abstract void CopyRow(int plane, int row, Span<byte> target);
+    /// <summary>Copies samples of a row, beginning with one of them, each as a number of 8 bits.</summary>
+    internal abstract void CopyRow(int plane, int row, int column, Span<byte> target);
 }
 
 /// <summary>A picture whose samples have one or two bytes.</summary>
@@ -48,9 +48,9 @@ internal sealed class Picture<T> : Picture
 
     internal (int Width, int Height)[] Sizes { get; }
 
-    internal override void CopyRow(int plane, int row, Span<ushort> target)
+    internal override void CopyRow(int plane, int row, int column, Span<ushort> target)
     {
-        ReadOnlySpan<T> from = Planes[plane].AsSpan(row * Sizes[plane].Width, target.Length);
+        ReadOnlySpan<T> from = Planes[plane].AsSpan(row * Sizes[plane].Width + column, target.Length);
         if (typeof(T) == typeof(ushort))
         {
             MemoryMarshal.Cast<T, ushort>(from).CopyTo(target);
@@ -62,9 +62,9 @@ internal sealed class Picture<T> : Picture
             target[i] = bytes[i];
     }
 
-    internal override void CopyRow(int plane, int row, Span<byte> target)
+    internal override void CopyRow(int plane, int row, int column, Span<byte> target)
     {
-        ReadOnlySpan<T> from = Planes[plane].AsSpan(row * Sizes[plane].Width, target.Length);
+        ReadOnlySpan<T> from = Planes[plane].AsSpan(row * Sizes[plane].Width + column, target.Length);
         if (typeof(T) == typeof(byte))
         {
             MemoryMarshal.AsBytes(from).CopyTo(target);

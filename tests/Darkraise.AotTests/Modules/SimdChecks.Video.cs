@@ -1,10 +1,11 @@
 using Darkraise.AotTests.Simd;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Video.H264;
 using Darkraise.Video.Vp9;
 
 namespace Darkraise.AotTests.Modules;
 
-// What VP9 takes 16 samples at a time where a processor can: with narrower vectors it is the same.
+// What VP9 takes 16 samples at a time where a processor can: with narrower vectors it is the same. H.264 takes eight at a time, or one.
 internal static partial class SimdChecks
 {
     private const string Vp9Module = "Video/Vp9";
@@ -13,6 +14,7 @@ internal static partial class SimdChecks
     {
         checks.Add(new(Vp9Module, "simd Vp9Motion.Filter", FilterAgrees));
         checks.Add(new(Vp9Module, "simd Vp9Transforms.Add", TransformsAgree));
+        checks.Add(new("Video/H264", "simd H264EdgeFilter.Smooth", EdgesAgree));
     }
 
     private static void FilterAgrees(CheckContext context)
@@ -127,6 +129,43 @@ internal static partial class SimdChecks
                     }
                 }
             }
+        }
+    }
+
+    private static void EdgesAgree(CheckContext context)
+    {
+        const int Stride = 24,
+            Lines = 16,
+            Side = 8;
+        Random random = context.Random(93);
+        for (int trial = 0; trial < 4000; trial++)
+        {
+            int scale = trial % 3 * 2,
+                middle = random.Next(256 << scale),
+                spread = 1 + random.Next(24 << scale),
+                most = (256 << scale) - 1;
+            bool isDown = random.Next(2) == 0,
+                isStrongest = random.Next(3) == 0;
+            var edge = new H264EdgeFilter.Edge(
+                random.Next(16, 52),
+                random.Next(4, 256) << scale,
+                random.Next(2, 19) << scale,
+                scale,
+                random.Next(2) == 0
+            );
+            ushort[] expected =
+            [
+                .. Enumerable
+                    .Range(0, Stride * Stride)
+                    .Select(_ => (ushort)Math.Clamp(middle + random.Next(-spread, spread), 0, most)),
+            ];
+            ushort[] own = [.. expected];
+            byte[] strengths = [.. Enumerable.Range(0, Lines).Select(_ => (byte)(isStrongest ? 4 : random.Next(4)))];
+            (int at, int across, int along) = isDown ? (Side * Stride, Stride, 1) : (Side, 1, Stride);
+            H264EdgeFilter.Smooth(own, at, across, along, strengths, edge);
+            for (int i = 0; i < Lines; i++)
+                H264EdgeFilter.Smooth(expected, at + i * along, across, along, strengths.AsSpan(i, 1), edge);
+            context.Require(own.AsSpan().SequenceEqual(expected), $"trial {trial}: eight lines at a time differ");
         }
     }
 }

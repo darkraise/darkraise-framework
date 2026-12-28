@@ -13,7 +13,7 @@ public sealed class VideoReaderTests
         Height = 38,
         GroupLength = 6;
 
-    public static TheoryData<string> Names => ["vp8", "vp8-simple", "vp9", "vp9-10", "av1", "av1-10"];
+    public static TheoryData<string> Names => ["vp8", "vp8-simple", "vp9", "vp9-10", "av1", "av1-10", "h264", "h264-10"];
 
     [Theory]
     [MemberData(nameof(Names))]
@@ -51,6 +51,8 @@ public sealed class VideoReaderTests
     [InlineData("vp8")]
     [InlineData("vp9")]
     [InlineData("av1")]
+    [InlineData("h264")]
+    [InlineData("h264-10")]
     public void A_seek_finds_the_picture_that_is_seen_then(string name)
     {
         VideoSample sample = Sample(name);
@@ -73,13 +75,14 @@ public sealed class VideoReaderTests
     [InlineData("vp8")]
     [InlineData("vp9")]
     [InlineData("av1")]
+    [InlineData("h264-10")]
     public void Behind_a_damaged_packet_it_goes_on_with_the_next_key(string name)
     {
         const int Damaged = 2;
         VideoSample sample = Sample(name);
         (MediaTrack track, List<MediaPacket> packets) = sample.Read();
         packets[Damaged] = packets[Damaged] with { Data = packets[Damaged].Data[..3] };
-        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
         var sums = new List<string>();
         var isDecoded = new List<bool>();
         foreach (MediaPacket packet in packets)
@@ -100,10 +103,12 @@ public sealed class VideoReaderTests
     [InlineData("vp8")]
     [InlineData("vp9")]
     [InlineData("av1")]
+    [InlineData("h264")]
+    [InlineData("h264-10")]
     public void Without_a_key_nothing_is_decoded(string name)
     {
         (MediaTrack track, List<MediaPacket> packets) = Sample(name).Read();
-        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
 
         Assert.False(decoder.TryDecode(packets[1]));
         Assert.True(decoder.TryDecode(packets[0]));
@@ -116,11 +121,12 @@ public sealed class VideoReaderTests
     [InlineData("vp8")]
     [InlineData("vp9")]
     [InlineData("av1")]
+    [InlineData("h264-10")]
     public void Behind_what_is_over_a_limit_nothing_is_made_from_older_pictures(string name)
     {
         (MediaTrack track, List<MediaPacket> packets) = Sample(name).Read();
         int most = packets.Max(packet => packet.Data.Length);
-        var options = new VideoDecodeOptions { Limits = new VideoLimits { MaxPacketBytes = most } };
+        var options = VideoSample.Options with { Limits = new VideoLimits { MaxPacketBytes = most } };
         using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, options)!;
 
         Assert.True(decoder.TryDecode(packets[0]));
@@ -134,7 +140,7 @@ public sealed class VideoReaderTests
     {
         VideoSample sample = VideoSample.Vp9;
         (MediaTrack track, List<MediaPacket> packets) = sample.Read();
-        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
         // Each byte shows the first of the pictures that are kept.
         byte[] again = [.. Enumerable.Repeat((byte)0x88, 1000)];
 
@@ -154,7 +160,7 @@ public sealed class VideoReaderTests
     public void A_packet_of_zeros_is_damaged()
     {
         (MediaTrack track, List<MediaPacket> packets) = VideoSample.Vp9.Read();
-        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
 
         Assert.True(decoder.TryDecode(packets[0]));
         Assert.False(decoder.TryDecode(packets[1] with { Data = new byte[100] }));
@@ -165,7 +171,7 @@ public sealed class VideoReaderTests
     public void A_video_cannot_begin_with_odds_that_no_frame_set()
     {
         (MediaTrack track, List<MediaPacket> packets) = VideoSample.Vp9.Read();
-        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
         (int Value, int Count)[] header =
         [
             (2, 2), // the mark
@@ -202,7 +208,7 @@ public sealed class VideoReaderTests
     public void A_decoder_that_is_gone_decodes_nothing()
     {
         (MediaTrack track, List<MediaPacket> packets) = VideoSample.Vp9.Read();
-        VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
         decoder.Dispose();
 
         Assert.Throws<ObjectDisposedException>(() => decoder.TryDecode(packets[0]));
@@ -232,11 +238,13 @@ public sealed class VideoReaderTests
     [InlineData("vp8")]
     [InlineData("vp9")]
     [InlineData("av1")]
+    [InlineData("h264")]
+    [InlineData("h264-10")]
     public void What_is_over_a_limit_is_refused(string name)
     {
         VideoSample sample = Sample(name);
-        var pixels = new VideoDecodeOptions { Limits = new VideoLimits { MaxPixels = Width * Height - 1 } };
-        var bytes = new VideoDecodeOptions { Limits = new VideoLimits { MaxPacketBytes = 100 } };
+        var pixels = VideoSample.Options with { Limits = new VideoLimits { MaxPixels = Width * Height - 1 } };
+        var bytes = VideoSample.Options with { Limits = new VideoLimits { MaxPacketBytes = 100 } };
 
         foreach (VideoDecodeOptions options in (VideoDecodeOptions[])[pixels, bytes])
         {
@@ -250,7 +258,7 @@ public sealed class VideoReaderTests
     {
         VideoSample sample = VideoSample.Av1;
         (MediaTrack track, List<MediaPacket> packets) = sample.Read();
-        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
         var sums = new List<string>();
         foreach (MediaPacket packet in packets)
         {
@@ -307,6 +315,63 @@ public sealed class VideoReaderTests
     }
 
     [Fact]
+    public void H264_is_decoded_only_when_a_host_asks_for_it()
+    {
+        (MediaTrack track, List<MediaPacket> _) = VideoSample.H264.Read();
+
+        Assert.Null(VideoPacketDecoder.TryCreate(track));
+        Assert.Equal(
+            "The file has video of the codec 'h264', which is not supported unless the options ask for it (WithH264).",
+            Assert
+                .Throws<UnsupportedFormatException>(() => VideoReader.Open(ByteSource.FromMemory(VideoSample.H264.File)))
+                .Message
+        );
+    }
+
+    [Fact]
+    public void Pictures_that_wait_for_others_come_at_the_end_and_before_damage()
+    {
+        const int Before = 6;
+        VideoSample sample = VideoSample.H264;
+        (MediaTrack track, List<MediaPacket> packets) = sample.Read();
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
+
+        Assert.All(packets, packet => Assert.True(decoder.TryDecode(packet)));
+        int count = Take();
+        decoder.Finish();
+        Assert.InRange(count, 1, packets.Count - 1);
+        Assert.Equal(packets.Count, count + Take());
+
+        Assert.All(packets[..Before], packet => Assert.True(decoder.TryDecode(packet)));
+        Assert.False(decoder.TryDecode(packets[Before] with { Data = new byte[] { 0, 0, 0, 9, 0x65 } }));
+        Assert.Equal(Before, Take());
+
+        int Take()
+        {
+            int number = 0;
+            for (; decoder.TryTake(out VideoFrame? frame); number++)
+                frame.Dispose();
+            return number;
+        }
+    }
+
+    [Fact]
+    public void Units_of_h264_behind_start_codes_are_decoded()
+    {
+        VideoSample sample = VideoSample.H264;
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(sample.File));
+        using var file = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(file, MediaFormat.MpegTs))
+        {
+            writer.CopyFrom(reader);
+            writer.Finish();
+        }
+
+        using VideoReader video = VideoReader.Open(ByteSource.FromMemory(file.ToArray()), VideoSample.Options);
+        Assert.Equal(sample.Sums, ReadAll(video).Select(frame => frame.Sum));
+    }
+
+    [Fact]
     public void A_file_without_video_that_is_known_is_refused()
     {
         byte[] sound = SampleTracks.Write(MediaFormat.Mp4, null, SampleTracks.Create(MediaCodecs.Opus)),
@@ -324,6 +389,8 @@ public sealed class VideoReaderTests
     [InlineData("vp9-10", "Rgb16")]
     [InlineData("av1", "Rgb8")]
     [InlineData("av1-10", "Rgb16")]
+    [InlineData("h264", "Rgb8")]
+    [InlineData("h264-10", "Rgb16")]
     public void A_picture_becomes_red_green_and_blue(string name, string format)
     {
         using VideoReader reader = Open(Sample(name));
@@ -358,10 +425,13 @@ public sealed class VideoReaderTests
             "vp9" => VideoSample.Vp9,
             "av1" => VideoSample.Av1,
             "av1-10" => VideoSample.Av1Deep,
+            "h264" => VideoSample.H264,
+            "h264-10" => VideoSample.H264Deep,
             _ => VideoSample.Vp9Deep,
         };
 
-    private static VideoReader Open(VideoSample sample) => VideoReader.Open(ByteSource.FromMemory(sample.File));
+    private static VideoReader Open(VideoSample sample) =>
+        VideoReader.Open(ByteSource.FromMemory(sample.File), VideoSample.Options);
 
     private static List<(TimeSpan Time, string Sum)> ReadAll(VideoReader reader)
     {

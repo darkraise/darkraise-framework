@@ -27,7 +27,7 @@ public sealed class VideoFrame : IDisposable
     /// <summary>How many pixels it is high.</summary>
     public int Height { get; }
 
-    /// <summary>How many bits a sample has: 8, 10 or 12.</summary>
+    /// <summary>How many bits a sample has: 8, 10 or 12, and up to 14 with H.264.</summary>
     public int BitDepth { get; }
 
     /// <summary>How many samples its colours have.</summary>
@@ -44,6 +44,11 @@ public sealed class VideoFrame : IDisposable
 
     /// <summary>Whether it is a key picture, with which decoding can begin.</summary>
     public bool IsKey { get; internal init; }
+
+    /// <summary>How many columns and rows of the picture stand before what is shown.</summary>
+    internal int CropLeft { get; init; }
+
+    internal int CropTop { get; init; }
 
     /// <summary>1 for a grey picture, else 3: the brightness (Y) and the two colours (U and V, or Cb and Cr).</summary>
     public int PlaneCount => Chroma == ChromaFormat.Monochrome ? 1 : 3;
@@ -74,17 +79,18 @@ public sealed class VideoFrame : IDisposable
         Picture picture = Live();
         (int width, int height) = GetPlaneSize(plane);
         ArgumentOutOfRangeException.ThrowIfLessThan(stride, width * BytesPerSample);
+        (int left, int top) = StartOf(plane);
         for (int row = 0; row < height; row++)
         {
             Span<byte> to = target.Slice(row * stride, width * BytesPerSample);
             if (BytesPerSample == 1)
             {
-                picture.CopyRow(plane, row, to);
+                picture.CopyRow(plane, top + row, left, to);
                 continue;
             }
 
             Span<ushort> samples = MemoryMarshal.Cast<byte, ushort>(to);
-            picture.CopyRow(plane, row, samples);
+            picture.CopyRow(plane, top + row, left, samples);
             if (!BitConverter.IsLittleEndian)
                 BinaryPrimitives.ReverseEndianness(samples, samples);
         }
@@ -110,10 +116,19 @@ public sealed class VideoFrame : IDisposable
         Picture picture = Live();
         (int width, int height) = GetPlaneSize(plane);
         var samples = new ushort[width * height];
+        (int left, int top) = StartOf(plane);
         for (int row = 0; row < height; row++)
-            picture.CopyRow(plane, row, samples.AsSpan(row * width, width));
+            picture.CopyRow(plane, top + row, left, samples.AsSpan(row * width, width));
         return samples;
     }
+
+    private (int Left, int Top) StartOf(int plane) =>
+        plane == 0
+            ? (CropLeft, CropTop)
+            : (
+                Chroma is ChromaFormat.Yuv420 or ChromaFormat.Yuv422 ? CropLeft / 2 : CropLeft,
+                Chroma is ChromaFormat.Yuv420 or ChromaFormat.Yuv440 ? CropTop / 2 : CropTop
+            );
 
     private Picture Live()
     {

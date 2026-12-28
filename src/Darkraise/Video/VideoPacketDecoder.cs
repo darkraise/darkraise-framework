@@ -27,7 +27,7 @@ public abstract class VideoPacketDecoder : IDisposable
 
     private protected VideoDecodeOptions Options { get; }
 
-    /// <summary>Makes a decoder for a track of VP8, VP9 or AV1.</summary>
+    /// <summary>Makes a decoder for a track of VP8, VP9 or AV1, or of H.264 where the options turn that on.</summary>
     /// <param name="track">The track.</param>
     /// <param name="options">The limits; <see cref="VideoDecodeOptions.Default"/> when null.</param>
     /// <returns>The decoder; null when there is none for the codec, or the track is encrypted.</returns>
@@ -43,6 +43,7 @@ public abstract class VideoPacketDecoder : IDisposable
             MediaCodecs.Vp8 => new Vp8PacketDecoder(track, options),
             MediaCodecs.Vp9 => new Vp9PacketDecoder(track, options),
             MediaCodecs.Av1 => new Av1PacketDecoder(track, options),
+            MediaCodecs.H264 => options.CreateH264?.Invoke(track, options),
             _ => null,
         };
     }
@@ -56,6 +57,7 @@ public abstract class VideoPacketDecoder : IDisposable
     /// <exception cref="ImageLimitExceededException">
     /// The packet or its picture is over a limit. Those behind it are left out as behind a damaged one.
     /// </exception>
+    /// <exception cref="UnsupportedFormatException">No frame was ready yet, and the track is of a kind that is not supported.</exception>
     public bool TryDecode(in MediaPacket packet)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
@@ -72,6 +74,17 @@ public abstract class VideoPacketDecoder : IDisposable
             Forget();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Says that no packets follow. Codecs whose frames are shown in another order than they are decoded then give the last ones.
+    /// </summary>
+    /// <remarks>Packets that come all the same have to begin with a key picture.</remarks>
+    public void Finish()
+    {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        FinishLast();
+        Forget();
     }
 
     /// <summary>Takes the next frame, in the order in which they are shown.</summary>
@@ -97,6 +110,9 @@ public abstract class VideoPacketDecoder : IDisposable
     }
 
     private protected abstract bool TryDecodeNext(in MediaPacket packet);
+
+    // Shows the frames that wait for others.
+    private protected virtual void FinishLast() { }
 
     private protected abstract void Forget();
 

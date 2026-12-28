@@ -1126,7 +1126,7 @@
       "pathGlob": "conformance/video/**",
       "storage": "lfs",
       "gate": "commit",
-      "provenance": "video_generate.py: 48 short clips of VP8, VP9 and AV1 that FFmpeg 7.1.5 writes with libvpx, libaom and SVT-AV1 from its own test pictures, and 13 test vectors of libvpx, in one archive with the MD5 of every frame",
+      "provenance": "video_generate.py: 79 short clips of VP8, VP9, AV1 and H.264 that FFmpeg 7.1.5 writes with libvpx, libaom, SVT-AV1 and x264 from its own test pictures, and 13 test vectors of libvpx, in one archive with the MD5 of every frame",
       "passCriteriaRef": "conformance/video"
     },
     {
