@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Darkraise.Media.Codecs;
 
 namespace Darkraise.Media.Mp4;
@@ -15,9 +16,11 @@ internal sealed class Mp4TrackWriter
     private readonly List<(long Offset, int Samples, int Entry)> _chunks = [];
     private readonly int _plainSize;
     private readonly List<ReadOnlyMemory<byte>> _codecData;
+    private readonly Dictionary<string, int> _known = [];
     private bool _isTold;
     private int _entry;
     private long _entryBytes;
+    private long _comparedBytes;
     private long _plainCount;
     private long _lastTime;
     private long _earliest = long.MaxValue;
@@ -121,15 +124,21 @@ internal sealed class Mp4TrackWriter
     internal bool TryChange(ReadOnlyMemory<byte> codecData)
     {
         const int Most = 1024,
-            MostBytes = 1 << 24;
+            MostBytes = 1 << 24,
+            MostCompared = 1 << 30;
         if (!_isBegun)
         {
             _codecData[0] = codecData;
             return true;
         }
 
-        int known = _codecData.FindIndex(one => one.Span.SequenceEqual(codecData.Span));
-        if (known >= 0)
+        _comparedBytes += codecData.Length;
+        if (_comparedBytes > MostCompared)
+            return false;
+        if (_known.Count == 0)
+            _known.Add(HashOf(_codecData[0]), 0);
+        string hash = HashOf(codecData);
+        if (_known.TryGetValue(hash, out int known))
         {
             _entry = known;
             return true;
@@ -140,7 +149,10 @@ internal sealed class Mp4TrackWriter
             return false;
         _entry = _codecData.Count;
         _codecData.Add(codecData);
+        _known.Add(hash, _entry);
         return true;
+
+        static string HashOf(ReadOnlyMemory<byte> data) => Convert.ToHexString(SHA256.HashData(data.Span));
     }
 
     /// <summary>Forgets the samples that a fragment has.</summary>
