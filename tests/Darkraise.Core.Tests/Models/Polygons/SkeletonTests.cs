@@ -166,6 +166,69 @@ public sealed class SkeletonTests
         Assert.Equal(Place(body.Skin!, "LeftHand"), Place(skin, "LeftHand"));
     }
 
+    // A picture seldom shows both hands well, so each may have a step and a picture of its own.
+    [Fact]
+    public void EachHandInAStepOfItsOwn_KeepsItsOwnMarks()
+    {
+        TubeFigure figure = TubeFigure.Make(fingers: true);
+        PolygonMesh body = new SkeletonStep(TubeFigure.Front, figure.Dots()).Run(figure.Mesh);
+        var above = new PolygonView("above")
+        {
+            Up = 90,
+            Size = 4000,
+            Parallel = true,
+        };
+        KeyValuePair<string, Vector2>[] Hand(string side, float down) =>
+            [
+                .. figure
+                    .Dots(above, mark => TubeFigure.IsFinger(mark) && mark.StartsWith(side, StringComparison.Ordinal))
+                    // The right hand is marked nearer to the elbow, so that a mirrored mark is told from one of its own.
+                    .Select(mark => KeyValuePair.Create(mark.Key, mark.Value + new Vector2(down, 0))),
+            ];
+
+        PolygonMesh left = new SkeletonStep(above, Hand("Left", 0)).Run(body);
+        PolygonSkin both = new SkeletonStep(above, Hand("Right", 20)).Run(left).Skin!;
+        PolygonSkin again = new SkeletonStep(above, Hand("Left", 0)).Run(body.With(skin: both)).Skin!;
+
+        Assert.Equal(left.Skin!.Bones.Select(bone => bone.Name), both.Bones.Select(bone => bone.Name));
+        Assert.Equal(Place(left.Skin!, "LeftHandRing2"), Place(both, "LeftHandRing2"));
+        float moved = Vector3.Distance(Place(left.Skin!, "RightHandRing2"), Place(both, "RightHandRing2"));
+        Assert.InRange(moved, 0.005f, 0.02f);
+        Assert.Equal(Place(both, "RightHandRing2"), Place(again, "RightHandRing2"));
+    }
+
+    // A hand that hangs before a thigh is seen before it, and there its bones lie.
+    [Fact]
+    public void AFinger_LiesInWhatThePictureShows_AndNotInWhatIsBehindIt()
+    {
+        TubeFigure figure = TubeFigure.Make(fingers: true);
+        // It reaches nowhere beyond the figure, so that the picture stays the same.
+        PolygonMesh wall = TubeFigure.Tube(new(0.75f, 0, 0.6f), new(0.95f, 0, 0.6f), 0.15f);
+        PolygonMesh body = new SkeletonStep(TubeFigure.Front, figure.Dots()).Run(figure.Mesh);
+        PolygonMesh mesh = Together([figure.Mesh, wall]);
+        mesh = mesh.With(skin: new PolygonSkin { Bones = body.Skin!.Bones, Weights = new JointInfluences[mesh.Points.Length] });
+        var above = new PolygonView("above")
+        {
+            Up = 90,
+            Size = 4000,
+            Parallel = true,
+        };
+
+        PolygonSkin skin = new SkeletonStep(
+            above,
+            figure.Dots(above, mark => TubeFigure.IsFinger(mark) && mark.StartsWith("Left", StringComparison.Ordinal))
+        )
+            .Run(mesh)
+            .Skin!;
+
+        Near(
+            Vector3.Lerp(figure.Marks["LeftIndexKnuckle"], figure.Marks["LeftIndexTip"], 0.45f),
+            Place(skin, "LeftHandIndex2"),
+            0.005f,
+            "index"
+        );
+    }
+
     [Fact]
     public void ABodyAndItsFingersOnOnePicture_GetTheirBonesInOneStep()
     {

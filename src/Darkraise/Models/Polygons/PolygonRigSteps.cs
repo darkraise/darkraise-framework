@@ -65,9 +65,9 @@ public sealed record WeightsStep(int Bones = 4) : PolygonStep
         PolygonMesh mesh,
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
-    ) => Run(mesh, new ParallelOptions { CancellationToken = cancellationToken });
+    ) => Run(mesh, limits ?? PolygonLimits.Default, new ParallelOptions { CancellationToken = cancellationToken });
 
-    internal PolygonMesh Run(PolygonMesh mesh, ParallelOptions parallel)
+    internal PolygonMesh Run(PolygonMesh mesh, PolygonLimits limits, ParallelOptions parallel)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentOutOfRangeException.ThrowIfLessThan(Bones, 1);
@@ -82,7 +82,7 @@ public sealed record WeightsStep(int Bones = 4) : PolygonStep
             {
                 Bones = skin.Bones,
                 Armature = skin.Armature,
-                Weights = BoneHeat.Find(mesh, skin, Bones, parallel),
+                Weights = BoneHeat.Find(mesh, skin, Bones, limits.MaxCubes, parallel),
             }
         );
     }

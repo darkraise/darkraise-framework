@@ -127,6 +127,8 @@ internal static class MeshCommand
                         view.Clear,
                         cancellationToken
                     );
+                    if (view.Bones && view.Posed(mesh, cancellationToken).Skin is PolygonSkin skin)
+                        BoneLines.Draw(picture, view.CameraOf(mesh), skin);
                     files.WritePicture($"picture.{view.Name}", ViewPath(view), picture, cancellationToken);
                 }
 

@@ -172,7 +172,7 @@ public sealed class PolygonViewTests : IDisposable
     public void PosesAndBoxes_AreReadAndWritten()
     {
         const string Views = """
-            "views": [{ "name": "a", "pose": { "hip": ["x", 60], "leg": [[0, 0.6, 0.8], -20] }, "backs": false, "on": ["leg"] },
+            "views": [{ "name": "a", "pose": { "hip": ["x", 60], "leg": [[0, 0.6, 0.8], -20] }, "backs": false, "bones": true, "on": ["leg"] },
               { "name": "b", "box": [[0, 0, 0.8], [1, 1.5, 1]] }]
             """;
 
@@ -190,6 +190,7 @@ public sealed class PolygonViewTests : IDisposable
             Assert.Null(views[0].Box);
             Assert.Equal(new PolygonBox(new Vector3(0, 0, 0.8f), new Vector3(1, 1.5f, 1)), views[1].Box);
             Assert.True(views[1].Backs);
+            Assert.Equal((true, false), (views[0].Bones, views[1].Bones));
         }
     }
 

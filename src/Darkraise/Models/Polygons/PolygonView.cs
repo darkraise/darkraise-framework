@@ -62,6 +62,9 @@ public sealed record PolygonView(string Name)
     /// <summary>What fills the picture, in shares of the mesh's box at rest whatever the pose; the whole of it when null.</summary>
     public PolygonBox? Box { get; init; }
 
+    /// <summary>Whether the bones are drawn over the picture, those inside the mesh too.</summary>
+    public bool Bones { get; init; }
+
     /// <summary>The mesh in the view's pose.</summary>
     /// <param name="mesh">The mesh at rest.</param>
     /// <param name="cancellationToken">Stops the work.</param>

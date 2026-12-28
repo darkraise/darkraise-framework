@@ -13,7 +13,9 @@ internal sealed class SolidGrid
 {
     // The free cubes round the mesh, so that what is outside hangs together.
     private const int Rim = 2;
-    private const long MostCubes = 1 << 24;
+
+    // One cube with its rim, and a few more, so that cubes that grow come to an end.
+    private const int LeastCubes = 1_000;
 
     // Any place of the shell is then less than half a cube from one that is marked, so that no way of neighbours by their
     // sides gets through.
@@ -38,12 +40,13 @@ internal sealed class SolidGrid
     /// <summary>The cubes of a mesh.</summary>
     /// <param name="mesh">The mesh; one point at least.</param>
     /// <param name="side">The side of a cube in metres; larger when there would be too many.</param>
+    /// <param name="most">How many there may be; never fewer than hold the rim.</param>
     /// <param name="cancellationToken">Stops the work.</param>
-    public static SolidGrid Of(PolygonMesh mesh, double side, CancellationToken cancellationToken)
+    public static SolidGrid Of(PolygonMesh mesh, double side, int most, CancellationToken cancellationToken)
     {
         (Vector3 from, Vector3 to) = mesh.Bounds();
         (Double3 low, Double3 size) = (new Double3(from), new Double3(to) - new Double3(from));
-        while (Along(size.X) * Along(size.Y) * Along(size.Z) > MostCubes)
+        while (Along(size.X) * Along(size.Y) * Along(size.Z) > Math.Max(most, LeastCubes))
             side *= 1.1;
         var grid = new SolidGrid(
             side,

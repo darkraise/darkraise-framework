@@ -47,14 +47,14 @@ internal sealed class BoneHeat
     private readonly int[] _to;
     private readonly double[] _flow;
 
-    private BoneHeat(PolygonMesh mesh, PolygonSkin skin, ParallelOptions parallel)
+    private BoneHeat(PolygonMesh mesh, PolygonSkin skin, int cubes, ParallelOptions parallel)
     {
         (_mesh, _bones, _parallel) = (mesh, [.. skin.Bones], parallel);
         (_placeOf, _places) = Join(mesh);
         (Vector3 low, Vector3 high) = mesh.Bounds();
         Double3 size = new Double3(high) - new Double3(low);
         _height = Math.Max(Math.Max(size.X, size.Y), Math.Max(size.Z, 1e-6));
-        _solid = SolidGrid.Of(mesh, _height / CubesHigh, parallel.CancellationToken);
+        _solid = SolidGrid.Of(mesh, _height / CubesHigh, cubes, parallel.CancellationToken);
         _lines = Lines(skin);
         (_normals, _areas) = (new Double3[_places.Length], new double[_places.Length]);
         (_rows, _to, _flow) = Skin();
@@ -64,10 +64,11 @@ internal sealed class BoneHeat
     /// <param name="mesh">The mesh, with one point at least.</param>
     /// <param name="skin">Its bones; what they weigh now counts for nothing.</param>
     /// <param name="most">How many bones a point goes with at most, 1 to 4.</param>
+    /// <param name="cubes">How many cubes the inside of the figure may be held as.</param>
     /// <param name="parallel">How many threads, and what stops them. The result is the same for any number.</param>
-    public static JointInfluences[] Find(PolygonMesh mesh, PolygonSkin skin, int most, ParallelOptions parallel)
+    public static JointInfluences[] Find(PolygonMesh mesh, PolygonSkin skin, int most, int cubes, ParallelOptions parallel)
     {
-        var heat = new BoneHeat(mesh, skin, parallel);
+        var heat = new BoneHeat(mesh, skin, cubes, parallel);
         Nearest[] nearest = heat.FindNearest();
         return heat.Spread(nearest, most);
     }

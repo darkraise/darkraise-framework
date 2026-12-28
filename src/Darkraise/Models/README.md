@@ -158,7 +158,9 @@ programs read it: faces with as many corners as they have, normals, every UV and
 and the empty nodes as children of the mesh with place, turn and scale. The mesh is Z up; the file is Y up, Z to the front
 and in metres. Colours go in linear as they are, which suits an engine that takes them for data such as shade; `FbxReader`
 takes FBX colours for sRGB and gives other values back. A mesh without normals gets its own by point, marks are left out,
-and the same mesh gives the same bytes. Whole models with bones or clips are not written: use `GlbWriter` for them.
+and the same mesh gives the same bytes. A mesh with bones brings its skeleton under an empty node named by
+`PolygonSkin.Armature`, the weights and the bind pose; both nodes are turned upright then, and the points stay Z up. Clips
+are not written: use `GlbWriter` for a model that has some.
 
 ## Working on a mesh of any faces
 
@@ -224,9 +226,61 @@ was left out, such as a picture that is not there. `PolygonFormat.ModelExample` 
   colour layer included; the mesh's own colour layers go. How metallic it is does not count. A mesh without normals gets those of the kept one, with an edge where that has one. The map is
   for tangents as MikkTSpace gives them (`MikkTangents`), which are Unity's; those of `ModelGeometry.ComputeTangents` differ.
 
+### Changing a model with bones
+
+```csharp
+PolygonMeshFile file = PolygonMeshFile.Read(path);
+var work = new PolygonWork(file.Mesh);
+foreach (PolygonStep step in file.Steps)
+    work.Do(step);
+
+PolygonSkin skin = work.Mesh.Skin!;
+int loose = skin.Unweighted;
+using (FileStream output = File.Create(Path.Combine(folder, "new.fbx")))
+    FbxWriter.Write(work.Mesh, output);
+using (FileStream output = File.Create(Path.Combine(folder, "new.glb")))
+    GlbWriter.Write(work.Mesh.ToModel(), output);
+```
+
+A model with a skin brings it along as `PolygonMesh.Skin`: the bones, each with its place and turn in the mesh's space, and for
+each point up to four with their weights. Every step keeps both right, those above too: a place between points goes with the
+bones as they do on the mean. `PolygonFormat.GuardExample` is a whole file for the sample. The steps for it:
+
+- `BonesStep` drops bones with the pieces they carry, merges them into the bone above, renames them, hangs them elsewhere and
+  adds new ones. `PoseStep` turns bones, or aims them at a direction, and makes that the new rest. `CutStep` takes out pieces
+  by where their UVs lie.
+- `MarkStep` names faces by their bones, their material or their UVs. A mark stays with its faces, and other steps ask for it:
+  `ReduceStep.Only` and `But`, the softer edges of `SoftenStep.Crease`, and `SmoothStep.Over`.
+- `SmoothStep` makes normals that are smooth but for edges over an angle. `BacksStep` gives a face that can be seen from behind
+  a twin, looked for by rays in as many poses as are named; a closed piece gets none, nor does a face with a lining of its own.
+- `PolygonModelOptions.Apart` keeps each vertex of the file a point of its own, as rules for pieces of a picture need it, until
+  a `WeldStep`; `Leave` keeps meshes out.
+
+### Giving a figure bones
+
+```csharp
+PolygonMeshFile file = PolygonMeshFile.Read(path);
+var work = new PolygonWork(file.Mesh);
+foreach (PolygonStep step in file.Steps)
+    work.Do(step);
+
+string[] bones = [.. work.Mesh.Skin!.Bones.Select(bone => bone.Name)];
+PolygonMesh bent = file.Views[^1].Posed(work.Mesh);
+```
+
+`SkeletonStep` takes marks on a picture of a two-legged figure's front, made by a `PolygonView`: neck, head, and on one side or
+both shoulder, elbow, wrist, hip, knee, ankle and toe, in dots. Each joint lies in the middle of the figure at its mark; hips,
+spine and collar bones are placed between, and fingers get three bones from marks of knuckle and tip on a picture of the hand.
+Nothing is guessed from the shape alone: that does not hold for any figure that comes. `WeightsStep` finds the weights, as
+Baran and Popović describe it: each place of the skin goes with the bone that has the shortest way to it inside the figure, and heat
+spreads that over the skin. `PolygonFormat.RigExample` is a whole file for the sample.
+
+`PolygonView` is a picture of the mesh from any side, with or without perspective: `ModelOf` gives what is drawn and `CameraOf`
+the camera for `SoftwareRenderer`. It may show a pose, be framed by some bones or by a part of the mesh's box, and leave out
+faces seen from behind, as a game does. `dlender mesh` draws the bones over it when `Bones` is set.
+
 A step that cannot be done throws `MalformedFileException`, and one past `PolygonLimits` `ModelLimitExceededException`; both name
-the step by its number. `PolygonView` is a picture of the mesh from any side, with or without perspective: `CameraOf` gives the
-camera for `SoftwareRenderer`.
+the step by its number.
 
 ## Rendering a model
 
@@ -538,8 +592,8 @@ a `CancellationToken` as well. The files a parts file names are opened by the ca
 beside the file, which does not keep a path inside that folder: give untrusted files to the overload with the function.
 
 A mesh file is held by `PolygonLimits`: 64 MB, 256 MB and 2,000,000 FBX records for a model it names, 1,000,000 points and corners, after rounding too, 8
-UV and 4 colour layers, 64 materials and marks, 4,096 nodes, 16 steps, 3 levels, 1,024 rays, and pictures of 8,192 texels a
-side. A bake and `dlender mesh --picture` open pictures of 268,435,456 pixels together at most (`PolygonMesh.CheckPictures`). Each is checked before memory is taken for it, an error
+UV and 4 colour layers, 64 materials and marks, 4,096 nodes, 512 bones, 16 steps, 64 poses, 3 levels, 1,024 rays, and pictures of 8,192 texels a
+side. The inside of a figure is held as 16,777,216 cubes at most, which grow for a larger one. A bake and `dlender mesh --picture` open pictures of 268,435,456 pixels together at most (`PolygonMesh.CheckPictures`). Each is checked before memory is taken for it, an error
 names its place in the file (`steps[0].levels`) and, for an unknown key or step, the nearest known one, and every step
 hears a `CancellationToken`. The model and the pictures it names are looked for from its own folder, which does not keep a path
 inside that folder, or by a whole path of this computer; a path of the network or of a device is refused.

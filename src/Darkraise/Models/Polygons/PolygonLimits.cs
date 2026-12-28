@@ -60,6 +60,12 @@ public sealed record PolygonLimits
     /// <summary>The most poses in a file, those of its steps and of its views together.</summary>
     public int MaxPoses { get; init; } = 64;
 
+    /// <summary>
+    /// The most cubes that <see cref="SkeletonStep"/> and <see cref="WeightsStep"/> hold the room of a figure as, each about
+    /// forty bytes at worst. A figure that has more gets larger ones, and is not refused.
+    /// </summary>
+    public int MaxCubes { get; init; } = 1 << 24;
+
     /// <summary>The largest picture file that dresses a mesh, in bytes.</summary>
     public long MaxPictureBytes { get; init; } = 64 * 1024 * 1024;
 

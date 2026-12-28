@@ -32,6 +32,9 @@ internal sealed class FigureJoints
     private readonly SolidGrid _solid;
     private readonly double _floor;
     private readonly double _height;
+
+    // The bones that were there and stay.
+    private HashSet<string> _there = [];
     private readonly Dictionary<string, Double3> _at = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DoubleTurn> _turn = new(StringComparer.Ordinal);
 
@@ -40,14 +43,14 @@ internal sealed class FigureJoints
     private Double3 _front;
     private static readonly Double3 Up = new(0, 0, 1);
 
-    private FigureJoints(PolygonMesh mesh, SkeletonStep step, CancellationToken cancellationToken)
+    private FigureJoints(PolygonMesh mesh, SkeletonStep step, PolygonLimits limits, CancellationToken cancellationToken)
     {
         (_mesh, _step, _cancellationToken) = (mesh, step, cancellationToken);
         _marks = step.Marks.ToDictionary(mark => mark.Key, mark => mark.Value, StringComparer.Ordinal);
         _camera = step.View.CameraOf(mesh);
         (Vector3 low, Vector3 high) = mesh.Bounds();
         (_floor, _height) = (low.Z, (double)high.Z - low.Z);
-        _solid = SolidGrid.Of(mesh, _height / CubesHigh, cancellationToken);
+        _solid = SolidGrid.Of(mesh, _height / CubesHigh, limits.MaxCubes, cancellationToken);
         (double sin, double cos) = Math.SinCos(double.DegreesToRadians(step.View.Turn));
         (_left, _front) = (new(cos, sin, 0), new(sin, -cos, 0));
     }
@@ -62,7 +65,8 @@ internal sealed class FigureJoints
         bool body = JointMarks.HasBody(marks);
         if (WrongView(step.View, body) is (string key, string why))
             throw new BoneException(key, why);
-        if (wanted.Length + (body ? 0 : there.Length) is int count && count > limits.MaxBones)
+        var known = there.Where(_ => !body).Select(bone => bone.Name).ToHashSet(StringComparer.Ordinal);
+        if (known.Count + wanted.Count(one => !known.Contains(one.Bone)) is int count && count > limits.MaxBones)
             throw new ModelLimitExceededException($"there would be {count} bones, allowed are {limits.MaxBones}");
         foreach ((string mark, Vector2 at) in step.Marks)
         {
@@ -74,7 +78,7 @@ internal sealed class FigureJoints
         (Vector3 low, Vector3 high) = mesh.Points.Length > 0 ? mesh.Bounds() : default;
         if (!(high.Z - low.Z > 1e-6f))
             throw new BoneException("marks", "the mesh has no height, so there is no figure to mark");
-        var joints = new FigureJoints(mesh, step, cancellationToken);
+        var joints = new FigureJoints(mesh, step, limits, cancellationToken);
         if (body)
             joints.PlaceBody();
         else
@@ -100,7 +104,21 @@ internal sealed class FigureJoints
 
     private PolygonSkin Skin((string Bone, string? Parent)[] wanted, PolygonSkin? old)
     {
-        PolygonBone[] before = [.. old?.Bones ?? []];
+        // A finger that is marked anew keeps its bones, in their new places.
+        var again = wanted.Select(one => one.Bone).Where(_there.Contains).ToHashSet(StringComparer.Ordinal);
+        PolygonBone[] before =
+        [
+            .. (old?.Bones ?? []).Select(bone =>
+                again.Contains(bone.Name)
+                    ? bone with
+                    {
+                        Place = _at[bone.Name].ToSingle(),
+                        Turn = _turn[bone.Name].ToSingle(),
+                    }
+                    : bone
+            ),
+        ];
+        wanted = [.. wanted.Where(one => !again.Contains(one.Bone))];
         var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (PolygonBone bone in before)
             numbers.Add(bone.Name, numbers.Count);
@@ -125,6 +143,7 @@ internal sealed class FigureJoints
 
     private void Take(PolygonBone[] there)
     {
+        _there = [.. there.Select(bone => bone.Name)];
         foreach (PolygonBone bone in there)
         {
             _at[bone.Name] = new Double3(bone.Place);
@@ -197,16 +216,16 @@ internal sealed class FigureJoints
     {
         foreach (string side in JointMarks.Sides.Where(side => JointMarks.FingerSide(_marks.Keys, side) == side))
         {
-            foreach (string finger in JointMarks.FingersOf(_marks.Keys, side))
+            foreach (string finger in JointMarks.FingersOf(_marks.Keys, side, _there))
             {
                 (string knuckle, string tip) = (JointMarks.Knuckle(side, finger), JointMarks.Tip(side, finger));
-                (Double3 from, Double3 to) = (Marked(knuckle), Marked(tip));
+                (Double3 from, Double3 to) = (Marked(knuckle, seen: true), Marked(tip, seen: true));
                 for (int i = 0; i < JointMarks.Joints; i++)
                 {
                     // Where the line leaves a bent finger the place between counts.
                     Vector2 mark = Vector2.Lerp(_marks[knuckle], _marks[tip], (float)Finger[i]);
                     _at[JointMarks.Finger(side, finger, i + 1)] =
-                        i == 0 ? from : Seen(mark) ?? (from + ((to - from) * Finger[i]));
+                        i == 0 ? from : Seen(mark, seen: true) ?? (from + ((to - from) * Finger[i]));
                 }
 
                 _at[tip] = to;
@@ -216,7 +235,7 @@ internal sealed class FigureJoints
         foreach (string side in JointMarks.Sides.Where(side => JointMarks.FingerSide(_marks.Keys, side) != side))
         {
             string marked = JointMarks.Other(side);
-            foreach (string finger in JointMarks.FingersOf(_marks.Keys, side))
+            foreach (string finger in JointMarks.FingersOf(_marks.Keys, side, _there))
             {
                 for (int i = 1; i <= JointMarks.Joints; i++)
                     Mirror(JointMarks.Finger(marked, finger, i), JointMarks.Finger(side, finger, i));
@@ -268,7 +287,7 @@ internal sealed class FigureJoints
             Double3[] knuckles =
             [
                 .. JointMarks
-                    .FingersOf(_marks.Keys, side)
+                    .FingersOf(_marks.Keys, side, _there)
                     .Where(finger => finger != JointMarks.Fingers[0])
                     .Select(finger => _at[JointMarks.Finger(side, finger, 1)]),
             ];
@@ -286,7 +305,7 @@ internal sealed class FigureJoints
     {
         foreach (string side in JointMarks.Sides)
         {
-            foreach (string finger in JointMarks.FingersOf(_marks.Keys, side))
+            foreach (string finger in JointMarks.FingersOf(_marks.Keys, side, _there))
             {
                 DoubleTurn turn = _turn[side + "Hand"];
                 for (int i = 1; i <= JointMarks.Joints; i++)
@@ -319,10 +338,16 @@ internal sealed class FigureJoints
     private Double3 Outwards(string side) => side == JointMarks.Left ? _left : _left * -1;
 
     /// <summary>The middle of the figure at a mark, or at its mirror image.</summary>
-    private Double3 Marked(string mark)
+    /// <param name="mark">The name of the mark.</param>
+    /// <param name="seen">
+    /// Whether it lies in what the picture shows there. A finger does, whatever is behind it; the body goes on under its
+    /// clothes, so there the longest way inside counts.
+    /// </param>
+    private Double3 Marked(string mark, bool seen = false)
     {
         if (_marks.TryGetValue(mark, out Vector2 at))
-            return Seen(at) ?? throw JointMarks.Refuse(mark, $"it lies beside the figure on the picture '{_step.View.Name}'");
+            return Seen(at, seen)
+                ?? throw JointMarks.Refuse(mark, $"it lies beside the figure on the picture '{_step.View.Name}'");
         string side = mark.StartsWith(JointMarks.Left, StringComparison.Ordinal) ? JointMarks.Left : JointMarks.Right;
         string marked = JointMarks.Other(side) + mark[side.Length..];
         Vector2 other = _marks[marked];
@@ -335,17 +360,22 @@ internal sealed class FigureJoints
 
     private double Reach => (new Double3(_mesh.Bounds().To) - new Double3(_mesh.Bounds().From)).Length();
 
-    private Double3? Seen(Vector2 mark)
+    private Double3? Seen(Vector2 mark, bool seen = false)
     {
         Ray ray = ModelPicking.RayThrough(_camera, mark.X, mark.Y, _step.View.Size, _step.View.Size);
-        return Middle(new Double3(PolygonMesh.ZUp(ray.Origin)), new Double3(PolygonMesh.ZUp(ray.Direction)).Unit(), _camera.Far);
+        return Middle(
+            new Double3(PolygonMesh.ZUp(ray.Origin)),
+            new Double3(PolygonMesh.ZUp(ray.Direction)).Unit(),
+            _camera.Far,
+            seen
+        );
     }
 
     /// <summary>
-    /// The middle of the longest way that a line goes inside the figure, or null when it passes the figure by more than a
-    /// cube.
+    /// The middle of the longest way that a line goes inside the figure, or of the first one, or null when it passes the figure
+    /// by more than a cube.
     /// </summary>
-    private Double3? Middle(Double3 from, Double3 way, double reach)
+    private Double3? Middle(Double3 from, Double3 way, double reach, bool first = false)
     {
         if (Longest(from) is not (double start, double end))
         {
@@ -384,8 +414,10 @@ internal sealed class FigureJoints
                     continue;
                 }
 
-                if (begun is double first && at - first > most)
-                    (longest, most) = ((first, at - step), at - first);
+                if (begun is double entered && at - entered > most)
+                    (longest, most) = ((entered, at - step), at - entered);
+                if (first && most > _solid.Side)
+                    break;
                 begun = null;
             }
 

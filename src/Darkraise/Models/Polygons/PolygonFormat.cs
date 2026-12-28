@@ -74,6 +74,7 @@ public static class PolygonFormat
         "backs",
         "on",
         "box",
+        "bones",
     ];
     internal static readonly string[] SoftenKeys = ["do", "levels", "clamp", "crease"];
     internal static readonly string[] CreaseKeys = ["angle", "soft"];
@@ -146,8 +147,61 @@ public static class PolygonFormat
         """;
 
     /// <summary>
-    /// The page of <c>dlender format mesh</c>: what a mesh file is, its keys with their ranges, <see cref="Example"/> and
-    /// <see cref="ModelExample"/>.
+    /// A whole mesh file for a finished model with bones, <c>guard.glb</c> beside it: a cape and a sword gone, a bone renamed and
+    /// one added, the arms out, rounded with its edges kept, lighter but for the head, and with backs where one is seen.
+    /// </summary>
+    public const string GuardExample = """
+        {
+          "version": 1,
+          "model": "guard.glb",
+          "leave": ["Sword"],
+          "steps": [
+            { "do": "bones", "drop": ["Cape"], "rename": { "Bip Head": "Head" },
+              "add": [{ "name": "LeftHandSocket", "parent": "LeftHand", "at": [0.36, 0, 0.9] }] },
+            { "do": "pose", "rest": true, "aim": {
+              "LeftArm": { "with": ["LeftForeArm"], "to": [1, 0, 0] }, "LeftForeArm": { "with": ["LeftHand"], "to": [1, 0, 0] },
+              "RightArm": { "with": ["RightForeArm"], "to": [-1, 0, 0] }, "RightForeArm": { "with": ["RightHand"], "to": [-1, 0, 0] } } },
+            { "do": "mark", "as": "head", "bones": ["Head"], "below": true },
+            { "do": "soften", "levels": 1, "crease": { "angle": 55, "soft": { "head": 0.25 } } },
+            { "do": "reduce", "share": 0.5, "but": "head" },
+            { "do": "smooth", "angle": 50, "over": { "head": "both" } },
+            { "do": "backs", "offset": 0.0015, "poses": [{}, { "Head": ["z", 40] }] }
+          ],
+          "views": [
+            { "name": "front" },
+            { "name": "nod", "turn": 40, "on": ["Head"], "pose": { "Head": ["x", 25] }, "backs": false }
+          ]
+        }
+        """;
+
+    /// <summary>
+    /// A whole mesh file that gives a figure without bones, <c>figure.glb</c> beside it, a skeleton and weights: its left side
+    /// marked on a picture of its front, two fingers on one of the hand from above.
+    /// </summary>
+    public const string RigExample = """
+        {
+          "version": 1,
+          "model": "figure.glb",
+          "views": [
+            { "name": "front", "size": 1000, "parallel": true, "fit": "front" },
+            { "name": "hand", "size": 1000, "parallel": true, "up": 90, "fit": "front", "box": [[0.88, 0, 0.7], [1, 1, 0.8]], "room": 1 },
+            { "name": "bones", "size": 1000, "bones": true },
+            { "name": "bent", "turn": 30, "pose": { "LeftArm": ["y", 60], "LeftForeArm": ["y", 40], "RightUpLeg": ["x", -60], "RightLeg": ["x", 70] } }
+          ],
+          "steps": [
+            { "do": "skeleton", "view": "front", "marks": {
+              "neck": [500, 205], "head": [500, 157], "LeftShoulder": [605, 262], "LeftElbow": [738, 262], "LeftWrist": [871, 262],
+              "LeftHip": [548, 571], "LeftKnee": [552, 748], "LeftAnkle": [557, 910], "LeftToe": [557, 957] } },
+            { "do": "skeleton", "view": "hand", "marks": {
+              "LeftIndexKnuckle": [482, 733], "LeftIndexTip": [976, 733], "LeftPinkyKnuckle": [482, 288], "LeftPinkyTip": [976, 288] } },
+            { "do": "weights" }
+          ]
+        }
+        """;
+
+    /// <summary>
+    /// The page of <c>dlender format mesh</c>: what a mesh file is, its keys with their ranges, <see cref="Example"/>,
+    /// <see cref="ModelExample"/>, <see cref="GuardExample"/> and <see cref="RigExample"/>.
     /// </summary>
     public const string Page = $$"""
         mesh - the file of dlender mesh
@@ -245,6 +299,9 @@ public static class PolygonFormat
                          the pose; everything when missing
           box            [[0, 0, 0.8], [1, 1, 1]] in place of on: two corners of the part that fills the picture, in shares of
                          the mesh's box at rest, whatever the pose; -1 to 2, so that it may reach beyond
+          bones          true or false: whether the bones are drawn over the picture, though they lie inside: a dot for each
+                         joint and a line to the bones that hang on it, blue on the figure's left, orange on its right,
+                         green between; false when missing
 
         Step soften: rounds the mesh as Catmull-Clark does. Every face becomes one square for each of its corners, so points
         and faces grow about four times a level. Rims are rounded along themselves, corners of a rim stay.
@@ -428,20 +485,29 @@ public static class PolygonFormat
           neck           where the neck begins, between the collar bones
           head           where the skull sits on the neck, at the height of the jaw's corners
           LeftShoulder   the middle of the shoulder's joint. So LeftElbow, LeftWrist and Right… for the others
-          LeftHip        where the thigh turns, below the belt and beside the middle. So LeftKnee, LeftAnkle, Right…
-          LeftToe        the ball of the foot, where the toes bend
+          LeftHip        where the thigh turns, beside the middle and a little higher than where the legs part; clothes make
+                         it look lower. So LeftKnee, LeftAnkle, Right…
+          LeftToe        the ball of the foot, where the toes bend. On the front picture only its place from side to side
+                         and its height count; how far forward it lies is found from the foot's length
 
-        Marks of fingers, in the same step or in one more behind it, for which a picture where they lie side by side is best,
-        such as from above with a box round the hand; a hand of which nothing is marked is mirrored from the other:
-          LeftIndexKnuckle, LeftIndexTip    where the finger leaves the hand, and its end; both or none. So Thumb, Middle, Ring,
-                         Pinky, and Right…. A finger gets three bones; without marks the hand is one bone
+        Marks of fingers, in the same step or in one more behind it. They need a picture where they lie side by side: for arms
+        that are out one from above, for arms that hang one from before and beside, such as turn 45 and up 10, each with a box
+        round the hand, "size" 1000 or more and "room" 1. A joint lies in the middle of what the picture shows at the mark, so a
+        hand may hang before a leg. A hand of which nothing is marked is mirrored from the other when it has no fingers yet; so
+        one hand is enough, and to mark both on pictures of their own give each a step:
+          LeftIndexKnuckle, LeftIndexTip    where the finger turns against the palm, which is a little behind where the skin
+                         between two fingers ends, and the finger's end; both or none. So Thumb, Middle, Ring, Pinky, and
+                         Right…. A finger gets three bones. A hand that is one lump, as a fist or a mitten, is best left
+                         without: it is one bone then
+
+        To see where all joints came to lie, draw them: a view with "bones": true, from the front, from the side, and of a hand.
 
         The bones: Hips, Spine, Spine1, Spine2, Neck, Head, and with Left or Right before each Shoulder, Arm, ForeArm, Hand,
         UpLeg, Leg, Foot, ToeBase, HandIndex1 to HandIndex3 and so on. Each looks along its Y to the next one.
 
         Step weights: finds how much each point goes with which bone, from where the bones lie in the figure. A place goes with
-        the bone that has the shortest way to it inside the figure, so a skirt goes with the hips and not with the legs in it,
-        and at a joint one bone passes smoothly into the next. Weights that were there go. A piece that touches nothing goes
+        the bone that has the shortest way to it inside the figure, so the top of a skirt goes with the hips and its hem with
+        the thigh that is near, and at a joint one bone passes smoothly into the next. Weights that were there go. A piece that touches nothing goes
         with the bone nearest to it. Do it while the figure stands with its arms off its body, before pose, soften and reduce.
           do             "weights"
           bones          1 to 4, how many bones a point goes with at most; 4 when missing
@@ -462,6 +528,22 @@ public static class PolygonFormat
         Example, chair.json beside chair.glb; dlender mesh chair.json --fbx new.fbx --colour new-colour.png --normals new-normals.png
         --picture new.png, which writes new-front.png and new-side.png:
         {{ModelExample}}
+
+        Example of a model with bones, guard.json beside guard.glb; dlender mesh guard.json --glb new.glb --picture new.png:
+        {{GuardExample}}
+
+        How to give a figure bones. It stands upright, looks along -y, and its arms are off its body:
+        1. Name the model and a view of its front alone, no steps, and look at the picture: dlender mesh figure.json --picture
+           figure.png writes figure-front.png. Is a joint hidden or the picture small, make it larger or add a view.
+        2. Write the dots of the marks down. A joint is in the middle of its limb, not on its rim, and under the clothes.
+        3. Add skeleton and weights, a view with "bones": true from the front and one from the side, and one or two with a pose
+           that bends elbows and knees by 60 or more. Look at them: a bone beside its limb, or a limb that bends beside its
+           joint, is a mark to be moved.
+        4. Fingers last: a view of the hand, a step skeleton with their marks before weights, and a view on the hand with
+           "bones": true and one with the fingers bent. LeftHandIndex1 to 3 bend about the axis across the palm.
+
+        Example, figure.json beside figure.glb; dlender mesh figure.json --fbx new.fbx --picture new.png:
+        {{RigExample}}
 
         """;
 }

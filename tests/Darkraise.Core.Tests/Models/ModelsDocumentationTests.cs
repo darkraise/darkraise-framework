@@ -12,6 +12,7 @@ using Darkraise.Models.Rendering;
 using Darkraise.Models.Rigging;
 using Darkraise.Tests.Models.Comparing;
 using Darkraise.Tests.Models.Painting;
+using Darkraise.Tests.Models.Polygons;
 using Darkraise.Tests.Models.Rigging;
 using static Darkraise.Tests.Models.GltfTestFiles;
 
@@ -29,6 +30,8 @@ public sealed class ModelsDocumentationTests : IDisposable
     [InlineData("## Writing FBX", "fbx")]
     [InlineData("## Working on a mesh of any faces", "mesh")]
     [InlineData("### Making a finished model lighter", "lighter")]
+    [InlineData("### Changing a model with bones", "guard")]
+    [InlineData("### Giving a figure bones", "figure")]
     [InlineData("## Rendering a model", "render")]
     [InlineData("## Animating a model", "animate")]
     [InlineData("## Measuring reference pictures", "look")]
@@ -150,6 +153,119 @@ public sealed class ModelsDocumentationTests : IDisposable
         );
         Assert.Equal("chair", made.Name);
         Assert.True(File.Exists(Path.Combine(folder, "new-colour.png")) && File.Exists(Path.Combine(folder, "new-normals.png")));
+    }
+
+    [Fact]
+    public void ReadmeGuardSample()
+    {
+        string folder = _folder.FullName;
+        string path = Path.Combine(folder, "guard.json");
+        File.WriteAllText(path, PolygonFormat.GuardExample);
+        WriteGuard(Path.Combine(folder, "guard.glb"));
+
+        // README:guard
+        PolygonMeshFile file = PolygonMeshFile.Read(path);
+        var work = new PolygonWork(file.Mesh);
+        foreach (PolygonStep step in file.Steps)
+            work.Do(step);
+
+        PolygonSkin skin = work.Mesh.Skin!;
+        int loose = skin.Unweighted;
+        using (FileStream output = File.Create(Path.Combine(folder, "new.fbx")))
+            FbxWriter.Write(work.Mesh, output);
+        using (FileStream output = File.Create(Path.Combine(folder, "new.glb")))
+            GlbWriter.Write(work.Mesh.ToModel(), output);
+        // README:end
+
+        Assert.Equal(0, loose);
+        string[] bones = [.. skin.Bones.Select(bone => bone.Name)];
+        Assert.Contains("Head", bones);
+        Assert.Contains("LeftHandSocket", bones);
+        Assert.DoesNotContain("Cape", bones);
+        Vector3 along = skin.Bones[Array.IndexOf(bones, "LeftHand")].Place - skin.Bones[Array.IndexOf(bones, "LeftArm")].Place;
+        Assert.True(Vector3.Normalize(along).X > 0.999f, $"the arm points to {along}");
+        // Neither the cape behind it nor the sword before it is left.
+        Assert.All(work.Mesh.Points.ToArray(), point => Assert.InRange(point.Y, -0.3f, 0.3f));
+        Assert.True(work.Mesh.TriangleCount < new SoftenStep(1, []).Run(file.Mesh).TriangleCount);
+        foreach (string made in new[] { "new.fbx", "new.glb" })
+        {
+            Model read = ModelReaderRegistry.CreateDefault().ReadFile(Path.Combine(folder, made));
+            Assert.Equal(bones.Length, Assert.Single(read.Skins).Joints.Count);
+        }
+    }
+
+    [Fact]
+    public void ReadmeFigureSample()
+    {
+        string path = Path.Combine(_folder.FullName, "figure.json");
+        File.WriteAllText(path, PolygonFormat.RigExample);
+        TubeFigure figure = TubeFigure.Make(fingers: true);
+        using (FileStream made = File.Create(Path.Combine(_folder.FullName, "figure.glb")))
+            GlbWriter.Write(figure.Mesh.ToModel(), made);
+
+        // The example's marks are those that an agent would write down for this figure.
+        foreach (SkeletonStep step in PolygonMeshFile.Read(path).Steps.OfType<SkeletonStep>())
+        {
+            Assert.Equal(
+                string.Join(", ", step.Marks.Select(mark => figure.Dot(mark.Key, step.View)).Select(at => $"{at.X:0} {at.Y:0}")),
+                string.Join(", ", step.Marks.Select(mark => $"{mark.Value.X:0} {mark.Value.Y:0}"))
+            );
+        }
+
+        // README:figure
+        PolygonMeshFile file = PolygonMeshFile.Read(path);
+        var work = new PolygonWork(file.Mesh);
+        foreach (PolygonStep step in file.Steps)
+            work.Do(step);
+
+        string[] bones = [.. work.Mesh.Skin!.Bones.Select(bone => bone.Name)];
+        PolygonMesh bent = file.Views[^1].Posed(work.Mesh);
+        // README:end
+
+        Assert.Equal(22 + 12, bones.Length);
+        Assert.Equal(0, work.Mesh.Skin!.Unweighted);
+        // The left hand is lowered, the right foot goes back or up.
+        Assert.True(bent.Points.ToArray().Max(point => point.X) < 0.9f);
+    }
+
+    /// <summary>A made-up guard: a figure of tubes with its arms down, a cape on a bone of its own, a sword apart.</summary>
+    private static void WriteGuard(string path)
+    {
+        TubeFigure figure = TubeFigure.Make(armsDown: true);
+        PolygonMesh rigged = new WeightsStep(4).Run(new SkeletonStep(TubeFigure.Front, figure.Dots()).Run(figure.Mesh));
+        PolygonSkin skin = rigged.Skin!;
+        PolygonBone[] bones =
+        [
+            .. skin.Bones.Select(bone => bone.Name == "Head" ? bone with { Name = "Bip Head" } : bone),
+            new PolygonBone("Cape", 3, new Vector3(0, 0.35f, 1.5f), Quaternion.Identity),
+        ];
+        PolygonMesh cape = Polygons.Polygons.Of(
+            [new(-0.2f, 0.35f, 1.5f), new(0.2f, 0.35f, 1.5f), new(0.2f, 0.4f, 0.6f), new(-0.2f, 0.4f, 0.6f)],
+            [0, 1, 2, 3]
+        );
+        PolygonMesh both = Polygons.Polygons.Together([figure.Mesh, cape]);
+        both = both.With(
+            skin: new PolygonSkin
+            {
+                Bones = bones,
+                Weights = skin
+                    .Weights.ToArray()
+                    .Concat(Enumerable.Repeat(new JointInfluences((ushort)(bones.Length - 1), 0, 0, 0, Vector4.UnitX), 4))
+                    .ToArray(),
+            }
+        );
+        Model guard = both.ToModel();
+        Model sword = TubeFigure.Tube(new(0.4f, -0.5f, 1), new(0.4f, -1.2f, 1), 0.02f).ToModel();
+        guard = new Model
+        {
+            Meshes = [.. guard.Meshes, sword.Meshes[0]],
+            Nodes = [.. guard.Nodes, new ModelNode { Name = "Sword", Mesh = guard.Meshes.Count }],
+            SceneRoots = [.. guard.SceneRoots, guard.Nodes.Count],
+            Materials = guard.Materials,
+            Skins = guard.Skins,
+        };
+        using FileStream made = File.Create(path);
+        GlbWriter.Write(guard, made);
     }
 
     private string WriteTriangle()

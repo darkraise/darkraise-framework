@@ -224,7 +224,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             throw node.Refuse($"without size a picture is {UsualView} texels wide, allowed are {limits.MaxTexels}");
         FileNode? on = node.Find("on");
         FileNode? box = node.Find("box");
-        if ((node.Find("pose") ?? on) is FileNode bent)
+        if ((node.Find("pose") ?? on ?? DrawnBones()) is FileNode bent)
             state.NeedBones(bent);
         if (on is FileNode wanted && box is not null)
             throw wanted.Refuse("'box' says already what fills the picture");
@@ -234,6 +234,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         {
             Pose = ReadTurns(node.Find("pose"), state.Bones),
             Backs = node.Find("backs")?.Flag() ?? true,
+            Bones = node.Find("bones")?.Flag() ?? false,
             On = on is null ? [] : KnownNames(on, [.. state.Bones.Select(bone => bone.Name)], "bone"),
             Box = box is FileNode part ? ReadBox(part) : null,
             Turn = node.Find("turn")?.Number(-360, 360) ?? 0,
@@ -245,6 +246,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             Fit = One("fit", "sphere", "front") ? PolygonFit.Front : PolygonFit.Sphere,
             Room = node.Find("room")?.Number(1, 10) ?? 1.05,
         };
+
+        FileNode? DrawnBones() => node.Find("bones") is FileNode drawn && drawn.Flag() ? drawn : null;
 
         // Whether the key says the second of two words; the first is the usual one.
         bool One(string key, string usual, string other)
@@ -581,6 +584,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 WriteTurns("pose", view.Pose);
             if (!view.Backs)
                 json.WriteBoolean("backs", false);
+            if (view.Bones)
+                json.WriteBoolean("bones", true);
             if (view.On.Count > 0)
                 Names("on", view.On);
             if (view.Box is PolygonBox box)

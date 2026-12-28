@@ -310,7 +310,7 @@ public sealed class PolygonWorkTests
         // A cube inside another faces a way it cannot be seen from; its own ray leaves through the outer one.
         PolygonMeasures nested = PolygonMeasures.Of(Together(cube, inner));
         Assert.Equal(24, nested.Edges);
-        Assert.Equal(.2, nested.Inward, 1e-6);
+        Assert.Equal(0.2, nested.Inward, 1e-6);
         Assert.Equal(new PolygonMeasures(12, 8, 0), PolygonMeasures.Of(Grid(2, 2)));
         Assert.Throws<OperationCanceledException>(() => PolygonMeasures.Of(cube, new CancellationToken(canceled: true)));
     }

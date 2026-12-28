@@ -192,16 +192,19 @@ public sealed class DlenderMeshTests : IDisposable
               { "name": "rest", "size": 32, "light": "flat", "ground": "clear", "parallel": true, "backs": false },
               { "name": "turned", "size": 32, "light": "flat", "ground": "clear", "parallel": true, "pose": { "pole": ["z", 180] }, "backs": false },
               { "name": "behind", "size": 32, "light": "flat", "ground": "clear", "parallel": true, "pose": { "pole": ["z", 180] } },
-              { "name": "on", "size": 32, "light": "flat", "ground": "clear", "parallel": true, "backs": false, "on": ["pole"], "fit": "front", "room": 1 }] }
+              { "name": "on", "size": 32, "light": "flat", "ground": "clear", "parallel": true, "backs": false, "on": ["pole"], "fit": "front", "room": 1 },
+              { "name": "bone", "size": 32, "light": "flat", "ground": "clear", "parallel": true, "pose": { "pole": ["z", 180] }, "backs": false, "bones": true }] }
             """
         );
 
         (int code, JsonElement answer) = Run("mesh", file, "--picture", In("flag.png"));
 
         Assert.True(code == 0, answer.ToString());
-        Assert.Equal(4, answer.GetProperty("files").EnumerateObject().Count());
+        Assert.Equal(5, answer.GetProperty("files").EnumerateObject().Count());
         Assert.InRange(Shown("rest"), 400, 600);
         Assert.Equal(0, Shown("turned"));
+        // Of the bone alone its joint is seen, a dot with its rim.
+        Assert.InRange(Shown("bone"), 9, 40);
         Assert.Equal(Shown("rest"), Shown("behind"), 40.0);
         Assert.Equal(32 * 32, Shown("on"));
 
@@ -428,7 +431,10 @@ public sealed class DlenderMeshTests : IDisposable
         [
             .. page.Split("\n{").Skip(1).Select(rest => "{" + rest[..(rest.IndexOf("\n}", StringComparison.Ordinal) + 2)]),
         ];
-        Assert.Equal(2, examples.Length);
+        // The last two are built by ModelsDocumentationTests, which has the models for them.
+        Assert.Equal(4, examples.Length);
+        Assert.Equal(PolygonFormat.GuardExample.ReplaceLineEndings("\n"), examples[2]);
+        Assert.Equal(PolygonFormat.RigExample.ReplaceLineEndings("\n"), examples[3]);
         (int code, JsonElement answer) = Run("mesh", Write("gutter.json", examples[0]), "--fbx", In("gutter.fbx"));
 
         Assert.True(code == 0, answer.ToString());

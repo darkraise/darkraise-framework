@@ -69,7 +69,7 @@ internal static class JointMarks
 
     public static string Other(string side) => side == Left ? Right : Left;
 
-    /// <summary>The bones that some marks lead to: which are new and what they hang on.</summary>
+    /// <summary>The bones that some marks lead to and what they hang on; of a finger, some may be there already.</summary>
     /// <param name="marks">The names of the marks, one at least.</param>
     /// <param name="there">The names of the bones the mesh has.</param>
     /// <exception cref="BoneException">A mark is unknown, given twice or missing, or there is no hand for a finger.</exception>
@@ -85,6 +85,8 @@ internal static class JointMarks
         }
 
         bool body = HasBody(given);
+        // Those that were there go for the bones of a body.
+        IReadOnlyCollection<string> fingers = body ? [] : there;
         var bones = new List<(string, string?)>();
         if (body)
         {
@@ -102,7 +104,7 @@ internal static class JointMarks
 
         foreach (string side in Sides)
         {
-            foreach (string finger in FingersOf(given, side))
+            foreach (string finger in FingersOf(given, side, fingers))
             {
                 if (!given.Contains(Knuckle(FingerSide(given, side), finger)))
                     throw Refuse(Tip(side, finger), $"'{Knuckle(side, finger)}' is missing beside it");
@@ -115,8 +117,6 @@ internal static class JointMarks
                 for (int joint = 1; joint <= Joints; joint++)
                 {
                     string bone = Finger(side, finger, joint);
-                    if (!body && there.Contains(bone))
-                        throw Refuse(named, $"a bone named '{bone}' is there already");
                     bones.Add((bone, joint == 1 ? hand : Finger(side, finger, joint - 1)));
                 }
             }
@@ -142,8 +142,17 @@ internal static class JointMarks
     public static string FingerSide(IReadOnlyCollection<string> marks, string side) =>
         Marked(marks, side).Length > 0 ? side : Other(side);
 
-    /// <summary>The fingers a hand gets.</summary>
-    public static string[] FingersOf(IReadOnlyCollection<string> marks, string side) => Marked(marks, FingerSide(marks, side));
+    /// <summary>
+    /// The fingers a hand gets: those marked on it, or else those of the other hand, unless it has fingers from before.
+    /// </summary>
+    /// <param name="marks">The names of the marks.</param>
+    /// <param name="side">The hand's side.</param>
+    /// <param name="there">The bones that were there and stay.</param>
+    public static string[] FingersOf(IReadOnlyCollection<string> marks, string side, IReadOnlyCollection<string> there)
+    {
+        string from = FingerSide(marks, side);
+        return from != side && Fingers.Any(finger => there.Contains(Finger(side, finger, 1))) ? [] : Marked(marks, from);
+    }
 
     private static string[] Marked(IReadOnlyCollection<string> marks, string side) =>
         [.. Fingers.Where(finger => marks.Contains(Knuckle(side, finger)) || marks.Contains(Tip(side, finger)))];

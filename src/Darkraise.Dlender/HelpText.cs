@@ -82,8 +82,9 @@ internal static class HelpText
             keep and bake (the look of the mesh as it was, as pictures for what became of it), unwrap (a place for every
             triangle on one sheet), place (height and floor); for a mesh with bones bones (drops, merges, renames and adds
             them), pose (bends the mesh), cut (takes pieces out), mark (marks faces for a later step), smooth (normals by
-            angle) and backs (faces seen from behind get a twin).
-            dlender format mesh explains every key and shows a whole small file.
+            angle) and backs (faces seen from behind get a twin); for a two-legged figure without bones skeleton (bones from
+            joints marked on a picture that this command drew) and weights (finds which bone moves which point).
+            dlender format mesh explains every key, how to mark a figure, and shows four whole files.
             --out-mesh <file>    the mesh as a mesh file again, without steps
             --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres; one with bones brings
                                  its skeleton under an empty node, the weights and the bind pose

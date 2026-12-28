@@ -168,8 +168,8 @@ public sealed class BoneWeightsTests
         PolygonMesh figure = Figure();
         var step = new WeightsStep();
 
-        PolygonMesh one = step.Run(figure, new ParallelOptions { MaxDegreeOfParallelism = 1 });
-        PolygonMesh eight = step.Run(figure, new ParallelOptions { MaxDegreeOfParallelism = 8 });
+        PolygonMesh one = step.Run(figure, PolygonLimits.Default, new ParallelOptions { MaxDegreeOfParallelism = 1 });
+        PolygonMesh eight = step.Run(figure, PolygonLimits.Default, new ParallelOptions { MaxDegreeOfParallelism = 8 });
 
         Assert.Equal(
             MemoryMarshal.AsBytes(one.Skin!.Weights.Span).ToArray(),
