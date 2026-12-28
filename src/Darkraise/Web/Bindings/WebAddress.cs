@@ -165,7 +165,10 @@ internal sealed record WebAddress
                     : LeadingPort(text) is { } port ? this with { Port = PortOf(Scheme, port) }
                     : null;
             case "pathname":
-                return IsOpaque ? null : this with { Path = Segments(text, "", Scheme) };
+                if (IsOpaque)
+                    return null;
+                string path = Segments(text, "", Scheme);
+                return this with { Path = path.Length == 0 && Hostname is null ? "/" : path };
             case "search":
                 text = text is ['?', ..] ? text[1..] : text;
                 return this with { Query = text.IsEmpty ? null : Encode(text, QuerySet(Scheme)) };
@@ -201,10 +204,12 @@ internal sealed record WebAddress
             return null;
         ReadOnlySpan<char> name = colon < 0 ? text : text[..colon];
         if (
-            name.IsEmpty && (special && Scheme != "file" || HasCredentials || Port is not null)
+            name.IsEmpty && (colon >= 0 || special && Scheme != "file" || HasCredentials || Port is not null)
             || HostOf(name, special) is not { } host
         )
             return null;
+        if (Scheme == "file" && host == "localhost")
+            host = "";
         int? port = colon < 0 || Scheme == "file" ? null : LeadingPort(text[(colon + 1)..]);
         return this with { Hostname = host, Port = port is { } given ? PortOf(Scheme, given) : Port };
     }

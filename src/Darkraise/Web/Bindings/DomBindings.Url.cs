@@ -275,9 +275,7 @@ internal sealed partial class DomBindings
         if (source.Get(realm.SymbolIterator) is { IsNullish: false } method)
         {
             if (method.ObjectOrNull is not JsFunction iterate)
-                throw JsException.Type(
-                    "Failed to construct 'URLSearchParams': The object must have a callable @@iterator property."
-                );
+                throw JsException.Type("Failed to construct 'URLSearchParams': @@iterator must be a callable.");
             IteratorRecord
                 .From(realm, init, iterate)
                 .ForEach(pair =>

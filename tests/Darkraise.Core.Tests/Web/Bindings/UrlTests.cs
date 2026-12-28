@@ -163,4 +163,18 @@ public sealed class UrlTests
         );
         Assert.Equal("TypeError: Illegal invocation", page.Throws("URLSearchParams.prototype.get.call({}, 'a')"));
     }
+
+    [Theory]
+    [InlineData("foo://h/a", "host", ":80", "foo://h/a")]
+    [InlineData("foo:/a", "host", ":80", "foo:/a")]
+    [InlineData("file://h/a", "host", ":80", "file://h/a")]
+    [InlineData("file:///C:/a", "host", "localhost", "file:///C:/a")]
+    [InlineData("file://h/a", "hostname", "localhost", "file:///a")]
+    [InlineData("foo:/a", "pathname", "", "foo:/")]
+    [InlineData("foo://h/a", "pathname", "", "foo://h")]
+    public void A_part_that_would_leave_no_address_is_not_set(string url, string part, string value, string expected)
+    {
+        using Scripted.Page page = Scripted.Open("");
+        Assert.Equal(expected, page.Eval($"(u => (u.{part} = '{value}', u.href))(new URL('{url}'))"));
+    }
 }
