@@ -87,7 +87,6 @@ internal static class BoxStyles
 
     private static CssProperty[] Sides(string pattern) => [.. SideNames.Select(side => P(string.Format(null, pattern, side)))];
 
-    // Lengths become layout units of 1/64 device pixel, truncated and clamped to their 32-bit range, as Chrome stores them.
     internal static bool WrapsText(this ComputedStyle style) => style.Keyword(TextWrapMode) == "wrap";
 
     internal static bool CollapsesSpaces(this ComputedStyle style) =>
@@ -95,6 +94,7 @@ internal static class BoxStyles
 
     internal static bool KeepsNewlines(this ComputedStyle style) => style.Keyword(WhiteSpaceCollapse) != "collapse";
 
+    // Lengths become layout units of 1/64 device pixel, truncated and clamped to their 32-bit range, as Chrome stores them.
     internal static float Snap(this ComputedStyle style, double value) => Snap(value, style.Lengths.DevicePixelRatio);
 
     // A little is added for what the division by the ratio lost in the value.
