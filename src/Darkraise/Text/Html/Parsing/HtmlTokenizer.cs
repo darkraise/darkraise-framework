@@ -1101,7 +1101,7 @@ internal sealed class HtmlTokenizer
 
     // --- ScriptData and RawText ---
 
-    private HtmlToken? HandleRawContent(char c)
+    private TextToken? HandleRawContent(char c)
     {
         bool isInnerScript = _scriptText == ScriptText.DoubleEscaped;
         if (_state == TokenizerState.ScriptData && c is '<' or '>')

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing.Tokens;
@@ -34,6 +35,8 @@ internal sealed class HtmlTreeBuilder
     /// Formatting elements tracked by the active formatting elements list for the
     /// adoption agency algorithm (https://html.spec.whatwg.org/#formatting).
     /// </summary>
+    private static readonly SearchValues<char> SpacesAndNul = SearchValues.Create(" \t\n\f\r\0");
+
     private static readonly HashSet<string> FormattingElements = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "a",
@@ -740,7 +743,7 @@ internal sealed class HtmlTreeBuilder
         {
             case TextToken text:
                 AppendText(text.Text.Replace('\0', '\uFFFD'), text);
-                _framesetAllowed &= text.Text.AsSpan().IndexOfAnyExcept(" \t\n\f\r\0") < 0;
+                _framesetAllowed &= text.Text.AsSpan().IndexOfAnyExcept(SpacesAndNul) < 0;
                 return;
 
             case CommentToken comment:
