@@ -396,6 +396,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
             Pump();
         }
         ArrangeEditor();
+        ArrangeFindBar();
     }
 
     // The control's own ring, inside its edge so that a host's clip keeps it, until an element of the page has the focus.
@@ -458,6 +459,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
             _page.SelectionColor = SelectionFill();
             Pump();
         }
+        ArrangeFindBar();
         Invalidate();
     }
 
@@ -503,6 +505,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         SyncFocusRing();
         SyncReport();
         SyncTitle();
+        SyncFindBar();
         ScheduleTicks();
     }
 
@@ -655,6 +658,8 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _page.SetViewport(width, height, DeviceScale);
         if (_zoom != 1)
             _page.Zoom = _zoom;
+        if (_findBar is { Visible: true } bar)
+            _page.Find(bar.Input.Text, bar.CaseToggle.Checked);
         _page.NavigationRequested += (_, e) => NavigationRequested?.Invoke(this, e);
         return _page;
     }

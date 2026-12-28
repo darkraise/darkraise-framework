@@ -186,12 +186,29 @@ internal sealed partial class DomBindings
     // Scrolling the page.
     private JsValue ScrollWindow(ReadOnlySpan<JsValue> arguments, bool relative)
     {
-        if (ScrollTarget(arguments, Page.Scroll, relative) is { } to)
-            Page.ScrollTo(null, to.X, to.Y);
+        if (BehaviorOf(arguments) is { } behavior && ScrollTarget(arguments, Page.Scroll, relative) is { } to)
+            Page.ScrollTo(null, to.X, to.Y, behavior);
         return JsValue.Undefined;
     }
 
-    // Where scrollTo(x, y), or an options object's left and top, leads (behavior is always instant); null for neither.
+    // The behavior of a scroll method's options; null for a word that is none, with which it does nothing.
+    private ScrollBehavior? BehaviorOf(ReadOnlySpan<JsValue> arguments)
+    {
+        if (arguments.Length > 1 || Argument(arguments, 0).ObjectOrNull is not { } options)
+            return ScrollBehavior.Auto;
+        JsValue behavior = options.Get("behavior");
+        return behavior.IsUndefined
+            ? ScrollBehavior.Auto
+            : Text(Realm, behavior) switch
+            {
+                "auto" => ScrollBehavior.Auto,
+                "instant" => ScrollBehavior.Instant,
+                "smooth" => ScrollBehavior.Smooth,
+                _ => null,
+            };
+    }
+
+    // Where scrollTo(x, y), or an options object's left and top, leads; null for neither.
     private (float X, float Y)? ScrollTarget(ReadOnlySpan<JsValue> arguments, (float X, float Y) from, bool relative)
     {
         (float x, float y) = relative ? (0f, 0f) : from;

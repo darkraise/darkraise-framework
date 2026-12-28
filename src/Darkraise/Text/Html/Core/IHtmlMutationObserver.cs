@@ -18,6 +18,9 @@ internal interface IHtmlMutationObserver
     /// <summary>An attribute was set, changed or removed; <paramref name="oldValue"/> is null when it was added.</summary>
     void AttributeChanged(HtmlElement element, string name, string? oldValue);
 
-    /// <summary>The characters of a text node, the data of a comment or a field of a doctype changed.</summary>
-    void CharacterDataChanged(HtmlNode node);
+    /// <summary>
+    /// The characters of a text node, the data of a comment or a field of a doctype changed; <paramref name="oldValue"/> is
+    /// what it was.
+    /// </summary>
+    void CharacterDataChanged(HtmlNode node, string? oldValue);
 }

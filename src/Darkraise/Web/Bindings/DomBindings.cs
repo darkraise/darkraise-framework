@@ -254,12 +254,18 @@ internal sealed partial class DomBindings
 
     // Interface objects.
 
-    private NativeFunction Interface(string name, JsObject prototype, JsObject? parent, NativeConstruct? construct)
+    private NativeFunction Interface(
+        string name,
+        JsObject prototype,
+        JsObject? parent,
+        NativeConstruct? construct,
+        int length = 0
+    )
     {
         var constructor = new NativeFunction(
             Realm,
             name,
-            0,
+            length,
             (_, _, _) =>
                 throw JsException.Type(
                     $"Failed to construct '{name}': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
@@ -477,6 +483,7 @@ internal sealed partial class DomBindings
         {
             Dictionary<string, IdEntry>? ids = dom.TakeIds();
             dom.TreeChanged(child);
+            dom.TellInserted(parent, child);
             next?.ChildInserted(parent, child);
             dom.Page.NodeInserted();
             Changed(parent, null);
@@ -549,6 +556,7 @@ internal sealed partial class DomBindings
         {
             Dictionary<string, IdEntry>? ids = dom.TakeIds();
             dom.TreeChanged(child);
+            dom.TellRemoved(parent, child, previous);
             next?.ChildRemoved(parent, child, previous);
             dom.Page.NodeRemoved(parent, previous);
             Changed(parent, null);
@@ -567,8 +575,10 @@ internal sealed partial class DomBindings
             Dictionary<string, IdEntry>? ids = dom.TakeIds();
             string? value = element.GetAttributeValue(name);
             dom.AttributeChanged(element, name, oldValue, value);
+            dom.TellAttribute(element, name, oldValue);
             next?.AttributeChanged(element, name, oldValue);
             Changed(element, name);
+            dom.TargetAttributeChanged(element, name);
             if (name.StartsWith("on", StringComparison.OrdinalIgnoreCase))
                 dom.HandlerAttributeChanged(element, name);
             if (element.LocalName == "details" && name.Equals("open", StringComparison.OrdinalIgnoreCase))
@@ -596,9 +606,10 @@ internal sealed partial class DomBindings
                 dom.Page.DetailsCame([element]);
         }
 
-        public void CharacterDataChanged(HtmlNode node)
+        public void CharacterDataChanged(HtmlNode node, string? oldValue)
         {
-            next?.CharacterDataChanged(node);
+            dom.TellCharacters(node, oldValue);
+            next?.CharacterDataChanged(node, oldValue);
             if (node is HtmlTextNode text && !ReferenceEquals(text, dom._joined))
                 dom.Page.TextChanged(text);
             Changed(node.ParentNode, null);
@@ -664,6 +675,11 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     // A details element's toggle event while it waits.
     public DomEvent? Toggle { get; set; }
 
+    // The elements a script gave a button for its popover and its command, which no id names.
+    public HtmlElement? PopoverTarget { get; set; }
+
+    public HtmlElement? CommandTarget { get; set; }
+
     public DomList List(string name, Func<DomNode, DomList> make)
     {
         if (Lists?.TryGetValue(name, out DomList? known) == true)
@@ -700,8 +716,20 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
         tracer.VisitReference(ReturnValue);
         tracer.VisitReference(DefaultValue);
         Listeners?.Trace(tracer);
+        if (PopoverTarget is not null)
+            DomBindings.TraceTree(tracer, PopoverTarget);
+        if (CommandTarget is not null)
+            DomBindings.TraceTree(tracer, CommandTarget);
         DomBindings.TraceTree(tracer, Node);
     }
+}
+
+/// <summary>How a scroll gets to its end (CSSOM View): as the box's <c>scroll-behavior</c> says, at once or smoothly.</summary>
+internal enum ScrollBehavior
+{
+    Auto,
+    Instant,
+    Smooth,
 }
 
 /// <summary>
@@ -730,11 +758,11 @@ internal interface IScriptPage
 
     (float X, float Y) Scroll { get; }
 
-    // Scrolls the page (null) or a scroll container, clamped.
-    void ScrollTo(HtmlElement? element, float x, float y);
+    // Scrolls the page (null) or a scroll container, clamped; smoothly where asked and the user does not mind motion.
+    void ScrollTo(HtmlElement? element, float x, float y, ScrollBehavior behavior);
 
     // Block and inline: start, center, end or nearest.
-    void ScrollIntoView(HtmlElement element, string block, string inline);
+    void ScrollIntoView(HtmlElement element, string block, string inline, ScrollBehavior behavior);
 
     HtmlElement? FocusedElement { get; }
 
@@ -765,6 +793,13 @@ internal interface IScriptPage
     void CloseDialog(HtmlElement dialog, string? returnValue);
 
     bool IsModal(HtmlElement dialog);
+
+    bool IsPopoverOpen(HtmlElement element);
+
+    // Opens a popover for the element that asks for it, if any, unless one of its events keeps it closed.
+    void ShowPopover(HtmlElement element, HtmlElement? source);
+
+    void HidePopover(HtmlElement element);
 
     // Whether the scripts take more than their share of the time, so that their timers run one task a second.
     bool AreTimersHeld { get; }

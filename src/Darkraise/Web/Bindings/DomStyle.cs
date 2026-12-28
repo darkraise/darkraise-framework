@@ -153,6 +153,9 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
 
         public Shared? Shared { get; } = shared;
 
+        public bool IsSameAs(Entry other) =>
+            Important == other.Important && Shared?.Text == other.Shared?.Text && Text == other.Text;
+
         // As Chrome writes it; empty for a longhand set by a shorthand with var().
         public string Text => _text ??= Value is null ? "" : CssValueWriter.Write(Property!, Value, null);
 
@@ -222,8 +225,8 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         get => CssTextOf(Entries);
         set
         {
-            DomBindings.SetAttribute(element, "style", value);
-            Write(Entries);
+            DomBindings.ChargeCss(value);
+            Write(Parse(value));
         }
     }
 
@@ -293,6 +296,9 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
             );
             return;
         }
+        // Setting what is set already is no change, or an observer of the style that sets it would hear itself for ever.
+        if (set.TrueForAll(entry => Find(entry.Name) is { } known && known.IsSameAs(entry)))
+            return;
         List<Entry> entries = [.. Entries];
         // A shorthand with var() sets every longhand it has, so it is kept in the order it was set.
         if (set[0].Shared is not null)

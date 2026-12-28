@@ -478,6 +478,7 @@ internal sealed class SelectorParser
             "checked" => PseudoClass.Checked,
             "indeterminate" => PseudoClass.Indeterminate,
             "modal" => PseudoClass.Modal,
+            "popover-open" => PseudoClass.PopoverOpen,
             "disabled" => PseudoClass.Disabled,
             "enabled" => PseudoClass.Enabled,
             "link" => PseudoClass.Link,

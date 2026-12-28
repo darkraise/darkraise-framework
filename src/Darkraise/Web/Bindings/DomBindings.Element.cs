@@ -44,6 +44,7 @@ internal sealed partial class DomBindings
         AddMarkup(p);
         AddGeometry(p);
         AddScrolling(p);
+        AddPopovers(HtmlElementPrototype);
 
         p = HtmlElementPrototype;
         Getter(
@@ -825,7 +826,8 @@ internal sealed partial class DomBindings
                 }
                 else if (!argument.IsUndefined && !Operations.ToBoolean(argument))
                     block = "end";
-                Of(realm).Page.ScrollIntoView(element, block, inline);
+                if (Of(realm).BehaviorOf(arguments) is { } behavior)
+                    Of(realm).Page.ScrollIntoView(element, block, inline, behavior);
                 return JsValue.Undefined;
             }
         );
@@ -874,7 +876,7 @@ internal sealed partial class DomBindings
                 float value = Coordinate(realm, Argument(arguments, 0));
                 DomBindings dom = Of(realm);
                 (float x, float y) = write(dom.ScrollOf(element), value);
-                dom.Page.ScrollTo(dom.IsViewport(element) ? null : element, x, y);
+                dom.Page.ScrollTo(dom.IsViewport(element) ? null : element, x, y, ScrollBehavior.Auto);
                 return JsValue.Undefined;
             }
         );
@@ -883,8 +885,8 @@ internal sealed partial class DomBindings
     {
         HtmlElement element = ElementThis(self);
         (float X, float Y) from = ScrollOf(element);
-        if (ScrollTarget(arguments, from, relative) is { } to)
-            Page.ScrollTo(IsViewport(element) ? null : element, to.X, to.Y);
+        if (BehaviorOf(arguments) is { } behavior && ScrollTarget(arguments, from, relative) is { } to)
+            Page.ScrollTo(IsViewport(element) ? null : element, to.X, to.Y, behavior);
         return JsValue.Undefined;
     }
 }

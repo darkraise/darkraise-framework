@@ -362,7 +362,7 @@ public sealed partial class WebView
     /// <summary>
     /// Presses and releases a key as the keyboard does, typing its character into the focused text field when it has one:
     /// the page's scripts hear it, Tab moves the focus through the page and then out of this control, and what the page
-    /// leaves zooms or copies (UX-2, UX-3, UX-6, UX-9). A key that edits text (an arrow, Backspace) does nothing while a
+    /// leaves zooms, finds or copies (UX-2, UX-3, UX-6, UX-9). A key that edits text (an arrow, Backspace) does nothing while a
     /// live editor is open, which takes such keys from the keyboard itself.
     /// </summary>
     /// <param name="key">The DOM key name: <c>Tab</c>, <c>Enter</c>, <c>" "</c>, <c>ArrowDown</c>, <c>PageUp</c>, a character.</param>
@@ -401,6 +401,8 @@ public sealed partial class WebView
             MoveFocusOut((key.Modifiers & WebModifiers.Shift) != 0);
             return true;
         }
+        if (FindsBy(key))
+            return true;
         if (held != WebModifiers.Control)
             return false;
         if (ZoomStep(key) is { } step)

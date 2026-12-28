@@ -27,7 +27,7 @@ public sealed partial class WebPage
             CheckAccess();
             if (_layoutStopped is not null)
                 return _stoppedUnpainted ? _host.Now : null;
-            return _current?.Scripting?.Dom.NextWake;
+            return IsGliding ? _host.Now : _current?.Scripting?.Dom.NextWake;
         }
     }
 
@@ -561,23 +561,20 @@ public sealed partial class WebPage
             return _page._layout;
         }
 
-        public void ScrollTo(HtmlElement? element, float x, float y)
+        public void ScrollTo(HtmlElement? element, float x, float y, ScrollBehavior behavior)
         {
             if (Layout() is not { } layout)
                 return;
             Engine.Realm.Interpreter.RequestCheck();
-            if (element is null)
-                _page.ScrollPage(layout, x, y);
-            else
-                _page.ScrollElement(layout, element, x, y);
+            _page.ScrollBox(layout, element, x, y, behavior);
         }
 
-        public void ScrollIntoView(HtmlElement element, string block, string inline)
+        public void ScrollIntoView(HtmlElement element, string block, string inline, ScrollBehavior behavior)
         {
             if (Layout() is not { } layout)
                 return;
             Engine.Realm.Interpreter.RequestCheck();
-            _page.ScrollIntoView(layout, element, block, inline);
+            _page.ScrollIntoView(layout, element, block, inline, behavior);
         }
 
         public void Focus(HtmlElement? element, bool scroll)
@@ -634,6 +631,22 @@ public sealed partial class WebPage
         }
 
         public bool IsModal(HtmlElement dialog) => IsShown && _page.IsModalNow(dialog);
+
+        public bool IsPopoverOpen(HtmlElement element) => IsShown && _page._openPopovers.ContainsKey(element);
+
+        public void ShowPopover(HtmlElement element, HtmlElement? source)
+        {
+            if (IsShown)
+                _page.ShowPopover(_load, element, source);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void HidePopover(HtmlElement element)
+        {
+            if (IsShown)
+                _page.HidePopover(_load, element, focusBack: true, null);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
 
         public IReadOnlyList<HtmlElement?> TakeScrolled() => IsShown ? _page.TakeScrolled() : [];
 

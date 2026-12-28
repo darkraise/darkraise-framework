@@ -223,6 +223,8 @@ public sealed partial class WebPage
             RadioCame(element);
         if (attribute == "src" && element.LocalName is "img" or "input")
             page.Images.Ask(element, again: true);
+        if (attribute == "popover")
+            PopoverModeChanged(page, element);
         HtmlElement? owner = element.LocalName is "option" or "optgroup" ? OptionState.SelectOf(element) : element;
         if (owner is null || !_fields.TryGetValue(owner, out FormFieldState? field))
             return;
@@ -285,6 +287,8 @@ public sealed partial class WebPage
             _capture = null;
         if (_dialogs.Count > 0)
             _dialogs.RemoveAll(dialog => IsGone(dialog.Element));
+        if (_popovers.Count > 0)
+            DropPopovers(IsGone);
         static bool IsGone(HtmlElement? element) => element is not null && DomBindings.RootOf(element) is not HtmlDocument;
         if (IsGone(_focused))
         {
@@ -325,37 +329,62 @@ public sealed partial class WebPage
 
     // Scrolls the containers of an element, the innermost first, and then the page, until it stands where asked, its
     // scroll-margin-top over it.
-    private void ScrollIntoView(DocumentLayout layout, HtmlElement element, string block, string inline)
+    private void ScrollIntoView(DocumentLayout layout, HtmlElement element, string block, string inline, ScrollBehavior behavior)
     {
         float margin =
             _current?.Styles.StyleOf(element) is { } style && style.Get(ScrollMarginTop) is CssNumeric numeric
                 ? (float)numeric.Resolve(style.Lengths, 0)
                 : 0;
-        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+        ScrollIntoView(layout, element.ParentElement, () => layout.BorderBox(element), block, inline, margin, behavior);
+    }
+
+    // The same for what stands in an element, by its box in the viewport.
+    private void ScrollIntoView(
+        DocumentLayout layout,
+        HtmlElement? holder,
+        Func<LayoutRect?> box,
+        string block,
+        string inline,
+        float margin,
+        ScrollBehavior behavior
+    )
+    {
+        // What is to glide is scrolled first, so that the boxes around it know where it ends.
+        List<(HtmlElement? Element, (float X, float Y) From)>? glides = null;
+        for (HtmlElement? e = holder; e is not null; e = e.ParentElement)
         {
             if (
-                layout.ScrollerOf(e) is not { } box
+                layout.ScrollerOf(e) is not { } scroller
                 || ReferenceEquals(e, layout.Root?.Element)
                 || layout.BorderBox(e) is not { } port
-                || layout.BorderBox(element) is not { } target
+                || box() is not { } target
             )
                 continue;
-            float left = port.X + box.Border.Left;
-            float top = port.Y + box.Border.Top;
-            ScrollElement(
-                layout,
+            float left = port.X + scroller.Border.Left;
+            float top = port.Y + scroller.Border.Top;
+            Scroll(
                 e,
-                box.ScrollX + Aligned(inline, target.X - left, target.Right - left, box.ClientWidth),
-                box.ScrollY + Aligned(block, target.Y - margin - top, target.Bottom - top, box.ClientHeight)
+                scroller.ScrollX + Aligned(inline, target.X - left, target.Right - left, scroller.ClientWidth),
+                scroller.ScrollY + Aligned(block, target.Y - margin - top, target.Bottom - top, scroller.ClientHeight)
             );
         }
-        if (layout.BorderBox(element) is not { } final)
-            return;
-        ScrollPage(
-            layout,
-            _scrollX + Aligned(inline, final.X, final.Right, layout.ViewportWidth),
-            _scrollY + Aligned(block, final.Y - margin, final.Bottom, layout.ViewportHeight)
-        );
+        if (box() is { } final)
+            Scroll(
+                null,
+                _scrollX + Aligned(inline, final.X, final.Right, layout.ViewportWidth),
+                _scrollY + Aligned(block, final.Y - margin, final.Bottom, layout.ViewportHeight)
+            );
+        foreach ((HtmlElement? element, (float X, float Y) from) in glides ?? [])
+            GlideFrom(layout, element, from);
+
+        void Scroll(HtmlElement? element, float x, float y)
+        {
+            if (IsSmooth(element, behavior))
+                (glides ??= []).Add((element, OffsetOf(layout, element)));
+            else
+                StopGlide(element);
+            ScrollBox(layout, element, x, y);
+        }
     }
 
     // How far to scroll a view of a length so that what stands from start to end in it is aligned.
@@ -371,12 +400,15 @@ public sealed partial class WebPage
             _ => Nearest(start, end, view),
         };
 
-    private bool ScrollElement(DocumentLayout layout, HtmlElement element, float x, float y)
+    private bool ScrollElement(DocumentLayout layout, HtmlElement element, float x, float y, bool places = true)
     {
         if (layout.ScrollerOf(element) is not { } box)
             return false;
         (float X, float Y) before = (box.ScrollX, box.ScrollY);
-        layout.ScrollTo(element, x, y);
+        if (places)
+            layout.ScrollTo(element, x, y);
+        else
+            layout.MoveTo(element, x, y);
         (float X, float Y) now = (box.ScrollX, box.ScrollY);
         _scrolled[element] = now;
         _paintDirty |= now != before;
@@ -391,9 +423,12 @@ public sealed partial class WebPage
                 ScrollElement(layout, element, 0, box.ScrollY);
     }
 
-    private void ScrollPage(DocumentLayout layout, float x, float y)
+    private void ScrollPage(DocumentLayout layout, float x, float y, bool places = true)
     {
-        layout.ScrollTo(null, x, y);
+        if (places)
+            layout.ScrollTo(null, x, y);
+        else
+            layout.MoveTo(null, x, y);
         if (layout.ScrollX == _scrollX && layout.ScrollY == _scrollY)
             return;
         (_scrollX, _scrollY) = (layout.ScrollX, layout.ScrollY);

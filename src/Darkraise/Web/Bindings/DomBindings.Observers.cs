@@ -32,6 +32,7 @@ internal sealed partial class DomBindings
     {
         AddResizeObserver();
         AddSightObserver();
+        AddMutationObserver();
     }
 
     // The function an observer calls.
@@ -187,6 +188,7 @@ internal sealed partial class DomBindings
             tracer.Visit(observer);
         foreach (DomObserver observer in _sighting)
             tracer.Visit(observer);
+        TraceMutations(tracer);
     }
 
     // ResizeObserver.
@@ -205,7 +207,8 @@ internal sealed partial class DomBindings
                 )
                 {
                     Order = ++Of(realm)._resizeObservers,
-                }.AsValue()
+                }.AsValue(),
+            length: 1
         );
         _resizeEntryPrototype = EntryInterface(
             "ResizeObserverEntry",
@@ -390,7 +393,13 @@ internal sealed partial class DomBindings
     private void AddSightObserver()
     {
         JsObject p = _sightPrototype = new JsObject(Realm.ObjectPrototype);
-        Interface(SightType, p, null, static (realm, arguments, newTarget) => Of(realm).NewSightObserver(arguments, newTarget));
+        Interface(
+            SightType,
+            p,
+            null,
+            static (realm, arguments, newTarget) => Of(realm).NewSightObserver(arguments, newTarget),
+            length: 1
+        );
         _sightEntryPrototype = EntryInterface(
             "IntersectionObserverEntry",
             "time",

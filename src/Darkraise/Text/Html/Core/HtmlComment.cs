@@ -19,8 +19,9 @@ public sealed class HtmlComment : HtmlNode
         get => _data;
         set
         {
+            var old = _data;
             _data = value;
-            Observer?.CharacterDataChanged(this);
+            Observer?.CharacterDataChanged(this, old);
         }
     }
 

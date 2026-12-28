@@ -177,6 +177,16 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   arrows, Space, Page Up, Page Down, Home and End do the same from the focused element, or else from what was pressed
   last. A page whose own `overflow` is `hidden` is scrolled by scripts and by the focus alone. When nothing moves,
   `DispatchKey` and `DispatchPointer` return false.
+- **Smooth scrolling.** `behavior: 'smooth'` and `scroll-behavior: smooth` move the page and scroll containers a step at each
+  `Update` (`NextWake` asks for them) for as long as Chrome does, on a curve near its own, so scroll events, observers and
+  animation frames see what is painted. A scroll by the user ends it where it is, and `PrefersReducedMotion` makes it one jump.
+  The scroll methods return `undefined`, where Chrome 150 returns a promise, and there is no `scrollend`.
+- **Find in page.** `Find(text, matchCase)` highlights every match in what the page shows and scrolls to the first in or below
+  the view, `FindNext` goes to the next or previous one round the ends, `Found` tells how many there are and which is current,
+  and `StopFinding` ends it. A match goes over inline elements and line ends, with white space and capitals as they are
+  shown, and not from one block into the next or over a `br`. The text is looked for again in each new layout. At most 10,000
+  matches count, of a text of 256 characters, within `LayoutTimeout`; `IsComplete` tells of what was left out. Accents count
+  (`cafe` does not find `café`, as it does in Chrome), and what a form field holds is not searched.
 - **Focus.** Tab and Shift+Tab follow the sequential focus order (positive `tabindex` first, one stop per radio group);
   `DispatchKey` returns false when the focus leaves the page. With nothing focused they go on from what was pressed last,
   from the fragment's target, or from where the element that had the focus is or stood. An element that takes the focus is
@@ -272,7 +282,7 @@ Members for fields and lists:
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
 - of the window: `FormData`, `Blob`, `File`, `FileReader`,
-  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`,
+  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`,
   `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
   `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
   `visualViewport`, `crypto.subtle` and `getRandomValues`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
@@ -281,7 +291,7 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `createEvent`, `createRange`, `createTreeWalker`, `createNodeIterator`, `elementFromPoint`, `elementsFromPoint`,
   `getSelection`, `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
 - of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
-  `getAnimations`, `requestFullscreen`, `showPopover`, `contentEditable`, `draggable`, `role` and the `aria` properties
+  `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
   (their attributes can be set), `setRangeText`, `checkValidity`, `reportValidity`, `setCustomValidity`, `validity`,
   `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
   `decode` of an image, `sheet` of a `style`;
@@ -305,9 +315,21 @@ undelivered notifications.`). An `IntersectionObserver` takes `root`, `rootMargi
 compares upright boxes, so what a rotated clip leaves is approximate, and `trackVisibility` and `delay` do nothing. What a
 closed `details` hides is neither in view nor measured.
 
+`MutationObserver` hears of `childList`, `attributes` and `characterData` with their old values, of a node or its
+`subtree`, one record for all that one call puts in and takes out, in a microtask in the order the observers were made. A
+node that left a watched subtree is heard until then. What an observer watches is held until it disconnects.
+
 `CSS.supports` answers for what this renderer reads, not for what Chrome does. An idle callback runs in the time an update
 has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto` has `randomUUID` alone, from
-`IWebHost.FillRandom`. A `popover` stays hidden, since `showPopover` is left out.
+`IWebHost.FillRandom`.
+
+Popovers (`popover` of `auto`, `hint` or `manual`) open by `showPopover`, `togglePopover` and the buttons' `popovertarget`
+and `commandfor`, over the page and in one order with the modal dialogs. `beforetoggle` can keep one closed, `toggle`
+tells of all changes since the last one. An `auto` popover closes those it does not stand in, a `hint` only other
+hints; Escape closes the one on top, and a press and release outside closes those it is outside of. At most 1,000 are open
+at once. They stand where their style puts them: `anchor()` positions are left out, and Tab does not go from the button
+into its popover. One whose `popover` attribute changes while it is open closes without `beforetoggle`.
+`command` also opens and closes a dialog (`show-modal`, `close`, `request-close`) and tells of a page's own commands.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
@@ -369,12 +391,12 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
   text or the user a part that is not empty; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a field clicks its form's submit button, but for a drop-down, which opens,
   and a color or file field, which it clicks;
-- `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details` that opened or
+- `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `beforetoggle` and `toggle` of a popover, `command`, `toggle` of a `details` that opened or
   closed, or that markup, `innerHTML` or a clone made open; `scroll`, `resize`,
   `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
   `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
 
-Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `toggle` of a dialog.
+Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `beforetoggle` and `toggle` of a dialog opened as one.
 
 ## Report
 

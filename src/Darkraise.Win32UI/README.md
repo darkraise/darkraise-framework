@@ -165,6 +165,9 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
 - The page hears every key before the view acts on it, a letter, a lone modifier and a release included, and a script can
   refuse one, Ctrl+C and the zoom keys too. It does not hear a key held with Alt (but for Alt+Down), a key an input method
   takes, or a shortcut the window's `PreviewKeyDown` claims.
+- Ctrl+F or F3 opens a find bar in the page's top right corner (`ShowFindBar`, `CloseFindBar`): it highlights every match, F3
+  and Enter go to the next one, with Shift to the one before, and Escape closes it. `UsesFindBar = false` leaves the keys to
+  the host.
 - The `title` of what the pointer rests on, or an SVG element's `title` child, shows in a `Tooltip`; the live text box of a
   focused field shows none.
 - The focused text field gets a live text box over it, for the caret, the selection and input methods; with

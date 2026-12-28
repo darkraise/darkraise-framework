@@ -366,12 +366,16 @@ public sealed partial class WebPage
             return false;
         if (selectors is null)
         {
+            StopGlide(null);
             _layout.ScrollTo(null, x, y);
             (_scrollX, _scrollY) = (_layout.ScrollX, _layout.ScrollY);
             _paintDirty = true;
             return true;
         }
-        return page.Document.QuerySelector(selectors) is { } element && ScrollElement(_layout, element, x, y);
+        if (page.Document.QuerySelector(selectors) is not { } element)
+            return false;
+        StopGlide(element);
+        return ScrollElement(_layout, element, x, y);
     }
 
     /// <summary>
@@ -458,9 +462,10 @@ public sealed partial class WebPage
         if (target is null)
         {
             _scrollTarget = null;
-            _scrollX = 0;
-            _scrollY = 0;
-            _layout?.ScrollTo(null, 0, 0);
+            if (_layout is { } layout)
+                ScrollBox(layout, null, 0, 0, ScrollBehavior.Auto);
+            else
+                (_scrollX, _scrollY) = (0, 0);
             _paintDirty = true;
             return true;
         }
@@ -483,7 +488,8 @@ public sealed partial class WebPage
             layout,
             target,
             _scrollTargetIsFragment ? "start" : "shown",
-            _scrollTargetIsFragment ? "nearest" : "touched"
+            _scrollTargetIsFragment ? "nearest" : "touched",
+            ScrollBehavior.Auto
         );
         return true;
     }
@@ -514,10 +520,12 @@ public sealed partial class WebPage
     private void ResetInteraction(Load load)
     {
         ClearInteraction();
+        _find?.Forget();
         _selection = new TextSelection(load.Document, load.Styles, _options.RunsScripts);
         load.Styles.Context.IsChecked = IsCheckedNow;
         load.Styles.Context.IsIndeterminate = IsIndeterminateNow;
         load.Styles.Context.IsModal = IsModalNow;
+        load.Styles.Context.IsPopoverOpen = _openPopovers.ContainsKey;
         SettleMarkup(load);
     }
 
@@ -582,6 +590,7 @@ public sealed partial class WebPage
         _alertsShown = 0;
         ClearEvents();
         _scrolled = new(ReferenceEqualityComparer.Instance);
+        StopGlides();
         _selection = null;
         _focused = null;
         _pressed = null;
@@ -1335,7 +1344,7 @@ public sealed partial class WebPage
             return true;
         if (_focused is { } focused && ClickByKey(page, focused, key, newWindow: false))
             return true;
-        return key.Key == "Escape" && CancelDialog(page) || ScrollKey(key.Key, shift);
+        return key.Key == "Escape" && CancelTop(page) || ScrollKey(key.Key, shift);
     }
 
     // Whether a key of the keyboard edits a text field, which the host's editor then does. Undo and redo do not: an editor that
@@ -1392,7 +1401,7 @@ public sealed partial class WebPage
                     SubmitFrom(page, field);
                 return true;
             case "Escape":
-                return CancelDialog(page);
+                return CancelTop(page);
             case "ArrowUp" or "ArrowDown" when field.IsNumber:
                 StepNumber(field, up: key == "ArrowUp");
                 return true;
@@ -1815,6 +1824,7 @@ public sealed partial class WebPage
             _pressedField = null;
             SetActive(page, _hit);
         }
+        _pressedPopover = ClickedPopover(page, _hit);
         bool goes = FirePointer(page, _target, "pointerdown", pointer);
         if (!IsLive(page))
             return true;
@@ -2010,6 +2020,9 @@ public sealed partial class WebPage
         HtmlElement? captured = _capture;
         _buttons &= ~ButtonMask(pointer.Button);
         SetActive(page, null);
+        DismissPopovers(page);
+        if (!IsLive(page))
+            return true;
         FirePointer(page, _target, "pointerup", pointer);
         if (IsLive(page) && !_mouseBlocked && !InDisabledControl(_target))
             FirePointer(page, _target, "mouseup", pointer, detail: _pressCount);

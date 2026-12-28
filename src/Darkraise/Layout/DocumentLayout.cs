@@ -355,6 +355,17 @@ internal sealed class DocumentLayout
     /// </summary>
     internal bool ScrollTo(HtmlElement? element, float x, float y)
     {
+        if (!MoveTo(element, x, y))
+            return false;
+        // No box stands in a text area's text.
+        if (element is null || ScrollerOf(element) is not { Replaced: ReplacedKind.TextArea })
+            Collect();
+        return true;
+    }
+
+    /// <summary>As <see cref="ScrollTo"/>, for one of several scrolls: <see cref="Moved"/> is called after the last.</summary>
+    internal bool MoveTo(HtmlElement? element, float x, float y)
+    {
         if (Root is null)
             return false;
         if (element is null || ReferenceEquals(element, Root.Element))
@@ -367,14 +378,17 @@ internal sealed class DocumentLayout
             (float width, float height) = ScrollSizeOf(box);
             box.ScrollX = Clamp(x, ScrollLimit(width, box.ClientWidth));
             box.ScrollY = Clamp(y, ScrollLimit(height, box.ClientHeight));
-            // No box stands in a text area's text.
-            if (box.Replaced == ReplacedKind.TextArea)
-                return true;
         }
         else
             return false;
-        Collect();
         return true;
+    }
+
+    /// <summary>Places the boxes by the offsets that <see cref="MoveTo"/> set.</summary>
+    internal void Moved()
+    {
+        if (Root is not null)
+            Collect();
     }
 
     // How far a view can be scrolled over an area: as in Chrome, what is between their lengths in whole device pixels.

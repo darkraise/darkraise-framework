@@ -58,6 +58,7 @@ internal sealed partial class DomBindings
                         or "::placeholder"
                         or "::selection"
                         or "::file-selector-button"
+                        or "::backdrop"
                     )
                 )
                     pseudo = null;
