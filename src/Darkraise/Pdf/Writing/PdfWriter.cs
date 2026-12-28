@@ -40,6 +40,7 @@ public sealed class PdfWriter : IDisposable
     private readonly List<Action> _atEnd = [];
     private readonly List<(PdfString Name, PdfObject File)> _attachments = [];
     private readonly Dictionary<FontInstance, FontWriter> _fonts = [];
+    private HiddenFont? _hiddenFont;
     private readonly Dictionary<PageLook, PdfReference> _looks = [];
     private readonly ConditionalWeakTable<Paint, PdfReference> _pictures = [];
     private readonly ConditionalWeakTable<Paint, PdfReference> _colors = [];
@@ -464,6 +465,7 @@ public sealed class PdfWriter : IDisposable
             rest();
         foreach (FontWriter font in _fonts.Values)
             font.Write(File, CancellationToken);
+        _hiddenFont?.Write(File);
         PdfDictionary changed = ChangeCatalog(catalog);
         PdfObject root = _trailer.GetWritten("Root") ?? File.Reserve();
         if (!ReferenceEquals(changed, catalog) || (root is PdfReference far && !PdfFileWriter.IsUsable(far.Number)))
@@ -510,6 +512,8 @@ public sealed class PdfWriter : IDisposable
             _fonts.Add(font, writer = new FontWriter(font, File.Reserve()));
         return writer;
     }
+
+    internal HiddenFont HiddenFont => _hiddenFont ??= new HiddenFont(File.Reserve());
 
     internal PdfReference GetLook(PageLook look)
     {

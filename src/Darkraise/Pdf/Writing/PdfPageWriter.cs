@@ -1,10 +1,12 @@
 using System.Numerics;
+using System.Text;
 using Darkraise.Graphics;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Pdf.Annotations;
 using Darkraise.Pdf.Objects;
 using Darkraise.Text.Shaping;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Pdf.Writing;
 
@@ -296,6 +298,70 @@ public sealed class PdfPageWriter : IDisposable
 
         void Write(string mode) =>
             Content.Raw("BT ").Name(font).Number(size).Raw("Tf ").Operator(mode).Raw(writer.Content.Written.Span).Operator("ET");
+    }
+
+    /// <summary>
+    /// Puts text over a part of the page where it can be found, marked and copied but is not seen, as over the picture of a
+    /// word. It is stretched to that part, and needs no font.
+    /// </summary>
+    /// <param name="text">The text, on one line.</param>
+    /// <param name="place">The part, in the coordinates that are drawn in now.</param>
+    /// <exception cref="ArgumentException">The part is empty, or a number of it is not finite.</exception>
+    public void AddHiddenText(string text, RectD place)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!(place is { Width: > 0, Height: > 0 } && double.IsFinite(place.X + place.Y + place.Width + place.Height)))
+            throw new ArgumentException("The place of a text is not empty.", nameof(place));
+        AddHiddenText([(text, place.X, place.Width)], place.Y, place.Height);
+    }
+
+    /// <summary>
+    /// Writes hidden words in one piece, which programs keep on one line also when it is not level. They all have the letters of the
+    /// widest one, which lie over each other in the rest.
+    /// </summary>
+    internal void AddHiddenText(IReadOnlyList<(string Text, double X, double Width)> words, double y, double height)
+    {
+        HiddenFont font = _writer.HiddenFont;
+        (ushort[] Codes, double X, double Width)[] all =
+        [
+            .. words
+                .Where(word => word.Text.Length > 0)
+                .Select(word => ((ushort[])[.. GetVisualOrder(word.Text).Select(font.GetCode)], word.X, word.Width)),
+        ];
+        if (all.Length == 0)
+            return;
+        double widest = all.Max(word => word.Width / word.Codes.Length),
+            // What a number in the text moves back by one.
+            unit = widest / HiddenFont.Width / 1000,
+            pen = all[0].X;
+        string name = _level.Resources.Add("Font", font.Reference);
+        Content.Raw("BT ").Name(name).Number(height).Raw("Tf 3 Tr ").Number(100 * unit * 1000 / height).Raw("Tz 1 0 0 -1 ");
+        Content.Number(pen, Digits).Number(y + height, Digits).Raw("Tm [");
+        foreach ((ushort[] codes, double x, double width) in all)
+        {
+            for (int i = 0; i < codes.Length; i++)
+            {
+                double back = Math.Round((pen - (x + i * width / codes.Length)) / unit, 2);
+                if (back != 0)
+                    Content.Number(back, "0.##");
+                Content.Raw($"<{codes[i]:X4}>");
+                pen += widest - back * unit;
+            }
+        }
+
+        Content.Raw("] TJ 100 Tz ").Operator("ET");
+    }
+
+    // Programs find the order of the text by where it is, so what is read from the right is written from there.
+    private IEnumerable<Rune> GetVisualOrder(string text)
+    {
+        BidiParagraph paragraph = BidiParagraph.Create(text, BidiDirection.Auto, _writer.CancellationToken);
+        foreach (BidiRun run in paragraph.GetVisualRuns(0, text.Length))
+        {
+            IEnumerable<Rune> runes = text.Substring(run.Start, run.Length).EnumerateRunes();
+            foreach (Rune rune in run.IsRightToLeft ? runes.Reverse() : runes)
+                yield return rune;
+        }
     }
 
     /// <summary>

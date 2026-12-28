@@ -84,11 +84,16 @@ disposed, a picture or an attachment when it is added, and `Finish` writes the r
   as a picture of `PdfWriterOptions.PaintResolution` pixels an inch.
 - **Text.** `DrawText` takes a string and a font, a line of a `TextBlock`, or a shaped run with the text it was shaped from. The
   font is embedded with the glyphs that are used, and the file says which text they stand for, ligatures and reordered scripts
-  included, so it can be searched and copied. A null paint writes text that is found and not seen, for a scanned page. Colour
+  included, so it can be searched and copied. A null paint writes text that is found and not seen. Colour
   glyphs are written in the one colour of the text, and a font of bitmaps alone cannot be written. Whether a font's licence allows
   embedding is in `FontStyle.EmbeddingFlags`, which the host heeds.
 - **Pictures.** `AddPicture` keeps the pixels, at 8 bits a component, and a colour profile that fits them. `AddJpeg` puts the file in
   as it is, so a turn that its EXIF data asks for is the caller's to make. Any number of pages may show one picture.
+- **Scans.** `writer.AddScan(picture, page, dotsPerInch)` (namespace `Darkraise.Pdf.Ocr`) adds a page that shows a scanned picture
+  with the text that `Darkraise.Ocr` read in it, so it can be searched, marked and copied. `AddHiddenText(page, …)` puts the text
+  over a page that shows its picture already, and `PdfPageWriter.AddHiddenText(text, place)` stretches any text over a rectangle.
+  They need no font. Words of pages that are tilted by more than two degrees are in their places too, but some programs, poppler
+  among them, tear them apart when they copy text.
 - **Links, bookmarks and attachments** may lead to pages that are added later.
 - **Encryption.** `PdfEncryption` encrypts a new file with 256 bits of AES (revision 6), its attachments and description included.
   Permissions are a request that programs may ignore.

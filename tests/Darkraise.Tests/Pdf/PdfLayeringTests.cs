@@ -30,7 +30,9 @@ public sealed class PdfLayeringTests
                 .SelectMany(type =>
                     IlTypeReferences
                         .WithSignatures(type)
-                        .Where(referenced => !MayName(referenced))
+                        .Where(referenced =>
+                            !MayName(referenced) && !(In(type, "Darkraise.Pdf.Ocr") && In(referenced, "Darkraise.Ocr"))
+                        )
                         .Select(referenced => $"{type.FullName} -> {referenced.FullName}")
                 )
                 .Distinct()
