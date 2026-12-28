@@ -103,9 +103,11 @@ internal static class Mp4Fragment
         if ((head & 1) != 0)
             next = data + reader.I32();
         uint? firstFlags = (head & 4) != 0 ? reader.U32() : null;
-        if (left > MostSamples - count)
-            throw new ImageLimitExceededException($"A fragment of the media file has more than {MostSamples} samples.");
-        count += (int)left;
+        // Samples of which the run says nothing cost the file nothing.
+        long cost = (head & 0xF00) == 0 ? left * 8L : left;
+        if (cost > MostSamples - count)
+            throw new ImageLimitExceededException("A fragment of the media file has too many samples.");
+        count += (int)cost;
         int entry = (int)Math.Clamp(defaults.Entry - 1L, 0, int.MaxValue);
         for (; left > 0; left--)
         {

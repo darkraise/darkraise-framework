@@ -373,7 +373,7 @@ public class MediaOddFilesTests
     }
 
     [Fact]
-    public void Fragments_that_tell_of_a_million_samples_each_are_not_searched()
+    public void Fragments_that_tell_of_many_samples_without_data_are_not_searched()
     {
         byte[] file = SampleTracks.Write(
             MediaFormat.Mp4,
@@ -385,12 +385,27 @@ public class MediaOddFilesTests
         byte[] fragment =
         [
             .. "\0\0\0\u0040moof\0\0\0\u0010mfhd\0\0\0\0\0\0\0\u0001\0\0\0\u0028traf"u8,
-            .. "\0\0\0\u0010tfhd\0\0\0\0\0\0\0\u0001\0\0\0\u0010trun\0\0\0\0\0\u000F\u007F\u007F"u8,
+            .. "\0\0\0\u0010tfhd\0\0\0\0\0\0\0\u0001\0\0\0\u0010trun\0\0\0\0\0\u0001\u007F\u007F"u8,
         ];
         file = [.. file[..at], .. Enumerable.Repeat(fragment, 1000).SelectMany(one => one)];
         using MediaReader reader = Open(file);
 
         Assert.Throws<Darkraise.Imaging.MalformedFileException>(() => reader.Seek(TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void A_fragment_may_not_tell_of_a_million_samples_without_data()
+    {
+        byte[] file = SampleTracks.Write(
+            MediaFormat.Mp4,
+            new MediaWriteOptions { IsFragmented = true },
+            SampleTracks.Create(MediaCodecs.H264)
+        );
+        int at = file.AsSpan().IndexOf("trun"u8);
+        (file[at + 6], file[at + 7]) = (0, 1);
+        BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(at + 8), 1_000_000);
+
+        Assert.Throws<Darkraise.Imaging.ImageLimitExceededException>(() => ReadAll(file));
     }
 
     // Gives each track of a fragment a fragment of its own.
