@@ -68,6 +68,7 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   Chrome 150 gives them), `rgb()`/`hsl()` in both syntaxes, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`,
   `light-dark()`, and `color-mix()` in `srgb`, `srgb-linear`, `lab`, `oklab`, `xyz`, `xyz-d50` or `xyz-d65`
   (oklab when none is named), and in `hsl`, `hwb`, `lch` or `oklch` with `shorter`, `longer`, `increasing` or `decreasing hue`.
+  A colour of an Oklab chroma under 0.02 has no hue in `oklch`, as in Chrome, where one written in `oklch()` keeps its own.
   The legacy syntaxes round to 8 bits, alpha included, as Chrome stores them; `none` is zero; a colour outside sRGB
   is clipped when drawn.
 - Chrome 150 accepts every value the tests list exactly where this grammar does

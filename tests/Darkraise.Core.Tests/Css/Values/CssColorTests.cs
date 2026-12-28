@@ -75,6 +75,11 @@ public sealed class CssColorTests
     [InlineData("color-mix(in oklch, white 40%, green)", 122, 179, 117)]
     [InlineData("color-mix(in oklch, #888, #777)", 127, 127, 127)]
     [InlineData("color-mix(in hsl, lab(50 60 20), oklch(0.7 0.1 200))", 120, 60, 199)]
+    [InlineData("color-mix(in oklch, aliceblue, red)", 255, 155, 139)]
+    [InlineData("color-mix(in oklch, rgb(145 128 128), blue 20%)", 161, 103, 125)]
+    [InlineData("color-mix(in oklch longer hue, white, red)", 57, 217, 239)]
+    [InlineData("color-mix(in hsl longer hue, white, blue 20%)", 235, 224, 233)]
+    [InlineData("color-mix(in hwb longer hue, white, blue 20%)", 255, 204, 245)]
     public void Other_spaces_convert_to_srgb_within_a_level_and_clip(string css, int r, int g, int b)
     {
         (byte R, byte G, byte B, byte A) bytes = Parse(css).ToBytes();

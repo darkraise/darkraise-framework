@@ -30,10 +30,10 @@ internal static class CssColorSpaces
     private const double Kappa = 24389.0 / 27;
     private const double Epsilon = 216.0 / 24389;
 
-    // Below these a colour is a grey, whose hue is only rounding: what Lab and Oklab give #888 is more than nothing.
+    // Below these a colour is a grey, whose hue is none, in Chrome: what Lab and Oklab give #888 is more than nothing.
     private const double GreyChannels = 1e-5;
     private const double GreyLch = 0.015;
-    private const double GreyOklch = 1e-4;
+    private const double GreyOklch = 0.02;
 
     private static readonly double[] D50White = [0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585];
 
@@ -194,9 +194,9 @@ internal static class CssColorSpaces
     private static double MixHue(CssHueMethod method, double first, double second, double secondWeight)
     {
         if (double.IsNaN(first))
-            return double.IsNaN(second) ? 0 : second;
+            first = double.IsNaN(second) ? 0 : second;
         if (double.IsNaN(second))
-            return first;
+            second = first;
         double turn = second - first;
         turn += method switch
         {
