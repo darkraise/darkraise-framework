@@ -8,8 +8,67 @@ namespace Darkraise.Win32UI.Tests;
 /// renderer transform-composition bugs only reproduce under the real composition order, so a
 /// simpler fake would silently pass broken code.
 /// </summary>
-internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextContext
+internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextContext, ILayerContext
 {
+    /// <summary>A picture made on this recorder. A copy of a backdrop has no context.</summary>
+    internal sealed class RecordedLayer(RectangleF bounds, RecordingDrawingContext? context) : ILayerPicture
+    {
+        internal RectangleF Bounds => bounds;
+
+        internal RecordingDrawingContext? Drawing => context;
+
+        internal bool IsCopy => context is null;
+
+        internal bool IsDisposed { get; private set; }
+
+        public IDrawingContext Context => context ?? throw new InvalidOperationException("The picture is a copy.");
+
+        public void Dispose() => IsDisposed = true;
+    }
+
+    internal readonly record struct RecordedLayerDraw(
+        RecordedLayer Layer,
+        LayerPaint Paint,
+        (float X, float Y, float W, float H)? ActiveClip,
+        int Sequence
+    );
+
+    /// <summary>Whether <see cref="ILayerContext"/> makes pictures; off, as on a target without them.</summary>
+    internal bool HasLayers { get; init; }
+
+    internal List<RecordedLayer> Layers { get; } = [];
+
+    internal List<RecordedLayerDraw> LayerDraws { get; } = [];
+
+    ILayerPicture? ILayerContext.OpenLayer(RectangleF bounds)
+    {
+        if (!HasLayers)
+            return null;
+        var layer = new RecordedLayer(
+            bounds,
+            new RecordingDrawingContext
+            {
+                HasLayers = true,
+                _m = _m,
+                PixelScale = PixelScale,
+            }
+        );
+        Layers.Add(layer);
+        return layer;
+    }
+
+    ILayerPicture? ILayerContext.CopyBackdrop(RectangleF bounds)
+    {
+        if (!HasLayers)
+            return null;
+        var copy = new RecordedLayer(bounds, null);
+        Layers.Add(copy);
+        return copy;
+    }
+
+    void ILayerContext.DrawLayer(ILayerPicture picture, LayerPaint paint) =>
+        LayerDraws.Add(new RecordedLayerDraw((RecordedLayer)picture, paint, ActiveClip, NextSequence()));
+
     internal readonly record struct RecordedShape(
         string Text,
         string FontFamily,

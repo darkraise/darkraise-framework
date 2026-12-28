@@ -175,6 +175,9 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   then shows no page.
 - `prefers-color-scheme` follows the theme at once, and `prefers-reduced-motion` the system's "Show animations" setting
   (`MotionSettings`) as it is when a page loads.
+- Filters, masks, blend modes and backdrop filters are Direct2D effects on pictures of the visible part of an element, made
+  anew in every frame it is painted in. A frame gives them 256 million pixels in all and 48 million at one time; the
+  elements past that, and all on a target without effects, show unfiltered.
 - `Source`, `LoadHtml` and the other members belong to the UI thread.
 
 What looks or acts differently from Chrome on Windows:
@@ -182,6 +185,9 @@ What looks or acts differently from Chrome on Windows:
 - A scroll that moves the field with the caret closes its live text box, and the next key that edits brings both back. No
   caret shows in between, and an input method's first key does not bring them back.
 - While a wrapped text area is edited its lines can break elsewhere, because Windows' own text box measures them.
+- `backdrop-filter: blur()` repeats the pixels at the element's edge where Chrome mirrors what is inside it, and filters all
+  that is under the element, where Chrome stops at the nearest ancestor with an effect of its own.
+- A blur in a transform that stretches one axis more than the other is as wide on both.
 - Undo in a text field takes back one step, and none once its live text box has closed; there is no redo.
 - A right click in the focused text field opens the live text box's own menu, and the page hears nothing of it: no
   `mousedown`, `mouseup` or `contextmenu`. A double click there selects up to the next white space, where Chrome stops at

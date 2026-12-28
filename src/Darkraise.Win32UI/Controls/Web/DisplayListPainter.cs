@@ -64,7 +64,10 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         DisplayRect Cull,
         bool Culling,
         Matrix3x2 Transform
-    );
+    )
+    {
+        internal OpenPicture? Picture { get; init; }
+    }
 
     private void FindLastScrollGroups(DisplayList list)
     {
@@ -97,16 +100,21 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         _transform = Matrix3x2.Identity;
         ForgetOtherContext(context);
         uint outer = context.SaveState();
+        var groups = new Stack<Group>();
         try
         {
             // Inside the transform in force: IDrawingContext.Scale applies outside it and would scale the control's position.
             context.MultiplyTransform(Matrix3x2.CreateScale(zoom));
-            var groups = new Stack<Group>();
             FindLastScrollGroups(list);
+            _target = context;
+            _images = images;
             for (int i = 0; i < list.Items.Count; i++)
-                PaintItem(context, list.Items[i], i, images, groups, options, zoom);
+                if (list.Items[i] is PushLayerItem layer && !Shows(layer))
+                    i = EndOf(list.Items, i);
+                else
+                    PaintItem(_target, list.Items[i], i, images, groups, options, zoom);
             while (groups.Count > 0)
-                EndGroup(context, groups.Pop(), options, zoom);
+                EndGroup(_target, groups.Pop(), options, zoom);
             PaintBars(
                 context,
                 options,
@@ -121,6 +129,12 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         }
         finally
         {
+            // Left open only by a failure.
+            foreach (Group group in groups)
+                group.Picture?.Content.Dispose();
+            _layerPixels = _openLayerPixels = 0;
+            _images = null;
+            _target = null;
             context.RestoreState(outer);
             ForgetTextClip();
             _shaper = null;
@@ -207,6 +221,9 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
                 groups.Push(new Group(context.SaveState(), null, true, _cull, _culling, _transform));
                 context.PushOpacity(Math.Clamp(opacity.Opacity, 0, 1));
                 break;
+            case PushLayerItem layer:
+                groups.Push(OpenLayer(context, layer));
+                break;
             case PushTransformItem transform:
                 groups.Push(new Group(context.SaveState(), null, false, _cull, _culling, _transform));
                 context.MultiplyTransform(transform.Transform);
@@ -235,10 +252,13 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
             );
         if (group.Opacity)
             context.PopOpacity();
-        context.RestoreState(group.State);
+        if (group.Picture is null)
+            context.RestoreState(group.State);
         _cull = group.Cull;
         _culling = group.Culling;
         _transform = group.Transform;
+        if (group.Picture is { } picture)
+            CloseLayer(picture, group.State);
     }
 
     // Whether a rectangle's sides leave the screen's axes. Direct2D's rectangular clip then takes the box around it.
