@@ -7,7 +7,8 @@ namespace Darkraise.Audio.Mpeg;
 /// <param name="end">Where its sound ends at the latest.</param>
 internal sealed class MpegFrameWalker(IByteSource source, long end)
 {
-    private const int MostLength = 2304;
+    /// <summary>The most bytes a frame has.</summary>
+    internal const int MostLength = 2304;
 
     private readonly SourceWindow _window = new(source);
     private MpegHeader? _first;

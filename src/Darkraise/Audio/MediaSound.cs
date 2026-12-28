@@ -6,6 +6,9 @@ namespace Darkraise.Audio;
 /// <summary>Decodes one track of a media file and tells where on its timeline the samples belong.</summary>
 internal sealed class MediaSound : IDisposable
 {
+    // Far behind any sound, and near enough that nothing overflows.
+    private const long Farthest = 1L << 60;
+
     private readonly MediaReader _reader;
     private readonly MediaTrack _track;
     private readonly AudioDecodeOptions _options;
@@ -40,10 +43,17 @@ internal sealed class MediaSound : IDisposable
     internal bool IsExact { get; }
 
     /// <summary>How many frames the file says there are.</summary>
-    internal long? Told =>
-        _track.Duration is { } duration ? MediaTimeBase.Scale(duration, _track.TimeBase, _frames) - _shift
-        : _reader.Duration is { } time ? _frames.FromTimeSpan(time) - _shift
-        : null;
+    internal long? Told
+    {
+        get
+        {
+            long? end =
+                _track.Duration is { } duration ? MediaTimeBase.Scale(duration, _track.TimeBase, _frames)
+                : _reader.Duration is { } time ? _frames.FromTimeSpan(time)
+                : null;
+            return end is null ? null : Math.Clamp(end.Value, 0, Farthest) - _shift;
+        }
+    }
 
     /// <summary>The place of the first of <see cref="Samples"/>, which is before 0 for what is not to be heard.</summary>
     internal long Position { get; private set; }
@@ -68,7 +78,7 @@ internal sealed class MediaSound : IDisposable
             // Vorbis gives nothing for the first packet, whose time then says nothing.
             if (count == 0)
                 continue;
-            long place = MediaTimeBase.Scale(packet.Time, _track.TimeBase, _frames);
+            long place = Math.Clamp(MediaTimeBase.Scale(packet.Time, _track.TimeBase, _frames), -Farthest, Farthest);
             if (_isPlaced && Math.Abs(place - _shift - End) <= _slack)
                 place = End;
             else
@@ -76,7 +86,7 @@ internal sealed class MediaSound : IDisposable
             _isPlaced = true;
             // The end of a track may be told as a packet that is shorter than what it holds.
             long told = MediaTimeBase.Scale(packet.Duration, _track.TimeBase, _frames);
-            if (packet.Duration > 0 && told + _tick < count)
+            if (packet.Duration > 0 && told < count - _tick)
                 count = (int)told;
             (Position, End) = (place, place + count);
             if (count == 0)

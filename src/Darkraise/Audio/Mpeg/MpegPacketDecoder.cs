@@ -17,6 +17,10 @@ internal sealed class MpegPacketDecoder : AudioPacketDecoder
         samples = [];
         if (MpegHeader.Read(packet) is not { } header || header.Channels != Channels || header.SampleRate != SampleRate)
             return false;
+        int length = header.Length > 0 ? header.Length : MpegFrameWalker.MostLength;
+        if (header.Length == 0 && packet.Length > length)
+            return false;
+        packet = packet[..Math.Min(packet.Length, length)];
         // What cannot be decoded yet is as long, and silent.
         Span<float> own = _samples.AsSpan(0, header.Samples * Channels);
         _decoder.TryDecode(header, packet, own);
