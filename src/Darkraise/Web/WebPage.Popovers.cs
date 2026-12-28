@@ -90,18 +90,21 @@ public sealed partial class WebPage
             _togglingPopovers.Remove(element);
         }
         PopoverChanged(page, element);
-        LayOut(page);
         if (element.LocalName == "dialog")
+        {
+            LayOut(page);
             FocusInto(element);
+        }
+        // A layout for each of many popovers that a script opens at once is what makes it slow.
         else if (
-            (
-                element.HasAttribute("autofocus") && IsFocusable(element)
-                    ? element
-                    : element.DescendantElements().FirstOrDefault(e => e.HasAttribute("autofocus") && IsFocusable(e))
-            ) is
-            { } wanted
+            element.DescendantElements().Prepend(element).Where(e => e.HasAttribute("autofocus")).ToList() is
+            { Count: > 0 } asking
         )
-            Focus(wanted, ShowsFocus, byKey: false);
+        {
+            LayOut(page);
+            if (asking.Find(IsFocusable) is { } wanted)
+                Focus(wanted, ShowsFocus, byKey: false);
+        }
         if (IsLive(page))
             page.Scripting?.Dom.QueueToggle(element, wasOpen: false, isOpen: true, source);
     }
