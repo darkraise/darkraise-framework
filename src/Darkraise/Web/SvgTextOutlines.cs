@@ -18,8 +18,13 @@ internal sealed class SvgTextOutlines(ITextMeasurer measurer)
     private readonly Dictionary<Run, string?> _paths = [];
     private int _held;
 
+    // What an entry takes beside its characters: a page can move single spaces to new places without end.
+    private const int CharactersPerEntry = 64;
+
     /// <summary>A run of letters in one font, where its baseline starts and how far its outlines are scaled.</summary>
     internal readonly record struct Run(FontHandle Font, string Text, TextSpacing Spacing, float X, float Y, float Scale);
+
+    internal int Count => _paths.Count + _advances.Count;
 
     internal ITextMeasurer Measurer { get; } = measurer;
 
@@ -56,6 +61,7 @@ internal sealed class SvgTextOutlines(ITextMeasurer measurer)
 
     private void Hold(int characters)
     {
+        characters += CharactersPerEntry;
         if (_held + characters > MostHeld)
         {
             _advances.Clear();
