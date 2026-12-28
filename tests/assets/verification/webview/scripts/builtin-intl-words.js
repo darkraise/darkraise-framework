@@ -44,3 +44,5 @@ console.log(JSON.stringify(collator.resolvedOptions()), JSON.stringify(new Intl.
 console.log(attempt(() => new Intl.Collator("en", { sensitivity: "x" })), attempt(() => new Intl.Collator("en", null)), attempt(() => "a".localeCompare("b", "en", { usage: "x" })));
 for (const name of ["PluralRules", "RelativeTimeFormat", "ListFormat", "Collator"])
   console.log(name, Intl[name].length, Intl[name].name, Object.prototype.toString.call(new Intl[name]()), Object.getOwnPropertyNames(Intl[name].prototype).sort().join());
+const near = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+console.log([0.004, -0.004, 0.996, -1.004, 1.005, 0.99].map((v) => near.format(v, "day")).join(" | "));

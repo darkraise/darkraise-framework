@@ -345,3 +345,23 @@ null !TypeError
   3/5/24, 9:07:09~AM UTC_–_5/9/24, 3:30:00~PM UTC | s.month=3|s.literal=/|s.day=5|s.literal=/|s.year=24|s.literal=, |s.hour=9|s.literal=:|s.minute=07|s.literal=:|s.second=09|s.literal=~|s.dayPeriod=AM|s.literal= |s.timeZoneName=UTC|s.literal=_–_|e.month=5|e.literal=/|e.day=9|e.literal=/|e.year=24|e.literal=, |e.hour=3|e.literal=:|e.minute=30|e.literal=:|e.second=00|e.literal=~|e.dayPeriod=PM|e.literal= |e.timeZoneName=UTC
   3/5/24, 9:07:09~AM UTC_–_5/9/25, 3:30:00~PM UTC | s.month=3|s.literal=/|s.day=5|s.literal=/|s.year=24|s.literal=, |s.hour=9|s.literal=:|s.minute=07|s.literal=:|s.second=09|s.literal=~|s.dayPeriod=AM|s.literal= |s.timeZoneName=UTC|s.literal=_–_|e.month=5|e.literal=/|e.day=9|e.literal=/|e.year=25|e.literal=, |e.hour=3|e.literal=:|e.minute=30|e.literal=:|e.second=00|e.literal=~|e.dayPeriod=PM|e.literal= |e.timeZoneName=UTC
 !TypeError !RangeError true
+{weekday: "short", hour: "numeric", hour12: false} Thu, 00
+{weekday: "long", hour: "2-digit", hourCycle: "h23"} Thursday, 00
+{weekday: "short", hour: "numeric", minute: "numeric", hour12: false} Thu 00:00
+{weekday: "short", hour: "numeric"} Thu 12 AM
+4/20/22 44
+{minute: "2-digit"} {"locale":"en-US","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","minute":"numeric"}
+{second: "2-digit"} {"locale":"en-US","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","second":"numeric"}
+{minute: "numeric", second: "numeric"} {"locale":"en-US","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","minute":"2-digit","second":"2-digit"}
+{hour: "numeric", minute: "numeric"} {"locale":"en-US","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","hourCycle":"h12","hour12":true,"hour":"numeric","minute":"2-digit"}
+US/Eastern America/New_York 7/1/24, 8:34:56 AM Eastern Daylight Time
+us/pacific America/Los_Angeles 7/1/24, 5:34:56 AM Pacific Daylight Time
+Asia/Kolkata Asia/Calcutta 7/1/24, 6:04:56 PM India Standard Time
+Asia/Calcutta Asia/Calcutta 7/1/24, 6:04:56 PM India Standard Time
+Europe/Kyiv Europe/Kiev 7/1/24, 3:34:56 PM Eastern European Summer Time
+Asia/Kathmandu Asia/Katmandu 7/1/24, 6:19:56 PM Nepal Time
+Japan Asia/Tokyo 7/1/24, 9:34:56 PM Japan Standard Time
+GB Europe/London 7/1/24, 1:34:56 PM British Summer Time
+EST5EDT America/New_York 7/1/24, 8:34:56 AM Eastern Daylight Time
+Asia/Yangon Asia/Rangoon 7/1/24, 7:04:56 PM Myanmar Time
+America/Argentina/Buenos_Aires America/Buenos_Aires 7/1/24, 9:34:56 AM Argentina Standard Time

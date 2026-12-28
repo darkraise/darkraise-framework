@@ -393,6 +393,8 @@ internal sealed class JsRelativeTimeFormat(JsObject prototype, string style, boo
 
     private string? Word(double value, int unit)
     {
+        // ICU takes a word for the number of two decimals the value rounds to.
+        value = Math.Round(value * 100, MidpointRounding.AwayFromZero) / 100;
         string? which = value switch
         {
             0 => "this",

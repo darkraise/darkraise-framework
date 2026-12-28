@@ -147,7 +147,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   (`en` for `PluralRules`, as in V8).
   `DateTimeFormat` takes the options `toLocaleString` does (they share `DateTimeFormatOptions`), with every `hourCycle`,
   `formatToParts`, `formatRange` and `formatRangeToParts`; its `resolvedOptions().timeZone` is the engine's zone or the
-  one asked for by its own name, not by the name ICU keeps for it (`US/Eastern` stays). `PluralRules` has both types,
+  one asked for, under the name V8 has for it (`America/New_York` for `US/Eastern`, `Asia/Calcutta` for
+  `Asia/Kolkata`; `DateZone.Links.cs`), and a name the system lacks is read by any other of its zone. `PluralRules` has both types,
   `RelativeTimeFormat`, `ListFormat` and their parts are whole, and `Collator` compares as `localeCompare` does. A
   range of a weekday with an hour alone, and components ICU has no pattern for (a year with a day, an hour with
   fractional seconds alone), can read differently.

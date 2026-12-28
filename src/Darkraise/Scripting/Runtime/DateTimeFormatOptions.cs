@@ -211,7 +211,13 @@ internal sealed partial record DateTimeFormatOptions
             return date;
         bool onlyWeekday = (Year ?? Month ?? Day) is null;
         date.Literal(
-            onlyWeekday && Hour is not null && ZoneName is null && !loneSecond && FractionalDigits == 0 ? " "
+            onlyWeekday
+            && Hour is not null
+            && (Hour12 || Minute is not null)
+            && ZoneName is null
+            && !loneSecond
+            && FractionalDigits == 0
+                ? " "
             // ICU joins a date with a long month to its time with " at ".
             : Month == "long" ? " at "
             : ", "
@@ -239,10 +245,12 @@ internal sealed partial record DateTimeFormatOptions
             _ => null,
         };
         double yearValue = DateMath.YearFromTime(t);
+        if (yearValue <= 0)
+            yearValue = 1 - yearValue;
         string? year = Year switch
         {
-            "2-digit" => DateText.Two(((yearValue % 100) + 100) % 100),
-            "numeric" => Plain(yearValue > 0 ? yearValue : 1 - yearValue),
+            "2-digit" => DateText.Two(yearValue % 100),
+            "numeric" => Plain(yearValue),
             _ => null,
         };
         int monthIndex = (int)DateMath.MonthFromTime(t);
@@ -339,8 +347,18 @@ internal sealed partial record DateTimeFormatOptions
         Add("day", Day);
         // As they are shown: padded beside another field.
         Add("hour", Hour is null || Hour12 ? Hour : "2-digit");
-        Add("minute", Minute is not null && (Hour is not null || ShowsSecond) ? "2-digit" : Minute);
-        Add("second", ShowsSecond && Minute is not null ? "2-digit" : Second);
+        Add(
+            "minute",
+            Minute is not null && (Hour is not null || ShowsSecond) ? "2-digit"
+                : Minute is null ? null
+                : "numeric"
+        );
+        Add(
+            "second",
+            ShowsSecond && Minute is not null ? "2-digit"
+                : Second is null ? null
+                : "numeric"
+        );
         if (FractionalDigits > 0)
             result.CreateDataProperty("fractionalSecondDigits", FractionalDigits);
         Add(

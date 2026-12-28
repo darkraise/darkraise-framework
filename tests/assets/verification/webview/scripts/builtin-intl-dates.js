@@ -62,3 +62,13 @@ for (const o of ranges) {
   for (const end of ends) console.log(" ", spaces(utc(o).formatRange(start, end)), "|", parts(utc(o).formatRangeToParts(start, end)));
 }
 console.log(attempt(() => f.formatRange(1)), attempt(() => f.formatRange(NaN, 1)), utc({}).formatRange(864e8, 0) === "9/27/1972\u2009\u2013\u20091/1/1970");
+for (const o of [{ weekday: "short", hour: "numeric", hour12: false }, { weekday: "long", hour: "2-digit", hourCycle: "h23" }, { weekday: "short", hour: "numeric", minute: "numeric", hour12: false }, { weekday: "short", hour: "numeric" }])
+  console.log(show(o), utc(o).format(0));
+console.log(utc({ dateStyle: "short" }).format(-8.64e15), utc({ year: "2-digit" }).format(Date.UTC(-43, 2, 15)));
+for (const o of [{ minute: "2-digit" }, { second: "2-digit" }, { minute: "numeric", second: "numeric" }, { hour: "numeric", minute: "numeric" }])
+  console.log(show(o), JSON.stringify(utc(o).resolvedOptions()));
+// Links of the time zone database, which V8 gives one name.
+for (const timeZone of ["US/Eastern", "us/pacific", "Asia/Kolkata", "Asia/Calcutta", "Europe/Kyiv", "Asia/Kathmandu", "Japan", "GB", "EST5EDT", "Asia/Yangon", "America/Argentina/Buenos_Aires"]) {
+  const zoned = new Intl.DateTimeFormat("en-US", { timeZone, dateStyle: "short", timeStyle: "full" });
+  console.log(timeZone, zoned.resolvedOptions().timeZone, spaces(zoned.format(1719837296789)));
+}

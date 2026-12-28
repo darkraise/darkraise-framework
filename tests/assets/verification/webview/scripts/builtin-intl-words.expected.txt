@@ -84,3 +84,4 @@ PluralRules 0 PluralRules [object Intl.PluralRules] constructor,resolvedOptions,
 RelativeTimeFormat 0 RelativeTimeFormat [object Intl.RelativeTimeFormat] constructor,format,formatToParts,resolvedOptions
 ListFormat 0 ListFormat [object Intl.ListFormat] constructor,format,formatToParts,resolvedOptions
 Collator 0 Collator [object Intl.Collator] compare,constructor,resolvedOptions
+today | today | tomorrow | yesterday | tomorrow | in 0.99 days

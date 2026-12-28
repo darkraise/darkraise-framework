@@ -7,7 +7,7 @@ namespace Darkraise.Scripting.Runtime;
 /// "+05:30". The North American zones have the names en-US shows for them, and the other zones of the tables the long ones;
 /// any other is named by its offset, as it is in en-US's short form.
 /// </summary>
-internal sealed class DateZone
+internal sealed partial class DateZone
 {
     // null for a fixed offset.
     private readonly TimeZoneInfo? _zone;
@@ -17,7 +17,7 @@ internal sealed class DateZone
     private readonly string _name = "";
 
     public DateZone(TimeZoneInfo zone)
-        : this(zone, IanaName(zone.Id)) { }
+        : this(zone, Canonical(IanaName(zone.Id))) { }
 
     private DateZone(TimeZoneInfo zone, string name) => (_zone, _name, Id) = (zone, name, name);
 
@@ -230,8 +230,8 @@ internal sealed class DateZone
         ("Korean Standard Time", "Korean Daylight Time", "Asia/Seoul"),
         ("Malaysia Time", "Malaysia Time", "Asia/Kuala_Lumpur"),
         ("Moscow Standard Time", "Moscow Summer Time", "Europe/Moscow"),
-        ("Myanmar Time", "Myanmar Time", "Asia/Yangon"),
-        ("Nepal Time", "Nepal Time", "Asia/Kathmandu"),
+        ("Myanmar Time", "Myanmar Time", "Asia/Rangoon Asia/Yangon"),
+        ("Nepal Time", "Nepal Time", "Asia/Kathmandu Asia/Katmandu"),
         ("New Zealand Standard Time", "New Zealand Daylight Time", "Pacific/Auckland"),
         ("Newfoundland Standard Time", "Newfoundland Daylight Time", "America/St_Johns"),
         ("Pakistan Standard Time", "Pakistan Summer Time", "Asia/Karachi"),
@@ -265,34 +265,24 @@ internal sealed class DateZone
         if (!IsZoneName(name))
             return null;
         string cased = TitleCase(name);
-        return
-            TimeZoneInfo.TryFindSystemTimeZoneById(name, out TimeZoneInfo? zone)
-            || TimeZoneInfo.TryFindSystemTimeZoneById(cased, out zone)
-            || (WindowsName(cased) is { } windows && TimeZoneInfo.TryFindSystemTimeZoneById(windows, out zone))
-            ? new DateZone(zone, name) { Id = zone.Id.Contains('/') || !cased.Contains('/') ? zone.Id : cased }
-            : null;
+        if (!s_linksByName.TryGetValue(name, out string[]? links))
+            return FindSystem(name, cased) is { } zone
+                ? new DateZone(zone, name) { Id = zone.Id.Contains('/') || !cased.Contains('/') ? zone.Id : cased }
+                : null;
+        foreach (string link in links)
+        {
+            if (FindSystem(link, link) is { } zone)
+                return new DateZone(zone, links[0]);
+        }
+        return null;
     }
 
-    private static readonly string[] s_utc =
-    [
-        "UTC",
-        "Etc/UTC",
-        "GMT",
-        "Etc/GMT",
-        "Etc/UCT",
-        "Etc/Zulu",
-        "Etc/Universal",
-        "Etc/Greenwich",
-        "UCT",
-        "Zulu",
-        "Universal",
-        "GMT0",
-        "GMT+0",
-        "GMT-0",
-        "Etc/GMT0",
-        "Etc/GMT+0",
-        "Etc/GMT-0",
-    ];
+    private static TimeZoneInfo? FindSystem(string name, string cased) =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(name, out TimeZoneInfo? zone)
+        || TimeZoneInfo.TryFindSystemTimeZoneById(cased, out zone)
+        || (WindowsName(cased) is { } windows && TimeZoneInfo.TryFindSystemTimeZoneById(windows, out zone))
+            ? zone
+            : null;
 
     // The zones whose time at no offset is not Greenwich's.
     private static readonly FrozenSet<string> s_notGreenwich = FrozenSet.Create(
@@ -308,8 +298,6 @@ internal sealed class DateZone
         "Portugal",
         "WET"
     );
-
-    private static bool IsUtcName(string name) => s_utc.Contains(name, StringComparer.OrdinalIgnoreCase);
 
     // The system may look the name up as a path below its zone folder, which holds other files too.
     private static bool IsZoneName(string name)
