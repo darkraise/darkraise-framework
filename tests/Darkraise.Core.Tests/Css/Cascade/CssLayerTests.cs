@@ -72,6 +72,11 @@ public sealed class CssLayerTests
     [InlineData("@layer a { #x { z-index: 1 !important } } @layer b { #x { z-index: revert-layer } }", "1")]
     [InlineData("@layer a { #x { --z: 1 } } @layer b { #x { --z: revert-layer; z-index: var(--z) } }", "1")]
     [InlineData("#x { --z: revert-layer; z-index: var(--z, 4) }", "4")]
+    [InlineData(
+        "@layer a { #x { --z: 1 } } @layer b { #x { --z: revert-layer } } @layer c { #x { --z: revert-layer; z-index: var(--z) } }",
+        "1"
+    )]
+    [InlineData("@layer a { #x { --z: 1 } } @layer b { #x { --z: 2 } } #x { --z: revert-layer; z-index: var(--z) }", "2")]
     [InlineData("@layer a { #x { z-index: 1 } } @layer b { #x { z-index: var(--none, revert-layer) } }", "1")]
     [InlineData(
         "@layer a { @keyframes k { to { z-index: 1 } } } @layer b { @keyframes k { to { z-index: 2 } } } @layer a { @keyframes k { to { z-index: 3 } } } #x { animation: k .001s forwards }",
@@ -129,10 +134,14 @@ public sealed class CssLayerTests
     }
 
     // Each layer uncovers the one below it, whose cascade is made again.
-    [Fact]
-    public void Layers_that_revert_one_another_are_counted()
+    [Theory]
+    [InlineData("z-index")]
+    [InlineData("--z")]
+    public void Layers_that_revert_one_another_are_counted(string property)
     {
-        string css = string.Concat(Enumerable.Range(0, 20_000).Select(i => $"@layer l{i} {{ i {{ z-index: revert-layer }} }}"));
+        string css = string.Concat(
+            Enumerable.Range(0, 20_000).Select(i => $"@layer l{i} {{ i {{ {property}: revert-layer }} }}")
+        );
         Assert.Throws<TimeoutException>(() => ZIndex(css, meter: new Limit()));
     }
 }

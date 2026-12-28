@@ -40,6 +40,9 @@ internal sealed class CascadedValues(
     private const int InlineLevel = int.MaxValue - 1;
     private const int AnimationLevel = int.MaxValue;
 
+    // The cascades below a level that are kept at once: a sheet can have as many layers as it has rules.
+    private const int MaxKeptLevels = 64;
+
     private long _limit = long.MaxValue;
     private Dictionary<int, CascadedValues>? _below;
 
@@ -59,7 +62,8 @@ internal sealed class CascadedValues(
         foreach (CascadeRule rule in matched)
             if (rule.Origin == CssOrigin.UserAgent)
                 Apply(rule.Block, important: false, UserAgentLevel);
-        UserAgent = (CascadeSlot[])Slots.Clone();
+        if (_limit == long.MaxValue)
+            UserAgent = (CascadeSlot[])Slots.Clone();
         if (hints is not null)
             Apply(hints, important: false, HintLevel, isAttribute: true);
         foreach (CascadeRule rule in matched)
@@ -129,7 +133,9 @@ internal sealed class CascadedValues(
         _below ??= [];
         if (!_below.TryGetValue(level, out CascadedValues? values))
         {
-            _below[level] = values = new CascadedValues(matched, hints, inline, meter) { _limit = level, _below = _below };
+            if (_below.Count == MaxKeptLevels)
+                _below.Clear();
+            _below[level] = values = new CascadedValues(matched, hints, inline, meter) { _limit = level };
             foreach (CascadeRule rule in matched)
                 meter?.Step(1 + rule.Block.ValueCount);
             values.ApplyNormal();
@@ -138,16 +144,23 @@ internal sealed class CascadedValues(
         return values;
     }
 
+    // Those of Below keep their revert-layer, which this follows down from level to level.
     private void RevertCustom()
     {
-        if (_customToRevert is null)
+        if (Custom is null || _customToRevert is null || _limit != long.MaxValue)
             return;
         foreach ((string name, int from) in _customToRevert)
         {
-            if (!Custom!.TryGetValue(name, out CascadeDeclaration? declaration) || !SaysRevertLayer(declaration))
-                continue;
-            if (Below(from).Custom?.GetValueOrDefault(name) is { } below)
-                Custom[name] = below;
+            CascadeDeclaration? declaration = Custom.GetValueOrDefault(name);
+            int level = from;
+            while (declaration is not null && SaysRevertLayer(declaration))
+            {
+                CascadedValues below = Below(level);
+                declaration = below.Custom?.GetValueOrDefault(name);
+                level = below._customToRevert?.GetValueOrDefault(name) ?? 0;
+            }
+            if (declaration is not null)
+                Custom[name] = declaration;
             else
                 Custom.Remove(name);
         }
