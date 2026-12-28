@@ -50,7 +50,7 @@ public sealed class PolygonSplitTests
     public void PiecesThatOnlyLieClose_AreOnePiece_AndKeepTheirPoints()
     {
         // The same box, each face with points of its own, as a file with seams has it.
-        PolygonMesh box = Box(0,  .5f);
+        PolygonMesh box = Box(0, 0.5f);
         PolygonMesh torn = Of(
             [.. box.Corners.ToArray().Select(p => box.Points.Span[p])],
             [.. FacesOf(box).Select((face, f) => face.Select((_, i) => (f * 4) + i).ToArray())]
