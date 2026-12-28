@@ -51,6 +51,12 @@ public sealed record PolygonLimits
     /// <summary>The longest side of a picture that a step makes, in texels.</summary>
     public int MaxTexels { get; init; } = 8_192;
 
+    /// <summary>The most pictures a file asks for.</summary>
+    public int MaxViews { get; init; } = 16;
+
+    /// <summary>The largest picture file that dresses a mesh, in bytes.</summary>
+    public long MaxPictureBytes { get; init; } = 64 * 1024 * 1024;
+
     /// <summary>Refuses a number of points or corners past <see cref="MaxPoints"/>.</summary>
     internal void CheckPoints(long count, string what)
     {

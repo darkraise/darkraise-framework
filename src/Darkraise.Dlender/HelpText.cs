@@ -84,7 +84,8 @@ internal static class HelpText
             dlender format mesh explains every key and shows a whole small file.
             --out-mesh <file>    the mesh as a mesh file again, without steps
             --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres
-            --picture <file>     a PNG of it, seen from above at an angle
+            --picture <file>     a PNG of it, seen from above at an angle; or one for each of the file's "views", from any side,
+                                 with the view's name behind that of the file
             --colour <file>      the picture of its colours that the step bake makes, a PNG
             --normals <file>     its normal map, a PNG with green up, for tangents as MikkTSpace gives them
             --mask <file>        a PNG, white where the other two hold something

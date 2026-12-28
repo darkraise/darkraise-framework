@@ -23,6 +23,8 @@ public static class PolygonFormat
         "marks",
         "nodes",
         "steps",
+        "pictures",
+        "views",
     ];
 
     // What a file that opens a model leaves to it.
@@ -43,6 +45,8 @@ public static class PolygonFormat
     internal static readonly string[] LayerKeys = ["name", "values"];
     internal static readonly string[] MarkKeys = ["name", "faces"];
     internal static readonly string[] NodeKeys = ["name", "place", "turn", "scale"];
+    internal static readonly string[] PictureKeys = ["colour", "normals"];
+    internal static readonly string[] ViewKeys = ["name", "turn", "up", "size", "light", "parallel", "ground", "fit", "room"];
     internal static readonly string[] SoftenKeys = ["do", "levels", "clamp"];
     internal static readonly string[] EvenNormalsKeys = ["do", "passes", "materials", "rounded"];
     internal static readonly string[] ShadeKeys = ["do", "rays", "distance", "least", "rounded"];
@@ -108,6 +112,9 @@ public static class PolygonFormat
                          step and into --out-mesh, but not into the FBX
           nodes          [{ "name": …, "place": …, … }, …]: empty nodes, such as sockets; children of the mesh in the FBX
           steps          [{ "do": …, … }, …], up to 16, done in this order; without any the mesh is written as it is
+          pictures       { "colour": …, "normals": … }: the paths of pictures to put on the mesh before the steps, when it
+                         has a UV layer and its materials name none, as an FBX does whose pictures lie beside it
+          views          [{ "name": …, … }, …], up to 16 pictures that --picture writes in place of its one
 
         Keys of a material:
           name           a text, no two the same
@@ -126,6 +133,23 @@ public static class PolygonFormat
           place          [x, y, z]
           turn           [x, y, z, w], a quaternion of length 1; not turned when missing
           scale          a number above 0; 1 when missing
+
+        Keys of pictures; one at least:
+          colour         the path of the picture of its colours, which take the place of the materials' own
+          normals        the path of its normal map, green up
+
+        Keys of a view:
+          name           letters, digits, - and _, no two the same: --picture chair.png writes chair-<name>.png
+          turn           -360 to 360, how far the viewer has walked round the mesh in degrees: 0, when missing, stands before
+                         it at -y and looks along y, 90 stands at x
+          up             -90 to 90, how far up the viewer has climbed in degrees; 0 when missing
+          size           16 to 8192, the side of the picture in dots; 512 when missing
+          light          "lit", or "flat" for the colours as they are; lit when missing
+          parallel       true or false: whether what is far looks as large as what is near; false when missing
+          ground         "light" for light grey, or "clear"; light when missing
+          fit            what fills the picture: "sphere", round the mesh's box, so that it has one size from every side, or
+                         "front", the greater of the width and height of the box; sphere when missing
+          room           1 to 10, how much larger the picture is than that; 1.05 when missing
 
         Step soften: rounds the mesh as Catmull-Clark does. Every face becomes one square for each of its corners, so points
         and faces grow about four times a level. Rims are rounded along themselves, corners of a rim stay.

@@ -39,10 +39,19 @@ internal static class MeshCommand
         var steps = new Steps();
         var notes = new List<string>();
         PolygonMeshFile file = PolygonMeshFile.Read(arguments.Files[0], cancellationToken: cancellationToken);
+        if (picturePath is not null && file.Views.Count > 0)
+        {
+            targets = [.. targets.Except([Path.GetFullPath(picturePath)]), .. file.Views.Select(ViewPath)];
+            if (targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() < targets.Length)
+                throw new ArgumentsException("a picture of the views has the name of another file that is written");
+            if (targets.Contains(Path.GetFullPath(arguments.Files[0]), StringComparer.OrdinalIgnoreCase))
+                throw new ArgumentsException("a picture of the views has the name of the mesh file, which would be lost");
+        }
+
         foreach (string read in file.FilesRead)
         {
             if (targets.Contains(read, StringComparer.OrdinalIgnoreCase))
-                throw new ArgumentsException($"{read} is the model that is read, which would be lost");
+                throw new ArgumentsException($"{read} is a file that is read, which would be lost");
         }
 
         if ((colourPath ?? normalsPath ?? maskPath) is not null && !file.Steps.Any(step => step is BakeStep))
@@ -77,8 +86,19 @@ internal static class MeshCommand
         steps.Done("write");
         if (picturePath is not null)
         {
-            using PixelBuffer picture = Draw(mesh, cancellationToken);
-            files.WritePicture("picture", picturePath, picture, cancellationToken);
+            using IPreparedModel shown = new SoftwareRenderer().Prepare(mesh.ToModel(cancellationToken), cancellationToken);
+            if (file.Views.Count == 0)
+            {
+                using PixelBuffer picture = Draw(shown, ModelCamera.Frame(shown.Bounds, 1), PictureSize, false, false);
+                files.WritePicture("picture", picturePath, picture, cancellationToken);
+            }
+
+            foreach (PolygonView view in file.Views)
+            {
+                using PixelBuffer picture = Draw(shown, view.CameraOf(mesh), view.Size, view.Flat, view.Clear);
+                files.WritePicture($"picture.{view.Name}", ViewPath(view), picture, cancellationToken);
+            }
+
             steps.Done("picture");
         }
 
@@ -104,6 +124,16 @@ internal static class MeshCommand
             Notes = notes.Count > 0 ? notes : null,
         };
 
+        string ViewPath(PolygonView view)
+        {
+            string path = Path.GetFullPath(picturePath);
+            string name = $"{Path.GetFileNameWithoutExtension(path)}-{view.Name}{Path.GetExtension(path)}";
+            return Path.Combine(Path.GetDirectoryName(path)!, name);
+        }
+
+        PixelBuffer Draw(IPreparedModel shown, ModelCamera camera, int size, bool flat, bool clear) =>
+            MeshCommand.Draw(shown, camera, size, flat, clear, cancellationToken);
+
         void WriteBaked(string name, string? path, ReadOnlyMemory<byte>? picture)
         {
             if (path is not null && picture is ReadOnlyMemory<byte> bytes)
@@ -111,19 +141,26 @@ internal static class MeshCommand
         }
     }
 
-    private static PixelBuffer Draw(PolygonMesh mesh, CancellationToken cancellationToken)
+    private static PixelBuffer Draw(
+        IPreparedModel shown,
+        ModelCamera camera,
+        int size,
+        bool flat,
+        bool clear,
+        CancellationToken cancellationToken
+    )
     {
-        using IPreparedModel shown = new SoftwareRenderer().Prepare(mesh.ToModel(cancellationToken), cancellationToken);
-        PixelBuffer picture = PixelBuffer.Allocate(PictureSize, PictureSize, PixelFormat.Bgra8);
+        PixelBuffer picture = PixelBuffer.Allocate(size, size, PixelFormat.Bgra8);
         try
         {
             var options = new RenderOptions
             {
                 Supersampling = 2,
-                Background = new RenderColor(236, 236, 238, 255),
+                Background = clear ? default : new RenderColor(236, 236, 238, 255),
+                Mode = flat ? RenderMode.Unlit : RenderMode.Shaded,
                 Lighting = FigureColours.Light,
             };
-            new SoftwareRenderer().Render(shown, ModelCamera.Frame(shown.Bounds, 1), picture, options, cancellationToken);
+            new SoftwareRenderer().Render(shown, camera, picture, options, cancellationToken);
             return picture;
         }
         catch

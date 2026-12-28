@@ -14,6 +14,8 @@ public sealed class PolygonFormatTests
             ("Keys of a layer", PolygonFormat.LayerKeys),
             ("Keys of a mark", PolygonFormat.MarkKeys),
             ("Keys of a node", PolygonFormat.NodeKeys),
+            ("Keys of pictures", PolygonFormat.PictureKeys),
+            ("Keys of a view", PolygonFormat.ViewKeys),
             ("Step soften", PolygonFormat.SoftenKeys),
             ("Step evenNormals", PolygonFormat.EvenNormalsKeys),
             ("Step shade", PolygonFormat.ShadeKeys),
@@ -44,6 +46,7 @@ public sealed class PolygonFormatTests
         Assert.Contains($"1 to {limits.MaxLevels}; 1 when missing", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxRays}, how many", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"64 to {limits.MaxTexels}, a multiple of 4", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"up to {limits.MaxViews} pictures", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"Up to {limits.MaxKept} are kept", PolygonFormat.Page, StringComparison.Ordinal);
     }
 

@@ -208,9 +208,11 @@ public static class ModelPicking
                 Vector3.UnitX
             );
         Vector3 up = Vector3.Cross(right, forward);
-        float tangent = MathF.Tan(camera.VerticalFieldOfView / 2);
-        float across = ((2 * x / width) - 1) * tangent * (width / height);
-        float along = (1 - (2 * y / height)) * tangent;
+        float half = camera.ParallelHeight is float shown ? shown / 2 : MathF.Tan(camera.VerticalFieldOfView / 2);
+        float across = ((2 * x / width) - 1) * half * (width / height);
+        float along = (1 - (2 * y / height)) * half;
+        if (camera.ParallelHeight is not null)
+            return new Ray(camera.Position + (right * across) + (up * along), forward);
         return new Ray(camera.Position, Vector3.Normalize(forward + (right * across) + (up * along)));
     }
 

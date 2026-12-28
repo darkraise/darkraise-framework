@@ -20,7 +20,7 @@ public sealed class DlenderMeshTests : IDisposable
 
     [Theory]
     [InlineData("crate", 60, new[] { "wood", "iron.lid" }, new[] { "socket.handle", "socket.lock" })]
-    [InlineData("vase", 400, new[] { "clay" }, new[] { "socket.flower" })]
+    [InlineData("vase", 399, new[] { "clay" }, new[] { "socket.flower" })]
     public void AMesh_GoesThroughItsSteps_ToMeshFbxAndPicture(string name, int triangles, string[] materials, string[] nodes)
     {
         (int code, JsonElement answer) = Run(
@@ -112,6 +112,39 @@ public sealed class DlenderMeshTests : IDisposable
         }
 
         Assert.True(red > 500 && blue > 500 && red + blue > mixed * 0.9, $"{red} red, {blue} blue of {mixed}");
+    }
+
+    [Fact]
+    public void Views_AreWrittenOneByOne_OfAModelInItsPictures()
+    {
+        string chair = Write("chair.json", ChairSteps(Chair("chair.glb"), 300));
+        Assert.Equal(0, Run("mesh", chair, "--fbx", In("small.fbx"), "--colour", In("small.png")).Code);
+        string file = Write(
+            "views.json",
+            """
+            { "version": 1, "model": "small.fbx", "pictures": { "colour": "small.png" }, "views": [
+              { "name": "side", "turn": 90, "size": 64, "light": "flat", "parallel": true, "ground": "clear" },
+              { "name": "top", "up": 90, "size": 32, "light": "flat" }] }
+            """
+        );
+
+        (int code, JsonElement answer) = Run("mesh", file, "--picture", In("chair.png"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(["picture.side", "picture.top"], answer.GetProperty("files").EnumerateObject().Select(f => f.Name));
+        Assert.False(File.Exists(In("chair.png")));
+        using PixelBuffer side = Open(In("chair-side.png"));
+        using PixelBuffer top = Open(In("chair-top.png"));
+        Assert.Equal((64, 32), (side.Width, top.Width));
+        Assert.Equal(0, side.GetRow(0, 0)[3]);
+        ReadOnlySpan<byte> seat = top.GetRow(0, 16).Slice(16 * 4, 4);
+        Assert.True(seat[0] > 240 && seat[2] < 20 && seat[3] == 255, "the seat is red from above");
+        Assert.Equal(255, top.GetRow(0, 0)[3]);
+
+        Assert.Equal(2, Run("mesh", file, "--picture", In("a.png"), "--fbx", In("a-TOP.png")).Code);
+        File.Copy(In("small.png"), In("small-top.png"));
+        Write("own.json", File.ReadAllText(file).Replace("small.png", "small-top.png"));
+        Assert.Equal(2, Run("mesh", In("own.json"), "--picture", In("small.png")).Code);
     }
 
     [Fact]

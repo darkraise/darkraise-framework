@@ -45,7 +45,10 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         "bake",
     ];
 
-    /// <summary>The files that were read for it beside itself: the model, when it names one.</summary>
+    /// <summary>The pictures it asks for; none for the usual one.</summary>
+    public IReadOnlyList<PolygonView> Views { get; init; } = [];
+
+    /// <summary>The files that were read for it beside itself: the model and the pictures it names.</summary>
     public IReadOnlyList<string> FilesRead { get; init; } = [];
 
     /// <summary>Reads a mesh file.</summary>
@@ -103,9 +106,114 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             mesh = ReadMesh(root, name ?? "mesh", limits, cancellationToken);
         }
 
+        if (root.Find("pictures") is FileNode pictures)
+        {
+            (mesh, string[] seen) = Dress(mesh, pictures, folder, limits);
+            read = [.. read, .. seen];
+        }
+
         FileNode[] steps = root.Find("steps")?.Items(limits.MaxSteps) ?? [];
         var state = new StepsRead(mesh);
-        return new PolygonMeshFile(mesh, [.. steps.Select(step => ReadStep(step, state, limits))]) { FilesRead = read };
+        FileNode[] views = root.Find("views")?.Items(limits.MaxViews) ?? [];
+        var made = new PolygonMeshFile(mesh, [.. steps.Select(step => ReadStep(step, state, limits))])
+        {
+            FilesRead = read,
+            Views = [.. views.Select(view => ReadView(view, limits))],
+        };
+        // Their names become names of files, of which Windows takes two that differ in their case alone for one.
+        Unlike(views, made.Views.Select(view => view.Name.ToUpperInvariant()));
+        return made;
+    }
+
+    /// <summary>Puts the pictures on every material of a mesh that has none yet.</summary>
+    private static (PolygonMesh Mesh, string[] Read) Dress(PolygonMesh mesh, FileNode node, string? folder, PolygonLimits limits)
+    {
+        node.Allow(PolygonFormat.PictureKeys);
+        if (mesh.Uvs.Count == 0)
+            throw node.Refuse("the mesh has no UV layer they could lie on");
+        if (mesh.Materials.Any(material => (material.ColourPicture ?? material.NormalPicture) is not null))
+            throw node.Refuse("the model brings pictures of its own");
+        var read = new List<string>();
+        PolygonPicture? colour = Picture("colour");
+        PolygonPicture? normals = Picture("normals");
+        if (read.Count == 0)
+            throw node.Refuse("'colour' or 'normals' has to be there");
+        mesh = mesh.With(
+            materials:
+            [
+                .. mesh.Materials.Select(material =>
+                    material with
+                    {
+                        Colour = colour is null ? material.Colour : Vector3.One,
+                        ColourPicture = colour,
+                        NormalPicture = normals,
+                    }
+                ),
+            ]
+        );
+        return (mesh, [.. read]);
+
+        PolygonPicture? Picture(string key)
+        {
+            if (node.Find(key) is not FileNode given)
+                return null;
+            string path = PathOf(given, folder, "picture");
+            try
+            {
+                using IByteSource source = ByteSource.FromFile(path);
+                if (source.Length > limits.MaxPictureBytes)
+                    throw new ModelLimitExceededException(
+                        $"{given.Place}: it has {source.Length} bytes, allowed are {limits.MaxPictureBytes}"
+                    );
+                byte[] bytes = new byte[source.Length];
+                _ = source.ReadAt(0, bytes);
+                read.Add(path);
+                return new PolygonPicture(bytes, TextureSampler.Default);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw new MalformedFileException($"{given.Place}: {given.String()}: {e.Message}", e);
+            }
+        }
+    }
+
+    private static PolygonView ReadView(FileNode node, PolygonLimits limits)
+    {
+        node.Allow(PolygonFormat.ViewKeys);
+        FileNode named = node.Need("name");
+        string name = named.String();
+        if (name.Length is 0 or > 64 || !name.All(letter => char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_'))
+            throw named.Refuse("1 to 64 letters, digits, - and _ are expected here: the name becomes part of a file's");
+        return new PolygonView(name)
+        {
+            Turn = node.Find("turn")?.Number(-360, 360) ?? 0,
+            Up = node.Find("up")?.Number(-90, 90) ?? 0,
+            Size = node.Find("size") is FileNode size ? Texels(size, 16, limits) : 512,
+            Flat = One("light", "lit", "flat"),
+            Parallel = node.Find("parallel")?.Flag() ?? false,
+            Clear = One("ground", "light", "clear"),
+            Fit = One("fit", "sphere", "front") ? PolygonFit.Front : PolygonFit.Sphere,
+            Room = node.Find("room")?.Number(1, 10) ?? 1.05,
+        };
+
+        // Whether the key says the second of two words; the first is the usual one.
+        bool One(string key, string usual, string other)
+        {
+            if (node.Find(key) is not FileNode word)
+                return false;
+            string said = word.String();
+            return said == other || (said == usual ? false : throw word.Refuse($"\"{usual}\" or \"{other}\" is expected here"));
+        }
+    }
+
+    private static string PathOf(FileNode node, string? folder, string what)
+    {
+        string given = node.String();
+        if (folder is null)
+            throw node.Refuse($"only a mesh file on disk can name a {what}: it is looked for beside that file");
+        return given.Length > 0 && !given.Contains('\0', StringComparison.Ordinal)
+            ? Path.GetFullPath(Path.Combine(folder, given))
+            : throw node.Refuse($"the path of a {what} file is expected here");
     }
 
     private static (PolygonMesh Mesh, string Path) ReadModel(
@@ -123,12 +231,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 throw shape.Refuse("the model brings its own; leave out either this key or 'model'");
         }
 
+        string path = PathOf(node, folder, "model");
         string given = node.String();
-        if (folder is null)
-            throw node.Refuse("only a mesh file on disk can name a model: it is looked for beside that file");
-        if (given.Length == 0 || given.Contains('\0', StringComparison.Ordinal))
-            throw node.Refuse("the path of a model file is expected here");
-        string path = Path.GetFullPath(Path.Combine(folder, given));
         try
         {
             using IByteSource source = ByteSource.FromFile(path);
@@ -276,6 +380,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             }
         );
         List("steps", Steps, WriteStep);
+        List("views", Views, WriteView);
         json.WriteEndObject();
         json.Flush();
         if (json.BytesCommitted > limits.MaxFileBytes)
@@ -320,6 +425,19 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             }
 
             json.WriteEndArray();
+        }
+
+        void WriteView(PolygonView view)
+        {
+            json.WriteString("name", view.Name);
+            json.WriteNumber("turn", view.Turn);
+            json.WriteNumber("up", view.Up);
+            json.WriteNumber("size", view.Size);
+            json.WriteString("light", view.Flat ? "flat" : "lit");
+            json.WriteBoolean("parallel", view.Parallel);
+            json.WriteString("ground", view.Clear ? "clear" : "light");
+            json.WriteString("fit", view.Fit == PolygonFit.Front ? "front" : "sphere");
+            json.WriteNumber("room", view.Room);
         }
 
         void WriteStep(PolygonStep step)
