@@ -225,6 +225,13 @@ that could run is in the result (`HarmlessHtml.cs`). `seeds/` holds one small do
 has these, what did not change is still there, and it plays as long as before; then it loses all tags (`AudioTagsTarget.cs`).
 `seeds/` holds the files that `tools/conformance/audio_tags_generate.py` writes with `--seeds`.
 
+## The OCR target
+
+`ocr-read` takes an `M` and a recognition model up to 64 KiB, which reads a small line, or a `P`, a byte of options, the width
+less one and a grey picture, which the small model of the unit tests reads (`OcrReadTarget.cs`). Every word has a text, a
+certainty and a place in the picture, and the page has the same text again on more threads. `seeds/` holds what
+`OcrReadTarget.Seeds` gives, which `OcrReadTargetTests` compares.
+
 ## The Office target
 
 `office-read` takes an Office file up to 64 KiB, or its parts in plain text, which it packs itself (`OfficeReadTarget.cs`): a

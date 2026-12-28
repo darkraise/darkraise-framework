@@ -15,6 +15,10 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
   </ItemGroup>
+  <!-- The small model of the text recogniser's tests, for the target ocr-read. -->
+  <ItemGroup>
+    <Compile Include="../Darkraise.Core.Tests/Ocr/Tiny*.cs" LinkBase="Fuzzing/Ocr" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Fuzzing/svg-draw.ttf" LogicalName="svg-draw.ttf" />
   </ItemGroup>

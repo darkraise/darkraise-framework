@@ -91,6 +91,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "djvu-read",
         "markdown-read",
         "office-read",
+        "ocr-read",
         "audio-tags",
         "text-shaping",
         "text-paragraph",
@@ -281,6 +282,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "audio-tags")
             {
                 Assert.Equal(new[] { "Darkraise.Audio" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // OcrReadTargetTests pins the rest of it.
+            if (id is "ocr-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Ocr" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

@@ -130,6 +130,37 @@ internal sealed class TinyModel
         return part.ToArray();
     }
 
+    /// <summary>Writes a list of words, each a row of characters by their places.</summary>
+    internal byte[] Words(params int[][] words)
+    {
+        int bits = 32 - System.Numerics.BitOperations.LeadingZeroCount((uint)Characters.Length);
+        var edges = new List<long>();
+        AddWords(edges, words, 0, bits);
+        using var part = new MemoryStream();
+        using var writer = new BinaryWriter(part);
+        writer.Write((short)42);
+        writer.Write(Characters.Length);
+        writer.Write(edges.Count);
+        edges.ForEach(writer.Write);
+        return part.ToArray();
+    }
+
+    private static int AddWords(List<long> edges, IEnumerable<int[]> words, int depth, int bits)
+    {
+        IGrouping<int, int[]>[] letters = [.. words.GroupBy(word => word[depth]).OrderBy(group => group.Key)];
+        int start = edges.Count;
+        edges.AddRange(new long[letters.Length]);
+        for (int i = 0; i < letters.Length; i++)
+        {
+            int[][] longer = [.. letters[i].Where(word => word.Length > depth + 1)];
+            long next = longer.Length == 0 ? 0 : AddWords(edges, longer, depth + 1, bits);
+            int flags = (i == letters.Length - 1 ? 1 : 0) | (longer.Length < letters[i].Count() ? 4 : 0);
+            edges[start + i] = next << (bits + 3) | (long)flags << bits | (uint)letters[i].Key;
+        }
+
+        return start;
+    }
+
     /// <summary>Writes the layers of a network.</summary>
     internal static class Layers
     {

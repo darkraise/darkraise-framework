@@ -2336,6 +2336,15 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.ocr-read",
+      "kind": "corpus",
+      "requirementIds": ["R3", "R11"],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/ocr-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.audio-tags",
       "kind": "corpus",
       "requirementIds": ["R3", "R11"],

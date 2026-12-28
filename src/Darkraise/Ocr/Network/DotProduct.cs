@@ -22,7 +22,10 @@ internal static class DotProduct
             {
                 Vector256<int> sum = Vector256<int>.Zero;
                 for (; i < aBlocks.Length; i++)
-                    sum += SimdOps.MultiplyAddAdjacent(Widen(aBlocks[i]), Widen(bBlocks[i]));
+                    sum += SimdOps.MultiplyAddAdjacent(
+                        Vector256.WidenLower(aBlocks[i].ToVector256Unsafe()),
+                        Vector256.WidenLower(bBlocks[i].ToVector256Unsafe())
+                    );
                 total = Vector256.Sum(sum);
             }
             else
@@ -87,6 +90,4 @@ internal static class DotProduct
             total += a[i] * b[i];
         return total;
     }
-
-    private static Vector256<short> Widen(Vector128<sbyte> bytes) => Vector256.WidenLower(bytes.ToVector256Unsafe());
 }
