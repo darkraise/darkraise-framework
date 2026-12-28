@@ -14,10 +14,22 @@ internal sealed class ListCounter(int start, int step)
 {
     private int _value = start - step;
 
-    internal int Next(HtmlElement item)
+    // By: what the item's own counter-increment and counter-set say of its number.
+    internal int Next(HtmlElement item, (int? Increment, int? Set) by)
     {
-        _value = item.LocalName == "li" && ParseInteger(item.GetAttributeValue("value")) is { } value ? value : _value + step;
+        _value =
+            by.Set
+            ?? (item.LocalName == "li" ? ParseInteger(item.GetAttributeValue("value")) : null)
+            ?? (int)Math.Clamp((long)_value + (by.Increment ?? step), int.MinValue, int.MaxValue);
         return _value;
+    }
+
+    // What a list sets counter(list-item) to. In Chrome it takes no part in the numbers a reversed list has without a start,
+    // nor in li's value.
+    internal static int BeforeFirst(HtmlElement list)
+    {
+        int? start = list.LocalName == "ol" ? ParseInteger(list.GetAttributeValue("start")) : null;
+        return list.LocalName == "ol" && list.HasAttribute("reversed") ? (start ?? 0) + 1 : (start ?? 1) - 1;
     }
 
     internal static ListCounter For(HtmlElement list)
@@ -65,17 +77,14 @@ internal static class ListMarkers
         ComputedStyle item,
         ComputedStyle marker,
         int ordinal,
+        Func<CssValueList, string> textOf,
         Action<string> unsupported
     )
     {
-        switch (marker.Get(BoxStyles.Content))
-        {
-            case CssKeyword { Name: "none" }:
-                return null;
-            case CssValueList list:
-                marker.Step(list.Items.Count);
-                return (TextOf(list), false);
-        }
+        if (marker.Get(BoxStyles.Content) is CssKeyword { Name: "none" })
+            return null;
+        if (GeneratedContent.ItemsOf(marker) is { } content)
+            return (textOf(content), false);
         switch (item.Get(BoxStyles.ListStyleType))
         {
             case CssString text:
@@ -99,17 +108,6 @@ internal static class ListMarkers
             default:
                 return null;
         }
-    }
-
-    private static string TextOf(CssValueList list)
-    {
-        if (list.Items is [CssString only])
-            return only.Text;
-        var text = new StringBuilder();
-        foreach (CssValue item in list.Items)
-            if (item is CssString s)
-                text.Append(s.Text);
-        return text.ToString();
     }
 
     // A counter in one of the supported styles; outside a style's range, in decimal (CSS Counter Styles 3 §6).

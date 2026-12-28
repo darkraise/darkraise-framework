@@ -72,7 +72,7 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   is clipped when drawn.
 - Chrome 150 accepts every value the tests list exactly where this grammar does
   (`tests/Darkraise.Core.Tests/Css/Values/CssChromeVerdicts.cs`), but for values outside D3: 3D transforms,
-  `clip-path` shapes other than `inset()`, `subgrid`, `attr()` and `counter()` in `content`, gradient interpolation
+  `clip-path` shapes other than `inset()`, `subgrid`, gradient interpolation
   spaces and the system fonts of `font`.
 - `@font-face` descriptors are `CssDescriptors.Parse`; `unicode-range` is accepted and covers every character.
 

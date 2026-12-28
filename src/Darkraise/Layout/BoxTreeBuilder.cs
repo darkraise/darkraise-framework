@@ -26,8 +26,13 @@ internal sealed class BoxTreeBuilder(
     private readonly List<LayoutIssue> _issues = [];
     private readonly Dictionary<(LayoutIssueKind, string), LayoutIssue> _reported = [];
 
-    // The list-item counters in scope, innermost last; the first is the document's own.
+    // The numbers of the lists around, innermost last; the first is the document's own.
     private readonly List<ListCounter> _counters = [new ListCounter(1, 1)];
+
+    private GeneratedContent? _generated;
+
+    private GeneratedContent Generated =>
+        _generated ??= new GeneratedContent(styles, _budget, name => Report(LayoutIssueKind.ListStyle, name));
 
     // The slots the spanning cells of the document's tables cover so far.
     private long _spanArea;
@@ -46,6 +51,7 @@ internal sealed class BoxTreeBuilder(
         if (style.Keyword(BoxStyles.Display) == "none")
             return null;
         var box = new LayoutBox(BoxKind.Block, style, root);
+        Generated.Count(root, style);
         AddChildren(root, style, box, Propagate([], style, box.Kind), depth: 1);
         Fix(box);
         if (_top.Count > 0)
@@ -103,6 +109,7 @@ internal sealed class BoxTreeBuilder(
         int depth
     )
     {
+        int siblings = Generated.Enter();
         if (styles.MayGenerateContent(element, CssPseudoElement.Before))
             AddGenerated(element, "::before", into, decorations);
         for (HtmlNode? node = element.FirstChild; node is not null && !_budget.IsContentCut; node = node.NextSibling)
@@ -130,6 +137,7 @@ internal sealed class BoxTreeBuilder(
         }
         if (styles.MayGenerateContent(element, CssPseudoElement.After))
             AddGenerated(element, "::after", into, decorations);
+        Generated.Leave(siblings);
     }
 
     private void AddElement(HtmlElement element, LayoutBox into, IReadOnlyList<ComputedStyle> decorations, int depth)
@@ -145,9 +153,11 @@ internal sealed class BoxTreeBuilder(
         _budget.Step(topLayer?.Count ?? 0);
         if (!_budget.TakeBox())
             return;
+        int own = Generated.Count(element, style);
         if (topLayer is not null && topLayer.Contains(element))
         {
             AddTopLayer(element, style, depth);
+            Generated.End(own);
             return;
         }
         bool list = name is "ol" or "ul" or "menu" or "dir";
@@ -159,6 +169,7 @@ internal sealed class BoxTreeBuilder(
             AddBox(element, style, display, into, decorations, depth);
         if (list)
             _counters.RemoveAt(_counters.Count - 1);
+        Generated.End(own);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -483,10 +494,16 @@ internal sealed class BoxTreeBuilder(
     // A list item's marker (CSS Lists 3 §3): inside, the first of its inline content; outside, beside its first line.
     private void AddMarker(HtmlElement element, ComputedStyle style, LayoutBox item)
     {
-        int ordinal = _counters[^1].Next(element);
+        int ordinal = _counters[^1].Next(element, GeneratedContent.ListItemOf(style));
         ComputedStyle markerStyle = styles.GetComputedStyle(element, "::marker");
         if (
-            ListMarkers.Content(style, markerStyle, ordinal, name => Report(LayoutIssueKind.ListStyle, name))
+            ListMarkers.Content(
+                style,
+                markerStyle,
+                ordinal,
+                content => Generated.TextOf(content, element, markerStyle),
+                name => Report(LayoutIssueKind.ListStyle, name)
+            )
                 is not var (text, symbol)
             || !_budget.TakeBox()
         )
@@ -532,8 +549,11 @@ internal sealed class BoxTreeBuilder(
     {
         ComputedStyle style = styles.GetComputedStyle(element, pseudo);
         string display = style.Keyword(BoxStyles.Display);
-        if (display is "none" || ContentText(style) is not { } text || !_budget.TakeBox())
+        if (display is "none" || GeneratedContent.ItemsOf(style) is not { } content || !_budget.TakeBox())
             return;
+        int own = Generated.Count(null, style);
+        string text = Generated.TextOf(content, element, style);
+        Generated.End(own);
         BoxKind kind = KindOf(display == "contents" ? "inline" : display, atomic: false);
         var box = new LayoutBox(kind, style, null)
         {
@@ -556,32 +576,6 @@ internal sealed class BoxTreeBuilder(
             Fix(box);
         into.Children.Add(box);
     }
-
-    // The text a ::before or ::after shows; null when it generates no box.
-    private static string? ContentText(ComputedStyle style)
-    {
-        if (style.Get(BoxStyles.Content) is not CssValueList list)
-            return null;
-        if (list.Separator == CssSeparator.Slash)
-            list = (CssValueList)list.Items[0];
-        // The text of one string is that string, which every element of the rule shares.
-        if (list.Items is [var only])
-            return TextOf(only);
-        style.Step(list.Items.Count);
-        var text = new StringBuilder();
-        foreach (CssValue item in list.Items)
-            text.Append(TextOf(item));
-        return text.ToString();
-    }
-
-    private static string TextOf(CssValue item) =>
-        item switch
-        {
-            CssString s => s.Text,
-            CssKeyword { Name: "open-quote" } => "\u201C",
-            CssKeyword { Name: "close-quote" } => "\u201D",
-            _ => "",
-        };
 
     // A block container holds either block-level boxes alone or inline-level boxes alone: runs of inline-level boxes
     // among block-level ones go into anonymous blocks, and runs of collapsible white space among them go away.

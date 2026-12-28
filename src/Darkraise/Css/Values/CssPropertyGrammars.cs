@@ -214,7 +214,7 @@ internal static class CssPropertyGrammars
         var items = new List<CssValue>();
         while (
             (
-                (CssValue?)CssGrammar.String(reader)
+                ContentText(reader)
                 ?? (CssValue?)CssGrammar.Url(reader)
                 ?? CssGrammar.Keyword(reader, "open-quote", "close-quote", "no-open-quote", "no-close-quote")
             )
@@ -227,11 +227,94 @@ internal static class CssPropertyGrammars
         if (!reader.TryDelim('/'))
             return content;
         var alternative = new List<CssValue>();
-        while (CssGrammar.String(reader) is { } text)
+        while (ContentText(reader) is { } text)
             alternative.Add(text);
         return alternative.Count == 0
             ? null
             : new CssValueList([content, new CssValueList(alternative, CssSeparator.Space)], CssSeparator.Slash);
+    }
+
+    // A string, attr(), counter() or counters(): what the alternative text takes too.
+    private static CssValue? ContentText(CssValueReader reader)
+    {
+        if (CssGrammar.String(reader) is { } text)
+            return text;
+        if (reader.Peek is not CssFunction function)
+            return null;
+        var arguments = new CssValueReader(function.Arguments);
+        string name = CssValueReader.Lower(function.Name);
+        IReadOnlyList<CssValue>? parsed = name switch
+        {
+            "attr" => Attribute(arguments),
+            "counter" => Counter(arguments, isNested: false),
+            "counters" => Counter(arguments, isNested: true),
+            _ => null,
+        };
+        if (parsed is null || !arguments.AtEnd)
+            return null;
+        reader.Next();
+        return new CssFunctionValue(name, parsed);
+    }
+
+    // attr(<name> raw-string?, <string>?): the attribute as text.
+    private static List<CssValue>? Attribute(CssValueReader reader)
+    {
+        if (CssGrammar.CustomIdent(reader) is not { } name)
+            return null;
+        reader.TryKeyword("raw-string");
+        List<CssValue> arguments = [new CssCustomIdent(name)];
+        if (!reader.TryComma())
+            return arguments;
+        if (CssGrammar.String(reader) is not { } fallback)
+            return null;
+        arguments.Add(fallback);
+        return arguments;
+    }
+
+    // counter(<name>, <style>?) and counters(<name>, <string>, <style>?); decimal, the style of none, is left out.
+    private static List<CssValue>? Counter(CssValueReader reader, bool isNested)
+    {
+        if (CssGrammar.CustomIdent(reader) is not { } name)
+            return null;
+        List<CssValue> arguments = [new CssCustomIdent(name)];
+        if (isNested)
+        {
+            if (!reader.TryComma() || CssGrammar.String(reader) is not { } separator)
+                return null;
+            arguments.Add(separator);
+        }
+        if (!reader.TryComma())
+            return arguments;
+        if (ListStyleType(reader) is not { } style || style is CssString)
+            return null;
+        if (style is not CssKeyword { Name: "decimal" })
+            arguments.Add(style);
+        return arguments;
+    }
+
+    // Names, each with the integer written after it or the one that stands for it.
+    internal static Func<CssValueReader, CssValue?> Counters(int missing) =>
+        reader =>
+        {
+            if (CssGrammar.Keyword(reader, "none") is { } none)
+                return none;
+            var items = new List<CssValue>();
+            while (CssGrammar.CustomIdent(reader, "none") is { } name)
+            {
+                items.Add(new CssCustomIdent(name));
+                items.Add(new CssNumericLiteral(CssGrammar.Integer(reader) ?? missing, CssUnit.None));
+            }
+            return items.Count == 0 ? null : new CssValueList(items, CssSeparator.Space);
+        };
+
+    internal static CssValue? Quotes(CssValueReader reader)
+    {
+        if (CssGrammar.Keyword(reader, "auto", "none") is { } keyword)
+            return keyword;
+        var items = new List<CssValue>();
+        while (CssGrammar.String(reader) is { } text)
+            items.Add(text);
+        return items.Count == 0 || items.Count % 2 != 0 ? null : new CssValueList(items, CssSeparator.Space);
     }
 
     internal static CssValue? FitContentFunction(CssValueReader reader)

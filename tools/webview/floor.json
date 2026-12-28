@@ -2,7 +2,8 @@
   "comment": "The supported floor of docs/dforge/plans/2026-12-17-webview.md: D3 (CSS), D4 (ignored), D9 (JavaScript) and the UI contract's DOM surface, with the additions phase 1 logged from the blind pages' tally. feature_tally.py reports what pages use beyond it.",
   "css": {
     "properties": [
-      "display", "color", "content", "opacity", "visibility", "cursor", "z-index", "box-sizing", "aspect-ratio",
+      "display", "color", "content", "counter-reset", "counter-increment", "counter-set", "quotes",
+      "opacity", "visibility", "cursor", "z-index", "box-sizing", "aspect-ratio",
       "width", "height", "min-width", "min-height", "max-width", "max-height",
       "inline-size", "block-size", "min-inline-size", "min-block-size", "max-inline-size", "max-block-size",
       "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
@@ -57,7 +58,7 @@
     ],
     "functions": [
       "var", "calc", "min", "max", "clamp", "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch",
-      "color-mix", "url", "linear-gradient", "radial-gradient", "conic-gradient", "repeating-linear-gradient",
+      "attr", "counter", "counters", "color-mix", "url", "linear-gradient", "radial-gradient", "conic-gradient", "repeating-linear-gradient",
       "repeating-radial-gradient", "repeating-conic-gradient", "repeat", "minmax", "translate", "translateX",
       "translateY", "scale", "scaleX", "scaleY", "rotate", "skew", "skewX", "skewY", "matrix", "inset",
       "cubic-bezier", "steps", "format", "local", "rect"

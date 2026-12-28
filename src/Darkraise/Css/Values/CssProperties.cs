@@ -117,6 +117,10 @@ internal static class CssProperties
         L("display", false, "inline", G.Display);
         L("color", true, "canvastext", G.Color);
         L("content", false, "normal", G.Content);
+        L("counter-reset", false, "none", G.Counters(missing: 0));
+        L("counter-increment", false, "none", G.Counters(missing: 1));
+        L("counter-set", false, "none", G.Counters(missing: 0));
+        L("quotes", true, "auto", G.Quotes);
         L("opacity", false, "1", G.Opacity);
         L("visibility", true, "visible", G.Keywords("visible hidden collapse"));
         L("cursor", true, "auto", G.Cursor);

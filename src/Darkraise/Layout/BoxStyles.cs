@@ -19,6 +19,10 @@ internal static class BoxStyles
     internal static readonly CssProperty OverflowX = P("overflow-x");
     internal static readonly CssProperty OverflowY = P("overflow-y");
     internal static readonly CssProperty Content = P("content");
+    internal static readonly CssProperty CounterReset = P("counter-reset");
+    internal static readonly CssProperty CounterIncrement = P("counter-increment");
+    internal static readonly CssProperty CounterSet = P("counter-set");
+    internal static readonly CssProperty Quotes = P("quotes");
     internal static readonly CssProperty FontFamily = P("font-family");
     internal static readonly CssProperty FontWeight = P("font-weight");
     internal static readonly CssProperty FontStyle = P("font-style");

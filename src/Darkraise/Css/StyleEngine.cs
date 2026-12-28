@@ -176,6 +176,11 @@ public sealed class StyleEngine : IDisposable
     // whoever asked for the restyle.
     internal StyleVersions Versions { get; private set; }
 
+    // The attributes attr() has shown: a change of one asks for a layout, whatever it is otherwise.
+    private readonly HashSet<string> _shownAttributes = new(StringComparer.OrdinalIgnoreCase);
+
+    internal void ReadsAttribute(string name) => _shownAttributes.Add(name);
+
     // What the changes since the last update ask for whatever the styles become.
     private StyleImpact _pending = StyleImpact.Layout;
 
@@ -450,6 +455,7 @@ public sealed class StyleEngine : IDisposable
         try
         {
             RebuildRules();
+            _shownAttributes.Clear();
             _sheetsDirty = false;
         }
         catch (PassEndedException) { }
@@ -1284,8 +1290,10 @@ public sealed class StyleEngine : IDisposable
     }
 
     // What a changed attribute asks for besides the style: a layout, unless layout is known not to read it.
-    private static StyleImpact ImpactOf(HtmlElement element, string name)
+    private StyleImpact ImpactOf(HtmlElement element, string name)
     {
+        if (_shownAttributes.Contains(name))
+            return StyleImpact.Layout;
         // The parts of an inline svg have no boxes: its shapes are read as they are painted.
         for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
             if (e.LocalName == "svg")

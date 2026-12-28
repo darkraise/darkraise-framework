@@ -24,7 +24,7 @@ public class RestylingTests
         .top { z-index: 3 } .low { z-index: -1 } .clip { clip-path: inset(2px) } .dark { color-scheme: dark }
         .big { font-size: 20px } .wide { width: 70px } .scroll { overflow: auto; height: 30px } .flex { display: flex }
         .accent { accent-color: rgb(3, 3, 3) } .ignore { pointer-events: none } .still { animation-delay: 1s; cursor: help }
-        .quote::before { content: "<<" } .quoted::after { content: ">>"; color: red } .color::before { color: blue }
+        .quote::before { content: "<<" } .quoted::after { content: attr(title) counters(n, ".") open-quote; color: red } .count { counter-increment: n } .reset { counter-reset: n 3 } .color::before { color: blue }
         .mark::marker { color: rgb(7, 7, 7) } .square { list-style-type: square } .inside { list-style-position: inside }
         .back > .edge { color: rgb(4, 4, 4) } .back + .edge { margin-left: 4px } .faint .big { background: rgb(5, 5, 5) }
         .join { border-collapse: collapse } .button::file-selector-button { color: red; padding: 0 9px }
