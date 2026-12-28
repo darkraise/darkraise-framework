@@ -147,29 +147,42 @@ public sealed class SurfaceBakeTests
     }
 
     [Fact]
-    public void ThePicturesOfTheSource_AreCountedTogether_BeforeOneIsOpened()
+    public void ThePicturesThatFacesShow_AreCountedTogether_BeforeOneIsOpened()
     {
         // Pictures of 16 pixels each; one that two materials share counts once.
-        PolygonPicture Of() => new(Picture(1, 2, 3), TextureSampler.Default);
         PolygonPicture shared = Of();
         PolygonMesh square = Square(Straight);
-        PolygonMesh Source(PolygonPicture other) =>
-            square.With(
-                materials:
-                [
-                    new PolygonMaterial("a", Vector3.One) { ColourPicture = shared },
-                    new PolygonMaterial("b", Vector3.One) { ColourPicture = shared, NormalPicture = other },
-                ]
-            );
 
-        Source(Of()).CheckPictures(new PolygonLimits { MaxPicturePixels = 32 });
-        Source(new PolygonPicture(new byte[] { 1 }, TextureSampler.Default))
+        Source(Of(), 1).CheckPictures(new PolygonLimits { MaxPicturePixels = 32 });
+        Source(new PolygonPicture(new byte[] { 1 }, TextureSampler.Default), 1)
             .CheckPictures(new PolygonLimits { MaxPicturePixels = 16 });
-        var work = new PolygonWork(Source(Of()), new PolygonLimits { MaxPicturePixels = 31 });
+        var work = new PolygonWork(Source(Of(), 1), new PolygonLimits { MaxPicturePixels = 31 });
         work.Do(new KeepStep("a"));
         string said = Assert.Throws<ModelLimitExceededException>(() => work.Do(new BakeStep("a", 8))).Message;
 
         Assert.StartsWith("steps[1]: bake: the pictures of the mesh have 32 pixels", said, StringComparison.Ordinal);
+        // The second material's own picture is nowhere to be seen when the only face has the first.
+        Source(Of(), 0).CheckPictures(new PolygonLimits { MaxPicturePixels = 16 });
+        Assert.Single(Source(Of(), 0).ToModel().Images);
+        Assert.Equal(2, Source(Of(), 1).ToModel().Images.Count);
+
+        static PolygonPicture Of() => new(Picture(1, 2, 3), TextureSampler.Default);
+
+        PolygonMesh Source(PolygonPicture other, int material) =>
+            new()
+            {
+                Name = square.Name,
+                Points = square.Points,
+                Sizes = square.Sizes,
+                Corners = square.Corners,
+                Uvs = square.Uvs,
+                FaceMaterials = new[] { material },
+                Materials =
+                [
+                    new PolygonMaterial("a", Vector3.One) { ColourPicture = shared },
+                    new PolygonMaterial("b", Vector3.One) { ColourPicture = shared, NormalPicture = other },
+                ],
+            };
     }
 
     [Fact]

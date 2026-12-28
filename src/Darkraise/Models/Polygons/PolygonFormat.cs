@@ -251,7 +251,7 @@ public static class PolygonFormat
         it was reduced. Both have to lie on the same place. How metallic the other is does not count. The normal map is for
         tangents as MikkTSpace gives them, green points up the picture. A mesh without normals gets the other's, with an
         edge where that has one. Colours of the other's points, its first colour layer, are in the picture too, so the mesh
-        loses its own colour layers. The other's pictures may have 268435456 pixels together. --colour, --normals and --mask write the pictures.
+        loses its own colour layers. The pictures its faces use may have 268435456 pixels together. --colour, --normals and --mask write the pictures.
           do             "bake"
           from           the name the other mesh is kept under. It has to be there
           size           1 to 8192, the side of the pictures in texels. It has to be there

@@ -82,6 +82,7 @@ public sealed class PolygonMesh
         var images = new List<ModelImage>();
         var textures = new List<ModelTexture>();
         var imageOf = new Dictionary<ReadOnlyMemory<byte>, int>();
+        HashSet<int> used = UsedMaterials();
         return new Model
         {
             Nodes = [root, .. Nodes.Select(ToModelNode)],
@@ -89,24 +90,28 @@ public sealed class PolygonMesh
             Meshes = [new ModelMesh { Name = Name, Primitives = primitives }],
             Materials =
             [
-                .. Materials.Select(m => new ModelMaterial
-                {
-                    Name = m.Name,
-                    BaseColorFactor = new Vector4(m.Colour, 1),
-                    BaseColorTexture = Slot(m.ColourPicture),
-                    NormalTexture = Slot(m.NormalPicture),
-                    NormalScale = m.NormalPicture?.Strength ?? 1,
-                    MetallicFactor = 0,
-                    DoubleSided = true,
-                }),
+                .. Materials.Select(
+                    (m, number) =>
+                        new ModelMaterial
+                        {
+                            Name = m.Name,
+                            BaseColorFactor = new Vector4(m.Colour, 1),
+                            BaseColorTexture = Slot(m.ColourPicture, number),
+                            NormalTexture = Slot(m.NormalPicture, number),
+                            NormalScale = m.NormalPicture?.Strength ?? 1,
+                            MetallicFactor = 0,
+                            DoubleSided = true,
+                        }
+                ),
             ],
             Images = images,
             Textures = textures,
         };
 
-        TextureSlot? Slot(PolygonPicture? picture)
+        TextureSlot? Slot(PolygonPicture? picture, int material)
         {
-            if (picture is null || picture.Layer >= Uvs.Count)
+            // What no face shows is left out: whoever draws the model would open it for nothing.
+            if (picture is null || picture.Layer >= Uvs.Count || !used.Contains(material))
                 return null;
             // One image for all materials that share it, since each is decoded by itself.
             if (!imageOf.TryGetValue(picture.Data, out int image))
@@ -156,8 +161,8 @@ public sealed class PolygonMesh
     }
 
     /// <summary>
-    /// Refuses a mesh whose pictures have more pixels together than allowed. All are open at once while it is drawn or baked from,
-    /// and a small file can hold very large ones; their sizes are read, and none is opened.
+    /// Refuses a mesh whose pictures have more pixels together than allowed. Those of all materials that a face has are open at
+    /// once while it is drawn or baked from, and a small file can hold very large ones; their sizes are read, and none is opened.
     /// </summary>
     /// <param name="limits">The limits to hold; <see cref="PolygonLimits.Default"/> when null.</param>
     /// <param name="cancellationToken">Stops the work.</param>
@@ -165,19 +170,15 @@ public sealed class PolygonMesh
     public void CheckPictures(PolygonLimits? limits = null, CancellationToken cancellationToken = default)
     {
         limits ??= PolygonLimits.Default;
+        PolygonMaterial[] shown =
+        [
+            .. UsedMaterials().Where(number => number < Materials.Count).Select(number => Materials[number]),
+        ];
         long pixels = 0;
         // One that serves as colours and as normals is opened for each.
         foreach (
-            PolygonPicture picture in Materials
-                .Select(material => material.ColourPicture)
-                .OfType<PolygonPicture>()
-                .DistinctBy(picture => picture.Data)
-                .Concat(
-                    Materials
-                        .Select(material => material.NormalPicture)
-                        .OfType<PolygonPicture>()
-                        .DistinctBy(picture => picture.Data)
-                )
+            PolygonPicture picture in Distinct(material => material.ColourPicture)
+                .Concat(Distinct(material => material.NormalPicture))
         )
         {
             pixels += picture.Pixels(cancellationToken);
@@ -186,7 +187,13 @@ public sealed class PolygonMesh
                     $"the pictures of the mesh have {pixels} pixels or more together, allowed are {limits.MaxPicturePixels}"
                 );
         }
+
+        IEnumerable<PolygonPicture> Distinct(Func<PolygonMaterial, PolygonPicture?> of) =>
+            shown.Select(of).OfType<PolygonPicture>().Where(p => p.Layer < Uvs.Count).DistinctBy(p => p.Data);
     }
+
+    /// <summary>The numbers of the materials that a face has.</summary>
+    private HashSet<int> UsedMaterials() => FaceMaterials.Length == 0 ? [0] : [.. FaceMaterials.ToArray()];
 
     /// <summary>The same faces with something else about them.</summary>
     internal PolygonMesh With(

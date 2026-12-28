@@ -113,7 +113,7 @@ public static class PolygonModel
             int meshes = 0;
             // Asked once, however many nodes a skin or a mesh has: both answers go over all its joints or vertices.
             var jointsOf = new Dictionary<int, Matrix4x4[]?>();
-            var skinned = new Dictionary<(MeshPrimitive, int), bool>();
+            var jointsAskedBy = new Dictionary<MeshPrimitive, int>();
             foreach ((int node, ModelMesh mesh, _) in ModelScene.Instances(model, cancellation))
             {
                 int skin = model.Nodes[node].Skin ?? -1;
@@ -124,9 +124,10 @@ public static class PolygonModel
                 {
                     corners += primitive.Indices.Length;
                     limits.CheckPoints(corners, "the corners of the model");
-                    bool moves = false;
-                    if (joints is not null && !skinned.TryGetValue((primitive, skin), out moves))
-                        skinned[(primitive, skin)] = moves = !placement.Influences(primitive).IsEmpty;
+                    int asked = 0;
+                    if (joints is not null && !jointsAskedBy.TryGetValue(primitive, out asked))
+                        jointsAskedBy[primitive] = asked = JointsAskedBy(primitive);
+                    bool moves = joints is not null && asked <= joints.Length;
                     drawn.Add(new Drawn(primitive, placement, moves ? primitive.Influences : default, meshes));
                 }
 
@@ -134,6 +135,18 @@ public static class PolygonModel
             }
 
             return drawn;
+        }
+
+        /// <summary>How many joints a skin needs for a primitive's influences; more than any has when they do not fit it.</summary>
+        private static int JointsAskedBy(MeshPrimitive primitive)
+        {
+            ReadOnlySpan<JointInfluences> influences = primitive.Influences.Span;
+            if (influences.Length != primitive.Positions.Length || influences.Length == 0)
+                return int.MaxValue;
+            int largest = 0;
+            foreach (JointInfluences at in influences)
+                largest = Math.Max(largest, Math.Max(Math.Max(at.Joint0, at.Joint1), Math.Max(at.Joint2, at.Joint3)));
+            return largest + 1;
         }
 
         private void Take(Drawn drawn, bool normals, bool colours)

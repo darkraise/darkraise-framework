@@ -67,6 +67,10 @@ public static class SurfaceBake
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The pictures. The same meshes give the same bytes.</returns>
     /// <exception cref="ArgumentException">The mesh has no UV layer.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The size is not 1 to 16,384 or the margin not 0 to 64.</exception>
+    /// <exception cref="ModelLimitExceededException">
+    /// The source's pictures have more pixels together than <see cref="PolygonLimits.MaxPicturePixels"/> allows by default.
+    /// </exception>
     /// <exception cref="MalformedFileException">A picture of the source cannot be decoded, or it has no surface.</exception>
     public static BakedPictures Of(
         PolygonMesh mesh,
