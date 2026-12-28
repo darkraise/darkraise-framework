@@ -1804,3 +1804,29 @@ TOMORROW OPEN SOURCE TECHNOLOGY LICENSE 1.0
       incurred by, or claims asserted against, such Contributor by reason
       of your accepting any such warranty or additional liability.
 ```
+
+## MikkTSpace
+
+`src/Darkraise/Models/Editing/MikkTangents.cs` is [MikkTSpace](https://github.com/mmikk/MikkTSpace) by Morten S. Mikkelsen
+(`mikktspace.c` at commit `3e895b49d05ea07e4c2133156cfa94369e19e409`), written anew in C#. It is an altered version: it takes
+triangles alone, and joins neighbours by a table in place of the original's sorted list.
+
+```text
+Copyright (C) 2011 by Morten S. Mikkelsen
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+```
