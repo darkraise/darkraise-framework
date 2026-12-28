@@ -122,7 +122,9 @@ public sealed class ModelsDocumentationTests : IDisposable
         string path = Path.Combine(folder, "chair.json");
         File.WriteAllText(path, PolygonFormat.ModelExample);
         PolygonMesh cube = Polygons.Polygons.Triangled(Polygons.Polygons.Cube());
-        PolygonMesh round = new SoftenStep(5, []).Run(cube.With(materials: [new("wood", new Vector3(0.6f, 0.2f, 0.1f))]));
+        // One step rounds by three levels at most.
+        PolygonMesh round = new SoftenStep(3, []).Run(cube.With(materials: [new("wood", new Vector3(0.6f, 0.2f, 0.1f))]));
+        round = new SoftenStep(2, []).Run(round);
         using (FileStream glb = File.Create(Path.Combine(folder, "chair.glb")))
             GlbWriter.Write(round.ToModel(), glb);
 
