@@ -396,7 +396,7 @@ internal sealed class FigureJoints
             (start, end) = found;
         }
 
-        (start, end) = Exact(from, way, start, end);
+        (start, end) = (first ? Foremost(from, way, start, end) : null) ?? Exact(from, way, start, end);
         return from + (way * ((start + end) / 2));
 
         (double, double)? Longest(Double3 origin)
@@ -426,39 +426,90 @@ internal sealed class FigureJoints
     }
 
     /// <summary>
+    /// The first closed thing on a way through the cubes, from the face that leads into it to the one that leads out, or null when
+    /// the faces there close nothing: a finger may lie nearer before another than a cube is wide.
+    /// </summary>
+    private (double Start, double End)? Foremost(Double3 from, Double3 way, double start, double end)
+    {
+        (double inwards, double outwards) = (start - _solid.Side, end + _solid.Side);
+        List<(double Far, bool Into)> met = [];
+        foreach ((double far, bool into) in Crossings(from, way))
+        {
+            if (far >= inwards && far <= outwards)
+                met.Add((far, into));
+        }
+
+        met.Sort();
+        double begun = 0;
+        int inside = 0;
+        for (int i = 0; i < met.Count; i++)
+        {
+            (double far, bool into) = met[i];
+            // Two triangles that share the edge met there count once.
+            if (i > 0 && met[i - 1].Into == into && far - met[i - 1].Far < _height * 1e-6)
+                continue;
+            if (into && inside++ == 0)
+                begun = far;
+            if (into || inside == 0 || --inside > 0)
+                continue;
+            if (far - begun > _solid.Side / 2)
+                return (begun, far);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The ends of a way through the cubes, put on the outermost faces there: pieces of a figure reach into each other, and a
     /// cube of the shell reaches out by less than itself.
     /// </summary>
     private (double Start, double End) Exact(Double3 from, Double3 way, double start, double end)
     {
-        ReadOnlySpan<Vector3> points = _mesh.Points.Span;
-        ReadOnlySpan<int> corners = _mesh.Corners.Span;
         (double outwards, double inwards) = (_solid.Side, 2 * _solid.Side);
         (double first, double last) = (double.PositiveInfinity, double.NegativeInfinity);
+        foreach ((double far, _) in Crossings(from, way))
+        {
+            if (far >= start - outwards && far <= start + inwards)
+                first = Math.Min(first, far);
+            if (far <= end + outwards && far >= end - inwards)
+                last = Math.Max(last, far);
+        }
+
+        return first < last && double.IsFinite(first) && double.IsFinite(last) ? (first, last) : (start, end);
+    }
+
+    /// <summary>Where a line meets the mesh's triangles, in no order, and whether it goes in there.</summary>
+    private List<(double Far, bool Into)> Crossings(Double3 from, Double3 way)
+    {
+        ReadOnlySpan<Vector3> points = _mesh.Points.Span;
+        ReadOnlySpan<int> corners = _mesh.Corners.Span;
+        List<(double, bool)> met = [];
         int at = 0;
         foreach (int size in _mesh.Sizes.Span)
         {
             for (int i = 1; i + 1 < size; i++)
             {
                 if (
-                    Crossing(from, way, new(points[corners[at]]), new(points[corners[at + i]]), new(points[corners[at + i + 1]]))
-                    is not double far
+                    Crossing(
+                        from,
+                        way,
+                        new(points[corners[at]]),
+                        new(points[corners[at + i]]),
+                        new(points[corners[at + i + 1]])
+                    ) is
+                    (double, bool) one
                 )
-                    continue;
-                if (far >= start - outwards && far <= start + inwards)
-                    first = Math.Min(first, far);
-                if (far <= end + outwards && far >= end - inwards)
-                    last = Math.Max(last, far);
+                    met.Add(one);
             }
 
             at += size;
         }
 
         _cancellationToken.ThrowIfCancellationRequested();
-        return first < last && double.IsFinite(first) && double.IsFinite(last) ? (first, last) : (start, end);
+        return met;
     }
 
-    private static double? Crossing(Double3 from, Double3 way, Double3 a, Double3 b, Double3 c)
+    private static (double Far, bool Into)? Crossing(Double3 from, Double3 way, Double3 a, Double3 b, Double3 c)
     {
         (Double3 ab, Double3 ac) = (b - a, c - a);
         Double3 across = Double3.Cross(way, ac);
@@ -469,7 +520,7 @@ internal sealed class FigureJoints
         double u = Double3.Dot(off, across) / turn;
         Double3 over = Double3.Cross(off, ab);
         double v = Double3.Dot(way, over) / turn;
-        return u >= 0 && v >= 0 && u + v <= 1 ? Double3.Dot(ac, over) / turn : null;
+        return u >= 0 && v >= 0 && u + v <= 1 ? (Double3.Dot(ac, over) / turn, turn > 0) : null;
     }
 
     private bool Near(Double3 at)

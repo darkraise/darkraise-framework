@@ -482,23 +482,30 @@ public static class PolygonFormat
           marks          { "neck": [500, 262], … }, dots from the picture's upper left corner. It has to be there
 
         Marks of the body, all of them in one step; when nothing of a side is marked it is mirrored at the neck:
-          neck           where the neck begins, between the collar bones
+          neck           where the neck begins: at the height of the collar bones' inner ends, also where a chin or a collar
+                         hides it
           head           where the skull sits on the neck, at the height of the jaw's corners
           LeftShoulder   the middle of the shoulder's joint. So LeftElbow, LeftWrist and Right… for the others
-          LeftHip        where the thigh turns, beside the middle and a little higher than where the legs part; clothes make
-                         it look lower. So LeftKnee, LeftAnkle, Right…
+          LeftHip        where the thigh turns, inside the pelvis: close under the belt, and 6 to 10 of 100 of the figure's
+                         height above the place where the trousers part, which looks like it and is too low. So Right…
+          LeftKnee       behind the middle of the kneecap
+          LeftAnkle      where the shin bends against the foot: over the heel, at the upper rim of a low shoe, not in it
           LeftToe        the ball of the foot, where the toes bend. On the front picture only its place from side to side
                          and its height count; how far forward it lies is found from the foot's length
 
-        Marks of fingers, in the same step or in one more behind it. They need a picture where they lie side by side: for arms
-        that are out one from above, for arms that hang one from before and beside, such as turn 45 and up 10, each with a box
-        round the hand, "size" 1000 or more and "room" 1. A joint lies in the middle of what the picture shows at the mark, so a
-        hand may hang before a leg. A hand of which nothing is marked is mirrored from the other when it has no fingers yet; so
-        one hand is enough, and to mark both on pictures of their own give each a step:
-          LeftIndexKnuckle, LeftIndexTip    where the finger turns against the palm, which is a little behind where the skin
-                         between two fingers ends, and the finger's end; both or none. So Thumb, Middle, Ring, Pinky, and
-                         Right…. A finger gets three bones. A hand that is one lump, as a fist or a mitten, is best left
-                         without: it is one bone then
+        Marks of fingers, in the same step or in as many behind it as there are pictures. A picture shows them side by side, with
+        a gap between: for arms that are out one from above, for arms that hang one from before and beside, turned by 45 to 70
+        until the gaps are there, each with a box round the hand, "size" 1000 or more and "room" 1. A thumb that lies under
+        the index finger gets a picture of its own, such as from before with up 36. A joint lies in the middle of the
+        first thing that the picture shows at the mark, so a hand may hang before a leg. A hand of which nothing is marked is
+        mirrored from the other when it has no fingers yet; so one hand is enough, and to mark both give each its steps:
+          LeftIndexKnuckle, LeftIndexTip    the knuckle that stands out on the back of the hand, about half the way from the
+                         wrist to the middle finger's end and well behind the skin between the fingers; and the finger's end;
+                         both or none. So Middle, Ring, Pinky, and Right…
+          LeftThumbKnuckle, LeftThumbTip    where the whole thumb turns, in its ball close to the wrist; and its end
+        A finger gets three bones, which begin at the knuckle, at 45 and at 75 of 100 of the line to the tip, each in the middle of
+        the finger there. So the whole line has to lie on the finger. A hand that is one lump, as a fist or a mitten, is best
+        left without: it is one bone then.
 
         To see where all joints came to lie, draw them: a view with "bones": true, from the front, from the side, and of a hand.
 
@@ -539,8 +546,15 @@ public static class PolygonFormat
         3. Add skeleton and weights, a view with "bones": true from the front and one from the side, and one or two with a pose
            that bends elbows and knees by 60 or more. Look at them: a bone beside its limb, or a limb that bends beside its
            joint, is a mark to be moved.
-        4. Fingers last: a view of the hand, a step skeleton with their marks before weights, and a view on the hand with
-           "bones": true and one with the fingers bent. LeftHandIndex1 to 3 bend about the axis across the palm.
+        4. Fingers last: a view of the hand, a step skeleton with their marks before weights, and views on the hand with
+           "bones": true from two sides, for from one side a bone in the wrong depth looks right; and one with the fingers bent.
+        A file has up to 16 views; the ones that only check may stand in a file of their own.
+
+        For a box: its shares go from the figure's right, front and floor. On a front picture as in the example with "fit": "front"
+        and the usual room, a figure higher than wide has its floor at 976 of 1000 dots and its top at 24.
+
+        For a pose that checks: LeftForeArm ["z", -70] when the arms are out and ["x", -70] when they hang, LeftHandIndex1 to 3
+        ["y", 45], LeftUpLeg ["x", -50], LeftLeg ["x", 70], Neck ["x", 20]. On the right z and y have the other sign, x the same.
 
         Example, figure.json beside figure.glb; dlender mesh figure.json --fbx new.fbx --picture new.png:
         {{RigExample}}

@@ -197,6 +197,43 @@ public sealed class SkeletonTests
         Assert.Equal(Place(both, "RightHandRing2"), Place(again, "RightHandRing2"));
     }
 
+    // Closer than the cubes tell apart, as a thumb lies under the index finger.
+    [Fact]
+    public void AFinger_LiesInTheMiddleOfItself_WithAnotherCloseBehindIt()
+    {
+        TubeFigure figure = TubeFigure.Make(fingers: true);
+        PolygonMesh body = new SkeletonStep(TubeFigure.Front, figure.Dots()).Run(figure.Mesh);
+        var under = new Vector3(0, 0, -0.028f);
+        PolygonMesh thumb = TubeFigure.Tube(
+            Vector3.Lerp(figure.Marks["LeftIndexKnuckle"], figure.Marks["LeftIndexTip"], 0.2f) + under,
+            figure.Marks["LeftIndexTip"] + under,
+            0.012f
+        );
+        PolygonMesh mesh = Together([figure.Mesh, thumb]);
+        mesh = mesh.With(skin: new PolygonSkin { Bones = body.Skin!.Bones, Weights = new JointInfluences[mesh.Points.Length] });
+        var above = new PolygonView("above")
+        {
+            Up = 90,
+            Size = 4000,
+            Parallel = true,
+        };
+
+        PolygonSkin skin = new SkeletonStep(
+            above,
+            figure.Dots(above, mark => TubeFigure.IsFinger(mark) && mark.StartsWith("Left", StringComparison.Ordinal))
+        )
+            .Run(mesh)
+            .Skin!;
+
+        foreach ((int joint, float at) in new[] { (2, 0.45f), (3, 0.75f) })
+            Near(
+                Vector3.Lerp(figure.Marks["LeftIndexKnuckle"], figure.Marks["LeftIndexTip"], at),
+                Place(skin, $"LeftHandIndex{joint}"),
+                0.002f,
+                $"index {joint}"
+            );
+    }
+
     // A hand that hangs before a thigh is seen before it, and there its bones lie.
     [Fact]
     public void AFinger_LiesInWhatThePictureShows_AndNotInWhatIsBehindIt()
