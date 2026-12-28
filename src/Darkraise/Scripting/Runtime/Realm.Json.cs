@@ -105,7 +105,7 @@ internal sealed partial class Realm
         return names;
     }
 
-    private static JsValue Stringify(Realm realm, ReadOnlySpan<JsValue> arguments)
+    internal static JsValue Stringify(Realm realm, ReadOnlySpan<JsValue> arguments)
     {
         JsValue replacerArgument = Argument(arguments, 1);
         JsFunction? replacer = replacerArgument.ObjectOrNull as JsFunction;

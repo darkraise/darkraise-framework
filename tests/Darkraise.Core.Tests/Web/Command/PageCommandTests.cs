@@ -1,0 +1,259 @@
+using Darkraise.Tests.Web.Page;
+using Darkraise.Web.Command;
+
+namespace Darkraise.Tests.Web.Command;
+
+[Trait("Category", "Webview")]
+public sealed class PageCommandTests
+{
+    private static readonly string Fonts = RepositoryFiles.Path("tests/assets/verification/webview");
+
+    private static (int Code, string Output, string Errors) Run(string input, params string[] args)
+    {
+        var output = new StringWriter { NewLine = "\n" };
+        var errors = new StringWriter { NewLine = "\n" };
+        int code = Cli.Run(["--fonts", Fonts, .. args], new StringReader(input), output, errors);
+        return (code, output.ToString(), errors.ToString());
+    }
+
+    private static string Show(string kind, string body, params string[] options)
+    {
+        using var folder = new TempFolder();
+        string page = folder.Write("page.html", "<!DOCTYPE html><meta charset=utf-8><body>" + body);
+        (int code, string output, string errors) = Run("", [.. options, kind, page]);
+        Assert.Equal("", errors);
+        Assert.Equal(Cli.Done, code);
+        return output;
+    }
+
+    [Fact]
+    public void Boxes_are_listed_by_path_with_a_dash_for_an_element_without_one()
+    {
+        string boxes = Show(
+            "boxes",
+            "<div style='width:50%;height:10.25px'><b style='display:none'></b></div><div style='height:5px;margin-left:-3px'></div>",
+            "--size",
+            "416x300"
+        );
+
+        Assert.Equal(
+            """
+            /html[1]	0 0 416 31.25
+            /html[1]/body[1]	8 8 400 15.25
+            /html[1]/body[1]/div[1]	8 8 200 10.25
+            /html[1]/body[1]/div[1]/b[1]	-
+            /html[1]/body[1]/div[2]	5 18.25 403 5
+
+            """.ReplaceLineEndings("\n"),
+            boxes
+        );
+    }
+
+    // Lines and blank lines are those of Chrome's innerText.
+    [Fact]
+    public void Text_is_what_the_page_shows()
+    {
+        string text = Show(
+            "text",
+            """
+            <h1>Plan <em>one</em> </h1><nav style="display:flex"><a href=a>First</a> <a href=b>Second</a></nav>
+            <p>Some  <strong>bold </strong>text.<br>Next   line</p><p style="display:none">gone</p>
+            <p style="visibility:hidden">unseen</p><p style="text-transform:uppercase">loud</p>
+            <ul><li>one<ul><li>inner</li></ul></li><li><p>two</p><p>more</p></li></ul>
+            <pre>a
+              b
+            </pre>
+            <table><tr><th>Name<th>Cost<tr><td>x<td>1</table>
+            <details><summary>More</summary><p>hidden</p></details>
+            """.ReplaceLineEndings("\n")
+        );
+
+        Assert.Equal(
+            """
+            Plan one
+            First
+            Second
+
+            Some bold text.
+            Next line
+
+            LOUD
+
+            one
+            inner
+
+            two
+
+            more
+
+            a
+              b
+            Name	Cost
+            x	1
+            More
+
+            """.ReplaceLineEndings("\n"),
+            text
+        );
+    }
+
+    [Fact]
+    public void Markdown_keeps_the_page_structure()
+    {
+        string markdown = Show(
+            "markdown",
+            """
+            <h2>Plan <em>one</em></h2>
+            <p>Some <strong>bold </strong>text, <a href="x y.html">a <b>link</b></a> and <code>a`b</code>.<br>Next <del>line</del></p>
+            <ul><li>one<ul><li>inner</li></ul></li><li><p>two</p><p>more</p></li></ul>
+            <ol start=3><li>three</li><li>four</li></ol>
+            <blockquote><p>quoted</p><p>twice</p></blockquote>
+            <pre><code class="language-js">if (a) {
+              b();
+            }
+            </code></pre><hr>
+            <table><thead><tr><th>Name<th>Cost<tbody><tr><td>a|b<td><p>1</p><tr><td colspan=2>all</table>
+            <p><img src="i.svg" alt="A [pic]"></p>
+            """.ReplaceLineEndings("\n")
+        );
+
+        Assert.Equal(
+            """
+            ## Plan *one*
+
+            Some **bold** text, [a **link**](x%20y.html) and ``a`b``.\
+            Next ~~line~~
+
+            - one
+              - inner
+            - two
+
+              more
+
+            3. three
+            4. four
+
+            > quoted
+            >
+            > twice
+
+            ```js
+            if (a) {
+              b();
+            }
+            ```
+
+            ---
+
+            | Name | Cost |
+            | --- | --- |
+            | a\|b | 1 |
+            | all | |
+
+            ![A \[pic\]](i.svg)
+
+            """.ReplaceLineEndings("\n"),
+            markdown
+        );
+    }
+
+    [Fact]
+    public void Markdown_escapes_text_that_would_be_markup()
+    {
+        string markdown = Show(
+            "markdown",
+            "<p>1. not a list</p><p># no *heading* snake_case _x</p><p>- a &lt;b></p><div>2024 -1</div>"
+        );
+
+        Assert.Equal("1\\. not a list\n\n\\# no \\*heading\\* snake_case \\_x\n\n\\- a \\<b>\n\n2024 -1\n", markdown);
+    }
+
+    [Theory]
+    [InlineData("1 + 1.5", "2.5\n")]
+    [InlineData("document.querySelector('b').textContent", "bold\n")]
+    [InlineData("({ a: [1, null, 'x'] })", "{\"a\":[1,null,\"x\"]}\n")]
+    [InlineData("undefined", "undefined\n")]
+    [InlineData("innerWidth + 'x' + innerHeight + matchMedia('(prefers-color-scheme: dark)').matches", "500x400true\n")]
+    public void A_script_gives_its_value_on_a_page_without_scripts(string script, string expected)
+    {
+        using var folder = new TempFolder();
+        string page = folder.Write("page.html", "<b>bold</b>");
+
+        Assert.Equal((Cli.Done, expected, ""), Run("", "--size", "500x400", "--scheme", "dark", "--eval", script, page));
+    }
+
+    [Fact]
+    public void A_script_that_fails_is_an_exit_code_of_its_own()
+    {
+        using var folder = new TempFolder();
+        string page = folder.Write("page.html", "x");
+
+        (int code, string output, string errors) = Run("", "--eval", "throw new Error('no')", page);
+
+        Assert.Equal((Cli.ScriptFailed, ""), (code, output));
+        Assert.Contains("Error: no", errors, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_wait_runs_the_timers_due_in_it()
+    {
+        const string Body =
+            "<p>now</p><script>setTimeout(() => { document.querySelector('p').textContent = 'later'; }, 5000)</script>";
+
+        Assert.Equal("now\n", Show("text", Body, "--wait", "4000"));
+        Assert.Equal("later\n", Show("text", Body, "--wait", "5500"));
+    }
+
+    [Fact]
+    public void The_report_has_a_line_for_each_issue()
+    {
+        Assert.Equal(
+            "not shown\tNetwork\tpage.html:1:42\tBlocked image https://example.com/a.png (network access is off)\n",
+            Show("report", "<img src='https://example.com/a.png'>")
+        );
+    }
+
+    [Fact]
+    public void Output_is_cut_at_its_limit()
+    {
+        using var folder = new TempFolder();
+        string page = folder.Write("page.html", "<p>abcdefgh</p>");
+
+        (int code, string output, _) = Run("", "--max-chars", "3", "text", page);
+
+        Assert.Equal((Cli.Cut, "abc"), (code, output));
+    }
+
+    [Fact]
+    public void A_batch_reads_pages_from_the_input_and_ends_each_with_its_code()
+    {
+        using var folder = new TempFolder();
+        string first = folder.Write("a.html", "one");
+        string second = folder.Write("b.html", "two");
+        string missing = Path.Combine(folder.Path, "c.html");
+
+        (int code, string output, _) = Run($"{first}\n{missing}\n{second}\n", "text", "--batch");
+
+        Assert.Equal(Cli.NotOpened, code);
+        Assert.Equal($"one\n\n== 0 {first}\n\n== 1 {missing}\ntwo\n\n== 0 {second}\n", output);
+    }
+
+    [Theory]
+    [InlineData("text")]
+    [InlineData("page.html")]
+    [InlineData("text a.html b.html")]
+    [InlineData("text a.html --batch")]
+    [InlineData("--size 10 text a.html")]
+    [InlineData("--size 0x10 text a.html")]
+    [InlineData("--wait -1 text a.html")]
+    [InlineData("--scheme blue text a.html")]
+    [InlineData("text --eval 1 a.html")]
+    [InlineData("--other text a.html")]
+    public void Arguments_it_does_not_know_are_refused(string args)
+    {
+        (int code, string output, string errors) = Run("", args.Split(' '));
+
+        Assert.Equal((Cli.BadArguments, ""), (code, output));
+        Assert.Contains("usage:", errors, StringComparison.Ordinal);
+    }
+}

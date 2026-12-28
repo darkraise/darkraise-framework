@@ -79,6 +79,8 @@ public sealed partial class WebPage : IDisposable
 
     internal DisplayList? Frame => _frame;
 
+    internal bool HasStopped => _layoutStopped is not null;
+
     internal int RuntimeIssueCount => _current?.Runtime.Items.Count ?? 0;
 
     /// <summary>Creates a page owned by the calling thread.</summary>
