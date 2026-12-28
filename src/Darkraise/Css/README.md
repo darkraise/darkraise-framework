@@ -109,7 +109,7 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   `::-webkit-` names keep a rule valid and never match, as in Chrome; any other unknown name makes the selector invalid.
 - Chrome 150 gives the same verdict and the same matches for every case of
   `tests/Darkraise.Core.Tests/Css/Selectors/CssSelectorChromeCases.cs`. Class and id compare with case, as in a
-  document in no-quirks mode (the HTML parser keeps no quirks mode); the values of the HTML standard's listed
+  document in no-quirks mode (the HTML parser knows a document in quirks mode, but only builds its tree by it); the values of the HTML standard's listed
   attributes (`type`, `lang`, `rel`, …) compare without ASCII case.
 - Outside a page no element is hovered, active, focused or targeted, and `:checked` reads the markup (`checked`,
   and an option's selectedness); the page runtime supplies them through the internal `SelectorContext`.
