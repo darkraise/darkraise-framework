@@ -129,7 +129,12 @@ internal sealed class Mp4Reader : MediaReader
 
         // Of a file in fragments the head tells only how long the first part is.
         if (fragments.Count > 0)
+        {
             length = 0;
+            for (int i = 0; i < tracks.Count; i++)
+                tracks[i] = tracks[i] with { Duration = null };
+        }
+
         var defaults = new Dictionary<uint, Mp4FragmentDefaults>();
         foreach (IsoBox mvex in parts.Where(part => part.TypeName == "mvex"))
         {

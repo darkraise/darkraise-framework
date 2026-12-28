@@ -264,9 +264,12 @@ internal sealed class OggReader : MediaReader
         bool wasBody = false;
         for (int i = 0; i < MostPages && ReadPage(source, ref at, cancellationToken) is { } read; i++)
         {
+            // The next file begins, and what is not ready by now never is.
+            if (read.Page.IsFirst && wasBody)
+                break;
             if (start < 0)
                 start = read.Page.Offset;
-            if (read.Page.IsFirst && !wasBody)
+            if (read.Page.IsFirst)
             {
                 if (streams.Count == source.Limits.MaxTracks)
                     throw new ImageLimitExceededException($"The media file has more than {source.Limits.MaxTracks} tracks.");
