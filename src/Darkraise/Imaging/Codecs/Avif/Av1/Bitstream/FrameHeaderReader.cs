@@ -236,7 +236,12 @@ internal static partial class FrameHeaderReader
         {
             h.RefOrderHint = new int[FrameHeader.RefFrames];
             for (int i = 0; i < FrameHeader.RefFrames; i++)
+            {
                 h.RefOrderHint[i] = r.ReadLiteral(s.OrderHintBits);
+                // The slot should hold another frame, which was lost (section 7.20): it may not be used.
+                if (state.Slots[i] is { } held && held.OrderHint != h.RefOrderHint[i])
+                    state.Slots[i] = null;
+            }
         }
 
         FrameHeader? primary = null;
@@ -288,7 +293,7 @@ internal static partial class FrameHeaderReader
         h.FrameToShowMapIdx = r.ReadLiteral(3);
         ReferenceSlotHeader slot =
             state.Slots[h.FrameToShowMapIdx]
-            ?? throw new UnsupportedFormatException("An AV1 reference slot shown again holds no decoded frame.");
+            ?? throw new MalformedFileException("An AV1 reference slot shown again holds no decoded frame.");
         if (s.DecoderModelInfoPresent && !s.EqualPictureInterval)
             h.FramePresentationTime = r.ReadUnsignedLiteral(s.FramePresentationTimeLengthMinus1 + 1);
         if (s.FrameIdNumbersPresent)

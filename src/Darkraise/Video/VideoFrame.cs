@@ -8,8 +8,8 @@ using Darkraise.Imaging.Pixels;
 namespace Darkraise.Video;
 
 /// <summary>
-/// One decoded picture of a video. Its samples can be read until it is disposed, and then serve for a later picture; what is not
-/// disposed only costs more memory.
+/// One decoded picture of a video. Its samples can be read until it is disposed, and may then serve for a later picture; what is
+/// not disposed only costs more memory.
 /// </summary>
 public sealed class VideoFrame : IDisposable
 {
@@ -42,7 +42,7 @@ public sealed class VideoFrame : IDisposable
     /// <summary>How long it is shown; zero when that is not known.</summary>
     public TimeSpan Duration { get; internal init; }
 
-    /// <summary>Whether it was made without another picture.</summary>
+    /// <summary>Whether it is a key picture, with which decoding can begin.</summary>
     public bool IsKey { get; internal init; }
 
     /// <summary>1 for a grey picture, else 3: the brightness (Y) and the two colours (U and V, or Cb and Cr).</summary>

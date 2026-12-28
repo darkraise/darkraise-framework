@@ -175,7 +175,7 @@ internal sealed class Av1Decoder
                     {
                         (int width, int height) = sizes[header.FrameToShowMapIdx];
                         if (width == 0)
-                            throw new UnsupportedFormatException("An AV1 reference slot shown again holds no decoded frame.");
+                            throw new MalformedFileException("An AV1 reference slot shown again holds no decoded frame.");
                         if (!HasLayers(_sequence) || Layer == header.SpatialId)
                             return (_sequence, width, height);
                         found = (_sequence, width, height);
@@ -256,6 +256,18 @@ internal sealed class Av1Decoder
         return true;
     }
 
+    // The sequence header among what a track says of all its samples; frames there are not decoded.
+    internal void ReadSequence(ReadOnlySpan<byte> data)
+    {
+        for (int at = 0; at < data.Length; )
+        {
+            Obu obu = ObuReader.Read(data, at);
+            at = obu.End;
+            if (obu.Type == ObuType.SequenceHeader)
+                ReadSequenceHeader(data.Slice(obu.PayloadOffset, obu.PayloadLength), frameInProgress: false);
+        }
+    }
+
     // One temporal unit's OBUs (an item's payload, a track's sample or an IVF frame): the frames it shows, in order.
     // The token is checked once per superblock row of each tile and of each filter.
     internal IReadOnlyList<Av1DecodedFrame> Decode(byte[] data, int offset, int length, CancellationToken cancellationToken)
@@ -278,6 +290,8 @@ internal sealed class Av1Decoder
                 continue;
             }
 
+            if (IsVideo && _sequence is null && obu.Type is ObuType.FrameHeader or ObuType.Frame)
+                throw new MalformedFileException("An AV1 frame has no sequence header before it.");
             if (obu.Type == ObuType.TemporalDelimiter || _sequence is null)
                 continue;
             if (!ObuReader.InOperatingPoint(obu, OperatingPointIdc(_sequence)))
@@ -337,7 +351,7 @@ internal sealed class Av1Decoder
     {
         DecodedFrame frame =
             _slots[header.FrameToShowMapIdx]
-            ?? throw new UnsupportedFormatException("An AV1 reference slot shown again holds no decoded frame.");
+            ?? throw new MalformedFileException("An AV1 reference slot shown again holds no decoded frame.");
         Refresh(header, frame);
         shown.Add(new Av1DecodedFrame(frame.Picture, header, _sequence!));
     }
@@ -422,6 +436,7 @@ internal sealed class Av1Decoder
         private readonly TileDecoder _tiles;
         private readonly FrameReconstruction _reconstruction;
         private readonly int _threads;
+        private readonly (TileDecoder Tiles, FrameReconstruction Reconstruction)?[] _workers;
         private FrameContext _end;
 
         internal FrameDecoding(
@@ -434,6 +449,7 @@ internal sealed class Av1Decoder
         {
             Header = header;
             _threads = threads;
+            _workers = new (TileDecoder, FrameReconstruction)?[threads];
             _end = start;
             _reconstruction = new FrameReconstruction(sequence, header);
             _tiles = new TileDecoder(sequence, header, _reconstruction, start, references);
@@ -453,8 +469,12 @@ internal sealed class Av1Decoder
             {
                 if (thread == 0)
                     return (_tiles, _reconstruction);
+                if (_workers[thread] is { } worker)
+                    return worker;
                 var reconstruction = new FrameReconstruction(_reconstruction);
-                return (reconstruction.Share(_tiles), reconstruction);
+                worker = (reconstruction.Share(_tiles), reconstruction);
+                _workers[thread] = worker;
+                return worker;
             }
 
             void DecodeTile((TileDecoder Tiles, FrameReconstruction Reconstruction) worker, int index)

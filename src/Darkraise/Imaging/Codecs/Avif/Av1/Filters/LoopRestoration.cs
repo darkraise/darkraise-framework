@@ -80,7 +80,7 @@ internal sealed class StripeBoundaries
     internal ushort[] Below { get; }
 }
 
-// The loop restoration filter (av1_loop_restoration_filter_frame on one thread): each restoration unit of each plane,
+// The loop restoration filter (av1_loop_restoration_filter_frame): each restoration unit of each plane,
 // in stripes of 64 rows offset 8 rows up (both halved for subsampled chroma), Wiener-filtered or self-guided from the
 // post-CDEF, post-superres frame, with 3 rows of context above and below each stripe that come from the saved
 // deblocked rows at a stripe boundary inside the frame and from the frame's edge row at its top and bottom.

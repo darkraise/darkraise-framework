@@ -246,6 +246,67 @@ public sealed class VideoReaderTests
     }
 
     [Fact]
+    public void The_last_part_of_a_packet_of_av1_needs_no_length()
+    {
+        VideoSample sample = VideoSample.Av1;
+        (MediaTrack track, List<MediaPacket> packets) = sample.Read();
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        var sums = new List<string>();
+        foreach (MediaPacket packet in packets)
+        {
+            Assert.True(decoder.TryDecode(packet with { Data = WithoutLastLength(packet.Data.ToArray()) }));
+            while (decoder.TryTake(out VideoFrame? frame))
+            {
+                using (frame)
+                    sums.Add(VideoSample.SumOf(frame));
+            }
+        }
+
+        Assert.Equal(sample.Sums, sums);
+
+        static byte[] WithoutLastLength(byte[] packet)
+        {
+            for (int at = 0; ; )
+            {
+                int content = at + 1,
+                    size = 0;
+                for (int shift = 0; ; shift += 7)
+                {
+                    byte part = packet[content++];
+                    size |= (part & 0x7F) << shift;
+                    if (part < 0x80)
+                        break;
+                }
+
+                if (content + size == packet.Length)
+                    return [.. packet[..at], (byte)(packet[at] & ~2), .. packet[content..]];
+                at = content + size;
+            }
+        }
+    }
+
+    [Fact]
+    public void Pictures_of_av1_need_a_header_before_them()
+    {
+        (MediaTrack track, List<MediaPacket> packets) = VideoSample.Av1.Read();
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track with { CodecData = default })!;
+
+        Assert.False(decoder.TryDecode(packets[1]));
+        Assert.True(decoder.TryDecode(packets[0]));
+        Assert.True(decoder.TryDecode(packets[1]));
+    }
+
+    [Fact]
+    public void Pictures_that_a_track_of_av1_has_in_its_data_are_not_decoded()
+    {
+        (MediaTrack track, List<MediaPacket> packets) = VideoSample.Av1.Read();
+        byte[] data = [.. track.CodecData.Span[..4], .. packets[0].Data.Span];
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track with { CodecData = data })!;
+
+        Assert.False(decoder.TryDecode(packets[1]));
+    }
+
+    [Fact]
     public void A_file_without_video_that_is_known_is_refused()
     {
         byte[] sound = SampleTracks.Write(MediaFormat.Mp4, null, SampleTracks.Create(MediaCodecs.Opus)),

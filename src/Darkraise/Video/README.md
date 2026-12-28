@@ -37,8 +37,9 @@ The frames are those of libvpx and libaom, bit for bit: their test vectors and c
 - After `Seek` the next frame is the one that is seen at that time. All pictures from the last key on are decoded for it.
 - After a damaged packet the frames up to the next key are left out, and `DamagedPackets` counts the packets.
 - `VideoLimits` bounds the pixels of a picture and the bytes of a packet; what passes it is an `ImageLimitExceededException`. A
-  decoder of VP9 or AV1 may hold ten pictures at once, with two bytes a sample.
-- A packet gives one picture at most: of the layers of a video in several sizes the last.
+  decoder of VP9 may hold ten pictures at once, one of AV1 about fifteen, with two bytes a sample.
+- Of the layers of a video in several sizes the last is given. A packet of AV1 that shows several pictures without calling them layers
+  gives them all, with the same time.
 
 ## Packets
 

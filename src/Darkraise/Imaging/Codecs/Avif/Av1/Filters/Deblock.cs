@@ -96,10 +96,11 @@ internal sealed class DeblockGrid
         _levels![(r * _miCols + c) * LevelsPerUnit + plane * 2 + direction];
 }
 
-// The deblocking filter of a frame (av1_loop_filter_frame on one thread): superblock row by superblock row, each
-// plane's vertical edges and then its horizontal edges. Every transform edge is filtered, but those inside blocks that
-// only move, at the level of the block on its right or below, else of the block before it (set_lpf_parameters). The grid's block levels give those levels; a grid without them gives each plane and direction
-// its one intra level.
+// The deblocking filter of a frame (av1_loop_filter_frame): on one thread superblock row by superblock row, each plane's
+// vertical edges and then its horizontal edges; on several, all vertical edges and then all horizontal ones. Every
+// transform edge is filtered, but those inside blocks that only move, at the level of the block on its right or below,
+// else of the block before it (set_lpf_parameters). The grid's block levels give those levels; a grid without them gives
+// each plane and direction its one intra level.
 internal static class Deblock
 {
     private const int MaxLoopFilter = 63;

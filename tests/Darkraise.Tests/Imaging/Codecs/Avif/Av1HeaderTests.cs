@@ -93,7 +93,6 @@ public sealed class Av1HeaderTests
     public void Obu_rules_follow_libaom()
     {
         Assert.Throws<MalformedFileException>(() => ObuReader.Read([0x8A, 0x00], 0));
-        Assert.Throws<UnsupportedFormatException>(() => ObuReader.Read([0x30, 0x00], 0));
         Assert.Throws<MalformedFileException>(() => ObuReader.Read([0x32, 0x05, 0x00], 0));
         Assert.Throws<MalformedFileException>(() =>
             ObuReader.Read([0x32, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00], 0)
@@ -106,6 +105,9 @@ public sealed class Av1HeaderTests
             (6, 2, 1, 3, 1),
             (extended.Type, extended.TemporalId, extended.SpatialId, extended.PayloadOffset, extended.PayloadLength)
         );
+        // libaom refuses an OBU without a length, which the binding to MP4 files allows for the last of a sample.
+        Obu last = ObuReader.Read([0x30, 0x01, 0x02], 0);
+        Assert.Equal((6, 1, 2), (last.Type, last.PayloadOffset, last.PayloadLength));
         Assert.True(ObuReader.InOperatingPoint(extended, 0));
         Assert.True(ObuReader.InOperatingPoint(extended, (1 << 2) | (1 << 9)));
         Assert.False(ObuReader.InOperatingPoint(extended, (1 << 2) | (1 << 8)));

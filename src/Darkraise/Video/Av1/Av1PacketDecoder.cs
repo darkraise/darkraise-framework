@@ -14,49 +14,51 @@ internal sealed class Av1PacketDecoder : VideoPacketDecoder
     // The bytes before the headers in the data of a track (av1C).
     private const int ConfigurationLength = 4;
 
+    // Every plane is one array, also when its sides are rounded up.
+    private const long MostPixels = 2_000_000_000;
+
     private readonly MediaTrack _track;
-    private Av1Decoder _decoder;
+    private Av1Decoder? _decoder;
+    private bool _hasShown;
 
     internal Av1PacketDecoder(MediaTrack track, VideoDecodeOptions options)
         : base("AV1", track, options)
     {
         _track = track;
-        _decoder = Begin();
     }
 
     private protected override bool TryDecodeNext(in MediaPacket packet)
     {
+        if (!MemoryMarshal.TryGetArray(packet.Data, out ArraySegment<byte> bytes))
+            bytes = packet.Data.ToArray();
+        _decoder ??= Begin();
         IReadOnlyList<Av1DecodedFrame> shown;
         try
         {
-            shown = Decode(_decoder, packet.Data);
+            shown = _decoder.Decode(bytes.Array!, bytes.Offset, bytes.Count, CancellationToken.None);
         }
-        catch (FileFormatException error) when (error is MalformedFileException or UnsupportedFormatException)
+        catch (FileFormatException error)
+            when (error is MalformedFileException || (error is UnsupportedFormatException && _hasShown))
         {
+            // What was supported before and is not now is damaged.
             Forget();
             return false;
         }
 
         foreach (Av1DecodedFrame frame in shown)
             Show(frame, packet);
+        _hasShown |= shown.Count > 0;
         return true;
     }
 
-    private protected override void Forget() => _decoder = Begin();
-
-    private static IReadOnlyList<Av1DecodedFrame> Decode(Av1Decoder decoder, ReadOnlyMemory<byte> data)
-    {
-        if (!MemoryMarshal.TryGetArray(data, out ArraySegment<byte> bytes))
-            bytes = data.ToArray();
-        return decoder.Decode(bytes.Array!, bytes.Offset, bytes.Count, CancellationToken.None);
-    }
+    private protected override void Forget() => _decoder = null;
 
     // A track may tell what holds for all its packets only once.
     private Av1Decoder Begin()
     {
         var decoder = new Av1Decoder
         {
-            Limits = new DecodeLimits { MaxPixels = Options.Limits.MaxPixels },
+            Limits = new DecodeLimits { MaxPixels = Math.Min(Options.Limits.MaxPixels, MostPixels) },
             IsVideo = true,
             Threads = Options.ThreadCount,
         };
@@ -64,7 +66,7 @@ internal sealed class Av1PacketDecoder : VideoPacketDecoder
         {
             try
             {
-                Decode(decoder, _track.CodecData[ConfigurationLength..]);
+                decoder.ReadSequence(_track.CodecData.Span[ConfigurationLength..]);
             }
             catch (FileFormatException)
             {

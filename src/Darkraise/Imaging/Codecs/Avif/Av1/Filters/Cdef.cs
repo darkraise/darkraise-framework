@@ -17,7 +17,7 @@ internal sealed record CdefParams(int Damping, int Bits, int[] Strengths, int[] 
 // cdef_list: an 8x8 block of a 64x64 unit, in 8x8 units.
 internal readonly record struct CdefBlock(int By, int Bx);
 
-// The constrained directional enhancement filter of a key frame (av1_cdef_frame on one thread) and its block filter
+// The constrained directional enhancement filter of a frame (av1_cdef_frame) and its block filter
 // (av1_cdef_filter_fb), which the strength search shares. A 64x64 unit is filtered from a 16-bit copy of the pre-CDEF
 // frame with 2 rows and 8 columns of border, CDEF_VERY_LARGE wherever the border lies outside the coded frame.
 internal static class Cdef
