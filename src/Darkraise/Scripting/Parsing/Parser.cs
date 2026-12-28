@@ -350,7 +350,10 @@ internal sealed partial class Parser
         Binding? existing = scope.Find(name);
         if (existing is null)
             return scope.Add(name, kind);
-        if (existing.IsLexical)
+        // A module's own functions are lexical declarations: a second one, or a var, of the name is refused.
+        bool redeclared =
+            scope.Function is { IsModule: true } && (kind == BindingKind.Function || existing.Kind == BindingKind.Function);
+        if (existing.IsLexical || redeclared)
             throw Error($"Identifier '{name}' has already been declared", at);
         if (kind == BindingKind.Function && existing.Kind == BindingKind.Var)
             existing.Kind = BindingKind.Function;

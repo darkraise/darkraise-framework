@@ -762,6 +762,14 @@ internal sealed class ImportCall(Expression specifier, Expression? options) : Ex
     public override IEnumerable<Node?> Children() => [Specifier, Options];
 }
 
+// import.meta: the module function's parameter, read as a value, so that it is no assignment's target.
+internal sealed class ImportMetaExpression(Identifier parameter) : Expression
+{
+    public Identifier Parameter { get; } = parameter;
+
+    public override IEnumerable<Node?> Children() => [Parameter];
+}
+
 // #x in o
 internal sealed class PrivateInExpression(Identifier name, Expression @object) : Expression
 {

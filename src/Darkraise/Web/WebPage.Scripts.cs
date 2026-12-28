@@ -45,7 +45,7 @@ public sealed partial class WebPage
         // An inline module, which waits for the whole document as a deferred script does.
         public bool IsModule { get; init; }
 
-        // A file's text once read; null when it could not be.
+        // A file's text once read, null when it could not be; an inserted module's, as it was then.
         public string? Text { get; set; }
 
         // Where the reading of an inserted script's file is.
@@ -336,7 +336,7 @@ public sealed partial class WebPage
 
         public void Run(PageScript script)
         {
-            string? text = script.File is null ? script.Element.InnerText : script.Text;
+            string? text = script.File is null ? script.Text ?? script.Element.InnerText : script.Text;
             if (text is not null)
                 Run(text, WebPage.OriginOf(_load, script), script.Element, script.IsModule);
         }
@@ -391,6 +391,7 @@ public sealed partial class WebPage
                     new PageScript(element, deferred: true, null)
                     {
                         IsModule = true,
+                        Text = element.InnerText,
                         IsAsked = true,
                         IsRead = true,
                     }

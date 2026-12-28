@@ -19,6 +19,7 @@ internal sealed partial class Parser
         DeclareParameters(function, strictDuplicates: true);
         List<Statement> body = [];
         List<Identifier> exported = [];
+        _exportNames = new HashSet<string>(StringComparer.Ordinal);
         while (_token.Kind != TokenKind.EndOfInput)
         {
             switch (_token.Kind)
@@ -51,6 +52,15 @@ internal sealed partial class Parser
             IsImport = true,
         };
 
+    // The names a module exports, each once.
+    private HashSet<string>? _exportNames;
+
+    private void AddExport(string name, Node at)
+    {
+        if (!_exportNames!.Add(name))
+            throw Error($"Duplicate export of '{name}'", at);
+    }
+
     // What is exported is declared or evaluated, and no more.
     private void ParseExport(List<Statement> body, List<Identifier> exported)
     {
@@ -64,12 +74,17 @@ internal sealed partial class Parser
                 ParseExportNames(start, exported);
                 return;
             case TokenKind.Default:
+                AddExport("default", Finish(new EmptyStatement(), _token));
                 Next();
                 body.Add(ParseExportDefault());
                 return;
             case TokenKind.Var or TokenKind.Const or TokenKind.Class or TokenKind.Function:
             case TokenKind.Identifier when _token.Value is "let" or "async" && !_token.Escaped:
-                body.Add(ParseStatementListItem());
+                int declared = _scope.Bindings.Count;
+                Statement declaration = ParseStatementListItem();
+                body.Add(declaration);
+                foreach (Binding binding in _scope.Bindings.Skip(declared))
+                    AddExport(binding.Name, declaration);
                 return;
             default:
                 throw Error("Unexpected token 'export'", start.Start);
@@ -79,58 +94,66 @@ internal sealed partial class Parser
     // { a, b as c }: `from` after it makes it an import.
     private void ParseExportNames(in Token start, List<Identifier> exported)
     {
+        Token? reserved = null;
         Next();
         while (!Eat(TokenKind.RightBrace))
         {
             Token name = _token;
-            ParseModuleExportName();
-            exported.Add(Finish(new Identifier(name.Value!), name));
+            if (name.Kind != TokenKind.Identifier)
+                reserved ??= name;
+            string local = ParseModuleExportName();
+            Identifier reference = Finish(new Identifier(local), name);
+            exported.Add(reference);
             if (IsContextual("as"))
             {
                 Next();
-                ParseModuleExportName();
+                local = ParseModuleExportName();
             }
+            AddExport(local, reference);
             if (_token.Kind != TokenKind.RightBrace)
                 Expect(TokenKind.Comma);
         }
         if (IsContextual("from"))
             throw ImportError(start);
+        if (reserved is { } word)
+        {
+            throw Error(
+                word.Kind == TokenKind.String
+                    ? "String literal module export names must be followed by a 'from' clause"
+                    : "Unexpected reserved word",
+                word.Start
+            );
+        }
         ConsumeSemicolon();
     }
 
-    private void ParseModuleExportName()
+    private string ParseModuleExportName()
     {
-        if (_token.Kind == TokenKind.String)
-            Next();
-        else
-            ParseIdentifierName();
+        if (_token.Kind != TokenKind.String)
+            return ParseIdentifierName();
+        string name = _token.Value!;
+        Next();
+        return name;
     }
 
     private Statement ParseExportDefault()
     {
         Token start = _token;
-        Token next = PeekToken();
-        bool isDeclaration = _token.Kind switch
-        {
-            TokenKind.Function or TokenKind.Class => next.Kind == TokenKind.Identifier,
-            TokenKind.Identifier => _token.Value == "async" && !_token.Escaped && IsNamedAsyncFunction(),
-            _ => false,
-        };
-        if (isDeclaration)
-            return ParseStatementListItem();
-        bool isExpression = _token.Kind is not (TokenKind.Function or TokenKind.Class);
-        Expression value = ParseAssignment();
-        if (isExpression)
-            ConsumeSemicolon();
-        return Finish(new ExpressionStatement(value), start);
-    }
-
-    private bool IsNamedAsyncFunction()
-    {
         Lexer.State state = _lexer.Save();
         Token next = _lexer.Next();
-        bool named = next.Kind == TokenKind.Function && !next.NewlineBefore && _lexer.Next().Kind == TokenKind.Identifier;
+        bool isDeclaration = _token.Kind is TokenKind.Function or TokenKind.Class;
+        if (IsContextual("async") && next is { Kind: TokenKind.Function, NewlineBefore: false })
+        {
+            isDeclaration = true;
+            next = _lexer.Next();
+        }
         _lexer.Restore(state);
-        return named;
+        if (isDeclaration && next.Kind == TokenKind.Identifier)
+            return ParseStatementListItem();
+        // Without a name it is a declaration still: a parenthesis after it is no call of it.
+        Expression value = isDeclaration ? ParsePrimary() : ParseAssignment();
+        if (!isDeclaration)
+            ConsumeSemicolon();
+        return Finish(new ExpressionStatement(value), start);
     }
 }

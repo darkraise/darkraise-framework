@@ -499,7 +499,10 @@ internal sealed partial class Parser
         {
             TokenKind.New => ParseNew(),
             TokenKind.Super => ParseSuper(allowCall: false),
-            TokenKind.Import => throw Error("Cannot use new with import", _token.Start),
+            TokenKind.Import when PeekToken().Kind == TokenKind.LeftParen => throw Error(
+                "Cannot use new with import",
+                _token.Start
+            ),
             _ => ParsePrimary(),
         };
         if (IsBareArrow(callee))
@@ -594,7 +597,7 @@ internal sealed partial class Parser
             if (!_isModule)
                 throw Error("Cannot use 'import.meta' outside a module", _token.Start);
             Next();
-            return Finish(new Identifier(ImportMeta), start);
+            return Finish(new ImportMetaExpression(Finish(new Identifier(ImportMeta), start)), start);
         }
         Expect(TokenKind.LeftParen);
         if (_token.Kind == TokenKind.RightParen)

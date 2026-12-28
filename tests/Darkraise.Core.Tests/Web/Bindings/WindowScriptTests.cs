@@ -171,6 +171,27 @@ public sealed class WindowScriptTests
         );
     }
 
+    // Chrome's order for this page.
+    [Fact]
+    public void An_exported_declaration_ends_without_a_semicolon_and_import_meta_is_a_value()
+    {
+        using Scripted.Page page = Scripted.OpenHtml(
+            """
+            <!doctype html><script>var order = [];</script>
+            <script type=module>export default function () { order.push('called') }
+            (function () { order.push('beside') })();</script>
+            <script type=module>export default class { constructor() { order.push('made') } } (() => order.push('beside class'))();</script>
+            <script type=module>export default async function () { order.push('called') } order.push('beside async');</script>
+            <script type=module>order.push(delete import.meta, typeof import.meta?.url);
+            try { new import.meta.constructor } catch (e) { order.push(e.name) }</script>
+            <script type=module>var a; var a; function f() { function g() {} function g() {} var g; } order.push('twice in a function')</script>
+            """
+        );
+        page.Settle();
+        Assert.Equal("beside|beside class|beside async|true|string|TypeError|twice in a function", page.Eval("order.join('|')"));
+        Assert.Empty(page.ScriptIssues);
+    }
+
     [Fact]
     public void A_module_that_a_script_inserts_runs_once_that_script_has_ended()
     {
@@ -182,6 +203,7 @@ public sealed class WindowScriptTests
             script.type = 'module';
             script.textContent = "order.push('inserted ' + typeof this)";
             document.head.append(script);
+            script.textContent = "order.push('changed later')";
             order.push('after insert');
             """
         );

@@ -111,6 +111,9 @@ internal sealed partial class Compiler
                 Code.At(import.Start);
                 Code.Emit(OpCode.ImportCall, 0);
                 return;
+            case ImportMetaExpression meta:
+                CompileExpression(meta.Parameter);
+                return;
             case PrivateInExpression check:
                 EmitLoad(LocationOf(check.Name.Binding, check.Name.Name), check.Name.Binding, check.Name.Name);
                 CompileExpression(check.Object);

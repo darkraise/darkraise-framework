@@ -316,6 +316,21 @@ public sealed class ParserErrorTests
     [InlineData("{ export let b = 1 }", "Unexpected token 'export'")]
     [InlineData("var x = 010", "Octal literals are not allowed in strict mode.")]
     [InlineData("export default 1 2", "Unexpected number")]
+    [InlineData("import.meta = 1", "Invalid left-hand side in assignment")]
+    [InlineData("import.meta ??= 1", "Invalid left-hand side in assignment")]
+    [InlineData("import.meta++", "Invalid left-hand side expression in postfix operation")]
+    [InlineData("[import.meta] = [1]", "Invalid destructuring assignment target")]
+    [InlineData("for (import.meta of []);", "Invalid left-hand side in for-loop")]
+    [InlineData("new import('x')", "Cannot use new with import")]
+    [InlineData("function a() {} function a() {}", "Identifier 'a' has already been declared")]
+    [InlineData("function a() {} { var a; }", "Identifier 'a' has already been declared")]
+    [InlineData("var a; function a() {}", "Identifier 'a' has already been declared")]
+    [InlineData("let q; export { q, q }", "Duplicate export of 'q'")]
+    [InlineData("let q, r; export { q as s, r as s }", "Duplicate export of 's'")]
+    [InlineData("export let q = 1; export { q }", "Duplicate export of 'q'")]
+    [InlineData("let q; export default q; export { q as default }", "Duplicate export of 'default'")]
+    [InlineData("let q; export { if }", "Unexpected reserved word")]
+    [InlineData("let q; export { 'q' }", "String literal module export names must be followed by a 'from' clause")]
     public void A_module_is_checked_as_strict_code_with_await_reserved(string source, string message)
     {
         ScriptSyntaxException error = Assert.Throws<ScriptSyntaxException>(() =>
