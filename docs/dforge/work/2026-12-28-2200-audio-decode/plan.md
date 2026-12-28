@@ -25,3 +25,12 @@
 | 177 copies of media files, decoded by FFmpeg beside their sources, after the media fixes | 0 differ |
 | antivirus scan of the corpus | clean |
 | Windows, macOS, Arm, the NativeAOT app | not run |
+| unit tests with analysers, audio and media | 290, none failed |
+| corpus and layering tests with analysers | 134, none failed |
+| fuzz `sound-decode` | 25 minutes at `1315abd02a`: 3,097,313 runs, no finding. The fixes of the review came after, so a new campaign at the wave's end counts |
+
+## Review
+
+- Automated security reviews: 5 findings, fixed.
+- One independent review: 14 findings, fixed or documented. The worst: FLAC files with frames over 64 KiB failed as damaged after some 18 minutes of sound, and MP4 files with samples in their head and in fragments stopped after the first part.
+- The unit tests found one defect that was there before: `VorbisEncoder`'s files lost up to a block of samples at the start in our own decoder.
