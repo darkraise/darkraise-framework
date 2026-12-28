@@ -37,7 +37,7 @@ namespace Darkraise.Telegram;
 [JsonSerializable(typeof(PhotoSize))]
 [JsonSerializable(typeof(Document))]
 [JsonSerializable(typeof(Models.Audio))]
-[JsonSerializable(typeof(Video))]
+[JsonSerializable(typeof(Models.Video))]
 [JsonSerializable(typeof(Voice))]
 [JsonSerializable(typeof(Dictionary<string, object>))]
 [JsonSerializable(typeof(InlineKeyboardMarkup))]

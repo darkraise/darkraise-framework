@@ -1,0 +1,16 @@
+namespace Darkraise.Video;
+
+/// <summary>How video is decoded.</summary>
+public sealed record VideoDecodeOptions
+{
+    /// <summary>What a decode uses when given none.</summary>
+    public static VideoDecodeOptions Default { get; } = new();
+
+    /// <summary>What is refused as too large.</summary>
+    public VideoLimits Limits { get; init; } = VideoLimits.Default;
+
+    /// <summary>How many threads may work on a picture; 0 for as many as there are processors, up to 8.</summary>
+    public int Threads { get; init; }
+
+    internal int ThreadCount => Threads > 0 ? Threads : Math.Min(Environment.ProcessorCount, 8);
+}
