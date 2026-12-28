@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   MPEG transport streams. `AudioPacketDecoder` decodes the packets of a `MediaTrack`. Fuzz target `sound-decode`.
 - `Darkraise.Audio.Aac`: `WithAac()` on an `AudioDecoderRegistry` also decodes AAC (low complexity, and high efficiency in both
   versions). It is off by default, because AAC needs patent licences in some countries. `MediaReader` reads `.aac` files.
+- `Darkraise.Video`: `VideoReader` decodes the VP8 and VP9 of WebM, Matroska, MP4 and IVF files, bit for bit as libvpx does, in every
+  depth and layout of colours, and seeks to any picture. `VideoPacketDecoder` decodes the packets of a `MediaTrack`. Fuzz target
+  `video-decode`; README `src/Darkraise/Video/README.md`.
 - `Darkraise.Media`: reads and writes MP4 (also in fragments), Matroska and WebM, MPEG transport streams, Ogg sound and IVF
   without decoding. `MediaReader` gives the tracks and packets, in one form whatever the container, and seeks; `MediaWriter`
   writes packets or copies a file into another container. Fuzz target `media-read`; README `src/Darkraise/Media/README.md`.

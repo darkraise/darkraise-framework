@@ -237,6 +237,12 @@ copied into every container that can hold its tracks; the copies can be read, an
 track of Opus, Vorbis, FLAC, MPEG audio, AAC or uncompressed sound (`SoundDecodeTarget.cs` has their form). The checksum in the header of
 a FLAC frame is made right first. `seeds/` holds fractions of a second of tones and noise that FFmpeg 7.1 and fdkaac encode.
 
+## The video target
+
+`video-decode` takes an `F` and a file with video up to 64 KiB, which is read, sought and read again, or a `P`, a byte for the codec (VP8
+or VP9) and packets behind their lengths, which are decoded on one thread and on three with the same frames (`VideoDecodeTarget.cs`).
+`seeds/` holds the first packets of clips of `conformance/video`, and three small files that FFmpeg 7.1 writes.
+
 ## The OCR target
 
 `ocr-read` takes an `M` and a recognition model up to 64 KiB, which reads a small line, or a `P`, a byte of options, the width

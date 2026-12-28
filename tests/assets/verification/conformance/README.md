@@ -899,6 +899,13 @@ the samples. `tools/conformance/audio_generate.py` writes the archive.
 `aac/cases/aac.zip` holds 25 short sounds of AAC, encoded by FFmpeg (low complexity) and fdkaac (high efficiency), with what FFmpeg
 decodes; the same test compares them. `tools/conformance/aac_generate.py` writes the archive.
 
+## Video decoding
+
+`video/cases/video.zip` holds 40 short clips of VP8 and VP9 and in `cases.json` the MD5 of every frame: 27 that FFmpeg 7.1 writes with
+libvpx in every depth and layout of colours, and 13 test vectors of libvpx for what its encoder cannot be asked for, such as pictures
+that change their size. `VideoConformanceTests` compares all frames, on one thread and on four, and after seeks.
+`tools/conformance/video_generate.py` writes the archive.
+
 ## Media containers
 
 `media/cases/media.zip` holds 43 small files of MP4, Matroska, transport streams, Ogg and IVF that FFmpeg 7.1 writes from its own test
