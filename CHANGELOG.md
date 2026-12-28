@@ -17,7 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Archives`: `ArchiveFile` reads ZIP, 7z, RAR 2.9 to 5 and tar, volumes and self-extracting programs included.
 - `Darkraise.Documents`: books and documents beside EPUB. `.Kindle` reads MOBI, KF8 and PalmDOC, `.Comics` archives of pictures,
   `.Djvu` DjVu with text and drawing, `.Markdown` CommonMark with GitHub's additions, and `.Office` reads and writes Word, Excel
-  and PowerPoint files as a model; `EpubWriter` and `FictionBookFile` convert any book. README `src/Darkraise/Documents/README.md`.
+  and PowerPoint files as a model; `EpubWriter` and `FictionBookFile` convert any book. README
+  `src/Darkraise/Documents/README.md`.
 - `Darkraise.Graphics`: a portable vector canvas on `PixelBuffer`. `Canvas` fills and strokes paths and draws pictures with
   exact area coverage (FreeType 2.15.0's, bit for bit), clips, the 16 blend modes of PDF, masks, and isolated and knockout
   groups; `Stroke` has caps, joins, dashes and hairlines; paints are solid, linear, radial, conic, pictures with four tile
