@@ -455,7 +455,6 @@ public sealed class StyleEngine : IDisposable
         try
         {
             RebuildRules();
-            _shownAttributes.Clear();
             _sheetsDirty = false;
         }
         catch (PassEndedException) { }
@@ -469,6 +468,8 @@ public sealed class StyleEngine : IDisposable
         if (_sheetsDirty)
         {
             RebuildRules();
+            // The layout this asks for reads those of the new rules.
+            _shownAttributes.Clear();
             _sheetsDirty = false;
             _allDirty = true;
             _pending = StyleImpact.Layout;

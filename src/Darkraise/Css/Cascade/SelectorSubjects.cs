@@ -68,7 +68,13 @@ internal sealed class SelectorSubjects
 
     // Whether a selector names a class that one of two class attributes has and the other has not.
     internal bool TellApart(string? before, string? after) =>
-        NamesClassOutside(before, after) || NamesClassOutside(after, before);
+        _classes.Count > 0
+        && (NamedIn(before), NamedIn(after)) switch
+        {
+            (null, null) => false,
+            ({ } old, { } now) => !old.SetEquals(now),
+            _ => true,
+        };
 
     // Whether one of the states makes a difference to how a selector matches the element itself.
     internal bool ReadsState(HtmlElement element, PointerStates states, SelectorContext context)
@@ -81,15 +87,15 @@ internal sealed class SelectorSubjects
         return false;
     }
 
-    private bool NamesClassOutside(string? classes, string? other)
+    // The classes of an attribute that a selector names; null for none.
+    private HashSet<string>? NamedIn(string? classes)
     {
-        if (_classes.Count == 0)
-            return false;
+        HashSet<string>? named = null;
         ReadOnlySpan<char> rest = classes;
         while (ClassSelector.TryNextWord(ref rest, out ReadOnlySpan<char> word))
-            if (_classLookup.TryGetValue(word, out string? name) && (other is null || !ClassSelector.ContainsWord(other, name)))
-                return true;
-        return false;
+            if (_classLookup.TryGetValue(word, out string? name))
+                (named ??= new(StringComparer.Ordinal)).Add(name);
+        return named;
     }
 
     private static bool MayMatch(SimpleSelector simple, HtmlElement element, SelectorContext context) =>

@@ -862,6 +862,22 @@ public sealed class CssCascadeEngineTests
         );
     }
 
+    // A script writes such an attribute in one step.
+    [Fact]
+    public void Classes_in_another_order_restyle_nothing_however_many_they_are()
+    {
+        string[] names = [.. Enumerable.Range(0, 40_000).Select(i => $"c{i}")];
+        HtmlDocument document = HtmlDocument.Parse($"<style>.{string.Join(",.", names)} {{ color: red }}</style><i id=x></i>");
+        using var engine = new StyleEngine(document);
+        HtmlElement x = document.GetElementById("x")!;
+        x.SetAttribute("class", string.Join(' ', names));
+        engine.Update();
+        x.SetAttribute("class", string.Join(' ', names.Reverse()) + " unknown c1");
+        Assert.False(engine.IsDirty);
+        x.SetAttribute("class", string.Join(' ', names[1..]));
+        Assert.True(engine.IsDirty);
+    }
+
     [Fact]
     public void Misuse_throws()
     {
