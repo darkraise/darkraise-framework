@@ -169,13 +169,48 @@ internal sealed partial class DisplayListPainter
         path.FillByWinding();
         foreach (DisplayItem shape in shapes)
         {
-            if (shape is DecorationItem { Bounds: var line })
-                AddBox(path, line with { Y = Snap(line.Y) }, default);
+            if (shape is DecorationItem { Bounds: var line } decoration)
+                foreach ((float from, float to) in PartsOf(decoration))
+                    AddBox(path, new DisplayRect(from, Snap(line.Y), to - from, line.Height), default);
             else if (shape is TextRunItem run && OutlineOf(run) is { } outline)
                 outline.AddTo(path, run.X, SnapBaseline(run.Baseline, _measurer.FontOf(run.Font).Size));
         }
         context.SetClipPath(path);
     }
+
+    // What is left of a line between the letters that cross it. Chrome cuts at whole device pixels.
+    private List<(float From, float To)> PartsOf(DecorationItem decoration)
+    {
+        DisplayRect line = decoration.Bounds;
+        var parts = new List<(float From, float To)>();
+        float at = line.X;
+        if (decoration.SkippedInk is { } run && OutlineOf(run) is { } outline)
+        {
+            float baseline = SnapBaseline(run.Baseline, _measurer.FontOf(run.Font).Size);
+            (float above, float below) = Reach(decoration.Style, line.Height);
+            float top = Snap(line.Y) - baseline;
+            foreach ((float from, float to) in outline.Crossings(top - above, top + line.Height + below))
+            {
+                float end = Snap(run.X + from - decoration.InkMargin);
+                if (end > at)
+                    parts.Add((at, Math.Min(end, line.Right)));
+                at = Math.Max(at, Snap(run.X + to + decoration.InkMargin));
+                if (at >= line.Right)
+                    return parts;
+            }
+        }
+        parts.Add((at, line.Right));
+        return parts;
+    }
+
+    // How far a line of a style reaches above and below its bounds.
+    private static (float Above, float Below) Reach(DecorationLineStyle style, float thickness) =>
+        style switch
+        {
+            DecorationLineStyle.Double => (0, 2 * thickness),
+            DecorationLineStyle.Wavy => (Math.Max(1, thickness), Math.Max(1, thickness)),
+            _ => (0, 0),
+        };
 
     private TextOutline? OutlineOf(TextRunItem run)
     {

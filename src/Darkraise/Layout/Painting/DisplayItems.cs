@@ -383,6 +383,15 @@ public sealed class DecorationItem : DisplayItem
 
     /// <summary>The line's shadows, in the order <c>text-shadow</c> lists them (the first is on top).</summary>
     public IReadOnlyList<TextShadow> Shadows { get; init; } = [];
+
+    /// <summary>
+    /// The letters the line and its shadows leave a gap around where they cross it (<c>text-decoration-skip-ink</c>), or
+    /// null for a line without gaps. It is the text as it is drawn, with spaces in place of what the line runs through.
+    /// </summary>
+    public TextRunItem? SkippedInk { get; init; }
+
+    /// <summary>How far a gap reaches past the letter on either side.</summary>
+    public float InkMargin { get; init; }
 }
 
 /// <summary>The shape of a list marker the renderer draws rather than a character.</summary>

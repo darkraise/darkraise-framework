@@ -40,7 +40,7 @@
       "font", "font-family", "font-size", "font-weight", "font-style", "font-variant", "font-variant-numeric",
       "font-feature-settings", "font-stretch", "line-height", "letter-spacing", "word-spacing",
       "text-align", "text-indent", "text-transform", "text-decoration", "text-decoration-line", "text-decoration-style",
-      "text-decoration-color", "text-underline-offset", "white-space", "tab-size", "text-overflow",
+      "text-decoration-color", "text-decoration-skip-ink", "text-underline-offset", "white-space", "tab-size", "text-overflow",
       "-webkit-line-clamp", "-webkit-box-orient", "overflow-wrap", "word-wrap", "word-break", "hyphens",
       "object-fit", "object-position", "image-rendering", "image-orientation", "user-select", "pointer-events",
       "accent-color", "appearance", "scroll-behavior", "scroll-margin-top",

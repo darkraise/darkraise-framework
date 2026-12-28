@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
@@ -57,6 +59,9 @@ internal sealed class DisplayListBuilder
     private const int BytesPerCharacter = 12;
 
     private long _room;
+
+    // Chrome's, in device pixels.
+    private const float MostInkMargin = 13;
 
     private DisplayListBuilder(DocumentLayout layout, LayoutContext context, long room)
     {
@@ -1445,9 +1450,10 @@ internal sealed class DisplayListBuilder
                 LineBottom = rect.Bottom,
             };
             float width = item.Width;
-            AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, over: true);
+            TextRunItem? skipped = box.Decorations.Count == 0 ? null : SkippedInk(item, run, box.Style);
+            AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, skipped, over: true);
             Add(item, (long)text.Length * BytesPerCharacter);
-            AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, over: false);
+            AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, null, over: false);
         }
     }
 
@@ -1486,6 +1492,7 @@ internal sealed class DisplayListBuilder
         float x,
         float baseline,
         float width,
+        TextRunItem? skipped,
         bool over
     )
     {
@@ -1516,11 +1523,55 @@ internal sealed class DisplayListBuilder
                     )
                     {
                         Shadows = shadows,
+                        SkippedInk = skipped,
+                        InkMargin = Math.Min(thickness, MostInkMargin) / ratio,
                     }
                 );
             }
         }
     }
+
+    // The letters a line under or over a run leaves gaps around: with auto, a line runs through Chinese, Japanese and Korean
+    // characters and symbols, as in Chrome.
+    private TextRunItem? SkippedInk(TextRunItem run, float[] advances, ComputedStyle style)
+    {
+        string skip = style.Keyword(PaintStyles.TextDecorationSkipInk);
+        if (skip == "none")
+            return null;
+        if (skip == "all" || !run.Text.AsSpan().ContainsAnyInRange('\u1100', '\uFFFF'))
+            return run;
+        char[] text = run.Text.ToCharArray();
+        bool changed = false;
+        for (int i = 0; i < text.Length; )
+        {
+            if (Rune.DecodeFromUtf16(run.Text.AsSpan(i), out Rune rune, out int length) != OperationStatus.Done)
+                length = 1;
+            else if (IsIdeographOrSymbol(rune.Value))
+            {
+                text.AsSpan(i, length).Fill(' ');
+                changed = true;
+            }
+            i += length;
+        }
+        if (!changed)
+            return run;
+        if (text.AsSpan().IsWhiteSpace())
+            return null;
+        Take((long)text.Length * sizeof(char));
+        return new TextRunItem(run.Element, new string(text), run.Font, run.X, run.Baseline, advances, run.Color);
+    }
+
+    private static bool IsIdeographOrSymbol(int c) =>
+        c
+            is (>= 0x1100 and <= 0x11FF)
+                or (>= 0x2460 and <= 0x24FF)
+                or (>= 0x2E80 and <= 0x9FFF)
+                or (>= 0xAC00 and <= 0xD7FF)
+                or (>= 0xF900 and <= 0xFAFF)
+                or (>= 0xFE30 and <= 0xFE4F)
+                or (>= 0xFF00 and <= 0xFFEF)
+                or (>= 0x1F200 and <= 0x1FAFF)
+                or (>= 0x20000 and <= 0x3FFFF);
 
     private static IEnumerable<string> LineKeywords(CssValue value)
     {
@@ -1840,14 +1891,15 @@ internal sealed class DisplayListBuilder
         IReadOnlyList<ComputedStyle> decorations = style.HasTextDecoration() ? [style] : [];
         IReadOnlyList<TextShadow> shadows = style.TextShadows();
         Take((long)shadows.Count * BytesPerShadow);
-        AddDecorations(element, decorations, shadows, font, x, baseline, width, over: true);
         var run = new TextRunItem(element, text, font.Handle, x, baseline, advances, color)
         {
             Shadows = shadows,
             Offsets = places,
         };
+        TextRunItem? skipped = decorations.Count == 0 ? null : SkippedInk(run, advances, style);
+        AddDecorations(element, decorations, shadows, font, x, baseline, width, skipped, over: true);
         Add(run, (long)text.Length * BytesPerCharacter);
-        AddDecorations(element, decorations, shadows, font, x, baseline, width, over: false);
+        AddDecorations(element, decorations, shadows, font, x, baseline, width, null, over: false);
     }
 
     private static FormFieldKind FieldKind(ReplacedKind kind) =>

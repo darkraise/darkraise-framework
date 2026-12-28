@@ -194,7 +194,6 @@ What looks or acts differently from Chrome on Windows:
   other symbols, or a mark beside Japanese or Chinese text, can be in another font (a larger ⌘ or ①), where Chrome takes the font
   it found for the first of them. A Chinese character has one national form whatever `lang` says.
 - `system-ui` is always Segoe UI, where Chrome takes the font of the system's menus.
-- An underline runs through the tails of g, j, p, q and y, where Chrome leaves a gap around each.
 - Text over 1,024 px is not drawn, and a double click selects a word without the space after it.
 - Text is smoothed in grey, where Chrome uses ClearType's coloured edges.
 - Bold text in a light family such as `Segoe UI Light` takes the family's real bold, where Chrome thickens the light letters,

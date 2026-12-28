@@ -257,7 +257,7 @@ The items: the canvas (the `Canvas` colour, then the root's background, or the b
 `GradientItem`, `ImageItem` (after `object-fit` and `object-position`, `image-rendering` as its interpolation; a
 background layer's image too, once `DocumentLayout.Run`'s `backgroundSizes` knows its natural size),
 `TextRunItem` (text, font handle, baseline, per-unit advances with spacing and justification, colour, shadows),
-`DecorationItem` (underlines and overlines under the text, line-throughs over it, each with the shadows of its text),
+`DecorationItem` (underlines and overlines under the text, line-throughs over it, each with the shadows of its text; `SkippedInk` is the text whose letters a line leaves gaps around, by `text-decoration-skip-ink`),
 `MarkerItem` and `FormFieldItem`. What a text field, a text area, a select or a file input shows is a run too, in the case,
 spacing, `text-indent`, decorations and shadows of its style. `FieldLines` breaks a text area's text as it is shown into lines,
 which are places in its value; where `text-transform` made several characters of one, the run's offsets lead back to it.

@@ -363,6 +363,7 @@ internal static class CssProperties
             ["text-decoration-line", "text-decoration-style", "text-decoration-color", "text-decoration-thickness"],
             S.TextDecoration
         );
+        L("text-decoration-skip-ink", true, "auto", G.Keywords("auto none all"));
         L("text-underline-offset", true, "auto", G.Or(G.Keywords("auto"), G.LengthPercentage));
         L("white-space", true, "normal", G.Keywords("normal pre nowrap pre-wrap pre-line break-spaces"));
         L("tab-size", true, "8", G.TabSize);
