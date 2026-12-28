@@ -11,6 +11,7 @@ internal sealed class FlacStream : AudioStream
     private readonly FlacFrames _frames;
     private readonly long _start;
     private readonly long _end;
+    private readonly long _most;
     private bool _isNumbered;
     private long _at;
     private long _next;
@@ -21,11 +22,11 @@ internal sealed class FlacStream : AudioStream
     private int _bits;
     private bool _isLost;
 
-    private FlacStream(AudioStreamInfo info, FlacFrames frames, long start, bool isNumbered)
+    private FlacStream(AudioStreamInfo info, FlacFrames frames, long start, bool isNumbered, long most)
         : base(info)
     {
         (_frames, _start, _at, _isNumbered) = (frames, start, start, isNumbered);
-        _end = info.FrameCount ?? long.MaxValue;
+        (_end, _most) = (info.FrameCount ?? long.MaxValue, most);
     }
 
     internal static FlacStream Open(IByteSource source, AudioLimits limits, CancellationToken cancellationToken)
@@ -40,7 +41,8 @@ internal sealed class FlacStream : AudioStream
                 new AudioStreamInfo("FLAC", told.SampleRate, told.Channels, 0, null, told.Bits),
                 frames,
                 start,
-                false
+                false,
+                limits.MaxFrames
             );
         }
 
@@ -64,11 +66,13 @@ internal sealed class FlacStream : AudioStream
                 count = end;
         }
 
+        if (count > FlacFrames.MostSamples(source.Length))
+            (count, isNumbered) = (null, false);
         if (count > limits.MaxFrames)
             throw new AudioLimitExceededException($"The sound has {count} samples, and the limit is {limits.MaxFrames}.");
         int? bitRate = count > 0 ? (int)Math.Min((source.Length - start) * 8.0 * rate / count.Value, int.MaxValue) : null;
         var info = new AudioStreamInfo("FLAC", rate, channels, count, bitRate, frames.BitsOf(first.Header));
-        return new FlacStream(info, frames, first.Offset, isNumbered);
+        return new FlacStream(info, frames, first.Offset, isNumbered, limits.MaxFrames);
     }
 
     protected override int ReadFrames(Span<float> destination, CancellationToken cancellationToken)
@@ -159,12 +163,16 @@ internal sealed class FlacStream : AudioStream
                 _silence = Math.Min(position, _end) - Math.Max(_next, Math.Min(_skipTo, position));
             if (_isLost && _isNumbered && position > _next)
                 _next = position;
+            if (_silence > FlacFrames.MostSamples(frame.Offset - _at))
+                throw new MalformedFileException("The FLAC file is damaged: more sound is missing than its bytes could hold.");
             _isLost = false;
             _at = frame.End;
             _bits = _frames.BitsOf(header);
             long from = Math.Clamp(_skipTo - _next, 0, header.Samples),
                 to = Math.Min(header.Samples, _end - _next);
             _next += header.Samples;
+            if (_next > _most)
+                throw new AudioLimitExceededException($"The sound has more than {_most} samples.");
             (_pendingAt, _pendingCount) = ((int)from, (int)Math.Max(to - from, 0));
             if (_pendingCount > 0 || _silence > 0)
                 return true;

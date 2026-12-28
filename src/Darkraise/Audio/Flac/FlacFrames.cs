@@ -51,6 +51,9 @@ internal sealed class FlacFrames(IByteSource source, AudioLimits limits, FlacStr
     internal long PositionOf(in FlacFrameHeader header) =>
         (header.IsSampleNumber ? header.Number : header.Number * _blockSize) - _base;
 
+    /// <summary>The most samples that so many bytes can hold: no frame has fewer than ten bytes.</summary>
+    internal static long MostSamples(long bytes) => (bytes / 10 + 1) * (ushort.MaxValue + 1);
+
     /// <summary>Decodes the frame that begins at a place; null when none does that is whole.</summary>
     internal Frame? TryDecode(long offset)
     {
@@ -66,7 +69,7 @@ internal sealed class FlacFrames(IByteSource source, AudioLimits limits, FlacStr
                 return new Frame(header, offset, length);
             }
 
-            _waste -= samples;
+            _waste -= samples + data.Length;
             if (_waste < 0)
                 throw new MalformedFileException("The FLAC file is damaged in too many places.");
             if (!isCut || data.Length < wanted)

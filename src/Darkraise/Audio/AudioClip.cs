@@ -62,7 +62,9 @@ public sealed class AudioClip
         long expected = stream.Info.FrameCount is long count ? Math.Max(0, count - stream.Position) : 48_000;
         if (expected > maxFrames)
             throw new AudioLimitExceededException($"the stream holds {expected} frames, over the cap of {maxFrames}.");
-        var samples = new float[Math.Max(1, expected) * channels];
+        // A file may tell of more than it has.
+        const int MostAtFirst = 1 << 24;
+        var samples = new float[Math.Clamp(expected, 1, Math.Max(MostAtFirst / channels, 1)) * channels];
         long frames = 0;
         while (true)
         {
