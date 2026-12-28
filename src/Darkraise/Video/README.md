@@ -1,6 +1,6 @@
 # Video
 
-`Darkraise.Video` decodes VP8 and VP9 from .NET alone, on any system. It takes the video of the files that `Darkraise.Media` reads:
+`Darkraise.Video` decodes VP8, VP9 and AV1 from .NET alone, on any system. It takes the video of the files that `Darkraise.Media` reads:
 WebM and Matroska, MP4 and IVF.
 
 ```csharp
@@ -18,8 +18,9 @@ while (reader.TryRead(out VideoFrame? frame))
 |---|---|
 | VP8 | all four profiles |
 | VP9 | profiles 0 to 3: 8, 10 and 12 bits; 4:2:0, 4:2:2, 4:4:0, 4:4:4 and RGB; lossless; pictures that change their size |
+| AV1 | every profile: 8, 10 and 12 bits; gray, 4:2:0, 4:2:2, 4:4:4 and RGB; lossless; film grain; pictures that change their size |
 
-The frames are those of libvpx, bit for bit: its test vectors and clips of every format are compared
+The frames are those of libvpx and libaom, bit for bit: their test vectors and clips of every format are compared
 (`tests/assets/verification/conformance/video`).
 
 ## Frames
@@ -36,8 +37,8 @@ The frames are those of libvpx, bit for bit: its test vectors and clips of every
 - After `Seek` the next frame is the one that is seen at that time. All pictures from the last key on are decoded for it.
 - After a damaged packet the frames up to the next key are left out, and `DamagedPackets` counts the packets.
 - `VideoLimits` bounds the pixels of a picture and the bytes of a packet; what passes it is an `ImageLimitExceededException`. A
-  decoder of VP9 may hold ten pictures at once, with two bytes a sample.
-- A packet of VP9 gives one picture at most, as in libvpx: of the layers of a video in several sizes the last.
+  decoder of VP9 or AV1 may hold ten pictures at once, with two bytes a sample.
+- A packet gives one picture at most: of the layers of a video in several sizes the last.
 
 ## Packets
 
@@ -50,10 +51,11 @@ while (decoder.TryTake(out VideoFrame? frame))
     Show(frame);
 ```
 
-`VideoDecodeOptions.Threads` is how many threads one picture of VP9 may use: columns of tiles are decoded side by side, and edges are
-smoothed row by row on several threads. A narrow picture has one column, so that only its edges gain. VP8 uses one thread.
+`VideoDecodeOptions.Threads` is how many threads one picture may use: tiles (of VP9 columns of tiles) are decoded side by side, and the
+filters behind them work row by row on several threads. A picture of one tile gains from the filters alone. VP8 uses one thread.
 
 ## Where it comes from
 
-Both decoders follow [libvpx](https://chromium.googlesource.com/webm/libvpx) 1.15.0 (BSD-3-Clause, with a grant of patents; see
-`THIRD-PARTY-NOTICES.md`).
+The decoders of VP8 and VP9 follow [libvpx](https://chromium.googlesource.com/webm/libvpx) 1.15.0 (BSD-3-Clause, with a grant of
+patents; see `THIRD-PARTY-NOTICES.md`). AV1 is decoded by the decoder of AVIF pictures (`src/Darkraise/Imaging/Codecs/Avif/Av1`), which
+follows libaom and dav1d.

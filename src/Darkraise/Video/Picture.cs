@@ -37,6 +37,12 @@ internal sealed class Picture<T> : Picture
         Planes = [.. Sizes.Select(size => new T[size.Width * size.Height + Behind])];
     }
 
+    /// <summary>Takes planes that were made elsewhere.</summary>
+    internal Picture((int Width, int Height)[] sizes, T[][] planes)
+    {
+        (Sizes, Planes) = (sizes, planes);
+    }
+
     /// <summary>The brightness, and then the two colours, if there are any.</summary>
     internal T[][] Planes { get; }
 

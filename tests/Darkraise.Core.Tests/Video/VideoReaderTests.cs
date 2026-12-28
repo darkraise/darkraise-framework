@@ -13,7 +13,7 @@ public sealed class VideoReaderTests
         Height = 38,
         GroupLength = 6;
 
-    public static TheoryData<string> Names => ["vp8", "vp8-simple", "vp9", "vp9-10"];
+    public static TheoryData<string> Names => ["vp8", "vp8-simple", "vp9", "vp9-10", "av1", "av1-10"];
 
     [Theory]
     [MemberData(nameof(Names))]
@@ -50,6 +50,7 @@ public sealed class VideoReaderTests
     [Theory]
     [InlineData("vp8")]
     [InlineData("vp9")]
+    [InlineData("av1")]
     public void A_seek_finds_the_picture_that_is_seen_then(string name)
     {
         VideoSample sample = Sample(name);
@@ -71,6 +72,7 @@ public sealed class VideoReaderTests
     [Theory]
     [InlineData("vp8")]
     [InlineData("vp9")]
+    [InlineData("av1")]
     public void Behind_a_damaged_packet_it_goes_on_with_the_next_key(string name)
     {
         const int Damaged = 2;
@@ -97,6 +99,7 @@ public sealed class VideoReaderTests
     [Theory]
     [InlineData("vp8")]
     [InlineData("vp9")]
+    [InlineData("av1")]
     public void Without_a_key_nothing_is_decoded(string name)
     {
         (MediaTrack track, List<MediaPacket> packets) = Sample(name).Read();
@@ -112,6 +115,7 @@ public sealed class VideoReaderTests
     [Theory]
     [InlineData("vp8")]
     [InlineData("vp9")]
+    [InlineData("av1")]
     public void Behind_what_is_over_a_limit_nothing_is_made_from_older_pictures(string name)
     {
         (MediaTrack track, List<MediaPacket> packets) = Sample(name).Read();
@@ -227,6 +231,7 @@ public sealed class VideoReaderTests
     [Theory]
     [InlineData("vp8")]
     [InlineData("vp9")]
+    [InlineData("av1")]
     public void What_is_over_a_limit_is_refused(string name)
     {
         VideoSample sample = Sample(name);
@@ -256,6 +261,8 @@ public sealed class VideoReaderTests
     [Theory]
     [InlineData("vp8", "Rgb8")]
     [InlineData("vp9-10", "Rgb16")]
+    [InlineData("av1", "Rgb8")]
+    [InlineData("av1-10", "Rgb16")]
     public void A_picture_becomes_red_green_and_blue(string name, string format)
     {
         using VideoReader reader = Open(Sample(name));
@@ -288,6 +295,8 @@ public sealed class VideoReaderTests
             "vp8" => VideoSample.Vp8,
             "vp8-simple" => VideoSample.Vp8Simple,
             "vp9" => VideoSample.Vp9,
+            "av1" => VideoSample.Av1,
+            "av1-10" => VideoSample.Av1Deep,
             _ => VideoSample.Vp9Deep,
         };
 

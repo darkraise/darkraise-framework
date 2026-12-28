@@ -9,7 +9,7 @@ public sealed record VideoLimits
     public static VideoLimits Default { get; } = new();
 
     /// <summary>
-    /// The most pixels of a picture. A decoder of VP9 may hold ten pictures at once, and each has two bytes a sample.
+    /// The most pixels of a picture. A decoder of VP9 or AV1 may hold ten pictures at once, and each has two bytes a sample.
     /// </summary>
     public long MaxPixels { get; init; } = 8192L * 4352;
 

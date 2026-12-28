@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Writes the corpus of compressed video: tests/assets/verification/conformance/video (cases/video.zip, source.json).
 
-Short clips of VP8 and VP9 that FFmpeg writes with libvpx from pictures it makes itself, in every depth and layout of colours, and
+Short clips of VP8, VP9 and AV1 that FFmpeg writes with libvpx, libaom and SVT-AV1 from pictures it makes itself, in every depth and layout of colours, and
 the MD5 of each frame as FFmpeg decodes it. What its encoders cannot be asked for (frames of another size than those they are made
 from, frames shown again, frames that need no other and are no key) comes from the test vectors of libvpx, with their own sums.
 
-Usage: python3 tools/conformance/video_generate.py [--vectors DIR]   (needs ffmpeg 7.1 with libvpx; fetches the vectors when no
+Usage: python3 tools/conformance/video_generate.py [--vectors DIR]   (needs ffmpeg 7.1 with these encoders and libdav1d; fetches the vectors when no
                                                                       folder has them)
 """
 
@@ -33,6 +33,16 @@ VP9 = ["-c:v", "libvpx-vp9", "-deadline", "good", "-cpu-used", "2", "-row-mt", "
 def vp9(size: str, pixels: str, profile: int, *more: str) -> list[str]:
     quality = [] if "-lossless" in more else ["-b:v", "0", "-crf", "36"]
     return [*pictures(size), *VP9, "-pix_fmt", pixels, "-profile:v", str(profile), *quality, *more]
+
+
+def av1(size: str, pixels: str = "yuv420p", *more: str, frames: int = 12, parameters: str = "") -> list[str]:
+    own = ["-aom-params", parameters] if parameters else []
+    how = ["-c:v", "libaom-av1", "-cpu-used", "3", "-row-mt", "0", "-b:v", "0", "-crf", "40", *more, *own]
+    return [*pictures(size, frames), *how, "-pix_fmt", pixels]
+
+
+def svt(size: str, parameters: str, frames: int = 24) -> list[str]:
+    return [*pictures(size, frames), "-c:v", "libsvtav1", "-preset", "6", "-crf", "45", "-svtav1-params", f"lp=1:{parameters}"]
 
 
 # The name of a file and what makes it.
@@ -64,6 +74,31 @@ CASES = {
     "vp9-422-10.webm": vp9("67x35", "yuv422p10le", 3),
     "vp9-440-12.webm": vp9("67x35", "yuv440p12le", 3),
     "vp9-444-12.webm": vp9("67x35", "yuv444p12le", 3),
+    "av1.webm": av1("130x98", "yuv420p", "-lag-in-frames", "19", frames=30),
+    "av1.mp4": ["=av1.webm"],
+    "av1.ivf": ["=av1.webm"],
+    # Order hints of seven bits: the first frames are 64 behind one of the later ones, which is as far before as after.
+    "av1-long.webm": [
+        *["-f", "lavfi", "-i", "testsrc=s=160x96:r=25,scroll=h=0.01:v=0.006", "-frames:v", "76", "-pix_fmt", "yuv420p"],
+        *["-c:v", "libsvtav1", "-preset", "5", "-crf", "40", "-svtav1-params", "lp=1"],
+    ],
+    "av1-odd.webm": av1("67x35"),
+    "av1-tiles.webm": av1("258x130", "yuv420p", "-tiles", "2x2", "-crf", "55"),
+    "av1-exact.webm": av1("66x34", parameters="lossless=1"),
+    "av1-parallel.webm": av1("98x66", parameters="frame-parallel=1:error-resilient=1"),
+    "av1-screen.webm": av1("98x66", "yuv444p", parameters="tune-content=screen:enable-intrabc=1:enable-palette=1"),
+    "av1-grain.webm": av1("98x66", parameters="film-grain-test=3"),
+    "av1-segments.webm": av1("130x98", parameters="aq-mode=1:deltaq-mode=0"),
+    "av1-realtime.webm": av1("130x98", "yuv420p", "-usage", "realtime", "-cpu-used", "7"),
+    "av1-gray.webm": av1("67x35", "gray"),
+    "av1-422.webm": av1("67x35", "yuv422p"),
+    "av1-444.webm": av1("67x35", "yuv444p"),
+    "av1-rgb.webm": av1("67x35", "gbrp"),
+    "av1-10.webm": av1("98x66", "yuv420p10le"),
+    "av1-12.webm": av1("67x35", "yuv420p12le"),
+    "av1-444-12.webm": av1("67x35", "yuv444p12le"),
+    "av1-svt.webm": svt("130x98", "tile-columns=1:film-grain=5"),
+    "av1-superres.webm": svt("192x128", "superres-mode=3:superres-qthres=20"),
 }
 
 # Test vectors of libvpx, with the SHA-256 of each.

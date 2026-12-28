@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Media;
+using Darkraise.Video.Av1;
 using Darkraise.Video.Vp8;
 using Darkraise.Video.Vp9;
 
@@ -26,7 +27,7 @@ public abstract class VideoPacketDecoder : IDisposable
 
     private protected VideoDecodeOptions Options { get; }
 
-    /// <summary>Makes a decoder for a track of VP8 or VP9.</summary>
+    /// <summary>Makes a decoder for a track of VP8, VP9 or AV1.</summary>
     /// <param name="track">The track.</param>
     /// <param name="options">The limits; <see cref="VideoDecodeOptions.Default"/> when null.</param>
     /// <returns>The decoder; null when there is none for the codec, or the track is encrypted.</returns>
@@ -41,6 +42,7 @@ public abstract class VideoPacketDecoder : IDisposable
         {
             MediaCodecs.Vp8 => new Vp8PacketDecoder(track, options),
             MediaCodecs.Vp9 => new Vp9PacketDecoder(track, options),
+            MediaCodecs.Av1 => new Av1PacketDecoder(track, options),
             _ => null,
         };
     }

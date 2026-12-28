@@ -36,7 +36,7 @@ public sealed class VideoConformanceTests
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
-        Assert.Equal(679, count);
+        Assert.Equal(1073, count);
     }
 
     [Fact]

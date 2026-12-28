@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
-using System.Runtime.Intrinsics.Arm;
-using System.Runtime.Intrinsics.X86;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Video;
 
@@ -10,25 +9,13 @@ internal static class SampleVectors
 {
     /// <summary>Takes the lower halves of two vectors by turns.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static Vector128<ushort> ZipLower(Vector128<ushort> a, Vector128<ushort> b)
-    {
-        if (Sse2.IsSupported)
-            return Sse2.UnpackLow(a, b);
-        if (AdvSimd.Arm64.IsSupported)
-            return AdvSimd.Arm64.ZipLow(a, b);
-        return Vector128.Create(a[0], b[0], a[1], b[1], a[2], b[2], a[3], b[3]);
-    }
+    internal static Vector128<ushort> ZipLower(Vector128<ushort> a, Vector128<ushort> b) =>
+        SimdOps.ZipLower(a.AsInt16(), b.AsInt16()).AsUInt16();
 
     /// <summary>Takes the upper halves of two vectors by turns.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static Vector128<ushort> ZipUpper(Vector128<ushort> a, Vector128<ushort> b)
-    {
-        if (Sse2.IsSupported)
-            return Sse2.UnpackHigh(a, b);
-        if (AdvSimd.Arm64.IsSupported)
-            return AdvSimd.Arm64.ZipHigh(a, b);
-        return Vector128.Create(a[4], b[4], a[5], b[5], a[6], b[6], a[7], b[7]);
-    }
+    internal static Vector128<ushort> ZipUpper(Vector128<ushort> a, Vector128<ushort> b) =>
+        SimdOps.ZipUpper(a.AsInt16(), b.AsInt16()).AsUInt16();
 
     /// <summary>Exchanges the rows and columns of 8 x 8 samples.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

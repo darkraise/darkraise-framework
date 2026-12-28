@@ -239,9 +239,9 @@ a FLAC frame is made right first. `seeds/` holds fractions of a second of tones 
 
 ## The video target
 
-`video-decode` takes an `F` and a file with video up to 64 KiB, which is read, sought and read again, or a `P`, a byte for the codec (VP8
-or VP9) and packets behind their lengths, which are decoded on one thread and on three with the same frames (`VideoDecodeTarget.cs`).
-`seeds/` holds the first packets of clips of `conformance/video`, and three small files that FFmpeg 7.1 writes.
+`video-decode` takes an `F` and a file with video up to 64 KiB, which is read, sought and read again, or a `P`, a byte for the codec (VP8,
+VP9 or AV1) and packets behind their lengths, which are decoded on one thread and on three with the same frames (`VideoDecodeTarget.cs`).
+`seeds/` holds the first packets of clips of `conformance/video`, and small files that FFmpeg 7.1 writes.
 
 ## The OCR target
 

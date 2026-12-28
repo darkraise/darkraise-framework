@@ -19,15 +19,16 @@ public static class VideoDecodeTarget
     private const int MaxPixels = 1 << 17,
         MaxWork = 1 << 21;
 
-    private static readonly string[] Codecs = [MediaCodecs.Vp8, MediaCodecs.Vp9];
+    private static readonly string[] Codecs = [MediaCodecs.Vp8, MediaCodecs.Vp9, MediaCodecs.Av1];
 
     /// <summary>The target.</summary>
     public static FuzzTarget Target { get; } =
         new(
             "video-decode",
-            ["Darkraise.Video"],
+            ["Darkraise.Video", "Darkraise.Imaging.Codecs.Avif.Av1"],
             [
                 "src/Darkraise/Video",
+                "src/Darkraise/Imaging/Codecs/Avif/Av1",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/VideoDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
