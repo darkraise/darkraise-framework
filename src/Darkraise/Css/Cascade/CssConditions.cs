@@ -1,4 +1,5 @@
 using Darkraise.Css.Selectors;
+using Darkraise.Css.Syntax;
 using Darkraise.Css.Values;
 
 namespace Darkraise.Css.Cascade;
@@ -341,14 +342,19 @@ internal static class SupportsCondition
         inner.Position = start;
         if (inner.Next() is not CssToken { Kind: CssTokenKind.Ident } name || !inner.TryColon())
             return static _ => null;
-        IReadOnlyList<CssComponentValue> value = inner.Rest();
+        List<CssComponentValue> value = [.. inner.Rest()];
+        CssParser.RemoveImportant(value);
         if (value.Count == 0)
             return static _ => false;
-        bool supported =
-            Values.CssDeclarationParser.Parse(Lower(name.Value), value).Status
-            is not (CssDeclarationStatus.Unknown or CssDeclarationStatus.Invalid);
+        bool supported = Declares(Lower(name.Value), value);
         return _ => supported;
     }
+
+    // Whether a declaration of a property, its name in lower case, is read.
+    internal static bool Declares(string name, IReadOnlyList<CssComponentValue> value) =>
+        value.Count > 0
+        && Values.CssDeclarationParser.Parse(name, value).Status
+            is not (CssDeclarationStatus.Unknown or CssDeclarationStatus.Invalid);
 
     internal static Func<CssMedia, bool?>? Function(CssFunction function) =>
         function.Name.Equals("selector", StringComparison.OrdinalIgnoreCase)

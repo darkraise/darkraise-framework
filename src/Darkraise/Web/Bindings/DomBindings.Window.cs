@@ -61,7 +61,7 @@ internal sealed partial class DomBindings
                 || IsObserving && _measured.Layout is not null && Page.IsLaidOutSince(_measured.Layout)
             )
                 return Page.Now;
-            TimeSpan? due = _frames.Count > 0 || _mustMeasure ? Page.Now : null;
+            TimeSpan? due = _frames.Count > 0 || _idle.Count > 0 || _mustMeasure ? Page.Now : null;
             while (due is null && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key))
             {
                 if (IsLive(timer, key.Sequence))
@@ -163,6 +163,7 @@ internal sealed partial class DomBindings
         AddLocation(global);
         AddHistory(global);
         AddObservers();
+        AddUtilities(global);
     }
 
     // A member of the window that a script's own value takes the place of (Web IDL's [Replaceable]).
@@ -303,6 +304,8 @@ internal sealed partial class DomBindings
         _events.Clear();
         _linkTasks.Clear();
         _awaitsLoad = false;
+        _idle.Clear();
+        _idleOrder.Clear();
         _resizing.Clear();
         _sighting.Clear();
     }
@@ -312,6 +315,20 @@ internal sealed partial class DomBindings
     // callback that schedules itself with no delay cannot hold the page. While the page's scripts take more than their
     // share of the time, their timers and frames get one task a second.
     public void RunDue()
+    {
+        _updates++;
+        _isUpdating = true;
+        try
+        {
+            RunTurn();
+        }
+        finally
+        {
+            _isUpdating = false;
+        }
+    }
+
+    private void RunTurn()
     {
         TimeSpan now = Page.Now;
         TimeSpan until = now + TurnTime;
@@ -364,6 +381,8 @@ internal sealed partial class DomBindings
                 ran = worked = true;
             }
             RunFrame(now, frames: !(ran && isHeld));
+            if (_idle.Count > 0 && !(ran && isHeld))
+                RunIdle(until);
             if (isHeld)
                 _nextTurn = now + HeldInterval;
         }
@@ -516,6 +535,7 @@ internal sealed partial class DomBindings
             tracer.Visit(list);
         TraceHistory(tracer);
         TraceObservers(tracer);
+        TraceUtilities(tracer);
         TraceEvents(tracer);
     }
 

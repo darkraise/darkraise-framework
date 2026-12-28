@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Darkraise.Web;
 
 /// <summary>
@@ -33,4 +35,11 @@ public interface IWebHost
     /// </summary>
     /// <param name="message">The message, whose text is the page's: show it as the page's own words.</param>
     void ShowAlert(string message);
+
+    /// <summary>
+    /// Fills bytes at random for the page's script (<c>crypto.randomUUID</c>): with the system's secure random numbers,
+    /// unless a host for tests gives others.
+    /// </summary>
+    /// <param name="bytes">The bytes to fill.</param>
+    void FillRandom(Span<byte> bytes) => RandomNumberGenerator.Fill(bytes);
 }

@@ -840,6 +840,8 @@ internal interface IScriptPage
 
     bool CopyText(string text);
 
+    void FillRandom(Span<byte> bytes);
+
     // Whether the page has another layout than this one.
     bool IsLaidOutSince(DocumentLayout layout);
 

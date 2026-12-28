@@ -12,6 +12,7 @@ public sealed class ManualWebHost : IWebHost
     private readonly int _ownerThread = Environment.CurrentManagedThreadId;
     private readonly List<string> _alerts = [];
     private TimeSpan _now;
+    private byte _nextByte;
 
     /// <inheritdoc/>
     public TimeSpan Now => _now += AdvancePerCheck;
@@ -73,6 +74,14 @@ public sealed class ManualWebHost : IWebHost
     {
         _alerts.Add(message);
         AlertShown?.Invoke(message);
+    }
+
+    /// <summary>Fills bytes with 0, 1, 2 and so on, going on from the call before, so that a test knows them.</summary>
+    /// <param name="bytes">The bytes to fill.</param>
+    public void FillRandom(Span<byte> bytes)
+    {
+        foreach (ref byte b in bytes)
+            b = _nextByte++;
     }
 
     /// <summary>

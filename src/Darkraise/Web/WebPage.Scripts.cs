@@ -702,6 +702,8 @@ public sealed partial class WebPage
         public bool IsLaidOutSince(DocumentLayout layout) =>
             IsShown && _page._layout is { } last && !ReferenceEquals(last, layout);
 
+        public void FillRandom(Span<byte> bytes) => _page._host.FillRandom(bytes);
+
         public void Alert(string message)
         {
             if (IsShown)

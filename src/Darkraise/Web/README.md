@@ -210,7 +210,7 @@ exceptions (`DOMException`, its names and messages). The window,
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
 creation, navigation, insertion and removal, `insertAdjacentElement`, `textContent`, clones, live `childNodes`,
 `children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
-scrolling, `matchMedia`, `performance.now`, `location`, `history`, timers, animation frames, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
+scrolling, `matchMedia`, `performance.now`, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
 also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
@@ -256,11 +256,11 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `crypto`, `CSS`, `requestIdleCallback`, `FormData`, `Blob`, `File`, `FileReader`,
+- of the window: `FormData`, `Blob`, `File`, `FileReader`,
   `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`,
   `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
   `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
-  `visualViewport`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
+  `visualViewport`, `crypto.subtle` and `getRandomValues`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
   and everything that reaches the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`);
 - of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
   `createEvent`, `createRange`, `createTreeWalker`, `createNodeIterator`, `elementFromPoint`, `elementsFromPoint`,
@@ -289,6 +289,10 @@ undelivered notifications.`). An `IntersectionObserver` takes `root`, `rootMargi
 boxes, so what a rotated clip leaves is approximate, `scrollMargin` is read and not applied, and `trackVisibility` and
 `delay` do nothing.
 
+`CSS.supports` answers for what this renderer reads, not for what Chrome does. An idle callback runs in the time an update
+has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto` has `randomUUID` alone, from
+`IWebHost.FillRandom`.
+
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
 
@@ -314,8 +318,8 @@ order of due time and of scheduling, then what a frame brings: `resize`, `scroll
 animation frames asked for so far, then what observers measure. Each is a task with its microtask checkpoint. What they schedule waits for the next
 update, so a callback that reschedules itself with no delay cannot hold the page, and once an update's tasks have taken
 8 ms the rest wait too, so that the host paints and passes on input in between; nested timers and intervals are held to
-4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now while an event or an
-animation frame waits), or null, as it does once the page stopped updating.
+4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now while an event, an
+animation frame or an idle callback waits), or null, as it does once the page stopped updating.
 
 No script holds the page (D10):
 
