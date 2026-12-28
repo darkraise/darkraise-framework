@@ -34,11 +34,7 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
         LayoutBox box = step.Box;
         if (StyleOf(box, step.Parent) is not { } style)
             return false;
-        if (
-            !ReferenceEquals(style, box.Style)
-            && box.Element is not null
-            && BoxTreeBuilder.CutGradients(style) != BoxTreeBuilder.CutGradients(box.Style)
-        )
+        if (!ReferenceEquals(style, box.Style) && box.Element is not null && !BoxTreeBuilder.ReportsAlike(style, box.Style))
             return false;
         box.Style = style;
         IReadOnlyList<ComputedStyle> decorations = step.Decorations;

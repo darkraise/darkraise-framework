@@ -77,7 +77,8 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   spaces and the system fonts of `font`.
 - `filter` and `backdrop-filter` take every filter function, 64 at most and together at most 1,024 px of reach; `url()`, a
   filter of the page's own, is reported. `mix-blend-mode`, `isolation` and the `mask` properties (their `-webkit-` names
-  too) take Chrome's values, but for `mask-mode: luminance` and an SVG `mask` element, which are reported.
+  too) take Chrome's values, but for `mask-mode: luminance` and an SVG `mask` element, which are
+  reported; a box with such an element for a mask is shown without it.
 - `@font-face` descriptors are `CssDescriptors.Parse`; `unicode-range` is accepted and covers every character.
 
 ## Selectors

@@ -90,7 +90,14 @@ internal static class PaintStyles
         style.Get(Filter) is not CssKeyword || style.Get(BackdropFilter) is not CssKeyword;
 
     internal static bool HasMask(this ComputedStyle style) =>
-        style.Get(MaskImage) is not (CssKeyword or CssValueList { Items: [CssKeyword] });
+        style.Get(MaskImage) is not CssKeyword && style.Layers(MaskImage).Any(image => image is not CssKeyword);
+
+    // Such a mask is not drawn, and hiding the box for it would lose more than showing all of it.
+    internal static bool NamesMaskElement(this ComputedStyle style) =>
+        style.Get(MaskImage) is not CssKeyword
+        && style
+            .Layers(MaskImage)
+            .Any(image => image is CssUrl { Address: var address } && address.AsSpan().TrimStart() is ['#', ..]);
 
     internal static DisplayBlend BlendOf(this ComputedStyle style) =>
         style.Keyword(MixBlendMode) switch

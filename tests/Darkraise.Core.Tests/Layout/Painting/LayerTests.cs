@@ -87,6 +87,7 @@ public sealed class LayerTests
     [InlineData("mix-blend-mode: normal")]
     [InlineData("isolation: isolate")]
     [InlineData("mask-image: none")]
+    [InlineData("mask-image: none, none")]
     public void An_effect_that_changes_nothing_asks_for_no_picture(string style) =>
         Assert.Empty(Load($"<div id=g style='background: red; {style}'></div>").Items.OfType<PushLayerItem>());
 

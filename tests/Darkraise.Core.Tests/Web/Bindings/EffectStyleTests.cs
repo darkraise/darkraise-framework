@@ -1,3 +1,5 @@
+using Darkraise.Layout.Painting;
+
 namespace Darkraise.Tests.Web.Bindings;
 
 // filter, mix-blend-mode and mask as Chrome 150 writes them back, specified and computed, for an element whose colour is
@@ -96,6 +98,18 @@ public sealed class EffectStyleTests
     {
         using Scripted.Page page = Scripted.Open($"<div id=d style='{name}: {value}'></div>", "");
         Assert.Contains(page.View.Report.Items, item => item.Message == $"Unsupported value {name}: {value}.");
+    }
+
+    [Fact]
+    public void A_mask_element_on_an_html_box_is_reported_and_hides_nothing()
+    {
+        using Scripted.Page page = Scripted.Open("<svg><mask id=m></mask></svg><div id=d>x</div>", "");
+        page.Eval("d.style.mask = 'url(#m)'");
+        Assert.DoesNotContain(page.View.Update()!.Items, item => item is PushLayerItem);
+        Assert.Contains(
+            page.View.Report.Items,
+            item => item.Message == "An SVG mask element is not applied to an HTML element: it is shown without its mask."
+        );
     }
 
     private static string? Written(string name, string value, string read)

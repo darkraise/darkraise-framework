@@ -449,7 +449,7 @@ internal sealed class DisplayListBuilder
         IReadOnlyList<DisplayFilter> filters = style.FiltersOf(PaintStyles.Filter);
         IReadOnlyList<DisplayFilter> backdrop = isRoot ? [] : style.FiltersOf(PaintStyles.BackdropFilter);
         DisplayBlend blend = isRoot ? DisplayBlend.Normal : style.BlendOf();
-        bool isMasked = style.HasMask();
+        bool isMasked = style.HasMask() && !style.NamesMaskElement();
         bool holds = !isRoot && layer.HasBlending || opacity < 1 && layer.HasBackdropFilter;
         if (filters.Count == 0 && backdrop.Count == 0 && blend == DisplayBlend.Normal && !isMasked && !holds)
             return null;
