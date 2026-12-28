@@ -66,13 +66,14 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   sum of absolute lengths is one length); a product needs a number on one side, as in Chrome.
 - Colours: hex, the 148 named colours, `transparent`, `currentColor`, the system colours (light and dark, as headless
   Chrome 150 gives them), `rgb()`/`hsl()` in both syntaxes, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`,
-  `light-dark()`, and `color-mix()` in `srgb`, `srgb-linear`, `lab`, `oklab`, `xyz`, `xyz-d50` or `xyz-d65` (oklab when none is named).
+  `light-dark()`, and `color-mix()` in `srgb`, `srgb-linear`, `lab`, `oklab`, `xyz`, `xyz-d50` or `xyz-d65`
+  (oklab when none is named), and in `hsl`, `hwb`, `lch` or `oklch` with `shorter`, `longer`, `increasing` or `decreasing hue`.
   The legacy syntaxes round to 8 bits, alpha included, as Chrome stores them; `none` is zero; a colour outside sRGB
   is clipped when drawn.
 - Chrome 150 accepts every value the tests list exactly where this grammar does
   (`tests/Darkraise.Core.Tests/Css/Values/CssChromeVerdicts.cs`), but for values outside D3: 3D transforms,
   `clip-path` shapes other than `inset()`, `subgrid`, `attr()` and `counter()` in `content`, gradient interpolation
-  spaces, polar `color-mix()` spaces and the system fonts of `font`.
+  spaces and the system fonts of `font`.
 - `@font-face` descriptors are `CssDescriptors.Parse`; `unicode-range` is accepted and covers every character.
 
 ## Selectors

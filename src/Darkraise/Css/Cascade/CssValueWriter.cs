@@ -232,11 +232,22 @@ internal sealed class CssValueWriter
             CssMixSpace.Lab => "lab",
             CssMixSpace.XyzD65 => "xyz-d65",
             CssMixSpace.XyzD50 => "xyz-d50",
+            CssMixSpace.Hsl => "hsl",
+            CssMixSpace.Hwb => "hwb",
+            CssMixSpace.Lch => "lch",
+            CssMixSpace.Oklch => "oklch",
             _ => "oklab",
+        };
+        string method = mix.Hue switch
+        {
+            CssHueMethod.Longer => " longer hue",
+            CssHueMethod.Increasing => " increasing hue",
+            CssHueMethod.Decreasing => " decreasing hue",
+            _ => "",
         };
         double first = (1 - mix.SecondWeight) * mix.AlphaMultiplier * 100;
         double second = mix.SecondWeight * mix.AlphaMultiplier * 100;
-        _text.Append("color-mix(in ").Append(space).Append(", ");
+        _text.Append("color-mix(in ").Append(space).Append(method).Append(", ");
         Color(mix.First);
         if (mix.AlphaMultiplier != 1 || first != 50)
             _text.Append(' ').Append(Number(first)).Append('%');

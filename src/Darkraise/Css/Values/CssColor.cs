@@ -138,6 +138,7 @@ internal sealed class CssSystemColor : CssColorValue
 /// <summary>A <c>color-mix()</c> with an operand only known once the element is (currentColor or a system colour).</summary>
 internal sealed class CssColorMix(
     CssMixSpace space,
+    CssHueMethod hue,
     CssColorValue first,
     CssColorValue second,
     double secondWeight,
@@ -145,6 +146,8 @@ internal sealed class CssColorMix(
 ) : CssColorValue
 {
     internal CssMixSpace Space { get; } = space;
+
+    internal CssHueMethod Hue { get; } = hue;
 
     internal CssColorValue First { get; } = first;
 
@@ -156,13 +159,17 @@ internal sealed class CssColorMix(
 
     // Whether two mixes differ in their colours alone.
     internal bool IsAs(CssColorMix other) =>
-        Space == other.Space && SecondWeight.Equals(other.SecondWeight) && AlphaMultiplier.Equals(other.AlphaMultiplier);
+        Space == other.Space
+        && Hue == other.Hue
+        && SecondWeight.Equals(other.SecondWeight)
+        && AlphaMultiplier.Equals(other.AlphaMultiplier);
 
     internal override int Size { get; } = 1 + first.Size + second.Size;
 
     internal override CssColor Resolve(CssColor currentColor, bool dark) =>
         CssColorSpaces.Mix(
             Space,
+            Hue,
             First.Resolve(currentColor, dark),
             Second.Resolve(currentColor, dark),
             SecondWeight,
