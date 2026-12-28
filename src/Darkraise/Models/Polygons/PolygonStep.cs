@@ -116,10 +116,61 @@ public sealed record ShadeStep(int Rays, float Distance, float Least, bool Round
 }
 
 /// <summary>Takes the mesh down to fewer triangles.</summary>
-/// <param name="Triangles">The most it should have afterwards; <see cref="PolygonReducer.Reduce"/> says when it has more.</param>
+/// <param name="Triangles">
+/// The most it, or its chosen faces, should have afterwards; <see cref="PolygonReducer.Reduce"/> says when they have more. Not
+/// looked at beside <see cref="ReduceStep.Share"/>.
+/// </param>
 [Experimental("DRMODEL001")]
 public sealed record ReduceStep(int Triangles) : PolygonStep
 {
+    /// <summary>The share of its triangles that stays, in place of a number; null for the number.</summary>
+    public double? Share { get; init; }
+
+    /// <summary>The mark whose faces alone get fewer, or null for all faces.</summary>
+    public string? Only { get; init; }
+
+    /// <summary>A mark whose faces stay as they are, or null for none.</summary>
+    public string? But { get; init; }
+
+    /// <summary>The most triangles the whole mesh should have afterwards.</summary>
+    /// <param name="mesh">The mesh before the step.</param>
+    public int Most(PolygonMesh mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        int may = TrianglesOf(mesh, Chosen(mesh));
+        return mesh.TriangleCount - may + Math.Min(may, Wanted(may));
+    }
+
+    /// <summary>Which faces may get fewer; null for all.</summary>
+    internal bool[]? Chosen(PolygonMesh mesh)
+    {
+        if (Only is null && But is null)
+            return null;
+        bool[] chosen = Only is null ? new bool[mesh.Sizes.Length] : mesh.Marked(Only).ToArray();
+        if (Only is null)
+            Array.Fill(chosen, true);
+        if (But is null)
+            return chosen;
+        ReadOnlySpan<bool> but = mesh.Marked(But).Span;
+        for (int face = 0; face < chosen.Length; face++)
+            chosen[face] &= !but[face];
+        return chosen;
+    }
+
+    /// <summary>How many triangles are asked for where there are some.</summary>
+    internal int Wanted(int triangles) => Share is double share ? Math.Max(1, (int)(triangles * share)) : Triangles;
+
+    /// <summary>How many triangles the chosen faces have.</summary>
+    internal static int TrianglesOf(PolygonMesh mesh, bool[]? chosen)
+    {
+        if (chosen is null)
+            return mesh.TriangleCount;
+        int count = 0;
+        for (int face = 0; face < chosen.Length; face++)
+            count += chosen[face] ? mesh.Sizes.Span[face] - 2 : 0;
+        return count;
+    }
+
     /// <inheritdoc/>
     public override string Name => "reduce";
 

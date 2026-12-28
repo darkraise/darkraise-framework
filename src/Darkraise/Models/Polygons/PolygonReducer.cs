@@ -14,24 +14,30 @@ public static class PolygonReducer
     /// materials or two pieces of a UV layer may be pulled along themselves; to leave them costs as much as to leave the
     /// surface. A piece that hangs together with nothing goes as a whole where others of its material lie close by. The mesh
     /// keeps its outer size, and each material a small share of the triangles, as long as the number asked for can be
-    /// reached so. UVs, colours and normals are taken from between the two ends, so none gets a value that was not there.
+    /// reached so. UVs, colours, normals and weights are taken from between the two ends, so none gets a value that was not
+    /// there. Where only some faces are chosen, the others stay as they are, and so does every point they use.
     /// </summary>
     /// <param name="mesh">The mesh. One that is small enough already comes back as it is.</param>
-    /// <param name="step">How many triangles it may have.</param>
+    /// <param name="step">How many triangles it may have, and which faces may get fewer.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>
-    /// The mesh, of triangles alone and without points that no face uses. It has more triangles than asked for where any
+    /// The mesh, its chosen faces cut into triangles, without points that no face uses. It has more triangles than asked for where any
     /// other pull would turn a face over, close a tube, take the last piece of a material or move a line that three or more
     /// faces share.
     /// </returns>
     public static PolygonMesh Reduce(PolygonMesh mesh, ReduceStep step, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
-        mesh.RefuseBones();
         ArgumentNullException.ThrowIfNull(step);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(step.Triangles, nameof(step));
+        if (step.Share is not double share)
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(step.Triangles, nameof(step));
+        else if (!(share > 0 && share <= 1))
+            throw new ArgumentOutOfRangeException(nameof(step), share, "A share lies over 0 and is at most 1.");
         mesh.Check();
-        return mesh.TriangleCount <= step.Triangles ? mesh : new Reduction(mesh, step.Triangles, cancellationToken).Run();
+        bool[]? chosen = step.Chosen(mesh);
+        int triangles = ReduceStep.TrianglesOf(mesh, chosen);
+        int wanted = step.Wanted(triangles);
+        return triangles <= wanted ? mesh : new Reduction(mesh, wanted, step.Share ?? 1, chosen, cancellationToken).Run();
     }
 
     /// <summary>A pull of one point to another, or the end of a piece; void once either point has moved.</summary>
@@ -94,15 +100,22 @@ public static class PolygonReducer
         private readonly Pieces _pieces;
         private readonly int[] _leastOf;
         private readonly byte[] _sides;
+        private readonly bool[]? _chosen;
+        private readonly int[] _cut;
+        private readonly bool[] _fixed;
+        private readonly JointInfluences[]? _weights;
+        private readonly SkinMix _mix = new();
         private readonly int[] _onSide = new int[6];
         private readonly Double3 _low;
         private readonly Double3 _high;
         private bool _holds = true;
         private int _alive;
 
-        public Reduction(PolygonMesh mesh, int wanted, CancellationToken cancellation)
+        public Reduction(PolygonMesh mesh, int wanted, double share, bool[]? chosen, CancellationToken cancellation)
         {
             _mesh = mesh;
+            _chosen = chosen;
+            _weights = mesh.Skin?.Weights.ToArray();
             _wanted = wanted;
             _cancellation = cancellation;
             ReadOnlySpan<Vector3> points = mesh.Points.Span;
@@ -112,12 +125,14 @@ public static class PolygonReducer
                 _at[i] = new Double3(points[i]) - _middle;
 
             (List<int> cut, List<int> faceOf) = PolygonMesh.Triangles(mesh, cancellation);
+            _cut = [.. cut];
             _values = new CornerValues(mesh, cut);
             _faceOf = [.. faceOf];
             _corners = [.. cut.Select(corner => mesh.Corners.Span[corner])];
-            _alive = _faceOf.Length;
-            _gone = new bool[_alive];
-            _firstNormals = new Double3[_alive];
+            _alive = chosen is null ? _faceOf.Length : _faceOf.Count(face => chosen[face]);
+            _gone = new bool[_faceOf.Length];
+            _firstNormals = new Double3[_gone.Length];
+            _fixed = new bool[points.Length];
             _around = new List<int>[points.Length];
             _planes = new PlaneSum[points.Length];
             _areas = new double[points.Length];
@@ -125,10 +140,12 @@ public static class PolygonReducer
             _torn = new bool[points.Length];
             _version = new int[points.Length];
             _facesOf = new int[mesh.Materials.Count];
-            for (int t = 0; t < _alive; t++)
+            for (int t = 0; t < _gone.Length; t++)
             {
                 Heard(t);
-                _facesOf[MaterialOf(t)]++;
+                bool stays = !IsChosen(t);
+                if (!stays)
+                    _facesOf[MaterialOf(t)]++;
                 Double3 cross = Cross(t);
                 double area = Math.Sqrt(Double3.Dot(cross, cross)) / 2;
                 _firstNormals[t] = cross.Unit();
@@ -138,10 +155,12 @@ public static class PolygonReducer
                     (_around[point] ??= []).Add(t);
                     _planes[point].Add(_firstNormals[t], _at[point], area / 3);
                     _areas[point] += area / 3;
+                    _fixed[point] |= stays;
                 }
             }
 
-            _leastOf = [.. _facesOf.Select(count => Math.Max(1, Math.Min(count, wanted / LeastOfMaterial)))];
+            // Where a share is asked for, no material is sure of a larger one than that.
+            _leastOf = [.. _facesOf.Select(count => Math.Max(1, Math.Min((int)(count * share), wanted / LeastOfMaterial)))];
             (_low, _high) = Box();
             _sides = new byte[points.Length];
             for (int point = 0; point < _sides.Length; point++)
@@ -327,6 +346,8 @@ public static class PolygonReducer
 
         private int MaterialOf(int triangle) => _mesh.MaterialOf(_faceOf[triangle]);
 
+        private bool IsChosen(int triangle) => _chosen is null || _chosen[_faceOf[triangle]];
+
         private void OfferAll()
         {
             for (int point = 0; point < _around.Length; point++)
@@ -352,7 +373,7 @@ public static class PolygonReducer
 
         private void Offer(int from, int to)
         {
-            if (_torn[from] || _torn[to])
+            if (_torn[from] || _torn[to] || (_fixed[from] && _fixed[to]))
                 return;
             (_, _, double cost) = Target(from, to);
             int freed = _around[from].Count(t => CornerAt(t, to) >= 0);
@@ -367,6 +388,14 @@ public static class PolygonReducer
             (Double3 a, Double3 b) = (_at[from], _at[to]);
             Double3 way = b - a;
             double length = Double3.Dot(way, way);
+            // A point that has to stay is where both go.
+            if (_fixed[from] || _fixed[to])
+            {
+                Double3 stays = _fixed[from] ? a : b;
+                double price = KeepsBox(from, to, stays) ? planes.At(stays) : double.PositiveInfinity;
+                return (stays, _fixed[from] ? 0 : 1, price + (ByLength * length * Math.Min(_areas[from], _areas[to])));
+            }
+
             (Double3 place, double share, double cost) = (a, 0, KeepsBox(from, to, a) ? planes.At(a) : double.PositiveInfinity);
             Try(b, 1);
             if (planes.LeastBetween(a, b) is double least)
@@ -396,6 +425,9 @@ public static class PolygonReducer
 
         private void Pull(int from, int to)
         {
+            // The point that has to stay is the one that is left.
+            if (_fixed[from])
+                (from, to) = (to, from);
             (Double3 place, double share, double cost) = Target(from, to);
             if (!double.IsFinite(cost))
                 return;
@@ -404,6 +436,13 @@ public static class PolygonReducer
                 return;
 
             Blend(from, to, shared, share);
+            if (_weights is not null && _weights[from] != _weights[to] && !_fixed[to])
+            {
+                _mix.Add(_weights[from], 1 - share);
+                _mix.Add(_weights[to], share);
+                _weights[to] = _mix.Take();
+            }
+
             foreach (int t in shared)
             {
                 _gone[t] = true;
@@ -499,7 +538,7 @@ public static class PolygonReducer
                             Math.Min(a[i], b[i]),
                             Math.Max(a[i], b[i])
                         );
-                    ends.Add((a, b, mixed[..layer.Width].ToArray()));
+                    ends.Add((a, b, _fixed[to] ? b : mixed[..layer.Width].ToArray()));
                 }
 
                 Dictionary<int, int>? fromSides = SidesOf(from, to, shared, layer, [.. ends.Select(e => (e.From, e.Mixed))]);
@@ -587,35 +626,48 @@ public static class PolygonReducer
             Array.Fill(number, -1);
             var corners = new List<int>(_alive * 3);
             var faces = new List<int>(_alive);
+            var sizes = new List<int>(_alive);
             for (int t = 0; t < _gone.Length; t++)
             {
                 if (_gone[t])
                     continue;
-                faces.Add(_faceOf[t]);
-                for (int corner = t * 3; corner < (t * 3) + 3; corner++)
+                int size = 3;
+                if (!IsChosen(t) && Whole(t) is int[] whole)
                 {
-                    corners.Add(corner);
-                    number[_corners[corner]] = 0;
+                    size = whole.Length;
+                    corners.AddRange(whole);
+                    while (t + 1 < _gone.Length && _faceOf[t + 1] == _faceOf[t])
+                        t++;
                 }
+                else
+                {
+                    corners.AddRange([t * 3, (t * 3) + 1, (t * 3) + 2]);
+                }
+
+                faces.Add(_faceOf[t]);
+                sizes.Add(size);
             }
 
+            foreach (int corner in corners)
+                number[_corners[corner]] = 0;
             var points = new List<Vector3>();
+            var weights = new List<JointInfluences>();
             for (int i = 0; i < number.Length; i++)
             {
                 if (number[i] < 0)
                     continue;
                 number[i] = points.Count;
-                points.Add((_at[i] + _middle).ToSingle());
+                points.Add(_fixed[i] ? _mesh.Points.Span[i] : (_at[i] + _middle).ToSingle());
+                if (_weights is not null)
+                    weights.Add(_weights[i]);
             }
 
-            int[] sizes = new int[faces.Count];
-            Array.Fill(sizes, 3);
             (PolygonLayer<Vector2>[] uvs, PolygonLayer<Vector4>[] colours, Vector3[] normals) = _values.Pick(corners);
             return new PolygonMesh
             {
                 Name = _mesh.Name,
                 Points = points.ToArray(),
-                Sizes = sizes,
+                Sizes = sizes.ToArray(),
                 Corners = corners.Select(corner => number[_corners[corner]]).ToArray(),
                 Materials = _mesh.Materials,
                 FaceMaterials = _mesh.FaceMaterials.Length == 0 ? default : faces.Select(_mesh.MaterialOf).ToArray(),
@@ -624,7 +676,23 @@ public static class PolygonReducer
                 Normals = normals,
                 Marks = [.. _mesh.Marks.Select(m => m with { Faces = faces.Select(face => m.Faces.Span[face]).ToArray() })],
                 Nodes = _mesh.Nodes,
+                Skin = _mesh.Skin?.With(weights.ToArray()),
             };
+        }
+
+        /// <summary>
+        /// The corners of a face that stays, from its first triangle on, in their first order; null when the cut left one out.
+        /// </summary>
+        private int[]? Whole(int triangle)
+        {
+            var at = new SortedDictionary<int, int>();
+            for (int t = triangle; t < _gone.Length && _faceOf[t] == _faceOf[triangle]; t++)
+            {
+                for (int corner = t * 3; corner < (t * 3) + 3; corner++)
+                    at[_cut[corner]] = corner;
+            }
+
+            return at.Count == _mesh.Sizes.Span[_faceOf[triangle]] ? [.. at.Values] : null;
         }
 
         /// <summary>The parts of the mesh that hang together, and what it costs to leave one out.</summary>
@@ -681,10 +749,12 @@ public static class PolygonReducer
 
                 _triangles = [.. found];
                 _left = [.. found.Select(piece => piece.Count)];
-                // A piece of several materials counts as none of them: it is never left out.
+                // A piece of several materials, or with a face that stays, counts as none of them: it is never left out.
                 _material =
                 [
-                    .. found.Select(p => p.Any(t => of.MaterialOf(t) != of.MaterialOf(p[0])) ? -1 : of.MaterialOf(p[0])),
+                    .. found.Select(p =>
+                        p.Any(t => of.MaterialOf(t) != of.MaterialOf(p[0]) || !of.IsChosen(t)) ? -1 : of.MaterialOf(p[0])
+                    ),
                 ];
                 _size = [.. found.Select(SizeOf)];
                 _area = [.. found.Select(piece => piece.Sum(AreaOf))];

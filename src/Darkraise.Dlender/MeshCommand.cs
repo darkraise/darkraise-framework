@@ -67,13 +67,14 @@ internal static class MeshCommand
         steps.Done("read");
         foreach (PolygonStep step in file.Steps)
         {
+            PolygonMesh before = work.Mesh;
             work.Do(step, cancellationToken);
             steps.Done(step.Name);
-            if (step is ReduceStep reduce && work.Mesh.TriangleCount > reduce.Triangles)
+            if (step is ReduceStep reduce && reduce.Most(before) is int most && work.Mesh.TriangleCount > most)
                 notes.Add(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"reduce stopped at {work.Mesh.TriangleCount} triangles, {reduce.Triangles} were asked for: fewer would turn a face over, close a tube, take the last piece of a material or move a line that three faces share"
+                        $"reduce stopped at {work.Mesh.TriangleCount} triangles, {most} were asked for: fewer would turn a face over, close a tube, take the last piece of a material or move a line that three faces share"
                     )
                 );
         }

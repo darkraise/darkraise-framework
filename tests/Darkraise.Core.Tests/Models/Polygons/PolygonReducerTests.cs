@@ -1,4 +1,5 @@
 using System.Numerics;
+using Darkraise.Imaging;
 using Darkraise.Models;
 using Darkraise.Models.Polygons;
 
@@ -341,6 +342,168 @@ public sealed class PolygonReducerTests
     }
 
     [Fact]
+    public void AShare_IsThatShareOfTheTriangles_RoundedDownButNeverNone()
+    {
+        PolygonMesh hill = Polygons.Grid(12, 12, (x, y) => MathF.Sin(x * 0.5f) * MathF.Cos(y * 0.4f));
+
+        PolygonMesh less = new ReduceStep(0) { Share = 0.3 }.Run(hill);
+
+        Assert.Equal(Written(Reduce(hill, 86)), Written(less));
+        Assert.Equal(86, new ReduceStep(0) { Share = 0.3 }.Most(hill));
+        Assert.Same(hill, new ReduceStep(0) { Share = 1 }.Run(hill));
+        Assert.InRange(
+            new ReduceStep(0) { Share = 1e-6 }
+                .Run(hill)
+                .TriangleCount,
+            1,
+            4
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ReduceStep(0) { Share = 1.5 }.Run(hill));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Only_ChangesNoFaceAndNoPointOutside_NorOnTheBorder(bool only)
+    {
+        // The right half of a hill gets fewer; the other half, of squares, has to stay to the last bit.
+        PolygonMesh hill = Coloured(Polygons.Grid(16, 16, (x, y) => MathF.Sin(x * 0.5f) * MathF.Cos(y * 0.4f)));
+        hill = new SmoothStep(180, []).Run(On(hill, face => (face % 16 >= 8) == only));
+        var step = new ReduceStep(0)
+        {
+            Share = 0.25,
+            Only = only ? "marked" : null,
+            But = only ? null : "marked",
+        };
+
+        PolygonMesh less = step.Run(hill);
+
+        less.Check();
+        Assert.InRange(less.TriangleCount, 256 + 60, 256 + 64);
+        Assert.Equal(256 + 64, step.Most(hill));
+        Assert.Equal(Outside(hill), Outside(less));
+        // No gap: every edge of one face alone lies on the rim of the hill.
+        (Vector3 low, Vector3 high) = Box(hill);
+        Dictionary<(int, int), int> edges = [];
+        foreach (int[] face in Faces(less))
+        {
+            for (int i = 0; i < face.Length; i++)
+            {
+                (int a, int b) = (face[i], face[(i + 1) % face.Length]);
+                (int, int) key = (Math.Min(a, b), Math.Max(a, b));
+                edges[key] = edges.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        Assert.All(edges.Values, count => Assert.InRange(count, 1, 2));
+        foreach (((int a, int b), _) in edges.Where(edge => edge.Value == 1))
+        {
+            (Vector3 from, Vector3 to) = (less.Points.Span[a], less.Points.Span[b]);
+            Assert.True(OnRim(from.X, to.X, low.X, high.X) || OnRim(from.Y, to.Y, low.Y, high.Y), $"a gap from {from} to {to}");
+        }
+
+        // The reducer lets a rim give way by a hair, as it does without a mark.
+        static bool OnRim(float a, float b, float low, float high) =>
+            Math.Min(Math.Max(a, b) - low, high - Math.Min(a, b)) < 0.01f;
+
+        // Each face that stays, with all that its corners hold.
+        string[] Outside(PolygonMesh mesh)
+        {
+            var told = new List<string>();
+            int first = 0;
+            for (int face = 0; face < mesh.Sizes.Length; first += mesh.Sizes.Span[face++])
+            {
+                if (mesh.Marks[0].Faces.Span[face] == only)
+                    continue;
+                told.Add(
+                    string.Join(
+                        ' ',
+                        Enumerable
+                            .Range(first, mesh.Sizes.Span[face])
+                            .Select(c =>
+                                $"{mesh.Points.Span[mesh.Corners.Span[c]]:R}{mesh.Colours[0].Values.Span[c]:R}{mesh.Normals.Span[c]:R}"
+                            )
+                    )
+                );
+            }
+
+            return [.. told];
+        }
+    }
+
+    [Fact]
+    public void APieceBesideTheMark_IsNeverLeftOut_AndAMarkOnNothingChangesNothing()
+    {
+        PolygonMesh crumb = Polygons.Scaled(Polygons.Cube(), 0.01f, new Vector3(4, 4, 0.02f));
+        PolygonMesh both = Polygons.Together(Polygons.Grid(8, 8), crumb);
+        PolygonMesh marked = On(both, face => face < 64);
+
+        PolygonMesh less = new ReduceStep(2) { Only = "marked" }.Run(marked);
+
+        Assert.Equal(6, less.Sizes.ToArray().Count(size => size == 4));
+        Assert.Equal(2 + 12, less.TriangleCount);
+        PolygonMesh none = On(both, _ => false);
+        Assert.Same(none, new ReduceStep(1) { Only = "marked" }.Run(none));
+        Assert.Throws<MalformedFileException>(() => new ReduceStep(1) { Only = "other" }.Run(marked));
+    }
+
+    [Fact]
+    public void AShare_LeavesNoMaterialSureOfMoreThanThatShareOfItsOwn()
+    {
+        // Eight flat squares of 256 have a material of their own: the hills need the triangles more.
+        PolygonMesh hill = WithMaterials(
+            Polygons.Grid(16, 16, (x, y) => x > 2 ? MathF.Sin(x * 0.9f) * MathF.Cos(y * 0.8f) : 0),
+            face => face % 16 == 0 && face < 128 ? 1 : 0
+        );
+
+        PolygonMesh byShare = new ReduceStep(0) { Share = 0.25 }.Run(hill);
+        PolygonMesh byNumber = Reduce(hill, 128);
+
+        Assert.InRange(byShare.TriangleCount, 126, 128);
+        Assert.InRange(byNumber.TriangleCount, 126, 128);
+        // A twelfth of 128 for the number, a quarter of its own 16 for the share.
+        Assert.Equal(10, Flat(byNumber));
+        Assert.InRange(Flat(byShare), 4, 5);
+
+        static int Flat(PolygonMesh mesh) => mesh.FaceMaterials.ToArray().Count(material => material == 1);
+    }
+
+    [Fact]
+    public void Weights_AreThoseOfThePlace_AndAPointThatStaysKeepsItsOwn()
+    {
+        // A bent sheet that goes over from one bone to the other as it runs along x.
+        PolygonMesh sheet = Polygons.Grid(16, 4, (x, _) => MathF.Sin(x * 0.4f));
+        (Vector3 low, Vector3 high) = Box(sheet);
+        sheet = On(sheet, face => face % 16 >= 8)
+            .With(
+                skin: new PolygonSkin
+                {
+                    Bones = [new("a", -1, default, Quaternion.Identity), new("b", 0, default, Quaternion.Identity)],
+                    Weights = sheet.Points.ToArray().Select(at => At((at.X - low.X) / (high.X - low.X))).ToArray(),
+                }
+            );
+
+        foreach (string? only in new[] { null, "marked" })
+        {
+            PolygonMesh less = new ReduceStep(0) { Share = 0.3, Only = only }.Run(sheet);
+
+            less.Check();
+            Assert.True(less.TriangleCount < sheet.TriangleCount);
+            for (int point = 0; point < less.Points.Length; point++)
+            {
+                float share = (less.Points.Span[point].X - low.X) / (high.X - low.X);
+                JointInfluences weights = less.Skin!.Weights.Span[point];
+                float found = (weights.Joint0 == 1 ? weights.Weights.X : 0) + (weights.Joint1 == 1 ? weights.Weights.Y : 0);
+                Assert.Equal(share, found, 0.02f);
+                if (only is not null && share <= 0.5f)
+                    Assert.Equal(At(share), weights);
+            }
+        }
+
+        static JointInfluences At(float share) => new(0, 1, 0, 0, new Vector4(1 - share, share, 0, 0));
+    }
+
+    [Fact]
     public void AStop_IsHeard()
     {
         using var stopped = new CancellationTokenSource();
@@ -350,6 +513,11 @@ public sealed class PolygonReducerTests
             PolygonReducer.Reduce(Polygons.Grid(4, 4), new ReduceStep(2), stopped.Token)
         );
     }
+
+    private static PolygonMesh On(PolygonMesh mesh, Func<int, bool> marked) =>
+        mesh.With(marks: [new PolygonMark("marked", Enumerable.Range(0, mesh.Sizes.Length).Select(marked).ToArray())]);
+
+    private static byte[] Written(PolygonMesh mesh) => Polygons.Write(new PolygonMeshFile(mesh, []));
 
     private static PolygonMesh Reduce(PolygonMesh mesh, int triangles) =>
         new ReduceStep(triangles).Run(mesh, cancellationToken: TestContext.Current.CancellationToken);

@@ -315,13 +315,6 @@ public sealed class PolygonMesh
         return made.Count > 0 ? made.Of(this) : throw new MalformedFileException("no face would be left");
     }
 
-    /// <summary>For a step that cannot tell yet what becomes of the bones: refuses a mesh that has some.</summary>
-    internal void RefuseBones()
-    {
-        if (Skin is not null)
-            throw new MalformedFileException("the mesh has bones, and this step cannot keep them yet");
-    }
-
     /// <summary>The box round the points.</summary>
     internal (Vector3 From, Vector3 To) Bounds()
     {

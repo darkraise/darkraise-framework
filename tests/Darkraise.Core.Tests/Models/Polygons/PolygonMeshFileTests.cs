@@ -185,6 +185,10 @@ public sealed class PolygonMeshFileTests
     [InlineData("""{ "do": "shade" }""", "steps[0]", "'distance' is missing")]
     [InlineData("""{ "do": "shade", "distance": 1, "rays": 1025 }""", "steps[0].rays", "1 to 1024")]
     [InlineData("""{ "do": "reduce" }""", "steps[0]", "'triangles' is missing")]
+    [InlineData("""{ "do": "reduce", "share": 0 }""", "steps[0].share", "allowed is 0.000001 to 1")]
+    [InlineData("""{ "do": "reduce", "share": 0.5, "triangles": 4 }""", "steps[0].triangles", "one of them is expected")]
+    [InlineData("""{ "do": "reduce", "share": 0.5, "only": "x" }""", "steps[0].only", "no faces are marked")]
+    [InlineData("""{ "do": "reduce", "share": 0.5, "but": "x" }""", "steps[0].but", "no faces are marked")]
     public void AWrongStep_IsRefusedAtItsPlace(string step, string place, string says)
     {
         var error = Assert.Throws<MalformedFileException>(() => Read(Leaf + ", \"steps\": [" + step + "]"));

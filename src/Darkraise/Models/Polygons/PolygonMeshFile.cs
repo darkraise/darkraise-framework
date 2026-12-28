@@ -675,7 +675,14 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                         json.WriteBoolean("rounded", true);
                     break;
                 case ReduceStep reduce:
-                    json.WriteNumber("triangles", reduce.Triangles);
+                    if (reduce.Share is double left)
+                        json.WriteNumber("share", left);
+                    else
+                        json.WriteNumber("triangles", reduce.Triangles);
+                    if (reduce.Only is not null)
+                        json.WriteString("only", reduce.Only);
+                    if (reduce.But is not null)
+                        json.WriteString("but", reduce.But);
                     break;
                 case TurnStep turn:
                     json.WriteNumber("degrees", turn.Degrees);
@@ -1004,7 +1011,15 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 );
             case "reduce":
                 node.Allow(PolygonFormat.ReduceKeys);
-                return new ReduceStep(Whole(node.Need("triangles"), 1, limits.MaxPoints));
+                FileNode? shared = node.Find("share");
+                if (shared is not null && node.Find("triangles") is FileNode both)
+                    throw both.Refuse("'triangles' and 'share' say the same thing; one of them is expected here");
+                return new ReduceStep(shared is null ? Whole(node.Need("triangles"), 1, limits.MaxPoints) : 0)
+                {
+                    Share = shared?.Number(1e-6, 1),
+                    Only = ReadMark(node.Find("only"), state),
+                    But = ReadMark(node.Find("but"), state),
+                };
             case "turn":
                 node.Allow(PolygonFormat.TurnKeys);
                 return new TurnStep(node.Need("degrees").Number(-360, 360));
@@ -1258,6 +1273,15 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         FileNode[] poses = node.Items(limits.MaxPoses, 1);
         state.AddPoses(node, poses.Length, limits);
         return [.. poses.Select(pose => ReadTurns(pose, state.Bones))];
+    }
+
+    private static string? ReadMark(FileNode? node, StepsRead state)
+    {
+        if (node is not FileNode named)
+            return null;
+        string mark = named.String();
+        CheckMark(named, mark, state);
+        return mark;
     }
 
     private static void CheckMark(FileNode node, string name, StepsRead state)

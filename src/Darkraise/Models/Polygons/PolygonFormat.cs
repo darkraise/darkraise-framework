@@ -64,7 +64,7 @@ public static class PolygonFormat
     internal static readonly string[] CreaseKeys = ["angle", "soft"];
     internal static readonly string[] EvenNormalsKeys = ["do", "passes", "materials", "rounded"];
     internal static readonly string[] ShadeKeys = ["do", "rays", "distance", "least", "rounded"];
-    internal static readonly string[] ReduceKeys = ["do", "triangles"];
+    internal static readonly string[] ReduceKeys = ["do", "triangles", "share", "only", "but"];
     internal static readonly string[] TurnKeys = ["do", "degrees"];
     internal static readonly string[] PlaceKeys = ["do", "height"];
     internal static readonly string[] WeldKeys = ["do", "share", "bare", "middle"];
@@ -251,8 +251,12 @@ public static class PolygonFormat
         Step reduce: takes the mesh down to fewer triangles, always where its shape changes least. Rims and seams move only
         along themselves, and loose pieces are left out whole where others of their material lie close by.
           do             "reduce"
-          triangles      the most it may have. It has to be there; when the mesh cannot get so small without a fault,
-                         "notes" of the answer says how far it got
+          triangles      the most it may have; when the mesh cannot get so small without a fault, "notes" of the answer
+                         says how far it got
+          share          in place of triangles, over 0 to 1: the share of its triangles that stays. One of the two has to be there
+          only           a mark: only its faces get fewer, and triangles and share count them alone. The other faces and
+                         all their points stay as they are, those on the border too, so no gap opens there
+          but            a mark whose faces stay, in the same way
 
         Step split: takes one thing out of a mesh in which several stand in a row on the ground, in any direction. The row is
         cut at its widest gaps; pieces of 16 faces or fewer go with the nearest thing.

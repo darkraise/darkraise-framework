@@ -41,16 +41,15 @@ public sealed class PolygonStepSkinTests
             ]
         ),
         [typeof(MarkStep)] = new MarkStep("m") { Bones = ["head"] },
+        [typeof(ReduceStep)] = new ReduceStep(36),
     };
-
-    private static readonly Type[] Refuse = [typeof(ReduceStep)];
 
     public static TheoryData<string> Names => [.. Keeps.Keys.Select(type => type.Name)];
 
     [Fact]
     public void EveryStepThereIs_IsNamedHere()
     {
-        string[] here = [.. Keeps.Keys.Concat(Refuse).Select(type => type.Name).Order(StringComparer.Ordinal)];
+        string[] here = [.. Keeps.Keys.Select(type => type.Name).Order(StringComparer.Ordinal)];
 
         // What a mesh file can ask for: a step that it cannot is none.
         Assert.Equal(
@@ -91,17 +90,15 @@ public sealed class PolygonStepSkinTests
         }
     }
 
-    public static TheoryData<string> AllNames => [.. Keeps.Keys.Concat(Refuse).Select(type => type.Name)];
-
     [Theory]
-    [MemberData(nameof(AllNames))]
+    [MemberData(nameof(Names))]
     public void AfterAStep_TheMarkedFacesAreThoseAboveTheMiddleStill(string name)
     {
-        PolygonStep step = name == nameof(ReduceStep) ? new ReduceStep(36) : Keeps.Single(pair => pair.Key.Name == name).Value;
+        PolygonStep step = Keeps.Single(pair => pair.Key.Name == name).Value;
         PolygonMesh figure = step is SplitStep ? Row() : Figure();
         // Two of five storeys and the top.
         figure = figure.With(marks: [new PolygonMark("high", Heights(figure).Select(z => z > 3).ToArray())]);
-        var work = new PolygonWork(Refuse.Any(type => type.Name == name) ? Bare(figure) : figure);
+        var work = new PolygonWork(figure);
         work.Do(new KeepStep("source"));
 
         work.Do(step);
@@ -115,9 +112,6 @@ public sealed class PolygonStepSkinTests
 
         static IEnumerable<float> Heights(PolygonMesh mesh) =>
             FacesOf(mesh).Select(face => face.Average(point => mesh.Points.Span[point].Z));
-
-        static PolygonMesh Bare(PolygonMesh mesh) =>
-            Of(mesh.Points.ToArray(), FacesOf(mesh)).With(uvs: mesh.Uvs, marks: mesh.Marks);
     }
 
     [Fact]
@@ -212,18 +206,6 @@ public sealed class PolygonStepSkinTests
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 
         Assert.Equal(Count, new MendStep(0, 32, 0).Run(Of(points, faces), cancellationToken: stop.Token).TriangleCount);
-    }
-
-    [Fact]
-    public void AStepThatCannotKeepBonesYet_RefusesThem_ByItsName()
-    {
-        PolygonStep step = new ReduceStep(4);
-
-        string said = Assert.Throws<MalformedFileException>(() => new PolygonWork(Figure()).Do(step)).Message;
-
-        Assert.StartsWith("steps[0]: reduce: ", said);
-        Assert.Contains("bones", said);
-        Assert.Contains("bones", Assert.Throws<MalformedFileException>(() => step.Run(Figure())).Message);
     }
 
     /// <summary>A box of five storeys, dressed and with normals, a foot below and a head above it that looks along Y.</summary>
