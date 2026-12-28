@@ -175,11 +175,12 @@ public sealed record ReduceStep(int Triangles) : PolygonStep
     public override string Name => "reduce";
 
     /// <inheritdoc/>
-    public override PolygonMesh Run(
-        PolygonMesh mesh,
-        PolygonLimits? limits = null,
-        CancellationToken cancellationToken = default
-    ) => PolygonReducer.Reduce(mesh, this, cancellationToken);
+    public override PolygonMesh Run(PolygonMesh mesh, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        PolygonMesh less = PolygonReducer.Reduce(mesh, this, cancellationToken);
+        (limits ?? PolygonLimits.Default).CheckPoints(less.Corners.Length, "corners of the triangles that are left");
+        return less;
+    }
 }
 
 /// <summary>Turns the mesh about the up axis, with its nodes.</summary>

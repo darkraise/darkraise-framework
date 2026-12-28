@@ -17,15 +17,7 @@ public sealed class PolygonWorkTests
     public void AStepThatCutsFaces_CountsTheTrianglesBeforeIt(string name)
     {
         // Two faces of 40 corners each: 80 as they are, and 228 as 76 triangles.
-        Vector3[] ring =
-        [
-            .. Enumerable.Range(0, 40).Select(i => new Vector3(MathF.Cos(i * MathF.Tau / 40), MathF.Sin(i * MathF.Tau / 40), 0)),
-        ];
-        PolygonMesh coins = Of(
-            [.. ring, .. ring.Select(p => p + (3 * Vector3.UnitX))],
-            [.. Enumerable.Range(0, 40)],
-            [.. Enumerable.Range(40, 40)]
-        );
+        PolygonMesh coins = Coins();
         PolygonStep step = name == "mend" ? new MendStep(0, 0, 0) : new UnwrapStep(64);
 
         Assert.Equal(76, step.Run(coins, new PolygonLimits { MaxPoints = 228 }).TriangleCount);
@@ -34,6 +26,34 @@ public sealed class PolygonWorkTests
         );
         Assert.StartsWith($"steps[0]: {name}: ", error.Message, StringComparison.Ordinal);
         Assert.Contains("228", error.Message, StringComparison.Ordinal);
+    }
+
+    // Two coins of 40 corners have 80 as they are, and more as the triangles that are left of them.
+    [Fact]
+    public void AReducedMesh_IsHeldToTheLimitOfCorners()
+    {
+        PolygonMesh coins = Coins();
+        var step = new ReduceStep(70);
+        int corners = step.Run(coins).Corners.Length;
+
+        Assert.True(corners > coins.Corners.Length, $"{corners} corners");
+        ModelLimitExceededException error = Assert.Throws<ModelLimitExceededException>(() =>
+            new PolygonWork(coins, new PolygonLimits { MaxPoints = corners - 1 }).Do(step)
+        );
+        Assert.StartsWith("steps[0]: reduce: ", error.Message, StringComparison.Ordinal);
+    }
+
+    private static PolygonMesh Coins()
+    {
+        Vector3[] ring =
+        [
+            .. Enumerable.Range(0, 40).Select(i => new Vector3(MathF.Cos(i * MathF.Tau / 40), MathF.Sin(i * MathF.Tau / 40), 0)),
+        ];
+        return Of(
+            [.. ring, .. ring.Select(p => p + (3 * Vector3.UnitX))],
+            [.. Enumerable.Range(0, 40)],
+            [.. Enumerable.Range(40, 40)]
+        );
     }
 
     [Fact]
