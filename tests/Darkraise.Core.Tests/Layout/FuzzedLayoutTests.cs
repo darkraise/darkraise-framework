@@ -169,6 +169,85 @@ public sealed class FuzzedLayoutTests
     public void No_limit_makes_a_table_narrower_than_its_columns_and_keywords_are_limits(string html, string expected) =>
         MatchesChrome(html, expected);
 
+    [Theory]
+    [InlineData(
+        "<div style='display:flex'><table><tr><td style='width:20%'>xxxx</td><td>x</td></tr></table></div>",
+        "0 0 800 22, 0 0 800 22, 0 0 90.03 22, 2 2 86.03 18, 2 2 86.03 18, 2 2 66.02 18, 70.02 2 18.02 18"
+    )]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:max-content'><table><tr><td style='width:100%'>xx</td><td>x</td></tr></table></div>",
+        "0 0 800 22, 0 0 800 22, 0 0 58.03 22, 2 2 54.03 18, 2 2 54.03 18, 2 2 34.02 18, 38.02 2 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr><td><table><tr><td style='width:100%'>x</td><td>x</td></tr></table></td></tr></table>",
+        "0 0 800 28, 0 0 48.03 28, 2 2 44.03 24, 2 2 44.03 24, 2 2 44.03 24, 3 3 42.03 22, 5 5 38.03 18, 5 5 38.03 18, 5 5 18.02 18, 25.02 5 18.02 18"
+    )]
+    [InlineData(
+        "<div style='display:flex;flex-direction:column;align-items:flex-start'><table><tr><td style='width:50%'>xxxx</td><td>x</td></tr></table></div>",
+        "0 0 800 22, 0 0 800 22, 0 0 138.03 22, 2 2 134.03 18, 2 2 134.03 18, 2 2 66.02 18, 70.02 2 66.02 18"
+    )]
+    public void Percentage_columns_count_in_a_tables_own_width_but_not_in_that_of_an_item_or_a_cell_around_it(
+        string html,
+        string expected
+    ) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<table style='width:max-content'><tr><td style='width:100%'>xx</td><td>x</td></tr></table>",
+        "0 0 800 22, 0 0 58.03 22, 2 2 54.03 18, 2 2 54.03 18, 2 2 34.02 18, 38.02 2 18.02 18"
+    )]
+    public void A_table_whose_width_is_max_content_leaves_its_percentage_columns_out(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<table style='table-layout:fixed;width:112px;max-width:max-content'><tr><td>xxxxxx xxxxxx</td></tr></table>",
+        "0 0 800 38, 0 0 112 38, 2 2 108 34, 2 2 108 34, 2 2 108 34"
+    )]
+    public void A_fixed_table_has_no_content_size_to_be_held_to(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='width:64px'><b style='display:inline-block'>xxxxxx</b><span style='line-height:30px'><div>x</div></span></div>",
+        "0 0 800 46, 0 0 64 46, 0 0 96.02 16, 0 16 64 30, 0 16 64 30"
+    )]
+    [InlineData(
+        "<div style='width:64px'>xx<span style='line-height:30px;padding:50px'><div>x</div></span></div>",
+        "0 0 800 106, 0 0 64 106, 0 -27 64 176, 0 46 64 30"
+    )]
+    [InlineData(
+        "<div style='width:64px'>xxxxxx<span style='line-height:30px;padding:2px'><div>x</div></span></div>",
+        "0 0 800 90, 0 0 64 90, 0 5 98.02 80, 0 30 64 30"
+    )]
+    [InlineData(
+        "<div style='width:64px;white-space:nowrap'>xx<span style='line-height:30px;padding:50px'><div>x</div></span></div>",
+        "0 0 800 90, 0 0 64 90, 0 -43 82.02 176, 0 30 64 30"
+    )]
+    public void Boxes_open_behind_a_line_that_has_no_room_for_them_before_a_block(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<span style='display:inline-block'><span><div style='overflow:hidden;margin-bottom:4px'>x</div></span></span>",
+        "0 0 800 23, 0 0 16.02 20, 0 0 16.02 16, 0 0 16.02 16"
+    )]
+    public void A_scroll_container_in_an_inline_gives_an_inline_block_its_bottom_edge(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='text-align:right;width:200px'><div>a</div><span style='position:absolute'>x</span>xx</div>",
+        "0 0 800 32, 0 0 200 32, 0 0 200 16, 167.98 16 16.02 16"
+    )]
+    public void An_absolute_inline_before_text_starts_with_it(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='white-space:pre'>a <i style='display:table-cell'>x</i> <i style='display:table-cell'>y</i> b</div>",
+        "0 0 800 80, 0 0 800 80, 0 16 16.02 16, 0 48 16.02 16"
+    )]
+    public void Preserved_white_space_keeps_stray_cells_apart(string html, string expected) => MatchesChrome(html, expected);
+
     private static void MatchesChrome(string html, string expected)
     {
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(

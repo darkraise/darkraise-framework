@@ -628,7 +628,13 @@ internal static class BlockLayout
     {
         if (!box.Style.IsSizingKeyword(property))
             return null;
-        (float min, float max) = ContentIntrinsic(box, context);
+        // In Chrome a table whose width is max-content takes no account of its percentage columns.
+        bool isPlain =
+            property != BoxStyles.MinWidth && property != BoxStyles.MaxWidth && box.Style.Keyword(property) == "max-content";
+        (float min, float max) =
+            isPlain && box.Table is not null
+                ? TableLayout.Intrinsic(box, context, countsPercents: false)
+                : OwnIntrinsic(box, context);
         return box.Style.Keyword(property) switch
         {
             "min-content" => (min, min),
@@ -795,8 +801,8 @@ internal static class BlockLayout
             for (int i = box.Lines.Count - 1; i >= 0; i--)
                 if (box.Lines[i].Block is { } block)
                 {
-                    if (block.Part != TablePart.Table && LastBaseline(block, context) is { } inside)
-                        return block.Y + inside;
+                    if (LastBaselineOf(block, context) is { } inside)
+                        return inside;
                 }
                 else if (box.Lines[i].Height > 0 || box.Lines[i].Fragments.Count > 0)
                     return box.Lines[i].Baseline;
@@ -805,15 +811,18 @@ internal static class BlockLayout
         for (int i = box.Children.Count - 1; i >= 0; i--)
         {
             LayoutBox child = box.Children[i];
-            if (!child.IsBlockLevel || child.Part == TablePart.Table)
-                continue;
-            if (child.IsScrollContainer && !child.HasItems)
-                return child.Y + child.Height + child.Margin.Bottom;
-            if (LastBaseline(child, context) is { } baseline)
-                return child.Y + baseline;
+            if (child.IsBlockLevel && LastBaselineOf(child, context) is { } baseline)
+                return baseline;
         }
         return null;
     }
+
+    // What a block in the box gives it.
+    private static float? LastBaselineOf(LayoutBox block, LayoutContext context) =>
+        block.Part == TablePart.Table ? null
+        : block.IsScrollContainer && !block.HasItems ? block.Y + block.Height + block.Margin.Bottom
+        : LastBaseline(block, context) is { } baseline ? block.Y + baseline
+        : null;
 
     // The content width a box has at its max-content contribution.
     internal static float MaxContribution(LayoutBox box, LayoutContext context)
@@ -925,6 +934,10 @@ internal static class BlockLayout
         (float min, float max) = Intrinsic(legend, context);
         return (Math.Max(items.Min, min), Math.Max(items.Max, max));
     }
+
+    // Those of a box that is sized by them itself, rather than what it is in.
+    internal static (float Min, float Max) OwnIntrinsic(LayoutBox box, LayoutContext context) =>
+        box.Table is null ? ContentIntrinsic(box, context) : TableLayout.Intrinsic(box, context, countsPercents: true);
 
     // The min-content and max-content widths of a box's content box.
     internal static (float Min, float Max) ContentIntrinsic(LayoutBox box, LayoutContext context)

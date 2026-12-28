@@ -703,7 +703,13 @@ internal static class InlineLayout
                     taken = w + rounding;
                 solid |= flags != CharFlags.CollapsibleSpace;
                 if (isMandatory)
-                    return ForcedEnd(ev);
+                    return ForcedEnd(
+                        ev,
+                        // A text that is too long already keeps them (Chrome).
+                        Wraps(item.Style) && (item.Kind == InlineItemKind.Atomic || taken <= limit)
+                            ? limit - taken
+                            : float.PositiveInfinity
+                    );
                 isBetween = content.Breaks[c] == LineBreakKind.Allowed || content.IsLast(c) && Wraps(item.Style);
                 isWithin =
                     (
@@ -753,7 +759,7 @@ internal static class InlineLayout
             var events = content.Events;
             for (int ev = start; ev < events.Length; ev++)
                 if (events[ev].Char is >= 0 and int c && (IsBlock(c) || c + 1 < content.Text.Length && IsBlock(c + 1)))
-                    return ForcedEnd(ev);
+                    return ForcedEnd(ev, float.PositiveInfinity);
             return events.Length - 1;
         }
 
@@ -776,8 +782,8 @@ internal static class InlineLayout
 
         // The last event of a line that ends behind a character whatever follows. A block inside an inline stands alone: the
         // inline boxes that start before it do so on the line before, and those that end behind it on the one after, where that
-        // shows anything.
-        private int ForcedEnd(int ev)
+        // shows anything. Boxes whose edges the line has no room for start behind it.
+        private int ForcedEnd(int ev, float room)
         {
             var events = content.Events;
             int c = events[ev].Char;
@@ -793,7 +799,12 @@ internal static class InlineLayout
                     isFollowed |= _endEdge[events[close].Item] != 0;
                 return isFollowed ? ev : closes;
             }
-            return content.ForcedEnd(ev);
+            int end = content.ForcedEnd(ev);
+            if (end == closes)
+                return end;
+            for (int edge = ev + 1; edge <= end; edge++)
+                room -= edge <= closes ? _endEdge[events[edge].Item] : _startEdge[events[edge].Item];
+            return room < 0 ? closes : end;
         }
 
         private bool IsBlock(int c) => content.IsBlock(c);

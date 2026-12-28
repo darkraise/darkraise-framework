@@ -224,7 +224,8 @@ running to the end of its row group, the header group first and the footer group
 the one before it unless a `col` or `colgroup` gives it a width. Columns take the `width` and `min-width` of `col` and
 `colgroup` (`span` included; a `col` without a width takes its group's) and their cells'
 min-content and max-content widths (spanning cells distributed in order of span), the table's width comes from them
-and from its own `width`, and the free width is shared as TablesNG shares it. Rows take their cells' heights and the
+and from its own `width` (percentage columns widen it, but as in Chrome not what a cell or a flex or grid container around it
+takes for its content), and the free width is shared as TablesNG shares it. Rows take their cells' heights and the
 baselines of their baseline-aligned cells; a cell spanning rows grows them in proportion to their heights. The rows of a
 table that is higher than they are (`height`, `min-height`, or stretched by a flex or grid container) share the rest as
 Chrome shares it: the row groups between the header and the footer first, one without rows too, and in a group the rows
@@ -268,8 +269,11 @@ document in eight of every kind and one in twenty-five without tables:
   `unicode-bidi: isolate`, such as a `div` made `inline`.
 - A percentage margin on an inline box around a block in a width that fits its content.
 - In tables: the `border-spacing` of one without cells, the width of a collapsed one whose rows have borders of several widths,
-  how a cell that spans rows or columns shares its size among those without one, percentage widths in a table inside another's
-  cell (Chrome leaves them out of the width that fits the content), and percentage heights in a cell.
+  how a cell that spans rows or columns shares its size among those without one, and percentage heights in a cell.
+- Stray table parts inside an inline box: Chrome puts them in an anonymous `inline-table`, here they are a block between the
+  box's lines.
+- Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one
+  that is, and boxes with edges or another line height open behind it.
 - A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.
 - `align-self` on an absolutely positioned box in a block.
 

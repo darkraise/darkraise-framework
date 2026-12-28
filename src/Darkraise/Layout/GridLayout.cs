@@ -1120,7 +1120,7 @@ internal static class GridLayout
             }
             if (stretch)
                 return Math.Max(min, Math.Min(Math.Max(0, available), max));
-            (float least, float most) = BlockLayout.ContentIntrinsic(child, context);
+            (float least, float most) = BlockLayout.OwnIntrinsic(child, context);
             return Math.Max(min, Math.Min(Math.Min(Math.Max(least, available), most), max));
         }
 

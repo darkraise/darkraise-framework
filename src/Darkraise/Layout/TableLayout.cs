@@ -344,8 +344,9 @@ internal static class TableLayout
 
     internal readonly record struct Contribution(float Min, float Max, float? Percent, bool Constrained);
 
-    // A table's min-content and max-content content-box widths: its columns' and its spacing (and its captions').
-    internal static (float Min, float Max) Intrinsic(LayoutBox table, LayoutContext context)
+    // A table's min-content and max-content content-box widths: its columns' and its spacing (and its captions'). As in
+    // Chrome the width it gives a table cell or a flex or grid container around it takes no account of percentage columns.
+    internal static (float Min, float Max) Intrinsic(LayoutBox table, LayoutContext context, bool? countsPercents = null)
     {
         TableGrid grid = table.Table!;
         // As in Chrome, a fixed table whose width is a percentage, among others, takes all the room its container can give.
@@ -360,7 +361,7 @@ internal static class TableLayout
             max += column.Max;
         }
         // A table of no fixed width is as wide as its percentage columns need to be their percentages.
-        if (table.IsAnonymous || table.Style.LengthOrNull(BoxStyles.Width, null) is null)
+        if ((countsPercents ?? !table.IsInItem) && (table.IsAnonymous || table.Style.LengthOrNull(BoxStyles.Width, null) is null))
         {
             float percents = 0;
             float widest = 0;
@@ -403,15 +404,18 @@ internal static class TableLayout
         LayoutContext context
     )
     {
-        (float min, float max) = Intrinsic(table, context);
+        (float min, float max) = Intrinsic(table, context, countsPercents: true);
         ComputedStyle style = table.Style;
         bool borderBox = style.IsBorderBox();
         float width = specified is { } given ? Math.Max(given, min) : Math.Min(Math.Max(min, available), max);
-        if (table.IsAnonymous)
+        // Positioning has kept its width within them.
+        if (table.IsAnonymous || table.IsOutOfFlow)
             return width;
         float? Limit(CssProperty property) =>
             style.Keyword(property) switch
             {
+                // Chrome's fixed tables have no content sizes to be held to.
+                "min-content" or "max-content" or "fit-content" when table.Table!.IsFixed => null,
                 "min-content" => min,
                 "max-content" => max,
                 "fit-content" => Math.Min(Math.Max(min, available), max),

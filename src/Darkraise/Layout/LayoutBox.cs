@@ -207,6 +207,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A table's grid, its border box without the captions, relative to the table's border box.
     internal LayoutRect GridArea { get; set; }
 
+    // Whether one of its containing blocks is a table cell or a flex or grid container.
+    internal bool IsInItem { get; set; }
+
     // The size of the grid area a grid item was placed in, its containing block's; null for any other box.
     internal (float Width, float Height)? ItemArea { get; set; }
 
