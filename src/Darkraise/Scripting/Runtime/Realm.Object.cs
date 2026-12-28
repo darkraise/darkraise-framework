@@ -133,6 +133,58 @@ internal sealed partial class Realm
                 return JsValue.Undefined;
             }
         );
+        Method(
+            ObjectPrototype,
+            "__defineGetter__",
+            2,
+            static (realm, self, arguments) => DefineAccessor(realm, self, arguments, true)
+        );
+        Method(
+            ObjectPrototype,
+            "__defineSetter__",
+            2,
+            static (realm, self, arguments) => DefineAccessor(realm, self, arguments, false)
+        );
+        Method(
+            ObjectPrototype,
+            "__lookupGetter__",
+            1,
+            static (realm, self, arguments) => LookupAccessor(realm, self, arguments, true)
+        );
+        Method(
+            ObjectPrototype,
+            "__lookupSetter__",
+            1,
+            static (realm, self, arguments) => LookupAccessor(realm, self, arguments, false)
+        );
+    }
+
+    private static JsValue DefineAccessor(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments, bool getter)
+    {
+        JsObject obj = Operations.ToObject(realm, self);
+        if (Argument(arguments, 1).ObjectOrNull is not JsFunction accessor)
+            throw JsException.Type($"Object.prototype.__define{(getter ? "G" : "S")}etter__: Expecting function");
+        const PropertyFlags Flags = PropertyFlags.Enumerable | PropertyFlags.Configurable;
+        Define(
+            obj,
+            Operations.ToPropertyKey(realm, Argument(arguments, 0)),
+            getter ? PropertyDescriptor.GetterOnly(accessor, Flags) : PropertyDescriptor.SetterOnly(accessor, Flags)
+        );
+        return JsValue.Undefined;
+    }
+
+    // The getter or setter the name is found with, on the object or its prototypes.
+    private static JsValue LookupAccessor(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments, bool getter)
+    {
+        JsObject? obj = Operations.ToObject(realm, self);
+        PropertyKey key = Operations.ToPropertyKey(realm, Argument(arguments, 0));
+        int hops = 0;
+        for (; obj is not null; obj = obj.Next(ref hops))
+        {
+            if (obj.TryGetOwnProperty(key, out PropertyDescriptor own))
+                return (getter ? own.Getter : own.Setter)?.AsValue() ?? JsValue.Undefined;
+        }
+        return JsValue.Undefined;
     }
 
     private static JsValue ObjectFrom(Realm realm, JsValue value) =>

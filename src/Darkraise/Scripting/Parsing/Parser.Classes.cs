@@ -24,7 +24,9 @@ internal sealed partial class Parser
         if (_token.Kind == TokenKind.Identifier && !_token.Escaped && _token.Value is "get" or "set" or "async")
         {
             Token next = PeekToken();
-            if (!IsMemberNameEnd(next) && !(_token.Value == "async" && next.NewlineBefore))
+            // A field named get before a generator on the next line.
+            bool endsHere = _token.Value == "async" ? next.NewlineBefore : next.Kind == TokenKind.Star;
+            if (!IsMemberNameEnd(next) && !endsHere)
             {
                 if (_token.Value == "async")
                     isAsync = true;

@@ -110,6 +110,20 @@ public sealed class ParserErrorTests
     [InlineData("var a; let a;", "Identifier 'a' has already been declared", 1, 12)]
     [InlineData("{ var a; } let a;", "Identifier 'a' has already been declared", 1, 16)]
     [InlineData("let a; { var a; }", "Identifier 'a' has already been declared", 1, 14)]
+    [InlineData("{ function f() {} async function f() {} }", "Identifier 'f' has already been declared", 1, 34)]
+    [InlineData(
+        "class C { m(...a) { 'use strict' } }",
+        "Illegal 'use strict' directive in function with non-simple parameter list",
+        1,
+        21
+    )]
+    [InlineData("async (a = (await) => {}) => {}", "'await' is not a valid identifier name in an async function", 1, 13)]
+    [InlineData(
+        "class C extends class { x = this.#f } { #f }",
+        "Private field '#f' must be declared in an enclosing class",
+        1,
+        33
+    )]
     [InlineData("const a = 1; function a() {}", "Identifier 'a' has already been declared", 1, 23)]
     [InlineData("class A {} class A {}", "Identifier 'A' has already been declared", 1, 18)]
     [InlineData("function f(a) { let a; }", "Identifier 'a' has already been declared", 1, 21)]

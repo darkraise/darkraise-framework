@@ -15,6 +15,26 @@ internal sealed partial class Realm
 
     private delegate JsValue ArrayCall(Realm realm, JsObject array, ReadOnlySpan<JsValue> arguments);
 
+    private static readonly string[] UnscopableNames =
+    [
+        "at",
+        "copyWithin",
+        "entries",
+        "fill",
+        "find",
+        "findIndex",
+        "findLast",
+        "findLastIndex",
+        "flat",
+        "flatMap",
+        "includes",
+        "keys",
+        "toReversed",
+        "toSorted",
+        "toSpliced",
+        "values",
+    ];
+
     private void AddArray()
     {
         _arrayConstructor = Constructor(
@@ -28,6 +48,11 @@ internal sealed partial class Realm
         Method(_arrayConstructor, "isArray", 1, static (_, _, arguments) => Argument(arguments, 0).Ref is JsArray);
         Method(_arrayConstructor, "of", 0, ArrayOf);
         Accessor(_arrayConstructor, SymbolSpecies, "[Symbol.species]", static (_, self, _) => self);
+
+        var unscopables = new JsObject(null);
+        foreach (string name in UnscopableNames)
+            unscopables.Add(name, true);
+        ArrayPrototype.Add(SymbolUnscopables, unscopables.AsValue(), PropertyFlags.Configurable);
 
         ArrayMethod("at", 1, At);
         ArrayMethod("concat", 1, Concat);
@@ -421,6 +446,8 @@ internal sealed partial class Realm
     {
         long length = Operations.LengthOf(realm, array);
         JsValue wanted = Argument(arguments, 0);
+        if (length == 0)
+            return false;
         for (long i = Position(realm, arguments, 1, length, 0); i < length; i++)
         {
             if (Operations.SameValueZero(ElementAt(array, i), wanted))
@@ -433,6 +460,8 @@ internal sealed partial class Realm
     {
         long length = Operations.LengthOf(realm, array);
         JsValue wanted = Argument(arguments, 0);
+        if (length == 0)
+            return -1;
         for (long i = Position(realm, arguments, 1, length, 0); i < length; i++)
         {
             if (TryElementAt(array, i, out JsValue value) && Operations.StrictEquals(value, wanted))
@@ -445,6 +474,8 @@ internal sealed partial class Realm
     {
         long length = Operations.LengthOf(realm, array);
         JsValue wanted = Argument(arguments, 0);
+        if (length == 0)
+            return -1;
         // A start given as undefined is 0, not the end.
         double start = arguments.Length > 1 ? Operations.ToIntegerOrInfinity(Operations.ToNumber(realm, arguments[1])) : length;
         if (start < 0)

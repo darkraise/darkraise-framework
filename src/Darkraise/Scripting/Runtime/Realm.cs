@@ -78,6 +78,7 @@ internal sealed partial class Realm
     public JsSymbol SymbolIterator { get; } = new("Symbol.iterator");
 
     public JsSymbol SymbolAsyncIterator { get; } = new("Symbol.asyncIterator");
+    public JsSymbol SymbolUnscopables { get; } = new("Symbol.unscopables");
 
     public JsSymbol SymbolToPrimitive { get; } = new("Symbol.toPrimitive");
 

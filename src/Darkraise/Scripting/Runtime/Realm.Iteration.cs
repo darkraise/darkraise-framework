@@ -49,7 +49,8 @@ internal sealed partial class Realm
                 JsValue description = Argument(arguments, 0);
                 return JsValue.From(new JsSymbol(description.IsUndefined ? null : Operations.ToString(realm, description)));
             },
-            construct: null
+            // A constructor all the same, so that a class may extend it.
+            static (_, _, _) => throw JsException.Type("Symbol is not a constructor")
         );
         symbol.Add("iterator", JsValue.From(SymbolIterator), PropertyFlags.None);
         symbol.Add("asyncIterator", JsValue.From(SymbolAsyncIterator), PropertyFlags.None);
@@ -62,6 +63,7 @@ internal sealed partial class Realm
         symbol.Add("replace", JsValue.From(SymbolReplace), PropertyFlags.None);
         symbol.Add("search", JsValue.From(SymbolSearch), PropertyFlags.None);
         symbol.Add("split", JsValue.From(SymbolSplit), PropertyFlags.None);
+        symbol.Add("unscopables", JsValue.From(SymbolUnscopables), PropertyFlags.None);
         AddSymbolRegistry(symbol);
     }
 

@@ -6,8 +6,26 @@ internal sealed partial class Realm
     // Function.prototype[Symbol.hasInstance], which `instanceof` need not call.
     public JsObject? FunctionHasInstance { get; private set; }
 
+    // What reads and writes the `caller` and `arguments` of functions, and the `callee` of strict functions' arguments.
+    // V8 gives null for a sloppy function's own.
+    public NativeFunction RefusedAccess { get; private set; } = null!;
+
     private void AddFunction()
     {
+        RefusedAccess = new NativeFunction(
+            this,
+            "",
+            0,
+            static (_, self, _) =>
+                self.ObjectOrNull is ScriptFunction { Template: { Strict: false, IsConstructor: true } }
+                    ? JsValue.Null
+                    : throw JsException.Type(
+                        "'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the arguments objects for calls to them"
+                    )
+        );
+        RefusedAccess.Restrict(freeze: true);
+        FunctionPrototype.AddAccessor("arguments", RefusedAccess, RefusedAccess, PropertyFlags.Configurable);
+        FunctionPrototype.AddAccessor("caller", RefusedAccess, RefusedAccess, PropertyFlags.Configurable);
         NativeCall refuse = static (_, _, _) => throw Refusal();
         NativeConstruct refuseNew = static (_, _, _) => throw Refusal();
         NativeFunction function = Constructor("Function", 1, FunctionPrototype, refuse, refuseNew);

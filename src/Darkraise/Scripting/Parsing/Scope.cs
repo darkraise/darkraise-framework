@@ -65,6 +65,9 @@ internal sealed class Binding(string name, BindingKind kind, Scope scope)
     // A parameter that another parameter's default may read before it has its value.
     public bool StartsUnbound { get; init; }
 
+    // A block's function declaration that is neither async nor a generator.
+    public bool IsPlainFunction { get; init; }
+
     public override string ToString() => $"{Kind} {Name}";
 }
 
@@ -99,6 +102,9 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
     // A catch scope whose parameter is a plain identifier, which a var of the same name may pass (Annex B).
     public bool SimpleCatchParameter { get; set; }
 
+    // A class's scope while its heritage is resolved: its private names are not in reach there.
+    public bool HidesPrivateNames { get; set; }
+
     public bool IsVarScope => Kind is ScopeKind.Program or ScopeKind.Function or ScopeKind.FunctionBody;
 
     public Binding? Find(string name) => _lookup.GetValueOrDefault(name);
@@ -107,10 +113,10 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
 
     public void AddVarName(string name) => (_varNames ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
 
-    public Binding Add(string name, BindingKind kind, bool startsUnbound = false)
+    public Binding Add(string name, BindingKind kind, bool startsUnbound = false, bool plainFunction = false)
     {
         Heap.Allocate(BindingBytes);
-        var binding = new Binding(name, kind, this) { StartsUnbound = startsUnbound };
+        var binding = new Binding(name, kind, this) { StartsUnbound = startsUnbound, IsPlainFunction = plainFunction };
         _lookup.Add(name, binding);
         Bindings.Add(binding);
         return binding;

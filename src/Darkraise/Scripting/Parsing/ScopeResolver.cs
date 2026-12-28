@@ -153,7 +153,9 @@ internal sealed class ScopeResolver
         Push(node.Scope);
         if (bindName)
             Visit(node.Name);
+        node.Scope.HidesPrivateNames = true;
         Visit(node.SuperClass);
+        node.Scope.HidesPrivateNames = false;
         foreach (ClassMember member in node.Members)
         {
             if (member.Computed)
@@ -179,7 +181,7 @@ internal sealed class ScopeResolver
         for (int i = _scopes.Count - 1; i >= 0; i--)
         {
             Scope scope = _scopes[i];
-            Binding? binding = scope.Find(name);
+            Binding? binding = scope.HidesPrivateNames && name[0] == '#' ? null : scope.Find(name);
             if (
                 binding is null
                 && name == "arguments"
