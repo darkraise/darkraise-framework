@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the corpus of compressed video: tests/assets/verification/conformance/video (cases/video.zip, source.json).
 
-Short clips of VP8, VP9, AV1 and H.264 that FFmpeg writes with libvpx, libaom, SVT-AV1 and x264 from pictures it makes itself, in every depth and layout of colours, and
+Short clips of VP8, VP9, AV1, H.264 and HEVC that FFmpeg writes with libvpx, libaom, SVT-AV1, x264 and x265 from pictures it makes itself, in every depth and layout of colours, and
 the MD5 of each frame as FFmpeg decodes it. What its encoders cannot be asked for (frames of another size than those they are made
 from, frames shown again, frames that need no other and are no key) comes from the test vectors of libvpx, with their own sums.
 
@@ -48,6 +48,11 @@ def svt(size: str, parameters: str, frames: int = 24) -> list[str]:
 def h264(size: str, pixels: str = "yuv420p", parameters: str = "", *more: str, frames: int = 12) -> list[str]:
     own = ":".join(part for part in ("lookahead-threads=1", parameters) if part)
     return [*pictures(size, frames), "-pix_fmt", pixels, "-c:v", "libx264", "-crf", "30", *more, "-x264-params", own]
+
+
+def hevc(size: str, pixels: str = "yuv420p", parameters: str = "", *more: str, frames: int = 12) -> list[str]:
+    own = ":".join(part for part in ("log-level=none:pools=none:frame-threads=1", parameters) if part)
+    return [*pictures(size, frames), "-pix_fmt", pixels, "-c:v", "libx265", "-crf", "30", "-tag:v", "hvc1", *more, "-x265-params", own]
 
 
 # The name of a file and what makes it.
@@ -138,6 +143,36 @@ CASES = {
     "h264-10.mp4": h264("98x66", "yuv420p10le", "bframes=2"),
     "h264-422-10.mp4": h264("66x35", "yuv422p10le", "cabac=0"),
     "h264-444-10.mp4": h264("67x35", "yuv444p10le", "qp=20"),
+    "hevc.mp4": hevc("130x98", "yuv420p", "keyint=13:bframes=3:b-pyramid=1:ref=4:amp=1:rect=1:rd=5:ctu=32", frames=30),
+    "hevc.mkv": ["=hevc.mp4"],
+    "hevc.ts": hevc("130x98", "yuv420p", "keyint=8:bframes=2", "-tag:v", "0", frames=20),
+    "hevc-sets.mp4": hevc("98x66", "yuv420p", "repeat-headers=1:keyint=5", "-tag:v", "hev1"),
+    "hevc-tiny.mp4": hevc("16x16", "yuv420p", "ctu=16"),
+    "hevc-blocks16.mp4": hevc("98x66", "yuv420p", "ctu=16:min-cu-size=8:bframes=2"),
+    "hevc-blocks64.mp4": hevc("194x130", "yuv420p", "ctu=64:rect=1:amp=1:limit-modes=0:bframes=3", frames=20),
+    "hevc-rows.mp4": hevc("258x194", "yuv420p", "pools=1:ctu=16:wpp=1:bframes=2", "-crf", "36"),
+    "hevc-one-row.mp4": hevc("130x98", "yuv420p", "wpp=0:ctu=32:bframes=2"),
+    "hevc-slices.mp4": hevc("130x130", "yuv420p", "pools=1:ctu=16:slices=4:bframes=2"),
+    "hevc-open.mp4": hevc("98x66", "yuv420p", "open-gop=1:keyint=8:min-keyint=1:bframes=3:b-adapt=0", frames=30),
+    "hevc-refresh.mp4": hevc("98x66", "yuv420p", "intra-refresh=1:keyint=8:bframes=2", frames=30),
+    "hevc-before.mp4": hevc("98x66", "yuv420p", "bframes=0:ref=5", frames=20),
+    "hevc-still.mp4": hevc("98x66", "yuv420p", "no-temporal-mvp=1:bframes=3", frames=20),
+    "hevc-layers.mp4": hevc("98x66", "yuv420p", "temporal-layers=2:bframes=3:b-adapt=0", frames=20),
+    "hevc-fade.mp4": [
+        *["-f", "lavfi", "-i", "testsrc2=s=98x66:r=25,fade=in:0:16", "-frames:v", "20", "-pix_fmt", "yuv420p", "-c:v", "libx265"],
+        *["-crf", "30", "-tag:v", "hvc1", "-x265-params", "log-level=none:pools=none:frame-threads=1:weightp=1:weightb=1:bframes=2"],
+    ],
+    "hevc-smooth.mp4": hevc("98x66", "yuv420p", "deblock=6,6", "-crf", "44"),
+    "hevc-sharp.mp4": hevc("98x66", "yuv420p", "no-deblock=1:no-sao=1"),
+    "hevc-scales.mp4": hevc("98x66", "yuv420p", "scaling-list=default:bframes=2"),
+    "hevc-offsets.mp4": hevc("98x66", "yuv420p", "cbqpoffs=-9:crqpoffs=6:aq-mode=2:aq-strength=2:qg-size=16"),
+    "hevc-intra.mp4": hevc("98x66", "yuv420p", "constrained-intra=1:tskip=1:bframes=2"),
+    "hevc-merge.mp4": hevc("130x98", "yuv420p", "pmode=0:max-merge=5:rect=1:amp=1:rd=6:subme=5:me=star:tu-inter-depth=4", "-crf", "24"),
+    "hevc-exact.mp4": hevc("66x34", "yuv420p", "lossless=1"),
+    "hevc-mixed.mp4": hevc("66x34", "yuv420p", "cu-lossless=1:rd=4", "-crf", "14"),
+    "hevc-gray.mp4": hevc("66x34", "gray"),
+    "hevc-10.mp4": hevc("98x66", "yuv420p10le", "bframes=3:weightb=1"),
+    "hevc-10-rows.mkv": hevc("194x130", "yuv420p10le", "pools=1:ctu=16:bframes=2:hdr10=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc"),
 }
 
 # Test vectors of libvpx, with the SHA-256 of each.
@@ -163,8 +198,8 @@ def run(*command: str) -> str:
 
 
 def sums_of(path: Path) -> list[str]:
-    # FFmpeg gives pictures of H.264 without colours gray ones.
-    how = ["-pix_fmt", "gray"] if path.name.startswith("h264-gray") else []
+    # FFmpeg gives pictures of H.264 and HEVC without colours gray ones.
+    how = ["-pix_fmt", "gray"] if path.name.startswith(("h264-gray", "hevc-gray")) else []
     lines = run("ffmpeg", "-v", "error", "-nostdin", "-i", str(path), *how, "-fps_mode", "passthrough", "-f", "framemd5", "-")
     return [line.split(",")[-1].strip() for line in lines.splitlines() if line and line[0] != "#"]
 

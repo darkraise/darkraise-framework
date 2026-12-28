@@ -18,6 +18,9 @@ internal static class VideoChecks
         checks.Add(
             new("Video/H264", "simd H264SliceDecoder.Decode", context => Decode(context, VideoSample.H264, VideoSample.H264Deep))
         );
+        checks.Add(
+            new("Video/Hevc", "simd HevcVideoDecoder.Decode", context => Decode(context, VideoSample.Hevc, VideoSample.HevcDeep))
+        );
     }
 
     private static void Read(CheckContext context)

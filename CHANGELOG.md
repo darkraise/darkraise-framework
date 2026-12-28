@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `MediaTrack`. Fuzz target `video-decode`; README `src/Darkraise/Video/README.md`.
 - `Darkraise.Video.H264`: `WithH264()` on `VideoDecodeOptions` also decodes H.264, up to 4:4:4 and 14 bits, fields included. It is off
   by default, because H.264 needs patent licences in some countries. `VideoPacketDecoder.Finish` gives the frames that still wait.
+- `Darkraise.Video.Hevc`: `WithHevc()` on `VideoDecodeOptions` also decodes HEVC (H.265) in 4:2:0 and gray with 8 to 10 bits. It is off
+  by default for the same reason.
 - AVIF: animations whose frames depend on each other play, where only the first picture was shown before (the warning
   `avif.inter-sequence` is gone), and layered pictures decode to their last layer. Large pictures decode and encode faster: a
   transform of 64 x 64 samples takes a sixth of the time or less.

@@ -6,7 +6,7 @@ namespace Darkraise.Video.H264;
 /// </summary>
 public static class H264Video
 {
-    private static readonly VideoDecoderFactory s_create = (track, options) => new H264PacketDecoder(track, options);
+    private static readonly VideoDecoderFactory s_create = H264PacketDecoder.Create;
 
     /// <summary>The same options, with which H.264 is decoded too.</summary>
     /// <param name="options">The options.</param>

@@ -3137,6 +3137,7 @@ and `TComRom.cpp`, `HevcIntraReferences.cs` and `HevcIntraPredictor.cs` of
 `HevcCabacDecoder.cs`, `HevcContexts.cs` and `HevcBinarization.cs` of `src/Darkraise/Imaging/Codecs/Heic/Hevc/Entropy/`
 from its `source/Lib/TLibDecoder/TDecBinCoderCABAC.cpp` and `TDecSbac.cpp` and its `source/Lib/TLibCommon/`
 `TComCABACTables.cpp`, `ContextModel.cpp`, `ContextTables.h`, `TComRom.cpp` and `TComChromaFormat.h`; `HevcPictureDecoder.cs`,
+`HevcPictureMaps.cs`,
 `HevcResidualCoding.cs` and `HevcSao.cs` of `src/Darkraise/Imaging/Codecs/Heic/Hevc/Syntax/` from its
 `source/Lib/TLibDecoder/TDecCu.cpp`, `TDecEntropy.cpp`, `TDecSbac.cpp` and `TDecSlice.cpp` and its `source/Lib/TLibCommon/`
 `TComDataCU.cpp`, `TComTrQuant.cpp` and `TComChromaFormat.cpp`; and `HevcDeblocking.cs` and `HevcSaoFilter.cs` of

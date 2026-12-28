@@ -20,5 +20,8 @@ public sealed record VideoDecodeOptions
     /// <summary>What decodes H.264, when a host asks for it.</summary>
     internal VideoDecoderFactory? CreateH264 { get; init; }
 
+    /// <summary>What decodes HEVC, when a host asks for it.</summary>
+    internal VideoDecoderFactory? CreateHevc { get; init; }
+
     internal int ThreadCount => Threads > 0 ? Math.Min(Threads, 64) : Math.Min(Environment.ProcessorCount, 8);
 }

@@ -3,10 +3,11 @@ using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Video;
 using Darkraise.Video.H264;
+using Darkraise.Video.Hevc;
 
 namespace Darkraise.Tests.Video;
 
-/// <summary>Clips of 50 x 38 pixels that FFmpeg 7.1 writes with libvpx, libaom and libx264 from its test pictures, and the MD5 of the frames it decodes.</summary>
+/// <summary>Clips of 50 x 38 pixels that FFmpeg 7.1 writes with libvpx, libaom, libx264 and libx265 from its test pictures, and the MD5 of the frames it decodes.</summary>
 internal sealed record VideoSample(string Codec, byte[] File, string[] Sums)
 {
     /// <summary>Two groups of six pictures, and pictures that are not shown.</summary>
@@ -347,8 +348,96 @@ internal sealed record VideoSample(string Codec, byte[] File, string[] Sums)
             "a356549b73849534c461f154745ae426"
         );
 
+    /// <summary>Two groups of six pictures, shown in another order than they stand in, whose rows of blocks can be decoded side by side.</summary>
+    internal static VideoSample Hevc { get; } =
+        Create(
+            "HEVC",
+            "AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAAhmcmVlAAAFVm1kYXQAAAICKAGvGWJ1hEi/UsXCGYlKZH4TlfJmBO8n85ZWNFj+cHPRm5vdQt3/UG"
+                + "jfN1XYdWixvWnd6yn5/Fa/eOhFMgkrJZs0G/jPnJG/5qkuvDpDqomk1xwtFaUcYqAJM6Xun/o1m/8mAQmDA8S7DbLiJqscx6XCcmIStlH48yR10+GsmAG+"
+                + "/TTcD/fIlKiw5lz3WPIB/BYMpJCJ3oMm4uO1IAEYa3xzTDxdXFUDivyujVUW6XnOe7tEkhpOBaQoNya3G6fBHJHXVyG/zW4HqCQvB4yGMuOF6xwoHTG7DB"
+                + "O04WnRkIOi0GaVlK30IXHocQO2TZ+7+1Vx0WaA+Ua0YD96zWMcsKVtkf15rPLiwjbq9TTkncY2Sh2DHJ0LEJdvucj+XnZwH2UJq7kOUA+KCEW3SU2KTgZg"
+                + "ECqoVRyNjnzxKRN0BbFpteObkphVa5iE3ltgvjcxjAx4d+yJK+VQqGyl7gqpVczWcckcJ0bTcbStAq5Donx2wMZqYCYCaFMTF7zc7zUAH9AceDIEPamaZA"
+                + "BLlPJ98XwK99mVtDjzyNbW9G2ZH+g3oPor17p0M6+rqeapQDkJbK6l81C/ngKuvVYZ4Z9jxY6XV+7LJ9nnC7tC2HO0eWHtQkQ+vHZF8T5RUiYwnd+ta8ZO"
+                + "Oxaq5ekaA7igOuPBEWbx1bEacfxU+jSy8LMGyjZx4AAAACgCAdAhSeEMYyy3FPvmuoHT//X4ujFpDStuE1fHhibKwc7ZMLzVgLliAAAAHAIB4ESVeGOMmj"
+                + "DadQ8j7Q5bpBk3x67ZkgE3A2YAAAASAAHgJP1+iwhbZnDJMUBgDQOaAAAAEAAB4Ga1/UYQNLCPWQJyA6oAAAAfAgHQKJ1X3EMBjDJZQBeAVQL2q4po3YUu"
+                + "gKWL8MVFgAAAAiwoAa8RYnlkmAtHVYYPd3QGzZz42xs0qBqjGs3VwYeXR0tXHZpf6QAxWJ3rfBss7f1zaJCt08Kqs3Xys/UOxGo/1d8IYpL/u7X0OoTrMW"
+                + "r6Sst7gmee981H2B/AGq9dSHTPw77TTDb/4/TqdBHrjjjzGcjoyigfU0VVcZIyn/iysOYc6kvjdKx6BPGLltdrXAJdj0sF/xBGVi7/SM1pwlCwDsimVrlj"
+                + "UQdflNdzmGg1k1jU7c8zPBpDtZGW/hDjCXfX7pdA/dnzcexATyLJef+6x4m60mrwPUS/OYkKjBnQC+QHNCDJfl9ugBusO2IUlLla8MUDFho2D4zaX0eIpW"
+                + "KiWDnFjNXxExduABNZcT9f4lyQEcBmz12aUiOMfxLaxbecXlpASxtF+XNddTgJYg4O6uwAIGXtLW7kdmpCkVlTu/MfJ7K9VOyhQUd33FBwlPJf++GSh+L8"
+                + "H5UBT8Bvx8XyjLqXjSf5ICGw5GBrNU1MHzX9CLREZZvHpsZtLDyuNDt+oG8t94eNASA1JxTJAI4DT3Hj/0jN0QoeIYsR9yzypeqttGdx4+7R/gG+YOdC9y"
+                + "Y3t7WtNqITfscf50XgkuMdtJyywAcoS/p43ABBbG5IqI3T1kC/jgM1cXSBCGBRNT5JCfxpPtPXM0/ushoISoJnSgREjGJUMpcFUFx9BXcTy+a3Qcvf7z23"
+                + "B8DNE4ucrzPacfZEY0S2YqnCC6cegKjQoSlFjfGWKzpL+lNwAAAAKAIB0CFJ4QxjDK9U/pdvRpvSUhbPv071D8ZKsuyRixqY2mRpskz0t34AAAAPAgHgRJ"
+                + "V4Y40skIcCFgM6AAAAEAAB4CT9fosIGliPWQJyA6oAAAAQAAHgZrX9RhC0sI9ZAnIDqgAAABQCAdAonVfcQwGMtVD5SCTJs4C1DwAABANtb292AAAAbG12"
+                + "aGQAAAAAAAAAAAAAAAAAAAPoAAAEsAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAA"
+                + "AAAAAAAAAAAAAAAAACAAADUnRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAEsAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEA"
+                + "AAAAAAAAAAAAAAAAAEAAAAAAMgAAACYAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAABLAAAAgAAAEAAAAAAsptZGlhAAAAIG1kaGQAAAAAAAAAAAAAAA"
+                + "AAACgAAAAwAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAJ1bWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAA"
+                + "JGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAACNXN0YmwAAAEJc3RzZAAAAAAAAAABAAAA+Wh2YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAA"
+                + "AAMgAmAEgAAABIAAAAAAAAAAEMTGF2YyBsaWJ4MjY1AAAAAAAAAAAAAAAAAAAAAAAAAAAY//8AAAB1aHZjQwEBYAAAAJAAAAAAAB7wAPz9+PgAAA8DoAAB"
+                + "ABhAAQwB//8BYAAAAwCQAAADAAADAB6VlAmhAAEAKUIBAQFgAAADAJAAAAMAAAMAHqByCnJWWVlq9rwFoCAAAAMAIAAAAwFBogABAAZEAcFz0YkAAAAKZm"
+                + "llbAEAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAI10AAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAwAAAQAAAAAGHN0c3MAAAAAAAAAAgAAAAEAAAAH"
+                + "AAAAGHNkdHAAAAAAIBAQGBgQIBAQGBgQAAAAaGN0dHMAAAAAAAAACwAAAAEAAAgAAAAAAQAAFAAAAAABAAAIAAAAAAEAAAAAAAAAAQAABAAAAAACAAAIAA"
+                + "AAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAAQAACAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAwAAAABAAAARHN0c3oAAAAAAAAAAAAAAAwA"
+                + "AAIGAAAALAAAACAAAAAWAAAAFAAAACMAAAIwAAAALAAAABMAAAAUAAAAFAAAABgAAAAUc3RjbwAAAAAAAAABAAAALAAAAD11ZHRhAAAANW1ldGEAAAAAAA"
+                + "AAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAACGlsc3Q=",
+            "2a1050577a78c8ae7ba7d4adadebc3ad",
+            "1626ce564100f2cf673b83fb26f158e1",
+            "2d359f68847d442e2574c06133d79a33",
+            "158d2a966c24332a092699419045834c",
+            "6810cbfa572d86e10b6fd9a670f9fc3b",
+            "0ed7deaf743a9694e8c8d9af075f1a49",
+            "5bf5d4e878647150e5d12227215c8741",
+            "7faf8b664cd53008be0a77340e985066",
+            "5246b23dbf3dcd117c6e4ab6cfc0cee5",
+            "6333eb726191fdf98e015ebf18f0cb44",
+            "bbc4faa92267c71196cc210405f04191",
+            "bbc4faa92267c71196cc210405f04191"
+        );
+
+    /// <summary>Pictures with 10 bits, some of which are made from the group before.</summary>
+    internal static VideoSample HevcDeep { get; } =
+        Create(
+            "HEVC",
+            "GkXfo6NChoEBQveBAULygQRC84EIQoKIbWF0cm9za2FCh4EEQoWBAhhTgGcBAAAAAAAH6BFNm3TAv4TdkL+ITbuLU6uEFUmpZlOsgaFNu4tTq4QWVK5rU6"
+                + "yBzE27jFOrhBJUw2dTrIIBq027jFOrhBxTu2tTrIIHuewBAAAAAAAAUwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFUmpZqa/hIxj3S0q17GDD0JATYCETGF2ZldBhExhdmZEiYhAksAAAAAAABZUrmtA2b+E7d"
+                + "2dMq4BAAAAAAAAyteBAXPFiAAAAAAAAAABnIEAIrWcg3VuZIiBAIaQVl9NUEVHSC9JU08vSEVWQ4OBASPjg4QF9eEA4JCwgTK6gSaagQJVsIRVuYEBVe6B"
+                + "AOwBAAAAAAAAAgAAY6LuAQIgAAAAkAAAAAAAHvAA/P36+gAADwMgAAEAGEABDAH//wIgAAADAJAAAAMAAAMAHpWUCSEAAQAqQgEBAiAAAAMAkAAAAwAAAw"
+                + "AeoHIKclNllZbk5XgLQEAAAAMAQAAAAwKCIgABAAZEAcFz2IkSVMNn17+E2J1pLXNzzmPAi2PFiAAAAAAAAAABZ8iZRaOHRU5DT0RFUkSHjExhdmMgbGli"
+                + "eDI2NWfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMjAwMDAwMDAwAB9DtnVFrL+ERYYsW+eBAKNCKIEAAIAAAAIgKAGvGYDE/U5a+XzSrKC7NZgXX827+N"
+                + "W7BRCTcGgPXQ3uT+aGUJzVbnypHqnle0Iff0jzKjU719fYhUPKqCJJT2BQcb1734G+qW7Yrn3X4J0ghDldDsEatC6y0a93Fq/KCoWf/s9lcWvCBKWf00VR"
+                + "b8fDwJWyeTHhyQ/2Z2bE77Je2Bh3p7beWjDUKFnpGB56x3HbEM+yEq3lxzpdy/lvJ3t+fErGt6viL1aIlJJGfvsMiugeskSQofzKtASpnUjrUQkTtWUG9j"
+                + "wid7DP9HEljeoRpxS2wKOvHJ6GmQxnqq2MUak38hlgQh+srd707ShOt90wLRn1wy8FOi/j55T1ISFVRuUgQAWyledDjPcTwkJs1LT89SCoft+5ovt5qiv2"
+                + "je5BsCLekp4ts3OnSd2/LhCylDmoydh9Dyc5JZ6ruHLcHqkLJTcvgYhchhOJjN7VhOPgpVgYDA8woGGeweJPdjJqsmK4JF/7Fcaq/CAXnl+YEaKMCqXx5g"
+                + "PShST37K5e3sRt4uk5nryx5ERsKNrSL26zFR3P7ALDMJf3nkR2GIAhtQ/imL9LNIzTA1IH+4Fk757rfi+TQSjxH9Y29s0UM1zwfqBtxpLYL0gJl0JR/RyX"
+                + "07bZLXGrxPRBjcjCGa97Ru0Wc4mAxIaHwu1976SbaEcbVLy1lTGKgoDiqfAkAbcXCxPqjP9K+Fxf9HgNJt6d4h+YM8uB7iFmBKlVqynvYKOugQGQAAAAAC"
+                + "YCAdAhSeEMYzD+Tr2TmGv/2mf1kIV1iP4DFh9DKx+wIFThbSApwKOfgQDIAAAAABcCAeBElXgQwY5A2BiCT797bnz0lxzh46OXgQBkAAAAAA8AAeAk/X6I"
+                + "hgMIYDIP4BCjloEBLAAAAAAOAAHgZrX9QQwGEECNnTCjQk+BAliAAAACRyoBrBhKInFYwerG3Bku3JCEDZs5/9TefOUDPvV3UvWxJcmyPdPuv//ZqmJL3Y"
+                + "CKotWVf0DQE0M98onC2MoJAl0bhSntRPivnxlHyqhPnlgltgJO2IrSL0gscFnOiTA/00S5QOHxGnt1KdFGYP/vis5N7bhynVeO1VYL4QBAWRyp39F2tFKM"
+                + "mehO55ZpQ7TXwIca41dw5FhxdPsYaOGyRQB/0iFYsKdzlmpsYdMvetVOS0il/yWUkKiq5jyH4CIsEC1O/LiE9bYbR2V0WRkij2ahCqY2qBWcWhOqndUpO6"
+                + "pTrz+vtlnDf9kSL8hi7/hKyIg7yeYb/4WkcNjPYLbRdhpLm2zAjokDrdyuEhnsgvRKSnzcAAK2Rd1CZ2MH5KrL3n3f8O477s6i4yLqLF0ZqriTIqQ7ul3i"
+                + "Mv1EBlLxBTlS6w5Dn5A2TNInRCdX33RFbxwXAJbJxUUCTRBhleDbaAjsyFs3KQCHefRxL2d7KHz7+lf7B6Irf7onhSEoQl3CnPKLWybQZDm8ncXsCThF15"
+                + "qWbsv2TpuSGPRUSB6WBuKSBm4u0JEtcY4E3mw3mXeVLeW37T+uxGB37b3B+UYtUK2XCO+IipOZdiFoHtWqxDI1PUwc0okDxZ3TbCnWoimcL1Nf1FKcbues"
+                + "9bRfpqzbkvImDULcC3Za0fvsQ862bbMqNuWa5Q1JtQ9rbKtGg3yMJSVbswOHxqTb58v/0uLPnQ69trTshzTIPP/aeTxHNKR42zFJDJrICLX3iG1iTVbOIr"
+                + "MPSTSVsXCjl4EB9AAAAAAPEAHgoi1X9wQwBhBAjZ0wo6mBA+gAAAAAIQIB0FFJ4QxjEAvu7W6Dgr61BZeFvEPP94BQ9XvO8Cu/FKOVgQMgAAAAAA0CAeEE"
+                + "lXgQwY5AjxuQo5aBArwAAAAADgAB4OT9foiGAwggjZ0wo5aBA4QAAAAADgAB4Sa1/UEMBhDAjZ0wo5eBBEwAAAAADwIB0FidV9xDAYzA+MhWgBxTu2uqv4"
+                + "TnCe+bu4+zgQC3iveBAfGCAgfwgQm7kbOCAli3i/eBAfGCAgfwggK2",
+            "a1f87147a534b42f57fcd1de14aad335",
+            "a1f87147a534b42f57fcd1de14aad335",
+            "5ab34ccb39448255964ed2b76437d606",
+            "2dfc3e4ab86d51bb2632de00eae52142",
+            "2c667ed23d89061163458649f422fad6",
+            "6aac2a02ca42552c68e60b5e904c9c23",
+            "4c403696e96cd1ec37ed44bd16fba228",
+            "d9827aca5afa5ce833390ae8f30ad6c6",
+            "4dd8df3184d0c89530339ec401df0e35",
+            "74ddff381916df221aac1a91c8472c45",
+            "28ed4134338370a4d17a813d112fa2b8",
+            "28ed4134338370a4d17a813d112fa2b8"
+        );
+
     /// <summary>What decodes every sample.</summary>
-    internal static VideoDecodeOptions Options { get; } = VideoDecodeOptions.Default.WithH264();
+    internal static VideoDecodeOptions Options { get; } = VideoDecodeOptions.Default.WithH264().WithHevc();
 
     /// <summary>The packets of the only track.</summary>
     internal (MediaTrack Track, List<MediaPacket> Packets) Read()

@@ -6,36 +6,32 @@
 
 using Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Entropy;
+using Darkraise.Imaging.Codecs.Heic.Hevc.Inter;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Intra;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Transform;
-using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
 
-// slice_segment_data() of an intra picture, 7.3.8, read as HM's TDecSlice, TDecCu, TDecEntropy and TDecSbac read it,
+// slice_segment_data(), 7.3.8, read as HM's TDecSlice, TDecCu, TDecEntropy and TDecSbac read it,
 // each transform block reconstructed as soon as it is read (8.4.4.1, 8.6): HM reads a whole CTU before reconstructing
 // it, in the same z-order, so the samples are the same. CTBs are read in tile scan, each tile and, under wavefront
-// entry points, each CTB row of a tile from its own substream (9.3.1, HM's decompressSlice). Per 4x4 luma unit the
-// decoder keeps the coding tree depth, the luma intra mode (DC for a PCM CU, as 8.4.2 reads it), QpY, the PCM and
-// bypass flags, whether a transform or coding block edge runs along its left or top side, and the region (one slice
-// within one tile, 6.4.1) that reconstructed it; per CTB its slice, tile, region, slice header and SAO parameters. The
-// in-loop filters read the flags, QpY and the per-CTB maps.
-internal sealed class HevcPictureDecoder
+// entry points, each CTB row of a tile from its own substream (9.3.1, HM's decompressSlice). What it keeps of the
+// blocks is in the maps. P and B slices, which only video has, are read in the parts of this class that are written from
+// the standard: Inter (syntax), Motion (8.5.3.2) and Prediction (8.5.3.3).
+internal sealed partial class HevcPictureDecoder
 {
-    internal const byte PcmFlag = 1;
-    internal const byte BypassFlag = 2;
-    internal const byte LeftEdgeFlag = 4;
-    internal const byte TopEdgeFlag = 8;
     private const int Log2MaxTransformSkipSize = 2;
 
+    private readonly HevcPictureMaps _maps;
     private readonly HevcSps _sps;
-    private readonly HevcPps _pps;
-    private readonly HevcPicture _picture;
+    private readonly int _threads;
+    private HevcPps _pps = null!;
+    private HevcPicture _picture = null!;
     private readonly HevcCtuTrace? _trace;
     private readonly HevcCabacDecoder _cabac = new();
-    private readonly byte[] _contexts = new byte[HevcContexts.Count];
-    private readonly HevcScalingFactors? _scaling;
-    private readonly int _log2MinCuQpDeltaSize;
+    private readonly byte[] _contexts = new byte[HevcContexts.InterCount];
+    private HevcScalingFactors? _scaling;
+    private int _log2MinCuQpDeltaSize;
 
     private readonly int _unitsWide;
     private readonly byte[] _ctDepth;
@@ -51,8 +47,8 @@ internal sealed class HevcPictureDecoder
 
     // TableStateIdxWpp and TableStateIdxDs (9.3.1): the contexts after a tile row's second CTB, and at the end of a
     // slice segment.
-    private readonly byte[] _wppContexts = new byte[HevcContexts.Count];
-    private readonly byte[] _segmentEndContexts = new byte[HevcContexts.Count];
+    private readonly byte[] _wppContexts = new byte[HevcContexts.InterCount];
+    private readonly byte[] _segmentEndContexts = new byte[HevcContexts.InterCount];
 
     private readonly int[] _levels = new int[32 * 32];
     private readonly int[] _coefficients = new int[32 * 32];
@@ -62,6 +58,7 @@ internal sealed class HevcPictureDecoder
     private readonly bool[] _available = new bool[(4 * 32) + 1];
 
     private HevcSliceHeader _header = null!;
+    private HevcSliceReferences? _references;
     private int _sliceAddressRs;
     private int _sliceAddressTs;
     private int _region;
@@ -80,82 +77,45 @@ internal sealed class HevcPictureDecoder
     private bool _bypass;
     private int _chromaMode;
 
-    internal HevcPictureDecoder(HevcSps sps, HevcPps pps, HevcPicture picture, HevcCtuTrace? trace)
+    internal HevcPictureDecoder(HevcPictureMaps maps, HevcCtuTrace? trace, int threads = 1)
     {
-        _sps = sps;
-        _pps = pps;
-        _picture = picture;
+        _maps = maps;
+        _sps = maps.Sps;
         _trace = trace;
-        if (sps.ScalingListEnabled)
-            _scaling = HevcScalingFactors.Create(pps.ScalingList ?? sps.ScalingList!);
-        _log2MinCuQpDeltaSize = sps.Log2CtbSize - (pps.CuQpDeltaEnabled ? pps.DiffCuQpDeltaDepth : 0);
-
-        _unitsWide = sps.Width >> 2;
-        int units = _unitsWide * (sps.Height >> 2);
-        _ctDepth = AllocationHook.Allocate<byte>(units);
-        _intraMode = AllocationHook.Allocate<byte>(units);
-        _flags = AllocationHook.Allocate<byte>(units);
-        _qpY = AllocationHook.Allocate<sbyte>(units);
-        _reconstructed = AllocationHook.Allocate<int>(units);
-        _ctbSlice = AllocationHook.Allocate<int>(sps.PicSizeInCtbs);
-        Array.Fill(_ctbSlice, -1);
-        _ctbTile = AllocationHook.Allocate<int>(sps.PicSizeInCtbs);
-        _ctbRegion = AllocationHook.Allocate<int>(sps.PicSizeInCtbs);
-        _tsToRs = AllocationHook.Allocate<int>(sps.PicSizeInCtbs);
-        _ctbHeader = new HevcSliceHeader[sps.PicSizeInCtbs];
-        Sao = AllocationHook.Allocate<HevcSaoParameters>(3L * sps.PicSizeInCtbs);
-
-        // CtbAddrTsToRs and TileId of 6.5.1, with the tiles in raster order.
-        int[] columns = pps.ColumnBoundaries;
-        int[] rows = pps.RowBoundaries;
-        int ts = 0;
-        for (int tileY = 0; tileY < pps.TileRows; tileY++)
-        {
-            for (int tileX = 0; tileX < pps.TileColumns; tileX++)
-            {
-                for (int y = rows[tileY]; y < rows[tileY + 1]; y++)
-                {
-                    for (int x = columns[tileX]; x < columns[tileX + 1]; x++)
-                    {
-                        int rs = (y * sps.PicWidthInCtbs) + x;
-                        _tsToRs[ts++] = rs;
-                        _ctbTile[rs] = (tileY * pps.TileColumns) + tileX;
-                    }
-                }
-            }
-        }
+        _threads = threads;
+        _unitsWide = maps.UnitsWide;
+        _ctDepth = maps.CtDepth;
+        _intraMode = maps.IntraMode;
+        _flags = maps.Flags;
+        _qpY = maps.QpY;
+        _reconstructed = maps.Reconstructed;
+        _ctbSlice = maps.CtbSlice;
+        _ctbTile = maps.CtbTile;
+        _ctbRegion = maps.CtbRegion;
+        _tsToRs = maps.TsToRs;
+        _ctbHeader = maps.CtbHeader;
+        Begin();
     }
 
-    // Each CTB's SAO parameters, three components each, for the in-loop filters.
-    internal HevcSaoParameters[] Sao { get; }
-
-    internal HevcSps Sps => _sps;
-
-    internal HevcPps Pps => _pps;
-
-    // Per 4x4 luma unit, row-major, UnitsWide to a row: the flags above and QpY.
-    internal int UnitsWide => _unitsWide;
-
-    internal ReadOnlySpan<byte> Flags => _flags;
-
-    internal ReadOnlySpan<sbyte> QpY => _qpY;
-
-    // Per CTB in raster order: the tile scan address of the slice that holds it (HM's SliceCurStartCtuTsAddr, so a
-    // later slice has a larger value), its tile, and its slice's header.
-    internal ReadOnlySpan<int> CtbSlice => _ctbSlice;
-
-    internal ReadOnlySpan<int> CtbTile => _ctbTile;
-
-    internal ReadOnlySpan<HevcSliceHeader> CtbHeader => _ctbHeader;
-
-    // The bytes a picture of the SPS's size keeps in these maps.
-    internal static long MapBytes(HevcSps sps)
+    // Makes ready for the picture that the maps are of now.
+    internal void Begin()
     {
-        long units = (long)(sps.Width >> 2) * (sps.Height >> 2);
-        return (units * 8) + (sps.PicSizeInCtbs * (16L + 8 + (3 * 28)));
+        _pps = _maps.Pps;
+        _picture = _maps.Picture;
+        _scaling = _maps.Scaling;
+        _log2MinCuQpDeltaSize = _sps.Log2CtbSize - (_pps.CuQpDeltaEnabled ? _pps.DiffCuQpDeltaDepth : 0);
+        _motion = _picture.Motion?.Units ?? [];
+        if (_picture.Motion is not null)
+            MakeRoomForPrediction();
     }
 
-    internal void Decode(HevcSliceSegment segment, HevcNalUnit unit, CancellationToken cancellationToken)
+    // references: what a P or B slice is predicted from; null for an I slice.
+    internal void Decode(
+        HevcSliceSegment segment,
+        HevcNalUnit unit,
+        HevcSliceReferences? references,
+        CancellationToken cancellationToken
+    )
     {
         // 7.4.2.4.2 keeps a picture's parameter sets unchanged; one sent again between its slice segments would size a
         // segment by other parameters than the picture's maps, so it is refused, an identical copy included.
@@ -166,6 +126,7 @@ internal sealed class HevcPictureDecoder
         int widthInCtbs = _sps.PicWidthInCtbs;
         int start = segment.TileScanAddress;
         _header = segment.Header;
+        _references = references;
         if (!segment.Dependent)
         {
             _sliceAddressRs = segment.Address;
@@ -175,9 +136,7 @@ internal sealed class HevcPictureDecoder
 
         _data = unit.RbspBuffer;
         _substreamStarts = unit.SubstreamStarts(segment.DataOffset, segment.EntryPointOffsets);
-        _substream = -1;
-        NextSubstream();
-        HevcContexts.Initialize(_contexts, _header.QpY);
+        InitializeContexts();
         _trace?.Add("slice_segment", 0, 0, $" {_header.PicOrderCntLsb} {start} {(segment.Dependent ? 1 : 0)}");
 
         // A dependent segment carries on from the contexts the previous segment ended with, unless it starts a tile,
@@ -187,6 +146,10 @@ internal sealed class HevcPictureDecoder
             _segmentEndContexts.CopyTo(_contexts, 0);
         }
 
+        if (TryDecodeRows(start, segment.Dependent))
+            return;
+        _substream = -1;
+        NextSubstream();
         for (int ts = start; ; ts++)
         {
             if (ts >= _sps.PicSizeInCtbs)
@@ -202,12 +165,7 @@ internal sealed class HevcPictureDecoder
             bool rowStart = ctbX == tileLeft;
 
             if ((ts == start && !segment.Dependent) || firstInTile)
-                _region++;
-            if (_ctbSlice[ctb] >= 0)
-                throw Malformed("A CTB is coded by two slice segments.");
-            _ctbSlice[ctb] = _sliceAddressTs;
-            _ctbRegion[ctb] = _region;
-            _ctbHeader[ctb] = _header;
+                _region = ++_maps.Region;
 
             // 9.3.1: a tile, and a tile's CTB row under wavefronts, start a substream with fresh contexts; a row's
             // first CTB takes the contexts stored after the second CTB of the row above when that CTB is in the same
@@ -217,7 +175,7 @@ internal sealed class HevcPictureDecoder
                 if (ts != start)
                 {
                     NextSubstream();
-                    HevcContexts.Initialize(_contexts, _header.QpY);
+                    InitializeContexts();
                 }
 
                 if (!firstInTile && ctbY > 0 && ctbX + 1 < widthInCtbs && _ctbRegion[ctb - widthInCtbs + 1] == _region)
@@ -228,13 +186,7 @@ internal sealed class HevcPictureDecoder
             if (rowStart)
                 HeicCheckpoints.Check(HeicCheckpoint.CtuRow, ctbY, cancellationToken);
 
-            int x0 = ctbX << _sps.Log2CtbSize;
-            int y0 = ctbY << _sps.Log2CtbSize;
-            _trace?.Add("ctu", x0, y0, $" {ctb}");
-            if (_header.SaoLuma || _header.SaoChroma)
-                ReadSao(ctb, ctbX, ctbY, x0, y0);
-            CodingQuadtree(x0, y0, _sps.Log2CtbSize, 0);
-
+            DecodeCtb(ctb, ctbX, ctbY);
             int end = _cabac.DecodeTerminate();
             _trace?.Add("end_of_slice_segment_flag", _cuX, _cuY, $" {end}");
             if (sync && ctbX == tileLeft + 1)
@@ -244,24 +196,56 @@ internal sealed class HevcPictureDecoder
                 _cabac.Finish();
                 if (_pps.DependentSliceSegmentsEnabled)
                     _contexts.CopyTo(_segmentEndContexts, 0);
+                if (_picture.Motion is not null && _substream + 2 < _substreamStarts.Length)
+                    throw TooFewSubstreams();
                 return;
             }
 
             if (ctbX + 1 == tileRight && (sync || ctbY + 1 == tileBottom))
             {
                 if (_cabac.DecodeTerminate() == 0)
-                    throw Malformed("An HEVC substream does not end with end_of_subset_one_bit.");
+                    throw NoSubsetEnd();
                 _cabac.Finish();
             }
         }
     }
+
+    private static MalformedFileException NoSubsetEnd() =>
+        Malformed("An HEVC substream does not end with end_of_subset_one_bit.");
+
+    private static MalformedFileException TooManySubstreams() =>
+        Malformed("An HEVC slice segment has more substreams than entry points.");
+
+    private static MalformedFileException TooFewSubstreams() =>
+        Malformed("An HEVC slice segment has fewer substreams than entry points.");
+
+    // coding_tree_unit(), 7.3.8.2.
+    private void DecodeCtb(int ctb, int ctbX, int ctbY)
+    {
+        if (_ctbSlice[ctb] >= 0)
+            throw Malformed("A CTB is coded by two slice segments.");
+        _ctbSlice[ctb] = _sliceAddressTs;
+        _ctbRegion[ctb] = _region;
+        _ctbHeader[ctb] = _header;
+        if (_picture.Motion is { } motion)
+            motion.CtbOrders[ctb] = _references?.Orders;
+
+        int x0 = ctbX << _sps.Log2CtbSize;
+        int y0 = ctbY << _sps.Log2CtbSize;
+        _trace?.Add("ctu", x0, y0, $" {ctb}");
+        if (_header.SaoLuma || _header.SaoChroma)
+            ReadSao(ctb, ctbX, ctbY, x0, y0);
+        CodingQuadtree(x0, y0, _sps.Log2CtbSize, 0);
+    }
+
+    private void InitializeContexts() => HevcContexts.Initialize(_contexts, _header.QpY, _header.InitType);
 
     // The engine starts on the slice segment's next substream (entry points, 7.4.7.1).
     private void NextSubstream()
     {
         _substream++;
         if (_substream + 1 >= _substreamStarts.Length)
-            throw Malformed("An HEVC slice segment has more substreams than entry points.");
+            throw TooManySubstreams();
         _substreamEnd = _substreamStarts[_substream + 1];
         _cabac.Start(_data, _substreamStarts[_substream], _substreamEnd);
     }
@@ -280,13 +264,6 @@ internal sealed class HevcPictureDecoder
         return _pps.ColumnBoundaries[column + 1] - _pps.ColumnBoundaries[column];
     }
 
-    // Every CTB of the picture belongs to a decoded slice segment.
-    internal void CheckComplete()
-    {
-        if (Array.IndexOf(_ctbSlice, -1) >= 0)
-            throw Malformed("An HEVC picture's slice segments do not cover all of its CTBs.");
-    }
-
     // sao_merge_left_flag and sao_merge_up_flag are sent when that CTB is in the slice and the tile, as 7.3.8.3 tests
     // the slice: by raster address against SliceAddrRs.
     private void ReadSao(int ctb, int ctbX, int ctbY, int x0, int y0)
@@ -299,7 +276,7 @@ internal sealed class HevcPictureDecoder
                 : -1;
         Span<bool> enabled = [_header.SaoLuma, _header.SaoChroma, _header.SaoChroma];
         Span<int> depths = [_sps.BitDepthLuma, _sps.BitDepthChroma, _sps.BitDepthChroma];
-        HevcSao.Read(_cabac, _contexts, Sao, ctb, left, up, enabled, Components, depths, _trace, x0, y0);
+        HevcSao.Read(_cabac, _contexts, _maps.Sao, ctb, left, up, enabled, Components, depths, _trace, x0, y0);
     }
 
     private int Components => _sps.ChromaFormatIdc == 0 ? 1 : 3;
@@ -365,7 +342,7 @@ internal sealed class HevcPictureDecoder
         }
     }
 
-    // coding_unit(), 7.3.8.5, for an intra slice (HM's xDecodeCU at the leaf).
+    // coding_unit(), 7.3.8.5 (HM's xDecodeCU at the leaf).
     private void CodingUnit(int x0, int y0, int log2Size, int depth)
     {
         int size = 1 << log2Size;
@@ -378,6 +355,11 @@ internal sealed class HevcPictureDecoder
             _trace?.Add("cu_transquant_bypass_flag", x0, y0, $" {(_bypass ? 1 : 0)}");
         }
 
+        _isInter = false;
+        _isInterSplit = false;
+        if (_references is not null && TryInterUnit(x0, y0, log2Size, depth))
+            return;
+
         bool nxn = log2Size == _sps.Log2MinCbSize && _cabac.DecodeBin(ref _contexts[HevcContexts.PartSize]) == 0;
         _trace?.Add("part_mode", x0, y0, $" {(nxn ? 3 : 0)}");
 
@@ -388,7 +370,7 @@ internal sealed class HevcPictureDecoder
             _trace?.Add("pcm_flag", x0, y0, $" {(pcm ? 1 : 0)}");
         }
 
-        byte flags = (byte)((pcm ? PcmFlag : 0) | (_bypass ? BypassFlag : 0));
+        byte flags = (byte)((pcm ? HevcPictureMaps.PcmFlag : 0) | (_bypass ? HevcPictureMaps.BypassFlag : 0));
         Fill(_ctDepth, x0, y0, size, (byte)depth);
         Fill(_flags, x0, y0, size, flags);
         MarkEdges(x0, y0, size);
@@ -405,6 +387,11 @@ internal sealed class HevcPictureDecoder
             TransformTree(x0, y0, x0, y0, log2Size, 0, 0, nxn, maxDepth, false, false);
         }
 
+        KeepQpY(x0, y0, size);
+    }
+
+    private void KeepQpY(int x0, int y0, int size)
+    {
         int qpY = CuQpY;
         Fill(_qpY, x0, y0, size, (sbyte)qpY);
         _previousQpY = qpY;
@@ -565,7 +552,7 @@ internal sealed class HevcPictureDecoder
         }
         else
         {
-            split = log2Size > _sps.Log2MaxTbSize || (intraSplit && depth == 0);
+            split = log2Size > _sps.Log2MaxTbSize || ((intraSplit || _isInterSplit) && depth == 0);
         }
 
         bool cbfCb = parentCbfCb;
@@ -586,7 +573,8 @@ internal sealed class HevcPictureDecoder
             return;
         }
 
-        bool cbfLuma = ReadCbf(x0, y0, 0, depth);
+        // An inter CU whose only transform block has no chroma has luma, or rqt_root_cbf would be 0.
+        bool cbfLuma = (_isInter && depth == 0 && !cbfCb && !cbfCr) || ReadCbf(x0, y0, 0, depth);
         TransformUnit(x0, y0, xBase, yBase, log2Size, blkIdx, cbfLuma, cbfCb, cbfCr);
     }
 
@@ -632,6 +620,8 @@ internal sealed class HevcPictureDecoder
         }
 
         MarkEdges(x0, y0, 1 << log2Size);
+        if (cbfLuma && _motion.Length != 0)
+            Mark(x0, y0, 1 << log2Size, HevcPictureMaps.CodedFlag);
         MarkReconstructed(x0, y0, 1 << log2Size);
     }
 
@@ -651,7 +641,7 @@ internal sealed class HevcPictureDecoder
         _trace?.Add("cu_qp_delta", _cuX, _cuY, $" {delta} {CuQpY}");
     }
 
-    // One transform block: its intra prediction, then its residual_coding() (7.3.8.11) and reconstruction when its cbf
+    // One transform block: its prediction in an intra CU, then its residual_coding() (7.3.8.11) and reconstruction when its cbf
     // is set (HM's xIntraRecBlk). (xTb, yTb) is in the component's samples, (xTrace, yTrace) the luma position HM
     // traces the block at.
     private void Block(int cIdx, int xTb, int yTb, int log2Size, int mode, bool cbf, int xTrace, int yTrace)
@@ -660,7 +650,8 @@ internal sealed class HevcPictureDecoder
         int stride = cIdx == 0 ? _picture.Width : _picture.ChromaWidth;
         int bitDepth = cIdx == 0 ? _sps.BitDepthLuma : _sps.BitDepthChroma;
         int origin = (yTb * stride) + xTb;
-        Predict(cIdx, xTb, yTb, log2Size, mode, plane.AsSpan(origin), stride, bitDepth);
+        if (!_isInter)
+            Predict(cIdx, xTb, yTb, log2Size, mode, plane.AsSpan(origin), stride, bitDepth);
         if (!cbf)
             return;
 
@@ -680,7 +671,7 @@ internal sealed class HevcPictureDecoder
             levels,
             log2Size,
             cIdx > 0,
-            ScanIndex(log2Size, cIdx, mode),
+            _isInter ? HevcScan.DiagonalIndex : ScanIndex(log2Size, cIdx, mode),
             _pps.SignDataHidingEnabled && !_bypass
         );
         if (_trace is not null)
@@ -694,13 +685,13 @@ internal sealed class HevcPictureDecoder
         else
         {
             int qp = cIdx == 0 ? CuQpY + _sps.QpBdOffsetLuma : ChromaQp(cIdx);
-            ReadOnlySpan<int> factors = _scaling is null ? default : _scaling.Factors(log2Size - 2, cIdx);
+            ReadOnlySpan<int> factors = _scaling is null ? default : _scaling.Factors(log2Size - 2, _isInter ? cIdx + 3 : cIdx);
             Span<int> coefficients = _coefficients.AsSpan(0, count);
             HevcDequantizer.Dequantize(levels, coefficients, log2Size, bitDepth, qp, factors);
             if (transformSkip)
                 HevcInverseTransform.TransformSkip(coefficients, residual, log2Size, bitDepth);
             else
-                HevcInverseTransform.Inverse(coefficients, residual, log2Size, cIdx == 0 && log2Size == 2, bitDepth);
+                HevcInverseTransform.Inverse(coefficients, residual, log2Size, !_isInter && cIdx == 0 && log2Size == 2, bitDepth);
         }
 
         int maximum = (1 << bitDepth) - 1;
@@ -788,7 +779,7 @@ internal sealed class HevcPictureDecoder
             }
 
             bool inside = x >= 0 && y >= 0 && x < planeWidth && y < planeHeight;
-            available[i] = inside && Reconstructed(x << scale, y << scale);
+            available[i] = inside && IsReference(x << scale, y << scale);
             line[i] = available[i] ? plane[(y * planeWidth) + x] : (ushort)0;
         }
 
@@ -810,6 +801,10 @@ internal sealed class HevcPictureDecoder
     // one tile are a run that no other region shares, numbered from 1 as they start.
     private bool Reconstructed(int x, int y) => _reconstructed[Unit(x, y)] == _region;
 
+    // Under constrained_intra_pred_flag intra blocks do not read samples of inter ones.
+    private bool IsReference(int x, int y) =>
+        Reconstructed(x, y) && (!_pps.ConstrainedIntraPred || _motion.Length == 0 || !_motion[Unit(x, y)].IsInter);
+
     // 6.4.1 for a left or above neighbour, which always precedes the current block in z-scan order: inside the
     // picture and in the current slice and tile.
     private bool Parsed(int x, int y) =>
@@ -828,8 +823,19 @@ internal sealed class HevcPictureDecoder
         int start = Unit(x0, y0);
         for (int i = 0; i < units; i++)
         {
-            _flags[start + (i * _unitsWide)] |= LeftEdgeFlag;
-            _flags[start + i] |= TopEdgeFlag;
+            _flags[start + (i * _unitsWide)] |= HevcPictureMaps.LeftEdgeFlag;
+            _flags[start + i] |= HevcPictureMaps.TopEdgeFlag;
+        }
+    }
+
+    private void Mark(int x0, int y0, int size, byte flag)
+    {
+        int units = size >> 2;
+        int start = Unit(x0, y0);
+        for (int row = 0; row < units; row++)
+        {
+            foreach (ref byte flags in _flags.AsSpan(start + (row * _unitsWide), units))
+                flags |= flag;
         }
     }
 

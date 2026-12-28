@@ -5,6 +5,7 @@ namespace Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
 // nal_unit_type values, H.265 Table 7-1.
 internal static class HevcNalTypes
 {
+    internal const int RaslN = 8;
     internal const int RaslR = 9;
     internal const int BlaWLp = 16;
     internal const int IdrWRadl = 19;
@@ -16,6 +17,12 @@ internal static class HevcNalTypes
     internal const int Pps = 34;
     internal const int PrefixSei = 39;
     internal const int SuffixSei = 40;
+
+    // A RASL picture, which is made from pictures before the IRAP picture it follows.
+    internal static bool IsSkippedLeading(int type) => type is RaslN or RaslR;
+
+    // A picture that prevTid0Pic of 8.3.1 passes over: a leading one (6 to 9), or one no other of its sub-layer refers to.
+    internal static bool IsLeadingOrUnused(int type) => type is >= 6 and <= RaslR || (type < BlaWLp && (type & 1) == 0);
 
     // The slice segment types this decoder reads: the non-IRAP pictures 0-9 and the IRAP pictures 16-21. The reserved
     // VCL types are ignored, as 7.4.2.2 asks.

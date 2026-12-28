@@ -78,8 +78,8 @@ public sealed class VideoReader : IDisposable
             {
                 if (VideoPacketDecoder.TryCreate(track, options) is { } decoder)
                     return new VideoReader(media, track, decoder);
-                if (codec is null && !track.IsEncrypted && track.Codec == MediaCodecs.H264)
-                    hint = " unless the options ask for it (WithH264)";
+                if (codec is null && !track.IsEncrypted && track.Codec is MediaCodecs.H264 or MediaCodecs.Hevc)
+                    hint = $" unless the options ask for it ({(track.Codec == MediaCodecs.H264 ? "WithH264" : "WithHevc")})";
                 codec ??= track.IsEncrypted ? "encrypted video" : $"video of the codec '{track.Codec}'";
             }
 

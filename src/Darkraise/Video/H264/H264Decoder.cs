@@ -4,7 +4,7 @@ using Darkraise.Media.Codecs;
 namespace Darkraise.Video.H264;
 
 /// <summary>Decodes the units of a stream of H.264 to pictures, in the order in which they are shown.</summary>
-internal sealed class H264Decoder
+internal sealed class H264Decoder : IUnitDecoder
 {
     private const int Slice = 1;
     private const int FirstPartition = 2;
@@ -75,15 +75,18 @@ internal sealed class H264Decoder
         _references = new H264References(Show, LetGo);
     }
 
-    /// <summary>Tells when the pictures of the next units are shown.</summary>
-    internal void BeginPacket(TimeSpan time, TimeSpan duration) =>
+    /// <inheritdoc />
+    public void BeginPacket(TimeSpan time, TimeSpan duration) =>
         (_time, _duration, _begun, _reread, _leftOut, NeedsOthers) = (time, duration, 0, 0, null, false);
 
-    /// <summary>Whether the packet has a picture that is made from others before decoding has begun.</summary>
-    internal bool NeedsOthers { get; private set; }
+    /// <inheritdoc />
+    public bool NeedsOthers { get; private set; }
 
-    /// <summary>Decodes one unit.</summary>
-    internal void Decode(ReadOnlySpan<byte> unit)
+    /// <inheritdoc />
+    public bool HasDecoded { get; private set; }
+
+    /// <inheritdoc />
+    public void Decode(ReadOnlySpan<byte> unit)
     {
         if (unit.IsEmpty)
             return;
@@ -392,8 +395,8 @@ internal sealed class H264Decoder
             _show(frame, _sequence!);
     }
 
-    /// <summary>Ends the picture whose units came last.</summary>
-    internal void EndPicture()
+    /// <inheritdoc />
+    public void EndPicture()
     {
         if (_slice is not { } slice)
             return;
@@ -407,6 +410,7 @@ internal sealed class H264Decoder
         _smoother!.Smooth();
         H264Frame frame = picture.Frame;
         _references.Mark(slice, frame, picture.Fields, _isSecond);
+        HasDecoded = true;
         if (frame.Coded == H264Frame.Both)
         {
             _references.Current = null;
@@ -438,16 +442,16 @@ internal sealed class H264Decoder
         (_half, _halfSlice) = (null, null);
     }
 
-    /// <summary>Shows what still waits, at the end of the stream.</summary>
-    internal void Finish()
+    /// <inheritdoc />
+    public void Finish()
     {
         EndPicture();
         EndHalf();
         _references.ShowAll();
     }
 
-    /// <summary>Shows what is whole, and leaves out all up to the next picture with which decoding can begin.</summary>
-    internal void BeginAnew()
+    /// <inheritdoc />
+    public void BeginAnew()
     {
         LeavePicture();
         EndHalf();
@@ -455,8 +459,8 @@ internal sealed class H264Decoder
         Forget();
     }
 
-    /// <summary>Forgets everything but the sets.</summary>
-    internal void Forget()
+    /// <inheritdoc />
+    public void Forget()
     {
         LeavePicture();
         (_slice, _half, _halfSlice, _leftOut, _isBegun, _firstOrder) = (null, null, null, null, false, null);

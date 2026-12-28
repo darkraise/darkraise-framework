@@ -69,6 +69,17 @@ internal sealed class HevcPps
 
     internal int Log2ParallelMergeLevel { get; private init; }
 
+    // num_ref_idx_l0_default_active_minus1 and num_ref_idx_l1_default_active_minus1, plus 1.
+    internal int DefaultReferences0 { get; private init; }
+
+    internal int DefaultReferences1 { get; private init; }
+
+    internal bool WeightedPred { get; private init; }
+
+    internal bool WeightedBipred { get; private init; }
+
+    internal bool ListsModificationPresent { get; private init; }
+
     internal bool SliceSegmentHeaderExtensionPresent { get; private init; }
 
     internal int TileColumns => ColumnBoundaries.Length - 1;
@@ -91,7 +102,8 @@ internal sealed class HevcPps
         int extraBits = (int)reader.U(3, "num_extra_slice_header_bits");
         bool signHiding = reader.Flag("sign_data_hiding_enabled_flag");
         bool cabacInit = reader.Flag("cabac_init_present_flag");
-        if (reader.Ue("num_ref_idx_l0_default_active_minus1") > 14 || reader.Ue("num_ref_idx_l1_default_active_minus1") > 14)
+        uint references0 = reader.Ue("num_ref_idx_l0_default_active_minus1");
+        if (references0 > 14 || reader.Ue("num_ref_idx_l1_default_active_minus1") is var references1 && references1 > 14)
             throw Malformed("default reference index count is above 15");
         int initQpMinus26 = reader.Se("init_qp_minus26");
         if (initQpMinus26 < -(26 + sps.QpBdOffsetLuma) || initQpMinus26 > 25)
@@ -111,8 +123,8 @@ internal sealed class HevcPps
         int cbOffset = ChromaQpOffset(ref reader, "pps_cb_qp_offset");
         int crOffset = ChromaQpOffset(ref reader, "pps_cr_qp_offset");
         bool sliceChromaOffsets = reader.Flag("pps_slice_chroma_qp_offsets_present_flag");
-        reader.Flag("weighted_pred_flag");
-        reader.Flag("weighted_bipred_flag");
+        bool weightedPred = reader.Flag("weighted_pred_flag");
+        bool weightedBipred = reader.Flag("weighted_bipred_flag");
         bool bypass = reader.Flag("transquant_bypass_enabled_flag");
         bool tiles = reader.Flag("tiles_enabled_flag");
         bool sync = reader.Flag("entropy_coding_sync_enabled_flag");
@@ -158,7 +170,7 @@ internal sealed class HevcPps
             scalingList = HevcScalingList.Read(ref reader);
         }
 
-        reader.Flag("lists_modification_present_flag");
+        bool listsModification = reader.Flag("lists_modification_present_flag");
         uint mergeLevelMinus2 = reader.Ue("log2_parallel_merge_level_minus2");
         if (mergeLevelMinus2 > (uint)(sps.Log2CtbSize - 2))
             throw Malformed("log2_parallel_merge_level_minus2 is above the CTB size");
@@ -171,9 +183,10 @@ internal sealed class HevcPps
             bool multilayer = reader.Flag("pps_multilayer_extension_flag");
             bool threeD = reader.Flag("pps_3d_extension_flag");
             bool scc = reader.Flag("pps_scc_extension_flag");
-            if (range || multilayer || threeD || scc)
+            bool isExtended = range || multilayer || threeD || scc;
+            if (isExtended && !sps.IgnoresExtensions)
                 throw new UnsupportedFormatException("HEVC range, multilayer, 3D and screen content extensions are not decoded.");
-            extensionData = reader.U(4, "pps_extension_4bits") != 0;
+            extensionData = reader.U(4, "pps_extension_4bits") != 0 || isExtended;
         }
 
         // pps_extension_data_flag bits, if any, are ignored (7.4.3.3.1).
@@ -210,6 +223,11 @@ internal sealed class HevcPps
             TcOffsetDiv2 = tc,
             ScalingList = scalingList,
             Log2ParallelMergeLevel = (int)mergeLevelMinus2 + 2,
+            DefaultReferences0 = (int)references0 + 1,
+            DefaultReferences1 = (int)references1 + 1,
+            WeightedPred = weightedPred,
+            WeightedBipred = weightedBipred,
+            ListsModificationPresent = listsModification,
             SliceSegmentHeaderExtensionPresent = headerExtension,
         };
     }

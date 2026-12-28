@@ -27,7 +27,7 @@ public abstract class VideoPacketDecoder : IDisposable
 
     private protected VideoDecodeOptions Options { get; }
 
-    /// <summary>Makes a decoder for a track of VP8, VP9 or AV1, or of H.264 where the options turn that on.</summary>
+    /// <summary>Makes a decoder for a track of VP8, VP9 or AV1, or of H.264 or HEVC where the options turn that on.</summary>
     /// <param name="track">The track.</param>
     /// <param name="options">The limits; <see cref="VideoDecodeOptions.Default"/> when null.</param>
     /// <returns>The decoder; null when there is none for the codec, or the track is encrypted.</returns>
@@ -44,6 +44,7 @@ public abstract class VideoPacketDecoder : IDisposable
             MediaCodecs.Vp9 => new Vp9PacketDecoder(track, options),
             MediaCodecs.Av1 => new Av1PacketDecoder(track, options),
             MediaCodecs.H264 => options.CreateH264?.Invoke(track, options),
+            MediaCodecs.Hevc => options.CreateHevc?.Invoke(track, options),
             _ => null,
         };
     }

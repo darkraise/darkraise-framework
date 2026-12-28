@@ -20,11 +20,15 @@ public sealed class VideoDecodeTargetTests
         FuzzTarget? target = FuzzTargets.Find("video-decode");
 
         Assert.NotNull(target);
-        Assert.Equal(["Darkraise.Video", "Darkraise.Imaging.Codecs.Avif.Av1"], target.InstrumentPrefixes);
+        Assert.Equal(
+            ["Darkraise.Video", "Darkraise.Imaging.Codecs.Avif.Av1", "Darkraise.Imaging.Codecs.Heic.Hevc"],
+            target.InstrumentPrefixes
+        );
         Assert.Equal("video-decode.dict", target.Dictionary);
         Assert.False(target.SelfTest);
         Assert.Contains("src/Darkraise/Video", target.SourcePaths);
         Assert.Contains("src/Darkraise/Imaging/Codecs/Avif/Av1", target.SourcePaths);
+        Assert.Contains("src/Darkraise/Imaging/Codecs/Heic/Hevc", target.SourcePaths);
         Assert.Contains("tests/Darkraise.Imaging.Testing/Fuzzing/VideoDecodeTarget.cs", target.SourcePaths);
     }
 

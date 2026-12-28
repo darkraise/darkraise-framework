@@ -171,6 +171,8 @@ internal static partial class SimdChecks
                 "HevcEncoderSimd.PairRows",
             ],
             ["simd HevcEncoderSimd.ScaleGroup"] = ["HevcEncoderSimd.Row4", "HevcEncoderSimd.ToDouble"],
+            ["simd HevcMotionSimd.Filter"] = ["HevcMotionSimd.FilterV128", "HevcMotionSimd.FilterV256"],
+            ["simd HevcMotionSimd.Store"] = ["HevcMotionSimd.Keep"],
             ["simd HevcTransformSimd.Pass"] =
             [
                 "HevcTransformSimd.TryPass4V128",

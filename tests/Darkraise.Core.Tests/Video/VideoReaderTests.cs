@@ -13,7 +13,8 @@ public sealed class VideoReaderTests
         Height = 38,
         GroupLength = 6;
 
-    public static TheoryData<string> Names => ["vp8", "vp8-simple", "vp9", "vp9-10", "av1", "av1-10", "h264", "h264-10"];
+    public static TheoryData<string> Names =>
+        ["vp8", "vp8-simple", "vp9", "vp9-10", "av1", "av1-10", "h264", "h264-10", "hevc", "hevc-10"];
 
     [Theory]
     [MemberData(nameof(Names))]
@@ -53,6 +54,8 @@ public sealed class VideoReaderTests
     [InlineData("av1")]
     [InlineData("h264")]
     [InlineData("h264-10")]
+    [InlineData("hevc")]
+    [InlineData("hevc-10")]
     public void A_seek_finds_the_picture_that_is_seen_then(string name)
     {
         VideoSample sample = Sample(name);
@@ -105,6 +108,8 @@ public sealed class VideoReaderTests
     [InlineData("av1")]
     [InlineData("h264")]
     [InlineData("h264-10")]
+    [InlineData("hevc")]
+    [InlineData("hevc-10")]
     public void Without_a_key_nothing_is_decoded(string name)
     {
         (MediaTrack track, List<MediaPacket> packets) = Sample(name).Read();
@@ -122,6 +127,7 @@ public sealed class VideoReaderTests
     [InlineData("vp9")]
     [InlineData("av1")]
     [InlineData("h264-10")]
+    [InlineData("hevc")]
     public void Behind_what_is_over_a_limit_nothing_is_made_from_older_pictures(string name)
     {
         (MediaTrack track, List<MediaPacket> packets) = Sample(name).Read();
@@ -240,6 +246,8 @@ public sealed class VideoReaderTests
     [InlineData("av1")]
     [InlineData("h264")]
     [InlineData("h264-10")]
+    [InlineData("hevc")]
+    [InlineData("hevc-10")]
     public void What_is_over_a_limit_is_refused(string name)
     {
         VideoSample sample = Sample(name);
@@ -314,25 +322,28 @@ public sealed class VideoReaderTests
         Assert.False(decoder.TryDecode(packets[1]));
     }
 
-    [Fact]
-    public void H264_is_decoded_only_when_a_host_asks_for_it()
+    [Theory]
+    [InlineData("h264", "WithH264")]
+    [InlineData("hevc", "WithHevc")]
+    public void Codecs_under_patents_are_decoded_only_when_a_host_asks_for_it(string name, string how)
     {
-        (MediaTrack track, List<MediaPacket> _) = VideoSample.H264.Read();
+        VideoSample sample = Sample(name);
+        (MediaTrack track, List<MediaPacket> _) = sample.Read();
 
         Assert.Null(VideoPacketDecoder.TryCreate(track));
         Assert.Equal(
-            "The file has video of the codec 'h264', which is not supported unless the options ask for it (WithH264).",
-            Assert
-                .Throws<UnsupportedFormatException>(() => VideoReader.Open(ByteSource.FromMemory(VideoSample.H264.File)))
-                .Message
+            $"The file has video of the codec '{name}', which is not supported unless the options ask for it ({how}).",
+            Assert.Throws<UnsupportedFormatException>(() => VideoReader.Open(ByteSource.FromMemory(sample.File))).Message
         );
     }
 
-    [Fact]
-    public void Pictures_that_wait_for_others_come_at_the_end_and_before_damage()
+    [Theory]
+    [InlineData("h264")]
+    [InlineData("hevc")]
+    public void Pictures_that_wait_for_others_come_at_the_end_and_before_damage(string name)
     {
         const int Before = 6;
-        VideoSample sample = VideoSample.H264;
+        VideoSample sample = Sample(name);
         (MediaTrack track, List<MediaPacket> packets) = sample.Read();
         using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
 
@@ -355,10 +366,12 @@ public sealed class VideoReaderTests
         }
     }
 
-    [Fact]
-    public void Units_of_h264_behind_start_codes_are_decoded()
+    [Theory]
+    [InlineData("h264")]
+    [InlineData("hevc")]
+    public void Units_behind_start_codes_are_decoded(string name)
     {
-        VideoSample sample = VideoSample.H264;
+        VideoSample sample = Sample(name);
         using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(sample.File));
         using var file = new MemoryStream();
         using (MediaWriter writer = MediaWriter.Create(file, MediaFormat.MpegTs))
@@ -391,6 +404,8 @@ public sealed class VideoReaderTests
     [InlineData("av1-10", "Rgb16")]
     [InlineData("h264", "Rgb8")]
     [InlineData("h264-10", "Rgb16")]
+    [InlineData("hevc", "Rgb8")]
+    [InlineData("hevc-10", "Rgb16")]
     public void A_picture_becomes_red_green_and_blue(string name, string format)
     {
         using VideoReader reader = Open(Sample(name));
@@ -427,6 +442,8 @@ public sealed class VideoReaderTests
             "av1-10" => VideoSample.Av1Deep,
             "h264" => VideoSample.H264,
             "h264-10" => VideoSample.H264Deep,
+            "hevc" => VideoSample.Hevc,
+            "hevc-10" => VideoSample.HevcDeep,
             _ => VideoSample.Vp9Deep,
         };
 

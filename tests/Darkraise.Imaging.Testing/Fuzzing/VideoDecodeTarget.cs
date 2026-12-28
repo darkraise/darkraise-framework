@@ -3,6 +3,7 @@ using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Video;
 using Darkraise.Video.H264;
+using Darkraise.Video.Hevc;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
@@ -20,16 +21,24 @@ public static class VideoDecodeTarget
     private const int MaxPixels = 1 << 17,
         MaxWork = 1 << 21;
 
-    private static readonly string[] Codecs = [MediaCodecs.Vp8, MediaCodecs.Vp9, MediaCodecs.Av1, MediaCodecs.H264];
+    private static readonly string[] Codecs =
+    [
+        MediaCodecs.Vp8,
+        MediaCodecs.Vp9,
+        MediaCodecs.Av1,
+        MediaCodecs.H264,
+        MediaCodecs.Hevc,
+    ];
 
     /// <summary>The target.</summary>
     public static FuzzTarget Target { get; } =
         new(
             "video-decode",
-            ["Darkraise.Video", "Darkraise.Imaging.Codecs.Avif.Av1"],
+            ["Darkraise.Video", "Darkraise.Imaging.Codecs.Avif.Av1", "Darkraise.Imaging.Codecs.Heic.Hevc"],
             [
                 "src/Darkraise/Video",
                 "src/Darkraise/Imaging/Codecs/Avif/Av1",
+                "src/Darkraise/Imaging/Codecs/Heic/Hevc",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/VideoDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
@@ -56,7 +65,9 @@ public static class VideoDecodeTarget
         {
             Threads = threads,
             Limits = new VideoLimits { MaxPixels = MaxPixels },
-        }.WithH264();
+        }
+            .WithH264()
+            .WithHevc();
 
     private static void RunFile(ReadOnlyMemory<byte> file, FuzzContext context)
     {
