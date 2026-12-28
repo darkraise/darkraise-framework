@@ -26,6 +26,7 @@ Live streams, low-latency parts, encryption, trick play, places of WebVTT cues.
 | Chrome 150, Media Source Extensions and its own HLS player: H.264, AV1, VP9, AAC, Opus, FLAC, MP3 in transport streams, with jumps | plays |
 | manifests against the DASH schema, fifth edition | valid |
 | unit tests of the media module | 244, none failed |
+| fuzz `media-read` with packaging, 10 minutes | 1,922,323 runs, 0 findings, on the code before the review fixes |
 | guards, native checks under the JIT, documentation | 499, none failed |
 | strict build of the library | clean |
 | Windows, macOS, Arm, the NativeAOT app, Apple's players | not run |
