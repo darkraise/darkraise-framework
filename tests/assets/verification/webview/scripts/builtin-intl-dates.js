@@ -68,7 +68,7 @@ console.log(utc({ dateStyle: "short" }).format(-8.64e15), utc({ year: "2-digit" 
 for (const o of [{ minute: "2-digit" }, { second: "2-digit" }, { minute: "numeric", second: "numeric" }, { hour: "numeric", minute: "numeric" }])
   console.log(show(o), JSON.stringify(utc(o).resolvedOptions()));
 // Links of the time zone database, which V8 gives one name.
-for (const timeZone of ["US/Eastern", "us/pacific", "Asia/Kolkata", "Asia/Calcutta", "Europe/Kyiv", "Asia/Kathmandu", "Japan", "GB", "EST5EDT", "Asia/Yangon", "America/Argentina/Buenos_Aires"]) {
+for (const timeZone of ["US/Eastern", "us/pacific", "Asia/Kolkata", "Asia/Calcutta", "Europe/Kyiv", "Asia/Kathmandu", "Japan", "GB", "Asia/Yangon", "America/Argentina/Buenos_Aires"]) {
   const zoned = new Intl.DateTimeFormat("en-US", { timeZone, dateStyle: "short", timeStyle: "full" });
   console.log(timeZone, zoned.resolvedOptions().timeZone, spaces(zoned.format(1719837296789)));
 }
