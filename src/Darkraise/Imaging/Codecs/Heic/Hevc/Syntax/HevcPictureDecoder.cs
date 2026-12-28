@@ -17,7 +17,7 @@ namespace Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
 // it, in the same z-order, so the samples are the same. CTBs are read in tile scan, each tile and, under wavefront
 // entry points, each CTB row of a tile from its own substream (9.3.1, HM's decompressSlice). What it keeps of the
 // blocks is in the maps. P and B slices, which only video has, are read in the parts of this class that are written from
-// the standard: Inter (syntax), Motion (8.5.3.2) and Prediction (8.5.3.3).
+// the standard: Inter here (syntax), and HevcMotionDerivation (8.5.3.2) and HevcInterPredictor (8.5.3.3).
 internal sealed partial class HevcPictureDecoder
 {
     private const int Log2MaxTransformSkipSize = 2;
@@ -105,8 +105,6 @@ internal sealed partial class HevcPictureDecoder
         _scaling = _maps.Scaling;
         _log2MinCuQpDeltaSize = _sps.Log2CtbSize - (_pps.CuQpDeltaEnabled ? _pps.DiffCuQpDeltaDepth : 0);
         _motion = _picture.Motion?.Units ?? [];
-        if (_picture.Motion is not null)
-            MakeRoomForPrediction();
     }
 
     // references: what a P or B slice is predicted from; null for an I slice.
@@ -127,6 +125,7 @@ internal sealed partial class HevcPictureDecoder
         int start = segment.TileScanAddress;
         _header = segment.Header;
         _references = references;
+        BeginInter();
         if (!segment.Dependent)
         {
             _sliceAddressRs = segment.Address;

@@ -1,11 +1,38 @@
 using Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
-using Darkraise.Imaging.Codecs.Heic.Hevc.Inter;
+using Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
 
-namespace Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
+namespace Darkraise.Imaging.Codecs.Heic.Hevc.Inter;
 
-// The motion of a prediction block from that of its neighbours and of the collocated picture, 8.5.3.2.
-internal sealed partial class HevcPictureDecoder
+// The motion of a prediction block from that of its neighbours and of the collocated picture, 8.5.3.2. The decoder and the
+// encoder of video both ask it, so that they cannot differ. An instance serves one thread.
+internal sealed class HevcMotionDerivation(HevcPictureMaps maps)
 {
+    private readonly HevcSps _sps = maps.Sps;
+    private readonly int[] _reconstructed = maps.Reconstructed;
+    private HevcPps _pps = null!;
+    private HevcMotion[] _motion = [];
+    private HevcInterHeader _inter = null!;
+    private HevcSliceReferences _references = null!;
+    private int _cuX;
+    private int _cuY;
+    private int _cuSize;
+    private HevcPartMode _partMode;
+
+    // The region of the blocks that are decoded, 6.4.1.
+    internal int Region { get; set; }
+
+    // Makes ready for a slice of the picture that the maps are of now.
+    internal void Begin(HevcInterHeader inter, HevcSliceReferences references)
+    {
+        _pps = maps.Pps;
+        _motion = maps.Picture.Motion!.Units;
+        (_inter, _references) = (inter, references);
+    }
+
+    // The CU whose prediction blocks are asked for next.
+    internal void Enter(int x, int y, int size, HevcPartMode partMode) =>
+        (_cuX, _cuY, _cuSize, _partMode) = (x, y, size, partMode);
+
     // The pairs of candidates of 8.5.3.2.4 that are put together, Table 8-7.
     private static ReadOnlySpan<byte> FirstOfPair => [0, 1, 0, 2, 1, 2, 0, 3, 1, 3, 2, 3];
 
@@ -18,16 +45,16 @@ internal sealed partial class HevcPictureDecoder
         motion = HevcMotion.Intra;
         if (x < 0 || y < 0 || x >= _sps.Width || y >= _sps.Height)
             return false;
-        int unit = Unit(x, y);
+        int unit = ((y >> 2) * maps.UnitsWide) + (x >> 2);
         bool isInside = x >= _cuX && y >= _cuY && x < _cuX + _cuSize && y < _cuY + _cuSize;
-        if (!isInside && _reconstructed[unit] != _region)
+        if (!isInside && _reconstructed[unit] != Region)
             return false;
         motion = _motion[unit];
         return motion.IsInter;
     }
 
     // 8.5.3.2.2: the candidate that merge_idx chooses.
-    private HevcMotion MergeMotion(int x, int y, int width, int height, int part, int index)
+    internal HevcMotion MergeMotion(int x, int y, int width, int height, int part, int index)
     {
         bool isSmall = width + height == 12;
         int level = _pps.Log2ParallelMergeLevel;
@@ -65,9 +92,8 @@ internal sealed partial class HevcPictureDecoder
         if (index < count)
             return list[index];
 
-        HevcReferenceOrders orders = _references!.Orders;
-        HevcInterHeader inter = _header.Inter!;
-        bool isB = inter.ActiveReferences[1] > 0;
+        HevcReferenceOrders orders = _references.Orders;
+        bool isB = _inter.ActiveReferences[1] > 0;
         bool has0 = TryTemporal(x, y, width, height, 0, 0, out HevcVector vector0);
         HevcVector vector1 = default;
         bool has1 = isB && TryTemporal(x, y, width, height, 1, 0, out vector1);
@@ -78,7 +104,7 @@ internal sealed partial class HevcPictureDecoder
 
         // 8.5.3.2.4.
         int found = count;
-        for (int pair = 0; isB && found > 1 && pair < found * (found - 1) && count < inter.MaxNumMergeCand; pair++)
+        for (int pair = 0; isB && found > 1 && pair < found * (found - 1) && count < _inter.MaxNumMergeCand; pair++)
         {
             HevcMotion first = list[FirstOfPair[pair]];
             HevcMotion second = list[SecondOfPair[pair]];
@@ -93,7 +119,7 @@ internal sealed partial class HevcPictureDecoder
             return list[index];
 
         // 8.5.3.2.5.
-        int references = isB ? Math.Min(inter.ActiveReferences[0], inter.ActiveReferences[1]) : inter.ActiveReferences[0];
+        int references = isB ? Math.Min(_inter.ActiveReferences[0], _inter.ActiveReferences[1]) : _inter.ActiveReferences[0];
         int zero = index - count;
         sbyte reference = (sbyte)(zero < references ? zero : 0);
         return new HevcMotion(default, default, reference, isB ? reference : (sbyte)-1);
@@ -107,9 +133,9 @@ internal sealed partial class HevcPictureDecoder
     }
 
     // 8.5.3.2.6: mvpListLX[mvp_lX_flag].
-    private HevcVector PredictVector(int x, int y, int width, int height, int list, int index, bool isSecond)
+    internal HevcVector PredictVector(int x, int y, int width, int height, int list, int index, bool isSecond)
     {
-        HevcReferenceOrders orders = _references!.Orders;
+        HevcReferenceOrders orders = _references.Orders;
         int order = orders.Orders[list][index];
         bool isLongTerm = orders.IsLongTerm[list][index];
 
@@ -173,7 +199,7 @@ internal sealed partial class HevcPictureDecoder
                 if (reference < 0 || orders.IsLongTerm[other][reference] != isLongTerm)
                     continue;
                 vector = neighbour.Vector(other);
-                int current = _references!.Order;
+                int current = _references.Order;
                 if (!isLongTerm)
                     vector = Scale(vector, current - orders.Orders[other][reference], current - order);
                 return true;
@@ -188,7 +214,7 @@ internal sealed partial class HevcPictureDecoder
     private bool TryTemporal(int x, int y, int width, int height, int list, int index, out HevcVector vector)
     {
         vector = default;
-        if (_references!.Collocated is not { } picture)
+        if (_references.Collocated is not { } picture)
             return false;
         int right = x + width;
         int below = y + height;
@@ -213,10 +239,10 @@ internal sealed partial class HevcPictureDecoder
         int from =
             motion.Index0 < 0 ? 1
             : motion.Index1 < 0 ? 0
-            : _references!.HasNoBackward ? list
+            : _references.HasNoBackward ? list
             : _references.IsCollocatedFromList0 ? 1
             : 0;
-        HevcReferenceOrders orders = _references!.Orders;
+        HevcReferenceOrders orders = _references.Orders;
         bool isLongTerm = orders.IsLongTerm[list][index];
         if (others.IsLongTerm[from][motion.Index(from)] != isLongTerm)
             return false;

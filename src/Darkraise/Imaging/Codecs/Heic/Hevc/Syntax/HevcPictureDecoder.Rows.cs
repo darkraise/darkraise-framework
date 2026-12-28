@@ -85,6 +85,7 @@ internal sealed partial class HevcPictureDecoder
     {
         Begin();
         (_header, _references) = (owner._header, owner._references);
+        BeginInter();
         (_sliceAddressRs, _sliceAddressTs, _region) = (owner._sliceAddressRs, owner._sliceAddressTs, owner._region);
         (_data, _substreamStarts) = (owner._data, owner._substreamStarts);
     }

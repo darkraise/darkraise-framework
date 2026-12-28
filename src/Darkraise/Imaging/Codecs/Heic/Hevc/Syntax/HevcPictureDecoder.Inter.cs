@@ -5,31 +5,29 @@ using Darkraise.Imaging.Codecs.Heic.Hevc.Intra;
 
 namespace Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
 
-// PartMode of an inter CU, in the order of part_mode (Table 7-10).
-internal enum HevcPartMode : byte
-{
-    Whole,
-    TwoRows,
-    TwoColumns,
-    Quarters,
-    SmallAbove,
-    SmallBelow,
-    SmallLeft,
-    SmallRight,
-}
-
 // What P and B slices add to the syntax of 7.3.8: skipped and inter CUs, their prediction units and motion vector
 // differences.
 internal sealed partial class HevcPictureDecoder
 {
     private HevcMotion[] _motion = [];
+
+    // Null until a slice has motion, which those of HEIC never do.
+    private HevcMotionDerivation? _derivation;
+    private HevcInterPredictor? _predictor;
     private bool _isInter;
 
     // interSplitFlag, 7.4.9.8.
     private bool _isInterSplit;
     private HevcPartMode _partMode;
-    private int _cuSize;
     private int _cuDepth;
+
+    private void BeginInter()
+    {
+        if (_references is null)
+            return;
+        (_derivation ??= new HevcMotionDerivation(_maps)).Begin(_header.Inter!, _references);
+        (_predictor ??= new HevcInterPredictor(_sps)).Begin(_picture, _header.Inter!, _references);
+    }
 
     // cu_skip_flag and pred_mode_flag of 7.3.8.5, and the whole CU when it is an inter one; false when it is intra.
     private bool TryInterUnit(int x0, int y0, int log2Size, int depth)
@@ -41,7 +39,7 @@ internal sealed partial class HevcPictureDecoder
             return false;
 
         _isInter = true;
-        (_cuSize, _cuDepth) = (size, depth);
+        _cuDepth = depth;
         byte flags = (byte)((skipped ? HevcPictureMaps.SkippedFlag : 0) | (_bypass ? HevcPictureMaps.BypassFlag : 0));
         Fill(_ctDepth, x0, y0, size, (byte)depth);
         Fill(_flags, x0, y0, size, flags);
@@ -49,6 +47,8 @@ internal sealed partial class HevcPictureDecoder
         MarkEdges(x0, y0, size);
 
         _partMode = skipped ? HevcPartMode.Whole : ReadPartMode(log2Size);
+        _derivation!.Region = _region;
+        _derivation.Enter(x0, y0, size, _partMode);
         bool merged = false;
         int half = size >> 1;
         int quarter = size >> 2;
@@ -166,7 +166,7 @@ internal sealed partial class HevcPictureDecoder
                     index++;
             }
 
-            motion = MergeMotion(x, y, width, height, part, index);
+            motion = _derivation!.MergeMotion(x, y, width, height, part, index);
         }
         else
         {
@@ -175,7 +175,7 @@ internal sealed partial class HevcPictureDecoder
 
         for (int row = 0; row < height >> 2; row++)
             _motion.AsSpan(Unit(x, y + (row << 2)), width >> 2).Fill(motion);
-        PredictInter(x, y, width, height, motion);
+        _predictor!.Predict(x, y, width, height, motion);
         return merged;
     }
 
@@ -203,7 +203,7 @@ internal sealed partial class HevcPictureDecoder
             index0 = ReadRefIdx(inter.ActiveReferences[0]);
             HevcVector difference = ReadMvd();
             bool isSecond = Bin(HevcContexts.MvpFlag);
-            vector0 = Sum(PredictVector(x, y, width, height, 0, index0, isSecond), difference);
+            vector0 = Sum(_derivation!.PredictVector(x, y, width, height, 0, index0, isSecond), difference);
         }
 
         if (uses1)
@@ -211,7 +211,7 @@ internal sealed partial class HevcPictureDecoder
             index1 = ReadRefIdx(inter.ActiveReferences[1]);
             HevcVector difference = inter.MvdL1Zero && uses0 ? default : ReadMvd();
             bool isSecond = Bin(HevcContexts.MvpFlag);
-            vector1 = Sum(PredictVector(x, y, width, height, 1, index1, isSecond), difference);
+            vector1 = Sum(_derivation!.PredictVector(x, y, width, height, 1, index1, isSecond), difference);
         }
 
         return new HevcMotion(vector0, vector1, (sbyte)index0, (sbyte)index1);

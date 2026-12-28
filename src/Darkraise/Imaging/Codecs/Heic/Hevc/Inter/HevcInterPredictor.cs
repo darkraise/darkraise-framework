@@ -1,39 +1,37 @@
-using Darkraise.Imaging.Codecs.Heic.Hevc.Inter;
+using Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Simd;
 
-namespace Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
+namespace Darkraise.Imaging.Codecs.Heic.Hevc.Inter;
 
-// The samples of a prediction block, 8.5.3.3: from one or two pictures, between their samples, and weighted.
-internal sealed partial class HevcPictureDecoder
+// The samples of a prediction block, 8.5.3.3: from one or two pictures, between their samples, and weighted. An instance
+// serves one thread.
+internal sealed class HevcInterPredictor(HevcSps sps)
 {
     // Rows of the numbers with 14 bits that stand between a reference and the picture. A kernel may write a vector too many.
     private const int RowOfNumbers = 64 + 16;
     private const int MostTaps = 8;
 
-    // Empty until a picture has motion, which those of HEIC never do.
-    private short[] _first = [];
-    private short[] _second = [];
-    private short[] _between = [];
-    private ushort[] _outside = [];
+    private readonly short[] _first = new short[64 * RowOfNumbers];
+    private readonly short[] _second = new short[64 * RowOfNumbers];
+    private readonly short[] _between = new short[(64 + MostTaps) * RowOfNumbers];
+    private readonly ushort[] _outside = new ushort[(64 + MostTaps) * (RowOfNumbers + MostTaps)];
+    private HevcPicture _picture = null!;
+    private HevcWeights? _weights;
+    private HevcPicture[][] _references = [];
 
-    private void MakeRoomForPrediction()
-    {
-        if (_first.Length > 0)
-            return;
-        _first = new short[64 * RowOfNumbers];
-        _second = new short[64 * RowOfNumbers];
-        _between = new short[(64 + MostTaps) * RowOfNumbers];
-        _outside = new ushort[(64 + MostTaps) * (RowOfNumbers + MostTaps)];
-    }
+    // Makes ready for a slice of picture.
+    internal void Begin(HevcPicture picture, HevcInterHeader inter, HevcSliceReferences references) =>
+        (_picture, _weights, _references) = (picture, inter.Weights, references.Pictures);
 
-    private void PredictInter(int x, int y, int width, int height, in HevcMotion motion)
+    // Writes the block to the picture.
+    internal void Predict(int x, int y, int width, int height, in HevcMotion motion)
     {
-        for (int c = 0; c < Components; c++)
+        for (int c = 0; c < (sps.ChromaFormatIdc == 0 ? 1 : 3); c++)
         {
             int shift = c == 0 ? 0 : 1;
             int blockWidth = width >> shift;
             int blockHeight = height >> shift;
-            int bitDepth = c == 0 ? _sps.BitDepthLuma : _sps.BitDepthChroma;
+            int bitDepth = c == 0 ? sps.BitDepthLuma : sps.BitDepthChroma;
             int stride = c == 0 ? _picture.Width : _picture.ChromaWidth;
             Span<ushort> target = _picture.Plane(c).AsSpan(((y >> shift) * stride) + (x >> shift));
 
@@ -42,8 +40,7 @@ internal sealed partial class HevcPictureDecoder
             if (motion.IsBi)
                 Interpolate(c, x >> shift, y >> shift, blockWidth, blockHeight, bitDepth, motion, 1, _second);
 
-            HevcWeights? weights = _header.Inter!.Weights;
-            if (weights is null)
+            if (_weights is not { } weights)
             {
                 if (motion.IsBi)
                     HevcMotionSimd.Average(_first, _second, RowOfNumbers, target, stride, blockWidth, blockHeight, bitDepth);
@@ -86,7 +83,7 @@ internal sealed partial class HevcPictureDecoder
         short[] target
     )
     {
-        HevcPicture reference = _references!.Pictures[list][motion.Index(list)];
+        HevcPicture reference = _references[list][motion.Index(list)];
         HevcVector vector = motion.Vector(list);
         bool isLuma = component == 0;
         int parts = isLuma ? 2 : 3;
