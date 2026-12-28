@@ -4,6 +4,7 @@ using Darkraise.Tests.Video;
 using Darkraise.Tests.Video.Encoders;
 using Darkraise.Video;
 using Darkraise.Video.Encoders;
+using Darkraise.Video.H264;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -48,6 +49,7 @@ internal static class VideoChecks
                     (new Vp9EncoderOptions { BitDepth = 10 }, 10),
                     (new Av1EncoderOptions(), 8),
                     (new Av1EncoderOptions { BitDepth = 10 }, 10),
+                    (new H264EncoderOptions(), 8),
                 ]
         )
         {
@@ -59,11 +61,21 @@ internal static class VideoChecks
             }
 
             encoder.Finish();
-            using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(encoder.Track)!;
+            using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(encoder.Track, new VideoDecodeOptions().WithH264())!;
             int number = 0;
             while (encoder.TryTake(out MediaPacket packet))
             {
                 context.Require(decoder.TryDecode(packet), $"packet {number} is damaged");
+                TakeAll();
+            }
+
+            decoder.Finish();
+            TakeAll();
+
+            context.Require(number == 10, $"there are {number} pictures");
+
+            void TakeAll()
+            {
                 while (decoder.TryTake(out VideoFrame? frame))
                 {
                     using (frame)
@@ -71,8 +83,6 @@ internal static class VideoChecks
                     number++;
                 }
             }
-
-            context.Require(number == 10, $"there are {number} pictures");
         }
     }
 

@@ -1,6 +1,7 @@
 using Darkraise.Media;
 using Darkraise.Video;
 using Darkraise.Video.Encoders;
+using Darkraise.Video.H264;
 
 namespace Darkraise.Tests.Video.Encoders;
 
@@ -38,7 +39,7 @@ internal static class EncodedVideo
 
     internal static IEnumerable<VideoFrame> Decode(MediaTrack track, IEnumerable<MediaPacket> packets)
     {
-        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, new VideoDecodeOptions().WithH264())!;
         foreach (MediaPacket packet in packets)
         {
             Assert.True(decoder.TryDecode(packet));
@@ -47,6 +48,13 @@ internal static class EncodedVideo
                 using (frame)
                     yield return frame;
             }
+        }
+
+        decoder.Finish();
+        while (decoder.TryTake(out VideoFrame? frame))
+        {
+            using (frame)
+                yield return frame;
         }
     }
 }

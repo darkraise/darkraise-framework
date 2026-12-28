@@ -6,15 +6,16 @@ namespace Darkraise.Tests.Video.Encoders;
 /// <summary>Pictures of a pattern that moves, with a square that moves the other way.</summary>
 internal static class MovingPictures
 {
-    /// <summary>Makes one, whose planes are whole squares of 64 x 64 pixels.</summary>
+    /// <summary>Makes one, whose planes are whole squares.</summary>
     /// <param name="width">How wide it is.</param>
     /// <param name="height">How high.</param>
     /// <param name="number">Its place in the video.</param>
     /// <param name="bitDepth">How many bits a sample has.</param>
     /// <param name="scene">Another number gives another pattern.</param>
-    internal static Picture<ushort> Make(int width, int height, int number, int bitDepth = 8, int scene = 0)
+    /// <param name="square">How many rows and columns the squares have.</param>
+    internal static Picture<ushort> Make(int width, int height, int number, int bitDepth = 8, int scene = 0, int square = 64)
     {
-        (int Width, int Height) bright = (width + 63 & ~63, height + 63 & ~63),
+        (int Width, int Height) bright = (width + square - 1 & -square, height + square - 1 & -square),
             color = (bright.Width / 2, bright.Height / 2);
         var picture = new Picture<ushort>(bright, color, color);
         for (int plane = 0; plane < 3; plane++)

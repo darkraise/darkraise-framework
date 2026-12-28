@@ -6,6 +6,7 @@ using Darkraise.Imaging.Pixels;
 using Darkraise.Video.Av1.Encoding;
 using Darkraise.Video.Encoders;
 using Darkraise.Video.H264;
+using Darkraise.Video.H264.Encoding;
 using Darkraise.Video.Vp9;
 using Darkraise.Video.Vp9.Encoding;
 
@@ -28,6 +29,8 @@ internal static partial class SimdChecks
         checks.Add(new("Video/Vp9/Encoding", "simd Vp9ForwardTransforms.Transform", ForwardTransformsAgree));
         checks.Add(new("Video/Av1/Encoding", "simd Av1ForwardTransforms.Transform", Av1ForwardTransformsAgree));
         checks.Add(new("Video/Vp9/Encoding", "simd Vp9Quantiser.Divide", DividingAgrees));
+        checks.Add(new("Video/H264/Encoding", "simd H264Quantiser.TurnSmall", context => H264TurnsAgree(context, 4)));
+        checks.Add(new("Video/H264/Encoding", "simd H264Quantiser.TurnLarge", context => H264TurnsAgree(context, 8)));
     }
 
     private static void FilterAgrees(CheckContext context)
@@ -305,6 +308,54 @@ internal static partial class SimdChecks
                         Math.Abs(own[i] - others[i]) <= Allowed,
                         $"value {i} of {size}, {(TxType)kind}, is {own[i]} instead of {others[i]}"
                     );
+            }
+        }
+    }
+
+    private static void H264TurnsAgree(CheckContext context, int size)
+    {
+        const int Stride = 16;
+        const float Part = 0.3f;
+        int[] small = [1, 1, 1, 1, 2, 1, -1, -2, 1, -1, -1, 1, 1, -2, 2, -1],
+            large =
+
+            [
+                .. (int[])[8, 8, 8, 8, 8, 8, 8, 8],
+                .. (int[])[12, 10, 6, 3, -3, -6, -10, -12],
+                .. (int[])[8, 4, -4, -8, -8, -4, 4, 8],
+                .. (int[])[10, -3, -12, -6, 6, 12, 3, -10],
+                .. (int[])[8, -8, -8, 8, 8, -8, -8, 8],
+                .. (int[])[6, -12, 3, 10, -10, -3, 12, -6],
+                .. (int[])[4, -8, 8, -4, -4, 8, -8, 4],
+                .. (int[])[3, -6, 10, -12, 12, -10, 6, -3],
+            ];
+        Random random = context.Random(98);
+        for (int trial = 0; trial < 100; trial++)
+        {
+            int[] rows = size == 4 ? small : large;
+            short[] samples = [.. Enumerable.Range(0, Stride * size).Select(_ => (short)random.Next(-255, 256))];
+            float[] turned = new float[size * size];
+            if (size == 4)
+                H264Quantiser.TurnSmall(samples, Stride, turned, Part);
+            else
+                H264Quantiser.TurnLarge(samples, Stride, turned, Part);
+            ReadOnlySpan<byte> scan = size == 4 ? H264Tables.ZigZag4 : H264Tables.ZigZag8;
+            for (int i = 0; i < turned.Length; i++)
+            {
+                (int down, int across) = (scan[i] / size, scan[i] % size);
+                double sum = 0,
+                    ofDown = 0,
+                    ofAcross = 0;
+                for (int j = 0; j < size; j++)
+                {
+                    ofDown += rows[down * size + j] * rows[down * size + j];
+                    ofAcross += rows[across * size + j] * rows[across * size + j];
+                    for (int k = 0; k < size; k++)
+                        sum += samples[j * Stride + k] * rows[down * size + j] * rows[across * size + k];
+                }
+
+                sum *= Part / Math.Sqrt(ofDown * ofAcross);
+                context.Require(Math.Abs(turned[i] - sum) < 0.01, $"value {i} of size {size} is {turned[i]} instead of {sum}");
             }
         }
     }

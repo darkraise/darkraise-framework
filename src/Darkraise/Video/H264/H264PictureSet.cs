@@ -8,9 +8,7 @@ internal sealed class H264PictureSet
     internal const int MostSets = 256;
     internal const int MostReferences = 32;
 
-    private int[][]? _scales4;
-    private int[][]? _scales8;
-    private H264Sequence? _scaled;
+    private volatile Scaled? _scaled;
     private byte[]?[]? _told;
 
     internal int SequenceId { get; private set; }
@@ -87,23 +85,16 @@ internal sealed class H264PictureSet
     /// The factors of the coefficients of a block of 4 by 4, row by row. The lists are those of intra brightness and its two
     /// colours, and then of inter ones; each has 16 factors for every quantizer.
     /// </summary>
-    internal int[][] ScalesOf4(H264Sequence sequence)
-    {
-        Scale(sequence);
-        return _scales4!;
-    }
+    internal int[][] ScalesOf4(H264Sequence sequence) => ScalesOf(sequence).Fours;
 
     /// <summary>The same for 8 by 8, where intra and inter lists take turns.</summary>
-    internal int[][] ScalesOf8(H264Sequence sequence)
-    {
-        Scale(sequence);
-        return _scales8!;
-    }
+    internal int[][] ScalesOf8(H264Sequence sequence) => ScalesOf(sequence).Eights;
 
-    private void Scale(H264Sequence sequence)
+    // An encoder asks from several threads: the lists are seen only when they are whole.
+    private Scaled ScalesOf(H264Sequence sequence)
     {
-        if (_scaled == sequence)
-            return;
+        if (_scaled is { } ready && ready.Sequence == sequence)
+            return ready;
         // The first coefficients of colours that are as high as the brightness take a quantizer that is three coarser.
         int quantizers = 55 + 6 * (sequence.Depth - 8);
         // Equations 8-313 to 8-320.
@@ -148,12 +139,11 @@ internal sealed class H264PictureSet
                 46,
                 43,
             ];
-        _scales4 = new int[6][];
-        _scales8 = new int[6][];
+        var scaled = new Scaled(sequence, new int[6][], new int[6][]);
         for (int list = 0; list < 6; list++)
         {
-            int[] fours = _scales4[list] = new int[quantizers * 16],
-                eights = _scales8[list] = new int[quantizers * 64];
+            int[] fours = scaled.Fours[list] = new int[quantizers * 16],
+                eights = scaled.Eights[list] = new int[quantizers * 64];
             byte[]? told4 = (_told ?? sequence.Scales)[list],
                 told8 = (_told ?? sequence.Scales)[list + 6];
             for (int quantizer = 0; quantizer < quantizers; quantizer++)
@@ -199,6 +189,8 @@ internal sealed class H264PictureSet
             }
         }
 
-        _scaled = sequence;
+        return _scaled = scaled;
     }
+
+    private sealed record Scaled(H264Sequence Sequence, int[][] Fours, int[][] Eights);
 }

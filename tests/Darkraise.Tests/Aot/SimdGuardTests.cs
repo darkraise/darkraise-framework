@@ -131,6 +131,7 @@ public sealed class SimdGuardTests
         "Av1ForwardTransforms.Flat",
         "Av1ForwardTransforms.Load",
         "Av1ForwardTransforms.Upright",
+        "H264Quantiser.TurnLarge",
         "SampleMatch.Differences",
         "SampleMatch.Squares",
         "SampleMatch.Subtract",
