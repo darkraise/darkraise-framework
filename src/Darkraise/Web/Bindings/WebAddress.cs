@@ -79,8 +79,13 @@ internal sealed record WebAddress
             fragment = Encode(rest[(hash + 1)..], InFragment);
             rest = rest[..hash];
         }
-        // As Chrome reads a path on Windows.
-        bool isDrive = OperatingSystem.IsWindows() && StartsWithDrive(rest) && rest.Length > 2 && rest[2] is '/' or '\\';
+        // As Chrome reads a path on Windows. One with a bar has no scheme, so that it is relative where there is a base.
+        bool isDrive =
+            OperatingSystem.IsWindows()
+            && rest.Length > 2
+            && StartsWithDrive(rest)
+            && rest[2] is '/' or '\\'
+            && (rest[1] == ':' || basis is null);
         if (isDrive || SchemeOf(rest) is not { } scheme)
         {
             if (isDrive)
