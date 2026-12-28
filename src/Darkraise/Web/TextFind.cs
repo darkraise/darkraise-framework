@@ -46,6 +46,9 @@ internal sealed class TextFind(string text, bool matchCase)
 
     internal bool IsComplete { get; private set; } = true;
 
+    // Whether the match the user was at, or one after it in the same text, was found again.
+    internal bool KeptItsPlace { get; private set; }
+
     internal bool IsOf(DocumentLayout layout) => ReferenceEquals(_layout, layout);
 
     // The page shows another document.
@@ -77,6 +80,7 @@ internal sealed class TextFind(string text, bool matchCase)
     {
         int before = Current;
         Clear();
+        KeptItsPlace = false;
         _layout = layout;
         var pending = new Stack<LayoutBox>();
         for (int i = layout.TopLayer.Count - 1; i >= 0; i--)
@@ -99,6 +103,7 @@ internal sealed class TextFind(string text, bool matchCase)
         int kept = _place is var (node, offset)
             ? _matches.FindIndex(match => ReferenceEquals(match.Node, node) && match.Offset >= offset)
             : -1;
+        KeptItsPlace = kept >= 0;
         Choose(kept >= 0 ? kept : Math.Clamp(before, 0, _matches.Count - 1));
     }
 

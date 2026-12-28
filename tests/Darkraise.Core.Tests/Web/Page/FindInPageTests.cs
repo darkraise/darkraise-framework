@@ -82,6 +82,16 @@ public sealed class FindInPageTests
     }
 
     [Fact]
+    public void A_search_for_another_text_goes_on_from_the_view()
+    {
+        using WebPage page = Load(
+            "<!doctype html><p>beta</p><div style='height:3000px'></div><p>alpha</p><p>beta</p><div style='height:3000px'></div>"
+        );
+        Assert.Equal(new WebFindResult(1, 1, true), page.Find("alpha"));
+        Assert.Equal(new WebFindResult(2, 2, true), page.Find("beta"));
+    }
+
+    [Fact]
     public void Every_match_is_highlighted_and_the_current_one_in_another_colour()
     {
         using WebPage page = Load("<!doctype html><p id=p>a w<b>or</b>d and a word</p>");

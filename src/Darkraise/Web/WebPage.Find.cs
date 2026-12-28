@@ -58,7 +58,7 @@ public sealed partial class WebPage
             return Found;
         _find.StartFrom(before);
         SearchAgain(_find, layout);
-        if (before is not { Current: >= 0 })
+        if (!_find.KeptItsPlace)
             _find.Choose(FirstInView(_find));
         ShowMatch(_find, layout);
         return Found;
