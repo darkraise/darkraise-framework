@@ -24,6 +24,10 @@ internal static class Vp9Trees
 
     internal static ReadOnlySpan<sbyte> Quarters => [0, 2, -1, 4, -2, -3];
 
+    /// <summary>Tells how many bits the whole pixels of a vector have, by its size less one.</summary>
+    internal static int LengthOf(int size) =>
+        size >= 8192 ? 10 : Math.Max(0, System.Numerics.BitOperations.Log2((uint)size | 1) - 3);
+
     internal static int Read(ref BoolReader bits, ReadOnlySpan<sbyte> tree, ReadOnlySpan<byte> odds)
     {
         int at = 0;

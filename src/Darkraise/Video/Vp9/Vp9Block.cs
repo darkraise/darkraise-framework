@@ -67,6 +67,19 @@ internal static class Vp9Sizes
 
     internal static ReadOnlySpan<byte> Heights => [0, 1, 0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4];
 
+    /// <summary>Tells whether a quarter of a block says something of its own; else it is as another.</summary>
+    internal static bool IsOwnPart(int size, int part, out int same)
+    {
+        same = size switch
+        {
+            0 => part,
+            1 => part & 1,
+            2 => part & 2,
+            _ => 0,
+        };
+        return same == part;
+    }
+
     /// <summary>The largest transform that fits.</summary>
     internal static int Transform(int size) => Math.Min(size / 3, 3);
 

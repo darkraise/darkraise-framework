@@ -36,7 +36,7 @@ internal sealed class Vp9Odds
         Direction = 33;
 
     // Which change of the odds a number stands for: first every thirteenth, then the rest.
-    private static readonly byte[] Changes =
+    internal static readonly byte[] Changes =
     [
         .. Enumerable.Range(0, 20).Select(i => (byte)(7 + 13 * i)),
         .. Enumerable.Range(1, 253).Where(i => i % 13 != 7).Select(i => (byte)i),
@@ -155,7 +155,7 @@ internal sealed class Vp9Odds
         return 64 + (value < 65 ? value : (value << 1) - 65 + (bits.Read() ? 1 : 0));
     }
 
-    private static byte Changed(int odds, int change)
+    internal static byte Changed(int odds, int change)
     {
         odds--;
         return (byte)(odds << 1 <= 255 ? 1 + Around(change, odds) : 255 - Around(change, 254 - odds));

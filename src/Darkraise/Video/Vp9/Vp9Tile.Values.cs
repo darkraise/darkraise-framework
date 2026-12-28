@@ -7,13 +7,13 @@ internal sealed partial class Vp9Tile
     private static ReadOnlySpan<byte> SmallBands => [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5];
 
     // How likely the bits of large values are, from the highest on.
-    private static ReadOnlySpan<byte> Bits3 => [173, 148, 140];
+    internal static ReadOnlySpan<byte> Bits3 => [173, 148, 140];
 
-    private static ReadOnlySpan<byte> Bits4 => [176, 155, 140, 135];
+    internal static ReadOnlySpan<byte> Bits4 => [176, 155, 140, 135];
 
-    private static ReadOnlySpan<byte> Bits5 => [180, 157, 141, 134, 130];
+    internal static ReadOnlySpan<byte> Bits5 => [180, 157, 141, 134, 130];
 
-    private static ReadOnlySpan<byte> Bits14 => [254, 254, 254, 252, 249, 243, 230, 196, 177, 153, 140, 133, 130, 129];
+    internal static ReadOnlySpan<byte> Bits14 => [254, 254, 254, 252, 249, 243, 230, 196, 177, 153, 140, 133, 130, 129];
 
     // Reads the values of a transform and adds what they stand for; false when there are none.
     private bool AddValues(ref Vp9Block block, in Part part, int x, int y, int size, int kind, Span<ushort> samples, int stride)
@@ -22,16 +22,17 @@ internal sealed partial class Vp9Tile
             depth = frame.Header.Format.Depth;
         Span<byte> above = _aboveValues[part.Plane].AsSpan((part.X >> 2) + x, step),
             left = _leftValues[part.Plane].AsSpan((part.Y >> 2 & 15) + y, step);
-        int context = (above.ContainsAnyExcept((byte)0) ? 1 : 0) + (left.ContainsAnyExcept((byte)0) ? 1 : 0);
+        int context = ContextOf(above, left);
         int count = ReadValues(block, part.Plane > 0, size, kind, context, out int used);
-        byte has = count > 0 ? (byte)1 : (byte)0;
-        // Beyond the edge of the picture there is nothing.
-        int seenAcross = Math.Min(step, part.SeenWidth - x),
-            seenDown = Math.Min(step, part.SeenHeight - y);
-        above[..seenAcross].Fill(has);
-        above[seenAcross..].Clear();
-        left[..seenDown].Fill(has);
-        left[seenDown..].Clear();
+        KeepContexts(
+            part,
+            x,
+            y,
+            step,
+            count > 0,
+            _aboveValues[part.Plane].AsSpan(part.X >> 2),
+            _leftValues[part.Plane].AsSpan(part.Y >> 2 & 15)
+        );
         if (count == 0)
             return false;
         if (frame.Header.IsLossless)
@@ -39,6 +40,30 @@ internal sealed partial class Vp9Tile
         else
             Vp9Transforms.Add(_values, used, size, kind, samples, stride, depth);
         return true;
+    }
+
+    /// <summary>Tells whether there are values above a transform and to its left.</summary>
+    internal static int ContextOf(ReadOnlySpan<byte> above, ReadOnlySpan<byte> left) =>
+        (above.ContainsAnyExcept((byte)0) ? 1 : 0) + (left.ContainsAnyExcept((byte)0) ? 1 : 0);
+
+    /// <summary>Remembers whether a transform has values, for those behind it.</summary>
+    /// <param name="part">The part of the block in the plane.</param>
+    /// <param name="x">Where the transform begins in it, in steps of four samples.</param>
+    /// <param name="y">In which row.</param>
+    /// <param name="step">Its size.</param>
+    /// <param name="hasValues">Whether it has any.</param>
+    /// <param name="above">What is remembered below the block, from its beginning on.</param>
+    /// <param name="left">What is remembered to its right.</param>
+    internal static void KeepContexts(in Part part, int x, int y, int step, bool hasValues, Span<byte> above, Span<byte> left)
+    {
+        byte has = hasValues ? (byte)1 : (byte)0;
+        // Beyond the edge of the picture there is nothing.
+        int seenAcross = Math.Min(step, part.SeenWidth - x),
+            seenDown = Math.Min(step, part.SeenHeight - y);
+        above.Slice(x, seenAcross).Fill(has);
+        above[(x + seenAcross)..(x + step)].Clear();
+        left.Slice(y, seenDown).Fill(has);
+        left[(y + seenDown)..(y + step)].Clear();
     }
 
     private int ReadValues(in Vp9Block block, bool isColour, int size, int kind, int context, out int used)
@@ -110,14 +135,14 @@ internal sealed partial class Vp9Tile
         return at;
     }
 
-    private static int BandOf(int at, int size) =>
+    internal static int BandOf(int at, int size) =>
         size == 0 ? SmallBands[at]
         : at >= 21 ? 5
         : at >= 10 ? 4
         : at >= 6 ? 3
         : SmallBands[at];
 
-    private static int ContextOf(ReadOnlySpan<byte> classes, ReadOnlySpan<short> neighbours, int at) =>
+    internal static int ContextOf(ReadOnlySpan<byte> classes, ReadOnlySpan<short> neighbours, int at) =>
         1 + classes[neighbours[2 * at]] + classes[neighbours[2 * at + 1]] >> 1;
 
     private int ReadLarge(ref BoolReader bits, ReadOnlySpan<byte> odds, out int kind)

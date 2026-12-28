@@ -14,6 +14,22 @@ internal sealed class Vp9EdgeFilter
     private readonly uint[] _within = new uint[8];
     private readonly byte[] _levels = new byte[64];
 
+    /// <summary>Smooths the edges of a frame, in its first planes.</summary>
+    internal static void Smooth(Vp9Frame frame, int planes, int threads) =>
+        // A square needs that above it and the one to the right of that.
+        RowsInTurn.Run(
+            (frame.Grid.Rows + 7) / 8,
+            (frame.Grid.Columns + 7) / 8,
+            1,
+            threads,
+            () => new Vp9EdgeFilter(),
+            (filter, row, column) =>
+            {
+                for (int plane = 0; plane < planes; plane++)
+                    filter.Smooth(frame, plane, 8 * row, 8 * column);
+            }
+        );
+
     /// <summary>Smooths the edges in a square of 64 x 64 pixels of one plane, those between columns first.</summary>
     internal void Smooth(Vp9Frame frame, int plane, int firstRow, int firstColumn)
     {

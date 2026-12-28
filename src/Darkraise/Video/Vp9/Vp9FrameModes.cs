@@ -17,14 +17,14 @@ internal sealed class Vp9FrameModes
     internal Vp9Pairs Pairs { get; set; }
 
     /// <summary>Whether there are pictures from before and from behind.</summary>
-    internal bool CanHavePairs { get; private set; }
+    internal bool CanHavePairs { get; set; }
 
     /// <summary>The reference that every pair has.</summary>
-    internal int Fixed { get; private set; }
+    internal int Fixed { get; set; }
 
-    internal int FirstOther { get; private set; }
+    internal int FirstOther { get; set; }
 
-    internal int SecondOther { get; private set; }
+    internal int SecondOther { get; set; }
 
     internal void SetPairs(bool[] isLater)
     {

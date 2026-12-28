@@ -37,9 +37,9 @@ internal sealed class Vp9Counts
     /// <summary>For each context of the coefficients: how many were 0, 1 or more, how often they ended, and how often they could.</summary>
     internal const int PerContext = 5;
 
-    private static ReadOnlySpan<sbyte> Ladder4 => [0, 2, -1, 4, -2, -3];
+    internal static ReadOnlySpan<sbyte> Ladder4 => [0, 2, -1, 4, -2, -3];
 
-    private static ReadOnlySpan<sbyte> Ladder3 => [0, 2, -1, -2];
+    internal static ReadOnlySpan<sbyte> Ladder3 => [0, 2, -1, -2];
 
     private static ReadOnlySpan<sbyte> Either => [0, -1];
 
@@ -135,7 +135,7 @@ internal sealed class Vp9Counts
     {
         counts[Sign + (value < 0 ? 1 : 0)]++;
         int size = Math.Abs(value) - 1,
-            length = size >= 8192 ? 10 : Math.Max(0, System.Numerics.BitOperations.Log2((uint)size | 1) - 3);
+            length = Vp9Trees.LengthOf(size);
         int rest = length == 0 ? size : size - (2 << length + 2);
         int whole = rest >> 3,
             quarter = rest >> 1 & 3,

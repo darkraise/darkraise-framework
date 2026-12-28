@@ -6,15 +6,13 @@ namespace Darkraise.Video.Vp9;
 /// <remarks>After vp9_decodeframe.c, vp9_decodemv.c and vp9_detokenize.c of libvpx 1.15.0 (BSD-3-Clause).</remarks>
 internal sealed partial class Vp9Tile(Vp9Frame frame)
 {
-    private const int Behind = 16,
-        NoFilter = 3,
-        // How far a vector that is taken over may lead beyond the picture: 16 pixels.
-        Beyond = 128;
+    private const int Behind = 16;
 
     private readonly byte[] _leftCuts = new byte[8];
     private readonly byte[][] _leftValues = [new byte[Behind], new byte[Behind], new byte[Behind]];
     private readonly Vp9Motion _motion = new();
     private readonly Vp9Within _within = new();
+    private readonly Vp9Vectors _vectors = new(frame);
     private readonly int[] _values = new int[32 * 32];
     private byte[] _aboveCuts = [];
     private byte[][] _aboveValues =
@@ -24,7 +22,7 @@ internal sealed partial class Vp9Tile(Vp9Frame frame)
         [],
     ];
     private BoolReader _bits;
-    private Vp9Block _none = new() { Filter = NoFilter, Second = -1 };
+    private Vp9Block _none = Vp9Around.None;
     private Vp9Grid _grid = null!;
     private int _firstColumn;
     private int _endColumn;
@@ -40,6 +38,7 @@ internal sealed partial class Vp9Tile(Vp9Frame frame)
     internal void Begin(int firstColumn, int endColumn)
     {
         (_firstColumn, _endColumn, _grid, IsDamaged) = (firstColumn, endColumn, frame.Grid, false);
+        _vectors.Begin(firstColumn, endColumn);
         int columns = _grid.Columns + Behind;
         if (_aboveCuts.Length < columns)
         {
@@ -158,7 +157,7 @@ internal sealed partial class Vp9Tile(Vp9Frame frame)
         ref Vp9Block block = ref _grid.Blocks[place];
         block.Size = (byte)size;
         block.IsSegmentGuessed = false;
-        var around = new Around(ref _none, _grid, place, row > 0, column > _firstColumn);
+        var around = new Vp9Around(ref _none, _grid, place, row > 0, column > _firstColumn);
         if (frame.Header.IsStill)
             ReadStill(ref block, around, place, seenWidth, seenHeight);
         else
@@ -170,15 +169,7 @@ internal sealed partial class Vp9Tile(Vp9Frame frame)
         {
             int acrossShift = plane > 0 && format.IsHalfWide ? 1 : 0,
                 downShift = plane > 0 && format.IsHalfHigh ? 1 : 0;
-            var part = new Part(
-                plane,
-                column * 8 >> acrossShift,
-                row * 8 >> downShift,
-                2 * width >> acrossShift,
-                2 * height >> downShift,
-                2 * (_grid.Columns - column) >> acrossShift,
-                2 * (_grid.Rows - row) >> downShift
-            );
+            Part part = PartOf(frame, size, plane, row, column);
             if (block.IsEmpty)
             {
                 AboveOf(part).Clear();
@@ -195,6 +186,31 @@ internal sealed partial class Vp9Tile(Vp9Frame frame)
         if (!block.IsWithin && !block.IsEmpty && size >= Vp9Sizes.Smallest && !hasValues)
             block.IsEmpty = true;
     }
+
+    /// <summary>Tells where the samples of a block are in a plane.</summary>
+    internal static Part PartOf(Vp9Frame frame, int size, int plane, int row, int column)
+    {
+        Vp9Format format = frame.Header.Format;
+        int acrossShift = plane > 0 && format.IsHalfWide ? 1 : 0,
+            downShift = plane > 0 && format.IsHalfHigh ? 1 : 0,
+            width = Math.Max(1 << Vp9Sizes.Widths[size] >> 1, 1),
+            height = Math.Max(1 << Vp9Sizes.Heights[size] >> 1, 1);
+        return new Part(
+            plane,
+            column * 8 >> acrossShift,
+            row * 8 >> downShift,
+            2 * width >> acrossShift,
+            2 * height >> downShift,
+            2 * (frame.Grid.Columns - column) >> acrossShift,
+            2 * (frame.Grid.Rows - row) >> downShift
+        );
+    }
+
+    /// <summary>Tells which kind of transform the samples of a block have, a step of four at a time.</summary>
+    internal static int KindOf(in Vp9Block block, int plane, int transform, int x, int y, bool isLossless) =>
+        !block.IsWithin || plane > 0 || transform == 3 || isLossless
+            ? 0
+            : Vp9Within.KindOf(block.Size < Vp9Sizes.Smallest ? block.Modes[2 * y + x] : block.Mode);
 
     private Span<byte> AboveOf(in Part part) => _aboveValues[part.Plane].AsSpan(part.X >> 2, part.Width);
 
@@ -233,7 +249,7 @@ internal sealed partial class Vp9Tile(Vp9Frame frame)
                 );
                 if (block.IsEmpty)
                     continue;
-                int kind = part.Plane > 0 || transform == 3 || frame.Header.IsLossless ? 0 : Vp9Within.KindOf(mode);
+                int kind = KindOf(block, part.Plane, transform, x, y, frame.Header.IsLossless);
                 AddValues(ref block, part, x, y, transform, kind, samples[(top * stride + left)..], stride);
             }
         }
@@ -279,23 +295,4 @@ internal sealed partial class Vp9Tile(Vp9Frame frame)
 
     /// <summary>The part of a block in one plane: where it is in samples, and its size and that up to the edge, in steps of four.</summary>
     internal readonly record struct Part(int Plane, int X, int Y, int Width, int Height, int SeenWidth, int SeenHeight);
-
-    /// <summary>The blocks above and to the left.</summary>
-    private readonly ref struct Around
-    {
-        internal readonly ref Vp9Block Above;
-        internal readonly ref Vp9Block Left;
-        internal readonly bool HasAbove;
-        internal readonly bool HasLeft;
-
-        /// <summary>The one that says the most, where only one does: that made from another picture.</summary>
-        internal ref Vp9Block One => ref HasAbove && (!HasLeft || !Above.IsWithin) ? ref Above : ref Left;
-
-        internal Around(ref Vp9Block none, Vp9Grid grid, int place, bool hasAbove, bool hasLeft)
-        {
-            (HasAbove, HasLeft) = (hasAbove, hasLeft);
-            Above = ref hasAbove ? ref grid.Blocks[grid.Places[place - grid.Columns]] : ref none;
-            Left = ref hasLeft ? ref grid.Blocks[grid.Places[place - 1]] : ref none;
-        }
-    }
 }

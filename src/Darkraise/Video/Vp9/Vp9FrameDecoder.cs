@@ -12,9 +12,7 @@ internal sealed class Vp9FrameDecoder(VideoLimits limits, int threads)
     private readonly Vp9Odds[] _odds = [new(), new(), new(), new()];
     private readonly List<Vp9Tile> _tiles = [];
     private readonly List<(int At, int Length)> _parts = [];
-    private readonly Vp9EdgeFilter[] _filters = new Vp9EdgeFilter[threads];
     private PicturePool<ushort>? _pool;
-    private int[] _progress = [];
     private bool _isLost = true;
     private bool _wasShown;
     private (int Width, int Height) _former;
@@ -73,7 +71,7 @@ internal sealed class Vp9FrameDecoder(VideoLimits limits, int threads)
             _frame.Picture = picture;
             int end = DecodeTiles(data.Length, bits.Bytes + header.OddsLength);
             if (header.Level != 0)
-                Smooth();
+                Vp9EdgeFilter.Smooth(_frame, Vp9Frame.Planes, threads);
             if (header.Learns)
                 Learn();
             if (header.KeepsOdds)
@@ -188,24 +186,19 @@ internal sealed class Vp9FrameDecoder(VideoLimits limits, int threads)
         void DecodeColumn(int column)
         {
             Vp9Tile tile = _tiles[column];
-            tile.Begin(
-                BorderOf(column, header.Columns, header.TileColumns),
-                BorderOf(column + 1, header.Columns, header.TileColumns)
-            );
+            tile.Begin(header.BorderOf(column), header.BorderOf(column + 1));
             for (int row = 0; row < rows; row++)
             {
                 (int from, int size) = _parts[row * columns + column];
                 tile.Decode(
                     from,
                     size,
-                    BorderOf(row, header.Rows, header.TileRows),
-                    BorderOf(row + 1, header.Rows, header.TileRows)
+                    Vp9Header.BorderOf(row, header.Rows, header.TileRows),
+                    Vp9Header.BorderOf(row + 1, header.Rows, header.TileRows)
                 );
             }
         }
     }
-
-    private static int BorderOf(int tile, int size, int bits) => Math.Min((tile * ((size + 7) / 8) >> bits) * 8, size);
 
     private void Learn()
     {
@@ -214,75 +207,5 @@ internal sealed class Vp9FrameDecoder(VideoLimits limits, int threads)
         for (int i = 1; i < 1 << header.TileColumns; i++)
             counts.Add(_tiles[i].Counts);
         counts.Learn(_frame.Odds, _odds[header.Odds], header, _frame.Modes);
-    }
-
-    // A square needs that above it and the one to the right of that. So one row follows the other at a distance.
-    private void Smooth()
-    {
-        int rows = (_frame.Grid.Rows + 7) / 8,
-            columns = (_frame.Grid.Columns + 7) / 8,
-            workers = Math.Min(threads, rows);
-        for (int i = 0; i < workers; i++)
-            _filters[i] ??= new Vp9EdgeFilter();
-        if (workers == 1)
-        {
-            for (int row = 0; row < rows; row++)
-            {
-                for (int column = 0; column < columns; column++)
-                    SmoothOne(_filters[0], row, column);
-            }
-
-            return;
-        }
-
-        if (_progress.Length < rows)
-            _progress = new int[rows];
-        Array.Clear(_progress);
-        int next = -1;
-        bool hasFailed = false;
-        Parallel.For(
-            0,
-            workers,
-            new ParallelOptions { MaxDegreeOfParallelism = workers },
-            worker =>
-            {
-                try
-                {
-                    SmoothRows(_filters[worker]);
-                }
-                catch
-                {
-                    Volatile.Write(ref hasFailed, true);
-                    throw;
-                }
-            }
-        );
-
-        void SmoothRows(Vp9EdgeFilter filter)
-        {
-            for (int row = Interlocked.Increment(ref next); row < rows; row = Interlocked.Increment(ref next))
-            {
-                var wait = new SpinWait();
-                for (int column = 0; column < columns; column++)
-                {
-                    int needed = Math.Min(column + 2, columns);
-                    while (row > 0 && Volatile.Read(ref _progress[row - 1]) < needed)
-                    {
-                        if (Volatile.Read(ref hasFailed))
-                            return;
-                        wait.SpinOnce(-1);
-                    }
-
-                    SmoothOne(filter, row, column);
-                    Volatile.Write(ref _progress[row], column + 1);
-                }
-            }
-        }
-    }
-
-    private void SmoothOne(Vp9EdgeFilter filter, int row, int column)
-    {
-        for (int plane = 0; plane < Vp9Frame.Planes; plane++)
-            filter.Smooth(_frame, plane, 8 * row, 8 * column);
     }
 }

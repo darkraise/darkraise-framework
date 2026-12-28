@@ -21,35 +21,35 @@ internal sealed class Vp9Header
     private readonly bool[] _hasSegmentValue = new bool[Segments * 4];
 
     /// <summary>Which of the pictures that are kept is only shown again; -1 when a frame follows.</summary>
-    internal int Shown { get; private set; }
+    internal int Shown { get; set; }
 
-    internal bool IsKey { get; private set; }
+    internal bool IsKey { get; set; }
 
-    internal bool IsShown { get; private set; }
+    internal bool IsShown { get; set; }
 
     /// <summary>Whether the frame needs nothing that was learned from those before.</summary>
-    internal bool IsResilient { get; private set; }
+    internal bool IsResilient { get; set; }
 
     /// <summary>Whether the frame needs no other, though it is no key frame.</summary>
-    internal bool IsWithinOnly { get; private set; }
+    internal bool IsWithinOnly { get; set; }
 
     /// <summary>Whether the frame needs no other.</summary>
     internal bool IsStill => IsKey || IsWithinOnly;
 
-    internal bool WasKey { get; private set; }
+    internal bool WasKey { get; set; }
 
-    internal bool WasWithinOnly { get; private set; }
+    internal bool WasWithinOnly { get; set; }
 
-    internal int Width { get; private set; }
+    internal int Width { get; set; }
 
-    internal int Height { get; private set; }
+    internal int Height { get; set; }
 
-    internal Vp9Format Format { get; private set; } = new(8, true, true);
+    internal Vp9Format Format { get; set; } = new(8, true, true);
 
-    internal CicpColour? Color { get; private set; }
+    internal CicpColour? Color { get; set; }
 
     /// <summary>Which of the kept pictures become this one, a bit for each.</summary>
-    internal int Kept { get; private set; }
+    internal int Kept { get; set; }
 
     /// <summary>Which of the kept pictures the frame is made from: the last, the golden and the alternative one.</summary>
     internal int[] References { get; } = new int[3];
@@ -57,65 +57,65 @@ internal sealed class Vp9Header
     /// <summary>Whether a picture is shown later than this one, by the number of the reference; the first stands for none.</summary>
     internal bool[] IsLater { get; } = new bool[4];
 
-    internal bool HasFinePrecision { get; private set; }
+    internal bool HasFinePrecision { get; set; }
 
     /// <summary>The filter between samples: 0 usual, 1 smooth, 2 sharp, 3 bilinear; 4 when each block says.</summary>
-    internal int Filter { get; private set; }
+    internal int Filter { get; set; }
 
-    internal bool KeepsOdds { get; private set; }
+    internal bool KeepsOdds { get; set; }
 
-    internal bool Learns { get; private set; }
+    internal bool Learns { get; set; }
 
     /// <summary>Which odds the frame begins with.</summary>
-    internal int Odds { get; private set; }
+    internal int Odds { get; set; }
 
     /// <summary>Whether all odds are as at the beginning (3), or those of <see cref="OddsToReset"/> (2).</summary>
-    internal int Reset { get; private set; }
+    internal int Reset { get; set; }
 
-    internal int OddsToReset { get; private set; }
+    internal int OddsToReset { get; set; }
 
     /// <summary>Whether what was learned before does not count for this frame.</summary>
     internal bool IsFresh => IsStill || IsResilient;
 
-    internal int Level { get; private set; }
+    internal int Level { get; set; }
 
-    internal int Sharpness { get; private set; }
+    internal int Sharpness { get; set; }
 
-    internal bool HasLevelChanges { get; private set; }
+    internal bool HasLevelChanges { get; set; }
 
     internal int[] ReferenceLevels { get; } = new int[4];
 
     internal int[] ModeLevels { get; } = new int[2];
 
-    internal int Step { get; private set; }
+    internal int Step { get; set; }
 
-    internal int MeanStep { get; private set; }
+    internal int MeanStep { get; set; }
 
-    internal int ColourMeanStep { get; private set; }
+    internal int ColourMeanStep { get; set; }
 
-    internal int ColourStep { get; private set; }
+    internal int ColourStep { get; set; }
 
     internal bool IsLossless => (Step | MeanStep | ColourMeanStep | ColourStep) == 0;
 
-    internal bool HasSegments { get; private set; }
+    internal bool HasSegments { get; set; }
 
-    internal bool ChangesSegments { get; private set; }
+    internal bool ChangesSegments { get; set; }
 
-    internal bool GuessesSegments { get; private set; }
+    internal bool GuessesSegments { get; set; }
 
     internal byte[] SegmentOdds { get; } = new byte[7];
 
     internal byte[] GuessOdds { get; } = new byte[3];
 
-    internal bool AreSegmentValuesWhole { get; private set; }
+    internal bool AreSegmentValuesWhole { get; set; }
 
     /// <summary>How often the picture is halved into tiles beside each other.</summary>
-    internal int TileColumns { get; private set; }
+    internal int TileColumns { get; set; }
 
-    internal int TileRows { get; private set; }
+    internal int TileRows { get; set; }
 
     /// <summary>How many bytes the odds of the frame take.</summary>
-    internal int OddsLength { get; private set; }
+    internal int OddsLength { get; set; }
 
     internal int Columns => (Width + 7) / 8;
 
@@ -212,7 +212,13 @@ internal sealed class Vp9Header
             throw Damaged();
     }
 
-    /// <summary>Whether a segment has something of its own.</summary>
+    /// <summary>Gives a segment a value of its own, or takes it away.</summary>
+    internal void SetValue(int segment, int what, int? value)
+    {
+        _hasSegmentValue[4 * segment + what] = value is not null;
+        _segmentValues[4 * segment + what] = value ?? 0;
+    }
+
     internal bool Has(int segment, int what) => HasSegments && _hasSegmentValue[4 * segment + what];
 
     internal int ValueOf(int segment, int what) => _segmentValues[4 * segment + what];
@@ -236,7 +242,7 @@ internal sealed class Vp9Header
             throw Damaged();
     }
 
-    private void Forget()
+    internal void Forget()
     {
         Array.Clear(_hasSegmentValue);
         Array.Clear(_segmentValues);
@@ -388,16 +394,40 @@ internal sealed class Vp9Header
         static byte ReadOdds(ref HeaderBits bits) => bits.Read() ? (byte)bits.Read(8) : (byte)255;
     }
 
+    /// <summary>Tells where a column of tiles begins, in steps of 8 pixels.</summary>
+    internal int BorderOf(int tile) => BorderOf(tile, Columns, TileColumns);
+
+    /// <summary>Tells in which column of tiles something is.</summary>
+    internal int TileOf(int column)
+    {
+        int tile = 0;
+        while (column >= BorderOf(tile + 1))
+            tile++;
+        return tile;
+    }
+
+    /// <summary>Tells where a tile begins of as many as doubling this often gives.</summary>
+    internal static int BorderOf(int tile, int size, int bits) => Math.Min((tile * ((size + 7) / 8) >> bits) * 8, size);
+
+    /// <summary>How often the columns of tiles can be doubled for the width.</summary>
+    internal (int Least, int Most) TileLimits
+    {
+        get
+        {
+            int whole = (Columns + 7) / 8,
+                least = 0,
+                most = 1;
+            while (64 << least < whole)
+                least++;
+            while (whole >> most >= 4)
+                most++;
+            return (least, most - 1);
+        }
+    }
+
     private void ReadTiles(ref HeaderBits bits)
     {
-        int whole = (Columns + 7) / 8,
-            least = 0,
-            most = 1;
-        while (64 << least < whole)
-            least++;
-        while (whole >> most >= 4)
-            most++;
-        most--;
+        (int least, int most) = TileLimits;
         TileColumns = least;
         while (TileColumns < most && bits.Read())
             TileColumns++;

@@ -325,7 +325,7 @@ internal sealed class Vp9Motion
         }
     }
 
-    private static void Copy(
+    internal static void Copy(
         ReadOnlySpan<ushort> from,
         int fromStride,
         Span<ushort> to,
