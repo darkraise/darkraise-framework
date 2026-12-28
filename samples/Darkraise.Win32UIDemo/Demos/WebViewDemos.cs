@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
 using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
-internal static class WebViewDemos
+internal static partial class WebViewDemos
 {
     // The corpus pages and their images, copied beside the demo by its project file.
     private static readonly string Pages = Path.Combine(AppContext.BaseDirectory, "WebPages", "pages");
@@ -26,7 +26,7 @@ internal static class WebViewDemos
                 Page(
                     "WebView",
                     "Shows a local HTML page and runs its scripts: the wheel scrolls, Ctrl+wheel and Ctrl+= / Ctrl+- / "
-                        + "Ctrl+0 zoom, a drag selects and Ctrl+C copies, Tab moves through links and form controls. "
+                        + "Ctrl+0 zoom, a drag selects and Ctrl+C copies, Tab moves through links and form controls, Ctrl+F finds. "
                         + "Nothing is fetched from the network.",
                     new WebViewPage()
                 )
@@ -61,6 +61,13 @@ internal static class WebViewDemos
     private const string FormCode = """
         // Every control is drawn by the page; a focused text field gets a live editor over it.
         var view = View.WebView().Source(@"C:\reviews\review-notes.html").Height(480).Build();
+        """;
+
+    private const string FindCode = """
+        // Ctrl+F and F3 open the same bar; F3 and Shift+F3 step through the matches, Escape closes it.
+        var view = View.WebView().Source(@"C:\reviews\review-notes.html").Height(320).Build();
+        find.Click += () => view.ShowFindBar("render");
+        view.UsesFindBar = false;                          // a host with a find of its own
         """;
 
     private const string SmallPage = """
@@ -100,14 +107,16 @@ internal static class WebViewDemos
         }
     }
 
-    // The page's four sections; the first view is the one tools/capture.sh --state drives, the third the zoom, the
-    // fourth the form controls.
+    // The page's six sections; the first view is the one tools/capture.sh --state drives most.
     private sealed class WebViewPage : LPC.StackPanel, ICaptureStates
     {
         private readonly WebView _file;
         private readonly WebView _string;
         private readonly WebView _zoomed;
         private readonly WebView _form;
+        private readonly WebView _find;
+        private readonly WebView _effects;
+        private readonly CheckBox _animate;
         private readonly Slider _zoom;
         private readonly Label _status = new() { TextColor = ThemeColor.Muted };
         private HoldingLoader? _holding;
@@ -130,10 +139,24 @@ internal static class WebViewDemos
 
             _form = View.WebView().Source(ReviewNotes).Height(480).Build();
 
+            _find = View.WebView().Source(ReviewNotes).Height(320).Build();
+            Button find = View.Button("Find \"render\"")
+                .Variant(ButtonVariant.Outline)
+                .OnClick(() => _find.ShowFindBar("render"))
+                .Build();
+
+            _effects = View.WebView().Height(380).Build();
+            _effects.LoadHtml(EffectsPage, Pages);
+            _animate = View.CheckBox("Run animations").Build();
+            _animate.IsChecked = true;
+            _animate.CheckedChanged += _ => _effects.RunsAnimations = _animate.IsChecked;
+
             Add(Section("Page from a file", FileCode, _file));
             Add(Section("Page from a string", StringCode, _string, _status));
             Add(Section("Zoom", ZoomCode, Row(_zoom, reset), _zoomed));
             Add(Section("Form controls", FormCode, _form));
+            Add(Section("Find in page", FindCode, find, _find));
+            Add(Section("Effects and animations", EffectsCode, _animate, _effects));
         }
 
         public IReadOnlyList<string> States { get; } =
@@ -152,6 +175,9 @@ internal static class WebViewDemos
             "slider-moved",
             "field-focused",
             "details-open",
+            "find-bar",
+            "effects",
+            "effects-zoomed",
         ];
 
         public async Task EnterAsync(string state)
@@ -211,6 +237,20 @@ internal static class WebViewDemos
                     _form.FocusElement("#note-1");
                     shown = _form;
                     break;
+                case "find-bar":
+                    _find.ShowFindBar("render");
+                    shown = _find;
+                    break;
+                case "effects":
+                    _effects.RunsAnimations = false;
+                    _effects.ScrollBy(0, 40);
+                    shown = _effects;
+                    break;
+                case "effects-zoomed":
+                    _effects.RunsAnimations = false;
+                    _effects.Zoom = 1.5;
+                    shown = _effects;
+                    break;
                 case "details-open":
                     Reveal(_form, "#guidelines");
                     _form.ClickElement("#guidelines > summary");
@@ -237,6 +277,10 @@ internal static class WebViewDemos
         {
             _file.AlwaysShowScrollbars = false;
             _zoomed.Zoom = 1;
+            _find.CloseFindBar();
+            _effects.RunsAnimations = _animate.IsChecked;
+            _effects.Zoom = 1;
+            _effects.ScrollBy(0, -1_000_000);
             if (_holding is { } holding)
             {
                 _holding = null;

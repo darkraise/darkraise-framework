@@ -37,8 +37,8 @@ Internal: `BoxTreeBuilder` makes the box tree (anonymous blocks around inline co
 contents` and `none`, `::before` and `::after` with string content, a block inside an inline kept on a line of its
 own, its margins collapsing as a block-level child's do); `BlockLayout` lays out widths, heights, `aspect-ratio` and
 collapsing margins, and its `ContentWidth` resolves `min-content`, `max-content` and `fit-content` widths for flex
-items, grid items and positioned boxes too (as a height they are the content height; on `min-height` and `max-height`
-they do nothing; a replaced element or field takes its own width for each). An `aspect-ratio` gives an auto width from a
+items, grid items and positioned boxes too (as a height they are the content height, on `min-height` and `max-height`
+too; a replaced element or field takes its own width for each). An `aspect-ratio` gives an auto width from a
 definite height, down to the min-content width, and turns min and max heights into limits of the width; `InlineContent` processes white space, `text-transform`, letter and word spacing and
 break opportunities; `InlineLayout` breaks lines, places inline boxes, inline blocks and text, aligns them
 (`vertical-align`, `text-align`, `text-indent`) and marks `text-overflow` and `-webkit-line-clamp` ellipses;

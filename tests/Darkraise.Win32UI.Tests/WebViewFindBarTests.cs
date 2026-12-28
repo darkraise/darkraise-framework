@@ -73,6 +73,19 @@ public sealed class WebViewFindBarTests
     }
 
     [Fact]
+    public void A_host_opens_the_bar_with_a_text()
+    {
+        using var web = new WebViewHarness().Load("<p>one two two</p>");
+        web.View.ShowFindBar("two");
+        Assert.Equal("1 of 2", web.View.FindBar!.Counter);
+        web.View.ShowFindBar("one");
+        Assert.Equal("1 of 1", web.View.FindBar.Counter);
+        web.View.CloseFindBar();
+        web.View.ShowFindBar();
+        Assert.Equal("1 of 1", web.View.FindBar.Counter);
+    }
+
+    [Fact]
     public void A_page_can_keep_the_keys_and_a_host_turn_the_bar_off()
     {
         using var web = new WebViewHarness().Load("<script>onkeydown = e => { if (e.key == 'F3') e.preventDefault() }</script>x");

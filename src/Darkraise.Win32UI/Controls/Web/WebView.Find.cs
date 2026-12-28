@@ -22,7 +22,11 @@ public sealed partial class WebView
     internal WebFindBar? FindBar => _findBar;
 
     /// <summary>Opens the find bar, or goes back to it, with the text looked for last, and highlights what matches.</summary>
-    public void ShowFindBar()
+    public void ShowFindBar() => ShowFindBar(text: null);
+
+    /// <summary>Opens the find bar with a text to look for, and highlights what matches.</summary>
+    /// <param name="text">The text, or null for the one looked for last.</param>
+    public void ShowFindBar(string? text)
     {
         if (_findBar is null)
         {
@@ -35,6 +39,8 @@ public sealed partial class WebView
         }
         else if (!_findBar.Visible)
             _findBar.Visible = true;
+        if (text is not null)
+            _findBar.Input.Text = text;
         ArrangeFindBar();
         _findBar.Input.Focus();
         _findBar.Input.SelectAll();
