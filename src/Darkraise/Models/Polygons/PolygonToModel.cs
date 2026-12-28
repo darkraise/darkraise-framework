@@ -14,7 +14,8 @@ internal static class PolygonToModel
     /// Whether corners of one point that are alike in all else share a vertex, and a mesh without normals gets its own.
     /// </param>
     /// <param name="cancellationToken">Stops the work.</param>
-    public static Model Of(PolygonMesh mesh, bool shared, CancellationToken cancellationToken)
+    /// <param name="backs">Whether its faces are seen from behind too.</param>
+    public static Model Of(PolygonMesh mesh, bool shared, CancellationToken cancellationToken, bool backs = true)
     {
         mesh.Check();
         ReadOnlyMemory<Vector3> own =
@@ -56,7 +57,7 @@ internal static class PolygonToModel
                             NormalTexture = Slot(m.NormalPicture, number),
                             NormalScale = m.NormalPicture?.Strength ?? 1,
                             MetallicFactor = 0,
-                            DoubleSided = true,
+                            DoubleSided = backs,
                         }
                 ),
             ],

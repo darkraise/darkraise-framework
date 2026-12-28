@@ -21,6 +21,13 @@ internal readonly record struct DoubleTurn(double X, double Y, double Z, double 
         };
     }
 
+    /// <summary>A turn about a direction of length 1, against the clock seen from where it points to.</summary>
+    public static DoubleTurn About(Double3 way, double degrees)
+    {
+        (double sin, double cos) = Math.SinCos(double.DegreesToRadians(degrees) / 2);
+        return new(way.X * sin, way.Y * sin, way.Z * sin, cos);
+    }
+
     /// <summary>The shortest turn that takes one direction to another, both of length 1.</summary>
     public static DoubleTurn Between(Double3 from, Double3 to)
     {

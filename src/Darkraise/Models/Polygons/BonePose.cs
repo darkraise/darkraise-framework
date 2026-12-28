@@ -38,7 +38,13 @@ internal sealed class BonePose
     /// <summary>Where a bone's joint is now.</summary>
     public Double3 Place(int bone) => Moved(bone, new Double3(_skin.Bones[bone].Place));
 
-    public void Turn(PolygonTurn turn) => Turn(_skin.Number(turn.Bone), DoubleTurn.About(turn.Axis, turn.Degrees));
+    public void Turn(PolygonTurn turn) =>
+        Turn(
+            _skin.Number(turn.Bone),
+            turn.About is Vector3 way
+                ? DoubleTurn.About(new Double3(way).Unit(), turn.Degrees)
+                : DoubleTurn.About(turn.Axis, turn.Degrees)
+        );
 
     public void Aim(PolygonAim aim)
     {

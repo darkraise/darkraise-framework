@@ -34,6 +34,9 @@ internal readonly struct FileNode
     /// <summary>The key of the member this value belongs to, or the last part of its place.</summary>
     public string Key => Place[(Place.LastIndexOf('.') + 1)..];
 
+    /// <summary>Whether it is a list, where a file may also say something else.</summary>
+    public bool IsList => _element.ValueKind == JsonValueKind.Array;
+
     /// <summary>Parses a file; the document must outlive the nodes.</summary>
     /// <param name="utf8">The file.</param>
     /// <param name="maxDepth">The deepest nesting allowed.</param>

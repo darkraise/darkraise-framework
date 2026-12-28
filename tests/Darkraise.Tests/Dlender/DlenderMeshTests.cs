@@ -180,6 +180,46 @@ public sealed class DlenderMeshTests : IDisposable
     }
 
     [Fact]
+    public void Views_ShowAPose_AndLeaveBacksOutWhenAsked()
+    {
+        // A square of 1 that stands upright and looks at -y, hung at its left side.
+        string file = Write(
+            "flag.json",
+            """
+            { "version": 1, "points": [0,0,0, 1,0,0, 1,0,1, 0,0,1], "sizes": [4], "corners": [0,1,2,3], "materials": [{ "name": "a" }],
+              "bones": [{ "name": "pole", "place": [0,0,0] }], "weights": { "bones": [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+              "values": [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0] }, "views": [
+              { "name": "rest", "size": 32, "light": "flat", "ground": "clear", "parallel": true, "backs": false },
+              { "name": "turned", "size": 32, "light": "flat", "ground": "clear", "parallel": true, "pose": { "pole": ["z", 180] }, "backs": false },
+              { "name": "behind", "size": 32, "light": "flat", "ground": "clear", "parallel": true, "pose": { "pole": ["z", 180] } },
+              { "name": "on", "size": 32, "light": "flat", "ground": "clear", "parallel": true, "backs": false, "on": ["pole"], "fit": "front", "room": 1 }] }
+            """
+        );
+
+        (int code, JsonElement answer) = Run("mesh", file, "--picture", In("flag.png"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(4, answer.GetProperty("files").EnumerateObject().Count());
+        Assert.InRange(Shown("rest"), 400, 600);
+        Assert.Equal(0, Shown("turned"));
+        Assert.Equal(Shown("rest"), Shown("behind"), 40.0);
+        Assert.Equal(32 * 32, Shown("on"));
+
+        int Shown(string view)
+        {
+            using PixelBuffer picture = Open(In($"flag-{view}.png"));
+            int shown = 0;
+            for (int y = 0; y < picture.Height; y++)
+            {
+                for (int x = 0; x < picture.Width; x++)
+                    shown += picture.GetRow(0, y)[(x * 4) + 3] > 127 ? 1 : 0;
+            }
+
+            return shown;
+        }
+    }
+
+    [Fact]
     public void AFailedModel_LeavesNoFile_AndTheModelIsNoTarget()
     {
         string chair = Chair("chair.glb");

@@ -62,6 +62,7 @@ internal static class MeshCommand
         if ((colourPath ?? normalsPath ?? maskPath) is not null && !file.Steps.Any(step => step is BakeStep))
             throw new ArgumentsException("--colour, --normals and --mask write what the step bake makes, and the file has none");
 
+        var toldBefore = new HashSet<string>(StringComparer.Ordinal);
         AddNotes(file.Notes);
         var work = new PolygonWork(file.Mesh);
         steps.Done("read");
@@ -96,10 +97,9 @@ internal static class MeshCommand
         if (picturePath is not null)
         {
             mesh.CheckPictures(cancellationToken: cancellationToken);
-            using IPreparedModel shown = new SoftwareRenderer().Prepare(mesh.ToModel(cancellationToken), cancellationToken);
-            AddNotes([.. shown.Report.Notes.Select(note => note.Message)]);
             if (file.Views.Count == 0)
             {
+                using IPreparedModel shown = Prepare(new PolygonView("picture"));
                 using PixelBuffer picture = Draw(
                     shown,
                     ModelCamera.Frame(shown.Bounds, 1),
@@ -111,10 +111,26 @@ internal static class MeshCommand
                 files.WritePicture("picture", picturePath, picture, cancellationToken);
             }
 
-            foreach (PolygonView view in file.Views)
+            // Those that show the same model, in one pose, take it ready from the first.
+            List<PolygonView> left = [.. file.Views];
+            while (left.Count > 0)
             {
-                using PixelBuffer picture = Draw(shown, view.CameraOf(mesh), view.Size, view.Flat, view.Clear, cancellationToken);
-                files.WritePicture($"picture.{view.Name}", ViewPath(view), picture, cancellationToken);
+                PolygonView first = left[0];
+                using IPreparedModel shown = Prepare(first);
+                foreach (PolygonView view in left.Where(first.ShowsTheSameAs))
+                {
+                    using PixelBuffer picture = Draw(
+                        shown,
+                        view.CameraOf(mesh),
+                        view.Size,
+                        view.Flat,
+                        view.Clear,
+                        cancellationToken
+                    );
+                    files.WritePicture($"picture.{view.Name}", ViewPath(view), picture, cancellationToken);
+                }
+
+                left.RemoveAll(first.ShowsTheSameAs);
             }
 
             steps.Done("picture");
@@ -144,6 +160,16 @@ internal static class MeshCommand
             Steps = steps.Seconds,
             Notes = notes.Count > 0 ? notes : null,
         };
+
+        // What is left out is left out in every pose: once is enough.
+        IPreparedModel Prepare(PolygonView view)
+        {
+            IPreparedModel shown = new SoftwareRenderer().Prepare(view.ModelOf(mesh, cancellationToken), cancellationToken);
+            string[] told = [.. shown.Report.Notes.Select(note => note.Message).Where(note => !toldBefore.Contains(note))];
+            AddNotes(told);
+            toldBefore.UnionWith(told);
+            return shown;
+        }
 
         string ViewPath(PolygonView view)
         {

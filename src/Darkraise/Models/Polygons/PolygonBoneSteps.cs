@@ -87,7 +87,11 @@ public sealed record PolygonAim(string Bone, IReadOnlyList<string> With, Vector3
 /// <param name="Axis">x, y or z.</param>
 /// <param name="Degrees">How far, against the clock seen from where the axis points to.</param>
 [Experimental("DRMODEL001")]
-public sealed record PolygonTurn(string Bone, char Axis, double Degrees);
+public sealed record PolygonTurn(string Bone, char Axis, double Degrees)
+{
+    /// <summary>A direction to turn about in place of the axis, of any length but 0; null for the axis.</summary>
+    public Vector3? About { get; init; }
+}
 
 /// <summary>Takes out every piece of the mesh whose UVs lie whole in one of some rectangles; one that reaches outside stays whole.</summary>
 /// <param name="Rects">The rectangles, on the first UV layer.</param>

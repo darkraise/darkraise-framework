@@ -139,7 +139,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         {
             FilesRead = read,
             Notes = notes,
-            Views = [.. views.Select(view => ReadView(view, limits))],
+            Views = [.. views.Select(view => ReadView(view, state, limits))],
         };
         // Their names become names of files, of which Windows takes two that differ in their case alone for one.
         Unlike(views, made.Views.Select(view => view.Name.ToUpperInvariant()));
@@ -211,7 +211,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         }
     }
 
-    private static PolygonView ReadView(FileNode node, PolygonLimits limits)
+    private static PolygonView ReadView(FileNode node, StepsRead state, PolygonLimits limits)
     {
         node.Allow(PolygonFormat.ViewKeys);
         FileNode named = node.Need("name");
@@ -220,8 +220,20 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             throw named.Refuse("1 to 64 letters, digits, - and _ are expected here: the name becomes part of a file's");
         if (node.Find("size") is null && limits.MaxTexels < UsualView)
             throw node.Refuse($"without size a picture is {UsualView} texels wide, allowed are {limits.MaxTexels}");
+        FileNode? on = node.Find("on");
+        FileNode? box = node.Find("box");
+        if ((node.Find("pose") ?? on) is FileNode bent)
+            state.NeedBones(bent);
+        if (on is FileNode wanted && box is not null)
+            throw wanted.Refuse("'box' says already what fills the picture");
+        if (node.Find("pose") is FileNode pose)
+            state.AddPoses(pose, 1, limits);
         return new PolygonView(name)
         {
+            Pose = ReadTurns(node.Find("pose"), state.Bones),
+            Backs = node.Find("backs")?.Flag() ?? true,
+            On = on is null ? [] : KnownNames(on, [.. state.Bones.Select(bone => bone.Name)], "bone"),
+            Box = box is FileNode part ? ReadBox(part) : null,
             Turn = node.Find("turn")?.Number(-360, 360) ?? 0,
             Up = node.Find("up")?.Number(-90, 90) ?? 0,
             Size = node.Find("size") is FileNode size ? Texels(size, 16, limits) : UsualView,
@@ -239,6 +251,21 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 return false;
             string said = word.String();
             return said == other || (said == usual ? false : throw word.Refuse($"\"{usual}\" or \"{other}\" is expected here"));
+        }
+    }
+
+    private static PolygonBox ReadBox(FileNode node)
+    {
+        FileNode[] corners = node.Items(2, 2);
+        (Vector3 from, Vector3 to) = (Corner(corners[0]), Corner(corners[1]));
+        if (Vector3.Min(from, to) != from || from == to)
+            throw corners[1].Refuse("the upper corner is expected here: no number below the first one's, and one above");
+        return new PolygonBox(from, to);
+
+        static Vector3 Corner(FileNode corner)
+        {
+            FileNode[] shares = corner.Items(3, 3);
+            return new((float)shares[0].Number(-1, 2), (float)shares[1].Number(-1, 2), (float)shares[2].Number(-1, 2));
         }
     }
 
@@ -548,6 +575,19 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             json.WriteString("ground", view.Clear ? "clear" : "light");
             json.WriteString("fit", view.Fit == PolygonFit.Front ? "front" : "sphere");
             json.WriteNumber("room", view.Room);
+            if (view.Pose.Count > 0)
+                WriteTurns("pose", view.Pose);
+            if (!view.Backs)
+                json.WriteBoolean("backs", false);
+            if (view.On.Count > 0)
+                Names("on", view.On);
+            if (view.Box is PolygonBox box)
+            {
+                json.WriteStartArray("box");
+                WritePlace(box.From);
+                WritePlace(box.To);
+                json.WriteEndArray();
+            }
         }
 
         void WriteBones(BonesStep step)
@@ -603,12 +643,24 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             foreach (PolygonTurn turn in turns)
             {
                 json.WriteStartArray(turn.Bone);
-                json.WriteStringValue(turn.Axis.ToString());
+                if (turn.About is Vector3 way)
+                    WritePlace(way);
+                else
+                    json.WriteStringValue(turn.Axis.ToString());
                 json.WriteNumberValue(turn.Degrees);
                 json.WriteEndArray();
             }
 
             json.WriteEndObject();
+        }
+
+        void WritePlace(Vector3 place)
+        {
+            json.WriteStartArray();
+            json.WriteNumberValue(place.X);
+            json.WriteNumberValue(place.Y);
+            json.WriteNumberValue(place.Z);
+            json.WriteEndArray();
         }
 
         void WriteMark(MarkStep step)
@@ -1192,10 +1244,18 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 {
                     CheckBone(one.Value, one.Key, bones);
                     FileNode[] turn = one.Value.Items(2, 2);
+                    if (turn[0].IsList)
+                    {
+                        Vector3 way = ReadPlace(turn[0]);
+                        return way != Vector3.Zero
+                            ? new PolygonTurn(one.Key, 'z', turn[1].Number(-360, 360)) { About = way }
+                            : throw turn[0].Refuse("0, 0, 0 is no direction");
+                    }
+
                     string axis = turn[0].String();
                     return axis is "x" or "y" or "z"
                         ? new PolygonTurn(one.Key, axis[0], turn[1].Number(-360, 360))
-                        : throw turn[0].Refuse("\"x\", \"y\" or \"z\" is expected here");
+                        : throw turn[0].Refuse("\"x\", \"y\", \"z\" or a direction is expected here");
                 }),
         ];
     }

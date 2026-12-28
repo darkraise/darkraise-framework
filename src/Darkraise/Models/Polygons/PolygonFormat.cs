@@ -59,7 +59,22 @@ public static class PolygonFormat
     internal static readonly string[] BoneKeys = ["name", "parent", "place", "turn"];
     internal static readonly string[] WeightKeys = ["bones", "values"];
     internal static readonly string[] PictureKeys = ["colour", "normals"];
-    internal static readonly string[] ViewKeys = ["name", "turn", "up", "size", "light", "parallel", "ground", "fit", "room"];
+    internal static readonly string[] ViewKeys =
+    [
+        "name",
+        "turn",
+        "up",
+        "size",
+        "light",
+        "parallel",
+        "ground",
+        "fit",
+        "room",
+        "pose",
+        "backs",
+        "on",
+        "box",
+    ];
     internal static readonly string[] SoftenKeys = ["do", "levels", "clamp", "crease"];
     internal static readonly string[] CreaseKeys = ["angle", "soft"];
     internal static readonly string[] EvenNormalsKeys = ["do", "passes", "materials", "rounded"];
@@ -220,6 +235,14 @@ public static class PolygonFormat
           fit            what fills the picture: "sphere", round the mesh's box, so that it has one size from every side, or
                          "front", the greater of the width and height of the box; sphere when missing
           room           1 to 10, how much larger the picture is than that; 1.05 when missing
+          pose           { "bone": ["z", 40], … }: the bones turned for this picture alone, as by turn of the step pose; not
+                         at all when missing. The poses of all views and of backs together are up to 64
+          backs          true or false: whether a face is drawn from behind too; false shows the holes that a game shows
+                         which leaves backs out. True when missing
+          on             names of bones: what goes with them and with all that hang on them fills the picture, as it lies in
+                         the pose; everything when missing
+          box            [[0, 0, 0.8], [1, 1, 1]] in place of on: two corners of the part that fills the picture, in shares of
+                         the mesh's box at rest, whatever the pose; -1 to 2, so that it may reach beyond
 
         Step soften: rounds the mesh as Catmull-Clark does. Every face becomes one square for each of its corners, so points
         and faces grow about four times a level. Rims are rounded along themselves, corners of a rim stay.
@@ -350,7 +373,8 @@ public static class PolygonFormat
           do             "pose"
           aim            { "bone": { "with": …, "to": … }, … }; none when missing
           turn           { "bone": ["z", 40], … }: turned about the x, y or z of the mesh through its joint, by -360 to 360
-                         degrees against the clock seen from where the axis points to; none when missing
+                         degrees against the clock seen from where the axis points to; [[x, y, z], 40] turns about that
+                         direction. None when missing
           rest           true, which is what the step does
 
         Keys of an aim, which turns the bone by the shortest way; both have to be there:
