@@ -6,10 +6,16 @@ using Darkraise.Imaging;
 namespace Darkraise.Media.Streaming;
 
 /// <summary>Gathers the subtitles of a track, which players of HLS and DASH both take as one file of WebVTT.</summary>
-internal sealed partial class SubtitleFile(string id, int source, MediaTrack track)
+internal sealed partial class SubtitleFile(string id, int source, MediaTrack track, SubtitleFile.Budget budget)
 {
-    /// <summary>The most letters that the cues of a track may have, for they are gathered before they are written.</summary>
-    internal const int MostLetters = 1 << 25;
+    /// <summary>How many letters all subtitles of a package may still have, for they are gathered before they are written.</summary>
+    internal sealed class Budget
+    {
+        internal int Left { get; set; } = 1 << 25;
+    }
+
+    // The largest cue, in bytes. Marks that are escaped make it up to five times as long.
+    private const int MostBytes = 1 << 20;
 
     private readonly StringBuilder _cues = new();
 
@@ -34,15 +40,19 @@ internal sealed partial class SubtitleFile(string id, int source, MediaTrack tra
             end = packet.Duration > 0 ? track.TimeBase.ToTimeSpan(packet.Time + packet.Duration)
             : start < most ? start + unknown
             : start;
+        if (packet.Data.Length > MostBytes)
+            throw new ImageLimitExceededException($"A subtitle has {packet.Data.Length} bytes, and the limit is {MostBytes}.");
         string text = Encoding.UTF8.GetString(packet.Data.Span);
         text = Clean(track.Codec == MediaCodecs.SubRip ? FromSubRip(text) : text);
         if (end <= TimeSpan.Zero || end > most || text.Length == 0)
             return;
-        if (text.Length > MostLetters - _cues.Length)
-            throw new ImageLimitExceededException($"The subtitles of a track have more than {MostLetters} letters.");
+        int before = _cues.Length;
+        if (text.Length > budget.Left)
+            throw new ImageLimitExceededException("The subtitles have more letters than are gathered.");
         Count++;
         End = end > End ? end : End;
         _cues.Append(CultureInfo.InvariantCulture, $"\n{Tell(start)} --> {Tell(end)}\n{text}\n");
+        budget.Left -= _cues.Length - before;
     }
 
     internal byte[] ToBytes(MediaFormat format)

@@ -79,10 +79,22 @@ public static class StreamPackager
         (IReadOnlyList<TimeSpan>? cuts, TimeSpan end) = FindCuts(sources, chosen, options, cancellationToken);
         var writers = new List<SegmentWriter>();
         var texts = new List<SubtitleFile>();
+        var budget = new SubtitleFile.Budget();
         try
         {
             for (int i = 0; i < sources.Count; i++)
-                WriteSource(sources[i], i, chosen[i], new Cuts(cuts, end), options, create, writers, texts, cancellationToken);
+                WriteSource(
+                    sources[i],
+                    i,
+                    chosen[i],
+                    new Cuts(cuts, end),
+                    options,
+                    create,
+                    writers,
+                    texts,
+                    budget,
+                    cancellationToken
+                );
             SegmentWriter[] filled = [.. writers.Where(writer => writer.Segments.Count > 0)];
             if (filled.Length == 0)
                 throw new ArgumentException("The tracks of the sources are empty.", nameof(sources));
@@ -215,6 +227,7 @@ public static class StreamPackager
         Func<string, Stream> create,
         List<SegmentWriter> writers,
         List<SubtitleFile> texts,
+        SubtitleFile.Budget budget,
         CancellationToken cancellationToken
     )
     {
@@ -226,7 +239,7 @@ public static class StreamPackager
         {
             if (track.Kind is not (MediaKind.Video or MediaKind.Audio))
             {
-                ownTexts[track.Index] = new SubtitleFile($"text-{texts.Count + 1}", index, track);
+                ownTexts[track.Index] = new SubtitleFile($"text-{texts.Count + 1}", index, track, budget);
                 texts.Add(ownTexts[track.Index]);
                 continue;
             }

@@ -386,9 +386,10 @@ public class StreamPackagerTests
             Data = Encoding.UTF8.GetBytes(new string('&', 1 << 20)),
             Duration = 1,
         };
-        text = text with { Packets = [.. Enumerable.Range(0, 7).Select(i => packet with { Time = i, DecodeTime = i })] };
-        byte[] file = SampleTracks.Write(MediaFormat.Matroska, null, SampleTracks.Create(MediaCodecs.H264, 1), text);
+        text = text with { Packets = [.. Enumerable.Range(0, 4).Select(i => packet with { Time = i, DecodeTime = i })] };
+        byte[] file = SampleTracks.Write(MediaFormat.Matroska, null, SampleTracks.Create(MediaCodecs.H264, 1), text, text);
 
+        // Neither track is too long alone.
         Assert.Throws<ImageLimitExceededException>(() => Create(s_short, file));
     }
 
