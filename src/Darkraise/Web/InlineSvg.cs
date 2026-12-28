@@ -202,6 +202,8 @@ internal sealed partial class InlineSvg
     {
         if (depth > WebLimits.MaxTreeDepth || Skipped.Contains(element.LocalName) || !IsName(element.LocalName))
             return;
+        if (IsPastCopies())
+            return;
         (Inheritance? has, Inheritance? around) = (_has, _around);
         if (has is not null)
             (_has, _around) = (Inherit(_styles.GetComputedStyle(element), has), has);

@@ -32,6 +32,10 @@ internal sealed partial class InlineSvg
     private Inheritance? _has;
     private Inheritance? _around;
 
+    // Copies of copies multiply: the most elements one svg draws through use elements.
+    private const int MostCopied = 100_000;
+    private int _written;
+
     // The elements being copied, each inside the one before.
     private readonly List<HtmlElement> _copied = [];
 
@@ -98,6 +102,14 @@ internal sealed partial class InlineSvg
             SvgGeometry.TryLength(style, "use", CssProperties.Find(name)!, view, out float? length)
                 ? length ?? 0
                 : SvgReader.Length(use.GetAttributeValue(name), whole, style.FontSize) ?? 0;
+    }
+
+    private bool IsPastCopies()
+    {
+        if (_has is null || ++_written <= MostCopied)
+            return false;
+        Report("An SVG draws more than 100,000 elements through use elements: the rest are not shown.");
+        return true;
     }
 
     private bool Holds(HtmlElement target, HtmlElement use)

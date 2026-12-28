@@ -101,20 +101,16 @@ public sealed partial class InlineSvgTests
     }
 
     [Fact]
-    public void Copies_of_copies_end_at_the_size_a_document_may_have()
+    public void Copies_of_copies_end_at_a_number_of_elements()
     {
         string bomb = "<svg width=0 height=0><rect id=u0 width=1 height=1 />";
         for (int i = 1; i <= 30; i++)
             bomb += $"<g id=u{i}><use href='#u{i - 1}' /><use href='#u{i - 1}' /></g>";
-        var rasterizer = new RecordingRasterizer();
-        (WebPage page, ManualWebHost host) = Load(bomb + "</svg><svg width=40 height=40><use href='#u30' /></svg>", rasterizer);
-        using (page)
-        {
-            page.Update();
-            host.RunUntilIdle();
-            Assert.DoesNotContain(rasterizer.Calls, call => call.Item2.Width == 40);
-            Assert.NotEmpty(page.Report.Items);
-        }
+
+        string document = Serialized(bomb + "</svg><svg width=40 height=40><use href='#u30' /></svg>", out string[] issues);
+
+        Assert.InRange(Regex.Count(document, "<rect"), 1_000, 100_000);
+        Assert.Contains("An SVG draws more than 100,000 elements through use elements: the rest are not shown.", issues);
     }
 
     // The document drawn for an svg of 40 by 40 pixels after what a page starts with.
