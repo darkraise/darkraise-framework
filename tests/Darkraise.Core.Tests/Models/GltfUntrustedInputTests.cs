@@ -243,6 +243,40 @@ public sealed class GltfUntrustedInputTests
         Assert.Throws<ModelLimitExceededException>(() => Read(file));
     }
 
+    // Without a buffer view an accessor stands for zeros, so its count costs the file nothing.
+    [Fact]
+    public void Read_CountsWhatSkinsAndClipsTake()
+    {
+        const int Many = 100_000_000;
+        byte[] skin = Json(
+            $$"""{ "asset": { "version": "2.0" }, "nodes": [{}], "accessors": [{ "componentType": 5126, "type": "MAT4", "count": {{Many}} }], "skins": [{ "joints": [0], "inverseBindMatrices": 0 }] }"""
+        );
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        ModelSkin read = Assert.Single(Read(skin).Skins);
+        Assert.Equal(1, read.InverseBindMatrices.Count);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 1024 * 1024);
+        Assert.Throws<ModelLimitExceededException>(() =>
+            Read(skin, new ModelReadOptions { Limits = new ModelLimits { MaxBufferBytes = 63 } })
+        );
+
+        // One key for each of the two accessors: 4 bytes and 12, however many channels name them.
+        const string Channel = """{ "sampler": 0, "target": { "node": 0, "path": "translation" } }""";
+        byte[] Clip(int count) =>
+            Json(
+                $$"""{ "asset": { "version": "2.0" }, "nodes": [{}], "accessors": [{ "componentType": 5126, "type": "SCALAR", "count": {{count}} }, { "componentType": 5126, "type": "VEC3", "count": {{count}} }], "animations": [{ "samplers": [{ "input": 0, "output": 1 }], "channels": [{{Channel}}, {{Channel}}] }] }"""
+            );
+        Model clip = Read(Clip(1), new ModelReadOptions { Limits = new ModelLimits { MaxBufferBytes = 16 } });
+        Assert.Equal(2, Assert.Single(clip.Animations).Channels.Count);
+        Assert.Throws<ModelLimitExceededException>(() =>
+            Read(Clip(1), new ModelReadOptions { Limits = new ModelLimits { MaxBufferBytes = 15 } })
+        );
+        before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<ModelLimitExceededException>(() =>
+            Read(Clip(Many), new ModelReadOptions { Limits = new ModelLimits { MaxBufferBytes = Many } })
+        );
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 1024 * 1024);
+    }
+
     [Fact]
     public void Read_RefusesAHugeGlbBinaryBufferBeforeAllocatingIt()
     {
@@ -318,10 +352,11 @@ public sealed class GltfUntrustedInputTests
         $$"""{ "bufferView": 0, "componentType": 5126, "count": {{count}}, "type": "VEC3" }""";
 
     // The sparse indices are one byte, at the start of view 1.
-    private static string Sparse(int count) => $$"""
-        { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
-          "sparse": { "count": {{count}}, "indices": { "bufferView": 1, "componentType": 5121 }, "values": { "bufferView": 0 } } }
-        """;
+    private static string Sparse(int count) =>
+        $$"""
+            { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+              "sparse": { "count": {{count}}, "indices": { "bufferView": 1, "componentType": 5121 }, "values": { "bufferView": 0 } } }
+            """;
 
     private static byte[] Model(
         string buffer,

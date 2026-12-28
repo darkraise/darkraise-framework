@@ -76,6 +76,10 @@ public sealed class GltfReader : IModelReader
         private readonly ModelBudget _budget = new(options.Limits);
         private GltfFiles _files = null!;
         private long _reducedVertices;
+
+        // A clip's channels share their keys as a rule, so each accessor is read and charged once.
+        private readonly Dictionary<int, float[]> _keyTimes = [];
+        private readonly Dictionary<int, float[]> _keyValues = [];
         private GltfBuffers _buffers = null!;
 
         public Model Load()
@@ -571,16 +575,15 @@ public sealed class GltfReader : IModelReader
                 if (joints.Count == 0)
                     throw Malformed("a skin has no joints.");
 
+                _budget.BufferBytes(joints.Count * 64L);
                 var binds = new Matrix4x4[joints.Count];
                 if (Index(skin, "inverseBindMatrices", _buffers.AccessorCount) is { } accessor)
                 {
                     (int count, string type) = _buffers.Describe(accessor);
                     if (type != "MAT4" || count < joints.Count)
                         throw Malformed($"accessor {accessor} does not hold {joints.Count} inverse bind matrices.");
-                    float[] values = _buffers.ReadFloats(accessor, 16);
-                    System
-                        .Runtime.InteropServices.MemoryMarshal.Cast<float, Matrix4x4>(values.AsSpan(0, joints.Count * 16))
-                        .CopyTo(binds);
+                    float[] values = _buffers.ReadFloats(accessor, 16, joints.Count);
+                    System.Runtime.InteropServices.MemoryMarshal.Cast<float, Matrix4x4>(values.AsSpan()).CopyTo(binds);
                 }
                 else
                 {
@@ -708,26 +711,42 @@ public sealed class GltfReader : IModelReader
             (int keys, string inputType) = _buffers.Describe(input);
             if (inputType != "SCALAR")
                 throw Malformed($"animation input accessor {input} is {inputType}.");
-            float[] times = _buffers.ReadFloats(input, 1);
-            for (int k = 1; k < times.Length; k++)
-            {
-                if (!(times[k] > times[k - 1]))
-                    throw Malformed($"animation input accessor {input} does not increase.");
-            }
-
+            float[] times = KeyTimes(input, keys);
             bool weights = path == AnimationPath.Weights;
             (int count, string outputType) = _buffers.Describe(output);
             long perKey = (interpolation == AnimationInterpolation.CubicSpline ? 3 : 1) * (weights ? width : 1);
             if (outputType != (weights ? "SCALAR" : $"VEC{width}") || count != keys * perKey)
                 throw Malformed($"animation output accessor {output} does not hold {keys * perKey} {path} values.");
+            int components = weights ? 1 : width;
+            if (!_keyValues.TryGetValue(output, out float[]? values))
+            {
+                _budget.BufferBytes((long)count * components * sizeof(float));
+                _keyValues[output] = values = _buffers.ReadFloats(output, components);
+            }
+
             return new AnimationChannel
             {
                 Node = node,
                 Path = path,
                 Interpolation = interpolation,
                 Times = times,
-                Values = _buffers.ReadFloats(output, weights ? 1 : width),
+                Values = values,
             };
+        }
+
+        private float[] KeyTimes(int input, int keys)
+        {
+            if (_keyTimes.TryGetValue(input, out float[]? times))
+                return times;
+            _budget.BufferBytes((long)keys * sizeof(float));
+            times = _buffers.ReadFloats(input, 1);
+            for (int k = 1; k < times.Length; k++)
+            {
+                if (!(times[k] > times[k - 1]))
+                    throw Malformed($"animation input accessor {input} does not increase.");
+            }
+
+            return _keyTimes[input] = times;
         }
 
         // A list keeps whole triangles; a strip alternates its winding so every triangle faces the same way; a fan

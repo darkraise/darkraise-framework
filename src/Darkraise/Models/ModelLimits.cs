@@ -36,7 +36,7 @@ public sealed record ModelLimits
     /// <summary>The most indices (three per triangle), over every primitive.</summary>
     public long MaxIndices { get; init; } = 150_000_000;
 
-    /// <summary>The most bytes of binary buffers loaded.</summary>
+    /// <summary>The most bytes of binary buffers loaded, with what is read from them for skins and clips.</summary>
     public long MaxBufferBytes { get; init; } = 2_147_483_647;
 
     /// <summary>The most images.</summary>
