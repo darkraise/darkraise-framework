@@ -388,7 +388,8 @@ public static class PolygonFormat
         it was reduced. Both have to lie on the same place. How metallic the other is does not count. The normal map is for
         tangents as MikkTSpace gives them, green points up the picture. A mesh without normals gets the other's, with an
         edge where that has one. Colours of the other's points, its first colour layer, are in the picture too, so the mesh
-        loses its own colour layers. The pictures its faces use may have 268435456 pixels together. --colour, --normals and --mask write the pictures.
+        loses its own colour layers. The pictures its faces use may have 268435456 pixels together. --colour, --normals and
+        --mask write the pictures.
           do             "bake"
           from           the name the other mesh is kept under. It has to be there
           size           1 to 8192, the side of the pictures in texels. It has to be there
@@ -485,7 +486,8 @@ public static class PolygonFormat
           neck           where the neck begins: at the height of the collar bones' inner ends, also where a chin or a collar
                          hides it
           head           where the skull sits on the neck, at the height of the jaw's corners
-          LeftShoulder   the middle of the shoulder's joint. So LeftElbow, LeftWrist and Right… for the others
+          LeftShoulder   the middle of the shoulder's joint. So LeftElbow, and LeftWrist where the arm is narrowest before the
+                         hand, and Right… for the others
           LeftHip        where the thigh turns, inside the pelvis: close under the belt, and 6 to 10 of 100 of the figure's
                          height above the place where the trousers part, which looks like it and is too low. So Right…
           LeftKnee       behind the middle of the kneecap
@@ -495,10 +497,13 @@ public static class PolygonFormat
 
         Marks of fingers, in the same step or in as many behind it as there are pictures. A picture shows them side by side, with
         a gap between: for arms that are out one from above, for arms that hang one from before and beside, turned by 45 to 70
-        until the gaps are there, each with a box round the hand, "size" 1000 or more and "room" 1. A thumb that lies under
-        the index finger gets a picture of its own, such as from before with up 36. A joint lies in the middle of the
-        first thing that the picture shows at the mark, so a hand may hang before a leg. A hand of which nothing is marked is
-        mirrored from the other when it has no fingers yet; so one hand is enough, and to mark both give each its steps:
+        until the gaps are there, the right hand by as much below 0. Each has a box round the hand, "size" 1000 or more and
+        "room" 1. A thumb that lies under the index finger gets a picture of its own: for arms that are out from before with up
+        36, for arms that hang with a smaller turn. A joint lies in the middle of the first thing that the picture shows at
+        the mark, so a hand may hang before a leg; an index knuckle marked where the web of the thumb begins lies too low. A hand
+        of which nothing is marked is mirrored from the other when it has no fingers yet; so one hand is enough, and to mark both
+        give each its steps. That holds for one step: what a later step marks on the first hand is not mirrored any more, so mark
+        those fingers on the other hand too:
           LeftIndexKnuckle, LeftIndexTip    the knuckle that stands out on the back of the hand, about half the way from the
                          wrist to the middle finger's end and well behind the skin between the fingers; and the finger's end;
                          both or none. So Middle, Ring, Pinky, and Right…
@@ -514,8 +519,10 @@ public static class PolygonFormat
 
         Step weights: finds how much each point goes with which bone, from where the bones lie in the figure. A place goes with
         the bone that has the shortest way to it inside the figure, so the top of a skirt goes with the hips and its hem with
-        the thigh that is near, and at a joint one bone passes smoothly into the next. Weights that were there go. A piece that touches nothing goes
-        with the bone nearest to it. Do it while the figure stands with its arms off its body, before pose, soften and reduce.
+        the thigh that is near, and at a joint one bone passes smoothly into the next. Weights that were there go. A
+        place that hangs together with no bone goes with the nearest one: a button does well so, while something large that
+        floats, such as a hammer beside its figure, goes with several bones and tears. Leave such things out with leave or cut.
+        Do it while the figure stands with its arms off its body, before pose, soften and reduce.
           do             "weights"
           bones          1 to 4, how many bones a point goes with at most; 4 when missing
 
@@ -545,13 +552,17 @@ public static class PolygonFormat
         2. Write the dots of the marks down. A joint is in the middle of its limb, not on its rim, and under the clothes.
         3. Add skeleton and weights, a view with "bones": true from the front and one from the side, and one or two with a pose
            that bends elbows and knees by 60 or more. Look at them: a bone beside its limb, or a limb that bends beside its
-           joint, is a mark to be moved.
+           joint, is a mark to be moved. The one from the side shows the depth: hair, fur or a cape right behind a joint counts
+           as body and pulls it back. Then mark on a view from the front with "up" 20 to 30 or -20 to -30, and "room" 1.35 so that
+           all is in it, where the line through the joint misses the hair.
         4. Fingers last: a view of the hand, a step skeleton with their marks before weights, and views on the hand with
            "bones": true from two sides, for from one side a bone in the wrong depth looks right; and one with the fingers bent.
-        A file has up to 16 views; the ones that only check may stand in a file of their own.
+        A file has up to 16 views, those that the steps name among them; the ones that only check may stand in a second file with
+        the same steps.
 
         For a box: its shares go from the figure's right, front and floor. On a front picture as in the example with "fit": "front"
-        and the usual room, a figure higher than wide has its floor at 976 of 1000 dots and its top at 24.
+        and the usual room, a figure higher than wide has its floor at 976 of 1000 dots and its top at 24. Where the view is turned,
+        the shares from the front count too: read off a picture from the side how far back the hand hangs, or it leaves the box.
 
         For a pose that checks: LeftForeArm ["z", -70] when the arms are out and ["x", -70] when they hang, LeftHandIndex1 to 3
         ["y", 45], LeftUpLeg ["x", -50], LeftLeg ["x", 70], Neck ["x", 20]. On the right z and y have the other sign, x the same.
