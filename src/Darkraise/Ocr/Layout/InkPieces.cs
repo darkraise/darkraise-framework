@@ -20,11 +20,30 @@ internal static class InkPieces
             return (ink, pieces);
         List<RectI> added = Find(light, page.Width, cancellationToken);
         double letter = PageLayout.FindLetterHeight([.. pieces, .. added]);
+        // A small dark box with light text is as large as a letter, and has to go for its text to be found.
+        var boxes = new HashSet<RectI>();
+        var lights = new PieceIndex(added.Where(piece => PageLayout.IsLetter(piece, letter) && !IsBox(piece)), letter);
+        foreach (RectI box in pieces.Where(IsAroundText).ToArray())
+        {
+            for (int y = box.Y; y < box.Bottom; y++)
+                ink.AsSpan(y * page.Width + box.X, box.Width).Clear();
+            boxes.Add(box);
+        }
+
+        pieces.RemoveAll(boxes.Contains);
+        var around = new PieceIndex(boxes, letter);
+
         // The holes in dark letters look like light letters, and so does the paper between and around them.
         var dark = new PieceIndex(pieces.Where(piece => PageLayout.IsLetter(piece, letter)), letter);
         foreach (RectI piece in added)
         {
-            if (piece.Height > 5 * letter || piece.Width > 25 * letter || IsBox(piece) || dark.AnyIn(Widen(piece)))
+            if (
+                piece.Height > 5 * letter
+                || piece.Width > 25 * letter
+                || IsBox(piece)
+                || dark.AnyIn(Widen(piece))
+                || IsBeside(piece)
+            )
                 continue;
             pieces.Add(piece);
             for (int y = piece.Y; y < piece.Bottom; y++)
@@ -36,15 +55,27 @@ internal static class InkPieces
         static RectI Widen(RectI piece) =>
             new(Math.Max(piece.X - 2, 0), Math.Max(piece.Y - 2, 0), piece.Width + 4, piece.Height + 4);
 
-        // The empty cell of a table.
-        bool IsBox(RectI piece)
+        // The paper beside a dark box is no light letter either.
+        bool IsBeside(RectI piece) => around.AnyIn(Widen(piece), box => RectI.Intersect(box, piece) != piece);
+
+        bool IsAroundText(RectI piece)
         {
-            if (piece.Width < 0.5 * letter || piece.Height < 0.5 * letter)
-                return false;
+            const int LeastLetters = 2;
+            return PageLayout.IsLetter(piece, letter)
+                && piece.Width > 1.2 * piece.Height
+                && lights.CountIn(piece, LeastLetters) == LeastLetters
+                && Filled(ink, piece) > 0.6;
+        }
+
+        // The empty cell of a table.
+        bool IsBox(RectI piece) => piece.Width >= 0.5 * letter && piece.Height >= 0.5 * letter && Filled(light, piece) > 0.9;
+
+        double Filled(byte[] map, RectI piece)
+        {
             long filled = 0;
             for (int y = piece.Y; y < piece.Bottom; y++)
-                filled += light.AsSpan(y * page.Width + piece.X, piece.Width).Count((byte)1);
-            return filled > 0.9 * piece.Width * piece.Height;
+                filled += map.AsSpan(y * page.Width + piece.X, piece.Width).Count((byte)1);
+            return (double)filled / Math.BigMul(piece.Width, piece.Height);
         }
     }
 

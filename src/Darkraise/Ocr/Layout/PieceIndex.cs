@@ -22,12 +22,34 @@ internal sealed class PieceIndex
         }
     }
 
-    /// <summary>Whether one of the pieces shares something with a rectangle.</summary>
-    internal bool AnyIn(RectI other)
+    /// <summary>Counts the pieces that lie in a rectangle, up to a number that is enough.</summary>
+    internal int CountIn(RectI other, int enough)
+    {
+        int count = 0;
+        foreach ((int X, int Y) tile in TilesOf(other))
+        {
+            if (!_tiles.TryGetValue(tile, out List<RectI>? own))
+                continue;
+            foreach (RectI piece in own)
+            {
+                // A piece on several tiles counts on its first.
+                if (RectI.Intersect(piece, other) == piece && (piece.X / _size, piece.Y / _size) == tile && ++count == enough)
+                    return count;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Whether one of the pieces shares something with a rectangle, and is one that counts.</summary>
+    internal bool AnyIn(RectI other, Predicate<RectI>? counts = null)
     {
         foreach ((int, int) tile in TilesOf(other))
         {
-            if (_tiles.TryGetValue(tile, out List<RectI>? own) && own.Exists(piece => !RectI.Intersect(piece, other).IsEmpty))
+            if (
+                _tiles.TryGetValue(tile, out List<RectI>? own)
+                && own.Exists(piece => !RectI.Intersect(piece, other).IsEmpty && counts?.Invoke(piece) is not false)
+            )
                 return true;
         }
 

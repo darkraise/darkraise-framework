@@ -17,6 +17,7 @@ internal sealed class CharacterSet
 
     private const int DigitFlag = 8;
     private const int MaxCharacters = 1 << 17;
+    private const int MaxLine = 1 << 12;
 
     // Scripts that are written without spaces.
     private static readonly HashSet<string> s_unspaced = new(StringComparer.Ordinal)
@@ -32,18 +33,21 @@ internal sealed class CharacterSet
 
     internal CharacterSet(ReadOnlySpan<byte> part)
     {
-        string[] lines = Encoding.UTF8.GetString(part).Split('\n');
         if (
-            !int.TryParse(lines[0].AsSpan().Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int count)
+            !int.TryParse(TakeLine(ref part).Trim((byte)'\r'), NumberStyles.None, CultureInfo.InvariantCulture, out int count)
             || count is <= 0 or > MaxCharacters
-            || count > lines.Length - 1
+            || count > part.Count((byte)'\n') + 1
         )
             throw new MalformedFileException("The OCR model is damaged: its characters cannot be read.");
         _characters = new ModelCharacter[count];
         IsSpaceDelimited = true;
         for (int i = 0; i < count; i++)
         {
-            string[] fields = lines[i + 1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            ReadOnlySpan<byte> line = TakeLine(ref part);
+            // Its text, properties, sizes and script, and what is not needed.
+            string[] fields = Encoding
+                .UTF8.GetString(line[..Math.Min(line.Length, MaxLine)])
+                .Split(' ', 5, StringSplitOptions.RemoveEmptyEntries);
             if (
                 fields.Length < 2
                 || !int.TryParse(fields[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int properties)
@@ -61,6 +65,14 @@ internal sealed class CharacterSet
             if (name is "Han" or "Katakana" or "Thai")
                 IsSpaceDelimited = false;
         }
+    }
+
+    private static ReadOnlySpan<byte> TakeLine(ref ReadOnlySpan<byte> rest)
+    {
+        int end = rest.IndexOf((byte)'\n');
+        ReadOnlySpan<byte> line = end < 0 ? rest : rest[..end];
+        rest = end < 0 ? [] : rest[(end + 1)..];
+        return line;
     }
 
     internal int Count => _characters.Length;

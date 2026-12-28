@@ -30,11 +30,12 @@ internal sealed class Lstm(int inputs, WeightMatrix[] gates, bool isSummary) : L
             leave = new float[_states];
         for (int y = 0; y < input.Height; y++)
         {
-            run.CancellationToken.ThrowIfCancellationRequested();
             state.AsSpan().Clear();
             last.AsSpan().Clear();
             for (int x = 0; x < input.Width; x++)
             {
+                if (x % PlacesPerCheck == 0)
+                    run.CancellationToken.ThrowIfCancellationRequested();
                 int place = y * input.Width + x;
                 source.Copy(0, 0, input, place);
                 source.Write(0, inputs, last);

@@ -5,6 +5,9 @@ namespace Darkraise.Ocr.Network;
 /// <summary>A step of a network, after the classes of the same names in Tesseract 5.5.0.</summary>
 internal abstract class Layer
 {
+    /// <summary>How many places of a line go by before a layer looks whether it should end.</summary>
+    protected const int PlacesPerCheck = 16;
+
     /// <summary>How many features it takes; 0 when any number will do.</summary>
     internal abstract int Inputs { get; }
 
@@ -173,7 +176,10 @@ internal sealed class Series(Layer[] layers) : Layer
 
     internal override int Outputs => layers[^1].Outputs;
 
-    internal override int WidthDivisor { get; } = layers.Aggregate(1, (all, layer) => checked(all * layer.WidthDivisor));
+    internal override int WidthDivisor { get; } =
+        (int)
+            // Far above what is allowed, which who reads the model checks.
+            layers.Aggregate(1L, (all, layer) => Math.Min(all * layer.WidthDivisor, int.MaxValue));
 
     internal override FeatureMap Run(FeatureMap input, NetworkRun run)
     {
@@ -188,7 +194,7 @@ internal sealed class Parallel(Layer[] layers) : Layer
 {
     internal override int Inputs => layers[0].Inputs;
 
-    internal override int Outputs { get; } = layers.Aggregate(0, (all, layer) => checked(all + layer.Outputs));
+    internal override int Outputs { get; } = (int)Math.Min(layers.Sum(layer => (long)layer.Outputs), int.MaxValue);
 
     internal override int WidthDivisor => layers[0].WidthDivisor;
 
@@ -237,7 +243,7 @@ internal sealed class FullyConnected(WeightMatrix weights, ActivationKind activa
         var line = new float[Outputs];
         for (int place = 0; place < input.Count; place++)
         {
-            if (place % input.Width == 0)
+            if (place % PlacesPerCheck == 0)
                 run.CancellationToken.ThrowIfCancellationRequested();
             weights.Multiply(input, place, line);
             switch (activation)

@@ -37,7 +37,9 @@ a tab between them.
   `Rotation` says by how much. `FindRotation = false` turns the search off.
 - Light text on dark paper, shaded paper and noise are read. Lines should be at least 20 pixels high; 300 dots per inch are good.
 - `MinimumConfidence` leaves out what the network is not sure of, which is mostly what it reads into photographs.
-- `MaxPixels` bounds the picture. A page of 1640 by 2320 pixels takes about 0.3 s on 24 cores, or 20 ms for each line on one.
+- `Darkraise.Pdf.Ocr` makes searchable PDF files of scans (`src/Darkraise/Pdf/README.md`).
+- `MaxPixels` bounds the picture, and one with more than four million specks, as fine dithering has, is refused.
+  A page of 1640 by 2320 pixels takes about 0.3 s on 24 cores, or 20 ms for each line on one.
 
 Not done: vertical lines, as in Japanese books, handwriting, and formulas.
 

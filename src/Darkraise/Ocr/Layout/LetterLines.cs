@@ -10,8 +10,11 @@ internal sealed class LetterLines(double letterHeight)
     private const double LeastOverlap = 0.45;
     private const double SameOverlap = 0.5;
 
-    // How high an accent is and how far from its letter, in heights of the letter, and how many of them have a letter.
+    // How high an accent is and how far from its letter, in heights of the letter, how many there are for each letter, and how
+    // many of them have a letter. A smaller line of text beside a large one is further away, or has more letters.
     private const double MostAccent = 0.7;
+    private const double MostGap = 0.3;
+    private const double MostAccents = 0.7;
     private const double LeastOver = 0.8;
 
     private readonly Dictionary<int, List<LetterLine>> _shelves = [];
@@ -86,12 +89,14 @@ internal sealed class LetterLines(double letterHeight)
     internal void JoinAccents()
     {
         LetterLine[] lines = [.. All];
+        var gone = new bool[lines.Length];
         for (int i = 0; i < lines.Length; i++)
         {
             foreach (int beside in (int[])[i + 1, i - 1])
             {
-                if (beside < 0 || beside >= lines.Length || !IsAccents(lines[i], lines[beside]))
+                if (beside < 0 || beside >= lines.Length || gone[beside] || !IsAccents(lines[i], lines[beside]))
                     continue;
+                gone[i] = true;
                 lines[beside].Letters.AddRange(lines[i].Letters);
                 _shelves[ShelfOf(lines[i].Middle)].Remove(lines[i]);
                 break;
@@ -102,7 +107,7 @@ internal sealed class LetterLines(double letterHeight)
     private static bool IsAccents(LetterLine accents, LetterLine line)
     {
         double height = line.Bottom - line.Top;
-        if (accents.Bottom - accents.Top > MostAccent * height || accents.Letters.Count > line.Letters.Count)
+        if (accents.Bottom - accents.Top > MostAccent * height || accents.Letters.Count > MostAccents * line.Letters.Count)
             return false;
         RectI[] letters = [.. line.Letters.OrderBy(letter => letter.X)];
         int at = 0,
@@ -114,7 +119,7 @@ internal sealed class LetterLines(double letterHeight)
             if (
                 at < letters.Length
                 && letters[at].X < accent.Right
-                && Math.Max(letters[at].Y - accent.Bottom, accent.Y - letters[at].Bottom) < MostAccent * height
+                && Math.Max(letters[at].Y - accent.Bottom, accent.Y - letters[at].Bottom) < MostGap * height
             )
                 over++;
         }

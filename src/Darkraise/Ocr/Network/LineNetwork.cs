@@ -47,7 +47,7 @@ internal sealed class LineNetwork
 
     internal int LabelCount => _network.Outputs;
 
-    /// <summary>Reads a line; null when it is too small to have any text.</summary>
+    /// <summary>Reads a line; null when it is too small, or too long for its height, to have any text.</summary>
     /// <param name="line">The line, dark on light.</param>
     /// <param name="invertThreshold">When the mean likelihood is below it, the line is read light on dark too; 0 never.</param>
     /// <param name="cancellationToken">Ends the reading.</param>
@@ -56,7 +56,7 @@ internal sealed class LineNetwork
         int height = _height == 0 ? Math.Min(line.Height, MaxFreeHeight) : _height;
         float factor = (float)height / line.Height;
         if (factor * line.Width > MaxWidth)
-            throw new ImageLimitExceededException("The line is longer than any text is.");
+            return null;
         LineImage scaled = LineScaler.Scale(line, factor);
         int divisor = _network.WidthDivisor;
         if (scaled.Width < divisor || scaled.Height < divisor)

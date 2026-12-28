@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -56,34 +57,57 @@ internal sealed class PageReader(LineReader[] models, TextRecognizerOptions opti
                 new PageLine(all, 0),
                 ReadLine(page.Pixels)
             );
-            return new RecognizedPage(line is null ? [] : [new RecognizedBlock([line], line.Bounds)], 0);
+            return ToPage(line is null ? [] : [new RecognizedBlock { Lines = [line], Bounds = line.Bounds }], 0);
         }
 
         Plan plan = FindUpright(page);
         PageLine[] lines = [.. plan.Blocks.SelectMany(block => block)];
         var found = new RecognizedLine?[lines.Length];
-        System.Threading.Tasks.Parallel.For(
-            0,
-            lines.Length,
-            _parallel,
-            i =>
-            {
-                RectI crop = Pad(lines[i].Bounds, plan.Page);
-                found[i] = ToLine(plan.Page, plan.Ink, crop, lines[i], ReadLine(Cut(plan, crop)));
-            }
-        );
+        try
+        {
+            System.Threading.Tasks.Parallel.For(
+                0,
+                lines.Length,
+                _parallel,
+                i =>
+                {
+                    RectI crop = Pad(lines[i].Bounds, plan.Page);
+                    found[i] = ToLine(plan.Page, plan.Ink, crop, lines[i], ReadLine(Cut(plan, crop)));
+                }
+            );
+        }
+        catch (AggregateException all)
+        {
+            ExceptionDispatchInfo.Throw(all.Flatten().InnerExceptions[0]);
+        }
+
         var blocks = new List<RecognizedBlock>();
         int next = 0;
         foreach (List<PageLine> block in plan.Blocks)
         {
-            RecognizedLine[] own = [.. found.AsSpan(next, block.Count).ToArray().OfType<RecognizedLine>()];
-            next += block.Count;
-            if (own.Length > 0)
-                blocks.Add(new RecognizedBlock(own, Around(own.Select(line => line.Bounds))));
+            int from = next;
+            var own = new List<RecognizedLine>();
+            bool isRowOpen = false;
+            foreach (RecognizedLine? line in found.AsSpan(next, block.Count))
+            {
+                // The first cell with text begins the row.
+                isRowOpen &= block[next - from].IsCell;
+                next++;
+                if (line is null)
+                    continue;
+                own.Add(line.IsCell && !isRowOpen ? line with { IsCell = false } : line);
+                isRowOpen = true;
+            }
+
+            if (own.Count > 0)
+                blocks.Add(new RecognizedBlock { Lines = own, Bounds = Around(own.Select(line => line.Bounds)) });
         }
 
-        return new RecognizedPage(blocks, plan.Rotation);
+        return ToPage(blocks, plan.Rotation > 180 ? plan.Rotation - 360 : plan.Rotation);
     }
+
+    private static RecognizedPage ToPage(List<RecognizedBlock> blocks, double rotation) =>
+        new() { Blocks = blocks, Rotation = rotation };
 
     private Plan FindUpright(PageImage page)
     {
@@ -107,7 +131,7 @@ internal sealed class PageReader(LineReader[] models, TextRecognizerOptions opti
         // What was turned to the right to be upright, lay to the left.
         double rotation = quarters == 0 ? 0 : 360 - 90 * quarters;
         (byte[] ink, List<RectI> pieces, double letter) = FindPieces(page.Pixels);
-        double skew = PageSkew.Find([.. pieces.Where(piece => PageLayout.IsLetter(piece, letter))], letter);
+        double skew = PageSkew.Find([.. pieces.Where(piece => PageLayout.IsLetter(piece, letter))], letter, cancellationToken);
         // Less than this no line shows.
         if (
             Math.Abs(Math.Tan(skew * Math.PI / 180)) * page.Pixels.Width > 0.1 * letter
@@ -135,7 +159,17 @@ internal sealed class PageReader(LineReader[] models, TextRecognizerOptions opti
             cancellationToken
         );
         foreach (List<PageLine> block in blocks)
-            block.RemoveAll(line => line.Bounds.Width > MostHeights * line.Bounds.Height);
+        {
+            for (int i = block.Count - 1; i >= 0; i--)
+            {
+                if (block[i].Bounds.Width <= MostHeights * block[i].Bounds.Height)
+                    continue;
+                if (!block[i].IsCell && i + 1 < block.Count)
+                    block[i + 1] = block[i + 1] with { IsCell = false };
+                block.RemoveAt(i);
+            }
+        }
+
         return blocks;
     }
 
@@ -272,24 +306,32 @@ internal sealed class PageReader(LineReader[] models, TextRecognizerOptions opti
         {
             ReadWord word = reading.Words[places[i]];
             double confidence = ToConfidence(word.Certainty);
-            string text = content[places[i]].ToString();
-            if (string.IsNullOrWhiteSpace(text))
+            string text = content[places[i]].ToString().Trim();
+            if (text.Length == 0)
                 continue;
             // Between two words that were beside each other, the one more to the right knows.
             bool isAfterSpace =
                 i > 0
                 && (Math.Abs(places[i] - places[i - 1]) != 1 || reading.Words[Math.Max(places[i], places[i - 1])].IsAfterSpace);
             words.Add(
-                new RecognizedWord(
-                    text,
-                    page.ToPictureBounds(BoundsOf(word, crop, line.Bounds, page, ink)),
-                    confidence,
-                    isAfterSpace
-                )
+                new RecognizedWord
+                {
+                    Text = text,
+                    Bounds = page.ToPictureBounds(BoundsOf(word, crop, line.Bounds, page, ink)),
+                    Confidence = confidence,
+                    IsAfterSpace = isAfterSpace,
+                }
             );
         }
 
-        return words.Count == 0 ? null : new RecognizedLine(words, Around(words.Select(word => word.Bounds)), line.IsCell);
+        return words.Count == 0
+            ? null
+            : new RecognizedLine
+            {
+                Words = words,
+                Bounds = Around(words.Select(word => word.Bounds)),
+                IsCell = line.IsCell,
+            };
     }
 
     // The network tells only about where a word begins and ends; the ink tells the rest.

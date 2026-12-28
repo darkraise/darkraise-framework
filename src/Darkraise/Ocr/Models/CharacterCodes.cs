@@ -10,6 +10,8 @@ internal sealed class CharacterCodes
 {
     internal const int MaxLength = 9;
 
+    private const int MaxPrefixes = 1 << 18;
+
     private readonly HashSet<int> _shared = [];
 
     // All that begins with the same labels, and what can follow. The root has no labels.
@@ -33,6 +35,7 @@ internal sealed class CharacterCodes
         int count = reader.ReadCount(5);
         if (count > characters)
             throw new MalformedFileException("The OCR model is damaged: it has labels for characters it does not know.");
+        int prefixes = 0;
         for (int i = 0; i < count; i++)
         {
             reader.ReadByte();
@@ -49,7 +52,12 @@ internal sealed class CharacterCodes
                 if (length > 1)
                     _shared.Add(label);
                 if (!prefix.After.TryGetValue(label, out Prefix? after))
+                {
+                    if (++prefixes > MaxPrefixes)
+                        throw new ImageLimitExceededException("The OCR model has more labels than any language needs.");
                     prefix.After.Add(label, after = new Prefix());
+                }
+
                 List<int> list = at == length - 1 ? prefix.Final : prefix.Next;
                 if (!list.Contains(label))
                     list.Add(label);

@@ -1,6 +1,7 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Ocr;
+using Darkraise.Ocr.Models;
 using Darkraise.Testing;
 using Layers = Darkraise.Tests.Ocr.TinyModel.Layers;
 
@@ -133,6 +134,51 @@ public sealed class HostileModelTests
                 TestContext.Current.CancellationToken
             )
         );
+    }
+
+    [Theory]
+    [InlineData("Series")]
+    [InlineData("Parallel")]
+    public void Sizes_that_do_not_fit_a_number_are_refused(string kind)
+    {
+        // Each gives 65,535 features, or makes the line that much narrower.
+        byte[] layer = kind == "Series" ? Layers.Block("Maxpool", 1, 65_535, 1) : Layers.Block("Reconfig", 1, 65_535, 1);
+
+        Refuse(new TinyModel { Network = Network(Layers.Holder(kind, [.. Enumerable.Repeat(layer, 33_000)])) });
+    }
+
+    [Fact]
+    public void A_line_that_a_model_cannot_read_ends_the_page_with_its_own_failure()
+    {
+        // The line stays 36 places high, which are no lines of text.
+        byte[] network = Layers.Series(Layers.Input(TinyModel.Height), Outputs(1));
+        TextRecognizer recognizer = TextRecognizer.Create(
+            new TinyModel
+            {
+                Network = network,
+                Null = 1,
+                Codes =
+                [
+                    [0],
+                    [1],
+                ],
+            }.ToArray()
+        );
+        using PixelBuffer picture = new TinyPage(300, 200).Write(20, 20, "CABCA").Write(20, 80, "CABCA").ToPicture();
+
+        Assert.ThrowsAny<FileFormatException>(() =>
+            recognizer.Read(picture, new TextRecognizerOptions { FindRotation = false }, TestContext.Current.CancellationToken)
+        );
+    }
+
+    [Fact]
+    public void Characters_without_end_are_refused()
+    {
+        byte[] part = new byte[1 << 20];
+        part.AsSpan().Fill((byte)'\n');
+        "9999999\n"u8.CopyTo(part);
+
+        Assert.Throws<MalformedFileException>(() => new CharacterSet(part));
     }
 
     private static byte[] Network(params byte[][] layers) =>

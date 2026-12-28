@@ -34,6 +34,8 @@ public sealed class TextRecognizer
         ArgumentNullException.ThrowIfNull(models);
         if (models.Count == 0)
             throw new ArgumentException("At least one model is needed.", nameof(models));
+        if (models.Any(model => model.Length > MaxModelBytes))
+            throw new ImageLimitExceededException("The model is larger than any OCR model is.");
         return new TextRecognizer([.. models.Select(model => new LineReader(model))]);
     }
 
@@ -41,7 +43,7 @@ public sealed class TextRecognizer
     /// <param name="picture">The picture. Where it is transparent, it is taken as white.</param>
     /// <param name="options">What is known about it; null for the defaults.</param>
     /// <param name="cancellationToken">Ends the reading.</param>
-    /// <exception cref="ImageLimitExceededException">The picture is larger than the options allow.</exception>
+    /// <exception cref="ImageLimitExceededException">The picture is larger than the options allow, or has more than four million specks.</exception>
     /// <exception cref="UnsupportedFormatException">The pixels cannot be made grey.</exception>
     public RecognizedPage Read(
         PixelBuffer picture,

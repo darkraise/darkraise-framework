@@ -10,13 +10,14 @@ internal static class PageSkew
 {
     private const double MaxDegrees = 12;
     private const int MaxLetters = 20000;
+    private const int MaxHeights = 1 << 18;
 
     // How wide a strip is, in heights of a letter.
     private const int StripLetters = 25;
     private const int MaxStrips = 16;
 
     /// <summary>Finds the angle in degrees by which the lines fall to the right.</summary>
-    internal static double Find(IReadOnlyList<RectI> letters, double letterHeight)
+    internal static double Find(IReadOnlyList<RectI> letters, double letterHeight, CancellationToken cancellationToken = default)
     {
         int step = letters.Count / MaxLetters + 1;
         (double X, double Y)[] feet =
@@ -24,6 +25,10 @@ internal static class PageSkew
             .. letters.Where((_, i) => i % step == 0).Select(letter => (letter.X + letter.Width / 2.0, (double)letter.Bottom)),
         ];
         if (feet.Length < 8)
+            return 0;
+        // Of a very long strip there is no telling, and it could not be turned.
+        double heights = feet.Max(foot => foot.Y) + feet.Max(foot => foot.X) * Math.Tan(MaxDegrees * Math.PI / 180);
+        if (heights / SizeOf(letterHeight) > MaxHeights)
             return 0;
         double best = 0;
         // Ever finer around the best angle so far.
@@ -33,6 +38,7 @@ internal static class PageSkew
                 highest = Score(feet, middle, letterHeight);
             for (double degrees = middle - range; degrees <= middle + range; degrees += fineness)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 double score = Score(feet, degrees, letterHeight);
                 if (score > highest)
                     (highest, best) = (score, degrees);
@@ -42,6 +48,9 @@ internal static class PageSkew
         return best;
     }
 
+    // What counts as one height.
+    private static double SizeOf(double letterHeight) => Math.Max(letterHeight / 6, 1);
+
     /// <summary>
     /// Tells how much the feet of letters fall together at an angle, in each of some strips by itself: the lines of two
     /// columns are not at the same heights.
@@ -49,7 +58,7 @@ internal static class PageSkew
     internal static double Score(ReadOnlySpan<(double X, double Y)> feet, double degrees, double letterHeight)
     {
         double slope = Math.Tan(degrees * Math.PI / 180),
-            size = Math.Max(letterHeight / 6, 1),
+            size = SizeOf(letterHeight),
             strip = StripLetters * Math.Max(letterHeight, 1);
         double least = double.MaxValue,
             most = double.MinValue,

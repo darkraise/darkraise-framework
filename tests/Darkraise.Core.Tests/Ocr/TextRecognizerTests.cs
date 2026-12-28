@@ -2,6 +2,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Ocr;
+using Darkraise.Ocr.Layout;
 using Darkraise.Testing;
 
 namespace Darkraise.Tests.Ocr;
@@ -79,7 +80,7 @@ public sealed class TextRecognizerTests
 
         Assert.Equal(0, expected.Rotation);
         Assert.Equal("CABBAABBCAABA\nAABBCAACBBAB", page.Text);
-        Assert.Equal(90.0 * quarters, page.Rotation);
+        Assert.Equal(quarters == 3 ? -90 : 90.0 * quarters, page.Rotation);
         RectD word = page.Blocks[0].Lines[0].Bounds,
             before = expected.Blocks[0].Lines[0].Bounds;
         RectD turned = quarters switch
@@ -172,6 +173,71 @@ public sealed class TextRecognizerTests
             "CAB",
             Read(recognizer, new TinyPage(80, TinyPage.LineHeight).Write(4, TinyPage.LineTop, "CAB"), s_line).Text
         );
+    }
+
+    [Fact]
+    public void A_strip_that_is_longer_than_any_text_has_none()
+    {
+        TextRecognizer recognizer = TextRecognizer.Create(new TinyModel().ToArray());
+
+        Assert.Empty(Read(recognizer, new TinyPage(20_000, 2).Fill(10, 0, 5, 2, 0), s_line).Blocks);
+    }
+
+    [Fact]
+    public void Light_text_in_a_small_dark_box_is_found()
+    {
+        TinyPage page = new TinyPage(500, 260)
+            .Write(40, 20, "CABCBAC CCABC")
+            .Write(40, 70, "BACCABC ACBCC")
+            .Fill(40, 120, 180, 44, 0)
+            .Write(60, 132, "CABCCAC", 255)
+            .Write(40, 200, "CCABCAB CABCA");
+
+        Assert.Equal(
+            ["CABCBAC CCABC", "BACCABC ACBCC", "CABCCAC", "CCABCAB CABCA"],
+            Read(page).Blocks.SelectMany(block => block.Lines).Select(line => line.Text)
+        );
+    }
+
+    [Fact]
+    public void A_row_whose_first_cell_has_no_text_is_a_row_still()
+    {
+        var page = new TinyPage(700, 300);
+        for (int row = 0; row < 4; row++)
+        {
+            int y = 30 + 60 * row;
+            // A box, which is no letter, stands where the third row begins.
+            if (row == 2)
+                page.Fill(40, y - 5, 30, 30, 0).Fill(43, y - 2, 24, 24, 255);
+            else
+                page.Write(40, y, "CAB");
+            page.Write(300, y, "BAC").Write(560, y, "CCA");
+        }
+
+        string[] rows = Read(page).Text.Split('\n');
+
+        Assert.Equal(4, rows.Length);
+        Assert.All(rows, row => Assert.EndsWith("BAC\tCCA", row));
+    }
+
+    [Fact]
+    public void A_small_line_under_a_title_is_not_its_accents()
+    {
+        // 52 high and 24 high, as a subtitle often is.
+        RectI[] title = [.. Enumerable.Range(0, 16).Select(i => new RectI(40 + 44 * i, 40, 38, 52))],
+            subtitle = [.. Enumerable.Range(0, 11).Select(i => new RectI(40 + 20 * i, 118, 16, 24))],
+            third = [.. Enumerable.Range(0, 9).Select(i => new RectI(40 + 14 * i, 150, 10, 16))];
+
+        List<List<PageLine>> blocks = PageLayout.Find(
+            [.. title, .. subtitle, .. third],
+            24,
+            new RectI(0, 0, 800, 300),
+            true,
+            false,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal([16, 11, 9], blocks.SelectMany(block => block).Select(line => line.Letters));
     }
 
     [Fact]

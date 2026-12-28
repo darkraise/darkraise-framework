@@ -18,6 +18,9 @@ internal sealed class WordLists
 {
     private const int None = -1;
 
+    // Many more than any language has at once.
+    private const int MostPositions = 256;
+
     private readonly WordGraph[] _graphs;
     private readonly CharacterSet _characters;
 
@@ -124,7 +127,7 @@ internal sealed class WordLists
 
         void Add(WordPosition position, WordOrigin found)
         {
-            if (!to.Contains(position))
+            if (to.Count < MostPositions && !to.Contains(position))
                 to.Add(position);
             if (found > origin)
                 origin = found;

@@ -26,6 +26,7 @@ internal sealed class WordGraph
     private readonly int _flagBit;
     private readonly long _letterMask;
     private readonly int _rootEdges;
+    private readonly int _mostEdges;
 
     internal WordGraph(ReadOnlySpan<byte> part, WordGraphKind kind)
     {
@@ -37,6 +38,7 @@ internal sealed class WordGraph
         int count = reader.ReadCount(8);
         if (characters is <= 0 or > 1 << 24 || count == 0)
             throw new MalformedFileException("The OCR model is damaged: a list of words is empty.");
+        _mostEdges = characters + 1;
         // As many bits as the number of characters needs.
         _flagBit = 32 - BitOperations.LeadingZeroCount((uint)characters);
         _letterMask = (1L << _flagBit) - 1;
@@ -67,7 +69,8 @@ internal sealed class WordGraph
             return None;
         if (node != 0)
         {
-            for (long edge = node; edge < _edges.Length; edge++)
+            long end = Math.Min(node + _mostEdges, _edges.Length);
+            for (long edge = node; edge < end; edge++)
             {
                 if ((_edges[edge] & _letterMask) == character)
                     return edge;
