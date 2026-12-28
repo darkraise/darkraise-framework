@@ -268,7 +268,7 @@ internal sealed class H264Smoother(H264Picture picture)
         int quantizer = picture.Quantizers[block];
         return plane == 0
             ? quantizer
-            : H264SliceDecoder.ColorQuantizer(quantizer, _slice.Set.ColorOffsets[plane - 1], 6 * (_sequence.Depth - 8));
+            : H264BlockMaker.ColorQuantizer(quantizer, _slice.Set.ColorOffsets[plane - 1], 6 * (_sequence.Depth - 8));
     }
 
     // Smooths across an edge that begins at a sample; the next ones along it lie a step apart.

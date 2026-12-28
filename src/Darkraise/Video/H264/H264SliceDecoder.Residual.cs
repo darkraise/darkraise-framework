@@ -6,30 +6,7 @@ namespace Darkraise.Video.H264;
 /// <content>Reads the coefficients of a macroblock (ITU-T H.264, 7.3.5.3 and 9.2).</content>
 internal sealed partial class H264SliceDecoder
 {
-    // Kinds of blocks as the contexts count them (table 9-42); those of the colours of 4:4:4 come behind.
-    private const int WholeFirst = 0;
-    private const int WholeRest = 1;
-    private const int Small = 2;
-    private const int ColorFirst = 3;
-    private const int ColorRest = 4;
-    private const int Large = 5;
-
-    // Where in the flags of a macroblock those stand that belong to no block.
-    private const int FirstOfPlanes = 48;
-
-    // For each plane 16 blocks of 16 coefficients in the order of the stream, or 4 of 64. Those of colours that are smaller than
-    // the brightness stand row by row.
-    private readonly int[] _coefficients = new int[3 * 256];
-
-    // Which blocks have coefficients; of 64 only the first of four.
-    private ulong _filled;
-
     private readonly int[] _colorQuantizers = new int[2];
-    private bool _isPlain;
-
-    // The factors of the planes: of the first two dimensions the plane is told by three lists of intra and three of inter ones.
-    private int[][] _scales4 = [];
-    private int[][] _scales8 = [];
 
     private void BeginResidual()
     {
@@ -38,13 +15,6 @@ internal sealed partial class H264SliceDecoder
         for (int color = 0; color < 2; color++)
             _colorQuantizers[color] = ColorQuantizer(_quantizer, _slice.Set.ColorOffsets[color], finer) + finer;
         _isPlain = _picture.Sequence.CanBypass && _quantizer + finer == 0;
-    }
-
-    /// <summary>The quantizer of a colour for that of the brightness (8.5.8).</summary>
-    internal static int ColorQuantizer(int quantizer, int offset, int finer)
-    {
-        int index = Math.Clamp(quantizer + offset, -finer, 51);
-        return index < 0 ? index : H264Tables.ColorQuantizers[index];
     }
 
     private void ReadResidual(int pattern)
@@ -71,8 +41,6 @@ internal sealed partial class H264SliceDecoder
             }
         }
     }
-
-    private int ListOf(int plane) => (_kind & H264BlockKind.Intra) != 0 ? plane : plane + 3;
 
     // Reads the brightness, or a colour that is coded like it.
     private void ReadPlane(int plane, int pattern, int quantizer)

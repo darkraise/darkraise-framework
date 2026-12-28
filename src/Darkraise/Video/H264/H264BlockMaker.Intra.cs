@@ -3,28 +3,50 @@ using Darkraise.Imaging;
 namespace Darkraise.Video.H264;
 
 /// <content>Predicts samples from those beside them (ITU-T H.264, 8.3), and adds what the coefficients say.</content>
-internal sealed partial class H264SliceDecoder
+internal abstract partial class H264BlockMaker
 {
-    private const int DcMode = 2;
+    private protected const int DcMode = 2;
 
     // The samples around a block stand in one row: those to the left from below, the corner, and those above.
     private const int Corner = 16;
     private const int EdgeSize = 40;
 
-    private ushort[][] _planes = [];
+    // For each plane 16 blocks of 16 coefficients in the order of the stream, or 4 of 64. Those of colours that are smaller than
+    // the brightness stand row by row.
+    private protected readonly int[] _coefficients = new int[3 * 256];
+
+    // Which blocks have coefficients; of 64 only the first of four.
+    private protected ulong _filled;
+
+    private protected bool _isPlain;
+
+    // The factors of the planes: of the first two dimensions the plane is told by three lists of intra and three of inter ones.
+    private protected int[][] _scales4 = [];
+    private protected int[][] _scales8 = [];
+
+    private protected ushort[][] _planes = [];
     private readonly int[] _widths = new int[3];
 
     // Where the macroblock begins in each plane, and how far its rows are apart.
-    private readonly int[] _starts = new int[3];
-    private readonly int[] _strides = new int[3];
+    private protected readonly int[] _starts = new int[3];
+    private protected readonly int[] _strides = new int[3];
     private int _most;
-    private int _colorHeight;
+    private protected int _colorHeight;
 
     // Whether the samples to the left of the upper and of the lower half of the macroblock can be used.
     private bool _hasUpperLeft;
     private bool _hasLowerLeft;
     private bool _hasAbove;
     private bool _hasAboveRight;
+
+    /// <summary>The quantizer of a colour for that of the brightness (8.5.8).</summary>
+    internal static int ColorQuantizer(int quantizer, int offset, int finer)
+    {
+        int index = Math.Clamp(quantizer + offset, -finer, 51);
+        return index < 0 ? index : H264Tables.ColorQuantizers[index];
+    }
+
+    private protected int ListOf(int plane) => (_kind & H264BlockKind.Intra) != 0 ? plane : plane + 3;
 
     private void PrepareSamples()
     {
@@ -41,7 +63,7 @@ internal sealed partial class H264SliceDecoder
         _coefficients.AsSpan().Clear();
     }
 
-    private void LocateSamples()
+    private protected void LocateSamples()
     {
         for (int plane = 0; plane < _planes.Length; plane++)
         {
@@ -58,23 +80,7 @@ internal sealed partial class H264SliceDecoder
     private bool IsUsable(int block) =>
         block >= 0 && (!_slice.Set.KeepsIntraApart || (_motion.Kinds[block] & H264BlockKind.Intra) != 0);
 
-    private void ReadSamples()
-    {
-        LocateSamples();
-        for (int plane = 0; plane < _planes.Length; plane++)
-        {
-            bool isSmall = plane > 0 && _picture.Sequence.Chroma != 3;
-            int width = isSmall ? 8 : 16,
-                height = isSmall ? _colorHeight : 16;
-            for (int y = 0; y < height; y++)
-            {
-                foreach (ref ushort sample in _planes[plane].AsSpan(_starts[plane] + y * _strides[plane], width))
-                    sample = (ushort)_bits.Read(_picture.Sequence.Depth);
-            }
-        }
-    }
-
-    private void ReconstructIntra(int wholeMode, int colorMode)
+    private protected void ReconstructIntra(int wholeMode, int colorMode)
     {
         LocateSamples();
         _hasUpperLeft = IsUsable(_leftBlocks[0] < 0 ? NotThere : _leftBlocks[0] >> 4);
@@ -490,7 +496,7 @@ internal sealed partial class H264SliceDecoder
     }
 
     // Adds the coefficients to what was predicted from other pictures.
-    private void AddResidual()
+    private protected void AddResidual()
     {
         int planes = _picture.Sequence.Chroma == 3 ? 3 : 1;
         bool isLarge = (_kind & H264BlockKind.Large) != 0;

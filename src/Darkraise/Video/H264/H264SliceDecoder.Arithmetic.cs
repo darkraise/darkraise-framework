@@ -8,10 +8,7 @@ internal sealed partial class H264SliceDecoder
 {
     private bool ReadSkipped()
     {
-        int context = _slice.Kind == H264SliceKind.B ? 24 : 11;
-        return _arithmetic.Decode(context + Told(Left) + Told(_above)) != 0;
-
-        int Told(int block) => block >= 0 && (_motion.Kinds[block] & H264BlockKind.Skipped) == 0 ? 1 : 0;
+        return _arithmetic.Decode(SkippedContext) != 0;
     }
 
     private bool ReadField()
@@ -22,9 +19,7 @@ internal sealed partial class H264SliceDecoder
 
     private bool ReadLargeArithmetic()
     {
-        return _arithmetic.Decode(399 + Told(Left) + Told(_above)) != 0;
-
-        int Told(int block) => block >= 0 && (_motion.Kinds[block] & H264BlockKind.Large) != 0 ? 1 : 0;
+        return _arithmetic.Decode(LargeContext) != 0;
     }
 
     private int ReadKindArithmetic(out bool isIntra)
@@ -45,14 +40,6 @@ internal sealed partial class H264SliceDecoder
                 isIntra = kind < 0;
                 return isIntra ? ReadIntraKind(32) : kind;
         }
-    }
-
-    // How many macroblocks beside this one are there and are none of the kinds.
-    private int CountOthers(H264BlockKind kinds)
-    {
-        int left = Left;
-        return (left >= 0 && (_motion.Kinds[left] & kinds) == 0 ? 1 : 0)
-            + (_above >= 0 && (_motion.Kinds[_above] & kinds) == 0 ? 1 : 0);
     }
 
     private int ReadIntraKind(int context) => _arithmetic.Decode(context) == 0 ? 0 : ReadWholeKind(context, 0);
@@ -132,46 +119,19 @@ internal sealed partial class H264SliceDecoder
 
     private int ReadColorModeArithmetic()
     {
-        int context = 64 + Told(Left) + Told(_above);
-        return _arithmetic.Decode(context) == 0 ? 0
+        return _arithmetic.Decode(ColorModeContext) == 0 ? 0
             : _arithmetic.Decode(67) == 0 ? 1
             : 2 + _arithmetic.Decode(67);
-
-        // Inter macroblocks have none, and keep a mode of 0.
-        int Told(int block) =>
-            block >= 0 && (_motion.Kinds[block] & H264BlockKind.Intra) != 0 && _picture.ColorModes[block] != 0 ? 1 : 0;
     }
 
     private int ReadPatternArithmetic()
     {
         int luma = 0;
         for (int i = 0; i < 4; i++)
-        {
-            int x = i & 1,
-                y = i >> 1,
-                left = x == 1 ? luma >> i - 1 & 1 : QuarterOf(_leftBlocks[y * 2]),
-                above = y == 1 ? luma >> i - 2 & 1 : QuarterOf(_above < 0 ? NotThere : _above * 16 + 12 + x * 2);
-            luma |= _arithmetic.Decode(73 + (1 - left) + 2 * (1 - above)) << i;
-        }
-
-        if (_picture.Sequence.Chroma is not (1 or 2))
+            luma |= _arithmetic.Decode(PatternContext(i, luma)) << i;
+        if (_picture.Sequence.Chroma is not (1 or 2) || _arithmetic.Decode(ColorPatternContext(isRest: false)) == 0)
             return luma;
-        int besideLeft = Left < 0 ? 0 : _picture.Patterns[Left] >> 4,
-            besideAbove = _above < 0 ? 0 : _picture.Patterns[_above] >> 4;
-        if (_arithmetic.Decode(77 + (besideLeft != 0 ? 1 : 0) + (besideAbove != 0 ? 2 : 0)) == 0)
-            return luma;
-        int more = _arithmetic.Decode(81 + (besideLeft == 2 ? 1 : 0) + (besideAbove == 2 ? 2 : 0));
-        return luma | 1 + more << 4;
-
-        // Where there is nothing, coefficients are expected.
-        int QuarterOf(int block)
-        {
-            if (block < 0)
-                return 1;
-            int place = block & 15,
-                quarter = (place >> 3) * 2 + (place >> 1 & 1);
-            return _picture.Patterns[block >> 4] >> quarter & 1;
-        }
+        return luma | 1 + _arithmetic.Decode(ColorPatternContext(isRest: true)) << 4;
     }
 
     private int ReadReferenceArithmetic(int list, int at)
@@ -227,78 +187,6 @@ internal sealed partial class H264SliceDecoder
             value += _arithmetic.DecodeEven() << bits;
         return value;
     }
-
-    // Where the contexts of a block's coefficients begin, by what it is (table 9-34 with 9-40): whether it has some, which ones
-    // are there, which is the last, and how large they are.
-    private static ReadOnlySpan<short> CodedContexts => [85, 89, 93, 97, 101, 1012, 460, 464, 468, 1016, 472, 476, 480, 1020];
-
-    private static ReadOnlySpan<short> PlaceContexts =>
-        [
-            105,
-            120,
-            134,
-            149,
-            152,
-            402,
-            484,
-            499,
-            513,
-            660,
-            528,
-            543,
-            557,
-            718,
-            277,
-            292,
-            306,
-            321,
-            324,
-            436,
-            776,
-            791,
-            805,
-            675,
-            820,
-            835,
-            849,
-            733,
-        ];
-
-    private static ReadOnlySpan<short> LastContexts =>
-        [
-            166,
-            181,
-            195,
-            210,
-            213,
-            417,
-            572,
-            587,
-            601,
-            690,
-            616,
-            631,
-            645,
-            748,
-            338,
-            353,
-            367,
-            382,
-            385,
-            451,
-            864,
-            879,
-            893,
-            699,
-            908,
-            923,
-            937,
-            757,
-        ];
-
-    private static ReadOnlySpan<short> SizeContexts => [227, 237, 247, 257, 266, 426, 952, 962, 972, 708, 982, 992, 1002, 766];
-
-    private const int KindsOfBlocks = 14;
 
     /// <summary>
     /// Reads the coefficients of a block, whose places and values it gives in the order of the stream from the last to the first.
@@ -364,44 +252,7 @@ internal sealed partial class H264SliceDecoder
         return found;
     }
 
-    // Whether a block says that it has coefficients (9.3.3.1.1.9).
-    private bool ReadCoded(int kind, int plane, int x, int y, int first)
-    {
-        int left,
-            above;
-        if (first >= 0)
-            (left, above) = (CodedOf(Left, first), CodedOf(_above, first));
-        else
-        {
-            int at = plane * 16 + y * 4 + x;
-            (int block, int place) = x > 0 ? (_block, at - 1) : LeftBlock(plane, y);
-            left = CodedOf(block, x > 0 ? place : plane * 16 + place);
-            above = y > 0 ? CodedOf(_block, at - 4) : CodedOf(_above, plane * 16 + LastRowOf(plane) * 4 + x);
-        }
-
-        return _arithmetic.Decode(CodedContexts[kind] + left + 2 * above) != 0;
-
-        int CodedOf(int block, int place)
-        {
-            if (block < 0)
-                return (_kind & H264BlockKind.Intra) != 0 ? 1 : 0;
-            // A block of 8 by 8 asks only others of that size.
-            bool isOther = kind is 5 or 9 or 13 && (_motion.Kinds[block] & (H264BlockKind.Large | H264BlockKind.Plain)) == 0;
-            return isOther ? 0 : (int)(_picture.Coded[block] >> place & 1);
-        }
-    }
-
-    // The block to the left of one in the first column: its macroblock, and its place there.
-    private (int Block, int Place) LeftBlock(int plane, int y)
-    {
-        bool isSmall = plane > 0 && _picture.Sequence.Chroma is 1 or 2,
-            isHalfHigh = plane > 0 && _picture.Sequence.Chroma == 1;
-        int left = _leftBlocks[isHalfHigh ? y * 2 : y];
-        if (left < 0)
-            return (NotThere, 0);
-        int row = left >> 2 & 3;
-        return (left >> 4, (isHalfHigh ? row >> 1 : row) * 4 + (isSmall ? 1 : 3));
-    }
-
-    private int LastRowOf(int plane) => plane > 0 && _picture.Sequence.Chroma == 1 ? 1 : 3;
+    // Whether a block says that it has coefficients.
+    private bool ReadCoded(int kind, int plane, int x, int y, int first) =>
+        _arithmetic.Decode(CodedContext(kind, plane, x, y, first)) != 0;
 }

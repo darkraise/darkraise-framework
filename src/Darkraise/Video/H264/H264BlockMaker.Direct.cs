@@ -3,7 +3,7 @@ using Darkraise.Imaging;
 namespace Darkraise.Video.H264;
 
 /// <content>Finds motion that is not told, from that beside a macroblock or from that of another picture (ITU-T H.264, 8.4.1.2).</content>
-internal sealed partial class H264SliceDecoder
+internal abstract partial class H264BlockMaker
 {
     // For both lists the motion of the 16 blocks and the references of the quarters.
     private readonly Vector[][] _directVectors = [new Vector[16], new Vector[16]];
@@ -63,7 +63,7 @@ internal sealed partial class H264SliceDecoder
     // The picture as the macroblock sees it: one of a field belongs to that field.
     private H264Reference Current => _isAdaptive && _isField ? _current.FieldOf((_row & 1) + 1) : _current;
 
-    private void PredictDirect(int parts)
+    private protected void PredictDirect(int parts)
     {
         CountDirect(parts);
         for (int list = 0; list < 2; list++)
@@ -73,7 +73,7 @@ internal sealed partial class H264SliceDecoder
         }
     }
 
-    private void PlaceDirect(int list, int part)
+    private protected void PlaceDirect(int list, int part)
     {
         int at = CacheStart + (part >> 1) * 2 * CacheRow + (part & 1) * 2,
             from = (part >> 1) * 8 + (part & 1) * 2;
@@ -84,7 +84,7 @@ internal sealed partial class H264SliceDecoder
         }
     }
 
-    private void CountDirect(int parts)
+    private protected void CountDirect(int parts)
     {
         H264Reference other = ReferenceOf(1, 0);
         if (_slice.IsDirectSpatial)

@@ -1,7 +1,7 @@
 namespace Darkraise.Video.H264;
 
 /// <content>Predicts samples from other pictures (ITU-T H.264, 8.4.2).</content>
-internal sealed partial class H264SliceDecoder
+internal abstract partial class H264BlockMaker
 {
     private const int BlockSize = H264Interpolation.BlockStride * 16;
 
@@ -11,7 +11,7 @@ internal sealed partial class H264SliceDecoder
     private readonly ushort[][] _taken = [new ushort[BlockSize], new ushort[BlockSize]];
     private readonly ushort[] _copy = new ushort[CopyStride * CopyStride];
 
-    private void PredictInter()
+    private protected void PredictInter()
     {
         LocateSamples();
         if (IsEven(0, 0, 4))

@@ -1,10 +1,10 @@
 namespace Darkraise.Video.H264;
 
 /// <content>Finds what lies beside a macroblock (ITU-T H.264, 6.4.9 to 6.4.12).</content>
-internal sealed partial class H264SliceDecoder
+internal abstract partial class H264BlockMaker
 {
     // Macroblocks: the one above, that to its right, and that to its left; -1 where there is none in the slice.
-    private int _above;
+    private protected int _above;
     private int _aboveRight;
 
     // Blocks: 16 times the macroblock, four times the row, and the column. For each row of blocks the one to the left, and the
@@ -15,7 +15,7 @@ internal sealed partial class H264SliceDecoder
     /// <summary>The macroblock to the left of the first row.</summary>
     private int Left => _leftBlocks[0] < 0 ? NotThere : _leftBlocks[0] >> 4;
 
-    private void Locate()
+    private protected void Locate()
     {
         const int LastColumn = 3;
         if (_isAdaptive)
@@ -43,7 +43,7 @@ internal sealed partial class H264SliceDecoder
 
     private int InSlice(int block) => block >= 0 && _picture.SliceOf[block] == _number ? block : NotThere;
 
-    private bool IsOfField(int block) => (_motion.Kinds[block] & H264BlockKind.Field) != 0;
+    private protected bool IsOfField(int block) => (_motion.Kinds[block] & H264BlockKind.Field) != 0;
 
     // Table 6-4. Pairs stand one above the other, and a pair of fields has that of the upper field first.
     private void LocateInPairs()
@@ -111,13 +111,13 @@ internal sealed partial class H264SliceDecoder
     }
 
     // A pair that is left out has fields when that to its left has, or else that above.
-    private bool InferField()
+    private protected bool InferField()
     {
         (int left, int above) = PairsBeside();
         return left >= 0 ? IsOfField(left) : above >= 0 && IsOfField(above);
     }
 
-    private (int Left, int Above) PairsBeside()
+    private protected (int Left, int Above) PairsBeside()
     {
         int upper = (_row & ~1) * _picture.Columns + _column;
         return (_column > 0 ? InSlice(upper - 1) : NotThere, InSlice(upper - 2 * _picture.Columns));

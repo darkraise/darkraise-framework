@@ -3,10 +3,8 @@ using Darkraise.Imaging;
 namespace Darkraise.Video.H264;
 
 /// <summary>Decodes the macroblocks of a slice (ITU-T H.264, 7.3.4 and 7.3.5), up to the smoothing of the edges.</summary>
-internal sealed partial class H264SliceDecoder
+internal sealed partial class H264SliceDecoder : H264BlockMaker
 {
-    private const int NotThere = -1;
-
     // Kinds of macroblocks as their codes count them.
     private const int IntraKinds = 26;
     private const int PlainKind = 25;
@@ -14,21 +12,8 @@ internal sealed partial class H264SliceDecoder
     private readonly H264Bits _bits;
     private readonly H264Arithmetic _arithmetic;
 
-    private H264Slice _slice = null!;
-    private H264Picture _picture = null!;
-    private H264Motion _motion = null!;
-    private int _number;
-    private bool _isArithmetic;
-    private bool _isAdaptive;
     private byte[]? _groups;
 
-    // The macroblock: where what is kept of it stands, and its column and row there.
-    private int _block;
-    private int _column;
-    private int _row;
-    private bool _isField;
-    private H264BlockKind _kind;
-    private int _quantizer;
     private int _lastDelta;
 
     internal H264SliceDecoder(H264Bits bits) => (_bits, _arithmetic) = (bits, new H264Arithmetic(bits));
@@ -36,14 +21,9 @@ internal sealed partial class H264SliceDecoder
     /// <summary>Decodes a slice whose macroblocks come next.</summary>
     internal void Decode(H264Slice slice, H264Picture picture, H264Reference?[][] references, byte[]? groups)
     {
-        (_slice, _picture, _motion, _groups) = (slice, picture, picture.Frame.Motion, groups);
-        _number = picture.Slices.Count;
+        (_groups, _lastDelta) = (groups, 0);
+        Begin(slice, picture, picture.Slices.Count, references);
         picture.Slices.Add(slice);
-        _isArithmetic = slice.Set.IsArithmetic;
-        _isAdaptive = slice.IsAdaptive;
-        (_quantizer, _lastDelta) = (slice.Quantizer, 0);
-        Prepare(references);
-        PrepareSamples();
         int address = _isAdaptive ? slice.First * 2 : slice.First;
         if (address < slice.First || address >= picture.Wanted)
             throw new MalformedFileException("A slice of H.264 begins behind its picture.");
@@ -167,25 +147,6 @@ internal sealed partial class H264SliceDecoder
 
     private static bool IsTop(int address) => (address & 1) == 0;
 
-    // Goes to a macroblock, by its number in the picture.
-    private void Enter(int address)
-    {
-        if (address >= _picture.Wanted)
-            throw new MalformedFileException("A slice of H.264 goes on behind its picture.");
-        int columns = _picture.Columns;
-        if (_isAdaptive)
-        {
-            int pair = address >> 1;
-            (_column, _row) = (pair % columns, pair / columns * 2 + (address & 1));
-        }
-        else if (_slice.IsField)
-            (_column, _row) = (address % columns, address / columns * 2 + (_slice.IsBottom ? 1 : 0));
-        else
-            (_column, _row) = (address % columns, address / columns);
-        _isField = _slice.IsField;
-        _block = _row * columns + _column;
-    }
-
     private int Next(int address)
     {
         if (_groups is null)
@@ -202,14 +163,6 @@ internal sealed partial class H264SliceDecoder
 
         int GroupOf(int one) =>
             isByPairs ? _groups[one / (2 * _picture.Columns) * _picture.Columns + one % _picture.Columns] : _groups[one >> shift];
-    }
-
-    // Writes down what later ones ask first.
-    private void Keep(H264BlockKind kind)
-    {
-        _kind = kind | (_isField ? H264BlockKind.Field : 0);
-        _motion.Kinds[_block] = _kind;
-        _picture.SliceOf[_block] = _number;
     }
 
     private void Count()
@@ -238,14 +191,6 @@ internal sealed partial class H264SliceDecoder
             PredictSkipped();
         KeepMotion();
         PredictInter();
-    }
-
-    private void ClearCoefficients()
-    {
-        _picture.Patterns[_block] = 0;
-        _picture.Coded[_block] = 0;
-        _picture.Filled[_block] = 0;
-        _picture.Counts.AsSpan(_block * H264Picture.BlocksOfAll, H264Picture.BlocksOfAll).Clear();
     }
 
     private void DecodeBlock()
@@ -324,12 +269,7 @@ internal sealed partial class H264SliceDecoder
         for (int i = 0; i < 16; i += step)
         {
             int place = H264Blocks.Places[i],
-                x = place & 3,
-                y = place >> 2,
-                left = x > 0 ? modes[place - 1] : ModeOf(_leftBlocks[y]),
-                above = y > 0 ? modes[place - 4] : ModeOf(_above < 0 ? NotThere : _above * 16 + 12 + x),
-                // Where one is not there, the mean is expected.
-                expected = left < 0 || above < 0 ? DcMode : Math.Min(left, above),
+                expected = ExpectedMode(modes, place),
                 mode = expected;
             if (!ReadModeFlag())
             {
@@ -341,16 +281,6 @@ internal sealed partial class H264SliceDecoder
             if (isLarge)
                 (modes[place + 1], modes[place + 4], modes[place + 5]) = ((byte)mode, (byte)mode, (byte)mode);
         }
-    }
-
-    private int ModeOf(int block)
-    {
-        if (block < 0)
-            return NotThere;
-        H264BlockKind kind = _motion.Kinds[block >> 4];
-        if ((kind & H264BlockKind.Intra) == 0)
-            return _slice.Set.KeepsIntraApart ? NotThere : DcMode;
-        return (kind & (H264BlockKind.Intra4 | H264BlockKind.Intra8)) != 0 ? _picture.Modes[block] : DcMode;
     }
 
     private void DecodeInter(int kind)
@@ -427,5 +357,21 @@ internal sealed partial class H264SliceDecoder
         ReadSamples();
         if (_isArithmetic)
             _arithmetic.Begin();
+    }
+
+    private void ReadSamples()
+    {
+        LocateSamples();
+        for (int plane = 0; plane < _planes.Length; plane++)
+        {
+            bool isSmall = plane > 0 && _picture.Sequence.Chroma != 3;
+            int width = isSmall ? 8 : 16,
+                height = isSmall ? _colorHeight : 16;
+            for (int y = 0; y < height; y++)
+            {
+                foreach (ref ushort sample in _planes[plane].AsSpan(_starts[plane] + y * _strides[plane], width))
+                    sample = (ushort)_bits.Read(_picture.Sequence.Depth);
+            }
+        }
     }
 }
