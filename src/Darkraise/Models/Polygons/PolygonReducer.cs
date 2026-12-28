@@ -27,6 +27,7 @@ public static class PolygonReducer
     public static PolygonMesh Reduce(PolygonMesh mesh, ReduceStep step, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
+        mesh.RefuseBones();
         ArgumentNullException.ThrowIfNull(step);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(step.Triangles, nameof(step));
         mesh.Check();

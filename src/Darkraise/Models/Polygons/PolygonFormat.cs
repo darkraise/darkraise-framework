@@ -184,7 +184,8 @@ public static class PolygonFormat
           name           a text, no two the same
           parent         the name of the bone it hangs on, which may stand after it; on none when missing
           place          [x, y, z], where its joint is
-          turn           [x, y, z, w], a quaternion of length 1; not turned when missing
+          turn           [x, y, z, w], a quaternion of length 1 that takes the bone's own axes to where they point; most
+                         programs lay a bone along its own y. When missing its axes are those of the mesh
 
         Keys of weights:
           bones          four numbers a point: the bones it goes with, by their place in the list of bones, from 0
@@ -246,12 +247,12 @@ public static class PolygonFormat
           degrees        -360 to 360, against the clock seen from above. It has to be there
 
         Step weld: joins points that lie close together. Faces that fall together go, and so does the second of two faces
-        on the same points. Seams of the UV layers stay.
+        on the same points. Seams of the UV layers stay. Points that become one go with the bones as they did on the mean.
           do             "weld"
           share          0, or 0.000001 to 0.1: how close, as a share of the mesh's longest side; 0 when missing, which
                          joins only points on one place
-          bare           true or false: whether only the shape stays, without UVs, colours, normals and materials; false
-                         when missing
+          bare           true or false: whether only the shape and the bones stay, without UVs, colours, normals and
+                         materials; false when missing
 
         Step mend: makes the mesh whole. It joins points as weld does, closes small holes, takes fins and walls inside that
         hang at an edge of more than two faces, gives surfaces that only touch points of their own, and takes loose scraps.

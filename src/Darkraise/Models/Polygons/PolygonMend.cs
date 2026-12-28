@@ -21,6 +21,9 @@ internal sealed class PolygonMend
     // How much the sides of a cap's triangles count beside their area; it keeps them from being needles on flat ground.
     private const double BySides = 0.01;
 
+    // Where more open sides meet in a point no hole is looked for: every way through it would be held against every other.
+    private const int MostRims = 256;
+
     // So many places of a patch, spread over it, tell whether it lies inside.
     private const int PatchSamples = 9;
 
@@ -28,6 +31,9 @@ internal sealed class PolygonMend
     private readonly MendStep _step;
     private readonly CancellationToken _cancellation;
     private readonly List<Vector3> _places;
+
+    // For each place the point of the mesh it was, whose weights it has.
+    private readonly List<int> _origins;
 
     // Three of each a triangle: the corner of the mesh its values come from, and the point it stands on.
     private readonly List<int> _corners;
@@ -38,6 +44,7 @@ internal sealed class PolygonMend
     {
         (_mesh, _step, _cancellation) = (mesh, step, cancellationToken);
         _places = [.. mesh.Points.Span];
+        _origins = [.. Enumerable.Range(0, mesh.Points.Length)];
         (_corners, _faces) = PolygonMesh.Triangles(mesh, cancellationToken);
         _points = [.. _corners.Select(corner => mesh.Corners.Span[corner])];
     }
@@ -63,7 +70,14 @@ internal sealed class PolygonMend
             throw new Imaging.MalformedFileException("nothing is left: the mesh is all loose scraps");
         int[] sizes = new int[Count];
         Array.Fill(sizes, 3);
-        return _mesh.Take(CollectionsMarshal.AsSpan(_corners), sizes, CollectionsMarshal.AsSpan(_faces), [.. _points], _places);
+        return _mesh.Take(
+            CollectionsMarshal.AsSpan(_corners),
+            sizes,
+            CollectionsMarshal.AsSpan(_faces),
+            [.. _points],
+            _places,
+            _origins
+        );
     }
 
     /// <summary>The sides of all triangles by their two points; a side is three times its triangle and its place there.</summary>
@@ -247,6 +261,7 @@ internal sealed class PolygonMend
                 if (!taken.Add(point))
                 {
                     _places.Add(_places[point]);
+                    _origins.Add(_origins[point]);
                     point = _places.Count - 1;
                 }
             }
@@ -387,6 +402,8 @@ internal sealed class PolygonMend
     {
         if (here.Count == 2)
             return here[0] == side ? here[1] : here[0];
+        if (here.Count > MostRims)
+            return -1;
         int fan = fanOf[_points[side] == point ? side : Next(side)];
         Double3 back = Way(side);
         return here.Where(other => _points[other] == point && fanOf[other] != fan)

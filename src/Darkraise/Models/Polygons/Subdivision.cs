@@ -34,6 +34,7 @@ public static class Subdivision
     )
     {
         ArgumentNullException.ThrowIfNull(mesh);
+        mesh.RefuseBones();
         ArgumentNullException.ThrowIfNull(step);
         limits ??= PolygonLimits.Default;
         ArgumentOutOfRangeException.ThrowIfLessThan(step.Levels, 1, nameof(step));

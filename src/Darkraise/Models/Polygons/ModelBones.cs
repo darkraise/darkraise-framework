@@ -140,13 +140,13 @@ internal sealed class ModelBones
     }
 
     /// <summary>
-    /// How a node is turned in the mesh's space. Its own Y, along which most programs lay a bone, goes just where the matrix
+    /// The turn that takes a node's own axes to where they point in the mesh's space. Its own Y, along which most programs lay a bone, goes just where the matrix
     /// takes it, Z as near as a turn can, and X where they leave it: so a mirrored node has a turn too.
     /// </summary>
     private static Quaternion TurnOf(Matrix4x4 world)
     {
-        Vector3 y = Unit(new Vector3(world.M21, world.M22, world.M23), Vector3.UnitY);
-        Vector3 z = new(world.M31, world.M32, world.M33);
+        Vector3 y = Unit(PolygonMesh.ZUp(new Vector3(world.M21, world.M22, world.M23)), Vector3.UnitY);
+        Vector3 z = PolygonMesh.ZUp(new Vector3(world.M31, world.M32, world.M33));
         z = Unit(z, default);
         z = Unit(
             z - (y * Vector3.Dot(y, z)),
@@ -156,9 +156,7 @@ internal sealed class ModelBones
         var turn = Quaternion.CreateFromRotationMatrix(
             new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1)
         );
-        turn = Quaternion.Normalize(turn);
-        Vector3 axis = PolygonMesh.ZUp(new Vector3(turn.X, turn.Y, turn.Z));
-        return new Quaternion(axis, turn.W);
+        return Quaternion.Normalize(turn);
     }
 
     /// <summary>The direction of a vector, however short; <paramref name="other"/> when it has none.</summary>

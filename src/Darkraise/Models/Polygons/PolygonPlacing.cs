@@ -19,7 +19,8 @@ internal static class PolygonPlacing
         return mesh.With(
             normals: Each(mesh.Normals, Turned, cancellationToken),
             points: Each(mesh.Points, Turned, cancellationToken),
-            nodes: [.. mesh.Nodes.Select(node => node with { Place = Turned(node.Place), Turn = turn * node.Turn })]
+            nodes: [.. mesh.Nodes.Select(node => node with { Place = Turned(node.Place), Turn = turn * node.Turn })],
+            skin: mesh.Skin?.With(bone => bone with { Place = Turned(bone.Place), Turn = Quaternion.Normalize(turn * bone.Turn) })
         );
 
         Vector3 Turned(Vector3 v) => new((float)((v.X * cos) - (v.Y * sin)), (float)((v.X * sin) + (v.Y * cos)), v.Z);
@@ -37,7 +38,8 @@ internal static class PolygonPlacing
         double middleY = ((double)from.Y + to.Y) / 2;
         return mesh.With(
             points: Each(mesh.Points, Placed, cancellationToken),
-            nodes: [.. mesh.Nodes.Select(node => node with { Place = Placed(node.Place), Scale = Grown(node) })]
+            nodes: [.. mesh.Nodes.Select(node => node with { Place = Placed(node.Place), Scale = Grown(node) })],
+            skin: mesh.Skin?.With(bone => bone with { Place = Placed(bone.Place) })
         );
 
         float Grown(PolygonNode node) =>

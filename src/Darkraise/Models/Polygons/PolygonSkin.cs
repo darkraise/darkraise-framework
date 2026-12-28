@@ -9,7 +9,10 @@ namespace Darkraise.Models.Polygons;
 /// <param name="Name">Its name, which no other bone has.</param>
 /// <param name="Parent">The number of the bone it hangs on, or -1.</param>
 /// <param name="Place">Where its joint is, in the mesh's metres.</param>
-/// <param name="Turn">How it is turned in the mesh's space, not against its parent.</param>
+/// <param name="Turn">
+/// What takes its own axes to where they point in the mesh's space, Z up, whatever it hangs on. Most programs lay a bone
+/// along its own Y.
+/// </param>
 [Experimental("DRMODEL001")]
 public sealed record PolygonBone(string Name, int Parent, Vector3 Place, Quaternion Turn);
 
@@ -124,6 +127,44 @@ public sealed class PolygonSkin
 
     /// <summary>The same bones with the weights of other points.</summary>
     internal PolygonSkin With(ReadOnlyMemory<JointInfluences> weights) => new() { Bones = Bones, Weights = weights };
+
+    /// <summary>The same weights with each bone somewhere else.</summary>
+    internal PolygonSkin With(Func<PolygonBone, PolygonBone> moved) =>
+        new() { Bones = [.. Bones.Select(moved)], Weights = Weights };
+
+    /// <summary>
+    /// The weights once some points stand for others: one that does gets the mean of all that stand with it, without those that
+    /// no bone moves.
+    /// </summary>
+    /// <param name="stands">For each point the one that stands for it now.</param>
+    internal PolygonSkin Joined(ReadOnlySpan<int> stands)
+    {
+        ReadOnlySpan<JointInfluences> old = Weights.Span;
+        JointInfluences[] joined = old.ToArray();
+        var others = new Dictionary<int, List<int>>();
+        for (int point = 0; point < stands.Length; point++)
+        {
+            int one = stands[point];
+            if (one != point && old[one] != old[point])
+                others.TryAdd(one, []);
+        }
+
+        for (int point = 0; point < stands.Length; point++)
+        {
+            if (others.TryGetValue(stands[point], out List<int>? all))
+                all.Add(point);
+        }
+
+        var mix = new SkinMix();
+        foreach ((int one, List<int> all) in others)
+        {
+            foreach (int point in all)
+                mix.Add(old[point]);
+            joined[one] = mix.Take();
+        }
+
+        return With(joined);
+    }
 }
 
 /// <summary>

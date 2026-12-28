@@ -30,9 +30,10 @@ public sealed class PolygonSkinTests
         // Y up (0, 1, .5) is Z up (0, -.5, 1).
         Near(new Vector3(0, 0, 1), skin.Bones[0].Place);
         Near(new Vector3(0, -.5f, 1), skin.Bones[1].Place);
-        // The bone's own Y and Z, turned: a quarter about X stays one, for both spaces share X.
-        Near(Vector3.UnitZ, Vector3.Transform(Vector3.UnitY, skin.Bones[1].Turn));
-        Near(-Vector3.UnitY, Vector3.Transform(Vector3.UnitZ, skin.Bones[1].Turn));
+        // In the file its own Y points along Z, to the front, and its Z down; here the front is -Y.
+        Near(-Vector3.UnitY, Vector3.Transform(Vector3.UnitY, skin.Bones[1].Turn));
+        Near(-Vector3.UnitZ, Vector3.Transform(Vector3.UnitZ, skin.Bones[1].Turn));
+        Near(Vector3.UnitX, Vector3.Transform(Vector3.UnitX, skin.Bones[1].Turn));
         // The file is at rest as it was bound, so its points lie where the file has them.
         Near([new(0, 0, 0), new(1, 0, 0), new(0, 0, 1)], mesh.Points.ToArray());
         Assert.Equal([(0, 1f), (1, 1f), (0, .75f)], skin.Weights.ToArray().Select(at => ((int)at.Joint0, at.Weights.X)));
@@ -143,7 +144,7 @@ public sealed class PolygonSkinTests
         Assert.All(mesh.Skin.Bones, bone => Assert.Equal(1, bone.Turn.Length(), 1e-5f));
         // The bone's own Y goes where the nodes take it, mirrored or not.
         Vector3 own = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, above));
-        Vector3 turned = Vector3.Transform(Vector3.UnitZ, mesh.Skin.Bones[1].Turn);
+        Vector3 turned = Vector3.Transform(Vector3.UnitY, mesh.Skin.Bones[1].Turn);
         Near(new Vector3(own.X, -own.Z, own.Y), turned);
     }
 
@@ -316,17 +317,6 @@ public sealed class PolygonSkinTests
 
         loose.Check();
         Assert.Equal(2, loose.Skin!.Unweighted);
-    }
-
-    [Fact]
-    public void AStepThatCannotKeepBonesYet_RefusesThem_ByItsName()
-    {
-        var work = new PolygonWork(Skinned([Bone("a")], [Whole(0), Whole(0), Whole(0)]));
-
-        MalformedFileException refused = Assert.Throws<MalformedFileException>(() => work.Do(new SoftenStep(1, [])));
-
-        Assert.Contains("steps[0]: soften", refused.Message);
-        Assert.Contains("bones", refused.Message);
     }
 
     private static readonly Vector3[] Corner = [new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)];

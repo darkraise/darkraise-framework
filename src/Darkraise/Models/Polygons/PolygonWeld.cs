@@ -22,7 +22,8 @@ internal static class PolygonWeld
         cancellationToken.ThrowIfCancellationRequested();
         if (step.Bare)
             mesh = mesh.Bare();
-        return Rebuilt(mesh, Join(mesh, step.Share * mesh.Largest(), cancellationToken), cancellationToken);
+        int[] stands = Join(mesh, step.Share * mesh.Largest(), cancellationToken);
+        return Rebuilt(mesh.With(skin: mesh.Skin?.Joined(stands)), stands, cancellationToken);
     }
 
     /// <summary>

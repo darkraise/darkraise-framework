@@ -210,7 +210,8 @@ public sealed class PolygonMesh
         ReadOnlyMemory<Vector3>? points = null,
         IReadOnlyList<PolygonNode>? nodes = null,
         IReadOnlyList<PolygonLayer<Vector2>>? uvs = null,
-        IReadOnlyList<PolygonMaterial>? materials = null
+        IReadOnlyList<PolygonMaterial>? materials = null,
+        PolygonSkin? skin = null
     ) =>
         new()
         {
@@ -226,9 +227,12 @@ public sealed class PolygonMesh
             Normals = normals ?? Normals,
             Marks = Marks,
             Nodes = nodes ?? Nodes,
+            Skin = skin ?? Skin,
         };
 
-    /// <summary>The same mesh with its shape alone: no UVs, colours and normals, and one plain material of the mesh's name.</summary>
+    /// <summary>
+    /// The same mesh with its shape alone: no UVs, colours and normals, and one plain material of the mesh's name. Its bones stay.
+    /// </summary>
     internal PolygonMesh Bare() =>
         new()
         {
@@ -240,6 +244,7 @@ public sealed class PolygonMesh
             FaceMeshes = FaceMeshes,
             Marks = Marks,
             Nodes = Nodes,
+            Skin = Skin,
         };
 
     /// <summary>
@@ -251,12 +256,14 @@ public sealed class PolygonMesh
     /// <param name="faces">The face of this mesh each new face takes its material and marks from.</param>
     /// <param name="points">For each corner of the new faces the point it stands on, or null for the one it had.</param>
     /// <param name="places">Where those points are, or null for this mesh's own points.</param>
+    /// <param name="origins">The point of this mesh whose weights each of the places has; needed beside them.</param>
     internal PolygonMesh Take(
         ReadOnlySpan<int> corners,
         int[] sizes,
         ReadOnlySpan<int> faces,
         int[]? points = null,
-        IReadOnlyList<Vector3>? places = null
+        IReadOnlyList<Vector3>? places = null,
+        IReadOnlyList<int>? origins = null
     )
     {
         int[] from = corners.ToArray();
@@ -266,12 +273,15 @@ public sealed class PolygonMesh
         foreach (int point in points)
             number[point] = 1;
         var left = new List<Vector3>();
+        var weights = new List<JointInfluences>();
         for (int point = 0; point < number.Length; point++)
         {
             if (number[point] == 0)
                 continue;
             number[point] = left.Count;
             left.Add(places is null ? Points.Span[point] : places[point]);
+            if (Skin is not null)
+                weights.Add(Skin.Weights.Span[places is null ? point : origins![point]]);
         }
 
         return new PolygonMesh
@@ -288,10 +298,18 @@ public sealed class PolygonMesh
             Normals = Gathered(Normals, from),
             Marks = [.. Marks.Select(mark => mark with { Faces = Gathered(mark.Faces, of) })],
             Nodes = Nodes,
+            Skin = Skin?.With(weights.ToArray()),
         };
 
         static ReadOnlyMemory<T> Gathered<T>(ReadOnlyMemory<T> values, int[] at) =>
             values.Length == 0 ? values : Array.ConvertAll(at, i => values.Span[i]);
+    }
+
+    /// <summary>For a step that cannot tell yet what becomes of the bones: refuses a mesh that has some.</summary>
+    internal void RefuseBones()
+    {
+        if (Skin is not null)
+            throw new MalformedFileException("the mesh has bones, and this step cannot keep them yet");
     }
 
     /// <summary>The box round the points.</summary>
