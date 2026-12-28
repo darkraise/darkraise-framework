@@ -44,6 +44,8 @@ internal static class Mp4SampleEntryWriter
                     WriteSound(box, track);
                 if (inner == "esds")
                     box.FullBox("esds", 0, 0, () => box.Bytes(DescribeStream(track, (byte)objectType, data.Span)));
+                else if (data.IsEmpty && track.Kind == MediaKind.Video)
+                    return;
                 else if (inner is "vpcC" or "dfLa" or "alac" or "pcmC")
                     box.FullBox(inner, inner == "vpcC" ? 1 : 0, 0, () => box.Bytes(ContentOf(track, data.Span)));
                 else if (inner.Length > 0)
@@ -61,6 +63,7 @@ internal static class Mp4SampleEntryWriter
             MediaCodecs.Flac => data[4..].ToArray(),
             MediaCodecs.PcmFloat or MediaCodecs.PcmLittleEndian => [1, (byte)track.BitsPerSample],
             MediaCodecs.PcmBigEndian => [0, (byte)track.BitsPerSample],
+            MediaCodecs.Ac3 or MediaCodecs.Eac3 when data.IsEmpty => Ac3Box.Guess(track).ToBytes(track.Codec == MediaCodecs.Eac3),
             MediaCodecs.WebVtt when data.IsEmpty => "WEBVTT"u8.ToArray(),
             // White on nothing, at the bottom, in a letter of 18 points.
             MediaCodecs.TimedText when data.IsEmpty =>

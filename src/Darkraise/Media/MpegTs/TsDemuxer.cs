@@ -29,6 +29,10 @@ internal sealed class TsDemuxer(MediaSource source, int packetSize, long start)
         internal long Offset;
         internal int Expected;
         internal int Counter = -1;
+
+        // The content of the packet that a piece began with last.
+        internal readonly byte[] Start = new byte[PacketBytes];
+        internal int StartLength;
     }
 
     private readonly Dictionary<int, Partial> _partials = [];
@@ -116,7 +120,7 @@ internal sealed class TsDemuxer(MediaSource source, int packetSize, long start)
         if (!_partials.TryGetValue(pid, out Partial? partial))
             _partials[pid] = partial = new Partial();
         // A packet may be sent twice.
-        if (counter == partial.Counter && !isStart)
+        if (counter == partial.Counter && (!isStart || payload.SequenceEqual(partial.Start.AsSpan(0, partial.StartLength))))
             return true;
         partial.Counter = counter;
         if (isStart)
@@ -124,6 +128,8 @@ internal sealed class TsDemuxer(MediaSource source, int packetSize, long start)
             Finish(pid, partial);
             partial.Data = new ArrayBufferWriter<byte>(PacketBytes);
             partial.Offset = offset;
+            payload.CopyTo(partial.Start);
+            partial.StartLength = payload.Length;
             partial.Expected = payload.Length >= 6 ? payload[4] << 8 | payload[5] : 0;
         }
 

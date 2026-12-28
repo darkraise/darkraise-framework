@@ -33,6 +33,8 @@ internal sealed class IvfWriter(Stream output) : MediaWriter(MediaFormat.Ivf, ou
         Output.Write(head);
     }
 
+    private protected override bool CanAdd(MediaTrack track) => Tracks.Count == 0;
+
     private protected override void WriteNext(in MediaPacket packet)
     {
         const int HeadLength = 12;

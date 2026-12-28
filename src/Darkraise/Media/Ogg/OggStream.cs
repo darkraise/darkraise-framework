@@ -21,6 +21,7 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     private ArrayBufferWriter<byte>? _partial;
     private VorbisConfig? _vorbis;
     private long? _position;
+    private uint? _sequence;
     private long _preSkip;
     private int _headersLeft = headerCount;
 
@@ -67,7 +68,7 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     /// <summary>Forgets where it is, behind a place that was sought.</summary>
     internal void Reset()
     {
-        (_partial, _position) = (null, null);
+        (_partial, _position, _sequence) = (null, null, null);
         _vorbis?.Reset();
     }
 
@@ -78,6 +79,10 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     /// <param name="limits">How long a packet may be.</param>
     internal void Add(OggPage page, ReadOnlyMemory<byte> body, List<Packet> packets, MediaLimits limits)
     {
+        // Where a page is missing, what it had of a packet is too.
+        if (_sequence is { } before && page.Sequence != before + 1)
+            _partial = null;
+        _sequence = page.Sequence;
         // Of a packet whose start was not read the rest is left out.
         bool isLost = page.IsContinued && _partial is null;
         if (!page.IsContinued)

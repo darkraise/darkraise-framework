@@ -39,12 +39,14 @@ for every codec what `MediaTrack.CodecData` and `MediaPacket.Data` are: H.264 an
 that the file gives it, and its packets as they stand in the file.
 
 - `Time` is when a packet is shown or heard, `DecodeTime` when it is decoded, both in `MediaTrack.TimeBase`. Packets come in the order
-  of decoding. Matroska does not tell decode times; they are found from the order of the pictures.
+  of decoding. Matroska does not tell decode times; they are found from the order of the pictures and what the codec says of it.
 - Sound can begin before 0: what an encoder adds at the start (`OpusHead` tells how much, MP4 has an edit list) is not heard. A last
   packet of which only a part is heard has a shorter `Duration` than its samples.
 - `Duration` is 0 for video in transport streams, which do not tell it.
 - Times begin at 0. `MediaReader.StartTime` is what a transport stream itself calls its start.
-- `MediaPacket.CodecData` is set where the headers change within a track, as in a chained Ogg file.
+- `MediaPacket.CodecData` is set where the headers change within a track, as in a chained Ogg file or an MP4 file with several
+  descriptions. MP4 files in one piece, transport streams and Ogg files with one track can tell it; the other writers refuse the
+  packet with an `ArgumentException`.
 
 `SelectTracks` leaves out tracks; do it before the first packet.
 
@@ -58,9 +60,10 @@ found. MP4 has a table of all packets, Matroska mostly one of its key pictures; 
 - `MediaWriter.CanHold` tells which container holds which codec.
 - An MP4 file needs a stream that can seek, and its table stands at the end. `MediaWriteOptions.IsFragmented` writes it in pieces that
   can be played or sent while the rest is written, into any stream. Uncompressed sound is not written in fragments.
+- A `.webm` file takes only the codecs that WebM allows; `CopyFrom` leaves out the others.
 - Add all tracks first, and write packets of all tracks in the order of their times, or the file cannot be played without jumping.
 - The writer checks times and what it has to understand, not that the pictures can be decoded.
-- In MP4 a subtitle ends when the next begins.
+- In MP4 a subtitle ends when the next begins. The mark of Dolby Atmos is not written; the sound itself is unchanged.
 
 ## Limits
 
@@ -70,8 +73,10 @@ left can still be used.
 
 Not done:
 
-- Encrypted tracks are listed (`IsEncrypted`), and their packets stay encrypted.
+- Encrypted tracks are listed (`IsEncrypted`). Their packets stay encrypted; those of transport streams are left out.
 - AVI, FLV, ASF, MXF, video in Ogg, program streams (`.mpg`, `.vob`) and QuickTime files with compressed tables are not read.
+- Transport streams one behind the other in one file play on, but `Duration` and `Seek` go by the times in the file.
+- H.264 and HEVC in IVF, and in Matroska as Windows names them, are listed as `h264_annexb` and `hevc_annexb` and are not copied.
 - In transport streams AAC in LATM, DTS and TrueHD are only listed, a piece of video has to hold whole pictures, and streams that a
   later table adds are left out.
 - Chapters, tags and covers are read by `Darkraise.Audio.Metadata` from the files that it knows.

@@ -80,7 +80,8 @@ internal static class HevcConfig
         int ChromaBits,
         int Layers,
         bool IsNested,
-        byte[] Profile
+        byte[] Profile,
+        int Reordered
     );
 
     /// <summary>Reads a sequence parameter set (ITU-T H.265, 7.3.2.2.1); null when it is damaged.</summary>
@@ -127,6 +128,15 @@ internal static class HevcConfig
 
             uint lumaBits = 8 + bits.ReadUe(),
                 chromaBits = 8 + bits.ReadUe();
+            bits.ReadUe();
+            uint reordered = 0;
+            for (int left = bits.Read(1) == 1 ? layers : 1; left > 0; left--)
+            {
+                bits.ReadUe();
+                reordered = bits.ReadUe();
+                bits.ReadUe();
+            }
+
             return
                 bits.OverrunBits > 0
                 || width is <= 0 or > MostSide
@@ -136,7 +146,17 @@ internal static class HevcConfig
                 || chroma > 3
                 || layers > 7
                 ? null
-                : new Sequence((int)width, (int)height, (int)chroma, (int)lumaBits, (int)chromaBits, layers, isNested, profile);
+                : new Sequence(
+                    (int)width,
+                    (int)height,
+                    (int)chroma,
+                    (int)lumaBits,
+                    (int)chromaBits,
+                    layers,
+                    isNested,
+                    profile,
+                    (int)Math.Min(reordered, DecodeTimes.MostDepth)
+                );
         }
         catch (Darkraise.Imaging.MalformedFileException)
         {

@@ -12,9 +12,10 @@ internal sealed class Mp4TrackWriter
 
     private readonly SampleClock? _clock;
     private readonly List<Sample> _samples = [];
-    private readonly List<(long Offset, int Samples)> _chunks = [];
+    private readonly List<(long Offset, int Samples, int Entry)> _chunks = [];
     private readonly int _plainSize;
-    private ReadOnlyMemory<byte> _codecData;
+    private readonly List<ReadOnlyMemory<byte>> _codecData;
+    private bool _isTold;
     private long _plainCount;
     private long _lastTime;
     private long _earliest = long.MaxValue;
@@ -23,7 +24,7 @@ internal sealed class Mp4TrackWriter
 
     internal Mp4TrackWriter(MediaTrack track)
     {
-        (Track, _codecData) = (track, track.CodecData);
+        (Track, _codecData) = (track, [track.CodecData]);
         bool isSound = track.Kind == MediaKind.Audio && track.SampleRate > 0;
         _clock = isSound ? new SampleClock(track) : null;
         // A unit that is no whole part of a second is told by the number of them in more seconds.
@@ -74,7 +75,13 @@ internal sealed class Mp4TrackWriter
         }
 
         if (!_isBegun)
-            (First, _isBegun) = (decoded, true);
+        {
+            // The head of a file in fragments tells where a track begins only when that is known by then.
+            (First, _isBegun) = (_isTold ? 0 : decoded, true);
+            if (_isTold)
+                (decoded, time) = (Math.Max(decoded, 0), Math.Max(time, 0));
+        }
+
         decoded -= First;
         long shift = time - First - decoded;
         if (shift is < 0 or > int.MaxValue)
@@ -87,15 +94,33 @@ internal sealed class Mp4TrackWriter
             decoded = _lastTime;
         }
 
-        if (_codecData.IsEmpty)
-            _codecData = Describe(packet.Data.Span);
-        LastDuration = duration > 0 ? duration : Math.Max(decoded - _lastTime, 0);
+        if (_codecData is [{ IsEmpty: true }])
+            _codecData[0] = Describe(packet.Data.Span);
+        long lasts = duration > 0 ? duration : Math.Max(decoded - _lastTime, 0);
+        if (decoded - _lastTime > uint.MaxValue || lasts > uint.MaxValue)
+            throw new ArgumentException("A packet lasts longer than an MP4 file can tell.", nameof(packet));
+        LastDuration = lasts;
         _earliest = Math.Min(_earliest, time);
         _end = Math.Max(_end, time + LastDuration);
         var sample = new Sample(size, decoded, shift, packet.IsKey || Track.Kind != MediaKind.Video);
         _samples.Add(sample);
         _lastTime = decoded;
         return sample;
+    }
+
+    /// <summary>Whether only its first packet will tell what a decoder needs.</summary>
+    internal bool IsUnknown =>
+        !_isBegun
+        && _codecData[0].IsEmpty
+        && Track.Codec is MediaCodecs.Vp8 or MediaCodecs.Vp9 or MediaCodecs.Av1 or MediaCodecs.Ac3 or MediaCodecs.Eac3;
+
+    /// <summary>Takes what a decoder needs for the samples behind the last chunk.</summary>
+    internal void Change(ReadOnlyMemory<byte> codecData)
+    {
+        if (_isBegun)
+            _codecData.Add(codecData);
+        else
+            _codecData[0] = codecData;
     }
 
     /// <summary>Forgets the samples that a fragment has.</summary>
@@ -106,19 +131,20 @@ internal sealed class Mp4TrackWriter
     {
         if (!IsPlain)
         {
-            _chunks.Add((offset, samples));
+            _chunks.Add((offset, samples, _codecData.Count));
             return;
         }
 
         int count = (int)(bytes / _plainSize);
         _plainCount += count;
-        _chunks.Add((offset, count));
+        _chunks.Add((offset, count, _codecData.Count));
     }
 
     /// <summary>Writes the box <c>trak</c>.</summary>
     internal void Write(Mp4BoxWriter box, int movieScale, bool isFragmented)
     {
         const int EnabledInMovie = 3;
+        _isTold = isFragmented;
         long shown = _isBegun ? Math.Max(_earliest, 0) : 0,
             length = isFragmented ? 0 : ToMovie(Math.Max(_end - shown, 0));
         box.Box(
@@ -212,7 +238,7 @@ internal sealed class Mp4TrackWriter
         {
             MediaCodecs.Vp8 or MediaCodecs.Vp9 => VpxConfig.Create(first, Track.Codec == MediaCodecs.Vp9),
             MediaCodecs.Av1 => Av1Config.Describe(first)?.Data,
-            MediaCodecs.Ac3 or MediaCodecs.Eac3 => Ac3Header.Read(first)?.Box.ToBytes(Track.Codec == MediaCodecs.Eac3),
+            MediaCodecs.Ac3 or MediaCodecs.Eac3 => Ac3Header.Describe(first, Track.Codec == MediaCodecs.Eac3),
             _ => default,
         };
 
@@ -304,8 +330,9 @@ internal sealed class Mp4TrackWriter
             0,
             () =>
             {
-                box.U32(1);
-                Mp4SampleEntryWriter.Write(box, Track, _codecData);
+                box.U32(_codecData.Count);
+                foreach (ReadOnlyMemory<byte> data in _codecData)
+                    Mp4SampleEntryWriter.Write(box, Track, data);
             }
         );
         List<Sample> samples = isFragmented ? [] : _samples;
@@ -355,7 +382,7 @@ internal sealed class Mp4TrackWriter
             () =>
             {
                 box.U32(isFragmented ? 0 : _chunks.Count);
-                foreach ((long offset, _) in isFragmented ? [] : _chunks)
+                foreach ((long offset, _, _) in isFragmented ? [] : _chunks)
                 {
                     if (isWide)
                         box.I64(offset);
@@ -414,18 +441,18 @@ internal sealed class Mp4TrackWriter
             }
         );
 
-    private static void WriteChunkRuns(Mp4BoxWriter box, List<(long Offset, int Samples)> chunks)
+    private static void WriteChunkRuns(Mp4BoxWriter box, List<(long Offset, int Samples, int Entry)> chunks)
     {
         int at = box.Length,
             runs = 0;
         box.U32(0);
         for (int i = 0; i < chunks.Count; i++)
         {
-            if (i > 0 && chunks[i].Samples == chunks[i - 1].Samples)
+            if (i > 0 && chunks[i].Samples == chunks[i - 1].Samples && chunks[i].Entry == chunks[i - 1].Entry)
                 continue;
             box.U32(i + 1);
             box.U32(chunks[i].Samples);
-            box.U32(1);
+            box.U32(chunks[i].Entry);
             runs++;
         }
 

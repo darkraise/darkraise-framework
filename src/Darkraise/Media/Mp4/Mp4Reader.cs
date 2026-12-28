@@ -12,7 +12,7 @@ internal sealed class Mp4Reader : MediaReader
     private const int LargeHeader = 16;
 
     /// <summary>Where a track is in the file.</summary>
-    private sealed class Cursor(uint id, Mp4Samples samples, long start)
+    private sealed class Cursor(uint id, Mp4Samples samples, long start, ReadOnlyMemory<byte>?[] descriptions)
     {
         internal uint Id => id;
 
@@ -20,6 +20,17 @@ internal sealed class Mp4Reader : MediaReader
 
         /// <summary>What times of the media are later by in the file, by its edit list.</summary>
         internal long Start => start;
+
+        /// <summary>What a decoder needs, for each description of the track; null for one of another codec.</summary>
+        internal ReadOnlyMemory<byte>?[] Descriptions => descriptions;
+
+        /// <summary>What a decoder was told last.</summary>
+        internal ReadOnlyMemory<byte> Told { get; set; } = descriptions.Length > 0 ? descriptions[0] ?? default : default;
+
+        /// <summary>How much earlier than the file says packets are decoded, so that none is shown before.</summary>
+        internal long Early { get; set; } = samples.Early;
+
+        internal long LastDecoded { get; set; } = long.MinValue;
 
         internal long Next { get; set; }
 
@@ -52,6 +63,10 @@ internal sealed class Mp4Reader : MediaReader
     private readonly Dictionary<uint, Mp4FragmentDefaults> _defaults;
     private readonly SeekFilter _filter;
     private int _nextFragment;
+
+    // Where the track begins by which was sought, when what belongs to it in others is in fragments before.
+    private (int Track, int Fragment, int Index) _lead = (-1, -1, 0);
+    private long _loaded;
 
     private Mp4Reader(
         MediaSource source,
@@ -129,14 +144,15 @@ internal sealed class Mp4Reader : MediaReader
                 {
                     reader.Skip(4);
                     uint id = reader.U32();
-                    reader.Skip(4);
-                    defaults[id] = new Mp4FragmentDefaults(reader.U32(), reader.U32(), reader.U32());
+                    defaults[id] = new Mp4FragmentDefaults(reader.U32(), reader.U32(), reader.U32(), reader.U32());
                 }
             }
         }
 
         TimeSpan? duration = length > 0 && scale > 0 ? ToTimeSpan(length, scale) : null;
         var result = new Mp4Reader(source, tracks, duration, [.. cursors], fragments, defaults);
+        if (fragments.Count > 0)
+            result.FindEarliest();
         if (duration is not null || fragments.Count == 0)
             return result;
         duration = result.FindEnd();
@@ -169,9 +185,12 @@ internal sealed class Mp4Reader : MediaReader
 
             Cursor cursor = _cursors[track];
             Mp4Sample sample = _heads[track]!.Value;
-            byte[] data = _source.ReadPacket(sample.Offset, sample.Size);
             cursor.Advance();
             _heads[track] = cursor.Peek();
+            // What has another codec than the start of the track is left out.
+            if (sample.Entry < cursor.Descriptions.Length && cursor.Descriptions[sample.Entry] is null)
+                continue;
+            byte[] data = _source.ReadPacket(sample.Offset, sample.Size);
             if (Tracks[track].Codec == MediaCodecs.WebVtt)
             {
                 data = ReadCues(data);
@@ -182,10 +201,23 @@ internal sealed class Mp4Reader : MediaReader
             // Between two texts stands one that is empty.
             if (Tracks[track].Codec == MediaCodecs.TimedText && !data.AsSpan().ContainsAnyExcept((byte)0))
                 continue;
-            long time = sample.DecodeTime + cursor.Start;
-            packet = new MediaPacket(track, time + sample.Shift, time, sample.Duration, sample.IsKey, data);
-            if (_filter.Passes(packet))
-                return true;
+            long shown = sample.DecodeTime + cursor.Start + sample.Shift,
+                decoded = Math.Min(Math.Max(sample.DecodeTime + cursor.Start - cursor.Early, cursor.LastDecoded), shown);
+            cursor.LastDecoded = decoded;
+            packet = new MediaPacket(track, shown, decoded, sample.Duration, sample.IsKey, data);
+            if (!_filter.Passes(packet))
+                continue;
+            if (
+                sample.Entry < cursor.Descriptions.Length
+                && cursor.Descriptions[sample.Entry] is { } needed
+                && !needed.Span.SequenceEqual(cursor.Told.Span)
+            )
+            {
+                cursor.Told = needed;
+                packet = packet with { CodecData = needed };
+            }
+
+            return true;
         }
     }
 
@@ -216,10 +248,11 @@ internal sealed class Mp4Reader : MediaReader
     {
         _filter.Clear();
         Cursor cursor = _cursors[lead];
+        (_lead, _loaded) = ((-1, -1, 0), 0);
         foreach (Cursor one in _cursors)
-            (one.Next, one.Fragment, one.NextInFragment) = (one.Samples.Count, [], 0);
+            (one.Next, one.Fragment, one.NextInFragment, one.LastDecoded) = (one.Samples.Count, [], 0, long.MinValue);
         long wanted = time - cursor.Start;
-        int fragment = FindFragment(lead, wanted, cancellationToken);
+        int fragment = FindFragment(lead, wanted, out List<Place> places, cancellationToken);
         long keyTime;
         bool isFirst;
         if (fragment < 0)
@@ -233,16 +266,14 @@ internal sealed class Mp4Reader : MediaReader
                 return;
             }
 
-            long at = cursor.Samples.Find(wanted);
-            for (long i = at; i > 0; i--)
+            const int MostSteps = 1 << 16;
+            long at = cursor.Samples.Find(wanted + cursor.Early);
+            for (int steps = 0; at > 0; steps++)
             {
-                if (i % 4096 == 0)
-                    cancellationToken.ThrowIfCancellationRequested();
-                Mp4Sample sample = cursor.Samples[i];
-                at = i;
-                if (sample.IsKey && sample.DecodeTime + sample.Shift <= wanted)
+                at = cursor.Samples.FindKey(at);
+                if (steps == MostSteps || at == 0 || cursor.Samples[at] is var key && key.DecodeTime + key.Shift <= wanted)
                     break;
-                at = i - 1;
+                at--;
             }
 
             cursor.Next = at;
@@ -261,6 +292,7 @@ internal sealed class Mp4Reader : MediaReader
             keyTime =
                 cursor.Fragment.Count == 0 ? time : cursor.Fragment[at].DecodeTime + cursor.Fragment[at].Shift + cursor.Start;
             isFirst = fragment == 0 && at == 0 && cursor.Samples.Count == 0;
+            GoBack(lead, fragment, at, keyTime, places);
         }
 
         MediaTimeBase unit = Tracks[lead].TimeBase;
@@ -291,11 +323,16 @@ internal sealed class Mp4Reader : MediaReader
         OnSelected();
     }
 
+    /// <summary>A fragment: where each track was before it, and when its own samples begin, if it has some.</summary>
+    private readonly record struct Place(int Fragment, long[] Ends, long?[] Starts);
+
     // The last fragment that a time is in, of those with a picture before it that decoding can begin with; -1 when it is before
-    // all fragments.
-    private int FindFragment(int lead, long wanted, CancellationToken cancellationToken)
+    // all fragments. The places are it and some that stand before it.
+    private int FindFragment(int lead, long wanted, out List<Place> places, CancellationToken cancellationToken)
     {
+        const int MostPlaces = 256;
         Cursor cursor = _cursors[lead];
+        places = [];
         if (_fragments.Count == 0)
             return -1;
         if (
@@ -306,24 +343,53 @@ internal sealed class Mp4Reader : MediaReader
             return -1;
         foreach (Cursor one in _cursors)
             one.End = 0;
-        int best = cursor.Samples.Count > 0 ? -1 : 0;
-        var ends = new long[_cursors.Length];
+        int best = cursor.Samples.Count > 0 ? -1 : 0,
+            most = Math.Min(4 * _cursors.Length, MostPlaces);
+        var recent = new Queue<Place>();
         for (int i = 0; i < _fragments.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             long[] before = [.. _cursors.Select(one => one.End)];
             LoadFragment(i);
+            if (recent.Count == most)
+                recent.Dequeue();
+            recent.Enqueue(new Place(i, before, [.. _cursors.Select(StartOf)]));
             if (cursor.Fragment.Count == 0)
                 continue;
-            if (cursor.Fragment.Exists(sample => sample.IsKey && sample.DecodeTime + sample.Shift <= wanted))
-                (best, ends) = (i, before);
-            if (cursor.Fragment[0].DecodeTime > wanted)
+            if (cursor.Fragment.Exists(sample => sample.IsKey && sample.DecodeTime + sample.Shift <= wanted) || i == best)
+                (best, places) = (i, [.. recent]);
+            if (cursor.Fragment[0].DecodeTime - cursor.Early > wanted)
                 break;
         }
 
         for (int i = 0; i < _cursors.Length; i++)
-            _cursors[i].End = ends[i];
+            _cursors[i].End = places.Count > 0 ? places[^1].Ends[i] : 0;
         return best;
+
+        static long? StartOf(Cursor one) => one.Fragment.Count > 0 ? one.Fragment[0].DecodeTime : null;
+    }
+
+    // Tracks can have fragments of their own, so what belongs to a picture can stand before the fragment that has it.
+    private void GoBack(int lead, int fragment, int index, long keyTime, List<Place> places)
+    {
+        int first = places.Count - 1;
+        for (int i = 0; i < _cursors.Length; i++)
+        {
+            if (i == lead || !IsSelected(i))
+                continue;
+            long from = MediaTimeBase.Scale(keyTime, Tracks[lead].TimeBase, Tracks[i].TimeBase) - _cursors[i].Start;
+            int own = places.FindLastIndex(place => place.Starts[i] <= from);
+            if (own >= 0)
+                first = Math.Min(first, own);
+        }
+
+        if (first < 0 || first == places.Count - 1)
+            return;
+        _lead = (lead, fragment, index);
+        for (int i = 0; i < _cursors.Length; i++)
+            _cursors[i].End = places[first].Ends[i];
+        _nextFragment = places[first].Fragment + 1;
+        LoadFragment(places[first].Fragment);
     }
 
     private int FindFirst()
@@ -351,6 +417,7 @@ internal sealed class Mp4Reader : MediaReader
 
     private void LoadFragment(int index)
     {
+        const int MostEmpty = 1 << 20;
         (long offset, long size) = _fragments[index];
         foreach (Cursor cursor in _cursors)
             (cursor.Fragment, cursor.NextInFragment) = ([], 0);
@@ -365,6 +432,16 @@ internal sealed class Mp4Reader : MediaReader
                 own.Fragment.Add(sample with { DecodeTime = start + sample.DecodeTime });
             if (run.Samples.Count > 0)
                 own.End = start + run.Samples[^1].DecodeTime + run.Samples[^1].Duration;
+            // Some bytes can tell of a million samples, but not again and again.
+            _loaded += run.Samples.Count;
+            if (_loaded > _source.Length + MostEmpty)
+                throw new MalformedFileException("The media file is damaged: it tells of more samples than it can have.");
+        }
+
+        if (index <= _lead.Fragment)
+        {
+            Cursor lead = _cursors[_lead.Track];
+            lead.NextInFragment = index < _lead.Fragment ? lead.Fragment.Count : _lead.Index;
         }
 
         OnSelected();
@@ -375,6 +452,21 @@ internal sealed class Mp4Reader : MediaReader
             _source.Bytes.ReadAt(at, start);
             return BinaryPrimitives.ReadUInt32BigEndian(start) == 1 ? LargeHeader : LargeHeader / 2;
         }
+    }
+
+    // How much earlier than the file says packets of fragments have to be decoded, as far as the first tells it.
+    private void FindEarliest()
+    {
+        LoadFragment(0);
+        foreach (Cursor cursor in _cursors)
+        {
+            if (cursor.Fragment.Count > 0)
+                cursor.Early = Math.Max(cursor.Early, -cursor.Fragment.Min(sample => sample.Shift));
+            (cursor.Fragment, cursor.NextInFragment, cursor.End) = ([], 0, 0);
+        }
+
+        _loaded = 0;
+        OnSelected();
     }
 
     // The end of the last fragment, by its own times.
@@ -394,6 +486,7 @@ internal sealed class Mp4Reader : MediaReader
 
         foreach (Cursor cursor in _cursors)
             (cursor.Fragment, cursor.NextInFragment, cursor.End) = ([], 0, 0);
+        _loaded = 0;
         return end;
     }
 
@@ -487,20 +580,30 @@ internal sealed class Mp4Reader : MediaReader
         IReadOnlyList<IsoBox> boxes = file.Children(trak);
         IsoBox mdia = boxes.First(box => box.TypeName == "mdia");
         track = AddHeader(source, boxes, track);
-        track = track with { Language = FindLanguage(source, file.Children(mdia)), Name = FindName(file, source, boxes) };
+        track = track with { Language = FindLanguage(source, file.Children(mdia)), Name = FindName(source, boxes) };
         if (table.SampleEntries.Count > 0)
             track = Mp4SampleEntry.Describe(source, table.SampleEntries[0], track);
-        Mp4Samples samples = new Mp4TableSamples(table);
+        // The box only has room for rates of 16 bits.
+        if (track is { Kind: MediaKind.Audio, SampleRate: 0 })
+            track = track with { SampleRate = (int)table.Timescale };
+        IsoBox minf = file.Children(mdia).First(box => box.TypeName == "minf"),
+            stbl = file.Children(minf).First(box => box.TypeName == "stbl");
+        Mp4Samples samples = new Mp4TableSamples(table, source, file.Children(stbl));
         int frame = track.Channels * track.BitsPerSample / 8;
         if (track.Codec.StartsWith("pcm", StringComparison.Ordinal) && frame > 0 && table.SampleCount > 0)
         {
-            IsoBox minf = file.Children(mdia).First(box => box.TypeName == "minf"),
-                stbl = file.Children(minf).First(box => box.TypeName == "stbl");
             samples = new Mp4PlainSamples(source, file.Children(stbl), table.SampleCount, table.Sample(0).Duration, frame);
         }
 
         long start = FindStart(source, file, boxes, movieScale, table.Timescale);
-        return (track, new Cursor(table.TrackId, samples, start));
+        var descriptions = new ReadOnlyMemory<byte>?[table.SampleEntries.Count];
+        for (int i = 0; i < descriptions.Length; i++)
+        {
+            MediaTrack one = i == 0 ? track : Mp4SampleEntry.Describe(source, table.SampleEntries[i], track);
+            descriptions[i] = one.Codec == track.Codec ? one.CodecData : null;
+        }
+
+        return (track, new Cursor(table.TrackId, samples, start, descriptions));
     }
 
     private static MediaTrack AddHeader(MediaSource source, IReadOnlyList<IsoBox> boxes, MediaTrack track)
@@ -519,15 +622,25 @@ internal sealed class Mp4Reader : MediaReader
         return track with { IsDefault = (head & Enabled) != 0, Rotation = (quarters + 4) % 4 * 90 };
     }
 
-    private static string? FindName(IsoBmffReader file, MediaSource source, IReadOnlyList<IsoBox> boxes)
+    private static string? FindName(MediaSource source, IReadOnlyList<IsoBox> boxes)
     {
-        const int MostBytes = 1 << 12;
+        const int MostBytes = 1 << 12,
+            Head = 8;
+        Span<byte> head = stackalloc byte[Head];
         foreach (IsoBox own in boxes.Where(box => box.TypeName == "udta"))
         {
-            foreach (IsoBox box in file.Children(own))
+            // Files of QuickTime may end these boxes with a number that begins none.
+            long end = own.PayloadOffset + own.PayloadSize;
+            for (long at = own.PayloadOffset; end - at > Head; )
             {
-                if (box.TypeName == "name" && box.PayloadSize is > 0 and < MostBytes)
-                    return Encoding.UTF8.GetString(source.ReadKept(box.PayloadOffset, box.PayloadSize, "a name")).Trim('\0');
+                if (source.Bytes.ReadAt(at, head) < Head)
+                    break;
+                long size = BinaryPrimitives.ReadUInt32BigEndian(head);
+                if (size < Head || size > end - at)
+                    break;
+                if (head[4..].SequenceEqual("name"u8) && size is > Head and < MostBytes)
+                    return Encoding.UTF8.GetString(source.ReadKept(at + Head, size - Head, "a name")).Trim('\0');
+                at += size;
             }
         }
 

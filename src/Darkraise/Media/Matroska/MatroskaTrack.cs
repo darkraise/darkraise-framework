@@ -168,7 +168,8 @@ internal sealed class MatroskaTrack
             _delayNanoseconds = delay,
         };
         result._encodings.AddRange(encodings.OrderByDescending(encoding => encoding.Item1));
-        data = result.Decode(data, true, limits).ToArray();
+        long left = limits.MaxPacketBytes;
+        data = result.Decode(data, true, limits, ref left).ToArray();
         return new MatroskaTrack
         {
             Track = AddCodec(track, data, ToInt(bits)),
@@ -179,7 +180,7 @@ internal sealed class MatroskaTrack
     }
 
     /// <summary>Undoes what was done to a block or to the data of the codec to make it smaller.</summary>
-    internal ReadOnlyMemory<byte> Decode(ReadOnlyMemory<byte> data, bool isPrivate, MediaLimits limits)
+    internal ReadOnlyMemory<byte> Decode(ReadOnlyMemory<byte> data, bool isPrivate, MediaLimits limits, ref long left)
     {
         const int Zlib = 0,
             Strip = 3;
@@ -191,34 +192,37 @@ internal sealed class MatroskaTrack
                 continue;
             if (algorithm == Strip)
             {
-                if ((long)settings.Length + data.Length > limits.MaxPacketBytes)
+                if ((long)settings.Length + data.Length > left)
                     throw TooLong(limits);
                 data = (byte[])[.. settings, .. data.Span];
             }
             else if (algorithm == Zlib)
-                data = Inflate(data, limits);
+                data = Inflate(data, limits, left);
             else
                 throw new UnsupportedFormatException(
                     "A track of the Matroska file is compressed in a way that is not supported."
                 );
         }
 
+        left -= data.Length;
+        if (left < 0)
+            throw TooLong(limits);
+
         // WebM has the name and the place of a cue in two lines before its text.
         for (int i = 0; !isPrivate && _hasCueHead && i < 2; i++)
             data = data[(data.Span.IndexOf((byte)'\n') + 1)..];
-
-        return data;
+        // A short cue does not keep what it was unpacked from.
+        return !isPrivate && _hasCueHead ? data.ToArray() : data;
     }
 
     /// <summary>How long a frame lasts when its block does not say; 0 when that is not known.</summary>
-    internal long DurationOf(ReadOnlySpan<byte> frame)
+    internal double DurationOf(ReadOnlySpan<byte> frame)
     {
+        double unit = (double)Track.TimeBase.Numerator / Track.TimeBase.Denominator;
         if (_frameNanoseconds > 0)
-            return ToUnits(_frameNanoseconds);
+            return _frameNanoseconds / 1e9 / unit;
         _samples ??= new PacketSamples(Track);
-        return Track.SampleRate > 0
-            ? MediaTimeBase.Scale(_samples.Of(frame), MediaTimeBase.PerSecond(Track.SampleRate), Track.TimeBase)
-            : 0;
+        return Track.SampleRate > 0 ? _samples.Of(frame) / (double)Track.SampleRate / unit : 0;
     }
 
     private MatroskaTrack With(List<(long, long, long, byte[])> encodings)
@@ -296,7 +300,7 @@ internal sealed class MatroskaTrack
     internal static ImageLimitExceededException TooLong(MediaLimits limits) =>
         new($"A packet of the media file has more than {limits.MaxPacketBytes} bytes.");
 
-    private static byte[] Inflate(ReadOnlyMemory<byte> data, MediaLimits limits)
+    private static byte[] Inflate(ReadOnlyMemory<byte> data, MediaLimits limits, long most)
     {
         const int PartBytes = 1 << 14;
         using var input = new MemoryStream(data.ToArray());
@@ -307,7 +311,7 @@ internal sealed class MatroskaTrack
         {
             for (int count; (count = stream.Read(part)) > 0; )
             {
-                if (output.Length + count > limits.MaxPacketBytes)
+                if (output.Length + count > most)
                     throw TooLong(limits);
                 output.Write(part, 0, count);
             }
@@ -428,6 +432,9 @@ internal sealed class MatroskaTrack
                 Codec = MediaCodecs.Mpeg4,
                 CodecData = data.AsMemory(HeadLength),
             },
+            // Their units stand behind start codes, not behind lengths.
+            "H264" or "X264" => track with { Codec = "h264_annexb", CodecData = data.AsMemory(HeadLength) },
+            "HEVC" or "X265" => track with { Codec = "hevc_annexb", CodecData = data.AsMemory(HeadLength) },
             "MJPG" => track with { Codec = MediaCodecs.MotionJpeg },
             _ => track with { Codec = name.Trim().ToLowerInvariant(), CodecData = data.AsMemory(HeadLength) },
         };

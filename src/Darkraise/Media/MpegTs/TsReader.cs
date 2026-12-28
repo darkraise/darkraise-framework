@@ -24,6 +24,15 @@ internal sealed class TsReader : MediaReader
     private readonly long _firstPacket;
     private readonly int _packetSize;
     private long _reference;
+
+    // Files can stand one behind the other in one, each with times of its own. What is added to those of each, in which of them a
+    // track is, when its last piece was, and when its last packet was decoded.
+    private readonly List<long> _shifts = [0];
+    private readonly int[] _parts;
+    private readonly long?[] _lastTimes;
+    private readonly long[] _lastDecoded;
+    private long _latest = long.MinValue;
+    private long _step;
     private long _leadStart;
     private int _lead = -1;
     private bool _isAtEnd;
@@ -42,6 +51,8 @@ internal sealed class TsReader : MediaReader
         (_source, _demuxer, _streams, _start, _reference) = (source, demuxer, streams, start, start);
         (_firstPacket, _packetSize) = packets;
         _filter = new SeekFilter(streams.Length);
+        (_parts, _lastTimes, _lastDecoded) = (new int[streams.Length], new long?[streams.Length], new long[streams.Length]);
+        _lastDecoded.AsSpan().Fill(long.MinValue);
     }
 
     /// <summary>Finds how far packets are apart, and where the first is; 0 when the file is no transport stream.</summary>
@@ -175,8 +186,7 @@ internal sealed class TsReader : MediaReader
                 int track = Array.FindIndex(_streams, stream => stream.Info.Pid == piece.Pid);
                 if (track == _lead && piece.Offset < _leadStart)
                     continue;
-                long? time = Follow(piece.Time),
-                    decoded = Follow(piece.DecodeTime);
+                (long? time, long? decoded) = Follow(track, piece.Time, piece.DecodeTime);
                 _streams[track].Add(time, decoded, piece.Data, _packets);
                 Deliver(track);
             }
@@ -200,6 +210,11 @@ internal sealed class TsReader : MediaReader
         _waiting.Clear();
         _isAtEnd = false;
         (_lead, _leadStart) = (-1, 0);
+        _shifts.RemoveRange(1, _shifts.Count - 1);
+        _parts.AsSpan().Clear();
+        _lastTimes.AsSpan().Clear();
+        _lastDecoded.AsSpan().Fill(long.MinValue);
+        _latest = long.MinValue;
         foreach (TsStream stream in _streams)
             stream.Reset();
         _filter.Clear();
@@ -287,19 +302,45 @@ internal sealed class TsReader : MediaReader
     {
         foreach (TsStream.Packet one in _packets)
         {
-            var packet = new MediaPacket(track, one.Time - _start, one.DecodeTime - _start, one.Duration, one.IsKey, one.Data);
+            long decoded = one.DecodeTime;
+            // Where two files meet, their sound can overlap, and the first pictures be decoded before the last ones.
+            if (decoded < _lastDecoded[track] && _parts[track] > 0)
+            {
+                if (Tracks[track].Kind != MediaKind.Video || one.Time < _lastDecoded[track])
+                    continue;
+                decoded = _lastDecoded[track];
+            }
+
+            _lastDecoded[track] = decoded;
+            var packet = new MediaPacket(track, one.Time - _start, decoded - _start, one.Duration, one.IsKey, one.Data);
             if (_filter.Passes(packet))
                 _waiting.Enqueue(packet);
         }
     }
 
-    // Times begin anew after 26 hours, so each is taken to be near the one before.
-    private long? Follow(long? raw)
+    // Times begin anew after 26 hours, so each is taken to be near the one before. When they go back, another file begins.
+    private (long? Time, long? Decoded) Follow(int track, long? raw, long? rawDecoded)
     {
+        const long MostBack = TsStream.UnitsPerSecond;
         if (raw is not { } time)
-            return null;
+            return (null, null);
         _reference += Difference(time, _reference);
-        return _reference;
+        long early = rawDecoded is { } decoded ? Math.Max(Difference(time, decoded), 0) : 0,
+            own = _reference + _shifts[_parts[track]];
+        if (_lastTimes[track] is { } last && own < last - MostBack)
+        {
+            if (++_parts[track] == _shifts.Count)
+                _shifts.Add(_latest + _step - (_reference - early));
+            own = _reference + _shifts[_parts[track]];
+        }
+        else if (own - _lastTimes[track] is > 0 and < MostBack and var step)
+        {
+            _step = step;
+        }
+
+        _lastTimes[track] = own;
+        _latest = Math.Max(_latest, own);
+        return (own, own - early);
     }
 
     // A time at any place of the file, which is taken to be of less than about 20 hours.

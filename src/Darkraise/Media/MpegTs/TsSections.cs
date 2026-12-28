@@ -109,19 +109,20 @@ internal sealed class TsSections
         if (table.Length < 16 || table[0] != 2)
             return null;
         var reader = new MediaBytes(table[10..^4], "the table of a program");
-        reader.Skip(reader.U16() & 0xFFF);
+        // Discs use numbers of their own.
+        bool isDisc = reader.Take(reader.U16() & 0xFFF).IndexOf("HDMV"u8) >= 0;
         var streams = new List<TsStreamInfo>();
         while (reader.Remaining >= 5)
         {
             int type = reader.U8(),
                 pid = reader.U16() & 0x1FFF;
-            streams.Add(Describe(type, pid, reader.Take(reader.U16() & 0xFFF)));
+            streams.Add(Describe(type, pid, isDisc, reader.Take(reader.U16() & 0xFFF)));
         }
 
         return streams;
     }
 
-    private static TsStreamInfo Describe(int type, int pid, ReadOnlySpan<byte> descriptors)
+    private static TsStreamInfo Describe(int type, int pid, bool isDisc, ReadOnlySpan<byte> descriptors)
     {
         string? language = null;
         int opus = 0;
@@ -136,6 +137,7 @@ internal sealed class TsSections
             0x1B => (MediaKind.Video, MediaCodecs.H264),
             0x24 => (MediaKind.Video, MediaCodecs.Hevc),
             0x81 => (MediaKind.Audio, MediaCodecs.Ac3),
+            0x86 when !isDisc => (MediaKind.Other, "scte_35"),
             0x82 or 0x85 or 0x86 => (MediaKind.Audio, "dts"),
             0x83 => (MediaKind.Audio, "truehd"),
             0x84 or 0x87 => (MediaKind.Audio, MediaCodecs.Eac3),

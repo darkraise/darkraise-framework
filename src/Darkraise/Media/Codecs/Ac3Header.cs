@@ -10,6 +10,7 @@ namespace Darkraise.Media.Codecs;
 /// <param name="Samples">How many samples the frame has.</param>
 /// <param name="IsDependent">Whether it adds channels to the frame before.</param>
 /// <param name="Box">What an MP4 file tells about it, without the number of bits a second.</param>
+/// <param name="Places">Which channels a frame adds, as an MP4 file tells it.</param>
 internal readonly record struct Ac3Header(
     bool IsPlus,
     int Length,
@@ -17,7 +18,8 @@ internal readonly record struct Ac3Header(
     int Channels,
     int Samples,
     bool IsDependent,
-    Ac3Box Box
+    Ac3Box Box,
+    int Places = 0
 )
 {
     internal const int MinLength = 8;
@@ -47,6 +49,43 @@ internal readonly record struct Ac3Header(
         640,
     ];
 
+    /// <summary>What an MP4 file tells about a stream, by its first packet; null when that is none.</summary>
+    internal static byte[]? Describe(ReadOnlySpan<byte> packet, bool isPlus)
+    {
+        if (Read(packet) is not { } first)
+            return null;
+        Ac3Box box = first.Box;
+        while (packet.Length > first.Length && Read(packet = packet[first.Length..]) is { IsDependent: true } next)
+        {
+            box = box with { Added = box.Added + 1, Places = box.Places | next.Places };
+            first = next;
+        }
+
+        return box.ToBytes(isPlus);
+    }
+
+    // The channels that a frame adds (E.1.2.2), whose bits an MP4 file has in the other order.
+    private static int ReadPlaces(ref MsbBitReader bits, int mode)
+    {
+        const int FirstPair = 10,
+            Pairs = 8,
+            SecondBass = 1;
+        for (int i = mode == 0 ? 2 : 1; i > 0; i--)
+        {
+            bits.Read(i == 1 && mode == 0 ? 5 : 10);
+            if (bits.Read(1) == 1)
+                bits.Read(8);
+        }
+
+        if (bits.Read(1) == 0)
+            return 0;
+        uint map = bits.Read(16);
+        int places = (map >> SecondBass & 1) != 0 ? 1 << Pairs : 0;
+        for (int i = 0; i < Pairs; i++)
+            places |= (int)(map >> (FirstPair - i) & 1) << i;
+        return places;
+    }
+
     internal static Ac3Header? Read(ReadOnlySpan<byte> data)
     {
         const int OldestPlus = 11,
@@ -69,6 +108,7 @@ internal readonly record struct Ac3Header(
                 low = (int)bits.Read(1);
             if (rate == 3 && blocks == 3)
                 return null;
+            int places = kind == 1 ? ReadPlaces(ref bits, mode) : 0;
             return new Ac3Header(
                 true,
                 length,
@@ -76,7 +116,8 @@ internal readonly record struct Ac3Header(
                 s_channels[mode] + low,
                 rate == 3 || blocks == 3 ? FrameSamples : (blocks + 1) * BlockSamples,
                 kind == 1,
-                new Ac3Box(rate, version, 0, mode, low, 0)
+                new Ac3Box(rate, version, 0, mode, low, 0),
+                places
             );
         }
 
@@ -119,8 +160,47 @@ internal readonly record struct Ac3Header(
 }
 
 /// <summary>The numbers that the boxes <c>dac3</c> and <c>dec3</c> have of a frame.</summary>
-internal readonly record struct Ac3Box(int Rate, int Version, int Service, int Mode, int Bass, int BitRate)
+internal readonly record struct Ac3Box(
+    int Rate,
+    int Version,
+    int Service,
+    int Mode,
+    int Bass,
+    int BitRate,
+    int Added = 0,
+    int Places = 0
+)
 {
+    /// <summary>What is likely for a track of which nothing is known but its rate and its channels.</summary>
+    internal static Ac3Box Guess(MediaTrack track)
+    {
+        const int Version = 8,
+            PlusVersion = 16,
+            Usual = 14;
+        int rate = track.SampleRate switch
+            {
+                44100 => 1,
+                32000 => 2,
+                _ => 0,
+            },
+            mode = track.Channels switch
+            {
+                1 => 1,
+                2 => 2,
+                3 => 3,
+                4 => 6,
+                _ => 7,
+            };
+        return new Ac3Box(
+            rate,
+            track.Codec == MediaCodecs.Eac3 ? PlusVersion : Version,
+            0,
+            mode,
+            track.Channels > 5 ? 1 : 0,
+            Usual
+        );
+    }
+
     /// <summary>The content of the box.</summary>
     /// <param name="isPlus">Whether it is that of Dolby Digital Plus.</param>
     internal byte[] ToBytes(bool isPlus)
@@ -134,6 +214,9 @@ internal readonly record struct Ac3Box(int Rate, int Version, int Service, int M
 
         int head = MostKilobits << 3,
             part = Rate << 22 | Version << 17 | Service << 12 | Mode << 9 | Bass << 8;
-        return [(byte)(head >> 8), (byte)head, (byte)(part >> 16), (byte)(part >> 8), (byte)part];
+        if (Added == 0)
+            return [(byte)(head >> 8), (byte)head, (byte)(part >> 16), (byte)(part >> 8), (byte)part];
+        part |= Math.Min(Added, 15) << 1 | Places >> 8;
+        return [(byte)(head >> 8), (byte)head, (byte)(part >> 16), (byte)(part >> 8), (byte)part, (byte)Places];
     }
 }

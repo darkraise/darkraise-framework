@@ -1,3 +1,6 @@
+using Darkraise.Imaging;
+using Darkraise.Media.Codecs;
+
 namespace Darkraise.Media;
 
 /// <summary>
@@ -17,9 +20,10 @@ internal sealed class DecodeTimes(int depth, long duration)
     private int _count;
 
     /// <summary>Finds how far pictures are out of order, and how long one lasts, from the times of the first ones.</summary>
-    internal static DecodeTimes Measure(IReadOnlyList<long> times)
+    /// <param name="times">When they are shown.</param>
+    /// <param name="depth">How far they may be out of order later, by what the codec tells.</param>
+    internal static DecodeTimes Measure(IReadOnlyList<long> times, int depth)
     {
-        int depth = 0;
         for (int i = 0; i < times.Count; i++)
         {
             int later = 0;
@@ -34,6 +38,37 @@ internal sealed class DecodeTimes(int depth, long duration)
 
         long duration = times.Count > 1 ? (times.Max() - times.Min()) / (times.Count - 1) : 0;
         return new DecodeTimes(Math.Min(depth, MostDepth), duration);
+    }
+
+    /// <summary>How many pictures of a track at most come before one that is shown earlier, as far as its codec tells it.</summary>
+    internal static int DepthOf(MediaTrack track)
+    {
+        bool isHevc = track.Codec == MediaCodecs.Hevc;
+        if (!isHevc && track.Codec != MediaCodecs.H264)
+            return 1;
+        try
+        {
+            int depth = 0;
+            foreach (byte[] set in isHevc ? HevcConfig.SetsOf(track.CodecData.Span) : H264Config.SetsOf(track.CodecData.Span))
+            {
+                if (set.Length == 0)
+                    continue;
+                int? own = isHevc
+                    ? HevcConfig.KindOf(set[0]) == HevcConfig.SequenceSet
+                        ? HevcConfig.ReadSequence(set)?.Reordered
+                        : null
+                    : H264Config.KindOf(set[0]) == H264Config.SequenceSet
+                        ? H264Config.ReadSequence(set)?.Reordered
+                        : null;
+                depth = Math.Max(depth, own ?? 0);
+            }
+
+            return depth;
+        }
+        catch (MalformedFileException)
+        {
+            return 0;
+        }
     }
 
     /// <summary>Whether the first pictures have to be looked at.</summary>

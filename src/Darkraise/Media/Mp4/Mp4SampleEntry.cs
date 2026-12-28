@@ -103,8 +103,13 @@ internal static class Mp4SampleEntry
                                 ? MediaCodecs.PcmLittleEndian
                                 : MediaCodecs.PcmBigEndian,
                 };
-            case "enda" when track.Codec == MediaCodecs.PcmBigEndian && box.PayloadSize >= 2:
-                return Read()[1] == 1 ? track with { Codec = MediaCodecs.PcmLittleEndian } : track;
+            case "enda" when track.Codec is MediaCodecs.PcmBigEndian or "pcm_float_be" && box.PayloadSize >= 2:
+                if (source.ReadKept(box.PayloadOffset, 2, "the order of bytes")[1] != 1)
+                    return track;
+                return track with
+                {
+                    Codec = track.Codec == MediaCodecs.PcmBigEndian ? MediaCodecs.PcmLittleEndian : MediaCodecs.PcmFloat,
+                };
             default:
                 return track;
         }

@@ -151,7 +151,13 @@ public abstract class MediaReader : IDisposable
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        return TryReadNext(out packet, cancellationToken);
+        if (!TryReadNext(out packet, cancellationToken))
+            return false;
+        // So that whoever adds times need not think of overflows.
+        const long Most = 1L << 56;
+        if (Math.Abs(packet.Time / 2) > Most || Math.Abs(packet.DecodeTime / 2) > Most || packet.Duration is < 0 or > Most)
+            throw new MalformedFileException("The media file is damaged: a packet has a time that cannot be.");
+        return true;
     }
 
     /// <summary>

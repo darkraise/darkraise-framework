@@ -66,12 +66,13 @@ internal sealed class MediaSource(IByteSource source, MediaLimits limits)
         int wanted = (int)Math.Min(data.Length, source.Length - offset);
         if (offset < _windowStart || offset + wanted > _windowStart + _windowLength)
         {
-            _windowStart = offset;
+            // Whoever goes backward goes on so.
+            _windowStart = offset < _windowStart ? Math.Max(offset + wanted - WindowBytes, 0) : offset;
             _windowLength = 0;
-            _windowLength = source.ReadAt(offset, _window);
+            _windowLength = source.ReadAt(_windowStart, _window);
         }
 
-        wanted = Math.Min(wanted, _windowLength);
+        wanted = Math.Clamp(_windowLength - (int)(offset - _windowStart), 0, wanted);
         _window.AsSpan((int)(offset - _windowStart), wanted).CopyTo(data);
         return wanted;
     }

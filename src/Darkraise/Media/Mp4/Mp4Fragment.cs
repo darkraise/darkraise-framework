@@ -3,7 +3,7 @@ using Darkraise.Imaging;
 namespace Darkraise.Media.Mp4;
 
 /// <summary>What the start of a file tells about all fragments of a track (the box <c>trex</c>).</summary>
-internal readonly record struct Mp4FragmentDefaults(uint Duration, uint Size, uint Flags);
+internal readonly record struct Mp4FragmentDefaults(uint Entry, uint Duration, uint Size, uint Flags);
 
 /// <summary>Reads the samples of a fragment (ISO/IEC 14496-12, 8.8).</summary>
 internal static class Mp4Fragment
@@ -68,9 +68,8 @@ internal static class Mp4Fragment
                         data = reader.U64();
                     else if ((flags & 0x20000) != 0)
                         data = offset;
-                    if ((flags & 2) != 0)
-                        reader.Skip(4);
                     own = new Mp4FragmentDefaults(
+                        (flags & 2) != 0 ? reader.U32() : own.Entry,
                         (flags & 8) != 0 ? reader.U32() : own.Duration,
                         (flags & 0x10) != 0 ? reader.U32() : own.Size,
                         (flags & 0x20) != 0 ? reader.U32() : own.Flags
@@ -101,25 +100,22 @@ internal static class Mp4Fragment
     {
         uint head = reader.U32(),
             left = reader.U32();
-        bool isSigned = head >> 24 != 0;
         if ((head & 1) != 0)
             next = data + reader.I32();
         uint? firstFlags = (head & 4) != 0 ? reader.U32() : null;
         if (left > MostSamples - count)
             throw new ImageLimitExceededException($"A fragment of the media file has more than {MostSamples} samples.");
         count += (int)left;
+        int entry = (int)Math.Clamp(defaults.Entry - 1L, 0, int.MaxValue);
         for (; left > 0; left--)
         {
             uint duration = (head & 0x100) != 0 ? reader.U32() : defaults.Duration,
                 size = (head & 0x200) != 0 ? reader.U32() : defaults.Size,
                 flags = (head & 0x400) != 0 ? reader.U32() : defaults.Flags;
-            long shift =
-                (head & 0x800) == 0 ? 0
-                : isSigned ? reader.I32()
-                : reader.U32();
+            long shift = (head & 0x800) != 0 ? reader.I32() : 0;
             flags = firstFlags ?? flags;
             firstFlags = null;
-            samples.Add(new Mp4Sample(next, size, time, duration, shift, (flags & NotKey) == 0));
+            samples.Add(new Mp4Sample(next, size, time, duration, shift, (flags & NotKey) == 0, entry));
             next += size;
             time += duration;
         }

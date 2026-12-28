@@ -10,6 +10,7 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
     private const int PacketBytes = TsDemuxer.PacketBytes;
     private const int ProgramPid = 0x1000;
     private const int FirstPid = 0x100;
+    private const int StreamHead = 5;
 
     // Times begin this much later than 0, so that those a little before it have room, and the clock runs before them.
     private const long Lead = 126_000;
@@ -24,9 +25,11 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
 
         internal int Counter { get; set; } = -1;
 
-        internal int LengthSize { get; init; }
+        internal int LengthSize { get; set; }
 
-        internal List<byte[]> Sets { get; init; } = [];
+        internal List<byte[]> Sets { get; set; } = [];
+
+        internal ReadOnlyMemory<byte> CodecData { get; set; }
 
         // Frames of sound that wait to be written in one piece.
         internal ArrayBufferWriter<byte> Waiting { get; } = new();
@@ -44,6 +47,7 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
     private int _programCounter = -1;
     private long _tablesTime = long.MinValue;
     private int _clockTrack = -1;
+    private long _lastClock = long.MinValue;
 
     internal static bool CanHold(MediaTrack track) =>
         track.Codec switch
@@ -55,26 +59,46 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
             _ => false,
         };
 
+    // The table of the program has to fit into one part.
+    private protected override bool CanAdd(MediaTrack track)
+    {
+        const int MostBytes = 1000;
+        return Tracks.Append(track).Sum(one => StreamHead + DescriptorsOf(one).Length) <= MostBytes;
+    }
+
+    private protected override bool TryChange(int track, ReadOnlyMemory<byte> codecData)
+    {
+        MediaTrack changed = Tracks[track] with { CodecData = codecData };
+        if (!CanHold(changed) || (changed.Codec == MediaCodecs.Opus && OpusConfig.ChannelsOf(codecData.Span) != changed.Channels))
+            return false;
+        EndSound(track);
+        Prepare(_tracks[track], changed);
+        return true;
+    }
+
+    private static void Prepare(Track own, MediaTrack track)
+    {
+        ReadOnlySpan<byte> data = track.CodecData.Span;
+        own.CodecData = track.CodecData;
+        own.LengthSize = track.Codec switch
+        {
+            MediaCodecs.H264 => H264Config.LengthSizeOf(data),
+            MediaCodecs.Hevc => HevcConfig.LengthSizeOf(data),
+            _ => 0,
+        };
+        own.Sets = track.Codec switch
+        {
+            MediaCodecs.H264 => H264Config.SetsOf(data),
+            MediaCodecs.Hevc => HevcConfig.SetsOf(data),
+            _ => [],
+        };
+    }
+
     private protected override void OnTrackAdded(MediaTrack track)
     {
-        _tracks.Add(
-            new Track
-            {
-                Clock = track.Kind == MediaKind.Audio && track.SampleRate > 0 ? new SampleClock(track) : null,
-                LengthSize = track.Codec switch
-                {
-                    MediaCodecs.H264 => H264Config.LengthSizeOf(track.CodecData.Span),
-                    MediaCodecs.Hevc => HevcConfig.LengthSizeOf(track.CodecData.Span),
-                    _ => 0,
-                },
-                Sets = track.Codec switch
-                {
-                    MediaCodecs.H264 => H264Config.SetsOf(track.CodecData.Span),
-                    MediaCodecs.Hevc => HevcConfig.SetsOf(track.CodecData.Span),
-                    _ => [],
-                },
-            }
-        );
+        var own = new Track { Clock = track.Kind == MediaKind.Audio && track.SampleRate > 0 ? new SampleClock(track) : null };
+        Prepare(own, track);
+        _tracks.Add(own);
         if (_clockTrack < 0 || (Tracks[_clockTrack].Kind != MediaKind.Video && track.Kind == MediaKind.Video))
             _clockTrack = track.Index;
     }
@@ -117,9 +141,9 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
                 own,
                 packet.IsKey
             ),
-            MediaCodecs.Mpeg4 when packet.IsKey && !packet.Data.Span.StartsWith(track.CodecData.Span) =>
+            MediaCodecs.Mpeg4 when packet.IsKey && !packet.Data.Span.StartsWith(own.CodecData.Span) =>
             [
-                .. track.CodecData.Span,
+                .. own.CodecData.Span,
                 .. packet.Data.Span,
             ],
             _ => packet.Data.ToArray(),
@@ -148,7 +172,7 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
         if (track.Codec == MediaCodecs.Aac)
         {
             own.Waiting.Write(
-                AdtsHeader.Write(track.CodecData.Span, data.Length)
+                AdtsHeader.Write(own.CodecData.Span, data.Length)
                     ?? throw new ArgumentException("A packet of AAC is too long for a transport stream.", nameof(data))
             );
         }
@@ -254,13 +278,35 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
         if (hasBoth)
             WriteTime(piece, 1, decoded);
         piece.Write(data);
-        long? clock = index == _clockTrack ? decoded + Lead - ClockLead : null;
+        WriteClocks(decoded + Lead - ClockLead, index == _clockTrack);
+        long? clock = index == _clockTrack ? _lastClock : null;
         ReadOnlySpan<byte> rest = piece.WrittenSpan;
         for (bool isFirst = true; !rest.IsEmpty; isFirst = false)
         {
             own.Counter = (own.Counter + 1) & 15;
             rest = rest[WritePacket(FirstPid + index, own.Counter, rest, isFirst, isFirst ? clock : null, isFirst && isKey)..];
         }
+    }
+
+    // The clock is told at least every tenth of a second (2.7.2), in packets of its own where no other packet of its stream is.
+    private void WriteClocks(long now, bool isTold)
+    {
+        const long Every = TsStream.UnitsPerSecond / 11,
+            Longest = 10 * TsStream.UnitsPerSecond;
+        if (_lastClock != long.MinValue && now > _lastClock)
+        {
+            // Over a long time without anything it is told only near the end.
+            if (now - _lastClock > Longest)
+                _lastClock = now - Longest;
+            while (now - _lastClock > Every)
+            {
+                _lastClock += Every;
+                WritePacket(FirstPid + _clockTrack, _tracks[_clockTrack].Counter, [], false, _lastClock, false);
+            }
+        }
+
+        if (isTold)
+            _lastClock = Math.Max(_lastClock, now);
     }
 
     private static void WriteTime(ArrayBufferWriter<byte> piece, int mark, long time)
@@ -289,7 +335,15 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
         _packet[0] = TsDemuxer.Sync;
         _packet[1] = (byte)((isStart ? 0x40 : 0) | pid >> 8);
         _packet[2] = (byte)pid;
-        _packet[3] = (byte)((extra > 0 ? 0x30 : 0x10) | counter);
+        // Packets without data do not count on.
+        _packet[3] = (byte)(
+            (
+                count == 0 ? 0x20
+                : extra > 0 ? 0x30
+                : 0x10
+            )
+            | counter & 15
+        );
         if (extra > 0)
         {
             _packet[Head] = (byte)(extra - 1);

@@ -40,16 +40,20 @@ internal sealed class IvfReader : MediaReader
                 "VP80" => MediaCodecs.Vp8,
                 "VP90" => MediaCodecs.Vp9,
                 "AV01" => MediaCodecs.Av1,
-                "H264" => MediaCodecs.H264,
-                "HEVC" => MediaCodecs.Hevc,
+                // Their units stand behind start codes, not behind lengths.
+                "H264" => "h264_annexb",
+                "HEVC" => "hevc_annexb",
                 _ => name.Trim().ToLowerInvariant(),
             },
             TimeBase = new MediaTimeBase(scale, rate),
             Width = BinaryPrimitives.ReadUInt16LittleEndian(head.AsSpan(12)),
             Height = BinaryPrimitives.ReadUInt16LittleEndian(head.AsSpan(14)),
-            Duration = frames > 0 ? frames : null,
         };
         var reader = new IvfReader(source, track, Math.Max(start, HeadLength));
+        // The head tells the number of pictures, and the first of them how long each lasts.
+        if (frames > 0 && reader.TryReadNext(out MediaPacket one, default))
+            track = track with { Duration = frames * Math.Max(one.Duration, 1) };
+        (reader._at, reader._duration) = (reader._start, 0);
         if (
             track.Codec is MediaCodecs.Av1 or MediaCodecs.Vp9
             && reader.TryReadNext(out MediaPacket first, default)
@@ -60,11 +64,10 @@ internal sealed class IvfReader : MediaReader
                 track.Codec == MediaCodecs.Av1
                     ? Av1Config.Describe(first.Data.Span)?.Data ?? []
                     : VpxConfig.Create(first.Data.Span, true);
-            return new IvfReader(source, track with { CodecData = data }, reader._start);
+            track = track with { CodecData = data };
         }
 
-        reader._at = reader._start;
-        return reader;
+        return new IvfReader(source, track, reader._start);
     }
 
     private protected override bool TryReadNext(out MediaPacket packet, CancellationToken cancellationToken)

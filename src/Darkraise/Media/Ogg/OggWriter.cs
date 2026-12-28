@@ -8,8 +8,18 @@ internal sealed class OggWriter(Stream output) : MediaWriter(MediaFormat.Ogg, ou
 {
     private const int MostParts = 255;
 
-    private sealed class Track(MediaTrack track)
+    private sealed class Track(MediaTrack track, int serial, bool isNext)
     {
+        internal MediaTrack Description => track;
+
+        internal int Serial => serial;
+
+        /// <summary>When the first packet begins; null while it is not known.</summary>
+        internal long? Start { get; set; } =
+            isNext ? null
+            : track.Codec == MediaCodecs.Opus ? -OpusConfig.PreSkipOf(track.CodecData.Span)
+            : 0;
+
         internal SampleClock Clock { get; } = new(track);
 
         internal List<byte> Lacing { get; } = [];
@@ -27,9 +37,6 @@ internal sealed class OggWriter(Stream output) : MediaWriter(MediaFormat.Ogg, ou
         internal bool IsContinued { get; set; }
 
         internal int Sequence { get; set; }
-
-        /// <summary>By how much its counting is later than its times.</summary>
-        internal long PreSkip { get; } = track.Codec == MediaCodecs.Opus ? OpusConfig.PreSkipOf(track.CodecData.Span) : 0;
     }
 
     private readonly List<Track> _tracks = [];
@@ -45,7 +52,26 @@ internal sealed class OggWriter(Stream output) : MediaWriter(MediaFormat.Ogg, ou
         }
         && track.SampleRate > 0;
 
-    private protected override void OnTrackAdded(MediaTrack track) => _tracks.Add(new Track(track));
+    private protected override void OnTrackAdded(MediaTrack track) => _tracks.Add(new Track(track, track.Index + 1, false));
+
+    // Another file is begun behind the first, which only works when all tracks do so.
+    private protected override bool TryChange(int track, ReadOnlyMemory<byte> codecData)
+    {
+        MediaTrack changed = Tracks[track] with { CodecData = codecData };
+        if (Tracks.Count > 1 || !CanHold(changed))
+            return false;
+        int rate = changed.Codec switch
+        {
+            MediaCodecs.Vorbis => VorbisConfig.Read(codecData)!.SampleRate,
+            MediaCodecs.Flac => FlacConfig.Describe(codecData.Span).SampleRate,
+            _ => OpusConfig.SampleRate,
+        };
+        if (_hasHeads)
+            FinishAll();
+        _tracks[track] = new Track(changed with { SampleRate = rate }, _tracks[track].Serial + 1, _hasHeads);
+        _hasHeads = false;
+        return true;
+    }
 
     private protected override void WriteNext(in MediaPacket packet)
     {
@@ -55,10 +81,11 @@ internal sealed class OggWriter(Stream output) : MediaWriter(MediaFormat.Ogg, ou
         Track own = _tracks[packet.Track];
         (long time, long duration) = own.Clock.Next(packet);
         // A page ends before a packet, never after one, so that the last page is known when the file ends.
-        if (own.Bytes >= MostPageBytes || (own.Granule >= 0 && own.Granule - own.PageStart >= Tracks[packet.Track].SampleRate))
+        if (own.Bytes >= MostPageBytes || (own.Granule >= 0 && own.Granule - own.PageStart >= own.Description.SampleRate))
             EndPage(packet.Track, 0);
         Add(packet.Track, packet.Data);
-        own.Granule = Math.Max(time + duration + own.PreSkip, 0);
+        own.Start ??= time;
+        own.Granule = Math.Max(time + duration - own.Start.Value, 0);
     }
 
     private protected override void FinishAll()
@@ -79,7 +106,7 @@ internal sealed class OggWriter(Stream output) : MediaWriter(MediaFormat.Ogg, ou
         var others = new List<ReadOnlyMemory<byte>[]>();
         for (int i = 0; i < _tracks.Count; i++)
         {
-            ReadOnlyMemory<byte>[] heads = HeadsOf(Tracks[i]);
+            ReadOnlyMemory<byte>[] heads = HeadsOf(_tracks[i].Description);
             Add(i, heads[0]);
             _tracks[i].Granule = 0;
             EndPage(i, OggPage.First);
@@ -163,7 +190,7 @@ internal sealed class OggWriter(Stream output) : MediaWriter(MediaFormat.Ogg, ou
         "OggS"u8.CopyTo(page);
         page[5] = (byte)(flags | (own.IsContinued ? OggPage.Continued : 0));
         BinaryPrimitives.WriteInt64LittleEndian(page.AsSpan(6), own.Granule);
-        BinaryPrimitives.WriteInt32LittleEndian(page.AsSpan(14), index + 1);
+        BinaryPrimitives.WriteInt32LittleEndian(page.AsSpan(14), own.Serial);
         BinaryPrimitives.WriteInt32LittleEndian(page.AsSpan(18), own.Sequence++);
         page[26] = (byte)own.Lacing.Count;
         own.Lacing.CopyTo(page, OggPage.HeadLength);

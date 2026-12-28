@@ -11,7 +11,16 @@ namespace Darkraise.Media.Mp4;
 /// <param name="Duration">How long it lasts.</param>
 /// <param name="Shift">How much later it is shown than decoded.</param>
 /// <param name="IsKey">Whether decoding can begin with it.</param>
-internal readonly record struct Mp4Sample(long Offset, long Size, long DecodeTime, long Duration, long Shift, bool IsKey);
+/// <param name="Entry">Which of the descriptions of the track is its own.</param>
+internal readonly record struct Mp4Sample(
+    long Offset,
+    long Size,
+    long DecodeTime,
+    long Duration,
+    long Shift,
+    bool IsKey,
+    int Entry = 0
+);
 
 /// <summary>The samples that the tables at the start or the end of the file tell about.</summary>
 internal abstract class Mp4Samples
@@ -19,6 +28,12 @@ internal abstract class Mp4Samples
     internal abstract long Count { get; }
 
     internal abstract Mp4Sample this[long index] { get; }
+
+    /// <summary>The last sample at or before one that decoding can begin with; the first when there is none.</summary>
+    internal virtual long FindKey(long index) => index;
+
+    /// <summary>By how much samples are at most shown before they are decoded.</summary>
+    internal virtual long Early => 0;
 
     /// <summary>The last sample that is decoded at or before a time; the first when all are later.</summary>
     internal long Find(long time)
@@ -39,16 +54,108 @@ internal abstract class Mp4Samples
 }
 
 /// <summary>Samples that the tables tell one by one.</summary>
-internal sealed class Mp4TableSamples(IsoTrack track) : Mp4Samples
+internal sealed class Mp4TableSamples : Mp4Samples
 {
-    internal override long Count => track.SampleCount;
+    private const int TableHead = 8;
+
+    private readonly IsoTrack _track;
+    private readonly byte[]? _keys;
+
+    // The first sample of each run that has another description than the one before.
+    private readonly List<(long First, int Entry)> _entries = [(0, 0)];
+
+    /// <param name="track">The tables.</param>
+    /// <param name="source">The file.</param>
+    /// <param name="tables">The boxes in the <c>stbl</c> box.</param>
+    internal Mp4TableSamples(IsoTrack track, MediaSource source, IReadOnlyList<IsoBox> tables)
+    {
+        _track = track;
+        if (track.SampleCount == 0)
+            return;
+        if (tables.FirstOrDefault(box => box.TypeName == "stss") is { PayloadSize: >= TableHead } keys)
+            _keys = source.ReadKept(keys.PayloadOffset, keys.PayloadSize, "the table of key pictures");
+        if (tables.FirstOrDefault(box => box.TypeName == "ctts") is { PayloadSize: >= TableHead } shifts)
+        {
+            byte[] table = source.ReadKept(shifts.PayloadOffset, shifts.PayloadSize, "a table of times");
+            for (int at = TableHead + 4; at + 4 <= table.Length; at += 8)
+                Early = Math.Max(Early, -(long)BinaryPrimitives.ReadInt32BigEndian(table.AsSpan(at)));
+        }
+
+        if (track.SampleEntries.Count > 1)
+            ReadEntries(source, tables.First(box => box.TypeName == "stsc"));
+    }
+
+    internal override long Count => _track.SampleCount;
+
+    internal override long Early { get; }
+
+    internal override long FindKey(long index)
+    {
+        if (_keys is null)
+            return index;
+        int low = 0,
+            high = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(_keys.AsSpan(4)), (_keys.Length - TableHead) / 4);
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (KeyAt(middle) <= index)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+
+        return low == 0 ? 0 : Math.Clamp(KeyAt(low - 1), 0, index);
+
+        long KeyAt(int at) => BinaryPrimitives.ReadUInt32BigEndian(_keys.AsSpan(TableHead + 4 * at)) - 1L;
+    }
+
+    private void ReadEntries(MediaSource source, IsoBox box)
+    {
+        var reader = new MediaBytes(
+            source.ReadKept(box.PayloadOffset, box.PayloadSize, "the table of chunks"),
+            "the table of chunks"
+        );
+        reader.Skip(4);
+        long first = 0,
+            lastChunk = 1,
+            each = 0;
+        for (uint left = reader.U32(); left > 0 && reader.Remaining >= 12; left--)
+        {
+            long chunk = reader.U32();
+            first += Math.Max(chunk - lastChunk, 0) * each;
+            (lastChunk, each) = (chunk, reader.U32());
+            int entry = (int)Math.Clamp(reader.U32() - 1L, 0, int.MaxValue);
+            if (first < 0 || first >= Count)
+                break;
+            if (entry != _entries[^1].Entry)
+                _entries.Add((first, entry));
+        }
+    }
+
+    private int EntryOf(long index)
+    {
+        int low = 0,
+            high = _entries.Count - 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) / 2;
+            if (_entries[middle].First <= index)
+                low = middle;
+            else
+                high = middle - 1;
+        }
+
+        return _entries[low].Entry;
+    }
 
     internal override Mp4Sample this[long index]
     {
         get
         {
-            IsoSample one = track.Sample(index);
-            return new Mp4Sample(one.Offset, one.Size, one.DecodeTime, one.Duration, one.CompositionOffset, one.IsSync);
+            IsoSample one = _track.Sample(index);
+            // QuickTime has signed ones also where ISO/IEC 14496-12 has none.
+            int shift = (int)one.CompositionOffset;
+            return new Mp4Sample(one.Offset, one.Size, one.DecodeTime, one.Duration, shift, one.IsSync, EntryOf(index));
         }
     }
 }
@@ -78,7 +185,8 @@ internal sealed class Mp4PlainSamples : Mp4Samples
     internal Mp4PlainSamples(MediaSource source, IReadOnlyList<IsoBox> tables, long frames, long duration, int frameSize)
     {
         (_frames, _duration, _frameSize) = (frames, duration, frameSize);
-        IsoBox chunks = tables.First(box => box.TypeName is "stco" or "co64"),
+        string kind = tables.Any(box => box.TypeName == "stco") ? "stco" : "co64";
+        IsoBox chunks = tables.First(box => box.TypeName == kind),
             runs = tables.First(box => box.TypeName == "stsc");
         _isWide = chunks.TypeName == "co64";
         _chunks = source.ReadKept(chunks.PayloadOffset + 8, chunks.PayloadSize - 8, "the table of chunks");

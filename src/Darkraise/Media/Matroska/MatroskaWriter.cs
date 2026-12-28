@@ -51,8 +51,22 @@ internal sealed class MatroskaWriter : MediaWriter
     private long _end;
     private bool _hasHead;
 
-    internal MatroskaWriter(Stream output)
-        : base(MediaFormat.Matroska, output) => _start = output.CanSeek ? output.Position : 0;
+    private readonly bool _isWeb;
+
+    internal MatroskaWriter(Stream output, bool isWeb)
+        : base(MediaFormat.Matroska, output) => (_start, _isWeb) = (output.CanSeek ? output.Position : 0, isWeb);
+
+    private protected override bool CanAdd(MediaTrack track) => !_isWeb || IsOfWeb(track);
+
+    // What WebM allows of Matroska.
+    private static bool IsOfWeb(MediaTrack track) =>
+        track.Codec
+            is MediaCodecs.Vp8
+                or MediaCodecs.Vp9
+                or MediaCodecs.Av1
+                or MediaCodecs.Opus
+                or MediaCodecs.Vorbis
+                or MediaCodecs.WebVtt;
 
     internal static bool CanHold(MediaTrack track) =>
         track.Codec switch
@@ -211,15 +225,7 @@ internal sealed class MatroskaWriter : MediaWriter
             track.Frame = FrameOf(track, Tracks[i]);
         }
 
-        bool isWeb = Tracks.All(track =>
-            track.Codec
-                is MediaCodecs.Vp8
-                    or MediaCodecs.Vp9
-                    or MediaCodecs.Av1
-                    or MediaCodecs.Opus
-                    or MediaCodecs.Vorbis
-                    or MediaCodecs.WebVtt
-        );
+        bool isWeb = Tracks.All(IsOfWeb);
         var head = new EbmlWriter();
         head.Group(
             MatroskaIds.Header,

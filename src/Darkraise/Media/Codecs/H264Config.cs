@@ -53,7 +53,13 @@ internal static class H264Config
         return sets;
     }
 
-    internal readonly record struct Sequence(int Width, int Height, int Chroma, int LumaBits, int ChromaBits);
+    /// <param name="Width">The width of the pictures.</param>
+    /// <param name="Height">Their height.</param>
+    /// <param name="Chroma">How colours are sampled.</param>
+    /// <param name="LumaBits">The bits of a sample of brightness.</param>
+    /// <param name="ChromaBits">The bits of a sample of colour.</param>
+    /// <param name="Reordered">How many pictures at most come before one that is shown earlier.</param>
+    internal readonly record struct Sequence(int Width, int Height, int Chroma, int LumaBits, int ChromaBits, int Reordered);
 
     /// <summary>Reads a sequence parameter set (ITU-T H.264, 7.3.2.1.1); null when it is damaged.</summary>
     internal static Sequence? ReadSequence(ReadOnlySpan<byte> unit)
@@ -101,7 +107,7 @@ internal static class H264Config
                     bits.ReadSe();
             }
 
-            bits.ReadUe();
+            uint references = bits.ReadUe();
             bits.Read(1);
             long width = 16L * (bits.ReadUe() + 1L),
                 height = 16L * (bits.ReadUe() + 1L);
@@ -130,12 +136,83 @@ internal static class H264Config
                 || chromaBits > 14
                 || chroma > 3
                 ? null
-                : new Sequence((int)width, (int)height, (int)chroma, (int)lumaBits, (int)chromaBits);
+                : new Sequence(
+                    (int)width,
+                    (int)height,
+                    (int)chroma,
+                    (int)lumaBits,
+                    (int)chromaBits,
+                    // Pictures of the third order and those of the baseline come as they are shown.
+                    order == 2
+                    || profile == 66
+                        ? 0
+                        : (int)Math.Min(ReadReordered(ref bits) ?? references, DecodeTimes.MostDepth)
+                );
         }
         catch (Darkraise.Imaging.MalformedFileException)
         {
             return null;
         }
+    }
+
+    // What the set tells about playing (annex E), of which the last part is wanted; null when it does not have it.
+    private static uint? ReadReordered(ref MsbBitReader bits)
+    {
+        const uint OwnShape = 255;
+        if (bits.Read(1) == 0)
+            return null;
+        if (bits.Read(1) == 1 && bits.Read(8) == OwnShape)
+            bits.Read(32);
+        if (bits.Read(1) == 1)
+            bits.Read(1);
+        if (bits.Read(1) == 1)
+        {
+            bits.Read(4);
+            if (bits.Read(1) == 1)
+                bits.Read(24);
+        }
+
+        if (bits.Read(1) == 1)
+        {
+            bits.ReadUe();
+            bits.ReadUe();
+        }
+
+        if (bits.Read(1) == 1)
+        {
+            bits.Read(32);
+            bits.Read(32);
+            bits.Read(1);
+        }
+
+        bool hasRates = false;
+        for (int i = 0; i < 2; i++)
+        {
+            if (bits.Read(1) == 0)
+                continue;
+            hasRates = true;
+            uint count = Math.Min(bits.ReadUe(), 31) + 1;
+            bits.Read(8);
+            for (; count > 0; count--)
+            {
+                bits.ReadUe();
+                bits.ReadUe();
+                bits.Read(1);
+            }
+
+            bits.Read(20);
+        }
+
+        if (hasRates)
+            bits.Read(1);
+        bits.Read(1);
+        if (bits.Read(1) == 0)
+            return null;
+        bits.Read(1);
+        for (int i = 0; i < 4; i++)
+            bits.ReadUe();
+        uint reordered = bits.ReadUe();
+        return bits.OverrunBits > 0 ? null : reordered;
     }
 
     private static void SkipScalingList(ref MsbBitReader bits, int size)

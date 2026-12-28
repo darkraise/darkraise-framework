@@ -23,6 +23,12 @@ internal sealed class TsStream(TsStreamInfo info)
     private long _samples;
     private bool _hasTime;
 
+    // Of video: when the last picture was shown and decoded, how long one lasts, and when the first of its group is shown.
+    private (long Shown, long Decoded)? _last;
+    private long _latest;
+    private long _step;
+    private long _group;
+
     internal TsStreamInfo Info => info;
 
     /// <summary>Whether it is known what a decoder needs.</summary>
@@ -40,7 +46,7 @@ internal sealed class TsStream(TsStreamInfo info)
     internal int Channels { get; private set; }
 
     /// <summary>Forgets what came before, behind a place that was sought.</summary>
-    internal void Reset() => (_left, _hasTime) = ([], false);
+    internal void Reset() => (_left, _hasTime, _last) = ([], false, null);
 
     /// <summary>Whether decoding can begin with a piece.</summary>
     internal bool IsKey(ReadOnlySpan<byte> data) =>
@@ -68,13 +74,61 @@ internal sealed class TsStream(TsStreamInfo info)
                 AddOpus(time, data, packets);
                 break;
             default:
-                if (time is not { } shown)
-                    break;
                 if (info.Kind == MediaKind.Video && !IsReady)
                     DescribeOldVideo(data);
-                packets.Add(new Packet(shown, decodeTime ?? shown, 0, IsKey(data), data));
+                if (FindTimes(time, decodeTime, data) is not { } times)
+                    break;
+                packets.Add(new Packet(times.Shown, times.Decoded, 0, IsKey(data), data));
                 break;
         }
+    }
+
+    // Not each picture tells when it is shown. Those of MPEG-2 tell their place in their group; others are taken to come in order.
+    private (long Shown, long Decoded)? FindTimes(long? time, long? decodeTime, ReadOnlySpan<byte> data)
+    {
+        if (info.Kind != MediaKind.Video)
+            return time is { } own ? (own, decodeTime ?? own) : null;
+        const byte Sequence = 0xB3,
+            Group = 0xB8;
+        // In 90,000ths of a second, by the number that stands for them.
+        ReadOnlySpan<int> steps = [0, 3754, 3750, 3600, 3003, 3000, 1800, 1502, 1500];
+        int? number = null;
+        bool isGroup = false;
+        if (info.Codec == MediaCodecs.Mpeg2)
+        {
+            int at = FindStart(data, Sequence);
+            if (at >= 0 && at + 7 < data.Length && (data[at + 7] & 15) is var rate && rate < steps.Length && rate > 0)
+                _step = steps[rate];
+            isGroup = FindStart(data, Group) >= 0;
+            at = FindStart(data, 0);
+            if (at >= 0 && at + 5 < data.Length)
+                number = data[at + 4] << 2 | data[at + 5] >> 6;
+        }
+
+        long shown,
+            decoded;
+        if (time is { } told)
+        {
+            (shown, decoded) = (told, decodeTime ?? told);
+            if (number is null && _last is { } before && decoded > before.Decoded)
+                _step = decoded - before.Decoded;
+            _group = shown - (number ?? 0) * _step;
+        }
+        else if (_last is { } last)
+        {
+            decoded = last.Decoded + _step;
+            if (isGroup)
+                _group = _latest + _step;
+            shown = Math.Max(number is { } place ? _group + place * _step : last.Shown + _step, decoded);
+        }
+        else
+        {
+            return null;
+        }
+
+        _latest = _last is null ? shown : Math.Max(_latest, shown);
+        _last = (shown, decoded);
+        return _last;
     }
 
     /// <summary>The frame of sound that is left at the end of the file.</summary>
@@ -86,8 +140,6 @@ internal sealed class TsStream(TsStreamInfo info)
 
     private void AddUnits(long? time, long? decodeTime, byte[] data, List<Packet> packets)
     {
-        if (time is not { } shown)
-            return;
         bool isHevc = info.Codec == MediaCodecs.Hevc;
         List<Range> units = NalUnits.Find(data);
         bool isKey = isHevc ? IsKeyHevc(data, units) : IsKeyH264(data, units);
@@ -98,8 +150,8 @@ internal sealed class TsStream(TsStreamInfo info)
                 ? HevcConfig.KindOf(data[unit.Start]) == HevcConfig.Delimiter
                 : H264Config.KindOf(data[unit.Start]) == H264Config.Delimiter
         );
-        if (units.Count > 0)
-            packets.Add(new Packet(shown, decodeTime ?? shown, 0, isKey, NalUnits.Join(data, units)));
+        if (units.Count > 0 && FindTimes(time, decodeTime, data) is { } times)
+            packets.Add(new Packet(times.Shown, times.Decoded, 0, isKey, NalUnits.Join(data, units)));
     }
 
     private void Describe(byte[] data, List<Range> units, bool isHevc)
@@ -153,18 +205,42 @@ internal sealed class TsStream(TsStreamInfo info)
 
     private static bool IsKeyH264(ReadOnlySpan<byte> data, List<Range> units)
     {
-        const int Information = 6,
-            RecoveryPoint = 6;
+        const int Information = 6;
         foreach (Range unit in units)
         {
             ReadOnlySpan<byte> one = data[unit];
             int kind = H264Config.KindOf(one[0]);
             // Streams for broadcasting have such points, at which decoding can begin, in place of key pictures.
-            if (kind == H264Config.KeySlice || (kind == Information && one.Length > 1 && one[1] == RecoveryPoint))
+            if (kind == H264Config.KeySlice || (kind == Information && HasRecoveryPoint(one)))
                 return true;
         }
 
         return false;
+    }
+
+    // Goes through the messages in a unit (ITU-T H.264, 7.3.2.3).
+    private static bool HasRecoveryPoint(ReadOnlySpan<byte> unit)
+    {
+        const int RecoveryPoint = 6;
+        byte[] plain = NalUnits.Unescape(unit);
+        int at = 1;
+        while (at + 2 < plain.Length)
+        {
+            if (Number() == RecoveryPoint)
+                return true;
+            int length = Number();
+            at += length;
+        }
+
+        return false;
+
+        int Number()
+        {
+            int number = 0;
+            while (at < plain.Length && plain[at] == 0xFF)
+                number += plain[at++];
+            return at < plain.Length ? number + plain[at++] : number;
+        }
     }
 
     private static bool IsKeyHevc(ReadOnlySpan<byte> data, List<Range> units)

@@ -340,6 +340,9 @@ internal sealed class MatroskaReader : MediaReader
                 data = at + head.Length;
             if (head.Id == MatroskaIds.Cluster)
             {
+                // One whose length is not told ends where the next begins.
+                if (only >= 0 && at != only)
+                    return null;
                 Enter(ref walk, head);
                 continue;
             }
@@ -425,20 +428,20 @@ internal sealed class MatroskaReader : MediaReader
         ReadOnlyMemory<byte> data = all[(length + 3)..];
         List<int>? sizes = ReadLacing(ref data, flags >> 1 & 3);
         long time = block.Time;
+        // Rounded one by one, the times of many frames would drift.
+        double exact = time;
         int count = sizes?.Count ?? 1;
-        long bytes = 0;
+        long left = _source.Limits.MaxPacketBytes;
         for (int i = 0; i < count; i++)
         {
             ReadOnlyMemory<byte> frame = sizes is null ? data : data[..sizes[i]];
             data = data[frame.Length..];
             if (!track.Track.IsEncrypted)
             {
-                frame = track.Decode(frame, false, _source.Limits);
-                bytes += frame.Length;
-                if (bytes > _source.Limits.MaxPacketBytes)
-                    throw MatroskaTrack.TooLong(_source.Limits);
+                frame = track.Decode(frame, false, _source.Limits, ref left);
             }
-            long duration = block.Duration >= 0 ? block.Duration / count : track.DurationOf(frame.Span);
+            exact += block.Duration >= 0 ? (double)block.Duration / count : track.DurationOf(frame.Span);
+            long duration = (long)Math.Round(exact) - time;
             if (i == count - 1)
                 duration = Math.Max(duration - block.Cut, 0);
             long decoded = track.IsReordered ? DecodeTimeOf(block.Track, time, cancellationToken) : time;
@@ -446,7 +449,7 @@ internal sealed class MatroskaReader : MediaReader
             if (_filter.Passes(packet))
                 _waiting.Enqueue(packet);
 
-            time += duration;
+            time = (long)Math.Round(exact);
         }
     }
 
@@ -520,7 +523,7 @@ internal sealed class MatroskaReader : MediaReader
                     shown.Add(block.Time);
             }
 
-            _decodeTimes[track] = times = DecodeTimes.Measure(shown);
+            _decodeTimes[track] = times = DecodeTimes.Measure(shown, DecodeTimes.DepthOf(Tracks[track]));
         }
 
         if (times.IsAtStart)

@@ -24,6 +24,7 @@ internal sealed class Mp4Writer : MediaWriter
     private int _lead = -1;
     private int _sequence;
     private bool _hasHead;
+    private long _waitingBytes;
 
     internal Mp4Writer(Stream output, MediaWriteOptions options)
         : base(MediaFormat.Mp4, output)
@@ -56,12 +57,23 @@ internal sealed class Mp4Writer : MediaWriter
             _ => false,
         };
 
+    // Each moment of uncompressed sound would need a place in the table of a fragment.
+    private protected override bool CanAdd(MediaTrack track) =>
+        !_isFragmented || !track.Codec.StartsWith("pcm", StringComparison.Ordinal);
+
+    private protected override bool TryChange(int track, ReadOnlyMemory<byte> codecData)
+    {
+        if (_isFragmented)
+            return false;
+        EndChunk();
+        _chunkTrack = -1;
+        _tracks[track].Change(codecData);
+        return true;
+    }
+
     private protected override void OnTrackAdded(MediaTrack track)
     {
-        var added = new Mp4TrackWriter(track);
-        if (_isFragmented && added.IsPlain)
-            throw new ArgumentException("Uncompressed sound is not written in fragments.", nameof(track));
-        _tracks.Add(added);
+        _tracks.Add(new Mp4TrackWriter(track));
         _data.Add([]);
         if (_lead < 0 || (Tracks[_lead].Kind != MediaKind.Video && track.Kind == MediaKind.Video))
             _lead = track.Index;
@@ -102,10 +114,11 @@ internal sealed class Mp4Writer : MediaWriter
     {
         if (_isFragmented)
         {
-            if (IsFull(packet))
+            if (IsFull(packet) && !IsWaiting())
                 WriteFragment();
             track.Add(packet, data.Length);
             _data[packet.Track].Add(data);
+            _waitingBytes += data.Length;
             return;
         }
 
@@ -247,8 +260,16 @@ internal sealed class Mp4Writer : MediaWriter
                 .ToTimeSpan(lead.Samples[^1].DecodeTime - lead.Samples[0].DecodeTime + lead.LastDuration) >= _fragmentDuration;
     }
 
+    // The head tells what a decoder of each track needs, which can be known only from its first packet. Only so many others wait.
+    private bool IsWaiting()
+    {
+        const int MostWaiting = 1 << 25;
+        return !_hasHead && _waitingBytes < MostWaiting && _tracks.Exists(track => track.IsUnknown);
+    }
+
     private void WriteFragment()
     {
+        _waitingBytes = 0;
         if (!_hasHead)
         {
             WriteType();

@@ -26,6 +26,7 @@ public sealed record MediaWriteOptions
 public abstract class MediaWriter : IDisposable
 {
     private readonly List<MediaTrack> _tracks = [];
+    private readonly List<ReadOnlyMemory<byte>> _codecData = [];
     private Stream? _owned;
     private bool _hasPackets;
     private bool _isFinished;
@@ -48,7 +49,10 @@ public abstract class MediaWriter : IDisposable
     /// <exception cref="ArgumentException">
     /// The stream cannot be written to, or it cannot seek and the file is an MP4 file that is not in fragments.
     /// </exception>
-    public static MediaWriter Create(Stream output, MediaFormat format, MediaWriteOptions? options = null)
+    public static MediaWriter Create(Stream output, MediaFormat format, MediaWriteOptions? options = null) =>
+        Create(output, format, options, false);
+
+    private static MediaWriter Create(Stream output, MediaFormat format, MediaWriteOptions? options, bool isWeb)
     {
         ArgumentNullException.ThrowIfNull(output);
         options ??= new MediaWriteOptions();
@@ -59,7 +63,7 @@ public abstract class MediaWriter : IDisposable
         return format switch
         {
             MediaFormat.Mp4 => new Mp4Writer(output, options),
-            MediaFormat.Matroska => new MatroskaWriter(output),
+            MediaFormat.Matroska => new MatroskaWriter(output, isWeb),
             MediaFormat.MpegTs => new TsWriter(output),
             MediaFormat.Ogg => new OggWriter(output),
             MediaFormat.Ivf => new IvfWriter(output),
@@ -70,7 +74,7 @@ public abstract class MediaWriter : IDisposable
     /// <summary>
     /// Begins the file at a path, whose name tells the container: <c>.mp4</c>, <c>.m4a</c>, <c>.m4v</c>, <c>.mov</c>, <c>.mkv</c>,
     /// <c>.mka</c>, <c>.webm</c>, <c>.ts</c>, <c>.ogg</c>, <c>.oga</c>, <c>.opus</c> or <c>.ivf</c>. A file that is there is
-    /// replaced.
+    /// replaced. A <c>.webm</c> file holds only VP8, VP9, AV1, Opus, Vorbis and WebVTT.
     /// </summary>
     /// <param name="path">The file.</param>
     /// <param name="options">How it is written; null for the defaults.</param>
@@ -78,7 +82,8 @@ public abstract class MediaWriter : IDisposable
     public static MediaWriter CreateFile(string path, MediaWriteOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        MediaFormat format = Path.GetExtension(path).ToLowerInvariant() switch
+        string extension = Path.GetExtension(path).ToLowerInvariant();
+        MediaFormat format = extension switch
         {
             ".mp4" or ".m4a" or ".m4v" or ".mov" => MediaFormat.Mp4,
             ".mkv" or ".mka" or ".webm" => MediaFormat.Matroska,
@@ -88,9 +93,17 @@ public abstract class MediaWriter : IDisposable
             _ => throw new ArgumentException("The name of the file does not tell the container.", nameof(path)),
         };
         var stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1 << 16);
-        MediaWriter writer = Create(stream, format, options);
-        writer._owned = stream;
-        return writer;
+        try
+        {
+            MediaWriter writer = Create(stream, format, options, extension == ".webm");
+            writer._owned = stream;
+            return writer;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Tells whether a container can hold a track.</summary>
@@ -124,9 +137,10 @@ public abstract class MediaWriter : IDisposable
             throw new InvalidOperationException("Tracks are added before the first packet is written.");
         if (track.TimeBase is not { Numerator: > 0, Denominator: > 0 })
             throw new ArgumentException("The track has no unit of time.", nameof(track));
-        if (!CanHold(Format, track) || (Format == MediaFormat.Ivf && _tracks.Count > 0))
+        if (!CanHold(Format, track) || !CanAdd(track))
             throw new ArgumentException($"The container cannot hold a track of the codec '{track.Codec}'.", nameof(track));
         _tracks.Add(track with { Index = _tracks.Count, Id = _tracks.Count + 1 });
+        _codecData.Add(track.CodecData);
         OnTrackAdded(_tracks[^1]);
         return _tracks.Count - 1;
     }
@@ -137,7 +151,9 @@ public abstract class MediaWriter : IDisposable
     /// </summary>
     /// <param name="packet">The packet, of which nothing is kept but its data, which must not be changed.</param>
     /// <exception cref="ArgumentException">
-    /// Its track was not added, it is decoded before the last one or after it is shown, or its data is not that of its codec.
+    /// Its track was not added, its data is not that of its codec, or its <see cref="MediaPacket.CodecData"/> changes what a decoder
+    /// needs and the container cannot tell it (Matroska, MP4 in fragments, Ogg with several tracks). For MP4 files and transport
+    /// streams, which tell when packets are decoded, also when it is decoded before the last one or after it is shown.
     /// </exception>
     public void Write(in MediaPacket packet)
     {
@@ -148,6 +164,13 @@ public abstract class MediaWriter : IDisposable
             throw new ArgumentException("The track of the packet was not added.", nameof(packet));
         if (packet.Duration < 0)
             throw new ArgumentException("The packet has a negative duration.", nameof(packet));
+        if (!packet.CodecData.IsEmpty && !packet.CodecData.Span.SequenceEqual(_codecData[packet.Track].Span))
+        {
+            if (!TryChange(packet.Track, packet.CodecData))
+                throw new ArgumentException("The container cannot tell that a decoder needs something else now.", nameof(packet));
+            _codecData[packet.Track] = packet.CodecData;
+        }
+
         _hasPackets = true;
         WriteNext(packet);
     }
@@ -156,7 +179,9 @@ public abstract class MediaWriter : IDisposable
     /// <param name="reader">The reader. After it only those tracks are selected that were copied.</param>
     /// <param name="cancellationToken">Ends the copying.</param>
     /// <returns>The tracks that the container cannot hold, which were left out.</returns>
-    /// <exception cref="ArgumentException">The container can hold none of the tracks.</exception>
+    /// <exception cref="ArgumentException">
+    /// The container can hold none of the tracks, or not a packet of one: see <see cref="Write"/>.
+    /// </exception>
     /// <exception cref="Darkraise.Imaging.FileFormatException">The file that is read is damaged.</exception>
     public IReadOnlyList<MediaTrack> CopyFrom(MediaReader reader, CancellationToken cancellationToken = default)
     {
@@ -165,7 +190,7 @@ public abstract class MediaWriter : IDisposable
         var places = new Dictionary<int, int>();
         foreach (MediaTrack track in reader.Tracks)
         {
-            if (CanHold(Format, track) && (Format != MediaFormat.Ivf || places.Count == 0))
+            if (CanHold(Format, track) && CanAdd(track))
                 places[track.Index] = AddTrack(track);
             else
                 left.Add(track);
@@ -201,7 +226,13 @@ public abstract class MediaWriter : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Whether this file can have a track that the container can hold.</summary>
+    private protected virtual bool CanAdd(MediaTrack track) => true;
+
     private protected virtual void OnTrackAdded(MediaTrack track) { }
+
+    /// <summary>Takes what a decoder of a track needs from the next packet on; false when the file cannot tell it.</summary>
+    private protected virtual bool TryChange(int track, ReadOnlyMemory<byte> codecData) => false;
 
     private protected abstract void WriteNext(in MediaPacket packet);
 
