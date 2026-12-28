@@ -1,8 +1,9 @@
 # Audio
 
-`Darkraise.Audio` decodes audio files to interleaved 32-bit floats. It references only .NET and `Darkraise.Imaging`
-(the `FileFormatException` family) and `Darkraise.IO` (`IByteSource`). Core decodes WAV and Ogg Vorbis; MP3 decodes on
-Windows through Media Foundation, in `Darkraise.Win32UI`. The tags of MP3, MP4, FLAC, Ogg Vorbis and Opus files are read and
+`Darkraise.Audio` decodes audio files to interleaved 32-bit floats. It references only .NET, `Darkraise.Imaging`
+(the `FileFormatException` family), `Darkraise.IO` (`IByteSource`) and `Darkraise.Media` (the containers). On any system it
+decodes WAV, FLAC, MP3 (and layers I and II), Vorbis and Opus, from their own files and from Ogg, MP4, Matroska, WebM and MPEG
+transport streams. AAC is not decoded yet. The tags of MP3, MP4, FLAC, Ogg Vorbis and Opus files are read and
 written on any system ([Tags](#tags)).
 
 ## Decoding a file
@@ -32,8 +33,11 @@ default registry as a singleton; `With(...)` returns a registry with more decode
   the bit rate and, for an uncompressed codec, the stored bits per sample.
 - `Read` decodes up to `destination.Length / Channels` frames, interleaved, nominally in [-1, 1], and returns the frames
   written: 0 only at the end, or when the destination holds less than a frame. `Position` is the next frame it returns.
-- `Seek(frame)` moves to a frame; past the end of a stream of known length it moves to the end. Every decoder seeks to
-  the exact frame: the samples after a seek are bit for bit those a sequential read gives there.
+- `Seek(frame)` moves to a frame; past the end of a stream of known length it moves to the end. The samples after a seek
+  are bit for bit those a sequential read gives there, with two exceptions. Opus carries its past along, so its samples are
+  nearly equal (within 3e-7 for music, 0.0035 for voices). Matroska and WebM round times, so Vorbis in them can be up to half
+  a millisecond off its place.
+- Channels come in the order of WAVE files (left, right, centre, low, back, side), whatever order the format has.
 - A stream is read by one caller at a time. Malformed data, wherever it is met, throws a `FileFormatException`; a read or
   seek takes a `CancellationToken`.
 
@@ -66,10 +70,55 @@ are refused as unsupported.
 
 `VorbisDecoder` is written from the Vorbis I specification and matches libvorbis within 2^-15 on the conformance set
 (`tests/assets/verification/conformance`, `vorbis`). It indexes the Ogg pages when it opens, so the frame count is
-exact, and a seek restarts at the last page whose granule position is at or before the frame and decodes forward. A chained file decodes its first link; floor type 0, which no
-libvorbis release since 2002 writes, is refused as unsupported.
+exact, and a seek restarts at the last page whose granule position is at or before the frame and decodes forward. Files put
+behind each other (a chained file) are one sound when they have the same channels and sample rate; otherwise only the first is
+heard. Floor type 0, which no libvorbis release since 2002 writes, is refused as unsupported.
 
-## MP3 on Windows
+## FLAC
+
+`FlacDecoder` is written from RFC 9639 and gives FFmpeg's samples exactly, in all depths up to 32 bits. A damaged frame is silent
+for as long as it was. When the head does not tell the length, the frames do.
+
+## MP3
+
+`MpegDecoder` decodes layers I, II and III of MPEG 1, 2 and 2.5, after minimp3. What an encoder says it added at the start and
+the end (in a LAME or Xing frame) is left out. The frame count comes from reading all frames, so it is exact.
+
+## Opus
+
+Opus is decoded after libopus 1.5.2, always at 48 kHz: all twelve test vectors of RFC 8251 give its samples. The gain of the head
+is applied, and the packets of up to 255 channels are taken apart. Ambisonics
+come as their stored channels (mapping family 2), and those of family 3 are refused.
+
+## The sound of media files
+
+`MediaAudioDecoder` plays the first track of a media file that can be decoded. A gap in it is silent, up to an hour in all, and
+what an edit list or the container leaves out is not heard. Encrypted tracks are not decoded.
+
+## Packets
+
+`AudioPacketDecoder.TryCreate(track)` decodes the packets of one `MediaTrack`, for a host that reads the container itself. It
+returns null for a codec it does not have. `Reset` belongs before the first packet after a seek, which goes `LeadFrames` further
+back than the place wanted, and what `TryDecode` gives for those is thrown away.
+
+```csharp
+using MediaReader reader = MediaReader.Open(source);
+MediaTrack track = reader.Tracks.First(one => one.Kind == MediaKind.Audio);
+AudioPacketDecoder decoder = AudioPacketDecoder.TryCreate(track)
+    ?? throw new NotSupportedException(track.Codec);
+while (reader.TryRead(out MediaPacket packet))
+{
+    if (packet.Track == track.Index && decoder.TryDecode(packet.Data.Span, out ReadOnlySpan<float> samples))
+        Play(samples);
+}
+```
+
+The FLAC, MP3, Opus and media decoders are checked against FFmpeg and libopus
+(`tests/assets/verification/conformance/audio`) and fuzzed as `sound-decode`.
+
+## MP3 through Media Foundation
+
+The portable decoder comes first in the default registry, so this one is for a host that asks for it.
 
 `Darkraise.Win32UI.Audio.MediaFoundationAudioDecoder` decodes MP3 with Media Foundation's source reader. Add it with
 `AudioDecoderRegistry.CreateDefault().WithWindowsAudio()`, or register that registry with `AddWindowsAudio()`. Its

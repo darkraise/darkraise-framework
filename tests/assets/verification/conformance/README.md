@@ -890,6 +890,12 @@ with tags that mutagen wrote, and in `cases.json` what mutagen and ffprobe read 
 all of it, and checks of rewritten copies that they have the new tags and the same sound.
 `tools/conformance/audio_tags_generate.py` writes the archive.
 
+## Audio decoding
+
+`audio/cases/audio.zip` holds 38 short sounds that FFmpeg 7.1 encodes: FLAC, MP3, MP2, Opus, Vorbis and uncompressed sound, in their
+own files and in the containers, with the samples that FFmpeg, or libopus for Opus, decodes from them. `AudioConformanceTests` compares
+the samples. `tools/conformance/audio_generate.py` writes the archive.
+
 ## Media containers
 
 `media/cases/media.zip` holds 43 small files of MP4, Matroska, transport streams, Ogg and IVF that FFmpeg 7.1 writes from its own test

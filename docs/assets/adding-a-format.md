@@ -5,8 +5,8 @@ opens it and the gates accept it. Each step names the file or test that fails un
 
 ## 1. The reader
 
-Write it in core, portably, unless the platform does the decoding (MP3 through Media Foundation lives in
-`src/Darkraise.Win32UI/Audio`, SVG drawing behind `ISvgRasterizer` in `src/Darkraise.Win32UI/Imaging`).
+Write it in core, portably, unless the platform does the decoding (Media Foundation's MP3 lives in
+`src/Darkraise.Win32UI/Audio`, Direct2D's SVG drawing behind `ISvgRasterizer` in `src/Darkraise.Win32UI/Imaging`).
 
 | Kind | Implement | Register in | README |
 |---|---|---|---|
