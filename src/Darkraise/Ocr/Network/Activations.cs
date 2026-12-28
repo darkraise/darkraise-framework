@@ -13,20 +13,20 @@ internal static class Activations
 
     internal static void Tanh(Span<float> values)
     {
-        foreach (ref float value in values)
-            value = Tanh(value);
+        for (int i = 0; i < values.Length; i++)
+            values[i] = Tanh(values[i]);
     }
 
     internal static void Logistic(Span<float> values)
     {
-        foreach (ref float value in values)
-            value = value < 0 ? 1 - Find(s_logistic, -value) : Find(s_logistic, value);
+        for (int i = 0; i < values.Length; i++)
+            values[i] = values[i] < 0 ? 1 - Find(s_logistic, -values[i]) : Find(s_logistic, values[i]);
     }
 
     internal static void Clip(Span<float> values, float least, float most)
     {
-        foreach (ref float value in values)
-            value = Math.Clamp(value, least, most);
+        for (int i = 0; i < values.Length; i++)
+            values[i] = Math.Clamp(values[i], least, most);
     }
 
     internal static void Softmax(Span<float> values)
@@ -37,16 +37,16 @@ internal static class Activations
         foreach (float value in values)
             highest = Math.Max(highest, value);
         float total = 0;
-        foreach (ref float value in values)
+        for (int i = 0; i < values.Length; i++)
         {
-            value = MathF.Exp(Math.Clamp(value - highest, Least, 0));
-            total += value;
+            values[i] = MathF.Exp(Math.Clamp(values[i] - highest, Least, 0));
+            total += values[i];
         }
 
         if (total > 0)
         {
-            foreach (ref float value in values)
-                value /= total;
+            for (int i = 0; i < values.Length; i++)
+                values[i] /= total;
         }
     }
 

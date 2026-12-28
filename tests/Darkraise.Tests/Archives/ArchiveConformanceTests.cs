@@ -22,7 +22,7 @@ public sealed class ArchiveConformanceTests
     private const string Asset = "conformance.archives";
     private const string Archive = "cases/archives.zip";
 
-    private static readonly JsonElement s_cases = JsonDocument.Parse(File.ReadAllText(PathOf("cases.json"))).RootElement;
+    private static readonly JsonElement s_cases = JsonElement.Parse(File.ReadAllText(PathOf("cases.json")));
     private static readonly Dictionary<string, string> s_differences = s_cases
         .GetProperty("differences")
         .Deserialize<Dictionary<string, string>>()!;

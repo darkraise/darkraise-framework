@@ -19,9 +19,9 @@ public sealed class DjvuConformanceTests
     private const string Asset = "conformance.djvu";
     private const string Archive = "cases/djvu.zip";
 
-    private static readonly JsonElement s_samples = JsonDocument
+    private static readonly JsonElement s_samples = JsonElement
         .Parse(File.ReadAllText(PathOf("cases.json")))
-        .RootElement.GetProperty("samples");
+        .GetProperty("samples");
 
     public static IEnumerable<TheoryDataRow<string>> Samples() =>
         s_samples.EnumerateObject().Select(one => new TheoryDataRow<string>(one.Name));

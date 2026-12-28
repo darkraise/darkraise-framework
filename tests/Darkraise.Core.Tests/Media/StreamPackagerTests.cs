@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 using Darkraise.Imaging;
@@ -136,7 +137,7 @@ public class StreamPackagerTests
         Assert.Equal(["video/mp4", "audio/mp4"], sets.Select(set => set.Attribute("mimeType")!.Value));
         foreach (XElement template in root.Descendants(dash + "SegmentTemplate"))
         {
-            double unit = double.Parse(template.Attribute("timescale")!.Value);
+            double unit = double.Parse(template.Attribute("timescale")!.Value, CultureInfo.InvariantCulture);
             double seconds = template
                 .Descendants(dash + "S")
                 .Sum(one => (1 + (int?)one.Attribute("r") ?? 1) * (double)one.Attribute("d")! / unit);
@@ -157,8 +158,8 @@ public class StreamPackagerTests
             if (start < 0)
                 continue;
             string[] range = line[(start + 10)..].Trim('"', '=', ':').Split('@');
-            Assert.Equal(at, long.Parse(range[1]));
-            at += long.Parse(range[0]);
+            Assert.Equal(at, long.Parse(range[1], CultureInfo.InvariantCulture));
+            at += long.Parse(range[0], CultureInfo.InvariantCulture);
         }
 
         Assert.Equal(package.Files["video-1.mp4"].Length, at);
@@ -420,7 +421,7 @@ public class StreamPackagerTests
             .Text("audio-1.m3u8")
             .Split('\n')
             .Where(line => line.StartsWith("#EXTINF:", StringComparison.Ordinal))
-            .Sum(line => double.Parse(line[8..^1]));
+            .Sum(line => double.Parse(line[8..^1], CultureInfo.InvariantCulture));
         Assert.InRange(told, 5.4, 5.7);
     }
 

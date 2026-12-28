@@ -24,9 +24,9 @@ public sealed class KindleConformanceTests
     private const string Asset = "conformance.kindle";
     private const string Archive = "cases/kindle.zip";
 
-    private static readonly JsonElement s_samples = JsonDocument
+    private static readonly JsonElement s_samples = JsonElement
         .Parse(File.ReadAllText(PathOf("cases.json")))
-        .RootElement.GetProperty("samples");
+        .GetProperty("samples");
 
     public static IEnumerable<TheoryDataRow<string>> Samples() =>
         s_samples.EnumerateObject().Select(one => new TheoryDataRow<string>(one.Name));

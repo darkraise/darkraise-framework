@@ -172,8 +172,8 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
 
     private static void Invert(Span<byte> bytes)
     {
-        foreach (ref byte value in bytes)
-            value = (byte)~value;
+        for (int i = 0; i < bytes.Length; i++)
+            bytes[i] = (byte)~bytes[i];
     }
 
     private static int GetReduction(int width, int height, SizeI needed) =>

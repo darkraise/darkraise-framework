@@ -174,9 +174,9 @@ internal sealed class SilkLoss
         energy >>= Math.Max(24 - zeros, 0);
         int gain = SilkMath.SquareRoot(_energy / Math.Max(energy, 1)) << 4,
             step = ((1 << 16) - gain) / target.Length << 2;
-        foreach (ref short sample in target)
+        for (int i = 0; i < target.Length; i++)
         {
-            sample = (short)SilkMath.MultiplyLow(gain, sample);
+            target[i] = (short)SilkMath.MultiplyLow(gain, target[i]);
             gain += step;
             if (gain > 1 << 16)
                 break;

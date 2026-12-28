@@ -72,8 +72,8 @@ internal static class CeltMath
     internal static void Normalize(Span<float> samples, float gain)
     {
         gain = InverseRoot(Tiny + Sum(samples, samples)) * gain;
-        foreach (ref float sample in samples)
-            sample = gain * sample;
+        for (int i = 0; i < samples.Length; i++)
+            samples[i] *= gain;
     }
 
     private static int CountBits(int value) => 32 - int.LeadingZeroCount(value);

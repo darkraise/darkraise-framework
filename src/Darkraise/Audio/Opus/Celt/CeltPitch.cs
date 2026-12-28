@@ -150,10 +150,10 @@ internal static class CeltPitch
             third = 0,
             fourth = 0,
             fifth = 0;
-        foreach (ref float sample in samples)
+        for (int i = 0; i < samples.Length; i++)
         {
-            float own = sample;
-            sample = own + taps[0] * first + taps[1] * second + taps[2] * third + taps[3] * fourth + taps[4] * fifth;
+            float own = samples[i];
+            samples[i] = own + taps[0] * first + taps[1] * second + taps[2] * third + taps[3] * fourth + taps[4] * fifth;
             (first, second, third, fourth, fifth) = (own, first, second, third, fourth);
         }
     }
