@@ -5,6 +5,7 @@ using Darkraise.Audio.Wav;
 using Darkraise.DependencyInjection;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Media;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -69,6 +70,13 @@ internal static class AudioChecks
         checks.Add(new("Audio", "AudioDecoderRegistry finds each decoder and AddAudio resolves it", Registry));
         checks.Add(new("Audio/Wav", "WavDecoder decodes PCM and extensible float exactly and seeks", Wav));
         checks.Add(new("Audio/Vorbis", "VorbisDecoder decodes a tone and seeks to the exact frame", Vorbis));
+        checks.Add(new("Audio/Flac", "FlacDecoder reads a frame of constant samples", Flac));
+        checks.Add(new("Audio/Mpeg", "MpegDecoder counts and decodes frames without sound", Mpeg));
+        checks.Add(
+            new("Audio/Opus", "A packet of Opus is decoded by both of its parts", context => Opus(context, 15 << 3, 0.102599))
+        );
+        checks.Add(new("Audio/Opus/Silk", "A packet of Opus for voices is decoded", context => Opus(context, 9 << 3, 0.105015)));
+        checks.Add(new("Audio/Opus/Celt", "A packet of Opus for music is decoded", context => Opus(context, 31 << 3, 2.668623)));
         checks.Add(new("Audio/Metadata", "Bytes that are no audio file are refused", NoTags));
         checks.Add(new("Audio/Metadata/Id3", "Tags of an MP3 file are written and read", context => Tags(context, Mp3File())));
         checks.Add(new("Audio/Metadata/Mp4", "Tags of an MP4 file are written and read", context => Tags(context, Mp4File())));
@@ -129,6 +137,96 @@ internal static class AudioChecks
             context.Require(stream.Read(samples) == 3, "the float file did not read 3 frames");
             context.Require(samples.AsSpan().SequenceEqual(values), $"float samples [{string.Join(", ", samples)}]");
         }
+    }
+
+    // Sixteen samples of -5 in a file that does not tell how many there are.
+    private static void Flac(CheckContext context)
+    {
+        byte[] file =
+        [
+            .. "fLaC"u8,
+            0x80,
+            0,
+            0,
+            34,
+            0,
+            16,
+            0x10,
+            0,
+            .. new byte[6],
+            0x01,
+            0xF4,
+            0x00,
+            0xF0,
+            .. new byte[20],
+            .. (byte[])[0xFF, 0xF8, 0x64, 0x08, 0, 15, 0, 0, 0xFF, 0xFB, 0, 0],
+        ];
+        file[42 + 6] = (byte)Check(file.AsSpan(42, 6), 0x07, 8);
+        int check = Check(file.AsSpan(42, 10), 0x8005, 16);
+        (file[^2], file[^1]) = ((byte)(check >> 8), (byte)check);
+        using IByteSource source = ByteSource.FromMemory(file);
+        using AudioStream stream = AudioDecoderRegistry.CreateDefault().Open(source, null);
+        context.Require(stream.Info is { Codec: "FLAC", SampleRate: 8000, Channels: 1, FrameCount: 16 }, $"{stream.Info}");
+        float[] samples = new float[20];
+        context.Require(stream.Read(samples) == 16 && samples[15] == -5 / 32768f, $"[{string.Join(", ", samples)}]");
+
+        static int Check(ReadOnlySpan<byte> bytes, int polynomial, int size)
+        {
+            int check = 0;
+            foreach (byte part in bytes)
+            {
+                check ^= part << (size - 8);
+                for (int i = 0; i < 8; i++)
+                    check = (check << 1 ^ ((check >> (size - 1) & 1) != 0 ? polynomial : 0)) & ((1 << size) - 1);
+            }
+
+            return check;
+        }
+    }
+
+    private static void Mpeg(CheckContext context)
+    {
+        using IByteSource source = ByteSource.FromMemory(Mp3File());
+        using AudioStream stream = AudioDecoderRegistry.CreateDefault().Open(source, null);
+        context.Require(
+            stream.Info is { Codec: "MP3", SampleRate: 44100, Channels: 2, FrameCount: 3 * 1152 },
+            $"MP3 info {stream.Info}"
+        );
+        float[] samples = new float[8000];
+        Array.Fill(samples, 1);
+        int frames = 0;
+        while (stream.Read(samples.AsSpan(2 * frames)) is > 0 and var read)
+            frames += read;
+        context.Require(frames == 3 * 1152 && !samples.AsSpan(0, 2 * frames).ContainsAnyExcept(0f), $"{frames} frames");
+    }
+
+    // Any bytes behind the first are a frame, and libopus says how loud that is.
+    private static void Opus(CheckContext context, int kind, double loudness)
+    {
+        var track = new MediaTrack
+        {
+            Kind = MediaKind.Audio,
+            Codec = MediaCodecs.Opus,
+            TimeBase = MediaTimeBase.PerSecond(48000),
+            SampleRate = 48000,
+            Channels = 1,
+        };
+        AudioPacketDecoder decoder = AudioPacketDecoder.TryCreate(track)!;
+        double sum = 0;
+        for (int i = 0; i < 5; i++)
+        {
+            byte[] packet = new byte[120];
+            for (int j = 1; j < packet.Length; j++)
+                packet[j] = (byte)(j * 73 + i * 31 + (j * j >> 3));
+            packet[0] = (byte)kind;
+            context.Require(decoder.TryDecode(packet, out ReadOnlySpan<float> samples), "the packet was refused");
+            context.Require(samples.Length == 960, $"{samples.Length} samples");
+            foreach (float sample in samples)
+                sum += sample * (double)sample;
+        }
+
+        double found = Math.Sqrt(sum / (5 * 960));
+        context.Require(Math.Abs(found - loudness) < 1e-4, $"the sound has a loudness of {found} and not {loudness}");
     }
 
     private static void NoTags(CheckContext context)
