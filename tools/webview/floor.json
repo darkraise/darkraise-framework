@@ -116,7 +116,7 @@
       "navigator", "alert", "performance", "location", "Image", "addEventListener", "onload", "onresize",
       "onkeydown", "onkeyup", "isSecureContext", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement",
       "HTMLSelectElement", "HTMLButtonElement", "HTMLImageElement", "HTMLAnchorElement", "HTMLDialogElement",
-      "history", "URL", "URLSearchParams", "IntersectionObserver", "ResizeObserver"
+      "history", "URL", "URLSearchParams", "AbortController", "AbortSignal", "IntersectionObserver", "ResizeObserver"
     ],
     "domMembers": [
       "document", "innerWidth", "innerHeight", "devicePixelRatio", "scrollX", "scrollY", "scrollTo", "scrollBy",
@@ -148,7 +148,7 @@
       "visibilityState", "isSecureContext", "pointerId",
       "history", "pushState", "replaceState", "back", "forward", "go", "state", "scrollRestoration", "search",
       "origin", "host", "hostname", "port", "protocol", "username", "password", "searchParams", "canParse", "getAll",
-      "sort", "observe", "unobserve",
+      "sort", "abort", "signal", "aborted", "reason", "throwIfAborted", "timeout", "any", "observe", "unobserve",
       "disconnect", "takeRecords", "root", "rootMargin", "thresholds", "isIntersecting", "intersectionRatio",
       "intersectionRect", "boundingClientRect", "rootBounds", "contentRect", "contentBoxSize", "borderBoxSize",
       "devicePixelContentBoxSize", "inlineSize", "blockSize", "oldURL", "newURL"
@@ -158,7 +158,7 @@
       "mouseenter", "mouseleave", "pointerdown", "pointermove", "pointerup", "pointerenter", "pointerleave",
       "wheel", "keydown", "keyup", "input", "change", "focus", "blur", "focusin", "focusout", "scroll", "resize",
       "load", "error", "toggle", "close", "cancel", "DOMContentLoaded",
-      "popstate", "hashchange"
+      "popstate", "hashchange", "abort"
     ],
     "acceptedEvents": ["pagehide", "visibilitychange", "pointercancel"]
   }
