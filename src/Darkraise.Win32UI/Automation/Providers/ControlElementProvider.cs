@@ -683,6 +683,7 @@ internal static class AutomationTree
         {
             Button button => button.Text,
             Label label => label.Text,
+            FilterChip chip => chip.Text,
             CheckBox checkBox => checkBox.Text,
             RadioButton radio => radio.Text,
             Toggle toggle => toggle.Text,

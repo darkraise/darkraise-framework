@@ -50,6 +50,16 @@ public sealed class ControlProviderTests : IDisposable
     }
 
     [Fact]
+    public void FilterChip_IsNamedByItsLabelUnlessGivenAName()
+    {
+        using var chip = new FilterChip { Text = "Pending" };
+        Assert.Equal("Pending", AutomationTree.NameOf(chip));
+
+        chip.AutomationName = "Decision: Pending";
+        Assert.Equal("Decision: Pending", AutomationTree.NameOf(chip));
+    }
+
+    [Fact]
     public void Tree_ListsVisibleChildrenOnly()
     {
         var window = Open();
