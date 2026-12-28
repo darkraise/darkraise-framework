@@ -400,12 +400,15 @@ public sealed partial class WebPage
             _ => Nearest(start, end, view),
         };
 
-    private bool ScrollElement(DocumentLayout layout, HtmlElement element, float x, float y)
+    private bool ScrollElement(DocumentLayout layout, HtmlElement element, float x, float y, bool places = true)
     {
         if (layout.ScrollerOf(element) is not { } box)
             return false;
         (float X, float Y) before = (box.ScrollX, box.ScrollY);
-        layout.ScrollTo(element, x, y);
+        if (places)
+            layout.ScrollTo(element, x, y);
+        else
+            layout.MoveTo(element, x, y);
         (float X, float Y) now = (box.ScrollX, box.ScrollY);
         _scrolled[element] = now;
         _paintDirty |= now != before;
@@ -420,9 +423,12 @@ public sealed partial class WebPage
                 ScrollElement(layout, element, 0, box.ScrollY);
     }
 
-    private void ScrollPage(DocumentLayout layout, float x, float y)
+    private void ScrollPage(DocumentLayout layout, float x, float y, bool places = true)
     {
-        layout.ScrollTo(null, x, y);
+        if (places)
+            layout.ScrollTo(null, x, y);
+        else
+            layout.MoveTo(null, x, y);
         if (layout.ScrollX == _scrollX && layout.ScrollY == _scrollY)
             return;
         (_scrollX, _scrollY) = (layout.ScrollX, layout.ScrollY);

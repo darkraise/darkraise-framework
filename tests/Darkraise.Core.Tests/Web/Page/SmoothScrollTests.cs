@@ -109,6 +109,20 @@ public sealed class SmoothScrollTests
     }
 
     [Fact]
+    public void Boxes_that_glide_together_take_what_is_in_them_along()
+    {
+        using Scripted.Page page = Scripted.OpenHtml(Html);
+        Run(page, "scrollTo({top:50,behavior:'smooth'}); s.scrollTo({top:4000,behavior:'smooth'}); c.scrollTop = 900");
+        Pass(page, 96);
+        Assert.Equal(
+            "true",
+            page.Eval(
+                "scrollY > 0 && s.scrollTop > 0 && c.scrollTop > 0 && s.firstChild.getBoundingClientRect().top === -scrollY - s.scrollTop && t.getBoundingClientRect().top === 1000 - scrollY - c.scrollTop"
+            )
+        );
+    }
+
+    [Fact]
     public void A_box_that_goes_away_or_shrinks_ends_it()
     {
         using Scripted.Page page = Scripted.OpenHtml(Html);

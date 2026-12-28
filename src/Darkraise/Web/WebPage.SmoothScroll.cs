@@ -40,12 +40,13 @@ public sealed partial class WebPage
         : layout.ScrollerOf(element) is { } box ? (box.ScrollX, box.ScrollY)
         : default;
 
-    private void ScrollBox(DocumentLayout layout, HtmlElement? element, float x, float y)
+    // Placing the boxes takes a walk over all of them: one of several scrolls leaves that to DocumentLayout.Moved.
+    private void ScrollBox(DocumentLayout layout, HtmlElement? element, float x, float y, bool places = true)
     {
         if (element is null)
-            ScrollPage(layout, x, y);
+            ScrollPage(layout, x, y, places);
         else
-            ScrollElement(layout, element, x, y);
+            ScrollElement(layout, element, x, y, places);
     }
 
     private void ScrollBox(DocumentLayout layout, HtmlElement? element, float x, float y, ScrollBehavior behavior)
@@ -111,6 +112,7 @@ public sealed partial class WebPage
         if (_glides.Count > 0)
             foreach ((HtmlElement element, Glide glide) in _glides.ToList())
                 Advance(layout, element, glide);
+        layout.Moved();
     }
 
     private void Advance(DocumentLayout layout, HtmlElement? element, Glide glide)
@@ -124,7 +126,7 @@ public sealed partial class WebPage
         double part = (_host.Now - glide.Start) / glide.Duration;
         if (part >= 1)
         {
-            ScrollBox(layout, element, glide.To.X, glide.To.Y);
+            ScrollBox(layout, element, glide.To.X, glide.To.Y, places: false);
             StopGlide(element);
             return;
         }
@@ -133,7 +135,8 @@ public sealed partial class WebPage
             layout,
             element,
             glide.From.X + (glide.To.X - glide.From.X) * way,
-            glide.From.Y + (glide.To.Y - glide.From.Y) * way
+            glide.From.Y + (glide.To.Y - glide.From.Y) * way,
+            places: false
         );
         SetGlide(element, glide with { Last = OffsetOf(layout, element) });
     }
