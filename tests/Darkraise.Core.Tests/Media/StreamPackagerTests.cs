@@ -1,5 +1,6 @@
 using System.Text;
 using System.Xml.Linq;
+using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Media.Streaming;
@@ -373,6 +374,22 @@ public class StreamPackagerTests
             "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:126000,LOCAL:00:00:00.000\n" + Cues,
             Create(s_short with { Format = MediaFormat.MpegTs }, file).Text("text-1.vtt")
         );
+    }
+
+    [Fact]
+    public void Subtitles_that_grow_too_long_are_refused()
+    {
+        SampleTrack text = SampleTracks.Create(MediaCodecs.SubRip, 1);
+        // Each letter becomes five.
+        MediaPacket packet = text.Packets[0] with
+        {
+            Data = Encoding.UTF8.GetBytes(new string('&', 1 << 20)),
+            Duration = 1,
+        };
+        text = text with { Packets = [.. Enumerable.Range(0, 7).Select(i => packet with { Time = i, DecodeTime = i })] };
+        byte[] file = SampleTracks.Write(MediaFormat.Matroska, null, SampleTracks.Create(MediaCodecs.H264, 1), text);
+
+        Assert.Throws<ImageLimitExceededException>(() => Create(s_short, file));
     }
 
     [Fact]

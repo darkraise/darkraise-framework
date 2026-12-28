@@ -1,12 +1,16 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Darkraise.Imaging;
 
 namespace Darkraise.Media.Streaming;
 
 /// <summary>Gathers the subtitles of a track, which players of HLS and DASH both take as one file of WebVTT.</summary>
 internal sealed partial class SubtitleFile(string id, int source, MediaTrack track)
 {
+    /// <summary>The most letters that the cues of a track may have, for they are gathered before they are written.</summary>
+    internal const int MostLetters = 1 << 25;
+
     private readonly StringBuilder _cues = new();
 
     internal string Id => id;
@@ -34,6 +38,8 @@ internal sealed partial class SubtitleFile(string id, int source, MediaTrack tra
         text = Clean(track.Codec == MediaCodecs.SubRip ? FromSubRip(text) : text);
         if (end <= TimeSpan.Zero || end > most || text.Length == 0)
             return;
+        if (text.Length > MostLetters - _cues.Length)
+            throw new ImageLimitExceededException($"The subtitles of a track have more than {MostLetters} letters.");
         Count++;
         End = end > End ? end : End;
         _cues.Append(CultureInfo.InvariantCulture, $"\n{Tell(start)} --> {Tell(end)}\n{text}\n");
