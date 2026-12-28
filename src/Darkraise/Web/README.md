@@ -181,6 +181,12 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   `Update` (`NextWake` asks for them) for as long as Chrome does, on a curve near its own, so scroll events, observers and
   animation frames see what is painted. A scroll by the user ends it where it is, and `PrefersReducedMotion` makes it one jump.
   The scroll methods return `undefined`, where Chrome 150 returns a promise, and there is no `scrollend`.
+- **Find in page.** `Find(text, matchCase)` highlights every match in what the page shows and scrolls to the first in or below
+  the view, `FindNext` goes to the next or previous one round the ends, `Found` tells how many there are and which is current,
+  and `StopFinding` ends it. A match goes over inline elements and line ends, with white space and capitals as they are
+  shown, and not from one block into the next or over a `br`. The text is looked for again in each new layout. At most 10,000
+  matches count, of a text of 256 characters, within `LayoutTimeout`; `IsComplete` tells of what was left out. Accents count
+  (`cafe` does not find `café`, as it does in Chrome), and what a form field holds is not searched.
 - **Focus.** Tab and Shift+Tab follow the sequential focus order (positive `tabindex` first, one stop per radio group);
   `DispatchKey` returns false when the focus leaves the page. With nothing focused they go on from what was pressed last,
   from the fragment's target, or from where the element that had the focus is or stood. An element that takes the focus is

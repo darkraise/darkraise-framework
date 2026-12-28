@@ -520,6 +520,7 @@ public sealed partial class WebPage
     private void ResetInteraction(Load load)
     {
         ClearInteraction();
+        _find?.Forget();
         _selection = new TextSelection(load.Document, load.Styles, _options.RunsScripts);
         load.Styles.Context.IsChecked = IsCheckedNow;
         load.Styles.Context.IsIndeterminate = IsIndeterminateNow;

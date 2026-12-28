@@ -172,22 +172,9 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         return text.Length;
     }
 
-    // Where in a run a character begins, or for the run's length where the last one ends.
-    private static float EdgeOf(TextRunItem run, int unit)
-    {
-        float left = run.X;
-        foreach ((int start, float? width) in Widths(run.Text.AsMemory(), run.Advances, 0))
-        {
-            if (start >= unit)
-                break;
-            left += width ?? 0;
-        }
-        return left;
-    }
-
     // Where each character of a run starts in its text and its part of the run's width, null for one without a glyph. Letters
     // drawn in one glyph, whose whole width is the last one's, share it evenly.
-    private static IEnumerable<(int Start, float? Width)> Widths(
+    internal static IEnumerable<(int Start, float? Width)> Widths(
         ReadOnlyMemory<char> text,
         IReadOnlyList<float> advances,
         int from
@@ -669,34 +656,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
             if (background.IsTransparent)
                 background = defaultColour;
             DisplayColor colour = DisplayColor.Of(selection.Color);
-            float from = EdgeOf(run, a);
-            float to = EdgeOf(run, b);
-            var fill = new FillItem(
-                element,
-                new DisplayRect(from, run.LineTop, to - from, run.LineBottom - run.LineTop),
-                default,
-                background
-            );
-            if (colour == run.Color)
-                return [fill, run];
-            // An edge of the highlight can cut a glyph, and letters take their shapes from those beside them: the whole run is
-            // drawn on both sides of an edge and cut off there.
-            const float far = 100_000;
-            var parts = new List<DisplayItem> { fill };
-            if (a > 0)
-                AddPart(run, from - far, from);
-            AddPart(run.WithColor(colour), a > 0 ? from : from - far, b < offsets.Length ? to : to + far);
-            if (b < offsets.Length)
-                AddPart(run, to, to + far);
-            return parts;
-
-            void AddPart(TextRunItem shown, float left, float right)
-            {
-                var clip = new DisplayRect(left, run.LineTop - far, right - left, 2 * far);
-                parts.Add(new PushClipItem(element, clip, default));
-                parts.Add(shown);
-                parts.Add(PopItem.Instance);
-            }
+            return TextHighlight.Draw(run, element, [new HighlightPart(a, b, background, colour)]);
         });
     }
 
