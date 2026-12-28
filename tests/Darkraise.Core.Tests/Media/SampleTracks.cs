@@ -166,6 +166,27 @@ internal static class SampleTracks
         return stream.ToArray();
     }
 
+    /// <summary>Writes a track of AAC as a file of nothing else.</summary>
+    internal static byte[] WriteAdts(SampleTrack track) =>
+        [
+            .. track.Packets.SelectMany(packet =>
+            {
+                int length = 7 + packet.Data.Length;
+                // Low complexity, 48,000 samples a second, two channels.
+                byte[] head =
+                [
+                    0xFF,
+                    0xF1,
+                    0x4C,
+                    (byte)(0x80 | length >> 11),
+                    (byte)(length >> 3),
+                    (byte)(length << 5 | 0x1F),
+                    0xFC,
+                ];
+                return (byte[])[.. head, .. packet.Data.Span];
+            }),
+        ];
+
     private const int OpusPreSkip = 312;
 
     private static SampleTrack Video(

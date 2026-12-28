@@ -1097,6 +1097,17 @@
       "passCriteriaRef": "conformance/office"
     },
     {
+      "id": "conformance.aac",
+      "kind": "corpus",
+      "requirementIds": ["R62"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/aac/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "aac_generate.py: 22 short files of AAC, low complexity by FFmpeg 7.1.5 and high efficiency by fdkaac 1.0.6, from tones and noise the script makes, also in MP4, Matroska and transport streams, in one archive with what FFmpeg decodes",
+      "passCriteriaRef": "conformance/aac"
+    },
+    {
       "id": "conformance.audio",
       "kind": "corpus",
       "requirementIds": ["R62"],

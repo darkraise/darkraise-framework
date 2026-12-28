@@ -48,6 +48,7 @@ internal static class SampleFiles
                 SampleTracks.Create(MediaCodecs.Vorbis),
                 SampleTracks.Create(MediaCodecs.Flac)
             ),
+            ["adts"] = SampleTracks.WriteAdts(aac),
             ["ivf"] = SampleTracks.Write(MediaFormat.Ivf, null, vp9),
         };
     }

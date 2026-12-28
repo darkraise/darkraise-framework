@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Darkraise.Audio;
+using Darkraise.Audio.Aac;
 using Darkraise.IO;
 using Darkraise.Media;
 
@@ -17,7 +18,7 @@ public static class SoundDecodeTarget
 
     private const int MaxSamples = 1 << 20;
 
-    private static readonly string[] Codecs = ["opus", "vorbis", "flac", "mp3", "pcm_le"];
+    private static readonly string[] Codecs = ["opus", "vorbis", "flac", "mp3", "pcm_le", "aac"];
     private static readonly int[] Rates = [48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000];
 
     /// <summary>The target.</summary>
@@ -26,13 +27,13 @@ public static class SoundDecodeTarget
             "sound-decode",
             ["Darkraise.Audio"],
             [
+                "src/Darkraise/Audio/Aac",
                 "src/Darkraise/Audio/AudioDecoderRegistry.cs",
                 "src/Darkraise/Audio/AudioLimits.cs",
                 "src/Darkraise/Audio/AudioPacketDecoder.cs",
                 "src/Darkraise/Audio/AudioStream.cs",
                 "src/Darkraise/Audio/ChannelOrder.cs",
                 "src/Darkraise/Audio/Flac",
-                "src/Darkraise/Audio/Id3v2.cs",
                 "src/Darkraise/Audio/MediaAudioDecoder.cs",
                 "src/Darkraise/Audio/MediaAudioStream.cs",
                 "src/Darkraise/Audio/MediaSound.cs",
@@ -40,6 +41,9 @@ public static class SoundDecodeTarget
                 "src/Darkraise/Audio/Opus",
                 "src/Darkraise/Audio/Vorbis",
                 "src/Darkraise/Audio/Wav",
+                "src/Darkraise/Media/Adts",
+                "src/Darkraise/Media/Codecs/AacConfig.cs",
+                "src/Darkraise/Media/Id3v2.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/SoundDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
@@ -66,6 +70,7 @@ public static class SoundDecodeTarget
     {
         using AudioStream stream = AudioDecoderRegistry
             .CreateDefault()
+            .WithAac()
             .Open(ByteSource.FromMemory(file), null, options, context.CancellationToken);
         context.MarkIdentifyDone();
         int channels = stream.Info.Channels;
@@ -105,19 +110,20 @@ public static class SoundDecodeTarget
         if (input.Length < Head || input[0] >= Codecs.Length || input[1] >= Rates.Length)
             return;
         int length = Math.Min(BinaryPrimitives.ReadUInt16LittleEndian(input[3..]), input.Length - Head);
-        AudioPacketDecoder decoder = AudioPacketDecoder.TryCreate(
-            new MediaTrack
-            {
-                Kind = MediaKind.Audio,
-                Codec = Codecs[input[0]],
-                TimeBase = MediaTimeBase.PerSecond(Rates[input[1]]),
-                SampleRate = Rates[input[1]],
-                Channels = input[2],
-                BitsPerSample = 16,
-                CodecData = input.Slice(Head, length).ToArray(),
-            },
-            options
-        )!;
+        var track = new MediaTrack
+        {
+            Kind = MediaKind.Audio,
+            Codec = Codecs[input[0]],
+            TimeBase = MediaTimeBase.PerSecond(Rates[input[1]]),
+            SampleRate = Rates[input[1]],
+            Channels = input[2],
+            BitsPerSample = 16,
+            CodecData = input.Slice(Head, length).ToArray(),
+        };
+        AudioPacketDecoder decoder =
+            track.Codec == MediaCodecs.Aac
+                ? AacAudio.CreatePacketDecoder(track, options)
+                : AudioPacketDecoder.TryCreate(track, options)!;
         context.MarkIdentifyDone();
         bool isFlac = Codecs[input[0]] == MediaCodecs.Flac;
         input = input[(Head + length)..];

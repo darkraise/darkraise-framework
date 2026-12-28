@@ -56,7 +56,7 @@ public sealed class MediaHostileTests
         IByteSource file = ByteSource.FromMemory(SampleFiles.Create()[name]);
 
         Assert.Throws<ImageLimitExceededException>(() => ReadWith(new MediaLimits { MaxPacketBytes = 20 }));
-        if (name is not "ivf")
+        if (name is not ("ivf" or "adts"))
             Assert.Throws<ImageLimitExceededException>(() =>
                 ReadWith(new MediaLimits { MaxTracks = name.StartsWith("ts", StringComparison.Ordinal) ? 1 : 0 })
             );

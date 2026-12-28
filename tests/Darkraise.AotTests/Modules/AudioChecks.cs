@@ -1,4 +1,5 @@
 using Darkraise.Audio;
+using Darkraise.Audio.Aac;
 using Darkraise.Audio.Metadata;
 using Darkraise.Audio.Vorbis;
 using Darkraise.Audio.Wav;
@@ -77,6 +78,7 @@ internal static class AudioChecks
         );
         checks.Add(new("Audio/Opus/Silk", "A packet of Opus for voices is decoded", context => Opus(context, 9 << 3, 0.105015)));
         checks.Add(new("Audio/Opus/Celt", "A packet of Opus for music is decoded", context => Opus(context, 31 << 3, 2.668623)));
+        checks.Add(new("Audio/Aac", "AAC is decoded once a host asks for it, and at twice the rate", Aac));
         checks.Add(new("Audio/Metadata", "Bytes that are no audio file are refused", NoTags));
         checks.Add(new("Audio/Metadata/Id3", "Tags of an MP3 file are written and read", context => Tags(context, Mp3File())));
         checks.Add(new("Audio/Metadata/Mp4", "Tags of an MP4 file are written and read", context => Tags(context, Mp4File())));
@@ -182,6 +184,55 @@ internal static class AudioChecks
 
             return check;
         }
+    }
+
+    private static void Aac(CheckContext context)
+    {
+        // A channel whose lowest line is 1, at a gain of 188.
+        byte[] packet = [0x01, 0x78, 0x00, 0x9C, 0x21, 0x00, 0xE0],
+            file = [];
+        for (int i = 0; i < 4; i++)
+            file =
+            [
+                .. file,
+                0xFF,
+                0xF1,
+                0x6C,
+                0x40,
+                (byte)(7 + packet.Length >> 3),
+                (byte)(7 + packet.Length << 5 | 0x1F),
+                0xFC,
+                .. packet,
+            ];
+        using IByteSource source = ByteSource.FromMemory(file);
+        context.Require(AudioDecoderRegistry.CreateDefault().Find(source, null) is null, "AAC is decoded unasked");
+        using AudioStream stream = AudioDecoderRegistry.CreateDefault().WithAac().Open(source, null);
+        context.Require(stream.Info is { Codec: "AAC", SampleRate: 8000, Channels: 1, FrameCount: 4096 }, $"{stream.Info}");
+        float[] samples = new float[4096];
+        int read = stream.Read(samples);
+        double most = samples.Max();
+        context.Require(read == 4096 && most is > 0.01 and < 1, $"{read} frames up to {most}");
+
+        var track = new MediaTrack
+        {
+            Kind = MediaKind.Audio,
+            Codec = MediaCodecs.Aac,
+            CodecData = new byte[] { 0x15, 0x88 },
+            TimeBase = MediaTimeBase.PerSecond(16000),
+            SampleRate = 16000,
+            Channels = 1,
+        };
+        AudioPacketDecoder decoder = AacAudio.CreatePacketDecoder(track);
+        double twice = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            bool isDecoded = decoder.TryDecode(packet, out ReadOnlySpan<float> more);
+            context.Require(isDecoded && more.Length == 2048, $"packet {i} has {more.Length} samples");
+            foreach (float sample in more)
+                twice = Math.Max(twice, sample);
+        }
+
+        context.Require(Math.Abs(twice - most) < 0.01 * most, $"at twice the rate the sound goes up to {twice} and not {most}");
     }
 
     private static void Mpeg(CheckContext context)

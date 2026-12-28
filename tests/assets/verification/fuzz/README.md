@@ -234,8 +234,8 @@ copied into every container that can hold its tracks; the copies can be read, an
 ## The sound target
 
 `sound-decode` takes an `F` and a file with sound up to 64 KiB, which is read, sought and read again, or a `P` and the packets of a
-track of Opus, Vorbis, FLAC, MPEG audio or uncompressed sound (`SoundDecodeTarget.cs` has their form). The checksum in the header of
-a FLAC frame is made right first. `seeds/` holds fractions of a second of tones and noise that FFmpeg 7.1 encodes.
+track of Opus, Vorbis, FLAC, MPEG audio, AAC or uncompressed sound (`SoundDecodeTarget.cs` has their form). The checksum in the header of
+a FLAC frame is made right first. `seeds/` holds fractions of a second of tones and noise that FFmpeg 7.1 and fdkaac encode.
 
 ## The OCR target
 

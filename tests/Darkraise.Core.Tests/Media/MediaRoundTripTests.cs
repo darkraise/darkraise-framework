@@ -51,6 +51,7 @@ public sealed class MediaRoundTripTests
                     + "mov_text",
                 "Ivf: h264 hevc mpeg4 mpeg2video mjpeg aac mp3 opus vorbis flac alac ac3 eac3 pcm_le pcm_be pcm_float subrip webvtt "
                     + "ass mov_text",
+                "Adts: " + string.Join(' ', SampleTracks.Codecs),
             ],
             held
         );

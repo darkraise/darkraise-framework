@@ -408,7 +408,53 @@ public class MediaOddFilesTests
         Assert.Throws<Darkraise.Imaging.ImageLimitExceededException>(() => ReadAll(file));
     }
 
+    [Fact]
+    public void Files_of_AAC_begin_behind_a_tag_and_go_on_behind_what_is_damaged()
+    {
+        SampleTrack track = SampleTracks.Create(MediaCodecs.Aac);
+        byte[] file = SampleTracks.WriteAdts(track),
+            tag = [.. "ID3"u8, 4, 0, 0, 0, 0, 0, 5, 1, 2, 3, 4, 5];
+        int half = 7 * 10 + track.Packets.Take(10).Sum(packet => packet.Data.Length);
+
+        using MediaReader reader = MediaReader.Open(
+            ByteSource.FromMemory((byte[])[.. tag, .. file[..half], 9, 9, 0xFF, 0xF1, 9, .. file[half..], .. "TAG and more"u8])
+        );
+        List<MediaPacket> packets = MediaRoundTripTests.ReadAll(reader);
+
+        Assert.Equal(MediaFormat.Adts, reader.Format);
+        Assert.Equal([0x11, 0x90], reader.Tracks[0].CodecData.ToArray());
+        Assert.Equal(
+            track.Packets.Select(packet => Convert.ToHexString(packet.Data.Span)),
+            packets.Select(packet => Convert.ToHexString(packet.Data.Span))
+        );
+        Assert.Equal(packets.Count * 1024L, reader.Tracks[0].Duration);
+    }
+
+    [Fact]
+    public void AAC_is_only_read_as_a_file_of_its_own()
+    {
+        using MediaReader reader = MediaReader.Open(
+            ByteSource.FromMemory(SampleTracks.WriteAdts(SampleTracks.Create(MediaCodecs.Aac)))
+        );
+        using var output = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(output, MediaFormat.Mp4))
+        {
+            writer.CopyFrom(reader);
+            writer.Finish();
+        }
+
+        using MediaReader copy = MediaReader.Open(ByteSource.FromMemory(output.ToArray()));
+        reader.Seek(TimeSpan.Zero);
+        Assert.Equal(
+            MediaRoundTripTests.ReadAll(reader).Select(packet => Convert.ToHexString(packet.Data.Span)),
+            MediaRoundTripTests.ReadAll(copy).Select(packet => Convert.ToHexString(packet.Data.Span))
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() => MediaWriter.Create(output, MediaFormat.Adts));
+        Assert.False(MediaWriter.CanHold(MediaFormat.Adts, reader.Tracks[0]));
+    }
+
     // Gives each track of a fragment a fragment of its own.
+
     private static byte[] SplitFragments(byte[] file)
     {
         var split = new List<byte>();

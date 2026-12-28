@@ -58,9 +58,11 @@ public sealed class MediaSeekTests
     [InlineData(MediaFormat.Ogg, MediaCodecs.Vorbis)]
     [InlineData(MediaFormat.Ogg, MediaCodecs.Flac)]
     [InlineData(MediaFormat.Ivf, MediaCodecs.Vp8)]
+    [InlineData(MediaFormat.Adts, MediaCodecs.Aac)]
     public void A_single_track_goes_on_with_what_is_heard_or_seen_at_the_time(MediaFormat format, string codec)
     {
-        byte[] file = SampleTracks.Write(format, null, SampleTracks.Create(codec, Seconds));
+        SampleTrack track = SampleTracks.Create(codec, Seconds);
+        byte[] file = format == MediaFormat.Adts ? SampleTracks.WriteAdts(track) : SampleTracks.Write(format, null, track);
         using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
         List<MediaPacket> all = MediaRoundTripTests.ReadAll(reader);
 

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Darkraise.Audio;
+using Darkraise.Audio.Aac;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.IO;
@@ -9,21 +10,21 @@ using Xunit;
 
 namespace Darkraise.Tests.Audio;
 
-/// <summary>The files of <c>tools/conformance/audio_generate.py</c> sound as the reference decoders have them.</summary>
+/// <summary>
+/// The files of <c>tools/conformance/audio_generate.py</c> and <c>aac_generate.py</c> sound as the reference decoders have them.
+/// </summary>
 [Trait("Category", "Conformance")]
 public sealed class AudioConformanceTests
 {
-    private const string Asset = "conformance.audio";
-    private const string Archive = "cases/audio.zip";
-
     // A packet of any codec, and what an encoder puts before the sound.
     private const int MostMore = 2400;
 
-    [Fact]
-    public void Files_sound_as_the_reference_decoders_have_them()
+    [Theory]
+    [InlineData("audio", 38)]
+    [InlineData("aac", 22)]
+    public void Files_sound_as_the_reference_decoders_have_them(string corpus, int expected)
     {
-        CorpusGate.SkipOrFail(Asset, PathOf, Archive);
-        using ZipArchive archive = ZipFile.OpenRead(PathOf(Archive));
+        using ZipArchive archive = OpenCorpus(corpus);
         var wrong = new List<string>();
         int count = 0;
         foreach (JsonProperty one in ReadCases(archive))
@@ -34,15 +35,16 @@ public sealed class AudioConformanceTests
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
-        Assert.Equal(38, count);
+        Assert.Equal(expected, count);
     }
 
-    [Fact]
-    public void After_a_seek_the_same_is_heard()
+    [Theory]
+    [InlineData("audio")]
+    [InlineData("aac")]
+    public void After_a_seek_the_same_is_heard(string corpus)
     {
         const int Length = 1000;
-        CorpusGate.SkipOrFail(Asset, PathOf, Archive);
-        using ZipArchive archive = ZipFile.OpenRead(PathOf(Archive));
+        using ZipArchive archive = OpenCorpus(corpus);
         var wrong = new List<string>();
         foreach (JsonProperty one in ReadCases(archive))
         {
@@ -50,8 +52,13 @@ public sealed class AudioConformanceTests
             float[] all = ReadAll(stream);
             int channels = stream.Info.Channels,
                 frames = all.Length / channels;
-            // Opus remembers more than it is worth decoding again.
-            double close = one.Name.StartsWith("opus", StringComparison.Ordinal) ? 0.01 : 0;
+            double close = Path.GetFileName(one.Name).Split('-', '.')[0] switch
+            {
+                // Opus remembers more than it is worth decoding again, and high efficiency AAC adds noise that never begins anew.
+                "opus" => 0.01,
+                "he" or "ps" => 0.1,
+                _ => 0,
+            };
             foreach (int frame in (int[])[frames / 2, frames - 2 * Length, 0, frames / 3])
             {
                 stream.Seek(frame);
@@ -78,7 +85,7 @@ public sealed class AudioConformanceTests
                 own,
                 Decode(archive, reference.GetString()!),
                 one.Value.GetProperty("tolerance").GetDouble(),
-                true,
+                !one.Value.TryGetProperty("isWhole", out JsonElement isWhole) || isWhole.GetBoolean(),
                 stream.Info.Channels,
                 0
             );
@@ -152,7 +159,10 @@ public sealed class AudioConformanceTests
     }
 
     private static AudioStream Open(ZipArchive archive, string name) =>
-        AudioDecoderRegistry.CreateDefault().Open(ByteSource.FromMemory(Unpack(archive, name)), Path.GetExtension(name));
+        AudioDecoderRegistry
+            .CreateDefault()
+            .WithAac()
+            .Open(ByteSource.FromMemory(Unpack(archive, name)), Path.GetExtension(name));
 
     private static JsonProperty[] ReadCases(ZipArchive archive) =>
         [.. JsonDocument.Parse(Unpack(archive, "cases.json")).RootElement.EnumerateObject()];
@@ -165,5 +175,12 @@ public sealed class AudioConformanceTests
         return bytes.ToArray();
     }
 
-    private static string PathOf(string relative) => VerificationAssets.Path(Path.Combine("conformance", "audio", relative));
+    private static ZipArchive OpenCorpus(string corpus)
+    {
+        string archive = $"cases/{corpus}.zip";
+        CorpusGate.SkipOrFail("conformance." + corpus, PathOf, archive);
+        return ZipFile.OpenRead(PathOf(archive));
+
+        string PathOf(string relative) => VerificationAssets.Path(Path.Combine("conformance", corpus, relative));
+    }
 }
