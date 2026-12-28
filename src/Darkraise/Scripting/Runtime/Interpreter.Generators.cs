@@ -181,7 +181,7 @@ internal sealed partial class Interpreter
         }
     }
 
-    private static JsException NoThrowMethod() => JsException.Type("The iterator does not provide a 'throw' method.");
+    public static JsException NoThrowMethod() => JsException.Type("The iterator does not provide a 'throw' method.");
 
     // Async generators.
 

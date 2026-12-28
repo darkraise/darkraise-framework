@@ -151,4 +151,21 @@ async function main() {
   out(F.constructor.name, F[Symbol.toStringTag], Object.prototype.toString.call(numbers(1)), Object.getOwnPropertyNames(P).join(), Object.getOwnPropertyNames(numbers).join());
   out(Object.getOwnPropertySymbols(Object.getPrototypeOf(P)).map(String)[0], numbers.hasOwnProperty("prototype"), "constructor" in numbers.prototype);
 }
-main().then(() => out("done"), (e) => out("failed", e));
+// yield* and for await over sync iterables: what a generator is sent and returns, and which failures close an iterator.
+async function delegation() {
+  function* inner() { out("sent", yield 1, yield 2); return "end"; }
+  const g = (async function* () { return yield* inner(); })();
+  out(show([await g.next("x"), await g.next("y"), await g.next("z"), await g.next()]));
+  const fails = { value: () => ({ get value() { throw new RangeError(); } }), done: () => ({ get done() { throw new RangeError(); } }), thrown() { throw new RangeError(); }, number: () => 5 };
+  for (const name in fails)
+    for (const method of ["next", "return", "throw"]) {
+      const log = [];
+      let step = () => ({ value: 1 });
+      const source = { next: () => step(), return: () => (log.push("return"), step()), throw: () => (log.push("throw"), step()) };
+      const g = (async function* () { yield* { [Symbol.iterator]: () => source }; })();
+      await g.next();
+      step = fails[name];
+      out(name, method, await g[method]("v").then(show, (e) => e.name), log.join());
+    }
+}
+main().then(delegation).then(() => out("done"), (e) => out("failed", e));

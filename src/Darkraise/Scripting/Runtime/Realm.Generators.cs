@@ -140,29 +140,36 @@ internal sealed partial class Realm
 
     private void StepSyncIterator(IteratorRecord iterator, ResumeMode mode, JsValue value, JsPromise promise)
     {
-        bool done = false;
-        JsValue stepped = default;
-        if (mode != ResumeMode.Next || !iterator.TryStepBuiltIn(out done, out stepped))
-        {
-            if (iterator.MethodFor(mode) is not { } method)
-            {
-                if (mode == ResumeMode.Return)
-                {
-                    ResolvePromise(promise, IteratorResult(value, done: true));
-                    return;
-                }
-                iterator.IsDone = false;
-                iterator.Close();
-                throw JsException.Type("The iterator does not provide a 'throw' method.");
-            }
-            JsObject result = IteratorRecord.ResultObject(method.Call(iterator.Iterator.AsValue(), [value]));
-            done = Operations.ToBoolean(result.Get("done"));
-            stepped = result.Get("value");
-        }
-        bool closes = !done && mode != ResumeMode.Return;
+        // V8 closes the iterator when its own next or throw fails, not only when a value it gave does.
+        bool closes = mode != ResumeMode.Return;
+        bool done;
         JsPromise wrapper;
         try
         {
+            // A generator reads the value it is given and ends with one, which a built-in step knows nothing of.
+            if (
+                mode != ResumeMode.Next
+                || iterator.Generator is not null
+                || !iterator.TryStepBuiltIn(out done, out JsValue stepped)
+            )
+            {
+                if (iterator.MethodFor(mode) is not { } method)
+                {
+                    if (mode == ResumeMode.Return)
+                    {
+                        ResolvePromise(promise, IteratorResult(value, done: true));
+                        return;
+                    }
+                    closes = false;
+                    iterator.IsDone = false;
+                    iterator.Close();
+                    throw Interpreter.NoThrowMethod();
+                }
+                JsObject result = IteratorRecord.ResultObject(method.Call(iterator.Iterator.AsValue(), [value]));
+                done = Operations.ToBoolean(result.Get("done"));
+                stepped = result.Get("value");
+            }
+            closes &= !done;
             wrapper = PromiseForAwait(stepped);
         }
         catch (JsException) when (closes)

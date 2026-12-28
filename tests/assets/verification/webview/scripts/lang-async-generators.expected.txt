@@ -44,4 +44,18 @@ caught r/false
 true,1,2,K,1,2,3,d,private
 AsyncGeneratorFunction AsyncGeneratorFunction [object AsyncGenerator] constructor,next,return,throw length,name,prototype
 Symbol(Symbol.asyncIterator) true true
+sent y z
+[{value: 1, done: false}, {value: 2, done: false}, {value: "end", done: true}, {value: undefined, done: true}]
+value next RangeError return
+value return RangeError return
+value throw RangeError throw,return
+done next RangeError return
+done return RangeError return
+done throw RangeError throw,return
+thrown next RangeError return
+thrown return RangeError return
+thrown throw RangeError throw,return
+number next TypeError return
+number return TypeError return
+number throw TypeError throw,return
 done
