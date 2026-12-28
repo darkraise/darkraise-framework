@@ -155,7 +155,7 @@ public sealed class CssGrammarTests
 
     [Theory]
     [InlineData("--accent", "{ x }", "Custom")]
-    [InlineData("transition", "all 0.2s", "Ignored")]
+    [InlineData("break-after", "auto", "Ignored")]
     [InlineData("will-change", "anything at all", "Ignored")]
     [InlineData("float", "left", "Unknown")]
     [InlineData("-moz-transform", "none", "Unknown")]

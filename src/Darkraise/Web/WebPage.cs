@@ -182,6 +182,7 @@ public sealed partial class WebPage : IDisposable
             return null;
         if (_layoutStopped is null)
         {
+            MoveAnimations(page);
             page.Scripting?.Dom.RunDue();
             if (!ReferenceEquals(_current, page))
                 return null;
@@ -209,6 +210,8 @@ public sealed partial class WebPage : IDisposable
         if (!IsLive(page))
             return null;
         SyncEditor();
+        if (page.Styles.Motion is { } motion)
+            motion.StartsTransitions = true;
         return _frame;
     }
 
@@ -450,6 +453,7 @@ public sealed partial class WebPage : IDisposable
             Meter = _meter,
             IsReadable = load.IsReadable,
         };
+        SetMotion(load);
         load.Images = new WebImageStore(
             _options,
             _host,

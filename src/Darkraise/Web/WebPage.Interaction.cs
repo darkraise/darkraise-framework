@@ -127,6 +127,8 @@ public sealed partial class WebPage
             if (_prefersReducedMotion == value)
                 return;
             _prefersReducedMotion = value;
+            if (_current is { } page)
+                SetMotion(page);
             ApplyMedia();
         }
     }

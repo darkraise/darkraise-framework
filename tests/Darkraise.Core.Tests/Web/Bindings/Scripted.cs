@@ -14,13 +14,15 @@ internal static class Scripted
         double width = 800,
         double height = 600,
         WebLimits? limits = null,
-        ITextMeasurer? measurer = null
+        ITextMeasurer? measurer = null,
+        bool animates = false
     ) =>
         new()
         {
             TextMeasurer = measurer ?? WebUnitLayout.Measurer(),
             Media = new CssMedia { ViewportWidth = width, ViewportHeight = height },
             Limits = limits ?? WebLimits.Default,
+            RunsAnimations = animates,
             ScriptConsole = (_, line) => log.Add(line),
         };
 
@@ -30,13 +32,15 @@ internal static class Scripted
         string script = "",
         double width = 800,
         double height = 600,
-        WebLimits? limits = null
+        WebLimits? limits = null,
+        bool animates = false
     ) =>
         OpenHtml(
             $"<!doctype html><html><head><title>Test</title></head><body>{body}<script>{script}</script></body></html>",
             width,
             height,
-            limits
+            limits,
+            animates: animates
         );
 
     internal static Page OpenHtml(
@@ -46,12 +50,13 @@ internal static class Scripted
         WebLimits? limits = null,
         string? folder = null,
         ManualWebHost? host = null,
-        ITextMeasurer? measurer = null
+        ITextMeasurer? measurer = null,
+        bool animates = false
     )
     {
         var log = new List<string>();
         host ??= new ManualWebHost();
-        WebPage page = WebPage.Create(Options(log, width, height, limits, measurer), host);
+        WebPage page = WebPage.Create(Options(log, width, height, limits, measurer, animates), host);
         Task<WebLoadResult> load = page.LoadHtml(html, folder ?? AppContext.BaseDirectory);
         host.RunUntilIdle();
         Assert.True(load.IsCompletedSuccessfully);

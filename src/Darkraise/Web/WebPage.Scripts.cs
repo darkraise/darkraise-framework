@@ -14,7 +14,7 @@ namespace Darkraise.Web;
 public sealed partial class WebPage
 {
     /// <summary>
-    /// Gets when the page's scripts next have timers, events or animation frames due, on the host's clock
+    /// Gets when the page's scripts next have timers, events or animation frames due, or its CSS animations a frame, on the host's clock
     /// (<see cref="IWebHost.Now"/>): the host calls <see cref="Update"/> then, which runs them. Null when none waits, and
     /// once the page stopped updating.
     /// </summary>
@@ -27,7 +27,9 @@ public sealed partial class WebPage
             CheckAccess();
             if (_layoutStopped is not null)
                 return _stoppedUnpainted ? _host.Now : null;
-            return _current?.Scripting?.Dom.NextWake;
+            TimeSpan? scripts = _current?.Scripting?.Dom.NextWake;
+            TimeSpan? motion = DueOf(_current?.Styles.Motion);
+            return motion is null || scripts <= motion ? scripts : motion;
         }
     }
 

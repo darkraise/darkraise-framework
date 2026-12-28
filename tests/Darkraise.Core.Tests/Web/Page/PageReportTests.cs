@@ -141,7 +141,7 @@ public sealed class PageReportTests
         using var folder = new TempFolder();
         PageReport report = ReportOf(
             folder,
-            "<style>\np { float: left; transition: color 1s; color: rgb(1 2 3 / 4 5); }\n@page { margin: 0 }\np::first-line { color: red }\n</style><p>A</p>"
+            "<style>\np { float: left; font-kerning: normal; color: rgb(1 2 3 / 4 5); }\n@page { margin: 0 }\np::first-line { color: red }\n</style><p>A</p>"
         );
 
         Assert.Equal(
@@ -150,7 +150,7 @@ public sealed class PageReportTests
                 new PageReportItem(
                     PageIssueSeverity.Ignored,
                     PageIssueKind.Css,
-                    "transition has no effect.",
+                    "font-kerning has no effect.",
                     "page.html:2:18",
                     1
                 ),

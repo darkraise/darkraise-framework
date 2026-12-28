@@ -78,6 +78,22 @@ internal sealed class EventInterface
     public static readonly EventInterface Focus = new("FocusEvent", Ui, ("relatedTarget", JsValue.Null));
     public static readonly EventInterface Custom = new("CustomEvent", Event, ("detail", JsValue.Null));
     public static readonly EventInterface Submit = new("SubmitEvent", Event, ("submitter", JsValue.Null));
+    public static readonly EventInterface Animation = new(
+        "AnimationEvent",
+        Event,
+        ("animationName", ""),
+        ("elapsedTime", 0),
+        ("pseudoElement", "")
+    );
+
+    public static readonly EventInterface Transition = new(
+        "TransitionEvent",
+        Event,
+        ("propertyName", ""),
+        ("elapsedTime", 0),
+        ("pseudoElement", "")
+    );
+
     public static readonly EventInterface Toggle = new("ToggleEvent", Event, ("oldState", ""), ("newState", ""));
     public static readonly EventInterface HashChange = new("HashChangeEvent", Event, ("oldURL", ""), ("newURL", ""));
     public static readonly EventInterface PopState = new(
@@ -112,6 +128,8 @@ internal sealed class EventInterface
         Custom,
         Submit,
         Toggle,
+        Animation,
+        Transition,
         HashChange,
         PopState,
         MediaChange,

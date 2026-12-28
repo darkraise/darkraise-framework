@@ -72,12 +72,6 @@ internal static class CssProperties
     /// </summary>
     internal static readonly IReadOnlySet<string> Ignored = new HashSet<string>(StringComparer.Ordinal)
     {
-        "transition",
-        "transition-property",
-        "transition-duration",
-        "transition-timing-function",
-        "transition-delay",
-        "transition-behavior",
         "will-change",
         "contain",
         "-webkit-font-smoothing",
@@ -100,9 +94,7 @@ internal static class CssProperties
     };
 
     /// <summary>Whether a property is read and has no effect, as itself or as one of Chrome's aliases of it.</summary>
-    internal static bool IsIgnored(string name) =>
-        Ignored.Contains(name)
-        || (name.StartsWith("-webkit-transition", StringComparison.Ordinal) && Ignored.Contains(name["-webkit-".Length..]));
+    internal static bool IsIgnored(string name) => Ignored.Contains(name);
 
     internal static IReadOnlyList<CssProperty> Longhands => LonghandList;
 
@@ -463,6 +455,22 @@ internal static class CssProperties
         L("resize", false, "none", G.Keywords("none both horizontal vertical block inline"));
 
         // Animations: only their end state is shown (D3).
+        L("transition-property", false, "all", G.TransitionProperty);
+        L("transition-duration", false, "0s", G.CommaList(r => CssGrammar.Time(r, nonNegative: true)));
+        L("transition-timing-function", false, "ease", G.CommaList(G.Easing));
+        L("transition-delay", false, "0s", G.CommaList(G.AnimationDelay));
+        L("transition-behavior", false, "normal", G.CommaList(G.Keywords("normal allow-discrete")));
+        Shorthand(
+            "transition",
+            [
+                "transition-property",
+                "transition-duration",
+                "transition-timing-function",
+                "transition-delay",
+                "transition-behavior",
+            ],
+            S.Transition
+        );
         L("animation-name", false, "none", G.CommaList(G.AnimationName));
         L("animation-duration", false, "0s", G.CommaList(G.AnimationDuration));
         L("animation-timing-function", false, "ease", G.CommaList(G.Easing));
@@ -509,6 +517,11 @@ internal static class CssProperties
         "animation-name",
         "animation-play-state",
         "animation-timing-function",
+        "transition",
+        "transition-delay",
+        "transition-duration",
+        "transition-property",
+        "transition-timing-function",
         "appearance",
         "background-clip",
         "background-origin",
@@ -555,6 +568,7 @@ internal static class CssProperties
             "fill" or "stroke" or "stroke-width" or "x" or "y" or "cx" or "cy" or "r" or "rx" or "ry" => StyleImpact.Paint,
             "transform" or "transform-origin" or "transform-box" or "translate" or "rotate" or "scale" => StyleImpact.Overflow,
             _ when name.StartsWith("animation-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("transition-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("scroll-margin-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("background-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("outline-", StringComparison.Ordinal) => StyleImpact.Paint,

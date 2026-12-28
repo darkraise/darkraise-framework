@@ -90,6 +90,8 @@ internal sealed class CssShorthandWriter
                 return Background();
             case "animation":
                 return Animation();
+            case "transition":
+                return Transition();
             case "font":
                 return Font();
             case "font-variant":
@@ -233,6 +235,25 @@ internal sealed class CssShorthandWriter
             }
         );
     }
+
+    private string Transition() =>
+        Layers(
+            0,
+            (layer, _) =>
+            {
+                var parts = new List<string>(5);
+                for (int index = 0; index < 5; index++)
+                {
+                    string text = layer(index);
+                    bool shown =
+                        text != CssValueWriter.Write(_shorthand.Longhands[index], _shorthand.Longhands[index].Initial, _style)
+                        || (index == 1 && layer(3) != "0s");
+                    if (shown)
+                        parts.Add(text);
+                }
+                return parts.Count == 0 ? "all" : string.Join(' ', parts);
+            }
+        );
 
     // Longhands: style, variant-caps, weight, stretch, size, line-height, family, variant-numeric, variant-ligatures,
     // feature-settings.

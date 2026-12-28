@@ -47,14 +47,15 @@
       "accent-color", "appearance", "scroll-behavior", "scroll-margin-top",
       "animation", "animation-name", "animation-duration", "animation-timing-function", "animation-delay",
       "animation-iteration-count", "animation-direction", "animation-fill-mode", "animation-play-state",
+      "transition", "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
+      "transition-behavior",
       "src", "font-display", "unicode-range", "color-scheme", "resize", "clip", "fill", "stroke", "stroke-width",
       "fill-opacity", "stroke-opacity", "fill-rule", "clip-rule", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
       "stroke-dasharray", "stroke-dashoffset", "stop-color", "stop-opacity",
       "text-anchor", "dominant-baseline", "alignment-baseline"
     ],
     "ignoredProperties": [
-      "transition", "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
-      "transition-behavior", "will-change", "contain", "-webkit-font-smoothing", "-moz-osx-font-smoothing",
+      "will-change", "contain", "-webkit-font-smoothing", "-moz-osx-font-smoothing",
       "-ms-interpolation-mode", "-webkit-user-drag", "touch-action", "font-kerning", "text-rendering",
       "text-size-adjust", "print-color-adjust", "break-before", "break-after", "break-inside", "page-break-before",
       "page-break-after", "page-break-inside", "orphans", "widows"

@@ -80,6 +80,8 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
         WebView page = view.Page;
         // The page draws its fields itself, as every capture's comparison needs (plan D15).
         page.UsesLiveEditor = false;
+        // A page moves by the time a capture takes, which is not Chrome's.
+        page.RunsAnimations = false;
         string? failure = await LoadAsync(page);
         if (failure is not null)
             throw new InvalidOperationException(failure);

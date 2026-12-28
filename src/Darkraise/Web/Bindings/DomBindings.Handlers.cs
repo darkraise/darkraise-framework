@@ -12,6 +12,10 @@ internal sealed partial class DomBindings
     // The events of the DOM surface that have a handler, and those of a form.
     private static readonly string[] HandlerEvents =
     [
+        "animationcancel",
+        "animationend",
+        "animationiteration",
+        "animationstart",
         "blur",
         "cancel",
         "change",
@@ -46,6 +50,10 @@ internal sealed partial class DomBindings
         "select",
         "submit",
         "toggle",
+        "transitioncancel",
+        "transitionend",
+        "transitionrun",
+        "transitionstart",
         "wheel",
     ];
 

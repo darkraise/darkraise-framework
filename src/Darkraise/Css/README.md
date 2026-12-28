@@ -55,7 +55,7 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 
 - The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
   initial value). Logical properties are aliases of the physical ones, since pages are horizontal and left to right.
-  `transition*`, `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
+  `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
   value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
   other prefixed name is unknown. Text looks the same whatever `font-variant-caps`, `font-stretch`, `font-variant-numeric`,
@@ -161,6 +161,14 @@ string size = style.GetPropertyValue("font-size");
   rule; the rest are left out and reported.
 - `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
   other shows the base style (D3). `!important` in a keyframe is ignored.
+- Animations and transitions on a clock (`Motion`, `StyleEngine.Motion`, off unless the page runtime sets it): every animation
+  longhand but `animation-composition` and timelines, a keyframe's own timing function, `cubic-bezier()`, `steps()` and
+  `linear()`; `transition-*` with a way back that takes the time it ran, and `transition-behavior: allow-discrete`. Numbers,
+  lengths with percentages, colours (premultiplied sRGB), transforms (pairs of functions, else matrices), shadows, positions,
+  tracks and shapes with the same functions are interpolated; other values change halfway. What moves is cascaded again with
+  the values between, so `em` and inheritance follow, and only children it reaches are styled again. At most 2,048 run at
+  once; the ones past it are not run. Not done: custom properties in keyframes, `@starting-style`, transforms of different
+  functions with a percentage (they change halfway), colours between in another space than sRGB.
 - Computed values: font sizes with Chrome's keyword tables (13 px medium for `font-family: monospace` alone), weights
   with `bolder` and `lighter`, relative lengths in px, colours resolved (a value with `currentColor` keeps it, so an
   inherited shadow takes the child's colour), border and outline widths rounded down to whole device pixels of

@@ -35,7 +35,7 @@ public sealed class WebNetworkRefusalTests
                     .Select(item => (item.Kind, item.Message))
             );
             Assert.Equal(
-                ["-webkit-font-smoothing has no effect.", "transition has no effect."],
+                ["-webkit-font-smoothing has no effect."],
                 page.Report.Items.Where(item => item.Severity == PageIssueSeverity.Ignored)
                     .Select(item => item.Message)
                     .Order(StringComparer.Ordinal)

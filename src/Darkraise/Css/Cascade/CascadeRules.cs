@@ -91,12 +91,50 @@ internal sealed class CascadeRule(
     internal DeclarationBlock Block { get; } = block;
 }
 
-internal sealed class CssKeyframes(string name, IReadOnlyList<(double Offset, DeclarationBlock Block)> frames)
+internal sealed class CssKeyframes(
+    string name,
+    IReadOnlyList<(double Offset, DeclarationBlock Block)> frames,
+    IReadOnlyList<CssValue?> easings
+)
 {
     internal string Name { get; } = name;
 
     // Keyframe blocks in source order; several may share an offset.
     internal IReadOnlyList<(double Offset, DeclarationBlock Block)> Frames { get; } = frames;
+
+    // The animation-timing-function of each block, for the way from it to the next.
+    internal IReadOnlyList<CssValue?> Easings { get; } = easings;
+
+    // The frames that set each longhand, by their offsets and one for each; made when an animation first runs.
+    internal IReadOnlyList<(CssProperty Property, int[] Frames)> Tracks => _tracks ??= MakeTracks();
+
+    private IReadOnlyList<(CssProperty, int[])>? _tracks;
+
+    private List<(CssProperty, int[])> MakeTracks()
+    {
+        var tracks = new SortedDictionary<int, List<int>>();
+        foreach (int frame in Enumerable.Range(0, Frames.Count).OrderBy(i => Frames[i].Offset))
+        foreach (CascadeDeclaration declaration in Frames[frame].Block.Items)
+        {
+            CssParsedDeclaration parsed = declaration.Parsed;
+            IEnumerable<CssProperty> set = parsed.Status switch
+            {
+                CssDeclarationStatus.Valid => parsed.Values.Select(value => value.Property),
+                CssDeclarationStatus.NeedsSubstitution => parsed.Property!.Longhands,
+                _ => [],
+            };
+            foreach (CssProperty property in set.Where(Motion.MotionProperties.IsAnimatable))
+            {
+                if (!tracks.TryGetValue(property.Id, out List<int>? track))
+                    tracks[property.Id] = track = [];
+                if (track.Count > 0 && Frames[track[^1]].Offset.Equals(Frames[frame].Offset))
+                    track[^1] = frame;
+                else
+                    track.Add(frame);
+            }
+        }
+        return [.. tracks.Select(track => (CssProperties.Longhands[track.Key], track.Value.ToArray()))];
+    }
 }
 
 /// <summary>An <c>@font-face</c> rule's descriptors and the file its <c>url()</c>s are relative to.</summary>
@@ -650,6 +688,7 @@ internal sealed class CascadeRuleSet
             if (name is null || !reader.AtEnd || !rule.HasBlock)
                 return;
             var frames = new List<(double, DeclarationBlock)>();
+            var easings = new List<CssValue?>();
             foreach (CssRule child in rule.Rules)
             {
                 if (child is not CssStyleRule frame || KeyframeOffsets(frame.Prelude) is not { } offsets)
@@ -657,11 +696,28 @@ internal sealed class CascadeRuleSet
                 DeclarationBlock block = Block(frame.Declarations, keyframe: true);
                 if (!Take(FrameBytes * offsets.Count))
                     return;
+                CssValue? easing = EasingOf(frame.Declarations);
                 foreach (double offset in offsets)
+                {
                     frames.Add((offset, block));
+                    easings.Add(easing);
+                }
             }
             if (Take(CssMemory.Object))
-                set._declaredKeyframes.Add((_layer, new CssKeyframes(name, frames)));
+                set._declaredKeyframes.Add((_layer, new CssKeyframes(name, frames, easings)));
+        }
+
+        private static CssValue? EasingOf(IReadOnlyList<CssDeclaration> declarations)
+        {
+            CssValue? easing = null;
+            foreach (CssDeclaration declaration in declarations)
+                if (
+                    declaration is { Important: false, Name: "animation-timing-function" or "-webkit-animation-timing-function" }
+                    && CssDeclarationParser.Parse(declaration.Name, declaration.Value, null)
+                        is { Status: CssDeclarationStatus.Valid, Values: [{ Value: var value }] }
+                )
+                    easing = value is CssValueList { Separator: CssSeparator.Comma, Items: [var first, ..] } ? first : value;
+            return easing;
         }
 
         private static bool CssKeywordsForbidden(string name) =>
