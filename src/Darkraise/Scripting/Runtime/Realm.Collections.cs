@@ -402,6 +402,7 @@ internal sealed partial class Realm
         tracer.Visit(_mapSet);
         tracer.Visit(_setAdd);
         tracer.Visit(_weakMapSet);
+        TraceWeak(tracer);
     }
 
     private delegate JsValue TableCall(Realm realm, OrderedTable table, JsValue self, ReadOnlySpan<JsValue> arguments);
@@ -479,8 +480,10 @@ internal sealed partial class Realm
             {
                 if (!pairs)
                 {
-                    if (direct)
-                        ((JsMap)target).Table.Set(item, JsValue.Undefined);
+                    if (direct && target is JsMap set)
+                        set.Table.Set(item, JsValue.Undefined);
+                    else if (direct && target is JsWeakSet weakSet)
+                        weakSet.Add(this, item);
                     else
                         function.Call(target.AsValue(), [item]);
                     return;
@@ -774,7 +777,7 @@ internal sealed class JsWeakMap(JsObject prototype) : JsObject(prototype)
 
     public void Set(Realm realm, JsValue key, JsValue value)
     {
-        if (!IsKeyKind(key) || (key.Tag == JsTag.Symbol && realm.IsRegistered((JsSymbol)key.Ref!)))
+        if (!realm.CanBeHeldWeakly(key))
             throw JsException.Type($"Invalid value used as weak map key");
         if (_entries.TryGetValue(key.Ref!, out StrongBox<JsValue>? box))
         {

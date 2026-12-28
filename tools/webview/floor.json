@@ -100,11 +100,13 @@
     ],
     "builtinObjects": [
       "Object", "Function", "Array", "String", "Number", "Boolean", "Math", "JSON", "Map", "Set", "WeakMap",
+      "WeakSet", "WeakRef", "FinalizationRegistry", "Reflect",
       "Symbol", "Promise", "Date", "RegExp", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError",
       "EvalError", "URIError", "Intl", "Intl.NumberFormat"
     ],
     "globals": [
       "Object", "Function", "Array", "String", "Number", "Boolean", "Math", "JSON", "Map", "Set", "WeakMap",
+      "WeakSet", "WeakRef", "FinalizationRegistry", "Reflect",
       "Symbol", "Promise", "Date", "RegExp", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError",
       "EvalError", "URIError", "Intl", "parseInt", "parseFloat", "isNaN", "isFinite", "encodeURI",
       "encodeURIComponent", "decodeURI", "decodeURIComponent", "globalThis", "console", "structuredClone",
