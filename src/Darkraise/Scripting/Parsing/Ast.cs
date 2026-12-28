@@ -677,6 +677,9 @@ internal sealed class AssignmentExpression(BinaryOperator? @operator, Expression
     // The operator of a logical assignment (??= is Coalesce), which assigns only when the target's value calls for it.
     public LogicalOperator? Logical { get; init; }
 
+    // The target is an identifier in parentheses, which gives an anonymous function no name.
+    public bool IsParenthesized { get; init; }
+
     // An Identifier, a MemberExpression or, for plain =, an ArrayPattern or ObjectPattern.
     public Expression Target { get; } = target;
 

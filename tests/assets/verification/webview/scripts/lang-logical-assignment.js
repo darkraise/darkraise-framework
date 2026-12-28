@@ -61,3 +61,10 @@ console.log(i);
 
 console.log(1_000, 1_000.000_1, 1e1_0, .1_2, 0xff_ff, 0b1010_1010, 0o7_7, 0XA_b, 9_007_199_254_740_993, 1_2.5);
 console.log(Number('1_000'), parseInt('1_000'), { 1_0: 'ten' }[10]);
+
+// A name in parentheses gives an anonymous function no name.
+let named, unnamed, plain;
+named ??= () => {};
+(unnamed) ??= () => {};
+(plain) = class { static seen = this.name; };
+console.log(show([named.name, unnamed.name, plain.name, plain.seen]));

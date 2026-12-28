@@ -8,7 +8,7 @@ internal sealed partial class Compiler
 {
     // Leaves the class's constructor on the stack. Its members are defined with the constructor and the prototype on
     // the stack; the name its methods see is bound once they all are.
-    private void CompileClass(ClassNode node, string? name)
+    private void CompileClass(ClassNode node, string? name, bool keyBelow = false)
     {
         name = node.Name?.Name ?? name ?? "";
         bool pushed = EnterScope(node.Scope);
@@ -37,6 +37,8 @@ internal sealed partial class Compiler
         );
         bool extends = node.SuperClass is not null;
         Code.Emit(OpCode.DefineClass, extends ? 1 : 2, _f.Functions.Count - 1, extends ? 1 : 0);
+        if (keyBelow)
+            Code.Emit(OpCode.NameClass, 0);
         foreach (ClassMember member in node.Members)
         {
             switch (member)
@@ -141,7 +143,7 @@ internal sealed partial class Compiler
         if (field.Value is null)
             Code.Emit(OpCode.PushUndefined, 1);
         else
-            CompileExpression(field.Value, name);
+            CompileKeyedValue(field.Value, name);
         Code.At(field.Start);
         if (field.PrivateName is not null)
             Code.Emit(OpCode.DefinePrivate, -2);
@@ -166,16 +168,20 @@ internal sealed partial class Compiler
         Code.Emit(OpCode.Pop, -1);
     }
 
-    // A function or class that takes the name of what it is assigned to. A class's own static `name` stands.
-    private static bool IsAnonymousFunction(Expression? value) =>
-        value switch
+    // The value of a property whose key, when it has no name, is on the stack. A function takes that key as its name when
+    // the property is defined, a class before its static members, which may read or replace it.
+    private void CompileKeyedValue(Expression value, string? name = null)
+    {
+        if (name is null && value is ClassExpression { Class: { Name: null } node })
         {
-            FunctionExpression function => function.Function.Name is null,
-            ClassExpression { Class: { Name: null } node } => !node.Members.Exists(member =>
-                member is { IsStatic: true, Computed: false, Key: StringLiteral { Value: "name" } }
-            ),
-            _ => false,
-        };
+            Code.At(value.Start);
+            CompileClass(node, null, keyBelow: true);
+        }
+        else
+            CompileExpression(value, name);
+    }
+
+    private static bool IsAnonymousFunction(Expression? value) => value is FunctionExpression { Function.Name: null };
 
     private static string Prefix(MemberFlags flags) =>
         (flags & MemberFlags.Getter) != 0 ? "get "

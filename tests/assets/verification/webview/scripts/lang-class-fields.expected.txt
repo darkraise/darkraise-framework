@@ -28,4 +28,6 @@ list 3 3 ["0","1","2","label"]
 ReferenceError: missing is not defined TypeError: Cannot read properties of undefined (reading 'z') 3
 [11,22]
 class { a = 1; #b; static { } }
+k1 5
+f1 [s] own h
 data hidden

@@ -221,7 +221,7 @@ internal sealed partial class Compiler
             }
             CompileExpression(property.Key);
             Code.Emit(OpCode.ToPropertyKey, 0);
-            CompileExpression(property.Value);
+            CompileKeyedValue(property.Value);
             Code.Emit(OpCode.DefineComputed, -2, IsAnonymousFunction(property.Value) ? 1 : 0);
         }
     }
@@ -385,7 +385,7 @@ internal sealed partial class Compiler
             Code.At(identifier.Start);
             EmitLoad(location, identifier.Binding, identifier.Name);
             Code.Jump(ShortCircuit(op), -1, end);
-            CompileExpression(assignment.Value, identifier.Name);
+            CompileExpression(assignment.Value, assignment.IsParenthesized ? null : identifier.Name);
             Code.Emit(OpCode.Dup, 1);
             Code.At(identifier.Start);
             EmitStore(location, initialize: false, identifier.Binding);
@@ -437,7 +437,7 @@ internal sealed partial class Compiler
                     Code.Emit(BinaryOpCode(op), -1);
                 }
                 else
-                    CompileExpression(assignment.Value, identifier.Name);
+                    CompileExpression(assignment.Value, assignment.IsParenthesized ? null : identifier.Name);
                 if (valueNeeded)
                     Code.Emit(OpCode.Dup, 1);
                 Code.At(identifier.Start);

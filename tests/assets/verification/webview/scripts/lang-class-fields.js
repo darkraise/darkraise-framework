@@ -177,3 +177,7 @@ const local2 = [];
 for (const i of [1, 2]) { class Loop { v = i; #p = i * 10; sum() { return this.v + this.#p; } } local2.push(new Loop()); }
 print(local2.map((o) => o.sum()));
 print(class { a = 1; #b; static { } }.toString());
+// A class named by a computed key has the name before its static members run.
+print({ ['k' + 1]: class { static seen = this.name; } }.k1.seen, { ['k']: class { static ['name'] = 5; } }.k.name);
+class Keyed { ['f' + 1] = class { static seen = this.name; }; static [Symbol('s')] = class {}; ['g'] = class { static name = 'own'; }; ['h'] = () => {}; }
+print(new Keyed().f1.seen, Keyed[Object.getOwnPropertySymbols(Keyed)[0]].name, new Keyed().g.name, new Keyed().h.name);

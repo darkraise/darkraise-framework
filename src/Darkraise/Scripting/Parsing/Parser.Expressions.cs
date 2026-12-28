@@ -47,6 +47,7 @@ internal sealed partial class Parser
                 new AssignmentExpression(CompoundOperator(operatorKind), target, value)
                 {
                     Logical = AssignedLogical(operatorKind),
+                    IsParenthesized = left is Identifier && _parenthesized.Contains(left),
                 },
                 start
             );

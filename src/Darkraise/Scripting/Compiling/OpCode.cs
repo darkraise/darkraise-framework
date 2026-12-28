@@ -67,6 +67,7 @@ internal enum OpCode
     DefineMember, // [flags, key] target… function → target… (a method or accessor; MemberFlags picks the target)
     DefineMemberComputed, // [flags] target… key function → target…
     DefineClass, // [function, extends] (superclass, when it extends one) → constructor prototype
+    NameClass, // key constructor prototype → key constructor prototype (the class takes the key as its name)
     NewPrivateName, // [text, class name, kind] → name (PrivateKind)
     DefinePrivateMember, // [flags] target… name function → target… (a private method or accessor)
     DefinePrivate, // object name value → object (a private field)
