@@ -223,7 +223,8 @@ internal static class TableLayout
             }
         }
         // A few bytes can span a thousand columns, which a fixed table keeps apart.
-        grid.IsFixed = IsFixed(style) && budget.TakeContent((long)grid.ColumnCount * LayoutLimits.BytesPerColumn);
+        grid.IsFixed =
+            !table.IsAnonymous && IsFixed(style) && budget.TakeContent((long)grid.ColumnCount * LayoutLimits.BytesPerColumn);
         if (!grid.IsFixed)
             MergeColumns(grid);
         if (collapse)
@@ -347,7 +348,7 @@ internal static class TableLayout
     internal static (float Min, float Max) Intrinsic(LayoutBox table, LayoutContext context)
     {
         TableGrid grid = table.Table!;
-        // As in Chrome, a fixed table whose width is a percentage takes all the room its container can give.
+        // As in Chrome, a fixed table whose width is a percentage, among others, takes all the room its container can give.
         const float Unbounded = 1_000_000;
         TableColumn[] columns = Columns(table, context);
         float spacing = columns.Length > 0 ? (columns.Length + 1) * grid.SpacingX : 0;
@@ -359,7 +360,7 @@ internal static class TableLayout
             max += column.Max;
         }
         // A table of no fixed width is as wide as its percentage columns need to be their percentages.
-        if (table.Style.LengthOrNull(BoxStyles.Width, null) is null)
+        if (table.IsAnonymous || table.Style.LengthOrNull(BoxStyles.Width, null) is null)
         {
             float percents = 0;
             float widest = 0;
@@ -377,13 +378,16 @@ internal static class TableLayout
             }
             if (percents > 0 && percents < 100)
                 widest = Math.Max(widest, others * 100 / (100 - percents));
+            // Beside columns that ask for all of it, no width gives another column its content.
+            else if (percents >= 100 && others > 0)
+                widest = Unbounded;
             if (percents > 0)
                 max = Math.Max(max, Math.Min(widest + spacing, float.MaxValue / 4));
         }
         float edges = BorderOf(table).Horizontal + PaddingOf(table, null).Horizontal;
         foreach (LayoutBox caption in grid.Captions)
             min = Math.Max(min, BlockLayout.Intrinsic(caption, context).Min - edges);
-        if (grid.IsFixed && table.Style.Get(BoxStyles.Width) is CssNumeric { HasPercent: true })
+        if (grid.IsFixed && !table.IsAnonymous && table.Style.Get(BoxStyles.Width) is CssNumeric { HasPercent: true })
             max = Math.Max(max, Unbounded);
         return (min, Math.Max(min, max));
     }
@@ -403,11 +407,18 @@ internal static class TableLayout
         ComputedStyle style = table.Style;
         bool borderBox = style.IsBorderBox();
         float width = specified is { } given ? Math.Max(given, min) : Math.Min(Math.Max(min, available), max);
-        if (style.LengthOrNull(BoxStyles.MaxWidth, cbWidth) is { } maxWidth)
-            width = Math.Min(width, borderBox ? maxWidth - bp : maxWidth);
-        if (style.LengthOrNull(BoxStyles.MinWidth, cbWidth) is { } minWidth)
-            width = Math.Max(width, borderBox ? minWidth - bp : minWidth);
-        return Math.Max(width, min);
+        if (table.IsAnonymous)
+            return width;
+        float? Limit(CssProperty property) =>
+            style.Keyword(property) switch
+            {
+                "min-content" => min,
+                "max-content" => max,
+                "fit-content" => Math.Min(Math.Max(min, available), max),
+                _ => style.LengthOrNull(property, cbWidth) is { } length ? (borderBox ? length - bp : length) : null,
+            };
+        width = Math.Min(width, Limit(BoxStyles.MaxWidth) ?? width);
+        return Math.Max(Math.Max(width, Limit(BoxStyles.MinWidth) ?? 0), min);
     }
 
     // The columns' constraints, from the cells that span one column, then those that span more, fewest first.
@@ -903,9 +914,13 @@ internal static class TableLayout
         foreach (TableRow row in grid.Rows)
             SetStatic(row.Box);
 
+        // Without a cell aligned to it, the first row's baseline is the lowest bottom of its cells' content boxes (CSS 2.1 §17.5.3).
+        float? lowest = null;
         foreach (TableCell cell in grid.Cells)
         {
             LayoutBox box = cell.Box;
+            if (cell.Row == 0)
+                lowest = Math.Max(lowest ?? 0, heights[0] - box.Border.Bottom - box.Padding.Bottom);
             int lastRow = cell.Row + cell.RowSpan - 1;
             float height = top[lastRow] + heights[lastRow] - top[cell.Row];
             box.X = left[cell.Column] - sectionX;
@@ -928,7 +943,7 @@ internal static class TableLayout
         }
         if (grid.Collapse && heights.Length > 0)
             (grid.ColumnLines, grid.RowLines, grid.RowTops) = (left, [top[0], .. bottom], top);
-        table.ContainerBaseline = heights.Length > 0 && baselines[0] is { } first ? top[0] + first : null;
+        table.ContainerBaseline = heights.Length > 0 && (baselines[0] ?? lowest) is { } first ? top[0] + first : null;
         return y - gridTop + (heights.Length > 0 ? sy : 0);
     }
 

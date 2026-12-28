@@ -411,7 +411,7 @@ internal sealed class DocumentLayout
     {
         if (element is null)
             return;
-        _boxes[element] = _boxes.TryGetValue(element, out LayoutRect existing) ? existing.Union(rect) : rect;
+        _boxes[element] = _boxes.TryGetValue(element, out LayoutRect existing) ? existing.UnionShown(rect) : rect;
     }
 
     private Scrollport ViewportPort =>

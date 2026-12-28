@@ -132,7 +132,13 @@ internal static class BlockLayout
         }
         else if (box.Part == TablePart.Table && box.Table is not null)
         {
-            content = TableLayout.Layout(box, sizing.Used, sizing.SpecifiedHeight, sizing.MinHeight, context);
+            content = TableLayout.Layout(
+                box,
+                sizing.Used,
+                sizing.SpecifiedHeight,
+                Math.Max(sizing.MinHeight, sizing.RatioHeight ?? 0),
+                context
+            );
             through = false;
         }
         else if (box.IsFlexContainer)
@@ -250,7 +256,7 @@ internal static class BlockLayout
                 marginRight = free - marginLeft;
             }
             else if (marginLeft is null)
-                marginLeft = free - marginRight!.Value;
+                marginLeft = Math.Max(0, free - marginRight!.Value);
             else
                 marginRight = free - marginLeft.Value;
         }
@@ -524,7 +530,8 @@ internal static class BlockLayout
             // An out-of-flow box only notes where it would have started; Positioning lays it out.
             if (child.IsOutOfFlow)
             {
-                child.StaticX = box.ContentLeft;
+                child.StaticX =
+                    box.ContentLeft + (child.Style.OriginallyInline ? InlineLayout.EmptyLineStart(box.Style, width) : 0);
                 child.StaticY = atStart && canCollapseTop ? cursor : cursor + pending.Value;
                 continue;
             }
@@ -581,8 +588,9 @@ internal static class BlockLayout
         };
     }
 
+    // A calc() can come to less than nothing, which a length alone cannot.
     private static float? Adjust(float? value, bool borderBox, float bp) =>
-        value is { } v && borderBox ? Math.Max(0, v - bp) : value;
+        value is { } v ? Math.Max(0, borderBox ? v - bp : v) : null;
 
     internal static float ClampWidth(
         LayoutBox box,
@@ -756,7 +764,12 @@ internal static class BlockLayout
         if (box.ChildrenInline)
         {
             foreach (LineBox line in box.Lines ?? [])
-                if (line.Height > 0)
+                if (line.Block is { } block)
+                {
+                    if (FirstBaseline(block, context) is { } inside)
+                        return block.Y + inside;
+                }
+                else if (line.Height > 0)
                     return line.Baseline;
             return null;
         }
@@ -780,7 +793,12 @@ internal static class BlockLayout
             if (box.Lines is null)
                 return null;
             for (int i = box.Lines.Count - 1; i >= 0; i--)
-                if (box.Lines[i].Height > 0 || box.Lines[i].Fragments.Count > 0)
+                if (box.Lines[i].Block is { } block)
+                {
+                    if (block.Part != TablePart.Table && LastBaseline(block, context) is { } inside)
+                        return block.Y + inside;
+                }
+                else if (box.Lines[i].Height > 0 || box.Lines[i].Fragments.Count > 0)
                     return box.Lines[i].Baseline;
             return null;
         }
@@ -802,7 +820,7 @@ internal static class BlockLayout
     {
         float width = Intrinsic(box, context).Max;
         if (box.IsAnonymous)
-            return width;
+            return width - (box.CollapsedBorder?.Horizontal ?? 0);
         float edges = TableLayout.BorderOf(box).Horizontal + TableLayout.PaddingOf(box, null).Horizontal;
         return Math.Max(0, width - edges - (box.Style.Margin(1, null) ?? 0) - (box.Style.Margin(3, null) ?? 0));
     }
@@ -815,7 +833,7 @@ internal static class BlockLayout
         context.Step(StepsPerLayout);
         ComputedStyle style = box.Style;
         bool anonymous = box.IsAnonymous;
-        float edges = 0;
+        float edges = box.CollapsedBorder?.Horizontal ?? 0;
         float? fixedWidth = null;
         (float, float)? keywordWidths = null;
         bool borderBox = false;
@@ -891,6 +909,9 @@ internal static class BlockLayout
             ?? (Adjust(box.Style.LengthOrNull(property, null), box.Style.IsBorderBox(), bp) is { } width ? Same(width) : null);
         (float minOfMax, float maxOfMax) = Limit(BoxStyles.MaxWidth) ?? Same(float.PositiveInfinity);
         (float minOfMin, float maxOfMin) = Limit(BoxStyles.MinWidth) ?? Same(0);
+        // No limit makes a table narrower than its columns.
+        if (box.Part == TablePart.Table && ContentIntrinsic(box, context).Min is var least)
+            (minOfMin, maxOfMin) = (Math.Max(minOfMin, least), Math.Max(maxOfMin, least));
         return (Math.Max(minOfMin, Math.Min(min, minOfMax)), Math.Max(maxOfMin, Math.Min(max, maxOfMax)));
     }
 

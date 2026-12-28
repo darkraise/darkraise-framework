@@ -158,11 +158,14 @@ internal static class InlineLayout
             if (item.Kind is InlineItemKind.Atomic or InlineItemKind.BlockInInline)
             {
                 (minAdvance, maxAdvance) = objects![nextObject++];
-                // In Chrome no block inside an inline stands on the first line.
-                if (item.Kind == InlineItemKind.BlockInInline && isFirst)
+                // The edges in front of a block inside an inline have a line of their own, so that no block stands on the first
+                // one.
+                if (item.Kind == InlineItemKind.BlockInInline)
                 {
-                    line += indentWithin - indent;
-                    piece += indentWithin - indent;
+                    Raise(ref max, line + lineRounding);
+                    Raise(ref min, piece + pieceRounding - pieceTrailing);
+                    line = piece = isFirst ? indentWithin : indentAfterBreak;
+                    lineRounding = pieceRounding = pieceTrailing = 0;
                 }
             }
             else if (flags == CharFlags.Tab)
@@ -186,7 +189,7 @@ internal static class InlineLayout
             if (kind == LineBreakKind.Mandatory)
             {
                 // That of a block is as wide without them.
-                edges = item.Kind == InlineItemKind.BlockInInline ? 0 : EdgesBehind(content, ev, content.OverCloses(ev));
+                edges = item.Kind == InlineItemKind.BlockInInline ? 0 : EdgesBehind(content, ev, content.ForcedEnd(ev));
                 Raise(ref max, line + lineRounding + edges);
                 Raise(ref min, Math.Max(piece + pieceRounding - pieceTrailing, widest > 0 ? widest + textEdges : 0) + edges);
                 line = piece = indentAfterBreak - edges;
@@ -270,9 +273,19 @@ internal static class InlineLayout
 
             bool Has(string keyword) => list.Items.Any(item => item is CssKeyword { Name: var name } && name == keyword);
         }
-        return isIndented && value is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
-            ? style.Snap(numeric.Resolve(style.Lengths, basis ?? 0))
-            : 0;
+        return isIndented && value is CssNumeric numeric ? style.Snap(numeric.Resolve(style.Lengths, basis ?? 0)) : 0;
+    }
+
+    // Where the first line of a block starts while it holds nothing.
+    internal static float EmptyLineStart(ComputedStyle style, float width)
+    {
+        float indent = Indent(style, width);
+        return style.Keyword(BoxStyles.TextAlign) switch
+        {
+            "center" or "-webkit-center" => indent + style.Snap(width / 2),
+            "right" or "end" or "-webkit-right" => indent + width,
+            _ => indent,
+        };
     }
 
     private static float StartEdge(ComputedStyle style, float? basis) =>
@@ -571,6 +584,8 @@ internal static class InlineLayout
         {
             _isOverlong = false;
             var events = content.Events;
+            if (EdgesBeforeBlock(start) is { } edges)
+                return edges;
             if (context.Budget.AreLinesCut)
                 return FindBlock(start);
             float limit = available + Epsilon;
@@ -688,7 +703,7 @@ internal static class InlineLayout
                     taken = w + rounding;
                 solid |= flags != CharFlags.CollapsibleSpace;
                 if (isMandatory)
-                    return content.OverCloses(ev);
+                    return ForcedEnd(ev);
                 isBetween = content.Breaks[c] == LineBreakKind.Allowed || content.IsLast(c) && Wraps(item.Style);
                 isWithin =
                     (
@@ -738,11 +753,50 @@ internal static class InlineLayout
             var events = content.Events;
             for (int ev = start; ev < events.Length; ev++)
                 if (events[ev].Char is >= 0 and int c && (IsBlock(c) || c + 1 < content.Text.Length && IsBlock(c + 1)))
-                    return content.OverCloses(ev);
+                    return ForcedEnd(ev);
             return events.Length - 1;
         }
 
-        private bool IsBlock(int c) => content.Items[content.ItemOf[c]].Kind == InlineItemKind.BlockInInline;
+        // The last event before a block inside an inline where nothing but the edges of inline boxes stands in front of it on
+        // the line, which they then have to themselves; null for any other line, and for edges of no width.
+        private int? EdgesBeforeBlock(int start)
+        {
+            if (_blockMargins is null)
+                return null;
+            bool hasEdge = false;
+            for (int ev = start; ev < content.Events.Length; ev++)
+            {
+                (int item, int c) = content.Events[ev];
+                if (c >= 0)
+                    return hasEdge && IsBlock(c) ? ev - 1 : null;
+                hasEdge |= _startEdge[item] != 0 || _endEdge[item] != 0;
+            }
+            return null;
+        }
+
+        // The last event of a line that ends behind a character whatever follows. A block inside an inline stands alone: the
+        // inline boxes that start before it do so on the line before, and those that end behind it on the one after, where that
+        // shows anything.
+        private int ForcedEnd(int ev)
+        {
+            var events = content.Events;
+            int c = events[ev].Char;
+            int closes = content.OverCloses(ev);
+            if (IsBlock(c))
+            {
+                int next = closes + 1;
+                while (next < events.Length && events[next].Char < 0)
+                    next++;
+                bool isFollowed =
+                    next < events.Length && events[next].Char is var other && !IsBlock(other) && !content.IsGone(other);
+                for (int close = ev + 1; close <= closes; close++)
+                    isFollowed |= _endEdge[events[close].Item] != 0;
+                return isFollowed ? ev : closes;
+            }
+            return content.ForcedEnd(ev);
+        }
+
+        private bool IsBlock(int c) => content.IsBlock(c);
 
         // The last event before the inline boxes that open between an event and the text before it: a line that ends there
         // leaves their borders and padding to the next one. The line has text before them.
@@ -871,6 +925,7 @@ internal static class InlineLayout
             var objects = new List<(int Entry, int Char, float X)>();
             var outOfFlow = new List<(LayoutBox Box, float X, bool AtStart)>();
             LayoutBox? blockInInline = null;
+            int blockEntry = 0;
             int textItem = -1;
             int textStart = 0;
             float textX = 0;
@@ -946,7 +1001,7 @@ internal static class InlineLayout
                         break;
                     case InlineItemKind.BlockInInline:
                         Flush(c);
-                        blockInInline = item.Box;
+                        (blockInInline, blockEntry) = (item.Box, current);
                         x += advance;
                         break;
                     case InlineItemKind.ForcedBreak:
@@ -974,11 +1029,23 @@ internal static class InlineLayout
                 SetStaticPositions(outOfFlow, lineTop, blockInInline.Height);
                 blockInInline.X = container.ContentLeft + blockInInline.Margin.Left;
                 blockInInline.Y = lineTop;
+                line.Block = blockInInline;
                 line.Top = lineTop;
                 line.Height = blockInInline.Height;
                 line.Baseline = lineTop + blockInInline.Height;
-                for (int i = 1; i < _entries.Count; i++)
-                    _entries[i].Box.Fragments!.Add(new LayoutRect(container.ContentLeft, lineTop, width, blockInInline.Height));
+                // Each box is entered behind the one it is in, so that the block's own are met from the last one on.
+                for (int i = _entries.Count - 1; i > 0; i--)
+                {
+                    bool isAround = i == blockEntry;
+                    if (isAround)
+                        blockEntry = _entries[i].Parent;
+                    _entries[i]
+                        .Box.Fragments!.Add(
+                            isAround
+                                ? new LayoutRect(container.ContentLeft, lineTop, width, blockInInline.Height)
+                                : new LayoutRect(container.ContentLeft + _entries[i].StartX, lineTop, 0, 0)
+                        );
+                }
                 return line;
             }
 
@@ -1199,7 +1266,6 @@ internal static class InlineLayout
         // device pixel more than their part of the font size.
         private static float Shift(CssValue align, Entry parent, Entry entry)
         {
-            float lineHeight = entry.Atomic ? entry.Above + entry.Below : entry.Font.LineHeight;
             return align switch
             {
                 CssKeyword { Name: "sub" } => entry.Style.Snap(parent.Font.Size / 5 + 1 / parent.Font.DevicePixelRatio),
@@ -1209,7 +1275,7 @@ internal static class InlineLayout
                 CssKeyword { Name: "middle" } => entry.Style.Snap(
                     -parent.Font.Metrics.XHeight / 2 + (entry.Above - entry.Below) / 2
                 ),
-                CssNumeric numeric => -entry.Style.Snap(numeric.Resolve(entry.Style.Lengths, lineHeight)),
+                CssNumeric numeric => -entry.Style.Snap(numeric.Resolve(entry.Style.Lengths, entry.Font.LineHeight)),
                 _ => 0,
             };
         }

@@ -138,7 +138,7 @@ export function decodePng(buf) {
 // LCD text is off: its colour fringes depend on the machine's display settings (Windows Chrome has them, Linux Chrome does
 // not), and alone they differ from grayscale text by up to 2.4 % of a frame.
 // Large pictures are decoded before the frame that shows them: otherwise a screenshot can show their boxes empty.
-async function launchChrome(chromePath, profile) {
+export async function launchChrome(chromePath, profile) {
   const flags = [
     "--headless=new", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--host-resolver-rules=MAP * ~NOTFOUND", "--force-color-profile=srgb", "--no-first-run",
@@ -160,7 +160,7 @@ async function launchChrome(chromePath, profile) {
   return { chrome, url };
 }
 
-class Cdp {
+export class Cdp {
   constructor(ws) {
     this.ws = ws;
     this.next = 1;
@@ -309,7 +309,7 @@ function keyOf(name) {
   return { key: name, code, keyCode: code ? upper.charCodeAt(0) : 0, text: name };
 }
 
-class Tab {
+export class Tab {
   constructor(cdp, sessionId) { this.cdp = cdp; this.sessionId = sessionId; }
   send(method, params) { return this.cdp.send(method, params, this.sessionId); }
 
@@ -391,7 +391,7 @@ class Tab {
 }
 
 // The box font for every element, and scrolling made instant (D3 treats scroll-behavior as instant).
-const FONT_SHEET = () => {
+export const FONT_SHEET = () => {
   const data = readFileSync(FONT).toString("base64");
   return `@font-face { font-family: WebBox; src: url(data:font/ttf;base64,${data}) format("truetype"); }
 *, *::before, *::after, *::marker, *::placeholder { font-family: WebBox !important; }

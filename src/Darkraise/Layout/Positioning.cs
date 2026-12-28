@@ -107,12 +107,13 @@ internal static class Positioning
     }
 
     // A relatively positioned box's offset (CSS 2.1 §9.4.3): left wins over right, top over bottom; percentages of
-    // the containing block, top and bottom only when its height is definite.
+    // the containing block, a grid item's being its area, top and bottom only when its height is definite.
     private static (float Dx, float Dy) Offset(LayoutBox box, LayoutBox container)
     {
         ComputedStyle style = box.Style;
-        float width = container.ContentWidth;
-        float? height = container.DefiniteHeight;
+        (float width, float? height) = box.ItemArea is { } area
+            ? (area.Width, area.Height)
+            : (container.ContentWidth, container.DefiniteHeight);
         float? right = style.Inset(1, width);
         float? bottom = style.Inset(2, height);
         float dx = style.Inset(3, width) ?? -(right ?? 0);

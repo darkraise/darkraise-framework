@@ -115,7 +115,7 @@ internal static class FlexLayout
     }
 
     private static float? Adjust(float? value, bool borderBox, float bp) =>
-        value is { } v && borderBox ? Math.Max(0, v - bp) : value;
+        value is { } v ? Math.Max(0, borderBox ? v - bp : v) : null;
 
     private sealed class Item(LayoutBox box)
     {

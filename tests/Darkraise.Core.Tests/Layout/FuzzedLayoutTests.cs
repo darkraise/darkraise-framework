@@ -1,0 +1,199 @@
+using System.Globalization;
+using Darkraise.Layout;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Tests.Layout;
+
+// Small documents that tools/webview/layout_fuzz.mjs found laid out unlike Chrome. The expected numbers are Chrome's: the
+// border boxes of the body and all in it, in document order, in an 800 by 600 viewport.
+[Trait("Category", "Webview")]
+public sealed class FuzzedLayoutTests
+{
+    [Theory]
+    [InlineData("x<span style='border-left:5px solid'><div>x</div></span>", "0 0 800 32, 0 0 800 32, 0 16 800 16")]
+    [InlineData("<span style='border-right:5px solid'><div>x</div></span>", "0 0 800 32, 0 0 800 32, 0 0 800 16")]
+    [InlineData(
+        "<div style='width:fit-content'><span style='padding-left:19px'><div>x</div></span></div>",
+        "0 0 800 32, 0 0 19 32, 0 0 19 32, 0 16 19 16"
+    )]
+    [InlineData(
+        "<div style='width:fit-content'>xx<span style='padding-left:9px'><div>x</div>xx</span></div>",
+        "0 0 800 48, 0 0 41.02 48, 0 0 41.02 48, 0 16 41.02 16"
+    )]
+    public void Edges_beside_a_block_in_an_inline_have_a_line_of_their_own(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<span>x<span style='position:absolute'>x</span><div>x</div></span>",
+        "0 0 800 32, 0 0 800 32, 16.02 0 16.02 16, 0 16 800 16"
+    )]
+    [InlineData(
+        "<span>x<br><span style='position:absolute'>x</span><div>x</div></span>",
+        "0 0 800 32, 0 0 800 32, 16.02 0 0 16, 0 16 16.02 16, 0 16 800 16"
+    )]
+    public void An_out_of_flow_box_before_a_block_stays_on_the_line_it_ends(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='display:inline-block'>x<span><div>x</div></span></div>y",
+        "0 0 800 32, 0 0 16.02 32, 0 16 16.02 16, 0 16 16.02 16"
+    )]
+    public void A_block_in_an_inline_gives_its_baseline_and_leaves_the_boxes_beside_it(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='width:90px'>xxx<span><b style='display:inline-block;width:80px'>x</b></span></div>",
+        "0 0 800 32, 0 0 90 32, 0 16 80 16, 0 16 80 16"
+    )]
+    public void No_line_ends_between_a_word_and_an_inline_block_that_opens_a_box(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData("<div style='width:fit-content;text-indent:calc(40% - 14px)'>x</div>", "0 0 800 16, 0 0 2.02 16")]
+    public void A_calculated_indent_counts_in_a_width_that_fits_the_content(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData("<span style='display:inline-block;height:56px;vertical-align:-20%'>x</span>", "0 0 800 59.19, 0 3.19 16.02 56")]
+    public void A_percentage_vertical_align_is_of_the_line_height_of_an_inline_block(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='width:80px'><div style='width:111px;margin-left:auto'>x</div></div>",
+        "0 0 800 16, 0 0 80 16, 0 0 111 16"
+    )]
+    [InlineData(
+        "<div style='width:200px'><div style='width:120px;margin-left:auto;margin-right:100px'>x</div></div>",
+        "0 0 800 16, 0 0 200 16, 0 0 120 16"
+    )]
+    public void An_auto_start_margin_is_never_negative(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='width:20px'><div style='display:flex;justify-content:flex-end'><div style='max-width:calc(10% - 9px)'>x</div></div></div>",
+        "0 0 800 16, 0 0 20 16, 0 0 20 16, 20 0 0 16"
+    )]
+    public void A_negative_calculated_size_is_zero(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='text-align:right'><span style='position:absolute'>x</span></div>",
+        "0 0 800 0, 0 0 800 0, 800 0 16.02 16"
+    )]
+    [InlineData(
+        "<div style='text-align:center;text-indent:10px;width:100px'><div>b</div><span style='position:absolute'>x</span></div>",
+        "0 0 800 16, 0 0 100 16, 0 0 100 16, 60 16 26.02 16"
+    )]
+    [InlineData(
+        "<div style='text-align:center;text-indent:10px;width:100px'><div style='position:absolute'>x</div></div>",
+        "0 0 800 0, 0 0 100 0, 0 0 26.02 16"
+    )]
+    public void An_absolute_inline_without_insets_starts_where_its_line_would(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:80px auto'><div style='position:relative;left:10%;top:50%'>x</div></div>",
+        "0 0 800 16, 0 0 800 16, 8 8 80 16"
+    )]
+    public void Relative_insets_in_a_grid_are_percentages_of_the_area(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData("<div style='display:table-cell'>x</div>", "0 0 800 16, 0 0 16.02 16")]
+    [InlineData(
+        "<div style='width:200px;border:1px solid'>a<div style='display:table-cell;width:40px'>x</div> <div style='display:table-cell'>x</div>b</div>",
+        "0 0 800 50, 0 0 202 50, 1 17 40 16, 41 17 16.02 16"
+    )]
+    [InlineData(
+        "<div style='width:200px'><div style='display:table-row'><div style='display:table-cell'>x</div><div>y</div></div><div style='display:table-caption'>x</div></div>",
+        "0 0 800 32, 0 0 200 32, 0 16 32.03 16, 0 16 16.02 16, 16.02 16 16.02 16, 0 0 32.03 16"
+    )]
+    public void Stray_table_parts_share_an_anonymous_table(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<table><tbody><tr><td>x</td><td style='width:105%'>x</td></tr></tbody></table>",
+        "0 0 800 22, 0 0 800 22, 2 2 796 18, 2 2 796 18, 2 2 18.02 18, 22.02 2 775.98 18"
+    )]
+    [InlineData(
+        "<div style='width:20px'><table><tbody><tr><td>x</td><td style='width:100%'>x</td></tr></tbody></table></div>",
+        "0 0 800 22, 0 0 20 22, 0 0 42.03 22, 2 2 38.03 18, 2 2 38.03 18, 2 2 18.02 18, 22.02 2 18.02 18"
+    )]
+    public void Columns_that_ask_for_the_whole_table_make_it_as_wide_as_it_can_be(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='display:inline-table;padding:7px'><div style='display:table-cell;vertical-align:middle'>x</div></div>",
+        "0 0 800 30, 0 0 30.02 30, 7 7 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:inline-table;border:5px solid'><div style='display:table-cell;vertical-align:middle;padding:0 0 9px'>x</div></div>y",
+        "0 0 800 35, 0 0 26.02 35, 5 5 16.02 25"
+    )]
+    [InlineData(
+        "<div style='display:flex;align-items:baseline'><div style='display:table'><div style='display:table-cell;vertical-align:middle;padding:5px'>x</div></div>y</div>",
+        "0 0 800 26, 0 0 800 26, 0 0 26.02 26, 0 0 26.02 26"
+    )]
+    public void A_table_without_a_baseline_cell_stands_on_its_first_rows_content(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='border-collapse:collapse'><div style='display:inline-block'><div style='display:table-cell;border:4px solid'>x</div></div></div>",
+        "0 0 800 27, 0 0 800 27, 0 0 24.02 24, 2 2 20.02 20"
+    )]
+    public void An_anonymous_table_counts_its_collapsed_border(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<table style='aspect-ratio:1 / 2'><tbody><tr><td>x</td></tr></tbody></table>",
+        "0 0 800 44.03, 0 0 22.02 44.03, 2 2 18.02 40.03, 2 2 18.02 40.03, 2 2 18.02 40.03"
+    )]
+    public void Rows_fill_the_height_a_ratio_gives_a_table(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='width:64px'><table style='min-width:max-content'><tbody><tr><td>xxxx xxx</td></tr></tbody></table></div>",
+        "0 0 800 22, 0 0 64 22, 0 0 134.02 22, 2 2 130.02 18, 2 2 130.02 18, 2 2 130.02 18"
+    )]
+    [InlineData(
+        "<div style='display:inline-block'><table style='max-width:36px'><tbody><tr><td>xx</td></tr></tbody></table></div>",
+        "0 0 800 25, 0 0 38.02 22, 0 0 38.02 22, 2 2 34.02 18, 2 2 34.02 18, 2 2 34.02 18"
+    )]
+    public void No_limit_makes_a_table_narrower_than_its_columns_and_keywords_are_limits(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    private static void MatchesChrome(string html, string expected)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>" + html,
+            800,
+            600
+        );
+        var boxes = new List<string>();
+        Collect(document.Body!, layout, boxes);
+        string[] places = expected.Split(", ");
+        Assert.Equal(places.Length, boxes.Count);
+        for (int i = 0; i < places.Length; i++)
+        {
+            float[] chrome = [.. places[i].Split(' ').Select(n => float.Parse(n, CultureInfo.InvariantCulture))];
+            float[] ours = [.. boxes[i].Split(' ').Select(n => float.Parse(n, CultureInfo.InvariantCulture))];
+            for (int side = 0; side < 4; side++)
+                Assert.True(Math.Abs(chrome[side] - ours[side]) < 0.05f, $"Box {i}: {boxes[i]}, Chrome {places[i]}");
+        }
+    }
+
+    private static void Collect(HtmlElement element, DocumentLayout layout, List<string> boxes)
+    {
+        LayoutRect box = layout.BorderBox(element) ?? default;
+        boxes.Add(string.Create(CultureInfo.InvariantCulture, $"{box.X} {box.Y} {box.Width} {box.Height}"));
+        foreach (HtmlElement child in element.ChildNodes.OfType<HtmlElement>())
+            Collect(child, layout, boxes);
+    }
+}

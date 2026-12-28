@@ -443,11 +443,40 @@ internal sealed class BoxTreeBuilder(
         table.Table = TableLayout.Build(table, Report, ref _spanArea, _budget, columns);
     }
 
+    // Rows, cells and other table parts outside a table are given an anonymous one, a run of them the same.
+    private void WrapTableParts(LayoutBox box)
+    {
+        if (!box.Children.Exists(IsStray))
+            return;
+        var children = new List<LayoutBox>(box.Children);
+        box.Children.Clear();
+        for (int i = 0; i < children.Count; i++)
+        {
+            if (!IsStray(children[i]))
+            {
+                box.Children.Add(children[i]);
+                continue;
+            }
+            int end = i;
+            for (int next = i + 1; next < children.Count && (IsStray(children[next]) || IsWhiteSpace(children[next])); next++)
+                if (IsStray(children[next]))
+                    end = next;
+            var table = new LayoutBox(BoxKind.Block, box.Style, null) { IsAnonymous = true, Part = TablePart.Table };
+            table.Children.AddRange(children[i..(end + 1)]);
+            FixTable(table);
+            box.Children.Add(table);
+            i = end;
+        }
+    }
+
+    private static bool IsStray(LayoutBox box) =>
+        box.Part is not (TablePart.None or TablePart.Table) && box is { IsOutOfFlow: false, IsAnonymous: false };
+
     private static bool IsColumn(LayoutBox box) => box.Part is TablePart.Column or TablePart.ColumnGroup;
 
     // A table, row group or row holds parts of one kind (and captions, in a table): each run of other in-flow
     // children goes into an anonymous part of that kind, unless it is white space alone.
-    private static void FixParts(LayoutBox box, TablePart part)
+    private void FixParts(LayoutBox box, TablePart part)
     {
         var children = new List<LayoutBox>(box.Children);
         box.Children.Clear();
@@ -465,7 +494,7 @@ internal sealed class BoxTreeBuilder(
         Wrap(box, part, run);
     }
 
-    private static void Wrap(LayoutBox parent, TablePart part, List<LayoutBox> run)
+    private void Wrap(LayoutBox parent, TablePart part, List<LayoutBox> run)
     {
         if (run.Count == 0)
             return;
@@ -583,8 +612,9 @@ internal sealed class BoxTreeBuilder(
     // A block container holds either block-level boxes alone or inline-level boxes alone: runs of inline-level boxes
     // among block-level ones go into anonymous blocks, and runs of collapsible white space among them go away.
     // Out-of-flow boxes count as neither.
-    private static void FixChildren(LayoutBox box)
+    private void FixChildren(LayoutBox box)
     {
+        WrapTableParts(box);
         bool anyBlock = false;
         bool anyInline = false;
         foreach (LayoutBox child in box.Children)

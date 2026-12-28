@@ -210,7 +210,7 @@ repetition counted against a minimum size makes the fewest tracks that fill it.
 `align-content` also moves the content of a block container in a height that is not its own, and makes it a formatting
 context; in a table cell it replaces `vertical-align`. `justify-self` moves a block narrower than its container.
 
-Known differences from Chrome, all rare: the width of a grid that fits its content does not follow rows whose fixed height
+Known differences from Chrome, all rare, are also listed under "Compared with Chrome". Of grids: the width of a grid that fits its content does not follow rows whose fixed height
 gives an image its width; sizing keywords on an item with an `aspect-ratio`, and `max-width` with a ratio and
 `justify-self: start` in a definite row; an item with a ratio around an image with a percentage width and padding; and a
 wrapping flex column with empty items inside a grid item.
@@ -218,7 +218,7 @@ wrapping flex column with empty items inside a grid item.
 ## Tables, fieldsets and details
 
 Tables follow CSS Tables 3 as Chrome's TablesNG does. The box tree gives each table part its role (`TablePart`) and
-wraps stray content in anonymous row groups, rows and cells; `TableLayout` builds the grid with the tree: HTML's slot
+wraps stray content in anonymous row groups, rows and cells, and stray parts in an anonymous table; `TableLayout` builds the grid with the tree: HTML's slot
 model places each cell at the first free column of its row, `colspan` and `rowspan` capped as HTML caps them, `rowspan=0`
 running to the end of its row group, the header group first and the footer group last; a column no cell starts in joins
 the one before it unless a `col` or `colgroup` gives it a width. Columns take the `width` and `min-width` of `col` and
@@ -237,8 +237,7 @@ each once in the winning border's style, over the cells but under those that a l
 `table-layout: fixed` and a width that is a length or a percentage, columns take their widths from `col` elements and
 the first row's cells alone, and cells without one share the rest equally whatever they hold (a table whose width is a
 sizing keyword is laid out as auto). Not done:
-a `height` on a row group, boxes, backgrounds and borders of `col` and `colgroup`,
-an anonymous table around stray table parts, and Chrome's rule that a spanning cell leaves a row with a height as it is
+a `height` on a row group, boxes, backgrounds and borders of `col` and `colgroup`, and Chrome's rule that a spanning cell leaves a row with a height as it is
 where another spanned row has none. `LayoutLimits` caps a table at
 10,000 columns (`TableColumns`) and a document's spanning cells at 2^24 slots together (`TableSpans`), past which cells
 span one slot, so overlapping spans stay linear.
@@ -250,6 +249,29 @@ margins move it along the border. A flex or grid fieldset's legend is none of it
 content's margins inside it. A closed
 `details` element shows its first `summary`; the rest is laid out after it in an anonymous formatting context of no
 height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome too) but is neither painted nor hit.
+
+## Compared with Chrome
+
+`tools/webview/layout_fuzz.mjs` makes random documents (nested blocks, inline content, positions, flex and grid
+containers, tables) from a seed, asks Chrome and `darkraise-webpage` for every element's border box, and prints the documents that
+differ by more than a tolerance (0.3 px), each shrunk to the smallest that still does and sorted by what it holds. What it finds and
+is mended is held by `FuzzedLayoutTests`. What it still finds, in about one
+document in eight of every kind and one in twenty-five without tables:
+
+- `min-height`, `max-height`, `min-width`, `max-width` and `flex-basis` as sizing keywords on a box with an `aspect-ratio` or a
+  definite height, and the width a box with a ratio gives a container that fits its content.
+- The rectangle of an inline box without edges of its own around another with padding, a border or an offset: Chrome's takes in the
+  inner one's.
+- `vertical-align: top` and `bottom` in a box that is itself shifted, or on a line lower than what stands on it, and pixels of
+  rounding with `text-top` and `text-bottom`.
+- The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
+  `unicode-bidi: isolate`, such as a `div` made `inline`.
+- A percentage margin on an inline box around a block in a width that fits its content.
+- In tables: the `border-spacing` of one without cells, the width of a collapsed one whose rows have borders of several widths,
+  how a cell that spans rows or columns shares its size among those without one, percentage widths in a table inside another's
+  cell (Chrome leaves them out of the width that fits the content), and percentage heights in a cell.
+- A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.
+- `align-self` on an absolutely positioned box in a block.
 
 ## Painting
 

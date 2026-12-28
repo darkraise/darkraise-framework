@@ -76,6 +76,12 @@ internal readonly record struct LayoutRect(float X, float Y, float Width, float 
         float top = Math.Min(Y, other.Y);
         return new(left, top, Math.Max(Right, other.Right) - left, Math.Max(Bottom, other.Bottom) - top);
     }
+
+    // As Chrome joins the parts of an element's box: one without a width or a height adds nothing.
+    internal LayoutRect UnionShown(LayoutRect other) =>
+        Width <= 0 || Height <= 0 ? other
+        : other.Width <= 0 || other.Height <= 0 ? this
+        : Union(other);
 }
 
 /// <summary>
@@ -200,6 +206,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     // A table's grid, its border box without the captions, relative to the table's border box.
     internal LayoutRect GridArea { get; set; }
+
+    // The size of the grid area a grid item was placed in, its containing block's; null for any other box.
+    internal (float Width, float Height)? ItemArea { get; set; }
 
     // A fieldset's rendered legend (HTML §15.3.13): laid out in the block-start border, outside its children's flow.
     internal LayoutBox? Legend { get; set; }
@@ -359,6 +368,9 @@ internal sealed class LineBox
     internal float Height { get; set; }
 
     internal float Baseline { get; set; }
+
+    // The block inside an inline that is all the line holds; null for a line of text.
+    internal LayoutBox? Block { get; set; }
 
     // Where the line's content starts and how wide it is (hanging white space left out).
     internal float Left { get; set; }

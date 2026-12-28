@@ -434,4 +434,5 @@ and none for `none`.
 ## Command
 
 `tests/Darkraise.Web.Command` builds `darkraise-webpage`, which loads a local page as a host does, on any system, and prints
-its boxes, its text, the page as Markdown, a script's value or the report. Its README has the options and exit codes.
+its boxes, its text, the page as Markdown, a script's value or the report. Its README has the options and exit codes. `tools/webview/layout_fuzz.mjs` compares its boxes with
+Chrome's on random documents (`src/Darkraise/Layout/README.md`, "Compared with Chrome").
