@@ -1,0 +1,6 @@
+# The start codes of key frames, a frame shown again, and the head of an IVF file.
+vp8="\x9D\x01\x2A"
+vp9="\x82\x49\x83\x42"
+vp9b="\xA2\x49\x83\x42"
+again="\x88"
+ivf="DKIF"

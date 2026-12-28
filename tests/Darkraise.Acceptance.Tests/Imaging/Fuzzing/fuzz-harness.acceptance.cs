@@ -95,6 +95,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "media-read",
         "audio-tags",
         "sound-decode",
+        "video-decode",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -300,6 +301,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "sound-decode")
             {
                 Assert.Equal(new[] { "Darkraise.Audio" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // VideoDecodeTargetTests pins the rest of it.
+            if (id is "video-decode")
+            {
+                Assert.Equal(new[] { "Darkraise.Video" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

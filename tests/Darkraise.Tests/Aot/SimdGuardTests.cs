@@ -108,6 +108,22 @@ public sealed class SimdGuardTests
         "JxlXybConverter.BiasedCubeRoot",
     ];
 
+    // The lanes of VP9's transforms, reached the same way.
+    private static readonly string[] Vp9LaneMembers =
+    [
+        "Add",
+        "Load",
+        "Mix",
+        "Store",
+        "Transpose",
+        "op_Addition",
+        "op_Subtraction",
+        "op_UnaryNegation",
+    ];
+
+    private const string Vp9Lane = "a lane of VP9's transforms; simd Vp9Transforms.Add runs them at every width",
+        Vp9Wide = "16 samples of VP9 at a time with Avx2; Arm takes 8, which simd Vp9Motion.Filter compares";
+
     private const string JxlEightLanes =
         "the JPEG XL encoder always sums and rounds in eight lanes, the order of libjxl's AVX2 build, because its choices and "
         + "so its files must be libjxl's; the runtime splits a vector where the processor has none of 256 bits, and the "
@@ -145,6 +161,18 @@ public sealed class SimdGuardTests
                 )
         )
         .Concat(JxlEightLaneMembers.Select(key => KeyValuePair.Create(key, JxlEightLanes)))
+        .Concat(
+            Vp9LaneMembers
+                .SelectMany(m => new[] { $"Vp9Four`1.{m}", $"Vp9Eight`1.{m}" })
+                .Append("Vp9Four`1.Zip")
+                .Append("Vp9Eight`1.Quarter")
+                .Select(key => KeyValuePair.Create(key, Vp9Lane))
+        )
+        .Concat(
+            new[] { "Vp9Motion.AddWide", "Vp9Motion.Filter", "Vp9Motion.FilterWide" }.Select(key =>
+                KeyValuePair.Create(key, Vp9Wide)
+            )
+        )
         .ToDictionary();
 
     // 256-bit helpers whose 128-bit twin carries another name than an overload or a V128 suffix.
@@ -161,7 +189,10 @@ public sealed class SimdGuardTests
         ["PixelConverter.Widen256"] = "PixelConverter.Widen128",
         ["PyramidMath.Downsample8Bgra"] = "PyramidMath.Downsample8Bgra128",
         ["YCbCrMatrix.Vector256Path"] = "YCbCrMatrix.Vector128Path",
+        ["Vp9Motion.AddWide"] = "Vp9Motion.Add",
+        ["Vp9Eight`1.Quarter"] = "Vp9Four`1.Zip",
     }
+        .Concat(Vp9LaneMembers.Select(m => KeyValuePair.Create($"Vp9Eight`1.{m}", $"Vp9Four`1.{m}")))
         .Concat(AvifLaneMembers.Select(m => KeyValuePair.Create($"Vector256Lane.{m}", $"Vector128Lane.{m}")))
         .Concat(JxlLaneMembers.Select(m => KeyValuePair.Create($"JxlLane256.{m}", $"JxlLane128.{m}")))
         .Concat(RawLaneMembers.Select(m => KeyValuePair.Create(m.Replace("{0}", "8"), m.Replace("{0}", "4"))))

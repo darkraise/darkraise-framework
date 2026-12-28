@@ -1,0 +1,9 @@
+{
+  "generator": "tools/conformance/video_generate.py",
+  "ffmpeg": "7.1.5-0+deb13u1",
+  "vectors": "https://storage.googleapis.com/downloads.webmproject.org/test_data/libvpx/",
+  "licence": "Made by the generator; the files named vp80-* and vp90-* are test vectors of libvpx (BSD-3-Clause)",
+  "sha256": {
+    "cases/video.zip": "3ded9d56a5e13d96b67fc38e5ec2cd92f1e9f37b6936a06f79e4f2f402f276f0"
+  }
+}

@@ -81,6 +81,7 @@ public static class FuzzTargets
         MediaReadTarget.Target,
         AudioTagsTarget.Target,
         SoundDecodeTarget.Target,
+        VideoDecodeTarget.Target,
         TextShapingTarget.Target,
         TextParagraphTarget.Target,
         TiffDecodeTarget.Target,

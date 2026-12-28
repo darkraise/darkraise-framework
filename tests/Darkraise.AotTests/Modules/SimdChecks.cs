@@ -73,6 +73,31 @@ internal static partial class SimdChecks
                 "ColorRows.Transfer",
             ],
             ["simd WaveletTransform.Lift"] = ["WaveletTransform.Load", "WaveletTransform.Store", "WaveletTransform.Weigh"],
+            ["simd Vp8FrameDecoder.TryDecode"] = ["Vp8Motion.Filter", "Vp8Motion.Load", "Vp8Motion.Mix", "Vp8Motion.Store"],
+            ["simd Vp9FrameDecoder.Decode"] =
+            [
+                "SampleVectors.Transpose",
+                "Vp9EdgeFilter.Apart",
+                "Vp9EdgeFilter.Filter",
+                "Vp9EdgeFilter.FilterAcross",
+                "Vp9EdgeFilter.FilterDown",
+                "Vp9EdgeFilter.Mean",
+                "Vp9EdgeFilter.SmoothNarrow",
+                "Vp9Motion.Copy",
+                "Vp9Within.MakeSlope",
+            ],
+            ["simd Vp9Motion.Filter"] =
+            [
+                "SampleVectors.ZipLower",
+                "SampleVectors.ZipUpper",
+                "Vp9Motion.Add",
+                "Vp9Motion.AddWide",
+                "Vp9Motion.FilterWide",
+                "Vp9Motion.Limit",
+                "Vp9Motion.Mean",
+                "Vp9Motion.Pair",
+            ],
+            ["simd Vp9Transforms.Add"] = ["Vp9Transforms.AddMean"],
             ["simd HevcEncoderSimd.Satd"] =
             [
                 "HevcEncoderSimd.Satd8x8V128",
@@ -291,6 +316,7 @@ internal static partial class SimdChecks
         RegisterHevcEncoder(checks);
         RegisterHevcSaoSearch(checks);
         RegisterDjvu(checks);
+        RegisterVideo(checks);
         RegisterOcr(checks);
         RegisterJpegXl(checks);
         RegisterRaw(checks);

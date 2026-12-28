@@ -1119,6 +1119,17 @@
       "passCriteriaRef": "conformance/audio"
     },
     {
+      "id": "conformance.video",
+      "kind": "corpus",
+      "requirementIds": ["R60"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/video/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "video_generate.py: 27 short clips of VP8 and VP9 that FFmpeg 7.1.5 writes with libvpx from its own test pictures, and 13 test vectors of libvpx, in one archive with the MD5 of every frame",
+      "passCriteriaRef": "conformance/video"
+    },
+    {
       "id": "conformance.media",
       "kind": "corpus",
       "requirementIds": ["R59"],
@@ -2385,6 +2396,15 @@
       "requirementIds": ["R3", "R11"],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/media-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.video-decode",
+      "kind": "corpus",
+      "requirementIds": ["R3", "R11"],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/video-decode/**",
       "storage": "git",
       "gate": "commit"
     },

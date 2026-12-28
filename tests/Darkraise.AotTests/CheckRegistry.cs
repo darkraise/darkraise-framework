@@ -47,6 +47,7 @@ internal static class CheckRegistry
         DocumentsChecks.Register(checks);
         OcrChecks.Register(checks);
         MediaChecks.Register(checks);
+        VideoChecks.Register(checks);
         ArchivesChecks.Register(checks);
         LayoutChecks.Register(checks);
         GraphicsChecks.Register(checks);

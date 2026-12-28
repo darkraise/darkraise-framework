@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Video.Vp9;
 
@@ -16,7 +17,20 @@ internal static class Vp9Transforms
     /// <param name="samples">Where the block begins.</param>
     /// <param name="stride">How many samples lie between two rows.</param>
     /// <param name="depth">How many bits a sample has.</param>
-    internal static void Add(Span<int> values, int used, int size, int kind, Span<ushort> samples, int stride, int depth)
+    internal static void Add(Span<int> values, int used, int size, int kind, Span<ushort> samples, int stride, int depth) =>
+        Add(values, used, size, kind, samples, stride, depth, SimdSupport.Detected);
+
+    /// <summary>The same with vectors of a width.</summary>
+    internal static void Add(
+        Span<int> values,
+        int used,
+        int size,
+        int kind,
+        Span<ushort> samples,
+        int stride,
+        int depth,
+        SimdWidth vectors
+    )
     {
         int width = 4 << size,
             most = (1 << depth) - 1;
@@ -36,7 +50,7 @@ internal static class Vp9Transforms
             else
                 Add<Vp9Four<Vp9Wide>>(values, rows, size, kind, ref samples[0], stride, most);
         }
-        else if (Vector256.IsHardwareAccelerated)
+        else if (vectors == SimdWidth.V256)
         {
             if (depth == 8)
                 Add<Vp9Eight<Vp9Narrow>>(values, rows, size, kind, ref samples[0], stride, most);

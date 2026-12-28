@@ -98,6 +98,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "media-read",
         "audio-tags",
         "sound-decode",
+        "video-decode",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",

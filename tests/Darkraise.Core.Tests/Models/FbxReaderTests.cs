@@ -326,7 +326,7 @@ public sealed class FbxReaderTests
                 QuadMesh(),
                 Material(10, "Painted"),
                 Texture(20, "Paint", @"C:\art\paint.png", "paint.png"),
-                Video(30, "Paint", Png),
+                FbxTestFiles.Video(30, "Paint", Png),
             ],
             [(1, 0, null), (2, 1, null), (10, 1, null), (20, 10, "DiffuseColor"), (30, 20, null)]
         );

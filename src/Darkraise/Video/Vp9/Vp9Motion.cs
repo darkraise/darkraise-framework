@@ -369,6 +369,7 @@ internal sealed class Vp9Motion
     /// <param name="kernel">How much each counts, of 128.</param>
     /// <param name="isSecond">Whether the result is mixed with what is there.</param>
     /// <param name="most">The largest sample.</param>
+    /// <param name="vectors">The widest vectors to use; the results are the same.</param>
     internal static void Filter(
         ReadOnlySpan<ushort> from,
         int at,
@@ -381,7 +382,8 @@ internal sealed class Vp9Motion
         int height,
         ReadOnlySpan<short> kernel,
         bool isSecond,
-        int most
+        int most,
+        SimdWidth vectors = SimdWidth.V256
     )
     {
         // Everything below reads and writes only what these check.
@@ -395,7 +397,7 @@ internal sealed class Vp9Motion
             b = Pair(kernel, 2),
             c = Pair(kernel, 4),
             d = Pair(kernel, 6);
-        if (width >= 16 && Avx2.IsSupported)
+        if (width >= 16 && vectors == SimdWidth.V256 && Avx2.IsSupported)
         {
             FilterWide(ref source, fromStride, step, ref target, stride, width, height, a, b, c, d, isSecond, most);
             return;
