@@ -357,8 +357,11 @@ internal sealed class EventListeners
         return handler;
     }
 
+    // Reached from what they listen to and from the signals that end them.
     public void Trace(HeapTracer tracer)
     {
+        if (!tracer.FirstVisit(this))
+            return;
         foreach ((string type, List<EventListener> listeners) in _byType)
         {
             tracer.Add(Heap.ObjectBytes + (long)listeners.Count * EventListener.Bytes);

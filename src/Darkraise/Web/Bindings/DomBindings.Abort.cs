@@ -104,7 +104,9 @@ internal sealed partial class DomBindings
         RequireArguments(arguments, 1, "timeout", "AbortSignal");
         double milliseconds = Operations.ToNumber(Realm, arguments[0]);
         if (!double.IsFinite(milliseconds))
-            throw JsException.Type("Failed to execute 'timeout' on 'AbortSignal': Value is not of type 'unsigned long long'.");
+            throw JsException.Type(
+                $"Failed to execute 'timeout' on 'AbortSignal': Value is {(double.IsNaN(milliseconds) ? "" : "infinite and ")}not of type 'unsigned long long'."
+            );
         milliseconds = Math.Truncate(milliseconds);
         if (milliseconds is < 0 or > 9007199254740991)
             throw JsException.Type(
@@ -211,7 +213,13 @@ internal sealed class DomAbortSignal(JsObject prototype) : ListenerTarget(protot
     {
         base.Trace(tracer);
         tracer.Visit(Reason);
-        tracer.Add(2L * _removed.Count * IntPtr.Size);
+        // What the listeners are on may be held by nothing else, and one that is gone keeps its callback until it is let go.
+        foreach ((EventListeners listeners, EventListener listener) in _removed)
+        {
+            tracer.Add(2 * IntPtr.Size);
+            listeners.Trace(tracer);
+            tracer.Visit(listener.Callback);
+        }
         foreach (DomAbortSignal signal in Dependents.Concat(Sources ?? []))
         {
             tracer.Add(IntPtr.Size);

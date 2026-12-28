@@ -1,3 +1,6 @@
+using Darkraise.Scripting;
+using Darkraise.Web;
+
 namespace Darkraise.Tests.Web.Bindings;
 
 // AbortController, AbortSignal and a listener's signal, as Chrome 150 has them.
@@ -111,5 +114,36 @@ public sealed class AbortSignalTests
             "TypeError: Failed to execute 'addEventListener' on 'EventTarget': Failed to read the 'signal' property from 'AddEventListenerOptions': Failed to convert value to 'AbortSignal'.",
             page.Throws("document.addEventListener('q', f, { signal: null })")
         );
+    }
+
+    [Fact]
+    public void What_a_signals_listeners_hold_counts_as_the_pages()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            """
+            const s = new AbortController().signal;
+            function fill() {
+                for (let i = 0; i < 10; i++) {
+                    const big = new Array(1e5).fill(0), target = new EventTarget();
+                    target.addEventListener('x', () => big);
+                    target.addEventListener('y', () => {}, { signal: s });
+                }
+            }
+            """,
+            limits: new WebLimits
+            {
+                Scripts = new ScriptLimits
+                {
+                    MaxTaskAllocation = long.MaxValue,
+                    MaxLiveBytes = 24 * 1024 * 1024,
+                    TaskTimeout = TimeSpan.FromHours(1),
+                },
+            }
+        );
+        ScriptError? error = null;
+        for (int i = 0; i < 20 && error is null; i++)
+            error = page.View.Dom!.Engine.Evaluate("fill()").Error;
+        Assert.Equal(ScriptErrorKind.Limit, error?.Kind);
     }
 }
