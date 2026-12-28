@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Media;
 
 namespace Darkraise.Audio;
@@ -15,6 +16,8 @@ internal sealed class MediaSound : IDisposable
     private readonly MediaTimeBase _frames;
     private readonly int _tick;
     private readonly int _slack;
+    private readonly int _late;
+    private readonly long _begin;
     private readonly long _length;
     private AudioPacketDecoder _decoder;
     private float[] _held = [];
@@ -27,33 +30,49 @@ internal sealed class MediaSound : IDisposable
     internal MediaSound(MediaReader reader, MediaTrack track, AudioPacketDecoder decoder, AudioDecodeOptions options, long length)
     {
         // Players write times that are a little off; what follows a packet by less than this follows it at once.
-        const int SlackPerSecond = 100;
+        const int SlackPerSecond = 100,
+            ExactSlack = 4;
         (_reader, _track, _decoder, _options, _length) = (reader, track, decoder, options, length);
         _frames = MediaTimeBase.PerSecond(decoder.SampleRate);
         MediaTimeBase unit = track.TimeBase;
         IsExact = unit.Numerator == 1 && unit.Denominator % decoder.SampleRate == 0;
         _tick = IsExact ? 0 : (int)Math.Min((long)unit.Numerator * decoder.SampleRate / unit.Denominator + 1, decoder.SampleRate);
-        _slack = Math.Max(2 * _tick, decoder.SampleRate / SlackPerSecond);
+        _late = Math.Max(2 * _tick, decoder.SampleRate / SlackPerSecond);
+        _slack = IsExact ? ExactSlack : _late;
+        // What is cut out of something longer keeps its times. An MP4 file in one piece says itself where it begins.
+        if (reader.Format != MediaFormat.Mp4 || track.Duration is null)
+            _begin = FindBegin();
         reader.SelectTracks(track.Index);
+        reader.Rewind(CancellationToken.None);
     }
+
+    /// <summary>Opens a media file within the limits of sound.</summary>
+    internal static MediaReader OpenReader(IByteSource source, AudioLimits limits, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return MediaReader.Open(source, new MediaReadOptions { Limits = LimitsOf(limits) }, cancellationToken);
+        }
+        catch (ImageLimitExceededException exceeded)
+        {
+            throw new AudioLimitExceededException(exceeded.Message);
+        }
+    }
+
+    internal static MediaLimits LimitsOf(AudioLimits limits) =>
+        new() { MaxPacketBytes = Math.Min(limits.MaxPacketBytes, MediaLimits.Default.MaxPacketBytes) };
 
     internal AudioPacketDecoder Decoder => _decoder;
 
     /// <summary>Whether the times of the file are those of samples, and not rounded.</summary>
     internal bool IsExact { get; }
 
-    /// <summary>How many frames the file says there are.</summary>
-    internal long? Told
-    {
-        get
-        {
-            long? end =
-                _track.Duration is { } duration ? MediaTimeBase.Scale(duration, _track.TimeBase, _frames)
-                : _reader.Duration is { } time ? _frames.FromTimeSpan(time)
-                : null;
-            return end is null ? null : Math.Clamp(end.Value, 0, Farthest) - _shift;
-        }
-    }
+    /// <summary>How many frames the track says there are.</summary>
+    internal long? Told =>
+        _track.Duration is { } duration ? EndOf(MediaTimeBase.Scale(duration, _track.TimeBase, _frames)) : null;
+
+    /// <summary>The same, or else how many there are if the track is as long as the file.</summary>
+    internal long? Nearly => Told ?? (_reader.Duration is { } time ? EndOf(_frames.FromTimeSpan(time)) : null);
 
     /// <summary>The place of the first of <see cref="Samples"/>, which is before 0 for what is not to be heard.</summary>
     internal long Position { get; private set; }
@@ -67,7 +86,7 @@ internal sealed class MediaSound : IDisposable
     internal bool TryNext(CancellationToken cancellationToken)
     {
         int channels = _decoder.Channels;
-        while (_reader.TryRead(out MediaPacket packet, cancellationToken))
+        while (TryRead(out MediaPacket packet, cancellationToken))
         {
             if (!packet.CodecData.IsEmpty)
                 Change(packet.CodecData);
@@ -84,9 +103,11 @@ internal sealed class MediaSound : IDisposable
             else
                 place = Settle(place, count);
             _isPlaced = true;
-            // The end of a track may be told as a packet that is shorter than what it holds.
+            // The end of a track may be told as a packet that is shorter than what it holds. That it is 0 can mean in others that
+            // the file does not say.
             long told = MediaTimeBase.Scale(packet.Duration, _track.TimeBase, _frames);
-            if (packet.Duration > 0 && told < count - _tick)
+            bool isKnown = packet.Duration > 0 || _reader.Format is MediaFormat.Ogg or MediaFormat.Matroska;
+            if (isKnown && told < count - _tick)
                 count = (int)told;
             (Position, End) = (place, place + count);
             if (count == 0)
@@ -99,6 +120,18 @@ internal sealed class MediaSound : IDisposable
         }
 
         return false;
+    }
+
+    private bool TryRead(out MediaPacket packet, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return _reader.TryRead(out packet, cancellationToken);
+        }
+        catch (ImageLimitExceededException exceeded)
+        {
+            throw new AudioLimitExceededException(exceeded.Message);
+        }
     }
 
     /// <summary>Goes back to the first packet.</summary>
@@ -124,11 +157,34 @@ internal sealed class MediaSound : IDisposable
 
     public void Dispose() => _reader.Dispose();
 
+    // Where the file begins, as its first packet says; as late as can be when that is one of this track.
+    private long FindBegin()
+    {
+        long begin = 0;
+        try
+        {
+            if (_reader.TryRead(out MediaPacket first))
+                begin =
+                    first.Track == _track.Index
+                        ? Farthest
+                        : Math.Max(MediaTimeBase.Scale(first.Time, _reader.Tracks[first.Track].TimeBase, _frames), 0);
+        }
+        catch (FileFormatException)
+        {
+            // Another track may be damaged, and this one is still heard.
+        }
+
+        return begin;
+    }
+
     private void Forget()
     {
         _decoder.Reset();
         (_isPlaced, _changed) = (false, 0);
+        (Position, End) = (0, 0);
     }
+
+    private long EndOf(long time) => Math.Max(Math.Min(time, Farthest) - _shift, 0);
 
     // Finds the place that a rounded time stands for, knowing that most codecs have packets of one length.
     private long Settle(long place, int count)
@@ -137,8 +193,10 @@ internal sealed class MediaSound : IDisposable
         {
             // Sound that should begin before the time 0, or at it, may be told to begin a little later.
             long late = place + _decoder.Delay;
-            if (late > 0 && late <= _slack + _decoder.Delay || late < 0 && -late <= _tick && _decoder.Delay > 0)
+            if (late > 0 && late <= _late + _decoder.Delay || late < 0 && -late <= _tick && _decoder.Delay > 0)
                 _shift = late;
+            else if (late > 0)
+                _shift = Math.Min(late, _begin);
             (_origin, _packetFrames) = (place - _shift, _decoder.HasEqualPackets ? count : 0);
         }
 

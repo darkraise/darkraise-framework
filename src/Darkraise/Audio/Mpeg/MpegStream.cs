@@ -34,7 +34,8 @@ internal sealed class MpegStream : AudioStream
 
     internal static MpegStream Open(IByteSource source, AudioLimits limits, CancellationToken cancellationToken)
     {
-        const int DecoderDelay = 529;
+        const int DecoderDelay = 529,
+            SmallestFrame = 24;
         long end = EndOf(source);
         var walker = new MpegFrameWalker(source, end);
         long start = Id3v2.LengthOf(source);
@@ -54,7 +55,9 @@ internal sealed class MpegStream : AudioStream
         long count;
         if (
             told is { Frames: > 0 and var frames, Bytes: > 0 and var bytes }
-            && Math.Abs(end - start - bytes) <= Math.Max(end - start >> 6, 1 << 10)
+            // What is cut off or of another file does not count, nor do more frames than fit.
+            && Math.Abs(end - start - bytes) <= Math.Max(length, 1 << 9)
+            && frames <= (end - start) / SmallestFrame
         )
             count = Math.Max(
                 frames * (long)first.Samples - (told.Value.Before is null ? 0 : told.Value.Before.Value + told.Value.After),
@@ -76,7 +79,7 @@ internal sealed class MpegStream : AudioStream
             done = 0;
         while (done < wanted)
         {
-            if (_pendingCount == 0 && !DecodeNext(cancellationToken))
+            if (_pendingCount == 0 && !TryGo(DecodeNext, done, cancellationToken))
                 break;
             int count = Math.Min(_pendingCount, wanted - done);
             _decoded.AsSpan(_pendingAt * channels, count * channels).CopyTo(destination[(done * channels)..]);
@@ -92,7 +95,7 @@ internal sealed class MpegStream : AudioStream
     {
         _skipTo = frame + _before;
         _pendingCount = 0;
-        long first = Math.Max(_skipTo / _frameLength - MpegFrameDecoder.FramesBefore, 0);
+        long first = Math.Max(_skipTo / _frameLength - MpegFrameDecoder.FramesBefore(_frameLength), 0);
         if (_marks.Count <= first / MarkEvery)
             Walk(_walker, _marks, first, cancellationToken);
         int mark = (int)Math.Min(first / MarkEvery, _marks.Count - 1);
@@ -164,7 +167,7 @@ internal sealed class MpegStream : AudioStream
                 throw new AudioLimitExceededException($"The sound has more than {_most} samples.");
             int length = _walker.LengthOf(header);
             _decoder.TryDecode(header, _walker.BytesAt(_at, length)[..length], _decoded);
-            Mix(header.Channels);
+            MpegFrameDecoder.Mix(_decoded.AsSpan(0, 2 * _frameLength), header.Channels, Info.Channels);
             _at += length;
             _frame++;
             long from = Math.Clamp(_skipTo - start, 0, _frameLength),
@@ -179,18 +182,4 @@ internal sealed class MpegStream : AudioStream
     }
 
     // A frame may have one channel in a file of two.
-    private void Mix(int channels)
-    {
-        if (channels == Info.Channels)
-            return;
-        if (channels == 1)
-        {
-            for (int i = _frameLength - 1; i >= 0; i--)
-                _decoded[2 * i] = _decoded[2 * i + 1] = _decoded[i];
-            return;
-        }
-
-        for (int i = 0; i < _frameLength; i++)
-            _decoded[i] = (_decoded[2 * i] + _decoded[2 * i + 1]) / 2;
-    }
 }

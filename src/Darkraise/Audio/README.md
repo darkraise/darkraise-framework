@@ -82,7 +82,8 @@ for as long as it was. When the head does not tell the length, the frames do.
 ## MP3
 
 `MpegDecoder` decodes layers I, II and III of MPEG 1, 2 and 2.5, after minimp3. What an encoder says it added at the start and
-the end (in a LAME or Xing frame) is left out. The frame count comes from reading all frames, so it is exact.
+the end (in a LAME or Xing frame) is left out. The frame count is the encoder's when that
+fits the size of the file, and is otherwise found by reading the heads of all frames.
 
 ## Opus
 
@@ -92,8 +93,10 @@ come as their stored channels (mapping family 2), and those of family 3 are refu
 
 ## The sound of media files
 
-`MediaAudioDecoder` plays the first track of a media file that can be decoded. A gap in it is silent, up to an hour in all, and
-what an edit list or the container leaves out is not heard. Encrypted tracks are not decoded.
+`MediaAudioDecoder` plays the first track of a media file that can be decoded, a default one before others. A gap in it is silent,
+up to an hour in all. What a container cuts off at the start or the end is not heard, but of an MP4 edit list only the start
+counts. A file cut out of a longer one, or recorded from a running stream, begins with its first packet; an MP4 file in one piece
+begins where it says. Encrypted tracks are not decoded.
 
 ## Packets
 
@@ -104,14 +107,19 @@ back than the place wanted, and what `TryDecode` gives for those is thrown away.
 ```csharp
 using MediaReader reader = MediaReader.Open(source);
 MediaTrack track = reader.Tracks.First(one => one.Kind == MediaKind.Audio);
+reader.SelectTracks(track.Index);
 AudioPacketDecoder decoder = AudioPacketDecoder.TryCreate(track)
     ?? throw new NotSupportedException(track.Codec);
 while (reader.TryRead(out MediaPacket packet))
 {
-    if (packet.Track == track.Index && decoder.TryDecode(packet.Data.Span, out ReadOnlySpan<float> samples))
-        Play(samples);
+    if (!packet.CodecData.IsEmpty)
+        decoder = AudioPacketDecoder.TryCreate(track with { CodecData = packet.CodecData })!;
+    if (decoder.TryDecode(packet.Data.Span, out ReadOnlySpan<float> samples))
+        Play(packet.Time, samples);
 }
 ```
+
+The samples are all that a packet has. What comes before the time 0, and what goes beyond `packet.Duration`, is not to be heard.
 
 The FLAC, MP3, Opus and media decoders are checked against FFmpeg and libopus
 (`tests/assets/verification/conformance/audio`) and fuzzed as `sound-decode`.

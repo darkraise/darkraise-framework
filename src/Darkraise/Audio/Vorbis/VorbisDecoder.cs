@@ -56,18 +56,32 @@ public sealed class VorbisDecoder : IAudioDecoder
         byte[] next = new byte[OggPages.MaxPageBytes];
         if (OggPages.TryReadPage(source, end, next) <= 0 || (next[5] & OggPage.BeginOfStream) == 0)
             return null;
-        OggReader reader = OggReader.Open(source, MediaLimits.Default, cancellationToken);
-        if (
-            reader is { IsUniform: true, Tracks: [{ Codec: MediaCodecs.Vorbis } track, ..] }
-            && AudioPacketDecoder.TryCreate(track, options) is { } decoder
-        )
-            return MediaAudioStream.Open(
-                new MediaSound(reader, track, decoder, options, source.Length),
-                source,
-                options.Limits,
-                cancellationToken
-            );
-        reader.Dispose();
+        OggReader? reader = null;
+        try
+        {
+            reader = OggReader.Open(source, MediaSound.LimitsOf(options.Limits), cancellationToken);
+            if (
+                reader is { IsUniform: true, Tracks: [{ Codec: MediaCodecs.Vorbis } track, ..] }
+                && AudioPacketDecoder.TryCreate(track, options) is { } decoder
+            )
+                return MediaAudioStream.Open(
+                    new MediaSound(reader, track, decoder, options, source.Length),
+                    source,
+                    options.Limits,
+                    cancellationToken
+                );
+        }
+        catch (FileFormatException failure) when (failure is MalformedFileException or UnsupportedFormatException)
+        {
+            // Where a later one is damaged, the first is still heard.
+        }
+        catch
+        {
+            reader?.Dispose();
+            throw;
+        }
+
+        reader?.Dispose();
         return null;
     }
 }

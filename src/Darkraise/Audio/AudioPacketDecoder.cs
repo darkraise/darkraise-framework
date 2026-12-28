@@ -81,7 +81,9 @@ public abstract class AudioPacketDecoder
     /// <param name="samples">
     /// Its frames, interleaved, which are good until the next call; empty when the packet is only needed for the next one.
     /// </param>
-    /// <returns>False when the packet is damaged and nothing is heard of it.</returns>
+    /// <returns>
+    /// False when the packet is damaged and nothing is heard of it. MPEG audio that is damaged behind its header gives silence instead.
+    /// </returns>
     public abstract bool TryDecode(ReadOnlySpan<byte> packet, out ReadOnlySpan<float> samples);
 
     /// <summary>Forgets the packets before, because the next one does not follow them.</summary>

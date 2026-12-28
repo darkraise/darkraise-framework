@@ -102,8 +102,8 @@ public sealed class MediaAudioTests
     [Fact]
     public void A_gap_is_silent_and_what_overlaps_is_left_out()
     {
-        // Sound at 1 s for 1 s, again at 3 s, and once more from 3.5 s to 4.5 s.
-        byte[] file = PcmFile([(8000, 0.25f), (24_000, 0.5f), (28_000, -0.5f)]);
+        // Sound for 1 s, again at 3 s, and once more from 3.5 s to 4.5 s.
+        byte[] file = PcmFile([(0, 0.25f), (24_000, 0.5f), (28_000, -0.5f)]);
 
         using AudioStream stream = Open(file);
         float[] all = ReadAll(stream);
@@ -111,9 +111,8 @@ public sealed class MediaAudioTests
         Assert.Equal(36_000, stream.Info.FrameCount);
         Assert.Equal(
             [
-                .. Enumerable.Repeat(0f, 8000),
                 .. Enumerable.Repeat(0.25f, 8000),
-                .. Enumerable.Repeat(0f, 8000),
+                .. Enumerable.Repeat(0f, 16_000),
                 .. Enumerable.Repeat(0.5f, 8000),
                 .. Enumerable.Repeat(-0.5f, 4000),
             ],
@@ -152,6 +151,109 @@ public sealed class MediaAudioTests
                 new AudioDecodeOptions { Limits = new AudioLimits { MaxFrames = 7999 } }
             )
         );
+    }
+
+    [Fact]
+    public void A_seek_to_the_end_stops_there()
+    {
+        foreach (byte[] file in (byte[][])[PcmFile([(0, 0.25f), (Rate, 0.5f)]), Copy(PcmFile([(0, 0.25f)]), MediaFormat.Mp4)])
+        {
+            using AudioStream stream = Open(file);
+
+            stream.Seek(long.MaxValue);
+
+            Assert.Equal(stream.Info.FrameCount, stream.Position);
+            Assert.Equal(0, stream.Read(new float[10]));
+        }
+    }
+
+    [Fact]
+    public void Sound_cut_out_of_a_longer_one_begins_at_once()
+    {
+        using AudioStream stream = Open(PcmFile([(5000L * Rate, 0.25f), (5001L * Rate, 0.5f), (5003L * Rate, 0.75f)]));
+
+        float[] all = ReadAll(stream);
+
+        Assert.Equal((4L * Rate, 4 * Rate), (stream.Info.FrameCount!.Value, all.Length));
+        Assert.Equal((0.25f, 0.5f, 0, 0.75f), (all[0], all[Rate], all[2 * Rate], all[3 * Rate]));
+        stream.Seek(3 * Rate);
+        Assert.Equal(all[(3 * Rate)..], ReadAll(stream));
+    }
+
+    [Fact]
+    public void Packets_that_are_cut_off_as_a_whole_are_not_heard()
+    {
+        using var output = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(output, MediaFormat.Matroska))
+        {
+            writer.AddTrack(
+                Pcm(1) with
+                {
+                    Codec = MediaCodecs.Opus,
+                    SampleRate = 48000,
+                    TimeBase = MediaTimeBase.PerSecond(48000),
+                    BitsPerSample = 0,
+                    CodecData = (byte[])[.. "OpusHead"u8, 1, 1, 0, 0, 0x80, 0xBB, 0, 0, 0, 0, 0],
+                }
+            );
+            // Matroska rounds the last ten samples to none.
+            for (int i = 0; i < 5; i++)
+                writer.Write(new MediaPacket(0, i * 960, i * 960, i == 4 ? 10 : 960, true, new byte[] { 0xF8, 1, 2, 3 }));
+            writer.Finish();
+        }
+
+        using AudioStream stream = Open(output.ToArray());
+
+        Assert.Equal(4 * 960, stream.Info.FrameCount);
+        Assert.Equal(4 * 960, ReadAll(stream).Length);
+    }
+
+    [Fact]
+    public void What_was_decoded_before_a_failure_is_returned_first()
+    {
+        using AudioStream stream = Open(PcmFile([(0, 0.25f), (4000L * Rate, 0.5f)]));
+        float[] samples = new float[2 * Rate];
+
+        Assert.Equal(Rate, stream.Read(samples));
+        Assert.Equal(Rate, stream.Position);
+        Assert.Throws<MalformedFileException>(() => stream.Read(samples));
+        stream.Seek(0);
+        Assert.Equal(10, stream.Read(samples.AsSpan(0, 10)));
+    }
+
+    [Fact]
+    public void Packets_larger_than_the_limit_of_sound_are_refused()
+    {
+        byte[] file = PcmFile([(0, 0.25f)]);
+        var options = new AudioDecodeOptions { Limits = new AudioLimits { MaxPacketBytes = 2 * Rate - 1 } };
+
+        Assert.Throws<AudioLimitExceededException>(() =>
+            ReadAll(new MediaAudioDecoder().Open(ByteSource.FromMemory(file), options))
+        );
+    }
+
+    [Fact]
+    public void Frames_of_MPEG_audio_get_the_channels_of_their_track()
+    {
+        byte[] one = new byte[417],
+            two = new byte[417];
+        ((ReadOnlySpan<byte>)[0xFF, 0xFB, 0x90, 0xC0]).CopyTo(one);
+        ((ReadOnlySpan<byte>)[0xFF, 0xFB, 0x90, 0]).CopyTo(two);
+        for (int channels = 1; channels <= 2; channels++)
+        {
+            AudioPacketDecoder decoder = AudioPacketDecoder.TryCreate(
+                Pcm(channels) with
+                {
+                    Codec = MediaCodecs.Mp3,
+                    SampleRate = 44100,
+                }
+            )!;
+            foreach (byte[] packet in (byte[][])[one, two])
+            {
+                Assert.True(decoder.TryDecode(packet, out ReadOnlySpan<float> samples));
+                Assert.Equal(1152 * channels, samples.Length);
+            }
+        }
     }
 
     [Fact]

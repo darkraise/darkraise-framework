@@ -588,7 +588,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Sound with more than two channels comes in the order of WAVE files, also from Vorbis, and `VorbisEncoder` takes it so. Vorbis
-  files put behind each other play whole when their channels and sample rates are the same.
+  files put behind each other play whole when their channels and sample rates are the same. The portable decoder of MP3 comes before
+  the one that `WithWindowsAudio()` adds.
 - TIFF pages of 1, 2 or 4 bits a sample decode many times as fast (a 35-megapixel one-bit page in 12 ms instead of
   165 on the development host), and LZW data, in TIFF and GIF, about twice as fast.
 - Resizing is three to four times as fast at 8 and 16 bits. The horizontal filter now adds its taps in four partial

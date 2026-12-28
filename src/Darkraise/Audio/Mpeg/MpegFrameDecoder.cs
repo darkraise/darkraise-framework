@@ -3,10 +3,13 @@ namespace Darkraise.Audio.Mpeg;
 /// <summary>Decodes the frames of MPEG audio, of which each may need those before it.</summary>
 internal sealed class MpegFrameDecoder
 {
-    /// <summary>How many frames before one have to be decoded for it to be right.</summary>
-    internal const int FramesBefore = 12;
-
     internal const int MostSamples = 1152;
+
+    /// <summary>
+    /// How many frames before one have to be decoded for it to be right: as many as may hold a part of its bits, and two more.
+    /// </summary>
+    /// <param name="samples">How many samples a frame has. The shorter ones can be as small as 24 bytes.</param>
+    internal static int FramesBefore(int samples) => samples < MostSamples ? 26 : 12;
 
     private readonly MpegLayer12 _lower = new();
     private readonly MpegLayer3 _third = new();
@@ -93,5 +96,24 @@ internal sealed class MpegFrameDecoder
                     target[i..],
                     header.Channels
                 );
+    }
+
+    /// <summary>Makes two channels of one, or one of two, for the frames that are not like the first.</summary>
+    /// <param name="samples">The samples, with room for two channels.</param>
+    /// <param name="from">How many channels they have.</param>
+    /// <param name="to">How many they shall have.</param>
+    internal static void Mix(Span<float> samples, int from, int to)
+    {
+        int length = samples.Length / 2;
+        if (from < to)
+        {
+            for (int i = length - 1; i >= 0; i--)
+                samples[2 * i] = samples[2 * i + 1] = samples[i];
+        }
+        else if (from > to)
+        {
+            for (int i = 0; i < length; i++)
+                samples[i] = (samples[2 * i] + samples[2 * i + 1]) / 2;
+        }
     }
 }

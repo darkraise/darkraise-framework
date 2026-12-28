@@ -91,7 +91,7 @@ internal sealed class FlacStream : AudioStream
                 continue;
             }
 
-            if (_pendingCount == 0 && !DecodeNext(cancellationToken))
+            if (_pendingCount == 0 && !TryGo(DecodeNext, done, cancellationToken))
                 break;
             int count = _silence > 0 ? 0 : Math.Min(_pendingCount, wanted - done);
             Convert(destination.Slice(done * channels, count * channels));

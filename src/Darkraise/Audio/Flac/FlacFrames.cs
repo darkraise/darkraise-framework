@@ -57,6 +57,7 @@ internal sealed class FlacFrames(IByteSource source, AudioLimits limits, FlacStr
     /// <summary>Decodes the frame that begins at a place; null when none does that is whole.</summary>
     internal Frame? TryDecode(long offset)
     {
+        long tried = 0;
         for (int wanted = 1 << 15; ; wanted *= 2)
         {
             ReadOnlySpan<byte> data = _window.At(offset, wanted);
@@ -69,11 +70,13 @@ internal sealed class FlacFrames(IByteSource source, AudioLimits limits, FlacStr
                 return new Frame(header, offset, length);
             }
 
-            _waste -= samples + data.Length;
-            if (_waste < 0)
-                throw new MalformedFileException("The FLAC file is damaged in too many places.");
+            tried += samples + data.Length;
             if (!isCut || data.Length < wanted)
-                return null;
+            {
+                _waste -= tried;
+                return _waste >= 0 ? null : throw new MalformedFileException("The FLAC file is damaged in too many places.");
+            }
+
             if (wanted >= limits.MaxPacketBytes)
                 throw new AudioLimitExceededException($"A frame has more than {limits.MaxPacketBytes} bytes.");
         }

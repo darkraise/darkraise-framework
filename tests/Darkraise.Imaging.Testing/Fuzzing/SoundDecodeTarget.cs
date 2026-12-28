@@ -73,6 +73,9 @@ public static class SoundDecodeTarget
         long read = Read(stream, samples, context.CancellationToken);
         if (stream.Info.FrameCount is { } count && read > count)
             throw new InvalidOperationException($"The stream has {read} frames and tells {count}.");
+        stream.Seek(long.MaxValue, context.CancellationToken);
+        if (stream.Info.FrameCount is { } end && stream.Position != end && stream.Position > read)
+            throw new InvalidOperationException($"A seek to the end went to {stream.Position} of {end}.");
         foreach (long frame in (long[])[read / 2, read * 7 / 8, read / 3])
         {
             stream.Seek(frame, context.CancellationToken);

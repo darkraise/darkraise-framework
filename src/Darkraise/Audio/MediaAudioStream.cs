@@ -48,7 +48,7 @@ internal sealed class MediaAudioStream : AudioStream
         int channels = Info.Channels,
             wanted = destination.Length / channels,
             done = 0;
-        while (done < wanted && (_silence > 0 || _pendingCount > 0 || DecodeNext(cancellationToken)))
+        while (done < wanted && (_silence > 0 || _pendingCount > 0 || TryGo(DecodeNext, done, cancellationToken)))
         {
             Span<float> target = destination[(done * channels)..(wanted * channels)];
             if (_silence > 0)
@@ -76,7 +76,7 @@ internal sealed class MediaAudioStream : AudioStream
         _silenceLeft = (long)MostSilentSeconds * Info.SampleRate;
         _sound.Approach(frame, cancellationToken);
         _next = frame;
-        return DecodeNext(cancellationToken) ? frame : Math.Clamp(_sound.End, 0, frame);
+        return DecodeNext(cancellationToken) || frame >= _end ? frame : Math.Clamp(_sound.End, 0, frame);
     }
 
     /// <inheritdoc />
@@ -98,7 +98,7 @@ internal sealed class MediaAudioStream : AudioStream
             return isEmpty ? 0 : sound.Told;
         }
 
-        sound.Approach(sound.Told ?? limits.MaxFrames, cancellationToken);
+        sound.Approach(sound.Nearly ?? limits.MaxFrames, cancellationToken);
         long end = 0;
         int packets = 0;
         while (packets < MostPackets && sound.TryNext(cancellationToken))

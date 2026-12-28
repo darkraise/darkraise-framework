@@ -55,6 +55,9 @@ internal sealed class MpegFrameWalker(IByteSource source, long end)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ReadOnlySpan<byte> data = _window.At(at, MpegHeader.Size);
+            // The file has become shorter.
+            if (data.IsEmpty)
+                break;
             int next = data.IndexOf((byte)0xFF);
             if (next < 0)
             {

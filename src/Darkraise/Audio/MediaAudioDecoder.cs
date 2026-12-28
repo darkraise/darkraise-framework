@@ -37,15 +37,26 @@ public sealed class MediaAudioDecoder : IAudioDecoder
             throw new AudioLimitExceededException(
                 $"The file has {source.Length} bytes, and the limit is {limits.MaxInputBytes}."
             );
-        MediaReader reader = MediaReader.Open(source, null, cancellationToken);
+        MediaReader reader = MediaSound.OpenReader(source, limits, cancellationToken);
         try
         {
+            FileFormatException? failure = null;
             IEnumerable<MediaTrack> tracks = reader
                 .Tracks.Where(track => track.Kind == MediaKind.Audio)
                 .OrderBy(track => track.IsDefault ? 0 : 1);
             foreach (MediaTrack track in tracks)
             {
-                if (AudioPacketDecoder.TryCreate(track, options) is { } decoder)
+                AudioPacketDecoder? decoder = null;
+                try
+                {
+                    decoder = AudioPacketDecoder.TryCreate(track, options);
+                }
+                catch (FileFormatException found)
+                {
+                    failure ??= found;
+                }
+
+                if (decoder is not null)
                     return MediaAudioStream.Open(
                         new MediaSound(reader, track, decoder, options, source.Length),
                         source,
@@ -54,6 +65,8 @@ public sealed class MediaAudioDecoder : IAudioDecoder
                     );
             }
 
+            if (failure is not null)
+                throw failure;
             string names = string.Join(", ", tracks.Select(track => track.Codec).Distinct());
             throw new UnsupportedFormatException(
                 names.Length == 0 ? "The file has no sound." : $"The sound of the file is not supported: {names}."
