@@ -12,6 +12,7 @@ public sealed partial class InlineSvgTests
         + "<symbol id=s viewBox='0 0 10 10'><path d='M0 0h10v10h-10z' /></symbol>"
         + "<symbol id=cc viewBox='0 0 10 10' fill=currentColor><path d='M0 0h10v10h-10z' /></symbol>"
         + "<symbol id=nv width=10 height=10><path d='M0 0h30v30h-30z' /></symbol>"
+        + "<symbol id=hs width=10 height=10 style='display: none'><path d='M0 0h30v30h-30z' /></symbol>"
         + "<g id=dn display=none><rect width=20 height=20 /></g><rect id=r width=20 height=20 class=f />"
         + "<rect id=gr width=20 height=20 fill='url(#g)' /><rect id=cl width=20 height=20 clip-path='url(#c)' />"
         + "<svg id=sv width=10 height=10 x=3><rect width=30 height=30 /></svg>"
@@ -28,6 +29,7 @@ public sealed partial class InlineSvgTests
     [InlineData("<use href='#r' fill=red />", "g|rect 20x20 blue")]
     [InlineData("<use xlink:href='#r' />", "g|rect 20x20 blue")]
     [InlineData("<use href='#dn' fill=red />", "g|g none|rect 20x20 red")]
+    [InlineData("<use href='#hs' fill=red />", "g|svg 10x10 red none|path red")]
     [InlineData("<use href='#loop' fill=red />", "g|g|rect 20x20 red")]
     [InlineData("<use href='#zz' fill=red />", "")]
     [InlineData("<use href='#r' visibility=hidden />", "g hidden|rect 20x20 blue hidden")]
@@ -82,6 +84,58 @@ public sealed partial class InlineSvgTests
         string path = Regex.Match(document, "<path[^>]*>").Value;
         Assert.Contains("fill=\"none\" stroke=\"rgb(255, 0, 0)\" stroke-width=\"3px\"", path, StringComparison.Ordinal);
         Assert.Contains("stroke-linecap=\"round\"", document, StringComparison.Ordinal);
+    }
+
+    // Read from Chrome 159's pixels: rules match a copy where the original stands, and it inherits where the use element does.
+    [Theory]
+    [InlineData("<rect id=x style='fill: inherit' />", "fill=red", "rgb(255, 0, 0)")]
+    [InlineData("<rect id=x fill='var(--c)' />", "style='--c: blue'", "rgb(0, 0, 255)")]
+    [InlineData("<rect id=x fill='var(--c, lime)' />", "", "rgb(0, 255, 0)")]
+    [InlineData("<g id=x color=red><rect fill=currentColor /></g>", "color=blue", "rgb(255, 0, 0)")]
+    public void A_copy_takes_values_from_where_it_is_drawn(string original, string use, string fill)
+    {
+        string document = Document($"<svg width=0 height=0>{original}</svg>", $"<use href='#x' {use} />");
+        Assert.Equal(fill, Regex.Match(document, "<rect[^>]* fill=\"([^\"]*)\"").Groups[1].Value);
+    }
+
+    [Fact]
+    public void A_copied_text_is_set_in_the_font_and_place_of_its_use_element()
+    {
+        string document = Document(
+            "<svg width=0 height=0 style='font: 20px box'><text id=x x=100 y=50>ab<tspan>c</tspan></text></svg>",
+            "<use href='#x' style='font: 30px box; text-anchor: middle; letter-spacing: 5px' />"
+        );
+        Assert.Equal("47.5,26 82.5,26 117.5,26", Letters(document));
+    }
+
+    // Chrome's clip paths take a shape or a text that a use element names, and no group.
+    [Theory]
+    [InlineData("<use href='#x' x=5 transform='scale(2)' />", "rect matrix(2 0 0 2 30 10)")]
+    [InlineData("<use href='#x' /><use href='#x' display=none />", "rect translate(10 5)")]
+    [InlineData("<use href='#y' />", "")]
+    [InlineData(
+        "<text transform='translate(20 0)'>a<tspan>b</tspan></text>",
+        "path matrix(1 0 0 1 20 0)|path matrix(1 0 0 1 20 0)"
+    )]
+    public void A_clip_path_holds_the_bare_shapes(string content, string expected)
+    {
+        string document = Document(
+            "",
+            "<defs><rect id=x width=30 height=30 transform='translate(10 5)' /><g id=y><rect /></g>"
+                + $"<clipPath id=k>{content}</clipPath></defs><rect clip-path='url(#k)' />"
+        );
+        string clip = Regex.Match(document, "<clipPath[^>]*>(.*)</clipPath>").Groups[1].Value;
+        Assert.Equal(
+            expected,
+            string.Join(
+                '|',
+                Regex
+                    .Matches(clip, "<(\\w+)([^>]*)>")
+                    .Select(match =>
+                        match.Groups[1].Value + " " + Regex.Match(match.Groups[2].Value, " transform=\"([^\"]*)").Groups[1].Value
+                    )
+            )
+        );
     }
 
     [Theory]

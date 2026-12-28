@@ -39,7 +39,7 @@ internal sealed class SvgTargets(StyleEngine styles)
         for (HtmlElement? at = element; at is not null; at = at.ParentElement)
         {
             styles.Meter?.Step(1);
-            if (at.LocalName != "symbol" && styles.GetComputedStyle(at).Get(Display) is CssKeyword { Name: "none" })
+            if (styles.GetComputedStyle(at).Get(Display) is CssKeyword { Name: "none" })
                 return true;
         }
         return false;

@@ -23,6 +23,7 @@ internal sealed partial class InlineSvg
     private static readonly CssProperty TextAnchor = CssProperties.Find("text-anchor")!;
     private static readonly CssProperty DominantBaseline = CssProperties.Find("dominant-baseline")!;
     private static readonly CssProperty AlignmentBaseline = CssProperties.Find("alignment-baseline")!;
+    private static readonly CssProperty Opacity = CssProperties.Find("opacity")!;
     private static readonly CssProperty WhiteSpace = CssProperties.Find("white-space")!;
 
     // The text directly in one element.
@@ -32,7 +33,9 @@ internal sealed partial class InlineSvg
         FontHandle Font,
         TextSpacing Spacing,
         float Scale,
-        float Drop
+        float Drop,
+        int? Parent,
+        bool KeepsSpace
     );
 
     // A letter after white space is collapsed, and where the page's x, y, dx and dy lists put it.
@@ -60,19 +63,25 @@ internal sealed partial class InlineSvg
 
     private readonly record struct TextRun(TextPart Part, string Text, float X, float Y);
 
-    private void WriteText(HtmlElement text, Vector2 view, string[] handed)
+    private void WriteText(HtmlElement text, ComputedStyle style, Vector2 view, string[] handed)
     {
         var content = new TextContent();
-        ReadText(content, text, view, depth: 0);
-        if (content.EndsInSpace && content.Letters.Count > 0 && !KeepsSpace(content.Parts[content.Letters[^1].Part]))
+        if (_clip is not null && style.Get(Display) is CssKeyword { Name: "none" })
+            return;
+        ReadText(content, text, style, view, parent: null);
+        if (content.EndsInSpace && content.Letters.Count > 0 && !content.Parts[content.Letters[^1].Part].KeepsSpace)
         {
             content.Letters.RemoveAt(content.Letters.Count - 1);
             content.Text.Length--;
         }
         List<TextRun> runs = Place(content);
-        _builder.Append("<g");
-        string[] own = WriteAttributes(text, view, handed);
-        _builder.Append('>');
+        string[] own = handed;
+        if (_clip is null)
+        {
+            _builder.Append("<g");
+            own = WriteAttributes(text, style, view, handed);
+            _builder.Append('>');
+        }
         for (int from = 0, to; from < runs.Count && _builder.Length <= SvgDocument.MaxBytes; from = to)
         {
             TextPart part = runs[from].Part;
@@ -88,66 +97,77 @@ internal sealed partial class InlineSvg
             }
             if (data.Length == 0)
                 continue;
-            Inheritance? has = _has;
-            _has = InheritedIn(part.Element, text);
             if (!IsVisible(part.Style))
-            {
-                _has = has;
                 continue;
-            }
             _builder.Append("<path");
             Attribute("d", data.ToString());
             foreach (CssProperty property in Paint)
                 if (property.Name != "opacity")
                     Attribute(property.Name, PaintText(part.Style, property));
+            if (OpacityIn(content, part) is < 1 and var opacity)
+                Attribute(Opacity.Name, Number(opacity));
             WriteHanded(part.Element, part.Style, view, own, isText: true);
-            _has = has;
-            if (!IsVisible(_styles.GetComputedStyle(text)))
+            if (_clip is { } clip)
+                Transform(MatrixOf(text, style, view) * clip);
+            else if (!IsVisible(style))
                 Attribute(Visibility.Name, "visible");
             _builder.Append("/>");
         }
-        _builder.Append("</g>");
+        if (_clip is null)
+            _builder.Append("</g>");
     }
 
-    // What an element inside a copied text has.
-    private Inheritance? InheritedIn(HtmlElement element, HtmlElement text) =>
-        _has is null || element == text || element.ParentElement is not { } parent
-            ? _has
-            : Inherit(_styles.GetComputedStyle(element), InheritedIn(parent, text)!);
+    // An opacity inside a text is of its letters, as in Chrome; that of the text itself is of the group around them.
+    private static float OpacityIn(TextContent content, TextPart part)
+    {
+        float opacity = 1;
+        for (TextPart at = part; at.Parent is { } parent; at = content.Parts[parent])
+            opacity *= OpacityOf(at.Style, Opacity);
+        return opacity;
+    }
 
-    private void ReadText(TextContent content, HtmlElement element, Vector2 view, int depth)
+    private void ReadText(TextContent content, HtmlElement element, ComputedStyle style, Vector2 view, int? parent, int depth = 0)
     {
         int first = content.Letters.Count;
         int part = content.Parts.Count;
-        content.Parts.Add(PartOf(element));
-        bool keeps = KeepsSpace(content.Parts[part]);
+        content.Parts.Add(PartOf(element, style, parent, parent is { } p && content.Parts[p].KeepsSpace));
+        if (element.HasAttribute("rotate") || element.HasAttribute("textlength"))
+            Report("The rotate and textLength attributes of SVG text are ignored.");
+        ComputedStyle? around = _around;
+        _around = around is null ? null : style;
         for (HtmlNode? node = element.FirstChild; node is not null; node = node.NextSibling)
         {
             _styles.Meter?.Step(1);
             if (node is HtmlTextNode text)
-                AddLetters(content, Transformed(text.Text, content.Parts[part].Style), part, keeps);
+                AddLetters(content, Transformed(text.Text, style), part, content.Parts[part].KeepsSpace);
             else if (node is HtmlElement { LocalName: "textpath" })
                 Report("SVG text on a path is not shown.");
             else if (
                 node is HtmlElement { LocalName: "tspan" or "a" } inner
                 && depth < WebLimits.MaxTreeDepth
-                && _styles.GetComputedStyle(inner).Get(Display) is not CssKeyword { Name: "none" }
+                && StyleOf(inner) is var inside
+                && inside.Get(Display) is not CssKeyword { Name: "none" }
             )
-                ReadText(content, inner, view, depth + 1);
+                ReadText(content, inner, inside, view, part, depth + 1);
         }
+        _around = around;
         if (element.LocalName == "a")
             return;
         // A letter's own element places it before the elements around that one do.
-        double fontSize = content.Parts[part].Style.FontSize;
         Span<Letter> letters = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(content.Letters)[first..];
         List<float> At(string name) =>
-            SvgReader.Lengths(element.GetAttributeValue(name), SvgGeometry.Basis(name, view), fontSize, MostLetters);
+            SvgReader.Lengths(element.GetAttributeValue(name), SvgGeometry.Basis(name, view), style.FontSize, MostLetters);
         (List<float> xs, List<float> ys, List<float> dxs, List<float> dys) = (At("x"), At("y"), At("dx"), At("dy"));
-        int most = Math.Min(letters.Length, Math.Max(Math.Max(xs.Count, ys.Count), Math.Max(dxs.Count, dys.Count)));
+        int most = Math.Max(Math.Max(xs.Count, ys.Count), Math.Max(dxs.Count, dys.Count));
         _styles.Meter?.Step(xs.Count + ys.Count + dxs.Count + dys.Count);
-        for (int i = 0; i < most; i++)
+        // A place is of a character, which can be two letters.
+        for (int i = 0, at = 0; i < most && at < letters.Length; i++, at++)
         {
-            ref Letter letter = ref letters[i];
+            if (i > 0 && at + first < content.Text.Length && char.IsLowSurrogate(content.Text[at + first]))
+                at++;
+            if (at == letters.Length)
+                break;
+            ref Letter letter = ref letters[at];
             if (i < xs.Count)
                 letter.X ??= xs[i];
             if (i < ys.Count)
@@ -187,13 +207,15 @@ internal sealed partial class InlineSvg
             _ => text,
         };
 
-    private static bool KeepsSpace(TextPart part) =>
-        part.Element.GetAttributeValue("xml:space") == "preserve"
-        || part.Style.Get(WhiteSpace) is CssKeyword { Name: "pre" or "pre-wrap" or "break-spaces" };
-
-    private TextPart PartOf(HtmlElement element)
+    private TextPart PartOf(HtmlElement element, ComputedStyle style, int? parent, bool keepsSpace)
     {
-        ComputedStyle style = _styles.GetComputedStyle(element);
+        keepsSpace = element.GetAttributeValue("xml:space") switch
+        {
+            null => keepsSpace,
+            "preserve" => true,
+            _ => false,
+        };
+        keepsSpace |= style.Get(WhiteSpace) is CssKeyword { Name: "pre" or "pre-wrap" or "break-spaces" };
         FontQuery asked = LayoutContext.QueryOf(style);
         float size = Math.Clamp(asked.Size, LeastFontSize, MostFontSize);
         float scale = asked.Size / size;
@@ -202,7 +224,7 @@ internal sealed partial class InlineSvg
         TextSpacing spacing = TextSpacing.Of(style);
         if (scale > 0)
             spacing = new TextSpacing(spacing.Letter / scale, spacing.Word / scale);
-        return new TextPart(element, style, font, spacing, scale, BaselineDrop(style, metrics) * scale);
+        return new TextPart(element, style, font, spacing, scale, BaselineDrop(style, metrics) * scale, parent, keepsSpace);
     }
 
     // How far below the line the page names the letters' own baseline is; as in Chrome, from the element's own font.

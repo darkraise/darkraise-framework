@@ -78,15 +78,10 @@ internal static class StyleComputer
         ),
     ];
 
-    // What places and sizes an svg's shape where a rule or the style attribute sets it, in place of the shape's attributes;
-    // then what an svg's shape inherits, from its use element where one draws it.
+    // What places and sizes an svg's shape where a rule or the style attribute sets it, in place of the shape's attributes.
     internal static readonly CssProperty[] SvgPlacing =
     [
-        .. (
-            "x y width height cx cy r rx ry transform transform-origin translate rotate scale "
-            + "color fill stroke stroke-width fill-opacity stroke-opacity fill-rule clip-rule stroke-linecap stroke-linejoin "
-            + "stroke-miterlimit stroke-dasharray stroke-dashoffset visibility"
-        )
+        .. "x y width height cx cy r rx ry transform transform-origin translate rotate scale"
             .Split(' ')
             .Select(name => CssProperties.Find(name)!),
     ];

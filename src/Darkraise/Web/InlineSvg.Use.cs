@@ -11,26 +11,29 @@ namespace Darkraise.Web;
 // knows no symbol, sees one svg only, and would give the copy the paint of the place it was copied from.
 internal sealed partial class InlineSvg
 {
-    private static readonly CssProperty Color = CssProperties.Find("color")!;
-
-    // What a copy inherits from its use element, unless a rule or an attribute of its own sets it.
-    private static readonly CssProperty[] Inherited =
-    [
-        Color,
-        Fill,
-        Stroke,
-        CssProperties.Find("stroke-width")!,
-        .. Handed,
-        Visibility,
-    ];
-
     private static readonly HashSet<string> UsePlacing = ["x", "y", "width", "height", "href", "xlink:href"];
 
-    private sealed record Inheritance(CssValue[] Values, CssColor Color);
+    // Inside a copy, the style of what is around the element being written.
+    private ComputedStyle? _around;
 
-    // Inside a copy, what the element being written has and what the element around it has.
-    private Inheritance? _has;
-    private Inheritance? _around;
+    // What moves the shapes written straight into a clip path, which holds no groups; null elsewhere.
+    private Matrix3x2? _clip;
+
+    private ComputedStyle StyleOf(HtmlElement element) =>
+        _around is { } around ? _styles.StyleOfCopy(element, around) : _styles.GetComputedStyle(element);
+
+    // What a use element inside a clip path may name (CSS Masking §6.1).
+    private static readonly HashSet<string> ClipShapes =
+    [
+        "path",
+        "rect",
+        "circle",
+        "ellipse",
+        "line",
+        "polygon",
+        "polyline",
+        "text",
+    ];
 
     // Copies of copies multiply: the most elements one svg draws through use elements.
     private const int MostCopied = 100_000;
@@ -43,31 +46,7 @@ internal sealed partial class InlineSvg
     private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
     private readonly List<string> _named = [];
 
-    private CssValue ValueOf(ComputedStyle style, CssProperty property) =>
-        _has is { } has && Array.IndexOf(Inherited, property) is >= 0 and int i ? has.Values[i] : style.Get(property);
-
-    private CssColor ColorOf(ComputedStyle style, CssValue value)
-    {
-        if (_has is not { } has || value is not CssColorValue color)
-            return style.ResolveColor(value);
-        style.Step(color.Size);
-        return color.Resolve(has.Color, style.UsesDarkScheme);
-    }
-
-    private static Inheritance InheritanceOf(ComputedStyle style) =>
-        new([.. Inherited.Select(style.Get)], style.ResolveColor(null));
-
-    private static Inheritance Inherit(ComputedStyle style, Inheritance around)
-    {
-        if (!Inherited.Any(style.IsDeclared))
-            return around;
-        return new Inheritance(
-            [.. Inherited.Select((property, i) => style.IsDeclared(property) ? style.Get(property) : around.Values[i])],
-            style.IsDeclared(Color) ? style.ResolveColor(null) : around.Color
-        );
-    }
-
-    private void WriteUse(HtmlElement use, Vector2 view, string[] handed, int depth)
+    private void WriteUse(HtmlElement use, ComputedStyle style, Vector2 view, string[] handed, int depth)
     {
         string address = (use.GetAttributeValue("href") ?? use.GetAttributeValue("xlink:href") ?? "").Trim();
         if (!address.StartsWith('#'))
@@ -78,10 +57,18 @@ internal sealed partial class InlineSvg
         }
         if (_targets.Find(_root.OwnerDocument, address[1..]) is not { } target || _copied.Contains(target) || Holds(target, use))
             return;
-        ComputedStyle style = _styles.GetComputedStyle(use);
-        _builder.Append("<g");
-        string[] own = WriteAttributes(use, view, handed);
         (float x, float y) = (Place("x", view.X), Place("y", view.Y));
+        if (_clip is { } clip)
+        {
+            if (!ClipShapes.Contains(target.LocalName) || style.Get(Display) is CssKeyword { Name: "none" })
+                return;
+            _clip = Matrix3x2.CreateTranslation(x, y) * MatrixOf(use, style, view) * clip;
+            WriteCopy(target, use, style, view, handed, depth);
+            _clip = clip;
+            return;
+        }
+        _builder.Append("<g");
+        string[] own = WriteAttributes(use, style, view, handed);
         _builder.Append('>');
         bool moved = (x, y) != (0, 0);
         if (moved)
@@ -90,12 +77,7 @@ internal sealed partial class InlineSvg
             Attribute("transform", $"translate({Number(x)} {Number(y)})");
             _builder.Append('>');
         }
-        (Inheritance? has, Inheritance? around) = (_has, _around);
-        _around = _has ??= InheritanceOf(style);
-        _copied.Add(target);
-        WriteElement(target, view, own, depth + 1, use);
-        _copied.RemoveAt(_copied.Count - 1);
-        (_has, _around) = (has, around);
+        WriteCopy(target, use, style, view, own, depth);
         _builder.Append(moved ? "</g></g>" : "</g>");
 
         float Place(string name, float whole) =>
@@ -104,9 +86,19 @@ internal sealed partial class InlineSvg
                 : SvgReader.Length(use.GetAttributeValue(name), whole, style.FontSize) ?? 0;
     }
 
+    private void WriteCopy(HtmlElement target, HtmlElement use, ComputedStyle style, Vector2 view, string[] handed, int depth)
+    {
+        ComputedStyle? around = _around;
+        _around = style;
+        _copied.Add(target);
+        WriteElement(target, view, handed, depth + 1, use);
+        _copied.RemoveAt(_copied.Count - 1);
+        _around = around;
+    }
+
     private bool IsPastCopies()
     {
-        if (_has is null || ++_written <= MostCopied)
+        if (_around is null || ++_written <= MostCopied)
             return false;
         Report("An SVG draws more than 100,000 elements through use elements: the rest are not shown.");
         return true;
@@ -124,11 +116,11 @@ internal sealed partial class InlineSvg
     }
 
     // The size a use element gives the symbol or svg it names, else what that has of its own.
-    private Vector2 SizeOf(HtmlElement symbol, HtmlElement use, Vector2 view)
+    private Vector2 SizeOf(HtmlElement symbol, ComputedStyle style, HtmlElement use, Vector2 view)
     {
         float Length(string name, float whole) =>
-            SvgReader.Length(use.GetAttributeValue(name), whole, _styles.GetComputedStyle(use).FontSize)
-            ?? SvgReader.Length(symbol.GetAttributeValue(name), whole, _styles.GetComputedStyle(symbol).FontSize)
+            SvgReader.Length(use.GetAttributeValue(name), whole, _around!.FontSize)
+            ?? SvgReader.Length(symbol.GetAttributeValue(name), whole, style.FontSize)
             ?? whole;
         return new Vector2(Length("width", view.X), Length("height", view.Y));
     }

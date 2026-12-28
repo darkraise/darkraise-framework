@@ -101,12 +101,13 @@ not being known), SVG's mixed-case names restored, and `style`, `script` and `fo
 `text` and `tspan` are written as the outlines of their letters, which the text measurer gives (`TryWriteOutline`), so they are
 drawn in the page's fonts and in their place among the shapes: with `x`, `y`, `dx` and `dy` lists, `text-anchor`,
 `dominant-baseline`, `alignment-baseline`, letter and word spacing, `text-transform` and each part's own fill and stroke. Left
-out are `textPath` (reported), `rotate`, `textLength`, `baseline-shift`, `text-decoration` and right-to-left anchoring; a gradient's
+out are `textPath`, `rotate` and `textLength` (reported), `baseline-shift`, `text-decoration`, `paint-order` and right-to-left anchoring; a gradient's
 box is that of each part, an emoji has one colour, and the letters are not hit or measured by `getBBox()`. The text of an SVG
 file is not shown, and reported. A `use` element is written as a group holding a copy of what it
-names by `#id` in any inline svg of the page, a `symbol` or `svg` in the size it gives, with the paint it hands down (`color`
-for `currentcolor` too); a value of `inherit` or `var()` in the copy, and its fonts, are those of its own place, and dashes
-along a `pathLength` are not scaled there. A gradient or `clipPath` of another inline svg that is displayed is written along.
+names by `#id` in any inline svg of the page, a `symbol` or `svg` in the size it gives, styled by the rules of its own place
+and by what the `use` element hands down (custom properties, fonts and `currentcolor` included); dashes along a `pathLength`
+are not scaled in a copy from another svg, and a nested `svg` is always clipped to its size. Inside a `clipPath`, which holds no
+groups, a `use` or `text` is written as the bare shapes. A gradient or `clipPath` of another inline svg that is displayed is written along.
 The `svg` is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
 to and focused as other elements are (`SvgDrawing`, in the layout module's README).
 

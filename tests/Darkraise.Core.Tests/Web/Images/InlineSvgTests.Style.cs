@@ -47,6 +47,27 @@ public sealed partial class InlineSvgTests
     }
 
     [Fact]
+    public void A_rule_takes_a_clip_path_attribute_away()
+    {
+        string document = Serialized(
+            "<svg width=10 height=10><path id=a clip-path=\"url('#c')\" /><path id=b clip-path='url(#c)' style='clip-path: none' /></svg>",
+            out _
+        );
+        Assert.Equal("path id=a clip-path=url(#c)|path id=b", Parts(document));
+    }
+
+    // The rasterizer would scale them again.
+    [Fact]
+    public void Dashes_scaled_along_a_path_length_come_without_it()
+    {
+        string document = Serialized(
+            "<svg width=200 height=10><path id=a pathLength=10 stroke-dasharray='1 1' d='M0 5h200' /></svg>",
+            out _
+        );
+        Assert.Equal("path id=a d=M0 5h200 stroke-dasharray=20,20", Parts(document));
+    }
+
+    [Fact]
     public void Paint_properties_are_inherited_from_a_group_and_from_the_html_around()
     {
         string document = Serialized(

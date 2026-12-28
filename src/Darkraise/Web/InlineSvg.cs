@@ -95,6 +95,7 @@ internal sealed partial class InlineSvg
         .. Handed.Select(property => property.Name),
         StopColor.Name,
         StopOpacity.Name,
+        ClipPath.Name,
         Display.Name,
         Visibility.Name,
     ];
@@ -156,7 +157,7 @@ internal sealed partial class InlineSvg
         Attribute("width", Number(Math.Max(0, _width)));
         Attribute("height", Number(Math.Max(0, _height)));
         var size = new Vector2(_width, _height);
-        string[] handed = WriteAttributes(_root, size, HandedAtFirst);
+        string[] handed = WriteAttributes(_root, _styles.GetComputedStyle(_root), size, HandedAtFirst);
         _builder.Append('>');
         Vector2 view = ViewIn(_root, _width, _height);
         WriteChildren(_root, view, handed, depth: 1);
@@ -170,10 +171,9 @@ internal sealed partial class InlineSvg
         SvgReader.View(svg.GetAttributeValue("viewBox"), svg.GetAttributeValue("preserveAspectRatio"), width, height)?.Size
         ?? new Vector2(width, height);
 
-    private Vector2 ViewIn(HtmlElement svg, Vector2 outer)
+    private static Vector2 ViewIn(HtmlElement svg, ComputedStyle style, Vector2 outer)
     {
-        double fontSize = _styles.GetComputedStyle(svg).FontSize;
-        float Length(string name, float whole) => SvgReader.Length(svg.GetAttributeValue(name), whole, fontSize) ?? whole;
+        float Length(string name, float whole) => SvgReader.Length(svg.GetAttributeValue(name), whole, style.FontSize) ?? whole;
         return ViewIn(svg, Length("width", outer.X), Length("height", outer.Y));
     }
 
@@ -204,34 +204,35 @@ internal sealed partial class InlineSvg
             return;
         if (IsPastCopies())
             return;
-        (Inheritance? has, Inheritance? around) = (_has, _around);
-        if (has is not null)
-            (_has, _around) = (Inherit(_styles.GetComputedStyle(element), has), has);
+        ComputedStyle style = StyleOf(element);
         if (element.LocalName == "text")
-            WriteText(element, view, handed);
+            WriteText(element, style, view, handed);
         else if (element.LocalName == "use")
-            WriteUse(element, view, handed, depth);
+            WriteUse(element, style, view, handed, depth);
         else
         {
             bool sized = use is not null && element.LocalName is "symbol" or "svg";
             string name = element.LocalName == "symbol" ? "svg" : ElementName(element.LocalName);
             _builder.Append('<').Append(name);
-            string[] own = WriteAttributes(element, view, handed, sized);
+            string[] own = WriteAttributes(element, style, view, handed, sized);
             Vector2 inner = view;
             if (sized && use is not null)
             {
-                Vector2 size = SizeOf(element, use, view);
+                Vector2 size = SizeOf(element, style, use, view);
                 Attribute("width", Number(Math.Max(0, size.X)));
                 Attribute("height", Number(Math.Max(0, size.Y)));
                 inner = ViewIn(element, size.X, size.Y);
             }
             else if (element.LocalName == "svg")
-                inner = ViewIn(element, view);
+                inner = ViewIn(element, style, view);
             _builder.Append('>');
+            (ComputedStyle? around, Matrix3x2? clip) = (_around, _clip);
+            _around = around is null ? null : style;
+            _clip = element.LocalName == "clippath" ? Matrix3x2.Identity : null;
             WriteChildren(element, inner, own, depth + 1);
+            (_around, _clip) = (around, clip);
             _builder.Append("</").Append(name).Append('>');
         }
-        (_has, _around) = (has, around);
     }
 
     private void Report(string issue)
@@ -241,23 +242,24 @@ internal sealed partial class InlineSvg
     }
 
     // Writes an element's attributes, inside an element that wrote the given values of Handed; what its own children are in.
-    private string[] WriteAttributes(HtmlElement element, Vector2 view, string[] handed, bool sized = false)
+    private string[] WriteAttributes(HtmlElement element, ComputedStyle style, Vector2 view, string[] handed, bool sized = false)
     {
         bool root = element == _root;
-        ComputedStyle style = _styles.GetComputedStyle(element);
-        bool moves = !root && SvgGeometry.Moves(style);
+        bool moves = !root && (SvgGeometry.Moves(style) || _clip is { IsIdentity: false });
+        // SvgDrawing's length of the outline has scaled the dashes: a rasterizer that reads pathLength would do it again.
+        bool scalesDashes = DashScale(element, style) != 1;
         foreach (HtmlAttribute attribute in element.Attributes)
         {
             _styles.Meter?.Step(1 + attribute.Value.Length / CharactersPerStep);
             string name = attribute.Name;
             if (
                 name is "style" or "class" or "xmlns"
-                || element.LocalName == "text" && name is not ("id" or "transform" or "clip-path")
+                || element.LocalName == "text" && name is not ("id" or "transform")
                 || PaintNames.Contains(name)
-                || name == ClipPath.Name && style.Get(ClipPath) is CssUrl
+                || name == "pathlength" && scalesDashes
                 || (root || sized) && name is "width" or "height"
                 || element.LocalName == "use" && UsePlacing.Contains(name)
-                || name == "id" && _has is not null
+                || name == "id" && _around is not null
                 || moves && name == "transform"
                 || !root
                     && CssProperties.Find(name) is { } geometry
@@ -269,8 +271,6 @@ internal sealed partial class InlineSvg
                 _ids.Add(attribute.Value);
             else if (name is "href" or "xlink:href" && element.LocalName is "lineargradient" or "radialgradient")
                 Name(attribute.Value.Trim());
-            else if (name == ClipPath.Name && attribute.Value.Trim() is ['u', 'r', 'l', '(', .. var address, ')'])
-                Name(address.Trim(' ', '"', '\''));
             Attribute(AttributeName(name), attribute.Value);
         }
         foreach (CssProperty property in Paint)
@@ -279,7 +279,7 @@ internal sealed partial class InlineSvg
         handed = WriteHanded(element, style, view, handed);
         if (element.LocalName == "stop")
         {
-            CssColor color = ColorOf(style, style.Get(StopColor));
+            CssColor color = style.ResolveColor(style.Get(StopColor));
             Attribute(StopColor.Name, Opaque(color));
             Attribute(StopOpacity.Name, Number(OpacityOf(style, StopOpacity) * AlphaOf(color)));
         }
@@ -294,21 +294,23 @@ internal sealed partial class InlineSvg
                 && length is { } value
             )
                 Attribute(property.Name, Number(value));
-        if (
-            moves
-            && MatrixOf(element, style, view) is { IsIdentity: false } m
-            && float.IsFinite(m.GetDeterminant() + m.M31 + m.M32)
-        )
-            Attribute(
-                "transform",
-                $"matrix({Number(m.M11)} {Number(m.M12)} {Number(m.M21)} {Number(m.M22)} {Number(m.M31)} {Number(m.M32)})"
-            );
-        if (element.LocalName != "symbol" && style.Get(Display) is CssKeyword { Name: "none" })
+        if (moves)
+            Transform(MatrixOf(element, style, view) * (_clip ?? Matrix3x2.Identity));
+        if (style.Get(Display) is CssKeyword { Name: "none" })
             Attribute(Display.Name, "none");
         // A part of what is hidden can be visible again.
         if (!IsVisible(style) || !IsVisibleAround(element))
             Attribute(Visibility.Name, PaintText(style, Visibility));
         return handed;
+    }
+
+    private void Transform(Matrix3x2 m)
+    {
+        if (!m.IsIdentity && float.IsFinite(m.GetDeterminant() + m.M31 + m.M32))
+            Attribute(
+                "transform",
+                $"matrix({Number(m.M11)} {Number(m.M12)} {Number(m.M21)} {Number(m.M22)} {Number(m.M31)} {Number(m.M32)})"
+            );
     }
 
     private string[] WriteHanded(HtmlElement element, ComputedStyle style, Vector2 view, string[] handed, bool isText = false)
@@ -317,7 +319,8 @@ internal sealed partial class InlineSvg
         for (int i = 0; i < Handed.Length; i++)
         {
             // Letters are filled by their own outlines' winding, whatever fill-rule says.
-            string text = isText && Handed[i].Name == "fill-rule" ? "nonzero" : HandedText(element, style, Handed[i], view);
+            string text =
+                isText && Handed[i].Name is "fill-rule" or "clip-rule" ? "nonzero" : HandedText(element, style, Handed[i], view);
             if (text == own[i])
                 continue;
             if (own == handed)
@@ -336,9 +339,9 @@ internal sealed partial class InlineSvg
                 return Number(OpacityOf(style, property) * AlphaOf(style, Fill));
             case "stroke-opacity":
                 return Number(OpacityOf(style, property) * AlphaOf(style, Stroke));
-            case "stroke-dashoffset" when ValueOf(style, property) is CssNumeric offset:
+            case "stroke-dashoffset" when style.Get(property) is CssNumeric offset:
                 return Number(UserUnits(offset, style, view) * DashScale(element, style));
-            case "stroke-dasharray" when ValueOf(style, property) is CssValueList list:
+            case "stroke-dasharray" when style.Get(property) is CssValueList list:
                 float scale = DashScale(element, style);
                 _styles.Meter?.Step(list.Items.Count);
                 float[] dashes = [.. list.Items.Select(dash => UserUnits((CssNumeric)dash, style, view) * scale)];
@@ -358,7 +361,7 @@ internal sealed partial class InlineSvg
     private float DashScale(HtmlElement element, ComputedStyle style)
     {
         if (
-            ValueOf(style, DashArray) is not CssValueList
+            style.Get(DashArray) is not CssValueList
             || SvgReader.Length(element.GetAttributeValue("pathLength"), 0, 0) is not { } length
             || !(length > 0)
             || Drawing.LengthOf(element) is not { } drawn
@@ -367,11 +370,11 @@ internal sealed partial class InlineSvg
         return drawn / length;
     }
 
-    private float OpacityOf(ComputedStyle style, CssProperty property) =>
-        ValueOf(style, property) is CssNumeric value ? (float)Math.Clamp(value.Resolve(style.Lengths, 1), 0, 1) : 1;
+    private static float OpacityOf(ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssNumeric value ? (float)Math.Clamp(value.Resolve(style.Lengths, 1), 0, 1) : 1;
 
-    private float AlphaOf(ComputedStyle style, CssProperty paint) =>
-        ValueOf(style, paint) is CssColorValue color ? AlphaOf(ColorOf(style, color)) : 1;
+    private static float AlphaOf(ComputedStyle style, CssProperty paint) =>
+        style.Get(paint) is CssColorValue color ? AlphaOf(style.ResolveColor(color)) : 1;
 
     private static float AlphaOf(CssColor color) => (float)Math.Round(color.ToBytes().A / 255.0, 3);
 
@@ -388,29 +391,29 @@ internal sealed partial class InlineSvg
                 return own;
             if (element.LocalName == "use")
                 Report("transform-box: fill-box has no box for an SVG use element.");
-            else if (_has is not null)
+            else if (_around is not null)
                 Report("transform-box: fill-box has no box inside an SVG use element.");
         }
         return SvgGeometry.Transform(style, SvgReader.Transform(element.GetAttributeValue("transform")), view, null);
     }
 
-    private bool IsVisible(ComputedStyle style) => ValueOf(style, Visibility) is CssKeyword { Name: "visible" };
+    private static bool IsVisible(ComputedStyle style) => style.Get(Visibility) is CssKeyword { Name: "visible" };
 
     private bool IsVisibleAround(HtmlElement element) =>
         _around is { } around
-            ? around.Values[^1] is CssKeyword { Name: "visible" }
+            ? IsVisible(around)
             : element.ParentElement is not { } parent || IsVisible(_styles.GetComputedStyle(parent));
 
     // The host's rasterizer is given a paint server's address unquoted.
     private string PaintText(ComputedStyle style, CssProperty property)
     {
-        CssValue value = ValueOf(style, property);
+        CssValue value = style.Get(property);
         if (value is CssUrl url)
         {
             Name(url.Address);
             return $"url({url.Address})";
         }
-        return value is CssColorValue ? Opaque(ColorOf(style, value)) : CssValueWriter.Write(property, value, style);
+        return value is CssColorValue ? Opaque(style.ResolveColor(value)) : CssValueWriter.Write(property, value, style);
     }
 
     // An attribute XML can hold: a name, unprefixed or in the xlink or xml namespace.

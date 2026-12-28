@@ -52,6 +52,7 @@ public sealed class StyleEngine : IDisposable
         "stroke-opacity",
         "fill-rule",
         "clip-rule",
+        "clip-path",
         "stroke-linecap",
         "stroke-linejoin",
         "stroke-miterlimit",
@@ -86,6 +87,7 @@ public sealed class StyleEngine : IDisposable
         "stroke-opacity",
         "fill-rule",
         "clip-rule",
+        "clip-path",
         "stroke-linecap",
         "stroke-linejoin",
         "stroke-miterlimit",
@@ -338,6 +340,22 @@ public sealed class StyleEngine : IDisposable
         return style;
     }
 
+    // The styles of elements drawn by an svg use element, by the style of what is around the copy.
+    private readonly Dictionary<(HtmlElement Element, ComputedStyle Parent), ComputedStyle> _copies = [];
+
+    // The style of an element inside a copy of it: the rules of its own place, what it inherits from the copy's (SVG 2
+    // §5.6.2). Kept until the next restyle.
+    internal ComputedStyle StyleOfCopy(HtmlElement element, ComputedStyle parent)
+    {
+        Update();
+        if (_rules is null)
+            return parent;
+        Context.Meter?.Step(1);
+        if (!_copies.TryGetValue((element, parent), out ComputedStyle? style))
+            _copies[(element, parent)] = style = ComputeElement(element, parent, isRoot: false);
+        return style;
+    }
+
     // The style of an element after Update(), for layout; null for one outside the document.
     internal ComputedStyle? StyleOf(HtmlElement element) =>
         _styles.TryGetValue(element, out ElementStyle? data) ? data.Style : null;
@@ -481,6 +499,7 @@ public sealed class StyleEngine : IDisposable
         _styleBytes = 0;
         _hidden = null;
         _shared.Clear();
+        _copies.Clear();
         _varBudget.Reset();
         Context.Siblings!.Clear();
         Dictionary<HtmlElement, ElementStyle> styles = _allDirty

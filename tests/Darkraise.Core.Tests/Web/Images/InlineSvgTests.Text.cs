@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Darkraise.Layout.Text;
+using Darkraise.Web;
 
 namespace Darkraise.Tests.Web.Images;
 
@@ -44,6 +46,9 @@ public sealed partial class InlineSvgTests
     [InlineData("<text x='1 2 3' y=0>a<tspan x=50>b</tspan>c</text>", "1,-16 50,-16 3,-16")]
     [InlineData("<text x=0 y=0>\n   a\n   b </text>", "0,-16 40,-16")]
     [InlineData("<text x=0 y=0 xml:space=preserve>  a\n b</text>", "40,-16 100,-16")]
+    [InlineData("<text x=10 y=20 xml:space=preserve>a <tspan>b  c</tspan></text>", "10,4 50,4 110,4")]
+    [InlineData("<g xml:space=preserve><text x=0 y=0>  a  b</text></g>", "0,-16 40,-16")]
+    [InlineData("<text x='10 60 110 160' y=20>a&#x1F600;b</text>", "10,4 60,4 110,4")]
     [InlineData("<text x=0 y=0 class=u>a\u00df</text>", "0,-16 20,-16 40,-16")]
     [InlineData(
         "<text>a<tspan style='display:none'>xx</tspan><tspan style='visibility:hidden'>y</tspan>b</text>",
@@ -100,6 +105,48 @@ public sealed partial class InlineSvgTests
             paints
         );
         Assert.DoesNotContain(issues, message => message.StartsWith("SVG text", StringComparison.Ordinal));
+    }
+
+    // Chrome 159 draws the letters of this at a half, 0.05 and 0.025.
+    [Fact]
+    public void An_opacity_inside_a_text_is_of_its_letters()
+    {
+        string document = Serialized(
+            TextStyle + "<text opacity=.5>a<tspan opacity=.1>b<tspan style='opacity: .5'>c</tspan></tspan></text></svg>",
+            out _
+        );
+        Assert.Matches("<g [^>]*opacity=\"0.5\"", document);
+        Assert.Equal(
+            ["", "0.1", "0.05"],
+            Regex
+                .Matches(document, "<path [^>]*>")
+                .Select(path => Regex.Match(path.Value, " opacity=\"([^\"]*)\"").Groups[1].Value)
+        );
+    }
+
+    [Theory]
+    [InlineData("<text rotate=45>a</text>")]
+    [InlineData("<text>a<tspan textLength=200>b</tspan></text>")]
+    public void Attributes_of_text_that_do_nothing_are_reported(string text)
+    {
+        Serialized(TextStyle + text + "</svg>", out string[] issues);
+        Assert.Contains("The rotate and textLength attributes of SVG text are ignored.", issues);
+    }
+
+    // A script can move a space to a new place at every frame.
+    [Fact]
+    public void Outlines_without_letters_are_let_go_too()
+    {
+        ITextMeasurer measurer = Options(new RecordingRasterizer()).TextMeasurer;
+        var outlines = new SvgTextOutlines(measurer);
+        FontHandle font = measurer.ResolveFont(new FontQuery(["box"], 20, 400, FontSlant.Normal));
+        int most = 0;
+        for (int i = 0; i < 200_000; i++)
+        {
+            outlines.PathOf(new(font, " ", default, i, 0, 1));
+            most = Math.Max(most, outlines.Count);
+        }
+        Assert.InRange(most, 1_000, 70_000);
     }
 
     [Fact]

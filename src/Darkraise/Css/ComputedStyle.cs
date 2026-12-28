@@ -42,8 +42,7 @@ public sealed class ComputedStyle
     // The properties of StyleComputer.SvgPlacing the cascade set, as bits.
     internal int DeclaredPlacing { private get; init; }
 
-    // Whether the cascade sets one of StyleComputer.SvgPlacing: a rule, the style attribute or, for a paint property, the
-    // attribute of its name.
+    // Whether a rule or the style attribute sets one of StyleComputer.SvgPlacing, so that the attribute of its name does not.
     internal bool IsDeclared(CssProperty property)
     {
         if (DeclaredPlacing == 0)
