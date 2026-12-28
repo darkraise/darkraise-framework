@@ -286,9 +286,9 @@ past either end does nothing, so the page is never left that way, and `go(0)` as
 `ResizeObserver` and `IntersectionObserver` measure in a frame, after its animation callbacks, and only when the layout, a
 style or a scroll offset changed. Sizes come first: a callback that resizes what is deeper in the document is told again in
 the same frame, any other size waits for the next one and the window hears of it (`ResizeObserver loop completed with
-undelivered notifications.`). An `IntersectionObserver` takes `root`, `rootMargin` and `threshold`; it compares upright
-boxes, so what a rotated clip leaves is approximate, `scrollMargin` is read and not applied, and `trackVisibility` and
-`delay` do nothing.
+undelivered notifications.`). An `IntersectionObserver` takes `root`, `rootMargin`, `scrollMargin` and `threshold`; it
+compares upright boxes, so what a rotated clip leaves is approximate, and `trackVisibility` and `delay` do nothing. What a
+closed `details` hides is neither in view nor measured.
 
 `CSS.supports` answers for what this renderer reads, not for what Chrome does. An idle callback runs in the time an update
 has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto` has `randomUUID` alone, from

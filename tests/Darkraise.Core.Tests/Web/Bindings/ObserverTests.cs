@@ -120,6 +120,8 @@ public sealed class ObserverTests
     [InlineData(" -10px  ", "-10px -10px -10px -10px")]
     [InlineData("", "0px 0px 0px 0px")]
     [InlineData("10.7px 3.2%", "10px 3.2% 10px 3.2%")]
+    [InlineData("-1.2px -0.5px", "-2px -1px -2px -1px")]
+    [InlineData("1e1px +5PX .5px", "10px 5px 0px 5px")]
     public void A_margin_is_read(string margin, string expected)
     {
         using Scripted.Page page = Scripted.Open("");
@@ -281,6 +283,73 @@ public sealed class ObserverTests
         Assert.Equal(
             "TypeError: Failed to execute 'observe' on 'ResizeObserver': Failed to read the 'box' property from 'ResizeObserverOptions': The provided value 'x' is not a valid enum value of type ResizeObserverBoxOptions.",
             page.Throws("r.observe(document.body, { box: 'x' })")
+        );
+    }
+
+    // Margins in percent are whole pixels, and a scroll margin widens what scrolls: the scrollers around a target and the root.
+    [Theory]
+    [InlineData("{ rootMargin: '-0.3%' }", "overflow:auto", 0, "t true 0.9702 0,0,100,100 2,1,98,99 2,1,796,598")]
+    [InlineData("{ scrollMargin: '50px' }", "overflow:hidden", 120, "t true 0.3 0,120,100,100 0,120,100,30 0,0,800,600")]
+    [InlineData("{ scrollMargin: '50px' }", "overflow:clip", 120, "t false 0 0,120,100,100 0,0,0,0 0,0,800,600")]
+    [InlineData(
+        "{ scrollMargin: '50%' }",
+        "overflow:auto;border:5px solid",
+        120,
+        "t true 0.3 5,125,100,100 5,125,100,30 0,0,800,600"
+    )]
+    [InlineData("{ scrollMargin: '2.9%' }", "overflow:auto", 101, "t true 0.01 0,101,100,100 0,101,100,1 0,0,800,600")]
+    [InlineData("{ scrollMargin: '-10px' }", "overflow:auto", 0, "t true 0.64 0,0,100,100 10,10,80,80 0,0,800,600")]
+    [InlineData("{ scrollMargin: '50px' }", "height:auto", 620, "t true 0.3 0,620,100,100 0,620,100,30 0,0,800,600")]
+    [InlineData(
+        "{ root: $('s'), scrollMargin: '30%', rootMargin: '50%' }",
+        "overflow:auto;border:5px solid",
+        120,
+        "t true 0.9 5,125,100,100 5,125,100,90 -45,-45,200,200"
+    )]
+    [InlineData("{ root: $('s'), scrollMargin: '50px' }", "", 120, "t false 0 0,120,100,100 0,0,0,0 0,0,100,100")]
+    public void Margins_widen_the_root_and_what_scrolls(string options, string style, int above, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(
+            $"<style>body{{margin:0}}</style><div id=s style='width:100px;height:100px;{style}'><div style='height:{above}px'></div>"
+                + "<div id=t style='width:100px;height:100px'></div></div>",
+            Script + $"sight('', {options}, 't');"
+        );
+        page.Settle();
+        Assert.Equal(expected, page.Eval("text()"));
+    }
+
+    [Fact]
+    public void What_a_closed_details_element_hides_is_neither_in_view_nor_measured()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>body{margin:0}</style><details id=d><summary id=sum style='height:20px'></summary><div id=t style='width:100px;height:100px'></div></details>",
+            Script + "sight('', {}, 't'); size('size ', {}, 't'); size('', {}, 'sum');"
+        );
+        page.Settle();
+        Assert.Equal("sum 0,0,800,20 800x20 800x20; t false 0 0,0,0,0 0,0,0,0 0,0,0,0", page.Eval("text()"));
+        Run(page, "$('d').open = true");
+        Assert.Equal("size t 0,0,100,100 100x100 100x100; t true 1 0,20,100,100 0,20,100,100 0,0,800,600", page.Eval("text()"));
+        Run(page, "$('d').open = false");
+        Assert.Equal("t false 0 0,0,0,0 0,0,0,0 0,0,0,0", page.Eval("text()"));
+    }
+
+    [Fact]
+    public void Options_are_an_object_and_thresholds_are_floats()
+    {
+        using Scripted.Page page = Scripted.Open("<p id=p></p>", Script);
+        Assert.Equal("0.30000001192092896", page.Eval("new IntersectionObserver(() => {}, { threshold: .3 }).thresholds"));
+        Assert.Equal("0", page.Eval("new IntersectionObserver(() => {}, null).thresholds"));
+        Assert.Equal(
+            "TypeError: Failed to construct 'IntersectionObserver': The provided value is not of type 'IntersectionObserverInit'.",
+            page.Throws("new IntersectionObserver(() => {}, 5)")
+        );
+        Assert.Equal(
+            "TypeError: Failed to execute 'observe' on 'ResizeObserver': The provided value is not of type 'ResizeObserverOptions'.",
+            page.Throws("new ResizeObserver(() => {}).observe(p, 5)")
+        );
+        Assert.Equal(
+            "SyntaxError: Failed to construct 'IntersectionObserver': rootMargin must be specified in pixels or percent.",
+            page.Throws("new IntersectionObserver(() => {}, { rootMargin: '5.px' })")
         );
     }
 }

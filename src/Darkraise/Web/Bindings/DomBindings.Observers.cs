@@ -41,6 +41,10 @@ internal sealed partial class DomBindings
             : arguments[0].ObjectOrNull as JsFunction
                 ?? throw JsException.Type($"Failed to construct '{type}': parameter 1 is not of type 'Function'.");
 
+    // A dictionary of options; null for none given.
+    private static JsObject? Options(JsValue given, string refusal) =>
+        given.IsNullish ? null : given.ObjectOrNull ?? throw JsException.Type(refusal);
+
     private static HtmlElement Observed(ReadOnlySpan<JsValue> arguments, string method, string type)
     {
         RequireArguments(arguments, 1, method, type);
@@ -219,7 +223,14 @@ internal sealed partial class DomBindings
             (observer, target, options) =>
             {
                 string box = "content-box";
-                if (options.ObjectOrNull?.Get("box") is { IsUndefined: false } given)
+                if (
+                    Options(
+                        options,
+                        "Failed to execute 'observe' on 'ResizeObserver': The provided value is not of type 'ResizeObserverOptions'."
+                    )
+                        ?.Get("box") is
+                    { IsUndefined: false } given
+                )
                     box = Text(Realm, given);
                 if (box is not ("content-box" or "border-box" or "device-pixel-content-box"))
                     throw JsException.Type(
@@ -228,6 +239,19 @@ internal sealed partial class DomBindings
                 observer.Observe(target, box);
             }
         );
+    }
+
+    // Whether an element is in what a closed details element hides, which is laid out: nothing is told of its size, and it
+    // is not in view.
+    private static bool IsHidden(HtmlElement element)
+    {
+        for (HtmlElement? inner = element; inner?.ParentElement is { } outer; inner = outer)
+        {
+            Heap.Step();
+            if (outer.LocalName == "details" && !outer.HasAttribute("open") && !IsFirstSummary(inner))
+                return true;
+        }
+        return false;
     }
 
     private readonly record struct ElementSizes(LayoutRect Content, (float Width, float Height) Border);
@@ -291,7 +315,7 @@ internal sealed partial class DomBindings
                             "device-pixel-content-box" => DevicePixels(sizes.Content),
                             _ => (sizes.Content.Width, sizes.Content.Height),
                         };
-                        if (size == watch.Size)
+                        if (size == watch.Size || IsHidden(target))
                             continue;
                         int depth = DepthOf(target);
                         if (depth <= reached || isLate)
@@ -402,7 +426,10 @@ internal sealed partial class DomBindings
         SightMargin[] margin = new SightMargin[4];
         SightMargin[] scrollMargin = new SightMargin[4];
         double[] thresholds = [0];
-        if (Argument(arguments, 1).ObjectOrNull is { } options)
+        if (
+            Options(Argument(arguments, 1), $"{Failed}The provided value is not of type 'IntersectionObserverInit'.") is
+            { } options
+        )
         {
             JsValue given = options.Get("root");
             if (!given.IsNullish)
@@ -443,7 +470,8 @@ internal sealed partial class DomBindings
 
         void Add(JsValue value)
         {
-            double level = Operations.ToNumber(Realm, value);
+            // Kept as a float, which scripts see.
+            double level = (float)Operations.ToNumber(Realm, value);
             if (!double.IsFinite(level))
                 throw JsException.Type(
                     $"Failed to construct '{SightType}': Failed to read the 'threshold' property from 'IntersectionObserverInit': The provided double value is non-finite."
@@ -458,17 +486,25 @@ internal sealed partial class DomBindings
     // One to four lengths in whole pixels or percentages, as margin has them: top, right, bottom and left.
     private SightMargin[] ReadMargin(string text, string name)
     {
+        const string Blanks = " \t\n\f\r";
         Heap.StepText(text.Length);
-        string[] parts = text.Split([' ', '\t', '\n', '\f', '\r'], 5, StringSplitOptions.RemoveEmptyEntries);
-        var read = new SightMargin[Math.Min(parts.Length, 4)];
-        for (int i = 0; i < read.Length; i++)
+        var read = new List<SightMargin>(4);
+        ReadOnlySpan<char> rest = text.AsSpan().Trim(Blanks);
+        while (!rest.IsEmpty)
         {
-            string part = parts[i];
-            bool isPercent = part.EndsWith('%');
+            if (read.Count == 4)
+                throw Refused($"Extra text found at the end of {name}.");
+            int end = rest.IndexOfAny(Blanks);
+            ReadOnlySpan<char> part = end < 0 ? rest : rest[..end];
+            rest = rest[part.Length..].TrimStart(Blanks);
+            bool isPercent = part.EndsWith("%");
+            if (!isPercent && !part.EndsWith("px", StringComparison.OrdinalIgnoreCase))
+                throw Refused($"{name} must be specified in pixels or percent.");
+            part = part[..^(isPercent ? 1 : 2)];
             if (
-                !isPercent && !part.EndsWith("px", StringComparison.OrdinalIgnoreCase)
+                part.EndsWith(".")
                 || !double.TryParse(
-                    part.AsSpan(0, part.Length - (isPercent ? 1 : 2)),
+                    part,
                     NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
                     CultureInfo.InvariantCulture,
                     out double value
@@ -476,17 +512,15 @@ internal sealed partial class DomBindings
                 || !double.IsFinite(value)
             )
                 throw Refused($"{name} must be specified in pixels or percent.");
-            read[i] = new SightMargin(isPercent ? value : Math.Truncate(value), isPercent);
+            read.Add(new SightMargin(isPercent ? value : Math.Floor(value), isPercent));
         }
-        if (parts.Length > 4)
-            throw Refused($"Extra text found at the end of {name}.");
-        return read.Length switch
+        return read.Count switch
         {
             0 => new SightMargin[4],
             1 => [read[0], read[0], read[0], read[0]],
             2 => [read[0], read[1], read[0], read[1]],
             3 => [read[0], read[1], read[2], read[1]],
-            _ => read,
+            _ => [.. read],
         };
 
         JsException Refused(string message) => Realm.DomException("SyntaxError", $"Failed to construct '{SightType}': {message}");
@@ -557,7 +591,7 @@ internal sealed partial class DomBindings
     // rotation makes of them.
     private static Sight SightOf(DocumentLayout layout, HtmlElement target, DomSightObserver observer)
     {
-        if (layout.BorderBox(target) is not { } box)
+        if (layout.BorderBox(target) is not { } box || IsHidden(target))
             return default;
         var root = observer.Root as HtmlElement;
         LayoutRect? seen = box;
@@ -581,23 +615,43 @@ internal sealed partial class DomBindings
                 isBelow = true;
                 break;
             }
-            seen = Meet(Meet(seen, OverflowClip(layout, around, outer)), PathClip(layout, around, outer));
+            LayoutRect? clip = OverflowClip(layout, around, outer);
+            if (clip is { } scrolled && outer.IsScrollContainer)
+                clip = Widened(scrolled, observer.ScrollMargin);
+            seen = Meet(Meet(seen, clip), PathClip(layout, around, outer));
             if (outer.IsOutOfFlow)
                 (until, isEscaped) = (outer.ContainingBlock, outer.ContainingBlock is null);
         }
         if (!isBelow)
             return default;
         LayoutRect bounds;
+        bool isScrolled = root is null;
         if (root is null)
             bounds = new LayoutRect(0, 0, layout.ViewportWidth, layout.ViewportHeight);
         else if (layout.BoxOf(root) is { } rootBox)
+        {
+            isScrolled = rootBox.IsScrollContainer;
             bounds = OverflowClip(layout, root, rootBox) is not null
                 ? layout.Placed(root, PaddingBox(rootBox))
                 : layout.BorderBox(root) ?? default;
+        }
         else
             return default;
-        bounds = observer.Widened(bounds);
-        return Meet(seen, bounds) is { } met ? new Sight(bounds, box, met, IsSeen: true) : new Sight(bounds, box, default, false);
+        bounds = Widened(bounds, observer.Margin);
+        LayoutRect reach = isScrolled ? Widened(bounds, observer.ScrollMargin) : bounds;
+        return Meet(seen, reach) is { } met ? new Sight(bounds, box, met, IsSeen: true) : new Sight(bounds, box, default, false);
+    }
+
+    private static LayoutRect Widened(LayoutRect box, SightMargin[] margin)
+    {
+        float left = margin[3].Of(box.Width);
+        float top = margin[0].Of(box.Height);
+        return new LayoutRect(
+            box.X - left,
+            box.Y - top,
+            Math.Max(0, box.Width + left + margin[1].Of(box.Width)),
+            Math.Max(0, box.Height + top + margin[2].Of(box.Height))
+        );
     }
 
     // Two boxes' common part, which has no area where they only touch; null where they do not.
@@ -737,7 +791,8 @@ internal sealed class DomResizeObserver(JsObject prototype, JsFunction callback)
 /// <summary>A side of the margin around an observer's root.</summary>
 internal readonly record struct SightMargin(double Value, bool IsPercent)
 {
-    public float Of(float length) => (float)(IsPercent ? Value * length / 100 : Value);
+    // In whole pixels, as Chrome has it.
+    public float Of(float length) => (float)(IsPercent ? Math.Truncate(Value * length / 100) : Value);
 }
 
 internal sealed class DomSightObserver(JsObject prototype, JsFunction callback) : DomObserver(prototype, callback)
@@ -785,18 +840,6 @@ internal sealed class DomSightObserver(JsObject prototype, JsFunction callback) 
         while (level < Levels.Length && (float)Levels[level] <= ratio)
             level++;
         return level;
-    }
-
-    public LayoutRect Widened(LayoutRect root)
-    {
-        float left = Margin[3].Of(root.Width);
-        float top = Margin[0].Of(root.Height);
-        return new LayoutRect(
-            root.X - left,
-            root.Y - top,
-            Math.Max(0, root.Width + left + Margin[1].Of(root.Width)),
-            Math.Max(0, root.Height + top + Margin[2].Of(root.Height))
-        );
     }
 
     public void Add(Realm realm, DomEntry entry) => (_records ??= new JsArray(realm.ArrayPrototype)).Append(entry.AsValue());
