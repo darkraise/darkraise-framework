@@ -57,6 +57,10 @@ internal sealed partial class Compiler
             case TemplateLiteral template:
                 CompileTemplate(template);
                 return;
+            case TemplateObjectExpression template:
+                _f.TemplateSites.Add(new TemplateSite([.. template.Cooked], [.. template.Raw]));
+                Code.Emit(OpCode.TemplateObject, 1, _f.TemplateSites.Count - 1);
+                return;
             case ArrayExpression array:
                 CompileArray(array);
                 return;

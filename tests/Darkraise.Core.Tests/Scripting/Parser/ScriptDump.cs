@@ -80,6 +80,9 @@ internal static class ScriptDump
             case NewTargetExpression:
                 text.Append("new.target");
                 break;
+            case TemplateObjectExpression texts:
+                text.Append("(texts ").AppendJoin(' ', texts.Raw.Select(raw => $"\"{raw}\"")).Append(')');
+                break;
             case TemplateLiteral template:
             {
                 text.Append("(template");

@@ -52,6 +52,7 @@ internal sealed partial class Compiler
         public readonly List<PropertyKey> Keys = [];
         public readonly Dictionary<string, int> KeyIndex = new(StringComparer.Ordinal);
         public readonly List<FunctionTemplate> Functions = [];
+        public readonly List<TemplateSite> TemplateSites = [];
         public readonly List<JsValue[]> Environments = [];
         public readonly Dictionary<Binding, Location> Locations = [];
         public readonly List<Control> Controls = [];
@@ -205,6 +206,7 @@ internal sealed partial class Compiler
             Constants = [.. f.Constants],
             Keys = [.. f.Keys],
             Functions = [.. f.Functions],
+            TemplateSites = [.. f.TemplateSites],
             Environments = [.. f.Environments],
             PositionPcs = f.Code.PositionPcs,
             PositionOffsets = f.Code.PositionOffsets,

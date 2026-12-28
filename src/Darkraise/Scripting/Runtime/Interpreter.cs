@@ -654,6 +654,9 @@ internal sealed partial class Interpreter(Realm realm)
                     pc += 2;
                     break;
                 }
+                case OpCode.TemplateObject:
+                    s[sp++] = t.TemplateSites[code[pc++]].GetTexts(realm).AsValue();
+                    break;
                 case OpCode.NewPrivateName:
                     Heap.Allocate(Heap.ObjectBytes);
                     s[sp++] = JsValue.From(

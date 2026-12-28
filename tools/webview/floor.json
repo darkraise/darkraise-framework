@@ -95,7 +95,7 @@
   },
   "js": {
     "excludedSyntax": [
-      "generator", "async generator", "module", "with", "tagged template", "new Function", "import.meta",
+      "generator", "async generator", "module", "with", "new Function", "import.meta",
       "top-level await",
       "regexp flag d", "regexp flag v", "hashbang", "bigint"
     ],

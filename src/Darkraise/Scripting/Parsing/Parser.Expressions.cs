@@ -1,3 +1,5 @@
+using Darkraise.Scripting.Runtime;
+
 namespace Darkraise.Scripting.Parsing;
 
 internal sealed partial class Parser
@@ -400,7 +402,10 @@ internal sealed partial class Parser
                     break;
                 }
                 case TokenKind.Template:
-                    throw Error("Tagged templates are not supported", _token.Start);
+                    if (chain)
+                        throw Error("Invalid tagged template on optional chain", _token.Start);
+                    expression = ParseTaggedTemplate(expression, start);
+                    break;
                 default:
                     return chain ? Finish(new ChainExpression(expression), start) : expression;
             }
@@ -636,8 +641,36 @@ internal sealed partial class Parser
     private TemplateLiteral ParseTemplate()
     {
         Token start = _token;
-        List<string> quasis = [_token.Value!];
+        List<string> quasis = [];
         List<Expression> expressions = [];
+        ParseTemplateParts(part => quasis.Add(part.Value ?? throw part.TemplateError!), expressions);
+        return Finish(new TemplateLiteral(quasis, expressions), start);
+    }
+
+    // tag`…`: a call of the tag with the template's texts and its values.
+    private CallExpression ParseTaggedTemplate(Expression tag, in Token start)
+    {
+        Token template = _token;
+        List<string?> cooked = [];
+        List<string> raw = [];
+        List<Expression> expressions = [];
+        ParseTemplateParts(
+            part =>
+            {
+                Heap.Allocate(Heap.StringBytes(part.End - part.Start));
+                cooked.Add(part.Value);
+                raw.Add(_lexer.RawTemplate(part));
+            },
+            expressions
+        );
+        expressions.Insert(0, Finish(new TemplateObjectExpression(cooked, raw), template));
+        return Finish(new CallExpression(tag, expressions, optional: false), start);
+    }
+
+    private void ParseTemplateParts(Action<Token> addPart, List<Expression> expressions)
+    {
+        Token start = _token;
+        addPart(_token);
         bool tail = _token.TemplateTail;
         Next();
         bool allowIn = _allowIn;
@@ -652,12 +685,11 @@ internal sealed partial class Parser
                     ? Error("Unterminated template literal", start.Start)
                     : Unexpected(_token);
             _token = _lexer.RescanTemplate(_token);
-            quasis.Add(_token.Value!);
+            addPart(_token);
             tail = _token.TemplateTail;
             Next();
         }
         _allowIn = allowIn;
-        return Finish(new TemplateLiteral(quasis, expressions), start);
     }
 
     // ( expression ), or an arrow function's parameters.

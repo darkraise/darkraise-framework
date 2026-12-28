@@ -124,6 +124,7 @@ internal enum OpCode
     Decrement,
     ToText, // value → string
     TemplateConcat, // [count] strings… → string
+    TemplateObject, // [site] → the array a tagged template at that place gives each time
 
     // Control.
     Jump, // [target]

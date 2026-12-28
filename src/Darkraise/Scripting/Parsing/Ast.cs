@@ -491,6 +491,17 @@ internal sealed class TemplateLiteral(List<string> quasis, List<Expression> expr
     public override IEnumerable<Node?> Children() => Expressions;
 }
 
+// The array of texts a tagged template gives its function, one per place in the source: its first argument.
+internal sealed class TemplateObjectExpression(List<string?> cooked, List<string> raw) : Expression
+{
+    // Null where the text has an escape that means nothing.
+    public List<string?> Cooked { get; } = cooked;
+
+    public List<string> Raw { get; } = raw;
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
 internal sealed class ArrayExpression(List<Expression?> elements) : Expression
 {
     // Null for a hole; a SpreadElement for ...x.

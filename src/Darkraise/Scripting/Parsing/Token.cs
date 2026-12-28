@@ -136,6 +136,9 @@ internal struct Token
     // The identifier's name, the string's or template part's value, or the regular expression's pattern.
     public string? Value;
 
+    // Why a template part has no value: an escape in it that only a tagged template may hold.
+    public ScriptSyntaxException? TemplateError;
+
     // The regular expression's flags.
     public string? Flags;
 

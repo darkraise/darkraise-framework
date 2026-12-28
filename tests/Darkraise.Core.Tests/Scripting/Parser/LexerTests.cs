@@ -191,7 +191,6 @@ public sealed class LexerTests
     [InlineData("'\\x4'", "Invalid hexadecimal escape sequence", 1, 2)]
     [InlineData("'\\u{110000}'", "Undefined Unicode code-point", 1, 2)]
     [InlineData("\\u0030a", "Invalid Unicode escape sequence", 1, 1)]
-    [InlineData("`\\01`", "Octal escape sequences are not allowed in template strings", 1, 2)]
     public void Malformed_tokens_fail_where_they_start(string source, string message, int line, int column)
     {
         ScriptSyntaxException error = Assert.Throws<ScriptSyntaxException>(() => Tokens(source));

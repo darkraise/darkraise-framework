@@ -647,6 +647,7 @@ internal sealed class Lexer
     private void ReadTemplatePart(ref Token token)
     {
         int start = _position - 1;
+        token.TemplateError = null;
         _buffer.Clear();
         int runStart = _position;
         while (true)
@@ -671,7 +672,7 @@ internal sealed class Lexer
             if (c == '\\')
             {
                 _buffer.Append(_source, runStart, _position - runStart);
-                ReadEscape(template: true, ref token);
+                ReadTemplateEscape(ref token);
                 runStart = _position;
                 continue;
             }
@@ -690,7 +691,35 @@ internal sealed class Lexer
             _position++;
         }
         token.Kind = TokenKind.Template;
-        token.Value = _buffer.ToString();
+        token.Value = token.TemplateError is null ? _buffer.ToString() : null;
+    }
+
+    // Keeps the first malformed escape for the parser, which knows whether the template is tagged, and reads on.
+    private void ReadTemplateEscape(ref Token token)
+    {
+        int start = _position;
+        bool isLast = start + 1 >= _source.Length;
+        if (token.TemplateError is null || isLast || IsLineTerminator(_source[start + 1]))
+        {
+            try
+            {
+                ReadEscape(template: true, ref token);
+                return;
+            }
+            catch (ScriptSyntaxException e) when (!isLast)
+            {
+                token.TemplateError = e;
+            }
+        }
+        _position = start + 2;
+    }
+
+    // A template part's own text, its CR and CRLF being LF as in its value.
+    public string RawTemplate(in Token part)
+    {
+        int start = part.Start + 1;
+        string text = _source[start..(part.End - (part.TemplateTail ? 1 : 2))];
+        return text.Contains('\r') ? text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n') : text;
     }
 
     // From the backslash; appends the escape's value to the buffer.
