@@ -29,6 +29,7 @@ public abstract class MediaWriter : IDisposable
     private readonly List<ReadOnlyMemory<byte>> _codecData = [];
     private Stream? _owned;
     private bool _hasPackets;
+    private bool _hasFailed;
     private bool _isFinished;
     private bool _isDisposed;
 
@@ -83,22 +84,12 @@ public abstract class MediaWriter : IDisposable
     public static MediaWriter CreateFile(string path, MediaWriteOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        string extension = Path.GetExtension(path).ToLowerInvariant();
-        MediaFormat format = extension switch
-        {
-            ".mp4" or ".m4a" or ".m4v" or ".mov" => MediaFormat.Mp4,
-            ".mkv" or ".mka" or ".webm" => MediaFormat.Matroska,
-            ".ts" => MediaFormat.MpegTs,
-            ".ogg" or ".oga" or ".opus" => MediaFormat.Ogg,
-            ".ivf" => MediaFormat.Ivf,
-            _ => throw new ArgumentException("The name of the file does not tell the container.", nameof(path)),
-        };
-        // Asking for the file alone fails before anything is cut off that is being read. Others may read what is written.
-        using (new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) { }
-        var stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1 << 16);
+        MediaFormat format =
+            FormatOf(path) ?? throw new ArgumentException("The name of the file does not tell the container.", nameof(path));
+        FileStream stream = OpenFile(path);
         try
         {
-            MediaWriter writer = Create(stream, format, options, extension == ".webm");
+            MediaWriter writer = Create(stream, format, options, IsWeb(path));
             writer._owned = stream;
             return writer;
         }
@@ -107,6 +98,32 @@ public abstract class MediaWriter : IDisposable
             stream.Dispose();
             throw;
         }
+    }
+
+    private static bool IsWeb(string path) => Path.GetExtension(path).Equals(".webm", StringComparison.OrdinalIgnoreCase);
+
+    // Whether the file at a path, by its name, can hold a track.
+    internal static bool CanHold(string path, MediaTrack track) =>
+        FormatOf(path) is { } format && CanHold(format, track) && (!IsWeb(path) || MatroskaWriter.IsOfWeb(track));
+
+    // The container that a name tells; null when it tells none.
+    private static MediaFormat? FormatOf(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".mp4" or ".m4a" or ".m4v" or ".mov" => MediaFormat.Mp4,
+            ".mkv" or ".mka" or ".webm" => MediaFormat.Matroska,
+            ".ts" => MediaFormat.MpegTs,
+            ".ogg" or ".oga" or ".opus" => MediaFormat.Ogg,
+            ".ivf" => MediaFormat.Ivf,
+            _ => null,
+        };
+
+    // Makes a file, or empties the one that is there.
+    internal static FileStream OpenFile(string path)
+    {
+        // Asking for the file alone fails before anything is cut off that is being read. Others may read what is written.
+        using (new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) { }
+        return new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1 << 16);
     }
 
     /// <summary>Tells whether a container can hold a track.</summary>
@@ -161,6 +178,7 @@ public abstract class MediaWriter : IDisposable
     public void Write(in MediaPacket packet)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+        CheckWhole();
         if (_isFinished)
             throw new InvalidOperationException("The file is finished.");
         if ((uint)packet.Track >= (uint)_tracks.Count)
@@ -175,7 +193,15 @@ public abstract class MediaWriter : IDisposable
         }
 
         _hasPackets = true;
-        WriteNext(packet);
+        try
+        {
+            WriteNext(packet);
+        }
+        catch (Exception exception) when (exception is not ArgumentException)
+        {
+            _hasFailed = true;
+            throw;
+        }
     }
 
     /// <summary>Copies all that is left in a reader: adds its tracks, and writes their packets.</summary>
@@ -208,7 +234,7 @@ public abstract class MediaWriter : IDisposable
     }
 
     /// <summary>Writes what makes the file whole. Nothing can be written after it.</summary>
-    /// <exception cref="InvalidOperationException">No track was added.</exception>
+    /// <exception cref="InvalidOperationException">No track was added, or writing has failed before.</exception>
     public void Finish()
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
@@ -216,9 +242,17 @@ public abstract class MediaWriter : IDisposable
             return;
         if (_tracks.Count == 0)
             throw new InvalidOperationException("The file has no track.");
+        CheckWhole();
+        _hasFailed = true;
         FinishAll();
-        _isFinished = true;
         Output.Flush();
+        (_hasFailed, _isFinished) = (false, true);
+    }
+
+    private void CheckWhole()
+    {
+        if (_hasFailed)
+            throw new InvalidOperationException("The file could not be written before, and it is not whole.");
     }
 
     /// <inheritdoc />

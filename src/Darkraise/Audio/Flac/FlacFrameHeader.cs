@@ -125,7 +125,7 @@ internal readonly record struct FlacFrameHeader(
         return value;
     }
 
-    private static byte Crc8(ReadOnlySpan<byte> data)
+    internal static byte Crc8(ReadOnlySpan<byte> data)
     {
         const int Polynomial = 0x07;
         int crc = 0;

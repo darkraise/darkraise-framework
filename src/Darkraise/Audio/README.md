@@ -237,11 +237,39 @@ Checked against mutagen and FFmpeg (`tests/assets/verification/conformance/audio
 
 ## Encoding
 
-`WavEncoder.Write(stream, clip, format)` writes 16-bit, 24-bit or float WAV. `VorbisEncoder.Write(stream, clip,
-options)` writes Ogg Vorbis: one block size of 2048, channels coded apart, a type-1 floor on 33 fixed points set from
-each band's level (`Quality` 0 to 1: noise 10 to 35 dB under the band), and residue classes silent, ±1, ±7 and ±127 (two
-passes). The last page's granule position makes the length exact. Its files decode in this decoder and in libvorbis
-(libsndfile) to the same samples; it has no short blocks, so a sharp attack can smear a few milliseconds early.
+`AudioFileWriter` (`Darkraise.Audio.Encoders`) writes sound as FLAC, Opus, AAC or Vorbis. The options name the codec, and the name
+of the file the container: `.flac`, `.ogg`, `.oga`, `.opus`, `.mka`, `.webm`, `.m4a`, `.mp4` or `.ts`, where it holds the codec.
+
+```csharp
+using AudioStream sound = AudioDecoderRegistry.CreateDefault().OpenFile(path);
+AudioFileWriter.Encode(opusPath, sound, new OpusEncoderOptions { BitRate = 128_000 });
+
+using var writer = AudioFileWriter.Create(flacPath, new FlacEncoderOptions(), sampleRate: 44_100, channels: 2);
+writer.Write(new float[2 * 44_100]);
+writer.Finish();
+```
+
+`AudioPacketEncoder.Create(options, sampleRate, channels)` gives packets instead, with a `Track` for a `MediaWriter`: that is how
+sound comes beside a video. Channels come in WAVE order, and the length is exact wherever the container can tell it: MP4, Ogg and
+Matroska for Opus, MP4 for AAC.
+
+- **`FlacEncoderOptions`**: nothing is lost at 16 or 24 bits (`BitsPerSample`). Up to eight channels.
+- **`OpusEncoderOptions`**: for music and all other sound (`BitRate`; 96,000 bits a second for two channels). It takes the same
+  decisions as libopus 1.5.2 for music, bit for bit where that does not use its trained network. The part of Opus for voices is not
+  used, so speech below about 32,000 bits a second and channel sounds better from libopus. Up to eight channels; every rate is
+  converted to 48,000.
+- **`AacEncoderOptions`** (`Darkraise.Audio.Aac`): low complexity (`BitRate`; 128,000 for two channels), with 1, 2, 3, 5, 6 or 8
+  channels; a rate that AAC does not have is converted to the next higher one, at least 8,000 and at most
+  96,000. The encoder is the framework's own. It shapes no noise
+  in time, replaces none, and does not join channels at high frequencies, so below about 48,000 bits a second and channel others sound
+  better. Whoever distributes an application that encodes AAC has to see to the patent licences, as with decoding.
+- **`VorbisEncoderOptions`** (`Darkraise.Audio.Vorbis`): `Quality` 0 to 1 keeps the noise equally far below what is heard, and the bit
+  rate follows (about 110,000 bits a second for two channels at 0.5). `VorbisEncoder.Write` and `Encode` make an Ogg file of a clip.
+
+`AudioResampler` converts between sample rates, piece by piece: a windowed sine with 64 crossings on each side. What a lower rate
+cannot hold is taken out, and in what it keeps the error is below 0.02 percent.
+
+`WavEncoder.Write(stream, clip, format)` writes 16-bit, 24-bit or float WAV.
 
 `SoundAnalysis` gives figures that tell sounds apart: `CentroidHz` (the mean frequency of the power), `DecaySeconds`
 (from the loudest 5 ms to the last within 20 dB of it) and `ClippedSamples`.

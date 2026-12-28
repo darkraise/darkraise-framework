@@ -1,6 +1,6 @@
 namespace Darkraise.Audio.Opus.Celt;
 
-/// <summary>Makes samples of a spectrum: the inverse of a cosine transform whose blocks overlap by 120 samples.</summary>
+/// <summary>Makes samples of a spectrum and back, by a cosine transform whose blocks overlap by 120 samples.</summary>
 internal static class CeltTransform
 {
     internal const int Overlap = 120;
@@ -69,6 +69,78 @@ internal static class CeltTransform
                 before = joined[i];
             joined[i] = window[k] * before - window[i] * next;
             joined[k] = window[i] * before + window[k] * next;
+        }
+    }
+
+    /// <summary>Makes the spectrum of one block.</summary>
+    /// <param name="samples">The samples of the block, and 120 of the next.</param>
+    /// <param name="shift">0 for 960 samples, 1 for half of them and so on.</param>
+    /// <param name="spectrum">Gets the numbers, each so many places behind the one before.</param>
+    /// <param name="stride">How many places.</param>
+    internal static void RunForward(ReadOnlySpan<float> samples, int shift, Span<float> spectrum, int stride)
+    {
+        int length = 1920 >> shift,
+            half = length >> 1,
+            quarter = length >> 2,
+            at = 0;
+        for (int i = 0; i < shift; i++)
+            at += 1920 >> (i + 1);
+        ReadOnlySpan<float> turns = CeltTables.Turns.Slice(at, half),
+            window = CeltTables.Window;
+        ReadOnlySpan<short> order = shift switch
+        {
+            0 => CeltTables.Order480,
+            1 => CeltTables.Order240,
+            2 => CeltTables.Order120,
+            _ => CeltTables.Order60,
+        };
+        Span<float> values = stackalloc float[half];
+        float scale = shift switch
+        {
+            0 => 0.002083333f,
+            1 => 0.004166667f,
+            2 => 0.008333333f,
+            _ => 0.016666667f,
+        };
+        const int Joined = (Overlap + 3) >> 2;
+        for (int i = 0; i < quarter; i++)
+        {
+            int first = Overlap / 2 + 2 * i,
+                last = half - 1 + Overlap / 2 - 2 * i;
+            float real,
+                imaginary;
+            if (i < Joined)
+            {
+                float rise = window[Overlap / 2 + 2 * i],
+                    fall = window[Overlap / 2 - 1 - 2 * i];
+                real = fall * samples[first + half] + rise * samples[last];
+                imaginary = rise * samples[first] - fall * samples[last - half];
+            }
+            else if (i < quarter - Joined)
+            {
+                (real, imaginary) = (samples[last], samples[first]);
+            }
+            else
+            {
+                int k = 2 * (i - (quarter - Joined));
+                float rise = window[k],
+                    fall = window[Overlap - 1 - k];
+                real = -(rise * samples[first - half]) + fall * samples[last];
+                imaginary = fall * samples[first] + rise * samples[last + half];
+            }
+
+            int place = 2 * order[i];
+            values[place] = scale * (real * turns[i] - imaginary * turns[quarter + i]);
+            values[place + 1] = scale * (imaginary * turns[i] + real * turns[quarter + i]);
+        }
+
+        TransformComplex(values, shift);
+        for (int i = 0; i < quarter; i++)
+        {
+            float real = values[2 * i],
+                imaginary = values[2 * i + 1];
+            spectrum[2 * i * stride] = imaginary * turns[quarter + i] - real * turns[i];
+            spectrum[(half - 1 - 2 * i) * stride] = real * turns[quarter + i] + imaginary * turns[i];
         }
     }
 

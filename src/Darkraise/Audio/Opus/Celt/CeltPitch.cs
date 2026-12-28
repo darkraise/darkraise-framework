@@ -1,13 +1,106 @@
 namespace Darkraise.Audio.Opus.Celt;
 
-/// <summary>Finds the pitch and the colour of what was heard, to go on with it where a frame is missing.</summary>
+/// <summary>Finds the pitch and the colour of sound: to go on with it where a frame is missing, and to take it out before encoding.</summary>
 internal static class CeltPitch
 {
     internal const int Most = 720;
+    internal const int MostPeriod = 1024;
+    internal const int LeastPeriod = 15;
     private const int Least = 100;
 
     /// <summary>Finds after how many samples the sound repeats itself.</summary>
     internal static int Find(ReadOnlySpan<float> left, ReadOnlySpan<float> right)
+    {
+        float[] low = Soften(left, right);
+        return Most - Search(low.AsSpan(Most / 2), low, left.Length - Most, Most - Least);
+    }
+
+    /// <summary>Finds after how many samples the sound of a frame repeats itself, and how much.</summary>
+    /// <param name="left">1024 samples before the frame, and its own.</param>
+    /// <param name="right">The same of a second channel; empty when there is none.</param>
+    /// <param name="before">The period of the frame before.</param>
+    /// <param name="gainBefore">How much that one was repeated.</param>
+    internal static (int Period, float Gain) FindPeriod(
+        ReadOnlySpan<float> left,
+        ReadOnlySpan<float> right,
+        int before,
+        float gainBefore
+    )
+    {
+        float[] low = Soften(left, right);
+        int length = left.Length - MostPeriod,
+            period = MostPeriod - Search(low.AsSpan(MostPeriod / 2), low, length, MostPeriod - 3 * LeastPeriod);
+        return FindShorter(low, length / 2, period, before / 2, gainBefore);
+    }
+
+    // The period may be a multiple of the real one.
+    private static (int Period, float Gain) FindShorter(
+        ReadOnlySpan<float> samples,
+        int length,
+        int period,
+        int before,
+        float gainBefore
+    )
+    {
+        const int Farthest = MostPeriod / 2,
+            Nearest = LeastPeriod / 2;
+        ReadOnlySpan<byte> others = [0, 0, 3, 2, 3, 2, 5, 2, 3, 2, 3, 2, 5, 2, 3, 2];
+        ReadOnlySpan<float> own = samples.Slice(Farthest, length);
+        int first = Math.Min(period / 2, Farthest - 1),
+            best = first;
+        Span<float> energies = stackalloc float[Farthest + 1];
+        float energy = CeltMath.Sum(own, own),
+            likeness = CeltMath.Sum(own, samples[(Farthest - first)..]),
+            rolling = energy;
+        energies[0] = energy;
+        for (int i = 1; i <= Farthest; i++)
+        {
+            float into = samples[Farthest - i],
+                outOf = samples[Farthest + length - i];
+            rolling = rolling + into * into - outOf * outOf;
+            energies[i] = Math.Max(0, rolling);
+        }
+
+        float bestLikeness = likeness,
+            bestEnergy = energies[first],
+            firstGain = GainOf(likeness, energy, bestEnergy),
+            gain = firstGain;
+        for (int k = 2; k <= 15; k++)
+        {
+            int next = (2 * first + k) / (2 * k);
+            if (next < Nearest)
+                break;
+            int other =
+                k != 2 ? (2 * others[k] * first + k) / (2 * k)
+                : next + first > Farthest ? first
+                : first + next;
+            likeness = .5f * (CeltMath.Sum(own, samples[(Farthest - next)..]) + CeltMath.Sum(own, samples[(Farthest - other)..]));
+            float nextEnergy = .5f * (energies[next] + energies[other]),
+                nextGain = GainOf(likeness, energy, nextEnergy),
+                bonus = Math.Abs(next - before) <= 1 ? gainBefore
+                : Math.Abs(next - before) <= 2 && 5 * k * k < first ? .5f * gainBefore
+                : 0,
+                threshold = next < 3 * Nearest ? Math.Max(.4f, .85f * firstGain - bonus) : Math.Max(.3f, .7f * firstGain - bonus);
+            if (nextGain > threshold)
+                (bestLikeness, bestEnergy, best, gain) = (likeness, nextEnergy, next, nextGain);
+        }
+
+        bestLikeness = Math.Max(0, bestLikeness);
+        float share = bestEnergy <= bestLikeness ? 1 : bestLikeness / (bestEnergy + 1),
+            later = CeltMath.Sum(own, samples[(Farthest - best + 1)..]),
+            middle = CeltMath.Sum(own, samples[(Farthest - best)..]),
+            earlier = CeltMath.Sum(own, samples[(Farthest - best - 1)..]);
+        int offset =
+            earlier - later > .7f * (middle - later) ? 1
+            : later - earlier > .7f * (middle - earlier) ? -1
+            : 0;
+        return (Math.Max(2 * best + offset, LeastPeriod), Math.Min(share, gain));
+
+        static float GainOf(float likeness, float energy, float other) => likeness / CeltMath.SquareRoot(1 + energy * other);
+    }
+
+    // Halves the rate and evens out the colour, so that the pitch stands out.
+    private static float[] Soften(ReadOnlySpan<float> left, ReadOnlySpan<float> right)
     {
         const int Order = 4;
         const float Share = .8f;
@@ -39,7 +132,7 @@ internal static class CeltPitch
             Share * filter[3],
         ];
         Flatten(low, taps);
-        return Most - Search(low.AsSpan(Most / 2), low, left.Length - Most, Most - Least);
+        return low;
     }
 
     /// <summary>Compares samples with themselves later on.</summary>

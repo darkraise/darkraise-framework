@@ -30,17 +30,17 @@ internal sealed class OpusRangeDecoder
     internal int BitsUsed => _bitCount - (32 - BitOperations.LeadingZeroCount(Range));
 
     /// <summary>The same in eighths of a bit.</summary>
-    internal int EighthsUsed
+    internal int EighthsUsed => CountEighths(_bitCount, Range);
+
+    /// <summary>Tells eighths of a bit from whole ones and the state of a coder.</summary>
+    internal static int CountEighths(int bitCount, uint range)
     {
-        get
-        {
-            ReadOnlySpan<ushort> edges = [35_733, 38_967, 42_495, 46_340, 50_535, 55_109, 60_097, 65_535];
-            int log = 32 - BitOperations.LeadingZeroCount(Range);
-            uint top = Range >> (log - 16);
-            int part = (int)(top >> 12) - 8;
-            part += top > edges[part] ? 1 : 0;
-            return (_bitCount << 3) - ((log << 3) + part);
-        }
+        ReadOnlySpan<ushort> edges = [35_733, 38_967, 42_495, 46_340, 50_535, 55_109, 60_097, 65_535];
+        int log = 32 - BitOperations.LeadingZeroCount(range);
+        uint top = range >> (log - 16);
+        int part = (int)(top >> 12) - 8;
+        part += top > edges[part] ? 1 : 0;
+        return (bitCount << 3) - ((log << 3) + part);
     }
 
     internal void Begin(byte[] data, int start, int length)

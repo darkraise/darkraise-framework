@@ -115,7 +115,10 @@ internal sealed class MediaSound : IDisposable
             // the file does not say.
             long told = MediaTimeBase.Scale(packet.Duration, _track.TimeBase, _frames);
             bool isKnown = packet.Duration > 0 || _reader.Format is MediaFormat.Ogg or MediaFormat.Matroska;
-            if (isKnown && told < count - _tick)
+            if (packet.Cut > 0)
+                count = (int)
+                    Math.Max(count - MediaTimeBase.Scale(packet.Cut, MediaTimeBase.PerSecond(1_000_000_000), _frames), 0);
+            else if (isKnown && told < count - _tick)
                 count = (int)told;
             (Position, End) = (place, place + count);
             if (count == 0)

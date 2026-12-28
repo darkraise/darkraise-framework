@@ -57,7 +57,7 @@ public sealed record MediaTrack
     /// <summary>How many channels of sound there are; 0 when it is not audio, or not known.</summary>
     public int Channels { get; init; }
 
-    /// <summary>How many bits a sample of uncompressed sound has; 0 for compressed sound.</summary>
+    /// <summary>How many bits a sample of uncompressed sound has, or of the sound that FLAC was made of where that is told; otherwise 0.</summary>
     public int BitsPerSample { get; init; }
 
     /// <summary>The language as three letters of ISO 639-2 or a tag such as <c>pt-BR</c>; null when the file does not say.</summary>
@@ -71,4 +71,7 @@ public sealed record MediaTrack
 
     /// <summary>Whether its packets are encrypted, so that they cannot be decoded without a key.</summary>
     public bool IsEncrypted { get; init; }
+
+    /// <summary>Whether the times of its packets are those of samples, and not rounded ones that a file told.</summary>
+    internal bool HasExactTimes { get; init; }
 }

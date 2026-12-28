@@ -178,7 +178,7 @@ internal sealed class OpusStream
         _endedInCelt = hasOther && !isOtherFirst;
     }
 
-    private static int GetEnd(int bandwidth) =>
+    internal static int GetEnd(int bandwidth) =>
         bandwidth switch
         {
             0 => 13,

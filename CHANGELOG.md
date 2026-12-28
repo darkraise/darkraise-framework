@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   by default, because H.264 needs patent licences in some countries. `VideoPacketDecoder.Finish` gives the frames that still wait.
 - `Darkraise.Video.Hevc`: `WithHevc()` on `VideoDecodeOptions` also decodes HEVC (H.265) in 4:2:0 and gray with 8 to 10 bits. It is off
   by default for the same reason.
+- `Darkraise.Audio.Encoders`: `AudioFileWriter` and `AudioPacketEncoder` encode FLAC, Opus, AAC and Vorbis, up to eight channels, into
+  Ogg, Matroska, WebM, MP4 and FLAC files. AAC is chosen by its own options in `Darkraise.Audio.Aac`, because it needs patent
+  licences in some countries. `AudioResampler` converts between sample rates.
+- `VorbisEncoder` is new inside: files are far smaller at the same `Quality`, and sudden sounds stay sharp.
 - AVIF: animations whose frames depend on each other play, where only the first picture was shown before (the warning
   `avif.inter-sequence` is gone), and layered pictures decode to their last layer. Large pictures decode and encode faster: a
   transform of 64 x 64 samples takes a sixth of the time or less.

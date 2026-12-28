@@ -1,6 +1,6 @@
 namespace Darkraise.Audio.Opus.Celt;
 
-/// <summary>Reads the shape of a band: pulses whose place among all ways they could lie is one number.</summary>
+/// <summary>Reads and writes the shape of a band: pulses whose place among all ways they could lie is one number.</summary>
 internal static class CeltPulses
 {
     private const int MostLength = 176;
@@ -19,7 +19,7 @@ internal static class CeltPulses
         gain = CeltMath.InverseRoot(energy) * gain;
         for (int i = 0; i < length; i++)
             target[i] = gain * pulses[i];
-        Spread(target, blocks, count, spread);
+        Spread(target, blocks, count, spread, false);
         if (blocks <= 1)
             return 1;
         uint mask = 0;
@@ -31,6 +31,117 @@ internal static class CeltPulses
         }
 
         return mask;
+    }
+
+    /// <summary>Writes the pulses that are most like a shape.</summary>
+    /// <param name="range">The frame.</param>
+    /// <param name="shape">The shape, which is changed.</param>
+    /// <param name="count">How many pulses.</param>
+    /// <param name="spread">How far few pulses are spread, 0 to 3.</param>
+    /// <param name="blocks">How many blocks are in the band.</param>
+    internal static void Write(OpusRangeEncoder range, Span<float> shape, int count, int spread, int blocks)
+    {
+        Span<int> pulses = stackalloc int[MostLength];
+        pulses = pulses[..shape.Length];
+        Spread(shape, blocks, count, spread, true);
+        Search(shape, pulses, count);
+        int at = shape.Length - 1,
+            sum = Math.Abs(pulses[at]);
+        uint place = pulses[at] < 0 ? 1u : 0;
+        while (--at >= 0)
+        {
+            int length = shape.Length - at;
+            place += CountWays(length, sum);
+            sum += Math.Abs(pulses[at]);
+            if (pulses[at] < 0)
+                place += CountWays(length, sum + 1);
+        }
+
+        range.WriteNumber(place, CountWays(shape.Length, count) + CountWays(shape.Length, count + 1));
+    }
+
+    // Puts one pulse after the other where it makes the direction most like that of the shape.
+    private static void Search(Span<float> shape, Span<int> pulses, int count)
+    {
+        Span<float> doubled = stackalloc float[MostLength];
+        Span<bool> isNegative = stackalloc bool[MostLength];
+        doubled = doubled[..shape.Length];
+        doubled.Clear();
+        pulses.Clear();
+        for (int i = 0; i < shape.Length; i++)
+        {
+            isNegative[i] = shape[i] < 0;
+            shape[i] = Math.Abs(shape[i]);
+        }
+
+        float likeness = 0,
+            energy = 0;
+        int left = count;
+        if (count > shape.Length >> 1)
+        {
+            float sum = 0;
+            foreach (float value in shape)
+                sum += value;
+            if (!(sum > CeltMath.Tiny && sum < 64))
+            {
+                shape.Clear();
+                shape[0] = sum = 1;
+            }
+
+            float scale = (count + .8f) * (1f / sum);
+            for (int i = 0; i < shape.Length; i++)
+            {
+                int own = (int)MathF.Floor(scale * shape[i]);
+                pulses[i] = own;
+                energy += (float)own * own;
+                likeness += shape[i] * own;
+                doubled[i] = 2f * own;
+                left -= own;
+            }
+        }
+
+        if (left > shape.Length + 3)
+        {
+            energy += (float)left * left;
+            energy += left * doubled[0];
+            pulses[0] += left;
+            left = 0;
+        }
+
+        for (; left > 0; left--)
+        {
+            energy += 1;
+            int best = FindPlace(shape, doubled, likeness, energy);
+            likeness += shape[best];
+            energy += doubled[best];
+            doubled[best] += 2;
+            pulses[best]++;
+        }
+
+        for (int i = 0; i < shape.Length; i++)
+        {
+            if (isNegative[i])
+                pulses[i] = -pulses[i];
+        }
+    }
+
+    private static int FindPlace(ReadOnlySpan<float> shape, ReadOnlySpan<float> doubled, float likeness, float energy)
+    {
+        int best = 0;
+        float bestLikeness = likeness + shape[0],
+            bestEnergy = energy + doubled[0];
+        bestLikeness *= bestLikeness;
+        doubled = doubled[..shape.Length];
+        for (int i = 1; i < shape.Length; i++)
+        {
+            float own = likeness + shape[i],
+                ownEnergy = energy + doubled[i];
+            own *= own;
+            if (bestEnergy * own > ownEnergy * bestLikeness)
+                (bestEnergy, bestLikeness, best) = (ownEnergy, own, i);
+        }
+
+        return best;
     }
 
     private static uint CountWays(int length, int count) =>
@@ -88,7 +199,7 @@ internal static class CeltPulses
     }
 
     // Few pulses would sound like single tones, so they are turned into their neighbours.
-    private static void Spread(Span<float> samples, int blocks, int count, int spread)
+    private static void Spread(Span<float> samples, int blocks, int count, int spread, bool isBack)
     {
         const float Quarter = .5f * 3.141592653f;
         if (2 * count >= samples.Length || spread == 0)
@@ -115,9 +226,12 @@ internal static class CeltPulses
         for (int i = 0; i < blocks; i++)
         {
             Span<float> own = samples.Slice(i * length, length);
+            if (isBack)
+                Turn(own, 1, cosine, -sine);
             if (far > 0)
-                Turn(own, far, sine, cosine);
-            Turn(own, 1, cosine, sine);
+                Turn(own, far, sine, isBack ? -cosine : cosine);
+            if (!isBack)
+                Turn(own, 1, cosine, sine);
         }
     }
 

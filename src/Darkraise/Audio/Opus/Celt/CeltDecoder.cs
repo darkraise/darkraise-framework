@@ -9,7 +9,6 @@ internal sealed class CeltDecoder
     private const int MostLength = 960;
     private const int Order = 24;
     private const int MostPeriod = 1024;
-    private const int LeastPeriod = 15;
     private const float Silence = -28;
 
     private readonly int _channels;
@@ -32,8 +31,8 @@ internal sealed class CeltDecoder
     private int _lost;
     private bool _onlyNoise;
     private bool _hasPitch;
-    private Comb _comb;
-    private Comb _combBefore;
+    private CeltComb _comb;
+    private CeltComb _combBefore;
 
     internal CeltDecoder(int channels)
     {
@@ -132,7 +131,7 @@ internal sealed class CeltDecoder
             used = total;
         }
 
-        Comb comb = default;
+        CeltComb comb = default;
         if (Start == 0 && used + 16 <= total)
         {
             if (range.ReadBit(1))
@@ -201,13 +200,13 @@ internal sealed class CeltDecoder
         (_lost, _hasPitch) = (0, false);
     }
 
-    private static Comb ReadComb(OpusRangeDecoder range, int total)
+    private static CeltComb ReadComb(OpusRangeDecoder range, int total)
     {
         ReadOnlySpan<byte> kinds = [2, 1, 0];
         int octave = (int)range.ReadNumber(6),
             period = (16 << octave) + (int)range.ReadBits(4 + octave) - 1;
         float gain = .09375f * (range.ReadBits(3) + 1);
-        return new Comb(period, gain, range.BitsUsed + 2 <= total ? range.ReadChoice(kinds, 2) : 0);
+        return new CeltComb(period, gain, range.BitsUsed + 2 <= total ? range.ReadChoice(kinds, 2) : 0);
     }
 
     // Behind a loss a frame that tells steps only would be too loud where the sound was falling.
@@ -379,14 +378,14 @@ internal sealed class CeltDecoder
         }
     }
 
-    private void RunCombs(Comb comb, int length)
+    private void RunCombs(CeltComb comb, int length)
     {
         for (int c = 0; c < _channels; c++)
         {
             Span<float> memory = _memory[c];
-            Run(memory, MemoryLength - length, memory.Slice(MemoryLength - length, Overlap), _combBefore, _comb, true);
+            CeltComb.Run(memory, MemoryLength - length, memory.Slice(MemoryLength - length, Overlap), _combBefore, _comb, true);
             if (length > Overlap)
-                Run(
+                CeltComb.Run(
                     memory,
                     MemoryLength - length + Overlap,
                     memory.Slice(MemoryLength - length + Overlap, length - Overlap),
@@ -398,74 +397,6 @@ internal sealed class CeltDecoder
 
         _combBefore = length > Overlap ? comb : _comb;
         _comb = comb;
-    }
-
-    // Makes the pitch stronger; the filter before fades into the next.
-    private static void Run(ReadOnlySpan<float> samples, int start, Span<float> target, Comb before, Comb next, bool isSmooth)
-    {
-        ReadOnlySpan<float> taps =
-        [
-            0.3066406250f,
-            0.2170410156f,
-            0.1296386719f,
-            0.4638671875f,
-            0.2680664062f,
-            0,
-            0.7998046875f,
-            0.1000976562f,
-            0,
-        ];
-        ReadOnlySpan<float> window = CeltTables.Window;
-        if (before.Gain == 0 && next.Gain == 0)
-        {
-            samples.Slice(start, target.Length).CopyTo(target);
-            return;
-        }
-
-        int first = Math.Max(before.Period, LeastPeriod),
-            second = Math.Max(next.Period, LeastPeriod),
-            i = 0;
-        ReadOnlySpan<float> firstTaps = taps.Slice(3 * before.Kind, 3),
-            secondTaps = taps.Slice(3 * next.Kind, 3);
-        float a = before.Gain * firstTaps[0],
-            b = before.Gain * firstTaps[1],
-            c = before.Gain * firstTaps[2],
-            d = next.Gain * secondTaps[0],
-            e = next.Gain * secondTaps[1],
-            f = next.Gain * secondTaps[2];
-        if (isSmooth && !(before.Gain == next.Gain && first == second && before.Kind == next.Kind))
-        {
-            for (; i < Overlap; i++)
-            {
-                float share = window[i] * window[i];
-                int one = start + i - first,
-                    other = start + i - second;
-                target[i] =
-                    samples[start + i]
-                    + (1 - share) * a * samples[one]
-                    + (1 - share) * b * (samples[one + 1] + samples[one - 1])
-                    + (1 - share) * c * (samples[one + 2] + samples[one - 2])
-                    + share * d * samples[other]
-                    + share * e * (samples[other + 1] + samples[other - 1])
-                    + share * f * (samples[other + 2] + samples[other - 2]);
-            }
-        }
-
-        if (next.Gain == 0)
-        {
-            samples[(start + i)..(start + target.Length)].CopyTo(target[i..]);
-            return;
-        }
-
-        for (; i < target.Length; i++)
-        {
-            int other = start + i - second;
-            target[i] =
-                samples[start + i]
-                + d * samples[other]
-                + e * (samples[other + 1] + samples[other - 1])
-                + f * (samples[other + 2] + samples[other - 2]);
-        }
     }
 
     private void Remember(bool isShort, int size)
@@ -503,7 +434,20 @@ internal sealed class CeltDecoder
         int start = MemoryLength - length;
         foreach (float[] memory in _memory)
         {
-            Run(memory, start, filtered, _combBefore with { Gain = -_combBefore.Gain }, _comb with { Gain = -_comb.Gain }, false);
+            CeltComb.Run(
+                memory,
+                start,
+                filtered,
+                _combBefore with
+                {
+                    Gain = -_combBefore.Gain,
+                },
+                _comb with
+                {
+                    Gain = -_comb.Gain,
+                },
+                false
+            );
             for (int i = 0; i < Overlap / 2; i++)
                 memory[start + i] = window[i] * filtered[Overlap - 1 - i] + window[Overlap - i - 1] * filtered[i];
         }
@@ -647,7 +591,4 @@ internal sealed class CeltDecoder
                 sample = ratio * sample;
         }
     }
-
-    /// <summary>A filter that makes a pitch stronger.</summary>
-    private readonly record struct Comb(int Period, float Gain, int Kind);
 }

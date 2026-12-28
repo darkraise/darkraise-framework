@@ -21,6 +21,40 @@ internal static class CeltMath
         return BitConverter.UInt32BitsToSingle((BitConverter.SingleToUInt32Bits(rest) + ((uint)whole << 23)) & 0x7fff_ffff);
     }
 
+    internal static float Logarithm(float value)
+    {
+        uint bits = BitConverter.SingleToUInt32Bits(value);
+        int whole = (int)(bits >> 23) - 127;
+        float rest = BitConverter.UInt32BitsToSingle(bits - ((uint)whole << 23)) - 1.5f;
+        rest = -0.41445418f + rest * (0.95909232f + rest * (-0.33951290f + rest * 0.16541097f));
+        return 1 + whole + rest;
+    }
+
+    /// <summary>The angle of a point whose numbers are not negative.</summary>
+    internal static float Angle(float height, float width)
+    {
+        const float First = 0.43157974f,
+            Second = 0.67848403f,
+            Third = 0.08595542f,
+            Quarter = 3.141592653f / 2;
+        float widthSquare = width * width,
+            heightSquare = height * height;
+        if (widthSquare + heightSquare < 1e-18f)
+            return 0;
+        if (widthSquare < heightSquare)
+            return -width
+                    * height
+                    * (heightSquare + First * widthSquare)
+                    / ((heightSquare + Second * widthSquare) * (heightSquare + Third * widthSquare))
+                + Quarter;
+        return width
+                * height
+                * (widthSquare + First * heightSquare)
+                / ((widthSquare + Second * heightSquare) * (widthSquare + Third * heightSquare))
+            + Quarter
+            - Quarter;
+    }
+
     internal static int Multiply(int first, int second) => (16_384 + (short)first * (short)second) >> 15;
 
     /// <summary>A cosine, of which 16384 is a quarter of a circle.</summary>

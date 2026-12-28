@@ -1,6 +1,6 @@
 namespace Darkraise.Audio.Opus.Celt;
 
-/// <summary>Divides the bits of a frame among its bands, as the encoder did; all of it is in eighths of a bit.</summary>
+/// <summary>Divides the bits of a frame among its bands, in the encoder as in the decoder; all of it is in eighths of a bit.</summary>
 internal sealed class CeltAllocation
 {
     private const int Bands = CeltBands.Count;
@@ -29,10 +29,51 @@ internal sealed class CeltAllocation
 
     internal bool IsDual { get; private set; }
 
-    /// <summary>Divides them.</summary>
+    /// <summary>Divides them, as the encoder tells.</summary>
     /// <returns>The band behind the last with a shape.</returns>
     internal int Divide(
         OpusRangeDecoder range,
+        int start,
+        int end,
+        int channels,
+        int size,
+        int total,
+        int trim,
+        ReadOnlySpan<int> boosts,
+        ReadOnlySpan<int> caps
+    ) => Divide(new Choices(range), start, end, channels, size, total, trim, boosts, caps);
+
+    /// <summary>Divides them and tells how.</summary>
+    /// <param name="range">The frame.</param>
+    /// <param name="joint">The band from which on both channels are to have one shape.</param>
+    /// <param name="isDual">Whether the bands below are two shapes of their own.</param>
+    /// <param name="before">The band behind the last with a shape in the frame before.</param>
+    /// <param name="start">The first band.</param>
+    /// <param name="end">The band behind the last.</param>
+    /// <param name="channels">How many channels.</param>
+    /// <param name="size">0 for 120 samples, 1 for 240 and so on.</param>
+    /// <param name="total">The bits there are.</param>
+    /// <param name="trim">Whether low or high bands get more, 0 to 10.</param>
+    /// <param name="boosts">What single bands get besides.</param>
+    /// <param name="caps">The most a band can use.</param>
+    /// <returns>The band behind the last with a shape.</returns>
+    internal int Divide(
+        OpusRangeEncoder range,
+        int joint,
+        bool isDual,
+        int before,
+        int start,
+        int end,
+        int channels,
+        int size,
+        int total,
+        int trim,
+        ReadOnlySpan<int> boosts,
+        ReadOnlySpan<int> caps
+    ) => Divide(new Choices(range, joint, isDual, before), start, end, channels, size, total, trim, boosts, caps);
+
+    private int Divide(
+        Choices choices,
         int start,
         int end,
         int channels,
@@ -109,7 +150,7 @@ internal sealed class CeltAllocation
             _more[i] = Math.Max(0, next - own);
         }
 
-        return Refine(range, start, end, skipStart, channels, size, total, caps, forSkip, forJoint, forDual);
+        return Refine(choices, start, end, skipStart, channels, size, total, caps, forSkip, forJoint, forDual);
 
         int GetBits(ReadOnlySpan<byte> table, int quality, int band)
         {
@@ -129,7 +170,7 @@ internal sealed class CeltAllocation
     }
 
     private int Refine(
-        OpusRangeDecoder range,
+        Choices choices,
         int start,
         int end,
         int skipStart,
@@ -204,7 +245,7 @@ internal sealed class CeltAllocation
             int own = Shapes[last] + each * (edges[coded] - edges[last]) + Math.Max(rest - (edges[last] - edges[start]), 0);
             if (own >= Math.Max(_least[last], floor + One))
             {
-                if (range.ReadBit(1))
+                if (choices.IsLast(coded, start, own, edges[coded] - edges[last], size))
                     break;
                 sum += One;
                 own -= One;
@@ -218,14 +259,14 @@ internal sealed class CeltAllocation
             sum += Shapes[last];
         }
 
-        Joint = forJoint > 0 ? start + (int)range.ReadNumber((uint)(coded + 1 - start)) : 0;
+        Joint = forJoint > 0 ? choices.FindJoint(start, coded) : 0;
         if (Joint <= start)
         {
             total += forDual;
             forDual = 0;
         }
 
-        IsDual = forDual > 0 && range.ReadBit(1);
+        IsDual = forDual > 0 && choices.IsDual();
         int left = total - sum,
             share = left / (edges[coded] - edges[start]);
         left -= (edges[coded] - edges[start]) * share;
@@ -298,5 +339,52 @@ internal sealed class CeltAllocation
         }
 
         Rest = excess;
+    }
+
+    /// <summary>The few things that the bits alone do not tell: read by a decoder, made and written by an encoder.</summary>
+    private readonly struct Choices
+    {
+        private readonly OpusRangeDecoder? _reader;
+        private readonly OpusRangeEncoder? _writer;
+        private readonly int _joint;
+        private readonly int _before;
+        private readonly bool _isDual;
+
+        internal Choices(OpusRangeDecoder reader) => _reader = reader;
+
+        internal Choices(OpusRangeEncoder writer, int joint, bool isDual, int before) =>
+            (_writer, _joint, _isDual, _before) = (writer, joint, isDual, before);
+
+        // Whether the band in front of an end is the last to have a shape.
+        internal bool IsLast(int coded, int start, int bits, int width, int size)
+        {
+            if (_reader is not null)
+                return _reader.ReadBit(1);
+            // A band has to have a little more to come in than to stay.
+            int depth =
+                coded <= 17 ? 0
+                : coded - 1 < _before ? 7
+                : 9;
+            bool isLast = coded <= start + 2 || bits > (depth * width << size << 3) >> 4;
+            _writer!.WriteBit(isLast, 1);
+            return isLast;
+        }
+
+        internal int FindJoint(int start, int coded)
+        {
+            if (_reader is not null)
+                return start + (int)_reader.ReadNumber((uint)(coded + 1 - start));
+            int joint = Math.Min(_joint, coded);
+            _writer!.WriteNumber((uint)(joint - start), (uint)(coded + 1 - start));
+            return joint;
+        }
+
+        internal bool IsDual()
+        {
+            if (_reader is not null)
+                return _reader.ReadBit(1);
+            _writer!.WriteBit(_isDual, 1);
+            return _isDual;
+        }
     }
 }

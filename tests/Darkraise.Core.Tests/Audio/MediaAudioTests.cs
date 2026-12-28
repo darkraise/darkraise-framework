@@ -181,7 +181,7 @@ public sealed class MediaAudioTests
     }
 
     [Fact]
-    public void Packets_that_are_cut_off_as_a_whole_are_not_heard()
+    public void What_Matroska_cuts_off_the_last_packet_is_told_to_the_sample()
     {
         using var output = new MemoryStream();
         using (MediaWriter writer = MediaWriter.Create(output, MediaFormat.Matroska))
@@ -196,7 +196,7 @@ public sealed class MediaAudioTests
                     CodecData = (byte[])[.. "OpusHead"u8, 1, 1, 0, 0, 0x80, 0xBB, 0, 0, 0, 0, 0],
                 }
             );
-            // Matroska rounds the last ten samples to none.
+            // In thousandths of a second the last ten samples would be none.
             for (int i = 0; i < 5; i++)
                 writer.Write(new MediaPacket(0, i * 960, i * 960, i == 4 ? 10 : 960, true, new byte[] { 0xF8, 1, 2, 3 }));
             writer.Finish();
@@ -204,8 +204,8 @@ public sealed class MediaAudioTests
 
         using AudioStream stream = Open(output.ToArray());
 
-        Assert.Equal(4 * 960, stream.Info.FrameCount);
-        Assert.Equal(4 * 960, ReadAll(stream).Length);
+        Assert.Equal(4 * 960 + 10, stream.Info.FrameCount);
+        Assert.Equal(4 * 960 + 10, ReadAll(stream).Length);
     }
 
     [Fact]

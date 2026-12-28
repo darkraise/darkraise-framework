@@ -3538,7 +3538,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Opus
 
-The decoder of Opus in `src/Darkraise/Audio/Opus` follows [libopus](https://opus-codec.org) 1.5.2:
+The decoder and the encoder of Opus in `src/Darkraise/Audio/Opus` follow [libopus](https://opus-codec.org) 1.5.2:
 
 ```text
 Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,

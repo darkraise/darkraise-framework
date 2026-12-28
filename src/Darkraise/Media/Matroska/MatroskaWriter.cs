@@ -59,7 +59,7 @@ internal sealed class MatroskaWriter : MediaWriter
     private protected override bool CanAdd(MediaTrack track) => !_isWeb || IsOfWeb(track);
 
     // What WebM allows of Matroska.
-    private static bool IsOfWeb(MediaTrack track) =>
+    internal static bool IsOfWeb(MediaTrack track) =>
         track.Codec
             is MediaCodecs.Vp8
                 or MediaCodecs.Vp9
@@ -395,10 +395,11 @@ internal sealed class MatroskaWriter : MediaWriter
         long usual = own.Frame > 0 ? ToUnits(own.Frame)
             : track.SampleRate > 0 ? MediaTimeBase.Scale(samples, MediaTimeBase.PerSecond(track.SampleRate), s_unit)
             : 0,
-            cut = track.Codec == MediaCodecs.Opus && packet.Duration > 0
+            cut = packet.Cut > 0 ? packet.Cut
+            : track.Codec == MediaCodecs.Opus && packet.Duration > 0
                 ? MediaTimeBase.Scale(samples, MediaTimeBase.PerSecond(track.SampleRate), s_nanosecond)
                     - MediaTimeBase.Scale(packet.Duration, track.TimeBase, s_nanosecond)
-                : 0;
+            : 0;
         _end = Math.Max(_end, time + (duration > 0 ? duration : usual) - ToUnits(own.Delay));
         var block = new EbmlWriter();
         block.Size(track.Id, track.Id < 127 ? 1 : 2);
@@ -406,7 +407,10 @@ internal sealed class MatroskaWriter : MediaWriter
         BinaryPrimitives.WriteInt16BigEndian(relative, (short)(time - _clusterTime));
         block.Raw(relative);
         bool isLong = track.Kind == MediaKind.Text || (duration > 0 && Math.Abs(duration - usual) > 1);
-        if (!isLong && cut <= UnitNanoseconds)
+        // Rounded times seem to cut a little off where nothing is.
+        bool isExact = packet.Cut > 0 || track.HasExactTimes || track.TimeBase == MediaTimeBase.PerSecond(track.SampleRate),
+            isCut = cut > (isExact ? 0 : UnitNanoseconds);
+        if (!isLong && !isCut)
         {
             const int Key = 0x80;
             block.Raw([(byte)(packet.IsKey ? Key : 0)]);
@@ -428,7 +432,7 @@ internal sealed class MatroskaWriter : MediaWriter
                     group.Number(MatroskaIds.BlockDuration, duration);
                 if (!isKey)
                     group.SignedNumber(MatroskaIds.ReferenceBlock, -Math.Max(usual, 1));
-                if (cut > UnitNanoseconds)
+                if (isCut)
                     group.SignedNumber(MatroskaIds.DiscardPadding, cut);
             }
         );

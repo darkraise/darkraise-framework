@@ -196,10 +196,14 @@ internal sealed class Mp4Writer : MediaWriter
     private byte[] MakeMovie()
     {
         var box = new Mp4BoxWriter();
+        // Sound alone tells its length to the sample.
+        int scale = _tracks.All(track => track.Track.HasExactTimes && track.Scale == _tracks[0].Scale)
+            ? (int)_tracks[0].Scale
+            : MovieScale;
         long length = _isFragmented
             ? 0
             : _tracks.Max(track =>
-                MediaTimeBase.Scale(track.End, MediaTimeBase.PerSecond(track.Scale), MediaTimeBase.PerSecond(MovieScale))
+                MediaTimeBase.Scale(track.End, MediaTimeBase.PerSecond(track.Scale), MediaTimeBase.PerSecond(scale))
             );
         box.Box(
             "moov",
@@ -214,7 +218,7 @@ internal sealed class Mp4Writer : MediaWriter
                         const int Speed = 0x10000,
                             Volume = 0x100;
                         box.Zeros(16);
-                        box.U32(MovieScale);
+                        box.U32(scale);
                         box.I64(length);
                         box.U32(Speed);
                         box.U16(Volume);
@@ -225,7 +229,7 @@ internal sealed class Mp4Writer : MediaWriter
                     }
                 );
                 foreach (Mp4TrackWriter track in _tracks)
-                    track.Write(box, MovieScale, _isFragmented);
+                    track.Write(box, scale, _isFragmented);
                 if (_isFragmented)
                     box.Box("mvex", () => WriteDefaults(box));
             }

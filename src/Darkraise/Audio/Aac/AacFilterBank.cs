@@ -14,6 +14,12 @@ internal sealed class AacFilterBank
     private static readonly float[][] s_long = [Sine(Length), Kaiser(Length, 4)];
     private static readonly float[][] s_short = [Sine(ShortLength), Kaiser(ShortLength, 6)];
 
+    /// <summary>The first half of a long window that is a sine.</summary>
+    internal static float[] LongSine => s_long[0];
+
+    /// <summary>The first half of a short window that is a sine.</summary>
+    internal static float[] ShortSine => s_short[0];
+
     private readonly Imdct _longTransform = new(2 * Length);
     private readonly Imdct _shortTransform = new(2 * ShortLength);
     private readonly float[] _block = new float[2 * Length];

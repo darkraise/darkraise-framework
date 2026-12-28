@@ -320,7 +320,7 @@ internal sealed class FlacFrameDecoder
         }
     }
 
-    private static ushort Crc16(ReadOnlySpan<byte> data)
+    internal static ushort Crc16(ReadOnlySpan<byte> data)
     {
         uint crc = 0;
         foreach (byte one in data)

@@ -271,7 +271,7 @@ internal sealed class CeltBands
         }
     }
 
-    private static int CountSteps(int length, int bits, int offset, int cap, bool isPair)
+    internal static int CountSteps(int length, int bits, int offset, int cap, bool isPair)
     {
         ReadOnlySpan<short> powers = [16_384, 17_866, 19_483, 21_247, 23_170, 25_267, 27_554, 30_048];
         int numbers = 2 * length - (isPair && length == 2 ? 2 : 1),
@@ -435,7 +435,7 @@ internal sealed class CeltBands
     }
 
     // Finds how many pulses cost next to so many bits.
-    private static int FindStep(ReadOnlySpan<byte> costs, int bits)
+    internal static int FindStep(ReadOnlySpan<byte> costs, int bits)
     {
         const int Rounds = 6;
         int low = 0,
@@ -632,7 +632,7 @@ internal sealed class CeltBands
     }
 
     // Turns pairs of neighbours into their sum and difference: finer in time and coarser in pitch, or back.
-    private static void Exchange(Span<float> samples, int length, int stride)
+    internal static void Exchange(Span<float> samples, int length, int stride)
     {
         const float Half = .70710678f;
         length >>= 1;
@@ -648,7 +648,7 @@ internal sealed class CeltBands
     }
 
     // Puts the samples of one block behind each other, or back.
-    private static void Reorder(Span<float> samples, int length, int stride, bool isSorted, bool isBack)
+    internal static void Reorder(Span<float> samples, int length, int stride, bool isSorted, bool isBack)
     {
         ReadOnlySpan<byte> order =
         [

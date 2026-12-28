@@ -40,11 +40,15 @@ internal sealed class SampleClock(MediaTrack track)
         long time = MediaTimeBase.Scale(packet.Time, track.TimeBase, _own),
             duration = MediaTimeBase.Scale(packet.Duration, track.TimeBase, _own),
             // Not only the unit counts: a file can tell thousandths in a finer one that it got from another.
-            most = Math.Max(MediaTimeBase.Scale(1, track.TimeBase, _own), track.SampleRate / LeastPerSecond) + 1,
+            most = track.HasExactTimes
+                ? 0
+                : Math.Max(MediaTimeBase.Scale(1, track.TimeBase, _own), track.SampleRate / LeastPerSecond) + 1,
             samples = _samples.Of(packet.Data.Span);
+        if (packet.Cut > 0 && samples > 0)
+            duration = Math.Max(samples - MediaTimeBase.Scale(packet.Cut, MediaTimeBase.PerSecond(1_000_000_000), _own), 0);
         if (_next is { } next && Math.Abs(time - next) <= most)
             time = next;
-        if (samples > 0 && (duration == 0 || Math.Abs(duration - samples) <= most))
+        if (samples > 0 && packet.Cut == 0 && (duration == 0 && !track.HasExactTimes || Math.Abs(duration - samples) <= most))
             duration = samples;
         _next = time + (samples > 0 ? samples : duration);
         return (time, duration);

@@ -1,5 +1,6 @@
 using Darkraise.Audio;
 using Darkraise.Audio.Aac;
+using Darkraise.Audio.Encoders;
 using Darkraise.Audio.Metadata;
 using Darkraise.Audio.Vorbis;
 using Darkraise.Audio.Wav;
@@ -79,6 +80,8 @@ internal static class AudioChecks
         checks.Add(new("Audio/Opus/Silk", "A packet of Opus for voices is decoded", context => Opus(context, 9 << 3, 0.105015)));
         checks.Add(new("Audio/Opus/Celt", "A packet of Opus for music is decoded", context => Opus(context, 31 << 3, 2.668623)));
         checks.Add(new("Audio/Aac", "AAC is decoded once a host asks for it, and at twice the rate", Aac));
+        checks.Add(new("Audio", "simd AudioResampler.Sum", SumAgrees));
+        checks.Add(new("Audio/Encoders", "FLAC, Opus, AAC and Vorbis files hold the sound they were made of", Encoders));
         checks.Add(new("Audio/Metadata", "Bytes that are no audio file are refused", NoTags));
         checks.Add(new("Audio/Metadata/Id3", "Tags of an MP3 file are written and read", context => Tags(context, Mp3File())));
         checks.Add(new("Audio/Metadata/Mp4", "Tags of an MP4 file are written and read", context => Tags(context, Mp4File())));
@@ -183,6 +186,62 @@ internal static class AudioChecks
             }
 
             return check;
+        }
+    }
+
+    private static void SumAgrees(CheckContext context)
+    {
+        Random random = context.Random(66);
+        foreach (int length in (int[])[8, 16, 128, 1000])
+        {
+            float[] taps = [.. Enumerable.Range(0, length).Select(_ => random.NextSingle() - .5f)],
+                samples = [.. Enumerable.Range(0, length + 3).Select(_ => random.NextSingle() - .5f)];
+            float[] parts = new float[8];
+            for (int i = 0; i < length; i++)
+                parts[i % 8] += taps[i] * samples[i];
+            for (int i = 0; i < 4; i++)
+                parts[i] += parts[i + 4];
+            float expected = parts[0] + parts[1] + (parts[2] + parts[3]),
+                sum = AudioResampler.Sum(taps, samples);
+            context.Require(expected == sum, $"{length} products are {sum} and not {expected}");
+        }
+    }
+
+    private static void Encoders(CheckContext context)
+    {
+        const int Rate = 44_100;
+        float[] samples = new float[2 * Rate / 2];
+        for (int i = 0; i < samples.Length; i++)
+            samples[i] = .4f * (float)Math.Sin(Math.Tau * (i % 2 == 0 ? 440 : 660) * (i / 2) / Rate);
+        foreach (
+            (AudioEncoderOptions options, MediaFormat format) in ((AudioEncoderOptions, MediaFormat)[])
+                [
+                    (new FlacEncoderOptions(), MediaFormat.Ogg),
+                    (new OpusEncoderOptions(), MediaFormat.Ogg),
+                    (new AacEncoderOptions(), MediaFormat.Mp4),
+                    (new VorbisEncoderOptions(), MediaFormat.Ogg),
+                ]
+        )
+        {
+            using var file = new MemoryStream();
+            using (var writer = AudioFileWriter.Create(file, format, options, Rate, 2))
+            {
+                writer.Write(samples);
+                writer.Finish();
+            }
+
+            using IByteSource source = ByteSource.FromMemory(file.ToArray());
+            using AudioStream stream = AudioDecoderRegistry.CreateDefault().WithAac().Open(source, null);
+            float[] read = new float[samples.Length * 2];
+            int frames = stream.Read(read);
+            double level = 0;
+            for (int i = frames / 2; i < frames; i++)
+                level += read[i] * read[i];
+            level = Math.Sqrt(level / (frames - frames / 2));
+            context.Require(
+                Math.Abs((double)frames / stream.Info.SampleRate - .5) < .001 && Math.Abs(level - .4 / Math.Sqrt(2)) < .01,
+                $"{options.GetType().Name}: {frames} frames at {stream.Info.SampleRate} Hz with a level of {level}"
+            );
         }
     }
 

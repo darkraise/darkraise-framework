@@ -20,7 +20,7 @@ internal sealed class MatroskaReader : MediaReader
     /// <param name="Time">When it is shown, in the unit of the file.</param>
     /// <param name="Duration">How long; -1 when the file does not say.</param>
     /// <param name="IsKey">Whether decoding can begin with it.</param>
-    /// <param name="Cut">How much of its end is not heard, in the unit of the file.</param>
+    /// <param name="Cut">How much of its end is not heard, in nanoseconds.</param>
     private readonly record struct Block(
         int Track,
         long Offset,
@@ -403,7 +403,7 @@ internal sealed class MatroskaReader : MediaReader
         foreach (byte part in _source.ReadPacketNear(at, length))
             value = value << 8 | part;
         value = value << (64 - 8 * length) >> (64 - 8 * length);
-        return MediaTimeBase.Scale(Math.Clamp(value, 0, MostNanoseconds), MediaTimeBase.PerSecond(1_000_000_000), _unit);
+        return Math.Clamp(value, 0, MostNanoseconds);
     }
 
     private Block ReadBlock(long offset, long data, long size, long clusterTime, long duration, bool? isKey, long cut)
@@ -442,10 +442,17 @@ internal sealed class MatroskaReader : MediaReader
             }
             exact += block.Duration >= 0 ? (double)block.Duration / count : track.DurationOf(frame.Span);
             long duration = (long)Math.Round(exact) - time;
-            if (i == count - 1)
-                duration = Math.Max(duration - block.Cut, 0);
+            // Some writers tell the time of the whole packet, and others only that of what is heard.
+            long cut = i == count - 1 ? block.Cut : 0;
+            if (cut > 0)
+            {
+                long whole = (long)Math.Round(track.DurationOf(frame.Span)),
+                    lost = MediaTimeBase.Scale(cut, MediaTimeBase.PerSecond(1_000_000_000), _unit);
+                duration = Math.Max(whole > 0 ? Math.Min(duration, whole - lost) : duration - lost, 0);
+            }
+
             long decoded = track.IsReordered ? DecodeTimeOf(block.Track, time, cancellationToken) : time;
-            var packet = new MediaPacket(block.Track, time, decoded, duration, block.IsKey, frame);
+            var packet = new MediaPacket(block.Track, time, decoded, duration, block.IsKey, frame) { Cut = cut };
             if (_filter.Passes(packet))
                 _waiting.Enqueue(packet);
 

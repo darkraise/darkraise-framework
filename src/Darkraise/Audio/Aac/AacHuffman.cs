@@ -7,6 +7,7 @@ internal sealed class AacHuffman
 {
     private const int FastBits = 9;
 
+    private readonly byte[] _counts;
     private readonly short[] _values;
     private readonly int[] _ends;
     private readonly int[] _shifts;
@@ -16,7 +17,7 @@ internal sealed class AacHuffman
 
     internal AacHuffman(ReadOnlySpan<byte> counts, short[] values)
     {
-        _values = values;
+        (_counts, _values) = (counts.ToArray(), values);
         // For each length: behind its last code, aligned to the longest; and what makes a code into an index.
         _ends = new int[counts.Length];
         _shifts = new int[counts.Length];
@@ -37,6 +38,22 @@ internal sealed class AacHuffman
 
             _ends[i] = code << (counts.Length - length);
         }
+    }
+
+    /// <summary>The code of each value, and how many bits it has.</summary>
+    internal (uint[] Codes, byte[] Lengths) List()
+    {
+        (uint[] codes, byte[] lengths) = (new uint[_values.Length], new byte[_values.Length]);
+        int code = 0,
+            index = 0;
+        for (int i = 0; i < _counts.Length; i++)
+        {
+            code <<= 1;
+            for (int j = 0; j < _counts[i]; j++)
+                (codes[_values[index]], lengths[_values[index++]]) = ((uint)code++, (byte)(i + 1));
+        }
+
+        return (codes, lengths);
     }
 
     internal int Read(ref MpegBits bits)
