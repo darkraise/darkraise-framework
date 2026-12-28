@@ -51,9 +51,14 @@ public sealed class PortedFileHeaderTests
 
     private const string Libjxl = "https://github.com/libjxl/libjxl/blob/v0.11.2/lib/jxl/";
 
+    private const string Libtiff = "https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
+        ("IO/Compression/CcittFaxTables.cs", Libtiff + " (tools/mkg3states.c", "libtiff 4.7.1"),
+        ("IO/Compression/CcittFaxDecoder.cs", Libtiff + " (libtiff/tif_fax3.c", "libtiff 4.7.1"),
+        ("Imaging/Codecs/Tiff/TiffYCbCr.cs", Libtiff + " (libtiff/tif_color.c", "libtiff 4.7.1"),
         ("Imaging/Codecs/Dct/JpegIdct.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.Reduced.cs", LibjpegTurbo + "jidctred.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.Vector.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),

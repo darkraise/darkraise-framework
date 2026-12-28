@@ -11,7 +11,8 @@ namespace Darkraise.Win32UI.Imaging.Codecs;
 
 /// <summary>
 /// TIFF through the Windows Imaging Component. Encodes <see cref="PixelFormat.Bgra8"/> and <see cref="PixelFormat.Bgra16"/>
-/// with <see cref="TiffEncoderOptions"/> or, given plain <see cref="EncoderOptions"/>, its defaults.
+/// with <see cref="TiffEncoderOptions"/> or, given plain <see cref="EncoderOptions"/>, its defaults; WIC writes no
+/// PackBits, so <see cref="TiffCompression.PackBits"/> is refused with <see cref="ArgumentException"/>.
 /// </summary>
 public sealed class WicTiffCodec : WicCodec
 {
@@ -125,6 +126,8 @@ public sealed class WicTiffCodec : WicCodec
     )
     {
         TiffCompression compression = (options as TiffEncoderOptions ?? new TiffEncoderOptions()).Compression;
+        if (compression is not (TiffCompression.None or TiffCompression.Lzw or TiffCompression.Zip))
+            throw new ArgumentException($"WIC's TIFF encoder does not write {compression} compression.", nameof(options));
         ImageMetadata? metadata = options.Metadata;
         // On some Windows builds WIC's TIFF encoder drops the blocks it is given, so it writes the pixels and the
         // orientation, and the blocks go into its file afterwards.

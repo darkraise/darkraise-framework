@@ -224,7 +224,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     // Clipboard access, indirected so editing tests can substitute an in-memory clipboard. ClipboardSet
     // returns whether the write reached the clipboard, so callers can surface a failure instead of
-    // silently swallowing it; its default is wired in the constructor because it needs the owner HWND.
+    // silently swallowing it; its default is wired in the constructor because it needs the control's window.
     internal Func<string?> ClipboardGet { get; set; } = () => CodeClipboard.GetText();
 
     // Separate from ClipboardGet because availability is asked far more often than text is read, and a
@@ -360,13 +360,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _document.Changed += OnDocumentChanged;
         _vScroller.Moved = OnScrollerMoved;
         _hScroller.Moved = OnScrollerMoved;
-        ClipboardSet = text => CodeClipboard.SetText(text, ClipboardOwnerHandle());
+        ClipboardSet = text => CodeClipboard.SetText(text, (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle);
         KeyboardLayout = () => NativeMethods.GetKeyboardLayout(0);
     }
-
-    // A clipboard write needs a real, thread-owned HWND as owner (a NULL owner makes SetClipboardData
-    // fail). Prefer the top-level window's handle; fall back to this control's own handle.
-    private IntPtr ClipboardOwnerHandle() => (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle;
 
     // ── Public API ──
 
@@ -757,9 +753,30 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     /// <summary>
     /// When true (the default) the control is a read-only viewer. Set to false to enable editing:
     /// typing, paste/cut, Backspace/Delete, Enter (auto-indent), Tab indentation, line operations,
-    /// comment toggling, and undo/redo.
+    /// comment toggling, and undo/redo. Setting it back to true closes what only an editable editor opens:
+    /// the completion list, the quick-fix menu, the rename box and a snippet session.
     /// </summary>
-    public bool ReadOnly { get; set; } = true;
+    public bool ReadOnly
+    {
+        get => _readOnly;
+        set
+        {
+            if (_readOnly == value)
+                return;
+            _readOnly = value;
+            if (value)
+            {
+                DismissCompletion();
+                DismissCodeActions();
+                CancelRename();
+                EndSnippetSession();
+            }
+            _codeActionsCacheKey = (-1, -1, -1, -1, -1); // a read-only editor gathers none
+            Invalidate();
+        }
+    }
+
+    private bool _readOnly = true;
 
     /// <summary>When editing, insert spaces for Tab/indent (default true); otherwise insert a tab character.</summary>
     public bool IndentWithSpaces { get; set; } = true;
@@ -882,6 +899,8 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             : _customTheme ?? SyntaxTheme.ForTheme(ThemeManager.Theme);
 
     protected internal override bool WantsTabKey => !ReadOnly && IsFocused;
+
+    protected internal override bool TakesTextInput => true;
 
     // ── Box model ──
 

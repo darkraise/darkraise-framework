@@ -1680,10 +1680,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             if ((_overlayOwnerWindow ?? ResolveOwnerWindow())?.InputRouter is { } router)
             {
                 // PushFocusScope is idempotent per scope and only focuses on the FIRST push, so the
-                // explicit SetFocus is what moves focus between children of an already-open popover.
+                // explicit focus is what moves focus between children of an already-open popover.
                 // It also performs the same-control reconcile this used to do by hand.
                 router.PushFocusScope(this, control);
-                router.SetFocus(control);
+                router.FocusByPress(control);
                 _focusScopeRouter = router;
                 _focusedChild = control;
                 return;

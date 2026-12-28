@@ -317,12 +317,16 @@ public sealed partial class WebView
     }
 
     /// <inheritdoc/>
+    protected internal override bool TakesTextInput =>
+        _page?.FocusedField is { Kind: FormFieldKind.TextField or FormFieldKind.TextArea };
+
+    /// <inheritdoc/>
     protected internal override void OnChar(char c)
     {
         base.OnChar(c);
         char high = _highSurrogate;
         _highSurrogate = char.IsHighSurrogate(c) ? c : '\0';
-        if (_page is null || char.IsControl(c) || char.IsHighSurrogate(c) || TextFieldOf(_page) is null)
+        if (_page is null || char.IsControl(c) || char.IsHighSurrogate(c) || !TakesTextInput)
             return;
         if (!char.IsLowSurrogate(c))
             _page.DispatchTextInput(c.ToString());

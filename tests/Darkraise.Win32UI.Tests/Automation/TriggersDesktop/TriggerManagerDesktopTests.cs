@@ -6,6 +6,7 @@ using Darkraise.Win32UI.Automation.Triggers;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Tests.Automation.Support;
 using static Darkraise.Win32UI.Tests.Automation.Triggers.TriggerTesting;
 
 namespace Darkraise.Win32UI.Tests.Automation.TriggersDesktop;
@@ -16,7 +17,7 @@ public sealed class TriggerManagerDesktopTests
 {
     static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    [Fact]
+    [RealInputFact]
     public void AHotkey_IsHeardWhileTheLoopWaits()
     {
         using var fired = new ManualResetEventSlim();
@@ -30,7 +31,7 @@ public sealed class TriggerManagerDesktopTests
         Assert.True(fired.Wait(TimeSpan.FromSeconds(5), Token), "the hotkey never fired");
     }
 
-    [Fact]
+    [RealInputFact]
     public void AnEdgeTrigger_FiresAfterItsDwell_WhileTheLoopWaits()
     {
         var monitors = ScreenInfo.All.Select(screen => screen.Rect).ToList();
@@ -68,7 +69,7 @@ public sealed class TriggerManagerDesktopTests
 
     // The hook swallows A and the dead key once the manager has seen them, so nothing reaches the foreground window; the
     // autotext trigger makes the hook resolve each key, as it does in every application while one exists.
-    [Fact]
+    [RealInputFact]
     public void TheTypedCharacter_FollowsShiftAndCapsLock_OnTheHookThread()
     {
         using var typed = new BlockingCollection<(KeyCode Key, char? Char)>();
@@ -141,7 +142,7 @@ public sealed class TriggerManagerDesktopTests
 
     // The owner's layouts have no dead key, so US-International is loaded into this process for the window's thread,
     // and unloaded afterwards unless it was loaded already; the user's input language list is not changed.
-    [Fact]
+    [RealInputFact]
     public void ADeadKey_ReachesTheApplicationWhole_WhileAnAutotextTriggerExists()
     {
         var loaded = KeyboardLayouts();
@@ -167,18 +168,27 @@ public sealed class TriggerManagerDesktopTests
             Mouse.Click(new WindowHandle(window.Edit).Rect.Center, Token);
             Until(() => WindowHandle.Active.Handle == window.Handle, "the window to take the foreground");
             // Taking the foreground gives the window the desktop's input language, so the layout is asked for after it.
+            var owners = window.Layout;
             window.RequestLayout(international);
-            Until(() => window.Layout == international, "the window's thread to type with US-International");
-
-            Keyboard.Press(KeyCode.OemQuotes, Token);
-            Keyboard.Press(KeyCode.E, Token);
-            Until(() => window.Text.Length > 0, "the typed text");
-            // A doubled or split accent arrives with the e; give any second character time to land.
-            Thread.Sleep(200);
+            try
+            {
+                Until(() => window.Layout == international, "the window's thread to type with US-International");
+                Keyboard.Press(KeyCode.OemQuotes, Token);
+                Keyboard.Press(KeyCode.E, Token);
+                Until(() => window.Text.Length > 0, "the typed text");
+                // A doubled or split accent arrives with the e; give any second character time to land.
+                Thread.Sleep(200);
+            }
+            finally
+            {
+                // Windows gives the layout of the window in front to every other program, so it has to be taken back here.
+                window.RequestLayout(owners);
+                Until(() => window.Layout == owners, "the owner's layout to come back");
+            }
 
             var resolved = string.Join(", ", typed.Select(entry => $"{entry.Key} {entry.Char?.ToString() ?? "nothing"}"));
             TestContext.Current.TestOutputHelper?.WriteLine(
-                $"dead-key: the window got '{window.Text}'; the hook resolved {resolved}; hook layout {GetKeyboardLayout(0):X}, window layout {window.Layout:X}"
+                $"dead-key: the window got '{window.Text}'; the hook resolved {resolved}; hook layout {GetKeyboardLayout(0):X}"
             );
             Assert.Equal("é", window.Text);
         }

@@ -675,7 +675,30 @@ public partial class TextBox : Control, IFrameTickable
             NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETLIMITTEXT, (IntPtr)Math.Max(0, _maxLength), IntPtr.Zero);
     }
 
-    public bool IsReadOnly { get; set; }
+    private bool _isReadOnly;
+
+    /// <summary>
+    /// The text can be selected and copied but not typed over, cut or pasted into, and the clear button is hidden.
+    /// A field that is already on screen follows a change at once. Setting it to true also drops what the field could undo.
+    /// </summary>
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        set
+        {
+            if (_isReadOnly == value)
+                return;
+            _isReadOnly = value;
+            if (_editHandle != IntPtr.Zero)
+            {
+                NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETREADONLY, value ? 1 : 0, IntPtr.Zero);
+                // A read-only single-line EDIT still carries out an undo, which Alt+Backspace asks for.
+                if (value)
+                    NativeMethods.SendMessage(_editHandle, NativeConstants.EM_EMPTYUNDOBUFFER, IntPtr.Zero, IntPtr.Zero);
+            }
+            Invalidate();
+        }
+    }
 
     /// <summary>
     /// Multi-line submit mode. When false (default), the field follows text-input.md's multi-line
@@ -1622,12 +1645,20 @@ public partial class TextBox : Control, IFrameTickable
         return (ax, ay);
     }
 
+    protected internal override bool TakesTextInput => true;
+
+    /// <summary>Test seam: how many times the focus asked the OS for the keyboard for this field's EDIT.</summary>
+    internal int NativeFocusGrabsForTest { get; private set; }
+
     protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
         _editHasFocus = true;
-        if (_editHandle != IntPtr.Zero)
+        if (_editHandle != IntPtr.Zero && OwnerWindow is not { LeavesKeyboardOnRestore: true })
+        {
+            NativeFocusGrabsForTest++;
             Window.TakeNativeFocus(_editHandle);
+        }
         OwnerWindow?.RegisterCaretBlinker(this);
         _caretBlinkRegistrar = OwnerWindow;
         InvalidateBoxStyle(animate: false);

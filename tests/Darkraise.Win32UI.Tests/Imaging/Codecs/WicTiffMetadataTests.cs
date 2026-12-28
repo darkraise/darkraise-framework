@@ -10,7 +10,8 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs;
 
-// A TIFF decoded by WicTiffCodec opens with the metadata module's blocks, not WIC's (spec §7, A35).
+// A TIFF decoded by WicTiffCodec opens with the metadata module's blocks, not WIC's (spec §7, A35). The portable
+// codec takes TIFF by default, so this engine's registry has none.
 public sealed class WicTiffMetadataTests
 {
     private const string File = "cases/tiff-full.tif";
@@ -43,11 +44,16 @@ public sealed class WicTiffMetadataTests
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-wic-tiff-metadata-{Guid.NewGuid():N}.tif");
         await System.IO.File.WriteAllBytesAsync(path, bytes, Ct);
         await using var engine = EngineRuntime.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }.UseWindowsImaging()
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                Codecs = TiffWindowsRegistryTests.WithoutPortableTiff(),
+            }.UseWindowsImaging()
         );
         try
         {
-            Assert.Contains(engine.Codecs.Codecs, codec => codec is WicTiffCodec);
+            Assert.IsType<WicTiffCodec>(engine.Codecs.Find("tiff", CodecCapabilities.Decode));
             ImageInfo codec;
             using (IByteSource source = ByteSource.FromMemory(bytes))
             {

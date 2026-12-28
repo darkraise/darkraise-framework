@@ -26,13 +26,16 @@ public sealed class LogViewLineEventArgs(LogViewLine line) : EventArgs
 /// <summary>
 /// An append-only list of log lines that paints only the rows in view, so it stays cheap at its full
 /// <see cref="MaxLines"/>. While scrolled to the bottom it follows new lines; scrolled up, it keeps the same lines in
-/// view. A click or Enter activates a line. Call its members on the UI thread.
+/// view. The arrow keys, PageUp, PageDown, Home and End move the selection, and a click or Enter activates a line. Call its
+/// members on the UI thread.
 /// </summary>
 public class LogView : Control, IScrollable, IFrameTickable
 {
     private const int DefaultMaxLines = 10000;
     private const int DefaultVisibleRows = 8;
     private const int DefaultWidth = 480;
+    private const int VkPageUp = 0x21;
+    private const int VkPageDown = 0x22;
     private const int VkEnd = 0x23;
     private const int VkHome = 0x24;
     private const int VkUp = 0x26;
@@ -186,9 +189,8 @@ public class LogView : Control, IScrollable, IFrameTickable
     private static int RowHeight => Tokens.ControlHeightSm;
     private int ContentHeight => _count * RowHeight;
 
-    // Painting works in the content area, which padding and a border shrink; until the first paint the whole control
-    // is the best guess.
-    private int ViewHeight => _contentArea.Height > 0 ? _contentArea.Height : Height;
+    // The box the next paint fills, not the last one: a key can scroll between a resize and its paint.
+    private int ViewHeight => LocalContentBox().Height;
     private int MaxScroll => Math.Max(0, ContentHeight - ViewHeight);
 
     private void ScrollSnapTo(int offset)
@@ -196,6 +198,7 @@ public class LogView : Control, IScrollable, IFrameTickable
         var clamped = Math.Clamp(offset, 0, MaxScroll);
         _scroller.SnapTo(clamped);
         _followTail = clamped >= MaxScroll;
+        RefreshHover();
     }
 
     private int RowAt(int y)
@@ -355,7 +358,8 @@ public class LogView : Control, IScrollable, IFrameTickable
         base.OnMouseMove(x, y);
         _pointerX = x;
         _pointerY = y;
-        _pointerInside = true;
+        // A scrollbar drag holds the capture, so its moves arrive from outside too.
+        _pointerInside = x >= 0 && x < Width && y >= 0 && y < Height;
 
         if (_scrollbar.IsDragging)
         {
@@ -373,16 +377,25 @@ public class LogView : Control, IScrollable, IFrameTickable
     {
         base.OnMouseCaptureLost();
         if (_scrollbar.IsDragging)
-        {
-            _scrollbar.EndDrag();
-            Invalidate();
-        }
+            EndScrollbarDrag();
         _suppressClick = false;
     }
 
+    // The drag tracked neither hover, and the pointer may have left the strip meanwhile.
+    private void EndScrollbarDrag()
+    {
+        _scrollbar.EndDrag();
+        _scrollbar.UpdateHover(_scrollbarTrack, _pointerX, _pointerY);
+        RefreshHover();
+        Invalidate();
+    }
+
     // The row under the pointer changes whenever the content moves, not only when the pointer does.
-    private void RefreshHover() =>
-        SetHovered(!_pointerInside || _scrollbar.IsHovered || InScrollbarStrip(_pointerX) ? -1 : RowAt(_pointerY));
+    private void RefreshHover()
+    {
+        var overRows = _pointerInside && !_scrollbar.IsDragging && !_scrollbar.IsHovered && !InScrollbarStrip(_pointerX);
+        SetHovered(overRows ? RowAt(_pointerY) : -1);
+    }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
@@ -390,9 +403,8 @@ public class LogView : Control, IScrollable, IFrameTickable
         if (button != MouseButton.Left || !_scrollbar.IsDragging)
             return;
 
-        _scrollbar.EndDrag();
+        EndScrollbarDrag();
         (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
-        Invalidate();
     }
 
     protected internal override void OnMouseLeave()
@@ -484,10 +496,16 @@ public class LogView : Control, IScrollable, IFrameTickable
                 Activate(_selectedIndex);
                 return true;
             case VkUp when _count > 0:
-                Select(_selectedIndex < 0 ? _count - 1 : Math.Max(0, _selectedIndex - 1));
+                MoveSelection(-1);
                 return true;
             case VkDown when _count > 0:
-                Select(_selectedIndex < 0 ? _count - 1 : Math.Min(_count - 1, _selectedIndex + 1));
+                MoveSelection(1);
+                return true;
+            case VkPageUp when _count > 0:
+                MoveSelection(-PageRows);
+                return true;
+            case VkPageDown when _count > 0:
+                MoveSelection(PageRows);
                 return true;
             case VkHome when _count > 0:
                 Select(0);
@@ -498,6 +516,12 @@ public class LogView : Control, IScrollable, IFrameTickable
         }
         return base.OnKeyDown(keyCode);
     }
+
+    private int PageRows => Math.Max(1, ViewHeight / RowHeight);
+
+    // With nothing selected the first press takes the newest line, whichever way it goes.
+    private void MoveSelection(int rows) =>
+        Select(_selectedIndex < 0 ? _count - 1 : Math.Clamp(_selectedIndex + rows, 0, _count - 1));
 
     private void Select(int index)
     {

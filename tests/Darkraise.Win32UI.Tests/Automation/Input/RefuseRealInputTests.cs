@@ -47,6 +47,19 @@ public sealed class RefuseRealInputTests : IDisposable
     }
 
     [Fact]
+    public void Refused_CopyAndPasteLeaveTheClipboardAlone()
+    {
+        AutomationSettings.RefuseRealInput(Refusal);
+        var clipboardBefore = NativeMethods.GetClipboardSequenceNumber();
+
+        AssertRefused(() => Clipboard.Copy());
+        AssertRefused(() => Clipboard.Paste("a"));
+
+        Assert.Equal(clipboardBefore, NativeMethods.GetClipboardSequenceNumber());
+        Assert.Empty(_sink.Events);
+    }
+
+    [Fact]
     public void Refused_ActivationThrowsAndForegroundStays()
     {
         var window = new PumpedTestWindow(nameof(Refused_ActivationThrowsAndForegroundStays));
@@ -56,6 +69,7 @@ public sealed class RefuseRealInputTests : IDisposable
         var foregroundBefore = NativeMethods.GetForegroundWindow();
 
         AssertRefused(() => handle.Activate());
+        AssertRefused(() => handle.Activate(TestContext.Current.CancellationToken));
         AssertRefused(() => handle.SetForeground());
 
         Assert.Equal(foregroundBefore, NativeMethods.GetForegroundWindow());

@@ -121,6 +121,94 @@ public class DataGridReadOnlyTests
         Assert.False(people[0].Active); // toggled true → false
     }
 
+    private sealed class EveryKind
+    {
+        public string Name { get; set; } = "Ada";
+        public double Amount { get; set; } = 1;
+        public string Status { get; set; } = "Open";
+        public DateTime Due { get; set; } = new(2026, 1, 15);
+    }
+
+    // One column per editor that stays open: text, number, dropdown, calendar.
+    private static DataGrid MakeEveryKindGrid(out EveryKind row)
+    {
+        row = new EveryKind();
+        var grid = new DataGrid { Width = 400, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Text<EveryKind>("Name", r => r.Name, (r, v) => r.Name = v));
+        grid.Columns.Add(DataGridColumn.Number<EveryKind>("Amount", r => r.Amount, (r, v) => r.Amount = v));
+        grid.Columns.Add(
+            DataGridColumn.Combo<EveryKind, string>("Status", r => r.Status, (r, v) => r.Status = v, ["Open", "Done"])
+        );
+        grid.Columns.Add(DataGridColumn.Date<EveryKind>("Due", r => r.Due, (r, v) => r.Due = v));
+        grid.ItemsSource = new List<EveryKind> { row };
+        return grid;
+    }
+
+    private static bool HasOpenEditor(DataGrid grid) =>
+        grid.IsEditingForTest || grid.IsComboOpenForTest || grid.IsDateOpenForTest;
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void SettingColumnReadOnly_WhileItsEditorIsOpen_ClosesThatEditorOnly(int edited)
+    {
+        var grid = MakeEveryKindGrid(out _);
+        int before = (edited + 1) % grid.Columns.Count;
+        grid.BeginEditForTest(0, before);
+        grid.BeginEditForTest(0, edited);
+        Assert.True(HasOpenEditor(grid));
+
+        grid.Columns[before].IsReadOnly = true;
+        Assert.True(HasOpenEditor(grid));
+
+        grid.Columns[edited].IsReadOnly = true;
+        Assert.False(HasOpenEditor(grid));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SettingColumnReadOnly_WithNoEditorOpen_RepaintsTheGridThatShowsIt(bool readOnly)
+    {
+        var grid = MakeEveryKindGrid(out _);
+        var combo = grid.Columns[2];
+        combo.IsReadOnly = !readOnly;
+        grid.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+        int repaints = grid.InvalidateCountForTest;
+
+        combo.IsReadOnly = readOnly;
+        Assert.Equal(repaints + 1, grid.InvalidateCountForTest);
+
+        combo.IsReadOnly = readOnly;
+        Assert.Equal(repaints + 1, grid.InvalidateCountForTest);
+    }
+
+    [Fact]
+    public void SettingColumnReadOnly_WhileItsEditIsCommitted_StillWritesTheValue()
+    {
+        var grid = MakeEveryKindGrid(out var row);
+        int edited = 0;
+        grid.CellEditCommitting += (_, e) => e.Column.IsReadOnly = true;
+        grid.CellEdited += (_, _) => edited++;
+
+        grid.BeginEditForTest(0, 0);
+        grid.SetEditorTextForTest("Eve");
+        grid.CommitEditForTest();
+        grid.BeginEditForTest(0, 1);
+        grid.SetEditorNumberForTest(2);
+        grid.CommitEditForTest();
+        grid.BeginEditForTest(0, 2);
+        grid.ActivateComboOptionForTest(1);
+        grid.BeginEditForTest(0, 3);
+        grid.PickDateForTest(new DateTime(2026, 2, 1));
+
+        Assert.Equal(("Eve", 2d, "Done", new DateTime(2026, 2, 1)), (row.Name, row.Amount, row.Status, row.Due));
+        Assert.Equal(4, edited);
+        Assert.False(HasOpenEditor(grid));
+    }
+
     [Fact]
     public void ColumnReadOnly_SkippedByTabNavigation()
     {

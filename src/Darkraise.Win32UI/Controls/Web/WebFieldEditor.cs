@@ -43,9 +43,15 @@ public sealed partial class WebView
         if (_held.Count == 0 && editor.HasMouseCapture)
             editor.ReleaseMouseCapture();
         Detach(editor);
-        // Removing the focused editor leaves the window without a focus; the page's keys go on.
+        // Removing the focused editor leaves the window without a focus; the page's keys go on. Only a press asks for the
+        // keyboard: a scroll or a new layout closes the editor too, whichever window the user is in.
         if (focused && !IsDisposed)
-            router!.SetFocus(this, focusVisible: false);
+        {
+            if (router!.IsDispatchingPress)
+                router.SetFocus(this, focusVisible: false);
+            else
+                router.RestoreFocus(this, focusVisible: false);
+        }
         // The release of a press that began in the editor comes here, for the page.
         if (_held.Count > 0 && !IsDisposed && !HasMouseCapture)
             CaptureMouse();

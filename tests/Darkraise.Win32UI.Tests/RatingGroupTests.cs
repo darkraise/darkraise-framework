@@ -83,6 +83,18 @@ public class RatingGroupTests
     }
 
     [Fact]
+    public void TurningReadOnly_UnderThePointer_ShowsTheValueAgain_NotThePreview()
+    {
+        var r = new RatingGroup { Max = 5, Value = 1 };
+        r.OnMouseMove(70, 12); // hover the 3rd star -> preview 3 (uncommitted)
+
+        r.IsReadOnly = true;
+
+        var fill = Assert.Single(Paint(r).Rects, x => x.Op == "FillPath");
+        Assert.Equal(ThemeManager.Current.Primary.Base, fill.Color);
+    }
+
+    [Fact]
     public void Paint_Pressed_UsesPrimaryPressed()
     {
         var r = new RatingGroup { Max = 5, Value = 3 };

@@ -11,6 +11,7 @@ internal static class CheckRegistry
         List<Check> checks = [];
         IoChecks.Register(checks);
         CodecChecks.Register(checks);
+        TiffChecks.Register(checks);
         AvifChecks.Register(checks);
         HeifChecks.Register(checks);
         HeicChecks.Register(checks);

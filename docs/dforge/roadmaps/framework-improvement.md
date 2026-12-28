@@ -1,5 +1,7 @@
 # Framework improvement — roadmap
 
+**Start from:** `docs/dforge/plans/2026-12-27-framework-roadmap.md`, the one roadmap since 2026-12-27; this file is the detail behind it.
+
 **Product:** a correct, faster Darkraise framework that runs natively on Windows, Linux and macOS from one control library, for the apps built on darkraise-framework and their users
 **Spec:** docs/dforge/specs/2026-12-06-framework-improvement-design.md
 **Non-goals:** building any of the six planned apps, mobile, WebAssembly, bundled third-party native libraries, X11, a rewrite in Rust or bindings to Rust crates, an immediate-mode API, changes to WpfEx, a GPU backend for Windows other than Direct2D, new data-module features

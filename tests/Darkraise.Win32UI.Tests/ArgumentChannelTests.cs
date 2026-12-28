@@ -3,10 +3,15 @@ namespace Darkraise.Win32UI.Tests;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Security.Principal;
 using Darkraise.Win32UI.Application;
 
 public class ArgumentChannelTests
 {
+    private const string User = "S-1-5-21-1-2-3-1001";
+    private const string OtherUser = "S-1-5-21-1-2-3-1002";
+    private const string Administrators = "S-1-5-32-544";
+
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
 
     private static string UniquePipe() => $"darkraise-test-{Guid.NewGuid():N}";
@@ -164,5 +169,51 @@ public class ArgumentChannelTests
 
         await listener.WaitAsync(Bound);
         Assert.True(listener.IsCompletedSuccessfully);
+    }
+
+    // A program that runs as administrator belongs to the user, but what it creates belongs to Administrators.
+    [Theory]
+    [InlineData(User, User, true)]
+    [InlineData(User, Administrators, true)]
+    [InlineData(Administrators, Administrators, true)]
+    [InlineData(Administrators, User, false)]
+    [InlineData(OtherUser, User, false)]
+    [InlineData(OtherUser, Administrators, false)]
+    public void Send_TrustsThePipesOfTheUserAndOfItsOwnKind(string pipeOwner, string tokenOwner, bool trusted) =>
+        Assert.Equal(
+            trusted,
+            ArgumentChannel.IsOurs(new SecurityIdentifier(pipeOwner), new SecurityIdentifier(User), new SecurityIdentifier(tokenOwner))
+        );
+
+    [Fact]
+    public void Send_DistrustsAPipeWithoutAnOwner() =>
+        Assert.False(ArgumentChannel.IsOurs(null, new SecurityIdentifier(User), new SecurityIdentifier(User)));
+
+    // Tells something only where the tests run as administrator, as on the hosted runners.
+    [Fact]
+    public async Task Send_ReachesAListenerThatTheUserOwns()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new PipeSecurity();
+        security.SetSecurityDescriptorSddlForm($"O:{identity.User}D:P(A;;FA;;;{identity.User})");
+        var pipe = UniquePipe();
+        await using var server = NamedPipeServerStreamAcl.Create(
+            pipe,
+            PipeDirection.In,
+            1,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous,
+            0,
+            0,
+            security
+        );
+        var token = TestContext.Current.CancellationToken;
+        var sending = Task.Run(() => ArgumentChannel.TrySend(pipe, ["a"], Bound), token);
+        await server.WaitForConnectionAsync(token).WaitAsync(Bound, token);
+        using var received = new MemoryStream();
+        await server.CopyToAsync(received, token).WaitAsync(Bound, token);
+
+        Assert.True(await sending.WaitAsync(Bound, token));
+        Assert.Equal(ArgumentChannel.Encode(["a"]), received.ToArray());
     }
 }

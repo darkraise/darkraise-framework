@@ -14,6 +14,8 @@ public class LogViewTests
     private const int W = 300;
     private const int VisibleRows = 10;
     private const int VkEnter = 0x0D;
+    private const int VkPageUp = 0x21;
+    private const int VkPageDown = 0x22;
     private const int VkEnd = 0x23;
     private const int VkHome = 0x24;
     private const int VkUp = 0x26;
@@ -50,6 +52,18 @@ public class LogViewTests
             .Texts.Where(t => t.Text.StartsWith("line ", StringComparison.Ordinal))
             .Select(t => int.Parse(t.Text["line ".Length..], CultureInfo.InvariantCulture))
             .ToList();
+
+    // The middle of a row in view, counted from the top one.
+    private static int RowY(int row) => row * RowH + RowH / 2;
+
+    // The line whose row is painted as hovered, or null.
+    private static string? HoveredLine(LogView view)
+    {
+        var ctx = Render(view);
+        var fill = ThemeManager.Current.HoverStepFor(view.HostSurface);
+        var rows = ctx.Rects.Where(r => r.Op == "FillRectangle" && r.X == 0 && r.Color == fill).ToList();
+        return rows.Count == 0 ? null : Assert.Single(ctx.Texts, t => t.Y == Assert.Single(rows).Y).Text;
+    }
 
     [Fact]
     public void Append_KeepsLinesInOrderAndCountsThem()
@@ -222,6 +236,156 @@ public class LogViewTests
         Assert.True(view.OnKeyDown(VkEnter));
 
         Assert.Equal(new[] { "line 3", "line 1" }, activated);
+    }
+
+    [Fact]
+    public void PageKeys_MoveTheSelectionByTheRowsInView_AndTheViewFollows()
+    {
+        var view = Make(100);
+        var selected = new List<string>();
+        view.LineSelected += (_, e) => selected.Add(e.Line.Text);
+        view.OnKeyDown(VkHome);
+
+        Assert.True(view.OnKeyDown(VkPageDown));
+        // Line 10 lies just below the ten rows in view, so one more row scrolls in.
+        Assert.Equal(Enumerable.Range(1, 10), PaintedLines(view));
+        Assert.True(view.OnKeyDown(VkPageDown));
+        Assert.Equal(Enumerable.Range(11, 10), PaintedLines(view));
+        Assert.True(view.OnKeyDown(VkPageUp));
+        Assert.Equal(Enumerable.Range(10, 10), PaintedLines(view));
+
+        Assert.Equal(new[] { "line 0", "line 10", "line 20", "line 10" }, selected);
+    }
+
+    [Fact]
+    public void PageKeys_StopAtTheFirstAndTheLastLine()
+    {
+        var view = Make(15);
+        var selected = new List<string>();
+        view.LineSelected += (_, e) => selected.Add(e.Line.Text);
+        view.OnKeyDown(VkHome);
+
+        view.OnKeyDown(VkPageDown);
+        view.OnKeyDown(VkPageDown);
+        view.OnKeyDown(VkPageUp);
+        view.OnKeyDown(VkPageUp);
+
+        Assert.Equal(new[] { "line 0", "line 10", "line 14", "line 4", "line 0" }, selected);
+    }
+
+    [Theory]
+    [InlineData(VkPageUp)]
+    [InlineData(VkPageDown)]
+    [InlineData(VkUp)]
+    [InlineData(VkDown)]
+    public void WithNothingSelected_AKeyTakesTheNewestLine(int key)
+    {
+        var view = Make(100);
+        LogViewLine? selected = null;
+        view.LineSelected += (_, e) => selected = e.Line;
+
+        Assert.True(view.OnKeyDown(key));
+
+        Assert.Equal("line 99", selected?.Text);
+    }
+
+    [Fact]
+    public void PagingUp_StopsFollowing_AndPagingBackDownFollowsAgain()
+    {
+        var view = Make(100);
+        view.OnKeyDown(VkEnd);
+
+        view.OnKeyDown(VkPageUp);
+        view.Append(Line(100));
+        Assert.Equal(Enumerable.Range(89, 10), PaintedLines(view));
+
+        view.OnKeyDown(VkPageDown);
+        view.OnKeyDown(VkPageDown);
+        view.Append(Line(101));
+        Assert.Equal(Enumerable.Range(92, 10), PaintedLines(view));
+    }
+
+    [Fact]
+    public void AnEmptyLog_LeavesThePageKeysToItsHost()
+    {
+        var view = Make(0);
+
+        Assert.False(view.OnKeyDown(VkPageUp));
+        Assert.False(view.OnKeyDown(VkPageDown));
+    }
+
+    [Fact]
+    public void AfterAResize_ThePageKeysGoByTheNewHeight_BeforeThePaint()
+    {
+        var view = Make(100);
+        Render(view);
+        LogViewLine? selected = null;
+        view.LineSelected += (_, e) => selected = e.Line;
+        view.Height = 4 * RowH;
+        view.ArrangeOverride(new Rectangle(0, 0, W, 4 * RowH));
+
+        view.OnKeyDown(VkHome);
+        view.OnKeyDown(VkPageDown);
+
+        Assert.Equal("line 4", selected?.Text);
+        Assert.Equal(RowH, view.ScrollOffsetForTest); // lines 1 to 4 in view
+    }
+
+    [Fact]
+    public void AfterAKeyScrolls_TheLineNowUnderTheStillPointerIsHoveredAndClicked()
+    {
+        var view = Make(100);
+        LogViewLine? activated = null;
+        view.LineActivated += (_, e) => activated = e.Line;
+        view.OnMouseMove(10, RowY(5));
+        Assert.Equal("line 95", HoveredLine(view));
+
+        view.OnKeyDown(VkHome);
+
+        Assert.Equal("line 5", HoveredLine(view));
+        view.OnClick();
+        Assert.Equal("line 5", activated?.Text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // another window or a popup takes the capture, so no release comes
+    public void AScrollbarDragThatEndsOverALine_HoversThatLineOnly(bool captureLost)
+    {
+        var view = Make(100);
+        view.SnapScrollForTest(0);
+        Render(view);
+        view.OnMouseMove(10, RowY(2));
+        view.OnMouseMove(W - 2, 20);
+        view.OnMouseDown(MouseButton.Left, W - 2, 20);
+
+        view.OnMouseMove(10, RowY(5));
+        Assert.True(view.ScrollOffsetForTest > 0, "the drag must really scroll");
+        Assert.Null(HoveredLine(view)); // the pointer holds the scrollbar, not the line it passes
+        if (captureLost)
+            view.OnMouseCaptureLost();
+        else
+            view.OnMouseUp(MouseButton.Left, 10, RowY(5));
+
+        Assert.Equal($"line {(view.ScrollOffsetForTest + RowY(5)) / RowH}", HoveredLine(view));
+    }
+
+    [Theory]
+    [InlineData(-40)]
+    [InlineData(W + 40)]
+    public void AScrollbarDragReleasedBesideTheLog_HoversNoLine(int x)
+    {
+        var view = Make(100);
+        view.SnapScrollForTest(0);
+        Render(view);
+        view.OnMouseMove(W - 2, 20);
+        view.OnMouseDown(MouseButton.Left, W - 2, 20);
+        view.OnMouseMove(x, RowY(5));
+
+        view.OnMouseUp(MouseButton.Left, x, RowY(5));
+
+        Assert.True(view.ScrollOffsetForTest > 0, "the drag must really scroll");
+        Assert.Null(HoveredLine(view));
     }
 
     [Fact]

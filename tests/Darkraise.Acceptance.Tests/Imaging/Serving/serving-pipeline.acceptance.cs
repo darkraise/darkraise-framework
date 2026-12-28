@@ -967,12 +967,12 @@ public sealed class ServingPipelineAcceptanceTests
         public void Dispose() => _inner.Dispose();
     }
 
-    [Fact(DisplayName = "A18: TIFF sources throw CodecUnavailableException; unknown bytes UnsupportedFormatException")]
+    [Fact(DisplayName = "A18: PSD sources throw CodecUnavailableException; unknown bytes UnsupportedFormatException")]
     public void A18_unsupported_sources()
     {
         var request = new ServeRequest { Outputs = [Out("webp", 8, 8, new MemoryStream())] };
-        byte[] tiff = [.. "II*\0"u8.ToArray(), 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        Assert.Throws<CodecUnavailableException>(() => Serve(tiff, request));
+        byte[] psd = [.. "8BPS"u8.ToArray(), 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        Assert.Throws<CodecUnavailableException>(() => Serve(psd, request));
         Assert.Throws<UnsupportedFormatException>(() =>
             Serve(Enumerable.Range(0, 300).Select(i => (byte)((i * 73) + 11)).ToArray(), request)
         );

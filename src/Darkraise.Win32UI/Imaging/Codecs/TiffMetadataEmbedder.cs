@@ -21,7 +21,7 @@ internal static class TiffMetadataEmbedder
     // The IFD0 tags that are true of the photograph whatever file holds it. Everything else in a source's IFD0 may say
     // how that file stores its pixels (FillOrder, DNGVersion, ImageSourceData), which is wrong of this one, or is an
     // offset into the source.
-    private static readonly HashSet<ushort> CarriedIfd0Tags =
+    internal static readonly HashSet<ushort> CarriedIfd0Tags =
     [
         ExifTags.DocumentName,
         ExifTags.ImageDescription,

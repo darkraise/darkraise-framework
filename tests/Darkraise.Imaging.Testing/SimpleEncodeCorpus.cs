@@ -10,8 +10,11 @@ using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
 using Darkraise.Imaging.Codecs.Tga;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
+using Darkraise.IO.Containers;
 using EnginePixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using EnginePixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
@@ -27,7 +30,8 @@ public sealed record SimpleEncodeSource(string Name, string File, int Width, int
 /// <summary>
 /// One case of a simple format's <c>encode.json</c>: its sources (one frame each; several only for an icon) converted
 /// to <see cref="FrameFormat"/> and encoded by <see cref="Codec"/> with <see cref="Options"/>. <see cref="Sha256"/> is
-/// the managed encoder's recorded output, absent in the case list the generator hands its host; <see cref="Exact"/>
+/// the managed encoder's recorded output, absent in the case list the generator hands its host, hashed as
+/// <see cref="HashMode"/> says (<see cref="SimpleEncodeCorpus.Hash(ReadOnlySpan{byte}, string)"/>); <see cref="Exact"/>
 /// marks a case whose output decodes back to its frames; <see cref="Pending"/> is the register reference of a case
 /// the generator carried without checking it.
 /// </summary>
@@ -40,7 +44,8 @@ public sealed record SimpleEncodeCase(
     string? Icc,
     string? Sha256,
     bool Exact,
-    string? Pending = null
+    string? Pending = null,
+    string HashMode = "file"
 )
 {
     /// <summary>The extension the codec's files take, with its dot.</summary>
@@ -48,7 +53,8 @@ public sealed record SimpleEncodeCase(
 }
 
 /// <summary>
-/// The encode corpora <c>bmp-encode</c>, <c>ico-encode</c>, <c>tga-encode</c>, <c>pnm-encode</c> and <c>qoi-encode</c>:
+/// The encode corpora <c>bmp-encode</c>, <c>ico-encode</c>, <c>tga-encode</c>, <c>pnm-encode</c>, <c>qoi-encode</c> and
+/// <c>tiff-encode</c>:
 /// their loader, and the encode the generator's host (<c>tools/conformance/simple-encode-host</c>) runs, so the recorded
 /// hashes and the theory's re-encode agree.
 /// </summary>
@@ -86,7 +92,8 @@ public sealed record SimpleEncodeCorpus(
                 c.TryGetProperty("icc", out var icc) ? icc.GetString() : null,
                 c.TryGetProperty("sha256", out var hash) ? hash.GetString() : null,
                 c.GetProperty("exact").GetBoolean(),
-                c.TryGetProperty("pending", out var pending) ? pending.GetString() : null
+                c.TryGetProperty("pending", out var pending) ? pending.GetString() : null,
+                c.TryGetProperty("hashMode", out var mode) ? mode.GetString()! : "file"
             ))
             .ToArray();
         return new SimpleEncodeCorpus(format, root.GetProperty("schemaVersion").GetInt32(), sources, cases);
@@ -112,6 +119,7 @@ public sealed record SimpleEncodeCorpus(
                 "tga" => ["kind", "rle", "bottomUp", "quantizer", "dither"],
                 "pnm" => ["format", "plain"],
                 "qoi" => ["linearColorspace"],
+                "tiff" => ["compression"],
                 _ => throw new InvalidDataException($"{row.Id}: unknown codec {row.Codec}"),
             }
         );
@@ -161,6 +169,8 @@ public sealed record SimpleEncodeCorpus(
                 };
             case "pnm":
                 return new PnmEncoderOptions { Format = Name<PnmFormat>(row, "format"), Plain = Flag(row, "plain") };
+            case "tiff":
+                return new TiffEncoderOptions { Compression = Name<TiffCompression>(row, "compression"), Metadata = metadata };
             default:
                 return new QoiEncoderOptions { LinearColorspace = Flag(row, "linearColorspace") };
         }
@@ -260,6 +270,37 @@ public sealed record SimpleEncodeCorpus(
     }
 
     public static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+    /// <summary>
+    /// The case hash: <c>file</c> is the SHA-256 of the bytes; <c>inflated</c>, for a Deflate TIFF, hashes its strips
+    /// inflated, in order, so a different zlib's output of the same rows hashes the same.
+    /// </summary>
+    public static string Hash(ReadOnlySpan<byte> bytes, string mode)
+    {
+        if (mode == "file")
+            return Hash(bytes);
+        if (mode != "inflated")
+            throw new ArgumentException($"unknown hash mode {mode}", nameof(mode));
+        byte[] file = bytes.ToArray();
+        using IByteSource source = ByteSource.FromMemory(file);
+        TiffReader reader = TiffReader.Open(
+            source,
+            0,
+            new ContainerLimits(1, 1, long.MaxValue, long.MaxValue),
+            TiffHeaderRules.Tiff
+        );
+        TiffIfd page = reader.ReadIfd(reader.FirstIfdOffset);
+        long[] offsets = reader.ReadInt64s(page.Find(273) ?? throw new InvalidDataException("no StripOffsets"));
+        long[] counts = reader.ReadInt64s(page.Find(279) ?? throw new InvalidDataException("no StripByteCounts"));
+        using var inflated = new MemoryStream();
+        for (int i = 0; i < offsets.Length; i++)
+        {
+            using var strip = new MemoryStream(file, (int)offsets[i], (int)counts[i]);
+            using var zlib = new System.IO.Compression.ZLibStream(strip, System.IO.Compression.CompressionMode.Decompress);
+            zlib.CopyTo(inflated);
+        }
+        return Convert.ToHexStringLower(SHA256.HashData(inflated.GetBuffer().AsSpan(0, (int)inflated.Length)));
+    }
 
     private static void Expect(SimpleEncodeCase row, string[] names)
     {

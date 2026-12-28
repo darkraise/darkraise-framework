@@ -71,7 +71,7 @@ internal static class VariancePartition
 
     // Chooses the partition of the superblock at (miRow, miCol) and writes each block's size at its top-left unit of
     // grid (miRows x miCols, row-major). source is the luma plane extended to the coded size, frameArea the frame's
-    // width times height and qindex the superblock's.
+    // width times height, qindex the superblock's and subX and subY the chroma planes' subsampling.
     internal static void Choose(
         ReadOnlySpan<ushort> source,
         int stride,
@@ -82,6 +82,8 @@ internal static class VariancePartition
         int frameArea,
         int qindex,
         int bitDepth,
+        int subX,
+        int subY,
         SpeedFeatures sf,
         byte[] grid
     )
@@ -153,7 +155,7 @@ internal static class VariancePartition
             }
         }
 
-        var walk = new Walk(grid, miRows, miCols);
+        var walk = new Walk(grid, miRows, miCols, subX, subY);
         PartVariances v64 = Children(v32, 2, 0, 0);
         if (walk.Set(v64, BlockSize.Block64x64, miRow, miCol, thresholds[1], BlockSize.Block16x16, PartEval.OnlySplit))
             return;
@@ -237,7 +239,7 @@ internal static class VariancePartition
     }
 
     // set_vt_partitioning for a frame of one tile ending at the frame's edge, in a 64x64 superblock sequence.
-    private readonly struct Walk(byte[] grid, int miRows, int miCols)
+    private readonly struct Walk(byte[] grid, int miRows, int miCols, int subX, int subY)
     {
         internal void SetBlockSize(int r, int c, BlockSize size)
         {
@@ -285,7 +287,7 @@ internal static class VariancePartition
             if (r + heightCheck <= miRows && c + vertWidthCheck <= miCols)
             {
                 BlockSize subsize = BlockSizes.FromSides(BlockSizes.Width(size) / 2, BlockSizes.Height(size));
-                if (vt.Vert0.Variance < threshold && vt.Vert1.Variance < threshold)
+                if (vt.Vert0.Variance < threshold && vt.Vert1.Variance < threshold && HasChromaBlock(subsize))
                 {
                     SetBlockSize(r, c, subsize);
                     SetBlockSize(r, c + side / 2, subsize);
@@ -296,7 +298,7 @@ internal static class VariancePartition
             if (c + widthCheck <= miCols && r + horzHeightCheck <= miRows)
             {
                 BlockSize subsize = BlockSizes.FromSides(BlockSizes.Width(size), BlockSizes.Height(size) / 2);
-                if (vt.Horz0.Variance < threshold && vt.Horz1.Variance < threshold)
+                if (vt.Horz0.Variance < threshold && vt.Horz1.Variance < threshold && HasChromaBlock(subsize))
                 {
                     SetBlockSize(r, c, subsize);
                     SetBlockSize(r + side / 2, c, subsize);
@@ -306,5 +308,9 @@ internal static class VariancePartition
 
             return false;
         }
+
+        // AV1 forbids a partition whose blocks have no chroma block (get_plane_residual_size is BLOCK_INVALID): the
+        // vertical halves in 4:2:2, whose chroma would be a quarter as wide as high.
+        private bool HasChromaBlock(BlockSize size) => BlockSizes.PlaneSize(size, subX, subY) is not null;
     }
 }

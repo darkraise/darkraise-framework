@@ -169,9 +169,10 @@ public readonly partial struct WindowHandle
         get
         {
             NativeMethods.GetClientRect(_handle, out var r);
-            var pt = new POINT(r.Left, r.Top);
-            NativeMethods.ClientToScreen(_handle, ref pt);
-            return new AutoRect(pt.X, pt.Y, pt.X + r.Width, pt.Y + r.Height);
+            // Two points count as a rectangle, which keeps its left edge left when the window is laid out right to left.
+            Span<POINT> corners = [new(r.Left, r.Top), new(r.Right, r.Bottom)];
+            _ = NativeMethods.MapWindowPoints(_handle, 0, ref corners[0], corners.Length);
+            return new AutoRect(corners[0].X, corners[0].Y, corners[1].X, corners[1].Y);
         }
     }
 
@@ -283,6 +284,14 @@ public readonly partial struct WindowHandle
 
     /// <summary>Gets the DPI scale factor (1.0 = 96 DPI, 1.25 = 120 DPI, etc.).</summary>
     public double DpiScale => Dpi / 96.0;
+
+    /// <summary>
+    /// True if the window has the WS_EX_LAYOUTRTL extended style: it is mirrored, so its client x coordinate runs from the
+    /// right edge.
+    /// </summary>
+    public bool IsLaidOutRightToLeft => (ExStyle & WsExLayoutRtl) != 0;
+
+    const uint WsExLayoutRtl = 0x00400000;
 
     /// <summary>True if the window has the WS_EX_LAYERED extended style (required for transparency).</summary>
     public bool HasTransparency => (ExStyle & NativeConstants.WS_EX_LAYERED) != 0;

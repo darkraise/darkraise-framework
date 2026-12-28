@@ -22,11 +22,13 @@ public sealed class WicEncodeCodecTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    // WIC writes no PackBits (Tiff_PackBitsIsRefused).
     public static TheoryData<bool, TiffCompression> TiffCases()
     {
         var data = new TheoryData<bool, TiffCompression>();
         foreach (bool deep in new[] { false, true })
-            foreach (TiffCompression compression in Enum.GetValues<TiffCompression>())
+        foreach (TiffCompression compression in Enum.GetValues<TiffCompression>())
+            if (compression != TiffCompression.PackBits)
                 data.Add(deep, compression);
         return data;
     }
@@ -103,6 +105,24 @@ public sealed class WicEncodeCodecTests
         }
     }
 
+    // Its compression property has no PackBits value, and the encoder would write the strips uncompressed.
+    [Fact]
+    public void Tiff_PackBitsIsRefused()
+    {
+        using var buffer = PixelBuffer.Wrap(SyntheticImage.Bgra8(W, H, seed: 9), W, H, PixelFormat.Bgra8, W * 4);
+        using var output = new MemoryStream();
+        var refused = Assert.Throws<ArgumentException>(() =>
+            new WicTiffCodec().Encode(
+                [new EncodeFrame(buffer)],
+                output,
+                new TiffEncoderOptions { Compression = TiffCompression.PackBits },
+                Ct
+            )
+        );
+        Assert.Contains("PackBits", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(0, output.Length);
+    }
+
     [Fact]
     public void Jpeg_EncodesWithQualityAndSubsampling()
     {
@@ -113,7 +133,12 @@ public sealed class WicEncodeCodecTests
         Assert.True(high.Length > low.Length, $"quality 95 wrote {high.Length} bytes, quality 20 {low.Length}");
 
         byte[] smooth = SyntheticImage.Gradient(W, H);
-        byte[] jpeg = Encode(codec, smooth, PixelFormat.Bgra8, new JpegEncoderOptions { Quality = 90, Subsampling = ChromaSubsampling.Y444 });
+        byte[] jpeg = Encode(
+            codec,
+            smooth,
+            PixelFormat.Bgra8,
+            new JpegEncoderOptions { Quality = 90, Subsampling = ChromaSubsampling.Y444 }
+        );
         byte[] decoded = Decode(codec, jpeg);
         int worst = 0;
         long total = 0;
@@ -146,7 +171,35 @@ public sealed class WicEncodeCodecTests
         WicCodec codec = formatId == "jpeg" ? new WicJpegCodec() : new WicTiffCodec();
         Assert.Equal(MetadataSupport.Exif | MetadataSupport.Xmp | MetadataSupport.Iptc, codec.MetadataSupport);
 
-        byte[] exif = [0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+        byte[] exif =
+        [
+            0x49,
+            0x49,
+            0x2A,
+            0x00,
+            0x08,
+            0x00,
+            0x00,
+            0x00,
+            0x01,
+            0x00,
+            0x12,
+            0x01,
+            0x03,
+            0x00,
+            0x01,
+            0x00,
+            0x00,
+            0x00,
+            0x06,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+        ];
         byte[] xmp = Encoding.UTF8.GetBytes(
             "<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>"
                 + "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
@@ -223,8 +276,15 @@ public sealed class WicEncodeCodecTests
     private static int? ExifOrientation(byte[] exif)
     {
         bool little = exif[0] == 0x49;
-        ushort U16(int at) => little ? BinaryPrimitives.ReadUInt16LittleEndian(exif.AsSpan(at)) : BinaryPrimitives.ReadUInt16BigEndian(exif.AsSpan(at));
-        int ifd = (int)(little ? BinaryPrimitives.ReadUInt32LittleEndian(exif.AsSpan(4)) : BinaryPrimitives.ReadUInt32BigEndian(exif.AsSpan(4)));
+        ushort U16(int at) =>
+            little
+                ? BinaryPrimitives.ReadUInt16LittleEndian(exif.AsSpan(at))
+                : BinaryPrimitives.ReadUInt16BigEndian(exif.AsSpan(at));
+        int ifd = (int)(
+            little
+                ? BinaryPrimitives.ReadUInt32LittleEndian(exif.AsSpan(4))
+                : BinaryPrimitives.ReadUInt32BigEndian(exif.AsSpan(4))
+        );
         int count = U16(ifd);
         for (int i = 0; i < count; i++)
         {
@@ -252,9 +312,18 @@ public sealed class WicEncodeCodecTests
         public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
 
-        public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken) { }
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        ) { }
     }
 }

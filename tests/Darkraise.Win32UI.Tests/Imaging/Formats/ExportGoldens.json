@@ -1,5 +1,4 @@
 {
-  "windowsBuild": "10.0.26300.0",
   "hashes": {
     "jpeg-420-from16": "83d15b7caff22844af139d1b9792fa56bc7922303b9a76997a9088c3ff97ac12",
     "jpeg-444": "2efab04093f93eb6eb02e2c6d68c4ca47e1594877ae0d6242b9fce054e17ccf1",
@@ -14,8 +13,8 @@
     "png8-lanczos-long-edge-100": "9abce1c3dc9726f2a544fe2f9120e86c0d4dccf18c9069b50726f939bb06e1d2",
     "png8-nearest-percent-50": "5ed6759d600c393f2ecefa289b98740c6e9df2f106d696be44398c95a6e28aca",
     "png8-opaque": "ca1d50b662ccbc545dae759b7deef56a39b392168090cbf524ef9c50e825ae51",
-    "tiff16-none-from16": "59fef6e444d242f32da11b32dbf00994bd0d0657f286f090f549ffaaa5dcb2d6",
-    "tiff8-lzw": "0ac196bddd0eb89c7a498abf7f96a1a7e00d02c1867bc979a2e7c9924f44ecaf",
-    "tiff8-zip-from16": "a021cea6ea3e51f7f51d1685e8fe5507c1fd1b9b76c399793eb1419edf93a343"
+    "tiff16-none-from16": "fe575bd29d292407fe11446bfdf9dfe328a3f8bc610333b3c9252f546dbb076b",
+    "tiff8-lzw": "01c125fc2cb5682e0b09601f0c0dbdbfe6c2793119d26d87bc07510018303eb3",
+    "tiff8-zip-from16": "bf53d7d9b475350dd11e2b366ec1d910f58a38d95064d1435e1bd0460c17429b"
   }
 }

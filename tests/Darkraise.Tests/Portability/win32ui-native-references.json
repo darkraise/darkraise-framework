@@ -56,7 +56,7 @@
       "pinvoke": 1
     },
     "Controls/CodeHighlighting/CodeClipboard.cs": {
-      "pinvoke": 15
+      "pinvoke": 1
     },
     "Controls/ComboBox.cs": {
       "constant": 1
@@ -226,9 +226,9 @@
       "type": 9
     },
     "Controls/TextBox.cs": {
-      "constant": 57,
+      "constant": 59,
       "direct2d": 3,
-      "pinvoke": 37,
+      "pinvoke": 39,
       "type": 3
     },
     "Controls/Textarea.cs": {
@@ -283,9 +283,9 @@
       "type": 6
     },
     "Controls/Window.cs": {
-      "constant": 187,
+      "constant": 184,
       "direct2d": 32,
-      "pinvoke": 81,
+      "pinvoke": 80,
       "type": 27
     },
     "Controls/WindowDialog.cs": {

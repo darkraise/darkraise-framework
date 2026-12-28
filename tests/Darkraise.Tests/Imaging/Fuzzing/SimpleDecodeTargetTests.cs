@@ -108,7 +108,7 @@ public sealed class SimpleDecodeTargetTests(ITestOutputHelper output)
             static () => new PnmCodec(),
             PnmDecodeTarget.Limits,
             PnmDecodeTarget.MaxFileBytes,
-            new FuzzBudgets(48 * MiB, 8 * MiB, 128 * MiB, 128 * MiB),
+            new FuzzBudgets(2 * MiB, 8 * MiB, 8 * MiB, 16 * MiB),
             4_194_304,
             ["Pnm"],
             []

@@ -28,17 +28,19 @@ REAL_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 # The last run.py without data rows; it already holds register sweep 2's PNG changes.
 BASE_COMMIT = "a610755c9"
 PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
+ORM_ROWS = ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert", "update", "projection-wide",
+            "blob")
 # Rows whose Darkraise side darkraise-bench runs; every other data row is pending.
 MANAGED_ROWS = (
     "data.postgres.driver.bykey",
     "data.postgres.driver.list",
     "data.postgres.driver.insert",
-    *(f"data.postgres.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
+    *(f"data.postgres.orm.{op}" for op in ORM_ROWS),
     "data.mysql.driver.bykey",
     "data.mysql.driver.list",
     "data.mysql.driver.insert",
-    *(f"data.mysql.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
-    *(f"data.sqlserver.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
+    *(f"data.mysql.orm.{op}" for op in ORM_ROWS),
+    *(f"data.sqlserver.orm.{op}" for op in ORM_ROWS),
     "data.sqlserver.driver.bykey",
     "data.sqlserver.driver.list",
     "data.sqlserver.driver.insert",
@@ -61,6 +63,9 @@ OPERATIONS = [
     ("orm.page", {"pageSize": 50, "pages": 100}, 1.2),
     ("orm.projection", {"rows": 1000, "queries": 20}, 1.2),
     ("orm.insert", {"batch": 100, "batches": 10}, 1.2),
+    ("orm.update", {"batch": 100, "batches": 10}, 1.2),
+    ("orm.projection-wide", {"rows": 1000, "queries": 20}, 1.2),
+    ("orm.blob", {"rows": 16, "queries": 20}, 1.2),
     ("driver.bykey", {"lookups": 1000}, 1.2),
     ("driver.list", {"rows": 1000, "queries": 20}, 1.2),
     ("driver.insert", {"batch": 100, "batches": 10}, 1.2),
@@ -115,8 +120,10 @@ STUB = textwrap.dedent(
         key, provider = row, None
     else:
         operation, rest = args[0], args[1:]
-    options = dict(zip(rest[0:6:2], rest[1:6:2]))
-    files = rest[6:]
+    options = {}
+    while rest and rest[0].startswith("--"):
+        options[rest[0]], rest = rest[1], rest[2:]
+    files = rest
     passes, warmup = int(options["--passes"]), int(options["--warmup"])
     if SIDE == "native" and operation in ("decode", "encode"):
         key, provider = "png." + operation, None
@@ -275,6 +282,8 @@ class Sandbox:
         env.update(QA_STUB=self.dir, GITHUB_SHA="0" * 40, GITHUB_RUN_ID="4242")
         args = [sys.executable, self.script, "--managed", self.managed, "--out", self.out, "--summary", self.summary,
                 "--assets-root", self.assets, "--table", self.table_path, "--rounds", "1", "--passes", "1", "--warmup", "0"]
+        if self.script == RUN:
+            args += ["--floor", "0"]
         return subprocess.run(args + list(extra), capture_output=True, text=True, timeout=timeout, env=env)
 
     def report(self):
@@ -311,11 +320,11 @@ def read(path):
 
 
 class RowTable(unittest.TestCase):
-    def test_A1_rows_json_declares_the_forty_data_rows(self):
+    def test_A1_rows_json_declares_the_52_data_rows(self):
         with open(REAL_TABLE, encoding="utf-8") as f:
             table = json.load(f)
         data = [row for row in table["rows"] if row["id"].startswith("data.")]
-        self.assertEqual(len(data), 40)
+        self.assertEqual(len(data), 52)
         expected = [
             {"id": f"data.{provider}.{operation}", "corpus": None, "native": "efcore", "operation": operation,
              "compare": "exact", "options": options, "bar": bar, "gated": False, "provider": provider,
@@ -324,7 +333,7 @@ class RowTable(unittest.TestCase):
         ]
         self.assertEqual(data, expected)
         for provider in PROVIDERS:
-            self.assertEqual(sum(row["provider"] == provider for row in data), 10)
+            self.assertEqual(sum(row["provider"] == provider for row in data), 13)
         self.assertEqual([row["id"] for row in table["rows"] if not row["id"].startswith("data.")],
                          ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
                           *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS])
@@ -827,11 +836,12 @@ class SeedSources(unittest.TestCase):
                 self.assertNotIn(banned, text, f"{path}: {banned}")
             for line in text.splitlines():
                 if "drop table" in line:
-                    self.assertTrue(any(n in line for n in ("bench_customer", "bench_insert", "inserttable", "customertable")), line)
+                    self.assertTrue(any(n in line for n in ("bench_customer", "bench_insert", "inserttable", "customertable", "blobtable")), line)
             self.assertNotRegex(text, r"drop\s+(?!table)\w+")
         context = read("tools/benchmarks/efcore/BenchContext.cs")
         self.assertRegex(context, r'CustomerTable\s*=\s*"bench_customer"')
         self.assertRegex(context, r'InsertTable\s*=\s*"bench_insert"')
+        self.assertRegex(context, r'BlobTable\s*=\s*"bench_blob"')
 
 
 def reference_binary(test):
@@ -874,9 +884,11 @@ class RealReferenceTool(unittest.TestCase):
             self.assertEqual(hashlib.sha256(f.read()).hexdigest(), before)
         with sqlite3.connect(self.db) as db:
             tables = sorted(r[0] for r in db.execute("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'"))
-            self.assertEqual(tables, ["bench_customer", "bench_insert"])
+            self.assertEqual(tables, ["bench_blob", "bench_customer", "bench_insert"])
             self.assertEqual(db.execute("select count(*) from bench_customer").fetchone()[0], 10000)
             self.assertEqual(db.execute("select count(*) from bench_insert").fetchone()[0], 0)
+            self.assertEqual(db.execute("select count(*), min(length(content)), max(length(content)) from bench_blob").fetchone(),
+                             (16, 65536, 65536))
             columns = [r[1] for r in db.execute("pragma table_info(bench_customer)")]
             self.assertEqual(columns, ["id", "name", "email", "country", "is_active", "visits", "balance", "score",
                                        "created", "external_id", "notes"])
@@ -890,24 +902,24 @@ class RealReferenceTool(unittest.TestCase):
                 json.dump({"id": "postgres-18", "provider": "postgres", "host": "127.0.0.1", "port": 1, "user": "u",
                            "password": "p", "database": "d", "tls": tls}, f)
             self.assertEqual(self.call("seed", self.connection, timeout=60).returncode, 2, tls)
-            proc = self.call("orm.bykey", "--warmup", "0", "--passes", "1", "--options", '{"lookups":1000}', self.connection, timeout=60)
+            proc = self.call("orm.bykey", "--warmup", "0", "--floor", "0", "--passes", "1", "--options", '{"lookups":1000}', self.connection, timeout=60)
             self.assertEqual(proc.returncode, 2, tls + proc.stderr)
 
     def test_A7_a_pass_differing_from_the_dataset_exits_non_zero(self):
         self.seed()
         with sqlite3.connect(self.db) as db:
             db.execute("update bench_customer set visits = visits + 1 where id = 1")
-        proc = self.call("orm.bykey", "--warmup", "0", "--passes", "1", "--options", '{"lookups":1000}', self.connection)
+        proc = self.call("orm.bykey", "--warmup", "0", "--floor", "0", "--passes", "1", "--options", '{"lookups":1000}', self.connection)
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("checksum differs from the dataset", proc.stderr)
 
     def test_A9_steady_state_allocates_a_positive_amount_and_cold_start_reports_null(self):
         self.seed()
-        proc = self.call("orm.bykey", "--warmup", "0", "--passes", "1", "--options", '{"lookups":1000}', self.connection)
+        proc = self.call("orm.bykey", "--warmup", "0", "--floor", "0", "--passes", "1", "--options", '{"lookups":1000}', self.connection)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         result = json.loads(proc.stdout)
         self.assertGreater(result["allocBytesPerOp"], 0)
-        cold = self.call("orm.coldstart", "--warmup", "0", "--passes", "1", "--options", "{}", self.connection)
+        cold = self.call("orm.coldstart", "--warmup", "0", "--floor", "0", "--passes", "1", "--options", "{}", self.connection)
         self.assertEqual(cold.returncode, 0, cold.stderr)
         lines = cold.stdout.splitlines()
         self.assertEqual(lines[0], "first-row")

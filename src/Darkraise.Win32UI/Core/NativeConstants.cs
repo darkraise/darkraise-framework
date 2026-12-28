@@ -300,7 +300,9 @@ internal static class NativeConstants
     internal const uint EM_REPLACESEL = 0x00C2;
     internal const uint EM_SETLIMITTEXT = 0x00C5;
     internal const uint EM_LINEFROMCHAR = 0x00C9;
+    internal const uint EM_EMPTYUNDOBUFFER = 0x00CD;
     internal const uint EM_GETFIRSTVISIBLELINE = 0x00CE;
+    internal const uint EM_SETREADONLY = 0x00CF;
     internal const uint EM_POSFROMCHAR = 0x00D6;
     internal const uint EM_CHARFROMPOS = 0x00D7;
 
@@ -389,7 +391,6 @@ internal static class NativeConstants
 
     // SystemParametersInfo actions (reduced motion, M-27)
     internal const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
-    internal const uint SPI_GETICONTITLELOGFONT = 0x001F;
     internal const uint SPI_GETWHEELSCROLLLINES = 0x0068;
     internal const int WHEEL_PAGESCROLL = -1; // UINT_MAX read as int: one screen per notch
 
@@ -427,6 +428,7 @@ internal static class NativeConstants
 
     // SetWindowPos flags
     internal const uint SWP_HIDEWINDOW = 0x0080;
+    internal const uint SWP_ASYNCWINDOWPOS = 0x4000;
 
     internal static readonly nint HWND_TOP = 0;
     internal static readonly nint HWND_BOTTOM = 1;

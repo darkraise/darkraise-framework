@@ -296,11 +296,12 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         var measured = new List<LayoutResult>();
         for (int run = 0; run < 3; run++)
         {
-            var cpu = ThreadCpuTime();
+            // The layout runs on the calling thread only, so this thread's time is the layout's cost.
+            var cpu = ThreadCpuTime.Now();
             var clock = Stopwatch.StartNew();
             result = style.Compute(clustered);
             clock.Stop();
-            best = Math.Min(best, (ThreadCpuTime() - cpu).TotalMilliseconds + extraMs);
+            best = Math.Min(best, (ThreadCpuTime.Now() - cpu).TotalMilliseconds + extraMs);
             bestWall = Math.Min(bestWall, clock.ElapsedMilliseconds);
             measured.Add(result);
         }
@@ -337,20 +338,6 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         stressClock.Stop();
         output.WriteLine($"organic, one 1,250-node component: {stressClock.ElapsedMilliseconds} ms, applied={stress.Applied}");
     }
-
-    // The layout runs on the calling thread only, so this thread's kernel and user time is the layout's cost.
-    private static TimeSpan ThreadCpuTime()
-    {
-        if (!GetThreadTimes(GetCurrentThread(), out _, out _, out var kernel, out var user))
-            throw new InvalidOperationException("GetThreadTimes failed.");
-        return TimeSpan.FromTicks(kernel + user);
-    }
-
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetThreadTimes(nint thread, out long creation, out long exit, out long kernel, out long user);
-
-    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-    private static extern nint GetCurrentThread();
 
     private static LayoutGraph CloneDisconnected(LayoutGraph component, int copies)
     {

@@ -48,6 +48,17 @@ public sealed class WindowActionTests : IDisposable
     }
 
     [Fact]
+    public void SetAlwaysOnTop_OnAWindowNeverPlacedBefore_TakesEffectAtOnce()
+    {
+        Live.SetAlwaysOnTop(true);
+        Assert.True(Live.IsTopMost);
+        Live.SetAlwaysOnTop(false);
+        Assert.False(Live.IsTopMost);
+        Live.SetAlwaysOnTop(true);
+        Assert.True(Live.IsTopMost);
+    }
+
+    [Fact]
     public void Close_LiveWindow_ReturnsTrueAndTheWindowCloses()
     {
         Assert.True(Live.Close());

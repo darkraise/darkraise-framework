@@ -65,6 +65,8 @@ public static class FuzzTargets
         JsParseTarget.Target,
         TextShapingTarget.Target,
         TextParagraphTarget.Target,
+        TiffDecodeTarget.Target,
+        CcittFaxTarget.Target,
         .. SelfTestTargets.All,
     ];
 

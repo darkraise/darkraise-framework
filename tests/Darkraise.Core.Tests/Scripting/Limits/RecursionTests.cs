@@ -153,12 +153,13 @@ public sealed class RecursionTests
         Assert.Equal(["RangeError,SyntaxError"], lines);
     }
 
+    // glibc may give a thread the larger stack of one that ended, so StackSize is only the least it has.
     [Fact]
     public void The_native_stack_left_is_measured()
     {
         Assert.Equal(
             (true, false, true),
-            OnSmallStack(() => (NativeStack.Has(128 * 1024), NativeStack.Has(StackSize), NativeStack.Has(0)))
+            OnSmallStack(() => (NativeStack.Has(128 * 1024), NativeStack.Has(256 * 1024 * 1024), NativeStack.Has(0)))
         );
     }
 

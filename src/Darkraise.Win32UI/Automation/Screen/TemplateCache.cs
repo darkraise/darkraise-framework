@@ -8,8 +8,8 @@ namespace Darkraise.Win32UI.Automation.Screen;
 /// file's last-write time changes. At most 64 are kept; the least recently used goes first. Thread-safe.
 /// </summary>
 /// <remarks>
-/// An unchanged file always gives the same <see cref="ImageData"/> instance, prepared once for the image matcher (its
-/// half-size copy kept with it); do not change its pixels.
+/// An unchanged file always gives the same <see cref="ImageData"/> instance, prepared once for the image matcher (the
+/// averages of its pixel blocks kept with it); do not change its pixels.
 /// </remarks>
 public static class TemplateCache
 {

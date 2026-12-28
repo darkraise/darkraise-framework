@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
@@ -7,7 +8,9 @@ using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
+using EnginePixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
@@ -25,8 +28,13 @@ public sealed class SystemCodecExportTests
             Ct
         );
 
-    [Fact]
-    public async Task Export_Tiff_WithoutSystemCodecs_IsCodecUnavailable()
+    // TIFF is a portable codec now: the export writes the document's pixels as an RGBA page, which reads back exactly.
+    [Theory]
+    [InlineData(TiffCompression.None)]
+    [InlineData(TiffCompression.Lzw)]
+    [InlineData(TiffCompression.Zip)]
+    [InlineData(TiffCompression.PackBits)]
+    public async Task Export_Tiff_WithoutSystemCodecs_UsesThePortableCodec(TiffCompression compression)
     {
         await using var engine = EngineRuntime.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var doc = await NewDocAsync(engine);
@@ -35,15 +43,24 @@ public sealed class SystemCodecExportTests
         {
             var settings = new ExportSettings(
                 "tiff",
-                new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc8),
+                new TiffOptions(compression, PixelDepthOption.Bpc8),
                 Resize: null,
                 Metadata: MetadataPolicy.StripAll,
                 ColorMode: ExportColorMode.ConvertToSRgb
             );
-            await Assert.ThrowsAsync<CodecUnavailableException>(() =>
-                engine.Export.ExportAsync(doc.CurrentRevision, path, settings, null, Ct)
-            );
-            Assert.False(File.Exists(path));
+            await engine.Export.ExportAsync(doc.CurrentRevision, path, settings, null, Ct);
+
+            using EnginePixelBuffer pixels = CodecRegistry
+                .CreateDefault()
+                .DecodeToBuffer(ByteSource.FromMemory(File.ReadAllBytes(path)));
+            Assert.Equal(PixelFormat.Rgba8, pixels.Format);
+            Assert.Equal((32, 16), (pixels.Width, pixels.Height));
+            for (int y = 0; y < pixels.Height; y++)
+            {
+                ReadOnlySpan<byte> row = pixels.GetRow(0, y);
+                for (int x = 0; x < row.Length; x += 4)
+                    Assert.Equal((byte[])[0x33, 0x66, 0x99, 0xFF], row.Slice(x, 4).ToArray());
+            }
         }
         finally
         {

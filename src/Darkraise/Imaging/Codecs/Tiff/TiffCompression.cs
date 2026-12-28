@@ -6,9 +6,12 @@ public enum TiffCompression
     /// <summary>Uncompressed strips.</summary>
     None,
 
-    /// <summary>LZW compression.</summary>
+    /// <summary>LZW compression, with the horizontal predictor in <see cref="TiffCodec"/>'s files.</summary>
     Lzw,
 
-    /// <summary>Deflate (ZIP) compression.</summary>
+    /// <summary>Deflate (ZIP) compression, with the horizontal predictor in <see cref="TiffCodec"/>'s files.</summary>
     Zip,
+
+    /// <summary>PackBits run-length compression; the Windows Imaging Component's encoder refuses it.</summary>
+    PackBits,
 }

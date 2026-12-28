@@ -42,6 +42,7 @@
     <ProjectReference Include="..\..\samples\Darkraise.Win32UIShowcase\Darkraise.Win32UIShowcase.csproj" />
     <ProjectReference Include="..\..\samples\Darkraise.Win32UIDramlShowcase\Darkraise.Win32UIDramlShowcase.csproj" />
     <ProjectReference Include="..\Darkraise.Win32UI.Scenes\Darkraise.Win32UI.Scenes.csproj" />
+    <ProjectReference Include="..\Darkraise.Win32UI.Tests.ConsoleHost\Darkraise.Win32UI.Tests.ConsoleHost.csproj" />
     <ProjectReference
       Include="..\..\src\Darkraise.Win32UI.Generators\Darkraise.Win32UI.Generators.csproj"
       OutputItemType="Analyzer"
@@ -65,7 +66,7 @@
     <EmbeddedResource Include="Assets\solid.png" LogicalName="Darkraise.Win32UI.Tests.Assets.solid.png" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Per-Windows-build export hashes (ExportGoldenTests); re-recorded with DARKRAISE_IMAGING_EXPORT_GOLDENS=record. -->
+    <!-- Export hashes (ExportGoldenTests); re-recorded with DARKRAISE_IMAGING_EXPORT_GOLDENS=record. -->
     <None
       Include="Imaging/Formats/ExportGoldens.json"
       CopyToOutputDirectory="PreserveNewest"

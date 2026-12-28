@@ -187,6 +187,70 @@ public class ResizablePixelBoundsTests
         Assert.Equal((300, 1700), Widths(r));
     }
 
+    [Fact]
+    public void MaxPixels_GivesTheSurplusToAPanelWithoutAShareToo()
+    {
+        var r = new Resizable { HandleSize = 0 };
+        r.AddPanel(new Panel(), size: 50f, maxPixels: 300);
+        r.AddPanel(new Panel(), size: 50f);
+        r.LeftFraction = 1f;
+
+        Arrange(r, 1000, 120);
+
+        Assert.Equal((300, 700), Widths(r));
+    }
+
+    [Theory]
+    // The second panel reaches its own ceiling with the surplus of the first.
+    [InlineData(new[] { 50f, 25, 25 }, new[] { 0, 0, 0 }, new[] { 300, 450, 0 }, 1600, new[] { 300, 450, 850 })]
+    // The first panel has its ceiling's size by its share already.
+    [InlineData(new[] { 20f, 60, 20 }, new[] { 0, 0, 0 }, new[] { 200, 100, 0 }, 1000, new[] { 200, 100, 700 })]
+    // The second panel comes short of its own floor when it makes room for the first one's.
+    [InlineData(new[] { 10f, 45, 45 }, new[] { 300, 400, 0 }, new[] { 0, 0, 0 }, 1000, new[] { 300, 400, 300 })]
+    public void EveryBoundHoldsAtLayout_WhenOnePanelsRoomTakesAnotherToItsBound(
+        float[] shares,
+        int[] floors,
+        int[] ceilings,
+        int extent,
+        int[] expected
+    )
+    {
+        var r = new Resizable { HandleSize = 0 };
+        for (int i = 0; i < shares.Length; i++)
+            r.AddPanel(new Panel(), shares[i], minPixels: floors[i], maxPixels: ceilings[i]);
+
+        Arrange(r, extent, 120);
+
+        Assert.Equal(expected, Enumerable.Range(0, shares.Length).Select(i => r.PanelRectForTest(i).Width));
+    }
+
+    [Fact]
+    public void MaxPixels_OutranksThePercentageMinimum_OnADragAsAtLayout()
+    {
+        var r = new Resizable { HandleSize = 0 };
+        r.AddPanel(new Panel(), size: 20f, minSize: 15f, maxPixels: 300);
+        r.AddPanel(new Panel());
+        Arrange(r, 2560, 120); // 15% are 384 px
+        Assert.Equal((300, 2260), Widths(r));
+
+        r.ResizeFromHandleForTest(0, 299f);
+
+        Assert.Equal((300, 2260), Widths(r));
+        Assert.Equal(0.2f, r.LeftRequestedFraction, 0.001f); // nothing moved, so nothing is stored
+    }
+
+    [Fact]
+    public void MinPixels_OutranksThePercentageMaximum_ForAPreferredWidthToo()
+    {
+        var r = new Resizable { HandleSize = 0, LeftPreferredWidth = 200 };
+        r.AddPanel(new Panel(), maxSize: 40f, minPixels: 300);
+        r.AddPanel(new Panel());
+
+        Arrange(r, 600, 120); // 40% are 240 px
+
+        Assert.Equal((300, 300), Widths(r));
+    }
+
     // ── Collapsed panes ──
 
     [Fact]
