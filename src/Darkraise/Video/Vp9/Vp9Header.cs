@@ -212,13 +212,6 @@ internal sealed class Vp9Header
             throw Damaged();
     }
 
-    /// <summary>Gives a segment a value of its own, or takes it away.</summary>
-    internal void SetValue(int segment, int what, int? value)
-    {
-        _hasSegmentValue[4 * segment + what] = value is not null;
-        _segmentValues[4 * segment + what] = value ?? 0;
-    }
-
     internal bool Has(int segment, int what) => HasSegments && _hasSegmentValue[4 * segment + what];
 
     internal int ValueOf(int segment, int what) => _segmentValues[4 * segment + what];

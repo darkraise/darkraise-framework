@@ -3590,7 +3590,7 @@ into another form.
 
 ## libvpx
 
-The decoders of VP8 and VP9 in `src/Darkraise/Video` follow [libvpx](https://chromium.googlesource.com/webm/libvpx/+/refs/tags/v1.15.0) 1.15.0 and hold
+The decoders of VP8 and VP9 in `src/Darkraise/Video`, and what writes VP9 there, follow [libvpx](https://chromium.googlesource.com/webm/libvpx/+/refs/tags/v1.15.0) 1.15.0 and hold
 its tables:
 
 ```text

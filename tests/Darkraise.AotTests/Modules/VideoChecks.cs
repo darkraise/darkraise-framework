@@ -1,6 +1,9 @@
 using Darkraise.IO;
+using Darkraise.Media;
 using Darkraise.Tests.Video;
+using Darkraise.Tests.Video.Encoders;
 using Darkraise.Video;
+using Darkraise.Video.Encoders;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -9,6 +12,7 @@ internal static class VideoChecks
     internal static void Register(List<Check> checks)
     {
         checks.Add(new("Video", "A file is read and sought", Read));
+        checks.Add(new("Video/Encoders", "A video that is encoded is what it was made of", Encode));
         checks.Add(
             new("Video/Vp8", "simd Vp8FrameDecoder.TryDecode", context => Decode(context, VideoSample.Vp8, VideoSample.Vp8Simple))
         );
@@ -32,6 +36,35 @@ internal static class VideoChecks
         {
             context.Require(frame!.Time == TimeSpan.FromSeconds(0.8), $"the frame is of {frame.Time}");
             context.Require(VideoSample.SumOf(frame) == VideoSample.Vp9.Sums[8], "after a seek the frame is another");
+        }
+    }
+
+    private static void Encode(CheckContext context)
+    {
+        foreach (int depth in (int[])[8, 10])
+        {
+            VideoPacketEncoder encoder = VideoPacketEncoder.Create(new Vp9EncoderOptions { BitDepth = depth }, 90, 70);
+            for (int i = 0; i < 10; i++)
+            {
+                using VideoFrame frame = MovingPictures.MakeFrame(90, 70, i, 25, depth);
+                encoder.Write(frame);
+            }
+
+            encoder.Finish();
+            using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(encoder.Track)!;
+            int number = 0;
+            while (encoder.TryTake(out MediaPacket packet))
+            {
+                context.Require(decoder.TryDecode(packet), $"packet {number} is damaged");
+                while (decoder.TryTake(out VideoFrame? frame))
+                {
+                    using (frame)
+                        context.Require(MovingPictures.ErrorOf(frame, number) < 12, $"picture {number} is another");
+                    number++;
+                }
+            }
+
+            context.Require(number == 10, $"there are {number} pictures");
         }
     }
 

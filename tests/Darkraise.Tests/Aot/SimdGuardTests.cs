@@ -125,6 +125,26 @@ public sealed class SimdGuardTests
     private const string Vp9Lane = "a lane of VP9's transforms; simd Vp9Transforms.Add runs them at every width",
         Vp9Wide = "16 samples of VP9 at a time with Avx2; Arm takes 8, which simd Vp9Motion.Filter compares";
 
+    // The video encoders' code that takes 256 bits.
+    private static readonly string[] VideoEncoderMembers =
+    [
+        "SampleMatch.Differences",
+        "SampleMatch.Squares",
+        "SampleMatch.Subtract",
+        "Vp9ForwardTransforms.Multiply",
+        "Vp9ForwardTransforms.MultiplyOdd",
+        "Vp9ForwardTransforms.Ones",
+        "Vp9ForwardTransforms.Pass",
+        "Vp9ForwardTransforms.Transform",
+        "Vp9ForwardTransforms.Transpose",
+        "Vp9ForwardTransforms.Twos",
+        "Vp9Quantiser.Divide",
+    ];
+
+    private const string VideoEncoderLanes =
+        "the video encoders always take 256 bits, so that a video is the same everywhere; the runtime splits a vector where the "
+        + "processor has none, and the simd checks compare each with plain code";
+
     private const string JxlEightLanes =
         "the JPEG XL encoder always sums and rounds in eight lanes, the order of libjxl's AVX2 build, because its choices and "
         + "so its files must be libjxl's; the runtime splits a vector where the processor has none of 256 bits, and the "
@@ -133,6 +153,7 @@ public sealed class SimdGuardTests
     private static readonly Dictionary<string, string> Allowlist = new Dictionary<string, string>
     {
         ["ColorRows.Gather"] = "the 256-bit Avx2 gather has no Arm counterpart; arm64 runs the element-wise fallback",
+        ["Vp9Quantiser.Divide"] = VideoEncoderLanes,
     }
         .Concat(
             AvifLaneMembers
@@ -208,6 +229,7 @@ public sealed class SimdGuardTests
     private static readonly Dictionary<string, string> TwinAllowlist = NamedTwins
         .Select(pair => KeyValuePair.Create(pair.Key, $"its 128-bit twin is {pair.Value}"))
         .Concat(JxlEightLaneMembers.Select(key => KeyValuePair.Create(key, JxlEightLanes)))
+        .Concat(VideoEncoderMembers.Select(key => KeyValuePair.Create(key, VideoEncoderLanes)))
         .ToDictionary();
 
     private static readonly Dictionary<string, IReadOnlyList<string>> NoHelpers = new();

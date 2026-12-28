@@ -1,7 +1,9 @@
 using Darkraise.AotTests.Simd;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Video.Encoders;
 using Darkraise.Video.H264;
 using Darkraise.Video.Vp9;
+using Darkraise.Video.Vp9.Encoding;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -15,6 +17,12 @@ internal static partial class SimdChecks
         checks.Add(new(Vp9Module, "simd Vp9Motion.Filter", FilterAgrees));
         checks.Add(new(Vp9Module, "simd Vp9Transforms.Add", TransformsAgree));
         checks.Add(new("Video/H264", "simd H264EdgeFilter.Smooth", EdgesAgree));
+        checks.Add(new("Video/Encoders", "simd SampleMatch.Differences", context => MatchesAgree(context, Match.Differences)));
+        checks.Add(new("Video/Encoders", "simd SampleMatch.Squares", context => MatchesAgree(context, Match.Squares)));
+        checks.Add(new("Video/Encoders", "simd SampleMatch.Subtract", context => MatchesAgree(context, Match.Subtract)));
+        checks.Add(new("Video/Encoders", "simd SampleMatch.Patterns", PatternsAgree));
+        checks.Add(new("Video/Vp9/Encoding", "simd Vp9ForwardTransforms.Transform", ForwardTransformsAgree));
+        checks.Add(new("Video/Vp9/Encoding", "simd Vp9Quantiser.Divide", DividingAgrees));
     }
 
     private static void FilterAgrees(CheckContext context)
@@ -129,6 +137,181 @@ internal static partial class SimdChecks
                     }
                 }
             }
+        }
+    }
+
+    private enum Match
+    {
+        Differences,
+        Squares,
+        Subtract,
+    }
+
+    private static void MatchesAgree(CheckContext context, Match what)
+    {
+        const int Stride = 67,
+            Rows = 64;
+        Random random = context.Random(94);
+        foreach (int most in (int[])[255, 1023])
+        {
+            foreach (int width in (int[])[4, 8, 16, 32, 64])
+            {
+                foreach (int height in (int[])[4, 8, 16, 64])
+                {
+                    ushort[] a = Samples(),
+                        b = Samples();
+                    int differences = 0;
+                    long squares = 0;
+                    var expected = new short[Stride * Rows];
+                    for (int row = 0; row < height; row++)
+                    {
+                        for (int column = 0; column < width; column++)
+                        {
+                            int at = row * Stride + column,
+                                apart = a[at] - b[at];
+                            differences += Math.Abs(apart);
+                            squares += apart * apart;
+                            expected[at] = (short)apart;
+                        }
+                    }
+
+                    var own = new short[Stride * Rows];
+                    if (what == Match.Subtract)
+                        SampleMatch.Subtract(a, Stride, b, Stride, own, Stride, width, height);
+                    bool isSame = what switch
+                    {
+                        Match.Differences => SampleMatch.Differences(a, Stride, b, Stride, width, height) == differences,
+                        Match.Squares => SampleMatch.Squares(a, Stride, b, Stride, width, height) == squares,
+                        _ => own.AsSpan().SequenceEqual(expected),
+                    };
+                    context.Require(isSame, $"{width} x {height} with samples up to {most} differ");
+                }
+            }
+
+            ushort[] Samples() =>
+                [.. Enumerable.Range(0, Stride * Rows).Select(_ => (ushort)(random.Next(2) == 0 ? most : random.Next(most + 1)))];
+        }
+    }
+
+    private static void PatternsAgree(CheckContext context)
+    {
+        const int Stride = 70;
+        Random random = context.Random(97);
+        foreach (int most in (int[])[255, 1023])
+        {
+            foreach (int width in (int[])[4, 8, 16, 64])
+            {
+                foreach (int height in (int[])[4, 8, 32])
+                {
+                    ushort[] a = Samples(),
+                        b = Samples();
+                    short[] apart = [.. a.Zip(b, (x, y) => (short)(x - y))];
+                    context.Require(
+                        SampleMatch.Patterns(a, Stride, b, Stride, width, height) == PatternsOf(apart, Stride, width, height),
+                        $"{width} x {height}: another sum of patterns"
+                    );
+                }
+            }
+
+            ushort[] Samples() =>
+                [.. Enumerable.Range(0, Stride * 32).Select(_ => (ushort)(random.Next(2) == 0 ? most : random.Next(most + 1)))];
+        }
+    }
+
+    private static int PatternsOf(short[] differences, int stride, int width, int height)
+    {
+        int size = width < 8 || height < 8 ? 4 : 8,
+            total = 0;
+        for (int top = 0; top < height; top += size)
+        {
+            for (int left = 0; left < width; left += size)
+            {
+                int sum = 0;
+                for (int pattern = 0; pattern < size * size; pattern++)
+                {
+                    int own = 0;
+                    for (int i = 0; i < size * size; i++)
+                    {
+                        int value = differences[(top + i / size) * stride + left + i % size];
+                        own += (System.Numerics.BitOperations.PopCount((uint)(i & pattern)) & 1) == 0 ? value : -value;
+                    }
+
+                    sum += Math.Abs(own);
+                }
+
+                total += size == 8 ? sum / 2 + 2 >> 2 : sum + 1 >> 2;
+            }
+        }
+
+        return total;
+    }
+
+    // What a decoder makes of the values is what they were made of.
+    private static void ForwardTransformsAgree(CheckContext context)
+    {
+        const int Middle = 512;
+        Random random = context.Random(95);
+        for (int size = 0; size < 4; size++)
+        {
+            int width = 4 << size;
+            for (int trial = 0; trial < 12; trial++)
+            {
+                int kind = size == 3 ? 0 : trial % 4;
+                short[] differences = [.. Enumerable.Range(0, 32 * width).Select(_ => (short)random.Next(-400, 401))];
+                var values = new float[width * width];
+                Vp9ForwardTransforms.Transform(differences, 32, values, size, kind);
+                int[] whole = new int[1024];
+                for (int i = 0; i < values.Length; i++)
+                    whole[i] = (int)MathF.Round(values[i]);
+                ushort[] samples = new ushort[32 * width];
+                samples.AsSpan().Fill(Middle);
+                Vp9Transforms.Add(whole, width * width - 1, size, kind, samples, 32, 10);
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    if (i % 32 < width)
+                        context.Require(
+                            Math.Abs(samples[i] - Middle - differences[i]) <= 2,
+                            $"{width} x {width} of kind {kind}: {samples[i] - Middle} instead of {differences[i]}"
+                        );
+                }
+            }
+        }
+    }
+
+    private static void DividingAgrees(CheckContext context)
+    {
+        Random random = context.Random(96);
+        for (int trial = 0; trial < 200; trial++)
+        {
+            int size = trial % 4,
+                count = 16 << 2 * size,
+                order = size << 2 | (size == 3 ? 0 : trial / 4 % 4);
+            float mean = random.Next(4, 1000),
+                other = random.Next(4, 1000),
+                reach = 1 << random.Next(4, 18);
+            float[] values = [.. Enumerable.Range(0, count).Select(_ => (random.NextSingle() - 0.5f) * reach)];
+            int[] levels = new int[count];
+            int last = Vp9Quantiser.Divide(values, levels, mean, other, 0.4f, order, out float energy, out float error);
+            ReadOnlySpan<short> places = Vp9Scans.Of(order >> 2, order & 3).Places;
+            int expected = 0;
+            double sum = 0,
+                lost = 0;
+            for (int at = 0; at < count; at++)
+            {
+                int place = places[at];
+                float step = place == 0 ? mean : other,
+                    value = Math.Abs(values[place]);
+                int level = (int)Math.Min(value * (1 / step) + 0.4f, MathF.Floor(short.MaxValue / step));
+                context.Require(levels[place] == (values[place] < 0 ? -level : level), $"value {place} of size {size} differs");
+                if (level != 0)
+                    expected = at + 1;
+                sum += (double)value * value;
+                lost += Math.Pow(value - (double)level * step, 2);
+            }
+
+            context.Require(last == expected, $"the last value is {last} instead of {expected}");
+            context.Require(Math.Abs(energy - sum) <= sum * 1e-4, "another sum of squares");
+            context.Require(Math.Abs(error - lost) <= lost * 1e-3 + 1e-3, "another error");
         }
     }
 
