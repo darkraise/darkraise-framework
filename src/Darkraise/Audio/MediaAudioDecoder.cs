@@ -40,18 +40,22 @@ public sealed class MediaAudioDecoder : IAudioDecoder
         MediaReader reader = MediaSound.OpenReader(source, limits, cancellationToken);
         try
         {
+            // Of how many damaged tracks the next is tried.
+            const int MostFailures = 8;
+            int failures = 0;
             FileFormatException? failure = null;
             IEnumerable<MediaTrack> tracks = reader
                 .Tracks.Where(track => track.Kind == MediaKind.Audio)
                 .OrderBy(track => track.IsDefault ? 0 : 1);
             foreach (MediaTrack track in tracks)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 AudioPacketDecoder? decoder = null;
                 try
                 {
                     decoder = AudioPacketDecoder.TryCreate(track, options);
                 }
-                catch (FileFormatException found)
+                catch (FileFormatException found) when (found is not AudioLimitExceededException && ++failures < MostFailures)
                 {
                     failure ??= found;
                 }

@@ -9,7 +9,7 @@ internal sealed class MpegPacketDecoder : AudioPacketDecoder
     private readonly float[] _samples = new float[2 * MpegFrameDecoder.MostSamples];
 
     internal MpegPacketDecoder(MediaTrack track, AudioLimits limits)
-        : base("MPEG audio", track.SampleRate, track.Channels, limits) =>
+        : base("MPEG audio", track.SampleRate, Math.Min(track.Channels, 2), limits) =>
         LeadFrames = MpegFrameDecoder.FramesBefore(MpegFrameDecoder.MostSamples) * MpegFrameDecoder.MostSamples;
 
     public override bool TryDecode(ReadOnlySpan<byte> packet, out ReadOnlySpan<float> samples)

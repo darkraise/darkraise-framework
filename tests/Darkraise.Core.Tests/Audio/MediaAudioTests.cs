@@ -239,7 +239,7 @@ public sealed class MediaAudioTests
             two = new byte[417];
         ((ReadOnlySpan<byte>)[0xFF, 0xFB, 0x90, 0xC0]).CopyTo(one);
         ((ReadOnlySpan<byte>)[0xFF, 0xFB, 0x90, 0]).CopyTo(two);
-        for (int channels = 1; channels <= 2; channels++)
+        for (int channels = 1; channels <= 6; channels++)
         {
             AudioPacketDecoder decoder = AudioPacketDecoder.TryCreate(
                 Pcm(channels) with
@@ -251,7 +251,7 @@ public sealed class MediaAudioTests
             foreach (byte[] packet in (byte[][])[one, two])
             {
                 Assert.True(decoder.TryDecode(packet, out ReadOnlySpan<float> samples));
-                Assert.Equal(1152 * channels, samples.Length);
+                Assert.Equal(1152 * Math.Min(channels, 2), samples.Length);
             }
         }
     }
