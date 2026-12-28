@@ -53,3 +53,9 @@ needs them. Custom elements, PDF output, multi-column, subgrid, BigInt, an MCP s
   or DirectWrite for the drawing lane has been seen. Left out: module files, `showPopover`, `textPath` and `textLength`,
   typed `attr()`, non-decimal counter styles beyond those the README lists.
 - 2026-12-29: wave 2 starts in four lanes. `Blob`, object URLs and `a[download]` wait for the owner.
+- 2026-12-29: wave 2 merged from its four lanes (3a79a95a4a), with the fixes of a review of its limits. The whole webview
+  trait passes, 5,476 tests, also with Persian number formats; so do the control's 582 tests that run on Linux and the
+  guards. 31 `Direct2D_*` tests of filters, blend modes and masks have never run: they need Windows. Left out:
+  `element.animate()`, `@starting-style`, custom properties in keyframes, `filter: url()`, luminance masks, SVG masks other
+  than plain white shapes. The find bar has not been seen in a window.
+- 2026-12-29: wave 3 starts in two lanes: the page command with the layout comparison, and the two conformance suites.
