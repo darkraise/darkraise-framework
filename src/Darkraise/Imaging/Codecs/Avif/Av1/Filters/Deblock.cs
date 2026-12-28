@@ -32,6 +32,7 @@ internal sealed class DeblockGrid
     private readonly TxSize[] _txSizes;
     private readonly byte[]? _levels;
     private readonly bool[]? _lossless;
+    private readonly bool[]? _isWhole;
 
     internal DeblockGrid(int miRows, int miCols, bool blockLevels = false)
     {
@@ -44,6 +45,7 @@ internal sealed class DeblockGrid
         {
             _levels = AllocationHook.Allocate<byte>(units * LevelsPerUnit);
             _lossless = AllocationHook.Allocate<bool>(units);
+            _isWhole = AllocationHook.Allocate<bool>(units);
         }
     }
 
@@ -53,10 +55,18 @@ internal sealed class DeblockGrid
 
     internal bool HasBlockLevels => _levels is not null;
 
-    internal void Record(int r, int c, BlockSize size, TxSize txSize) => Record(r, c, size, txSize, false, default);
+    internal void Record(int r, int c, BlockSize size, TxSize txSize) => Record(r, c, size, txSize, false, false, default);
 
-    // levels holds the block's six levels, plane * 2 + direction (0 vertical edges, 1 horizontal).
-    internal void Record(int r, int c, BlockSize size, TxSize txSize, bool lossless, ReadOnlySpan<byte> levels)
+    // The luma transform of one unit of a block recorded before, where they differ.
+    internal void Record(int r, int c, TxSize txSize)
+    {
+        if (r < _miRows && c < _miCols)
+            _txSizes[r * _miCols + c] = txSize;
+    }
+
+    // levels holds the block's six levels, plane * 2 + direction (0 vertical edges, 1 horizontal). isWhole says that
+    // nothing was added to its prediction from another frame, so that it has no edges inside.
+    internal void Record(int r, int c, BlockSize size, TxSize txSize, bool lossless, bool isWhole, ReadOnlySpan<byte> levels)
     {
         int rows = Math.Min(BlockSizes.MiHeight(size), _miRows - r);
         int cols = Math.Min(BlockSizes.MiWidth(size), _miCols - c);
@@ -68,6 +78,7 @@ internal sealed class DeblockGrid
             if (_levels is null)
                 continue;
             _lossless.AsSpan(at, cols).Fill(lossless);
+            _isWhole.AsSpan(at, cols).Fill(isWhole);
             for (int x = 0; x < cols; x++)
                 levels.CopyTo(_levels.AsSpan((at + x) * LevelsPerUnit, LevelsPerUnit));
         }
@@ -79,14 +90,15 @@ internal sealed class DeblockGrid
 
     internal bool Lossless(int r, int c) => _lossless is not null && _lossless[r * _miCols + c];
 
+    internal bool IsWhole(int r, int c) => _isWhole is not null && _isWhole[r * _miCols + c];
+
     internal int Level(int r, int c, int plane, int direction) =>
         _levels![(r * _miCols + c) * LevelsPerUnit + plane * 2 + direction];
 }
 
-// The deblocking filter of an intra frame (av1_loop_filter_frame on one thread): superblock row by superblock row,
-// each plane's vertical edges and then its horizontal edges. Every block is intra, so none counts as skipped and every
-// transform edge is filtered, at the level of the block on its right or below, else of the block before it
-// (set_lpf_parameters). The grid's block levels give those levels; a grid without them gives each plane and direction
+// The deblocking filter of a frame (av1_loop_filter_frame on one thread): superblock row by superblock row, each
+// plane's vertical edges and then its horizontal edges. Every transform edge is filtered, but those inside blocks that
+// only move, at the level of the block on its right or below, else of the block before it (set_lpf_parameters). The grid's block levels give those levels; a grid without them gives each plane and direction
 // its one intra level.
 internal static class Deblock
 {
@@ -135,16 +147,19 @@ internal static class Deblock
         return Math.Clamp(level + (1 << (level >> 5)), 0, MaxLoopFilter);
     }
 
-    // av1_get_filter_level for an intra block of segment segmentId with the frame's delta_lf values deltaLfFromBase and
-    // deltaLf (the four delta_lf_multi values): the frame's level plus the block's delta (delta_lf_present), its
-    // segment's ALT_LF feature, and the intra reference delta (mode_ref_delta_enabled), each clamped to 0 to 63.
+    // av1_get_filter_level for a block of segment segmentId with the frame's delta_lf values deltaLfFromBase and deltaLf
+    // (the four delta_lf_multi values): the frame's level plus the block's delta (delta_lf_present), its segment's
+    // ALT_LF feature, and the deltas of its reference and, from another frame, its mode (mode_ref_delta_enabled), each
+    // clamped to 0 to 63.
     internal static int FilterLevel(
         FrameHeader header,
         int segmentId,
         int deltaLfFromBase,
         ReadOnlySpan<int> deltaLf,
         int plane,
-        int direction
+        int direction,
+        int reference = 0,
+        bool isGlobal = false
     )
     {
         int index = plane * 2 + direction;
@@ -155,7 +170,13 @@ internal static class Deblock
         if (header.SegmentationEnabled && header.FeatureEnabled[segmentId, feature])
             level = Math.Clamp(level + header.FeatureData[segmentId, feature], 0, MaxLoopFilter);
         if (header.LoopFilterDeltaEnabled)
-            level = Math.Clamp(level + header.LoopFilterRefDeltas[0] * (1 << (level >> 5)), 0, MaxLoopFilter);
+        {
+            int delta = header.LoopFilterRefDeltas[reference];
+            if (reference > 0)
+                delta += header.LoopFilterModeDeltas[isGlobal ? 0 : 1];
+            level = Math.Clamp(level + delta * (1 << (level >> 5)), 0, MaxLoopFilter);
+        }
+
         return level;
     }
 
@@ -368,6 +389,14 @@ internal static class Deblock
             int previousLevel = LevelAt(previousRow, previousCol);
             if (level == 0 && previousLevel == 0)
                 return (ts, 0, 0);
+            if (grid.IsWhole(miRow, miCol) && grid.IsWhole(previousRow, previousCol))
+            {
+                BlockSize size = grid.Size(miRow, miCol);
+                int extent = vertical ? BlockSizes.Width(size) >> subX : BlockSizes.Height(size) >> subY;
+                if ((coord & (Math.Max(extent, 4) - 1)) != 0)
+                    return (ts, 0, 0);
+            }
+
             TxSize previous = TxSizeAt(previousRow, previousCol);
             int dim = vertical
                 ? Math.Min(Log2Units(TxSizes.Width(ts)), Log2Units(TxSizes.Width(previous)))
@@ -381,7 +410,7 @@ internal static class Deblock
 
         private int LevelAt(int miRow, int miCol) => uniform >= 0 ? uniform : grid.Level(miRow, miCol, index, direction);
 
-        // get_transform_size for an intra block: 4x4 in a lossless segment.
+        // get_transform_size: 4x4 in a lossless segment.
         private TxSize TxSizeAt(int miRow, int miCol) =>
             index == 0 ? grid.TxSize(miRow, miCol)
             : grid.Lossless(miRow, miCol) ? Transform.TxSize.Tx4x4

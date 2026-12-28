@@ -10,22 +10,11 @@ using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 
-// read_intrabc_info's displacement vector (av1_find_mv_refs and setup_ref_mv_list for INTRA_FRAME, whose candidates are
-// the intra block copy blocks around the block, av1_find_best_ref_mvs, av1_find_ref_dv, read_mv with the ndvc CDFs
-// and av1_is_dv_valid), and an intra block copy block's transform sizes as parse_decode_block reads an inter block's
-// (read_tx_size_vartx, or read_tx_size and set_txfm_ctxs). An intra frame has no reference frame motion vectors, so
-// add_tpl_ref_mv and process_single_ref_mv_candidate add nothing.
+// read_intrabc_info's displacement vector (av1_find_ref_dv, read_mv with the ndvc CDFs and av1_is_dv_valid), and an
+// inter block's transform sizes as parse_decode_block reads them (read_tx_size_vartx, or read_tx_size and
+// set_txfm_ctxs).
 internal sealed partial class ModeInfoReader
 {
-    // MAX_REF_MV_STACK_SIZE, MAX_MV_REF_CANDIDATES, REF_CAT_LEVEL and MVREF_ROW_COLS.
-    private const int MaxRefMvStack = 8;
-    private const int MaxMvRefCandidates = 2;
-    private const int RefCatLevel = 640;
-    private const int MvrefRowCols = 3;
-
-    // MV_BORDER: 16 samples in 1/8 units.
-    private const int MvBorder = 16 << 3;
-
     // MV_UPP and MV_LOW.
     private const int MvUpp = 1 << 14;
     private const int MvLow = -(1 << 14);
@@ -45,33 +34,16 @@ internal sealed partial class ModeInfoReader
     // TX_SIZES: the square transforms.
     private const int SquareTxSizes = 5;
 
-    // ref_mv_stack and ref_mv_weight of the block being read: rows, columns and weights.
-    private readonly int[] _stackRow = new int[MaxRefMvStack];
-    private readonly int[] _stackCol = new int[MaxRefMvStack];
-    private readonly int[] _stackWeight = new int[MaxRefMvStack];
-    private int _stackCount;
-
     // read_intrabc_info after use_intrabc: the reference vector (the nearest or near candidate, else av1_find_ref_dv),
     // then the coded difference in whole samples. An invalid vector is MalformedFileException.
     private void ReadDisplacement(BlockInfo block)
     {
-        FindRefMvs(block);
-        int count = Math.Min(_stackCount, MaxMvRefCandidates);
-        Span<int> rows = [0, 0];
-        Span<int> cols = [0, 0];
-        for (int i = 0; i < count; i++)
-        {
-            rows[i] = LowerPrecision(_stackRow[i]);
-            cols[i] = LowerPrecision(_stackCol[i]);
-        }
-
-        int refRow = rows[0];
-        int refCol = cols[0];
-        if (refRow == 0 && refCol == 0)
-        {
-            refRow = rows[1];
-            refCol = cols[1];
-        }
+        FindMotionVectors(block);
+        MotionVector reference = _stackCount > 0 ? LowerPrecision(_stack[0]) : default;
+        if (reference == default && _stackCount > 1)
+            reference = LowerPrecision(_stack[1]);
+        int refRow = reference.Row;
+        int refCol = reference.Col;
 
         if (refRow == 0 && refCol == 0)
         {
@@ -97,8 +69,8 @@ internal sealed partial class ModeInfoReader
         RangeDecoder reader = _reader!;
         FrameContext fc = _fc!;
         int joint = reader.ReadSymbol(fc.NdvcJointsCdf(), MvJoints);
-        int diffRow = joint is 2 or 3 ? ReadMvComponent(row: true) : 0;
-        int diffCol = joint is 1 or 3 ? ReadMvComponent(row: false) : 0;
+        int diffRow = joint is 2 or 3 ? ReadDvComponent(row: true) : 0;
+        int diffCol = joint is 1 or 3 ? ReadDvComponent(row: false) : 0;
         int dvRow = (short)(refRow + diffRow);
         int dvCol = (short)(refCol + diffCol);
         dvCol = (dvCol >> 3) * 8;
@@ -106,12 +78,11 @@ internal sealed partial class ModeInfoReader
         valid = valid && dvRow > MvLow && dvRow < MvUpp && dvCol > MvLow && dvCol < MvUpp && IsDvValid(block, dvRow, dvCol);
         if (!valid)
             throw new MalformedFileException("An AV1 intra block copy vector points outside the decoded area.");
-        block.DvRow = dvRow;
-        block.DvCol = dvCol;
+        block.Mv0 = new MotionVector((short)dvRow, (short)dvCol);
     }
 
     // read_mv_component without subpel precision: the fraction is 3 and the high-precision bit 1.
-    private int ReadMvComponent(bool row)
+    private int ReadDvComponent(bool row)
     {
         RangeDecoder reader = _reader!;
         FrameContext fc = _fc!;
@@ -134,235 +105,6 @@ internal sealed partial class ModeInfoReader
 
         magnitude += ((d << 3) | (3 << 1) | 1) + 1;
         return sign != 0 ? -magnitude : magnitude;
-    }
-
-    // lower_mv_precision without high precision: an odd component moves one toward zero.
-    private static int LowerPrecision(int v) => (v & 1) != 0 ? v + (v > 0 ? -1 : 1) : v;
-
-    // setup_ref_mv_list for INTRA_FRAME: the stack of the neighbours' vectors with their weights, the nearest rows and
-    // columns first, sorted by weight, each vector clamped (clamp_mv_ref).
-    private void FindRefMvs(BlockInfo block)
-    {
-        int r = block.MiRow;
-        int c = block.MiCol;
-        BlockSize size = block.Mode.Size;
-        int bw = BlockSizes.MiWidth(size);
-        int bh = BlockSizes.MiHeight(size);
-        bool hasTopRight = HasTopRight(block, r, c, Math.Max(bw, bh));
-        int rowAdjust = bh < 2 && (r & 1) != 0 ? 1 : 0;
-        int colAdjust = bw < 2 && (c & 1) != 0 ? 1 : 0;
-        int processedRows = 0;
-        int processedCols = 0;
-        _stackCount = 0;
-
-        int maxRowOffset = 0;
-        if (Up(r))
-        {
-            maxRowOffset = bh < 2 ? -(2 << 1) + rowAdjust : -(MvrefRowCols << 1) + rowAdjust;
-            maxRowOffset = Math.Clamp(maxRowOffset, _tileRow - r, _tileRowEnd - r - 1);
-        }
-
-        int maxColOffset = 0;
-        if (Left(c))
-        {
-            maxColOffset = bw < 2 ? -(2 << 1) + colAdjust : -(MvrefRowCols << 1) + colAdjust;
-            maxColOffset = Math.Clamp(maxColOffset, _tileCol - c, _tileColEnd - c - 1);
-        }
-
-        if (Math.Abs(maxRowOffset) >= 1)
-            ScanRow(r, c, bw, -1, maxRowOffset, ref processedRows);
-        if (Math.Abs(maxColOffset) >= 1)
-            ScanColumn(r, c, bh, -1, maxColOffset, ref processedCols);
-        if (hasTopRight)
-            ScanBlock(r, c, -1, bw);
-
-        int nearestCount = _stackCount;
-        for (int i = 0; i < nearestCount; i++)
-            _stackWeight[i] += RefCatLevel;
-
-        ScanBlock(r, c, -1, -1);
-        for (int idx = 2; idx <= MvrefRowCols; idx++)
-        {
-            int rowOffset = -(idx << 1) + 1 + rowAdjust;
-            int colOffset = -(idx << 1) + 1 + colAdjust;
-            if (Math.Abs(rowOffset) <= Math.Abs(maxRowOffset) && Math.Abs(rowOffset) > processedRows)
-                ScanRow(r, c, bw, rowOffset, maxRowOffset, ref processedRows);
-            if (Math.Abs(colOffset) <= Math.Abs(maxColOffset) && Math.Abs(colOffset) > processedCols)
-                ScanColumn(r, c, bh, colOffset, maxColOffset, ref processedCols);
-        }
-
-        SortByWeight(0, nearestCount);
-        SortByWeight(nearestCount, _stackCount);
-
-        // clamp_mv_ref against the block's distances to the frame's edges (xd->mb_to_*_edge), in 1/8 units.
-        int left = -(c * 4 * 8) - bw * 4 * 8 - MvBorder;
-        int right = (_miCols - bw - c) * 4 * 8 + bw * 4 * 8 + MvBorder;
-        int top = -(r * 4 * 8) - bh * 4 * 8 - MvBorder;
-        int bottom = (_miRows - bh - r) * 4 * 8 + bh * 4 * 8 + MvBorder;
-        for (int i = 0; i < _stackCount; i++)
-        {
-            _stackCol[i] = Math.Clamp(_stackCol[i], left, right);
-            _stackRow[i] = Math.Clamp(_stackRow[i], top, bottom);
-        }
-    }
-
-    // The bubble sort of setup_ref_mv_list over [start, end): a heavier entry moves ahead of a lighter one.
-    private void SortByWeight(int start, int end)
-    {
-        int length = end;
-        while (length > start)
-        {
-            int last = start;
-            for (int i = start + 1; i < length; i++)
-            {
-                if (_stackWeight[i - 1] < _stackWeight[i])
-                {
-                    (_stackRow[i - 1], _stackRow[i]) = (_stackRow[i], _stackRow[i - 1]);
-                    (_stackCol[i - 1], _stackCol[i]) = (_stackCol[i], _stackCol[i - 1]);
-                    (_stackWeight[i - 1], _stackWeight[i]) = (_stackWeight[i], _stackWeight[i - 1]);
-                    last = i;
-                }
-            }
-
-            length = last;
-        }
-    }
-
-    // add_ref_mv_candidate for INTRA_FRAME: only an intra block copy block (is_inter_block) adds its vector, or adds
-    // weight to an equal one already stacked.
-    private void AddCandidate(BlockInfo candidate, int weight)
-    {
-        if (!candidate.UseIntrabc)
-            return;
-        int index = 0;
-        for (; index < _stackCount; index++)
-        {
-            if (_stackRow[index] == candidate.DvRow && _stackCol[index] == candidate.DvCol)
-            {
-                _stackWeight[index] += weight;
-                return;
-            }
-        }
-
-        if (_stackCount < MaxRefMvStack)
-        {
-            _stackRow[index] = candidate.DvRow;
-            _stackCol[index] = candidate.DvCol;
-            _stackWeight[index] = weight;
-            _stackCount++;
-        }
-    }
-
-    // scan_row_mbmi: the row rowOffset above the block, across its width (at most 64 samples).
-    private void ScanRow(int r, int c, int bw, int rowOffset, int maxRowOffset, ref int processedRows)
-    {
-        int end = Math.Min(Math.Min(bw, _miCols - c), 16);
-        int colOffset = 0;
-        if (Math.Abs(rowOffset) > 1)
-        {
-            colOffset = 1;
-            if ((c & 1) != 0 && bw < 2)
-                colOffset--;
-        }
-
-        bool step16 = bw >= 16;
-        for (int i = 0; i < end; )
-        {
-            BlockInfo candidate = _grid[(r + rowOffset) * _miCols + c + colOffset + i]!;
-            int candidateWide = BlockSizes.MiWidth(candidate.Mode.Size);
-            int length = Math.Min(bw, candidateWide);
-            if (step16)
-                length = Math.Max(4, length);
-            else if (Math.Abs(rowOffset) > 1)
-                length = Math.Max(length, 2);
-            int weight = 2;
-            if (bw >= 2 && bw <= candidateWide)
-            {
-                int increment = Math.Min(-maxRowOffset + rowOffset + 1, BlockSizes.MiHeight(candidate.Mode.Size));
-                weight = Math.Max(weight, increment);
-                processedRows = increment - rowOffset - 1;
-            }
-
-            AddCandidate(candidate, length * weight);
-            i += length;
-        }
-    }
-
-    // scan_col_mbmi: the column colOffset left of the block, down its height (at most 64 samples).
-    private void ScanColumn(int r, int c, int bh, int colOffset, int maxColOffset, ref int processedCols)
-    {
-        int end = Math.Min(Math.Min(bh, _miRows - r), 16);
-        int rowOffset = 0;
-        if (Math.Abs(colOffset) > 1)
-        {
-            rowOffset = 1;
-            if ((r & 1) != 0 && bh < 2)
-                rowOffset--;
-        }
-
-        bool step16 = bh >= 16;
-        for (int i = 0; i < end; )
-        {
-            BlockInfo candidate = _grid[(r + rowOffset + i) * _miCols + c + colOffset]!;
-            int candidateHigh = BlockSizes.MiHeight(candidate.Mode.Size);
-            int length = Math.Min(bh, candidateHigh);
-            if (step16)
-                length = Math.Max(4, length);
-            else if (Math.Abs(colOffset) > 1)
-                length = Math.Max(length, 2);
-            int weight = 2;
-            if (bh >= 2 && bh <= candidateHigh)
-            {
-                int increment = Math.Min(-maxColOffset + colOffset + 1, BlockSizes.MiWidth(candidate.Mode.Size));
-                weight = Math.Max(weight, increment);
-                processedCols = increment - colOffset - 1;
-            }
-
-            AddCandidate(candidate, length * weight);
-            i += length;
-        }
-    }
-
-    // scan_blk_mbmi: the single 4x4 unit at the offsets, where it lies in the tile.
-    private void ScanBlock(int r, int c, int rowOffset, int colOffset)
-    {
-        int row = r + rowOffset;
-        int col = c + colOffset;
-        if (row < _tileRow || col < _tileCol || row >= _tileRowEnd || col >= _tileColEnd)
-            return;
-        AddCandidate(_grid[row * _miCols + col]!, 4);
-    }
-
-    // has_top_right with set_mi_row_col's is_last_vertical_rect and is_first_horizontal_rect.
-    private bool HasTopRight(BlockInfo block, int r, int c, int bs)
-    {
-        int bw = BlockSizes.MiWidth(block.Mode.Size);
-        int bh = BlockSizes.MiHeight(block.Mode.Size);
-        int maskRow = r & (_superblockMi - 1);
-        int maskCol = c & (_superblockMi - 1);
-        if (bs > 16)
-            return false;
-        bool hasTopRight = !((maskRow & bs) != 0 && (maskCol & bs) != 0);
-        while (bs < _superblockMi)
-        {
-            if ((maskCol & bs) == 0)
-                break;
-            if ((maskCol & (2 * bs)) != 0 && (maskRow & (2 * bs)) != 0)
-            {
-                hasTopRight = false;
-                break;
-            }
-
-            bs <<= 1;
-        }
-
-        if (bw < bh && ((c + bw) & (bh - 1)) != 0)
-            hasTopRight = true;
-        if (bw > bh && (r & (bw - 1)) != 0)
-            hasTopRight = false;
-        if (block.Partition == PartitionType.VertA && bw == bh && (maskRow & bs) != 0)
-            hasTopRight = false;
-        return hasTopRight;
     }
 
     // av1_is_dv_valid: the source block lies in the tile (with a chroma sample to its left and above for a sub-8x8

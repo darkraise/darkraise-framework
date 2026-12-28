@@ -972,25 +972,24 @@ CodecRegistry.CreateDefault().Encode("avif", [new EncodeFrame(image)], avif, opt
 
 ### AVIF decoding
 
-The decoder is a port of libaom 3.14.1's AV1 decoder for key and intra-only frames, in libavif 1.4.2's container
+The decoder is a port of libaom 3.14.1's AV1 decoder, with motion after dav1d 1.5.1, in libavif 1.4.2's container
 semantics, and its planes are bit-exact with dav1d's on the conformance corpora (`conformance/avif-decode`,
 `conformance/av1-streams`).
 
 - **What it decodes:** profiles 0-2 at 8, 10 and 12 bits in 4:0:0, 4:2:0, 4:2:2 and 4:4:4, with every intra tool
-  (palette, intra block copy, filter intra, chroma from luma, segmentation, quantizer matrices, lossless), tiles,
-  deblocking, CDEF, loop restoration, superres and film grain; hidden intra-only frames and `show_existing_frame`.
+  (palette, intra block copy, filter intra, chroma from luma, segmentation, quantizer matrices, lossless) and every
+  inter tool, tiles, deblocking, CDEF, loop restoration, superres and film grain; hidden frames and `show_existing_frame`.
   Alpha auxiliary images, grids (`grid`), `iden` items, the clean aperture (`clap`, applied) and sequences (`avis`
-  tracks, chosen as libavif chooses between track and primary item). Inter frames, large-scale tiles and operating
-  points with more than one spatial layer are `UnsupportedFormatException`; OBUs outside the operating point (`a1op`,
-  else 0) are dropped.
+  tracks, chosen as libavif chooses between track and primary item). Of an image in several spatial layers the highest
+  is given, or the one `lsel` selects; OBUs outside the operating point (`a1op`, else 0) are dropped. Large-scale tiles
+  are `UnsupportedFormatException`.
 - **Pixels:** 8-bit images arrive as `Rgb8`, `Rgba8`, `Gray8` or `GrayAlpha8`; 10- and 12-bit images as the 16-bit
   formats scaled to the full range, with `ImageInfo.BitsPerSample` 10 or 12. Alpha is straight. RGB stays in the file's
   colour space, reported by `ImageInfo.Cicp` and `ImageInfo.IccProfile`; `irot`/`imir` are reported as
   `ImageInfo.Orientation` and never applied, and EXIF orientation is ignored.
 - **Film grain** is added by default; `DecodeRequest.ApplyFilmGrain = false` gives the image without it.
-- **Sequences:** a track whose samples are all sync samples is an animation, delivered through `DecodeFrames` with the
-  delays of `stts` and the loop count of `edts`/`elst`. A track with inter frames decodes as a still (the primary
-  item, else the first sample) with warning `avif.inter-sequence`, and `Identify` reports it the same way.
+- **Sequences:** a track is an animation, delivered through `DecodeFrames` with the delays of `stts` and the loop count
+  of `edts`/`elst`. A decode that starts behind the first frame decodes from the sync sample before it.
   `DecodeRequest.TargetSize` is ignored.
 - **Untrusted input:** every cap of `DecodeLimits` is checked before the allocation it sizes (image and superres
   sizes, grid output, items, auxiliary items, item and input bytes, frames, nesting), every plane, reference slot and

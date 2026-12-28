@@ -14,8 +14,8 @@ namespace Darkraise.Imaging.Codecs.Avif;
 internal sealed record AvifEncodeResult(byte[] File, IReadOnlyList<Av1Picture> Colour, IReadOnlyList<Av1Picture>? Alpha);
 
 /// <summary>
-/// The AVIF codec: decodes AVIF stills, grids, alpha and image sequences of AV1 key and intra-only frames with a decoder
-/// ported from libaom, in the container semantics of libavif; encodes stills and sequences with an AV1 intra encoder
+/// The AVIF codec: decodes AVIF stills, layered images, grids, alpha and image sequences with a decoder ported from
+/// libaom, in the container semantics of libavif; encodes stills and sequences with an AV1 intra encoder
 /// ported from libaom, in the container layout libavif writes.
 /// </summary>
 /// <remarks>
@@ -24,11 +24,10 @@ internal sealed record AvifEncodeResult(byte[] File, IReadOnlyList<Av1Picture> C
 /// formats scaled to the full range, with <see cref="ImageInfo.BitsPerSample"/> 10 or 12. RGB stays in the file's own
 /// colour space, reported by <see cref="ImageInfo.Cicp"/> and <see cref="ImageInfo.IccProfile"/>; the clean aperture is
 /// applied and <c>irot</c>/<c>imir</c> are reported as <see cref="ImageInfo.Orientation"/>, never applied. Film grain is
-/// added unless <see cref="DecodeRequest.ApplyFilmGrain"/> is false. A sequence whose samples are all sync samples is
-/// delivered as an animation; one with inter frames decodes as a still (the primary item, else the first sample) with
-/// warning <c>avif.inter-sequence</c>. <see cref="DecodeRequest.TargetSize"/> is ignored. Failures are
-/// <see cref="MalformedFileException"/>, <see cref="UnsupportedFormatException"/> and
-/// <see cref="ImageLimitExceededException"/>.
+/// added unless <see cref="DecodeRequest.ApplyFilmGrain"/> is false. A sequence is delivered as an
+/// animation, and of an image in layers the highest, unless the file selects another.
+/// <see cref="DecodeRequest.TargetSize"/> is ignored. Failures are <see cref="MalformedFileException"/>,
+/// <see cref="UnsupportedFormatException"/> and <see cref="ImageLimitExceededException"/>.
 /// </remarks>
 public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
 {

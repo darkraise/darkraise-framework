@@ -8089,11 +8089,11 @@
     ]
    },
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1,
+    "warnings": []
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "the primary item decodes",
    "primary": 1,
    "payloads": [
     {
@@ -8189,11 +8189,11 @@
     ]
    },
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1,
+    "warnings": []
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "the primary item decodes",
    "primary": 1,
    "payloads": [
     {
@@ -8388,11 +8388,11 @@
     ]
    },
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1,
+    "warnings": []
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "the primary item decodes",
    "primary": 1,
    "payloads": [
     {
@@ -8487,11 +8487,11 @@
     ]
    },
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1,
+    "warnings": []
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "the primary item decodes",
    "primary": 1,
    "payloads": [
     {
@@ -13800,7 +13800,7 @@
    "origin": "generated",
    "licence": "generated",
    "classes": [
-    "unsupported"
+    "inter"
    ],
    "recipe": {
     "sources": [
@@ -13862,11 +13862,11 @@
     ]
    },
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1,
+    "warnings": []
    },
-   "ruling": "D3: an inter frame",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "the primary item decodes",
    "primary": 1,
    "payloads": [
     {
@@ -20048,13 +20048,10 @@
    },
    "expected": {
     "outcome": "decode",
-    "frames": 1,
-    "warnings": [
-     "avif.inter-sequence"
-    ]
+    "frames": 3,
+    "warnings": []
    },
-   "ruling": "decision 1: an inter-coded track decodes as its primary item",
-   "difference": "libavif reads 3 frames; the decoder delivers 1",
+   "ruling": "D9: the track, some samples inter frames",
    "primary": 1,
    "payloads": [
     {
@@ -25265,13 +25262,10 @@
    },
    "expected": {
     "outcome": "decode",
-    "frames": 1,
-    "warnings": [
-     "avif.inter-sequence"
-    ]
+    "frames": 5,
+    "warnings": []
    },
-   "ruling": "decision 1: an inter-coded track decodes as its primary item",
-   "difference": "libavif reads 5 frames; the decoder delivers 1",
+   "ruling": "D9: the track, some samples inter frames",
    "primary": 1,
    "payloads": [
     {
@@ -25637,13 +25631,10 @@
    },
    "expected": {
     "outcome": "decode",
-    "frames": 1,
-    "warnings": [
-     "avif.inter-sequence"
-    ]
+    "frames": 5,
+    "warnings": []
    },
-   "ruling": "decision 1: an inter-coded track decodes as its primary item",
-   "difference": "libavif reads 5 frames; the decoder delivers 1",
+   "ruling": "D9: the track, some samples inter frames",
    "primary": 1,
    "payloads": [
     {
@@ -25869,13 +25860,10 @@
    },
    "expected": {
     "outcome": "decode",
-    "frames": 1,
-    "warnings": [
-     "avif.inter-sequence"
-    ]
+    "frames": 5,
+    "warnings": []
    },
-   "ruling": "decision 1: an inter-coded track decodes as its primary item",
-   "difference": "libavif reads 5 frames; the decoder delivers 1",
+   "ruling": "D9: the track, some samples inter frames",
    "primary": 1,
    "payloads": [
     {
@@ -26240,13 +26228,10 @@
    },
    "expected": {
     "outcome": "decode",
-    "frames": 1,
-    "warnings": [
-     "avif.inter-sequence"
-    ]
+    "frames": 5,
+    "warnings": []
    },
-   "ruling": "decision 1: an inter-coded track decodes as its primary item",
-   "difference": "libavif reads 5 frames; the decoder delivers 1",
+   "ruling": "D9: the track, some samples inter frames",
    "primary": 1,
    "payloads": [
     {
@@ -26472,13 +26457,10 @@
    },
    "expected": {
     "outcome": "decode",
-    "frames": 1,
-    "warnings": [
-     "avif.inter-sequence"
-    ]
+    "frames": 5,
+    "warnings": []
    },
-   "ruling": "decision 1: an inter-coded track decodes as its primary item",
-   "difference": "libavif reads 5 frames; the decoder delivers 1",
+   "ruling": "D9: the track, some samples inter frames",
    "primary": 1,
    "payloads": [
     {
@@ -28305,11 +28287,11 @@
     ]
    },
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1,
+    "warnings": []
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "the primary item decodes",
    "primary": 1,
    "payloads": [
     {
@@ -28436,11 +28418,11 @@
     ]
    },
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1,
+    "warnings": []
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "the primary item decodes",
    "primary": 1,
    "payloads": [
     {

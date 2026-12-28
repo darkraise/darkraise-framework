@@ -39,14 +39,45 @@ internal sealed class BlockInfo
     internal int UvPaletteSize;
     internal ushort[]? PaletteColors;
 
-    // use_intrabc and mv[0], the displacement vector: whole luma samples in 1/8 units, so multiples of 8.
+    // use_intrabc; its displacement vector is Mv0: whole luma samples in 1/8 units, so multiples of 8.
     internal bool UseIntrabc;
-    internal int DvRow;
-    internal int DvCol;
 
-    // inter_tx_size of an intra block copy block whose transforms were read by read_tx_size_vartx: each 4x4 unit's
-    // luma transform, rows of the block's width in 4x4 units; null where every luma transform is Mode.TxSize.
+    // ref_frame: 1 to 7 for LAST_FRAME to ALTREF_FRAME, 0 for INTRA_FRAME (as the second, inter-intra prediction) and
+    // -1 for none.
+    internal sbyte Ref0;
+    internal sbyte Ref1 = -1;
+    internal MotionVector Mv0;
+    internal MotionVector Mv1;
+    internal InterMode InterMode;
+    internal MotionMode Motion;
+    internal WarpModel? Warp;
+    internal bool SkipMode;
+    internal bool IsSegmentPredicted;
+
+    // interp_filters, across and down.
+    internal byte FilterX;
+    internal byte FilterY;
+
+    // comp_group_idx, compound_idx and interinter_comp; the wedge fields serve inter-intra prediction too.
+    internal bool IsCompoundMasked;
+    internal bool IsCompoundAverage = true;
+    internal CompoundType Compound;
+    internal InterIntraMode InterIntra;
+    internal bool UsesWedge;
+    internal byte WedgeIndex;
+    internal bool WedgeSign;
+    internal bool IsMaskInverse;
+
+    // inter_tx_size of an inter block whose transforms were read by read_tx_size_vartx: each 4x4 unit's luma
+    // transform, rows of the block's width in 4x4 units; null where every luma transform is Mode.TxSize.
     internal TxSize[]? InterTxSizes;
+
+    // is_inter_block, has_second_ref and is_interintra_pred.
+    internal bool IsInter => UseIntrabc || Ref0 > 0;
+    internal bool IsCompound => Ref1 > 0;
+    internal bool IsInterIntra => Ref0 > 0 && Ref1 == 0;
+    internal int DvRow => Mv0.Row;
+    internal int DvCol => Mv0.Col;
 
     // The luma transform covering the 4x4 unit at (row, col) of the block.
     internal TxSize LumaTxSize(int row, int col) =>
@@ -126,8 +157,9 @@ internal sealed partial class ModeInfoReader
     private int _currentQIndex;
     private int _deltaLfFromBase;
 
-    internal ModeInfoReader(SequenceHeader sequence, FrameHeader header)
+    internal ModeInfoReader(SequenceHeader sequence, FrameHeader header, FrameReferences? references = null)
     {
+        _references = references;
         ArgumentNullException.ThrowIfNull(sequence);
         ArgumentNullException.ThrowIfNull(header);
         _sequence = sequence;
@@ -149,7 +181,12 @@ internal sealed partial class ModeInfoReader
         _cdef.AsSpan().Fill(-1);
         _abovePartition = AllocationHook.Allocate<byte>(alignedCols);
         _aboveTxfm = AllocationHook.Allocate<byte>(alignedCols);
+        if (header.IsInter)
+            Motion = new MotionField(sequence, header);
     }
+
+    // The motion of an inter frame, for the frames behind it.
+    internal MotionField? Motion { get; }
 
     internal BlockSize Superblock => _superblock;
 
@@ -158,6 +195,9 @@ internal sealed partial class ModeInfoReader
 
     // cur_frame->seg_map: each 4x4 unit's segment.
     internal ReadOnlySpan<byte> SegmentMap => _segmentMap;
+
+    // The segments for the frames behind this one, null where all are 0.
+    internal byte[]? Segments => _header.SegmentationEnabled ? _segmentMap : null;
 
     // cdef_strength of each 64x64 unit in raster order, -1 where every block of the unit is skipped.
     internal ReadOnlySpan<sbyte> CdefIndices => _cdef;
@@ -349,6 +389,13 @@ internal sealed partial class ModeInfoReader
         for (int y = 0; y < yMis; y++)
             _grid.AsSpan((r + y) * _miCols + c, xMis).Fill(block);
 
+        if (_header.IsInter)
+        {
+            ReadInterFrameBlock(block, xMis, yMis, above, leftBlock);
+            Motion!.Record(block, xMis, yMis);
+            return block;
+        }
+
         if (_header.SegIdPreSkip)
             block.SegmentId = ReadSegmentId(r, c, xMis, yMis, skip: false);
         block.Mode.Skip = ReadSkip(block.SegmentId, above, leftBlock);
@@ -376,6 +423,19 @@ internal sealed partial class ModeInfoReader
                 fc.KfYCdf(ModeInfoWriter.ModeContext[(int)aboveMode], ModeInfoWriter.ModeContext[(int)leftMode]),
                 13
             );
+        ReadIntraModes(block, lossless, above, leftBlock);
+        return block;
+    }
+
+    // read_intra_frame_mode_info and read_intra_block_mode_info behind the luma mode, the palettes' color indices and
+    // the transform size.
+    private void ReadIntraModes(BlockInfo block, bool lossless, BlockInfo? above, BlockInfo? leftBlock)
+    {
+        RangeDecoder reader = _reader!;
+        FrameContext fc = _fc!;
+        int r = block.MiRow;
+        int c = block.MiCol;
+        BlockSize size = block.Mode.Size;
         bool angleDeltas = ModeInfoWriter.UsesAngleDelta(size);
         if (angleDeltas && IntraPredictor.IsDirectional(block.Mode.YMode))
             block.Mode.YAngleDelta = ReadAngleDelta(block.Mode.YMode);
@@ -412,9 +472,8 @@ internal sealed partial class ModeInfoReader
             ReadColorMap(block, 1, r, c);
 
         block.Mode.TxSize = ReadTxSize(r, c, size, lossless, above, leftBlock);
-        _aboveTxfm.AsSpan(c, bw).Fill((byte)TxSizes.Width(block.Mode.TxSize));
-        _leftTxfm.AsSpan(r & (MaxMib - 1), bh).Fill((byte)TxSizes.Height(block.Mode.TxSize));
-        return block;
+        _aboveTxfm.AsSpan(c, BlockSizes.MiWidth(size)).Fill((byte)TxSizes.Width(block.Mode.TxSize));
+        _leftTxfm.AsSpan(r & (MaxMib - 1), BlockSizes.MiHeight(size)).Fill((byte)TxSizes.Height(block.Mode.TxSize));
     }
 
     // update_partition_context: the above contexts across extent's width and the left contexts down its height take
@@ -939,7 +998,7 @@ internal sealed partial class ModeInfoReader
     }
 
     // read_tx_size for an intra block: TX_4X4 in a lossless segment, the coded depth under TX_MODE_SELECT (in
-    // get_tx_size_context, an intra block copy neighbour counts by its block size), else tx_size_from_tx_mode.
+    // get_tx_size_context, an inter neighbour counts by its block size), else tx_size_from_tx_mode.
     private TxSize ReadTxSize(int r, int c, BlockSize size, bool lossless, BlockInfo? above, BlockInfo? left)
     {
         if (lossless)
@@ -952,10 +1011,9 @@ internal sealed partial class ModeInfoReader
             return ModeInfoWriter.MaxTxSize(size);
         TxSize largest = ModeInfoWriter.MaxTxSize(size);
         int aboveTx =
-            (above?.UseIntrabc == true ? BlockSizes.Width(above.Mode.Size) : _aboveTxfm[c]) >= TxSizes.Width(largest) ? 1 : 0;
+            (above?.IsInter == true ? BlockSizes.Width(above.Mode.Size) : _aboveTxfm[c]) >= TxSizes.Width(largest) ? 1 : 0;
         int leftTx =
-            (left?.UseIntrabc == true ? BlockSizes.Height(left.Mode.Size) : _leftTxfm[r & (MaxMib - 1)])
-            >= TxSizes.Height(largest)
+            (left?.IsInter == true ? BlockSizes.Height(left.Mode.Size) : _leftTxfm[r & (MaxMib - 1)]) >= TxSizes.Height(largest)
                 ? 1
                 : 0;
         int context = (Up(r) ? aboveTx : 0) + (Left(c) ? leftTx : 0);

@@ -89,17 +89,28 @@ internal sealed class TileDecoder
     private RangeDecoder? _reader;
     private FrameContext? _fc;
 
-    internal TileDecoder(SequenceHeader sequence, FrameHeader header, ITileBlockVisitor visitor)
+    // The CDFs each tile starts with.
+    private readonly FrameContext _start;
+
+    internal TileDecoder(
+        SequenceHeader sequence,
+        FrameHeader header,
+        ITileBlockVisitor visitor,
+        FrameContext? start = null,
+        FrameReferences? references = null
+    )
     {
         ArgumentNullException.ThrowIfNull(sequence);
         ArgumentNullException.ThrowIfNull(header);
         ArgumentNullException.ThrowIfNull(visitor);
-        if (header.IsInter || !header.FrameIsIntra)
-            throw new UnsupportedFormatException("Only AV1 key and intra-only frames are decoded.");
+        if (header.IsInter && references is null)
+            throw new ArgumentNullException(nameof(references));
+        _start = start ?? DefaultCdfs.Create(header.BaseQIdx);
+        EndContext = _start;
         _sequence = sequence;
         _header = header;
         _visitor = visitor;
-        _modeInfo = new ModeInfoReader(sequence, header);
+        _modeInfo = new ModeInfoReader(sequence, header, references);
         _planes = sequence.NumPlanes;
         _subX = sequence.SubsamplingX;
         _subY = sequence.SubsamplingY;
@@ -138,6 +149,9 @@ internal sealed class TileDecoder
 
     internal ModeInfoReader ModeInfo => _modeInfo;
 
+    // The CDFs for the frames behind this one: of the tile the header names, or those the frame started with.
+    internal FrameContext EndContext { get; private set; }
+
     // Each plane's restoration units as the tiles code them, null for a plane without loop restoration.
     internal IReadOnlyList<RestorationPlane?> Restoration => _restoration;
 
@@ -158,7 +172,7 @@ internal sealed class TileDecoder
         int colEnd = Math.Min(tiles.MiColStarts[tileCol + 1], _header.MiCols);
         int superblockMi = BlockSizes.MiWidth(_modeInfo.Superblock);
 
-        _fc = DefaultCdfs.Create(_header.BaseQIdx);
+        _fc = new FrameContext((ushort[])_start.Words.Clone());
         _reader = new RangeDecoder(data, offset, length) { AllowUpdateCdf = !_header.DisableCdfUpdate };
         _modeInfo.StartTile(_reader, _fc, rowStart, colStart, rowEnd, colEnd);
         foreach (byte[] above in _aboveEntropy)
@@ -179,6 +193,23 @@ internal sealed class TileDecoder
         }
 
         CheckTrailingBits(data, offset, length, _reader.Tell);
+        if (!_header.DisableFrameEndUpdateCdf && tileIndex == tiles.ContextUpdateTileId)
+            EndContext = WithoutCounts(_fc);
+    }
+
+    // av1_reset_cdf_symbol_counters. A default CDF ends with a 0, and all behind it, its counter first, is 0 too; no
+    // other word is.
+    private static FrameContext WithoutCounts(FrameContext context)
+    {
+        ushort[] defaults = DefaultCdfs.Create(0).Words;
+        var words = (ushort[])context.Words.Clone();
+        for (int i = 0; i < words.Length; i++)
+        {
+            if (defaults[i] == 0)
+                words[i] = 0;
+        }
+
+        return new FrameContext(words);
     }
 
     // check_trailing_bits_after_symbol_coder: the byte holding the last bit read ends in a 1 then zeros, and every
@@ -305,7 +336,7 @@ internal sealed class TileDecoder
         int maxHigh = Math.Min(BlockSizes.MiHeight(size), _header.MiRows - r);
         int unitWide = Math.Min(maxWide, MaxUnitMi);
         int unitHigh = Math.Min(maxHigh, MaxUnitMi);
-        if (block.UseIntrabc)
+        if (block.IsInter)
         {
             if (!block.Mode.Skip)
                 DecodeInterTransforms(block, maxWide, maxHigh, unitWide, unitHigh, planes);
@@ -430,7 +461,7 @@ internal sealed class TileDecoder
         int x = ((c >> sx) + blockCol) * 4;
         int y = ((r >> sy) + blockRow) * 4;
         bool lossless = _header.Lossless[block.SegmentId];
-        bool inter = block.UseIntrabc;
+        bool inter = block.IsInter;
         TxType chromaType =
             plane == 0 ? TxType.DctDct
             : inter ? InterChromaTxType(r + (blockRow << sy), c + (blockCol << sx), txSize, lossless)

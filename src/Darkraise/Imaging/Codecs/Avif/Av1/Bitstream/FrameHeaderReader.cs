@@ -11,10 +11,10 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 // One tile group: its first and last tile and each tile's data, as offsets into the OBU payload it was read from.
 internal sealed record TileGroup(int Start, int End, (int Offset, int Length)[] Tiles);
 
-// decodeframe.c read_uncompressed_header and its readers, for key and intra-only frames and show_existing_frame, and
+// decodeframe.c read_uncompressed_header and its readers, and
 // obu.c read_tile_group_header with decodeframe.c get_tile_buffers. libaom's AOM_CODEC_UNSUP_BITSTREAM is
 // UnsupportedFormatException, AOM_CODEC_CORRUPT_FRAME MalformedFileException.
-internal static class FrameHeaderReader
+internal static partial class FrameHeaderReader
 {
     private const int MaxTileWidth = 4096;
 
@@ -49,9 +49,8 @@ internal static class FrameHeaderReader
 
     // The frame header at the start of an OBU payload. frameObu: an OBU_FRAME, whose header is followed by byte
     // alignment and its tile group, which starts at headerBytes; otherwise the payload is an OBU_FRAME_HEADER and the
-    // header ends with trailing bits and zero padding. An inter frame is returned as soon as it is known (IsInter,
-    // headerBytes 0). The state's frame id checks and validity change as libaom's do; its slots change only through
-    // FrameHeaderState.Refresh.
+    // header ends with trailing bits and zero padding. The state's frame id checks and validity change as libaom's do;
+    // its slots change only through FrameHeaderState.Refresh.
     internal static FrameHeader Read(
         ReadOnlySpan<byte> payload,
         SequenceHeader sequence,
@@ -65,14 +64,8 @@ internal static class FrameHeaderReader
         ArgumentNullException.ThrowIfNull(sequence);
         ArgumentNullException.ThrowIfNull(state);
         var r = new BitReader(payload);
-        var h = new FrameHeader();
+        var h = new FrameHeader { SpatialId = spatialId };
         ReadUncompressedHeader(ref r, h, sequence, state, temporalId, spatialId);
-        if (h.IsInter)
-        {
-            headerBytes = 0;
-            return h;
-        }
-
         if (frameObu)
         {
             if (h.ShowExistingFrame)
@@ -205,11 +198,6 @@ internal static class FrameHeaderReader
 
             h.ErrorResilientMode =
                 h.FrameType == FrameType.Switch || (h.FrameType == FrameType.Key && h.ShowFrame) || r.ReadFlag();
-            if (!h.FrameIsIntra)
-            {
-                h.IsInter = true;
-                return;
-            }
         }
 
         if (h.FrameType == FrameType.Key && h.ShowFrame)
@@ -224,8 +212,10 @@ internal static class FrameHeaderReader
         {
             if (s.FrameIdNumbersPresent)
                 ReadCurrentFrameId(ref r, h, s, state);
-            h.FrameSizeOverrideFlag = r.ReadFlag();
+            h.FrameSizeOverrideFlag = h.FrameType == FrameType.Switch || r.ReadFlag();
             h.OrderHint = r.ReadLiteral(s.OrderHintBits);
+            if (h.IsInter && !h.ErrorResilientMode)
+                h.PrimaryRefFrame = r.ReadLiteral(3);
         }
 
         if (s.DecoderModelInfoPresent)
@@ -237,26 +227,30 @@ internal static class FrameHeaderReader
         }
         else
         {
-            h.RefreshFrameFlags = r.ReadLiteral(8);
-            if (h.RefreshFrameFlags == FrameHeader.AllFrames)
+            h.RefreshFrameFlags = h.FrameType == FrameType.Switch ? FrameHeader.AllFrames : r.ReadLiteral(8);
+            if (h.FrameType == FrameType.IntraOnly && h.RefreshFrameFlags == FrameHeader.AllFrames)
                 throw new UnsupportedFormatException("AV1 intra-only frames cannot have refresh flags 0xFF.");
         }
 
-        if (h.RefreshFrameFlags != FrameHeader.AllFrames && h.ErrorResilientMode && s.EnableOrderHint)
+        if ((h.IsInter || h.RefreshFrameFlags != FrameHeader.AllFrames) && h.ErrorResilientMode && s.EnableOrderHint)
         {
             h.RefOrderHint = new int[FrameHeader.RefFrames];
             for (int i = 0; i < FrameHeader.RefFrames; i++)
                 h.RefOrderHint[i] = r.ReadLiteral(s.OrderHintBits);
         }
 
-        ReadFrameSize(ref r, h, s);
-        if (h.AllowScreenContentTools && h.UpscaledWidth == h.FrameWidth)
+        FrameHeader? primary = null;
+        if (h.IsInter)
+            primary = ReadInterFrame(ref r, h, s, state);
+        else
+            ReadFrameSize(ref r, h, s);
+        if (h.FrameIsIntra && h.AllowScreenContentTools && h.UpscaledWidth == h.FrameWidth)
             h.AllowIntrabc = r.ReadFlag();
         h.DisableFrameEndUpdateCdf = s.ReducedStillPictureHeader || h.DisableCdfUpdate || r.ReadFlag();
 
         ReadTileInfo(ref r, h, s);
         ReadQuantization(ref r, h, s);
-        ReadSegmentation(ref r, h);
+        ReadSegmentation(ref r, h, primary);
         if (h.BaseQIdx > 0)
             h.DeltaQPresent = r.ReadFlag();
         if (h.DeltaQPresent)
@@ -272,16 +266,20 @@ internal static class FrameHeaderReader
         }
 
         SetLossless(h);
-        ReadLoopFilter(ref r, h, s);
+        ReadLoopFilter(ref r, h, s, primary);
         ReadCdef(ref r, h, s);
         ReadRestoration(ref r, h, s);
         h.TxMode =
             h.CodedLossless ? TxMode.Only4x4
             : r.ReadFlag() ? TxMode.Select
             : TxMode.Largest;
+        if (h.IsInter)
+            ReadReferenceModes(ref r, h, s);
         h.ReducedTxSet = r.ReadFlag();
+        if (h.IsInter)
+            ReadGlobalMotion(ref r, h, primary);
         if (s.FilmGrainParamsPresent && (h.ShowFrame || h.ShowableFrame))
-            h.FilmGrain = ReadFilmGrain(ref r, s);
+            h.FilmGrain = ReadFilmGrain(ref r, h, s, state);
     }
 
     // The show_existing_frame branch, with show_existing_frame_reset's frame id for a key frame.
@@ -379,6 +377,23 @@ internal static class FrameHeaderReader
             height = s.MaxFrameHeight;
         }
 
+        SetFrameSize(ref r, h, s, width, height);
+        h.RenderAndFrameSizeDifferent = r.ReadFlag();
+        if (h.RenderAndFrameSizeDifferent)
+        {
+            h.RenderWidth = r.ReadLiteral(16) + 1;
+            h.RenderHeight = r.ReadLiteral(16) + 1;
+        }
+        else
+        {
+            h.RenderWidth = h.UpscaledWidth;
+            h.RenderHeight = h.FrameHeight;
+        }
+    }
+
+    // superres_params and the sizes in units that follow from them.
+    private static void SetFrameSize(ref BitReader r, FrameHeader h, SequenceHeader s, int width, int height)
+    {
         h.UpscaledWidth = width;
         if (s.EnableSuperres)
         {
@@ -395,17 +410,6 @@ internal static class FrameHeaderReader
         h.FrameHeight = height;
         h.MiCols = 2 * ((width + 7) >> 3);
         h.MiRows = 2 * ((height + 7) >> 3);
-        h.RenderAndFrameSizeDifferent = r.ReadFlag();
-        if (h.RenderAndFrameSizeDifferent)
-        {
-            h.RenderWidth = r.ReadLiteral(16) + 1;
-            h.RenderHeight = r.ReadLiteral(16) + 1;
-        }
-        else
-        {
-            h.RenderWidth = h.UpscaledWidth;
-            h.RenderHeight = h.FrameHeight;
-        }
     }
 
     private static int TileLog2(int block, int target)
@@ -556,12 +560,28 @@ internal static class FrameHeaderReader
         return coded ? r.ReadSigned(7) : 0;
     }
 
-    // setup_segmentation for a frame without a primary reference frame, with av1_calculate_segdata.
-    private static void ReadSegmentation(ref BitReader r, FrameHeader h)
+    // setup_segmentation, with av1_calculate_segdata.
+    private static void ReadSegmentation(ref BitReader r, FrameHeader h, FrameHeader? primary)
     {
         h.SegmentationEnabled = r.ReadFlag();
         if (!h.SegmentationEnabled)
             return;
+        h.SegmentationUpdateMap = true;
+        if (primary is not null)
+        {
+            h.SegmentationUpdateMap = r.ReadFlag();
+            h.SegmentationTemporalUpdate = h.SegmentationUpdateMap && r.ReadFlag();
+            if (!r.ReadFlag())
+            {
+                h.FeatureValue = primary.FeatureValue;
+                h.FeatureEnabled = primary.FeatureEnabled;
+                h.FeatureData = primary.FeatureData;
+                h.LastActiveSegId = primary.LastActiveSegId;
+                h.SegIdPreSkip = primary.SegIdPreSkip;
+                return;
+            }
+        }
+
         for (int i = 0; i < FrameHeader.MaxSegments; i++)
         {
             for (int j = 0; j < FrameHeader.SegmentFeatures; j++)
@@ -600,11 +620,17 @@ internal static class FrameHeaderReader
         h.AllLossless = all && h.FrameWidth == h.UpscaledWidth;
     }
 
-    // setup_loopfilter for a frame without a primary reference frame: the deltas start from their defaults.
-    private static void ReadLoopFilter(ref BitReader r, FrameHeader h, SequenceHeader s)
+    // setup_loopfilter: the deltas start from those of the primary reference frame, or their defaults.
+    private static void ReadLoopFilter(ref BitReader r, FrameHeader h, SequenceHeader s, FrameHeader? primary)
     {
         if (h.CodedLossless || h.AllowIntrabc)
             return;
+        if (primary is not null)
+        {
+            primary.LoopFilterRefDeltas.CopyTo(h.LoopFilterRefDeltas, 0);
+            primary.LoopFilterModeDeltas.CopyTo(h.LoopFilterModeDeltas, 0);
+        }
+
         h.LoopFilterLevel[0] = r.ReadLiteral(6);
         h.LoopFilterLevel[1] = r.ReadLiteral(6);
         if (s.NumPlanes > 1 && (h.LoopFilterLevel[0] != 0 || h.LoopFilterLevel[1] != 0))
@@ -699,14 +725,22 @@ internal static class FrameHeaderReader
         h.LoopRestorationSize[2] = size >> h.LrUvShift;
     }
 
-    // read_film_grain_params for a key or intra-only frame, whose update_grain is 1.
-    private static FilmGrainParams ReadFilmGrain(ref BitReader r, SequenceHeader s)
+    // read_film_grain_params.
+    private static FilmGrainParams ReadFilmGrain(ref BitReader r, FrameHeader h, SequenceHeader s, FrameHeaderState state)
     {
         var g = new FilmGrainParams { ApplyGrain = r.ReadFlag() };
         if (!g.ApplyGrain)
             return g;
         g.GrainSeed = r.ReadLiteral(16);
-        g.UpdateGrain = true;
+        g.UpdateGrain = h.FrameType != FrameType.Inter || r.ReadFlag();
+        if (!g.UpdateGrain)
+        {
+            int slot = r.ReadLiteral(3);
+            FilmGrainParams? inherited = h.RefFrameIdx.Contains(slot) ? state.Slots[slot]?.FilmGrain : null;
+            return inherited?.WithSeed(g.GrainSeed)
+                ?? throw new MalformedFileException("An AV1 frame takes its film grain from a frame that has none.");
+        }
+
         g.PointsY = ReadScalingPoints(ref r, 14, "luma");
         g.ChromaScalingFromLuma = !s.MonoChrome && r.ReadFlag();
         if (!(s.MonoChrome || g.ChromaScalingFromLuma || (s.SubsamplingX == 1 && s.SubsamplingY == 1 && g.PointsY.Length == 0)))
