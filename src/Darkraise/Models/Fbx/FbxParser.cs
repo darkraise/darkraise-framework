@@ -116,9 +116,16 @@ internal sealed class FbxParser
         if (propertyCount > propertyBytes / 2 + 1)
             throw FbxNode.Malformed($"'{name}' declares {propertyCount} properties in {propertyBytes} bytes");
         long propertiesEnd = position + (long)propertyBytes;
-        var properties = new object[(int)propertyCount];
+        // A reference and an object of three words, however short the value is in the file.
+        _budget.BufferBytes((long)propertyCount * 32);
+        object[] properties = propertyCount == 0 ? [] : new object[(int)propertyCount];
         for (int i = 0; i < properties.Length; i++)
+        {
+            if ((i & 0xFFF) == 0)
+                _cancellationToken.ThrowIfCancellationRequested();
             properties[i] = ReadProperty(ref position, propertiesEnd, name);
+        }
+
         if (position != propertiesEnd)
             throw FbxNode.Malformed(
                 $"the properties of '{name}' take {position - (propertiesEnd - (long)propertyBytes)} bytes, not {propertyBytes}"

@@ -64,6 +64,10 @@ internal sealed class FbxCurve
     /// <summary>Whether <paramref name="key"/> holds the next key's value from just after its own time.</summary>
     public bool HoldsNext(int key) => (_flags[key] & (Constant | ConstantNext)) == (Constant | ConstantNext);
 
+    /// <summary>How many keys an <c>AnimationCurve</c> record holds, without reading them.</summary>
+    public static int KeysOf(FbxNode curve) =>
+        curve.Child("KeyTime") is { Properties.Length: > 0 } time && time.Properties[0] is Array keys ? keys.Length : 0;
+
     /// <summary>
     /// Reads an <c>AnimationCurve</c> record: <c>KeyTime</c>, <c>KeyValueFloat</c>, and the attributes
     /// (<c>KeyAttrFlags</c>, <c>KeyAttrDataFloat</c>) that <c>KeyAttrRefCount</c> spreads over consecutive keys.

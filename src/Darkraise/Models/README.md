@@ -516,14 +516,16 @@ look at them too, because a stiff or odd walk is no fault that can be measured.
 ## Untrusted input
 
 A read checks every declared size against `ModelLimits` (input and JSON bytes, JSON nesting, nodes, meshes, primitives,
-vertices, indices, buffer and image bytes) before the allocation it sizes, and fails only with a `FileFormatException`:
+vertices, indices, materials, buffer and image bytes) before the allocation it sizes, and fails only with a `FileFormatException`:
 `ModelLimitExceededException` past a limit, `MalformedFileException` for a broken file, `UnsupportedFormatException` for
 another glTF version or an ASCII or non-7 FBX file. An FBX read also caps its records (`MaxRecords`) and their nesting,
 charges every array's declared size to the buffer bytes before it is inflated, and breaks a cycle of parent connections;
 an animated node's samples are charged to the buffer bytes before they are made. An OBJ read also checks each pool of
 positions, texture coordinates and normals against the vertex limit and the corners of each face against the index limit
 as it reads them. A glTF URI resolves only as a relative path: a scheme, a drive or a leading slash is refused before
-the resolver is called. A read checks its `CancellationToken` in every loop. Readers are stateless and safe to call from
+the resolver is called. A read checks its `CancellationToken` between the records, lines, meshes, nodes, skins and
+clips it goes through. What the file repeats, such as a curve that moves many nodes, is read once, and a report holds 1,000
+notes at most. Readers are stateless and safe to call from
 several threads at once.
 
 A parts file and the pictures it names are held the same way by `BuildLimits`, whose `References` are the

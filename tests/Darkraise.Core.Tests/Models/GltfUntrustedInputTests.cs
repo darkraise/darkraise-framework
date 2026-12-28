@@ -259,22 +259,84 @@ public sealed class GltfUntrustedInputTests
             Read(skin, new ModelReadOptions { Limits = new ModelLimits { MaxBufferBytes = 63 } })
         );
 
-        // One key for each of the two accessors: 4 bytes and 12, however many channels name them.
+        // One key for each of the two accessors: 4 bytes and 12, however many channels name them, and 128 for the clip itself.
         const string Channel = """{ "sampler": 0, "target": { "node": 0, "path": "translation" } }""";
         byte[] Clip(int count) =>
             Json(
                 $$"""{ "asset": { "version": "2.0" }, "nodes": [{}], "accessors": [{ "componentType": 5126, "type": "SCALAR", "count": {{count}} }, { "componentType": 5126, "type": "VEC3", "count": {{count}} }], "animations": [{ "samplers": [{ "input": 0, "output": 1 }], "channels": [{{Channel}}, {{Channel}}] }] }"""
             );
-        Model clip = Read(Clip(1), new ModelReadOptions { Limits = new ModelLimits { MaxBufferBytes = 16 } });
+        Model clip = Read(Clip(1), new ModelReadOptions { Limits = new ModelLimits { MaxBufferBytes = 144 } });
         Assert.Equal(2, Assert.Single(clip.Animations).Channels.Count);
         Assert.Throws<ModelLimitExceededException>(() =>
-            Read(Clip(1), new ModelReadOptions { Limits = new ModelLimits { MaxBufferBytes = 15 } })
+            Read(Clip(1), new ModelReadOptions { Limits = new ModelLimits { MaxBufferBytes = 143 } })
         );
         before = GC.GetAllocatedBytesForCurrentThread();
         Assert.Throws<ModelLimitExceededException>(() =>
             Read(Clip(Many), new ModelReadOptions { Limits = new ModelLimits { MaxBufferBytes = Many } })
         );
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 1024 * 1024);
+    }
+
+    // Walked from every node up to the root this takes half a minute and hears no stop.
+    [Fact]
+    public void Read_LoadsALongChainOfNodes()
+    {
+        const int Count = 200_000;
+        IEnumerable<string> nodes = Enumerable
+            .Range(0, Count)
+            .Select(node => node + 1 < Count ? $$"""{"children":[{{node + 1}}]}""" : "{}");
+
+        Model model = Read(Json($$"""{ "asset": { "version": "2.0" }, "nodes": [{{string.Join(',', nodes)}}] }"""));
+
+        Assert.Equal(Count - 2, model.Nodes[^1].Parent);
+    }
+
+    [Fact]
+    public void Read_KeepsAThousandNotes_AndCutsLongNames()
+    {
+        string names = string.Join(',', Enumerable.Repeat($"\"{new string('x', 5_000)}\"", 1_200));
+
+        Model model = Read(Json($$"""{ "asset": { "version": "2.0" }, "extensionsUsed": [{{names}}] }"""));
+
+        Assert.Equal(1_001, model.Report.Notes.Count);
+        Assert.True(model.Report.Notes[0].Message.Length < 300);
+        Assert.Contains("more than 1000 notes", model.Report.Notes[^1].Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("materials")]
+    [InlineData("textures")]
+    public void Read_CountsMaterialsAndTextures(string what)
+    {
+        byte[] file = Json($$"""{ "asset": { "version": "2.0" }, "{{what}}": [{}, {}] }""");
+
+        Read(file, new ModelReadOptions { Limits = new ModelLimits { MaxMaterials = 2 } });
+        Assert.Throws<ModelLimitExceededException>(() =>
+            Read(file, new ModelReadOptions { Limits = new ModelLimits { MaxMaterials = 1 } })
+        );
+    }
+
+    // The accessor has three matrices, the first two of them sparse; the skin has one joint.
+    [Fact]
+    public void Read_TakesTheSparseMatricesThatASkinNeeds()
+    {
+        float[] first = [2, .. new float[15]];
+        float[] second = [3, .. new float[15]];
+        byte[] data = Concat([0, 1, 0, 0], Floats(first), Floats(second));
+
+        Model model = Read(
+            Json(
+                $$"""
+                { "asset": { "version": "2.0" }, "nodes": [{}], "skins": [{ "joints": [0], "inverseBindMatrices": 0 }],
+                  "buffers": [{ "byteLength": {{data.Length}}, "uri": "{{DataUri(data)}}" }],
+                  "bufferViews": [{ "buffer": 0, "byteLength": 4 }, { "buffer": 0, "byteOffset": 4, "byteLength": 128 }],
+                  "accessors": [{ "componentType": 5126, "type": "MAT4", "count": 3, "sparse": { "count": 2,
+                    "indices": { "bufferView": 0, "componentType": 5121 }, "values": { "bufferView": 1 } } }] }
+                """
+            )
+        );
+
+        Assert.Equal(2, Assert.Single(Assert.Single(model.Skins).InverseBindMatrices).M11);
     }
 
     [Fact]

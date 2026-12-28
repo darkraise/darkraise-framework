@@ -267,6 +267,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             if (source.Length > limits.MaxModelBytes)
                 throw new ModelLimitExceededException($"it has {source.Length} bytes, allowed are {limits.MaxModelBytes}");
             var read = new List<string> { path };
+            var seen = new HashSet<string>(read, StringComparer.Ordinal);
             string beside = Path.GetDirectoryName(path) ?? "";
             var options = new ModelReadOptions
             {
@@ -277,7 +278,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     if (!File.Exists(at))
                         return null;
                     at = Path.GetFullPath(at);
-                    read.Add(at);
+                    if (seen.Add(at))
+                        read.Add(at);
                     return ByteSource.FromFile(at);
                 },
                 Limits = new ModelLimits
@@ -287,6 +289,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     MaxImageBytes = limits.MaxModelBytes,
                     MaxVertices = limits.MaxPoints,
                     MaxIndices = limits.MaxPoints,
+                    MaxRecords = 2_000_000,
                 },
             };
             Model model = ModelReaderRegistry.CreateDefault().ReadFile(path, options, cancellationToken);

@@ -28,8 +28,15 @@ internal sealed class FbxMorphs
     /// <param name="document">The file's objects.</param>
     /// <param name="geometry">The geometry.</param>
     /// <param name="budget">Charged for the deltas.</param>
-    public static FbxMorphs? Read(FbxDocument document, FbxObject geometry, ModelBudget budget)
+    /// <param name="cancellationToken">Stops the read.</param>
+    public static FbxMorphs? Read(
+        FbxDocument document,
+        FbxObject geometry,
+        ModelBudget budget,
+        CancellationToken cancellationToken
+    )
     {
+        var seen = new HashSet<long>();
         var morphs = new FbxMorphs((geometry.Node.ChildDoubles("Vertices")?.Length ?? 0) / 3);
         foreach (
             FbxObject blendShape in document
@@ -45,12 +52,16 @@ internal sealed class FbxMorphs
                     .Where(child => child.Type == "Deformer" && child.Subclass == "BlendShapeChannel")
             )
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (seen.Contains(channel.Id))
+                    continue;
                 FbxObject? shape = document
                     .ChildrenOf(channel.Id)
                     .Select(link => link.Child)
                     .LastOrDefault(child => child.Type == "Geometry" && child.Subclass == "Shape");
-                if (shape is null || morphs.Channels.Contains(channel.Id))
+                if (shape is null)
                     continue;
+                seen.Add(channel.Id);
                 double percent = channel.Properties.OwnNumber("DeformPercent") ?? ChildNumber(channel.Node, "DeformPercent");
                 morphs._shapes.Add(Shape.Read(shape.Node, morphs._controlPoints, budget));
                 morphs.Names.Add(PlainName(channel.Name.Length > 0 ? channel.Name : shape.Name));
@@ -63,26 +74,35 @@ internal sealed class FbxMorphs
     }
 
     /// <summary>
-    /// The targets of a primitive, each control point's delta given to every vertex made from it. A target that moves
-    /// none of the primitive's vertices has no deltas.
+    /// The targets of each primitive, each control point's delta given to every vertex made from it. A target that moves
+    /// none of a primitive's vertices has no deltas there.
     /// </summary>
-    /// <param name="controlPoints">For each vertex of the primitive, the control point it came from.</param>
-    /// <param name="budget">Charged for the deltas.</param>
-    public MorphTarget[] TargetsOf(int[] controlPoints, ModelBudget budget)
+    /// <param name="primitives">For each vertex of each primitive, the control point it came from.</param>
+    /// <param name="budget">Charged for the targets and their deltas.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    public MorphTarget[][] TargetsOf(IReadOnlyList<int[]> primitives, ModelBudget budget, CancellationToken cancellationToken)
     {
-        var targets = new MorphTarget[_shapes.Count];
+        budget.BufferBytes((long)primitives.Count * _shapes.Count * 64);
+        MorphTarget[][] targets = [.. primitives.Select(_ => new MorphTarget[_shapes.Count])];
         var slots = new int[_controlPoints];
-        for (int t = 0; t < targets.Length; t++)
+        Array.Fill(slots, -1);
+        for (int t = 0; t < _shapes.Count; t++)
         {
             Shape shape = _shapes[t];
-            Array.Fill(slots, -1);
             for (int i = 0; i < shape.Indexes.Length; i++)
                 slots[shape.Indexes[i]] = i;
-            targets[t] = new MorphTarget
+            for (int p = 0; p < primitives.Count; p++)
             {
-                PositionDeltas = Expand(shape.Positions, slots, controlPoints, budget),
-                NormalDeltas = shape.Normals is null ? default : Expand(shape.Normals, slots, controlPoints, budget),
-            };
+                cancellationToken.ThrowIfCancellationRequested();
+                targets[p][t] = new MorphTarget
+                {
+                    PositionDeltas = Expand(shape.Positions, slots, primitives[p], budget),
+                    NormalDeltas = shape.Normals is null ? default : Expand(shape.Normals, slots, primitives[p], budget),
+                };
+            }
+
+            foreach (int point in shape.Indexes)
+                slots[point] = -1;
         }
 
         return targets;

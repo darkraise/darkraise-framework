@@ -8,6 +8,7 @@ internal sealed class ModelBudget(ModelLimits limits)
     private long _indices;
     private long _bufferBytes;
     private long _imageBytes;
+    private long _materials;
 
     public ModelLimits Limits => limits;
 
@@ -22,6 +23,8 @@ internal sealed class ModelBudget(ModelLimits limits)
     public void Vertices(long count) => Charge(ref _vertices, count, limits.MaxVertices, "vertices");
 
     public void Indices(long count) => Charge(ref _indices, count, limits.MaxIndices, "indices");
+
+    public void Materials(long count) => Charge(ref _materials, count, limits.MaxMaterials, "materials");
 
     public void BufferBytes(long count)
     {

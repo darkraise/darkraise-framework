@@ -72,7 +72,7 @@ public sealed class GltfReader : IModelReader
 
         private static readonly string[] SupportedExtensions = ["KHR_mesh_quantization", "KHR_materials_emissive_strength"];
 
-        private readonly List<ModelLoadNote> _notes = [];
+        private readonly ModelNotes _notes = new();
         private readonly ModelBudget _budget = new(options.Limits);
         private GltfFiles _files = null!;
         private long _reducedVertices;
@@ -90,6 +90,8 @@ public sealed class GltfReader : IModelReader
             CheckExtensions();
             ModelBudget.Check(Length(root, "nodes"), options.Limits.MaxNodes, "nodes");
             ModelBudget.Check(Length(root, "meshes"), options.Limits.MaxMeshes, "meshes");
+            ModelBudget.Check(Length(root, "materials"), options.Limits.MaxMaterials, "materials");
+            ModelBudget.Check(Length(root, "textures"), options.Limits.MaxMaterials, "textures");
             ModelBudget.Check(Length(root, "images"), options.Limits.MaxImages, "images");
             _files = new GltfFiles(options, _budget);
             _buffers = new GltfBuffers(_files, _budget, root, source, binary);
@@ -125,7 +127,7 @@ public sealed class GltfReader : IModelReader
                 Materials = materials,
                 Textures = textures,
                 Images = images,
-                Report = _notes.Count == 0 ? ModelLoadReport.Empty : new ModelLoadReport([.. _notes]),
+                Report = _notes.Report,
             };
         }
 
@@ -141,6 +143,7 @@ public sealed class GltfReader : IModelReader
         {
             foreach (JsonElement required in Array(root, "extensionsRequired"))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 string name =
                     required.ValueKind == JsonValueKind.String
                         ? StringValue(required, "extensionsRequired")
@@ -151,6 +154,7 @@ public sealed class GltfReader : IModelReader
 
             foreach (JsonElement used in Array(root, "extensionsUsed"))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 string name =
                     used.ValueKind == JsonValueKind.String
                         ? StringValue(used, "extensionsUsed")
@@ -158,7 +162,7 @@ public sealed class GltfReader : IModelReader
                 if (!SupportedExtensions.Contains(name, StringComparer.Ordinal))
                     Note(
                         ModelLoadNoteKind.IgnoredExtension,
-                        $"The optional extension '{name}' is not supported and was ignored."
+                        $"The optional extension '{ModelNotes.Short(name)}' is not supported and was ignored."
                     );
             }
         }
@@ -170,7 +174,7 @@ public sealed class GltfReader : IModelReader
                 Note(kind, $"{count} {char.ToUpperInvariant(why[0])}{why[1..]}");
         }
 
-        private void Note(ModelLoadNoteKind kind, string message) => _notes.Add(new ModelLoadNote(kind, message));
+        private void Note(ModelLoadNoteKind kind, string message) => _notes.Add(kind, message);
 
         private ModelImage[] ReadImages()
         {
@@ -191,7 +195,7 @@ public sealed class GltfReader : IModelReader
                     mimeType ??= GltfFiles.DataUriMimeType(uri);
                     data = _files.Read(uri) ?? [];
                     if (data.Length == 0 && !GltfFiles.IsDataUri(uri))
-                        Note(ModelLoadNoteKind.MissingFile, $"The image file '{uri}' was not found.");
+                        Note(ModelLoadNoteKind.MissingFile, $"The image file '{ModelNotes.Short(uri)}' was not found.");
                 }
                 else
                 {
@@ -430,8 +434,8 @@ public sealed class GltfReader : IModelReader
         private MeshPrimitive? ReadPrimitive(JsonElement primitive, int materialCount)
         {
             JsonElement attributes = GltfJson.Object(primitive, "attributes");
-            int positionAccessor = Index(attributes, "POSITION", _buffers.AccessorCount)
-                ?? throw Malformed("a primitive has no POSITION.");
+            int positionAccessor =
+                Index(attributes, "POSITION", _buffers.AccessorCount) ?? throw Malformed("a primitive has no POSITION.");
             (int vertexCount, _) = _buffers.Describe(positionAccessor);
             _budget.Primitives(1);
             _budget.Vertices(vertexCount);
@@ -511,7 +515,8 @@ public sealed class GltfReader : IModelReader
                     break;
                 }
 
-                int weights = Index(attributes, $"WEIGHTS_{set}", _buffers.AccessorCount)
+                int weights =
+                    Index(attributes, $"WEIGHTS_{set}", _buffers.AccessorCount)
                     ?? throw Malformed($"JOINTS_{set} has no WEIGHTS_{set}.");
                 sets.Add((Attribute<float>(joints, vertexCount, "VEC4", 4), Attribute<float>(weights, vertexCount, "VEC4", 4)));
             }
@@ -641,10 +646,13 @@ public sealed class GltfReader : IModelReader
             foreach (JsonElement animation in Array(root, "animations"))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                _budget.BufferBytes(128);
                 JsonElement[] samplers = [.. Array(animation, "samplers")];
+                var read = new (AnimationInterpolation, int, int)?[samplers.Length];
                 var channels = new List<AnimationChannel>();
                 foreach (JsonElement channel in Array(animation, "channels"))
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     JsonElement target = GltfJson.Object(channel, "target");
                     string path = String(target, "path") ?? throw Malformed("an animation channel has no target path.");
                     int sampler = RequiredIndex(channel, "sampler", samplers.Length);
@@ -660,7 +668,10 @@ public sealed class GltfReader : IModelReader
                     };
                     if (kind is null)
                     {
-                        Note(ModelLoadNoteKind.SkippedAnimation, $"An animation channel's path '{path}' is not played.");
+                        Note(
+                            ModelLoadNoteKind.SkippedAnimation,
+                            $"An animation channel's path '{ModelNotes.Short(path)}' is not played."
+                        );
                         continue;
                     }
 
@@ -680,7 +691,7 @@ public sealed class GltfReader : IModelReader
                         continue;
                     }
 
-                    channels.Add(Channel(samplers[sampler], node, kind.Value, width));
+                    channels.Add(Channel(read[sampler] ??= Sampler(samplers[sampler]), node, kind.Value, width));
                 }
 
                 animations.Add(new ModelAnimation { Name = String(animation, "name"), Channels = [.. channels] });
@@ -696,8 +707,7 @@ public sealed class GltfReader : IModelReader
             return [.. animations];
         }
 
-        // Weights are scalars, as many per key as the mesh has targets; the other paths one vector per key.
-        private AnimationChannel Channel(JsonElement sampler, int node, AnimationPath path, int width)
+        private (AnimationInterpolation Interpolation, int Input, int Output) Sampler(JsonElement sampler)
         {
             AnimationInterpolation interpolation = (String(sampler, "interpolation") ?? "LINEAR") switch
             {
@@ -706,8 +716,22 @@ public sealed class GltfReader : IModelReader
                 "CUBICSPLINE" => AnimationInterpolation.CubicSpline,
                 string other => throw Malformed($"interpolation '{other}' is not glTF's."),
             };
-            int input = RequiredIndex(sampler, "input", _buffers.AccessorCount);
-            int output = RequiredIndex(sampler, "output", _buffers.AccessorCount);
+            return (
+                interpolation,
+                RequiredIndex(sampler, "input", _buffers.AccessorCount),
+                RequiredIndex(sampler, "output", _buffers.AccessorCount)
+            );
+        }
+
+        // Weights are scalars, as many per key as the mesh has targets; the other paths one vector per key.
+        private AnimationChannel Channel(
+            (AnimationInterpolation Interpolation, int Input, int Output) sampler,
+            int node,
+            AnimationPath path,
+            int width
+        )
+        {
+            (AnimationInterpolation interpolation, int input, int output) = sampler;
             (int keys, string inputType) = _buffers.Describe(input);
             if (inputType != "SCALAR")
                 throw Malformed($"animation input accessor {input} is {inputType}.");
@@ -825,19 +849,22 @@ public sealed class GltfReader : IModelReader
                 children[i] = [.. list];
             }
 
+            // Each node is walked over once: a walk up ends where an earlier one has been.
+            var walk = new int[elements.Length];
             for (int i = 0; i < elements.Length; i++)
             {
-                int steps = 0;
-                for (int at = parents[i]; at >= 0; at = parents[at])
-                {
-                    if (++steps > elements.Length)
-                        throw Malformed($"node {i} is in a cycle.");
-                }
+                cancellationToken.ThrowIfCancellationRequested();
+                int at = i;
+                for (; at >= 0 && walk[at] == 0; at = parents[at])
+                    walk[at] = i + 1;
+                if (at >= 0 && walk[at] == i + 1)
+                    throw Malformed($"node {i} is in a cycle.");
             }
 
             var nodes = new ModelNode[elements.Length];
             for (int i = 0; i < elements.Length; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 nodes[i] = new ModelNode
                 {
                     Name = String(elements[i], "name"),

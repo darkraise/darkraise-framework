@@ -111,6 +111,109 @@ public sealed class FbxUntrustedInputTests
     }
 
     [Fact]
+    public void SmallProperties_AreChargedForTheObjectsTheyBecome()
+    {
+        // Two bytes each in the file.
+        byte[] file = Write([new FbxRecord("Values", [.. Enumerable.Repeat((object)true, 10_000)])]);
+
+        Assert.Throws<ModelLimitExceededException>(() =>
+            FbxReaderTests.Read(file, limits: new ModelLimits { MaxBufferBytes = 300_000 })
+        );
+        FbxReaderTests.Read(file, limits: new ModelLimits { MaxBufferBytes = 330_000 });
+    }
+
+    [Fact]
+    public void ACurveThatMovesManyNodes_IsReadOnce()
+    {
+        const int Keys = 50_000;
+        const int Nodes = 200;
+        double[] seconds = [.. Enumerable.Range(0, Keys).Select(key => (double)key)];
+        List<(long, long, string?)> links = [(1001, 1000, null), (1002, 1001, null), (1003, 1002, "d|X")];
+        links.AddRange(Enumerable.Range(1, Nodes).Select(node => ((long)1002, (long)node, (string?)"Lcl Translation")));
+        byte[] file = Scene(
+            [
+                .. Enumerable.Range(1, Nodes).Select(node => Model(node, "N", "Null")),
+                Stack(1000, "Take"),
+                AnimationLayer(1001, "Base"),
+                CurveNode(1002, "T", 0, 0, 0),
+                Curve(1003, seconds, new float[Keys], [0x4], new float[4]),
+            ],
+            links
+        );
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        // The samples of the first nodes pass the limit; a copy of the curve for each node would be 400 MB before that.
+        Assert.Throws<ModelLimitExceededException>(() =>
+            FbxReaderTests.Read(file, limits: new ModelLimits { MaxBufferBytes = 16_000_000 })
+        );
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 64 * 1024 * 1024);
+    }
+
+    [Fact]
+    public void TheSamplesOfALongCubicCurve_TakeNoMoreThanTheyAreChargedFor()
+    {
+        byte[] file = Scene(
+            [
+                Model(1, "Mover", "Null"),
+                Stack(100, "Take"),
+                AnimationLayer(101, "Base"),
+                CurveNode(102, "T", 0, 0, 0),
+                Curve(103, [0, 100_000], [0, 1], [0x408], new float[4]),
+            ],
+            [(1, 0, null), (101, 100, null), (102, 101, null), (102, 1, "Lcl Translation"), (103, 102, "d|X")]
+        );
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        // 30 samples a second are 24 MB of times; the 44 bytes of each sample's channels pass the limit.
+        Assert.Throws<ModelLimitExceededException>(() =>
+            FbxReaderTests.Read(file, limits: new ModelLimits { MaxBufferBytes = 80_000_000 })
+        );
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 32 * 1024 * 1024);
+    }
+
+    [Fact]
+    public void AClusterLinkedAgain_WeighsOnce()
+    {
+        double[] still = TranslationMatrix(0, 0, 0);
+        byte[] file = Scene(
+            [
+                Model(1, "Body"),
+                Mesh(2, "Body", QuadVertices, [0, 1, 2, ~3]),
+                Model(3, "Hip", "LimbNode"),
+                new FbxRecord("Deformer", 10L, "Skin\0\u0001Deformer", "Skin"),
+                Cluster(11, [0, 1, 2, 3], [1, 1, 1, 1], still, still),
+            ],
+            [
+                (1, 0, null),
+                (2, 1, null),
+                (3, 0, null),
+                (10, 2, null),
+                .. Enumerable.Repeat(((long)11, (long)10, (string?)null), 50),
+                (3, 11, null),
+            ]
+        );
+
+        Model model = FbxReaderTests.Read(file);
+
+        Assert.Equal([1], Assert.Single(model.Skins).Joints);
+        Assert.Equal(1, model.Meshes[0].Primitives[0].Influences.Span[2].Weights.X);
+    }
+
+    [Fact]
+    public void AGeometryDrawnWithOtherMaterials_CountsItsPrimitivesAgain()
+    {
+        byte[] file = Scene(
+            [Model(1, "A"), Model(2, "B"), Mesh(3, "Quad", QuadVertices, [0, 1, 2, ~3]), Material(4, "Red")],
+            [(1, 0, null), (2, 0, null), (3, 1, null), (3, 2, null), (4, 2, null)]
+        );
+
+        Assert.Equal(2, FbxReaderTests.Read(file, limits: new ModelLimits { MaxPrimitives = 2 }).Meshes.Count);
+        Assert.Throws<ModelLimitExceededException>(() =>
+            FbxReaderTests.Read(file, limits: new ModelLimits { MaxPrimitives = 1 })
+        );
+    }
+
+    [Fact]
     public void ParentConnectionsInACycle_EndWithEveryNodeLoaded()
     {
         byte[] file = Scene(

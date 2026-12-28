@@ -35,6 +35,7 @@ internal sealed class FbxMaterials(
     {
         if (_materials.TryGetValue(material.Id, out int index))
             return index;
+        budget.Materials(1);
         index = Materials.Count;
         _materials[material.Id] = index;
         Materials.Add(Build(material));
@@ -77,7 +78,7 @@ internal sealed class FbxMaterials(
                 default:
                     note(
                         ModelLoadNoteKind.SkippedTexture,
-                        $"The material '{material.Name}' links the texture '{child.Name}' to '{property}', which has no slot."
+                        $"The material '{ModelNotes.Short(material.Name)}' links the texture '{ModelNotes.Short(child.Name)}' to '{ModelNotes.Short(property)}', which has no slot."
                     );
                     break;
             }
@@ -189,7 +190,10 @@ internal sealed class FbxMaterials(
         string missing = candidates[0];
         if (_images.TryGetValue(missing, out int absent))
             return absent;
-        note(ModelLoadNoteKind.MissingFile, $"The texture '{texture.Name}' names '{missing}', which was not found.");
+        note(
+            ModelLoadNoteKind.MissingFile,
+            $"The texture '{ModelNotes.Short(texture.Name)}' names '{ModelNotes.Short(missing)}', which was not found."
+        );
         return Add(missing, new ModelImage { Name = texture.Name, Uri = missing });
     }
 
@@ -197,7 +201,10 @@ internal sealed class FbxMaterials(
     {
         ModelBudget.Check(Images.Count + 1L, budget.Limits.MaxImages, "images");
         if (image.Data.Length > 0 && image.MimeType is null)
-            note(ModelLoadNoteKind.UnsupportedImage, $"The image '{image.Uri ?? image.Name}' is neither PNG nor JPEG.");
+            note(
+                ModelLoadNoteKind.UnsupportedImage,
+                $"The image '{ModelNotes.Short(image.Uri ?? image.Name)}' is neither PNG nor JPEG."
+            );
         int index = Images.Count;
         _images[key] = index;
         Images.Add(image);
