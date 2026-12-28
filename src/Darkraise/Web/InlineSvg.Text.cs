@@ -108,7 +108,11 @@ internal sealed partial class InlineSvg
             Attribute("d", data.ToString());
             foreach (CssProperty property in Paint)
                 if (property.Name != "opacity")
+                {
+                    if (property == Fill && PaintOf(part.Style, Fill).Value is CssUrl url && PatternAt(url.Address) is not null)
+                        Report(PatternIsFillOnly);
                     Attribute(property.Name, PaintText(part.Style, property));
+                }
             if (OpacityIn(content, part) is < 1 and var opacity)
                 Attribute(Opacity.Name, Number(opacity));
             WriteHanded(part.Element, part.Style, view, own, isText: true);

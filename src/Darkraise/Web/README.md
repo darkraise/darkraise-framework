@@ -109,7 +109,10 @@ and by what the `use` element hands down (custom properties, fonts and `currentc
 are not scaled in a copy from another svg, and a nested `svg` is always clipped to its size. Inside a `clipPath`, which holds no
 groups, a `use` or `text` is written as the bare shapes. The markers of a `path`, `line`, `polyline` or `polygon` are written as
 copies too, turned as Chrome turns them and cut off at their box, with `context-fill` and `context-stroke`; those of an SVG file
-are not drawn. The copies of all a page's svgs together end at 100,000 elements. A gradient or `clipPath` of another inline svg that is displayed is written along.
+are not drawn. A `pattern` that fills a shape is written as copies of its tile cut out with the shape, 10,000 at most; a turned
+or scaled one can show faint seams between its tiles, and one on a stroke, on text or on a shape a `use` element shows is
+reported. A `mask` of plain opaque white shapes is written as a clip path of them, without the mask's own box; any other is
+reported and hides nothing. The copies of all a page's svgs together end at 100,000 elements. A gradient or `clipPath` of another inline svg that is displayed is written along.
 The `svg` is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
 to and focused as other elements are (`SvgDrawing`, in the layout module's README).
 

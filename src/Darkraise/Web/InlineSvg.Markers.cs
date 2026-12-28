@@ -33,7 +33,8 @@ internal sealed partial class InlineSvg
             ? marker
             : null;
 
-    private void OpenMarked(HtmlElement element, ComputedStyle style, Vector2 view)
+    // The group of a shape that is drawn as more than itself.
+    private void OpenGroup(HtmlElement element, ComputedStyle style, Vector2 view)
     {
         _builder.Append("<g");
         Transform(MatrixOf(element, style, view));

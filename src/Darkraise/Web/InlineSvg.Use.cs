@@ -120,7 +120,7 @@ internal sealed partial class InlineSvg
     {
         if (!_isCopy || _targets.TakeCopy(_builder.Length - _copyStart))
             return false;
-        Report("The SVG use elements and markers of the page draw too much: the rest is not shown.");
+        Report("The copies of SVG use elements, markers and patterns of the page draw too much: the rest is not shown.");
         return true;
     }
 

@@ -81,6 +81,8 @@ internal sealed partial class InlineSvg
 
     private static readonly CssProperty DashArray = CssProperties.Find("stroke-dasharray")!;
 
+    private static readonly CssProperty FillRule = CssProperties.Find("fill-rule")!;
+
     private static readonly CssProperty StopColor = CssProperties.Find("stop-color")!;
 
     private static readonly CssProperty StopOpacity = CssProperties.Find("stop-opacity")!;
@@ -205,7 +207,7 @@ internal sealed partial class InlineSvg
                 _builder.Append(Escape(text.Text, attribute: false));
                 continue;
             }
-            if (node is HtmlElement element && element.LocalName is not ("symbol" or "marker"))
+            if (node is HtmlElement element && element.LocalName is not ("symbol" or "marker" or "pattern" or "mask"))
                 WriteElement(element, view, handed, depth);
         }
     }
@@ -218,6 +220,14 @@ internal sealed partial class InlineSvg
         if (IsPastCopies())
             return;
         ComputedStyle style = StyleOf(element);
+        if (!_isMasked && MaskOf(element, style) is { } mask && OpenMask(mask, element, style, view, handed, depth))
+        {
+            _isMasked = true;
+            WriteElement(element, view, handed, depth, use);
+            _builder.Append("</g>");
+            return;
+        }
+        _isMasked = false;
         if (element.LocalName == "text")
             WriteText(element, style, view, handed);
         else if (element.LocalName == "use")
@@ -227,10 +237,16 @@ internal sealed partial class InlineSvg
             bool sized = use is not null && element.LocalName is "symbol" or "svg";
             string name = element.LocalName == "symbol" ? "svg" : ElementName(element.LocalName);
             bool marked = HasMarkers(element, style);
-            if (marked)
-                OpenMarked(element, style, view);
+            HtmlElement? pattern = PatternOf(element, style);
+            bool grouped = marked || pattern is not null;
+            if (grouped)
+                OpenGroup(element, style, view);
+            if (pattern is not null)
+                WritePattern(pattern, element, style, view, handed, depth);
+            _isFilled = pattern is not null;
             _builder.Append('<').Append(name);
-            string[] own = WriteAttributes(element, style, view, handed, sized, marked);
+            string[] own = WriteAttributes(element, style, view, handed, sized, grouped);
+            _isFilled = false;
             Vector2 inner = view;
             if (sized && use is not null)
             {
@@ -249,10 +265,9 @@ internal sealed partial class InlineSvg
             (_around, _clip) = (around, clip);
             _builder.Append("</").Append(name).Append('>');
             if (marked)
-            {
                 WriteMarkers(element, style, view, handed, depth);
+            if (grouped)
                 _builder.Append("</g>");
-            }
         }
     }
 
@@ -282,7 +297,7 @@ internal sealed partial class InlineSvg
             _styles.Meter?.Step(1 + attribute.Value.Length / CharactersPerStep);
             string name = attribute.Name;
             if (
-                name is "style" or "class" or "xmlns"
+                name is "style" or "class" or "xmlns" or "mask"
                 || element.LocalName == "text" && name is not ("id" or "transform")
                 || PaintNames.Contains(name)
                 || name == "pathlength" && scalesDashes
@@ -349,7 +364,9 @@ internal sealed partial class InlineSvg
         {
             // Letters are filled by their own outlines' winding, whatever fill-rule says.
             string text =
-                isText && Handed[i].Name is "fill-rule" or "clip-rule" ? "nonzero" : HandedText(element, style, Handed[i], view);
+                _cutsFill && Handed[i].Name == "clip-rule" ? PaintText(style, FillRule)
+                : isText && Handed[i].Name is "fill-rule" or "clip-rule" ? "nonzero"
+                : HandedText(element, style, Handed[i], view);
             if (text == own[i])
                 continue;
             if (own == handed)
@@ -459,8 +476,17 @@ internal sealed partial class InlineSvg
     private string PaintText(ComputedStyle style, CssProperty property)
     {
         (CssValue value, style) = PaintOf(style, property);
+        if (property == Fill && _isFilled)
+            return "none";
         if (value is CssUrl url)
         {
+            if (PatternAt(url.Address) is not null)
+            {
+                // A group's fill is only handed on.
+                if (property == Stroke && !_cutsFill)
+                    Report(PatternIsFillOnly);
+                return "none";
+            }
             Name(url.Address);
             return $"url({url.Address})";
         }
