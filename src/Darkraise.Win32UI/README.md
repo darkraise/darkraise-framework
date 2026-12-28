@@ -165,6 +165,8 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
 - The page hears every key before the view acts on it, a letter, a lone modifier and a release included, and a script can
   refuse one, Ctrl+C and the zoom keys too. It does not hear a key held with Alt (but for Alt+Down), a key an input method
   takes, or a shortcut the window's `PreviewKeyDown` claims.
+- The `title` of what the pointer rests on, or an SVG element's `title` child, shows in a `Tooltip`; the live text box of a
+  focused field shows none.
 - The focused text field gets a live text box over it, for the caret, the selection and input methods; with
   `UsesLiveEditor = false`, as for a capture, the page draws the field and takes what is typed itself.
 - `AutoReload` loads the page again 200 ms after its file, or a local style sheet, script or image it read, changes, with
@@ -194,7 +196,6 @@ What looks or acts differently from Chrome on Windows:
   other symbols, or a mark beside Japanese or Chinese text, can be in another font (a larger ⌘ or ①), where Chrome takes the font
   it found for the first of them. A Chinese character has one national form whatever `lang` says.
 - `system-ui` is always Segoe UI, where Chrome takes the font of the system's menus.
-- An underline runs through the tails of g, j, p, q and y, where Chrome leaves a gap around each.
 - Text over 1,024 px is not drawn, and a double click selects a word without the space after it.
 - Text is smoothed in grey, where Chrome uses ClearType's coloured edges.
 - Bold text in a light family such as `Segoe UI Light` takes the family's real bold, where Chrome thickens the light letters,

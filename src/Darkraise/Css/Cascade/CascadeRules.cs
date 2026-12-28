@@ -287,6 +287,8 @@ internal sealed class CascadeRuleSet
                 _keyframes[keyframes.Name] = keyframes;
             }
         FontFaces = [.. _declaredFaces.OrderBy(face => face.Layer.Rank).Select(face => face.Face)];
+        _declaredKeyframes.Clear();
+        _declaredFaces.Clear();
     }
 
     // The rules whose rightmost compound may match the element, in no particular order.
@@ -388,6 +390,9 @@ internal sealed class CascadeRuleSet
         // What a rule for one selector takes, and each component of the selectors.
         private const int RuleBytes = 128;
         private const int SelectorPartBytes = 96;
+
+        // An offset and its block, in a list that doubles.
+        private const long FrameBytes = 32;
         private const int LayerBytes = 512;
 
         // The layer the rules being read are in.
@@ -650,10 +655,13 @@ internal sealed class CascadeRuleSet
                 if (child is not CssStyleRule frame || KeyframeOffsets(frame.Prelude) is not { } offsets)
                     continue;
                 DeclarationBlock block = Block(frame.Declarations, keyframe: true);
+                if (!Take(FrameBytes * offsets.Count))
+                    return;
                 foreach (double offset in offsets)
                     frames.Add((offset, block));
             }
-            set._declaredKeyframes.Add((_layer, new CssKeyframes(name, frames)));
+            if (Take(CssMemory.Object))
+                set._declaredKeyframes.Add((_layer, new CssKeyframes(name, frames)));
         }
 
         private static bool CssKeywordsForbidden(string name) =>
@@ -689,7 +697,8 @@ internal sealed class CascadeRuleSet
             foreach (CssDeclaration declaration in rule.Declarations)
                 if (CssDescriptors.Parse(declaration.Name, declaration.Value) is { } value)
                     descriptors.Add((declaration.Name, value));
-            set._declaredFaces.Add((_layer, new CssFontFace(descriptors, input.Source)));
+            if (Take(CssMemory.Object + FrameBytes * descriptors.Count))
+                set._declaredFaces.Add((_layer, new CssFontFace(descriptors, input.Source)));
         }
 
         private DeclarationBlock Block(IReadOnlyList<CssDeclaration> declarations, bool keyframe)

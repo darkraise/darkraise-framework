@@ -24,6 +24,9 @@ internal sealed class SvgDrawing
     private static readonly CssProperty Fill = CssProperties.Find("fill")!;
     private static readonly CssProperty Stroke = CssProperties.Find("stroke")!;
     private static readonly CssProperty StrokeWidth = CssProperties.Find("stroke-width")!;
+    private static readonly CssProperty LineCap = CssProperties.Find("stroke-linecap")!;
+    private static readonly CssProperty LineJoin = CssProperties.Find("stroke-linejoin")!;
+    private static readonly CssProperty FillRule = CssProperties.Find("fill-rule")!;
     private static readonly CssProperty Display = CssProperties.Find("display")!;
 
     private readonly StyleEngine _styles;
@@ -100,6 +103,10 @@ internal sealed class SvgDrawing
     /// <summary>The matrix that moves an element among its siblings; null for one with no shape.</summary>
     internal Matrix3x2? TransformOf(HtmlElement element) => _byElement.GetValueOrDefault(element)?.Own;
 
+    /// <summary>How long an element's outline is in its own units; null for one with no shape.</summary>
+    internal float? LengthOf(HtmlElement element) =>
+        _byElement.GetValueOrDefault(element) is { } shape ? _outline.Length(shape.From, shape.To) : null;
+
     /// <summary>The size percentages of an element's transform are of; null for one with no shape.</summary>
     internal Vector2? ReferenceOf(HtmlElement element) =>
         _byElement.GetValueOrDefault(element) is not { } shape ? null
@@ -123,16 +130,8 @@ internal sealed class SvgDrawing
             || shape.TakesStroke && _outline.Strokes(shape.From, shape.To, shape.Pen, p);
     }
 
-    // What an element hands down to its children: the group they are in, the size percentages are of, and the attributes
-    // that inherit and that no style sheet of the page sets.
-    private readonly record struct Scope(
-        Shape Group,
-        Clip? Clip,
-        Vector2 View,
-        string? Cap = null,
-        string? Join = null,
-        string? FillRule = null
-    );
+    // What an element hands down to its children: the group they are in and the size percentages are of.
+    private readonly record struct Scope(Shape Group, Clip? Clip, Vector2 View);
 
     private void Read(HtmlElement root, float width, float height)
     {
@@ -142,7 +141,7 @@ internal sealed class SvgDrawing
         Add(whole);
         // The next node of each element that is open, the innermost last.
         var open = new Stack<(HtmlNode? Next, Scope Scope)>();
-        open.Push((root.FirstChild, Inherit(root, new Scope(whole, null, view))));
+        open.Push((root.FirstChild, new Scope(whole, null, view)));
         while (open.TryPop(out (HtmlNode? Next, Scope Scope) at) && !_outline.IsFull && Cost <= _maxPoints)
         {
             if (at.Next is not { } node)
@@ -151,18 +150,10 @@ internal sealed class SvgDrawing
             if (node is not HtmlElement element)
                 continue;
             Charge(1);
-            if (ReadElement(element, Inherit(element, at.Scope)) is { } inner && open.Count < LayoutLimits.MaxTreeDepth)
+            if (ReadElement(element, at.Scope) is { } inner && open.Count < LayoutLimits.MaxTreeDepth)
                 open.Push((element.FirstChild, inner));
         }
     }
-
-    private Scope Inherit(HtmlElement element, Scope scope) =>
-        scope with
-        {
-            Cap = Text(element, "stroke-linecap") ?? scope.Cap,
-            Join = Text(element, "stroke-linejoin") ?? scope.Join,
-            FillRule = Text(element, "fill-rule") ?? scope.FillRule,
-        };
 
     // An attribute about to be read, which costs its length; null past what the drawing may cost.
     private string? Text(HtmlElement element, string name, int perPoint = TextPerPoint)
@@ -226,7 +217,7 @@ internal sealed class SvgDrawing
         shape.To = _outline.Mark;
         shape.Box = BoxOf(_outline.Points(shape.From, shape.To));
         shape.IsBox = name == "image";
-        shape.IsEvenOdd = scope.FillRule == "evenodd";
+        shape.IsEvenOdd = style.Keyword(FillRule) == "evenodd";
         SetPointer(shape, style, scope);
         return null;
     }
@@ -337,13 +328,13 @@ internal sealed class SvgDrawing
             : 1;
         if (shape.IsBox || !(width > 0 && float.IsFinite(width)))
             shape.TakesStroke = false;
-        SvgCap cap = scope.Cap switch
+        SvgCap cap = style.Keyword(LineCap) switch
         {
             "round" => SvgCap.Round,
             "square" => SvgCap.Square,
             _ => SvgCap.Butt,
         };
-        shape.Pen = new SvgPen(width / 2, cap, HasMiter: scope.Join is null or "miter");
+        shape.Pen = new SvgPen(width / 2, cap, HasMiter: style.Keyword(LineJoin) == "miter");
     }
 
     private static Matrix3x2? Inverse(Matrix3x2 matrix) => Matrix3x2.Invert(matrix, out Matrix3x2 inverse) ? inverse : null;

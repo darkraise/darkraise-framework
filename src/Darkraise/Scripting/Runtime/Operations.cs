@@ -498,5 +498,5 @@ internal static class Operations
     public static string KeyText(in PropertyKey key) => Shortened(key.IsSymbol ? key.Symbol.ToString() : key.Name);
 
     // A message shows the start of a long text, so making one stays cheap whatever the script passes.
-    private static string Shortened(string text) => text.Length <= 200 ? text : $"{text.AsSpan(0, 200)}…";
+    public static string Shortened(string text) => text.Length <= 200 ? text : $"{text.AsSpan(0, 200)}…";
 }

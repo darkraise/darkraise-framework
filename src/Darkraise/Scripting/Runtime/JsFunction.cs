@@ -60,8 +60,7 @@ internal sealed class ScriptFunction : JsFunction
         base.Trace(tracer);
         tracer.Visit(Environment);
         tracer.Visit(HomeObject);
-        foreach (TemplateSite site in Template.TemplateSites)
-            tracer.Visit(site.Texts);
+        tracer.Visit(Template.Source.TemplateTexts);
         foreach (JsObject scope in Template.Source.Scope ?? [])
             tracer.Visit(scope);
     }

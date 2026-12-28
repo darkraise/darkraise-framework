@@ -35,13 +35,32 @@ internal static class CssPropertyGrammars
         CssGrammar.LengthPercentage(r, nonNegative: true);
 
     // A plain number is in user units, which are CSS pixels (SVG 2 §13.5.2).
-    internal static readonly Func<CssValueReader, CssValue?> StrokeWidth = r =>
-        CssGrammar.LengthPercentage(r, nonNegative: true)
+    internal static readonly Func<CssValueReader, CssValue?> StrokeWidth = r => UserLength(r, nonNegative: true);
+
+    internal static readonly Func<CssValueReader, CssValue?> StrokeDashOffset = r => UserLength(r, nonNegative: false);
+
+    private static CssNumeric? UserLength(CssValueReader reader, bool nonNegative) =>
+        CssGrammar.LengthPercentage(reader, nonNegative)
         ?? (
-            CssGrammar.Number(r, nonNegative: true) is CssNumericLiteral number
+            CssGrammar.Number(reader, nonNegative) is CssNumericLiteral number
                 ? CssNumeric.Px(number.Value).WithText(CssValueWriter.Specified(number))
                 : null
         );
+
+    // Lengths with a comma, white space or both between them (SVG 2 §13.5.6).
+    internal static CssValue? StrokeDashArray(CssValueReader reader)
+    {
+        if (reader.TryKeyword("none"))
+            return CssKeyword.None;
+        var dashes = new List<CssValue>();
+        bool comma = false;
+        while (UserLength(reader, nonNegative: true) is { } dash)
+        {
+            dashes.Add(dash);
+            comma = reader.TryComma();
+        }
+        return dashes.Count == 0 || comma ? null : new CssValueList(dashes, CssSeparator.Comma);
+    }
 
     internal static readonly Func<CssValueReader, CssValue?> Length = r => CssGrammar.Length(r);
 
@@ -682,6 +701,8 @@ internal static class CssPropertyGrammars
     {
         if (reader.TryKeyword("none"))
             return CssKeyword.None;
+        if (CssGrammar.Url(reader) is { } reference)
+            return reference;
         string[] boxes = ["border-box", "padding-box", "content-box", "margin-box", "fill-box", "stroke-box", "view-box"];
         CssKeyword? box = CssGrammar.Keyword(reader, boxes);
         CssFunctionValue? shape = InsetFunction(reader);

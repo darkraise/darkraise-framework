@@ -409,11 +409,13 @@ public sealed partial class WebPage
                     Settled(element, loaded: false);
                     return;
                 }
+                string text = element.InnerText;
+                Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(text.Length));
                 _inserted.Enqueue(
                     new PageScript(element, deferred: true, null)
                     {
                         IsModule = true,
-                        Text = element.InnerText,
+                        Text = text,
                         IsAsked = true,
                         IsRead = true,
                     }
@@ -473,6 +475,9 @@ public sealed partial class WebPage
         }
 
         public IEnumerable<HtmlElement> InsertedScripts => _inserted.Select(script => script.Element);
+
+        public IEnumerable<string> InsertedTexts =>
+            _inserted.Where(script => script.IsModule).Select(script => script.Text ?? "");
 
         public bool HasReadScript => _inserted.TryPeek(out PageScript? script) && script.IsRead;
 
@@ -757,8 +762,8 @@ public sealed partial class WebPage
 
         public bool CopyText(string text) => IsShown && _page._host.SetClipboardText(text);
 
-        public bool IsLaidOutSince(DocumentLayout layout) =>
-            IsShown && _page._layout is { } last && !ReferenceEquals(last, layout);
+        public bool IsLaidOutSince(DocumentLayout layout, StyleVersions styles) =>
+            IsShown && _page._layout is { } last && (!ReferenceEquals(last, layout) || _page._laidOutStyles != styles);
 
         public void FillRandom(Span<byte> bytes) => _page._host.FillRandom(bytes);
 

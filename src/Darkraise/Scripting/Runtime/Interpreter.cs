@@ -78,6 +78,7 @@ internal sealed class Frame
     {
         tracer.Add(FrameBytes + (Slots.Length + (Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
         tracer.Visit(Function);
+        tracer.Visit(Template.Source.TemplateTexts);
         tracer.Visit(Environment);
         tracer.Visit(This);
         tracer.Visit(NewTarget);
@@ -658,7 +659,7 @@ internal sealed partial class Interpreter(Realm realm)
                     NameFunction(s[sp - 2].AsObject, Operations.ToPropertyKey(realm, s[sp - 3]), "");
                     break;
                 case OpCode.TemplateObject:
-                    s[sp++] = t.TemplateSites[code[pc++]].GetTexts(realm).AsValue();
+                    s[sp++] = t.TemplateSites[code[pc++]].GetTexts(realm, t.Source).AsValue();
                     break;
                 case OpCode.ImportCall:
                     s[sp - 1] = realm.RefuseImport(s[sp - 1]).AsValue();

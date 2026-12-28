@@ -146,7 +146,6 @@ public sealed class LayoutBudgetTests
     [Theory]
     [InlineData("<g transform='", "rotate(1) ", "'/>")]
     [InlineData("<rect width='", "          ", "9'/>")]
-    [InlineData("<g stroke-linecap='", "          ", "'/>")]
     [InlineData("<path d='", "M0 0 L1 1 ", "'/>")]
     public void The_text_of_a_drawing_is_counted_when_its_shapes_are_read(string start, string part, string end)
     {

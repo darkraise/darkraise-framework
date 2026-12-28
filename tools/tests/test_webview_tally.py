@@ -24,6 +24,7 @@ a[href^="http"]::after, li:nth-child(2n+1) + li ~ p { content: "\\2192"; positio
 @media (prefers-color-scheme: dark) { body { background: color-mix(in oklab, red, blue); } }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(1turn); } }
 @layer base { main p { margin: 0 } }
+@container (width > 1px) { main p { margin: 0 } }
 input::-webkit-slider-thumb { -webkit-appearance: none; -webkit-font-smoothing: antialiased; }
 </style>
 </head><body>
@@ -71,7 +72,7 @@ class WebviewTallyTests(unittest.TestCase):
         self.assertIn("width", used["css.properties"])
         for function in ("oklch", "repeat", "minmax", "var", "calc", "color-mix", "rotate", "blur"):
             self.assertIn(function, used["css.functions"])
-        self.assertEqual({"keyframes", "layer", "media"}, set(used["css.atRules"]))
+        self.assertEqual({"container", "keyframes", "layer", "media"}, set(used["css.atRules"]))
         self.assertEqual({"hover", "nth-child", "root"}, set(used["css.pseudoClasses"]))
         self.assertEqual({"after", "-webkit-slider-thumb"}, set(used["css.pseudoElements"]))
         self.assertEqual({"^="}, set(used["css.attributeOperators"]))
@@ -85,7 +86,7 @@ class WebviewTallyTests(unittest.TestCase):
         self.assertEqual({"filter", "text-wrap"}, set(beyond["css.properties"]))
         self.assertIn("color-scheme", used["css.properties"])
         self.assertEqual({"blur"}, set(beyond["css.functions"]))
-        self.assertEqual({"layer"}, set(beyond["css.atRules"]))
+        self.assertEqual({"container"}, set(beyond["css.atRules"]))
         self.assertEqual({"-webkit-slider-thumb"}, set(beyond["css.pseudoElements"]))
         self.assertEqual({"display: subgrid"}, set(beyond["css.keywords"]))
         self.assertEqual({"canvas", "video"}, set(beyond["html.elements"]))
@@ -108,7 +109,8 @@ class WebviewTallyTests(unittest.TestCase):
         used, beyond = tally["used"], tally["beyondFloor"]
 
         self.assertIn("generator", beyond["js.syntax"])
-        self.assertIn("logical assignment", beyond["js.syntax"])
+        self.assertIn("logical assignment", used["js.syntax"])
+        self.assertNotIn("logical assignment", beyond["js.syntax"])
         self.assertNotIn("const", beyond["js.syntax"])
         self.assertEqual({"Blob", "go"}, set(beyond["js.globals"]))
         self.assertIn("document", used["js.globals"])

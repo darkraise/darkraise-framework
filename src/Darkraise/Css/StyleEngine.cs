@@ -47,6 +47,27 @@ public sealed class StyleEngine : IDisposable
         "fill",
         "stroke",
         "stroke-width",
+        "fill-opacity",
+        "stroke-opacity",
+        "fill-rule",
+        "clip-rule",
+        "clip-path",
+        "stroke-linecap",
+        "stroke-linejoin",
+        "stroke-miterlimit",
+        "stroke-dasharray",
+        "stroke-dashoffset",
+        "stop-color",
+        "stop-opacity",
+        "font-size",
+        "font-family",
+        "font-weight",
+        "font-style",
+        "letter-spacing",
+        "word-spacing",
+        "text-anchor",
+        "dominant-baseline",
+        "alignment-baseline",
         "opacity",
         "color",
         "display",
@@ -76,6 +97,27 @@ public sealed class StyleEngine : IDisposable
         "fill",
         "stroke",
         "stroke-width",
+        "fill-opacity",
+        "stroke-opacity",
+        "fill-rule",
+        "clip-rule",
+        "clip-path",
+        "stroke-linecap",
+        "stroke-linejoin",
+        "stroke-miterlimit",
+        "stroke-dasharray",
+        "stroke-dashoffset",
+        "stop-color",
+        "stop-opacity",
+        "font-size",
+        "font-family",
+        "font-weight",
+        "font-style",
+        "letter-spacing",
+        "word-spacing",
+        "text-anchor",
+        "dominant-baseline",
+        "alignment-baseline",
         "opacity",
         "color",
         "display",
@@ -328,6 +370,25 @@ public sealed class StyleEngine : IDisposable
         return style;
     }
 
+    // The styles of elements drawn by an svg use element, by the style of what is around the copy.
+    private readonly Dictionary<(HtmlElement Element, ComputedStyle Parent), ComputedStyle> _copies = [];
+
+    // An entry of the table, beside its style.
+    private const int CopyBytes = 64;
+
+    // The style of an element inside a copy of it: the rules of its own place, what it inherits from the copy's (SVG 2
+    // §5.6.2). Kept until the next restyle.
+    internal ComputedStyle StyleOfCopy(HtmlElement element, ComputedStyle parent)
+    {
+        Update();
+        if (_rules is null)
+            return parent;
+        Context.Meter?.Step(1);
+        if (!_copies.TryGetValue((element, parent), out ComputedStyle? style))
+            _copies[(element, parent)] = style = ComputeElement(element, parent, isRoot: false);
+        return style;
+    }
+
     // The style of an element after Update(), for layout; null for one outside the document.
     internal ComputedStyle? StyleOf(HtmlElement element) =>
         _styles.TryGetValue(element, out ElementStyle? data) ? data.Style : null;
@@ -376,6 +437,7 @@ public sealed class StyleEngine : IDisposable
             _document.MutationObserver = _observer.Next;
         _styles.Clear();
         _shared.Clear();
+        _copies.Clear();
     }
 
     // The controls are those of the labels the element is in.
@@ -486,6 +548,7 @@ public sealed class StyleEngine : IDisposable
         _styleBytes = 0;
         _hidden = null;
         _shared.Clear();
+        _copies.Clear();
         _varBudget.Reset();
         Context.Siblings!.Clear();
         Dictionary<HtmlElement, ElementStyle> styles = _allDirty
@@ -843,7 +906,7 @@ public sealed class StyleEngine : IDisposable
 
     // SVG lengths in user units are CSS pixels: stroke-width="2" is 2px.
     private static string SvgLength(string attribute, string value) =>
-        attribute == "stroke-width"
+        attribute is "stroke-width" or "font-size" or "letter-spacing" or "word-spacing"
         && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
         && double.IsFinite(number)
             ? number.ToString("R", CultureInfo.InvariantCulture) + "px"
@@ -959,6 +1022,13 @@ public sealed class StyleEngine : IDisposable
             if (style.Pseudo is { } pseudo)
                 foreach (ComputedStyle part in pseudo.Values)
                     Count(part);
+            if (bytes > cap)
+                return bytes;
+        }
+        foreach (ComputedStyle copy in _copies.Values)
+        {
+            bytes += CopyBytes;
+            Count(copy);
             if (bytes > cap)
                 break;
         }

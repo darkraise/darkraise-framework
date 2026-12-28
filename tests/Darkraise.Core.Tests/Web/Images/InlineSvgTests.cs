@@ -12,9 +12,9 @@ namespace Darkraise.Tests.Web.Images;
 
 // D13: inline svg is serialized with each element's computed fill, stroke, stroke-width, opacity and color, sanitized,
 // and drawn through the host's rasterizer at its drawn size; SVG files are sanitized before the rasterizer reads them;
-// SVG text is reported.
+// SVG text is written as outlines.
 [Trait("Category", "Webview")]
-public sealed class InlineSvgTests
+public sealed partial class InlineSvgTests
 {
     // What a sheet hides is hidden in the drawing, and a visible part of it is not.
     [Fact]
@@ -78,10 +78,6 @@ public sealed class InlineSvgTests
             );
             Assert.Contains("<circle cx=\"15\" cy=\"5\" r=\"4\" fill=\"url(#g)\"", document, StringComparison.Ordinal);
             Assert.DoesNotContain("<text", document, StringComparison.Ordinal);
-            Assert.Contains(
-                page.Report.Items,
-                row => row is { Severity: PageIssueSeverity.NotShown, Message: "SVG text is not shown." }
-            );
         }
     }
 
@@ -117,7 +113,7 @@ public sealed class InlineSvgTests
             Assert.Equal(
                 "rect id=a y=1 height=2 x=0 width=10|circle id=b cx=4 cy=5 r=3 transform=matrix(1 0 0 1 1 2)|rect id=c width=1 height=1|"
                     + "g id=d transform=matrix(0 1 -1 0 25 -5)|rect id=h x=10 width=10 height=20|"
-                    + "use id=e href=#a x=5 transform=matrix(2 0 0 2 0 0)|svg id=n width=50% height=5|rect id=f height=1 width=10",
+                    + "g id=e transform=matrix(2 0 0 2 0 0)|svg id=n width=50% height=5|rect id=f height=1 width=10",
                 shapes
             );
             Assert.Contains(

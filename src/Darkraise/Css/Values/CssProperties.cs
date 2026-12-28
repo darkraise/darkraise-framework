@@ -372,6 +372,7 @@ internal static class CssProperties
             ["text-decoration-line", "text-decoration-style", "text-decoration-color", "text-decoration-thickness"],
             S.TextDecoration
         );
+        L("text-decoration-skip-ink", true, "auto", G.Keywords("auto none all"));
         L("text-underline-offset", true, "auto", G.Or(G.Keywords("auto"), G.LengthPercentage));
         L("white-space", true, "normal", G.Keywords("normal pre nowrap pre-wrap pre-line break-spaces"));
         L("tab-size", true, "8", G.TabSize);
@@ -405,6 +406,36 @@ internal static class CssProperties
         L("fill", true, "black", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
         L("stroke", true, "none", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
         L("stroke-width", true, "1px", G.StrokeWidth);
+        L("fill-opacity", true, "1", G.Opacity);
+        L("stroke-opacity", true, "1", G.Opacity);
+        L("fill-rule", true, "nonzero", G.Keywords("nonzero evenodd"));
+        L("clip-rule", true, "nonzero", G.Keywords("nonzero evenodd"));
+        L("stroke-linecap", true, "butt", G.Keywords("butt round square"));
+        L("stroke-linejoin", true, "miter", G.Keywords("miter round bevel"));
+        L("stroke-miterlimit", true, "4", G.NonNegativeNumber);
+        L("stroke-dasharray", true, "none", G.StrokeDashArray);
+        L("stroke-dashoffset", true, "0px", G.StrokeDashOffset);
+        L("text-anchor", true, "start", G.Keywords("start middle end"));
+        L(
+            "dominant-baseline",
+            true,
+            "auto",
+            G.Keywords(
+                "auto alphabetic middle central hanging ideographic mathematical text-before-edge text-after-edge use-script "
+                    + "no-change reset-size"
+            )
+        );
+        L(
+            "alignment-baseline",
+            false,
+            "auto",
+            G.Keywords(
+                "auto baseline alphabetic middle central hanging ideographic mathematical before-edge text-before-edge "
+                    + "after-edge text-after-edge"
+            )
+        );
+        L("stop-color", false, "black", G.Color);
+        L("stop-opacity", false, "1", G.Opacity);
         // The place and size of svg shapes (SVG 2 §7).
         foreach (string name in (string[])["x", "y", "cx", "cy"])
             L(name, false, "0", G.LengthPercentage);

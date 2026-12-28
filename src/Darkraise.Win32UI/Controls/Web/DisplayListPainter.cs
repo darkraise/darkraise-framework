@@ -122,6 +122,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         finally
         {
             context.RestoreState(outer);
+            ForgetTextClip();
             _shaper = null;
         }
         Evict();
@@ -141,6 +142,8 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         _pieces.Clear();
         _shadows.Clear();
         _drawn.Clear();
+        _outlines.Clear();
+        _outlinePoints = 0;
     }
 
     private void PaintItem(
@@ -187,6 +190,12 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
                 groups.Push(new Group(context.SaveState(), null, false, _cull, _culling, _transform));
                 ClipTo(context, Snap(clip.Bounds), clip.Radii);
                 Narrow(clip.Bounds);
+                break;
+            case PushTextClipItem text:
+                groups.Push(new Group(context.SaveState(), null, false, _cull, _culling, _transform));
+                Narrow(text.Bounds);
+                if (Visible(text.Bounds))
+                    ClipToText(context, text.Shapes);
                 break;
             case PushScrollItem scroll:
                 bool last = scroll.Element is null || _lastScrollGroup[scroll.Element] == index;
@@ -756,6 +765,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
     private void PaintDecoration(IDrawingContext context, DecorationItem decoration)
     {
         DisplayRect line = decoration.Bounds;
+        List<(float From, float To)> parts = PartsOf(decoration);
         for (int s = decoration.Shadows.Count - 1; s >= 0; s--)
         {
             TextShadow shadow = decoration.Shadows[s];
@@ -767,17 +777,54 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
             // The blur of a text's shadow, which under a tenth of a pixel does not show, made of faint copies of the line.
             if (!(deviation * _scale > 0.1f))
             {
-                DrawDecoration(context, moved, decoration.Style, color);
+                DrawParts(context, moved, line.X, parts, decoration.Style, color);
                 continue;
             }
             (int copies, Color faint) = ScatteredShadow.Copies(color, deviation);
             for (int i = 0; i < copies; i++)
             {
                 (float dx, float dy) = ScatteredShadow.Scattered(i, copies, deviation);
-                DrawDecoration(context, moved with { X = moved.X + dx, Y = moved.Y + dy }, decoration.Style, faint);
+                DrawParts(context, moved with { X = moved.X + dx, Y = moved.Y + dy }, line.X, parts, decoration.Style, faint);
             }
         }
-        DrawDecoration(context, line with { Y = Snap(line.Y) }, decoration.Style, ToColor(decoration.Color));
+        DrawParts(context, line with { Y = Snap(line.Y) }, line.X, parts, decoration.Style, ToColor(decoration.Color));
+    }
+
+    // Draws the parts of a line, given as they are where the line starts at an x of its own.
+    private void DrawParts(
+        IDrawingContext context,
+        DisplayRect line,
+        float own,
+        List<(float From, float To)> parts,
+        DecorationLineStyle style,
+        Color color
+    )
+    {
+        float moved = line.X - own;
+        if (parts.Count == 0)
+            return;
+        if (style is DecorationLineStyle.Solid or DecorationLineStyle.Double)
+        {
+            foreach ((float from, float to) in parts)
+                DrawDecoration(context, line with { X = from + moved, Width = to - from }, style, color);
+            return;
+        }
+        if (parts.Count == 1 && parts[0].From == own && parts[0].To == own + line.Width)
+        {
+            DrawDecoration(context, line, style, color);
+            return;
+        }
+        // The dots, dashes and waves go on under the letters.
+        uint state = context.SaveState();
+        using (IPathBuilder path = context.CreatePath())
+        {
+            float reach = 4 * line.Height + 2;
+            foreach ((float from, float to) in parts)
+                AddBox(path, new DisplayRect(from + moved, line.Y - reach, to - from, line.Height + 2 * reach), default);
+            context.SetClipPath(path);
+        }
+        DrawDecoration(context, line, style, color);
+        context.RestoreState(state);
     }
 
     private void DrawDecoration(IDrawingContext context, DisplayRect r, DecorationLineStyle style, Color color)

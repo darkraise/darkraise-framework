@@ -1892,9 +1892,6 @@
   "js.globals": {
    "Blob": [
     "contact-sheet.html"
-   ],
-   "URL": [
-    "contact-sheet.html"
    ]
   },
   "js.members": {
@@ -1935,7 +1932,6 @@
    "repeat",
    "set",
    "slice",
-   "sort",
    "stringify",
    "test",
    "toFixed",
@@ -2013,6 +2009,7 @@
    "setPointerCapture",
    "setProperty",
    "showModal",
+   "sort",
    "src",
    "style",
    "target",

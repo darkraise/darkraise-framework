@@ -14,6 +14,12 @@ public interface IPathBuilder : IDisposable
     /// <summary>Add a line from the current point to (<paramref name="x"/>, <paramref name="y"/>).</summary>
     void LineTo(float x, float y);
 
+    /// <summary>
+    /// Fills what the figures wind around, as glyph outlines are made, so that figures which overlap leave no hole. Called
+    /// before the first figure; without it a point inside two figures is outside the path.
+    /// </summary>
+    void FillByWinding() { }
+
     // ── Curves ──
 
     /// <summary>

@@ -3,7 +3,7 @@
 `Darkraise.Web` is the webview renderer's page runtime (`docs/dforge/plans/2026-12-17-webview.md`, D4, D5, D11,
 D12 and D13): it loads a local page and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
 `Darkraise.Layout`, and reports what it could not show. It references only the BCL, the renderer's modules,
-`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`. Classic scripts and inline modules run, with the DOM of
+`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`, and the outline sink of `Darkraise.Text.Fonts`. Classic scripts and inline modules run, with the DOM of
 [Scripts](#scripts) and the events of [Events](#events).
 
 ## Pages
@@ -18,7 +18,7 @@ load cancels an earlier one; until it completes, the page shown so far stays. Ma
 `HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. Where scripts run, what a `noscript`
 holds is its text and no element of it is made. A byte order mark is not part of the page. `Update()` restyles, lays out and paints what changed and returns the new
 `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page or a scroll container at an offset, and
-`HitTest` finds the element at a point. `Title` is the document's title, and `Images.IsDecoding` says whether an image
+`HitTest` finds the element at a point. `Title` is the document's title, `HoveredTitle` the text for a tooltip beside the pointer, and `Images.IsDecoding` says whether an image
 is still being decoded, which a host capturing the page waits out. A pass of style and layout, or of painting, that
 takes `WebLimits.LayoutTimeout` (2 s) is ended there, because selectors such as `:has()` can cost the square of the
 document's size, and the page stops updating: what it showed before stays on screen. When that was nothing yet, the page
@@ -93,10 +93,22 @@ comments, `@import` in `style` elements and every `href`, `xlink:href` and `url(
 `data:` URI are removed and reported, as is what lies more than 256 elements deep; a `data:` URI holding SVG is
 sanitized the same way, at most four documents deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
 `stroke`, `stroke-width`, `opacity` and `color`, and the `display` and `visibility` that hide it, written as
-presentation attributes, the geometry properties and transforms its style sets as attributes too (so the page's style
-sheets, `:hover` rules among them, reach the rasterizer; a `use` with `transform-box: fill-box` is reported, its box
-not being known), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
-is reported); it is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
+presentation attributes, with `fill-opacity`, `stroke-opacity`, `fill-rule`, `clip-rule`, the other `stroke-*` properties
+(dashes in user units, along a `pathLength` too), `clip-path: url()` and a gradient's `stop-color` and `stop-opacity`, inherited
+ones included (a colour's alpha is written as an opacity), the geometry properties and transforms its style sets as attributes too (so the page's style
+sheets, `:hover` rules among them, reach the rasterizer; `transform-box: fill-box` on a `use` or inside one is reported, its box
+not being known), SVG's mixed-case names restored, and `style`, `script` and `foreignObject` left out. An inline svg's
+`text` and `tspan` are written as the outlines of their letters, which the text measurer gives (`TryWriteOutline`), so they are
+drawn in the page's fonts and in their place among the shapes: with `x`, `y`, `dx` and `dy` lists, `text-anchor`,
+`dominant-baseline`, `alignment-baseline`, letter and word spacing, `text-transform` and each part's own fill and stroke. Left
+out are `textPath`, `rotate` and `textLength` (reported), `baseline-shift`, `text-decoration`, `paint-order` and right-to-left anchoring; a gradient's
+box is that of each part, an emoji has one colour, and the letters are not hit or measured by `getBBox()`. The text of an SVG
+file is not shown, and reported. A `use` element is written as a group holding a copy of what it
+names by `#id` in any inline svg of the page, a `symbol` or `svg` in the size it gives, styled by the rules of its own place
+and by what the `use` element hands down (custom properties, fonts and `currentcolor` included); dashes along a `pathLength`
+are not scaled in a copy from another svg, and a nested `svg` is always clipped to its size. Inside a `clipPath`, which holds no
+groups, a `use` or `text` is written as the bare shapes. A gradient or `clipPath` of another inline svg that is displayed is written along.
+The `svg` is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
 to and focused as other elements are (`SvgDrawing`, in the layout module's README).
 
 `background-image: url()` draws local files and `data:` addresses through the same store and limits: an `ImageItem` whose

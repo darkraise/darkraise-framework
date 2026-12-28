@@ -256,6 +256,20 @@ public sealed class ObserverTests
         Assert.Null(page.View.NextWake);
     }
 
+    // A transform moves boxes without a new layout.
+    [Fact]
+    public void What_a_hover_moves_out_of_view_is_measured_too()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>body{margin:0}#h{width:50px;height:50px}#h:hover{transform:translate(-5000px,0)}</style><div id=h></div>",
+            Script + "new IntersectionObserver(es => log.push(es[0].isIntersecting)).observe($('h'));"
+        );
+        Assert.Equal("true", page.Eval("text()"));
+        page.View.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, 10, 10));
+        page.Settle();
+        Assert.Equal("false", page.Eval("text()"));
+    }
+
     [Fact]
     public void Sizes_come_after_the_animation_frame_and_before_what_is_in_view()
     {

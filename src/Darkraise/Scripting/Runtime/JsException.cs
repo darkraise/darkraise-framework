@@ -1,3 +1,5 @@
+using Darkraise.Scripting.Compiling;
+
 namespace Darkraise.Scripting.Runtime;
 
 internal enum ErrorType
@@ -84,6 +86,8 @@ internal sealed class ScriptSource(string text)
     // The objects an event handler attribute's code looks its free names up in before the globals, the nearest first;
     // null for any other script.
     public JsObject[]? Scope { get; init; }
+
+    public TemplateTexts? TemplateTexts { get; set; }
 
     public (int Line, int Column) Locate(int offset)
     {

@@ -72,12 +72,12 @@ internal sealed class FunctionTemplate
 /// <summary>A tagged template's place in the code, and the array of its texts once it has run.</summary>
 internal sealed class TemplateSite(string?[] cooked, string[] raw)
 {
-    public JsArray? Texts { get; private set; }
+    private JsArray? _texts;
 
-    public JsArray GetTexts(Realm realm)
+    public JsArray GetTexts(Realm realm, ScriptSource source)
     {
-        if (Texts is not null)
-            return Texts;
+        if (_texts is not null)
+            return _texts;
         var texts = new JsArray(realm.ArrayPrototype);
         foreach (string? text in cooked)
             texts.Append(text is null ? JsValue.Undefined : text);
@@ -87,7 +87,26 @@ internal sealed class TemplateSite(string?[] cooked, string[] raw)
         rawTexts.Restrict(freeze: true);
         texts.Add("raw", rawTexts.AsValue(), PropertyFlags.None);
         texts.Restrict(freeze: true);
-        return Texts = texts;
+        (source.TemplateTexts ??= new TemplateTexts()).Add(texts);
+        return _texts = texts;
+    }
+}
+
+/// <summary>
+/// The arrays of a script's tagged templates that have run. The script's code holds them for as long as one of its functions
+/// lives, so any of its functions reaches them all, and a measurement counts them once.
+/// </summary>
+internal sealed class TemplateTexts() : HeapItem(Heap.ObjectBytes)
+{
+    private readonly List<JsArray> _made = [];
+
+    public void Add(JsArray texts) => _made.Add(texts);
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        tracer.Add(Heap.ObjectBytes + (long)_made.Capacity * IntPtr.Size);
+        foreach (JsArray texts in _made)
+            tracer.Visit(texts);
     }
 }
 

@@ -238,7 +238,7 @@ public class RestylingTests
     [InlineData("l1", "value", "7", nameof(StyleImpact.Layout))]
     [InlineData("x2", "r", "7", nameof(StyleImpact.Paint))]
     [InlineData("n4", "class", "button", nameof(StyleImpact.Layout))]
-    [InlineData("v3", "class", "clipped", nameof(StyleImpact.Layout))]
+    [InlineData("v3", "class", "clipped", nameof(StyleImpact.Paint))]
     public void A_change_asks_for_no_more_than_it_moves(string id, string name, string value, string impact)
     {
         using var page = new Watched($"<style>{Sheet}</style>{Body}");
@@ -259,9 +259,12 @@ public class RestylingTests
 
     // What the page's report says of a background is known from the layout.
     [Fact]
-    public void A_background_clipped_to_text_is_laid_out_once()
+    public void A_gradient_that_is_cut_is_laid_out_once()
     {
-        using var page = new Watched($"<style>{Sheet}</style><div id=root><p id=p class=clipped>x</p></div>");
+        string stops = string.Join(',', Enumerable.Repeat("red", LayoutLimits.MaxGradientStops + 1));
+        using var page = new Watched(
+            $"<style>{Sheet} .cut {{ background-image: linear-gradient({stops}) }}</style><div id=root><p id=p class=cut>x</p></div>"
+        );
         page.Document.GetElementById("root")!.SetAttribute("class", "color");
         Assert.Equal(StyleImpact.Paint, page.Update());
         page.AssertAsFresh("color");

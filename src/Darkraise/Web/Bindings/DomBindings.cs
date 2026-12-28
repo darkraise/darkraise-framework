@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Css.Cascade;
 using Darkraise.Layout;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
@@ -819,6 +820,9 @@ internal interface IScriptPage
     // Those of them whose files are not run yet; whether the first one's is read, and its turn.
     IEnumerable<HtmlElement> InsertedScripts { get; }
 
+    // The texts it keeps of those, as they were when they were inserted.
+    IEnumerable<string> InsertedTexts { get; }
+
     // Runs a javascript: link's code.
     void RunLink(string code, HtmlElement? link);
 
@@ -842,8 +846,8 @@ internal interface IScriptPage
 
     void FillRandom(Span<byte> bytes);
 
-    // Whether the page has another layout than this one.
-    bool IsLaidOutSince(DocumentLayout layout);
+    // Whether the page has another layout than this one, or the same one with other styles, which may have moved its boxes.
+    bool IsLaidOutSince(DocumentLayout layout, StyleVersions styles);
 
     void Alert(string message);
 

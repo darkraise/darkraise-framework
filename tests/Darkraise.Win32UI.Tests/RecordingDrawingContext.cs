@@ -503,7 +503,13 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
         return (perLine * fontSize * 0.6f, lines * fontSize);
     }
 
-    public IPathBuilder CreatePath() => new RecordingPath();
+    public int PathsCreated { get; private set; }
+
+    public IPathBuilder CreatePath()
+    {
+        PathsCreated++;
+        return new RecordingPath();
+    }
 
     public void FillPath(IPathBuilder path, Color color) => RecordPath("FillPath", path, color, 0f);
 

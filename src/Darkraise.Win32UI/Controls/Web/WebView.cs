@@ -498,6 +498,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         if (_page.Update() is { } list)
             Accept(list);
         SyncCursor();
+        SyncTooltip(_page.HoveredTitle);
         SyncWatch();
         SyncFocusRing();
         SyncReport();
@@ -679,6 +680,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         _pageLoader = null;
         _reportedIssues = 0;
         _reportDue = null;
+        SyncTooltip(null);
         CurrentCursor = CursorType.Arrow;
         Cursor = CursorType.Arrow;
         // A view that never loaded has no host, which needs a message loop to be made.
@@ -723,6 +725,8 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     protected override void OnDisposing()
     {
         ClosePage();
+        _tooltip?.Dispose();
+        _tooltip = null;
         _svg?.Dispose();
         _svg = null;
         _wakeTimer?.Dispose();

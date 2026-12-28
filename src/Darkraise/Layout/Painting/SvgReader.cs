@@ -115,6 +115,26 @@ internal ref struct SvgReader(ReadOnlySpan<char> text)
         return end;
     }
 
+    private static readonly System.Buffers.SearchValues<char> Separators = System.Buffers.SearchValues.Create(" \t\n\r\f,");
+
+    // The lengths of a list, at most as many as asked for; it ends at one that does not read.
+    internal static List<float> Lengths(string? text, float basis, double fontSize, int most)
+    {
+        var lengths = new List<float>();
+        ReadOnlySpan<char> rest = text;
+        while (lengths.Count < most)
+        {
+            rest = rest.TrimStart(" \t\n\r\f,");
+            int end = rest.IndexOfAny(Separators);
+            ReadOnlySpan<char> item = end < 0 ? rest : rest[..end];
+            if (item.IsEmpty || Length(item.ToString(), basis, fontSize) is not { } length)
+                break;
+            lengths.Add(length);
+            rest = rest[item.Length..];
+        }
+        return lengths;
+    }
+
     /// <summary>A length in user units; percentages are of <paramref name="basis"/>. Null when it is no length.</summary>
     internal static float? Length(string? text, float basis, double fontSize)
     {

@@ -59,7 +59,7 @@ internal sealed partial class DomBindings
                 || _awaitsLoad && !Page.IsReading
                 || Page.HasScrolled
                 // What the pointer hovers is laid out after the scripts ran.
-                || IsObserving && _measured.Layout is not null && Page.IsLaidOutSince(_measured.Layout)
+                || IsObserving && _measured.Layout is not null && Page.IsLaidOutSince(_measured.Layout, _measured.Styles)
             )
                 return Page.Now;
             TimeSpan? due = _frames.Count > 0 || _idle.Count > 0 || _mustMeasure ? Page.Now : null;

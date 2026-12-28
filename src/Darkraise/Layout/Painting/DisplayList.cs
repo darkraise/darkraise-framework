@@ -119,7 +119,7 @@ public sealed class DisplayList
                     else
                         inside = false;
                     break;
-                case PushOpacityItem:
+                case PushOpacityItem or PushTextClipItem:
                     states.Push((point, inside));
                     break;
                 case PopItem when states.Count > 0:

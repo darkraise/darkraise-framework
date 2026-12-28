@@ -24,7 +24,7 @@ internal sealed partial class DomBindings
     private bool _mustMeasure;
     private bool _hasScrolled;
     private long _resizeObservers;
-    private (DocumentLayout? Layout, long Styles) _measured;
+    private (DocumentLayout? Layout, StyleVersions Styles) _measured;
 
     private bool IsObserving => _resizing.Count > 0 || _sighting.Count > 0;
 
@@ -148,7 +148,7 @@ internal sealed partial class DomBindings
         MeasureTask(() => layout = Page.Layout());
         if (layout is null || !IsRunnable)
             return;
-        var state = (layout, Page.Styles.Version);
+        var state = (layout, Page.Styles.Versions);
         if (!isDue && !wasScrolled && state == _measured)
             return;
         // What the callbacks change is measured with the next frame, so this is kept before they run.

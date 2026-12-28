@@ -70,21 +70,15 @@ internal sealed class BoxTreeBuilder(
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ReportBackgrounds(ComputedStyle style)
     {
-        (int gradients, bool isText) = BackgroundIssues(style);
-        for (int i = 0; i < gradients; i++)
+        for (int i = CutGradients(style); i > 0; i--)
             Report(LayoutIssueKind.GradientStops, "background-image");
-        if (isText)
-            Report(LayoutIssueKind.BackgroundClipText, "background-clip: text");
     }
 
-    // The issues a box with the style raises for its background: its gradients that are cut, and one clipped to its text.
-    internal static (int Gradients, bool IsText) BackgroundIssues(ComputedStyle style) =>
-        (
-            style
-                .Layers(PaintStyles.BackgroundImage)
-                .Count(layer => layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops }),
-            style.ClipsBackgroundToText() && style.HasBackground()
-        );
+    // How many gradients of a box with the style are cut, each of which is an issue.
+    internal static int CutGradients(ComputedStyle style) =>
+        style
+            .Layers(PaintStyles.BackgroundImage)
+            .Count(layer => layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops });
 
     private IReadOnlyList<ComputedStyle> Propagate(IReadOnlyList<ComputedStyle> outer, ComputedStyle style, BoxKind kind) =>
         Propagate(outer, style, kind, _budget);

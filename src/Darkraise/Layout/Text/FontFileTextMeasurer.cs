@@ -100,6 +100,26 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
         metrics = GetMetrics(font);
     }
 
+    /// <inheritdoc/>
+    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(advances);
+        ArgumentNullException.ThrowIfNull(sink);
+        float scale = Size(font) / _unitsPerEm;
+        float x = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            bool pair = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]);
+            int codePoint = pair ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
+            _instance.GetOutline(GlyphOf(codePoint), new PlacedSink(sink, scale, x));
+            x += advances[i];
+            if (pair)
+                x += advances[++i];
+        }
+        return true;
+    }
+
     // In font units; half the ascender where the font does not say.
     private float XHeight => _instance.Metrics.XHeight is { } x and > 0 ? x : _instance.Metrics.Ascender / 2f;
 
@@ -113,9 +133,34 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
     {
         if (!_advances.TryGetValue(codePoint, out float advance))
         {
-            ushort glyph = _characters is not null && _characters.TryGetGlyph(codePoint, out ushort found) ? found : (ushort)0;
-            _advances[codePoint] = advance = _instance.GetAdvanceWidth(glyph);
+            _advances[codePoint] = advance = _instance.GetAdvanceWidth(GlyphOf(codePoint));
         }
         return advance;
+    }
+
+    private ushort GlyphOf(int codePoint) =>
+        _characters is not null && _characters.TryGetGlyph(codePoint, out ushort found) ? found : (ushort)0;
+
+    // A glyph's outline in pixels at its place, the right way up for a page.
+    private sealed class PlacedSink(IGlyphOutlineSink sink, float scale, float left) : IGlyphOutlineSink
+    {
+        public void MoveTo(float x, float y) => sink.MoveTo(left + x * scale, -y * scale);
+
+        public void LineTo(float x, float y) => sink.LineTo(left + x * scale, -y * scale);
+
+        public void QuadraticTo(float controlX, float controlY, float x, float y) =>
+            sink.QuadraticTo(left + controlX * scale, -controlY * scale, left + x * scale, -y * scale);
+
+        public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
+            sink.CubicTo(
+                left + control1X * scale,
+                -control1Y * scale,
+                left + control2X * scale,
+                -control2Y * scale,
+                left + x * scale,
+                -y * scale
+            );
+
+        public void Close() => sink.Close();
     }
 }

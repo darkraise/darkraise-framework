@@ -35,6 +35,7 @@ internal static class PaintStyles
     internal static readonly CssProperty TextDecorationStyle = P("text-decoration-style");
     internal static readonly CssProperty TextDecorationColor = P("text-decoration-color");
     internal static readonly CssProperty TextDecorationThickness = P("text-decoration-thickness");
+    internal static readonly CssProperty TextDecorationSkipInk = P("text-decoration-skip-ink");
     internal static readonly CssProperty TextUnderlineOffset = P("text-underline-offset");
     internal static readonly CssProperty ObjectFit = P("object-fit");
     internal static readonly CssProperty ObjectPosition = P("object-position");
@@ -75,8 +76,6 @@ internal static class PaintStyles
 
     internal static bool HasBackground(this ComputedStyle style) =>
         !style.Color(BackgroundColor).IsTransparent || style.Layers(BackgroundImage).Any(image => image is not CssKeyword);
-
-    internal static bool ClipsBackgroundToText(this ComputedStyle style) => style.Layers(BackgroundClip).Any(IsTextClip);
 
     internal static bool IsTextClip(CssValue clip) => clip is CssKeyword { Name: "text" };
 

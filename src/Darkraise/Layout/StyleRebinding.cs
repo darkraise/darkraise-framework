@@ -37,7 +37,7 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
         if (
             !ReferenceEquals(style, box.Style)
             && box.Element is not null
-            && BoxTreeBuilder.BackgroundIssues(style) != BoxTreeBuilder.BackgroundIssues(box.Style)
+            && BoxTreeBuilder.CutGradients(style) != BoxTreeBuilder.CutGradients(box.Style)
         )
             return false;
         box.Style = style;

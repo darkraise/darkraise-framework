@@ -290,7 +290,7 @@ internal sealed partial class Realm
         JsPromise promise = NewAsyncPromise();
         try
         {
-            string name = Operations.ToString(this, specifier);
+            string name = Operations.Shortened(Operations.ToString(this, specifier));
             bool isPath = name.StartsWith('/') || name.StartsWith("./", StringComparison.Ordinal);
             isPath |= name.StartsWith("../", StringComparison.Ordinal) || Uri.TryCreate(name, UriKind.Absolute, out _);
             throw JsException.Type(

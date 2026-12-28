@@ -383,6 +383,15 @@ public sealed class DecorationItem : DisplayItem
 
     /// <summary>The line's shadows, in the order <c>text-shadow</c> lists them (the first is on top).</summary>
     public IReadOnlyList<TextShadow> Shadows { get; init; } = [];
+
+    /// <summary>
+    /// The letters the line and its shadows leave a gap around where they cross it (<c>text-decoration-skip-ink</c>), or
+    /// null for a line without gaps. It is the text as it is drawn, with spaces in place of what the line runs through.
+    /// </summary>
+    public TextRunItem? SkippedInk { get; init; }
+
+    /// <summary>How far a gap reaches past the letter on either side.</summary>
+    public float InkMargin { get; init; }
 }
 
 /// <summary>The shape of a list marker the renderer draws rather than a character.</summary>
@@ -544,6 +553,22 @@ public enum GaugeLevel
 
     /// <summary>In the range farthest from it, drawn red.</summary>
     Poor,
+}
+
+/// <summary>
+/// Starts a clip to text, for a background layer with <c>background-clip: text</c>: until the matching
+/// <see cref="PopItem"/>, nothing is drawn outside the letters and lines of <see cref="Shapes"/>, whatever their colours.
+/// </summary>
+public sealed class PushTextClipItem : DisplayItem
+{
+    internal PushTextClipItem(HtmlElement? element, DisplayRect bounds, IReadOnlyList<DisplayItem> shapes)
+        : base(element) => (Bounds, Shapes) = (bounds, shapes);
+
+    /// <summary>The box of the background.</summary>
+    public DisplayRect Bounds { get; }
+
+    /// <summary>The <see cref="TextRunItem"/>s and <see cref="DecorationItem"/>s inside the box, which the list draws later.</summary>
+    public IReadOnlyList<DisplayItem> Shapes { get; }
 }
 
 /// <summary>Starts a clip: until the matching <see cref="PopItem"/>, nothing is drawn outside the rounded rectangle.</summary>

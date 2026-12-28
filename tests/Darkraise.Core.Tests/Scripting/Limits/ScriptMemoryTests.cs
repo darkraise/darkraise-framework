@@ -1,4 +1,5 @@
 using Darkraise.Scripting;
+using Darkraise.Scripting.Runtime;
 using Darkraise.Tests.Scripting.Vm;
 
 namespace Darkraise.Tests.Scripting.Limits;
@@ -27,6 +28,28 @@ public sealed class ScriptMemoryTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxLiveBytes = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxCallDepth = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxCallDepth = 10_001 });
+    }
+
+    // The texts of tagged templates live as long as the script's code: also those of a function inside the one kept, and of
+    // one that has ended.
+    [Theory]
+    [InlineData("var keep = () => () => tag`TEXT`; keep()();")]
+    [InlineData("var keep = (() => { tag`TEXT`; return () => 1; })();")]
+    public void The_texts_of_templates_count_while_a_function_of_their_script_lives(string script)
+    {
+        string places = string.Concat(Enumerable.Range(0, 2_000).Select(i => "${" + i + "}abcdefgh"));
+        Assert.InRange(
+            Live(script.Replace("TEXT", places, StringComparison.Ordinal)) - Live(script),
+            2_000 * 2 * Heap.ValueBytes,
+            MiB
+        );
+
+        static long Live(string script)
+        {
+            var engine = new ScriptEngine(Options());
+            Assert.Null(engine.Evaluate("var tag = () => 1; " + script).Error);
+            return engine.Realm.Heap.LiveBytes();
+        }
     }
 
     // Each kind of thing a script can make without end.
