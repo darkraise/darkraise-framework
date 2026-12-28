@@ -228,15 +228,17 @@ internal sealed class TsStream(TsStreamInfo info)
         {
             if (Number() == RecoveryPoint)
                 return true;
-            int length = Number();
-            at += length;
+            long length = Number();
+            if (length > plain.Length - at)
+                return false;
+            at += (int)length;
         }
 
         return false;
 
-        int Number()
+        long Number()
         {
-            int number = 0;
+            long number = 0;
             while (at < plain.Length && plain[at] == 0xFF)
                 number += plain[at++];
             return at < plain.Length ? number + plain[at++] : number;

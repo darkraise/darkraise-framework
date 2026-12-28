@@ -8,6 +8,9 @@ internal sealed class Mp4Writer : MediaWriter
 {
     private const int MovieScale = 1000;
 
+    // About what is kept of a packet beside its data.
+    private const int PacketBytes = 128;
+
     private readonly bool _isFragmented;
     private readonly TimeSpan _fragmentDuration;
     private readonly List<Mp4TrackWriter> _tracks = [];
@@ -67,8 +70,7 @@ internal sealed class Mp4Writer : MediaWriter
             return false;
         EndChunk();
         _chunkTrack = -1;
-        _tracks[track].Change(codecData);
-        return true;
+        return _tracks[track].TryChange(codecData);
     }
 
     private protected override void OnTrackAdded(MediaTrack track)
@@ -118,7 +120,7 @@ internal sealed class Mp4Writer : MediaWriter
                 WriteFragment();
             track.Add(packet, data.Length);
             _data[packet.Track].Add(data);
-            _waitingBytes += data.Length;
+            _waitingBytes += PacketBytes + data.Length;
             return;
         }
 

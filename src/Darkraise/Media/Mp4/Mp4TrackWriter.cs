@@ -16,6 +16,8 @@ internal sealed class Mp4TrackWriter
     private readonly int _plainSize;
     private readonly List<ReadOnlyMemory<byte>> _codecData;
     private bool _isTold;
+    private int _entry;
+    private long _entryBytes;
     private long _plainCount;
     private long _lastTime;
     private long _earliest = long.MaxValue;
@@ -115,12 +117,30 @@ internal sealed class Mp4TrackWriter
         && Track.Codec is MediaCodecs.Vp8 or MediaCodecs.Vp9 or MediaCodecs.Av1 or MediaCodecs.Ac3 or MediaCodecs.Eac3;
 
     /// <summary>Takes what a decoder needs for the samples behind the last chunk.</summary>
-    internal void Change(ReadOnlyMemory<byte> codecData)
+    /// <returns>False when the track has had too many others.</returns>
+    internal bool TryChange(ReadOnlyMemory<byte> codecData)
     {
-        if (_isBegun)
-            _codecData.Add(codecData);
-        else
+        const int Most = 1024,
+            MostBytes = 1 << 24;
+        if (!_isBegun)
+        {
             _codecData[0] = codecData;
+            return true;
+        }
+
+        int known = _codecData.FindIndex(one => one.Span.SequenceEqual(codecData.Span));
+        if (known >= 0)
+        {
+            _entry = known;
+            return true;
+        }
+
+        _entryBytes += codecData.Length;
+        if (_codecData.Count == Most || _entryBytes > MostBytes)
+            return false;
+        _entry = _codecData.Count;
+        _codecData.Add(codecData);
+        return true;
     }
 
     /// <summary>Forgets the samples that a fragment has.</summary>
@@ -131,13 +151,13 @@ internal sealed class Mp4TrackWriter
     {
         if (!IsPlain)
         {
-            _chunks.Add((offset, samples, _codecData.Count));
+            _chunks.Add((offset, samples, _entry + 1));
             return;
         }
 
         int count = (int)(bytes / _plainSize);
         _plainCount += count;
-        _chunks.Add((offset, count, _codecData.Count));
+        _chunks.Add((offset, count, _entry + 1));
     }
 
     /// <summary>Writes the box <c>trak</c>.</summary>

@@ -48,6 +48,8 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
     private long _tablesTime = long.MinValue;
     private int _clockTrack = -1;
     private long _lastClock = long.MinValue;
+    private long _clockBytes;
+    private long _bytes;
 
     internal static bool CanHold(MediaTrack track) =>
         track.Codec switch
@@ -278,6 +280,7 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
         if (hasBoth)
             WriteTime(piece, 1, decoded);
         piece.Write(data);
+        _bytes += data.Length;
         WriteClocks(decoded + Lead - ClockLead, index == _clockTrack);
         long? clock = index == _clockTrack ? _lastClock : null;
         ReadOnlySpan<byte> rest = piece.WrittenSpan;
@@ -292,16 +295,21 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
     private void WriteClocks(long now, bool isTold)
     {
         const long Every = TsStream.UnitsPerSecond / 11,
-            Longest = 10 * TsStream.UnitsPerSecond;
+            Longest = 10 * TsStream.UnitsPerSecond,
+            MostBytes = 1 << 24;
         if (_lastClock != long.MinValue && now > _lastClock)
         {
             // Over a long time without anything it is told only near the end.
             if (now - _lastClock > Longest)
                 _lastClock = now - Longest;
+            // Nor when a file would have much more of it than of anything else.
+            if (_clockBytes > MostBytes + 8 * _bytes)
+                _lastClock = now;
             while (now - _lastClock > Every)
             {
                 _lastClock += Every;
                 WritePacket(FirstPid + _clockTrack, _tracks[_clockTrack].Counter, [], false, _lastClock, false);
+                _clockBytes += PacketBytes;
             }
         }
 
