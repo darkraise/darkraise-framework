@@ -89,6 +89,7 @@ public static class SurfaceBake
         CheckStep(step);
         mesh.Check();
         source.Check();
+        source.CheckPictures(cancellationToken: cancellationToken);
         if (mesh.Uvs.Count == 0)
             throw new ArgumentException("The mesh has no UV layer to bake on.", nameof(mesh));
         var options = new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = cancellationToken };

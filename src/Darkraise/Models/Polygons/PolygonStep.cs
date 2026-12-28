@@ -299,6 +299,7 @@ public sealed record BakeStep(string From, int Size, int Margin = 8, float Out =
             throw new MalformedFileException("the mesh has no UV layer to bake on; unwrap makes one");
         if (Size > work.Limits.MaxTexels)
             throw new ModelLimitExceededException($"{Size} texels are asked for, allowed are {work.Limits.MaxTexels}");
+        source.CheckPictures(work.Limits, cancellationToken);
         (PolygonMesh mesh, BakedPictures baked) = SurfaceBake.Dressed(work.Mesh, source, this, cancellationToken);
         var colour = new PolygonPicture(baked.Colour, TextureSampler.Default);
         var normals = new PolygonPicture(baked.Normals, TextureSampler.Default);

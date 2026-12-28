@@ -147,6 +147,32 @@ public sealed class SurfaceBakeTests
     }
 
     [Fact]
+    public void ThePicturesOfTheSource_AreCountedTogether_BeforeOneIsOpened()
+    {
+        // Pictures of 16 pixels each; one that two materials share counts once.
+        PolygonPicture Of() => new(Picture(1, 2, 3), TextureSampler.Default);
+        PolygonPicture shared = Of();
+        PolygonMesh square = Square(Straight);
+        PolygonMesh Source(PolygonPicture other) =>
+            square.With(
+                materials:
+                [
+                    new PolygonMaterial("a", Vector3.One) { ColourPicture = shared },
+                    new PolygonMaterial("b", Vector3.One) { ColourPicture = shared, NormalPicture = other },
+                ]
+            );
+
+        Source(Of()).CheckPictures(new PolygonLimits { MaxPicturePixels = 32 });
+        Source(new PolygonPicture(new byte[] { 1 }, TextureSampler.Default))
+            .CheckPictures(new PolygonLimits { MaxPicturePixels = 16 });
+        var work = new PolygonWork(Source(Of()), new PolygonLimits { MaxPicturePixels = 31 });
+        work.Do(new KeepStep("a"));
+        string said = Assert.Throws<ModelLimitExceededException>(() => work.Do(new BakeStep("a", 8))).Message;
+
+        Assert.StartsWith("steps[1]: bake: the pictures of the mesh have 32 pixels", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ALargePictureOrMargin_IsRefused_AlsoWithoutAFile()
     {
         PolygonMesh square = Square(Straight);

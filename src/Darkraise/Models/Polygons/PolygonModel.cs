@@ -46,7 +46,13 @@ public static class PolygonModel
     }
 
     /// <summary>A primitive where the model draws it.</summary>
-    private readonly record struct Drawn(MeshPrimitive Primitive, Placement Placement, int Mesh);
+    // Its influences are none when the node's transform places the vertices.
+    private readonly record struct Drawn(
+        MeshPrimitive Primitive,
+        Placement Placement,
+        ReadOnlyMemory<JointInfluences> Influences,
+        int Mesh
+    );
 
     private sealed class Opening(Model model, PolygonLimits limits, CancellationToken cancellation)
     {
@@ -105,14 +111,23 @@ public static class PolygonModel
             var drawn = new List<Drawn>();
             long corners = 0;
             int meshes = 0;
+            // Asked once, however many nodes a skin or a mesh has: both answers go over all its joints or vertices.
+            var jointsOf = new Dictionary<int, Matrix4x4[]?>();
+            var skinned = new Dictionary<(MeshPrimitive, int), bool>();
             foreach ((int node, ModelMesh mesh, _) in ModelScene.Instances(model, cancellation))
             {
-                Placement placement = Placement.Of(model, node, world);
+                int skin = model.Nodes[node].Skin ?? -1;
+                if (!jointsOf.TryGetValue(skin, out Matrix4x4[]? joints))
+                    jointsOf[skin] = joints = Placement.Of(model, node, world).Joints;
+                var placement = new Placement(world[node], joints);
                 foreach (MeshPrimitive primitive in mesh.Primitives)
                 {
                     corners += primitive.Indices.Length;
                     limits.CheckPoints(corners, "the corners of the model");
-                    drawn.Add(new Drawn(primitive, placement, meshes));
+                    bool moves = false;
+                    if (joints is not null && !skinned.TryGetValue((primitive, skin), out moves))
+                        skinned[(primitive, skin)] = moves = !placement.Influences(primitive).IsEmpty;
+                    drawn.Add(new Drawn(primitive, placement, moves ? primitive.Influences : default, meshes));
                 }
 
                 meshes++;
@@ -128,7 +143,7 @@ public static class PolygonModel
             FindPoints(drawn);
             bool hasNormals = normals && EditTools.Has(primitive.Normals, vertices);
             Matrix4x4 turn = hasNormals ? EditTools.NormalTransform(drawn.Placement.World) : default;
-            bool mirrored = drawn.Placement.World.GetDeterminant() < 0 && drawn.Placement.Influences(primitive).IsEmpty;
+            bool mirrored = drawn.Placement.World.GetDeterminant() < 0 && drawn.Influences.IsEmpty;
             ReadOnlySpan<uint> indices = primitive.Indices.Span;
             int material = -1;
             Span<int> face = stackalloc int[3];
@@ -176,7 +191,7 @@ public static class PolygonModel
         private void FindPoints(Drawn drawn)
         {
             ReadOnlySpan<Vector3> positions = drawn.Primitive.Positions.Span;
-            ReadOnlySpan<JointInfluences> influences = drawn.Placement.Influences(drawn.Primitive);
+            ReadOnlySpan<JointInfluences> influences = drawn.Influences.Span;
             ReadOnlySpan<uint> indices = drawn.Primitive.Indices.Span;
             foreach (int vertex in _used)
                 _pointOf[vertex] = 0;
@@ -235,7 +250,7 @@ public static class PolygonModel
 
         private static Vector3 NormalOf(Drawn drawn, Matrix4x4 whole, int vertex)
         {
-            ReadOnlySpan<JointInfluences> influences = drawn.Placement.Influences(drawn.Primitive);
+            ReadOnlySpan<JointInfluences> influences = drawn.Influences.Span;
             Matrix4x4 by = influences.IsEmpty ? whole : EditTools.NormalTransform(drawn.Placement.At(influences, vertex));
             return PolygonMesh.ZUp(Vector3.TransformNormal(drawn.Primitive.Normals.Span[vertex], by));
         }

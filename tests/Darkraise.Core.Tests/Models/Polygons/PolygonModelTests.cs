@@ -196,6 +196,58 @@ public sealed class PolygonModelTests
     }
 
     [Fact]
+    public void ASkin_PlacesItsMesh_AndIsReckonedOnceForAllNodesOnIt()
+    {
+        // 1,000 joints for each of 1,000 nodes would be 64 MB. The last joint moves by one and turns Y to Z.
+        const int Count = 1_000;
+        var part = new MeshPrimitive
+        {
+            Positions = new Vector3[] { new(0, 0, 0), new(1, 0, 0), new(0, 1, 0) },
+            Normals = Enumerable.Repeat(Vector3.UnitZ, 3).ToArray(),
+            Indices = new uint[] { 0, 1, 2 },
+            Influences = Enumerable.Repeat(new JointInfluences(Count - 1, 0, 0, 0, new Vector4(1, 0, 0, 0)), 3).ToArray(),
+        };
+        Matrix4x4 moved = Matrix4x4.CreateRotationX(MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 0, 1);
+        ModelNode[] nodes =
+        [
+            .. Enumerable
+                .Range(0, Count)
+                .Select(i => new ModelNode { LocalTransform = i == Count - 1 ? moved : Matrix4x4.Identity }),
+            .. Enumerable
+                .Range(0, Count)
+                .Select(i => new ModelNode
+                {
+                    Mesh = 0,
+                    Skin = 0,
+                    LocalTransform = Matrix4x4.CreateScale(-1 - i, 1, 1),
+                }),
+        ];
+        var model = new Model
+        {
+            Nodes = nodes,
+            SceneRoots = [.. Enumerable.Range(0, nodes.Length)],
+            Meshes = [new ModelMesh { Primitives = [part] }],
+            Skins =
+            [
+                new ModelSkin
+                {
+                    Joints = [.. Enumerable.Range(0, Count)],
+                    InverseBindMatrices = [.. Enumerable.Repeat(Matrix4x4.Identity, Count)],
+                },
+            ],
+        };
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        PolygonMesh mesh = PolygonModel.Open(model);
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 16 * 1024 * 1024);
+        Assert.Equal(Count, mesh.TriangleCount);
+        // The joints place it, not the node: Y up (x, y, z) is (x, -z, y) here.
+        Near([new(0, -1, 0), new(1, -1, 0), new(0, -2, 0)], PlacesOf(mesh)[..3]);
+        Near([-Vector3.UnitZ], mesh.Normals.ToArray()[..1]);
+    }
+
+    [Fact]
     public void MaterialsThatShareAPicture_ShareOneImage()
     {
         var picture = new PolygonPicture(Red, TextureSampler.Default);

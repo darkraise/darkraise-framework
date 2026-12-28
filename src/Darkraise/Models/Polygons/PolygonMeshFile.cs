@@ -272,9 +272,11 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             {
                 ResolveFile = relative =>
                 {
-                    string at = Path.GetFullPath(Path.Combine(beside, relative));
+                    string at = Path.Combine(beside, relative);
+                    // Asked first: it says no to a name that is none, where GetFullPath throws.
                     if (!File.Exists(at))
                         return null;
+                    at = Path.GetFullPath(at);
                     read.Add(at);
                     return ByteSource.FromFile(at);
                 },

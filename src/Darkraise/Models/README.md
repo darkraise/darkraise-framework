@@ -537,10 +537,10 @@ beside the file, which does not keep a path inside that folder: give untrusted f
 
 A mesh file is held by `PolygonLimits`: 64 MB, 256 MB for a model it names, 1,000,000 points and corners, after rounding too, 8
 UV and 4 colour layers, 64 materials and marks, 4,096 nodes, 16 steps, 3 levels, 1,024 rays, and pictures of 8,192 texels a
-side. The model and the pictures it names are taken from its own folder or by a whole path of this computer; a path of the
-network or of a device is refused. Each is checked before memory is taken for it, an error
+side. A bake and `dlender mesh --picture` open pictures of 268,435,456 pixels together at most (`PolygonMesh.CheckPictures`). Each is checked before memory is taken for it, an error
 names its place in the file (`steps[0].levels`) and, for an unknown key or step, the nearest known one, and every step
-hears a `CancellationToken`.
+hears a `CancellationToken`. The model and the pictures it names are looked for from its own folder, which does not keep a path
+inside that folder, or by a whole path of this computer; a path of the network or of a device is refused.
 
 A new format's reader implements `IModelReader` and joins a registry passed to the `ModelReaderRegistry`
 constructor (`[.. ModelReaderRegistry.CreateDefault().Readers, reader]`); the steps,

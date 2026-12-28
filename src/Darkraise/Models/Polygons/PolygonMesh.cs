@@ -155,6 +155,39 @@ public sealed class PolygonMesh
         }
     }
 
+    /// <summary>
+    /// Refuses a mesh whose pictures have more pixels together than allowed. All are open at once while it is drawn or baked from,
+    /// and a small file can hold very large ones; their sizes are read, and none is opened.
+    /// </summary>
+    /// <param name="limits">The limits to hold; <see cref="PolygonLimits.Default"/> when null.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <exception cref="ModelLimitExceededException">There are more than <see cref="PolygonLimits.MaxPicturePixels"/>.</exception>
+    public void CheckPictures(PolygonLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        limits ??= PolygonLimits.Default;
+        long pixels = 0;
+        // One that serves as colours and as normals is opened for each.
+        foreach (
+            PolygonPicture picture in Materials
+                .Select(material => material.ColourPicture)
+                .OfType<PolygonPicture>()
+                .DistinctBy(picture => picture.Data)
+                .Concat(
+                    Materials
+                        .Select(material => material.NormalPicture)
+                        .OfType<PolygonPicture>()
+                        .DistinctBy(picture => picture.Data)
+                )
+        )
+        {
+            pixels += picture.Pixels(cancellationToken);
+            if (pixels > limits.MaxPicturePixels)
+                throw new ModelLimitExceededException(
+                    $"the pictures of the mesh have {pixels} pixels or more together, allowed are {limits.MaxPicturePixels}"
+                );
+        }
+    }
+
     /// <summary>The same faces with something else about them.</summary>
     internal PolygonMesh With(
         ReadOnlyMemory<Vector3>? normals = null,
@@ -408,6 +441,22 @@ public sealed record PolygonMaterial(string Name, Vector3 Colour)
 [Experimental("DRMODEL001")]
 public sealed record PolygonPicture(ReadOnlyMemory<byte> Data, TextureSampler Sampler, int Layer = 0, float Strength = 1)
 {
+    /// <summary>How many it has, or 0 for one that cannot be opened.</summary>
+    internal long Pixels(CancellationToken cancellationToken)
+    {
+        try
+        {
+            ImageInfo info = CodecRegistry
+                .CreateDefault()
+                .Identify(ByteSource.FromMemory(Data), SoftwareRenderer.PictureLimits, cancellationToken: cancellationToken);
+            return (long)info.Width * info.Height;
+        }
+        catch (Exception error) when (error is ImagingException or InvalidDataException or EndOfStreamException)
+        {
+            return 0;
+        }
+    }
+
     /// <summary>Its texels, as large as the renderer takes them at most.</summary>
     internal PixelBuffer Open(CancellationToken cancellationToken) =>
         CodecRegistry

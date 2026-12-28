@@ -374,6 +374,10 @@ public sealed class PolygonWorkTests
         Assert.Equal([folder.Path("cube.bin"), folder.Path("oak.png")], whole.FilesRead.Skip(1).Distinct().Order());
         Assert.Empty(whole.Notes);
         Assert.NotNull(whole.Mesh.Materials[0].ColourPicture);
+
+        // A name that no file can have is one that is missing, too.
+        folder.Write("cube.gltf", Gltf.Replace("oak.png", "o%00ak.png", StringComparison.Ordinal));
+        Assert.Single(PolygonMeshFile.Read(folder.Path("cube.json")).Notes);
     }
 
     [Theory]

@@ -90,6 +90,7 @@ internal static class MeshCommand
         steps.Done("write");
         if (picturePath is not null)
         {
+            mesh.CheckPictures(cancellationToken: cancellationToken);
             using IPreparedModel shown = new SoftwareRenderer().Prepare(mesh.ToModel(cancellationToken), cancellationToken);
             AddNotes([.. shown.Report.Notes.Select(note => note.Message)]);
             if (file.Views.Count == 0)

@@ -57,6 +57,12 @@ public sealed record PolygonLimits
     /// <summary>The largest picture file that dresses a mesh, in bytes.</summary>
     public long MaxPictureBytes { get; init; } = 64 * 1024 * 1024;
 
+    /// <summary>
+    /// The most pixels all pictures of a mesh have together, when a bake or a renderer opens them; sixteen of 4,096 a side, which
+    /// take two gigabytes.
+    /// </summary>
+    public long MaxPicturePixels { get; init; } = 268_435_456;
+
     /// <summary>Refuses a number of points or corners past <see cref="MaxPoints"/>.</summary>
     internal void CheckPoints(long count, string what)
     {
