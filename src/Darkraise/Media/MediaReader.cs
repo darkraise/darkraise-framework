@@ -179,7 +179,7 @@ public abstract class MediaReader : IDisposable
         ObjectDisposedException.ThrowIf(_isDisposed, this);
         int lead = FindLead();
         if (lead >= 0)
-            SeekTo(lead, Tracks[lead].TimeBase.FromTimeSpan(time < TimeSpan.Zero ? TimeSpan.Zero : time), cancellationToken);
+            SeekTo(lead, Tracks[lead].TimeBase.LastUntil(time < TimeSpan.Zero ? TimeSpan.Zero : time), cancellationToken);
     }
 
     /// <summary>Moves to the very first packets, also those before the time 0.</summary>

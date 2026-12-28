@@ -14,6 +14,13 @@ public readonly record struct MediaTimeBase(int Numerator, int Denominator)
     /// <summary>Tells a time span in this unit, to the nearest one.</summary>
     public long FromTimeSpan(TimeSpan time) => Scale(time.Ticks, new MediaTimeBase(1, (int)TimeSpan.TicksPerSecond), this);
 
+    /// <summary>Gives the last time in this unit that <see cref="ToTimeSpan"/> does not put behind another.</summary>
+    internal long LastUntil(TimeSpan time)
+    {
+        long nearest = FromTimeSpan(time);
+        return ToTimeSpan(nearest) > time ? nearest - 1 : nearest;
+    }
+
     /// <summary>Tells a time of one unit in another, to the nearest one.</summary>
     public static long Scale(long time, MediaTimeBase from, MediaTimeBase to)
     {
