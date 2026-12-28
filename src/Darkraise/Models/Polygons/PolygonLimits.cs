@@ -15,6 +15,9 @@ public sealed record PolygonLimits
     /// <summary>The largest mesh file, in bytes.</summary>
     public long MaxFileBytes { get; init; } = 64 * 1024 * 1024;
 
+    /// <summary>The largest model file a mesh file names, in bytes.</summary>
+    public long MaxModelBytes { get; init; } = 256 * 1024 * 1024;
+
     /// <summary>The most points, and the most corners of all faces together; a step that makes more is refused too.</summary>
     public int MaxPoints { get; init; } = 1_000_000;
 
@@ -41,6 +44,9 @@ public sealed record PolygonLimits
 
     /// <summary>The most rays a <see cref="ShadeStep"/> sends from one point.</summary>
     public int MaxRays { get; init; } = 1_024;
+
+    /// <summary>The most meshes that <see cref="KeepStep"/> keeps.</summary>
+    public int MaxKept { get; init; } = 4;
 
     /// <summary>Refuses a number of points or corners past <see cref="MaxPoints"/>.</summary>
     internal void CheckPoints(long count, string what)

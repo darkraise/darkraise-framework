@@ -23,6 +23,10 @@ public abstract record PolygonStep
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>Does the step to a work's mesh, with what the work has kept.</summary>
+    internal virtual void Do(PolygonWork work, CancellationToken cancellationToken) =>
+        work.Mesh = Run(work.Mesh, work.Limits, cancellationToken);
 }
 
 /// <summary>Rounds the mesh: each face becomes one square for each of its corners, on the smooth surface the mesh stands for.</summary>
@@ -100,4 +104,96 @@ public sealed record ReduceStep(int Triangles) : PolygonStep
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
     ) => PolygonReducer.Reduce(mesh, this, cancellationToken);
+}
+
+/// <summary>Turns the mesh about the up axis, with its nodes.</summary>
+/// <param name="Degrees">How far, against the clock seen from above.</param>
+[Experimental("DRMODEL001")]
+public sealed record TurnStep(double Degrees) : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "turn";
+
+    /// <inheritdoc/>
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => PolygonPlacing.Turn(mesh, this, cancellationToken);
+}
+
+/// <summary>Scales the mesh to a height and stands it on the floor, its middle over the origin; its nodes go with it.</summary>
+/// <param name="Height">The height, in metres.</param>
+[Experimental("DRMODEL001")]
+public sealed record PlaceStep(float Height) : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "place";
+
+    /// <inheritdoc/>
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => PolygonPlacing.Place(mesh, this, cancellationToken);
+}
+
+/// <summary>Joins points that lie close together, and takes the faces that fall together or stand on the same points.</summary>
+/// <param name="Share">How close, as a share of the longest side of the box round the mesh; 0 joins only equal places.</param>
+/// <param name="Bare">Whether only the shape stays: no UVs, colours and normals, and one plain material.</param>
+[Experimental("DRMODEL001")]
+public sealed record WeldStep(float Share, bool Bare = false) : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "weld";
+
+    /// <inheritdoc/>
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => PolygonWeld.Weld(mesh, this, cancellationToken);
+}
+
+/// <summary>Keeps the mesh as it is now under a name in its <see cref="PolygonWork"/>; the mesh itself goes on unchanged.</summary>
+/// <param name="As">The name.</param>
+[Experimental("DRMODEL001")]
+public sealed record KeepStep(string As) : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "keep";
+
+    /// <inheritdoc/>
+    public override PolygonMesh Run(PolygonMesh mesh, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        cancellationToken.ThrowIfCancellationRequested();
+        return mesh;
+    }
+
+    internal override void Do(PolygonWork work, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        work.Keep(As);
+    }
+}
+
+/// <summary>
+/// Takes one thing out of a mesh in which several stand in a row on the ground, in any direction: the row is cut at its widest
+/// gaps. Pieces of 16 faces or fewer go with the nearest thing.
+/// </summary>
+/// <param name="Parts">How many things stand there.</param>
+/// <param name="Part">Which one stays, from 0; the row is counted towards growing X, or Y where it runs more along Y.</param>
+[Experimental("DRMODEL001")]
+public sealed record SplitStep(int Parts, int Part) : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "split";
+
+    /// <inheritdoc/>
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => PolygonSplit.Split(mesh, this, cancellationToken);
 }

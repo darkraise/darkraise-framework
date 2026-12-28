@@ -110,7 +110,7 @@ public static class PolygonReducer
             for (int i = 0; i < points.Length; i++)
                 _at[i] = new Double3(points[i]) - _middle;
 
-            (List<int> cut, List<int> faceOf) = Triangles(mesh, cancellation);
+            (List<int> cut, List<int> faceOf) = PolygonMesh.Triangles(mesh, cancellation);
             _values = new CornerValues(mesh, cut);
             _faceOf = [.. faceOf];
             _corners = [.. cut.Select(corner => mesh.Corners.Span[corner])];
@@ -187,36 +187,6 @@ public static class PolygonReducer
             }
 
             return Result();
-        }
-
-        private static (List<int> Corners, List<int> Faces) Triangles(PolygonMesh mesh, CancellationToken cancellation)
-        {
-            var corners = new List<int>(mesh.TriangleCount * 3);
-            var faces = new List<int>(mesh.TriangleCount);
-            var place = new List<Vector3>();
-            var cut = new List<int>();
-            int first = 0;
-            for (int face = 0; face < mesh.Sizes.Length; first += mesh.Sizes.Span[face++])
-            {
-                if ((face & 0xFFF) == 0)
-                    cancellation.ThrowIfCancellationRequested();
-                place.Clear();
-                cut.Clear();
-                foreach (int point in mesh.Corners.Span.Slice(first, mesh.Sizes.Span[face]))
-                    place.Add(mesh.Points.Span[point]);
-                PolygonMesh.Cut(CollectionsMarshal.AsSpan(place), cut);
-                for (int i = 0; i + 2 < cut.Count; i += 3)
-                {
-                    (int a, int b, int c) = (first + cut[i], first + cut[i + 1], first + cut[i + 2]);
-                    ReadOnlySpan<int> points = mesh.Corners.Span;
-                    if (points[a] == points[b] || points[b] == points[c] || points[c] == points[a])
-                        continue;
-                    corners.AddRange([a, b, c]);
-                    faces.Add(face);
-                }
-            }
-
-            return (corners, faces);
         }
 
         private void Heard(int turn)

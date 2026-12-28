@@ -21,13 +21,16 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     /// <summary>The version a file names.</summary>
     public const int Version = 1;
 
-    private const int LongestName = 200;
+    internal const int LongestName = 200;
     private const int Depth = 8;
 
     // Past any model, and far enough from the end of single precision that no step's sums leave it.
-    private const float Largest = 1e6f;
+    internal const float Largest = 1e6f;
 
-    private static readonly string[] StepNames = ["soften", "evenNormals", "shade", "reduce"];
+    private static readonly string[] StepNames = ["soften", "evenNormals", "shade", "reduce", "turn", "weld", "keep", "place"];
+
+    /// <summary>The files that were read for it beside itself: the model, when it names one.</summary>
+    public IReadOnlyList<string> FilesRead { get; init; } = [];
 
     /// <summary>Reads a mesh file.</summary>
     /// <param name="path">The file.</param>
@@ -41,10 +44,11 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         ArgumentException.ThrowIfNullOrEmpty(path);
         limits ??= PolygonLimits.Default;
         using IByteSource source = ByteSource.FromFile(path);
-        return Read(ReferenceSet.ReadAll(source, limits.MaxFileBytes, "the file"), limits, cancellationToken);
+        string folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
+        return Read(ReferenceSet.ReadAll(source, limits.MaxFileBytes, "the file"), folder, limits, cancellationToken);
     }
 
-    /// <summary>Reads a mesh file from its bytes.</summary>
+    /// <summary>Reads a mesh file from its bytes. One that names a model is refused: only a file has a folder to look in.</summary>
     /// <param name="file">The file, JSON in UTF-8.</param>
     /// <param name="limits">The limits to hold; <see cref="PolygonLimits.Default"/> when null.</param>
     /// <param name="cancellationToken">Stops the reading.</param>
@@ -54,9 +58,15 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         ReadOnlyMemory<byte> file,
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
+    ) => Read(file, null, limits ?? PolygonLimits.Default, cancellationToken);
+
+    private static PolygonMeshFile Read(
+        ReadOnlyMemory<byte> file,
+        string? folder,
+        PolygonLimits limits,
+        CancellationToken cancellationToken
     )
     {
-        limits ??= PolygonLimits.Default;
         cancellationToken.ThrowIfCancellationRequested();
         if (file.Length > limits.MaxFileBytes)
             throw new ModelLimitExceededException($"the file has {file.Length} bytes, allowed are {limits.MaxFileBytes}");
@@ -64,7 +74,77 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         FileNode root = FileNode.Root(document);
         root.Allow(PolygonFormat.FileKeys);
         root.Need("version").Number(Version, Version);
+        string? name = root.Find("name") is FileNode given ? ReadName(given) : null;
+        PolygonMesh mesh;
+        string[] read = [];
+        if (root.Find("model") is FileNode model)
+        {
+            (mesh, string path) = ReadModel(root, model, name, folder, limits, cancellationToken);
+            read = [path];
+        }
+        else
+        {
+            mesh = ReadMesh(root, name ?? "mesh", limits, cancellationToken);
+        }
 
+        FileNode[] steps = root.Find("steps")?.Items(limits.MaxSteps) ?? [];
+        var state = new StepsRead(mesh);
+        return new PolygonMeshFile(mesh, [.. steps.Select(step => ReadStep(step, state, limits))]) { FilesRead = read };
+    }
+
+    private static (PolygonMesh Mesh, string Path) ReadModel(
+        FileNode root,
+        FileNode node,
+        string? name,
+        string? folder,
+        PolygonLimits limits,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (string key in PolygonFormat.ShapeKeys)
+        {
+            if (root.Find(key) is FileNode shape)
+                throw shape.Refuse("the model brings its own; leave out either this key or 'model'");
+        }
+
+        string given = node.String();
+        if (folder is null)
+            throw node.Refuse("only a mesh file on disk can name a model: it is looked for beside that file");
+        if (given.Length == 0 || given.Contains('\0', StringComparison.Ordinal))
+            throw node.Refuse("the path of a model file is expected here");
+        string path = Path.GetFullPath(Path.Combine(folder, given));
+        try
+        {
+            using IByteSource source = ByteSource.FromFile(path);
+            if (source.Length > limits.MaxModelBytes)
+                throw new ModelLimitExceededException($"it has {source.Length} bytes, allowed are {limits.MaxModelBytes}");
+            var options = new ModelReadOptions
+            {
+                Limits = new ModelLimits
+                {
+                    MaxInputBytes = limits.MaxModelBytes,
+                    MaxBufferBytes = limits.MaxModelBytes,
+                    MaxImageBytes = limits.MaxModelBytes,
+                    MaxVertices = limits.MaxPoints,
+                    MaxIndices = limits.MaxPoints,
+                },
+            };
+            Model model = ModelReaderRegistry.CreateDefault().ReadFile(path, options, cancellationToken);
+            name ??= PolygonModel.CleanName(Path.GetFileNameWithoutExtension(path), "mesh");
+            return (PolygonModel.Open(model, name, limits, cancellationToken), path);
+        }
+        catch (ModelLimitExceededException e)
+        {
+            throw new ModelLimitExceededException($"{node.Place}: {given}: {e.Message}");
+        }
+        catch (Exception e) when (e is ImagingException or IOException or UnauthorizedAccessException)
+        {
+            throw new MalformedFileException($"{node.Place}: {given}: {e.Message}", e);
+        }
+    }
+
+    private static PolygonMesh ReadMesh(FileNode root, string name, PolygonLimits limits, CancellationToken cancellationToken)
+    {
         Vector3[] points = Rows<Vector3>(root.Need("points"), 3, null, "point", limits, cancellationToken);
         FileNode sizesNode = root.Need("sizes");
         int[] sizes = sizesNode.Wholes(limits.MaxPoints, 3, limits.MaxPoints, cancellationToken);
@@ -78,9 +158,9 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             materials[i] = ReadMaterial(materialNodes[i]);
         Unlike(materialNodes, materials.Select(m => m.Name));
 
-        var mesh = new PolygonMesh
+        return new PolygonMesh
         {
-            Name = root.Find("name") is FileNode name ? ReadName(name) : "mesh",
+            Name = name,
             Points = points,
             Sizes = sizes,
             Corners = corners,
@@ -96,11 +176,12 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             Marks = ReadMarks(root.Find("marks"), sizes.Length, limits, cancellationToken),
             Nodes = ReadNodes(root.Find("nodes"), limits),
         };
-        FileNode[] steps = root.Find("steps")?.Items(limits.MaxSteps) ?? [];
-        return new PolygonMeshFile(mesh, [.. steps.Select(step => ReadStep(step, mesh, limits))]);
     }
 
-    /// <summary>Writes the file; every row of numbers goes out as base64, so reading it again gives the same bits.</summary>
+    /// <summary>
+    /// Writes the file; every row of numbers goes out as base64, so reading it again gives the same bits. The pictures of
+    /// materials are left out: a mesh file has no place for them.
+    /// </summary>
     /// <param name="output">Where it goes.</param>
     /// <param name="limits">The limits it is to be read with; <see cref="PolygonLimits.Default"/> when null.</param>
     /// <param name="cancellationToken">Stops the writing.</param>
@@ -250,6 +331,24 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 case ReduceStep reduce:
                     json.WriteNumber("triangles", reduce.Triangles);
                     break;
+                case TurnStep turn:
+                    json.WriteNumber("degrees", turn.Degrees);
+                    break;
+                case WeldStep weld:
+                    json.WriteNumber("share", weld.Share);
+                    if (weld.Bare)
+                        json.WriteBoolean("bare", true);
+                    break;
+                case KeepStep keep:
+                    json.WriteString("as", keep.As);
+                    break;
+                case PlaceStep place:
+                    json.WriteNumber("height", place.Height);
+                    break;
+                case SplitStep split:
+                    json.WriteNumber("parts", split.Parts);
+                    json.WriteNumber("part", split.Part);
+                    break;
             }
         }
     }
@@ -350,7 +449,21 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         static float Coordinate(FileNode node) => (float)node.Number(-Largest, Largest);
     }
 
-    private static PolygonStep ReadStep(FileNode node, PolygonMesh mesh, PolygonLimits limits)
+    /// <summary>What the mesh will have when the next step begins, as far as the names in a step hang on it.</summary>
+    private sealed class StepsRead(PolygonMesh mesh)
+    {
+        public string[] Uvs { get; private set; } = [.. mesh.Uvs.Select(layer => layer.Name)];
+
+        public string[] Materials { get; private set; } = [.. mesh.Materials.Select(material => material.Name)];
+
+        public bool HasColours { get; private set; } = mesh.Colours.Count > 0;
+
+        public HashSet<string> Kept { get; } = new(StringComparer.Ordinal);
+
+        public void Bare() => (Uvs, Materials, HasColours) = ([], [mesh.Name], false);
+    }
+
+    private static PolygonStep ReadStep(FileNode node, StepsRead state, PolygonLimits limits)
     {
         FileNode kind = node.Need("do");
         switch (kind.String())
@@ -359,19 +472,18 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 node.Allow(PolygonFormat.SoftenKeys);
                 return new SoftenStep(
                     node.Find("levels") is FileNode levels ? Whole(levels, 1, limits.MaxLevels) : 1,
-                    KnownNames(node.Find("clamp"), [.. mesh.Uvs.Select(layer => layer.Name)], "UV layer")
+                    KnownNames(node.Find("clamp"), state.Uvs, "UV layer")
                 );
             case "evenNormals":
                 node.Allow(PolygonFormat.EvenNormalsKeys);
-                string[] materials = [.. mesh.Materials.Select(material => material.Name)];
                 return new EvenNormalsStep(
                     node.Find("passes") is FileNode passes ? Whole(passes, 1, 100) : 2,
-                    node.Find("materials") is FileNode some ? KnownNames(some, materials, "material") : materials,
+                    node.Find("materials") is FileNode some ? KnownNames(some, state.Materials, "material") : state.Materials,
                     node.Find("rounded") is FileNode rounded && rounded.Flag()
                 );
             case "shade":
                 node.Allow(PolygonFormat.ShadeKeys);
-                if (mesh.Colours.Count == 0)
+                if (!state.HasColours)
                     throw node.Refuse("there is no layer in 'colours' to shade");
                 return new ShadeStep(
                     node.Find("rays") is FileNode rays ? Whole(rays, 1, limits.MaxRays) : 32,
@@ -382,6 +494,39 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             case "reduce":
                 node.Allow(PolygonFormat.ReduceKeys);
                 return new ReduceStep(Whole(node.Need("triangles"), 1, limits.MaxPoints));
+            case "turn":
+                node.Allow(PolygonFormat.TurnKeys);
+                return new TurnStep(node.Need("degrees").Number(-360, 360));
+            case "weld":
+                node.Allow(PolygonFormat.WeldKeys);
+                float share = 0;
+                if (node.Find("share") is FileNode shareNode)
+                {
+                    share = (float)shareNode.Number(0, PolygonWeld.LargestShare);
+                    if (share is > 0 and < PolygonWeld.LeastShare)
+                        throw shareNode.Refuse($"0 or at least {PolygonWeld.LeastShare} is expected here");
+                }
+
+                bool bare = node.Find("bare") is FileNode bareNode && bareNode.Flag();
+                if (bare)
+                    state.Bare();
+                return new WeldStep(share, bare);
+            case "keep":
+                node.Allow(PolygonFormat.KeepKeys);
+                FileNode under = node.Need("as");
+                string kept = ReadName(under);
+                if (!state.Kept.Add(kept))
+                    throw under.Refuse("another mesh is kept under this name already");
+                if (state.Kept.Count > limits.MaxKept)
+                    throw new ModelLimitExceededException($"{under.Place}: allowed are {limits.MaxKept} kept meshes");
+                return new KeepStep(kept);
+            case "place":
+                node.Allow(PolygonFormat.PlaceKeys);
+                return new PlaceStep((float)node.Need("height").Number(1e-6, Largest));
+            case "split":
+                node.Allow(PolygonFormat.SplitKeys);
+                int parts = Whole(node.Need("parts"), 1, PolygonSplit.MostParts);
+                return new SplitStep(parts, Whole(node.Need("part"), 0, parts - 1));
             default:
                 throw kind.Refuse($"this step is not known; the nearest is '{FileNode.Nearest(kind.String(), StepNames)}'");
         }

@@ -90,6 +90,62 @@ internal static class Polygons
             [1, 3, 7, 5]
         );
 
+    /// <summary>The mesh made larger or smaller about the origin.</summary>
+    public static PolygonMesh Scaled(PolygonMesh mesh, float by, Vector3 to = default) =>
+        Of([.. mesh.Points.ToArray().Select(p => (p * by) + to)], FacesOf(mesh));
+
+    /// <summary>The mesh with every face seen from its other side.</summary>
+    public static PolygonMesh Reversed(PolygonMesh mesh) =>
+        Of(mesh.Points.ToArray(), [.. FacesOf(mesh).Select(face => face.Reverse().ToArray())]);
+
+    /// <summary>Several meshes in one, with no point in common.</summary>
+    public static PolygonMesh Together(params PolygonMesh[] meshes)
+    {
+        var points = new List<Vector3>();
+        var faces = new List<int[]>();
+        foreach (PolygonMesh mesh in meshes)
+        {
+            int first = points.Count;
+            points.AddRange(mesh.Points.ToArray());
+            faces.AddRange(FacesOf(mesh).Select(face => face.Select(point => first + point).ToArray()));
+        }
+
+        return Of([.. points], [.. faces]);
+    }
+
+    /// <summary>The points of each face.</summary>
+    public static int[][] FacesOf(PolygonMesh mesh)
+    {
+        int first = 0;
+        return
+        [
+            .. mesh
+                .Sizes.ToArray()
+                .Select(size =>
+                {
+                    int[] face = mesh.Corners.Slice(first, size).ToArray();
+                    first += size;
+                    return face;
+                }),
+        ];
+    }
+
+    /// <summary>The area of all faces.</summary>
+    public static double AreaOf(PolygonMesh mesh) =>
+        FacesOf(mesh)
+            .Sum(face =>
+                Enumerable
+                    .Range(1, face.Length - 2)
+                    .Select(i =>
+                        Vector3.Cross(
+                            mesh.Points.Span[face[i]] - mesh.Points.Span[face[0]],
+                            mesh.Points.Span[face[i + 1]] - mesh.Points.Span[face[0]]
+                        )
+                    )
+                    .Aggregate(Vector3.Zero, (sum, cross) => sum + cross)
+                    .Length() / 2
+            );
+
     /// <summary>Squares of one metre side by side, row by row, as high as <paramref name="height"/> says.</summary>
     public static PolygonMesh Grid(int columns, int rows, Func<int, int, float>? height = null)
     {

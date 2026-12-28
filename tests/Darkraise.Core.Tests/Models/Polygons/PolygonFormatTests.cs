@@ -18,6 +18,11 @@ public sealed class PolygonFormatTests
             ("Step evenNormals", PolygonFormat.EvenNormalsKeys),
             ("Step shade", PolygonFormat.ShadeKeys),
             ("Step reduce", PolygonFormat.ReduceKeys),
+            ("Step split", PolygonFormat.SplitKeys),
+            ("Step turn", PolygonFormat.TurnKeys),
+            ("Step weld", PolygonFormat.WeldKeys),
+            ("Step keep", PolygonFormat.KeepKeys),
+            ("Step place", PolygonFormat.PlaceKeys),
         ];
 
         foreach ((string title, string[] keys) in tables)
@@ -34,6 +39,7 @@ public sealed class PolygonFormatTests
         Assert.Contains($"up to {limits.MaxSteps}, done", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxLevels}; 1 when missing", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxRays}, how many", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"Up to {limits.MaxKept} are kept", PolygonFormat.Page, StringComparison.Ordinal);
     }
 
     /// <summary>The first words of the lines that stand two spaces in, below a title and above the next empty line.</summary>

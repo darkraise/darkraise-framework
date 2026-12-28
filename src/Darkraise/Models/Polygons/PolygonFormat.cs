@@ -11,6 +11,7 @@ public static class PolygonFormat
     [
         "version",
         "name",
+        "model",
         "points",
         "sizes",
         "corners",
@@ -23,6 +24,21 @@ public static class PolygonFormat
         "nodes",
         "steps",
     ];
+
+    // What a file that opens a model leaves to it.
+    internal static readonly string[] ShapeKeys =
+    [
+        "points",
+        "sizes",
+        "corners",
+        "materials",
+        "faceMaterials",
+        "uvs",
+        "colours",
+        "normals",
+        "marks",
+        "nodes",
+    ];
     internal static readonly string[] MaterialKeys = ["name", "colour"];
     internal static readonly string[] LayerKeys = ["name", "values"];
     internal static readonly string[] MarkKeys = ["name", "faces"];
@@ -31,6 +47,11 @@ public static class PolygonFormat
     internal static readonly string[] EvenNormalsKeys = ["do", "passes", "materials", "rounded"];
     internal static readonly string[] ShadeKeys = ["do", "rays", "distance", "least", "rounded"];
     internal static readonly string[] ReduceKeys = ["do", "triangles"];
+    internal static readonly string[] TurnKeys = ["do", "degrees"];
+    internal static readonly string[] PlaceKeys = ["do", "height"];
+    internal static readonly string[] WeldKeys = ["do", "share", "bare"];
+    internal static readonly string[] SplitKeys = ["do", "parts", "part"];
+    internal static readonly string[] KeepKeys = ["do", "as"];
 
     /// <summary>A whole mesh file: a gutter of two squares, which is rounded, shaded and taken down to eight triangles.</summary>
     public const string Example = """
@@ -62,9 +83,13 @@ public static class PolygonFormat
         little-endian values of 32 bits, whole numbers for sizes, corners, faceMaterials and faces and single precision for
         the others. A script should write base64: it is quick, and nothing is rounded.
 
-        Keys of the file; version, points, sizes, corners and materials have to be there:
+        Instead of its points the file may name a finished model, which is opened and changed.
+
+        Keys of the file; version and either model or points, sizes, corners and materials have to be there:
           version        1
-          name           a text; "mesh" when missing
+          name           a text; when missing the name of the model's file, or "mesh"
+          model          the path of a GLB, glTF, FBX or OBJ file, from the folder of this one. All its meshes become one
+                         mesh, with their materials and pictures. The keys from points to nodes are then left out
           points         three numbers a point: x, y, z
           sizes          the number of corners of each face
           corners        the point of each corner, face after face, counter-clockwise seen from outside
@@ -123,6 +148,33 @@ public static class PolygonFormat
           do             "reduce"
           triangles      the most it may have. It has to be there; when the mesh cannot get so small without a fault,
                          "notes" of the answer says how far it got
+
+        Step split: takes one thing out of a mesh in which several stand in a row on the ground, in any direction. The row is
+        cut at its widest gaps; pieces of 16 faces or fewer go with the nearest thing.
+          do             "split"
+          parts          1 to 64, how many things stand there. It has to be there
+          part           which one stays, from 0, counted towards growing x, or y where the row runs more along y. It has
+                         to be there
+
+        Step turn: turns the mesh about the up axis, with its nodes.
+          do             "turn"
+          degrees        -360 to 360, against the clock seen from above. It has to be there
+
+        Step weld: joins points that lie close together. Faces that fall together go, and so does the second of two faces
+        on the same points. Seams of the UV layers stay.
+          do             "weld"
+          share          0, or 0.000001 to 0.1: how close, as a share of the mesh's longest side; 0 when missing, which
+                         joins only points on one place
+          bare           true or false: whether only the shape stays, without UVs, colours, normals and materials; false
+                         when missing
+
+        Step keep: keeps the mesh as it is now for a later step; the mesh itself goes on unchanged. Up to 4 are kept.
+          do             "keep"
+          as             the name it is kept under. It has to be there
+
+        Step place: scales the mesh to a height and stands it on the floor, its middle over 0, 0; its nodes go with it.
+          do             "place"
+          height         the height in metres, above 0. It has to be there
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
         points' normals in single precision and often leaves a card with front and back on the same points dark in the open.

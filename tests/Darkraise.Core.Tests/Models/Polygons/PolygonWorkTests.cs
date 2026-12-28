@@ -1,0 +1,311 @@
+using System.Numerics;
+using System.Text;
+using Darkraise.Imaging;
+using Darkraise.Models;
+using Darkraise.Models.Gltf;
+using Darkraise.Models.Polygons;
+using static Darkraise.Tests.Models.Polygons.Polygons;
+
+namespace Darkraise.Tests.Models.Polygons;
+
+/// <summary>The steps that move and join, what is kept, and the three measures.</summary>
+public sealed class PolygonWorkTests
+{
+    [Fact]
+    public void ATurn_GoesAgainstTheClockSeenFromAbove_AndTakesNormalsAndNodesAlong()
+    {
+        PolygonMesh leaf = PolygonWorkTests.Do(Read(Leaf).Mesh, new TurnStep(90));
+
+        Near(new Vector3(0, 1, 0), leaf.Points.Span[1]);
+        Near(new Vector3(-1, 0, .5f), leaf.Points.Span[3]);
+        Near(Vector3.UnitZ, leaf.Normals.Span[0]);
+        // 73.74 degrees about Z before, 163.74 now.
+        Assert.True(
+            MathF.Abs(
+                Quaternion.Dot(leaf.Nodes[0].Turn, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 163.7398f * MathF.PI / 180))
+            ) > .999999f
+        );
+
+        PolygonMesh tilted = Do(Grid(1, 1).With(normals: Enumerable.Repeat(Vector3.UnitX, 4).ToArray()), new TurnStep(90));
+        Near(Vector3.UnitY, tilted.Normals.Span[2]);
+    }
+
+    [Fact]
+    public void Place_GivesTheHeight_TheFloorAndTheMiddle()
+    {
+        PolygonMesh box = Do(Cube(), new TurnStep(30), new PlaceStep(.5f));
+
+        Vector3[] at = box.Points.ToArray();
+        Assert.Equal(0, at.Min(p => p.Z));
+        Assert.Equal(.5f, at.Max(p => p.Z));
+        Assert.Equal(0, at.Min(p => p.X) + at.Max(p => p.X), 1e-6f);
+        Assert.Equal(0, at.Min(p => p.Y) + at.Max(p => p.Y), 1e-6f);
+        Assert.Equal(.5f, Vector3.Distance(at[0], at[1]), 1e-6f);
+
+        PolygonNode socket = Do(Read(Leaf).Mesh, new PlaceStep(1)).Nodes[0];
+        Near(new Vector3(-1, -1, 2), socket.Place);
+        Assert.Equal(4, socket.Scale);
+    }
+
+    [Fact]
+    public void AFlatMesh_CannotBeGivenAHeight_AndTheMistakeNamesItsStep()
+    {
+        var work = new PolygonWork(Grid(2, 2));
+        work.Do(new TurnStep(10));
+
+        MalformedFileException refused = Assert.Throws<MalformedFileException>(() => work.Do(new PlaceStep(1)));
+
+        Assert.StartsWith("steps[1]: place: ", refused.Message);
+    }
+
+    [Fact]
+    public void AWeld_JoinsWhatLiesClose_AndLeavesWhatLiesFartherOff()
+    {
+        // Two triangles beside each other, their shared side a thousandth and a hundredth apart.
+        PolygonMesh torn = Of(
+            [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(.001f, 0, 0), new(1, 1.01f, 0), new(0, 1, 0)],
+            [0, 1, 2],
+            [3, 4, 5]
+        );
+
+        PolygonMesh near = Do(torn, new WeldStep(.002f));
+        PolygonMesh far = Do(torn, new WeldStep(.02f));
+
+        Assert.Equal(5, near.Points.Length);
+        Assert.Equal(4, far.Points.Length);
+        Assert.Equal([0, 1, 2, 0, 2, 3], far.Corners.ToArray());
+        Assert.Equal(new Vector3(1, 1, 0), far.Points.Span[2]);
+    }
+
+    [Fact]
+    public void AWeld_KeepsTheSeamsOfTheUvs_UnlessItIsBare()
+    {
+        PolygonMesh torn = With(
+            Of([new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 0, 0), new(1, 1, 0), new(0, 1, 0)], [0, 1, 2], [3, 4, 5]),
+            new(0, 0),
+            new(.4f, 0),
+            new(.4f, 1),
+            new(.6f, 0),
+            new(1, 1),
+            new(.6f, 1)
+        );
+
+        PolygonMesh welded = Do(torn, new WeldStep(0));
+        PolygonMesh bare = Do(torn, new WeldStep(0, Bare: true));
+
+        Assert.Equal(4, welded.Points.Length);
+        Assert.Equal(torn.Uvs[0].Values.ToArray(), welded.Uvs[0].Values.ToArray());
+        Assert.Equal(4, bare.Points.Length);
+        Assert.Empty(bare.Uvs);
+        Assert.Equal(new PolygonMaterial("mesh", new Vector3(.8f)), Assert.Single(bare.Materials));
+
+        PolygonMesh leaf = Do(Read(Leaf).Mesh, new WeldStep(0, Bare: true));
+        Assert.Empty(leaf.Colours);
+        Assert.Equal(0, leaf.Normals.Length);
+        Assert.Equal("socket.a", leaf.Nodes[0].Name);
+    }
+
+    [Fact]
+    public void AWeld_TakesDoublesAndFacesThatFellTogether()
+    {
+        // A square with a needle of a corner, the same square again the other way round, and a triangle that is a dot.
+        PolygonMesh mesh = Of(
+            [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0), new(0, .0001f, 0), new(1.0001f, 0, 0), new(1, .0001f, 0)],
+            [0, 1, 2, 3, 4],
+            [3, 2, 1, 0],
+            [1, 5, 6]
+        );
+
+        PolygonMesh welded = Do(mesh, new WeldStep(.001f));
+
+        Assert.Equal([4], welded.Sizes.ToArray());
+        Assert.Equal([0, 1, 2, 3], welded.Corners.ToArray());
+        Assert.Equal(4, welded.Points.Length);
+    }
+
+    [Fact]
+    public void AFaceThatTouchesItselfAfterAWeld_IsCutIntoTriangles()
+    {
+        // An hourglass: its two waist points become one.
+        PolygonMesh glass = Of(
+            [new(0, 0, 0), new(1, 0, 0), new(.501f, 1, 0), new(1, 2, 0), new(0, 2, 0), new(.499f, 1, 0)],
+            [0, 1, 2, 3, 4, 5]
+        );
+
+        PolygonMesh welded = Do(glass, new WeldStep(.01f));
+
+        Assert.All(welded.Sizes.ToArray(), size => Assert.Equal(3, size));
+        for (int i = 0; i < welded.Corners.Length; i += 3)
+            Assert.Equal(3, welded.Corners.ToArray()[i..(i + 3)].Distinct().Count());
+        Assert.Equal(2, AreaOf(welded), .02);
+    }
+
+    [Fact]
+    public void AfterAWeld_NoTwoPointsLieWithinItsReach()
+    {
+        var dice = new Random(3);
+        Vector3[] points =
+        [
+            .. Enumerable.Range(0, 3000).Select(_ => new Vector3(dice.NextSingle(), dice.NextSingle(), dice.NextSingle())),
+        ];
+        int[][] faces = [.. Enumerable.Range(0, 1000).Select(i => new[] { i * 3, (i * 3) + 1, (i * 3) + 2 })];
+
+        PolygonMesh welded = Do(Of(points, faces), new WeldStep(.05f));
+
+        float reach = .05f * (points.Max(p => p.X) - points.Min(p => p.X));
+        Vector3[] left = welded.Points.ToArray();
+        for (int i = 0; i < left.Length; i++)
+        for (int k = 0; k < i; k++)
+            Assert.True(Vector3.Distance(left[i], left[k]) > reach * .99f);
+    }
+
+    [Fact]
+    public void WhatIsKept_StaysAsItWas()
+    {
+        var work = new PolygonWork(Cube(), new PolygonLimits { MaxKept = 1 });
+
+        work.Do(new KeepStep("before"));
+        work.Do(new PlaceStep(1));
+
+        Assert.Equal(-1, work.Kept["before"].Points.Span[0].Z);
+        Assert.Equal(0, work.Mesh.Points.Span[0].Z);
+        Assert.Throws<ModelLimitExceededException>(() => work.Do(new KeepStep("again")));
+        Assert.Throws<OperationCanceledException>(() => work.Do(new TurnStep(1), new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    public void Measures_CountEdgesAndWhatFacesInwards()
+    {
+        PolygonMesh cube = Cube();
+        PolygonMesh inner = Scaled(cube, .5f);
+        PolygonMesh back = Reversed(cube);
+
+        Assert.Equal(new PolygonMeasures(12, 0, 0), PolygonMeasures.Of(cube));
+        Assert.Equal(new PolygonMeasures(12, 0, 1), PolygonMeasures.Of(back));
+        // A cube inside another faces a way it cannot be seen from; its own ray leaves through the outer one.
+        PolygonMeasures nested = PolygonMeasures.Of(Together(cube, inner));
+        Assert.Equal(24, nested.Edges);
+        Assert.Equal(.2, nested.Inward, 1e-6);
+        Assert.Equal(new PolygonMeasures(12, 8, 0), PolygonMeasures.Of(Grid(2, 2)));
+        Assert.Throws<OperationCanceledException>(() => PolygonMeasures.Of(cube, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    public void EachMeshOfAFile_IsMeasuredByItself_ThenByArea()
+    {
+        Model Nested(params ModelNode[] nodes) =>
+            new()
+            {
+                Nodes = nodes,
+                SceneRoots = [.. Enumerable.Range(0, nodes.Length)],
+                Meshes = [Cube().ToModel().Meshes[0], Reversed(Cube()).ToModel().Meshes[0]],
+            };
+        var outer = new ModelNode { Mesh = 0 };
+        var inside = new ModelNode { Mesh = 0, LocalTransform = Matrix4x4.CreateScale(.5f) };
+        var turnedIn = new ModelNode { Mesh = 1, LocalTransform = Matrix4x4.CreateScale(.5f) };
+
+        PolygonMesh both = PolygonModel.Open(Nested(outer, inside));
+
+        Assert.Equal(0, PolygonMeasures.Of(both).Inward);
+        Assert.Equal(.2, PolygonMeasures.Of(PolygonModel.Open(Nested(outer, turnedIn))).Inward, 1e-6);
+        Assert.Equal(0, PolygonMeasures.Of(Do(both, new TurnStep(20), new PlaceStep(1))).Inward);
+    }
+
+    [Fact]
+    public void AMeshFile_OpensTheModelBesideIt()
+    {
+        using var folder = new TemporaryFolder();
+        folder.Write("cube.glb", Glb(Cube().ToModel()));
+        folder.Write(
+            "cube.json",
+            """{ "version": 1, "model": "cube.glb", "steps": [{ "do": "turn", "degrees": 90 }, { "do": "keep", "as": "a" }, { "do": "weld", "share": 0.001, "bare": true }, { "do": "place", "height": 3 }] }"""
+        );
+
+        PolygonMeshFile file = PolygonMeshFile.Read(folder.Path("cube.json"));
+
+        Assert.Equal("cube", file.Mesh.Name);
+        Assert.Equal(12, file.Mesh.TriangleCount);
+        Assert.Equal([new TurnStep(90), new KeepStep("a"), new WeldStep(.001f, Bare: true), new PlaceStep(3)], file.Steps);
+        Assert.Equal([folder.Path("cube.glb")], file.FilesRead);
+        PolygonMeshFile again = PolygonMeshFile.Read(Write(file));
+        Assert.Equal(file.Steps, again.Steps);
+        Assert.Equal(file.Mesh.Points.ToArray(), again.Mesh.Points.ToArray());
+    }
+
+    [Theory]
+    [InlineData(""" "model": "none.glb" """, "model: none.glb")]
+    [InlineData(""" "model": "broken.glb" """, "model: broken.glb")]
+    [InlineData(""" "model": "words.txt" """, "model: words.txt")]
+    [InlineData(""" "model": 3 """, "model: ")]
+    [InlineData(""" "model": "cube.glb", "points": [0,0,0, 1,0,0, 1,1,0] """, "points: ")]
+    [InlineData(""" "model": "cube.glb", "steps": [{ "do": "turn" }] """, "steps[0]: 'degrees'")]
+    [InlineData(""" "model": "cube.glb", "steps": [{ "do": "turn", "degrees": 400 }] """, "steps[0].degrees: ")]
+    [InlineData(""" "model": "cube.glb", "steps": [{ "do": "weld", "share": 0.5 }] """, "steps[0].share: ")]
+    [InlineData(""" "model": "cube.glb", "steps": [{ "do": "weld", "share": 1e-9 }] """, "steps[0].share: ")]
+    [InlineData(""" "model": "cube.glb", "steps": [{ "do": "place", "height": 0 }] """, "steps[0].height: ")]
+    [InlineData(
+        """ "model": "cube.glb", "steps": [{ "do": "keep", "as": "a" }, { "do": "keep", "as": "a" }] """,
+        "steps[1].as: "
+    )]
+    [InlineData(
+        """ "model": "cube.glb", "steps": [{ "do": "weld", "bare": true }, { "do": "soften", "clamp": ["UVMap"] }] """,
+        "steps[1].clamp"
+    )]
+    [InlineData(
+        """ "model": "cube.glb", "steps": [{ "do": "weld", "bare": true }, { "do": "shade", "distance": 1 }] """,
+        "steps[1]: "
+    )]
+    public void WhatIsWrong_IsRefusedAtItsPlace(string members, string start)
+    {
+        using var folder = new TemporaryFolder();
+        folder.Write("cube.glb", Glb(With(Cube(), new Vector2[24]).ToModel()));
+        folder.Write("broken.glb", Glb(Cube().ToModel())[..200]);
+        folder.Write("words.txt", "not a model");
+        folder.Write("mesh.json", $$"""{ "version": 1, {{members}} }""");
+
+        FileFormatException refused = Assert.ThrowsAny<FileFormatException>(() => PolygonMeshFile.Read(folder.Path("mesh.json")));
+
+        Assert.StartsWith(start, refused.Message);
+    }
+
+    [Fact]
+    public void WithoutAFolder_AModelIsRefused()
+    {
+        MalformedFileException refused = Assert.Throws<MalformedFileException>(() =>
+            Read(""" "version": 1, "model": "cube.glb" """)
+        );
+
+        Assert.StartsWith("model: ", refused.Message);
+    }
+
+    internal static PolygonMesh Do(PolygonMesh mesh, params PolygonStep[] steps)
+    {
+        var work = new PolygonWork(mesh);
+        foreach (PolygonStep step in steps)
+            work.Do(step);
+        return work.Mesh;
+    }
+
+    private static byte[] Glb(Model model)
+    {
+        using var stream = new MemoryStream();
+        GlbWriter.Write(model, stream);
+        return stream.ToArray();
+    }
+
+    private static void Near(Vector3 expected, Vector3 actual) =>
+        Assert.True(Vector3.Distance(expected, actual) < 1e-5f, $"{expected} expected, {actual} is there");
+
+    private sealed class TemporaryFolder : IDisposable
+    {
+        private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("polygon-work-");
+
+        public string Path(string name) => System.IO.Path.Combine(_folder.FullName, name);
+
+        public void Write(string name, byte[] bytes) => File.WriteAllBytes(Path(name), bytes);
+
+        public void Write(string name, string text) => Write(name, Encoding.UTF8.GetBytes(text));
+
+        public void Dispose() => _folder.Delete(recursive: true);
+    }
+}

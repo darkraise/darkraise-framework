@@ -46,6 +46,12 @@ public sealed class PolygonMesh
     /// <summary>The empty nodes that hang on the mesh.</summary>
     public IReadOnlyList<PolygonNode> Nodes { get; init; } = [];
 
+    /// <summary>
+    /// The mesh of the opened file each face came from, or empty when all are of one. <see cref="PolygonMeasures"/> takes
+    /// each by itself; a step that makes other faces forgets it.
+    /// </summary>
+    internal ReadOnlyMemory<int> FaceMeshes { get; init; }
+
     /// <summary>How many triangles the faces make.</summary>
     public int TriangleCount => Corners.Length - (2 * Sizes.Length);
 
@@ -68,6 +74,8 @@ public sealed class PolygonMesh
             Mesh = 0,
             Children = [.. Enumerable.Range(1, Nodes.Count)],
         };
+        var images = new List<ModelImage>();
+        var textures = new List<ModelTexture>();
         return new Model
         {
             Nodes = [root, .. Nodes.Select(ToModelNode)],
@@ -79,11 +87,25 @@ public sealed class PolygonMesh
                 {
                     Name = m.Name,
                     BaseColorFactor = new Vector4(m.Colour, 1),
+                    BaseColorTexture = Slot(m.ColourPicture),
+                    NormalTexture = Slot(m.NormalPicture),
+                    NormalScale = m.NormalPicture?.Strength ?? 1,
                     MetallicFactor = 0,
                     DoubleSided = true,
                 }),
             ],
+            Images = images,
+            Textures = textures,
         };
+
+        TextureSlot? Slot(PolygonPicture? picture)
+        {
+            if (picture is null || picture.Layer >= Uvs.Count)
+                return null;
+            images.Add(new ModelImage { Data = picture.Data });
+            textures.Add(new ModelTexture(images.Count - 1, picture.Sampler));
+            return new TextureSlot(textures.Count - 1, picture.Layer);
+        }
     }
 
     /// <summary>Refuses arrays that do not fit each other, which the steps and the writers rely on.</summary>
@@ -121,22 +143,109 @@ public sealed class PolygonMesh
         }
     }
 
-    /// <summary>The same mesh with other normals or other colours.</summary>
-    internal PolygonMesh With(ReadOnlyMemory<Vector3>? normals = null, IReadOnlyList<PolygonLayer<Vector4>>? colours = null) =>
+    /// <summary>The same faces with something else about them.</summary>
+    internal PolygonMesh With(
+        ReadOnlyMemory<Vector3>? normals = null,
+        IReadOnlyList<PolygonLayer<Vector4>>? colours = null,
+        ReadOnlyMemory<Vector3>? points = null,
+        IReadOnlyList<PolygonNode>? nodes = null
+    ) =>
+        new()
+        {
+            Name = Name,
+            Points = points ?? Points,
+            Sizes = Sizes,
+            Corners = Corners,
+            Materials = Materials,
+            FaceMaterials = FaceMaterials,
+            FaceMeshes = FaceMeshes,
+            Uvs = Uvs,
+            Colours = colours ?? Colours,
+            Normals = normals ?? Normals,
+            Marks = Marks,
+            Nodes = nodes ?? Nodes,
+        };
+
+    /// <summary>The same mesh with its shape alone: no UVs, colours and normals, and one plain material of the mesh's name.</summary>
+    internal PolygonMesh Bare() =>
         new()
         {
             Name = Name,
             Points = Points,
             Sizes = Sizes,
             Corners = Corners,
-            Materials = Materials,
-            FaceMaterials = FaceMaterials,
-            Uvs = Uvs,
-            Colours = colours ?? Colours,
-            Normals = normals ?? Normals,
+            Materials = [new PolygonMaterial(Name, new Vector3(0.8f))],
+            FaceMeshes = FaceMeshes,
             Marks = Marks,
             Nodes = Nodes,
         };
+
+    /// <summary>
+    /// Other faces made of this mesh's corners, each with all that belongs to its corners and to the face it is made of.
+    /// Points that no face uses go; the others keep their order.
+    /// </summary>
+    /// <param name="corners">The corners of this mesh the new faces are made of, face after face.</param>
+    /// <param name="sizes">How many corners each new face has.</param>
+    /// <param name="faces">The face of this mesh each new face takes its material and marks from.</param>
+    /// <param name="points">For each point of this mesh the one that stands for it now, or null when each stands for itself.</param>
+    internal PolygonMesh Take(ReadOnlySpan<int> corners, int[] sizes, ReadOnlySpan<int> faces, int[]? points = null)
+    {
+        int[] from = corners.ToArray();
+        int[] of = faces.ToArray();
+        int[] number = new int[Points.Length];
+        foreach (int corner in from)
+            number[PointOf(corner)] = 1;
+        var places = new List<Vector3>();
+        for (int point = 0; point < number.Length; point++)
+        {
+            if (number[point] == 0)
+                continue;
+            number[point] = places.Count;
+            places.Add(Points.Span[point]);
+        }
+
+        return new PolygonMesh
+        {
+            Name = Name,
+            Points = places.ToArray(),
+            Sizes = sizes,
+            Corners = Array.ConvertAll(from, corner => number[PointOf(corner)]),
+            Materials = Materials,
+            FaceMaterials = Gathered(FaceMaterials, of),
+            FaceMeshes = Gathered(FaceMeshes, of),
+            Uvs = [.. Uvs.Select(layer => layer with { Values = Gathered(layer.Values, from) })],
+            Colours = [.. Colours.Select(layer => layer with { Values = Gathered(layer.Values, from) })],
+            Normals = Gathered(Normals, from),
+            Marks = [.. Marks.Select(mark => mark with { Faces = Gathered(mark.Faces, of) })],
+            Nodes = Nodes,
+        };
+
+        int PointOf(int corner)
+        {
+            int point = Corners.Span[corner];
+            return points is null ? point : points[point];
+        }
+
+        static ReadOnlyMemory<T> Gathered<T>(ReadOnlyMemory<T> values, int[] at) =>
+            values.Length == 0 ? values : Array.ConvertAll(at, i => values.Span[i]);
+    }
+
+    /// <summary>The box round the points.</summary>
+    internal (Vector3 From, Vector3 To) Bounds()
+    {
+        (Vector3 from, Vector3 to) = (Points.Span[0], Points.Span[0]);
+        foreach (Vector3 point in Points.Span)
+            (from, to) = (Vector3.Min(from, point), Vector3.Max(to, point));
+        return (from, to);
+    }
+
+    /// <summary>The longest side of the box round the points.</summary>
+    internal float Largest()
+    {
+        (Vector3 from, Vector3 to) = Bounds();
+        Vector3 size = to - from;
+        return MathF.Max(size.X, MathF.Max(size.Y, size.Z));
+    }
 
     /// <summary>
     /// The corners, counted from the face's first, of the triangles a face is cut into. A square is cut from its first
@@ -155,11 +264,45 @@ public sealed class PolygonMesh
         triangles.AddRange(folds ? [0, 1, 3, 1, 2, 3] : [0, 1, 2, 0, 2, 3]);
     }
 
+    /// <summary>The corners of the triangles all faces are cut into, without those that have a point twice, and the face of each.</summary>
+    internal static (List<int> Corners, List<int> Faces) Triangles(PolygonMesh mesh, CancellationToken cancellation)
+    {
+        var corners = new List<int>(mesh.TriangleCount * 3);
+        var faces = new List<int>(mesh.TriangleCount);
+        var place = new List<Vector3>();
+        var cut = new List<int>();
+        int first = 0;
+        for (int face = 0; face < mesh.Sizes.Length; first += mesh.Sizes.Span[face++])
+        {
+            if ((face & 0xFFF) == 0)
+                cancellation.ThrowIfCancellationRequested();
+            place.Clear();
+            cut.Clear();
+            foreach (int point in mesh.Corners.Span.Slice(first, mesh.Sizes.Span[face]))
+                place.Add(mesh.Points.Span[point]);
+            Cut(CollectionsMarshal.AsSpan(place), cut);
+            for (int i = 0; i + 2 < cut.Count; i += 3)
+            {
+                (int a, int b, int c) = (first + cut[i], first + cut[i + 1], first + cut[i + 2]);
+                ReadOnlySpan<int> points = mesh.Corners.Span;
+                if (points[a] == points[b] || points[b] == points[c] || points[c] == points[a])
+                    continue;
+                corners.AddRange([a, b, c]);
+                faces.Add(face);
+            }
+        }
+
+        return (corners, faces);
+    }
+
     /// <summary>The material of a face.</summary>
     internal int MaterialOf(int face) => FaceMaterials.Length == 0 ? 0 : FaceMaterials.Span[face];
 
     /// <summary>A direction or place with Z up as one with Y up.</summary>
     internal static Vector3 YUp(Vector3 v) => new(v.X, v.Z, -v.Y);
+
+    /// <summary>A direction or place with Y up as one with Z up.</summary>
+    internal static Vector3 ZUp(Vector3 v) => new(v.X, -v.Z, v.Y);
 
     private static ModelNode ToModelNode(PolygonNode node)
     {
@@ -232,7 +375,22 @@ public sealed class PolygonMesh
 /// <param name="Name">Its name, by which another program finds it.</param>
 /// <param name="Colour">Its colour, linear red, green and blue from 0 to 1.</param>
 [Experimental("DRMODEL001")]
-public sealed record PolygonMaterial(string Name, Vector3 Colour);
+public sealed record PolygonMaterial(string Name, Vector3 Colour)
+{
+    /// <summary>The picture of its colour, which <see cref="Colour"/> tints, or null for the colour alone.</summary>
+    public PolygonPicture? ColourPicture { get; init; }
+
+    /// <summary>The picture of its bumps, a normal map with green pointing up the picture, or null.</summary>
+    public PolygonPicture? NormalPicture { get; init; }
+}
+
+/// <summary>A picture of a <see cref="PolygonMaterial"/>.</summary>
+/// <param name="Data">The bytes of its file, such as a PNG.</param>
+/// <param name="Sampler">How it is read between its texels and past its rim.</param>
+/// <param name="Layer">The UV layer it lies on, from 0.</param>
+/// <param name="Strength">How strong the bumps of a normal map are.</param>
+[Experimental("DRMODEL001")]
+public sealed record PolygonPicture(ReadOnlyMemory<byte> Data, TextureSampler Sampler, int Layer = 0, float Strength = 1);
 
 /// <summary>A layer of a <see cref="PolygonMesh"/>: a value for each corner.</summary>
 /// <typeparam name="T">The kind of value.</typeparam>

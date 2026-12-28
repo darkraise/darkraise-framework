@@ -35,21 +35,28 @@ internal static class MeshCommand
         var steps = new Steps();
         var notes = new List<string>();
         PolygonMeshFile file = PolygonMeshFile.Read(arguments.Files[0], cancellationToken: cancellationToken);
-        PolygonMesh mesh = file.Mesh;
+        foreach (string read in file.FilesRead)
+        {
+            if (targets.Contains(read, StringComparer.OrdinalIgnoreCase))
+                throw new ArgumentsException($"{read} is the model that is read, which would be lost");
+        }
+
+        var work = new PolygonWork(file.Mesh);
         steps.Done("read");
         foreach (PolygonStep step in file.Steps)
         {
-            mesh = step.Run(mesh, cancellationToken: cancellationToken);
+            work.Do(step, cancellationToken);
             steps.Done(step.Name);
-            if (step is ReduceStep reduce && mesh.TriangleCount > reduce.Triangles)
+            if (step is ReduceStep reduce && work.Mesh.TriangleCount > reduce.Triangles)
                 notes.Add(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"reduce stopped at {mesh.TriangleCount} triangles, {reduce.Triangles} were asked for: fewer would turn a face over, close a tube, take the last piece of a material or move a line that three faces share"
+                        $"reduce stopped at {work.Mesh.TriangleCount} triangles, {reduce.Triangles} were asked for: fewer would turn a face over, close a tube, take the last piece of a material or move a line that three faces share"
                     )
                 );
         }
 
+        PolygonMesh mesh = work.Mesh;
         using var files = new OutputFiles(null);
         if (meshPath is not null)
             files.Write("mesh", meshPath, stream => new PolygonMeshFile(mesh, []).Write(stream, null, cancellationToken));
