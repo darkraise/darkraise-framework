@@ -915,8 +915,10 @@ internal sealed partial class InputRouter
             return;
         _focusScopes.Add((scope, FocusedControl, false));
         var initial = initialFocus ?? FocusManager.GetNextFocusable(scope, null, false);
+        // Ring visibility follows the input that opened the scope (§6), as PopFocusScope's restore does:
+        // a dialog opened with a key shows where its focus landed, one opened with the pointer does not.
         if (initial is not null)
-            SetFocus(initial);
+            SetFocus(initial, focusVisible: _lastInputWasKeyboard);
     }
 
     /// <summary>
