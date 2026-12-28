@@ -75,12 +75,21 @@ internal static class HelpText
         dlender mesh <mesh file>
             Works on a mesh that is there already, of any kind and with faces of any size: does the "steps" of the file in
             their order and writes what is asked for. Nothing is counted or judged. The file is JSON: points in metres with
-            Z up, faces, materials, UV and colour layers, normals, marks on faces and empty nodes.
-            steps: soften (rounds the mesh), evenNormals, shade (darkens the colours by rays), reduce (fewer triangles).
+            Z up, faces, materials, UV and colour layers, normals, marks on faces and empty nodes; or it names a finished
+            model, a GLB, glTF, FBX or OBJ file.
+            steps: soften (rounds the mesh), evenNormals, shade (darkens the colours by rays), reduce (fewer triangles), split
+            (one thing out of a row), turn, weld (joins points), mend (closes holes, takes fins), turnOut (faces outwards),
+            keep and bake (the look of the mesh as it was, as pictures for what became of it), unwrap (a place for every
+            triangle on one sheet), place (height and floor).
             dlender format mesh explains every key and shows a whole small file.
             --out-mesh <file>    the mesh as a mesh file again, without steps
             --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres
             --picture <file>     a PNG of it, seen from above at an angle
+            --colour <file>      the picture of its colours that the step bake makes, a PNG
+            --normals <file>     its normal map, a PNG with green up, for tangents as MikkTSpace gives them
+            --mask <file>        a PNG, white where the other two hold something
+            In the answer "openEdges" are the edges without exactly two faces, and "inward" is the share of the area that
+            looks inwards: both are 0 on a mesh that is closed and seen from outside.
 
         All but mesh: --out <folder>
                                  where files are written (dlender-out; for look dlender-look). In that of build lie the

@@ -18,12 +18,16 @@ internal static class MeshCommand
         string? meshPath = arguments.Text("--out-mesh");
         string? fbxPath = arguments.Text("--fbx");
         string? picturePath = arguments.Text("--picture");
+        string? colourPath = arguments.Text("--colour");
+        string? normalsPath = arguments.Text("--normals");
+        string? maskPath = arguments.Text("--mask");
         arguments.RefuseOthers();
         if (arguments.Files.Count != 1 || arguments.Pictures.Count > 0)
             throw new ArgumentsException("one mesh file is expected: dlender mesh <file>");
-        string[] targets = [.. new[] { meshPath, fbxPath, picturePath }.OfType<string>().Select(Path.GetFullPath)];
+        string?[] asked = [meshPath, fbxPath, picturePath, colourPath, normalsPath, maskPath];
+        string[] targets = [.. asked.OfType<string>().Select(Path.GetFullPath)];
         if (targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() < targets.Length)
-            throw new ArgumentsException("two of --out-mesh, --fbx and --picture name the same file");
+            throw new ArgumentsException("two of the options that name a file name the same one");
         foreach (string target in targets)
         {
             if (Path.GetDirectoryName(target) is null || Path.GetFileName(target).Length == 0)
@@ -41,6 +45,9 @@ internal static class MeshCommand
                 throw new ArgumentsException($"{read} is the model that is read, which would be lost");
         }
 
+        if ((colourPath ?? normalsPath ?? maskPath) is not null && !file.Steps.Any(step => step is BakeStep))
+            throw new ArgumentsException("--colour, --normals and --mask write what the step bake makes, and the file has none");
+
         var work = new PolygonWork(file.Mesh);
         steps.Done("read");
         foreach (PolygonStep step in file.Steps)
@@ -57,11 +64,16 @@ internal static class MeshCommand
         }
 
         PolygonMesh mesh = work.Mesh;
+        PolygonMeasures measures = PolygonMeasures.Of(mesh, cancellationToken);
+        steps.Done("measure");
         using var files = new OutputFiles(null);
         if (meshPath is not null)
             files.Write("mesh", meshPath, stream => new PolygonMeshFile(mesh, []).Write(stream, null, cancellationToken));
         if (fbxPath is not null)
             files.Write("fbx", fbxPath, stream => FbxWriter.Write(mesh, stream, cancellationToken));
+        WriteBaked("colour", colourPath, work.Baked?.Colour);
+        WriteBaked("normals", normalsPath, work.Baked?.Normals);
+        WriteBaked("mask", maskPath, work.Baked?.Mask);
         steps.Done("write");
         if (picturePath is not null)
         {
@@ -82,12 +94,21 @@ internal static class MeshCommand
             Triangles = mesh.TriangleCount,
             From = Place(from),
             To = Place(to),
+            Edges = measures.Edges,
+            OpenEdges = measures.OpenEdges,
+            Inward = Math.Round(measures.Inward, 6),
             Materials = FacesOf(mesh),
             Nodes = [.. mesh.Nodes.Select(node => node.Name)],
             Files = files.Written,
             Steps = steps.Seconds,
             Notes = notes.Count > 0 ? notes : null,
         };
+
+        void WriteBaked(string name, string? path, ReadOnlyMemory<byte>? picture)
+        {
+            if (path is not null && picture is ReadOnlyMemory<byte> bytes)
+                files.Write(name, path, stream => stream.Write(bytes.Span));
+        }
     }
 
     private static PixelBuffer Draw(PolygonMesh mesh, CancellationToken cancellationToken)

@@ -225,6 +225,14 @@ internal sealed class MeshAnswer : Answer
 
     public required Raw To { get; init; }
 
+    public required int Edges { get; init; }
+
+    /// <summary>The edges that have not exactly two faces: 0 on a closed mesh.</summary>
+    public required int OpenEdges { get; init; }
+
+    /// <summary>The share of the area that looks inwards, 0 to 1.</summary>
+    public required double Inward { get; init; }
+
     /// <summary>The faces of each material.</summary>
     public required IReadOnlyDictionary<string, int> Materials { get; init; }
 
