@@ -78,6 +78,7 @@ public static class FuzzTargets
         MarkdownReadTarget.Target,
         OfficeReadTarget.Target,
         OcrReadTarget.Target,
+        MediaReadTarget.Target,
         AudioTagsTarget.Target,
         TextShapingTarget.Target,
         TextParagraphTarget.Target,

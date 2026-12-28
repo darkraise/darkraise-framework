@@ -95,6 +95,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "markdown-read",
         "office-read",
         "ocr-read",
+        "media-read",
         "audio-tags",
         "text-shaping",
         "text-paragraph",

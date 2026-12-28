@@ -92,6 +92,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "markdown-read",
         "office-read",
         "ocr-read",
+        "media-read",
         "audio-tags",
         "text-shaping",
         "text-paragraph",
@@ -290,6 +291,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "ocr-read")
             {
                 Assert.Equal(new[] { "Darkraise.Ocr" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // MediaReadTargetTests pins the rest of it.
+            if (id is "media-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Media" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

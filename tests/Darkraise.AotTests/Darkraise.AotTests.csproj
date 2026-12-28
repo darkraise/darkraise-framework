@@ -19,9 +19,10 @@
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
     <TrimmerRootAssembly Include="Darkraise" />
   </ItemGroup>
-  <!-- The small model of the text recogniser's tests and the pages it reads. -->
+  <!-- The small model of the text recogniser's tests and the pages it reads, and tracks without an encoder. -->
   <ItemGroup>
     <Compile Include="../Darkraise.Core.Tests/Ocr/Tiny*.cs" LinkBase="Modules/Ocr" />
+    <Compile Include="../Darkraise.Core.Tests/Media/SampleTracks.cs" LinkBase="Modules/Media" />
   </ItemGroup>
   <!-- The camera files of RawVendorChecks and what LibRaw reads from them, built in because a check reads no repository file. -->
   <ItemGroup>
