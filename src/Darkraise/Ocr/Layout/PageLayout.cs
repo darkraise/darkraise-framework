@@ -22,6 +22,9 @@ internal sealed class PageLayout
     private const double FewLines = 4;
     private const double ManyLines = 14;
 
+    // How long a column may be empty beside another.
+    private const double MostRowsBeside = 60;
+
     private readonly double _letter;
 
     // Dots, accents and commas, from top to bottom.
@@ -29,9 +32,10 @@ internal sealed class PageLayout
     private readonly List<List<PageLine>> _blocks = [];
 
     private readonly bool _isFromRight;
+    private readonly CancellationToken _cancellationToken;
 
-    private PageLayout(double letter, RectI[] marks, bool isFromRight) =>
-        (_letter, _marks, _isFromRight) = (letter, marks, isFromRight);
+    private PageLayout(double letter, RectI[] marks, bool isFromRight, CancellationToken cancellationToken) =>
+        (_letter, _marks, _isFromRight, _cancellationToken) = (letter, marks, isFromRight, cancellationToken);
 
     /// <summary>The height that most letters have; 0 when there are none.</summary>
     internal static double FindLetterHeight(IReadOnlyList<RectI> pieces)
@@ -73,12 +77,14 @@ internal sealed class PageLayout
     /// <param name="page">The whole page.</param>
     /// <param name="hasColumns">Whether lines may stand beside each other.</param>
     /// <param name="isFromRight">Whether the column on the right is read first.</param>
+    /// <param name="cancellationToken">Ends the search.</param>
     internal static List<List<PageLine>> Find(
         IReadOnlyList<RectI> pieces,
         double letter,
         RectI page,
         bool hasColumns,
-        bool isFromRight
+        bool isFromRight,
+        CancellationToken cancellationToken
     )
     {
         if (letter == 0)
@@ -95,7 +101,8 @@ internal sealed class PageLayout
                     )
                     .OrderBy(piece => piece.Y),
             ],
-            isFromRight
+            isFromRight,
+            cancellationToken
         );
         layout.Cut([.. pieces.Where(piece => IsLetter(piece, letter))], hasColumns ? 0 : MaxDepth);
         return layout.Finish(page);
@@ -112,33 +119,41 @@ internal sealed class PageLayout
     {
         if (letters.Count == 0)
             return;
-        List<Row> rows = depth >= MaxDepth ? [] : FindRows(letters);
-        for (int first = 0; first < rows.Count; first++)
+        List<Row> rows = depth >= MaxDepth ? [new Row(0, 0, letters)] : FindRows(letters);
+        int start = 0;
+        for (int first = 0; depth < MaxDepth && first < rows.Count; first++)
         {
-            if (FindGutter(rows, first) is not { } found)
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (FindGutter(rows, first, start) is not { } found)
                 continue;
-            Cut([.. rows.Take(found.First).SelectMany(row => row.Letters)], depth + 1);
+            AddBlock([.. rows[start..found.First].SelectMany(row => row.Letters)]);
             CutColumns(rows[found.First..(found.Last + 1)], found.Gutters, depth);
-            Cut([.. rows.Skip(found.Last + 1).SelectMany(row => row.Letters)], depth + 1);
-            return;
+            (start, first) = (found.Last + 1, found.Last);
         }
 
-        AddBlock(letters);
+        AddBlock([.. rows[start..].SelectMany(row => row.Letters)]);
     }
 
     // Goes down from a row as long as the gaps of all rows have something in common.
-    private (int First, int Last, List<(int Start, int End)> Gutters)? FindGutter(List<Row> rows, int first)
+    private (int First, int Last, List<(int Start, int End)> Gutters)? FindGutter(List<Row> rows, int first, int start)
     {
         List<(int Start, int End)> common = rows[first].Free[1..^1],
             gutters = [];
-        int last = -1;
+        int last = -1,
+            seen = rows[first].End;
         for (int i = first; i < rows.Count && common.Count > 0; i++)
         {
             if (i > first)
                 common = Intersect(common, rows[i].Free);
             // A row beside which there is nothing tells nothing by itself.
-            if (common.Count == 0 || !common.Any(gap => IsBetween(rows[i], gap)))
+            if (common.Count == 0 || !common.Exists(gap => IsBetween(rows[i], gap)))
+            {
+                if (rows[i].Start - seen > MostRowsBeside * _letter)
+                    break;
                 continue;
+            }
+
+            seen = rows[i].End;
             double height = (rows[i].End - rows[first].Start) / _letter;
             double needed =
                 height >= ManyLines ? Gutter
@@ -152,7 +167,7 @@ internal sealed class PageLayout
         if (last < 0)
             return null;
         // The columns may begin and end at different heights.
-        while (first > 0 && TryAdd(rows[first - 1], rows[first].Start - rows[first - 1].End))
+        while (first > start && TryAdd(rows[first - 1], rows[first].Start - rows[first - 1].End))
             first--;
         while (last + 1 < rows.Count && TryAdd(rows[last + 1], rows[last + 1].Start - rows[last].End))
             last++;
@@ -193,7 +208,14 @@ internal sealed class PageLayout
 
     private void CutColumns(List<Row> rows, List<(int Start, int End)> gutters, int depth)
     {
-        int ColumnOf(RectI letter) => gutters.Count(gutter => letter.X >= gutter.End != _isFromRight);
+        int[] ends = [.. gutters.Select(gutter => gutter.End)];
+        int ColumnOf(RectI letter)
+        {
+            int at = Array.BinarySearch(ends, letter.X),
+                before = at < 0 ? ~at : at + 1;
+            return _isFromRight ? ends.Length - before : before;
+        }
+
         // A table has rows that go through all columns, and little in the cells of one, such as the numbers of a list.
         var cells = new int[gutters.Count + 1];
         var letters = new int[gutters.Count + 1];
@@ -296,6 +318,8 @@ internal sealed class PageLayout
 
     private void AddBlock(List<RectI> letters)
     {
+        if (letters.Count == 0)
+            return;
         List<PageLine> lines = FindLines(letters);
         // White space that is much higher than that between lines parts blocks.
         var block = new List<PageLine>();
@@ -359,30 +383,41 @@ internal sealed class PageLayout
     // Gives each mark to the line it is nearest to, and each line room above and below.
     private List<List<PageLine>> Finish(RectI page)
     {
-        (int Block, int Line)[] places =
-        [
-            .. _blocks
-                .SelectMany((block, i) => block.Select((_, at) => (i, at)))
-                .OrderBy(place => _blocks[place.i][place.at].Bounds.Y),
-        ];
+        // The lines near each part of the page.
+        var near = new Dictionary<(int, int), List<(int Block, int Line)>>();
+        double size = 8 * _letter;
+        for (int block = 0; block < _blocks.Count; block++)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            for (int line = 0; line < _blocks[block].Count; line++)
+            {
+                RectI bounds = _blocks[block][line].Bounds;
+                for (int y = TileOf(bounds.Y - 2 * _letter); y <= TileOf(bounds.Bottom + 2 * _letter); y++)
+                {
+                    for (int x = TileOf(bounds.X - 3 * _letter); x <= TileOf(bounds.Right + 3 * _letter); x++)
+                    {
+                        if (!near.TryGetValue((x, y), out List<(int Block, int Line)>? tile))
+                            near.Add((x, y), tile = []);
+                        tile.Add((block, line));
+                    }
+                }
+            }
+        }
+
         var added = new Dictionary<(int, int), List<RectI>>();
-        int highest = places.Length == 0 ? 0 : places.Max(place => _blocks[place.Block][place.Line].Bounds.Height);
-        int first = 0;
         foreach (RectI mark in _marks)
         {
-            // Lines that end far above are done with, as all marks to come are lower.
-            while (first < places.Length && BoundsOf(places[first]).Y + highest + _letter < mark.Y)
-                first++;
             (int, int)? nearest = null;
             double least = 0.8 * _letter;
-            for (int i = first; i < places.Length && BoundsOf(places[i]).Y - _letter <= mark.Bottom; i++)
+            var at = (TileOf(mark.X + mark.Width / 2.0), TileOf(mark.Y + mark.Height / 2.0));
+            foreach ((int Block, int Line) one in near.GetValueOrDefault(at) ?? [])
             {
-                RectI bounds = BoundsOf(places[i]);
+                RectI bounds = _blocks[one.Block][one.Line].Bounds;
                 double beside = Math.Max(Math.Max(bounds.X - mark.Right, mark.X - bounds.Right), 0),
                     above = Math.Max(Math.Max(bounds.Y - mark.Bottom, mark.Y - bounds.Bottom), 0);
                 if (beside > 2 * _letter || Math.Max(beside / 2.5, above) >= least)
                     continue;
-                (nearest, least) = (places[i], Math.Max(beside / 2.5, above));
+                (nearest, least) = (one, Math.Max(beside / 2.5, above));
             }
 
             if (nearest is not { } place)
@@ -413,7 +448,7 @@ internal sealed class PageLayout
             ),
         ];
 
-        RectI BoundsOf((int Block, int Line) place) => _blocks[place.Block][place.Line].Bounds;
+        int TileOf(double place) => (int)Math.Floor(place / size);
     }
 
     private RectI Widen(RectI bounds, RectI page)

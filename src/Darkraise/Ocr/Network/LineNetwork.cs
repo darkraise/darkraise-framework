@@ -99,7 +99,7 @@ internal sealed class LineNetwork
     {
         FeatureMap labels = _network.Run(
             ToFeatures(line, _height == 0 ? line.Height : _height, _isBytes),
-            new NetworkRun(_seed, cancellationToken)
+            new NetworkRun(_seed, line.Width, cancellationToken)
         );
         if (labels.IsBytes || labels.Height != 1)
             throw new MalformedFileException("The OCR model is damaged: it does not end in the labels of a line.");

@@ -11,6 +11,8 @@ namespace Darkraise.Ocr.Layout;
 /// <param name="ToPicture">Where a place on it is in the picture.</param>
 internal sealed record PageImage(LineImage Pixels, Matrix3x2 ToPicture)
 {
+    private const long MostGrowth = 4;
+
     /// <summary>Makes a picture grey, on white paper where it is transparent.</summary>
     internal static LineImage ToGrey(PixelBuffer picture)
     {
@@ -80,13 +82,18 @@ internal sealed record PageImage(LineImage Pixels, Matrix3x2 ToPicture)
         return new PageImage(turned, back * ToPicture);
     }
 
-    /// <summary>Turns the page so that lines are level that fall to the right by some degrees.</summary>
-    internal PageImage Level(double degrees)
+    /// <summary>
+    /// Turns the page so that lines are level that fall to the right by some degrees. A strip that is much larger when it is
+    /// turned stays as it is.
+    /// </summary>
+    internal PageImage Level(double degrees, CancellationToken cancellationToken)
     {
         (float sine, float cosine) = MathF.SinCos((float)(degrees * Math.PI / 180));
         LineImage source = Pixels;
         int width = (int)MathF.Ceiling(source.Width * cosine + source.Height * MathF.Abs(sine)),
             height = (int)MathF.Ceiling(source.Height * cosine + source.Width * MathF.Abs(sine));
+        if (Math.BigMul(width, height) > MostGrowth * source.Pixels.LongLength)
+            return this;
         var turned = new LineImage(width, height);
         // The middle stays the middle.
         Matrix3x2 back =
@@ -95,6 +102,7 @@ internal sealed record PageImage(LineImage Pixels, Matrix3x2 ToPicture)
             * Matrix3x2.CreateTranslation(source.Width / 2f, source.Height / 2f);
         for (int y = 0; y < height; y++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             Span<byte> row = turned.WritableRow(y);
             for (int x = 0; x < width; x++)
             {

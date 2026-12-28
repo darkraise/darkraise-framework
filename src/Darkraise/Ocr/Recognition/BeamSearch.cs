@@ -50,8 +50,8 @@ internal sealed class BeamSearch
     {
         if (codes.LabelCount > labels)
             throw new MalformedFileException("The OCR model is damaged: its characters have labels that its network lacks.");
-        if (codes.IsPart(nullLabel))
-            throw new MalformedFileException("The OCR model is damaged: a character has the label for none.");
+        if (codes.IsPart(nullLabel) || !codes.Root.Final.Contains(nullLabel))
+            throw new MalformedFileException("The OCR model is damaged: it has no label for no character.");
         (_characters, _codes, _words, _nullLabel) = (characters, codes, words, nullLabel);
         _ranks = new byte[labels];
     }

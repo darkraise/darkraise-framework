@@ -20,11 +20,11 @@ internal static class InkPieces
             return (ink, pieces);
         List<RectI> added = Find(light, page.Width, cancellationToken);
         double letter = PageLayout.FindLetterHeight([.. pieces, .. added]);
-        // The holes in dark letters look like light letters, and so does the paper around dark ones.
+        // The holes in dark letters look like light letters, and so does the paper between and around them.
         var dark = new PieceIndex(pieces.Where(piece => PageLayout.IsLetter(piece, letter)), letter);
         foreach (RectI piece in added)
         {
-            if (piece.Height > 5 * letter || piece.Width > 25 * letter || IsBox(piece) || dark.AnyInOrAround(piece))
+            if (piece.Height > 5 * letter || piece.Width > 25 * letter || IsBox(piece) || dark.AnyIn(Widen(piece)))
                 continue;
             pieces.Add(piece);
             for (int y = piece.Y; y < piece.Bottom; y++)
@@ -32,6 +32,9 @@ internal static class InkPieces
         }
 
         return (ink, pieces);
+
+        static RectI Widen(RectI piece) =>
+            new(Math.Max(piece.X - 2, 0), Math.Max(piece.Y - 2, 0), piece.Width + 4, piece.Height + 4);
 
         // The empty cell of a table.
         bool IsBox(RectI piece)

@@ -22,20 +22,17 @@ internal sealed class PieceIndex
         }
     }
 
-    /// <summary>Whether one of the pieces is within another one, or around it.</summary>
-    internal bool AnyInOrAround(RectI other)
+    /// <summary>Whether one of the pieces shares something with a rectangle.</summary>
+    internal bool AnyIn(RectI other)
     {
         foreach ((int, int) tile in TilesOf(other))
         {
-            if (_tiles.TryGetValue(tile, out List<RectI>? own) && own.Exists(piece => IsIn(piece, other) || IsIn(other, piece)))
+            if (_tiles.TryGetValue(tile, out List<RectI>? own) && own.Exists(piece => !RectI.Intersect(piece, other).IsEmpty))
                 return true;
         }
 
         return false;
     }
-
-    private static bool IsIn(RectI inner, RectI outer) =>
-        inner.X >= outer.X && inner.Right <= outer.Right && inner.Y >= outer.Y && inner.Bottom <= outer.Bottom;
 
     private IEnumerable<(int, int)> TilesOf(RectI piece)
     {
