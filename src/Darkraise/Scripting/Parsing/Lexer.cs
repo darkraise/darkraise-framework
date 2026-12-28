@@ -137,6 +137,13 @@ internal sealed class Lexer
         }
         else if (IsIdentifierStart(c) || c == '\\' || char.IsHighSurrogate(c))
             ReadIdentifier(ref token);
+        else if (c == '#' && (IsIdentifierStart(Peek(1)) || Peek(1) == '\\' || char.IsHighSurrogate(Peek(1))))
+        {
+            _position++;
+            ReadIdentifier(ref token);
+            token.Kind = TokenKind.PrivateName;
+            token.Value = Intern("#" + token.Value);
+        }
         else
             ReadPunctuator(ref token, c);
         token.End = _position;
@@ -351,7 +358,6 @@ internal sealed class Lexer
                 _ => (TokenKind.Pipe, 1),
             },
             '^' => n1 == '=' ? (TokenKind.CaretAssign, 2) : (TokenKind.Caret, 1),
-            '#' when IsIdentifierStart(n1) => throw Error("Private names are not supported", _position),
             _ => throw Error("Invalid or unexpected token", _position),
         };
         token.Kind = kind;

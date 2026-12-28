@@ -71,6 +71,9 @@ internal sealed partial class Compiler
         // A class constructor's class, for messages.
         public string ClassName = "";
 
+        // For a class's constructor, where its class keeps the function that sets up an instance.
+        public Binding? Initializer;
+
         private readonly Stack<int> _freeRegisters = new();
 
         // An optional chain being compiled: where a short-circuit lands, and the depth there.
@@ -215,7 +218,11 @@ internal sealed partial class Compiler
         Heap.Allocate(FunctionBytes);
         FunctionBuilder outer = _f;
         int environmentBase = _environments.Count;
-        var f = new FunctionBuilder(node, outer, node.Strict) { ClassName = @class is null ? "" : name };
+        var f = new FunctionBuilder(node, outer, node.Strict)
+        {
+            ClassName = @class is null ? "" : name,
+            Initializer = @class?.InitializerBinding,
+        };
         _f = f;
 
         int parameterCount = node.Parameters.Count;
@@ -269,6 +276,13 @@ internal sealed partial class Compiler
             }
             Code.Emit(OpCode.LoadNewTarget, 1);
             EmitStore(f.NewTargetLocation!.Value);
+        }
+        // A base class's instance is complete before its constructor's parameters are read; a derived one's, after super().
+        if (f.Initializer is not null && !f.IsDerived)
+        {
+            Code.Emit(OpCode.LoadThis, 1);
+            EmitInstanceInitializer(f);
+            Code.Emit(OpCode.Pop, -1);
         }
         for (int i = 0; i < parameterCount; i++)
         {
@@ -392,11 +406,15 @@ internal sealed partial class Compiler
         return false;
     }
 
-    private void EmitClosure(FunctionNode node, string name)
+    // A method that no DefineMember gives its home object takes the one `homeDepth` below the top.
+    private void EmitClosure(FunctionNode node, string name, int homeDepth = -1)
     {
         FunctionTemplate template = CompileFunction(node, name);
         _f.Functions.Add(template);
-        Code.Emit(OpCode.Closure, 1, _f.Functions.Count - 1);
+        if (homeDepth < 0)
+            Code.Emit(OpCode.Closure, 1, _f.Functions.Count - 1);
+        else
+            Code.Emit(OpCode.MethodClosure, 1, _f.Functions.Count - 1, homeDepth);
     }
 
     // Scopes.

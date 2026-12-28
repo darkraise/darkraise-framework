@@ -12,6 +12,21 @@ internal sealed partial class Compiler
     {
         name = node.Name?.Name ?? name ?? "";
         bool pushed = EnterScope(node.Scope);
+        string className = name.Length > 0 ? name : "anonymous";
+        foreach (ClassMember member in node.Members)
+        {
+            // An accessor pair has one name, which its first half makes.
+            if (member.PrivateName is not { } privateName || !_madeNames.Add(privateName))
+                continue;
+            PrivateKind kind = member switch
+            {
+                ClassField => PrivateKind.Field,
+                { IsStatic: true } => PrivateKind.StaticMethod,
+                _ => PrivateKind.Method,
+            };
+            Code.Emit(OpCode.NewPrivateName, 1, StringConstant(privateName.Name), StringConstant(className), (int)kind);
+            EmitStore(_f.Locations[privateName]);
+        }
         if (node.SuperClass is not null)
         {
             CompileExpression(node.SuperClass);
@@ -22,19 +37,24 @@ internal sealed partial class Compiler
         );
         bool extends = node.SuperClass is not null;
         Code.Emit(OpCode.DefineClass, extends ? 1 : 2, _f.Functions.Count - 1, extends ? 1 : 0);
-        foreach (ClassMethod member in node.Members)
+        foreach (ClassMember member in node.Members)
         {
-            if (member.Kind == MethodKind.Constructor)
-                continue;
-            MemberFlags flags = member.Kind switch
+            switch (member)
             {
-                MethodKind.Getter => MemberFlags.Getter,
-                MethodKind.Setter => MemberFlags.Setter,
-                _ => MemberFlags.None,
-            };
-            if (member.IsStatic)
-                flags |= MemberFlags.Static;
-            CompileMember(member.Key, member.Computed, member.Function, flags);
+                case ClassMethod { Kind: not MethodKind.Constructor } method:
+                    CompileClassMethod(method);
+                    break;
+                case ClassField { KeyBinding: { } key }:
+                    CompileExpression(member.Key!);
+                    Code.Emit(OpCode.ToPropertyKey, 0);
+                    EmitStore(_f.Locations[key]);
+                    break;
+            }
+        }
+        if (node.InitializerBinding is { } initializer)
+        {
+            EmitClosure(node.Initializer!, "", homeDepth: 0);
+            EmitStore(_f.Locations[initializer]);
         }
         Code.Emit(OpCode.Pop, -1);
         if (node.InnerBinding is { } inner)
@@ -42,8 +62,125 @@ internal sealed partial class Compiler
             Code.Emit(OpCode.Dup, 1);
             EmitStore(LocationOf(inner, inner.Name), initialize: true, inner);
         }
+        // Static fields and blocks run in source order, once the class is complete.
+        foreach (ClassMember member in node.Members)
+        {
+            FunctionNode? function = member switch
+            {
+                ClassField field => field.Initializer,
+                StaticBlock block => block.Function,
+                _ => null,
+            };
+            if (function is null)
+                continue;
+            Code.At(member.Start);
+            Code.Emit(OpCode.Dup, 1);
+            EmitClosure(function, "", homeDepth: 0);
+            EmitInitializerCall();
+        }
         ExitScope(pushed);
     }
+
+    private readonly HashSet<Binding> _madeNames = [];
+
+    // object function → : calls it on the object.
+    private void EmitInitializerCall()
+    {
+        Code.Emit(OpCode.Swap, 0);
+        Code.Emit(OpCode.Call, -1, 0, StringConstant(""));
+        Code.Emit(OpCode.Pop, -1);
+    }
+
+    // object → object, with the private methods and fields of the class whose constructor `owner` is.
+    private void EmitInstanceInitializer(FunctionBuilder owner)
+    {
+        if (owner.Initializer is not { } initializer)
+            return;
+        Code.Emit(OpCode.Dup, 1);
+        EmitLoad(LocationOf(initializer, initializer.Name), initializer, initializer.Name);
+        EmitInitializerCall();
+    }
+
+    private void CompileClassMethod(ClassMethod method)
+    {
+        MemberFlags flags = method.Kind switch
+        {
+            MethodKind.Getter => MemberFlags.Getter,
+            MethodKind.Setter => MemberFlags.Setter,
+            _ => MemberFlags.None,
+        };
+        if (method.IsStatic)
+            flags |= MemberFlags.Static;
+        if (method.PrivateName is not { } privateName)
+        {
+            CompileMember(method.Key!, method.Computed, method.Function, flags);
+            return;
+        }
+        Code.At(method.Function.Start);
+        if (method.FunctionBinding is { } kept)
+        {
+            EmitClosure(method.Function, Prefix(flags) + privateName.Name, homeDepth: 0);
+            EmitStore(_f.Locations[kept]);
+            return;
+        }
+        EmitLoad(_f.Locations[privateName], privateName, privateName.Name);
+        EmitClosure(method.Function, Prefix(flags) + privateName.Name, homeDepth: 2);
+        Code.Emit(OpCode.DefinePrivateMember, -2, (int)flags);
+    }
+
+    // In an initializer: defines the field on `this`.
+    private void CompileFieldDefinition(ClassField field)
+    {
+        Code.At(field.Start);
+        CompileThis();
+        string? name = field.Computed ? null : StaticKey(field.Key!);
+        if ((field.PrivateName ?? field.KeyBinding) is { } key)
+            EmitLoad(LocationOf(key, key.Name), key, key.Name);
+        else
+            EmitString(name!);
+        if (field.Value is null)
+            Code.Emit(OpCode.PushUndefined, 1);
+        else
+            CompileExpression(field.Value, name);
+        Code.At(field.Start);
+        if (field.PrivateName is not null)
+            Code.Emit(OpCode.DefinePrivate, -2);
+        else
+            Code.Emit(OpCode.DefineClassField, -2, name is null && IsAnonymousFunction(field.Value) ? 1 : 0);
+        Code.Emit(OpCode.Pop, -1);
+    }
+
+    private void CompilePrivateMethodDefinition(ClassMethod method)
+    {
+        MemberFlags flags = method.Kind switch
+        {
+            MethodKind.Getter => MemberFlags.Getter,
+            MethodKind.Setter => MemberFlags.Setter,
+            _ => MemberFlags.None,
+        };
+        Code.At(method.Start);
+        CompileThis();
+        EmitLoad(LocationOf(method.PrivateName, ""), method.PrivateName, "");
+        EmitLoad(LocationOf(method.FunctionBinding, ""), method.FunctionBinding, "");
+        Code.Emit(OpCode.DefinePrivateMember, -2, (int)flags);
+        Code.Emit(OpCode.Pop, -1);
+    }
+
+    // A function or class that takes the name of what it is assigned to. A class's own static `name` stands.
+    private static bool IsAnonymousFunction(Expression? value) =>
+        value switch
+        {
+            FunctionExpression function => function.Function.Name is null,
+            ClassExpression { Class: { Name: null } node } => !node.Members.Exists(member =>
+                member is { IsStatic: true, Computed: false, Key: StringLiteral { Value: "name" } }
+            ),
+            _ => false,
+        };
+
+    private static string Prefix(MemberFlags flags) =>
+        (flags & MemberFlags.Getter) != 0 ? "get "
+        : (flags & MemberFlags.Setter) != 0 ? "set "
+        : "";
 
     // Defines a method, getter or setter on the object literal or the class on the stack.
     private void CompileMember(Expression key, bool computed, FunctionNode function, MemberFlags flags)
@@ -58,12 +195,8 @@ internal sealed partial class Compiler
             return;
         }
         string name = StaticKey(key);
-        string prefix =
-            (flags & MemberFlags.Getter) != 0 ? "get "
-            : (flags & MemberFlags.Setter) != 0 ? "set "
-            : "";
         Code.At(function.Start);
-        EmitClosure(function, prefix + name);
+        EmitClosure(function, Prefix(flags) + name);
         Code.Emit(OpCode.DefineMember, -1, (int)flags, KeyIndex(name));
     }
 
@@ -71,11 +204,19 @@ internal sealed partial class Compiler
     private FunctionTemplate DefaultConstructor(ClassNode node, string name)
     {
         FunctionBuilder outer = _f;
-        var f = new FunctionBuilder(null, outer, strict: true);
+        var f = new FunctionBuilder(null, outer, strict: true) { Initializer = node.InitializerBinding };
         _f = f;
         Code.At(node.Start);
         if (node.SuperClass is null)
+        {
+            if (f.Initializer is not null)
+            {
+                Code.Emit(OpCode.LoadThis, 1);
+                EmitInstanceInitializer(f);
+                Code.Emit(OpCode.Pop, -1);
+            }
             Code.Emit(OpCode.ReturnUndefined, 0);
+        }
         else
         {
             f.NeedsArguments = true;
@@ -84,6 +225,7 @@ internal sealed partial class Compiler
             Code.Emit(OpCode.LoadNewTarget, 1);
             Code.Emit(OpCode.CreateRest, 1, 0);
             Code.Emit(OpCode.SuperCallSpread, -2, StringConstant(name));
+            EmitInstanceInitializer(f);
             Code.Emit(OpCode.Return, -1);
         }
         _f = outer;
@@ -167,5 +309,6 @@ internal sealed partial class Compiler
             Code.Emit(OpCode.BindThisEnv, 0, _environments.Count - 1 - location.Environment, location.Index);
         else
             Code.Emit(OpCode.BindThis, 0);
+        EmitInstanceInitializer(owner);
     }
 }

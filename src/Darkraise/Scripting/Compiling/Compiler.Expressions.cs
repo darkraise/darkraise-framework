@@ -100,6 +100,12 @@ internal sealed partial class Compiler
             case MemberExpression member:
                 CompileMember(member);
                 return;
+            case PrivateInExpression check:
+                EmitLoad(LocationOf(check.Name.Binding, check.Name.Name), check.Name.Binding, check.Name.Name);
+                CompileExpression(check.Object);
+                Code.At(check.Start);
+                Code.Emit(OpCode.HasPrivate, -1);
+                return;
             case CallExpression call:
                 CompileCall(call);
                 return;
@@ -205,8 +211,7 @@ internal sealed partial class Compiler
             CompileExpression(property.Key);
             Code.Emit(OpCode.ToPropertyKey, 0);
             CompileExpression(property.Value);
-            bool anonymous = property.Value is FunctionExpression { Function.Name: null } or ClassExpression { Class.Name: null };
-            Code.Emit(OpCode.DefineComputed, -2, anonymous ? 1 : 0);
+            Code.Emit(OpCode.DefineComputed, -2, IsAnonymousFunction(property.Value) ? 1 : 0);
         }
     }
 
@@ -515,8 +520,7 @@ internal sealed partial class Compiler
         CompileExpression(member.Object);
         if (member.Optional)
             EmitOptionalJump(0);
-        if (member.Computed)
-            CompileExpression(member.Property!);
+        CompileMemberKey(member);
         EmitMemberLoad(member);
     }
 
@@ -527,13 +531,23 @@ internal sealed partial class Compiler
             CompileThis();
         else
             CompileExpression(member.Object);
-        if (member.Computed)
-            CompileExpression(member.Property!);
-        else if (member.Object is SuperExpression)
+        if (member.Object is SuperExpression && !member.Computed)
             EmitString(member.Name!);
+        else
+            CompileMemberKey(member);
     }
 
-    private static bool KeyIsOnStack(MemberExpression member) => member.Computed || member.Object is SuperExpression;
+    // The key of o[key] and of o.#x; o.x keeps its key in the instruction.
+    private void CompileMemberKey(MemberExpression member)
+    {
+        if (member.PrivateName is { } name)
+            EmitLoad(LocationOf(name.Binding, name.Name), name.Binding, name.Name);
+        else if (member.Computed)
+            CompileExpression(member.Property!);
+    }
+
+    private static bool KeyIsOnStack(MemberExpression member) =>
+        member.Computed || member.PrivateName is not null || member.Object is SuperExpression;
 
     private void EmitReferenceCopy(MemberExpression member)
     {
@@ -549,6 +563,8 @@ internal sealed partial class Compiler
         Code.At(NameOffset(member));
         if (member.Object is SuperExpression)
             Code.Emit(OpCode.GetSuper, -1);
+        else if (member.PrivateName is not null)
+            Code.Emit(OpCode.GetPrivate, -1);
         else if (member.Computed)
             Code.Emit(OpCode.GetElement, -1);
         else
@@ -561,6 +577,8 @@ internal sealed partial class Compiler
         Code.At(NameOffset(member));
         if (member.Object is SuperExpression)
             Code.Emit(OpCode.SetSuper, -2);
+        else if (member.PrivateName is not null)
+            Code.Emit(OpCode.SetPrivate, -2);
         else if (member.Computed)
             Code.Emit(OpCode.SetElement, -2);
         else
@@ -608,7 +626,13 @@ internal sealed partial class Compiler
                 CompileExpression(member.Object);
                 if (member.Optional)
                     EmitOptionalJump(0);
-                if (member.Computed)
+                if (member.PrivateName is not null)
+                {
+                    CompileMemberKey(member);
+                    Code.At(NameOffset(member));
+                    Code.Emit(OpCode.GetPrivateMethod, 0);
+                }
+                else if (member.Computed)
                 {
                     CompileExpression(member.Property!);
                     Code.At(member.Property!.Start);

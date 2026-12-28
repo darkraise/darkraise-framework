@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Scripting.Runtime;
 
 /// <summary>
@@ -11,6 +13,9 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
     private const int IndexKeyBytes = 2 * sizeof(uint) + Heap.HeaderBytes + 20;
 
     private PropertyMap? _properties;
+
+    // Private fields, methods and accessors, which no operation on properties sees.
+    private PropertyMap? _privates;
 
     public JsObject? Prototype { get; private set; } = prototype;
 
@@ -33,7 +38,22 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
         tracer.Add(Heap.ObjectBytes);
         tracer.Visit(Prototype);
         _properties?.Trace(tracer);
+        _privates?.Trace(tracer);
     }
+
+    // Private elements.
+
+    public bool HasPrivate(PrivateName name) => _privates?.Find(name) >= 0;
+
+    // The element's slot; a null reference when the object has none of that name.
+    public ref PropertyMap.Slot FindPrivate(PrivateName name)
+    {
+        int index = _privates?.Find(name) ?? -1;
+        return ref index < 0 ? ref Unsafe.NullRef<PropertyMap.Slot>() : ref _privates!.At(index);
+    }
+
+    public void AddPrivate(PrivateName name, JsValue value, JsObject? getter, JsObject? setter, PropertyFlags flags) =>
+        (_privates ??= new PropertyMap()).Add(name, value, getter, setter, flags);
 
     // Own properties.
 

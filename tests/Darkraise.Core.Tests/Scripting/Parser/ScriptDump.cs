@@ -156,24 +156,38 @@ internal static class ScriptDump
                     Write(text, classNode.SuperClass);
                     text.Append(')');
                 }
-                foreach (ClassMethod member in classNode.Members)
+                foreach (ClassMember member in classNode.Members)
                 {
                     text.Append(" (");
                     if (member.IsStatic)
                         text.Append("static ");
                     text.Append(
-                        member.Kind switch
+                        member switch
                         {
-                            MethodKind.Getter => "get",
-                            MethodKind.Setter => "set",
-                            MethodKind.Constructor => "constructor",
+                            ClassMethod { Kind: MethodKind.Getter } => "get",
+                            ClassMethod { Kind: MethodKind.Setter } => "set",
+                            ClassMethod { Kind: MethodKind.Constructor } => "constructor",
+                            ClassField => "field",
+                            StaticBlock => "block",
                             _ => "method",
                         }
                     );
-                    text.Append(' ');
-                    WriteKey(text, member.Key, member.Computed);
-                    text.Append(' ');
-                    Write(text, member.Function);
+                    if (member.Key is not null)
+                    {
+                        text.Append(' ');
+                        WriteKey(text, member.Key, member.Computed);
+                    }
+                    Node? value = member switch
+                    {
+                        ClassMethod method => method.Function,
+                        ClassField field => field.Value,
+                        _ => ((StaticBlock)member).Function,
+                    };
+                    if (value is not null)
+                    {
+                        text.Append(' ');
+                        Write(text, value);
+                    }
                     text.Append(')');
                 }
                 text.Append(')');

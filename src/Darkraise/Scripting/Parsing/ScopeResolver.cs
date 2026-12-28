@@ -150,12 +150,22 @@ internal sealed class ScopeResolver
         if (bindName)
             Visit(node.Name);
         Visit(node.SuperClass);
-        foreach (ClassMethod member in node.Members)
+        foreach (ClassMember member in node.Members)
         {
             if (member.Computed)
                 Visit(member.Key);
-            VisitFunction(member.Function, resolveName: false);
+            FunctionNode? function = member switch
+            {
+                ClassMethod method => method.Function,
+                ClassField field => field.Initializer,
+                StaticBlock block => block.Function,
+                _ => null,
+            };
+            if (function is not null)
+                VisitFunction(function, resolveName: false);
         }
+        if (node.Initializer is not null)
+            VisitFunction(node.Initializer, resolveName: false);
         Pop();
     }
 
@@ -177,6 +187,15 @@ internal sealed class ScopeResolver
             if (binding.Scope.Kind != ScopeKind.Program && binding.Scope.Function != Current)
                 binding.Captured = true;
             return;
+        }
+        if (name[0] == '#')
+        {
+            throw new ScriptSyntaxException(
+                ScriptErrorKind.Syntax,
+                $"Private field '{name}' must be declared in an enclosing class",
+                identifier.Line,
+                identifier.Column
+            );
         }
         identifier.Binding = null;
     }

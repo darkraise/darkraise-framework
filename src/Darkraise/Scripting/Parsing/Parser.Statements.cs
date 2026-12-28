@@ -131,7 +131,7 @@ internal sealed partial class Parser
                 return ParseBreak();
             case TokenKind.Return:
             {
-                if (_function.Function is null)
+                if (_function.Function is null || _function.InStaticBlock)
                     throw Error("Illegal return statement", _token.Start);
                 Next();
                 Expression? argument = CanInsertSemicolon() ? null : ParseExpression();

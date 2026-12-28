@@ -2,9 +2,9 @@
 
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
 only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, with
-logical assignment (`??=`, `||=`, `&&=`) and numeric separators, and without generators, modules, `with`, `eval`, tagged
-templates, class fields or the rest of the syntax after ES2020; such syntax is a `SyntaxError` naming what is not
-supported.
+logical assignment (`??=`, `||=`, `&&=`), numeric separators, class fields, private names and static blocks, and without
+generators, modules, `with`, `eval`, tagged templates or the rest of the syntax after ES2020; such syntax is a
+`SyntaxError` naming what is not supported.
 
 ## Parsing a script
 
@@ -57,6 +57,11 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   global lexical environment across scripts. A `finally` block is a subroutine that normal exits, jumps out and
   exceptions call. `for...of` and array patterns step an iterator kept in a register and close it on every way out
   but its own end.
+- A class's instance fields and private methods are one function, its initializer, which the base constructor calls first
+  and a derived one after `super()`; each static field and block is a function called once with the class. What they need
+  of the class's evaluation (computed keys, private methods, the initializer itself) are hidden bindings of its scope, as
+  is each private name (`#x`): a `PrivateName` made per evaluation, the key of a private element that `JsObject` keeps
+  apart from its properties.
 - `Scripting/Runtime` (internal) holds the values and the interpreter: `JsObject` keeps own properties in insertion
   order (array indices first), `JsArray` is dense with holes and turns sparse for a far index or an element with
   attributes, `ScriptFunction` is compiled code with the environment it closes over and, for a method, the object it was

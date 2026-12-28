@@ -654,6 +654,63 @@ internal sealed partial class Interpreter(Realm realm)
                     pc += 2;
                     break;
                 }
+                case OpCode.NewPrivateName:
+                    Heap.Allocate(Heap.ObjectBytes);
+                    s[sp++] = JsValue.From(
+                        new PrivateName(TextAt(t, code[pc])!, TextAt(t, code[pc + 1])!, (PrivateKind)code[pc + 2])
+                    );
+                    pc += 3;
+                    break;
+                case OpCode.DefinePrivateMember:
+                {
+                    var flags = (MemberFlags)code[pc++];
+                    JsValue target = s[sp - ((flags & MemberFlags.Static) != 0 ? 4 : 3)];
+                    DefinePrivateMember(target.AsObject, PrivateNameAt(s[sp - 2]), s[sp - 1].AsObject, flags);
+                    sp -= 2;
+                    break;
+                }
+                case OpCode.DefinePrivate:
+                    DefinePrivate(s[sp - 3].AsObject, PrivateNameAt(s[sp - 2]), s[sp - 1]);
+                    sp -= 2;
+                    break;
+                case OpCode.DefineClassField:
+                {
+                    PropertyKey key = Operations.ToPropertyKey(realm, s[sp - 2]);
+                    if (code[pc++] != 0)
+                        NameFunction(s[sp - 1].AsObject, key, "");
+                    DefineClassField(s[sp - 3].AsObject, key, s[sp - 1]);
+                    sp -= 2;
+                    break;
+                }
+                case OpCode.GetPrivate:
+                    s[sp - 2] = GetPrivate(s[sp - 2], PrivateNameAt(s[sp - 1]));
+                    sp--;
+                    break;
+                case OpCode.SetPrivate:
+                    SetPrivate(s[sp - 3], PrivateNameAt(s[sp - 2]), s[sp - 1]);
+                    s[sp - 3] = s[sp - 1];
+                    sp -= 2;
+                    break;
+                case OpCode.GetPrivateMethod:
+                {
+                    JsValue target = s[sp - 2];
+                    s[sp - 2] = GetPrivate(target, PrivateNameAt(s[sp - 1]));
+                    s[sp - 1] = target;
+                    break;
+                }
+                case OpCode.HasPrivate:
+                {
+                    PrivateName name = PrivateNameAt(s[sp - 2]);
+                    if (s[sp - 1].ObjectOrNull is not { } target)
+                    {
+                        throw JsException.Type(
+                            $"Cannot use 'in' operator to search for '{name.Text}' in {Operations.Describe(s[sp - 1])}"
+                        );
+                    }
+                    s[sp - 2] = target.HasPrivate(name);
+                    sp--;
+                    break;
+                }
                 case OpCode.CopyProperties:
                     Operations.CopyProperties(realm, s[sp - 2].AsObject, s[sp - 1]);
                     sp--;
@@ -1025,6 +1082,16 @@ internal sealed partial class Interpreter(Realm realm)
                     var function = new ScriptFunction(realm, t.Functions[code[pc++]], f.Environment);
                     if (function.Template.IsArrow)
                         function.HomeObject = f.Function?.HomeObject;
+                    s[sp++] = function.AsValue();
+                    break;
+                }
+                case OpCode.MethodClosure:
+                {
+                    var function = new ScriptFunction(realm, t.Functions[code[pc]], f.Environment)
+                    {
+                        HomeObject = s[sp - 1 - code[pc + 1]].AsObject,
+                    };
+                    pc += 2;
                     s[sp++] = function.AsValue();
                     break;
                 }

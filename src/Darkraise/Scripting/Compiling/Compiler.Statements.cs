@@ -40,6 +40,12 @@ internal sealed partial class Compiler
                     CompileStatement(inner);
                 ExitScope(pushed);
                 break;
+            case FieldDefinition definition:
+                CompileFieldDefinition(definition.Field);
+                break;
+            case PrivateMethodDefinition definition:
+                CompilePrivateMethodDefinition(definition.Method);
+                break;
             case EmptyStatement or DebuggerStatement:
                 break;
             case IfStatement ifStatement:

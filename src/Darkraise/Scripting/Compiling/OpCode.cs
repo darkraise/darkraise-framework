@@ -67,6 +67,14 @@ internal enum OpCode
     DefineMember, // [flags, key] target… function → target… (a method or accessor; MemberFlags picks the target)
     DefineMemberComputed, // [flags] target… key function → target…
     DefineClass, // [function, extends] (superclass, when it extends one) → constructor prototype
+    NewPrivateName, // [text, class name, kind] → name (PrivateKind)
+    DefinePrivateMember, // [flags] target… name function → target… (a private method or accessor)
+    DefinePrivate, // object name value → object (a private field)
+    DefineClassField, // [named] object key value → object (throws when the object refuses it)
+    GetPrivate, // object name → value
+    SetPrivate, // object name value → value
+    GetPrivateMethod, // object name → function object
+    HasPrivate, // name object → boolean
     CopyProperties, // object source → object (the source's own enumerable properties)
     ObjectRest, // [count] source keys… → object (the source's properties but those keys)
     CheckObject, // [text, key] value → value (throws when null or undefined cannot be destructured)
@@ -134,6 +142,7 @@ internal enum OpCode
     SuperCall, // [count, class name] constructor newTarget arguments… → object
     SuperCallSpread, // [class name] constructor newTarget array → object
     Closure, // [function] → function
+    MethodClosure, // [function, depth] → function (its home is the object that depth below the top)
     Return, // value →
     ReturnUndefined,
 
@@ -161,6 +170,14 @@ internal enum OpCode
     IteratorRest, // [register] → array of the values left
     IteratorClose, // [register] (calls return() unless done)
     IteratorCloseQuietly, // [register] (the same, as an exception leaves: errors of return() are dropped)
+}
+
+/// <summary>What a private name names, for the messages about an object without it.</summary>
+internal enum PrivateKind
+{
+    Field,
+    Method,
+    StaticMethod,
 }
 
 /// <summary>What a class's or an object literal's member is, for <see cref="OpCode.DefineMember"/>.</summary>

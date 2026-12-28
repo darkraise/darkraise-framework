@@ -38,6 +38,11 @@ internal enum BindingKind
 
     // A function's implicit `arguments`.
     Arguments,
+
+    // In a class's scope: a private name (#x), and what the class keeps for its initializers, under names no script can
+    // write.
+    PrivateName,
+    ClassValue,
 }
 
 internal sealed class Binding(string name, BindingKind kind, Scope scope)

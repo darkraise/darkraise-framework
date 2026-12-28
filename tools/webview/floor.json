@@ -96,7 +96,7 @@
   "js": {
     "excludedSyntax": [
       "generator", "async generator", "module", "with", "tagged template", "new Function", "import.meta",
-      "class field", "private name", "static block", "top-level await",
+      "top-level await",
       "regexp flag d", "regexp flag v", "hashbang", "bigint"
     ],
     "builtinObjects": [

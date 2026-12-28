@@ -188,7 +188,7 @@ public sealed class ParserTests
         Assert.True(((FunctionDeclaration)sloppy.Body[2]).Function.Strict);
 
         ScriptProgram classes = ScriptDump.Program("class A { m() {} }");
-        Assert.True(((ClassDeclaration)classes.Body[0]).Class.Members[0].Function.Strict);
+        Assert.True(((ClassMethod)((ClassDeclaration)classes.Body[0]).Class.Members[0]).Function.Strict);
     }
 
     [Fact]

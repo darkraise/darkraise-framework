@@ -187,7 +187,7 @@ public sealed class LexerTests
     [InlineData("0x_f", "Invalid or unexpected token", 1, 1)]
     [InlineData("1e_5", "Invalid or unexpected token", 1, 2)]
     [InlineData("a @", "Invalid or unexpected token", 1, 3)]
-    [InlineData("#x", "Private names are not supported", 1, 1)]
+    [InlineData("a # b", "Invalid or unexpected token", 1, 3)]
     [InlineData("'\\x4'", "Invalid hexadecimal escape sequence", 1, 2)]
     [InlineData("'\\u{110000}'", "Undefined Unicode code-point", 1, 2)]
     [InlineData("\\u0030a", "Invalid Unicode escape sequence", 1, 1)]

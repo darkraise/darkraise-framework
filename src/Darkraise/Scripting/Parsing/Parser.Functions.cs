@@ -74,8 +74,14 @@ internal sealed partial class Parser
             AllowSuperProperty = allowSuperProperty,
             AllowSuperCall = allowSuperCall,
             AllowNewTarget = allowNewTarget,
+            InClassInitializer = function.IsArrow && outer.InClassInitializer,
+            InStaticBlock = function.IsArrow && outer.InStaticBlock,
         };
-        function.Scope = PushScope(ScopeKind.Function);
+        // A class's fields, read one by one, share their initializer's scope.
+        if (function.Scope is null)
+            function.Scope = PushScope(ScopeKind.Function);
+        else
+            _scope = function.Scope;
         return outer;
     }
 
@@ -298,74 +304,9 @@ internal sealed partial class Parser
                 throw Unexpected(_token);
             ParseClassMember(node);
         }
+        FinishInitializer(node, start);
         PopScope(scope);
         _function.Strict = strict;
         return Finish(node, start);
     }
-
-    private void ParseClassMember(ClassNode node)
-    {
-        Token start = _token;
-        bool isStatic = false;
-        if (IsContextual("static") && !IsMemberNameEnd(PeekToken()))
-        {
-            isStatic = true;
-            Next();
-        }
-        if (isStatic && _token.Kind == TokenKind.LeftBrace)
-            throw Error("Class static blocks are not supported", start.Start);
-        // The function's text has its modifiers but not `static`.
-        Token functionStart = _token;
-        bool isAsync = false;
-        MethodKind kind = MethodKind.Method;
-        if (_token.Kind == TokenKind.Identifier && !_token.Escaped && _token.Value is "get" or "set" or "async")
-        {
-            Token next = PeekToken();
-            if (!IsMemberNameEnd(next) && !(_token.Value == "async" && next.NewlineBefore))
-            {
-                if (_token.Value == "async")
-                    isAsync = true;
-                else
-                    kind = _token.Value == "get" ? MethodKind.Getter : MethodKind.Setter;
-                Next();
-            }
-        }
-        if (_token.Kind == TokenKind.Star)
-            throw Error("Generators are not supported", _token.Start);
-
-        (Expression key, bool computed) = ParsePropertyKey();
-        if (_token.Kind != TokenKind.LeftParen)
-            throw Error("Class fields are not supported", key);
-        string? keyName = computed ? null : (key as StringLiteral)?.Value;
-        FunctionKind functionKind = kind switch
-        {
-            MethodKind.Getter => FunctionKind.Getter,
-            MethodKind.Setter => FunctionKind.Setter,
-            _ => FunctionKind.Method,
-        };
-        bool allowSuperCall = false;
-        if (!isStatic && keyName == "constructor")
-        {
-            if (kind != MethodKind.Method)
-                throw Error("Class constructor may not be an accessor", key);
-            if (isAsync)
-                throw Error("Class constructor may not be an async method", key);
-            if (node.Constructor is not null)
-                throw Error("A class may only have one constructor", key);
-            kind = MethodKind.Constructor;
-            allowSuperCall = node.SuperClass is not null;
-            functionKind = allowSuperCall ? FunctionKind.DerivedConstructor : FunctionKind.ClassConstructor;
-        }
-        if (isStatic && keyName == "prototype")
-            throw Error("Classes may not have a static property named 'prototype'", key);
-
-        FunctionNode function = ParseMethod(functionStart, functionKind, isAsync, allowSuperCall);
-        if (kind == MethodKind.Constructor)
-            node.Constructor = function;
-        node.Members.Add(Finish(new ClassMethod(key, computed, isStatic, kind, function), start));
-    }
-
-    // The token after a word that makes the word a member's name, not a modifier: static() {}, get = 1.
-    private static bool IsMemberNameEnd(in Token next) =>
-        next.Kind is TokenKind.LeftParen or TokenKind.Assign or TokenKind.Semicolon or TokenKind.RightBrace;
 }

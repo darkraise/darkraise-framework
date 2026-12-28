@@ -140,6 +140,77 @@ public sealed class ParserErrorTests
     }
 
     [Theory]
+    [InlineData("class A { get #a() {} static set #a(v) {} }")]
+    [InlineData("class A { get #a() {} get #a() {} }")]
+    [InlineData("class A { static #a; static #a() {} }")]
+    [InlineData("class A { #a() {} set #a(v) {} }")]
+    public void A_private_name_is_declared_once_or_by_an_accessor_pair(string source)
+    {
+        Assert.Equal("Identifier '#a' has already been declared", ScriptDump.Error(source).Message);
+    }
+
+    // Message and place as V8 (Node 24) reports them.
+    [Theory]
+    [InlineData("class A{constructor=1}", "Classes may not have a field named 'constructor'", 1, 9)]
+    [InlineData("class A{'constructor'}", "Classes may not have a field named 'constructor'", 1, 9)]
+    [InlineData("class A{static constructor}", "Classes may not have a field named 'constructor'", 1, 16)]
+    [InlineData("class A{static prototype}", "Classes may not have a static property named 'prototype'", 1, 16)]
+    [InlineData("class A{#constructor}", "Classes may not have a field named 'constructor'", 1, 9)]
+    [InlineData("class A{#constructor(){}}", "Class constructor may not be a private method", 1, 9)]
+    [InlineData("class A{#a;#a}", "Identifier '#a' has already been declared", 1, 12)]
+    [InlineData("class A{get #a(){} set #a(v){} #a}", "Identifier '#a' has already been declared", 1, 32)]
+    [InlineData("class A{m(){this.#b}}", "Private field '#b' must be declared in an enclosing class", 1, 17)]
+    [InlineData("x.#b", "Private field '#b' must be declared in an enclosing class", 1, 2)]
+    [InlineData("#b in x", "Private field '#b' must be declared in an enclosing class", 1, 1)]
+    [InlineData("class A{#a;m(){delete this.#a}}", "Private fields can not be deleted", 1, 28)]
+    [InlineData("class A{#a;m(){delete this?.#a}}", "Private fields can not be deleted", 1, 29)]
+    [InlineData("class A extends B{#a;m(){super.#a}}", "Unexpected private field", 1, 32)]
+    [InlineData(
+        "class A{x=arguments}",
+        "'arguments' is not allowed in class field initializer or static initialization block",
+        1,
+        11
+    )]
+    [InlineData(
+        "class A{x=()=>arguments}",
+        "'arguments' is not allowed in class field initializer or static initialization block",
+        1,
+        15
+    )]
+    [InlineData(
+        "class A{x={arguments}}",
+        "'arguments' is not allowed in class field initializer or static initialization block",
+        1,
+        12
+    )]
+    [InlineData(
+        "class A{static{arguments}}",
+        "'arguments' is not allowed in class field initializer or static initialization block",
+        1,
+        16
+    )]
+    [InlineData("class A{static{await}}", "Unexpected reserved word", 1, 16)]
+    [InlineData("class A{static{return}}", "Illegal return statement", 1, 16)]
+    [InlineData("class A{static{super()}}", "'super' keyword unexpected here", 1, 16)]
+    [InlineData("class A extends B{x=super()}", "'super' keyword unexpected here", 1, 21)]
+    [InlineData("class A{a b}", "Unexpected identifier 'b'", 1, 11)]
+    [InlineData("class A{a=1 b=2}", "Unexpected identifier 'b'", 1, 13)]
+    [InlineData("class A{a=1,b=2}", "Unexpected token ','", 1, 12)]
+    [InlineData("class A{a", "Unexpected end of input", 1, 10)]
+    [InlineData("class A{#a;m(){#a}}", "Unexpected identifier '#a'", 1, 16)]
+    [InlineData("class A{#a;m(){1+#a in x}}", "Unexpected identifier '#a'", 1, 18)]
+    [InlineData("class A{#a;m(){#a in #a in x}}", "Unexpected identifier '#a'", 1, 22)]
+    [InlineData("({#a:1})", "Unexpected identifier '#a'", 1, 3)]
+    [InlineData("class A{static{var a;let a}}", "Identifier 'a' has already been declared", 1, 26)]
+    [InlineData("class A{static{break}}", "Illegal break statement", 1, 16)]
+    [InlineData("async()=>{class A{x=await 1}}", "Unexpected number", 1, 27)]
+    [InlineData("class A{static{class await{}}}", "Unexpected reserved word", 1, 22)]
+    public void Class_members_are_checked_before_anything_runs(string source, string message, int line, int column)
+    {
+        AssertError(source, message, line, column);
+    }
+
+    [Theory]
     [InlineData("'use strict'; var x = 010", "Octal literals are not allowed in strict mode.", 1, 23)]
     [InlineData("'use strict'; var x = 09", "Decimals with leading zeros are not allowed in strict mode.", 1, 23)]
     [InlineData("'use strict'; '\\1'", "Octal escape sequences are not allowed in strict mode.", 1, 15)]
@@ -176,12 +247,8 @@ public sealed class ParserErrorTests
     [InlineData("function* g() {}", "Generators are not supported", 1, 9)]
     [InlineData("({ *g() {} })", "Generators are not supported", 1, 4)]
     [InlineData("class A { *g() {} }", "Generators are not supported", 1, 11)]
-    [InlineData("class A { static { } }", "Class static blocks are not supported", 1, 11)]
     [InlineData("with (a) {}", "with statements are not supported", 1, 1)]
     [InlineData("tag`x`", "Tagged templates are not supported", 1, 4)]
-    [InlineData("class A { x = 1 }", "Class fields are not supported", 1, 11)]
-    [InlineData("class A { x; }", "Class fields are not supported", 1, 11)]
-    [InlineData("class A { #x() {} }", "Private names are not supported", 1, 11)]
     [InlineData("import x from 'y'", "Cannot use import statement outside a module", 1, 1)]
     [InlineData("import('y')", "Dynamic import is not supported", 1, 1)]
     [InlineData("export const a = 1", "Unexpected token 'export'", 1, 1)]

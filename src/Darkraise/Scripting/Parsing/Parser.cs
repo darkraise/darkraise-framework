@@ -59,6 +59,12 @@ internal sealed partial class Parser
         public bool InSwitch;
         public List<Label>? Labels;
 
+        // A field's initializer or a static block, and the arrow functions in it.
+        public bool InClassInitializer;
+
+        // A static block, and the arrow functions in it.
+        public bool InStaticBlock;
+
         // Where `await` was read in what may turn out to be an arrow function's parameters, or is an async function's.
         public int? Await;
     }
@@ -286,7 +292,7 @@ internal sealed partial class Parser
             TokenKind.EndOfInput => "Unexpected end of input",
             TokenKind.Identifier when _function.Strict && IsStrictReserved(token.Value!) =>
                 "Unexpected strict mode reserved word",
-            TokenKind.Identifier => $"Unexpected identifier '{token.Value}'",
+            TokenKind.Identifier or TokenKind.PrivateName => $"Unexpected identifier '{token.Value}'",
             TokenKind.Number => "Unexpected number",
             TokenKind.String => "Unexpected string",
             TokenKind.Template => "Unexpected template string",

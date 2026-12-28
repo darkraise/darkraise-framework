@@ -11,6 +11,9 @@ internal enum TokenKind : byte
     Template,
     RegExp,
 
+    // #name, its value with the #.
+    PrivateName,
+
     LeftBrace,
     RightBrace,
     LeftParen,
