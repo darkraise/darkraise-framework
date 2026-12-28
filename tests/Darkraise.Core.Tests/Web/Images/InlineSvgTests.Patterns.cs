@@ -12,6 +12,7 @@ public sealed partial class InlineSvgTests
         + "<pattern id=c width=20 height=20 patternUnits=userSpaceOnUse viewBox='0 0 10 10'><rect width=5 height=5 /></pattern>"
         + "<pattern id=d width=20 height=20 patternUnits=userSpaceOnUse patternTransform='translate(5 0) scale(2)'><rect width=10 height=10 /></pattern>"
         + "<pattern id=e href='#a' width=40 />"
+        + "<pattern id=far x=-40000000 width=50 height=50 patternUnits=userSpaceOnUse><rect width=10 height=10 /></pattern>"
         + "<pattern id=nothing width=0 height=20 patternUnits=userSpaceOnUse><rect width=10 height=10 /></pattern>"
         + "<pattern id=tiny width=.1 height=.1 patternUnits=userSpaceOnUse><rect width=10 height=10 /></pattern>"
         + "<pattern id=self width=20 height=20 patternUnits=userSpaceOnUse><rect width=9 height=9 fill='url(#self)' /></pattern></svg>";
@@ -24,6 +25,7 @@ public sealed partial class InlineSvgTests
     [InlineData("d", "-20,0 0,0", "20x20 ")]
     [InlineData("e", "-35,-15 5,-15 -35,5 5,5 -35,25 5,25", "40x20 ")]
     [InlineData("self", "0,0 20,0 0,20 20,20", "20x20 ")]
+    [InlineData("far", "0,0", "50x50 ")]
     [InlineData("nothing", "", "")]
     [InlineData("tiny", "", "")]
     public void A_pattern_is_laid_in_tiles_under_the_shape(string id, string places, string size)
@@ -38,6 +40,14 @@ public sealed partial class InlineSvgTests
         Assert.DoesNotContain("<pattern", document, StringComparison.Ordinal);
         Assert.DoesNotContain($"url(#{id})", document, StringComparison.Ordinal);
         Assert.Contains("stroke=\"rgb(255, 0, 0)\"", document, StringComparison.Ordinal);
+    }
+
+    // Its rows alone would be thirty million, more than a float can count one by one.
+    [Fact]
+    public void A_shape_without_a_width_has_no_tiles()
+    {
+        string document = Document(Tiles, "<path d='M0 0V600000000' fill='url(#c)' />");
+        Assert.DoesNotContain("clip-path", document, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -86,6 +86,9 @@ internal sealed partial class InlineSvg
 
         (Vector2 from, Vector2 to) = TilesUnder(box, back, first, size);
         Vector2 count = to - from;
+        // A shape without an area has nothing to fill.
+        if (count.X < 1 || count.Y < 1)
+            return;
         if (!(count.X * count.Y <= MostTiles))
         {
             Report("An SVG pattern has more than 10,000 tiles in a shape: it is not drawn.");
@@ -119,13 +122,14 @@ internal sealed partial class InlineSvg
             (ComputedStyle? around, MarkedShape? marked) = (_around, _marked);
             bool nested = BeginCopy(named);
             (_around, _marked) = (null, null);
-            for (float y = from.Y; y < to.Y; y++)
-            for (float x = from.X; x < to.X; x++)
+            // Counted in whole numbers: far from the origin, one more is the same float.
+            (int columns, int tiles) = ((int)count.X, (int)count.X * (int)count.Y);
+            for (int i = 0; i < tiles && _builder.Length <= Imaging.Svg.SvgDocument.MaxBytes && !IsPastCopies(); i++)
             {
-                if (_builder.Length > Imaging.Svg.SvgDocument.MaxBytes || IsPastCopies())
-                    (x, y) = (to.X, to.Y);
-                else
-                    WriteTile(held, first + new Vector2(x, y) * size);
+                _styles.Meter?.Step(1);
+                double x = first.X + ((double)from.X + i % columns) * size.X;
+                double y = first.Y + ((double)from.Y + i / columns) * size.Y;
+                WriteTile(held, new Vector2((float)x, (float)y));
             }
             (_around, _marked) = (around, marked);
             EndCopy(nested);
