@@ -477,6 +477,7 @@ internal sealed partial class DomBindings
         {
             Dictionary<string, IdEntry>? ids = dom.TakeIds();
             dom.TreeChanged(child);
+            dom.TellInserted(parent, child);
             next?.ChildInserted(parent, child);
             dom.Page.NodeInserted();
             Changed(parent, null);
@@ -549,6 +550,7 @@ internal sealed partial class DomBindings
         {
             Dictionary<string, IdEntry>? ids = dom.TakeIds();
             dom.TreeChanged(child);
+            dom.TellRemoved(parent, child, previous);
             next?.ChildRemoved(parent, child, previous);
             dom.Page.NodeRemoved(parent, previous);
             Changed(parent, null);
@@ -567,6 +569,7 @@ internal sealed partial class DomBindings
             Dictionary<string, IdEntry>? ids = dom.TakeIds();
             string? value = element.GetAttributeValue(name);
             dom.AttributeChanged(element, name, oldValue, value);
+            dom.TellAttribute(element, name, oldValue);
             next?.AttributeChanged(element, name, oldValue);
             Changed(element, name);
             if (name.StartsWith("on", StringComparison.OrdinalIgnoreCase))
@@ -596,9 +599,10 @@ internal sealed partial class DomBindings
                 dom.Page.DetailsCame([element]);
         }
 
-        public void CharacterDataChanged(HtmlNode node)
+        public void CharacterDataChanged(HtmlNode node, string? oldValue)
         {
-            next?.CharacterDataChanged(node);
+            dom.TellCharacters(node, oldValue);
+            next?.CharacterDataChanged(node, oldValue);
             if (node is HtmlTextNode text && !ReferenceEquals(text, dom._joined))
                 dom.Page.TextChanged(text);
             Changed(node.ParentNode, null);

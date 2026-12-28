@@ -26,8 +26,9 @@ public sealed class HtmlDocumentType : HtmlNode
         get => _name;
         set
         {
+            var old = _name;
             _name = value;
-            Observer?.CharacterDataChanged(this);
+            Observer?.CharacterDataChanged(this, old);
         }
     }
 
@@ -42,8 +43,9 @@ public sealed class HtmlDocumentType : HtmlNode
         get => _publicId;
         set
         {
+            var old = _publicId;
             _publicId = value;
-            Observer?.CharacterDataChanged(this);
+            Observer?.CharacterDataChanged(this, old);
         }
     }
 
@@ -58,8 +60,9 @@ public sealed class HtmlDocumentType : HtmlNode
         get => _systemId;
         set
         {
+            var old = _systemId;
             _systemId = value;
-            Observer?.CharacterDataChanged(this);
+            Observer?.CharacterDataChanged(this, old);
         }
     }
 

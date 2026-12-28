@@ -272,7 +272,7 @@ Members for fields and lists:
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
 - of the window: `FormData`, `Blob`, `File`, `FileReader`,
-  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`,
+  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`,
   `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
   `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
   `visualViewport`, `crypto.subtle` and `getRandomValues`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
@@ -304,6 +304,10 @@ the same frame, any other size waits for the next one and the window hears of it
 undelivered notifications.`). An `IntersectionObserver` takes `root`, `rootMargin`, `scrollMargin` and `threshold`; it
 compares upright boxes, so what a rotated clip leaves is approximate, and `trackVisibility` and `delay` do nothing. What a
 closed `details` hides is neither in view nor measured.
+
+`MutationObserver` hears of `childList`, `attributes` and `characterData` with their old values, of a node or its
+`subtree`, one record for all that one call puts in and takes out, in a microtask in the order the observers were made. A
+node that left a watched subtree is heard until then. What an observer watches is held until it disconnects.
 
 `CSS.supports` answers for what this renderer reads, not for what Chrome does. An idle callback runs in the time an update
 has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto` has `randomUUID` alone, from

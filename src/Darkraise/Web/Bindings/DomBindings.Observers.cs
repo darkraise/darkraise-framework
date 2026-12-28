@@ -32,6 +32,7 @@ internal sealed partial class DomBindings
     {
         AddResizeObserver();
         AddSightObserver();
+        AddMutationObserver();
     }
 
     // The function an observer calls.
@@ -187,6 +188,7 @@ internal sealed partial class DomBindings
             tracer.Visit(observer);
         foreach (DomObserver observer in _sighting)
             tracer.Visit(observer);
+        TraceMutations(tracer);
     }
 
     // ResizeObserver.

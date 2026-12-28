@@ -559,9 +559,24 @@ internal sealed partial class DomBindings
     // The microtask checkpoint after a callback, unless a script is still running around it.
     internal void Checkpoint()
     {
-        if (!Realm.Interpreter.IsRunning && Engine.RunMicrotasks() is { } late)
+        // The error event of a job that failed comes back here, and the jobs after it wait for its end.
+        if (Realm.Interpreter.IsRunning || _isInCheckpoint)
+            return;
+        ScriptError? late;
+        _isInCheckpoint = true;
+        try
+        {
+            late = Engine.RunMicrotasks();
+        }
+        finally
+        {
+            _isInCheckpoint = false;
+        }
+        if (late is not null)
             Failed(late);
     }
+
+    private bool _isInCheckpoint;
 
     // An error no script caught: the window's error event first, whose cancelling keeps it out of the report.
     internal void Failed(ScriptError error)

@@ -1470,9 +1470,9 @@ public sealed class StyleEngine : IDisposable
             engine.OnAttributeChanged(element, name, oldValue);
         }
 
-        public void CharacterDataChanged(HtmlNode node)
+        public void CharacterDataChanged(HtmlNode node, string? oldValue)
         {
-            Next?.CharacterDataChanged(node);
+            Next?.CharacterDataChanged(node, oldValue);
             engine.OnCharacterDataChanged(node);
         }
     }

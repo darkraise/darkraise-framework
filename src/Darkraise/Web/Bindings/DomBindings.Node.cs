@@ -265,14 +265,13 @@ internal sealed partial class DomBindings
             }
             if (text.NextSibling is not HtmlTextNode)
                 continue;
+            int length = text.Text.Length;
             var whole = new System.Text.StringBuilder(text.Text);
-            while (text.NextSibling is HtmlTextNode next)
+            for (HtmlNode? next = text.NextSibling; next is HtmlTextNode joined; next = next.NextSibling)
             {
                 Heap.Step();
-                Heap.Allocate(2L * next.Text.Length);
-                Page.TextJoined(text, whole.Length, next);
-                whole.Append(next.Text);
-                parent.RemoveChild(next);
+                Heap.Allocate(2L * joined.Text.Length);
+                whole.Append(joined.Text);
             }
             Heap.Allocate(Heap.StringBytes(whole.Length));
             _joined = text;
@@ -283,6 +282,13 @@ internal sealed partial class DomBindings
             finally
             {
                 _joined = null;
+            }
+            while (text.NextSibling is HtmlTextNode next)
+            {
+                Heap.Step();
+                Page.TextJoined(text, length, next);
+                length += next.Text.Length;
+                parent.RemoveChild(next);
             }
         }
     }
@@ -559,10 +565,12 @@ internal sealed partial class DomBindings
     // Replaces a node's children with one node, or none.
     private void ReplaceAll(HtmlNode parent, HtmlNode? node)
     {
+        using ChildChange? change = BeginChange(parent, node, null, null);
         if (parent is HtmlElement { LocalName: "select" or "optgroup" } list && SelectFieldOf(list) is { } field)
             field.Empty(() => RemoveAll(parent));
         else
             RemoveAll(parent);
+        change?.EndRemoval();
         if (node is not null)
             parent.AppendChild(node);
     }
@@ -590,6 +598,10 @@ internal sealed partial class DomBindings
         CheckInsertion(parent, node, child, method, type);
         if (ReferenceEquals(child, node))
             child = node.NextSibling;
+        using ChildChange? change =
+            node is HtmlDocumentFragment
+                ? BeginChange(parent, node, child is null ? parent.LastChild : child.PreviousSibling, child)
+                : null;
         if (child is null)
             parent.AppendChild(node);
         else
@@ -667,10 +679,11 @@ internal sealed partial class DomBindings
         CheckInsertion(parent, node, child, method, type, replaced: child);
         if (ReferenceEquals(child, node))
             return;
+        node.ParentNode?.RemoveChild(node);
         HtmlNode? reference = child.NextSibling;
-        if (ReferenceEquals(reference, node))
-            reference = node.NextSibling;
+        using ChildChange? change = BeginChange(parent, node, child.PreviousSibling, reference);
         parent.RemoveChild(child);
+        change?.EndRemoval();
         if (reference is null)
             parent.AppendChild(node);
         else
