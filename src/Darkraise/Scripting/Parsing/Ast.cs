@@ -58,6 +58,9 @@ internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isA
 
     public bool IsArrow => Kind == FunctionKind.Arrow;
 
+    // A module's top level, which is run as an async function: it has no `arguments` and no return.
+    public bool IsModule { get; init; }
+
     // Identifiers, patterns, or AssignmentPatterns for those with a default.
     public List<Expression> Parameters { get; } = [];
 
@@ -744,6 +747,16 @@ internal sealed class MemberExpression(Expression @object, string? name, Express
     public bool Optional { get; } = optional;
 
     public override IEnumerable<Node?> Children() => [Object, PrivateName ?? Property];
+}
+
+// import(specifier, options)
+internal sealed class ImportCall(Expression specifier, Expression? options) : Expression
+{
+    public Expression Specifier { get; } = specifier;
+
+    public Expression? Options { get; } = options;
+
+    public override IEnumerable<Node?> Children() => [Specifier, Options];
 }
 
 // #x in o

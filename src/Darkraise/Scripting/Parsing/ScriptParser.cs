@@ -10,18 +10,7 @@ internal static class ScriptParser
         ArgumentNullException.ThrowIfNull(source);
         limits ??= ScriptLimits.Default;
         if (source.Length > limits.MaxSourceLength)
-        {
-            return new ParseResult(
-                null,
-                new ScriptError(
-                    ScriptErrorKind.Limit,
-                    "RangeError",
-                    $"The script is longer than {limits.MaxSourceLength} characters",
-                    1,
-                    1
-                )
-            );
-        }
+            return new ParseResult(null, TooLong(limits).ToError());
         try
         {
             return new ParseResult(Parser.Parse(source, limits, cancellationToken), null);
@@ -32,16 +21,18 @@ internal static class ScriptParser
         }
     }
 
+    // A module's text as an async function whose parameter is import.meta.
+    public static ScriptProgram ParseModule(string source, ScriptLimits limits, CancellationToken cancellationToken) =>
+        source.Length <= limits.MaxSourceLength ? Parser.ParseModule(source, limits, cancellationToken) : throw TooLong(limits);
+
+    private static ScriptSyntaxException TooLong(ScriptLimits limits) =>
+        new(ScriptErrorKind.Limit, $"The script is longer than {limits.MaxSourceLength} characters", 1, 1);
+
     // An event handler attribute's text as the body of a function.
     public static ScriptProgram ParseHandler(string source, string name, IReadOnlyList<string> parameters, ScriptLimits limits) =>
         source.Length <= limits.MaxSourceLength
             ? Parser.ParseHandler(source, name, parameters, limits, CancellationToken.None)
-            : throw new ScriptSyntaxException(
-                ScriptErrorKind.Limit,
-                $"The script is longer than {limits.MaxSourceLength} characters",
-                1,
-                1
-            );
+            : throw TooLong(limits);
 }
 
 /// <summary>A parsed program, or the error that stopped the parse.</summary>

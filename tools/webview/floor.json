@@ -95,8 +95,7 @@
   },
   "js": {
     "excludedSyntax": [
-      "generator", "async generator", "module", "with", "new Function", "import.meta",
-      "top-level await",
+      "generator", "async generator", "module import", "with", "new Function",
       "regexp flag d", "regexp flag v", "hashbang", "bigint"
     ],
     "builtinObjects": [

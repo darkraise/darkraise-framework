@@ -138,7 +138,7 @@ internal sealed partial class Parser
             if (name is "eval" or "arguments")
                 throw Error("Unexpected eval or arguments in strict mode", identifier);
         }
-        if (name == "await" && (inAsync || _function.InStaticBlock))
+        if (name == "await" && (inAsync || _function.InStaticBlock || _isModule))
             throw Error("Unexpected reserved word", identifier);
         if (lexical && name == "let")
             throw Error("let is disallowed as a lexically bound name", identifier);

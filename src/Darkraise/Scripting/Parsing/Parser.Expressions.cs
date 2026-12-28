@@ -575,10 +575,38 @@ internal sealed partial class Parser
             case TokenKind.Class:
                 return Finish(new ClassExpression(ParseClass(isExpression: true)), start);
             case TokenKind.Import:
-                throw Error("Dynamic import is not supported", _token.Start);
+                return ParseImport();
             default:
                 throw Unexpected(_token);
         }
+    }
+
+    // import(…) or import.meta.
+    private Expression ParseImport()
+    {
+        Token start = _token;
+        Next();
+        if (Eat(TokenKind.Dot))
+        {
+            if (!IsContextual("meta"))
+                throw Unexpected(_token);
+            if (!_isModule)
+                throw Error("Cannot use 'import.meta' outside a module", _token.Start);
+            Next();
+            return Finish(new Identifier(ImportMeta), start);
+        }
+        Expect(TokenKind.LeftParen);
+        if (_token.Kind == TokenKind.RightParen)
+            throw Error("import() requires a specifier", _token.Start);
+        bool allowIn = _allowIn;
+        _allowIn = true;
+        Expression specifier = ParseAssignment();
+        Expression? options = Eat(TokenKind.Comma) && _token.Kind != TokenKind.RightParen ? ParseAssignment() : null;
+        if (options is not null)
+            Eat(TokenKind.Comma);
+        _allowIn = allowIn;
+        Expect(TokenKind.RightParen);
+        return Finish(new ImportCall(specifier, options), start);
     }
 
     // An identifier reference, or the arrow function or async function it starts.
@@ -628,7 +656,7 @@ internal sealed partial class Parser
             throw Error("Unexpected strict mode reserved word", _token.Start);
         if (name == "await")
         {
-            if (_function.InAsync || _function.InStaticBlock)
+            if (_function.InAsync || _function.InStaticBlock || _isModule)
                 throw Error("Unexpected reserved word", _token.Start);
             _function.Await ??= _token.Start;
         }
@@ -904,7 +932,7 @@ internal sealed partial class Parser
             throw Unexpected(keyToken.Kind == TokenKind.EscapedKeyword ? keyToken : _token);
         if (_function.Strict && IsStrictReserved(keyToken.Value!))
             throw Error("Unexpected strict mode reserved word", keyToken.Start);
-        if ((_function.InAsync || _function.InStaticBlock) && keyToken.Value == "await")
+        if ((_function.InAsync || _function.InStaticBlock || _isModule) && keyToken.Value == "await")
             throw Error("Unexpected reserved word", keyToken.Start);
         if (_function.InClassInitializer && keyToken.Value == "arguments")
             throw Error(ArgumentsInInitializer, keyToken.Start);

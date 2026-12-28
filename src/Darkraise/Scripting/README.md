@@ -3,7 +3,7 @@
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
 only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, with
 logical assignment (`??=`, `||=`, `&&=`), numeric separators, class fields, private names and static blocks, and without
-generators, modules, `with`, `eval` or the rest of the syntax after ES2020; such syntax is a
+generators, `with`, `eval` or the rest of the syntax after ES2020; such syntax is a
 `SyntaxError` naming what is not supported.
 
 ## Parsing a script
@@ -64,6 +64,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   apart from its properties.
 - A tagged template is a call whose first argument is its place's array of texts (`TemplateSite`), made once and frozen
   with its `raw`; an escape that means nothing leaves `undefined` there and is an error in any other template.
+- A module (`ScriptEngine.EvaluateModule`, internal) is an async function whose hidden parameter is `import.meta`: exports
+  are checked and dropped, an import from anywhere is an error, and `import()` gives a rejected promise.
 - `Scripting/Runtime` (internal) holds the values and the interpreter: `JsObject` keeps own properties in insertion
   order (array indices first), `JsArray` is dense with holes and turns sparse for a far index or an element with
   attributes, `ScriptFunction` is compiled code with the environment it closes over and, for a method, the object it was

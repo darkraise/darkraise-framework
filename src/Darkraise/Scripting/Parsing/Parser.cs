@@ -22,6 +22,7 @@ internal sealed partial class Parser
     private Scope _scope = null!;
     private FunctionState _function;
     private bool _allowIn = true;
+    private bool _isModule;
 
     // The first thing read that only a pattern may hold, or more than once, not yet taken into one: a `{a = 1}`
     // shorthand initializer, or a second `__proto__: value`.
@@ -89,6 +90,15 @@ internal sealed partial class Parser
     {
         var parser = new Parser(source, limits, cancellationToken);
         ScriptProgram program = parser.ParseHandlerProgram(name, parameters);
+        ScopeResolver.Resolve(program);
+        return program;
+    }
+
+    // A module's text as an async function of import.meta: a program whose only statement is the function.
+    public static ScriptProgram ParseModule(string source, ScriptLimits limits, CancellationToken cancellationToken)
+    {
+        var parser = new Parser(source, limits, cancellationToken) { _isModule = true };
+        ScriptProgram program = parser.ParseModuleProgram();
         ScopeResolver.Resolve(program);
         return program;
     }

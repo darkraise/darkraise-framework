@@ -3,7 +3,7 @@
 `Darkraise.Web` is the webview renderer's page runtime (`docs/dforge/plans/2026-12-17-webview.md`, D4, D5, D11,
 D12 and D13): it loads a local page and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
 `Darkraise.Layout`, and reports what it could not show. It references only the BCL, the renderer's modules,
-`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`. Classic scripts run, with the DOM of
+`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`. Classic scripts and inline modules run, with the DOM of
 [Scripts](#scripts) and the events of [Events](#events).
 
 ## Pages
@@ -202,7 +202,10 @@ ones, each followed by its microtask checkpoint, in one `Darkraise.Scripting` en
 yet. A script that a script makes with `createElement` runs once it is in the document with a text or a `src`: an inline
 one before the call that put it there returns, a local file once it is read, one after the other in the order they were
 put in (`async` is not told apart), with its `load` or `error` event. One that `innerHTML` writes never runs, as in Chrome.
-`type=module` scripts, network scripts and timer code given as a string do not run and are reported. The DOM is in
+An inline `type=module` script runs after the document's other scripts, strict, in a scope of its own with `import.meta.url`
+and top-level `await`; one that imports or exports from another module is reported and gets an `error` event, and does not
+run. `nomodule` scripts are left out, as in Chrome.
+Module files (which Chrome does not load from `file:` either), network scripts and timer code given as a string do not run and are reported. The DOM is in
 `Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
 `Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), `EventTarget`, which a
 script can construct and extend, a wrapper made the first time a script reaches a node and kept on it, and Chrome's

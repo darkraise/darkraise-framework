@@ -1,4 +1,5 @@
 using Darkraise.Scripting;
+using Darkraise.Scripting.Parsing;
 
 namespace Darkraise.Tests.Scripting.Parser;
 
@@ -252,7 +253,8 @@ public sealed class ParserErrorTests
     [InlineData("`\\01`", "Octal escape sequences are not allowed in template strings", 1, 2)]
     [InlineData("tag`a${`\\xg`}`", "Invalid hexadecimal escape sequence", 1, 9)]
     [InlineData("import x from 'y'", "Cannot use import statement outside a module", 1, 1)]
-    [InlineData("import('y')", "Dynamic import is not supported", 1, 1)]
+    [InlineData("import()", "import() requires a specifier", 1, 8)]
+    [InlineData("import.meta", "Cannot use 'import.meta' outside a module", 1, 8)]
     [InlineData("export const a = 1", "Unexpected token 'export'", 1, 1)]
     [InlineData("async function f() { for await (x of y); }", "for await is not supported", 1, 26)]
     public void Syntax_outside_the_supported_subset_is_a_syntax_error(string source, string message, int line, int column)
@@ -298,5 +300,27 @@ public sealed class ParserErrorTests
     public void Sloppy_code_allows_what_annex_b_and_es2020_allow(string source)
     {
         ScriptDump.Program(source);
+    }
+
+    [Theory]
+    [InlineData("return 1", "Illegal return statement")]
+    [InlineData("function f() { await 1 }", "Unexpected reserved word")]
+    [InlineData("let await = 1", "Unexpected reserved word")]
+    [InlineData("({await})", "Unexpected reserved word")]
+    [InlineData("new.target", "new.target expression is not allowed here")]
+    [InlineData("export { nope }", "Export 'nope' is not defined in module")]
+    [InlineData("export { nope as x }; let y", "Export 'nope' is not defined in module")]
+    [InlineData("with (a) {}", "Strict mode code may not include a with statement")]
+    [InlineData("export 1", "Unexpected token 'export'")]
+    [InlineData("let a; export let a", "Identifier 'a' has already been declared")]
+    [InlineData("{ export let b = 1 }", "Unexpected token 'export'")]
+    [InlineData("var x = 010", "Octal literals are not allowed in strict mode.")]
+    [InlineData("export default 1 2", "Unexpected number")]
+    public void A_module_is_checked_as_strict_code_with_await_reserved(string source, string message)
+    {
+        ScriptSyntaxException error = Assert.Throws<ScriptSyntaxException>(() =>
+            ScriptParser.ParseModule(source, ScriptLimits.Default, CancellationToken.None)
+        );
+        Assert.Equal(message, error.Message);
     }
 }

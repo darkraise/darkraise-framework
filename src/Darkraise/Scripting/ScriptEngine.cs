@@ -109,6 +109,50 @@ public sealed class ScriptEngine
         });
     }
 
+    // Runs a module that imports nothing: strict, in a scope of its own, `this` undefined, with import.meta's url. The
+    // result is undefined; `failed` is told of an error after its first await.
+    internal ScriptResult EvaluateModule(string source, string url, object? origin, Action<ScriptError> failed)
+    {
+        if (StoppedBy is not null)
+            return new ScriptResult(JsValue.Undefined, StoppedBy);
+        var script = new ScriptSource(source) { Origin = origin };
+        (ProgramCode? program, ScriptError? error) = Read(
+            () => (Compiler.Compile(ScriptParser.ParseModule(source, Limits, CancellationToken.None), script), null),
+            origin
+        );
+        if (program is null)
+            return new ScriptResult(JsValue.Undefined, error);
+        ScriptError? thrown = null;
+        ScriptResult result = RunTask(() =>
+        {
+            var meta = new JsObject(null);
+            meta.Add("url", url);
+            var body = (JsFunction)_realm.Interpreter.RunProgram(program.Code).AsObject;
+            var promise = (JsPromise)body.Call(JsValue.Undefined, [meta.AsValue()]).AsObject;
+            if (promise.State == PromiseState.Rejected)
+            {
+                promise.IsHandled = true;
+                thrown = ErrorOf(promise.Result, default);
+            }
+            else if (promise.State == PromiseState.Pending)
+            {
+                var onRejected = new NativeFunction(
+                    _realm,
+                    "",
+                    1,
+                    (_, _, arguments) =>
+                    {
+                        failed(ErrorOf(arguments[0], default));
+                        return JsValue.Undefined;
+                    }
+                );
+                _realm.PerformThen(promise, JsValue.Undefined, onRejected.AsValue(), null);
+            }
+            return JsValue.Undefined;
+        });
+        return new ScriptResult(JsValue.Undefined, result.Error ?? thrown);
+    }
+
     // Reads and compiles a script as a task of its own, held to the time and the memory of one: the lexer, the parser, the
     // scope resolver and the compiler count their steps and their nodes on the running task's heap.
     private (ProgramCode? Program, ScriptError? Error) Read(Func<(ProgramCode?, ScriptError?)> read, object? origin)

@@ -104,6 +104,13 @@ internal sealed partial class Compiler
             case MemberExpression member:
                 CompileMember(member);
                 return;
+            case ImportCall import:
+                CompileExpression(import.Specifier);
+                if (import.Options is not null)
+                    CompileEffect(import.Options);
+                Code.At(import.Start);
+                Code.Emit(OpCode.ImportCall, 0);
+                return;
             case PrivateInExpression check:
                 EmitLoad(LocationOf(check.Name.Binding, check.Name.Name), check.Name.Binding, check.Name.Name);
                 CompileExpression(check.Object);

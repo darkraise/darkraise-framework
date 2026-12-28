@@ -74,7 +74,7 @@ public sealed class WindowScriptTests
                     "page.html:5:1",
                     1
                 ),
-                (PageIssueKind.Script, "Module scripts do not run.", "page.html:6:1", 1),
+                (PageIssueKind.Script, "A module script's file is not loaded, so it does not run.", "page.html:6:1", 1),
                 (
                     PageIssueKind.Script,
                     "TypeError: Cannot read properties of undefined (reading 'name')",
@@ -121,5 +121,81 @@ public sealed class WindowScriptTests
             ],
             page.ScriptIssues.Select(item => (item.Message, item.Location))
         );
+    }
+
+    // The order, the values and the messages are Chrome's for this page.
+    [Fact]
+    public void Inline_modules_run_after_the_document_in_a_strict_scope_of_their_own()
+    {
+        using Scripted.Page page = Scripted.OpenHtml(
+            """
+            <!doctype html><html><head>
+            <script>var order = ['classic'], errors = []; onerror = (m, f, l, c, e) => { errors.push(m + '@' + l + ':' + c); };
+            document.addEventListener('DOMContentLoaded', () => order.push('ready'));
+            onload = () => { order.push('load'); };</script>
+            <script type="module">order.push('module 1 ' + (document.body !== null) + ' ' + document.readyState);
+            const local = 1; var hidden = 2; function inner() { return typeof this; }
+            order.push(typeof this, inner(), typeof arguments, String(document.currentScript));
+            try { undeclared = 1; } catch (e) { order.push(e.name); }
+            globalThis.address = typeof import.meta.url;</script>
+            <script nomodule>order.push('nomodule');</script>
+            </head><body>
+            <script type="module" onerror="order.push('importer error')">order.push('never'); import x from './x.js';</script>
+            <script type="module">export const a = 1; export default function () {} export { a as b, late }; let late = 2;
+            order.push('module 2 ' + typeof local + ' ' + typeof hidden + ' ' + typeof inner);
+            await null; order.push('after await'); await new Promise(r => setTimeout(r, 0)); null.late;</script>
+            <script type="module">order.push('module 3'); missing();</script>
+            <script type="module">order.push('module 4');
+            let bad = ;</script>
+            <script type="module">import('bare').catch(e => order.push(e.message)); order.push('module 5');</script>
+            <script>order.push('classic 2');</script>
+            </body></html>
+            """
+        );
+        page.Settle();
+        Assert.Equal(
+            "classic|classic 2|module 1 true interactive|undefined|undefined|undefined|null|ReferenceError|importer error|"
+                + "module 2 undefined undefined undefined|after await|module 3|module 5|"
+                + "Failed to resolve module specifier 'bare'|ready|load",
+            page.Eval("order.join('|')")
+        );
+        Assert.Equal(
+            "Uncaught ReferenceError: missing is not defined@16:47|Uncaught SyntaxError: Unexpected token ';'@18:11|"
+                + "Uncaught TypeError: Cannot read properties of null (reading 'late')@15:87",
+            page.Eval("errors.join('|')")
+        );
+        Assert.Equal("string", page.Eval("address"));
+        Assert.Contains(
+            ("SyntaxError: Modules are not imported, so the module script does not run.", "12:83"),
+            page.ScriptIssues.Select(item => (item.Message, item.Location))
+        );
+    }
+
+    [Fact]
+    public void A_module_that_a_script_inserts_runs_once_that_script_has_ended()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            """
+            var order = [];
+            const script = document.createElement('script');
+            script.type = 'module';
+            script.textContent = "order.push('inserted ' + typeof this)";
+            document.head.append(script);
+            order.push('after insert');
+            """
+        );
+        page.Settle();
+        Assert.Equal("after insert,inserted undefined", page.Eval("order.join()"));
+    }
+
+    [Fact]
+    public void A_module_without_an_end_is_stopped()
+    {
+        using Scripted.Page page = Scripted.OpenHtml(
+            "<!doctype html><script type=module>for (;;) await null;</script>",
+            limits: new WebLimits { Scripts = new ScriptLimits { TaskTimeout = TimeSpan.FromMilliseconds(50) } }
+        );
+        Assert.NotEmpty(page.ScriptIssues);
     }
 }

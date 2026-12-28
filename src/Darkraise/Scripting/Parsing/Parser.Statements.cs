@@ -131,7 +131,7 @@ internal sealed partial class Parser
                 return ParseBreak();
             case TokenKind.Return:
             {
-                if (_function.Function is null || _function.InStaticBlock)
+                if (_function.Function is null or { IsModule: true } || _function.InStaticBlock)
                     throw Error("Illegal return statement", _token.Start);
                 Next();
                 Expression? argument = CanInsertSemicolon() ? null : ParseExpression();
@@ -160,7 +160,7 @@ internal sealed partial class Parser
                     _function.Strict ? "Strict mode code may not include a with statement" : "with statements are not supported",
                     _token.Start
                 );
-            case TokenKind.Import when PeekToken().Kind != TokenKind.LeftParen:
+            case TokenKind.Import when PeekToken().Kind is not (TokenKind.LeftParen or TokenKind.Dot):
                 throw Error("Cannot use import statement outside a module", _token.Start);
             case TokenKind.Export:
                 throw Error("Unexpected token 'export'", _token.Start);

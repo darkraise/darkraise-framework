@@ -154,6 +154,8 @@ internal enum OpCode
     LeaveTry,
     NewRegExp, // [source constant, flags constant] → a new RegExp
 
+    ImportCall, // specifier → a promise rejected with why it is not loaded
+
     Await, // value → (the frame waits) value, rejected
     AwaitResume, // value, rejected → value, or throws it
 

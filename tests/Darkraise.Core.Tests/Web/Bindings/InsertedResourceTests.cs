@@ -49,14 +49,14 @@ public sealed class InsertedResourceTests
             "",
             "onload = () => log('window');"
                 + "for (const src of ['a.js', 'gone.js', 'b.js', '']) document.body.append(told(make('script', { id: 'x', src }), src));"
-                + "document.body.append(make('script', { type: 'module', text: 'log(0)' })); log('first')"
+                + "document.body.append(make('script', { type: 'module', src: 'm.mjs' })); log('first')"
         );
         page.Settle();
         Assert.Equal(["first", " error", "a runs x", "a.js load", "gone.js error", "b runs", "b.js load", "window"], page.Log);
         Assert.Equal(
             [
                 "Script  not loaded: The reference is empty.",
-                "Module scripts do not run.",
+                "A module script's file is not loaded, so it does not run.",
                 "Script gone.js not loaded: The file does not exist.",
                 "Script gone too.js not loaded: The file does not exist.",
             ],

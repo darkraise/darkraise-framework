@@ -124,7 +124,11 @@ internal sealed class ScopeResolver
         foreach (Expression parameter in function.Parameters)
             Visit(parameter);
         Visit(function.Rest);
-        if (!function.IsArrow && (function.BodyScope ?? function.Scope).Find("arguments") is { Kind: BindingKind.Var } declared)
+        if (
+            !function.IsArrow
+            && !function.IsModule
+            && (function.BodyScope ?? function.Scope).Find("arguments") is { Kind: BindingKind.Var } declared
+        )
             // `var arguments` starts as the arguments object.
             function.ArgumentsBinding ??=
                 function.BodyScope is null ? declared
@@ -176,7 +180,12 @@ internal sealed class ScopeResolver
         {
             Scope scope = _scopes[i];
             Binding? binding = scope.Find(name);
-            if (binding is null && name == "arguments" && scope.Kind == ScopeKind.Function && !scope.Function!.IsArrow)
+            if (
+                binding is null
+                && name == "arguments"
+                && scope.Kind == ScopeKind.Function
+                && scope.Function is { IsArrow: false, IsModule: false }
+            )
             {
                 FunctionNode function = scope.Function;
                 binding = function.ArgumentsBinding ??= scope.Add("arguments", BindingKind.Arguments);

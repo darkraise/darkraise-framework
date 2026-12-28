@@ -9,6 +9,9 @@ internal sealed class ScriptSyntaxException(ScriptErrorKind kind, string message
 
     public int Column { get; } = column;
 
+    // A module's import, which no host loads: the module is not wrong, it cannot run.
+    public bool IsImport { get; init; }
+
     public ScriptError ToError() =>
-        new(Kind, Kind == ScriptErrorKind.Limit ? "RangeError" : "SyntaxError", Message, Line, Column);
+        new(Kind, Kind == ScriptErrorKind.Limit ? "RangeError" : "SyntaxError", Message, Line, Column) { IsImport = IsImport };
 }
