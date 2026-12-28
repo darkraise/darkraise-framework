@@ -217,6 +217,16 @@ public sealed partial class WebPage
     // markup is read again. What a layout reads of the attributes is the style engine's to tell.
     private void MarkupChanged(Load page, HtmlElement element, string? attribute)
     {
+        ReadMarkup(page, element, attribute);
+        if (attribute is "class" or "style" or "id" || !page.Styles.ReadsFieldStates)
+            return;
+        HtmlElement? owner = element.LocalName is "option" or "optgroup" ? OptionState.SelectOf(element) : element;
+        if (owner is not null && FieldOf(owner) is { } field)
+            FieldStatesChanged(field);
+    }
+
+    private void ReadMarkup(Load page, HtmlElement element, string? attribute)
+    {
         if (attribute is null)
             _layoutDirty = true;
         if (attribute is "checked" or "name" or "type" or "form")

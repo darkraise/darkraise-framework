@@ -130,6 +130,31 @@ public sealed class WebFieldValidityTests
         }
     }
 
+    // Attributes, content and controls that come and go change what a form is as well as the field.
+    [Theory]
+    [InlineData("i.required = true", "", false)]
+    [InlineData("i.setAttribute('pattern', 'x')", "a", false)]
+    [InlineData("i.type = 'email'", "a", false)]
+    [InlineData("i.setCustomValidity('no')", "", false)]
+    [InlineData("f.append(Object.assign(document.createElement('input'), { required: true, id: 'j' }))", "", false)]
+    [InlineData("s.required = true", "", false)]
+    [InlineData("s.selectedIndex = -1", "", true)]
+    [InlineData("s.remove(0)", "", true)]
+    public void A_form_follows_its_controls(string script, string value, bool required)
+    {
+        using Scripted.Page page = Scripted.Open(
+            $"""
+            <style>form:invalid, fieldset:invalid {'{'} color: rgb(1, 0, 0) {'}'} form {'{'} color: rgb(2, 0, 0) {'}'}</style>
+            <form id=f><fieldset id=g><input id=i value="{value}"><select id=s {(required ? "required" : "")}>
+            {(required ? "<option value=a selected>a</option><option value=''>b</option>" : "<option value=''>a</option>")}
+            </select></fieldset></form>
+            """
+        );
+        Assert.Equal("rgb(2, 0, 0)", page.Eval("getComputedStyle(f).color"));
+        page.Eval($"({script}, 0)");
+        Assert.Equal("true rgb(1, 0, 0)", page.Eval("f.matches(':invalid') + ' ' + getComputedStyle(f).color"));
+    }
+
     // As the patterns of a page are its own, a slow one must not stop it.
     [Fact]
     public void A_pattern_that_backtracks_for_ever_ends()
