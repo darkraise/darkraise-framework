@@ -86,20 +86,34 @@ internal sealed partial class InlineSvg
                 _styles.Meter?.Step(1 + (path?.Length ?? 0) / CharactersPerStep);
                 data.Append(path);
             }
-            if (data.Length == 0 || !IsVisible(part.Style))
+            if (data.Length == 0)
                 continue;
+            Inheritance? has = _has;
+            _has = InheritedIn(part.Element, text);
+            if (!IsVisible(part.Style))
+            {
+                _has = has;
+                continue;
+            }
             _builder.Append("<path");
             Attribute("d", data.ToString());
             foreach (CssProperty property in Paint)
                 if (property.Name != "opacity")
                     Attribute(property.Name, PaintText(part.Style, property));
             WriteHanded(part.Element, part.Style, view, own, isText: true);
+            _has = has;
             if (!IsVisible(_styles.GetComputedStyle(text)))
                 Attribute(Visibility.Name, "visible");
             _builder.Append("/>");
         }
         _builder.Append("</g>");
     }
+
+    // What an element inside a copied text has.
+    private Inheritance? InheritedIn(HtmlElement element, HtmlElement text) =>
+        _has is null || element == text || element.ParentElement is not { } parent
+            ? _has
+            : Inherit(_styles.GetComputedStyle(element), InheritedIn(parent, text)!);
 
     private void ReadText(TextContent content, HtmlElement element, Vector2 view, int depth)
     {

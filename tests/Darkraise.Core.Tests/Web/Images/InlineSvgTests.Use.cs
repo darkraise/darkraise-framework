@@ -1,0 +1,132 @@
+using System.Text.RegularExpressions;
+using Darkraise.Web;
+
+namespace Darkraise.Tests.Web.Images;
+
+// Where and in which colour Chrome 159 draws each of these was read from its pixels.
+public sealed partial class InlineSvgTests
+{
+    private const string Sprite =
+        "<style>.f { fill: blue } .icon { fill: none; stroke: currentColor }</style><svg width=0 height=0>"
+        + "<linearGradient id=g><stop stop-color='#0a0' /></linearGradient><clipPath id=c><rect width=5 height=20 /></clipPath>"
+        + "<symbol id=s viewBox='0 0 10 10'><path d='M0 0h10v10h-10z' /></symbol>"
+        + "<symbol id=cc viewBox='0 0 10 10' fill=currentColor><path d='M0 0h10v10h-10z' /></symbol>"
+        + "<symbol id=nv width=10 height=10><path d='M0 0h30v30h-30z' /></symbol>"
+        + "<g id=dn display=none><rect width=20 height=20 /></g><rect id=r width=20 height=20 class=f />"
+        + "<rect id=gr width=20 height=20 fill='url(#g)' /><rect id=cl width=20 height=20 clip-path='url(#c)' />"
+        + "<svg id=sv width=10 height=10 x=3><rect width=30 height=30 /></svg>"
+        + "<g id=loop><rect width=20 height=20 /><use href='#loop' /></g></svg>";
+
+    [Theory]
+    [InlineData("<use href='#s' x=5 y=5 width=10 height=20 fill=red />", "g|g translate(5 5)|svg 10x20 0 0 10 10 red|path red")]
+    [InlineData("<use href='#s' fill=red />", "g|svg 40x40 0 0 10 10 red|path red")]
+    [InlineData("<use href='#cc' style='color: red' width=20 height=20 />", "g|svg 20x20 0 0 10 10 red|path red")]
+    [InlineData("<use href='#nv' fill=red />", "g|svg 10x10 red|path red")]
+    [InlineData("<use href='#nv' fill=red width=20 height=20 />", "g|svg 20x20 red|path red")]
+    [InlineData("<use href='#sv' x=5 fill=red />", "g|g translate(5 0)|svg 3, 10x10 red|rect 30x30 red")]
+    [InlineData("<use href='#sv' width=20 fill=red />", "g|svg 3, 20x10 red|rect 30x30 red")]
+    [InlineData("<use href='#r' fill=red />", "g|rect 20x20 blue")]
+    [InlineData("<use xlink:href='#r' />", "g|rect 20x20 blue")]
+    [InlineData("<use href='#dn' fill=red />", "g|g none|rect 20x20 red")]
+    [InlineData("<use href='#loop' fill=red />", "g|g|rect 20x20 red")]
+    [InlineData("<use href='#zz' fill=red />", "")]
+    [InlineData("<use href='#r' visibility=hidden />", "g hidden|rect 20x20 blue hidden")]
+    [InlineData("<g fill=red><use href='#s' /></g>", "g|g|svg 40x40 0 0 10 10 red|path red")]
+    public void A_use_element_draws_what_it_names_in_another_svg(string use, string expected)
+    {
+        string document = Document(Sprite, use);
+
+        Assert.DoesNotContain("<use", document, StringComparison.Ordinal);
+        string[] shapes =
+        [
+            .. Regex
+                .Matches(document, "<(\\w+)([^>]*)>")
+                .Skip(1)
+                .Select(match => $"{match.Groups[1].Value} {Told(match.Groups[1].Value, match.Groups[2].Value)}".Trim()),
+        ];
+        Assert.Equal(expected, string.Join('|', shapes));
+
+        static string Told(string name, string tag)
+        {
+            string Of(string attribute) => Regex.Match(tag, $" {attribute}=\"([^\"]*)\"").Groups[1].Value;
+            string size = Of("width") is { Length: > 0 } width ? $"{width}x{Of("height")}" : "";
+            string x = Of("x") is { Length: > 0 } left ? $"{left}," : "";
+            // A group paints nothing itself.
+            string fill =
+                name == "g"
+                    ? ""
+                    : Of("fill") switch
+                    {
+                        "rgb(255, 0, 0)" => "red",
+                        "rgb(0, 0, 255)" => "blue",
+                        _ => "",
+                    };
+            string hidden = Of("visibility") == "hidden" ? "hidden" : "";
+            string transform = Of("transform");
+            string display = Of("display");
+            return string.Join(
+                ' ',
+                new[] { x, size, transform, Of("viewBox"), fill, display, hidden }.Where(part => part.Length > 0)
+            );
+        }
+    }
+
+    [Fact]
+    public void A_copy_inherits_the_strokes_of_its_use_element()
+    {
+        string document = Document(
+            Sprite,
+            "<use class=icon href='#s' style='color: red; stroke-width: 3; stroke-linecap: round' />"
+        );
+
+        string path = Regex.Match(document, "<path[^>]*>").Value;
+        Assert.Contains("fill=\"none\" stroke=\"rgb(255, 0, 0)\" stroke-width=\"3px\"", path, StringComparison.Ordinal);
+        Assert.Contains("stroke-linecap=\"round\"", document, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<use href='#gr' />", "linearGradient id=\"g\"")]
+    [InlineData("<rect width=20 height=20 fill='url(#g)' />", "linearGradient id=\"g\"")]
+    [InlineData("<use href='#cl' />", "clipPath id=\"c\"")]
+    [InlineData("<rect width=20 height=20 clip-path='url(#c)' />", "clipPath id=\"c\"")]
+    public void A_gradient_or_clip_path_of_another_svg_comes_with_the_drawing(string drawing, string definition)
+    {
+        Assert.Matches($"<defs><{definition}[^>]*>.*</defs></svg>$", Document(Sprite, drawing));
+        // Chrome paints nothing with one in an svg that is not displayed.
+        Assert.DoesNotContain(
+            definition,
+            Document(Sprite.Replace("<svg width=0", "<svg style='display: none' width=0", StringComparison.Ordinal), drawing),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void Copies_of_copies_end_at_the_size_a_document_may_have()
+    {
+        string bomb = "<svg width=0 height=0><rect id=u0 width=1 height=1 />";
+        for (int i = 1; i <= 30; i++)
+            bomb += $"<g id=u{i}><use href='#u{i - 1}' /><use href='#u{i - 1}' /></g>";
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load(bomb + "</svg><svg width=40 height=40><use href='#u30' /></svg>", rasterizer);
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            Assert.DoesNotContain(rasterizer.Calls, call => call.Item2.Width == 40);
+            Assert.NotEmpty(page.Report.Items);
+        }
+    }
+
+    // The document drawn for an svg of 40 by 40 pixels after what a page starts with.
+    private static string Document(string before, string drawing)
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load($"{before}<svg width=40 height=40>{drawing}</svg>", rasterizer);
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            return Assert.Single(rasterizer.Calls, call => call.Item2.Width == 40).Item1;
+        }
+    }
+}

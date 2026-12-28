@@ -65,6 +65,7 @@ public sealed class WebImageStore
     private static long _versions;
 
     private readonly SvgTextOutlines _svgText;
+    private readonly SvgTargets _svgTargets;
     private readonly WebPageOptions _options;
     private readonly IWebHost _host;
     private readonly string _baseDirectory;
@@ -99,6 +100,7 @@ public sealed class WebImageStore
     {
         _options = options;
         _svgText = new SvgTextOutlines(options.TextMeasurer);
+        _svgTargets = new SvgTargets(styles);
         _host = host;
         _baseDirectory = baseDirectory;
         _styles = styles;
@@ -285,6 +287,7 @@ public sealed class WebImageStore
             return;
         _scale = scale;
         long paint = ++_paints;
+        _svgTargets.Forget();
         var drawn = new List<Entry>();
         // What the open groups do to the page, and what it was before each opened.
         Matrix3x2 transform = Matrix3x2.Identity;
@@ -744,7 +747,7 @@ public sealed class WebImageStore
             return entry;
         }
         var issues = new List<string>();
-        string text = InlineSvg.Serialize(element, _styles, _svgText, content.Width, content.Height, issues);
+        string text = InlineSvg.Serialize(element, _styles, _svgText, _svgTargets, content.Width, content.Height, issues);
         if (text == entry.SvgText)
             return entry;
         entry.SvgText = text;
