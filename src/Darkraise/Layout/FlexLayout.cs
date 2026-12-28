@@ -115,7 +115,7 @@ internal static class FlexLayout
     }
 
     private static float? Adjust(float? value, bool borderBox, float bp) =>
-        value is { } v && borderBox ? Math.Max(0, v - bp) : value;
+        value is { } v ? Math.Max(0, borderBox ? v - bp : v) : null;
 
     private sealed class Item(LayoutBox box)
     {
@@ -548,7 +548,7 @@ internal static class FlexLayout
                 float transferred = child.Style.Transfer(height, ratio, item.CrossBp, item.MainBp);
                 return Clamp(BlockLayout.AtLeastContent(child, transferred, context), min, max);
             }
-            (float least, float most) = BlockLayout.ContentIntrinsic(child, context);
+            (float least, float most) = BlockLayout.OwnIntrinsic(child, context);
             float fitting =
                 !anonymous && child.Style.IsSizingKeyword(BoxStyles.Width)
                     ? Specified(BoxStyles.Width)!.Value

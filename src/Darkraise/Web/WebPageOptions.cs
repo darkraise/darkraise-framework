@@ -65,6 +65,9 @@ public sealed class WebPageOptions
     // Whether an exception that is no script's stops the scripts instead of reaching the host; null for the process's default.
     internal bool? ContainsScriptFaults { get; init; }
 
+    // Whether a page without scripts of its own has an engine too, for a host that evaluates one in it.
+    internal bool KeepsScriptEngine { get; init; }
+
     // What receives the scripts' console messages, for tests; null drops them.
     internal Action<Darkraise.Scripting.ScriptConsoleLevel, string>? ScriptConsole { get; init; }
 }

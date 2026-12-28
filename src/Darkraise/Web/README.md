@@ -430,3 +430,9 @@ characters, the first 256 different ones kept and the rest counted together), th
 reported blocked, a local one not supported, and the text falls back to the measurer's fonts.
 `scrollbar-width` is not supported: a text area keeps room for a scrollbar of 15 px, where Chrome keeps about 10 for `thin`
 and none for `none`.
+
+## Command
+
+`tests/Darkraise.Web.Command` builds `darkraise-webpage`, which loads a local page as a host does, on any system, and prints
+its boxes, its text, the page as Markdown, a script's value or the report. Its README has the options and exit codes. `tools/webview/layout_fuzz.mjs` compares its boxes with
+Chrome's on random documents (`src/Darkraise/Layout/README.md`, "Compared with Chrome").

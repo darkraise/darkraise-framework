@@ -376,7 +376,7 @@ internal static class GridLayout
         }
 
         private static float? ContentSize(float? value, bool borderBox, float bp) =>
-            value is { } v && borderBox ? Math.Max(0, v - bp) : value;
+            value is { } v ? Math.Max(0, borderBox ? v - bp : v) : null;
 
         // An indefinite size's limit for auto repetitions: the max size, else the min size, which they have to reach.
         private static Room Indefinite(float max, float min) =>
@@ -1120,7 +1120,7 @@ internal static class GridLayout
             }
             if (stretch)
                 return Math.Max(min, Math.Min(Math.Max(0, available), max));
-            (float least, float most) = BlockLayout.ContentIntrinsic(child, context);
+            (float least, float most) = BlockLayout.OwnIntrinsic(child, context);
             return Math.Max(min, Math.Min(Math.Min(Math.Max(least, available), most), max));
         }
 
@@ -1690,6 +1690,7 @@ internal static class GridLayout
             );
             if (item.BaselineShift is { } shift && top is not null && bottom is not null)
                 y = shift + marginTop;
+            child.ItemArea = (areaWidth, areaHeight);
             child.Margin = new BoxEdges(marginTop, marginRight, marginBottom, marginLeft);
             child.X = box.ContentLeft + columns.Tracks[item.Start[Columns]!.Value].Position + x;
             child.Y = box.ContentTop + rows.Tracks[item.Start[Rows]!.Value].Position + y;

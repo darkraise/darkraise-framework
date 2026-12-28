@@ -146,7 +146,7 @@ public sealed partial class WebPage
     // microtask checkpoint.
     private void RunScripts(Load load)
     {
-        if (!_options.RunsScripts || load.Scripts.Count == 0 && !load.HasHandlers)
+        if (!_options.RunsScripts || load.Scripts.Count == 0 && !load.HasHandlers && !_options.KeepsScriptEngine)
             return;
         var scripting = new PageScripting(this, load);
         load.Scripting = scripting;

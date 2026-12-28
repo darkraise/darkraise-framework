@@ -36,6 +36,7 @@ internal sealed class BoxTreeBuilder(
 
     // The slots the spanning cells of the document's tables cover so far.
     private long _spanArea;
+    private ItemScope _around;
 
     internal IReadOnlyList<LayoutIssue> Issues => _issues;
 
@@ -198,7 +199,10 @@ internal sealed class BoxTreeBuilder(
             "table" or "inline-table" => "table",
             _ => "block",
         };
+        ItemScope around = _around;
+        _around = default;
         AddBox(element, style, display, holder, [], depth);
+        _around = around;
         if (holder.Children is not [var box])
             return;
         box.IsOutOfFlow = true;
@@ -262,6 +266,7 @@ internal sealed class BoxTreeBuilder(
             IsOutOfFlow = IsOutOfFlow(style),
             IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
         };
+        box.IsInItem = _around.OfItem(box, into);
         into.Children.Add(box);
         if (display == "list-item")
             AddMarker(element, style, box);
@@ -275,7 +280,10 @@ internal sealed class BoxTreeBuilder(
             box.ChildrenInline = box.Children.Count > 0;
             return;
         }
+        ItemScope around = _around;
+        _around = around.Inside(box);
         AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
+        _around = around;
         if (
             name == "fieldset"
             && box.Part == TablePart.None
@@ -443,11 +451,72 @@ internal sealed class BoxTreeBuilder(
         table.Table = TableLayout.Build(table, Report, ref _spanArea, _budget, columns);
     }
 
+    // Whether a containing block of the boxes being added is a table cell or a flex or grid container: one of those in flow, and
+    // one of those positioned against the nearest positioned box.
+    private readonly record struct ItemScope(bool InFlow, bool Positioned)
+    {
+        internal bool OfItem(LayoutBox box, LayoutBox parent) =>
+            box.Style.PositionScheme() switch
+            {
+                "fixed" => false,
+                "absolute" => Positioned,
+                // What a table holds beside its parts and captions gets a cell.
+                _ => InFlow || parent.Part == TablePart.Table && box.Part != TablePart.Caption,
+            };
+
+        internal ItemScope Inside(LayoutBox box)
+        {
+            bool isInItem =
+                box.IsInItem
+                || box.Part is TablePart.RowGroup or TablePart.Row or TablePart.Cell
+                || box.Part == TablePart.None && (box.Style.IsFlexContainer() || box.Style.IsGridContainer());
+            return new(isInItem, box.Style.PositionScheme() == "static" ? Positioned : isInItem);
+        }
+    }
+
+    // Rows, cells and other table parts outside a table are given an anonymous one, a run of them the same.
+    private void WrapTableParts(LayoutBox box)
+    {
+        if (!box.Children.Exists(IsStray))
+            return;
+        var children = new List<LayoutBox>(box.Children);
+        box.Children.Clear();
+        for (int i = 0; i < children.Count; i++)
+        {
+            if (!IsStray(children[i]))
+            {
+                box.Children.Add(children[i]);
+                continue;
+            }
+            int end = i;
+            for (
+                int next = i + 1;
+                next < children.Count && (IsStray(children[next]) || IsCollapsibleWhiteSpace(children[next]));
+                next++
+            )
+                if (IsStray(children[next]))
+                    end = next;
+            var table = new LayoutBox(BoxKind.Block, box.Style, null)
+            {
+                IsAnonymous = true,
+                Part = TablePart.Table,
+                IsInItem = children[i].IsInItem,
+            };
+            table.Children.AddRange(children[i..(end + 1)]);
+            FixTable(table);
+            box.Children.Add(table);
+            i = end;
+        }
+    }
+
+    private static bool IsStray(LayoutBox box) =>
+        box.Part is not (TablePart.None or TablePart.Table) && box is { IsOutOfFlow: false, IsAnonymous: false };
+
     private static bool IsColumn(LayoutBox box) => box.Part is TablePart.Column or TablePart.ColumnGroup;
 
     // A table, row group or row holds parts of one kind (and captions, in a table): each run of other in-flow
     // children goes into an anonymous part of that kind, unless it is white space alone.
-    private static void FixParts(LayoutBox box, TablePart part)
+    private void FixParts(LayoutBox box, TablePart part)
     {
         var children = new List<LayoutBox>(box.Children);
         box.Children.Clear();
@@ -465,7 +534,7 @@ internal sealed class BoxTreeBuilder(
         Wrap(box, part, run);
     }
 
-    private static void Wrap(LayoutBox parent, TablePart part, List<LayoutBox> run)
+    private void Wrap(LayoutBox parent, TablePart part, List<LayoutBox> run)
     {
         if (run.Count == 0)
             return;
@@ -583,8 +652,9 @@ internal sealed class BoxTreeBuilder(
     // A block container holds either block-level boxes alone or inline-level boxes alone: runs of inline-level boxes
     // among block-level ones go into anonymous blocks, and runs of collapsible white space among them go away.
     // Out-of-flow boxes count as neither.
-    private static void FixChildren(LayoutBox box)
+    private void FixChildren(LayoutBox box)
     {
+        WrapTableParts(box);
         bool anyBlock = false;
         bool anyInline = false;
         foreach (LayoutBox child in box.Children)
@@ -603,10 +673,12 @@ internal sealed class BoxTreeBuilder(
         box.Children.Clear();
         LayoutBox? run = null;
         bool followsBlock = false;
-        foreach (LayoutBox child in children)
+        bool[] startsRun = StartRuns(children);
+        for (int i = 0; i < children.Count; i++)
         {
-            // An out-of-flow box keeps its place: in the inline run it follows, else among the blocks.
-            if (child.IsBlockLevel || (child.IsOutOfFlow && run is null))
+            LayoutBox child = children[i];
+            // An out-of-flow box keeps its place: in the inline run it follows or, an inline one, starts, else among the blocks.
+            if (child.IsBlockLevel || (child.IsOutOfFlow && run is null && !startsRun[i]))
             {
                 Close(box, ref run, IsCollapsibleWhiteSpace);
                 box.Children.Add(child);
@@ -625,6 +697,22 @@ internal sealed class BoxTreeBuilder(
             run.Children.Add(child);
         }
         Close(box, ref run, IsCollapsibleWhiteSpace);
+    }
+
+    // The out-of-flow boxes that were inline and stand before inline content.
+    private static bool[] StartRuns(List<LayoutBox> children)
+    {
+        var starts = new bool[children.Count];
+        bool isBeforeInline = false;
+        for (int i = children.Count - 1; i >= 0; i--)
+        {
+            LayoutBox child = children[i];
+            if (child.IsOutOfFlow)
+                starts[i] = isBeforeInline && child.Style.OriginallyInline;
+            else if (!IsCollapsibleWhiteSpace(child))
+                isBeforeInline = child.IsInlineLevel;
+        }
+        return starts;
     }
 
     // A flex or grid container's children are its items (CSS Flexbox 1 §4, CSS Grid 2 §6): each run of inline-level

@@ -173,6 +173,20 @@ internal sealed class InlineContent
         return ev;
     }
 
+    // The last of the box ends right behind an event that ends its line whatever follows; in front of a block inside an inline,
+    // the inline boxes that start there are on the line too, but behind a br an out-of-flow box is on the next.
+    internal int ForcedEnd(int ev)
+    {
+        int c = Events[ev].Char;
+        ev = OverCloses(ev);
+        if (c + 1 < Flags.Length && IsBlock(c + 1))
+            while (Events[ev + 1] is (var item, < 0) && (Text[c] != '\n' || Items[item].Kind != InlineItemKind.OutOfFlow))
+                ev++;
+        return ev;
+    }
+
+    internal bool IsBlock(int c) => Items[ItemOf[c]].Kind == InlineItemKind.BlockInInline;
+
     // A collapsible space that is all its text has.
     private bool IsLoneSpace(int c)
     {
