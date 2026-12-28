@@ -106,16 +106,17 @@ internal sealed class CssKeyframes(
     internal IReadOnlyList<CssValue?> Easings { get; } = easings;
 
     // The frames that set each longhand, by their offsets and one for each; made when an animation first runs.
-    internal IReadOnlyList<(CssProperty Property, int[] Frames)> Tracks => _tracks ??= MakeTracks();
+    internal IReadOnlyList<(CssProperty Property, int[] Frames)> TracksOf(ISelectorMeter? meter) => _tracks ??= MakeTracks(meter);
 
     private IReadOnlyList<(CssProperty, int[])>? _tracks;
 
-    private List<(CssProperty, int[])> MakeTracks()
+    private List<(CssProperty, int[])> MakeTracks(ISelectorMeter? meter)
     {
         var tracks = new SortedDictionary<int, List<int>>();
         foreach (int frame in Enumerable.Range(0, Frames.Count).OrderBy(i => Frames[i].Offset))
         foreach (CascadeDeclaration declaration in Frames[frame].Block.Items)
         {
+            meter?.Step(1);
             CssParsedDeclaration parsed = declaration.Parsed;
             IEnumerable<CssProperty> set = parsed.Status switch
             {
@@ -694,7 +695,8 @@ internal sealed class CascadeRuleSet
                 if (child is not CssStyleRule frame || KeyframeOffsets(frame.Prelude) is not { } offsets)
                     continue;
                 DeclarationBlock block = Block(frame.Declarations, keyframe: true);
-                if (!Take(FrameBytes * offsets.Count))
+                // A frame stands in the track of each longhand its block sets.
+                if (!Take((FrameBytes + sizeof(int) * (long)block.ValueCount) * offsets.Count))
                     return;
                 CssValue? easing = EasingOf(frame.Declarations);
                 foreach (double offset in offsets)

@@ -156,7 +156,8 @@ internal sealed class StyleMotion
 
     private double Next(RunningMotion motion) =>
         motion.Phase == MotionPhase.New || !motion.IsPaused && double.IsNaN(motion.Start) ? Now
-        : motion.IsPaused || motion.Phase == MotionPhase.After ? double.PositiveInfinity
+        : motion.IsPaused || motion.Phase == MotionPhase.After && motion.Timing.PhaseAt(motion.TimeAt(Now)) == MotionPhase.After
+            ? double.PositiveInfinity
         : motion.Phase == MotionPhase.Before ? motion.Start + motion.Timing.Delay
         : Now + FrameTime;
 
@@ -191,6 +192,9 @@ internal sealed class StyleMotion
             Raise(moving, kind + "run", name, Math.Clamp(-timing.Delay, 0, timing.ActiveDuration));
         if (before < MotionPhase.Active && phase >= MotionPhase.Active)
             Raise(moving, kind + "start", name, Math.Clamp(-timing.Delay, 0, timing.ActiveDuration));
+        // Its style gave one that ended more time.
+        else if (before == MotionPhase.After && phase == MotionPhase.Active)
+            Raise(moving, "animationstart", name, timing.ActiveDuration);
         else if (phase == MotionPhase.Active && iteration > motion.Iteration)
             Raise(moving, "animationiteration", name, iteration * timing.Duration);
         if (before != MotionPhase.After && phase == MotionPhase.After)
@@ -344,7 +348,7 @@ internal sealed class StyleMotion
                 continue;
             CssKeyframes keyframes = animation.Keyframes;
             values ??= [];
-            foreach ((CssProperty property, int[] frames) in keyframes.Tracks)
+            foreach ((CssProperty property, int[] frames) in keyframes.TracksOf(meter))
             {
                 meter?.Step(1 + frames.Length / 16);
                 // The frames around the time; one that is missing at an end is what the property has without this animation.
@@ -378,7 +382,11 @@ internal sealed class StyleMotion
                     continue;
                 }
                 CssValue? easing = (from >= 0 ? keyframes.Easings[from] : null) ?? animation.Easing;
-                double part = EasingFunction.Ease(easing, (progress - start) / (end - start));
+                double part = EasingFunction.Ease(
+                    easing,
+                    (progress - start) / (end - start),
+                    animation.Timing.IsBeforeStart(animation.TimeAt(Now))
+                );
                 MotionValue left = Of(from);
                 MotionValue right = Of(to);
                 values[property] =
@@ -523,7 +531,11 @@ internal sealed class StyleMotion
                 _count--;
                 continue;
             }
-            double part = EasingFunction.Ease(transition.Easing, progress);
+            double part = EasingFunction.Ease(
+                transition.Easing,
+                progress,
+                transition.Timing.IsBeforeStart(transition.TimeAt(Now))
+            );
             var from = new MotionValue(transition.From, style);
             var to = new MotionValue(transition.Target, style);
             (values ??= [])[transition.Property] =

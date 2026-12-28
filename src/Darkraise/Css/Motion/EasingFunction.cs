@@ -8,15 +8,17 @@ internal static class EasingFunction
     // Below what a colour or a pixel shows, at any size a page has.
     private const double Precision = 1e-9;
 
-    internal static double Ease(CssValue? easing, double x) =>
+    // Before is whether the time is still before what it eases, or after it on the way back: a step at its start is yet to
+    // come then (CSS Easing 2 §2.3.1).
+    internal static double Ease(CssValue? easing, double x, bool before = false) =>
         easing switch
         {
             CssKeyword { Name: "linear" } => x,
             CssKeyword { Name: "ease-in" } => Bezier(0.42, 0, 1, 1, x),
             CssKeyword { Name: "ease-out" } => Bezier(0, 0, 0.58, 1, x),
             CssKeyword { Name: "ease-in-out" } => Bezier(0.42, 0, 0.58, 1, x),
-            CssKeyword { Name: "step-start" } => Steps(1, "start", x),
-            CssKeyword { Name: "step-end" } => Steps(1, "end", x),
+            CssKeyword { Name: "step-start" } => Steps(1, "start", x, before),
+            CssKeyword { Name: "step-end" } => Steps(1, "end", x, before),
             CssFunctionValue { Name: "cubic-bezier", Arguments: var a } => Bezier(
                 Number(a[0]),
                 Number(a[1]),
@@ -27,7 +29,8 @@ internal static class EasingFunction
             CssFunctionValue { Name: "steps", Arguments: var a } => Steps(
                 Number(a[0]),
                 a.Count > 1 && a[1] is CssKeyword position ? position.Name : "end",
-                x
+                x,
+                before
             ),
             CssFunctionValue { Name: "linear", Arguments: var points } => Linear(points, x),
             _ => Bezier(0.25, 0.1, 0.25, 1, x),
@@ -64,11 +67,13 @@ internal static class EasingFunction
     private static double Slope(double p1, double p2, double t) =>
         (3 * (1 - 3 * p2 + 3 * p1) * t + 2 * (3 * p2 - 6 * p1)) * t + 3 * p1;
 
-    private static double Steps(double count, string position, double x)
+    private static double Steps(double count, string position, double x, bool before)
     {
         double step = Math.Floor(x * count + Precision);
         if (position is "start" or "jump-start" or "jump-both")
             step++;
+        if (before && x * count % 1 == 0)
+            step--;
         double jumps = position switch
         {
             "jump-none" => count - 1,

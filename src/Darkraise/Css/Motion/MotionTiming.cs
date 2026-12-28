@@ -51,6 +51,17 @@ internal readonly record struct MotionTiming(
         return backwards ? 1 - progress : progress;
     }
 
+    // Whether the time is at a start that has not come yet, seen the way the values go.
+    internal bool IsBeforeStart(double time) =>
+        PhaseAt(time) switch
+        {
+            MotionPhase.Before => !Reversed,
+            MotionPhase.After => IsBackwardsAtEnd,
+            _ => false,
+        };
+
+    private bool IsBackwardsAtEnd => Alternates ? (Math.Ceiling(Iterations) % 2 == 0) != Reversed : Reversed;
+
     // The whole iterations gone by.
     internal double IterationAt(double time) => Duration == 0 ? 0 : Math.Floor(Math.Max(0, time - Delay) / Duration);
 }

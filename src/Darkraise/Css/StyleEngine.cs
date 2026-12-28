@@ -603,8 +603,6 @@ public sealed class StyleEngine : IDisposable
         // What a first restyle got to stands when its meter ends it.
         if (_styles.Count == 0)
             _styles = styles;
-        if (_removed)
-            CancelRemoved();
         if (_document.DocumentElement is { } root)
             StyleTree(root, styles);
         _styles = styles;
@@ -705,21 +703,6 @@ public sealed class StyleEngine : IDisposable
     private static bool Is(ComputedStyle style, CssProperty property, string keyword) =>
         style.Get(property) is CssKeyword { Name: var name } && name == keyword;
 
-    private bool _removed;
-
-    private void CancelRemoved()
-    {
-        _removed = false;
-        if (_motion is not { } motion)
-            return;
-        foreach (HtmlElement element in motion.Elements.Select(moving => moving.Element).ToList())
-        {
-            Context.Meter?.Step(1);
-            if (!IsConnected(element))
-                motion.Cancel(element);
-        }
-    }
-
     // An element's style with its animations and transitions as they are at the last frame. Before is the style it had when
     // this is a change of its own, which may start transitions, and null when only the clock moved.
     private ComputedStyle Moved(
@@ -776,6 +759,9 @@ public sealed class StyleEngine : IDisposable
         if (motion.TransitionValues(moving, style, Context.Meter) is { } passing)
             style = Finish(Cascade(input, null, animated, passing), input.Parent, isRoot, pseudo);
         motion.Settle(moving);
+        // What the button of a file input inherits moves as well.
+        if (basis.FileButton is not null && !ReferenceEquals(style, basis))
+            style.FileButton = PseudoStyle(element, CssPseudoElement.FileSelectorButton, style, out _);
         return style;
     }
 
@@ -1283,6 +1269,12 @@ public sealed class StyleEngine : IDisposable
             bytes += CopyBytes * (2L + 4 * (moving.Animations.Count + moving.Transitions.Count));
             if (moving.Basis is { } basis)
                 Count(basis);
+            if (moving.Input.Parent is { } parent)
+                Count(parent);
+            foreach (RunningTransition transition in moving.Transitions)
+            foreach (CssValue end in (CssValue[])[transition.From, transition.Target, transition.ReversingStart])
+                if (seen.Add(end))
+                    bytes += CssMemory.Of(end);
             foreach (ComputedStyle frame in moving.Animations.SelectMany(animation => animation.FrameStyles.Values))
                 Count(frame);
             if (bytes > cap)
@@ -1548,7 +1540,6 @@ public sealed class StyleEngine : IDisposable
 
     private void OnChildRemoved(HtmlNode parent, HtmlNode child)
     {
-        _removed |= _motion is not null;
         if (!IsConnected(parent))
             return;
         if (child is HtmlElement removed)
@@ -1588,6 +1579,7 @@ public sealed class StyleEngine : IDisposable
 
     private void Forget(HtmlElement element)
     {
+        _motion?.Cancel(element);
         _styles.Remove(element);
         _dirty.Remove(element);
         _countedStyles.Remove(element);

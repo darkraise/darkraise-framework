@@ -270,6 +270,73 @@ public sealed class WebMotionTests
         Assert.Equal(0, motion.Count);
     }
 
+    // Chrome 150's events: one moved in the tree starts anew, and one given more time after its end goes on.
+    [Theory]
+    [InlineData("o.prepend(a)", "a animationcancel k 0.05|a animationstart k 0")]
+    [InlineData("a.style.animationPlayState = 'running'", "")]
+    public void An_animation_starts_anew_when_its_element_is_moved(string script, string events)
+    {
+        using Scripted.Page page = Open(
+            "#a { animation: k 1s } @keyframes k { to { left: 9px } }",
+            "<div id=o></div><div id=a></div>"
+        );
+        Start(page);
+        Run(page, 50);
+        page.Eval("take()");
+        page.Eval($"({script}, 0)");
+        Start(page);
+        Run(page, 50);
+        Assert.Equal(events, page.Eval("take()"));
+    }
+
+    [Fact]
+    public void An_animation_given_more_time_goes_on()
+    {
+        using Scripted.Page page = Open("#a { animation: k .1s 1 } @keyframes k { to { left: 9px } }", "<div id=a></div>");
+        Start(page);
+        Run(page, 200);
+        Assert.Equal("a animationstart k 0|a animationend k 0.1", page.Eval("take()"));
+        Assert.Null(page.View.NextWake);
+        page.Eval("a.style.animationIterationCount = '3'");
+        page.View.Update();
+        Assert.NotNull(page.View.NextWake);
+        Run(page, 200);
+        Assert.Equal("a animationstart k 0.3|a animationend k 0.3", page.Eval("take()"));
+        Assert.Null(page.View.NextWake);
+    }
+
+    [Fact]
+    public void The_button_of_a_file_input_moves_with_what_it_inherits()
+    {
+        using Scripted.Page page = Open(
+            "#a { color: rgb(0, 0, 0); transition: color .1s linear } #a.w { color: rgb(200, 0, 0) } ::file-selector-button { color: inherit }",
+            "<input type=file id=a>"
+        );
+        page.Eval("a.className = 'w'");
+        Start(page);
+        Run(page, 50);
+        Assert.Equal(
+            "rgb(100, 0, 0) rgb(100, 0, 0)",
+            page.Eval("cs(a, 'color') + ' ' + cs(a, 'color', '::file-selector-button')")
+        );
+        Assert.NotNull(page.View.Styles!.StyleOf(WebInteraction.Element(page.View, "#a"))!.FileButton);
+    }
+
+    // A frame for each offset and a value for each declaration: a few hundred kilobytes that ask for gigabytes.
+    [Fact]
+    public void Keyframes_of_many_offsets_and_declarations_are_held_to_the_sheets_memory()
+    {
+        string offsets = string.Join(',', Enumerable.Repeat("0%", 50_000));
+        string declarations = string.Concat(Enumerable.Repeat("color:red;", 20_000));
+        using Scripted.Page page = Open(
+            "#a { animation: k 1s infinite } @keyframes k {" + offsets + "{" + declarations + "} }",
+            "<div id=a></div>"
+        );
+        Start(page);
+        Assert.Contains(page.View.Report.Items, item => item.Kind == PageIssueKind.Limit);
+        Assert.Equal(0, page.View.Styles!.Motion!.Count);
+    }
+
     // Each way back starts on the value shown, whose formula must not grow.
     [Fact]
     public void A_transition_turned_back_for_ever_keeps_a_short_value()
