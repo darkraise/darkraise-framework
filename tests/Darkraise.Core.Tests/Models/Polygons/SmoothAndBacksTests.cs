@@ -110,6 +110,26 @@ public sealed class SmoothAndBacksTests
     }
 
     [Fact]
+    public void AFaceHiddenAtItsMiddleAlone_GetsItsBack()
+    {
+        // A block right behind the middle of a sheet: a quarter of the way in from a corner nothing hides it.
+        PolygonMesh sheet = Scaled(Grid(1, 1), 1);
+        Vector3 middle = sheet.Points.ToArray().Aggregate((a, b) => a + b) / 4;
+        PolygonMesh block = Scaled(Cube(), 0.1f, middle - new Vector3(0, 0, 0.1002f));
+
+        PolygonMesh made = new BacksStep(
+            0.0001f,
+            24,
+            1,
+            [
+                [],
+            ]
+        ).Run(Together(sheet, block));
+
+        Assert.Equal(1 + 6 + 1, made.Sizes.Length);
+    }
+
+    [Fact]
     public void ATwin_LiesTheOffsetBehind_LooksBack_AndHasAllThatItsFaceHas()
     {
         // A bent strip: its two faces stand at 90 degrees, so that their shared points go farther.

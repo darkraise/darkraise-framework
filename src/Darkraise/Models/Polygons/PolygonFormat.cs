@@ -405,7 +405,8 @@ public static class PolygonFormat
         away shows that it can be seen.
           do             "backs"
           offset         0.000001 to 1, how far behind its face a twin lies, in metres. It has to be there
-          rays           1 to 1024, how many leave each face; 24 when missing
+          rays           1 to 1024, how many leave each face at its middle and, when none of them gets away, halfway to each
+                         of its corners; 24 when missing
           reach          how far a ray looks, in metres; 2 when missing
           poses          [{ "bone": ["z", 40], … }, …]: poses in which is looked too, each a set of turns as in the step pose,
                          from the rest; {} is the rest itself. [{}] when missing; a file has up to 64 poses

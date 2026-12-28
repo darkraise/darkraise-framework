@@ -71,7 +71,10 @@ internal static class BackFaces
         return [.. open.Where((_, i) => seen[i])];
     }
 
-    /// <summary>Whether a ray from the middle of a face's back gets away.</summary>
+    /// <summary>
+    /// Whether a ray gets away from a face's back: from its middle or, because a large face may be hidden there alone, from
+    /// halfway to one of its corners.
+    /// </summary>
     private static bool IsSeen(
         MeshSurfaceIndex surface,
         ReadOnlySpan<int> face,
@@ -86,12 +89,16 @@ internal static class BackFaces
         Double3 middle = default;
         foreach (int point in face)
             middle += new Double3(points[point]) * (1.0 / face.Length);
-        Vector3 from = (middle + (back * OffTheFace)).ToSingle();
         (Double3 side, Double3 up) = RayShade.Across(back);
-        foreach (Double3 ray in rays)
+        for (int place = -1; place < face.Length; place++)
         {
-            if (surface.Meets(from, ((side * ray.X) + (up * ray.Y) + (back * ray.Z)).ToSingle(), reach, reach) == 0)
-                return true;
+            Double3 on = place < 0 ? middle : (middle + new Double3(points[face[place]])) * 0.5;
+            Vector3 from = (on + (back * OffTheFace)).ToSingle();
+            foreach (Double3 ray in rays)
+            {
+                if (surface.Meets(from, ((side * ray.X) + (up * ray.Y) + (back * ray.Z)).ToSingle(), reach, reach) == 0)
+                    return true;
+            }
         }
 
         return false;

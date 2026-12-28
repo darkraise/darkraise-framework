@@ -202,7 +202,10 @@ public enum PolygonOver
 /// piece with an open edge from whose back a ray gets away, at rest or in a pose.
 /// </summary>
 /// <param name="Offset">How far behind its face a twin lies, in metres.</param>
-/// <param name="Rays">How many rays leave the back of a face, spread over half a sphere.</param>
+/// <param name="Rays">
+/// How many rays leave the back of a face at its middle, spread over half a sphere; when none gets away, as many more leave
+/// it halfway to each of its corners.
+/// </param>
 /// <param name="Reach">How far a ray looks, in metres; what is farther away hides nothing.</param>
 /// <param name="Poses">The poses in which is looked, each from the rest; one without turns is the rest.</param>
 [Experimental("DRMODEL001")]
