@@ -164,3 +164,59 @@ public enum PolygonFaceRule
     /// <summary>When for every corner the bone it goes with most is one of them.</summary>
     Main,
 }
+
+/// <summary>Gives the mesh normals that are smooth but where two faces meet at more than an angle.</summary>
+/// <param name="Angle">The angle between the ways the faces look, in degrees.</param>
+/// <param name="Over">Marks over whose faces all is smooth, and whether an edge needs both its faces in it for that.</param>
+[Experimental("DRMODEL001")]
+public sealed record SmoothStep(double Angle, IReadOnlyList<KeyValuePair<string, PolygonOver>> Over) : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "smooth";
+
+    /// <inheritdoc/>
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => NormalSmoothing.Smooth(mesh, this, cancellationToken);
+}
+
+/// <summary>Which edges of marked faces count.</summary>
+[Experimental("DRMODEL001")]
+public enum PolygonOver
+{
+    /// <summary>Those between two of them.</summary>
+    Both,
+
+    /// <summary>Those with one of them on a side at least.</summary>
+    Either,
+}
+
+/// <summary>
+/// Gives faces a twin a little behind them that looks the other way, so that they are seen from behind too: every face of a
+/// piece with an open edge from whose back a ray gets away, at rest or in a pose.
+/// </summary>
+/// <param name="Offset">How far behind its face a twin lies, in metres.</param>
+/// <param name="Rays">How many rays leave the back of a face, spread over half a sphere.</param>
+/// <param name="Reach">How far a ray looks, in metres; what is farther away hides nothing.</param>
+/// <param name="Poses">The poses in which is looked, each from the rest; one without turns is the rest.</param>
+[Experimental("DRMODEL001")]
+public sealed record BacksStep(float Offset, int Rays, float Reach, IReadOnlyList<IReadOnlyList<PolygonTurn>> Poses) : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "backs";
+
+    /// <inheritdoc/>
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        BackFaces.Give(
+            mesh,
+            this,
+            limits ?? PolygonLimits.Default,
+            new ParallelOptions { CancellationToken = cancellationToken }
+        );
+}

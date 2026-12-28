@@ -37,6 +37,8 @@ public sealed class PolygonFormatTests
             ("Step cut", PolygonFormat.CutKeys),
             ("Step pose", PolygonFormat.PoseKeys),
             ("Keys of an aim", PolygonFormat.AimKeys),
+            ("Step smooth", PolygonFormat.SmoothKeys),
+            ("Step backs", PolygonFormat.BacksKeys),
             ("Step mark", PolygonFormat.MarkingKeys),
         ];
 
@@ -57,6 +59,7 @@ public sealed class PolygonFormatTests
         Assert.Contains($"1 to {limits.MaxRays}, how many", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"64 to {limits.MaxTexels}, a multiple of 4", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"up to {limits.MaxViews} pictures", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"a file has up to {limits.MaxPoses} poses", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"Up to {limits.MaxKept} are kept", PolygonFormat.Page, StringComparison.Ordinal);
     }
 

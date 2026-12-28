@@ -116,16 +116,7 @@ public static class Subdivision
     )
     {
         double least = Math.Cos(double.DegreesToRadians(creases.Angle));
-        (ReadOnlyMemory<bool> Faces, double Crease)[] soft =
-        [
-            .. creases.Soft.Select(one =>
-                (
-                    mesh.Marks.FirstOrDefault(mark => mark.Name == one.Key)?.Faces
-                        ?? throw new MalformedFileException($"no faces are marked '{one.Key}'"),
-                    one.Value
-                )
-            ),
-        ];
+        (ReadOnlyMemory<bool> Faces, double Crease)[] soft = [.. creases.Soft.Select(one => (mesh.Marked(one.Key), one.Value))];
         double[] sharp = new double[graph.EdgeEnds.Count];
         int[] seen = new int[sharp.Length];
         Array.Fill(seen, -1);

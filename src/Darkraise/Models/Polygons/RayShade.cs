@@ -135,12 +135,14 @@ public static class RayShade
     }
 
     /// <summary>Rays spread evenly over half a sphere around +Z.</summary>
-    private static Double3[] Spread(int count)
+    /// <param name="count">How many.</param>
+    /// <param name="fromRim">Whether the first lies nearest to the rim, and not to the middle.</param>
+    internal static Double3[] Spread(int count, bool fromRim = false)
     {
         var rays = new Double3[count];
         for (int i = 0; i < count; i++)
         {
-            double z = 1 - ((i + 0.5) / count);
+            double z = fromRim ? (i + 0.5) / count : 1 - ((i + 0.5) / count);
             double off = Math.Sqrt(Math.Max(0, 1 - (z * z)));
             (double sin, double cos) = Math.SinCos(i * GoldenAngle);
             rays[i] = new Double3(off * cos, off * sin, z);
@@ -150,7 +152,7 @@ public static class RayShade
     }
 
     /// <summary>Two directions across a normal and each other, the second as near to straight up as it can be.</summary>
-    private static (Double3 Side, Double3 Up) Across(Double3 normal)
+    internal static (Double3 Side, Double3 Up) Across(Double3 normal)
     {
         if (Math.Abs(normal.X) + Math.Abs(normal.Y) < Upright)
         {
@@ -163,7 +165,8 @@ public static class RayShade
         return (Double3.Cross(up, normal), up);
     }
 
-    private static uint[] Triangles(PolygonMesh mesh, CancellationToken cancellationToken)
+    /// <summary>The faces cut into triangles, by the numbers of their points.</summary>
+    internal static uint[] Triangles(PolygonMesh mesh, CancellationToken cancellationToken)
     {
         ReadOnlySpan<int> corners = mesh.Corners.Span;
         ReadOnlySpan<Vector3> points = mesh.Points.Span;

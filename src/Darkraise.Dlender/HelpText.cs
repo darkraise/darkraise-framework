@@ -81,7 +81,8 @@ internal static class HelpText
             (one thing out of a row), turn, weld (joins points), mend (closes holes, takes fins), turnOut (faces outwards),
             keep and bake (the look of the mesh as it was, as pictures for what became of it), unwrap (a place for every
             triangle on one sheet), place (height and floor); for a mesh with bones bones (drops, merges, renames and adds
-            them), pose (bends the mesh), cut (takes pieces out) and mark (marks faces for a later step).
+            them), pose (bends the mesh), cut (takes pieces out), mark (marks faces for a later step), smooth (normals by
+            angle) and backs (faces seen from behind get a twin).
             dlender format mesh explains every key and shows a whole small file.
             --out-mesh <file>    the mesh as a mesh file again, without steps
             --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres; one with bones brings

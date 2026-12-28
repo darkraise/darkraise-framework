@@ -29,6 +29,17 @@ public sealed class PolygonStepSkinTests
         [typeof(BonesStep)] = new BonesStep([], 0, [], [], [], []),
         [typeof(PoseStep)] = new PoseStep([], [new PolygonTurn("foot", 'z', 90)]),
         [typeof(CutStep)] = new CutStep([new PolygonRect(0, 0, 0.5, 1)]),
+        [typeof(SmoothStep)] = new SmoothStep(30, []),
+        // The box is closed, so no face gets a twin.
+        [typeof(BacksStep)] = new BacksStep(
+            0.01f,
+            8,
+            2,
+            [
+                [],
+                [new PolygonTurn("head", 'x', 20)],
+            ]
+        ),
         [typeof(MarkStep)] = new MarkStep("m") { Bones = ["head"] },
     };
 

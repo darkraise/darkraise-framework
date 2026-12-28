@@ -49,6 +49,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         "cut",
         "pose",
         "mark",
+        "smooth",
+        "backs",
     ];
 
     /// <summary>The pictures it asks for; none for the usual one.</summary>
@@ -593,9 +595,11 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             json.WriteBoolean("rest", true);
         }
 
-        void WriteTurns(string key, IReadOnlyList<PolygonTurn> turns)
+        void WriteTurns(string? key, IReadOnlyList<PolygonTurn> turns)
         {
-            json.WriteStartObject(key);
+            if (key is not null)
+                json.WritePropertyName(key);
+            json.WriteStartObject();
             foreach (PolygonTurn turn in turns)
             {
                 json.WriteStartArray(turn.Bone);
@@ -715,6 +719,22 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     break;
                 case MarkStep mark:
                     WriteMark(mark);
+                    break;
+                case SmoothStep smooth:
+                    json.WriteNumber("angle", smooth.Angle);
+                    json.WriteStartObject("over");
+                    foreach ((string mark, PolygonOver sides) in smooth.Over)
+                        json.WriteString(mark, sides == PolygonOver.Both ? "both" : "either");
+                    json.WriteEndObject();
+                    break;
+                case BacksStep backs:
+                    json.WriteNumber("offset", backs.Offset);
+                    json.WriteNumber("rays", backs.Rays);
+                    json.WriteNumber("reach", backs.Reach);
+                    json.WriteStartArray("poses");
+                    foreach (IReadOnlyList<PolygonTurn> pose in backs.Poses)
+                        WriteTurns(null, pose);
+                    json.WriteEndArray();
                     break;
                 case SplitStep split:
                     json.WriteNumber("parts", split.Parts);
@@ -917,6 +937,15 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
         public HashSet<string> Marks { get; } = new(mesh.Marks.Select(mark => mark.Name), StringComparer.Ordinal);
 
+        private int _poses;
+
+        public void AddPoses(FileNode node, int count, PolygonLimits limits)
+        {
+            _poses += count;
+            if (_poses > limits.MaxPoses)
+                throw new ModelLimitExceededException($"{node.Place}: allowed are {limits.MaxPoses} poses in a file");
+        }
+
         public void NeedBones(FileNode node)
         {
             if (Bones.Length == 0)
@@ -1057,6 +1086,22 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             case "mark":
                 node.Allow(PolygonFormat.MarkingKeys);
                 return ReadMark(node, state, limits);
+            case "smooth":
+                node.Allow(PolygonFormat.SmoothKeys);
+                return new SmoothStep(node.Need("angle").Number(0, 180), ReadOver(node.Find("over"), state));
+            case "backs":
+                node.Allow(PolygonFormat.BacksKeys);
+                return new BacksStep(
+                    (float)node.Need("offset").Number(1e-6, 1),
+                    node.Find("rays") is FileNode count ? Whole(count, 1, limits.MaxRays) : 24,
+                    node.Find("reach") is FileNode reach ? (float)reach.Number(1e-6, Largest) : 2,
+                    node.Find("poses") is FileNode poses
+                        ? ReadPoses(poses, state, limits)
+                        :
+                        [
+                            [],
+                        ]
+                );
             default:
                 throw kind.Refuse($"this step is not known; the nearest is '{FileNode.Nearest(kind.String(), StepNames)}'");
         }
@@ -1184,10 +1229,35 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         double angle = node.Need("angle").Number(0, 180);
         if (node.Find("soft") is not FileNode soft)
             return new PolygonCreases(angle, []);
-        (string Mark, FileNode Crease)[] all = Members(soft, state.Marks.Count);
+        (string Mark, FileNode Crease)[] all = Members(soft, state.Marks.Count + 1);
         foreach ((string mark, FileNode crease) in all)
             CheckMark(crease, mark, state);
         return new PolygonCreases(angle, [.. all.Select(one => KeyValuePair.Create(one.Mark, one.Crease.Number(0, 1)))]);
+    }
+
+    private static KeyValuePair<string, PolygonOver>[] ReadOver(FileNode? node, StepsRead state)
+    {
+        if (node is not FileNode over)
+            return [];
+        return [.. Members(over, state.Marks.Count + 1).Select(one => KeyValuePair.Create(one.Key, Sides(one.Key, one.Value)))];
+
+        PolygonOver Sides(string mark, FileNode sides)
+        {
+            CheckMark(sides, mark, state);
+            return sides.String() switch
+            {
+                "both" => PolygonOver.Both,
+                "either" => PolygonOver.Either,
+                _ => throw sides.Refuse("\"both\" or \"either\" is expected here"),
+            };
+        }
+    }
+
+    private static PolygonTurn[][] ReadPoses(FileNode node, StepsRead state, PolygonLimits limits)
+    {
+        FileNode[] poses = node.Items(limits.MaxPoses, 1);
+        state.AddPoses(node, poses.Length, limits);
+        return [.. poses.Select(pose => ReadTurns(pose, state.Bones))];
     }
 
     private static void CheckMark(FileNode node, string name, StepsRead state)

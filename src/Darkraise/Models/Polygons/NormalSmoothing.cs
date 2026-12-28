@@ -96,6 +96,85 @@ public static class NormalSmoothing
         return mesh.With(normals: byCorner);
     }
 
+    /// <summary>
+    /// Gives the mesh new normals: smooth where two faces meet at no more than the step's angle, and an edge where they meet
+    /// at more, or where an edge has not just two faces that lie the same way round. A corner gets the mean of the faces
+    /// that hang together there, each by the angle it has at the point.
+    /// </summary>
+    /// <param name="mesh">The mesh.</param>
+    /// <param name="step">The angle, and the marked faces over which all is smooth.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The mesh with normals; nothing else of it changes.</returns>
+    public static PolygonMesh Smooth(PolygonMesh mesh, SmoothStep step, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(step);
+        mesh.Check();
+        (ReadOnlyMemory<bool> Faces, PolygonOver Sides)[] over = [.. step.Over.Select(one => (mesh.Marked(one.Key), one.Value))];
+        ReadOnlySpan<Vector3> points = mesh.Points.Span;
+        FaceGraph graph = FaceGraph.Of(mesh.Corners.ToArray(), mesh.Sizes.ToArray(), points.Length, cancellationToken);
+        var faces = new Double3[graph.Sizes.Length];
+        int[] seen = new int[graph.EdgeEnds.Count];
+        Array.Fill(seen, -1);
+        bool[] parted = new bool[seen.Length];
+        double least = Math.Cos(double.DegreesToRadians(step.Angle));
+        int first = 0;
+        for (int face = 0; face < faces.Length; first += graph.Sizes[face++])
+        {
+            if ((face & 0xFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            faces[face] = FaceNormal(graph.Corners.AsSpan(first, graph.Sizes[face]), points);
+            for (int corner = first; corner < first + graph.Sizes[face]; corner++)
+            {
+                int edge = graph.Edge[corner];
+                int other = seen[edge];
+                seen[edge] = face;
+                if (other < 0 || graph.IsBorder(edge))
+                    continue;
+                // A face without area looks no way, and parts nothing.
+                bool isSharp =
+                    faces[face] != default && faces[other] != default && Double3.Dot(faces[face], faces[other]) < least;
+                foreach ((ReadOnlyMemory<bool> marked, PolygonOver sides) in over)
+                {
+                    (bool a, bool b) = (marked.Span[face], marked.Span[other]);
+                    isSharp &= !(sides == PolygonOver.Both ? a && b : a || b);
+                }
+
+                parted[edge] = isSharp;
+            }
+        }
+
+        int[] fans = graph.Fans(cancellationToken, parted);
+        var sums = new Double3[fans.Length];
+        first = 0;
+        for (int face = 0; face < faces.Length; first += graph.Sizes[face++])
+        {
+            ReadOnlySpan<int> own = graph.Corners.AsSpan(first, graph.Sizes[face]);
+            for (int i = 0; i < own.Length; i++)
+                sums[fans[first + i]] += faces[face] * AngleAt(own, i, points);
+        }
+
+        var normals = new Vector3[fans.Length];
+        for (int corner = 0; corner < normals.Length; corner++)
+            normals[corner] = sums[fans[corner]].Unit().ToSingle();
+        ForCornersWithout(
+            mesh,
+            corner => normals[corner] == default,
+            (corner, normal) => normals[corner] = normal,
+            cancellationToken
+        );
+        return mesh.With(normals: normals);
+    }
+
+    /// <summary>The angle a face has at one of its corners.</summary>
+    internal static double AngleAt(ReadOnlySpan<int> face, int corner, ReadOnlySpan<Vector3> points)
+    {
+        var at = new Double3(points[face[corner]]);
+        Double3 back = (new Double3(points[face[(corner + face.Length - 1) % face.Length]]) - at).Unit();
+        Double3 on = (new Double3(points[face[(corner + 1) % face.Length]]) - at).Unit();
+        return Math.Acos(Math.Clamp(Double3.Dot(back, on), -1, 1));
+    }
+
     /// <summary>Gives the corners that lack a normal the one of their face; zero where that has no area.</summary>
     internal static void ForCornersWithout(
         PolygonMesh mesh,
@@ -151,12 +230,9 @@ public static class NormalSmoothing
             Double3 normal = given.IsEmpty ? FaceNormal(own, points) : default;
             for (int i = 0; i < own.Length; i++)
             {
-                var at = new Double3(points[own[i]]);
-                Double3 back = (new Double3(points[own[(i + own.Length - 1) % own.Length]]) - at).Unit();
-                Double3 on = (new Double3(points[own[(i + 1) % own.Length]]) - at).Unit();
                 if (!given.IsEmpty)
                     normal = new Double3(given[first + i]);
-                double angle = Math.Acos(Math.Clamp(Double3.Dot(back, on), -1, 1));
+                double angle = AngleAt(own, i, points);
                 normals[own[i]] += normal * angle;
                 weights[own[i]] += angle;
             }

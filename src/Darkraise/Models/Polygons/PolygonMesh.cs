@@ -253,6 +253,13 @@ public sealed class PolygonMesh
             values.Length == 0 ? values : Array.ConvertAll(at, i => values.Span[i]);
     }
 
+    /// <summary>The faces a mark is on.</summary>
+    /// <param name="name">The mark's name.</param>
+    internal ReadOnlyMemory<bool> Marked(string name) =>
+        Marks.FirstOrDefault(mark => mark.Name == name) is PolygonMark mark
+            ? mark.Faces
+            : throw new MalformedFileException($"no faces are marked '{name}'");
+
     /// <summary>The number of the piece each point belongs to; what hangs together over points of faces is one.</summary>
     /// <param name="pieces">How many there are.</param>
     internal int[] PieceOfPoints(out int pieces)

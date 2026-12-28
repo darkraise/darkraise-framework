@@ -186,7 +186,9 @@ internal sealed class FaceGraph
     /// <summary>
     /// For each corner the first of its fan: the faces at its point that hang together over edges of two faces.
     /// </summary>
-    public int[] Fans(CancellationToken cancellationToken)
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <param name="parted">Edges that end a fan although two faces share them, or null for none.</param>
+    public int[] Fans(CancellationToken cancellationToken, bool[]? parted = null)
     {
         int[] fans = new int[Corners.Length];
         for (int corner = 0; corner < fans.Length; corner++)
@@ -203,7 +205,7 @@ internal sealed class FaceGraph
                 int corner = first + i;
                 int next = first + ((i + 1) % Sizes[face]);
                 int edge = Edge[corner];
-                if (IsBorder(edge))
+                if (IsBorder(edge) || (parted is not null && parted[edge]))
                     continue;
                 if (seen[edge].Corner < 0)
                 {

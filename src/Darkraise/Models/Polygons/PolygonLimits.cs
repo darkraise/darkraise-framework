@@ -57,6 +57,9 @@ public sealed record PolygonLimits
     /// <summary>The most pictures a file asks for.</summary>
     public int MaxViews { get; init; } = 16;
 
+    /// <summary>The most poses in a file, those of its steps and of its views together.</summary>
+    public int MaxPoses { get; init; } = 64;
+
     /// <summary>The largest picture file that dresses a mesh, in bytes.</summary>
     public long MaxPictureBytes { get; init; } = 64 * 1024 * 1024;
 

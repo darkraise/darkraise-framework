@@ -79,6 +79,8 @@ public static class PolygonFormat
     internal static readonly string[] CutKeys = ["do", "rects"];
     internal static readonly string[] PoseKeys = ["do", "aim", "turn", "rest"];
     internal static readonly string[] AimKeys = ["with", "to"];
+    internal static readonly string[] SmoothKeys = ["do", "angle", "over"];
+    internal static readonly string[] BacksKeys = ["do", "offset", "rays", "reach", "poses"];
     internal static readonly string[] MarkingKeys = ["do", "as", "bones", "below", "by", "materials", "rects", "without"];
 
     /// <summary>A whole mesh file: a gutter of two squares, which is rounded, shaded and taken down to eight triangles.</summary>
@@ -362,6 +364,23 @@ public static class PolygonFormat
           materials      names of materials, one of which it has
           rects          as in cut: all its corners lie in one of them
           without        names of materials that it does not have
+
+        Step smooth: gives the mesh new normals, smooth but for an edge where two faces meet at more than an angle. Edges of
+        one face, of three, and between faces turned against each other are edges always.
+          do             "smooth"
+          angle          0 to 180, as in crease of soften. It has to be there
+          over           { "a mark": "both", … }: marks over whose edges all is smooth, whatever the angle: "both" for edges
+                         between two marked faces, "either" for those with a marked face on one side at least; none when missing
+
+        Step backs: gives faces that can be seen from behind a twin that looks the other way, with all that belongs to the
+        face. Looked at are the pieces that have an open edge: rays leave the back of each of their faces, and one that gets
+        away shows that it can be seen.
+          do             "backs"
+          offset         0.000001 to 1, how far behind its face a twin lies, in metres. It has to be there
+          rays           1 to 1024, how many leave each face; 24 when missing
+          reach          how far a ray looks, in metres; 2 when missing
+          poses          [{ "bone": ["z", 40], … }, …]: poses in which is looked too, each a set of turns as in the step pose,
+                         from the rest; {} is the rest itself. [{}] when missing; a file has up to 64 poses
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
         points' normals in single precision and often leaves a card with front and back on the same points dark in the open.
