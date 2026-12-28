@@ -198,12 +198,12 @@ Delivers: asked 3, 4, 5, 6 · about 31,900 lines · closes M7 and M10 · Waits: 
 Delivers: asked 6 · about 31,800 lines · Waits: wave I
 - **Royalty-free video decode** (R60; 22,000). Folder: `Media/Video/{Vp9,Vp8}`, AV1 inter in `Imaging/Codecs/Avif/Av1/Inter`. Origin: libaom 3.14.1 (BSD-2-Clause, AOM patent licence), dav1d 1.5.1 (BSD-2-Clause) as model, libvpx 1.15.0 (BSD-3-Clause). Oracle: ffmpeg `framemd5`, exact. Corpus: the aom and libvpx test vectors, fetched. Speed spike first. Step 1: `Imaging/Codecs/WebP/Vp8*`, core's only VP8 decoder, exposes its key-frame decoder and reference planes to `Media/Video/Vp8` (R12), proved by the existing WebP tests; this voids the `webp-decode` campaign. Side by side after it: VP9; AV1 motion vectors and modes; AV1 prediction; VP8 inter; the API with frame pool, reference buffers, seek and threads.
 - **AAC decode** (R62; 7,000): LC and HE. Folder: `Audio/Aac`. Origin: PacketVideo's decoder (Apache-2.0) or own work; never FAAD2 (GPL). Oracle: ffmpeg.
-- **Streaming packaging** (R63; 2,800). Folder: `Media/Streaming`. Fragmented MP4 and TS segments, HLS, DASH, codec strings, byte ranges. Oracle: ffmpeg, Chrome's Media Source Extensions. Out: an ASP.NET endpoint.
+- **Streaming packaging** (R63; 2,800). Done 2026-12-28 on `feat/imaging-streaming` (record `2026-12-29-1100-streaming`). Folder: `Media/Streaming`. Fragmented MP4 and TS segments, HLS, DASH, codec strings, byte ranges. Oracle: ffmpeg, Chrome's Media Source Extensions. Out: an ASP.NET endpoint.
 - **Exit:** every fetched stream decodes to the reference checksums; Chrome plays a packaged file.
 
 ### Phase 12: Wave K — H.264 and HEVC decode, audio encode
 Delivers: asked 6 · about 42,000 lines · closes M11 · Waits: wave J
-- **H.264 and HEVC decode** (R61; 20,500). Folder: `Media/Video/H264`, `Imaging/Codecs/Heic/Hevc/Inter`. Origin: OpenH264 2.5.0 (BSD-2-Clause), own work for interlaced and 10-bit H.264, HM 18.0. FFmpeg and libde265 are oracles only. Corpus: the ITU and JCT-VC conformance streams, fetched, never committed.
+- **H.264 and HEVC decode** (R61; 20,500). H.264 done 2026-12-28 on `feat/imaging-h264` (record `2026-12-28-1740-h264-decode`), from the ITU text and without OpenH264; HEVC is next. Folder: `Media/Video/H264`, `Imaging/Codecs/Heic/Hevc/Inter`. Origin: OpenH264 2.5.0 (BSD-2-Clause), own work for interlaced and 10-bit H.264, HM 18.0. FFmpeg and libde265 are oracles only. Corpus: the ITU and JCT-VC conformance streams, fetched, never committed.
 - **Audio encode** (R66; 21,500). Folder: `Audio/{Opus,Flac,Vorbis,Aac}` beside the decoders, over a streaming `IAudioEncoder`. Origin: libopus, libFLAC, vo-aacenc 0.1.3 (Apache-2.0); Vorbis is own work extended with short blocks and coupling. Oracle: ffmpeg decodes every output; FLAC exact; quality at equal bitrate.
 - **Exit:** conformance streams are exact; M11 closes.
 
