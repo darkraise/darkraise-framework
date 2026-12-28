@@ -571,7 +571,7 @@ public class SegmentedControl : Control, IAutomationFragmentSource
         if (icon.HasValue)
             w += (fontSize + 2) + (hasText ? 4 : 0);
         if (hasText)
-            w += ThemeRenderer.MeasureText(_items[i], fontSize).Width;
+            w += ThemeRenderer.MeasureText(_items[i], fontSize, Tokens.FontWeightBold).Width; // the selected segment is bold
         return (int)MathF.Ceiling(w) + Tokens.SpacingMd * 2;
     }
 
