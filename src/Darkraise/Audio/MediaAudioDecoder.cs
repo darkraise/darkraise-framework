@@ -1,6 +1,8 @@
+using Darkraise.Audio.Aac;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
+using Darkraise.Media.Codecs;
 using Darkraise.Media.Mp4;
 
 namespace Darkraise.Audio;
@@ -17,14 +19,24 @@ namespace Darkraise.Audio;
 public sealed class MediaAudioDecoder : IAudioDecoder
 {
     /// <inheritdoc />
-    public AudioFormatInfo Format { get; } =
+    public AudioFormatInfo Format { get; private init; } =
         new("media", "Media file", [".opus", ".oga", ".m4a", ".m4b", ".mp4", ".mov", ".mka", ".mkv", ".webm", ".ts", ".m2ts"]);
+
+    // A decoder of AAC too, which a host asks for with AacAudio.WithAac.
+    internal static MediaAudioDecoder WithAac()
+    {
+        var decoder = new MediaAudioDecoder { DecodesAac = true };
+        return new() { DecodesAac = true, Format = decoder.Format with { Extensions = [.. decoder.Format.Extensions, ".aac"] } };
+    }
+
+    internal bool DecodesAac { get; private init; }
 
     /// <inheritdoc />
     public bool CanDecode(ReadOnlySpan<byte> header, string? extension) =>
         header.StartsWith("OggS"u8)
         || header.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])
         || Mp4Reader.Is(header)
+        || DecodesAac && AdtsHeader.Read(header) is not null
         || (extension is not null && Format.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
 
     /// <inheritdoc />
@@ -47,13 +59,16 @@ public sealed class MediaAudioDecoder : IAudioDecoder
             IEnumerable<MediaTrack> tracks = reader
                 .Tracks.Where(track => track.Kind == MediaKind.Audio)
                 .OrderBy(track => track.IsDefault ? 0 : 1);
-            foreach (MediaTrack track in tracks)
+            foreach (MediaTrack one in tracks)
             {
+                MediaTrack track = one;
                 cancellationToken.ThrowIfCancellationRequested();
                 AudioPacketDecoder? decoder = null;
                 try
                 {
-                    decoder = AudioPacketDecoder.TryCreate(track, options);
+                    if (DecodesAac && track.Codec == MediaCodecs.Aac)
+                        track = AacAudio.Settle(reader, track, limits, cancellationToken);
+                    decoder = Create(track, options);
                 }
                 catch (FileFormatException found) when (found is not AudioLimitExceededException && ++failures < MostFailures)
                 {
@@ -62,7 +77,7 @@ public sealed class MediaAudioDecoder : IAudioDecoder
 
                 if (decoder is not null)
                     return MediaAudioStream.Open(
-                        new MediaSound(reader, track, decoder, options, source.Length),
+                        new MediaSound(reader, track, decoder, Create, options, source.Length),
                         source,
                         limits,
                         cancellationToken
@@ -82,4 +97,9 @@ public sealed class MediaAudioDecoder : IAudioDecoder
             throw;
         }
     }
+
+    private AudioPacketDecoder? Create(MediaTrack track, AudioDecodeOptions options) =>
+        DecodesAac && track is { Codec: MediaCodecs.Aac, IsEncrypted: false }
+            ? AacAudio.CreatePacketDecoder(track, options)
+            : AudioPacketDecoder.TryCreate(track, options);
 }

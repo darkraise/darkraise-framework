@@ -1,6 +1,6 @@
 using Darkraise.IO;
 
-namespace Darkraise.Audio;
+namespace Darkraise.Media;
 
 /// <summary>The tag that may stand before the sound of MP3 files, and wrongly of others.</summary>
 internal static class Id3v2

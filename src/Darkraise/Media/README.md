@@ -11,6 +11,7 @@ decoder takes. It references `Darkraise.IO` and the failures of files, and nothi
 | MPEG transport stream | `.ts`, `.m2ts`, packets of 188, 192 or 204 bytes | yes | yes, 188 |
 | Ogg | `.ogg`, `.oga`, `.opus`, chained ones too | sound | sound |
 | IVF | `.ivf` | yes | yes |
+| ADTS | `.aac` | yes | no |
 
 ```csharp
 using MediaReader reader = MediaReader.OpenFile("film.mkv");
@@ -52,7 +53,7 @@ that the file gives it, and its packets as they stand in the file.
 
 `Seek` goes to the last key picture at or before a time, and to what belongs to it in the other tracks. Without video, it goes to the
 packet that is heard at the time. A decoder of sound needs a few packets before it is right again (80 ms for Opus, one packet for AAC,
-MP3 and Vorbis), so seek that much earlier and leave out what comes before. A subtitle that began before the key picture is not
+MP3 and Vorbis, about a second for high-efficiency AAC), so seek that much earlier and leave out what comes before. A subtitle that began before the key picture is not
 found. MP4 has a table of all packets, Matroska mostly one of its key pictures; in the others the place is searched.
 
 ## Writing

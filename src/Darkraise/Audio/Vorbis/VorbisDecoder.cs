@@ -65,7 +65,7 @@ public sealed class VorbisDecoder : IAudioDecoder
                 && AudioPacketDecoder.TryCreate(track, options) is { } decoder
             )
                 return MediaAudioStream.Open(
-                    new MediaSound(reader, track, decoder, options, source.Length),
+                    new MediaSound(reader, track, decoder, AudioPacketDecoder.TryCreate, options, source.Length),
                     source,
                     options.Limits,
                     cancellationToken

@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Media.Adts;
 using Darkraise.Media.Ivf;
 using Darkraise.Media.Matroska;
 using Darkraise.Media.Mp4;
@@ -25,6 +26,9 @@ public enum MediaFormat
 
     /// <summary>IVF, in which codecs keep single tracks of video.</summary>
     Ivf,
+
+    /// <summary>Files of nothing but AAC behind ADTS headers, which are only read.</summary>
+    Adts,
 }
 
 /// <summary>Reads the tracks of a media file and their packets, without decoding them. One caller at a time uses it.</summary>
@@ -82,7 +86,8 @@ public abstract class MediaReader : IDisposable
             MediaFormat.Ogg => OggReader.Open(source, limits, cancellationToken),
             MediaFormat.Ivf => IvfReader.Open(source, limits),
             MediaFormat.MpegTs => TsReader.Open(source, limits, cancellationToken),
-            _ => throw new UnsupportedFormatException("The file is no MP4, Matroska, MPEG-TS, Ogg or IVF file."),
+            MediaFormat.Adts => AdtsReader.Open(source, limits, cancellationToken),
+            _ => throw new UnsupportedFormatException("The file is no MP4, Matroska, MPEG-TS, Ogg, IVF or AAC file."),
         };
     }
 
@@ -126,7 +131,9 @@ public abstract class MediaReader : IDisposable
             return MediaFormat.Ogg;
         if (bytes.StartsWith("DKIF"u8))
             return MediaFormat.Ivf;
-        return TsReader.FindPacketSize(bytes, out _) > 0 ? MediaFormat.MpegTs : null;
+        return TsReader.FindPacketSize(bytes, out _) > 0 ? MediaFormat.MpegTs
+            : AdtsReader.Is(source) ? MediaFormat.Adts
+            : null;
     }
 
     /// <summary>Leaves out the packets of all tracks but some. It should be called before the first packet is read.</summary>

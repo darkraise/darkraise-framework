@@ -4,6 +4,7 @@ using Darkraise.Audio.Vorbis;
 using Darkraise.Audio.Wav;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Media;
 
 namespace Darkraise.Audio;
 
@@ -62,7 +63,6 @@ public sealed class AudioDecoderRegistry
         }
 
         int read = source.ReadAt(0, header);
-
         foreach (IAudioDecoder decoder in Decoders)
         {
             if (decoder.CanDecode(header[..read], extensionHint))

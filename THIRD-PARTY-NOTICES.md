@@ -3578,3 +3578,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 The decoder of MPEG audio in `src/Darkraise/Audio/Mpeg` follows [minimp3](https://github.com/lieff/minimp3), which its author has put
 into the public domain (CC0 1.0).
+
+## PacketVideo's AAC decoder and libxaac
+
+Tables of the AAC decoder in `src/Darkraise/Audio/Aac/SbrTables.cs` (code trees, noise and the window of the filters) are taken from
+the AAC decoder of PacketVideo in the Android Open Source Project (Copyright (C) 1998-2009 PacketVideo) and from
+[libxaac](https://github.com/ittiam-systems/libxaac) (Copyright (C) 2018 The Android Open Source Project, originally developed and
+contributed by Ittiam Systems Pvt. Ltd, Bangalore), both under the Apache License 2.0, whose text is above. The tables were brought
+into another form.

@@ -3,7 +3,7 @@
 `Darkraise.Audio` decodes audio files to interleaved 32-bit floats. It references only .NET, `Darkraise.Imaging`
 (the `FileFormatException` family), `Darkraise.IO` (`IByteSource`) and `Darkraise.Media` (the containers). On any system it
 decodes WAV, FLAC, MP3 (and layers I and II), Vorbis and Opus, from their own files and from Ogg, MP4, Matroska, WebM and MPEG
-transport streams. AAC is not decoded yet. The tags of MP3, MP4, FLAC, Ogg Vorbis and Opus files are read and
+transport streams, and AAC once a host asks for it ([AAC](#aac)). The tags of MP3, MP4, FLAC, Ogg Vorbis and Opus files are read and
 written on any system ([Tags](#tags)).
 
 ## Decoding a file
@@ -34,8 +34,8 @@ default registry as a singleton; `With(...)` returns a registry with more decode
 - `Read` decodes up to `destination.Length / Channels` frames, interleaved, nominally in [-1, 1], and returns the frames
   written: 0 only at the end, or when the destination holds less than a frame. `Position` is the next frame it returns.
 - `Seek(frame)` moves to a frame; past the end of a stream of known length it moves to the end. The samples after a seek
-  are bit for bit those a sequential read gives there, with two exceptions. Opus carries its past along, so its samples are
-  nearly equal (within 3e-7 for music, 0.0035 for voices). Matroska and WebM round times, so Vorbis in them can be up to half
+  are bit for bit those a sequential read gives there, with three exceptions. Opus carries its past along, so its samples are
+  nearly equal (within 3e-7 for music, 0.0035 for voices). The noise that high-efficiency AAC adds is another one. Matroska and WebM round times, so Vorbis in them can be up to half
   a millisecond off its place.
 - Channels come in the order of WAVE files (left, right, centre, low, back, side), whatever order the format has.
 - A stream is read by one caller at a time. Malformed data, wherever it is met, throws a `FileFormatException`; a read or
@@ -91,6 +91,25 @@ Opus is decoded after libopus 1.5.2, always at 48 kHz: all twelve test vectors o
 is applied, and the packets of up to 255 channels are taken apart. Ambisonics
 come as their stored channels (mapping family 2), and those of family 3 are refused.
 
+## AAC
+
+No default registry decodes AAC, because AAC is under patents in some countries: whoever distributes a program that decodes it has to
+see to the licences. A host turns it on:
+
+```csharp
+AudioDecoderRegistry decoders = AudioDecoderRegistry.CreateDefault().WithAac();   // Darkraise.Audio.Aac
+```
+
+It then plays the AAC in MP4, Matroska and transport streams, and `.aac` files. `AacAudio.CreatePacketDecoder(track)` is
+`AudioPacketDecoder.TryCreate` for a track of AAC.
+
+- Low complexity (AAC-LC) and high efficiency in both versions (HE-AAC, with high frequencies added, and HE-AAC v2, with a second channel
+  made of one), up to 7.1 channels. The samples are FFmpeg's within 1e-4, but for noise that a file only describes.
+- Where the head of a file does not say that high frequencies or a second channel are added, the first packets do.
+- `UnsupportedFormatException`: the main, scalable, error-resilient, low-delay and extended (xHE-AAC) kinds, and packets of 960 samples.
+- What an encoder adds at the start is left out only where the container says it: files that say it only in iTunes' own
+  `iTunSMPB` tag begin with a little silence.
+
 ## The sound of media files
 
 `MediaAudioDecoder` plays the first track of a media file that can be decoded, a default one before others. A gap in it is silent,
@@ -121,8 +140,8 @@ while (reader.TryRead(out MediaPacket packet))
 
 The samples are all that a packet has. What comes before the time 0, and what goes beyond `packet.Duration`, is not to be heard.
 
-The FLAC, MP3, Opus and media decoders are checked against FFmpeg and libopus
-(`tests/assets/verification/conformance/audio`) and fuzzed as `sound-decode`.
+The FLAC, MP3, Opus, AAC and media decoders are checked against FFmpeg and libopus
+(`tests/assets/verification/conformance/audio` and `aac`) and fuzzed as `sound-decode`.
 
 ## MP3 through Media Foundation
 

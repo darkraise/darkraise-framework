@@ -50,7 +50,8 @@ public abstract class AudioPacketDecoder
     internal int? BitsPerSample { get; private protected init; }
 
     /// <summary>
-    /// Makes a decoder for a track: of Opus, Vorbis, FLAC, MP3 and the layers I and II of MPEG audio, or uncompressed sound.
+    /// Makes a decoder for a track: of Opus, Vorbis, FLAC, MP3 and the layers I and II of MPEG audio, or uncompressed sound. For AAC
+    /// there is <see cref="Aac.AacAudio.CreatePacketDecoder"/>.
     /// </summary>
     /// <param name="track">The track.</param>
     /// <param name="options">The limits; <see cref="AudioDecodeOptions.Default"/> when null.</param>

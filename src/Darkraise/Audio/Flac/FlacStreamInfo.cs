@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Media;
 
 namespace Darkraise.Audio.Flac;
 

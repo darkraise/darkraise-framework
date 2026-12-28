@@ -12,6 +12,7 @@ internal sealed class MediaSound : IDisposable
 
     private readonly MediaReader _reader;
     private readonly MediaTrack _track;
+    private readonly Func<MediaTrack, AudioDecodeOptions, AudioPacketDecoder?> _create;
     private readonly AudioDecodeOptions _options;
     private readonly MediaTimeBase _frames;
     private readonly int _tick;
@@ -27,12 +28,19 @@ internal sealed class MediaSound : IDisposable
     private int _packetFrames;
     private bool _isPlaced;
 
-    internal MediaSound(MediaReader reader, MediaTrack track, AudioPacketDecoder decoder, AudioDecodeOptions options, long length)
+    internal MediaSound(
+        MediaReader reader,
+        MediaTrack track,
+        AudioPacketDecoder decoder,
+        Func<MediaTrack, AudioDecodeOptions, AudioPacketDecoder?> create,
+        AudioDecodeOptions options,
+        long length
+    )
     {
         // Players write times that are a little off; what follows a packet by less than this follows it at once.
         const int SlackPerSecond = 100,
             ExactSlack = 4;
-        (_reader, _track, _decoder, _options, _length) = (reader, track, decoder, options, length);
+        (_reader, _track, _decoder, _create, _options, _length) = (reader, track, decoder, create, options, length);
         _frames = MediaTimeBase.PerSecond(decoder.SampleRate);
         MediaTimeBase unit = track.TimeBase;
         IsExact = unit.Numerator == 1 && unit.Denominator % decoder.SampleRate == 0;
@@ -221,16 +229,7 @@ internal sealed class MediaSound : IDisposable
         {
             MaxCodebookValues = Math.Min(_options.Limits.MaxCodebookValues, (long)ValuesPerByte * data.Length),
         };
-        AudioPacketDecoder? next = AudioPacketDecoder.TryCreate(
-            _track with
-            {
-                CodecData = data,
-            },
-            _options with
-            {
-                Limits = limits,
-            }
-        );
+        AudioPacketDecoder? next = _create(_track with { CodecData = data }, _options with { Limits = limits });
         if (next is null || next.Channels != _decoder.Channels || next.SampleRate != _decoder.SampleRate)
             throw new UnsupportedFormatException("The file changes its channels or its sample rate, which is not supported.");
         _decoder = next;

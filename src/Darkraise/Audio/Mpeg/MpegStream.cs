@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Media;
 
 namespace Darkraise.Audio.Mpeg;
 
@@ -180,6 +181,4 @@ internal sealed class MpegStream : AudioStream
 
         return false;
     }
-
-    // A frame may have one channel in a file of two.
 }
