@@ -244,10 +244,93 @@ public sealed class ParserErrorTests
         AssertError(source, message, line, column);
     }
 
+    // As Node reports them.
     [Theory]
-    [InlineData("function* g() {}", "Generators are not supported", 1, 9)]
-    [InlineData("({ *g() {} })", "Generators are not supported", 1, 4)]
-    [InlineData("class A { *g() {} }", "Generators are not supported", 1, 11)]
+    [InlineData("function* g(a = yield) {}", "Yield expression not allowed in formal parameter", 1, 17)]
+    [InlineData("function* g() { var yield }", "Unexpected identifier 'yield'", 1, 21)]
+    [InlineData("'use strict'; function* g() { var yield }", "Unexpected strict mode reserved word", 1, 35)]
+    [InlineData("function* g() { yield = 1 }", "Unexpected token '='", 1, 23)]
+    [InlineData("function* g() { (x = yield) => {} }", "Yield expression not allowed in formal parameter", 1, 22)]
+    [InlineData("function* g() { (yield) => {} }", "Invalid destructuring assignment target", 1, 18)]
+    [InlineData("(function* yield() {})", "Unexpected identifier 'yield'", 1, 12)]
+    [InlineData("function* g() { function yield() {} }", "Unexpected identifier 'yield'", 1, 26)]
+    [InlineData("function* g() { yield\n* 2 }", "Unexpected token '*'", 2, 1)]
+    [InlineData("function* g() { 1 + yield 2 }", "Unexpected identifier 'yield'", 1, 21)]
+    [InlineData("function* g() { void yield }", "Unexpected identifier 'yield'", 1, 22)]
+    [InlineData("function f() { yield 1 }", "Unexpected number", 1, 22)]
+    [InlineData("({ get *a() {} })", "Unexpected token '*'", 1, 8)]
+    [InlineData("class A { *constructor() {} }", "Class constructor may not be a generator", 1, 12)]
+    [InlineData("class A { get *a() {} }", "Unexpected token '*'", 1, 15)]
+    [InlineData("class A { *a }", "Unexpected token '}'", 1, 14)]
+    [InlineData("({ *a })", "Unexpected token '}'", 1, 7)]
+    [InlineData("({ *a: 1 })", "Unexpected token ':'", 1, 6)]
+    [InlineData("if (1) function* g() {}", "Generators can only be declared at the top level or inside a block.", 1, 16)]
+    [InlineData("label: function* g() {}", "Generators can only be declared at the top level or inside a block.", 1, 16)]
+    [InlineData(
+        "while(1) function* g(){}",
+        "In non-strict mode code, functions can only be declared at top level, inside a block, or as the body of an if statement.",
+        1,
+        10
+    )]
+    [InlineData("async function* g(a = yield) {}", "Yield expression not allowed in formal parameter", 1, 23)]
+    [InlineData("async function* g(a = await 1) {}", "Illegal await-expression in formal parameters of async function", 1, 23)]
+    [InlineData("function* g() { ({ yield }) }", "Unexpected identifier 'yield'", 1, 20)]
+    [InlineData("function* g() { yield ? 1 : 2 }", "Unexpected token '?'", 1, 23)]
+    [InlineData("function* g() { yield* }", "Unexpected token '}'", 1, 24)]
+    [InlineData("function f() { for await (x of y); }", "Unexpected reserved word", 1, 20)]
+    [InlineData("async function f() { for await (x in y); }", "Unexpected token 'in'", 1, 35)]
+    [InlineData("async function f() { for await (;;); }", "Unexpected token ';'", 1, 33)]
+    [InlineData(
+        "async function f() { for await (let x = 1 of y); }",
+        "for-await-of loop variable declaration may not have an initializer.",
+        1,
+        33
+    )]
+    [InlineData(
+        "async function f() { for await (let x, z of y); }",
+        "Invalid left-hand side in for-await-of loop: Must have a single binding.",
+        1,
+        33
+    )]
+    [InlineData("async function f() { for await x }", "Unexpected identifier 'x'", 1, 32)]
+    [InlineData("function* g() { yi\\u0065ld 1 }", "Keyword must not contain escaped characters", 1, 17)]
+    [InlineData("async function* g() { yield await 1; await yield 2; yield\n1 }", "Unexpected identifier 'yield'", 1, 44)]
+    [InlineData("function* g() { try {} catch (yield) {} }", "Unexpected identifier 'yield'", 1, 31)]
+    [InlineData("function* g() { let yield }", "Unexpected identifier 'yield'", 1, 21)]
+    [InlineData("function* g(yield) {}", "Unexpected identifier 'yield'", 1, 13)]
+    [InlineData("function* g() { (yield, a) => 1 }", "Invalid destructuring assignment target", 1, 18)]
+    [InlineData("function* g() { yield: 1 }", "Unexpected token ':'", 1, 22)]
+    [InlineData("function* g() { (a, b = 1 + (yield)) => 1 }", "Yield expression not allowed in formal parameter", 1, 30)]
+    [InlineData("function* g(){ async (x = yield) => 1 }", "Yield expression not allowed in formal parameter", 1, 27)]
+    [InlineData("for await (x of y);", "Unexpected reserved word", 1, 5)]
+    [InlineData("function* g() { ({a: yield} = 1) }", "Invalid destructuring assignment target", 1, 22)]
+    [InlineData("class A { x = yield }", "Unexpected strict mode reserved word", 1, 15)]
+    [InlineData("function* g() { class A { x = yield } }", "Unexpected strict mode reserved word", 1, 31)]
+    [InlineData("function* g() { yield in {} }", "Unexpected token 'in'", 1, 23)]
+    public void Generators_and_async_iteration_have_early_errors(string source, string message, int line, int column)
+    {
+        AssertError(source, message, line, column);
+    }
+
+    [Theory]
+    [InlineData("function* yield() {}")]
+    [InlineData("function* g() { class A extends (yield) {} }")]
+    [InlineData("new (function* g(){})")]
+    [InlineData("function* g() { ({ yield: 1 }).yield }")]
+    [InlineData("class A { static async *#a() {} async *[1]() {} }")]
+    [InlineData("function* g() { `${yield}`; f(yield, yield 1); [yield]; ({a: yield}); a[yield] }")]
+    [InlineData("function* g() { class A { [yield] = 1 } }")]
+    [InlineData("async function f() { for await (var [a] of b) ; for await (a.b of c); for await (let of of x); }")]
+    [InlineData("function* g() { yield\n\n[1] }")]
+    [InlineData("function* g() { (function yield() {}) }")]
+    [InlineData("function* g() { yield yield yield 1 }")]
+    [InlineData("function* g() { yield /re/g }")]
+    public void Generators_and_async_iteration_are_read(string source)
+    {
+        Assert.Null(ScriptParser.Parse(source).Error);
+    }
+
+    [Theory]
     [InlineData("with (a) {}", "with statements are not supported", 1, 1)]
     [InlineData("a?.b`x`", "Invalid tagged template on optional chain", 1, 5)]
     [InlineData("`\\01`", "Octal escape sequences are not allowed in template strings", 1, 2)]
@@ -256,7 +339,6 @@ public sealed class ParserErrorTests
     [InlineData("import()", "import() requires a specifier", 1, 8)]
     [InlineData("import.meta", "Cannot use 'import.meta' outside a module", 1, 8)]
     [InlineData("export const a = 1", "Unexpected token 'export'", 1, 1)]
-    [InlineData("async function f() { for await (x of y); }", "for await is not supported", 1, 26)]
     public void Syntax_outside_the_supported_subset_is_a_syntax_error(string source, string message, int line, int column)
     {
         AssertError(source, message, line, column);

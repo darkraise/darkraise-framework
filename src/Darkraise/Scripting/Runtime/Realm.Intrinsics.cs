@@ -15,6 +15,7 @@ internal sealed partial class Realm
         AddFunction();
         AddArray();
         AddIteration();
+        AddGenerators();
         AddErrors();
         AddNumber();
         AddString();

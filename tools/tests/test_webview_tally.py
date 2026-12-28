@@ -34,6 +34,7 @@ input::-webkit-slider-thumb { -webkit-appearance: none; -webkit-font-smoothing: 
 <script src="https://cdn.example.com/lib.js"></script>
 <script>
 function* gen() { yield 1; }
+const big = 10n;
 let total = 0; total ??= 5;
 const box = document.querySelector('.card');
 box.srcset = 'a.png 2x';
@@ -108,7 +109,9 @@ class WebviewTallyTests(unittest.TestCase):
         tally, _ = self.run_tally(self.page)
         used, beyond = tally["used"], tally["beyondFloor"]
 
-        self.assertIn("generator", beyond["js.syntax"])
+        self.assertIn("bigint", beyond["js.syntax"])
+        self.assertIn("generator", used["js.syntax"])
+        self.assertNotIn("generator", beyond["js.syntax"])
         self.assertIn("logical assignment", used["js.syntax"])
         self.assertNotIn("logical assignment", beyond["js.syntax"])
         self.assertNotIn("const", beyond["js.syntax"])

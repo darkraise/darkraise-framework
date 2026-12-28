@@ -53,6 +53,7 @@ internal sealed partial class Parser
         public FunctionNode? Function;
         public bool Strict;
         public bool InAsync;
+        public bool InGenerator;
         public bool AllowSuperProperty;
         public bool AllowSuperCall;
         public bool AllowNewTarget;
@@ -68,6 +69,9 @@ internal sealed partial class Parser
 
         // Where `await` was read in what may turn out to be an arrow function's parameters, or is an async function's.
         public int? Await;
+
+        // The same for `yield`.
+        public int? Yield;
     }
 
     public static ScriptProgram Parse(string source, ScriptLimits limits, CancellationToken cancellationToken)

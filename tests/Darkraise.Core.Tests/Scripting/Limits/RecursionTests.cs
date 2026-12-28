@@ -53,6 +53,8 @@ public sealed class RecursionTests
     [InlineData("const f = () => { n++; return 'a'.replace(/a/, f); }; f();")]
     [InlineData("const o = { [Symbol.split]() { n++; return 'a'.split(o); } }; 'a'.split(o);")]
     [InlineData("const o = { valueOf() { n++; return new Intl.NumberFormat().format(o); } }; +o;")]
+    [InlineData("function* g() { n++; yield [...g()]; } g().next();")]
+    [InlineData("function* g() { n++; yield Array.from(g()); } for (const x of g()) ;")]
     [InlineData("const o = { valueOf() { n++; return new Date(o).getTime(); } }; new Date(o);")]
     public void Recursion_through_built_ins_ends_in_a_range_error(string source)
     {
@@ -60,6 +62,38 @@ public sealed class RecursionTests
             Js.Lines($"var n = 0; try {{ {source} }} catch (e) {{ console.log(e.name, n > 20 && n <= 64); }}")
         );
         Assert.Equal(["RangeError true"], lines);
+    }
+
+    // Generators that step each other, or close each other, nest in frames alone.
+    [Theory]
+    [InlineData("function* g() { n++; yield* g(); } g().next();")]
+    [InlineData("function* g() { n++; for (const x of g()) yield x; } g().next();")]
+    [InlineData("function* g() { n++; yield g().next(); } g().next();")]
+    [InlineData("function* g() { n++; try { yield 1; } finally { for (const x of g()) break; } } for (const x of g()) break;")]
+    public void Generators_nest_to_the_cap(string source)
+    {
+        List<string> lines = OnSmallStack(() =>
+            Js.Lines($"var n = 0; try {{ {source} }} catch (e) {{ console.log(e.name, n > 190 && n <= 400); }}")
+        );
+        Assert.Equal(["RangeError true"], lines);
+    }
+
+    [Fact]
+    public void Async_generators_nest_in_frames_alone()
+    {
+        const string Source =
+            "var n = 0; async function* d(k) { n++; if (k) for await (const x of d(k - 1)) yield x; else yield 'deep'; }"
+            + "async function* e(k) { n++; if (k) yield* e(k - 1); else yield 'deeper'; }"
+            + "d(300).next().then(r => console.log(r.value, n)); e(300).next().then(r => console.log(r.value, n));";
+        List<string> lines = OnSmallStack(() =>
+        {
+            var printed = new List<string>();
+            ScriptEngine engine = Js.Engine(printed);
+            Assert.Null(engine.Evaluate(Source).Error);
+            engine.RunMicrotasks();
+            return printed;
+        });
+        Assert.Equal(["deeper 602", "deep 602"], lines);
     }
 
     // Data nested without end recurses in the built-in itself.

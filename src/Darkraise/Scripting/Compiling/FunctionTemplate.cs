@@ -28,8 +28,10 @@ internal sealed class FunctionTemplate
 
     public bool IsArrow { get; init; }
 
-    // Calls return a promise; the body runs until its first await.
+    // Calls return a promise; the body runs until its first await. A generator's return its generator object instead.
     public bool IsAsync { get; init; }
+
+    public bool IsGenerator { get; init; }
 
     public bool IsConstructor { get; init; }
 

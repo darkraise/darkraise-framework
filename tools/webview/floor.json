@@ -99,7 +99,7 @@
   },
   "js": {
     "excludedSyntax": [
-      "generator", "async generator", "module import", "with", "new Function",
+      "module import", "with", "new Function",
       "regexp flag d", "regexp flag v", "hashbang", "bigint"
     ],
     "builtinObjects": [

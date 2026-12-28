@@ -352,7 +352,7 @@ internal sealed partial class Compiler
                     break;
                 case IteratorControl iteratorControl:
                     Code.Emit(OpCode.LeaveTry, 0);
-                    Code.Emit(OpCode.IteratorClose, 0, iteratorControl.Register);
+                    EmitIteratorClose(iteratorControl.Register, iteratorControl.IsAwait, quietly: false);
                     break;
             }
         }
@@ -367,7 +367,17 @@ internal sealed partial class Compiler
         if (statement.Argument is null)
             Code.Emit(OpCode.PushUndefined, 1);
         else
+        {
             CompileExpression(statement.Argument);
+            if (InAsyncGenerator)
+                EmitAwait();
+        }
+        EmitReturnValue();
+    }
+
+    // Returns the value on the stack from where the code is.
+    private void EmitReturnValue()
+    {
         // A derived constructor's result is checked once it has left its handlers, so its own catch never sees the error.
         if (!_f.Controls.Exists(c => c is TryFinallyControl or IteratorControl || _f.IsDerived && c is TryCatchControl))
         {

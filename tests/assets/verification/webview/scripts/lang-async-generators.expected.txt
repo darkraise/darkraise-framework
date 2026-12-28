@@ -1,0 +1,47 @@
+1/false 2/false end/true undefined/true
+async generator 1@2 2@4 3@6 end@8
+array 1@2 2@4 3@6 end@8
+array of promises 1@2 2@4 3@6 end@8
+sync generator 1@2 2@4 end@6
+yield promise 1@2 between@2 2@4 end@5
+yield* 1@3 2@6 end@8 7@11 8@14 end@17
+return promise 5/true@2 undefined/true@3
+await inside 1@5 2@8 end@9
+return() n@2 9/true@4 1/true@6 undefined/true@7
+break 1@2 cleanup@4 end@5
+break sync 1@2 end@3
+start asked a=y 0:1/false b=z 1:2/false 2:3/true 3:undefined/true 4:late/true 5:undefined/true
+1/false rejected boom undefined/true 4/true rejected again
+thrown before start undefined/true
+early/true undefined/true
+thrown bad return
+recovered/false 1/false bye/true undefined/true w caught oops; w closed
+recovered/false rejecting caught why
+break closed; throw closed; return closed; continue1 closed; continue2 closed; whole closed
+0/false recovered/false r/true undefined/true inner caught t; inner closed; outer closed
+object false after/false next undefined 1; throw b; result thrown
+closed/true next undefined 1; return c; outer closed
+TypeError: The iterator does not provide a 'throw' method. closed; outer closed
+awaited/true
+TypeError: The iterator does not provide a 'throw' method. after/false
+thrown no 1 sync closed
+sync closed
+TypeError: 1 is not async iterable
+TypeError: o.a is not async iterable
+TypeError: number 1 is not a function
+TypeError: Result of the Symbol.asyncIterator method is not an object
+TypeError: Iterator result 1 is not an object
+TypeError: Iterator result 1 is not an object
+thrown mine
+thrown mine
+TypeError: Iterator result 1 is not an object
+RangeError: inside
+TypeError: Method [AsyncGenerator].prototype.next called on incompatible receiver #<Object>
+thrown rejected yield
+caught r/false
+caught r/false
+4915
+true,1,2,K,1,2,3,d,private
+AsyncGeneratorFunction AsyncGeneratorFunction [object AsyncGenerator] constructor,next,return,throw length,name,prototype
+Symbol(Symbol.asyncIterator) true true
+done

@@ -160,6 +160,18 @@ internal enum OpCode
     Await, // value → (the frame waits) value, rejected
     AwaitResume, // value, rejected → value, or throws it
 
+    // Generators: a frame that yields is left, and resumed with a value and a ResumeMode.
+    InitialYield, // (the frame waits; its caller gets the generator)
+    Yield, // value → received, mode
+    YieldDelegate, // value, raw → received, mode (raw: the value is the delegate's result object, handed on as it is)
+    AsyncYield, // value → received, mode (the oldest request's promise gets the value)
+    ResumeYield, // [target] received, mode → received; jumps for next, throws for throw, goes on for return
+    JumpIfNotReturn, // [target] mode → mode
+    AwaitedReturn, // value, rejected → value, mode (return, or throw when it was rejected)
+    DelegateStep, // [done, register] received, mode → value, raw, or jumps when done with value, returned
+    AsyncDelegateCall, // [missing, register, mode register] received, mode → result to await, or jumps with received
+    AsyncDelegateResult, // [done, mode register] result → value, or jumps with the value when done
+
     Gosub, // [target] → return address
     Ret, // return address →
 
@@ -174,6 +186,13 @@ internal enum OpCode
     IteratorRest, // [register] → array of the values left
     IteratorClose, // [register] (calls return() unless done)
     IteratorCloseQuietly, // [register] (the same, as an exception leaves: errors of return() are dropped)
+
+    // The same of an async iterator, whose results are awaited in between.
+    GetAsyncIterator, // [text] iterable → iterator
+    AsyncIteratorNext, // [register] → result to await
+    AsyncIteratorValue, // [exit, register] result → value, or jumps to exit when done
+    AsyncIteratorReturn, // [skip, register, quietly] → result to await, or jumps when there is nothing to close
+    CheckIteratorResult, // result → result (throws when it is no object)
 }
 
 /// <summary>What a private name names, for the messages about an object without it.</summary>

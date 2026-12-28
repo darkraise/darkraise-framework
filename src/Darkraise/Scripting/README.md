@@ -3,7 +3,7 @@
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
 only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, with
 logical assignment (`??=`, `||=`, `&&=`), numeric separators, class fields, private names and static blocks, and without
-generators, `with`, `eval` or the rest of the syntax after ES2020; such syntax is a
+`with`, `eval` or the rest of the syntax after ES2020; such syntax is a
 `SyntaxError` naming what is not supported.
 
 ## Parsing a script
@@ -106,6 +106,14 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   too), and run on their own heap frame until an `await`; the frame then waits in the awaited promise's reaction and a
   promise job resumes it, so awaits need no native stack. Jobs run in V8's order, ticks included (`Realm.Promise.cs`,
   `JsPromise.cs`), and each is a `HeapItem` the heap walk sees, as is a waiting frame.
+- Generators (`JsGenerator`, `Interpreter.Generators.cs`) run on the same waiting frames: `yield` leaves the frame in the
+  generator's object, and a step pushes it on the frame that asks for one, a `for...of`, a `yield*` or a call of `next`,
+  `throw` or `return`. Generators nested in each other therefore need no native stack and reach `MaxCallDepth`; only a
+  built-in or a spread that steps one nests the loop. A `return()` leaves through the `finally` blocks around the `yield`
+  as a return statement compiled there. A generator whose task was ended while it ran is over.
+- Async generators (`JsAsyncGenerator`) queue the calls they have not answered yet, each counted with its promise. `for await`
+  and an async `yield*` step sync iterables too, with their values awaited, in V8's order of jobs and closing the iterator
+  of a rejected value. `Symbol.asyncDispose` and the methods of `Iterator.prototype` are not there.
 - `RegExp` translates a pattern into .NET's (`RegExpTranslator`): every capture numbered as in JavaScript, `.`, `^`,
   `$`, `\b`, `\d`, `\w` and `\s` with JavaScript's sets, a backreference to a group that did not take part matching
   empty, code points under `u` (never half of a surrogate pair), `\p{…}` for general categories, Annex B's leniencies

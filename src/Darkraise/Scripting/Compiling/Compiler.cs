@@ -183,7 +183,7 @@ internal sealed partial class Compiler
         int parameterCount,
         FunctionKind kind,
         bool isConstructor,
-        bool isAsync = false
+        FunctionNode? node = null
     ) =>
         new()
         {
@@ -197,7 +197,8 @@ internal sealed partial class Compiler
             MaxStack = f.Code.MaxDepth + 1,
             Strict = f.Strict,
             IsArrow = kind == FunctionKind.Arrow,
-            IsAsync = isAsync,
+            IsAsync = node?.IsAsync == true,
+            IsGenerator = node?.IsGenerator == true,
             IsConstructor = isConstructor,
             IsClassConstructor = kind is FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor,
             IsDerivedConstructor = kind == FunctionKind.DerivedConstructor,
@@ -359,6 +360,9 @@ internal sealed partial class Compiler
             }
         }
 
+        // A generator's call ends here, its parameters bound.
+        if (node.IsGenerator)
+            Code.Emit(OpCode.InitialYield, 0);
         if (node.ExpressionBody is not null)
         {
             CompileExpression(node.ExpressionBody);
@@ -381,9 +385,11 @@ internal sealed partial class Compiler
             _environments.RemoveAt(_environments.Count - 1);
         _f = outer;
         bool isConstructor =
-            !node.IsAsync && node.Kind is FunctionKind.Normal or FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor;
+            !node.IsAsync
+            && !node.IsGenerator
+            && node.Kind is FunctionKind.Normal or FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor;
         Node text = @class is null ? node : @class;
-        return Finish(f, name, text.Start, text.End, length, parameterCount, node.Kind, isConstructor, node.IsAsync);
+        return Finish(f, name, text.Start, text.End, length, parameterCount, node.Kind, isConstructor, node);
     }
 
     // Whether an arrow function inside this one (through other arrows only) reads `this` or new.target.

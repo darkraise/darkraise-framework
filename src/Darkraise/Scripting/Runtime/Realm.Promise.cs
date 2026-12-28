@@ -421,6 +421,17 @@ internal sealed partial class Realm
                 return function.Value;
             case PromiseFunctionKind.ThrowValue:
                 throw new JsException(function.Value);
+            case PromiseFunctionKind.GeneratorReturn:
+            case PromiseFunctionKind.GeneratorThrow:
+                Interpreter.FinishReturn(function.Generator!, argument, function.Kind == PromiseFunctionKind.GeneratorThrow);
+                return JsValue.Undefined;
+            case PromiseFunctionKind.SyncIteratorValue:
+            case PromiseFunctionKind.SyncIteratorDone:
+                return IteratorResult(argument, function.Kind == PromiseFunctionKind.SyncIteratorDone);
+            case PromiseFunctionKind.SyncIteratorClose:
+                function.Iterator!.IsDone = false;
+                function.Iterator.CloseQuietly();
+                throw new JsException(argument);
             default:
                 return SettleElement(function, argument);
         }

@@ -21,9 +21,10 @@ internal sealed partial class Compiler
     private const int MaxStackElements = 64;
 
     // Around code that steps an iterator: leaving it early closes the iterator.
-    private sealed class IteratorControl(int environmentDepth, int register) : Control(environmentDepth)
+    private sealed class IteratorControl(int environmentDepth, int register, bool isAwait) : Control(environmentDepth)
     {
         public int Register { get; } = register;
+        public bool IsAwait { get; } = isAwait;
     }
 
     // Pops the value into the target: a binding, a member or a pattern. `source` is the expression the value came from.
@@ -198,15 +199,18 @@ internal sealed partial class Compiler
 
     // Pops an iterable and steps it in `body`, which gets the iterator's register and leaves the handler (LeaveTry) on
     // its way out. An exception in the body closes the iterator and goes on; one of the iterator's own finds it done.
-    private void CompileIteration(int text, IterableUse use, Action<int> body)
+    private void CompileIteration(int text, IterableUse use, Action<int> body, bool isAwait = false)
     {
         int iterator = _f.TakeRegister();
         var handler = new Emitter.Label();
         var end = new Emitter.Label();
-        Code.Emit(OpCode.GetIterator, 0, text, (int)use);
+        if (isAwait)
+            Code.Emit(OpCode.GetAsyncIterator, 0, text);
+        else
+            Code.Emit(OpCode.GetIterator, 0, text, (int)use);
         Code.Emit(OpCode.StoreLocal, -1, iterator);
         Code.Jump(OpCode.EnterTry, 0, handler, 1);
-        _f.Controls.Add(new IteratorControl(_environments.Count, iterator));
+        _f.Controls.Add(new IteratorControl(_environments.Count, iterator, isAwait));
         body(iterator);
         _f.Controls.RemoveAt(_f.Controls.Count - 1);
         Code.Jump(OpCode.Jump, 0, end);
@@ -214,7 +218,7 @@ internal sealed partial class Compiler
         Code.Mark(handler);
         int exception = _f.TakeRegister();
         Code.Emit(OpCode.StoreLocal, -1, exception);
-        Code.Emit(OpCode.IteratorCloseQuietly, 0, iterator);
+        EmitIteratorClose(iterator, isAwait, quietly: true);
         Code.Emit(OpCode.LoadLocal, 1, exception);
         Code.Emit(OpCode.Throw, -1);
         Code.Mark(end);
@@ -242,7 +246,7 @@ internal sealed partial class Compiler
                 var end = new Emitter.Label();
                 Code.Mark(next);
                 Code.At(loop.Left.Start);
-                Code.Jump(OpCode.IteratorNext, 1, exhausted, 0, iterator);
+                EmitIteratorNext(iterator, loop.IsAwait, exhausted);
                 bool iterationPushed = EnterScope(loop.Scope);
                 CompileLoopTarget(loop.Left);
                 _f.Controls.Add(new LoopControl(breakDepth, labels, stop, advance, _environments.Count));
@@ -254,12 +258,13 @@ internal sealed partial class Compiler
 
                 Code.Mark(stop);
                 Code.Emit(OpCode.LeaveTry, 0);
-                Code.Emit(OpCode.IteratorClose, 0, iterator);
+                EmitIteratorClose(iterator, loop.IsAwait, quietly: false);
                 Code.Jump(OpCode.Jump, 0, end);
                 Code.Mark(exhausted);
                 Code.Emit(OpCode.LeaveTry, 0);
                 Code.Mark(end);
-            }
+            },
+            loop.IsAwait
         );
     }
 

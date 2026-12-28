@@ -7,7 +7,7 @@ namespace Darkraise.Scripting.Runtime;
 internal sealed class Frame
 {
     private const int CountedFrom = 256;
-    private const int FrameBytes = 160;
+    private const int FrameBytes = 176;
 
     public Frame(FunctionTemplate template, ScriptFunction? function, Environment? environment)
     {
@@ -42,6 +42,10 @@ internal sealed class Frame
     public JsPromise? AsyncPromise;
     public bool Resumed;
 
+    // The object of a generator's frame, once its call made it.
+    public JsGenerator? Generator;
+    public JsAsyncGenerator? AsyncGenerator;
+
     private Handler[]? _handlers;
     public int HandlerCount;
 
@@ -52,7 +56,8 @@ internal sealed class Frame
         public Environment? Environment;
     }
 
-    // An async function's frame outlives its call from its first await on: a script can keep any number of them.
+    // An async function's frame outlives its call from its first await on, and a generator's from the start: a script can
+    // keep any number of them.
     public void CountWaiting()
     {
         if (!Resumed && Slots.Length <= CountedFrom)
@@ -83,6 +88,8 @@ internal sealed class Frame
         tracer.Visit(This);
         tracer.Visit(NewTarget);
         tracer.Visit(AsyncPromise);
+        tracer.Visit(Generator);
+        tracer.Visit(AsyncGenerator);
         // The whole operand stack: the running frame's depth is in a local of Execute.
         foreach (ref readonly JsValue slot in Slots.AsSpan())
             tracer.Visit(slot);
@@ -169,6 +176,8 @@ internal sealed partial class Interpreter(Realm realm)
         frame.Slots[frame.Sp++] = value;
         frame.Slots[frame.Sp++] = rejected;
         PushFrameCount();
+        if (frame.AsyncGenerator is { } generator)
+            generator.IsExecuting = true;
         Run(frame);
     }
 
@@ -256,7 +265,7 @@ internal sealed partial class Interpreter(Realm realm)
         if (_frames >= _realm.Limits.MaxCallDepth)
             throw JsException.Range("Maximum call stack size exceeded");
         var frame = new Frame(template, function, function.Environment) { NewTarget = newTarget };
-        if (template.IsAsync)
+        if (template is { IsAsync: true, IsGenerator: false })
             frame.AsyncPromise = _realm.NewAsyncPromise();
         int count = Math.Min(arguments.Length, template.ParameterCount);
         arguments[..count].CopyTo(frame.Slots);
@@ -331,6 +340,8 @@ internal sealed partial class Interpreter(Realm realm)
         }
         finally
         {
+            AbandonGenerators(saved);
+            entry.Caller = null;
             _current = saved;
             _frames = savedFrames;
             _reentry--;
@@ -378,6 +389,24 @@ internal sealed partial class Interpreter(Realm realm)
                 _current = f;
                 f.Slots[f.Sp++] = result;
                 return Unwound.Caught;
+            }
+            if (f.AsyncGenerator is { } asyncGenerator)
+            {
+                FinishAsyncGenerator(asyncGenerator, exception.Value, threw: true);
+                if (f == entry)
+                    return Unwound.Returned;
+                f = PopFrame(f);
+                f.Slots[f.Sp++] = TakeReply(asyncGenerator);
+                return Unwound.Caught;
+            }
+            if (f.Generator is { } generator)
+            {
+                generator.Complete();
+                if (f != entry && generator.Delivery == Delivery.DiscardQuietly)
+                {
+                    PopFrame(f);
+                    return Unwound.Caught;
+                }
             }
             if (f == entry)
                 return Unwound.Uncaught;
@@ -1119,6 +1148,19 @@ internal sealed partial class Interpreter(Realm realm)
                             return JsValue.Undefined;
                         value = asyncPromise.AsValue();
                     }
+                    else if (f.Generator is { } generator)
+                    {
+                        generator.Complete();
+                        if (f == entry)
+                            return value;
+                        Deliver(f, value, done: true);
+                        goto Reload;
+                    }
+                    else if (f.AsyncGenerator is { } asyncGenerator)
+                    {
+                        FinishAsyncGenerator(asyncGenerator, value, threw: false);
+                        goto LeaveAsyncGenerator;
+                    }
                     // Run's finally block counts the entry frame out.
                     if (f == entry)
                         return value;
@@ -1150,6 +1192,11 @@ internal sealed partial class Interpreter(Realm realm)
                     f.Pc = pc;
                     f.Sp = sp;
                     realm.AwaitPromise(awaited, f);
+                    if (f.AsyncGenerator is { } generator)
+                    {
+                        generator.IsExecuting = false;
+                        goto LeaveAsyncGenerator;
+                    }
                     JsValue result = f.Resumed ? JsValue.Undefined : f.AsyncPromise!.AsValue();
                     f.Resumed = true;
                     Frame? caller = f.Caller;
@@ -1172,6 +1219,101 @@ internal sealed partial class Interpreter(Realm realm)
                     if (s[sp + 1].Number != 0)
                         throw new JsException(s[sp]);
                     sp++;
+                    break;
+
+                // Generators.
+                case OpCode.InitialYield:
+                {
+                    f.Pc = pc;
+                    f.Sp = sp;
+                    JsValue generator = MakeGenerator(f);
+                    if (f == entry)
+                        return generator;
+                    PopFrame(f);
+                    _current!.Slots[_current.Sp++] = generator;
+                    goto Reload;
+                }
+                case OpCode.Yield:
+                case OpCode.YieldDelegate:
+                {
+                    bool isResult = (OpCode)code[pc - 1] == OpCode.YieldDelegate && s[--sp].Number != 0;
+                    JsValue value = s[--sp];
+                    f.Pc = pc;
+                    f.Sp = sp;
+                    f.Generator!.IsExecuting = false;
+                    f.Generator.YieldedResult = isResult;
+                    if (f == entry)
+                        return value;
+                    Deliver(f, value, done: false);
+                    goto Reload;
+                }
+                case OpCode.AsyncYield:
+                {
+                    f.Pc = pc;
+                    f.Sp = --sp;
+                    if (!YieldAsync(f, s[sp]))
+                        goto LeaveAsyncGenerator;
+                    sp = f.Sp;
+                    break;
+                }
+                case OpCode.ResumeYield:
+                    switch ((ResumeMode)(int)s[--sp].Number)
+                    {
+                        case ResumeMode.Next:
+                            pc = code[pc];
+                            break;
+                        case ResumeMode.Throw:
+                            throw new JsException(s[--sp]);
+                        default:
+                            pc++;
+                            break;
+                    }
+                    break;
+                case OpCode.JumpIfNotReturn:
+                    pc = s[sp - 1].Number == (int)ResumeMode.Return ? pc + 1 : code[pc];
+                    break;
+                case OpCode.AwaitedReturn:
+                    s[sp - 1] = (int)(s[sp - 1].Number != 0 ? ResumeMode.Throw : ResumeMode.Return);
+                    break;
+                case OpCode.DelegateStep:
+                {
+                    int done = code[pc];
+                    IteratorRecord iterator = IteratorAt(s, code[pc + 1]);
+                    pc += 2;
+                    f.Sp = sp;
+                    bool finished;
+                    if (DelegateStep(f, iterator, out finished) is { } generatorFrame)
+                    {
+                        sp = f.Sp;
+                        callee = generatorFrame;
+                        goto EnterCallee;
+                    }
+                    sp = f.Sp;
+                    if (finished)
+                        pc = done;
+                    break;
+                }
+                case OpCode.AsyncDelegateCall:
+                {
+                    int missing = code[pc];
+                    IteratorRecord iterator = IteratorAt(s, code[pc + 1]);
+                    int mode = code[pc + 2];
+                    pc += 3;
+                    f.Sp = sp;
+                    Frame? generatorFrame = AsyncDelegateCall(f, iterator, mode, out JsValue result, out bool isMissing);
+                    sp = f.Sp;
+                    if (generatorFrame is not null)
+                    {
+                        callee = generatorFrame;
+                        goto EnterCallee;
+                    }
+                    s[sp++] = result;
+                    if (isMissing)
+                        pc = missing;
+                    break;
+                }
+                case OpCode.AsyncDelegateResult:
+                    pc = AsyncDelegateDone(ref s[sp - 1], ref s[code[pc + 1]]) ? code[pc] : pc + 2;
                     break;
 
                 // Exceptions.
@@ -1218,7 +1360,21 @@ internal sealed partial class Interpreter(Realm realm)
                     pc += 2;
                     break;
                 case OpCode.IteratorNext:
-                    if (IteratorAt(s, code[pc + 1]).MoveNext(out s[sp]))
+                {
+                    IteratorRecord iterator = IteratorAt(s, code[pc + 1]);
+                    if (iterator.Generator is { } generator && !iterator.IsDone)
+                    {
+                        iterator.IsDone = true;
+                        if (Resume(generator, ResumeMode.Next, JsValue.Undefined, Delivery.Step, out _) is not { } generatorFrame)
+                        {
+                            pc = code[pc];
+                            break;
+                        }
+                        pc += 2;
+                        callee = generatorFrame;
+                        goto EnterCallee;
+                    }
+                    if (iterator.MoveNext(out s[sp]))
                     {
                         sp++;
                         pc += 2;
@@ -1226,6 +1382,7 @@ internal sealed partial class Interpreter(Realm realm)
                     else
                         pc = code[pc];
                     break;
+                }
                 case OpCode.IteratorStep:
                     IteratorAt(s, code[pc++]).MoveNext(out s[sp++]);
                     break;
@@ -1233,15 +1390,83 @@ internal sealed partial class Interpreter(Realm realm)
                     s[sp++] = Rest(IteratorAt(s, code[pc++])).AsValue();
                     break;
                 case OpCode.IteratorClose:
-                    IteratorAt(s, code[pc++]).Close();
-                    break;
                 case OpCode.IteratorCloseQuietly:
-                    IteratorAt(s, code[pc++]).CloseQuietly();
+                {
+                    bool quietly = (OpCode)code[pc - 1] == OpCode.IteratorCloseQuietly;
+                    if (CloseIterator(IteratorAt(s, code[pc++]), quietly) is not { } generatorFrame)
+                        break;
+                    callee = generatorFrame;
+                    goto EnterCallee;
+                }
+
+                // Async iteration.
+                case OpCode.GetAsyncIterator:
+                    s[sp - 1] = JsValue.Internal(IteratorRecord.FromAsync(realm, s[sp - 1], TextAt(t, code[pc++])));
+                    break;
+                case OpCode.AsyncIteratorNext:
+                {
+                    if (AsyncIteratorNext(IteratorAt(s, code[pc++]), out JsValue result) is { } generatorFrame)
+                    {
+                        callee = generatorFrame;
+                        goto EnterCallee;
+                    }
+                    s[sp++] = result;
+                    break;
+                }
+                case OpCode.AsyncIteratorValue:
+                    if (ReadResult(ref s[sp - 1], readValue: false))
+                    {
+                        sp--;
+                        pc = code[pc];
+                        break;
+                    }
+                    IteratorAt(s, code[pc + 1]).IsDone = false;
+                    pc += 2;
+                    break;
+                case OpCode.AsyncIteratorReturn:
+                {
+                    int skip = code[pc];
+                    IteratorRecord iterator = IteratorAt(s, code[pc + 1]);
+                    bool quietly = code[pc + 2] != 0;
+                    pc += 3;
+                    if (!AsyncIteratorReturn(iterator, quietly, out Frame? generatorFrame, out JsValue result))
+                        pc = skip;
+                    else if (generatorFrame is null)
+                        s[sp++] = result;
+                    else
+                    {
+                        callee = generatorFrame;
+                        goto EnterCallee;
+                    }
+                    break;
+                }
+                case OpCode.CheckIteratorResult:
+                    IteratorRecord.ResultObject(s[sp - 1]);
                     break;
 
                 default:
                     throw new InvalidOperationException($"Unknown instruction {code[pc - 1]} at {pc - 1}.");
             }
+            continue;
+
+            // An async generator that waits or ended: whoever called it goes on with the promise, a promise job is over.
+            LeaveAsyncGenerator:
+            if (f == entry)
+                return JsValue.Undefined;
+            {
+                JsValue reply = TakeReply(f.AsyncGenerator!);
+                PopFrame(f);
+                _current!.Slots[_current.Sp++] = reply;
+            }
+
+            // Goes on in the current frame, where it left off.
+            Reload:
+            f = _current!;
+            t = f.Template;
+            code = t.Code;
+            s = f.Slots;
+            pc = f.Pc;
+            sp = f.Sp;
             continue;
 
             // Its result lands on the caller's stack, whose operands were popped.
@@ -1254,7 +1479,8 @@ internal sealed partial class Interpreter(Realm realm)
             t = f.Template;
             code = t.Code;
             s = f.Slots;
-            pc = 0;
+            // Past zero for a generator's frame, which waited.
+            pc = f.Pc;
             sp = f.Sp;
         }
     }

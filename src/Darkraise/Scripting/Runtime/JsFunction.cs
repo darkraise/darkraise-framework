@@ -32,7 +32,7 @@ internal abstract class JsFunction(Realm realm, JsObject? prototype) : JsObject(
 internal sealed class ScriptFunction : JsFunction
 {
     public ScriptFunction(Realm realm, FunctionTemplate template, Environment? environment)
-        : base(realm, template.IsAsync ? realm.AsyncFunctionPrototype : realm.FunctionPrototype)
+        : base(realm, realm.FunctionPrototypeFor(template))
     {
         Template = template;
         Environment = environment;
@@ -42,6 +42,11 @@ internal sealed class ScriptFunction : JsFunction
         {
             var prototype = new JsObject(realm.ObjectPrototype);
             prototype.Add("constructor", AsValue(), PropertyFlags.Hidden);
+            Add("prototype", prototype.AsValue(), PropertyFlags.Writable);
+        }
+        if (template.IsGenerator)
+        {
+            var prototype = new JsObject(template.IsAsync ? realm.AsyncGeneratorPrototype : realm.GeneratorPrototype);
             Add("prototype", prototype.AsValue(), PropertyFlags.Writable);
         }
     }
@@ -106,6 +111,13 @@ internal sealed class NativeFunction : JsFunction
 
     // The built-in iterators' next(), which the interpreter may skip and step the iterator itself.
     public bool IsIteratorNext { get; init; }
+
+    // The generators' next, throw and return, whose frame the interpreter pushes itself.
+    public ResumeMode? Resumes { get; init; }
+
+    public ResumeMode? ResumesAsync { get; init; }
+
+    public bool IsResumption => Resumes is not null || ResumesAsync is not null;
 
     public override JsValue Call(JsValue thisValue, ReadOnlySpan<JsValue> arguments) =>
         Realm.Interpreter.CallNative(_call, thisValue, arguments);

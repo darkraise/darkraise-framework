@@ -59,6 +59,12 @@ public sealed class ScriptMemoryTests
     [InlineData("for (;;) [1, 2, 3];")]
     [InlineData("for (;;) a = [...a, 1, 2, 3];")]
     [InlineData("for (;;) () => a;")]
+    [InlineData("function* g() {} for (;;) g();")]
+    [InlineData("function* g() { for (;;) yield 1; } for (const x of g()) a.push(x);")]
+    [InlineData("const g = (function* () { for (;;) yield 1; })(); for (;;) g.next();")]
+    [InlineData("const g = (function* () { yield* { [Symbol.iterator]: () => ({ next: () => ({}) }) }; })(); for (;;) g.next();")]
+    [InlineData("const g = (async function* () { await new Promise(() => {}); })(); for (;;) g.next();")]
+    [InlineData("const g = (async function* () {})(); g.return(); for (;;) g.next();")]
     [InlineData("for (let i = 0; ; i++) { const k = i; a[0] = () => k; }")]
     [InlineData("for (let i = 0; ; i++) a['k' + i] = i;")]
     [InlineData("for (;;) { class A { m() {} } }")]
@@ -233,6 +239,20 @@ public sealed class ScriptMemoryTests
         "var hold = new Promise(() => {})",
         "for (let i = 0; i < 2000; i++) (async () => { const a = [i, i, i]; await hold; return a; })();"
     )]
+    [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held.push((function* () { yield [i]; })());")]
+    [InlineData(
+        "var held = []",
+        "for (let i = 0; i < 2000; i++) { const g = (function* () { const a = [i]; yield a; })(); g.next(); held.push(g); }"
+    )]
+    [InlineData(
+        "var hold = new Promise(() => {})",
+        "for (let i = 0; i < 2000; i++) (async function* () { const a = [i]; await hold; return a; })().next();"
+    )]
+    [InlineData("var g = (async function* () { await new Promise(() => {}); })()", "for (let i = 0; i < 2000; i++) g.next([i]);")]
+    [InlineData(
+        "var held = []",
+        "for (let i = 0; i < 2000; i++) { const g = (async function* () { const a = [i]; await new Promise(() => {}); })(); g.next(); held.push(g); }"
+    )]
     [InlineData("var held = [], n = 0", "for (let i = 0; i < 2000; i++) held.push(new RegExp('pattern ' + n++));")]
     [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held.push(new Date(i));")]
     [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held.push(new Intl.NumberFormat());")]
@@ -403,6 +423,27 @@ public sealed class ScriptMemoryTests
         ScriptEngine held = new(Options(live: 16 * MiB));
         held.Evaluate(script);
         Assert.Equal(ScriptErrorKind.Limit, held.StoppedBy!.Kind);
+    }
+
+    // The frames of a generator the end of its task found running are held by nothing.
+    [Theory]
+    [InlineData("(function* () { const a = Array(100000).fill(1); for (;;) ; })()")]
+    [InlineData("(function* () { const a = Array(100000).fill(1); yield* (function* () { for (;;) ; })(); })()")]
+    [InlineData("(async function* () { const a = Array(100000).fill(1); for (;;) ; })()")]
+    public void A_generator_its_task_ended_in_is_over(string generator)
+    {
+        TimeSpan time = TimeSpan.Zero;
+        var lines = new List<string>();
+        var engine = new ScriptEngine(
+            new ScriptEngineOptions { Clock = () => time += TimeSpan.FromMilliseconds(1), Console = (_, text) => lines.Add(text) }
+        );
+        Assert.Null(engine.Evaluate($"var g = {generator};").Error);
+        long before = engine.Realm.Heap.LiveBytes();
+        Assert.Equal(ScriptErrorKind.Timeout, engine.Evaluate("g.next()").Error?.Kind);
+        Assert.InRange(engine.Realm.Heap.LiveBytes(), 0, before + 1024);
+        engine.Evaluate("Promise.resolve(g.next()).then(r => console.log(r.value, r.done))");
+        engine.RunMicrotasks();
+        Assert.Equal(["undefined true"], lines);
     }
 
     // The cap can end a task anywhere: what it leaves behind still has to be right.
