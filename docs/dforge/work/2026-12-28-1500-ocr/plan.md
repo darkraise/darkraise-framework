@@ -22,7 +22,7 @@
 | real scans | none tested: every page was drawn by a browser |
 | searchable PDF of 10 pages in five languages | PDFium finds every word; poppler too, but for pages tilted 3 degrees (81 % of the words whole) |
 | unit tests, with analysers | OCR 37, scans 21, none failed |
-| fuzz `ocr-read` | see the last lines below |
+| fuzz `ocr-read` | clean at `54120f6c94`: 25 minutes, 68,901 runs, no finding |
 | Windows, macOS, Arm, the NativeAOT app | not run |
 
 ## Review
