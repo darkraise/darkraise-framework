@@ -193,6 +193,22 @@ public sealed class WebViewLayerPainterTests
         Assert.Equal(2500, context.Layers.Count + context.Rects.Count(rect => rect.Color == Blue));
     }
 
+    // A dot blurred over the whole page costs what the page does, however small its own picture is.
+    [Fact]
+    public void A_wide_blur_counts_what_it_covers()
+    {
+        string dots = string.Concat(
+            Enumerable.Repeat(
+                "<div style='position: absolute; left: 200px; top: 150px; width: 1px; height: 1px; background: blue; filter: blur(300px)'></div>",
+                3000
+            )
+        );
+        RecordingDrawingContext context = Paint(dots);
+        // The page has 120,000 pixels, and each dot's picture counts for 65,536.
+        Assert.InRange(context.Layers.Count, 1400, 1500);
+        Assert.Equal(3000 - context.Layers.Count, context.Rects.Count(rect => rect.Color == Blue));
+    }
+
     [Fact]
     public void Nested_pictures_share_one_too()
     {

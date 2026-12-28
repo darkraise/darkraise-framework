@@ -109,7 +109,7 @@ internal sealed partial class DisplayListPainter
             // A layer that only filters what is under it still needs a picture to put it in.
             if (source.IsEmpty)
                 source = shown with { Width = Math.Min(shown.Width, 1), Height = Math.Min(shown.Height, 1) };
-            if (Open(layers, source) is var (content, pixels))
+            if (Spend(shown, WorkOf(layer.Filters, layer.Blend)) && Open(layers, source) is var (content, pixels))
             {
                 var group = new Group(state, null, false, _cull, _culling, _transform)
                 {
@@ -137,6 +137,22 @@ internal sealed partial class DisplayListPainter
             return null;
         _openLayerPixels += pixels;
         return (picture, pixels);
+    }
+
+    // How often what is shown is gone over again: a blur spreads a small picture over all of it, and a blend copies what is
+    // under it.
+    private static int WorkOf(IReadOnlyList<DisplayFilter> filters, DisplayBlend blend = DisplayBlend.Normal) =>
+        filters.Count(filter => filter.Kind != DisplayFilterKind.ColorMatrix) + (blend == DisplayBlend.Normal ? 0 : 1);
+
+    // Whether the frame has pixels left to go over a part of the page some times, which are then taken.
+    private bool Spend(DisplayRect bounds, int times)
+    {
+        DisplayRect onPage = BoundsUnder(_transform, bounds);
+        double area = (double)onPage.Width * _scale * onPage.Height * _scale * times;
+        if (!(area <= MostLayerPixels - _layerPixels))
+            return false;
+        _layerPixels += (long)area;
+        return true;
     }
 
     // Whether the frame has pixels left for a picture, which are then taken.
@@ -203,7 +219,12 @@ internal sealed partial class DisplayListPainter
     {
         DisplayRect box = Snap(layer.BackdropBounds);
         DisplayRect part = Common(box, shown);
-        if (part.IsEmpty || !Afford(part, out _) || under.CopyBackdrop(ToRectangle(part)) is not { } copy)
+        if (
+            part.IsEmpty
+            || !Spend(part, WorkOf(layer.BackdropFilters))
+            || !Afford(part, out _)
+            || under.CopyBackdrop(ToRectangle(part)) is not { } copy
+        )
             return;
         using (copy)
         {

@@ -203,7 +203,9 @@ internal sealed partial class Direct2DDrawingContext : ILayerContext
             if (_effectsFail || !TryDrawEffects(drawn, bitmap, paint))
             {
                 _effectsFail = true;
-                DrawPlain(drawn, bitmap, paint.Opacity);
+                // A mask itself is never to be seen.
+                if (paint.Composition == LayerComposition.Over)
+                    DrawPlain(drawn, bitmap, paint.Opacity);
             }
             // The target holds the bitmaps it has not drawn yet, and a page can have any number of them in a frame.
             _rt.Flush(out _, out _);
