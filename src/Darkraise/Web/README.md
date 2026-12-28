@@ -93,7 +93,9 @@ comments, `@import` in `style` elements and every `href`, `xlink:href` and `url(
 `data:` URI are removed and reported, as is what lies more than 256 elements deep; a `data:` URI holding SVG is
 sanitized the same way, at most four documents deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
 `stroke`, `stroke-width`, `opacity` and `color`, and the `display` and `visibility` that hide it, written as
-presentation attributes, the geometry properties and transforms its style sets as attributes too (so the page's style
+presentation attributes, with `fill-opacity`, `stroke-opacity`, `fill-rule`, `clip-rule`, the other `stroke-*` properties
+(dashes in user units, along a `pathLength` too), `clip-path: url()` and a gradient's `stop-color` and `stop-opacity`, inherited
+ones included (a colour's alpha is written as an opacity), the geometry properties and transforms its style sets as attributes too (so the page's style
 sheets, `:hover` rules among them, reach the rasterizer; a `use` with `transform-box: fill-box` is reported, its box
 not being known), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
 is reported); it is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened

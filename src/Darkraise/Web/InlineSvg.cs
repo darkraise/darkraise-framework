@@ -15,7 +15,9 @@ namespace Darkraise.Web;
 /// <summary>
 /// D13: an inline <c>svg</c> element written as an SVG document for the host's rasterizer. Each SVG element's computed
 /// <c>fill</c>, <c>stroke</c>, <c>stroke-width</c>, <c>opacity</c> and <c>color</c> are written as presentation
-/// attributes (the root's opacity is its box's, which layout paints), the place and size its style gives it as the
+/// attributes (the root's opacity is its box's, which layout paints), with the other stroke, fill rule and opacity
+/// properties where they differ from what the element is in and the colours of gradient stops. A colour's alpha is
+/// written as an opacity, and a dash as a number of user units. The place and size its style gives it are written as the
 /// attributes of the same names and a matrix, and <c>display</c> and <c>visibility</c> where they hide
 /// it, so the page's style sheets reach a rasterizer that reads no CSS; <c>style</c> and <c>class</c> attributes and
 /// <c>style</c>, <c>script</c>, <c>foreignObject</c> and <c>text</c> elements are left out. The HTML parser lower-cases names; the HTML standard's tables give SVG's back.
@@ -48,6 +50,28 @@ internal sealed class InlineSvg
         CssProperties.Find("color")!,
     ];
 
+    // Inherited, so each is written only where it is not what the element around has.
+    private static readonly CssProperty[] Handed =
+    [
+        .. "fill-opacity stroke-opacity fill-rule clip-rule stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset"
+            .Split(' ')
+            .Select(name => CssProperties.Find(name)!),
+    ];
+
+    private static readonly string[] HandedAtFirst = ["1", "1", "nonzero", "nonzero", "butt", "miter", "4", "none", "0"];
+
+    private static readonly CssProperty Fill = CssProperties.Find("fill")!;
+
+    private static readonly CssProperty Stroke = CssProperties.Find("stroke")!;
+
+    private static readonly CssProperty DashArray = CssProperties.Find("stroke-dasharray")!;
+
+    private static readonly CssProperty StopColor = CssProperties.Find("stop-color")!;
+
+    private static readonly CssProperty StopOpacity = CssProperties.Find("stop-opacity")!;
+
+    private static readonly CssProperty ClipPath = CssProperties.Find("clip-path")!;
+
     private static readonly SearchValues<char> Escaped = SearchValues.Create("&<>\"\t\n\r");
 
     private static readonly CssProperty Display = CssProperties.Find("display")!;
@@ -57,6 +81,9 @@ internal sealed class InlineSvg
     private static readonly HashSet<string> PaintNames =
     [
         .. Paint.Select(property => property.Name),
+        .. Handed.Select(property => property.Name),
+        StopColor.Name,
+        StopOpacity.Name,
         Display.Name,
         Visibility.Name,
     ];
@@ -101,9 +128,10 @@ internal sealed class InlineSvg
         _builder.Append('"');
         Attribute("width", Number(Math.Max(0, _width)));
         Attribute("height", Number(Math.Max(0, _height)));
-        WriteAttributes(_root, default);
+        var size = new Vector2(_width, _height);
+        string[] handed = WriteAttributes(_root, size, HandedAtFirst);
         _builder.Append('>');
-        WriteChildren(_root, ViewIn(_root, _width, _height), depth: 1);
+        WriteChildren(_root, ViewIn(_root, _width, _height), handed, depth: 1);
         _builder.Append("</svg>");
         return _builder.ToString();
     }
@@ -120,7 +148,7 @@ internal sealed class InlineSvg
         return ViewIn(svg, Length("width", outer.X), Length("height", outer.Y));
     }
 
-    private void WriteChildren(HtmlElement parent, Vector2 view, int depth)
+    private void WriteChildren(HtmlElement parent, Vector2 view, string[] handed, int depth)
     {
         if (depth >= WebLimits.MaxTreeDepth)
             return;
@@ -147,9 +175,9 @@ internal sealed class InlineSvg
                 continue;
             string name = ElementName(element.LocalName);
             _builder.Append('<').Append(name);
-            WriteAttributes(element, view);
+            string[] own = WriteAttributes(element, view, handed);
             _builder.Append('>');
-            WriteChildren(element, element.LocalName == "svg" ? ViewIn(element, view) : view, depth + 1);
+            WriteChildren(element, element.LocalName == "svg" ? ViewIn(element, view) : view, own, depth + 1);
             _builder.Append("</").Append(name).Append('>');
         }
     }
@@ -160,7 +188,8 @@ internal sealed class InlineSvg
             _issues.Add(issue);
     }
 
-    private void WriteAttributes(HtmlElement element, Vector2 view)
+    // Writes an element's attributes, inside an element that wrote the given values of Handed; what its own children are in.
+    private string[] WriteAttributes(HtmlElement element, Vector2 view, string[] handed)
     {
         bool root = element == _root;
         ComputedStyle style = _styles.GetComputedStyle(element);
@@ -172,6 +201,7 @@ internal sealed class InlineSvg
             if (
                 name is "style" or "class" or "xmlns"
                 || PaintNames.Contains(name)
+                || name == ClipPath.Name && style.Get(ClipPath) is CssUrl
                 || (root && name is "width" or "height")
                 || moves && name == "transform"
                 || !root
@@ -185,8 +215,17 @@ internal sealed class InlineSvg
         foreach (CssProperty property in Paint)
             if (!(root && property.Name == "opacity"))
                 Attribute(property.Name, PaintText(style, property));
+        handed = WriteHanded(element, style, view, handed);
+        if (element.LocalName == "stop")
+        {
+            CssColor color = style.ResolveColor(style.Get(StopColor));
+            Attribute(StopColor.Name, Opaque(color));
+            Attribute(StopOpacity.Name, Number(OpacityOf(style, StopOpacity) * AlphaOf(color)));
+        }
+        if (style.Get(ClipPath) is CssUrl)
+            Attribute(ClipPath.Name, PaintText(style, ClipPath));
         if (root)
-            return;
+            return handed;
         foreach (CssProperty property in SvgGeometry.Lengths)
             if (SvgGeometry.TryLength(style, element.LocalName, property, view, out float? length) && length is { } value)
                 Attribute(property.Name, Number(value));
@@ -204,14 +243,82 @@ internal sealed class InlineSvg
         // A part of what is hidden can be visible again.
         if (!IsVisible(style) || element.ParentElement is { } parent && !IsVisible(_styles.GetComputedStyle(parent)))
             Attribute(Visibility.Name, PaintText(style, Visibility));
+        return handed;
     }
+
+    private string[] WriteHanded(HtmlElement element, ComputedStyle style, Vector2 view, string[] handed)
+    {
+        string[] own = handed;
+        for (int i = 0; i < Handed.Length; i++)
+        {
+            string text = HandedText(element, style, Handed[i], view);
+            if (text == own[i])
+                continue;
+            if (own == handed)
+                own = [.. handed];
+            own[i] = text;
+            Attribute(Handed[i].Name, text);
+        }
+        return own;
+    }
+
+    private string HandedText(HtmlElement element, ComputedStyle style, CssProperty property, Vector2 view)
+    {
+        switch (property.Name)
+        {
+            case "fill-opacity":
+                return Number(OpacityOf(style, property) * AlphaOf(style, Fill));
+            case "stroke-opacity":
+                return Number(OpacityOf(style, property) * AlphaOf(style, Stroke));
+            case "stroke-dashoffset" when style.Get(property) is CssNumeric offset:
+                return Number(UserUnits(offset, style, view) * DashScale(element, style));
+            case "stroke-dasharray" when style.Get(property) is CssValueList list:
+                float scale = DashScale(element, style);
+                _styles.Meter?.Step(list.Items.Count);
+                float[] dashes = [.. list.Items.Select(dash => UserUnits((CssNumeric)dash, style, view) * scale)];
+                if (!(dashes.Sum() is > 0 and < float.PositiveInfinity))
+                    return "none";
+                string text = string.Join(',', dashes.Select(Number));
+                return dashes.Length % 2 == 0 ? text : $"{text},{text}";
+            default:
+                return PaintText(style, property);
+        }
+    }
+
+    private static float UserUnits(CssNumeric length, ComputedStyle style, Vector2 view) =>
+        (float)length.Resolve(style.Lengths, SvgGeometry.Basis("stroke-width", view));
+
+    // SVG 2 §9.6: dashes are measured along a path of the length its pathLength gives it.
+    private float DashScale(HtmlElement element, ComputedStyle style)
+    {
+        if (
+            style.Get(DashArray) is not CssValueList
+            || SvgReader.Length(element.GetAttributeValue("pathLength"), 0, 0) is not { } length
+            || !(length > 0)
+            || Drawing.LengthOf(element) is not { } drawn
+        )
+            return 1;
+        return drawn / length;
+    }
+
+    private static float OpacityOf(ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssNumeric value ? (float)Math.Clamp(value.Resolve(style.Lengths, 1), 0, 1) : 1;
+
+    private static float AlphaOf(ComputedStyle style, CssProperty paint) =>
+        style.Get(paint) is CssColorValue color ? AlphaOf(style.ResolveColor(color)) : 1;
+
+    private static float AlphaOf(CssColor color) => (float)Math.Round(color.ToBytes().A / 255.0, 3);
+
+    // Direct2D's SVG knows no colour with an alpha.
+    private static string Opaque(CssColor color) => (color with { A = 1 }).ToString();
+
+    private SvgDrawing Drawing => _drawing ??= new SvgDrawing(_root, _styles, _width, _height, SvgDrawing.MaxPoints);
 
     private Matrix3x2 MatrixOf(HtmlElement element, ComputedStyle style, Vector2 view)
     {
         if (SvgGeometry.IsAboutOwnBox(style))
         {
-            _drawing ??= new SvgDrawing(_root, _styles, _width, _height, SvgDrawing.MaxPoints);
-            if (_drawing.TransformOf(element) is { } own)
+            if (Drawing.TransformOf(element) is { } own)
                 return own;
             if (element.LocalName == "use")
                 Report("transform-box: fill-box has no box for an SVG use element.");
@@ -223,7 +330,12 @@ internal sealed class InlineSvg
 
     // The host's rasterizer is given a paint server's address unquoted.
     private static string PaintText(ComputedStyle style, CssProperty property) =>
-        style.Get(property) is CssUrl url ? $"url({url.Address})" : CssValueWriter.Write(property, style.Get(property), style);
+        style.Get(property) switch
+        {
+            CssUrl url => $"url({url.Address})",
+            CssColorValue color => Opaque(style.ResolveColor(color)),
+            { } value => CssValueWriter.Write(property, value, style),
+        };
 
     // An attribute XML can hold: a name, unprefixed or in the xlink or xml namespace.
     private static bool Writable(string name)

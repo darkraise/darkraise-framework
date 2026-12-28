@@ -35,7 +35,7 @@ internal sealed class CssValueWriter
         {
             if (property.Name == "line-height")
                 return Number(number.Value * style.FontSize) + "px";
-            if (property.Name == "opacity")
+            if (property.Name is "opacity" or "fill-opacity" or "stroke-opacity" or "stop-opacity")
                 return Number(Math.Clamp(number.Value, 0, 1));
         }
         var writer = new CssValueWriter(property.Name, style);

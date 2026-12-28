@@ -14,7 +14,7 @@ namespace Darkraise.Tests.Web.Images;
 // and drawn through the host's rasterizer at its drawn size; SVG files are sanitized before the rasterizer reads them;
 // SVG text is reported.
 [Trait("Category", "Webview")]
-public sealed class InlineSvgTests
+public sealed partial class InlineSvgTests
 {
     // What a sheet hides is hidden in the drawing, and a visible part of it is not.
     [Fact]

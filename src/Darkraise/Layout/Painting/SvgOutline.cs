@@ -315,6 +315,20 @@ internal sealed class SvgOutline(int maxPoints)
         return false;
     }
 
+    internal float Length((int Line, int Point) from, (int Line, int Point) to)
+    {
+        float length = 0;
+        for (int line = from.Line; line < to.Line; line++)
+        {
+            ReadOnlySpan<Vector2> points = Line(line, to);
+            for (int i = 1; i < points.Length; i++)
+                length += Vector2.Distance(points[i - 1], points[i]);
+            if (_lines[line].Closed && points.Length > 0)
+                length += Vector2.Distance(points[^1], points[0]);
+        }
+        return length;
+    }
+
     private ReadOnlySpan<Vector2> Line(int line, (int Line, int Point) to)
     {
         int end = line + 1 < to.Line ? _lines[line + 1].Start : to.Point;
