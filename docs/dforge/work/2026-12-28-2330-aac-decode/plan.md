@@ -29,6 +29,7 @@ Main profile, scalable, error-resilient, low-delay and extended AAC; packets of 
 | speed | 154 times real time for stereo with added frequencies, 62 times for 5.1 |
 | antivirus scan of the corpus and the seeds | clean |
 | unit tests with analysers, audio and media | 305, none failed |
+| fuzz `sound-decode`, 20 minutes | 437,936 runs, no finding |
 | native checks under the JIT, guards, conformance | 474, none failed |
 | Windows, macOS, Arm, the NativeAOT app | not run |
 
