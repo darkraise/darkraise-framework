@@ -62,15 +62,40 @@ public sealed partial class WebPage
     {
         if (!RadioGroups.IsGrouped(radio.Element))
             return false;
-        bool isRequired = false;
-        foreach (HtmlElement other in RadiosOf(DomBindings.RootOf(radio.Element)).Of(radio.Element))
-        {
-            _meter.Step(1);
-            if (FieldOf(other)!.IsChecked)
-                return false;
-            isRequired |= other.HasAttribute("required");
-        }
-        return isRequired;
+        return StateOfGroup(radio) is { HasChecked: false, IsRequired: true };
+    }
+
+    private readonly record struct GroupState(bool HasChecked, bool IsRequired);
+
+    // What the buttons of each group say together, until one of them changes: a pass asks every button of a group.
+    private readonly Dictionary<IReadOnlyList<HtmlElement>, GroupState> _groupStates = new(ReferenceEqualityComparer.Instance);
+
+    private GroupState StateOfGroup(FormFieldState radio)
+    {
+        IReadOnlyList<HtmlElement> group = RadioGroups.IsGrouped(radio.Element)
+            ? RadiosOf(DomBindings.RootOf(radio.Element)).Of(radio.Element)
+            : [];
+        if (group.Count == 0)
+            return new GroupState(radio.IsChecked, radio.Element.HasAttribute("required"));
+        if (_groupStates.TryGetValue(group, out GroupState known))
+            return known;
+        _meter.Step(group.Count);
+        return _groupStates[group] = new GroupState(
+            group.Any(button => FieldOf(button)!.IsChecked),
+            group.Any(button => button.HasAttribute("required"))
+        );
+    }
+
+    private FormControls? _formControls;
+    private long _formControlsVersion;
+
+    // Found again once an element, or what ties a control to its form, changed.
+    private FormControls ControlsOf(HtmlDocument document)
+    {
+        long version = _current?.Scripting?.Dom.NameVersion ?? 0;
+        if (_formControls is not { } known || known.Document != document || _formControlsVersion != version)
+            (_formControls, _formControlsVersion) = (known = new FormControls(document), version);
+        return known;
     }
 
     private string ValidationMessage(HtmlElement element) =>
@@ -90,7 +115,9 @@ public sealed partial class WebPage
     private List<HtmlElement> ControlsIn(HtmlElement container)
     {
         if (container.LocalName == "form")
-            return [.. DomBindings.Controls(container).Cast<HtmlElement>()];
+            return DomBindings.RootOf(container) is HtmlDocument document
+                ? ControlsOf(document).Of(container)
+                : [.. DomBindings.Controls(container).Cast<HtmlElement>()];
         var controls = new List<HtmlElement>();
         foreach (HtmlNode node in container.Descendants())
         {
@@ -133,26 +160,24 @@ public sealed partial class WebPage
     }
 
     // What the markup chose, and the button that Enter in a form's field clicks.
-    private static bool IsDefault(HtmlElement element)
+    private bool IsDefault(HtmlElement element)
     {
         if (element.LocalName == "option")
             return element.HasAttribute("selected");
         if (element.LocalName == "input" && DomBindings.InputType(element) is "checkbox" or "radio")
             return element.HasAttribute("checked");
-        return Submits(element)
-            && DomBindings.FormOf(element) is { } form
-            && DomBindings.Controls(form).Find(control => Submits((HtmlElement)control)) == element;
+        if (!FormControls.Submits(element) || DomBindings.FormOf(element) is not { } form)
+            return false;
+        return DomBindings.RootOf(form) is HtmlDocument document
+            ? ControlsOf(document).DefaultOf(form) == element
+            : ControlsIn(form).Find(FormControls.Submits) == element;
     }
-
-    private static bool Submits(HtmlElement element) =>
-        element.LocalName == "button"
-            ? DomBindings.ButtonType(element) == "submit"
-            : element.LocalName == "input" && DomBindings.InputType(element) == "submit";
 
     // A field's value, choice or constraints may have changed: what a selector can tell of that is styled again, on the field
     // and on the forms and fieldsets around it, and nothing where no selector asks or the answer is the same.
     private void FieldStatesChanged(FormFieldState field)
     {
+        _groupStates.Clear();
         if (_current is not { } page)
             return;
         if (!page.Styles.ReadsFieldStates)
@@ -167,8 +192,19 @@ public sealed partial class WebPage
             CompareStates(page, field);
     }
 
+    private void CompareStates(Load page, List<HtmlElement> controls)
+    {
+        _groupStates.Clear();
+        if (!page.Styles.ReadsFieldStates)
+            return;
+        foreach (HtmlElement control in controls)
+            if (FieldOf(control) is { } field)
+                CompareStates(page, field);
+    }
+
     private void CompareStates(Load page, FormFieldState field)
     {
+        _meter.Step(1);
         int states = 0;
         for (int i = 0; i < FieldStates.Length; i++)
             if (HasFieldStateNow(field.Element, FieldStates[i]))
@@ -176,12 +212,32 @@ public sealed partial class WebPage
         if (field.KnownStates == states)
             return;
         field.KnownStates = states;
-        page.Styles.FieldStateChanged(field.Element);
-        if (DomBindings.FormOf(field.Element) is { } form)
+        StateChanged(page, field.Element);
+    }
+
+    // Styles a control again, and the form and the fieldsets that are as their controls are.
+    private static void StateChanged(Load page, HtmlElement control)
+    {
+        page.Styles.FieldStateChanged(control);
+        if (DomBindings.FormOf(control) is { } form)
             page.Styles.FieldStateChanged(form);
-        for (HtmlElement? e = field.Element.ParentElement; e is not null; e = e.ParentElement)
-            if (e.LocalName == "fieldset")
+        for (HtmlElement? e = control.ParentElement; e is not null; e = e.ParentElement)
+            if (e.LocalName is "fieldset" or "form")
                 page.Styles.FieldStateChanged(e);
+    }
+
+    // An attribute of a button or a fieldset, or a control's type: whether what it holds counts, and which button is the
+    // default one, can be another.
+    private void ControlChanged(Load page, HtmlElement element)
+    {
+        StateChanged(page, element);
+        if (DomBindings.FormOf(element) is { } form)
+            foreach (HtmlElement control in ControlsIn(form))
+            {
+                _meter.Step(1);
+                if (FormControls.Submits(control))
+                    page.Styles.FieldStateChanged(control);
+            }
     }
 
     private void CustomErrorChanged(Load page, HtmlElement element)
@@ -189,11 +245,7 @@ public sealed partial class WebPage
         if (FieldOf(element) is { } field)
             FieldStatesChanged(field);
         else
-        {
-            page.Styles.FieldStateChanged(element);
-            if (DomBindings.FormOf(element) is { } form)
-                page.Styles.FieldStateChanged(form);
-        }
+            StateChanged(page, element);
     }
 
     // Tells each control that is not valid so, by an event; with report, the first whose event no script took gets the focus.
@@ -219,12 +271,11 @@ public sealed partial class WebPage
     {
         if (form.HasAttribute("novalidate") || submitter?.HasAttribute("formnovalidate") == true)
             return true;
-        foreach (HtmlElement control in ControlsIn(form))
-            if (FieldOf(control) is { IsUserJudged: false } field)
-            {
+        List<HtmlElement> controls = ControlsIn(form);
+        foreach (HtmlElement control in controls)
+            if (FieldOf(control) is { } field)
                 field.IsUserJudged = true;
-                FieldStatesChanged(field);
-            }
+        CompareStates(page, controls);
         return CheckValidity(page, form, report: true);
     }
 }

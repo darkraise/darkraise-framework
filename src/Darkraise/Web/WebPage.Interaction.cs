@@ -581,6 +581,8 @@ public sealed partial class WebPage
         _fields = [];
         _checkedRadios.Clear();
         _radios = null;
+        _formControls = null;
+        _groupStates.Clear();
         _activatedAt = null;
         _alertsShown = 0;
         ClearEvents();
@@ -620,7 +622,7 @@ public sealed partial class WebPage
         FieldOf(element) switch
         {
             { Kind: FormFieldKind.CheckBox } field => field.IsIndeterminate,
-            { Kind: FormFieldKind.Radio } field => !Group(field).Exists(other => other.IsChecked),
+            { Kind: FormFieldKind.Radio } field => !StateOfGroup(field).HasChecked,
             _ => false,
         };
 
@@ -898,6 +900,7 @@ public sealed partial class WebPage
             return;
         field.IsChecked = value;
         field.IsCheckedDirty = true;
+        _groupStates.Clear();
         _current?.Styles.CheckedStateChanged(field.Element);
         FieldStatesChanged(field);
         _paintDirty = true;
@@ -927,7 +930,10 @@ public sealed partial class WebPage
         if (_current?.Scripting?.Dom is not { NameVersion: var version })
             version = 0;
         if (_radios is not { } radios || !ReferenceEquals(radios.Root, root) || _radiosVersion != version)
+        {
             (_radios, _radiosVersion) = (radios = new RadioGroups(root), version);
+            _groupStates.Clear();
+        }
         return radios;
     }
 

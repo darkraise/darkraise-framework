@@ -257,7 +257,8 @@ public sealed class StyleEngine : IDisposable
 
     // Whether the next Update restyles anything: the environment, the sheets, a state or the document changed.
     internal bool IsDirty =>
-        !_halted && (_sheetsDirty || _allDirty || _dirty.Count > 0 || _moved.Count > 0 || _pending != StyleImpact.None);
+        !_halted
+        && (_sheetsDirty || _allDirty || _dirty.Count > 0 || _moved.Count > 0 || _formsChanged || _pending != StyleImpact.None);
 
     // A link changed or its sheet arrived since the rules were last built: building them asks for the sheet or settles the
     // link.
@@ -543,6 +544,27 @@ public sealed class StyleEngine : IDisposable
     // Such a state of a control, or of a form or fieldset around it, changed.
     internal void FieldStateChanged(HtmlElement element) => MarkIfRead(element, PointerStates.Field);
 
+    // A control tied to a form elsewhere by its form attribute came, went or was tied to another.
+    private bool _formsChanged;
+
+    private void MarkForms()
+    {
+        _formsChanged = false;
+        if (!ReadsFieldStates || _document.DocumentElement is not { } root)
+            return;
+        foreach (HtmlElement element in Enumerate(root))
+        {
+            Context.Meter?.Step(1);
+            if (element.LocalName is "form" or "button" || element.LocalName == "input" && element.HasAttribute("form"))
+                MarkIfRead(element, PointerStates.Field);
+        }
+    }
+
+    private bool NamesForm(HtmlNode node) =>
+        ReadsFieldStates
+        && node is HtmlElement element
+        && (element.HasAttribute("form") || element.DescendantElements().Any(inside => inside.HasAttribute("form")));
+
     // What a form or fieldset holds decides whether it is valid.
     private void MarkFieldContainers(HtmlNode parent)
     {
@@ -582,6 +604,8 @@ public sealed class StyleEngine : IDisposable
             _allDirty = true;
             _pending = StyleImpact.Layout;
         }
+        if (_formsChanged)
+            MarkForms();
         if (_allDirty || _dirty.Count > 0 || _moved.Count > 0)
             Restyle();
         Versions = Versions.After(_pending);
@@ -1525,6 +1549,7 @@ public sealed class StyleEngine : IDisposable
         }
         Raise(StyleImpact.Layout);
         MarkFieldContainers(parent);
+        _formsChanged |= NamesForm(child);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
@@ -1553,6 +1578,7 @@ public sealed class StyleEngine : IDisposable
             SheetsChanged(parent);
         Raise(StyleImpact.Layout);
         MarkFieldContainers(parent);
+        _formsChanged |= NamesForm(child);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
@@ -1603,6 +1629,7 @@ public sealed class StyleEngine : IDisposable
         string? value = element.GetAttributeValue(name);
         if (value == oldValue)
             return;
+        _formsChanged |= name.Equals("form", StringComparison.OrdinalIgnoreCase);
         Raise(ImpactOf(element, name));
         if (_rules is null || _rules.AttributeNames.Contains(name) || StateAttributes.Contains(name))
             MarkDirty(element);

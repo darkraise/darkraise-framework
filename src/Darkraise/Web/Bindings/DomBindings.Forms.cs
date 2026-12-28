@@ -1188,12 +1188,10 @@ internal sealed partial class DomBindings
         return null;
     }
 
+    internal static bool IsFormControl(HtmlElement e) => IsListed(e) && !(e.LocalName == "input" && InputType(e) == "image");
+
     internal static List<HtmlNode> Controls(HtmlElement form) =>
-        [
-            .. Elements(RootOf(form))
-                .Where(e => IsListed(e) && !(e.LocalName == "input" && InputType(e) == "image"))
-                .Where(e => ReferenceEquals(FormOf(e), form)),
-        ];
+        [.. Elements(RootOf(form)).Where(IsFormControl).Where(e => ReferenceEquals(FormOf(e), form))];
 
     private void AddAnchor(JsObject p)
     {

@@ -155,6 +155,98 @@ public sealed class WebFieldValidityTests
         Assert.Equal("true rgb(1, 0, 0)", page.Eval("f.matches(':invalid') + ' ' + getComputedStyle(f).color"));
     }
 
+    // A pattern is an expression of the v flag, and one that refuses checks nothing; Chrome 150's answers.
+    [Theory]
+    [InlineData(@"[a|b]", "c", true)]
+    [InlineData(@"[^()]+", "(", true)]
+    [InlineData(@"[A-Za-z0-9._%+-]+", "!", true)]
+    [InlineData(@"[A-Za-z0-9._%+\-]+", "!", false)]
+    [InlineData(@"[0-9-_]", "!", true)]
+    [InlineData(@"\p{L}+", "1", false)]
+    [InlineData(@".", "\U0001F600", true)]
+    [InlineData(@"[\@a]+", "b", false)]
+    [InlineData(@"[a-c\d]", "-", false)]
+    public void A_pattern_reads_as_an_expression_of_sets(string pattern, string value, bool isValid)
+    {
+        using Scripted.Page page = Scripted.Open("<input id=i>");
+        page.Eval($"(i.pattern = String.raw`{pattern}`, i.value = '{value}')");
+        Assert.Equal(isValid ? "true" : "false", page.Eval("i.validity.valid"));
+    }
+
+    // Controls elsewhere that name the form, those of a fieldset that is switched off, and buttons.
+    [Theory]
+    [InlineData("p.innerHTML = '<input form=f required>'", "p.innerHTML = ''")]
+    [InlineData("i.setAttribute('form', 'f')", "i.removeAttribute('form')")]
+    [InlineData("j.required = true", "g.disabled = true")]
+    [InlineData("b.setCustomValidity('no')", "b.type = 'button'")]
+    [InlineData("b.setCustomValidity('no')", "b.disabled = true")]
+    public void A_form_follows_controls_that_are_not_checked_any_more(string breaks, string mends)
+    {
+        using Scripted.Page page = Scripted.Open(
+            """
+            <style>form:invalid { color: rgb(1, 0, 0) } form:valid { color: rgb(2, 0, 0) }</style>
+            <form id=f><fieldset id=g><input id=j></fieldset><button id=b>b</button></form><p id=p></p><input id=i required>
+            """
+        );
+        const string Color = "getComputedStyle(f).color";
+        Assert.Equal("rgb(2, 0, 0)", page.Eval(Color));
+        Assert.Equal("rgb(1, 0, 0)", page.Eval($"({breaks}, {Color})"));
+        Assert.Equal("rgb(2, 0, 0)", page.Eval($"({mends}, {Color})"));
+    }
+
+    [Fact]
+    public void A_has_selector_sees_a_control_tied_to_a_form()
+    {
+        using Scripted.Page page = Scripted.Open(
+            """
+            <style>div:has(> form:invalid) { color: rgb(1, 0, 0) }</style>
+            <div id=d><form id=f></form></div><input id=i required>
+            """
+        );
+        const string Color = "getComputedStyle(d).color";
+        Assert.NotEqual("rgb(1, 0, 0)", page.Eval(Color));
+        Assert.Equal("rgb(1, 0, 0)", page.Eval($"(i.setAttribute('form', 'f'), {Color})"));
+    }
+
+    [Fact]
+    public void The_default_button_is_another_once_the_first_does_not_submit()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>:default { color: rgb(1, 0, 0) }</style><form><button id=a>a</button><button id=b>b</button></form>"
+        );
+        const string Colors = "[a, b].map(e => getComputedStyle(e).color == 'rgb(1, 0, 0)')";
+        Assert.Equal("true,false", page.Eval(Colors));
+        Assert.Equal("false,true", page.Eval($"(a.type = 'button', {Colors})"));
+    }
+
+    [Fact]
+    public void The_invalid_event_has_a_handler()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<form id=f><input id=i required oninvalid=\"this.setCustomValidity('Name, please')\"></form>"
+        );
+        Assert.Equal("false Name, please", page.Eval("f.checkValidity() + ' ' + i.validationMessage"));
+    }
+
+    // Each asks what its whole group or form says, which is worked out once for all of them.
+    [Theory]
+    [InlineData("<input type=radio name=a required>", ":invalid, :indeterminate")]
+    [InlineData("<button></button>", ":default")]
+    [InlineData("<input required>", ":invalid")]
+    [InlineData("</form><form><input required>", ":invalid")]
+    public void Thousands_of_controls_are_checked_in_time(string control, string selector)
+    {
+        string controls = string.Concat(Enumerable.Repeat(control, 5000));
+        using Scripted.Page page = Scripted.Open(
+            $"<style>{selector} {'{'} color: red {'}'}</style><form id=f><input required>{controls}</form>"
+        );
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        page.Eval("(f.requestSubmit(), f.reset(), f.querySelector('input').value = 'x', 0)");
+        page.View.Update();
+        // Milliseconds as it is, and minutes when each control walks all of them.
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 20);
+    }
+
     // As the patterns of a page are its own, a slow one must not stop it.
     [Fact]
     public void A_pattern_that_backtracks_for_ever_ends()

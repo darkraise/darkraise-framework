@@ -27,6 +27,7 @@ internal sealed partial class DomBindings
         "focus",
         "gotpointercapture",
         "input",
+        "invalid",
         "keydown",
         "keyup",
         "load",

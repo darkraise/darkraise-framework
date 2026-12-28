@@ -167,7 +167,8 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   and `setCustomValidity` are checked as in Chrome and told by `validity`, `validationMessage` (Chrome's English words), `:invalid`
   and the other pseudo-classes, which are styled again only where a field came to match others of them. A form that is not valid
   is not submitted (unless `novalidate` or `formnovalidate`): `invalid` fires at each control and the first one gets the focus. The
-  message itself is not drawn. A pattern of more than 2,048 characters, or one that takes over 100 ms, lets everything through.
+  message itself is not drawn. A pattern of more than 2,048 characters, one that takes over 100 ms, or
+  one with the sets of the `v` flag (`[[a-z]--[aeiou]]`), lets everything through.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
   toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options.
   Home, End, Page Up, Page Down and the first letters of a label choose in a focused select, shut or not;

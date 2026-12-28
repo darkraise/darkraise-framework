@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Darkraise.Css.Selectors;
 using Darkraise.Layout;
@@ -65,7 +66,7 @@ internal static class FieldValidity
             if (type != "textarea" && field.Element.GetAttributeValue("pattern") is { } pattern)
             {
                 bool several = type == "email" && field.Element.HasAttribute("multiple");
-                if (!(several ? value.Split(',') : [value]).All(part => patterns.Matches(pattern, part, step)))
+                if (several ? !AllMatch(patterns, pattern, value, step) : !patterns.Matches(pattern, value, step))
                     faults |= FieldFaults.PatternMismatch;
             }
             return faults;
@@ -88,6 +89,14 @@ internal static class FieldValidity
         if (field.StepsAround() is not null)
             faults |= FieldFaults.StepMismatch;
         return faults;
+    }
+
+    private static bool AllMatch(FieldPatterns patterns, string pattern, string addresses, Action<int> step)
+    {
+        foreach (Range address in addresses.AsSpan().Split(','))
+            if (!patterns.Matches(pattern, addresses[address], step))
+                return false;
+        return true;
     }
 
     // An input's type, or the name of another control.
@@ -238,8 +247,8 @@ internal static class FieldValidity
     {
         if (!field.Element.HasAttribute("multiple"))
             return AddressFault(field.Value);
-        foreach (string address in field.Value.Split(','))
-            if (AddressFault(address) is { } fault)
+        foreach (Range address in field.Value.AsSpan().Split(','))
+            if (AddressFault(field.Value[address]) is { } fault)
                 return fault;
         return null;
     }
@@ -292,19 +301,21 @@ internal sealed class FieldPatterns
 
     private static readonly TimeSpan MatchTime = TimeSpan.FromMilliseconds(100);
 
-    private readonly Dictionary<string, Regex?> _built = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Pattern, bool IsPlain), Regex?> _built = [];
 
     // A pattern that is no regular expression matches everything, and so does one that took too long once.
     internal bool Matches(string pattern, string value, Action<int> step)
     {
         if (pattern.Length > MaxLength)
             return true;
-        if (!_built.TryGetValue(pattern, out Regex? regex))
+        // Only a pattern or a text with characters beyond the first plane needs `u`, which .NET matches by looking behind.
+        bool isPlain = !value.Any(char.IsSurrogate);
+        if (!_built.TryGetValue((pattern, isPlain), out Regex? regex))
         {
             step(StepsToBuild + (pattern.Length * 4));
             if (_built.Count >= Kept)
                 _built.Clear();
-            _built[pattern] = regex = Build(pattern);
+            _built[(pattern, isPlain)] = regex = Build(pattern, isPlain);
         }
         if (regex is null)
             return true;
@@ -316,22 +327,78 @@ internal sealed class FieldPatterns
         catch (RegexMatchTimeoutException)
         {
             // Not tried again, and enough steps for whoever counts them to read the clock.
-            _built[pattern] = null;
+            _built[(pattern, isPlain)] = null;
             step(1 << 16);
             return true;
         }
     }
 
-    private static Regex? Build(string pattern)
+    // The attribute as the pattern of a u expression that means the same, though it is one of v (HTML §4.10.5.3.6); null for
+    // one v refuses, as of a class with an unescaped hyphen that makes no range, and for the sets of v itself.
+    private static string? WithoutSets(string pattern)
     {
+        var text = new StringBuilder(pattern.Length);
+        bool inClass = false;
+        // Within a class: whether a range may start at the last character, and whether the next one ends a range.
+        bool mayStart = false;
+        bool ends = false;
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            char c = pattern[i];
+            char next = i + 1 < pattern.Length ? pattern[i + 1] : '\0';
+            if (c == '\\')
+            {
+                // v escapes any of these in a class, and u only what means something in an expression.
+                if (!(inClass && "&!#%,:;<=>@`~".Contains(next)))
+                    text.Append(c);
+                int last = i + 1;
+                if (next is 'p' or 'P' or 'u' && i + 2 < pattern.Length && pattern[i + 2] == '{')
+                    last = pattern.IndexOf('}', i);
+                if (last < 0 || last >= pattern.Length)
+                    return null;
+                text.Append(pattern, i + 1, last - i);
+                i = last;
+                (mayStart, ends) = (!ends && !"dDsSwWpP".Contains(next), false);
+                continue;
+            }
+            text.Append(c);
+            if (!inClass)
+            {
+                inClass = c == '[';
+                (mayStart, ends) = (false, false);
+                if (!inClass || next != '^')
+                    continue;
+                text.Append(next);
+                i++;
+            }
+            else if (c == ']')
+                inClass = false;
+            else if (c == '-')
+            {
+                if (!mayStart || next is ']' or '-')
+                    return null;
+                (mayStart, ends) = (false, true);
+            }
+            else if ("()[{}/|".Contains(c) || c == next && "&!#$%*+,.:;<=>?@^`~".Contains(c))
+                return null;
+            else
+                (mayStart, ends) = (!ends, false);
+        }
+        return text.ToString();
+    }
+
+    private static Regex? Build(string source, bool isPlain)
+    {
+        if (WithoutSets(source) is not { } pattern)
+            return null;
         string whole;
         try
         {
             // The attribute has to be one by itself: a)(b is not.
             RegExpTranslator.Parse(pattern, "u");
-            // Only a pattern that names characters beyond the first plane needs `u`, which .NET matches by looking behind.
-            bool isPlain =
-                !pattern.Contains("\\p")
+            isPlain =
+                isPlain
+                && !pattern.Contains("\\p")
                 && !pattern.Contains("\\P")
                 && !pattern.Contains("\\u{")
                 && !pattern.Any(char.IsSurrogate);
