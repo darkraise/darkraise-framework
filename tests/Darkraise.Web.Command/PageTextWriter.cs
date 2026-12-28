@@ -313,7 +313,7 @@ internal sealed class PageTextWriter(DocumentLayout layout, bool markdown, Bound
         _flat++;
         WalkChildren(box, marks);
         _flat--;
-        string text = _run.Take(markdown, startsLine: false).ReplaceLineEndings(" ");
+        string text = _run.Take(markdown, startsLine: false, output.Left).ReplaceLineEndings(" ");
         _run = outer;
         return text;
     }
@@ -326,7 +326,7 @@ internal sealed class PageTextWriter(DocumentLayout layout, bool markdown, Bound
 
     private void Flush()
     {
-        string text = _run.Take(markdown, startsLine: true);
+        string text = _run.Take(markdown, startsLine: true, output.Left);
         if (text.Length == 0)
             return;
         int start = 0;

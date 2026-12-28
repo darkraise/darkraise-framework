@@ -169,6 +169,54 @@ public sealed class PageCommandTests
     }
 
     [Theory]
+    [InlineData("&amp;copy; a &amp; b; &amp;#38;", "\\&copy; a & b; \\&#38;\n")]
+    [InlineData("~~x~~ a~b", "\\~~x\\~~ a~b\n")]
+    [InlineData("wow!<a href=u>link</a>", "wow\\![link](u)\n")]
+    [InlineData("Title<br>===", "Title\\\n\\===\n")]
+    public void Markdown_escapes_what_would_be_read_as_something_else(string body, string expected) =>
+        Assert.Equal(expected, Show("markdown", body));
+
+    // Each of the 2,000 parts of the outer link would end with its address, 100 KB long.
+    [Fact]
+    public void A_link_cut_into_parts_writes_its_address_no_further_than_the_limit()
+    {
+        using var folder = new TempFolder();
+        string page = folder.Write(
+            "page.html",
+            """
+            <h1></h1><script>
+            const outer = document.createElement('a');
+            outer.href = '#' + 'x'.repeat(100000);
+            for (let i = 0; i < 2000; i++) {
+              const inner = document.createElement('a');
+              inner.href = '#';
+              inner.textContent = 'y';
+              outer.append('x', inner);
+            }
+            document.querySelector('h1').append(outer);
+            </script>
+            """
+        );
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        (int code, string output, _) = Run("", "--max-chars", "1000", "markdown", page);
+
+        Assert.Equal((Cli.Cut, 1000), (code, output.Length));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
+    }
+
+    [Fact]
+    public void A_thrown_value_that_is_no_error_is_shown_as_it_is()
+    {
+        using var folder = new TempFolder();
+        string page = folder.Write("page.html", "x");
+
+        (int code, _, string errors) = Run("", "--eval", "throw 1", page);
+
+        Assert.Equal((Cli.ScriptFailed, $"darkraise-webpage: {page}: Uncaught 1\n"), (code, errors));
+    }
+
+    [Theory]
     [InlineData("1 + 1.5", "2.5\n")]
     [InlineData("document.querySelector('b').textContent", "bold\n")]
     [InlineData("({ a: [1, null, 'x'] })", "{\"a\":[1,null,\"x\"]}\n")]

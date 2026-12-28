@@ -125,7 +125,7 @@ internal static class Cli
         }
         if (result.Error is { } error)
         {
-            string text = error.ToString();
+            string text = error.Name.Length > 0 ? error.ToString() : "Uncaught " + error.Message;
             return text.Length <= MaxMessage ? text : string.Concat(text.AsSpan(0, MaxMessage), "…");
         }
         output.WriteLine(result.Value.ToString());

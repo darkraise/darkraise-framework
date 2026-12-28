@@ -57,13 +57,16 @@ internal sealed class InlineRun
     }
 
     // The run's text, which is then empty: without the white space at its ends, and a line end where a line is broken.
-    internal string Take(bool markdown, bool startsLine)
+    // It ends once it is longer than there is room for: a link's address stands behind every part of it that another one cuts.
+    internal string Take(bool markdown, bool startsLine, int room)
     {
         var text = new StringBuilder();
         InlineMarks open = default;
         var space = new StringBuilder();
         foreach ((StringBuilder part, InlineMarks marks, bool isMarkup) in _parts)
         {
+            if (text.Length > room)
+                break;
             string shown = part.ToString();
             string body = shown.Trim(' ', '\n');
             if (body.Length == 0)
@@ -80,7 +83,12 @@ internal sealed class InlineRun
             if (text.Length > 0)
                 text.Append(space);
             if (markdown)
+            {
+                // An exclamation mark in front of a link would make it an image.
+                if (common == 0 && marks.Link is not null && text.Length > 0 && text[^1] == '!')
+                    text.Insert(text.Length - 1, '\\');
                 Open(text, marks, common);
+            }
             text.Append(
                 !markdown || isMarkup ? body
                 : marks.IsCode ? Code(body)
@@ -166,7 +174,13 @@ internal sealed class InlineRun
         {
             char c = text[i];
             bool isFirst = i == 0 ? startsLine : startsLine && text[i - 1] == '\n';
-            if (c is '\\' or '`' or '*' or '[' or ']' or '<' || c == '_' && !IsInWord(text, i) || isFirst && StartsBlock(text, i))
+            if (
+                c is '\\' or '`' or '*' or '[' or ']' or '<'
+                || c == '_' && !IsInWord(text, i)
+                || c == '~' && i + 1 < text.Length && text[i + 1] == '~'
+                || c == '&' && StartsReference(text.AsSpan(i + 1))
+                || isFirst && StartsBlock(text, i)
+            )
                 escaped.Append('\\');
             else if (isFirst && NumberEnd(text, i) is { } end)
             {
@@ -182,12 +196,21 @@ internal sealed class InlineRun
     private static bool IsInWord(string text, int i) =>
         i > 0 && i + 1 < text.Length && char.IsLetterOrDigit(text[i - 1]) && char.IsLetterOrDigit(text[i + 1]);
 
+    // Whether what follows an ampersand would make a character reference of it.
+    private static bool StartsReference(ReadOnlySpan<char> text)
+    {
+        const int LongestName = 32;
+        int end = 0;
+        while (end < text.Length && end <= LongestName && (char.IsAsciiLetterOrDigit(text[end]) || end == 0 && text[end] == '#'))
+            end++;
+        return end > 0 && end < text.Length && text[end] == ';';
+    }
+
     private static bool StartsBlock(string text, int i) =>
         text[i] switch
         {
-            '#' or '>' or '|' => true,
+            '#' or '>' or '|' or '=' => true,
             '-' or '+' => i + 1 == text.Length || text[i + 1] is ' ' or '-',
-            '~' => text.AsSpan(i).StartsWith("~~~"),
             _ => false,
         };
 
