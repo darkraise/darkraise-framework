@@ -23,4 +23,14 @@ public sealed class WebViewTextClipPainterTests
         Assert.Contains(context.Rects, rect => rect.Color == Blue);
         Assert.True(Assert.Single(context.PathClips).Sequence < context.Rects.First(rect => rect.Color == Blue).Sequence);
     }
+
+    [Fact]
+    public void Letters_out_of_sight_are_left_out_of_the_clip()
+    {
+        using var page = new Page(
+            "<div style='font-size:20px;line-height:20px;background:blue;background-clip:text'>a<div style='margin-top:5000px'>b</div></div>"
+        );
+
+        Assert.Equal(4, Assert.Single(page.Paint().ClipPathPoints).Distinct().Count());
+    }
 }

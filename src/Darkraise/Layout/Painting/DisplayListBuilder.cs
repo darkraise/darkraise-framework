@@ -48,8 +48,6 @@ internal sealed class DisplayListBuilder
     // The atomic inlines an ellipsis hides, of the containers in _texts.
     private readonly HashSet<LayoutBox> _afterEllipsis = new(ReferenceEqualityComparer.Instance);
 
-    // What the background-clip: text backgrounds around the content being painted show through its letters, as one
-    // colour: transparent outside them.
     // What each box's backgrounds with background-clip: text show through, until its content is painted.
     private readonly Dictionary<(HtmlElement? Element, ComputedStyle Style), List<DisplayItem>> _textClips = [];
 

@@ -66,19 +66,20 @@ internal sealed partial class DisplayListPainter
 
     private void PaintRun(IDrawingContext context, TextRunItem run)
     {
-        if (run.Text.Length == 0)
-            return;
+        if (run.Text.Length > 0 && Visible(run, run.Shadows))
+            DrawGlyphs(context, run.Text, run.Font, run.X, run.Baseline, run.Advances, ToColor(run.Color), run.Shadows);
+    }
+
+    private bool Visible(TextRunItem run, IReadOnlyList<TextShadow> shadows)
+    {
         FontLineMetrics metrics = MetricsOf(run.Font);
         // Slanted and stacked glyphs, and those of fallback fonts, reach out of the font's lines and past their advances.
         float ink = Math.Max(2, (metrics.Ascent + metrics.Descent) / 2);
         float reach = ink;
-        foreach (TextShadow shadow in run.Shadows)
+        foreach (TextShadow shadow in shadows)
             reach = Math.Max(reach, Math.Max(Math.Abs(shadow.OffsetX), Math.Abs(shadow.OffsetY)) + 2 * shadow.Blur + ink);
         float top = run.Baseline - metrics.Ascent - reach;
-        var bounds = new DisplayRect(run.X - reach, top, run.Width + 2 * reach, metrics.Ascent + metrics.Descent + 2 * reach);
-        if (!Visible(bounds))
-            return;
-        DrawGlyphs(context, run.Text, run.Font, run.X, run.Baseline, run.Advances, ToColor(run.Color), run.Shadows);
+        return Visible(new DisplayRect(run.X - reach, top, run.Width + 2 * reach, metrics.Ascent + metrics.Descent + 2 * reach));
     }
 
     // Whether text of a font size is drawn: a page may ask for any, and for none.
@@ -169,9 +170,13 @@ internal sealed partial class DisplayListPainter
         foreach (DisplayItem shape in shapes)
         {
             if (shape is DecorationItem { Bounds: var line } decoration)
+            {
+                if (!Visible(Grown(line, ReachOf(decoration))))
+                    continue;
                 foreach ((float from, float to) in PartsOf(decoration))
                     AddBox(path, new DisplayRect(from, Snap(line.Y), to - from, line.Height), default);
-            else if (shape is TextRunItem run && OutlineOf(run) is { } outline)
+            }
+            else if (shape is TextRunItem run && Visible(run, []) && OutlineOf(run) is { } outline)
                 outline.AddTo(path, run.X, SnapBaseline(run.Baseline, _measurer.FontOf(run.Font).Size));
         }
         context.SetClipPath(path);
