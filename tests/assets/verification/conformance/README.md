@@ -890,6 +890,14 @@ with tags that mutagen wrote, and in `cases.json` what mutagen and ffprobe read 
 all of it, and checks of rewritten copies that they have the new tags and the same sound.
 `tools/conformance/audio_tags_generate.py` writes the archive.
 
+## OCR
+
+`ocr/cases/ocr.zip` holds four models of tessdata_fast (that for Vietnamese whole, those for English, Japanese and Arabic without
+their lists of words), 188 drawn lines and 13 pages that Chrome draws, and in `cases.json` what Tesseract 5.5.0 reads in the
+lines and what the pages say. `OcrConformanceTests` compares the words of the lines, where they come from and the place of each
+character exactly, and how sure they are within 0.001; the pages may have at most the share of wrong characters that the test
+names, because the layout of pages is not Tesseract's. `tools/conformance/ocr_generate.py` writes the archive.
+
 ## Office files
 
 `office/cases/office.zip` holds the sample files of calamine, python-docx, python-mammoth and python-pptx, 210 in all, and in

@@ -1097,6 +1097,17 @@
       "passCriteriaRef": "conformance/office"
     },
     {
+      "id": "conformance.ocr",
+      "kind": "corpus",
+      "requirementIds": ["R81"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/ocr/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "ocr_generate.py: four models of tessdata_fast, three of them without their lists of words, 188 drawn lines with what Tesseract 5.5.0 reads in them, and 13 pages that Chrome draws, in one archive with cases.json",
+      "passCriteriaRef": "conformance/ocr"
+    },
+    {
       "id": "conformance.audio-tags",
       "kind": "corpus",
       "requirementIds": ["R81"],
