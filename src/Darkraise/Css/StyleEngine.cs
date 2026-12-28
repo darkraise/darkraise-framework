@@ -59,6 +59,15 @@ public sealed class StyleEngine : IDisposable
         "stroke-dashoffset",
         "stop-color",
         "stop-opacity",
+        "font-size",
+        "font-family",
+        "font-weight",
+        "font-style",
+        "letter-spacing",
+        "word-spacing",
+        "text-anchor",
+        "dominant-baseline",
+        "alignment-baseline",
         "opacity",
         "color",
         "display",
@@ -84,6 +93,15 @@ public sealed class StyleEngine : IDisposable
         "stroke-dashoffset",
         "stop-color",
         "stop-opacity",
+        "font-size",
+        "font-family",
+        "font-weight",
+        "font-style",
+        "letter-spacing",
+        "word-spacing",
+        "text-anchor",
+        "dominant-baseline",
+        "alignment-baseline",
         "opacity",
         "color",
         "display",
@@ -830,7 +848,7 @@ public sealed class StyleEngine : IDisposable
 
     // SVG lengths in user units are CSS pixels: stroke-width="2" is 2px.
     private static string SvgLength(string attribute, string value) =>
-        attribute == "stroke-width"
+        attribute is "stroke-width" or "font-size" or "letter-spacing" or "word-spacing"
         && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
         && double.IsFinite(number)
             ? number.ToString("R", CultureInfo.InvariantCulture) + "px"

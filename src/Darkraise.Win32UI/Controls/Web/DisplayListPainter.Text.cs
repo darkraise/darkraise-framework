@@ -9,18 +9,15 @@ internal sealed partial class DisplayListPainter
 {
     private readonly Dictionary<RunKey, RunEntry> _runs = [];
 
-    // One shaped piece of a run and where it starts from the run's left edge.
-    private readonly record struct Chunk(ShapedText Text, float Offset);
-
-    private sealed class RunEntry(Chunk[] chunks)
+    private sealed class RunEntry(TextPiece[] chunks)
     {
-        internal Chunk[] Chunks { get; } = chunks;
+        internal TextPiece[] Chunks { get; } = chunks;
 
         internal long LastUsed { get; set; }
 
         internal void Dispose()
         {
-            foreach (Chunk chunk in Chunks)
+            foreach (TextPiece chunk in Chunks)
                 chunk.Text.Dispose();
         }
     }
@@ -122,7 +119,7 @@ internal sealed partial class DisplayListPainter
             );
             return;
         }
-        Chunk[] chunks = Shaped(text, handle, font, advances);
+        TextPiece[] chunks = Shaped(text, handle, font, advances);
         for (int s = shadows.Count - 1; s >= 0; s--)
         {
             TextShadow shadow = shadows[s];
@@ -132,7 +129,7 @@ internal sealed partial class DisplayListPainter
             float line = SnapBaseline(baseline, font.Size, shadow.OffsetY);
             // A blur spreads as a Gaussian of half its size does; under a tenth of a pixel it does not show.
             float deviation = shadow.Blur * _scale / 2 > 0.1f ? shadow.Blur / 2 : 0;
-            foreach (Chunk chunk in chunks)
+            foreach (TextPiece chunk in chunks)
             {
                 // A sharp shadow is the text drawn once more, except where a colour font would draw it in its own colours.
                 if (deviation > 0 || chunk.Text.HasColorGlyphs)
@@ -142,11 +139,11 @@ internal sealed partial class DisplayListPainter
             }
         }
         float own = SnapBaseline(baseline, font.Size);
-        foreach (Chunk chunk in chunks)
+        foreach (TextPiece chunk in chunks)
             _shaper.DrawOutlined(chunk.Text, x + chunk.Offset, own, color);
     }
 
-    private Chunk[] Shaped(string text, FontHandle handle, WebTextFont font, IReadOnlyList<float> advances)
+    private TextPiece[] Shaped(string text, FontHandle handle, WebTextFont font, IReadOnlyList<float> advances)
     {
         var key = new RunKey(text, handle.Value, advances);
         if (_runs.TryGetValue(key, out RunEntry? found))
@@ -154,67 +151,13 @@ internal sealed partial class DisplayListPainter
             found.LastUsed = _frame;
             return found.Chunks;
         }
-        Chunk[] chunks = Shape(text, font, advances);
+        TextPiece[] chunks = TextPiece.Shape(
+            text,
+            advances,
+            (piece, clusters) => _shaper!.Shape(piece, font.Family, font.Size, font.FontStyle, clusters)
+        );
         _runs[key.Stored()] = new RunEntry(chunks) { LastUsed = _frame };
         return chunks;
-    }
-
-    // The widest piece the shaper takes is about twice this; no more of a line can show.
-    private const float MaxPieceWidth = 8_000_000;
-
-    // Shapes a run in pieces of at most ShapedText.MaximumTextLength units, split between clusters: one cluster per
-    // Unicode scalar (the shaper merges them into its own), characters it refuses drawn as spaces (controls and line
-    // separators) or U+FFFD (a lone surrogate), and a negative advance (negative letter spacing) carried into the next.
-    private Chunk[] Shape(string text, WebTextFont font, IReadOnlyList<float> advances)
-    {
-        char[] chars = text.ToCharArray();
-        var clusters = new List<TextCluster>(chars.Length);
-        float carry = 0;
-        for (int i = 0; i < chars.Length; )
-        {
-            int length = 1;
-            char c = chars[i];
-            if (char.IsHighSurrogate(c) && i + 1 < chars.Length && char.IsLowSurrogate(chars[i + 1]))
-                length = 2;
-            else if (char.IsSurrogate(c))
-                chars[i] = '\uFFFD';
-            else if (char.IsControl(c) || c is '\u2028' or '\u2029')
-                chars[i] = ' ';
-            float advance = advances[i] + (length == 2 ? advances[i + 1] : 0) + carry;
-            if (!float.IsFinite(advance))
-                advance = 0;
-            carry = Math.Min(advance, 0);
-            clusters.Add(new TextCluster(i, length, Math.Clamp(advance, 0, MaxPieceWidth)) { KeepsShape = true });
-            i += length;
-        }
-        var chunks = new List<Chunk>();
-        int first = 0;
-        float offset = 0;
-        while (first < clusters.Count)
-        {
-            int start = clusters[first].Utf16Start;
-            int last = first;
-            float width = 0;
-            while (
-                last < clusters.Count
-                && clusters[last].Utf16Start + clusters[last].Utf16Length - start <= ShapedText.MaximumTextLength
-                && (last == first || width + clusters[last].Advance <= MaxPieceWidth)
-            )
-            {
-                width += clusters[last].Advance;
-                last++;
-            }
-            var piece = new TextCluster[last - first];
-            for (int k = first; k < last; k++)
-                piece[k - first] = clusters[k] with { Utf16Start = clusters[k].Utf16Start - start };
-            int units = clusters[last - 1].Utf16Start + clusters[last - 1].Utf16Length - start;
-            chunks.Add(
-                new Chunk(_shaper!.Shape(new string(chars, start, units), font.Family, font.Size, font.FontStyle, piece), offset)
-            );
-            offset += width;
-            first = last;
-        }
-        return [.. chunks];
     }
 
     // Drops what the last two frames did not draw.

@@ -97,8 +97,13 @@ presentation attributes, with `fill-opacity`, `stroke-opacity`, `fill-rule`, `cl
 (dashes in user units, along a `pathLength` too), `clip-path: url()` and a gradient's `stop-color` and `stop-opacity`, inherited
 ones included (a colour's alpha is written as an opacity), the geometry properties and transforms its style sets as attributes too (so the page's style
 sheets, `:hover` rules among them, reach the rasterizer; a `use` with `transform-box: fill-box` is reported, its box
-not being known), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
-is reported); it is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
+not being known), SVG's mixed-case names restored, and `style`, `script` and `foreignObject` left out. An inline svg's
+`text` and `tspan` are written as the outlines of their letters, which the text measurer gives (`TryWriteOutline`), so they are
+drawn in the page's fonts and in their place among the shapes: with `x`, `y`, `dx` and `dy` lists, `text-anchor`,
+`dominant-baseline`, `alignment-baseline`, letter and word spacing, `text-transform` and each part's own fill and stroke. Left
+out are `textPath` (reported), `rotate`, `textLength`, `baseline-shift`, `text-decoration` and right-to-left anchoring; a gradient's
+box is that of each part, an emoji has one colour, and the letters are not hit or measured by `getBBox()`. The text of an SVG
+file is not shown, and reported. The `svg` is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
 to and focused as other elements are (`SvgDrawing`, in the layout module's README).
 
 `background-image: url()` draws local files and `data:` addresses through the same store and limits: an `ImageItem` whose

@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Layout.Text;
+using Darkraise.Text.Fonts;
 using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
@@ -15,6 +16,38 @@ public sealed class ShapedTextTests
         FontLineMetrics metrics = measurer.GetMetrics(measurer.ResolveFont(new FontQuery(["Arial"], 2048)));
         Assert.Equal(1024, metrics.AverageAdvance, 1f);
         Assert.Equal(5457, metrics.MaxAdvance, 1f);
+    }
+
+    // Arial's capitals are 1466 of its 2048 units high; at the size of 512 that is 366.5 pixels above the baseline.
+    [Fact]
+    public void An_outline_is_written_from_the_baseline_with_the_advances_it_is_given()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        FontHandle font = measurer.ResolveFont(new FontQuery(["Arial"], 512));
+        var sink = new BoxSink();
+
+        Assert.True(measurer.TryWriteOutline(font, "HH", [900, 400], sink));
+
+        Assert.Equal(2, sink.Contours.Count);
+        Assert.Equal(-366.5f, sink.Contours[0].Top, 1f);
+        Assert.Equal(0, sink.Contours[0].Bottom, 1f);
+        Assert.Equal(900, sink.Contours[1].Left - sink.Contours[0].Left, 1f);
+    }
+
+    private sealed class BoxSink : IGlyphOutlineSink
+    {
+        internal List<(float Left, float Top, float Bottom)> Contours { get; } = [];
+
+        public void MoveTo(float x, float y) => Contours.Add((x, y, y));
+
+        public void LineTo(float x, float y) =>
+            Contours[^1] = (Math.Min(Contours[^1].Left, x), Math.Min(Contours[^1].Top, y), Math.Max(Contours[^1].Bottom, y));
+
+        public void QuadraticTo(float controlX, float controlY, float x, float y) => LineTo(x, y);
+
+        public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) => LineTo(x, y);
+
+        public void Close() { }
     }
 
     [Fact]

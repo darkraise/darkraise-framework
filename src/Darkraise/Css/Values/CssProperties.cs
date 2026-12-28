@@ -405,6 +405,25 @@ internal static class CssProperties
         L("stroke-miterlimit", true, "4", G.NonNegativeNumber);
         L("stroke-dasharray", true, "none", G.StrokeDashArray);
         L("stroke-dashoffset", true, "0px", G.StrokeDashOffset);
+        L("text-anchor", true, "start", G.Keywords("start middle end"));
+        L(
+            "dominant-baseline",
+            true,
+            "auto",
+            G.Keywords(
+                "auto alphabetic middle central hanging ideographic mathematical text-before-edge text-after-edge use-script "
+                    + "no-change reset-size"
+            )
+        );
+        L(
+            "alignment-baseline",
+            false,
+            "auto",
+            G.Keywords(
+                "auto baseline alphabetic middle central hanging ideographic mathematical before-edge text-before-edge "
+                    + "after-edge text-after-edge"
+            )
+        );
         L("stop-color", false, "black", G.Color);
         L("stop-opacity", false, "1", G.Opacity);
         // The place and size of svg shapes (SVG 2 §7).

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Layout.Text;
+using Darkraise.Text.Fonts;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
 
@@ -81,6 +82,22 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         if (text.IsEmpty || !(entry.Font.Size > 0))
             return;
         Measure(FormatOf(entry.Font), text, caretOffsets);
+    }
+
+    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
+    {
+        WebTextFont drawn = EntryOf(font).Font;
+        if (!DisplayListPainter.Draws(drawn.Size))
+            return false;
+        TextPiece[] pieces = TextPiece.Shape(
+            text,
+            advances,
+            (piece, clusters) => DirectWriteShaper.Shape(piece, drawn.Family, drawn.Size, drawn.FontStyle, clusters)
+        );
+        foreach (TextPiece piece in pieces)
+            using (piece.Text)
+                GlyphOutlines.Write(piece.Text, new MovedOutline(sink, piece.Offset));
+        return true;
     }
 
     public void Dispose()

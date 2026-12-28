@@ -64,6 +64,7 @@ public sealed class WebImageStore
 
     private static long _versions;
 
+    private readonly SvgTextOutlines _svgText;
     private readonly WebPageOptions _options;
     private readonly IWebHost _host;
     private readonly string _baseDirectory;
@@ -97,6 +98,7 @@ public sealed class WebImageStore
     )
     {
         _options = options;
+        _svgText = new SvgTextOutlines(options.TextMeasurer);
         _host = host;
         _baseDirectory = baseDirectory;
         _styles = styles;
@@ -742,7 +744,7 @@ public sealed class WebImageStore
             return entry;
         }
         var issues = new List<string>();
-        string text = InlineSvg.Serialize(element, _styles, content.Width, content.Height, issues);
+        string text = InlineSvg.Serialize(element, _styles, _svgText, content.Width, content.Height, issues);
         if (text == entry.SvgText)
             return entry;
         entry.SvgText = text;

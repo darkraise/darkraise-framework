@@ -1,4 +1,5 @@
 using Darkraise.Layout.Text;
+using Darkraise.Text.Fonts;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
@@ -83,6 +84,9 @@ internal static class WebTextMeasurers
 
         public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
             inner.MeasureRun(Entry(font).Inner, text, caretOffsets, out metrics);
+
+        public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
+            inner.TryWriteOutline(Entry(font).Inner, text, advances, sink);
 
         public WebTextFont FontOf(FontHandle font) => Entry(font).Font;
 

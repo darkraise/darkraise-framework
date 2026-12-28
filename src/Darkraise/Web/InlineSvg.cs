@@ -20,9 +20,10 @@ namespace Darkraise.Web;
 /// written as an opacity, and a dash as a number of user units. The place and size its style gives it are written as the
 /// attributes of the same names and a matrix, and <c>display</c> and <c>visibility</c> where they hide
 /// it, so the page's style sheets reach a rasterizer that reads no CSS; <c>style</c> and <c>class</c> attributes and
-/// <c>style</c>, <c>script</c>, <c>foreignObject</c> and <c>text</c> elements are left out. The HTML parser lower-cases names; the HTML standard's tables give SVG's back.
+/// <c>style</c>, <c>script</c> and <c>foreignObject</c> elements are left out. A <c>text</c> element becomes a group of the
+/// outlines of its letters (<see cref="WriteText"/>). The HTML parser lower-cases names; the HTML standard's tables give SVG's back.
 /// </summary>
-internal sealed class InlineSvg
+internal sealed partial class InlineSvg
 {
     private const string XlinkNamespace = "http://www.w3.org/1999/xlink";
 
@@ -31,6 +32,7 @@ internal sealed class InlineSvg
     private readonly StringBuilder _builder = new();
     private readonly HtmlElement _root;
     private readonly StyleEngine _styles;
+    private readonly SvgTextOutlines _text;
     private readonly float _width;
     private readonly float _height;
     private readonly List<string> _issues;
@@ -38,8 +40,14 @@ internal sealed class InlineSvg
     // The shapes, read when an element is moved about its own box.
     private SvgDrawing? _drawing;
 
-    private InlineSvg(HtmlElement root, StyleEngine styles, float width, float height, List<string> issues) =>
-        (_root, _styles, _width, _height, _issues) = (root, styles, width, height, issues);
+    private InlineSvg(
+        HtmlElement root,
+        StyleEngine styles,
+        SvgTextOutlines text,
+        float width,
+        float height,
+        List<string> issues
+    ) => (_root, _styles, _text, _width, _height, _issues) = (root, styles, text, width, height, issues);
 
     private static readonly CssProperty[] Paint =
     [
@@ -88,7 +96,14 @@ internal sealed class InlineSvg
         Visibility.Name,
     ];
 
-    private static readonly HashSet<string> Skipped = new(StringComparer.Ordinal) { "style", "script", "foreignobject", "text" };
+    private static readonly HashSet<string> Skipped = new(StringComparer.Ordinal)
+    {
+        "style",
+        "script",
+        "foreignobject",
+        "tspan",
+        "textpath",
+    };
 
     // HTML §13.2.6.5, "adjust SVG attributes" and the SVG tag names of the rules for parsing tokens in foreign content.
     private static readonly Dictionary<string, string> ElementNames = Table(
@@ -116,11 +131,18 @@ internal sealed class InlineSvg
     /// </summary>
     /// <param name="svg">The outer svg element.</param>
     /// <param name="styles">The page's style engine.</param>
+    /// <param name="text">The outlines of the page's svg text.</param>
     /// <param name="width">The content box's width in CSS pixels.</param>
     /// <param name="height">The content box's height in CSS pixels.</param>
     /// <param name="issues">Gets what the document leaves out, for the page's report.</param>
-    internal static string Serialize(HtmlElement svg, StyleEngine styles, float width, float height, List<string> issues) =>
-        new InlineSvg(svg, styles, width, height, issues).Write();
+    internal static string Serialize(
+        HtmlElement svg,
+        StyleEngine styles,
+        SvgTextOutlines text,
+        float width,
+        float height,
+        List<string> issues
+    ) => new InlineSvg(svg, styles, text, width, height, issues).Write();
 
     private string Write()
     {
@@ -165,14 +187,13 @@ internal sealed class InlineSvg
             }
             if (node is not HtmlElement element)
                 continue;
-            if (Skipped.Contains(element.LocalName))
+            if (Skipped.Contains(element.LocalName) || !IsName(element.LocalName))
+                continue;
+            if (element.LocalName == "text")
             {
-                if (element.LocalName == "text")
-                    Report("SVG text is not shown.");
+                WriteText(element, view, handed);
                 continue;
             }
-            if (!IsName(element.LocalName))
-                continue;
             string name = ElementName(element.LocalName);
             _builder.Append('<').Append(name);
             string[] own = WriteAttributes(element, view, handed);
@@ -200,6 +221,7 @@ internal sealed class InlineSvg
             string name = attribute.Name;
             if (
                 name is "style" or "class" or "xmlns"
+                || element.LocalName == "text" && name is not ("id" or "transform" or "clip-path")
                 || PaintNames.Contains(name)
                 || name == ClipPath.Name && style.Get(ClipPath) is CssUrl
                 || (root && name is "width" or "height")
@@ -246,12 +268,13 @@ internal sealed class InlineSvg
         return handed;
     }
 
-    private string[] WriteHanded(HtmlElement element, ComputedStyle style, Vector2 view, string[] handed)
+    private string[] WriteHanded(HtmlElement element, ComputedStyle style, Vector2 view, string[] handed, bool isText = false)
     {
         string[] own = handed;
         for (int i = 0; i < Handed.Length; i++)
         {
-            string text = HandedText(element, style, Handed[i], view);
+            // Letters are filled by their own outlines' winding, whatever fill-rule says.
+            string text = isText && Handed[i].Name == "fill-rule" ? "nonzero" : HandedText(element, style, Handed[i], view);
             if (text == own[i])
                 continue;
             if (own == handed)
