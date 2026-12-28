@@ -159,7 +159,8 @@ internal static class MeshCommand
         {
             var options = new RenderOptions
             {
-                Supersampling = 2,
+                // Past this the picture has dots enough, and four times as many would take gigabytes.
+                Supersampling = size <= 2048 ? 4 : 2,
                 Background = clear ? default : new RenderColor(236, 236, 238, 255),
                 Mode = flat ? RenderMode.Unlit : RenderMode.Shaded,
                 Lighting = FigureColours.Light,

@@ -12,6 +12,7 @@ public sealed class QualityTests
     [Theory]
     [InlineData(1, new byte[] { 255, 255, 255, 255 }, new byte[] { 0, 0, 0, 0 })]
     [InlineData(2, new byte[] { 255, 188, 188, 255 }, new byte[] { 255, 0, 0, 128 })]
+    [InlineData(4, new byte[] { 255, 188, 188, 255 }, new byte[] { 255, 0, 0, 128 })]
     public void Supersampling_AveragesCoverageInLinearLight(int samples, byte[] overWhite, byte[] overNothing)
     {
         Assert.Equal(overWhite, Pixel(Render(samples, new RenderColor(255, 255, 255, 255)), 2, 4));
@@ -22,7 +23,7 @@ public sealed class QualityTests
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    public void Supersampling_RefusesOtherThanOneOrTwoSamplesPerAxis(int samples)
+    public void Supersampling_RefusesACountOfSamplesItDoesNotKnow(int samples)
     {
         var renderer = new SoftwareRenderer();
         using IPreparedModel prepared = renderer.Prepare(new Model());

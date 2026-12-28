@@ -220,7 +220,8 @@ and at a guard band around the image, back faces culled unless the material is d
 pixel, and triangles binned into 64-pixel tiles. Per tile, the nearest triangle wins each pixel centre (the top-left fill
 rule on shared edges, ties to the triangle drawn first), and each covered pixel is shaded once. `MASK` materials cut out
 in the depth pass; `BLEND` ones are sorted far to near per tile and composited over premultiplied linear colour without
-writing depth. `Supersampling = 2` draws 2×2 samples per pixel and averages them in linear light.
+writing depth. `Supersampling = 2` draws 2×2 samples per pixel and averages them in linear light; 4 draws 4×4, in
+`SoftwareRenderer` alone.
 
 Shading interpolates perspective-correctly; texture sampling picks mip levels from each pixel's footprint and applies
 the sampler's filters and wrap modes. Base colour and emissive textures are sRGB, the others linear.
