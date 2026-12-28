@@ -3,6 +3,7 @@ using Darkraise.Audio.Aac;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
+using Darkraise.Tests.Media;
 using static Darkraise.Tests.Audio.AudioTestFiles;
 
 namespace Darkraise.Tests.Audio;
@@ -80,6 +81,44 @@ public sealed class AacDecoderTests
     }
 
     [Fact]
+    public void Parts_that_only_fill_a_packet_are_no_high_frequencies()
+    {
+        using AudioStream stream = Open(File(12, isFilled: true));
+
+        Assert.Equal((8000, 12L * Length), (stream.Info.SampleRate, stream.Info.FrameCount));
+        Assert.Equal(ReadAll(Open(File(12))), ReadAll(stream));
+    }
+
+    [Fact]
+    public void Sound_that_begins_after_the_pictures_is_heard_late()
+    {
+        const int Late = 4000;
+        SampleTrack video = SampleTracks.Create(MediaCodecs.Vp8);
+        using var output = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(output, MediaFormat.Matroska))
+        {
+            writer.AddTrack(video.Track);
+            writer.AddTrack(Track());
+            foreach (
+                MediaPacket packet in video
+                    .Packets.Concat(
+                        Enumerable
+                            .Range(0, 14)
+                            .Select(i => new MediaPacket(1, Late + i * Length, Late + i * Length, Length, true, Packet(188)))
+                    )
+                    .OrderBy(packet => (packet.Track == 0 ? video.Track : Track()).TimeBase.ToTimeSpan(packet.DecodeTime))
+            )
+                writer.Write(packet);
+            writer.Finish();
+        }
+
+        float[] samples = ReadAll(Open(output.ToArray()));
+
+        Assert.InRange(Array.FindIndex(samples, sample => sample != 0), Late - 8, Late + 8);
+        Assert.InRange(samples.Length, Late + 14 * Length - 8, Late + 14 * Length + 8);
+    }
+
+    [Fact]
     public void Damaged_packets_do_no_harm()
     {
         var random = new Random(2026);
@@ -141,13 +180,13 @@ public sealed class AacDecoderTests
             TimeBase = MediaTimeBase.PerSecond(8000),
         };
 
-    private static byte[] File(int packets) =>
+    private static byte[] File(int packets, bool isFilled = false) =>
         [
             .. Enumerable
                 .Range(0, packets)
                 .SelectMany(i =>
                 {
-                    byte[] packet = Packet(180 + i % 9);
+                    byte[] packet = Packet(180 + i % 9, isFilled);
                     int length = 7 + packet.Length;
                     return (byte[])
                         [
@@ -164,7 +203,7 @@ public sealed class AacDecoderTests
         ];
 
     /// <summary>One channel, whose lowest line is 1 at a gain, or which is silent.</summary>
-    private static byte[] Packet(int? gain)
+    private static byte[] Packet(int? gain, bool isFilled = false)
     {
         // The channel, a gain, a long block with the sine window, and how many bands it has.
         string bits = "000" + "0000" + Bits(gain ?? 0, 8) + "0" + "00" + "0" + Bits(gain is null ? 0 : 1, 6) + "0";
@@ -174,7 +213,8 @@ public sealed class AacDecoderTests
         bits += "000";
         if (gain is not null)
             bits += "1000" + "00000";
-        bits += "111";
+        // A part that fills, and has nothing.
+        bits += (isFilled ? "1100000" : "") + "111";
         bits = bits.PadRight((bits.Length + 7) / 8 * 8, '0');
         return [.. Enumerable.Range(0, bits.Length / 8).Select(i => Convert.ToByte(bits.Substring(8 * i, 8), 2))];
     }

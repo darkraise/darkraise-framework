@@ -896,7 +896,7 @@ all of it, and checks of rewritten copies that they have the new tags and the sa
 own files and in the containers, with the samples that FFmpeg, or libopus for Opus, decodes from them. `AudioConformanceTests` compares
 the samples. `tools/conformance/audio_generate.py` writes the archive.
 
-`aac/cases/aac.zip` holds 22 short sounds of AAC, encoded by FFmpeg (low complexity) and fdkaac (high efficiency), with what FFmpeg
+`aac/cases/aac.zip` holds 25 short sounds of AAC, encoded by FFmpeg (low complexity) and fdkaac (high efficiency), with what FFmpeg
 decodes; the same test compares them. `tools/conformance/aac_generate.py` writes the archive.
 
 ## Media containers

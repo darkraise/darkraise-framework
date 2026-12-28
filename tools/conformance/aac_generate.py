@@ -41,16 +41,20 @@ CASES = {
     "lc-7.1.mp4": ["-f", "lavfi", "-i", MANY, *AAC, "-b:a", "384k"],
 }
 
-# What fdkaac makes: channels, sample rate, the profile (5 has high frequencies added, 29 a second channel too), and bits a second.
+# What fdkaac makes: channels, sample rate, the profile (5 has high frequencies added, 29 a second channel too), bits a second, and
+# seconds and more options where they matter. A seek needs a second before its place, which only the long ones have.
 HIGH_CASES = {
     "he.aac": (2, 48000, 5, 48000),
     "he-44.mp4": (2, 44100, 5, 64000),
     "he-32.aac": (2, 32000, 5, 32000),
+    "he-half.mp4": (2, 32000, 5, 64000, 0.7, "-s 1"),
+    "he-long.aac": (1, 32000, 5, 24000, 4),
     "he-mono.aac": (1, 48000, 5, 24000),
     "he-5.1.mp4": (6, 48000, 5, 160000),
     "ps.aac": (2, 48000, 29, 24000),
     "ps-44.mp4": (2, 44100, 29, 32000),
     "ps-24.aac": (2, 24000, 29, 16000),
+    "ps-long.aac": (2, 32000, 29, 24000, 4),
 }
 
 # Copies in other containers.
@@ -73,11 +77,12 @@ def encode_high(place: Path) -> str:
         stdout=subprocess.DEVNULL,
     )
     lines = ["set -e", "cd /w", "dpkg-query -W -f '${Version}' fdkaac"]
-    for name, (channels, rate, profile, bits) in HIGH_CASES.items():
-        ffmpeg(*tones(channels, rate), "-c:a", "pcm_s16le", str(place / f"{name}.wav"))
+    for name, (channels, rate, profile, bits, *more) in HIGH_CASES.items():
+        seconds, options = (*more, "", "")[:2] if more else (0.7, "")
+        ffmpeg(*tones(channels, rate, seconds), "-c:a", "pcm_s16le", str(place / f"{name}.wav"))
         shape = "-f 2" if name.endswith(".aac") else ""
         made = name if shape else f"{name}.m4a"
-        lines.append(f"fdkaac -S {shape} -p {profile} -b {bits} {name}.wav -o {made} >&2 && rm {name}.wav")
+        lines.append(f"fdkaac -S {shape} -p {profile} -b {bits} {options} {name}.wav -o {made} >&2 && rm {name}.wav")
     command = ["docker", "run", "--rm", "--network", "none", "--memory", "1g", "--ulimit", "fsize=50000000", "-v", f"{place}:/w"]
     run = subprocess.run([*command, IMAGE, "bash", "-c", "\n".join(lines)], capture_output=True, text=True, check=True, timeout=300)
     return run.stdout.strip()
@@ -100,7 +105,7 @@ def main() -> None:
                 made.unlink()
         for name in [*CASES, *HIGH_CASES]:
             # FFmpeg makes two equal channels of one that has high frequencies added.
-            mono = ["-af", "pan=mono|c0=c0"] if name == "he-mono.aac" else []
+            mono = ["-af", "pan=mono|c0=c0"] if name in ("he-mono.aac", "he-long.aac") else []
             path = str(place / name)
             ffmpeg("-i", path, *mono, *FLAC, "-sample_fmt", "s16", "-compression_level", "12", *exact, path + ".flac")
             cases[name] = {

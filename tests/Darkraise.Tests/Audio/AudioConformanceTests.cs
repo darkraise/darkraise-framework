@@ -21,7 +21,7 @@ public sealed class AudioConformanceTests
 
     [Theory]
     [InlineData("audio", 38)]
-    [InlineData("aac", 22)]
+    [InlineData("aac", 25)]
     public void Files_sound_as_the_reference_decoders_have_them(string corpus, int expected)
     {
         using ZipArchive archive = OpenCorpus(corpus);
@@ -52,19 +52,26 @@ public sealed class AudioConformanceTests
             float[] all = ReadAll(stream);
             int channels = stream.Info.Channels,
                 frames = all.Length / channels;
-            double close = Path.GetFileName(one.Name).Split('-', '.')[0] switch
-            {
-                // Opus remembers more than it is worth decoding again, and high efficiency AAC adds noise that never begins anew.
-                "opus" => 0.01,
-                "he" or "ps" => 0.1,
-                _ => 0,
-            };
+            string codec = Path.GetFileName(one.Name).Split('-', '.')[0];
             foreach (int frame in (int[])[frames / 2, frames - 2 * Length, 0, frames / 3])
             {
                 stream.Seek(frame);
                 float[] part = ReadAll(stream, Length * channels);
-                double apart = Apart(part, all, frame, channels, SlackOf(one.Name));
-                if (stream.Position != frame + Length || apart > close)
+                // Opus remembers more than it is worth decoding again. High efficiency AAC adds noise that never begins anew, unless a
+                // seek goes back to the start of the file, which it does within the first second.
+                bool isNoisy = codec is "he" or "ps" && frame > stream.Info.SampleRate * 3 / 2;
+                double apart = isNoisy
+                    ? NoiseOf(part, all, frame * channels)
+                    : Apart(part, all, frame, channels, SlackOf(one.Name));
+                if (
+                    stream.Position != frame + Length
+                    || apart
+                        > (
+                            isNoisy ? 0.05
+                            : codec == "opus" ? 0.01
+                            : 0
+                        )
+                )
                     wrong.Add($"{one.Name}: at {frame} it is {apart} apart, and then at {stream.Position}");
             }
         }
@@ -82,7 +89,8 @@ public sealed class AudioConformanceTests
             return hash.GetString() == HashOf(own) ? null : "has other samples";
         if (one.Value.TryGetProperty("reference", out JsonElement reference))
             return Tell(
-                own,
+                // The references have whole numbers, which hold nothing louder.
+                [.. own.Select(sample => Math.Clamp(sample, -1, 1))],
                 Decode(archive, reference.GetString()!),
                 one.Value.GetProperty("tolerance").GetDouble(),
                 !one.Value.TryGetProperty("isWhole", out JsonElement isWhole) || isWhole.GetBoolean(),
@@ -120,6 +128,20 @@ public sealed class AudioConformanceTests
         }
 
         return best;
+    }
+
+    // How loud the difference is against the sound.
+    private static double NoiseOf(float[] own, float[] others, int from)
+    {
+        double sound = 0,
+            difference = 0;
+        for (int i = 0; i < own.Length; i++)
+        {
+            sound += (double)others[from + i] * others[from + i];
+            difference += Math.Pow((double)own[i] - others[from + i], 2);
+        }
+
+        return Math.Sqrt(difference / sound);
     }
 
     private static string HashOf(float[] samples)

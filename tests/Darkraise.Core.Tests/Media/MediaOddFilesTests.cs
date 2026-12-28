@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Media.Matroska;
@@ -428,6 +429,33 @@ public class MediaOddFilesTests
             packets.Select(packet => Convert.ToHexString(packet.Data.Span))
         );
         Assert.Equal(packets.Count * 1024L, reader.Tracks[0].Duration);
+    }
+
+    [Fact]
+    public void A_file_of_AAC_tells_where_its_channels_change()
+    {
+        SampleTrack track = SampleTracks.Create(MediaCodecs.Aac, 0.2);
+        byte[] two = SampleTracks.WriteAdts(track),
+            one = [.. two],
+            other = [.. two];
+        for (int i = 0, at = 0; i < track.Packets.Count; at += 7 + track.Packets[i++].Data.Length)
+        {
+            // One channel, and 44,100 samples a second.
+            one[at + 3] = (byte)(one[at + 3] & 0x3F | 0x40);
+            other[at + 2] = 0x50;
+        }
+
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory((byte[])[.. two, .. one]));
+        List<MediaPacket> packets = MediaRoundTripTests.ReadAll(reader);
+
+        int count = track.Packets.Count;
+        Assert.Equal(2 * count, packets.Count);
+        Assert.Equal([0x11, 0x88], packets[count].CodecData.ToArray());
+        Assert.All(packets.Where((_, i) => i != count), packet => Assert.True(packet.CodecData.IsEmpty));
+        reader.Seek(TimeSpan.Zero);
+        Assert.True(reader.TryRead(out MediaPacket first));
+        Assert.Equal([0x11, 0x90], first.CodecData.ToArray());
+        Assert.Throws<UnsupportedFormatException>(() => MediaReader.Open(ByteSource.FromMemory((byte[])[.. two, .. other])));
     }
 
     [Fact]

@@ -138,6 +138,8 @@ public static class SoundDecodeTarget
             decoder.TryDecode(packet, out ReadOnlySpan<float> decoded);
             if (decoded.Length % decoder.Channels != 0)
                 throw new InvalidOperationException($"{decoded.Length} samples for {decoder.Channels} channels.");
+            if (decoded.ContainsAnyExceptInRange(float.MinValue, float.MaxValue))
+                throw new InvalidOperationException("A sample is no number.");
             samples += decoded.Length + decoder.Channels * 100;
         }
     }
