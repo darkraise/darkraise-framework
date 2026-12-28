@@ -1097,6 +1097,17 @@
       "passCriteriaRef": "conformance/office"
     },
     {
+      "id": "conformance.media",
+      "kind": "corpus",
+      "requirementIds": ["R59"],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/media/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "media_generate.py: 38 small files of MP4, Matroska, transport streams, Ogg and IVF that FFmpeg 7.1 writes from its own test pictures and tones, and a chained Ogg file, in one archive with cases.json, what ffprobe reads in them",
+      "passCriteriaRef": "conformance/media"
+    },
+    {
       "id": "conformance.ocr",
       "kind": "corpus",
       "requirementIds": ["R81"],
@@ -2343,6 +2354,15 @@
       "requirementIds": ["R3", "R11"],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/office-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.media-read",
+      "kind": "corpus",
+      "requirementIds": ["R3", "R11"],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/media-read/**",
       "storage": "git",
       "gate": "commit"
     },

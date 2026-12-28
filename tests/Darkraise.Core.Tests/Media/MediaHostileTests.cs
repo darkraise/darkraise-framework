@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
+using Darkraise.Media.Matroska;
 using Darkraise.Testing;
 
 namespace Darkraise.Tests.Media;
@@ -79,6 +81,80 @@ public sealed class MediaHostileTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1 << 20);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Many_small_frames_that_unpack_to_much_are_refused(bool isStripped)
+    {
+        // 200 frames in one block, each of which is a million bytes when it is unpacked.
+        const int Frames = 200,
+            FrameBytes = 1_000_000;
+        byte[] zeros = new byte[FrameBytes];
+        using var packed = new MemoryStream();
+        using (var zlib = new ZLibStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
+            zlib.Write(zeros);
+        byte[] frame = isStripped ? [1] : packed.ToArray();
+        var block = new List<byte> { 0x81, 0, 0, 0x84, Frames - 1 };
+        for (int i = 0; i < Frames; i++)
+            block.AddRange(frame);
+        var file = new EbmlWriter();
+        file.Group(MatroskaIds.Header, all => all.Text(MatroskaIds.DocType, "matroska"));
+        file.Group(
+            MatroskaIds.Segment,
+            all =>
+            {
+                all.Group(
+                    MatroskaIds.Tracks,
+                    tracks =>
+                        tracks.Group(
+                            MatroskaIds.TrackEntry,
+                            track =>
+                            {
+                                track.Number(MatroskaIds.TrackNumber, 1);
+                                track.Number(MatroskaIds.TrackType, 17);
+                                track.Text(MatroskaIds.CodecId, "S_TEXT/UTF8");
+                                track.Group(
+                                    MatroskaIds.ContentEncodings,
+                                    some =>
+                                        some.Group(MatroskaIds.ContentEncoding, one => WriteCompression(one, isStripped, zeros))
+                                );
+                            }
+                        )
+                );
+                all.Group(
+                    MatroskaIds.Cluster,
+                    cluster =>
+                    {
+                        cluster.Number(MatroskaIds.Timestamp, 0);
+                        cluster.Bytes(MatroskaIds.SimpleBlock, block.ToArray());
+                    }
+                );
+            }
+        );
+        using MediaReader reader = MediaReader.Open(
+            ByteSource.FromMemory(file.Written.ToArray()),
+            new MediaReadOptions { Limits = new MediaLimits { MaxPacketBytes = 4 * FrameBytes } }
+        );
+
+        Assert.Throws<ImageLimitExceededException>(() => reader.TryRead(out _));
+    }
+
+    [Fact]
+    public void Headers_that_are_empty_or_absent_do_no_harm()
+    {
+        // A sequence header of AV1 without a byte.
+        byte[] file = SampleTracks.Write(MediaFormat.Ivf, null, SampleTracks.Create(MediaCodecs.Av1));
+        file[32 + 12 + 1] = 0;
+        using (MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file)))
+            Assert.True(reader.TryRead(out _));
+
+        // A second file of Ogg behind the first, whose FLAC begins with sound.
+        file = SampleTracks.Write(MediaFormat.Ogg, null, SampleTracks.Create(MediaCodecs.Flac));
+        int first = file.AsSpan().IndexOf("\u007FFLAC"u8);
+        file[first] = 0xFF;
+        Assert.ThrowsAny<FileFormatException>(() => MediaReader.Open(ByteSource.FromMemory(file)));
+    }
+
     [Fact]
     public void A_writer_refuses_what_it_cannot_keep()
     {
@@ -114,4 +190,15 @@ public sealed class MediaHostileTests
         Assert.Equal(3000, film.FromTimeSpan(TimeSpan.FromMilliseconds(100_100)));
         Assert.Equal(long.MaxValue, MediaTimeBase.Scale(long.MaxValue / 2, film, new MediaTimeBase(1, int.MaxValue)));
     }
+
+    private static void WriteCompression(EbmlWriter one, bool isStripped, byte[] zeros) =>
+        one.Group(
+            MatroskaIds.ContentCompression,
+            how =>
+            {
+                how.Number(MatroskaIds.ContentAlgorithm, isStripped ? 3 : 0);
+                if (isStripped)
+                    how.Bytes(MatroskaIds.ContentSettings, zeros);
+            }
+        );
 }

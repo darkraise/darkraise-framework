@@ -225,6 +225,12 @@ that could run is in the result (`HarmlessHtml.cs`). `seeds/` holds one small do
 has these, what did not change is still there, and it plays as long as before; then it loses all tags (`AudioTagsTarget.cs`).
 `seeds/` holds the files that `tools/conformance/audio_tags_generate.py` writes with `--seeds`.
 
+## The media target
+
+`media-read` takes a media file up to 64 KiB (`MediaReadTarget.cs`). Its packets are read from the start and from one second on, and
+copied into every container that can hold its tracks; the copies can be read, and those in MP4 and Matroska have the same packets.
+`seeds/` holds what `SampleFiles.Create` gives, which `MediaReadTargetTests` compares.
+
 ## The OCR target
 
 `ocr-read` takes an `M` and a recognition model up to 64 KiB, which reads a small line, or a `P`, a byte of options, the width
