@@ -50,6 +50,7 @@ internal static class PolygonMeshRules
         {
             Count("bones", skin.Bones.Count, 1, limits.MaxBones);
             Names("bones", skin.Bones.Select(bone => bone.Name));
+            Names("armature", [skin.Armature]);
         }
 
         int[] lastFace = new int[mesh.Points.Length];

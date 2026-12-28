@@ -27,7 +27,8 @@ public sealed class PolygonToModelTests
         foreach ((PolygonBone bone, PolygonBone same) in mesh.Skin.Bones.Zip(read.Skin.Bones))
         {
             Near(bone.Place, same.Place);
-            Assert.True(MathF.Abs(Quaternion.Dot(bone.Turn, same.Turn)) > .9999999f, $"{bone} became {same}");
+            float apart = MathF.Min((bone.Turn - same.Turn).Length(), (bone.Turn + same.Turn).Length());
+            Assert.True(apart < 2e-6f, $"{bone} became {same}");
         }
 
         // Four corners meet in the middle, alike in all: a point of the mesh is a vertex of the file, and one here again.
@@ -41,6 +42,7 @@ public sealed class PolygonToModelTests
         }
 
         Assert.Equal(1, read.Skin.Unweighted);
+        Assert.Equal("rig", read.Skin.Armature);
         Assert.Equal(Red, read.Materials[0].ColourPicture!.Data.ToArray());
 
         static Vector2 Flat(Vector3 v) => new(MathF.Round(v.X, 3), MathF.Round(v.Y, 3));
@@ -128,6 +130,7 @@ public sealed class PolygonToModelTests
             normals: Enumerable.Repeat(Vector3.UnitZ, sheet.Corners.Length).ToArray(),
             skin: new PolygonSkin
             {
+                Armature = "rig",
                 Bones =
                 [
                     new("top", 1, new(0, 2, .5f), Turn(1)),

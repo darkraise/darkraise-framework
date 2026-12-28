@@ -29,7 +29,7 @@ public sealed class FbxWriterSkinTests
             PolygonBone same = skin.Bones.Single(other => other.Name == bone.Name);
             Assert.Equal(NameOf(expected, bone.Parent), NameOf(skin, same.Parent));
             AssertNear(bone.Place, same.Place);
-            Assert.True(MathF.Abs(Quaternion.Dot(bone.Turn, same.Turn)) > .9999999f, $"{bone} became {same}");
+            Assert.True(Apart(bone.Turn, same.Turn) < 2e-6f, $"{bone} became {same}");
         }
 
         Dictionary<Vector3, int> pointAt = Enumerable
@@ -49,6 +49,7 @@ public sealed class FbxWriterSkinTests
         Assert.All(read.Normals.ToArray(), normal => Assert.Equal(1, normal.Length(), 1e-5f));
         AssertNear(mesh.Normals.Span[0], read.Normals.Span[0]);
 
+        static float Apart(Quaternion a, Quaternion b) => MathF.Min((a - b).Length(), (a + b).Length());
         static string? NameOf(PolygonSkin skin, int bone) => bone < 0 ? null : skin.Bones[bone].Name;
         static Vector3 Rounded(Vector3 v) => new(MathF.Round(v.X, 3), MathF.Round(v.Y, 3), MathF.Round(v.Z, 3));
     }

@@ -163,7 +163,14 @@ public static class PolygonModel
                 Uvs = [.. _uvs.Select((values, i) => new PolygonLayer<Vector2>(i == 0 ? "UVMap" : $"UV{i}", values.ToArray()))],
                 Colours = colours ? [new PolygonLayer<Vector4>("Colour", _colours.ToArray())] : [],
                 Normals = _normals.ToArray(),
-                Skin = _bones is null ? null : new PolygonSkin { Bones = _bones.Bones, Weights = WeightsOfPoints() },
+                Skin = _bones is null
+                    ? null
+                    : new PolygonSkin
+                    {
+                        Bones = _bones.Bones,
+                        Armature = _bones.Armature,
+                        Weights = WeightsOfPoints(),
+                    },
             };
         }
 

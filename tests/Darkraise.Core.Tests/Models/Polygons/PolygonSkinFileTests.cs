@@ -32,6 +32,7 @@ public sealed class PolygonSkinFileTests
             ],
             skin.Bones
         );
+        Assert.Equal("Armature", skin.Armature);
         Assert.Equal([0, 1, 0], skin.Weights.ToArray().Select(at => (int)at.Joint0));
         Assert.Equal(new JointInfluences(0, 1, 0, 0, new Vector4(.75f, .25f, 0, 0)), skin.Weights.Span[2]);
     }
@@ -60,12 +61,24 @@ public sealed class PolygonSkinFileTests
                     return mix.Take();
                 }),
         ];
-        var file = new PolygonMeshFile(With(grid, new PolygonSkin { Bones = bones, Weights = weights }), []);
+        var file = new PolygonMeshFile(
+            With(
+                grid,
+                new PolygonSkin
+                {
+                    Bones = bones,
+                    Armature = "rig.01",
+                    Weights = weights,
+                }
+            ),
+            []
+        );
 
         byte[] written = Write(file);
         PolygonMeshFile again = PolygonMeshFile.Read(written);
 
         Assert.Equal(bones, again.Mesh.Skin!.Bones);
+        Assert.Equal("rig.01", again.Mesh.Skin.Armature);
         Assert.Equal(weights, again.Mesh.Skin.Weights.ToArray());
         Assert.Equal(written, Write(again));
 
@@ -115,6 +128,8 @@ public sealed class PolygonSkinFileTests
     public void WeightsWithoutBones_AndTooManyBones_AreRefused()
     {
         Assert.StartsWith("weights:", Assert.Throws<MalformedFileException>(() => Read($"{Triangle}, {Weights}")).Message);
+        string above = $"{Triangle}, \"armature\": \"rig\"";
+        Assert.StartsWith("armature:", Assert.Throws<MalformedFileException>(() => Read(above)).Message);
         Assert.StartsWith(
             "bones:",
             Assert.Throws<MalformedFileException>(() => Read(Bent, new PolygonLimits { MaxBones = 1 })).Message
@@ -220,6 +235,18 @@ public sealed class PolygonSkinFileTests
             { "nodes", mesh => mesh.With(nodes: [new PolygonNode("a", default, default, 1)]) },
             { "nodes", mesh => mesh.With(nodes: [new PolygonNode("a", new Vector3(float.NaN), Quaternion.Identity, 1)]) },
             { "corners", mesh => Of(mesh.Points.ToArray(), [0, 1, 1]) },
+            {
+                "armature",
+                mesh =>
+                    mesh.With(
+                        skin: new PolygonSkin
+                        {
+                            Bones = [new("a", -1, default, Quaternion.Identity)],
+                            Armature = "",
+                            Weights = new JointInfluences[3],
+                        }
+                    )
+            },
         };
 
     [Theory]

@@ -24,6 +24,12 @@ public sealed class PolygonSkin
     public required IReadOnlyList<PolygonBone> Bones { get; init; }
 
     /// <summary>
+    /// The name of the empty node that the bones hang on in a file. Clips that find a bone by its path need the one they were
+    /// made with.
+    /// </summary>
+    public string Armature { get; init; } = UsualArmature;
+
+    /// <summary>
     /// For each point of the mesh up to four bones and their weights, which sum to 1, or no weight at all for a point that no
     /// bone moves.
     /// </summary>
@@ -31,6 +37,8 @@ public sealed class PolygonSkin
 
     /// <summary>How far the weights of a point may be from 1 together.</summary>
     internal const float Off = 0.001f;
+
+    internal const string UsualArmature = "Armature";
 
     /// <summary>How many bones can be told apart, and one number is left for the points without any.</summary>
     internal const int MostBones = ushort.MaxValue;
@@ -149,11 +157,22 @@ public sealed class PolygonSkin
     }
 
     /// <summary>The same bones with the weights of other points.</summary>
-    internal PolygonSkin With(ReadOnlyMemory<JointInfluences> weights) => new() { Bones = Bones, Weights = weights };
+    internal PolygonSkin With(ReadOnlyMemory<JointInfluences> weights) =>
+        new()
+        {
+            Bones = Bones,
+            Armature = Armature,
+            Weights = weights,
+        };
 
     /// <summary>The same weights with each bone somewhere else.</summary>
     internal PolygonSkin With(Func<PolygonBone, PolygonBone> moved) =>
-        new() { Bones = [.. Bones.Select(moved)], Weights = Weights };
+        new()
+        {
+            Bones = [.. Bones.Select(moved)],
+            Armature = Armature,
+            Weights = Weights,
+        };
 
     /// <summary>
     /// The weights once some points stand for others: one that does gets the mean of all that stand with it, without those that

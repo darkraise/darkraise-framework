@@ -25,6 +25,7 @@ public static class PolygonFormat
         "marks",
         "nodes",
         "bones",
+        "armature",
         "weights",
         "steps",
         "pictures",
@@ -45,6 +46,7 @@ public static class PolygonFormat
         "marks",
         "nodes",
         "bones",
+        "armature",
         "weights",
     ];
 
@@ -156,6 +158,7 @@ public static class PolygonFormat
                          step and into --out-mesh, but not into the FBX
           nodes          [{ "name": …, "place": …, … }, …]: empty nodes, such as sockets; children of the mesh in the FBX
           bones          [{ "name": …, "place": …, … }, …], up to 512: the skeleton that bends the mesh, at rest
+          armature       the name of the empty node above the bones, by which clips may find them; Armature when missing
           weights        { "bones": …, "values": … }: which bones each point goes with; none when missing
           steps          [{ "do": …, … }, …], up to 16, done in this order; without any the mesh is written as it is
           pictures       { "colour": …, "normals": … }: the paths of pictures to put on the mesh before the steps, when it

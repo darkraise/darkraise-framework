@@ -15,7 +15,7 @@ namespace Darkraise.Models.Fbx;
 /// takes FBX colours for sRGB, as <see cref="FbxReader"/> does, sees other values. A mesh without normals gets its own, by
 /// point. The same mesh gives the same bytes: the file names no time.
 /// A figure lies in the file as it stands in the mesh, Z up, and two nodes that are turned upright hold it: its mesh, and an
-/// empty one named Armature with the bones under it. So modelling programs write it, and a game that has imported such a file
+/// empty one with the bones under it (<see cref="PolygonSkin.Armature"/>). So modelling programs write it, and a game that has imported such a file
 /// finds everything where it was.
 /// </remarks>
 [Experimental("DRMODEL001")]
@@ -34,7 +34,6 @@ public static class FbxWriter
 
     // Three each: the bone, what kind of node it is, and its points.
     private const long FirstBoneId = 1_000_010;
-    private const string Armature = "Armature";
 
     // Neither dull nor glossy, a roughness of 0.5: a mesh says nothing of its gloss, and this is what programs give a material
     // that says nothing.
@@ -349,10 +348,10 @@ public static class FbxWriter
         DoubleTurn[] turns = skin.Turns();
         yield return new FbxNode(
             "NodeAttribute",
-            [ArmatureKindId, Named(Armature, "NodeAttribute"), "Null"],
+            [ArmatureKindId, Named(skin.Armature, "NodeAttribute"), "Null"],
             [Record("TypeFlags", "Null"), Properties()]
         );
-        yield return Model(ArmatureId, Armature, "Null", Moving("Lcl Rotation", [-90, 0, 0]));
+        yield return Model(ArmatureId, skin.Armature, "Null", Moving("Lcl Rotation", [-90, 0, 0]));
         for (int i = 0; i < turns.Length; i++)
         {
             PolygonBone bone = skin.Bones[i];
@@ -392,7 +391,7 @@ public static class FbxWriter
         );
         yield return new FbxNode(
             "Deformer",
-            [SkinId, Named(Armature, "Deformer"), "Skin"],
+            [SkinId, Named(skin.Armature, "Deformer"), "Skin"],
             [Record("Version", 101), Record("Link_DeformAcuracy", 50.0)]
         );
         (List<int> Points, List<double> Weights)[] moved = PointsOf(skin, cancellationToken);

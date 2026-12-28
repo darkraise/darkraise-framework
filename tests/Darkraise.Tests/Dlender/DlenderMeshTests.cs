@@ -70,7 +70,8 @@ public sealed class DlenderMeshTests : IDisposable
         string file = Write(
             "flag.json",
             """
-            { "version": 1, "name": "flag", "points": [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], "faces": [[0, 1, 2, 3]],
+            { "version": 1, "name": "flag", "points": [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1], "sizes": [4], "corners": [0, 1, 2, 3],
+              "materials": [{ "name": "cloth", "colour": [1, 1, 1] }], "armature": "rig",
               "bones": [{ "name": "pole", "place": [0, 0, 0] }, { "name": "cloth", "parent": "pole", "place": [0.5, 0, 0.5] }],
               "weights": { "bones": [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
                            "values": [1, 0, 0, 0, 1, 0, 0, 0, 0.75, 0.25, 0, 0, 0, 0, 0, 0] } }
@@ -88,6 +89,7 @@ public sealed class DlenderMeshTests : IDisposable
             PolygonSkin skin = PolygonModel.Open(model).Skin!;
             Assert.Equal(["pole", "cloth"], skin.Bones.Select(bone => bone.Name));
             Assert.Equal(1, skin.Unweighted);
+            Assert.Equal("rig", skin.Armature);
         }
 
         (_, JsonElement without) = Run("mesh", Made("crate"));

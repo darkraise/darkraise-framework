@@ -15,14 +15,18 @@ internal sealed class ModelBones
     private readonly int[] _numberOf;
     private readonly int[] _nearest;
 
-    private ModelBones(IReadOnlyList<PolygonBone> bones, int[] numberOf, int[] nearest)
+    private ModelBones(IReadOnlyList<PolygonBone> bones, string armature, int[] numberOf, int[] nearest)
     {
         Bones = bones;
+        Armature = armature;
         _numberOf = numberOf;
         _nearest = nearest;
     }
 
     public IReadOnlyList<PolygonBone> Bones { get; }
+
+    /// <summary>The name of the node that the bones hang on, or the usual one when they hang on none, or on several.</summary>
+    public string Armature { get; }
 
     /// <summary>The number of the bone that a node of the model is, or hangs on, or -1.</summary>
     public int Of(int node) => _numberOf[node] >= 0 ? _numberOf[node] : _nearest[node];
@@ -92,7 +96,16 @@ internal sealed class ModelBones
             made[numberOf[node]] = new PolygonBone(name, nearest[node], place, TurnOf(world[node]));
         }
 
-        return new ModelBones(made, numberOf, nearest);
+        int[] above =
+        [
+            .. Enumerable
+                .Range(0, count)
+                .Where(node => isBone[node] && nearest[node] < 0)
+                .Select(node => parents[node])
+                .Distinct(),
+        ];
+        string armature = PolygonModel.CleanName(above is [>= 0] ? model.Nodes[above[0]].Name : null, PolygonSkin.UsualArmature);
+        return new ModelBones(made, armature, numberOf, nearest);
     }
 
     /// <summary>The nodes that have a joint somewhere under them.</summary>

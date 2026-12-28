@@ -8,9 +8,6 @@ namespace Darkraise.Models.Polygons;
 [Experimental("DRMODEL001")]
 internal static class PolygonToModel
 {
-    // As in the FBX files: an empty node that holds the bones, for a skin's joints must have one node above them all.
-    private const string Armature = "Armature";
-
     /// <summary>Makes it.</summary>
     /// <param name="mesh">The mesh.</param>
     /// <param name="shared">
@@ -114,7 +111,8 @@ internal static class PolygonToModel
         ILookup<int, int> under = Enumerable
             .Range(0, skin.Bones.Count)
             .ToLookup(bone => skin.Bones[bone].Parent, bone => above + 1 + bone);
-        yield return NodeOf(Armature, -1, [.. under[-1]], NodeTransform.Identity);
+        // A skin's joints must have one node above them all.
+        yield return NodeOf(skin.Armature, -1, [.. under[-1]], NodeTransform.Identity);
         DoubleTurn[] turns = skin.Turns();
         for (int i = 0; i < turns.Length; i++)
         {
@@ -149,7 +147,7 @@ internal static class PolygonToModel
 
         return new ModelSkin
         {
-            Name = Armature,
+            Name = skin.Armature,
             Joints = joints,
             InverseBindMatrices = binds,
         };

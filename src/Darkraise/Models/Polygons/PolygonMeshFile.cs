@@ -363,7 +363,14 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 : default,
             Marks = ReadMarks(root.Find("marks"), sizes.Length, limits, cancellationToken),
             Nodes = ReadNodes(root.Find("nodes"), limits),
-            Skin = ReadSkin(root.Find("bones"), root.Find("weights"), points.Length, limits, cancellationToken),
+            Skin = ReadSkin(
+                root.Find("bones"),
+                root.Find("armature"),
+                root.Find("weights"),
+                points.Length,
+                limits,
+                cancellationToken
+            ),
         };
     }
 
@@ -494,6 +501,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
         void WriteSkin(PolygonSkin skin)
         {
+            if (skin.Armature != PolygonSkin.UsualArmature)
+                json.WriteString("armature", skin.Armature);
             List(
                 "bones",
                 skin.Bones,
@@ -701,6 +710,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
     private static PolygonSkin? ReadSkin(
         FileNode? list,
+        FileNode? armature,
         FileNode? weights,
         int points,
         PolygonLimits limits,
@@ -708,7 +718,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     )
     {
         if (list is not FileNode named)
-            return weights is FileNode alone ? throw alone.Refuse("there are no 'bones' to go with") : null;
+            return (weights ?? armature) is FileNode alone ? throw alone.Refuse("there are no 'bones' to go with") : null;
         FileNode[] items = named.Items(Math.Min(limits.MaxBones, PolygonSkin.MostBones), 1);
         string[] names = new string[items.Length];
         for (int i = 0; i < items.Length; i++)
@@ -730,6 +740,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         return new PolygonSkin
         {
             Bones = bones,
+            Armature = armature is FileNode above ? ReadName(above) : PolygonSkin.UsualArmature,
             Weights = weights is FileNode given
                 ? ReadWeights(given, points, bones.Length, cancellationToken)
                 : new JointInfluences[points],
