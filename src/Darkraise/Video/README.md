@@ -1,7 +1,7 @@
 # Video
 
 `Darkraise.Video` decodes VP8, VP9 and AV1, and H.264 and HEVC once a host asks for them ([below](#h264-and-hevc)), from .NET alone, on any
-system, and encodes VP9 ([below](#encoding)). It takes the video of the files that `Darkraise.Media` reads: WebM and Matroska, MP4, MPEG transport streams and IVF.
+system, and encodes VP9 and AV1 ([below](#encoding)). It takes the video of the files that `Darkraise.Media` reads: WebM and Matroska, MP4, MPEG transport streams and IVF.
 
 ```csharp
 using VideoReader reader = VideoReader.OpenFile("clip.webm");
@@ -88,7 +88,8 @@ shown when a sequence ends in the middle of a stream are dropped where the stand
 
 ## Encoding
 
-`Darkraise.Video.Encoders` makes the packets of a track of VP9, which browsers and Android play and which needs no licence:
+`Darkraise.Video.Encoders` makes the packets of a track of VP9 (`Vp9EncoderOptions`), which browsers and Android play, or of AV1
+(`Av1EncoderOptions`), which newer browsers and devices play. Neither needs a licence:
 
 ```csharp
 var encoder = VideoPacketEncoder.Create(new Vp9EncoderOptions { Quality = 70 }, 1280, 720);
@@ -111,21 +112,26 @@ writer.Finish();
 - `Quality` says how good the pictures are, and the video takes the bits that needs. `BitRate` says instead how many bits a second there
   are on average: within about a tenth for a video of some seconds or more, unless it cannot be made so small. The encoder goes over
   the pictures once, so it does not know how hard those are that follow.
-- `Effort.Good` makes files a few percent smaller than libvpx with two passes and `cpu-used 1` for the same difference from the
+- For VP9 `Effort.Good` makes files a few percent smaller than libvpx with two passes and `cpu-used 1` for the same difference from the
   original, and `Fast` than with `cpu-used 4`. It needs three to four times as long as libvpx on one thread; more threads help, and the
   packets do not depend on how many there are.
+- For AV1 `Effort.Good` makes files 2 to 16 percent smaller than libaom 3.12 with two passes and `cpu-used 6` for the same difference in
+  brightness, on three clips; `Fast` is between 7 percent smaller and 9 percent larger. It is much slower than libaom: `Good` makes
+  about 0.6 pictures of 1920 x 1080 a second with 16 threads and `Fast` 2.5, and more than eight threads hardly help at that size.
 - Colours have half the rows and columns (4:2:0), with 8 or 10 bits. Sixteen pictures wait to be encoded together, so the packets come
   later than the pictures; it is not made for calls.
 - Another scene begins with a picture that needs no other, and there is one in each `KeyInterval`.
 - VP9 keeps the matrix and the range of the colours, but neither primaries nor the curve of HDR, and nothing here tells them to players
-  in another way yet.
+  in another way yet. AV1 keeps all of them.
+- A track of AV1 has its `CodecData` from the beginning when `Color` is set. Else it is empty, and `MediaWriter` takes it from the first
+  packet. The level that it tells is for 60 pictures a second, whatever the video has.
 - About 250 MB are held for 1920 x 1080 pixels, and 1 GB for 3840 x 2160.
 
 ## Where it comes from
 
 The decoders of VP8 and VP9 follow [libvpx](https://chromium.googlesource.com/webm/libvpx) 1.15.0 (BSD-3-Clause, with a grant of
-patents; see `THIRD-PARTY-NOTICES.md`). The encoder of VP9 chooses in its own way and writes as libvpx
-does. AV1 is decoded by the decoder of AVIF pictures (`src/Darkraise/Imaging/Codecs/Avif/Av1`), which
-follows libaom and dav1d. H.264 is written from ITU-T H.264. HEVC is decoded by the decoder of HEIC pictures
+patents; see `THIRD-PARTY-NOTICES.md`). The encoders of VP9 and AV1 choose in their own way; that of VP9 writes as libvpx does. AV1 is
+decoded by the decoder of AVIF pictures (`src/Darkraise/Imaging/Codecs/Avif/Av1`), which follows libaom and dav1d, and the encoder shares
+its tables, its contexts and what makes a picture from values. H.264 is written from ITU-T H.264. HEVC is decoded by the decoder of HEIC pictures
 (`src/Darkraise/Imaging/Codecs/Heic/Hevc`), which follows HM 18.0 (BSD-3-Clause); what pictures take from others is written from
 ITU-T H.265.

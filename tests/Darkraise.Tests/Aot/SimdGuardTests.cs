@@ -128,6 +128,9 @@ public sealed class SimdGuardTests
     // The video encoders' code that takes 256 bits.
     private static readonly string[] VideoEncoderMembers =
     [
+        "Av1ForwardTransforms.Flat",
+        "Av1ForwardTransforms.Load",
+        "Av1ForwardTransforms.Upright",
         "SampleMatch.Differences",
         "SampleMatch.Squares",
         "SampleMatch.Subtract",

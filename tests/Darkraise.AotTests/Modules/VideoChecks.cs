@@ -41,9 +41,17 @@ internal static class VideoChecks
 
     private static void Encode(CheckContext context)
     {
-        foreach (int depth in (int[])[8, 10])
+        foreach (
+            (VideoEncoderOptions options, int depth) in (ReadOnlySpan<(VideoEncoderOptions, int)>)
+                [
+                    (new Vp9EncoderOptions(), 8),
+                    (new Vp9EncoderOptions { BitDepth = 10 }, 10),
+                    (new Av1EncoderOptions(), 8),
+                    (new Av1EncoderOptions { BitDepth = 10 }, 10),
+                ]
+        )
         {
-            VideoPacketEncoder encoder = VideoPacketEncoder.Create(new Vp9EncoderOptions { BitDepth = depth }, 90, 70);
+            VideoPacketEncoder encoder = VideoPacketEncoder.Create(options, 90, 70);
             for (int i = 0; i < 10; i++)
             {
                 using VideoFrame frame = MovingPictures.MakeFrame(90, 70, i, 25, depth);

@@ -12,7 +12,8 @@ public enum VideoEncodeEffort
     Fast,
 }
 
-/// <summary>How video is encoded. The options of a codec name it: <see cref="Vp9EncoderOptions"/>.</summary>
+/// <summary>How video is encoded. The options of a codec name it: <see cref="Vp9EncoderOptions"/>
+/// and <see cref="Av1EncoderOptions"/>.</summary>
 public abstract record VideoEncoderOptions
 {
     private protected VideoEncoderOptions() { }
@@ -47,7 +48,7 @@ public abstract record VideoEncoderOptions
     /// <summary>
     /// What the colours mean. Null takes what the first frame tells; for pictures of red, green and blue, and for frames that do not
     /// tell, it is BT.709 for 720 rows or more, and else BT.601. The matrix is that of BT.601 (5 or 6), BT.709 (1) or BT.2020 (9). VP9
-    /// keeps the matrix and the range alone: a host that encodes HDR has to tell players the rest in another way.
+    /// keeps the matrix and the range alone: a host that encodes HDR has to tell players the rest in another way. AV1 keeps all.
     /// </summary>
     public CicpColour? Color { get; init; }
 

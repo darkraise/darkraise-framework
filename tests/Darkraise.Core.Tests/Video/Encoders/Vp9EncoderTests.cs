@@ -6,6 +6,7 @@ using Darkraise.Video;
 using Darkraise.Video.Encoders;
 using Darkraise.Video.Vp9;
 using Darkraise.Video.Vp9.Encoding;
+using static Darkraise.Tests.Video.Encoders.EncodedVideo;
 
 namespace Darkraise.Tests.Video.Encoders;
 
@@ -138,7 +139,8 @@ public sealed class Vp9EncoderTests
             90,
             70,
             40,
-            out MediaTrack track
+            out MediaTrack track,
+            bitDepth
         );
         Assert.Equal(40, packets.Count);
         Assert.True(packets[0].IsKey);
@@ -499,41 +501,5 @@ public sealed class Vp9EncoderTests
         VideoPacketEncoder encoder = VideoPacketEncoder.Create(new Vp9EncoderOptions(), 64, 48);
         encoder.Finish();
         Assert.False(encoder.TryTake(out _));
-    }
-
-    private static List<MediaPacket> Encode(Vp9EncoderOptions options, int width, int height, int count, out MediaTrack track)
-    {
-        VideoPacketEncoder encoder = VideoPacketEncoder.Create(options, width, height);
-        for (int i = 0; i < count; i++)
-        {
-            using VideoFrame frame = MovingPictures.MakeFrame(width, height, i, 25, options.BitDepth);
-            encoder.Write(frame);
-        }
-
-        encoder.Finish();
-        track = encoder.Track;
-        return Take(encoder);
-    }
-
-    private static List<MediaPacket> Take(VideoPacketEncoder encoder)
-    {
-        var packets = new List<MediaPacket>();
-        while (encoder.TryTake(out MediaPacket packet))
-            packets.Add(packet);
-        return packets;
-    }
-
-    private static IEnumerable<VideoFrame> Decode(MediaTrack track, IEnumerable<MediaPacket> packets)
-    {
-        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track)!;
-        foreach (MediaPacket packet in packets)
-        {
-            Assert.True(decoder.TryDecode(packet));
-            while (decoder.TryTake(out VideoFrame? frame))
-            {
-                using (frame)
-                    yield return frame;
-            }
-        }
     }
 }

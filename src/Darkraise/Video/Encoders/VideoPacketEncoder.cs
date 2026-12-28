@@ -26,7 +26,14 @@ public abstract class VideoPacketEncoder
     private bool _isFinished;
     private bool _isBroken;
 
-    private protected VideoPacketEncoder(VideoEncoderOptions options, string codec, int width, int height, int bitDepth)
+    private protected VideoPacketEncoder(
+        VideoEncoderOptions options,
+        string codec,
+        int width,
+        int height,
+        int bitDepth,
+        byte[]? codecData = null
+    )
     {
         (_options, _bitDepth) = (options, bitDepth);
         Track = new MediaTrack
@@ -36,10 +43,14 @@ public abstract class VideoPacketEncoder
             TimeBase = Unit,
             Width = width,
             Height = height,
+            CodecData = codecData,
         };
     }
 
-    /// <summary>The track, as a <see cref="MediaWriter"/> takes it.</summary>
+    /// <summary>
+    /// The track, as a <see cref="MediaWriter"/> takes it. For AV1 it has <see cref="MediaTrack.CodecData"/> only when
+    /// <see cref="VideoEncoderOptions.Color"/> is set; else a file takes it from the first packet.
+    /// </summary>
     public MediaTrack Track { get; }
 
     /// <summary>Makes an encoder.</summary>

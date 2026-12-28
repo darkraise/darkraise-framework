@@ -148,6 +148,12 @@ internal static partial class SimdChecks
                 "Vp9ForwardTransforms.Transpose",
                 "Vp9ForwardTransforms.Twos",
             ],
+            ["simd Av1ForwardTransforms.Transform"] =
+            [
+                "Av1ForwardTransforms.Flat",
+                "Av1ForwardTransforms.Load",
+                "Av1ForwardTransforms.Upright",
+            ],
             ["simd Vp9Transforms.Add"] = ["Vp9Transforms.AddMean"],
             ["simd HevcEncoderSimd.Satd"] =
             [

@@ -1,5 +1,9 @@
 using Darkraise.AotTests.Simd;
+using Darkraise.Imaging.Codecs.Avif.Av1;
+using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
+using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Video.Av1.Encoding;
 using Darkraise.Video.Encoders;
 using Darkraise.Video.H264;
 using Darkraise.Video.Vp9;
@@ -22,6 +26,7 @@ internal static partial class SimdChecks
         checks.Add(new("Video/Encoders", "simd SampleMatch.Subtract", context => MatchesAgree(context, Match.Subtract)));
         checks.Add(new("Video/Encoders", "simd SampleMatch.Patterns", PatternsAgree));
         checks.Add(new("Video/Vp9/Encoding", "simd Vp9ForwardTransforms.Transform", ForwardTransformsAgree));
+        checks.Add(new("Video/Av1/Encoding", "simd Av1ForwardTransforms.Transform", Av1ForwardTransformsAgree));
         checks.Add(new("Video/Vp9/Encoding", "simd Vp9Quantiser.Divide", DividingAgrees));
     }
 
@@ -274,6 +279,32 @@ internal static partial class SimdChecks
                             $"{width} x {width} of kind {kind}: {samples[i] - Middle} instead of {differences[i]}"
                         );
                 }
+            }
+        }
+    }
+
+    // The still encoder's transforms are libaom's; these are the same but for rounding.
+    private static void Av1ForwardTransformsAgree(CheckContext context)
+    {
+        const int Stride = 64,
+            Allowed = 12;
+        Random random = context.Random(97);
+        var transforms = new Av1ForwardTransforms();
+        foreach (TxSize size in Enum.GetValues<TxSize>())
+        {
+            int[] own = new int[TxSizes.CodedArea(size)],
+                others = new int[own.Length];
+            byte[] kinds = [.. CoefficientReader.InterTypes(size, out _)];
+            foreach (byte kind in kinds.Length == 0 ? [(byte)TxType.DctDct] : kinds)
+            {
+                short[] differences = [.. Enumerable.Range(0, Stride * Stride).Select(_ => (short)random.Next(-255, 256))];
+                transforms.Transform(differences, Stride, own, size, (TxType)kind);
+                ForwardTransform.Apply(differences, Stride, others, size, (TxType)kind, 8);
+                for (int i = 0; i < own.Length; i++)
+                    context.Require(
+                        Math.Abs(own[i] - others[i]) <= Allowed,
+                        $"value {i} of {size}, {(TxType)kind}, is {own[i]} instead of {others[i]}"
+                    );
             }
         }
     }
