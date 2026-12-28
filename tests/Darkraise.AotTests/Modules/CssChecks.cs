@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Css.Motion;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
@@ -21,6 +22,31 @@ internal static class CssChecks
         checks.Add(new("Css/Values", "Declarations parse by their grammars: shorthands, calc(), colours, gradients", Values));
         checks.Add(new("Css/Selectors", "Selectors parse, match, nest and rank: combinators, :has(), nth, states", Selectors));
         checks.Add(new("Css/Cascade", "Styles cascade, inherit, substitute var(), follow media and restyle on change", Cascade));
+        checks.Add(new("Css/Motion", "Animations and transitions move values on a clock and raise their events", Move));
+    }
+
+    private static void Move(CheckContext context)
+    {
+        HtmlDocument document = HtmlDocument.Parse(
+            "<style>@keyframes k { from { transform: rotate(0deg); color: red } to { transform: translateX(10px); color: blue } }"
+                + "#a { animation: k 1s linear } #b { opacity: 1; transition: opacity 1s steps(4) }</style><p id=a>x</p><p id=b>y</p>"
+        );
+        using var engine = new StyleEngine(document) { Motion = new StyleMotion { StartsTransitions = true } };
+        HtmlElement a = document.GetElementById("a")!;
+        HtmlElement b = document.GetElementById("b")!;
+        engine.GetComputedStyle(a);
+        engine.MoveTo(0);
+        engine.MoveTo(500);
+        string color = engine.GetComputedStyle(a).GetPropertyValue("color");
+        context.Require(color == "rgb(128, 0, 128)", $"halfway the colour was {color}");
+        b.SetAttribute("style", "opacity: 0");
+        engine.GetComputedStyle(b);
+        engine.MoveTo(1000);
+        engine.MoveTo(1300);
+        string opacity = engine.GetComputedStyle(b).GetPropertyValue("opacity");
+        context.Require(opacity == "0.75", $"a quarter on the opacity was {opacity}");
+        string events = string.Join(" ", engine.Motion!.TakeEvents().Select(e => e.Type));
+        context.Require(events == "animationstart animationend transitionrun transitionstart", $"events [{events}]");
     }
 
     private static void Parse(CheckContext context)
