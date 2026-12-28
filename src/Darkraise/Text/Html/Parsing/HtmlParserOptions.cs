@@ -73,7 +73,8 @@ public sealed class HtmlParserOptions
 
     /// <summary>
     /// Gets the most nodes a parse creates. The parse stops at the first token after the count reaches it, so a
-    /// document holds at most this many nodes plus those one token creates. Defaults to 1,000,000.
+    /// document holds at most this many nodes plus those one token creates. An attribute counts as a node on the copies
+    /// a parse makes of a formatting element (<c>b</c>, <c>font</c>) left open. Defaults to 1,000,000.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">When set below 1.</exception>
     public int MaxNodes

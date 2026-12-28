@@ -129,9 +129,18 @@ internal sealed class HtmlTokenizer
     private int _rawLine;
     private int _rawColumn;
 
-    // A token that must be returned on the next ConsumeNextToken call, deferred so that a
-    // raw-content TextToken can be emitted before the end tag that closes the region.
-    private HtmlToken? _deferred;
+    // The start tag returned last: what it does to the tokenizer waits until tree construction has taken it.
+    private StartTagToken? _lastStartTag;
+
+    // Inside a script's "<!--" its end tag is text once a "<script" went before it (§13.2.5.17 to §13.2.5.31).
+    private ScriptText _scriptText;
+
+    private enum ScriptText
+    {
+        Plain,
+        Escaped,
+        DoubleEscaped,
+    }
 
     // -------------------------------------------------------------------------
     // Construction
@@ -178,6 +187,15 @@ internal sealed class HtmlTokenizer
             _state = TokenizerState.FragmentRawText;
         }
     }
+
+    /// <summary>Whether the current node is one of SVG or MathML, where alone a CDATA section is one.</summary>
+    internal Func<bool>? InForeignContent { get; init; }
+
+    /// <summary>
+    /// Whether tree construction opened an HTML element for the start tag it last took. Where it took the tag for
+    /// something else or for nothing, the text behind it is ordinary markup. Null: it always does.
+    /// </summary>
+    internal Func<StartTagToken, bool>? OpenedElement { get; init; }
 
     /// <summary>The caps of the options the tokenizer reached so far: the input length and attributes per element.</summary>
     internal HtmlParseLimits LimitsHit { get; private set; }
@@ -249,12 +267,10 @@ internal sealed class HtmlTokenizer
     private HtmlToken? ConsumeNextToken()
     {
         // Return any deferred token (e.g. an end tag queued after a raw-text TextToken).
-        if (_deferred is not null)
+        if (_lastStartTag is { } opened)
         {
-            var queued = _deferred;
-            _deferred = null;
-            ApplyPostEmitSwitch(queued);
-            return queued;
+            _lastStartTag = null;
+            EnterRawText(opened);
         }
 
         while (true)
@@ -309,7 +325,7 @@ internal sealed class HtmlTokenizer
 
             if (emitted is not null)
             {
-                ApplyPostEmitSwitch(emitted);
+                _lastStartTag = emitted as StartTagToken;
                 return emitted;
             }
         }
@@ -412,7 +428,7 @@ internal sealed class HtmlTokenizer
             return EmitCurrentTag();
         }
 
-        _tagNameBuffer.Append(char.ToLowerInvariant(c));
+        _tagNameBuffer.Append(LowerName(c));
         Advance();
         return null;
     }
@@ -526,7 +542,7 @@ internal sealed class HtmlTokenizer
             return EmitCurrentTag();
         }
 
-        _attrNameBuffer.Append(char.ToLowerInvariant(c));
+        _attrNameBuffer.Append(LowerName(c));
         Advance();
         return null;
     }
@@ -627,7 +643,7 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        _attrValueBuffer.Append(c);
+        _attrValueBuffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -651,7 +667,7 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        _attrValueBuffer.Append(c);
+        _attrValueBuffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -682,7 +698,7 @@ internal sealed class HtmlTokenizer
             return EmitCurrentTag();
         }
 
-        _attrValueBuffer.Append(c);
+        _attrValueBuffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -736,7 +752,7 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        if (StartsWithExact("[CDATA["))
+        if (InForeignContent?.Invoke() == true && StartsWithExact("[CDATA["))
         {
             ConsumeChars(7);
             _buffer.Clear();
@@ -809,7 +825,7 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        _buffer.Append(c);
+        _buffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -924,7 +940,7 @@ internal sealed class HtmlTokenizer
         }
 
         _buffer.Clear();
-        _buffer.Append(char.ToLowerInvariant(c));
+        _buffer.Append(LowerName(c));
         Advance();
         _state = TokenizerState.DocTypeName;
         return null;
@@ -952,7 +968,7 @@ internal sealed class HtmlTokenizer
             return EmitDoctype();
         }
 
-        _buffer.Append(char.ToLowerInvariant(c));
+        _buffer.Append(LowerName(c));
         Advance();
         return null;
     }
@@ -974,38 +990,35 @@ internal sealed class HtmlTokenizer
             return EmitDoctype();
         }
 
-        if (StartsWithIgnoreCase("PUBLIC"))
+        bool isPublic = StartsWithIgnoreCase("PUBLIC");
+        bool wellFormed = isPublic || StartsWithIgnoreCase("SYSTEM");
+        if (wellFormed)
         {
             ConsumeChars(6);
-            ConsumeDoctypeIdentifier(isPublic: true);
-            // Optionally consume a system identifier that follows the public identifier.
+            wellFormed = ConsumeDoctypeIdentifier(isPublic);
+        }
+
+        if (wellFormed && isPublic)
+        {
             SkipAsciiWhitespace();
-            if (_position < _source.Length && _source[_position] is '"' or '\'')
+            if (_position < _source.Length && _source[_position] != '>')
             {
-                ConsumeDoctypeIdentifier(isPublic: false);
+                wellFormed = ConsumeDoctypeIdentifier(isPublic: false);
             }
-
-            SkipAsciiWhitespace();
-            ConsumeOptionalChar('>');
-            _state = TokenizerState.Data;
-            return EmitDoctype();
         }
 
-        if (StartsWithIgnoreCase("SYSTEM"))
+        // Whatever else stands before the '>' is dropped.
+        SkipAsciiWhitespace();
+        wellFormed &= _position < _source.Length;
+        while (_position < _source.Length && _source[_position] != '>')
         {
-            ConsumeChars(6);
-            ConsumeDoctypeIdentifier(isPublic: false);
-            SkipAsciiWhitespace();
-            ConsumeOptionalChar('>');
-            _state = TokenizerState.Data;
-            return EmitDoctype();
+            Advance();
         }
 
-        // Unknown keyword: parse error — force quirks and fall through to bogus comment.
-        _doctypeForceQuirks = true;
-        _buffer.Clear();
-        _state = TokenizerState.BogusComment;
-        return null;
+        _doctypeForceQuirks = !wellFormed;
+        Advance();
+        _state = TokenizerState.Data;
+        return EmitDoctype();
     }
 
     // --- BogusComment ---
@@ -1021,7 +1034,7 @@ internal sealed class HtmlTokenizer
             return new CommentToken(text) { Line = _tokenLine, Column = _tokenColumn };
         }
 
-        _buffer.Append(c);
+        _buffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -1088,16 +1101,21 @@ internal sealed class HtmlTokenizer
 
     // --- ScriptData and RawText ---
 
-    private HtmlToken? HandleRawContent(char c)
+    private TextToken? HandleRawContent(char c)
     {
-        if (c == '<' && IsRawEndTagAhead())
+        bool isInnerScript = _scriptText == ScriptText.DoubleEscaped;
+        if (_state == TokenizerState.ScriptData && c is '<' or '>')
         {
-            for (var i = 0; i < _rawEndTagName.Length + 2; i++)
-            {
-                Advance();
-            }
+            TrackScriptText(c);
+        }
 
-            return FinishRawRegion(_rawEndTagName);
+        if (c == '<' && !isInnerScript && IsRawTagAhead("</", _rawEndTagName))
+        {
+            var text = TakeRawText();
+            BeginTag(isEndTag: true);
+            ConsumeChars(2);
+            _state = TokenizerState.TagName;
+            return text;
         }
 
         if (c == '&' && HtmlConstants.IsEscapableTextElement(_rawEndTagName))
@@ -1107,7 +1125,7 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        _rawBuffer.Append(c);
+        _rawBuffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -1121,27 +1139,49 @@ internal sealed class HtmlTokenizer
         }
         else
         {
-            _rawBuffer.Append(c);
+            _rawBuffer.Append(Shown(c));
         }
 
         return null;
     }
 
-    /// <summary>
-    /// Returns whether the <c>&lt;</c> at the current position starts the end tag of the current raw region:
-    /// <c>&lt;/</c>, the region's element name in any case, then ASCII whitespace, <c>/</c> or <c>&gt;</c>.
-    /// Consumes nothing.
-    /// </summary>
-    private bool IsRawEndTagAhead()
+    private void TrackScriptText(char c)
     {
-        var nameStart = _position + 2;
-        var afterName = nameStart + _rawEndTagName.Length;
-        if (afterName >= _source.Length || _source[_position + 1] != '/')
+        if (c == '>')
+        {
+            if (_rawBuffer.Length >= 2 && _rawBuffer[^1] == '-' && _rawBuffer[^2] == '-')
+            {
+                _scriptText = ScriptText.Plain;
+            }
+        }
+        else if (_scriptText == ScriptText.Plain)
+        {
+            _scriptText = StartsWithExact("<!--") ? ScriptText.Escaped : ScriptText.Plain;
+        }
+        else if (_scriptText == ScriptText.Escaped)
+        {
+            _scriptText = IsRawTagAhead("<", "script") ? ScriptText.DoubleEscaped : ScriptText.Escaped;
+        }
+        else if (IsRawTagAhead("</", "script"))
+        {
+            _scriptText = ScriptText.Escaped;
+        }
+    }
+
+    /// <summary>
+    /// Returns whether a tag starts at the current position: <paramref name="opening"/>, <paramref name="name"/> in any
+    /// case, then ASCII whitespace, <c>/</c> or <c>&gt;</c>. Consumes nothing.
+    /// </summary>
+    private bool IsRawTagAhead(string opening, string name)
+    {
+        var nameStart = _position + opening.Length;
+        var afterName = nameStart + name.Length;
+        if (afterName >= _source.Length || !StartsWithExact(opening))
         {
             return false;
         }
 
-        if (string.Compare(_source, nameStart, _rawEndTagName, 0, _rawEndTagName.Length, StringComparison.OrdinalIgnoreCase) != 0)
+        if (string.Compare(_source, nameStart, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) != 0)
         {
             return false;
         }
@@ -1150,51 +1190,12 @@ internal sealed class HtmlTokenizer
         return IsAsciiWhitespace(next) || next == '/' || next == '>';
     }
 
-    // -------------------------------------------------------------------------
-    // Raw-region completion
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Called when the tokenizer has matched a confirmed end tag for the current raw-text or
-    /// script region. Consumes any remaining tag syntax (whitespace, attributes, '/'), then
-    /// emits the accumulated raw content as a <see cref="TextToken"/> and defers the
-    /// <see cref="EndTagToken"/> for the next call.
-    /// </summary>
-    /// <param name="tagName">The lower-case verified end-tag name.</param>
-    private HtmlToken? FinishRawRegion(string tagName)
+    private TextToken? TakeRawText()
     {
-        _tagNameBuffer.Clear();
-
-        // Consume any remaining tag content up to and including the closing '>'.
-        // Raw-text end tags must not have attributes per the spec, but we skip gracefully.
-        while (_position < _source.Length && _source[_position] != '>')
-        {
-            Advance();
-        }
-
-        // The input ends inside the end tag, which is dropped as any such tag is.
-        if (_position >= _source.Length)
-        {
-            return null;
-        }
-
-        Advance(); // consume '>'
-        _state = TokenizerState.Data;
-        _rawEndTagName = string.Empty;
-
-        var endTag = new EndTagToken(tagName) { Line = _tokenLine, Column = _tokenColumn };
-
-        var rawContent = _rawBuffer.ToString();
+        var text = _rawBuffer.ToString();
         _rawBuffer.Clear();
-
-        if (rawContent.Length > 0)
-        {
-            // Emit the raw-content text first; defer the end tag to the next call.
-            _deferred = endTag;
-            return new TextToken(rawContent) { Line = _rawLine, Column = _rawColumn };
-        }
-
-        return endTag;
+        _rawEndTagName = string.Empty;
+        return text.Length > 0 ? new TextToken(text) { Line = _rawLine, Column = _rawColumn } : null;
     }
 
     // -------------------------------------------------------------------------
@@ -1208,29 +1209,6 @@ internal sealed class HtmlTokenizer
 
         switch (_state)
         {
-            case TokenizerState.TagName:
-            {
-                var name = _tagNameBuffer.ToString();
-                _tagNameBuffer.Clear();
-                _state = TokenizerState.Data;
-
-                if (name.Length > 0)
-                {
-                    if (_isEndTag)
-                    {
-                        return new EndTagToken(name) { Line = _tokenLine, Column = _tokenColumn };
-                    }
-
-                    return new StartTagToken(name, BuildAttributeDictionary(), _isSelfClosing)
-                    {
-                        Line = _tokenLine,
-                        Column = _tokenColumn,
-                    };
-                }
-
-                return null;
-            }
-
             case TokenizerState.Comment:
             case TokenizerState.CommentStart:
             case TokenizerState.CommentStartDash:
@@ -1268,14 +1246,8 @@ internal sealed class HtmlTokenizer
             case TokenizerState.RawText:
             case TokenizerState.FragmentRcdata:
             case TokenizerState.FragmentRawText:
-            {
-                var raw = _rawBuffer.ToString();
-                _rawBuffer.Clear();
-                _rawEndTagName = string.Empty;
                 _state = TokenizerState.Data;
-
-                return raw.Length > 0 ? new TextToken(raw) { Line = _rawLine, Column = _rawColumn } : null;
-            }
+                return TakeRawText();
 
             case TokenizerState.CDATASection:
             case TokenizerState.CDATASectionBracket:
@@ -1315,28 +1287,35 @@ internal sealed class HtmlTokenizer
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// After emitting a <see cref="StartTagToken"/> for a raw-text or script element, switches
-    /// the tokenizer into the corresponding raw-content state so the next call consumes the
-    /// element's verbatim body.
+    /// Behind the start tag of a raw-text or script element, switches the tokenizer into the state that reads its
+    /// content verbatim.
     /// </summary>
-    private void ApplyPostEmitSwitch(HtmlToken token)
+    private void EnterRawText(StartTagToken startTag)
     {
-        if (token is not StartTagToken startTag)
+        var name = startTag.TagName;
+        bool isPlainText = name == "plaintext";
+        if (
+            !isPlainText
+                && !HtmlConstants.IsRawTextElement(name)
+                && !HtmlConstants.IsEscapableTextElement(name)
+                && !(_options.RunsScripts && name == "noscript")
+            || OpenedElement?.Invoke(startTag) == false
+        )
         {
             return;
         }
 
-        if (
-            HtmlConstants.IsRawTextElement(startTag.TagName)
-            || HtmlConstants.IsEscapableTextElement(startTag.TagName)
-            || _options.RunsScripts && startTag.TagName.Equals("noscript", StringComparison.OrdinalIgnoreCase)
-        )
+        _rawBuffer.Clear();
+        (_rawLine, _rawColumn) = (_line, _column);
+        if (isPlainText)
         {
-            _rawEndTagName = startTag.TagName.ToLowerInvariant();
-            _rawBuffer.Clear();
-            (_rawLine, _rawColumn) = (_line, _column);
-            _state = _rawEndTagName == "script" ? TokenizerState.ScriptData : TokenizerState.RawText;
+            _state = TokenizerState.FragmentRawText;
+            return;
         }
+
+        _rawEndTagName = name;
+        _scriptText = ScriptText.Plain;
+        _state = name == "script" ? TokenizerState.ScriptData : TokenizerState.RawText;
     }
 
     // -------------------------------------------------------------------------
@@ -1474,48 +1453,44 @@ internal sealed class HtmlTokenizer
     }
 
     /// <summary>
-    /// Reads an optional whitespace-surrounded quoted identifier (public or system) and stores
-    /// it in the appropriate DOCTYPE field.
+    /// Reads a quoted identifier (public or system), which a <c>&gt;</c> cuts short, into its DOCTYPE field. Returns
+    /// whether there was a whole one.
     /// </summary>
-    private void ConsumeDoctypeIdentifier(bool isPublic)
+    private bool ConsumeDoctypeIdentifier(bool isPublic)
     {
         SkipAsciiWhitespace();
-
-        if (_position >= _source.Length)
+        char quote = _position < _source.Length ? _source[_position] : '\0';
+        if (quote is not ('"' or '\''))
         {
-            return;
+            return false;
         }
 
-        char q = _source[_position];
-        if (q is not '"' and not '\'')
+        Advance();
+        var identifier = new StringBuilder();
+        while (_position < _source.Length && _source[_position] != quote && _source[_position] != '>')
         {
-            return;
-        }
-
-        Advance(); // opening quote
-
-        var sb = new StringBuilder();
-        while (_position < _source.Length && _source[_position] != q)
-        {
-            sb.Append(_source[_position]);
+            identifier.Append(Shown(_source[_position]));
             Advance();
-        }
-
-        if (_position < _source.Length)
-        {
-            Advance(); // closing quote
         }
 
         if (isPublic)
         {
-            _doctypePublicId = sb.ToString();
+            _doctypePublicId = identifier.ToString();
             _doctypePublicIdPresent = true;
         }
         else
         {
-            _doctypeSystemId = sb.ToString();
+            _doctypeSystemId = identifier.ToString();
             _doctypeSystemIdPresent = true;
         }
+
+        if (_position >= _source.Length || _source[_position] != quote)
+        {
+            return false;
+        }
+
+        Advance();
+        return true;
     }
 
     // -------------------------------------------------------------------------
@@ -1615,14 +1590,6 @@ internal sealed class HtmlTokenizer
         }
     }
 
-    private void ConsumeOptionalChar(char expected)
-    {
-        if (_position < _source.Length && _source[_position] == expected)
-        {
-            Advance();
-        }
-    }
-
     private HtmlToken? SkipUnknownState()
     {
         Advance();
@@ -1666,6 +1633,11 @@ internal sealed class HtmlTokenizer
     // -------------------------------------------------------------------------
 
     private static bool IsAsciiWhitespace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
+
+    private static char LowerName(char c) => char.IsAsciiLetterUpper(c) ? (char)(c | 0x20) : Shown(c);
+
+    // A NUL is no character of a document (§13.2.5): everywhere but in ordinary text it reads as U+FFFD.
+    private static char Shown(char c) => c == '\0' ? '\uFFFD' : c;
 
     private static bool IsAsciiAlpha(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 

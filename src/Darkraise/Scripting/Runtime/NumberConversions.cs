@@ -91,8 +91,8 @@ internal static class NumberConversions
             BigInteger n = Rounded(x, count - 1 - e);
             if (n >= high)
                 e++;
-            else if (n < low)
-                e--;
+            else if (n < low || n == low && Rounded(x, count - e) < high)
+                e--; // A value just under a power of ten, whose logarithm rounded up to it, has one more digit to give.
             else
                 return (n.ToString(CultureInfo.InvariantCulture), e);
         }
@@ -281,16 +281,12 @@ internal static class NumberConversions
         }
         if (i < s.Length && s[i] == '.')
         {
-            int point = i++;
-            int fraction = 0;
+            i++;
             while (i < s.Length && char.IsAsciiDigit(s[i]))
             {
                 i++;
-                fraction++;
+                digits++;
             }
-            if (fraction == 0)
-                i = point;
-            digits += fraction;
         }
         if (digits == 0)
             return double.NaN;

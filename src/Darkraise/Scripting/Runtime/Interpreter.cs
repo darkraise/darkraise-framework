@@ -1604,8 +1604,10 @@ internal sealed partial class Interpreter(Realm realm)
             arguments.Add(NumberFormatter.ToString((uint)i), values[i]);
         arguments.Add("length", values.Length, PropertyFlags.Hidden);
         arguments.Add(_realm.SymbolIterator, _realm.ArrayValues, PropertyFlags.Hidden);
-        if (!f.Template.Strict)
+        if (f.Template.HasCallee)
             arguments.Add("callee", f.Function!.AsValue(), PropertyFlags.Hidden);
+        else
+            arguments.AddAccessor("callee", _realm.RefusedAccess, _realm.RefusedAccess, PropertyFlags.None);
         return arguments;
     }
 }

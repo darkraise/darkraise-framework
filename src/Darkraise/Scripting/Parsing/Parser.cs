@@ -64,7 +64,7 @@ internal sealed partial class Parser
         // A field's initializer or a static block, and the arrow functions in it.
         public bool InClassInitializer;
 
-        // A static block, and the arrow functions in it.
+        // A static block, and the parameters of the arrow functions in it.
         public bool InStaticBlock;
 
         // Where `await` was read in what may turn out to be an arrow function's parameters, or is an async function's.
@@ -147,6 +147,7 @@ internal sealed partial class Parser
     private void ParseDirectivesAndBody(List<Statement> body, TokenKind end, Action<int>? onStrict)
     {
         bool prologue = true;
+        bool strictSeen = false;
         int octalDirective = -1;
         while (_token.Kind != end)
         {
@@ -167,8 +168,9 @@ internal sealed partial class Parser
                 if (first.LegacyOctal && octalDirective < 0)
                     octalDirective = first.Start;
                 string raw = _source[(first.Start + 1)..(first.End - 1)];
-                if (raw == "use strict" && !_function.Strict)
+                if (raw == "use strict" && !strictSeen)
                 {
+                    strictSeen = true;
                     if (octalDirective >= 0)
                         throw Error("Octal escape sequences are not allowed in strict mode.", octalDirective);
                     _function.Strict = true;
@@ -364,23 +366,22 @@ internal sealed partial class Parser
         return existing;
     }
 
-    private Binding DeclareLexical(string name, BindingKind kind, Node at)
+    private Binding DeclareLexical(string name, BindingKind kind, Node at, bool plainFunction = false)
     {
         if (name == "let" && kind is BindingKind.Let or BindingKind.Const or BindingKind.Class)
             throw Error("let is disallowed as a lexically bound name", at);
         Binding? existing = _scope.Find(name);
         if (existing is not null)
         {
-            // Annex B: sloppy blocks may declare a function twice.
-            bool sloppyFunctions =
-                !_function.Strict && kind == BindingKind.Function && existing.Kind == BindingKind.Function && !_scope.IsVarScope;
+            // Annex B: sloppy blocks may declare a function twice, but not an async function or a generator.
+            bool sloppyFunctions = !_function.Strict && plainFunction && existing.IsPlainFunction && !_scope.IsVarScope;
             if (!sloppyFunctions)
                 throw Error($"Identifier '{name}' has already been declared", at);
             return existing;
         }
         if (_scope.HasVarName(name) || _scope.Kind == ScopeKind.FunctionBody && _scope.Parent!.Find(name) is not null)
             throw Error($"Identifier '{name}' has already been declared", at);
-        return _scope.Add(name, kind);
+        return _scope.Add(name, kind, plainFunction: plainFunction);
     }
 
     // Declares every identifier of a binding pattern.

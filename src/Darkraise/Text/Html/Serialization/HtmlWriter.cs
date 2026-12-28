@@ -338,7 +338,7 @@ public sealed class HtmlWriter
             return OuterMarkup(node);
         }
 
-        var rawElement = node is HtmlElement element && HtmlConstants.IsRawTextElement(element.LocalName) ? element : null;
+        var rawElement = node is HtmlElement element && HasRawText(element) ? element : null;
         using var writer = new StringWriter();
         for (var child = FirstChildToWrite(node); child is not null; child = child.NextSibling)
         {
@@ -381,7 +381,7 @@ public sealed class HtmlWriter
         bool escapeRefused
     )
     {
-        if (node.ParentNode is not HtmlElement parent || !HtmlConstants.IsRawTextElement(parent.LocalName))
+        if (node.ParentNode is not HtmlElement parent || !HasRawText(parent))
         {
             WriteNodeTo(node, writer, options, depth: 0, parentIsRaw: false, probe, escapeRefused);
             return;
@@ -391,6 +391,10 @@ public sealed class HtmlWriter
         WriteNodeTo(node, buffer, options, depth: 0, parentIsRaw: true, probe, escapeRefused);
         WriteRawContent(parent, buffer.ToString(), writer, escapeRefused);
     }
+
+    // A style or script inside SVG or MathML is read as ordinary markup, so its text is written escaped.
+    private static bool HasRawText(HtmlElement element) =>
+        !element.IsSvg && !element.IsMathMl && HtmlConstants.IsRawTextElement(element.LocalName);
 
     private static void WriteRawContent(HtmlElement rawElement, string content, TextWriter writer, bool escapeRefused)
     {
@@ -537,7 +541,7 @@ public sealed class HtmlWriter
                         break;
                     }
 
-                    frame.IsRaw = HtmlConstants.IsRawTextElement(element.LocalName);
+                    frame.IsRaw = HasRawText(element);
                     frame.HasBlockChildren = !frame.IsRaw && HasBlockChildren(element);
                     if (frame.IsRaw)
                     {

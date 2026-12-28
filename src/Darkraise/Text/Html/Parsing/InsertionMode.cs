@@ -85,16 +85,6 @@ internal enum InsertionMode
     InCell,
 
     /// <summary>
-    /// Inside a <c>&lt;select&gt;</c> element.
-    /// </summary>
-    InSelect,
-
-    /// <summary>
-    /// Inside a <c>&lt;select&gt;</c> element that is itself nested inside a table.
-    /// </summary>
-    InSelectInTable,
-
-    /// <summary>
     /// The <c>&lt;body&gt;</c> element has been closed but the document has not ended.
     /// </summary>
     AfterBody,

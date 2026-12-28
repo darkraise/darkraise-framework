@@ -1,3 +1,5 @@
+using Darkraise.Css.Selectors;
+using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Web;
@@ -24,26 +26,13 @@ internal static class OptionState
 
     internal static void Clear(HtmlElement option) => option.RuntimeFlags = 0;
 
-    // The select an option or an option group is in, itself for a select.
-    internal static HtmlElement? SelectOf(HtmlElement element) =>
-        element switch
-        {
-            { LocalName: "select" } => element,
-            { LocalName: "optgroup" or "option", ParentElement: { LocalName: "select" } select } => select,
-            { LocalName: "option", ParentElement: { LocalName: "optgroup", ParentElement: { LocalName: "select" } select } } =>
-                select,
-            _ => null,
-        };
-
-    // The options of a select, or of an option group, in order.
+    // The options of a select, or of what holds some in one, in order.
     internal static IEnumerable<HtmlElement> OptionsOf(HtmlElement list)
     {
-        foreach (HtmlElement child in list.Children)
-            if (child.LocalName == "option")
-                yield return child;
-            else if (child.LocalName == "optgroup" && list.LocalName == "select")
-                foreach (HtmlElement option in child.Children)
-                    if (option.LocalName == "option")
-                        yield return option;
+        for (HtmlElement? at = SelectOptions.Next(list, null); at is not null; at = SelectOptions.Next(list, at))
+            if (at.LocalName == "option")
+                yield return at;
+            else
+                Heap.Step();
     }
 }

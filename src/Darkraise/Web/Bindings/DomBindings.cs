@@ -1,5 +1,6 @@
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
+using Darkraise.Css.Selectors;
 using Darkraise.Layout;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
@@ -163,9 +164,18 @@ internal sealed partial class DomBindings
 
     public static DomBindings Of(Realm realm) => (DomBindings)realm.Host!;
 
-    // The state of the select an element is or is an option of; null for any other element.
+    // The state of the select an element is or is in; null for any other element.
     private FormFieldState? SelectFieldOf(HtmlElement element) =>
-        OptionState.SelectOf(element) is { } select ? Page.FieldOf(select) : null;
+        SelectOptions.SelectOf(element) is { } select ? Page.FieldOf(select) : null;
+
+    // The state of the select that a child put into the parent, or taken out of it, is an option of or holds options for.
+    private FormFieldState? SelectOfOptions(HtmlNode parent, HtmlNode child) =>
+        parent is HtmlElement { LocalName: not "option" } list
+        && child is HtmlElement added
+        && added.LocalName is not ("select" or "datalist")
+        && (added.LocalName == "option" || SelectOptions.Next(added, null) is not null)
+            ? SelectFieldOf(list)
+            : null;
 
     // The wrapper of a node, made the first time and kept on it.
     public JsValue Wrap(HtmlNode? node)
@@ -473,7 +483,7 @@ internal sealed partial class DomBindings
         // their state is made before the first change.
         public void Changing(HtmlNode node)
         {
-            if (node is HtmlElement { LocalName: "select" or "optgroup" or "option" } element)
+            if (node is HtmlElement { LocalName: not "input" } element)
                 dom.SelectFieldOf(element);
             else if (node is HtmlElement { LocalName: "input" } input && InputType(input) == "range")
                 dom.Page.FieldOf(input);
@@ -487,7 +497,7 @@ internal sealed partial class DomBindings
             next?.ChildInserted(parent, child);
             dom.Page.NodeInserted();
             Changed(parent, null);
-            if (IsOptions(parent, child) && dom.SelectFieldOf((HtmlElement)parent) is { } field)
+            if (dom.SelectOfOptions(parent, child) is { } field)
                 OptionsChanged(field, field.OptionsCame((HtmlElement)child));
             bool attached = RootOf(parent) is HtmlDocument;
             List<HtmlElement>? details = null;
@@ -518,10 +528,6 @@ internal sealed partial class DomBindings
             if (details is not null)
                 dom.Page.DetailsCame(details);
         }
-
-        private static bool IsOptions(HtmlNode parent, HtmlNode child) =>
-            parent is HtmlElement { LocalName: "select" } && child is HtmlElement { LocalName: "option" or "optgroup" }
-            || parent is HtmlElement { LocalName: "optgroup" } && child is HtmlElement { LocalName: "option" };
 
         private void OptionsChanged(FormFieldState field, bool changed)
         {
@@ -560,7 +566,7 @@ internal sealed partial class DomBindings
             next?.ChildRemoved(parent, child, previous);
             dom.Page.NodeRemoved(parent, previous);
             Changed(parent, null);
-            if (IsOptions(parent, child) && dom.SelectFieldOf((HtmlElement)parent) is { } field)
+            if (dom.SelectOfOptions(parent, child) is { } field)
                 OptionsChanged(field, field.OptionsLeft((HtmlElement)child));
             if (RootOf(parent) is not HtmlDocument)
                 ids = null;

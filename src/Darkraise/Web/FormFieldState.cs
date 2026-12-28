@@ -466,12 +466,23 @@ public sealed class FormFieldState
     {
         _optionsStale = true;
         ChoiceVersion++;
-        if (_isMultiple || _chosen is not null && _chosen != removed && _chosen.ParentElement != removed)
+        if (_isMultiple || _chosen is not null && !IsOrHolds(removed, _chosen))
             return false;
         _chosen = null;
         if (!_isEmptying)
             AskForReset(anySelected: false);
         return true;
+    }
+
+    private static bool IsOrHolds(HtmlElement element, HtmlElement option)
+    {
+        for (HtmlElement? at = option; at is not null; at = at.ParentElement)
+        {
+            Heap.Step();
+            if (at == element)
+                return true;
+        }
+        return false;
     }
 
     // Takes every option out by an action that removes them all first and asks for a reset once.

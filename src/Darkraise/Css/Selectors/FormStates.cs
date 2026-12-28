@@ -16,7 +16,7 @@ internal static class FormStates
                 || InDisabledFieldset(element, context),
             "optgroup" => element.HasAttribute("disabled"),
             "option" => element.HasAttribute("disabled")
-                || element.ParentElement is { LocalName: "optgroup" } group && group.HasAttribute("disabled"),
+                || SelectOptions.GroupOf(element) is { } group && group.HasAttribute("disabled"),
             _ => false,
         };
 
@@ -158,12 +158,7 @@ internal static class FormStates
     // selected is, or else the first option that is not disabled.
     private static bool IsSelectedByMarkup(HtmlElement option, ISelectorMeter? meter)
     {
-        HtmlElement? select = option.ParentElement switch
-        {
-            { LocalName: "select" } parent => parent,
-            { LocalName: "optgroup", ParentElement: { LocalName: "select" } parent } => parent,
-            _ => null,
-        };
+        HtmlElement? select = SelectOptions.SelectOf(option);
         if (select is null || select.HasAttribute("multiple") || DisplaySize(select) > 1)
             return option.HasAttribute("selected");
 
@@ -188,17 +183,12 @@ internal static class FormStates
     private static IEnumerable<HtmlElement> Options(HtmlElement select, ISelectorMeter? meter)
     {
         meter?.Step(select.ChildCount);
-        foreach (HtmlElement child in select.Children)
+        for (HtmlElement? at = SelectOptions.Next(select, null); at is not null; at = SelectOptions.Next(select, at))
         {
-            if (child.LocalName == "option")
-                yield return child;
-            else if (child.LocalName == "optgroup")
-            {
-                meter?.Step(child.ChildCount);
-                foreach (HtmlElement grandchild in child.Children)
-                    if (grandchild.LocalName == "option")
-                        yield return grandchild;
-            }
+            if (at.LocalName == "option")
+                yield return at;
+            else
+                meter?.Step(at.ChildCount);
         }
     }
 }

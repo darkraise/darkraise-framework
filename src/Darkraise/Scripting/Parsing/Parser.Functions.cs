@@ -18,11 +18,11 @@ internal sealed partial class Parser
         if (_token.Kind == TokenKind.Identifier)
         {
             // An expression's name is a binding inside it, a declaration's one outside.
-            bool inGenerator = _function.InGenerator;
+            (bool inGenerator, bool inStaticBlock) = (_function.InGenerator, _function.InStaticBlock);
             if (isExpression)
-                _function.InGenerator = isGenerator;
+                (_function.InGenerator, _function.InStaticBlock) = (isGenerator, false);
             name = ParseBindingIdentifier(lexical: false, inAsync: isExpression ? isAsync : _function.InAsync);
-            _function.InGenerator = inGenerator;
+            (_function.InGenerator, _function.InStaticBlock) = (inGenerator, inStaticBlock);
         }
         else if (!isExpression)
             throw Unexpected(_token);
@@ -34,7 +34,7 @@ internal sealed partial class Parser
             if (_scope.IsVarScope)
                 DeclareVar(name!.Name, BindingKind.Function, name);
             else
-                DeclareLexical(name!.Name, BindingKind.Function, name);
+                DeclareLexical(name!.Name, BindingKind.Function, name, plainFunction: !isAsync && !isGenerator);
             _scope.HoistedFunctions.Add(function);
         }
         else if (name is not null)
@@ -251,6 +251,7 @@ internal sealed partial class Parser
         if (yielded is not null)
             throw Error(YieldInParameters, yielded.Value);
         DeclareParameters(function, strictDuplicates: true);
+        _function.InStaticBlock = false;
 
         Expect(TokenKind.Arrow);
         if (_token.Kind == TokenKind.LeftBrace)
@@ -264,6 +265,9 @@ internal sealed partial class Parser
             function.ExpressionBody = ParseAssignment();
 
         LeaveFunction(function, outer);
+        // Its parameters may stand in an async arrow function's.
+        if (!isAsync)
+            _function.Await ??= awaited;
         _labelChain = labelChain;
         Finish(function, start);
         Leave();

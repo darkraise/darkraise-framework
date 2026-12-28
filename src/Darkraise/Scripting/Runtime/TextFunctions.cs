@@ -108,19 +108,22 @@ internal static class TextFunctions
         int before = index - 1;
         while (before >= 0 && IsCaseIgnorable(text[before]))
             Heap.Pace(before--);
-        if (before < 0 || !IsCased(text[before]))
+        if (before > 0 && char.IsSurrogatePair(text[before - 1], text[before]))
+            before--;
+        if (before < 0 || !IsCased(CodePointAt(text, before)))
             return false;
         int after = index + 1;
         while (after < text.Length && IsCaseIgnorable(text[after]))
             Heap.Pace(after++);
-        return after >= text.Length || !IsCased(text[after]);
+        return after >= text.Length || !IsCased(CodePointAt(text, after));
     }
 
-    private static bool IsCased(char c) =>
-        c is 'ª' or 'º'
-        || char.IsUpper(c)
-        || char.IsLower(c)
-        || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.TitlecaseLetter;
+    private static bool IsCased(int codePoint) =>
+        codePoint is 'ª' or 'º'
+        || System.Globalization.CharUnicodeInfo.GetUnicodeCategory(codePoint)
+            is System.Globalization.UnicodeCategory.UppercaseLetter
+                or System.Globalization.UnicodeCategory.LowercaseLetter
+                or System.Globalization.UnicodeCategory.TitlecaseLetter;
 
     private static bool IsCaseIgnorable(char c) =>
         c is '\'' or '.' or ':' or '\u00B7' or '\u2018' or '\u2019' or '\u2024' or '\u2027' or '\u00AD'

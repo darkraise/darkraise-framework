@@ -345,6 +345,14 @@ internal sealed partial class Realm
                 Operations.SetValue(this, self, "lastIndex", 0, strict: true);
             return JsValue.Null;
         }
+        // Inside a surrogate pair, a unicode pattern starts at the pair.
+        if (
+            regExp.Program.Flags.Contains('u')
+            && lastIndex > 0
+            && lastIndex < text.Length
+            && char.IsSurrogatePair(text[(int)lastIndex - 1], text[(int)lastIndex])
+        )
+            lastIndex--;
         if (Run(regExp.Program, text, (int)lastIndex, sticky: regExp.Program.Sticky) is not { } match)
         {
             if (advancing)

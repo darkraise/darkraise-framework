@@ -84,7 +84,7 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   pages use: `at`, `findLast`, `findLastIndex`, `toReversed`, `toSorted`, `toSpliced`, `with`, `Object.hasOwn`,
   `Object.groupBy`, `Map.groupBy`, `replaceAll`, `isWellFormed`, `toWellFormed`, `Math.f16round` and the set methods
   (`union`, `intersection` and the others), `Promise.try` and `Promise.withResolvers`. Left out:
-  `Symbol.isConcatSpreadable`, `Array.fromAsync`, `__defineGetter__` with its kin, the HTML methods of
+  `Symbol.isConcatSpreadable`, `Array.fromAsync`, the HTML methods of
   strings, `RegExp.prototype.compile`, `RegExp.$1` with its kin, `Intl.Locale`, `Intl.DisplayNames`, `Intl.Segmenter`, `Intl.DurationFormat` and
   `Intl.getCanonicalLocales`. `Function` and `new Function` refuse code from strings. Errors have V8's
   `stack` (their `toString` and the place they were made) and `Error.captureStackTrace`.
@@ -152,7 +152,20 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `RelativeTimeFormat`, `ListFormat` and their parts are whole, and `Collator` compares as `localeCompare` does. A
   range of a weekday with an hour alone, and components ICU has no pattern for (a year with a day, an hour with
   fractional seconds alone), can read differently.
-- `arguments` is never mapped to the parameters.
+- `arguments` is never mapped to the parameters. A function's `caller` and `arguments` are null for a sloppy function, also
+  while it runs, when V8 gives them, and refused for any other.
+- Identifiers take the Unicode version of .NET (16 in .NET 10), and so do the names of capture groups.
+
+## Conformance
+
+`Test262Tests` runs the part of [test262](https://github.com/tc39/test262) this engine claims: the files of
+`test/language` and `test/built-ins`, in sloppy and strict code as their front matter asks, one engine for each. The
+suite is never committed: `python3 tools/webview/conformance_suites.py test262` fetches it at a pinned commit into
+`artifacts/tools/test262`, and without it the test skips, as it does in CI. `expectations.txt`
+(`tests/assets/verification/webview/test262`) names the features and folders not claimed, and how many files of each folder fail
+and why: 32,278 pass and 187 fail, 47 of them in Node 24 too. The test fails on a count that rises or falls.
+`DARKRAISE_TEST262_ONLY=<path prefix>` runs a part of it, and `DARKRAISE_CONFORMANCE_REPORT=<folder>` writes each failure
+with its message.
 
 ## Limits
 

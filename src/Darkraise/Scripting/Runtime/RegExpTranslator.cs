@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Darkraise.Scripting.Parsing;
 
 namespace Darkraise.Scripting.Runtime;
 
@@ -475,11 +476,19 @@ internal sealed class RegExpTranslator
         var name = new StringBuilder();
         while (!AtEnd && Peek() != '>')
         {
-            int codePoint =
-                char.IsHighSurrogate(Peek()) && char.IsLowSurrogate(Peek(1))
-                    ? char.ConvertToUtf32(_pattern[_position++], _pattern[_position++])
-                    : _pattern[_position++];
-            bool valid = name.Length == 0 ? IsIdentifierStart(codePoint) : IsIdentifierPart(codePoint);
+            int codePoint;
+            if (Peek() == '\\' && Peek(1) == 'u')
+            {
+                _position += 2;
+                if (!TryUnicodeEscape(codePoints: true, out codePoint))
+                    throw new InvalidPatternException("Invalid Unicode escape");
+            }
+            else
+                codePoint =
+                    char.IsHighSurrogate(Peek()) && char.IsLowSurrogate(Peek(1))
+                        ? char.ConvertToUtf32(_pattern[_position++], _pattern[_position++])
+                        : _pattern[_position++];
+            bool valid = name.Length == 0 ? Lexer.IsIdentifierStart(codePoint) : Lexer.IsIdentifierPart(codePoint);
             if (!valid)
                 throw new InvalidPatternException("Invalid capture group name");
             name.Append(char.ConvertFromUtf32(codePoint));
@@ -489,25 +498,6 @@ internal sealed class RegExpTranslator
         _position++;
         return name.ToString();
     }
-
-    private static bool IsIdentifierStart(int codePoint) =>
-        codePoint is '$' or '_'
-        || CharUnicodeInfo.GetUnicodeCategory(codePoint)
-            is UnicodeCategory.UppercaseLetter
-                or UnicodeCategory.LowercaseLetter
-                or UnicodeCategory.TitlecaseLetter
-                or UnicodeCategory.ModifierLetter
-                or UnicodeCategory.OtherLetter
-                or UnicodeCategory.LetterNumber;
-
-    private static bool IsIdentifierPart(int codePoint) =>
-        IsIdentifierStart(codePoint)
-        || codePoint is 0x200C or 0x200D
-        || CharUnicodeInfo.GetUnicodeCategory(codePoint)
-            is UnicodeCategory.DecimalDigitNumber
-                or UnicodeCategory.NonSpacingMark
-                or UnicodeCategory.SpacingCombiningMark
-                or UnicodeCategory.ConnectorPunctuation;
 
     // The capture groups and whether any is named, read ahead: a backreference may come before its group.
     private bool CountGroups()
@@ -875,43 +865,8 @@ internal sealed class RegExpTranslator
             case 'u':
             {
                 _position++;
-                if (_unicode && Peek() == '{')
-                {
-                    int end = _pattern.IndexOf('}', _position);
-                    if (
-                        end > _position + 1
-                        && int.TryParse(
-                            _pattern.AsSpan(_position + 1, end - _position - 1),
-                            NumberStyles.AllowHexSpecifier,
-                            null,
-                            out int braced
-                        )
-                        && braced <= 0x10FFFF
-                    )
-                    {
-                        _position = end + 1;
-                        return braced;
-                    }
-                    throw new InvalidPatternException("Invalid Unicode escape");
-                }
-                if (TryHex(4, out int unit))
-                {
-                    // Under `u`, \uLead\uTrail is one code point.
-                    if (
-                        _unicode
-                        && char.IsHighSurrogate((char)unit)
-                        && Peek() == '\\'
-                        && Peek(1) == 'u'
-                        && _position + 6 <= _pattern.Length
-                        && int.TryParse(_pattern.AsSpan(_position + 2, 4), NumberStyles.AllowHexSpecifier, null, out int trail)
-                        && char.IsLowSurrogate((char)trail)
-                    )
-                    {
-                        _position += 6;
-                        return char.ConvertToUtf32((char)unit, (char)trail);
-                    }
-                    return unit;
-                }
+                if (TryUnicodeEscape(_unicode, out int escaped))
+                    return escaped;
                 if (_unicode)
                     throw new InvalidPatternException("Invalid Unicode escape");
                 return 'u';
@@ -930,6 +885,45 @@ internal sealed class RegExpTranslator
             throw new InvalidPatternException("Invalid escape");
         }
         return NextCodePoint();
+    }
+
+    // After "\u": four digits, or with `codePoints` also two such escapes of a surrogate pair, or {X…}.
+    private bool TryUnicodeEscape(bool codePoints, out int value)
+    {
+        if (codePoints && Peek() == '{')
+        {
+            int end = _pattern.IndexOf('}', _position);
+            value = 0;
+            if (
+                end <= _position + 1
+                || !int.TryParse(
+                    _pattern.AsSpan(_position + 1, end - _position - 1),
+                    NumberStyles.AllowHexSpecifier,
+                    CultureInfo.InvariantCulture,
+                    out value
+                )
+                || value is < 0 or > 0x10FFFF
+            )
+                return false;
+            _position = end + 1;
+            return true;
+        }
+        if (!TryHex(4, out value))
+            return false;
+        if (
+            codePoints
+            && char.IsHighSurrogate((char)value)
+            && Peek() == '\\'
+            && Peek(1) == 'u'
+            && _position + 6 <= _pattern.Length
+            && int.TryParse(_pattern.AsSpan(_position + 2, 4), NumberStyles.AllowHexSpecifier, null, out int trail)
+            && char.IsLowSurrogate((char)trail)
+        )
+        {
+            _position += 6;
+            value = char.ConvertToUtf32((char)value, (char)trail);
+        }
+        return true;
     }
 
     private bool TryHex(int digits, out int value)

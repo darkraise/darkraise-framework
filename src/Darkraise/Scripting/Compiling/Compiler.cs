@@ -203,6 +203,7 @@ internal sealed partial class Compiler
             IsClassConstructor = kind is FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor,
             IsDerivedConstructor = kind == FunctionKind.DerivedConstructor,
             NeedsArguments = f.NeedsArguments,
+            HasCallee = !f.Strict && node?.HasSimpleParameters != false,
             Code = f.Code.ToCode(),
             Constants = [.. f.Constants],
             Keys = [.. f.Keys],

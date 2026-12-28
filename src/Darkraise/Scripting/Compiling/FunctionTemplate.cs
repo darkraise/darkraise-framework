@@ -26,6 +26,9 @@ internal sealed class FunctionTemplate
 
     public bool Strict { get; init; }
 
+    // Its `arguments` name the function, which those of strict code and of parameters with patterns or defaults refuse.
+    public bool HasCallee { get; init; }
+
     public bool IsArrow { get; init; }
 
     // Calls return a promise; the body runs until its first await. A generator's return its generator object instead.

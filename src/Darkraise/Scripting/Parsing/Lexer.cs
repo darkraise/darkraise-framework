@@ -836,8 +836,8 @@ internal sealed class Lexer
             or UnicodeCategory.TitlecaseLetter
             or UnicodeCategory.ModifierLetter
             or UnicodeCategory.OtherLetter
-            or UnicodeCategory.LetterNumber => true,
-            _ => false,
+            or UnicodeCategory.LetterNumber => c != VerticalTilde,
+            _ => IsOtherIdStart(c),
         };
     }
 
@@ -860,8 +860,14 @@ internal sealed class Lexer
             or UnicodeCategory.NonSpacingMark
             or UnicodeCategory.SpacingCombiningMark
             or UnicodeCategory.DecimalDigitNumber
-            or UnicodeCategory.ConnectorPunctuation => true,
-            _ => false,
+            or UnicodeCategory.ConnectorPunctuation => c != VerticalTilde,
+            _ => IsOtherIdStart(c) || c is 0xB7 or 0x387 or >= 0x1369 and <= 0x1371 or 0x19DA or 0x30FB or 0xFF65,
         };
     }
+
+    // A letter by category, but Unicode's Pattern_Syntax, so in no identifier.
+    private const int VerticalTilde = 0x2E2F;
+
+    // Unicode's Other_ID_Start; IsIdentifierPart holds Other_ID_Continue.
+    private static bool IsOtherIdStart(int c) => c is 0x1885 or 0x1886 or 0x2118 or 0x212E or 0x309B or 0x309C;
 }

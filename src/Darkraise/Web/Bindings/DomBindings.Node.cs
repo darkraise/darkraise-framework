@@ -566,7 +566,7 @@ internal sealed partial class DomBindings
     private void ReplaceAll(HtmlNode parent, HtmlNode? node)
     {
         using ChangeScope change = BeginChange(parent, node, null, null);
-        if (parent is HtmlElement { LocalName: "select" or "optgroup" } list && SelectFieldOf(list) is { } field)
+        if (parent is HtmlElement list && SelectFieldOf(list) is { } field)
             field.Empty(() => RemoveAll(parent));
         else
             RemoveAll(parent);

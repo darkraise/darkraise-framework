@@ -619,7 +619,7 @@ public sealed partial class WebPage
     {
         if (element.LocalName == "option")
         {
-            if (OptionState.SelectOf(element) is { } select)
+            if (SelectOptions.SelectOf(element) is { } select)
                 FieldOf(select);
             return OptionState.IsSelected(element);
         }

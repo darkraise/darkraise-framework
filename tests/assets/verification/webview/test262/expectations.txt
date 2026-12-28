@@ -1,0 +1,189 @@
+# Globals the engine does not have.
+feature Temporal
+feature TypedArray
+feature TypedArray.prototype.at
+feature BigInt
+feature resizable-arraybuffer
+feature Proxy
+feature proxy-missing-checks
+feature SharedArrayBuffer
+feature Atomics
+feature Atomics.waitAsync
+feature Atomics.pause
+feature ArrayBuffer
+feature DataView
+feature Float16Array
+feature Float32Array
+feature Float64Array
+feature Int8Array
+feature Int16Array
+feature Int32Array
+feature Uint8Array
+feature Uint8ClampedArray
+feature Uint16Array
+feature Uint32Array
+feature align-detached-buffer-semantics-with-web-reality
+feature arraybuffer-transfer
+feature immutable-arraybuffer
+feature stable-typedarray-sort
+feature uint8array-base64
+feature ShadowRealm
+folder built-ins/AbstractModuleSource
+folder built-ins/ArrayBuffer
+folder built-ins/AsyncDisposableStack
+folder built-ins/Atomics
+folder built-ins/BigInt
+folder built-ins/DataView
+folder built-ins/DisposableStack
+folder built-ins/Proxy
+folder built-ins/ShadowRealm
+folder built-ins/SharedArrayBuffer
+folder built-ins/SuppressedError
+folder built-ins/Temporal
+folder built-ins/TypedArray
+folder built-ins/TypedArrayConstructors
+folder built-ins/Uint8Array
+include detachArrayBuffer.js
+include proxyTrapsHelper.js
+include testTypedArray.js
+
+# Syntax the engine refuses: modules beyond one inline script, eval, with and what came after ES2020.
+feature dynamic-import
+feature import-attributes
+feature import-bytes
+feature import-defer
+feature import-text
+feature import.meta
+feature json-modules
+feature source-phase-imports
+feature source-phase-imports-module-source
+feature top-level-await
+feature export-star-as-namespace-from-module
+feature decorators
+feature explicit-resource-management
+feature regexp-duplicate-named-groups
+feature regexp-match-indices
+feature regexp-modifiers
+feature regexp-unicode-property-escapes
+feature regexp-v-flag
+feature regexp-buffer-boundaries
+folder built-ins/eval
+folder language/eval-code
+folder language/export
+folder language/import
+folder language/module-code
+folder staging
+
+# Built-ins later than the engine's, or left out by the README.
+feature Array.fromAsync
+feature Error.isError
+feature Iterator.prototype.join
+feature Math.sumPrecise
+feature RegExp.escape
+feature Symbol.isConcatSpreadable
+feature await-dictionary
+feature error-stack-accessor
+feature iterator-chunking
+feature iterator-helpers
+feature iterator-includes
+feature iterator-sequencing
+feature joint-iteration
+feature json-parse-with-source
+feature legacy-regexp
+feature upsert
+folder built-ins/Array/fromAsync
+folder built-ins/Iterator
+
+# Not for one realm without a host of its own; the engine has no proper tail calls, as V8 has none.
+feature cross-realm
+feature tail-call-optimization
+feature caller
+include tcoHelper.js
+
+# Known failures, each group for one reason.
+
+# Functions and generator functions made from strings, which the engine refuses.
+fails built-ins/AsyncFunction 2
+fails built-ins/AsyncGeneratorFunction 7
+fails built-ins/Boolean 1
+fails built-ins/Function 5
+fails built-ins/Function/prototype/apply 1
+fails built-ins/Function/prototype/call 2
+fails built-ins/Function/prototype/toString 1
+fails built-ins/GeneratorFunction 8
+fails built-ins/Object/prototype/toString 1
+fails built-ins/Object/seal 6
+fails built-ins/Reflect/apply 1
+fails built-ins/String/prototype/replace/S15.5.4.11_A1_T5.js 1
+fails built-ins/String/prototype/slice 1
+fails built-ins/String/prototype/substring 1
+fails language/comments/hashbang 1
+fails language/expressions/async-arrow-function 1
+fails language/expressions/class/subclass-builtins 1
+fails language/expressions/instanceof 4
+fails language/expressions/logical-not 1
+fails language/expressions/typeof 1
+fails language/statements/class/subclass-builtins 1
+fails language/statements/class/subclass/builtin-objects/Function 4
+fails language/statements/class/subclass/builtin-objects/GeneratorFunction 5
+
+# The arguments object is never mapped to the parameters (the Scripting README).
+fails built-ins/Object/defineProperty 6
+fails language/arguments-object 2
+fails language/arguments-object/mapped 21
+fails language/expressions/yield 1
+fails language/statements/async-function 1
+fails language/statements/for-of 1
+
+# An array is no longer than its limit, far below 2^32 - 1; attributes of an array's own length.
+fails built-ins/Array/length 4
+fails built-ins/Object/defineProperties 6
+fails built-ins/Object/defineProperty/15.2.3.6-4-146.js 1
+fails built-ins/Object/defineProperty/15.2.3.6-4-147.js 1
+fails built-ins/Object/defineProperty/15.2.3.6-4-148.js 1
+fails built-ins/Object/defineProperty/15.2.3.6-4-149.js 1
+fails built-ins/Object/defineProperty/15.2.3.6-4-150.js 1
+fails built-ins/Object/defineProperty/15.2.3.6-4-151.js 1
+
+# Unicode 17 letters: the names follow .NET's Unicode version. Compatibility normalization and the casing of musical signs.
+fails built-ins/String/prototype/normalize 1
+fails built-ins/String/prototype/toLocaleLowerCase 1
+fails built-ins/String/prototype/toLowerCase 1
+fails language/identifiers 8
+
+# The v flag of regular expressions, in a harness file.
+fails built-ins/RegExp/CharacterClassEscapes 12
+
+# V8 fails these too (Node 24): a key converted twice in a compound assignment, a matcher looked up on a primitive, others.
+fails built-ins/Promise/try 2
+fails built-ins/String/prototype/match 3
+fails built-ins/String/prototype/matchAll 2
+fails built-ins/String/prototype/replace 3
+fails built-ins/String/prototype/replaceAll 3
+fails built-ins/String/prototype/search 3
+fails built-ins/String/prototype/split 3
+fails language/expressions/compound-assignment 12
+fails language/expressions/logical-assignment 3
+fails language/expressions/postfix-decrement 1
+fails language/expressions/postfix-increment 1
+fails language/expressions/prefix-decrement 1
+fails language/expressions/prefix-increment 1
+fails language/expressions/super 4
+fails language/identifier-resolution 1
+fails language/statements/class/elements 2
+fails language/statements/class 1
+fails language/statements/class/subclass 1
+
+# Steps only a test observes: the order or number of a built-in's inner calls, tags of altered prototypes, syntax no page writes.
+fails built-ins/ArrayIteratorPrototype/next 1
+fails built-ins/AsyncFromSyncIteratorPrototype/next 1
+fails built-ins/AsyncFromSyncIteratorPrototype/return 1
+fails built-ins/Function/prototype/bind 1
+fails built-ins/Object/prototype/toString/symbol-tag-generators-builtin.js 1
+fails built-ins/Promise/prototype/finally 1
+fails built-ins/Set/prototype/isDisjointFrom 1
+fails built-ins/Set/prototype/isSubsetOf 1
+fails language/expressions/async-arrow-function/await-as-param-rest-nested-arrow-parameter-position.js 1
+fails language/statements/for-await-of 1
+fails language/statements/function 1
+fails language/statements/try 1
