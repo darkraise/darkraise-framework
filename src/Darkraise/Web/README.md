@@ -281,7 +281,7 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `createEvent`, `createRange`, `createTreeWalker`, `createNodeIterator`, `elementFromPoint`, `elementsFromPoint`,
   `getSelection`, `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
 - of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
-  `getAnimations`, `requestFullscreen`, `showPopover`, `contentEditable`, `draggable`, `role` and the `aria` properties
+  `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
   (their attributes can be set), `setRangeText`, `checkValidity`, `reportValidity`, `setCustomValidity`, `validity`,
   `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
   `decode` of an image, `sheet` of a `style`;
@@ -311,7 +311,15 @@ node that left a watched subtree is heard until then. What an observer watches i
 
 `CSS.supports` answers for what this renderer reads, not for what Chrome does. An idle callback runs in the time an update
 has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto` has `randomUUID` alone, from
-`IWebHost.FillRandom`. A `popover` stays hidden, since `showPopover` is left out.
+`IWebHost.FillRandom`.
+
+Popovers (`popover` of `auto`, `hint` or `manual`) open by `showPopover`, `togglePopover` and the buttons' `popovertarget`
+and `commandfor`, over the page and in one order with the modal dialogs. `beforetoggle` can keep one closed, `toggle`
+tells of all changes since the last one. An `auto` popover closes those it does not stand in, a `hint` only other
+hints; Escape closes the one on top, and a press and release outside closes those it is outside of. At most 1,000 are open
+at once. They stand where their style puts them: `anchor()` positions are left out, and Tab does not go from the button
+into its popover. One whose `popover` attribute changes while it is open closes without `beforetoggle`.
+`command` also opens and closes a dialog (`show-modal`, `close`, `request-close`) and tells of a page's own commands.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
@@ -373,12 +381,12 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
   text or the user a part that is not empty; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a field clicks its form's submit button, but for a drop-down, which opens,
   and a color or file field, which it clicks;
-- `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details` that opened or
+- `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `beforetoggle` and `toggle` of a popover, `command`, `toggle` of a `details` that opened or
   closed, or that markup, `innerHTML` or a clone made open; `scroll`, `resize`,
   `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
   `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
 
-Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `toggle` of a dialog.
+Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `beforetoggle` and `toggle` of a dialog opened as one.
 
 ## Report
 

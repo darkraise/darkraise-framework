@@ -174,8 +174,10 @@ internal static class UserAgentStyles
           position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em;
           overflow: auto; background-color: canvas; color: canvastext
         }
-        [popover]:not(dialog[open]) { display: none }
+        [popover]:not(:popover-open):not(dialog[open]) { display: none }
+        dialog:popover-open { display: block }
         dialog::backdrop { position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.1) }
+        :popover-open::backdrop { position: fixed; inset: 0; background-color: transparent; pointer-events: none !important }
         :focus-visible { outline: auto 2px rgb(16, 16, 16) }
         ::placeholder { color: rgb(117, 117, 117) }
         """;

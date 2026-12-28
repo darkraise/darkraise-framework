@@ -156,7 +156,10 @@
       "history", "pushState", "replaceState", "back", "forward", "go", "state", "scrollRestoration", "search",
       "origin", "host", "hostname", "port", "protocol", "username", "password", "searchParams", "canParse", "getAll",
       "sort", "abort", "signal", "aborted", "reason", "throwIfAborted", "timeout", "any", "observe", "unobserve",
-      "disconnect", "takeRecords", "addedNodes", "removedNodes", "attributeName", "oldValue", "root", "rootMargin", "thresholds", "isIntersecting", "intersectionRatio",
+      "disconnect", "takeRecords", "addedNodes", "removedNodes",
+      "popover", "showPopover", "hidePopover", "togglePopover", "popoverTargetElement", "popoverTargetAction",
+      "commandForElement", "command", "newState", "oldState",
+      "attributeName", "oldValue", "root", "rootMargin", "thresholds", "isIntersecting", "intersectionRatio",
       "intersectionRect", "boundingClientRect", "rootBounds", "contentRect", "contentBoxSize", "borderBoxSize",
       "devicePixelContentBoxSize", "inlineSize", "blockSize", "escape", "supports", "requestIdleCallback",
       "cancelIdleCallback", "didTimeout", "timeRemaining", "crypto", "randomUUID", "oldURL", "newURL"
@@ -165,7 +168,7 @@
       "click", "dblclick", "contextmenu", "mousedown", "mouseup", "mousemove", "mouseover", "mouseout",
       "mouseenter", "mouseleave", "pointerdown", "pointermove", "pointerup", "pointerenter", "pointerleave",
       "wheel", "keydown", "keyup", "input", "change", "focus", "blur", "focusin", "focusout", "scroll", "resize",
-      "load", "error", "toggle", "close", "cancel", "DOMContentLoaded",
+      "load", "error", "toggle", "beforetoggle", "command", "close", "cancel", "DOMContentLoaded",
       "popstate", "hashchange", "abort"
     ],
     "acceptedEvents": ["pagehide", "visibilitychange", "pointercancel"]

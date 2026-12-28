@@ -635,6 +635,22 @@ public sealed partial class WebPage
 
         public bool IsModal(HtmlElement dialog) => IsShown && _page.IsModalNow(dialog);
 
+        public bool IsPopoverOpen(HtmlElement element) => IsShown && _page._openPopovers.ContainsKey(element);
+
+        public void ShowPopover(HtmlElement element, HtmlElement? source)
+        {
+            if (IsShown)
+                _page.ShowPopover(_load, element, source);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void HidePopover(HtmlElement element)
+        {
+            if (IsShown)
+                _page.HidePopover(_load, element, focusBack: true, null);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
         public IReadOnlyList<HtmlElement?> TakeScrolled() => IsShown ? _page.TakeScrolled() : [];
 
         public bool HasScrolled => IsShown && _page.HasScrolled;

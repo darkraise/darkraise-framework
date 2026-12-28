@@ -572,6 +572,7 @@ internal sealed partial class DomBindings
             dom.TellAttribute(element, name, oldValue);
             next?.AttributeChanged(element, name, oldValue);
             Changed(element, name);
+            dom.TargetAttributeChanged(element, name);
             if (name.StartsWith("on", StringComparison.OrdinalIgnoreCase))
                 dom.HandlerAttributeChanged(element, name);
             if (element.LocalName == "details" && name.Equals("open", StringComparison.OrdinalIgnoreCase))
@@ -668,6 +669,11 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     // A details element's toggle event while it waits.
     public DomEvent? Toggle { get; set; }
 
+    // The elements a script gave a button for its popover and its command, which no id names.
+    public HtmlElement? PopoverTarget { get; set; }
+
+    public HtmlElement? CommandTarget { get; set; }
+
     public DomList List(string name, Func<DomNode, DomList> make)
     {
         if (Lists?.TryGetValue(name, out DomList? known) == true)
@@ -704,6 +710,10 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
         tracer.VisitReference(ReturnValue);
         tracer.VisitReference(DefaultValue);
         Listeners?.Trace(tracer);
+        if (PopoverTarget is not null)
+            DomBindings.TraceTree(tracer, PopoverTarget);
+        if (CommandTarget is not null)
+            DomBindings.TraceTree(tracer, CommandTarget);
         DomBindings.TraceTree(tracer, Node);
     }
 }
@@ -769,6 +779,13 @@ internal interface IScriptPage
     void CloseDialog(HtmlElement dialog, string? returnValue);
 
     bool IsModal(HtmlElement dialog);
+
+    bool IsPopoverOpen(HtmlElement element);
+
+    // Opens a popover for the element that asks for it, if any, unless one of its events keeps it closed.
+    void ShowPopover(HtmlElement element, HtmlElement? source);
+
+    void HidePopover(HtmlElement element);
 
     // Whether the scripts take more than their share of the time, so that their timers run one task a second.
     bool AreTimersHeld { get; }

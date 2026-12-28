@@ -67,6 +67,7 @@ internal sealed partial class DomBindings
         AddFormMember(button);
         Reflect(button, "value");
         FieldType(button, static (_, e) => ButtonType(e));
+        AddInvoker(button, "HTMLButtonElement");
         JsObject fieldset = ElementType("HTMLFieldSetElement", "fieldset");
         Reflect(fieldset, "name");
         ReflectBoolean(fieldset, "disabled");
@@ -376,6 +377,7 @@ internal sealed partial class DomBindings
     {
         AddFormMember(p);
         AddLabels(p);
+        AddInvoker(p, "HTMLInputElement");
         PositiveNumber(p, "size", 20);
         ReflectBoolean(p, "multiple");
         AddTextField(p);
@@ -1444,6 +1446,13 @@ internal sealed partial class DomBindings
                         ? "The dialog is already open as a non-modal dialog, and therefore cannot be opened as a modal dialog."
                         : "The dialog is already open as a modal dialog, and therefore cannot be opened as a non-modal dialog."
                 );
+        if (modal && Page.IsPopoverOpen(dialog))
+            throw Error(
+                "InvalidStateError",
+                method,
+                "HTMLDialogElement",
+                "The dialog is already open as a Popover, and therefore cannot be opened as a modal dialog."
+            );
         if (modal && RootOf(dialog) is not HtmlDocument)
             throw Error("InvalidStateError", method, "HTMLDialogElement", "The element is not in a Document.");
         Page.ShowDialog(dialog, modal);

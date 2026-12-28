@@ -44,6 +44,7 @@ internal sealed partial class DomBindings
         AddMarkup(p);
         AddGeometry(p);
         AddScrolling(p);
+        AddPopovers(HtmlElementPrototype);
 
         p = HtmlElementPrototype;
         Getter(

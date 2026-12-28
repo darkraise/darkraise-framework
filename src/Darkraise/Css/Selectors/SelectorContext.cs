@@ -38,6 +38,9 @@ internal sealed class SelectorContext
     // :modal, which the page alone knows; null matches nothing.
     internal Func<HtmlElement, bool>? IsModal { get; set; }
 
+    // :popover-open, the page's to know as well.
+    internal Func<HtmlElement, bool>? IsPopoverOpen { get; set; }
+
     // Kept while the document and the states above stay as they are; whoever changes them clears it.
     internal SiblingIndexes? Siblings { get; private init; } = new();
 
@@ -58,6 +61,7 @@ internal sealed class SelectorContext
             IsChecked = IsChecked,
             IsIndeterminate = IsIndeterminate,
             IsModal = IsModal,
+            IsPopoverOpen = IsPopoverOpen,
             Meter = Meter,
         };
 

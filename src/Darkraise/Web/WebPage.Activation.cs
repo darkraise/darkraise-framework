@@ -223,6 +223,8 @@ public sealed partial class WebPage
             RadioCame(element);
         if (attribute == "src" && element.LocalName is "img" or "input")
             page.Images.Ask(element, again: true);
+        if (attribute == "popover")
+            PopoverModeChanged(page, element);
         HtmlElement? owner = element.LocalName is "option" or "optgroup" ? OptionState.SelectOf(element) : element;
         if (owner is null || !_fields.TryGetValue(owner, out FormFieldState? field))
             return;
@@ -285,6 +287,8 @@ public sealed partial class WebPage
             _capture = null;
         if (_dialogs.Count > 0)
             _dialogs.RemoveAll(dialog => IsGone(dialog.Element));
+        if (_popovers.Count > 0)
+            DropPopovers(IsGone);
         static bool IsGone(HtmlElement? element) => element is not null && DomBindings.RootOf(element) is not HtmlDocument;
         if (IsGone(_focused))
         {

@@ -351,13 +351,21 @@ internal sealed partial class DomBindings
     private void DetailsChanged(HtmlElement details, bool wasOpen)
     {
         bool isOpen = details.HasAttribute("open");
-        if (isOpen == wasOpen || Engine.StoppedBy is not null)
+        if (isOpen != wasOpen)
+            QueueToggle(details, wasOpen, isOpen, null);
+    }
+
+    internal static string ToggleState(bool open) => open ? "open" : "closed";
+
+    internal void QueueToggle(HtmlElement element, bool wasOpen, bool isOpen, HtmlElement? source)
+    {
+        if (Engine.StoppedBy is not null)
             return;
-        static string State(bool open) => open ? "open" : "closed";
-        var node = (DomNode)Wrap(details).AsObject;
+        var node = (DomNode)Wrap(element).AsObject;
         if (node.Toggle is { } waiting)
         {
-            waiting.Set("newState", State(isOpen));
+            waiting.Set("newState", ToggleState(isOpen));
+            waiting.Set("source", Wrap(source));
             return;
         }
         node.Toggle = Make(
@@ -366,10 +374,11 @@ internal sealed partial class DomBindings
             bubbles: false,
             cancelable: false,
             trusted: true,
-            ("oldState", State(wasOpen)),
-            ("newState", State(isOpen))
+            ("oldState", ToggleState(wasOpen)),
+            ("newState", ToggleState(isOpen)),
+            ("source", Wrap(source))
         );
-        _events.Enqueue(new QueuedEvent(details, node.Toggle));
+        _events.Enqueue(new QueuedEvent(element, node.Toggle));
     }
 
     // Details elements made open, by the page's markup, a parse or a copy, tell of it as those that are opened.

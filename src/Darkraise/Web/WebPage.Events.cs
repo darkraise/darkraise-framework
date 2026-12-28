@@ -487,13 +487,16 @@ public sealed partial class WebPage
         }
         else if (e.LocalName == "label")
             ActivateLabel(page, e, source);
-        else if (IsButton(e) && DomBindings.FormOf(e) is { } form)
+        else if (IsButton(e))
         {
             string type = e.LocalName == "button" ? DomBindings.ButtonType(e) : DomBindings.InputType(e);
-            if (type is "submit" or "image")
-                Submit(page, form, e, source.ByScript);
+            if (DomBindings.FormOf(e) is not { } form || type == "button")
+                Invoke(page, e);
             else if (type == "reset")
                 Reset(page, form);
+            // A button of a command that does not say it submits does neither.
+            else if (e.HasAttribute("type") || !e.HasAttribute("commandfor") && !e.HasAttribute("command"))
+                Submit(page, form, e, source.ByScript);
         }
     }
 
@@ -640,6 +643,9 @@ public sealed partial class WebPage
         _toldScroll = default;
         _toldScrolls.Clear();
         _dialogs.Clear();
+        _popovers.Clear();
+        _openPopovers.Clear();
+        _pressedPopover = null;
         _cancelSpent = false;
     }
 }

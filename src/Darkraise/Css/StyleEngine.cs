@@ -507,6 +507,8 @@ public sealed class StyleEngine : IDisposable
     // A field's checkedness changed outside its attributes (a click or a script).
     internal void CheckedStateChanged(HtmlElement element) => MarkDirty(element);
 
+    internal void PopoverStateChanged(HtmlElement element) => MarkDirty(element);
+
     // Builds the rules again now, asking the sheet loader for every link and import once more: the page runtime calls
     // it after reading the sheets the last build missed. Element styles follow at the next Update, and so do the rules
     // when the meter ends this.

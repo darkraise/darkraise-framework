@@ -518,6 +518,7 @@ public sealed partial class WebPage
         load.Styles.Context.IsChecked = IsCheckedNow;
         load.Styles.Context.IsIndeterminate = IsIndeterminateNow;
         load.Styles.Context.IsModal = IsModalNow;
+        load.Styles.Context.IsPopoverOpen = _openPopovers.ContainsKey;
         SettleMarkup(load);
     }
 
@@ -1335,7 +1336,7 @@ public sealed partial class WebPage
             return true;
         if (_focused is { } focused && ClickByKey(page, focused, key, newWindow: false))
             return true;
-        return key.Key == "Escape" && CancelDialog(page) || ScrollKey(key.Key, shift);
+        return key.Key == "Escape" && CancelTop(page) || ScrollKey(key.Key, shift);
     }
 
     // Whether a key of the keyboard edits a text field, which the host's editor then does. Undo and redo do not: an editor that
@@ -1392,7 +1393,7 @@ public sealed partial class WebPage
                     SubmitFrom(page, field);
                 return true;
             case "Escape":
-                return CancelDialog(page);
+                return CancelTop(page);
             case "ArrowUp" or "ArrowDown" when field.IsNumber:
                 StepNumber(field, up: key == "ArrowUp");
                 return true;
@@ -1815,6 +1816,7 @@ public sealed partial class WebPage
             _pressedField = null;
             SetActive(page, _hit);
         }
+        _pressedPopover = ClickedPopover(page, _hit);
         bool goes = FirePointer(page, _target, "pointerdown", pointer);
         if (!IsLive(page))
             return true;
@@ -2010,6 +2012,9 @@ public sealed partial class WebPage
         HtmlElement? captured = _capture;
         _buttons &= ~ButtonMask(pointer.Button);
         SetActive(page, null);
+        DismissPopovers(page);
+        if (!IsLive(page))
+            return true;
         FirePointer(page, _target, "pointerup", pointer);
         if (IsLive(page) && !_mouseBlocked && !InDisabledControl(_target))
             FirePointer(page, _target, "mouseup", pointer, detail: _pressCount);

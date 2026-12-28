@@ -9,7 +9,10 @@ namespace Darkraise.Web;
 public sealed partial class WebPage
 {
     // The dialogs a script opened, in order, with what had the focus before.
-    private readonly List<(HtmlElement Element, HtmlElement? FocusedBefore, bool IsModal)> _dialogs = [];
+    private readonly List<(HtmlElement Element, HtmlElement? FocusedBefore, bool IsModal, long Order)> _dialogs = [];
+
+    // How many dialogs and popovers were opened: a later one is over those before it.
+    private long _opened;
 
     // Escape was refused once since the user last acted on the page: the next one closes the dialog, whatever it says.
     private bool _cancelSpent;
@@ -26,9 +29,21 @@ public sealed partial class WebPage
         }
     }
 
-    // The modal dialogs that are open, the lowest first.
-    private IEnumerable<HtmlElement> TopLayer =>
-        _dialogs.Where(dialog => dialog.IsModal && dialog.Element.HasAttribute("open")).Select(dialog => dialog.Element);
+    // The modal dialogs and the popovers that are open, the lowest first.
+    private IEnumerable<HtmlElement> TopLayer
+    {
+        get
+        {
+            var modals = _dialogs.Where(dialog => dialog.IsModal && dialog.Element.HasAttribute("open"));
+            return _popovers.Count == 0
+                ? modals.Select(dialog => dialog.Element)
+                : modals
+                    .Select(dialog => (dialog.Element, dialog.Order))
+                    .Concat(_popovers.Select(popover => (popover.Element, popover.Order)))
+                    .OrderBy(open => open.Order)
+                    .Select(open => open.Element);
+        }
+    }
 
     private bool IsModalNow(HtmlElement element) =>
         _dialogs.Count > 0 && _dialogs.Exists(dialog => dialog.IsModal && ReferenceEquals(dialog.Element, element));
@@ -50,10 +65,21 @@ public sealed partial class WebPage
 
     private void ShowDialog(Load page, HtmlElement dialog, bool modal)
     {
+        if (_popovers.Count > 0)
+        {
+            HidePopoversOver(page, NearestPopover(dialog), onlyHints: false, focusBack: false);
+            if (!IsLive(page) || dialog.HasAttribute("open"))
+                return;
+        }
         _dialogs.RemoveAll(open => ReferenceEquals(open.Element, dialog));
-        _dialogs.Add((dialog, _focused, modal));
+        _dialogs.Add((dialog, _focused, modal, ++_opened));
         DomBindings.SetAttribute(dialog, "open", "");
         LayOut(page);
+        FocusInto(dialog);
+    }
+
+    private void FocusInto(HtmlElement dialog)
+    {
         HtmlElement? first =
             dialog.DescendantElements().FirstOrDefault(e => e.HasAttribute("autofocus") && IsFocusable(e))
             ?? dialog.DescendantElements().FirstOrDefault(IsFocusable);
@@ -81,10 +107,19 @@ public sealed partial class WebPage
             page.Scripting?.Dom.Queue(dialog, EventInterface.Event, "close");
     }
 
-    // Escape asks the modal dialog on top to close (UX-10).
-    private bool CancelDialog(Load page)
+    // Escape closes the popover on top, or asks the modal dialog there to close (UX-10).
+    private bool CancelTop(Load page)
     {
-        if (Modal is not { } dialog)
+        HtmlElement? modal = Modal;
+        if (
+            _popovers.FindLast(open => open.Mode != PopoverMode.Manual) is { } popover
+            && !_dialogs.Exists(open => ReferenceEquals(open.Element, modal) && open.Order > popover.Order)
+        )
+        {
+            HidePopover(page, popover.Element, focusBack: true, null);
+            return true;
+        }
+        if (modal is not { } dialog)
             return false;
         if (!Fire(page, dialog, EventInterface.Event, "cancel", bubbles: false, cancelable: !_cancelSpent))
             _cancelSpent = true;
