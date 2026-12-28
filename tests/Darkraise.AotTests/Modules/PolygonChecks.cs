@@ -33,6 +33,12 @@ internal static class PolygonChecks
         checks.Add(
             new("Models/Polygons", "A round cube is made lighter, laid out and gets its look baked, twice the same", Bake)
         );
+        checks.Add(new("Models/Polygons", "A creased cube stays a cube, one creased by half lies between", Crease));
+        checks.Add(new("Models/Polygons", "A doll gets bones from marks, each in the middle of its limb", FindJoints));
+        checks.Add(new("Models/Polygons", "Its weights are found, the same with one thread and with eight", FindWeights));
+        checks.Add(new("Models/Polygons", "Bones are merged, renamed and posed, and a mark follows them", ChangeBones));
+        checks.Add(new("Models/Polygons", "An open skirt gets backs, a closed cube none", Backs));
+        checks.Add(new("Models/Polygons", "A doll with bones is written as FBX and GLB, which both readers read", WriteSkinned));
         checks.Add(new("Models/Editing", "MikkTangents gives a square and its mirror tangents of either side", Tangents));
         checks.Add(new("Models/Fbx", "FbxWriter writes a mesh with faces, layers and nodes that FbxReader reads", WriteFbx));
     }
@@ -175,6 +181,215 @@ internal static class PolygonChecks
                 work.Do(step);
             return work;
         }
+    }
+
+    private static void Crease(CheckContext context)
+    {
+        PolygonMesh cube = Read(Cube).Mesh;
+        float whole = Corner(new PolygonCreases(55, []));
+        float half = Corner(new PolygonCreases(180, []));
+        context.Require(MathF.Abs(whole + 1) < 1e-6f, $"the corner of the creased cube lies at {whole}");
+        context.Require(MathF.Abs(half + (1 / 2f)) < 1e-6f, $"a cube without a sharp edge has its corner at {half}");
+        PolygonMesh marked = new MarkStep("all") { Materials = ["wood"] }.Run(cube);
+        float soft = new SoftenStep(2, []) { Crease = new PolygonCreases(55, [new("all", 0.25)]) }
+            .Run(marked)
+            .Points.Span[0]
+            .X;
+        context.Require(soft is > -0.99f and < -0.51f, $"the corner of the softly creased cube lies at {soft}");
+
+        float Corner(PolygonCreases crease) =>
+            new SoftenStep(2, []) { Crease = crease }
+                .Run(cube)
+                .Points.Span[0]
+                .X;
+    }
+
+    private static void FindJoints(CheckContext context)
+    {
+        PolygonSkin skin = Rigged().Skin!;
+        context.Require(skin.Bones.Count == 22, $"{skin.Bones.Count} bones");
+        foreach ((string name, Vector3 place) in Joints)
+        {
+            PolygonBone bone = skin.Bones.Single(bone => bone.Name == name);
+            float off = Vector3.Distance(bone.Place, place);
+            context.Require(off < 0.03f, $"{name} is {off} m from where it has to be");
+        }
+
+        string wrong = "";
+        try
+        {
+            Read(Doll("[5, 5]")).Steps[0].Run(Read(Doll("[5, 5]")).Mesh);
+        }
+        catch (MalformedFileException error)
+        {
+            wrong = error.Message;
+        }
+
+        context.Require(wrong.Contains("LeftElbow", StringComparison.Ordinal), $"a mark beside the doll says '{wrong}'");
+    }
+
+    private static void FindWeights(CheckContext context)
+    {
+        PolygonMesh doll = Rigged();
+        PolygonSkin skin = doll.Skin!;
+        context.Require(skin.Unweighted == 0, $"{skin.Unweighted} points go with no bone");
+        for (int i = 0; i < doll.Points.Length; i++)
+        {
+            JointInfluences at = skin.Weights.Span[i];
+            float sum = Vector4.Dot(at.Weights, Vector4.One);
+            context.Require(MathF.Abs(sum - 1) < 1e-4f, $"the weights of point {i} are {sum} together");
+            string side = skin.Bones[at.Joint0].Name;
+            float x = doll.Points.Span[i].X;
+            bool other =
+                x > 0.2f
+                    ? side.StartsWith("Right", StringComparison.Ordinal)
+                    : x < -0.2f && side.StartsWith("Left", StringComparison.Ordinal);
+            context.Require(!other, $"point {i} at {x} goes with {side}");
+        }
+
+        context.Require(Bytes(doll).AsSpan().SequenceEqual(Bytes(Rigged())), "two runs differ");
+    }
+
+    private static void ChangeBones(CheckContext context)
+    {
+        PolygonMesh doll = Rigged();
+        var change = new BonesStep([], 0.05, ["LeftHand"], [new("Head", "Skull")], [], []);
+        PolygonMesh changed = change.Run(doll);
+        string[] names = [.. changed.Skin!.Bones.Select(bone => bone.Name)];
+        context.Require(names.Length == 21 && names.Contains("Skull"), $"the bones are {string.Join(' ', names)}");
+        context.Require(changed.Skin.Unweighted == 0, $"{changed.Skin.Unweighted} points lost their weights");
+        PolygonMesh marked = new MarkStep("skull") { Bones = ["Skull"] }.Run(changed);
+        int faces = marked.Marks.Single().Faces.ToArray().Count(isIn => isIn);
+        context.Require(faces is > 0 and < 20, $"{faces} faces go with the skull");
+        PolygonMesh posed = new PoseStep([], [new("RightForeArm", 'y', 90)]).Run(changed);
+        Vector3 elbow = Joints["RightForeArm"];
+        Vector3 hand = posed.Skin!.Bones.Single(bone => bone.Name == "RightHand").Place;
+        context.Require(
+            MathF.Abs(hand.X - elbow.X) < 0.03f && MathF.Abs(MathF.Abs(hand.Z - elbow.Z) - 0.22f) < 0.03f,
+            $"the bent arm's hand is at {hand}"
+        );
+    }
+
+    private static void Backs(CheckContext context)
+    {
+        PolygonMesh cube = Read(Cube).Mesh;
+        var step = new BacksStep(
+            0.01f,
+            16,
+            10,
+            [
+                [],
+            ]
+        );
+        context.Require(step.Run(cube).Sizes.Length == 6, "a closed cube got backs");
+        PolygonMesh open = Read(
+            Cube.Replace("[4, 4, 4, 4, 4, 4]", "[4, 4, 4, 4]", StringComparison.Ordinal)
+                .Replace("3,2,1,0, 4,5,6,7, ", "", StringComparison.Ordinal)
+        ).Mesh;
+        PolygonMesh done = step.Run(open);
+        context.Require(done.Sizes.Length == 8, $"the open one has {done.Sizes.Length} faces");
+        float least = done.Points.ToArray().Min(point => MathF.Max(MathF.Abs(point.X), MathF.Abs(point.Y)));
+        context.Require(MathF.Abs(least - 0.99f) < 1e-3f, $"a back lies {least} from the middle");
+    }
+
+    private static void WriteSkinned(CheckContext context)
+    {
+        PolygonMesh doll = Rigged();
+        using var fbx = new MemoryStream();
+        FbxWriter.Write(doll, fbx);
+        using IByteSource fbxSource = ByteSource.FromMemory(fbx.ToArray());
+        Hold(new FbxReader().Read(fbxSource, new ModelReadOptions()), "FBX");
+        using var glb = new MemoryStream();
+        GlbWriter.Write(doll.ToModel(), glb);
+        using IByteSource glbSource = ByteSource.FromMemory(glb.ToArray());
+        Hold(new GltfReader().Read(glbSource, new ModelReadOptions()), "GLB");
+
+        void Hold(Model model, string what)
+        {
+            PolygonMesh opened = PolygonModel.Open(model, "doll");
+            context.Require(opened.Skin?.Bones.Count == 22, $"{what}: {opened.Skin?.Bones.Count} bones");
+            context.Require(opened.TriangleCount == doll.TriangleCount, $"{what}: {opened.TriangleCount} triangles");
+            foreach (PolygonBone bone in doll.Skin!.Bones)
+            {
+                PolygonBone read = opened.Skin!.Bones.Single(other => other.Name == bone.Name);
+                float off = Vector3.Distance(read.Place, bone.Place);
+                context.Require(off < 1e-5f, $"{what}: {bone.Name} is {off} m off");
+            }
+        }
+    }
+
+    // Boxes that reach into each other, of which the doll is made: the trunk with neck and head, and one side of the limbs.
+    private static readonly (Vector3 From, Vector3 To)[] Middle =
+    [
+        (new(-0.14f, -0.09f, 0.8f), new(0.14f, 0.09f, 1.3f)),
+        (new(-0.04f, -0.04f, 1.28f), new(0.04f, 0.04f, 1.42f)),
+        (new(-0.09f, -0.09f, 1.4f), new(0.09f, 0.09f, 1.64f)),
+    ];
+
+    private static readonly (Vector3 From, Vector3 To)[] Left =
+    [
+        (new(0.12f, -0.045f, 1.19f), new(0.4f, 0.045f, 1.29f)),
+        (new(0.38f, -0.04f, 1.2f), new(0.8f, 0.04f, 1.28f)),
+        (new(0.03f, -0.07f, 0.42f), new(0.13f, 0.07f, 0.84f)),
+        (new(0.035f, -0.06f, 0.05f), new(0.125f, 0.06f, 0.44f)),
+        (new(0.03f, -0.18f, 0), new(0.13f, 0.06f, 0.07f)),
+    ];
+
+    private static readonly Dictionary<string, Vector3> Joints = new(StringComparer.Ordinal)
+    {
+        ["Neck"] = new(0, 0, 1.31f),
+        ["LeftArm"] = new(0.16f, 0, 1.24f),
+        ["LeftForeArm"] = new(0.39f, 0, 1.24f),
+        ["RightForeArm"] = new(-0.39f, 0, 1.24f),
+        ["LeftHand"] = new(0.61f, 0, 1.24f),
+        ["LeftLeg"] = new(0.08f, 0, 0.43f),
+        ["RightLeg"] = new(-0.08f, 0, 0.43f),
+    };
+
+    private static PolygonMesh Rigged()
+    {
+        PolygonMeshFile file = Read(Doll(null));
+        return file.Steps.Aggregate(file.Mesh, (mesh, step) => step.Run(mesh));
+    }
+
+    /// <summary>The doll's file: one side of it marked on a picture of its front, 200 dots a side.</summary>
+    private static string Doll(string? elbow)
+    {
+        const float Half = 1.64f / 2 * 1.05f;
+        (Vector3 From, Vector3 To)[] boxes =
+        [
+            .. Middle,
+            .. Left,
+            .. Left.Select(box => (box.From with { X = -box.To.X }, box.To with { X = -box.From.X })),
+        ];
+        string points = string.Join(
+            ",",
+            boxes.SelectMany(box =>
+                Enumerable
+                    .Range(0, 8)
+                    .Select(i =>
+                        FormattableString.Invariant(
+                            $"{((i + 1) / 2 % 2 == 0 ? box.From.X : box.To.X)},{(i % 4 < 2 ? box.From.Y : box.To.Y)},{(i < 4 ? box.From.Z : box.To.Z)}"
+                        )
+                    )
+            )
+        );
+        int[] sides = [3, 2, 1, 0, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7];
+        string corners = string.Join(",", boxes.SelectMany((_, box) => sides.Select(corner => corner + (8 * box))));
+        return $$"""
+            { "version": 1, "name": "doll", "points": [{{points}}],
+              "sizes": [{{string.Join(",", Enumerable.Repeat(4, 6 * boxes.Length))}}], "corners": [{{corners}}],
+              "materials": [{ "name": "cloth" }],
+              "views": [{ "name": "front", "size": 200, "parallel": true, "fit": "front" }],
+              "steps": [{ "do": "skeleton", "view": "front", "marks": {
+                "neck": {{Dot(0, 1.31f)}}, "head": {{Dot(0, 1.42f)}}, "LeftShoulder": {{Dot(0.16f, 1.24f)}},
+                "LeftElbow": {{elbow ?? Dot(0.39f, 1.24f)}}, "LeftWrist": {{Dot(0.61f, 1.24f)}}, "LeftHip": {{Dot(0.08f, 0.82f)}},
+                "LeftKnee": {{Dot(0.08f, 0.43f)}}, "LeftAnkle": {{Dot(0.08f, 0.06f)}}, "LeftToe": {{Dot(0.08f, 0.03f)}} } },
+                { "do": "weights" }] }
+            """;
+
+        static string Dot(float x, float z) =>
+            FormattableString.Invariant($"[{100 + (x / Half * 100)}, {100 - ((z - 0.82f) / Half * 100)}]");
     }
 
     private static void Tangents(CheckContext context)

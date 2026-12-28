@@ -8,14 +8,15 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
 /// The <c>polygon-mesh-read</c> target: the whole input is a mesh file, which is read, written and read back, taken through
-/// its steps, measured, seen from its views, written as FBX, which <see cref="FbxReader"/> then has to read, drawn up as a
+/// its steps, measured, posed for its views, written as FBX, which <see cref="FbxReader"/> then has to read, drawn up as a
 /// model and opened from that model again.
 /// </summary>
 /// <remarks>
 /// Reading and each step may refuse with a <see cref="FileFormatException"/>, which ends the run. Any other exception is a
 /// finding, and so is a mesh whose own file is refused or says something else, a mesh a step has made larger than allowed or
-/// left with an index or a number that is none, more triangles after a step that only takes some away or lets them be, more
-/// open edges than edges, a view from nowhere, and an FBX file that is refused or has another number of nodes.
+/// left with an index, a number, a bone or a weight that is none, more triangles after a step that only takes some away or
+/// lets them be, more open edges than edges, a view from nowhere, and an FBX file that is refused or has another number of
+/// nodes.
 /// </remarks>
 public static class PolygonMeshReadTarget
 {
@@ -38,6 +39,9 @@ public static class PolygonMeshReadTarget
             MaxKept = 2,
             MaxTexels = 64,
             MaxViews = 4,
+            MaxBones = 36,
+            MaxPoses = 6,
+            MaxCubes = 20_000,
         };
 
     /// <summary>The target.</summary>
@@ -52,16 +56,27 @@ public static class PolygonMeshReadTarget
                 "src/Darkraise/Models/Editing/EditTools.cs",
                 "src/Darkraise/Models/Editing/MeshSurfaceIndex.cs",
                 "src/Darkraise/Models/Editing/MikkTangents.cs",
+                "src/Darkraise/Models/Painting/FlatPieces.cs",
+                "src/Darkraise/Models/Painting/PackedSheet.cs",
+                "src/Darkraise/Models/Painting/SheetPacking.cs",
                 "src/Darkraise/Models/Painting/TextureLayout.cs",
+                "src/Darkraise/Models/Rendering/ModelBounds.cs",
                 "src/Darkraise/Models/Rendering/ModelCamera.cs",
                 "src/Darkraise/Models/Rendering/SrgbEncoding.cs",
                 "src/Darkraise/Models/Wavefront/ObjTriangulator.cs",
                 "src/Darkraise/Models/ModelBudget.cs",
+                "src/Darkraise/Models/IModelReader.cs",
                 "src/Darkraise/Models/ModelFiles.cs",
                 "src/Darkraise/Models/Model.cs",
                 "src/Darkraise/Models/ModelNode.cs",
                 "src/Darkraise/Models/ModelMesh.cs",
                 "src/Darkraise/Models/ModelMaterial.cs",
+                "src/Darkraise/Models/ModelAnimation.cs",
+                "src/Darkraise/Models/ModelImage.cs",
+                "src/Darkraise/Models/ModelNotes.cs",
+                "src/Darkraise/Models/ModelPose.cs",
+                "src/Darkraise/Models/ModelScene.cs",
+                "src/Darkraise/Models/ModelTexture.cs",
                 "src/Darkraise/Models/ModelLoadReport.cs",
                 "src/Darkraise/Models/ModelLimits.cs",
                 "src/Darkraise/Models/ModelReadOptions.cs",
@@ -109,6 +124,7 @@ public static class PolygonMeshReadTarget
             throw new InvalidOperationException($"{measures.OpenEdges} open edges of {measures.Edges}, inward {measures.Inward}");
         foreach (PolygonView view in file.Views)
         {
+            _ = view.ModelOf(mesh, token);
             System.Numerics.Vector3 eye = view.CameraOf(mesh).Eye;
             if (!float.IsFinite(eye.LengthSquared()))
                 throw new InvalidOperationException($"the view {view.Name} is seen from {eye}");
@@ -153,17 +169,42 @@ public static class PolygonMeshReadTarget
             throw new InvalidOperationException(
                 $"{step.Name} made {mesh.Points.Length} points and {mesh.Corners.Length} corners"
             );
-        if (step is not (SoftenStep or MendStep) && mesh.TriangleCount > before)
+        if (step is not (SoftenStep or MendStep or BacksStep) && mesh.TriangleCount > before)
             throw new InvalidOperationException($"{step.Name} made {mesh.TriangleCount} triangles of {before}");
         foreach (int point in mesh.Corners.Span)
             if ((uint)point >= (uint)mesh.Points.Length)
                 throw new InvalidOperationException($"{step.Name} left a corner at the point {point} of {mesh.Points.Length}");
+        if (mesh.Skin is PolygonSkin skin)
+            HoldSkin(skin);
         HoldNumbers(MemoryMarshal.Cast<System.Numerics.Vector3, float>(mesh.Points.Span), "point");
         HoldNumbers(MemoryMarshal.Cast<System.Numerics.Vector3, float>(mesh.Normals.Span), "normal");
         foreach (PolygonLayer<System.Numerics.Vector2> layer in mesh.Uvs)
             HoldNumbers(MemoryMarshal.Cast<System.Numerics.Vector2, float>(layer.Values.Span), "UV");
         foreach (PolygonLayer<System.Numerics.Vector4> layer in mesh.Colours)
             HoldNumbers(MemoryMarshal.Cast<System.Numerics.Vector4, float>(layer.Values.Span), "colour");
+
+        void HoldSkin(PolygonSkin skin)
+        {
+            if (skin.Bones.Count > limits.MaxBones || skin.Weights.Length != mesh.Points.Length)
+                throw new InvalidOperationException(
+                    $"{step.Name} left {skin.Bones.Count} bones and {skin.Weights.Length} weights for {mesh.Points.Length} points"
+                );
+            foreach (PolygonBone bone in skin.Bones)
+            {
+                if (bone.Parent >= skin.Bones.Count || !float.IsFinite(bone.Place.LengthSquared() + bone.Turn.LengthSquared()))
+                    throw new InvalidOperationException($"{step.Name} left the bone {bone}");
+            }
+
+            foreach (JointInfluences at in skin.Weights.Span)
+            {
+                float sum = at.Weights.X + at.Weights.Y + at.Weights.Z + at.Weights.W;
+                if (
+                    !(sum == 0 || MathF.Abs(sum - 1) < 0.01f)
+                    || Math.Max(Math.Max(at.Joint0, at.Joint1), Math.Max(at.Joint2, at.Joint3)) >= skin.Bones.Count
+                )
+                    throw new InvalidOperationException($"{step.Name} left the weights {at} for {skin.Bones.Count} bones");
+            }
+        }
 
         void HoldNumbers(ReadOnlySpan<float> numbers, string what)
         {
@@ -186,7 +227,9 @@ public static class PolygonMeshReadTarget
             throw new InvalidOperationException($"the FBX of a mesh is refused: {error.Message}", error);
         }
 
-        if (model.Nodes.Count != 1 + mesh.Nodes.Count)
-            throw new InvalidOperationException($"{1 + mesh.Nodes.Count} nodes read back from FBX as {model.Nodes.Count}");
+        // The bones hang under a node of their own.
+        int nodes = 1 + mesh.Nodes.Count + (mesh.Skin is PolygonSkin skin ? 1 + skin.Bones.Count : 0);
+        if (model.Nodes.Count != nodes)
+            throw new InvalidOperationException($"{nodes} nodes read back from FBX as {model.Nodes.Count}");
     }
 }

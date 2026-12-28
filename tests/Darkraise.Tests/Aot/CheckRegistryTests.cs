@@ -224,7 +224,7 @@ public sealed class CheckRegistryTests
         foreach (string name in KernelChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == "Remote/Cryptography" && c.Name == name), $"no check {name}");
 
-        Assert.Equal(258, CheckRegistry.All.Count);
+        Assert.Equal(264, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");
@@ -235,14 +235,18 @@ public sealed class CheckRegistryTests
     [Fact]
     public void A_wrong_expectation_fails_its_check()
     {
-        Check wrong = new("Imaging/Codecs/Png", "a changed pixel", c =>
-        {
-            using PixelBuffer source = PixelBuffer.Allocate(37, 23, PixelFormat.Rgba8);
-            Random random = new(1);
-            for (int y = 0; y < source.Height; y++)
-                random.NextBytes(source.GetRow(0, y));
-            CodecChecks.RoundTrip(c, source, decoded => decoded.GetRow(0, 0)[0] ^= 0xFF);
-        });
+        Check wrong = new(
+            "Imaging/Codecs/Png",
+            "a changed pixel",
+            c =>
+            {
+                using PixelBuffer source = PixelBuffer.Allocate(37, 23, PixelFormat.Rgba8);
+                Random random = new(1);
+                for (int y = 0; y < source.Height; y++)
+                    random.NextBytes(source.GetRow(0, y));
+                CodecChecks.RoundTrip(c, source, decoded => decoded.GetRow(0, 0)[0] ^= 0xFF);
+            }
+        );
         using StringWriter output = new();
         using StringWriter error = new();
 
