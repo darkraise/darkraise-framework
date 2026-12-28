@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
@@ -225,7 +226,7 @@ public sealed partial class WebPage
             return;
         if (element.LocalName is "button" or "fieldset" || attribute == "type")
             ControlChanged(page, element);
-        HtmlElement? owner = element.LocalName is "option" or "optgroup" ? OptionState.SelectOf(element) : element;
+        HtmlElement? owner = element.LocalName is "option" or "optgroup" ? SelectOptions.SelectOf(element) : element;
         if (owner is not null && FieldOf(owner) is { } field)
             FieldStatesChanged(field);
     }
@@ -240,7 +241,7 @@ public sealed partial class WebPage
             page.Images.Ask(element, again: true);
         if (attribute == "popover")
             PopoverModeChanged(page, element);
-        HtmlElement? owner = element.LocalName is "option" or "optgroup" ? OptionState.SelectOf(element) : element;
+        HtmlElement? owner = element.LocalName is "option" or "optgroup" ? SelectOptions.SelectOf(element) : element;
         if (owner is null || !_fields.TryGetValue(owner, out FormFieldState? field))
             return;
         // Another type or size can make another kind of field, which keeps what the user chose.

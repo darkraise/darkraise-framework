@@ -7,6 +7,30 @@ public sealed class SelectChoiceTests
 {
     [Theory]
     [InlineData(
+        "(() => { const s = make('select', '<div><option>x<option selected>y</div><optgroup><div><option>z</div></optgroup><p><optgroup disabled><option>q</optgroup></p>'); return [s.value, s.length, s.selectedIndex, texts(s.options), [...s.options].map(o => o.matches(':disabled'))] })()",
+        """["y",4,1,["x","y","z","q"],[false,false,false,true]]"""
+    )]
+    [InlineData(
+        "(() => { const s = make('select', '<div><option>x<option selected>y</div><p><option>z</p>'), d = s.firstChild; d.append(new Option('n')); const a = texts(s.options); d.lastChild.selected = true; const b = s.value; d.remove(); return [a, b, s.value, s.length] })()",
+        """[["x","y","n","z"],"n","z",1]"""
+    )]
+    [InlineData(
+        "(() => { const s = make('select', '<option>a'), w = make('div', '<b><option selected>w</b>'); const n = w.querySelectorAll('option').length; s.prepend(w); const a = [s.value, s.selectedIndex]; s.length = 1; const b = s.children.length; w.innerHTML = ''; return [n, a, b, s.length, s.selectedIndex] })()",
+        """[1,["w",0],1,0,-1]"""
+    )]
+    [InlineData(
+        "(() => { const s = make('select', '<option>a'), d = make('div', ''); d.append(make('select', '<option selected>i')); s.append(d); return [texts(s.options), s.value] })()",
+        """[["a"],"a"]"""
+    )]
+    [InlineData(
+        "(() => { const s = make('select', '<div><option disabled>x</div><option>y'); return [s.value, texts([...s.querySelectorAll(':checked')])] })()",
+        """["y",["y"]]"""
+    )]
+    [InlineData(
+        "(() => { const f = '<option>a<option>a wide one', a = make('select', f), b = make('select', '<div>' + f + '</div>'); document.body.append(a, b); return a.offsetWidth === b.offsetWidth && a.offsetWidth > 60 })()",
+        """true"""
+    )]
+    [InlineData(
         "(() => { const s = make('select', '<option>x<option>y'); s.insertBefore(new Option('all'), s.firstChild); return [s.selectedIndex, s.value] })()",
         """[1,"x"]"""
     )]

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Darkraise.Css;
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
@@ -399,8 +400,8 @@ internal static class ReplacedLayout
     // Whether a select's list has a row to show.
     private static bool HasRow(HtmlElement select)
     {
-        for (HtmlElement? child = select.FirstElementChild; child is not null; child = child.NextElementSibling)
-            if (child.LocalName is "option" or "optgroup")
+        for (HtmlElement? at = SelectOptions.Next(select, null); at is not null; at = SelectOptions.Next(select, at))
+            if (at.LocalName is "option" or "optgroup")
                 return true;
         return false;
     }
@@ -510,17 +511,18 @@ internal static class ReplacedLayout
             text = context.Transform(text, style, isList ? row : select, '\0', out _);
             widest = Math.Max(widest ?? 0, (text.Length > 0 ? context.SpacedWidth(font, text, spacing) : 0) + indent);
         }
-        for (HtmlElement? child = select.FirstElementChild; child is not null; child = child.NextElementSibling)
+        for (HtmlElement? at = SelectOptions.Next(select, null); at is not null; at = SelectOptions.Next(select, at))
         {
-            if (child.LocalName == "option")
-                Add(child, child.InnerText, 0);
-            if (child.LocalName != "optgroup")
-                continue;
-            if (isList)
-                Add(child, "", 0);
-            for (HtmlElement? option = child.FirstElementChild; option is not null; option = option.NextElementSibling)
-                if (option.LocalName == "option")
-                    Add(option, option.InnerText, isList ? GroupIndent : context.SpacedWidth(font, "    ", spacing));
+            if (at.LocalName == "option")
+                Add(
+                    at,
+                    at.InnerText,
+                    SelectOptions.GroupOf(at) is null ? 0
+                        : isList ? GroupIndent
+                        : context.SpacedWidth(font, "    ", spacing)
+                );
+            else if (isList && at.LocalName == "optgroup")
+                Add(at, "", 0);
         }
         return widest;
     }

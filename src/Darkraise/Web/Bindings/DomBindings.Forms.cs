@@ -1,5 +1,6 @@
 using System.Globalization;
 using Darkraise.Css;
+using Darkraise.Css.Selectors;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Scripting;
@@ -904,11 +905,11 @@ internal sealed partial class DomBindings
     private static List<HtmlNode> OptionList(HtmlNode select)
     {
         var options = new List<HtmlNode>();
-        foreach (HtmlNode child in ChildList(select))
-            if (child is HtmlElement { LocalName: "option" })
-                options.Add(child);
-            else if (child is HtmlElement { LocalName: "optgroup" })
-                options.AddRange(ChildList(child).Where(option => option is HtmlElement { LocalName: "option" }));
+        foreach (HtmlElement option in OptionState.OptionsOf((HtmlElement)select))
+        {
+            Heap.Step();
+            options.Add(option);
+        }
         return options;
     }
 
@@ -1022,7 +1023,7 @@ internal sealed partial class DomBindings
     private (FormFieldState? Field, int Index) OptionAt(JsValue self)
     {
         HtmlElement option = ElementThis(self);
-        if (OptionState.SelectOf(option) is not { } select || FieldOf(Wrap(select)) is not { } field)
+        if (SelectOptions.SelectOf(option) is not { } select || FieldOf(Wrap(select)) is not { } field)
             return (null, -1);
         Heap.Step(field.OptionElements.Count);
         int index = ((List<HtmlElement>)field.OptionElements).IndexOf(option);
