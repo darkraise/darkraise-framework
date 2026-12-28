@@ -38,6 +38,11 @@ public sealed class LanguageConformanceTests
         "(function(){'use strict'; try { return arguments.callee } catch(e) { return e.message }})()",
         "'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the arguments objects for calls to them"
     )]
+    [InlineData(
+        "var t = g => { try { return typeof g(1).callee } catch (e) { return e.name } }; "
+            + "[t(function(a){return arguments}), t(function(a=1){return arguments}), t(function(...a){return arguments})].join()",
+        "function,TypeError,TypeError"
+    )]
     [InlineData("class S extends Symbol {}; try { new S } catch (e) { e.message }", "Symbol is not a constructor")]
     public void A_script_gives_what_Node_gives(string source, string expected)
     {

@@ -152,8 +152,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `RelativeTimeFormat`, `ListFormat` and their parts are whole, and `Collator` compares as `localeCompare` does. A
   range of a weekday with an hour alone, and components ICU has no pattern for (a year with a day, an hour with
   fractional seconds alone), can read differently.
-- `arguments` is never mapped to the parameters. A function's `caller` and `arguments` are null for a sloppy function, as
-  in V8, and refused for any other.
+- `arguments` is never mapped to the parameters. A function's `caller` and `arguments` are null for a sloppy function, also
+  while it runs, when V8 gives them, and refused for any other.
 - Identifiers take the Unicode version of .NET (16 in .NET 10), and so do the names of capture groups.
 
 ## Conformance
@@ -163,7 +163,7 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
 suite is never committed: `python3 tools/webview/conformance_suites.py test262` fetches it at a pinned commit into
 `artifacts/tools/test262`, and without it the test skips, as it does in CI. `expectations.txt`
 (`tests/assets/verification/webview/test262`) names the features and folders not claimed, and how many files of each folder fail
-and why: 32,277 pass and 188 fail, 47 of them in Node 24 too. The test fails on a count that rises or falls.
+and why: 32,278 pass and 187 fail, 47 of them in Node 24 too. The test fails on a count that rises or falls.
 `DARKRAISE_TEST262_ONLY=<path prefix>` runs a part of it, and `DARKRAISE_CONFORMANCE_REPORT=<folder>` writes each failure
 with its message.
 

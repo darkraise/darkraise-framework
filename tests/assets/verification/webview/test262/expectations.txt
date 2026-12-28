@@ -129,7 +129,6 @@ fails language/statements/class/subclass/builtin-objects/GeneratorFunction 5
 
 # The arguments object is never mapped to the parameters (the Scripting README).
 fails built-ins/Object/defineProperty 6
-fails built-ins/ThrowTypeError 1
 fails language/arguments-object 2
 fails language/arguments-object/mapped 21
 fails language/expressions/yield 1
