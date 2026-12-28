@@ -203,7 +203,7 @@ Delivers: asked 6 · about 31,800 lines · Waits: wave I
 
 ### Phase 12: Wave K — H.264 and HEVC decode, audio encode
 Delivers: asked 6 · about 42,000 lines · closes M11 · Waits: wave J
-- **H.264 and HEVC decode** (R61; 20,500). H.264 done 2026-12-28 on `feat/imaging-h264` (record `2026-12-28-1740-h264-decode`), from the ITU text and without OpenH264; HEVC is next. Folder: `Media/Video/H264`, `Imaging/Codecs/Heic/Hevc/Inter`. Origin: OpenH264 2.5.0 (BSD-2-Clause), own work for interlaced and 10-bit H.264, HM 18.0. FFmpeg and libde265 are oracles only. Corpus: the ITU and JCT-VC conformance streams, fetched, never committed.
+- **H.264 and HEVC decode** (R61; 20,500). H.264 done 2026-12-28 on `feat/imaging-h264` (record `2026-12-28-1740-h264-decode`), from the ITU text and without OpenH264; HEVC done 2026-12-28 on `feat/imaging-hevc` (record `2026-12-28-1830-hevc-decode`). Folder: `Video/H264`, `Video/Hevc`, `Imaging/Codecs/Heic/Hevc`. Origin: OpenH264 2.5.0 (BSD-2-Clause), own work for interlaced and 10-bit H.264, HM 18.0. FFmpeg and libde265 are oracles only. Corpus: the ITU and JCT-VC conformance streams, fetched, never committed.
 - **Audio encode** (R66; 21,500). Folder: `Audio/{Opus,Flac,Vorbis,Aac}` beside the decoders, over a streaming `IAudioEncoder`. Origin: libopus, libFLAC, vo-aacenc 0.1.3 (Apache-2.0); Vorbis is own work extended with short blocks and coupling. Oracle: ffmpeg decodes every output; FLAC exact; quality at equal bitrate.
 - **Exit:** conformance streams are exact; M11 closes.
 
