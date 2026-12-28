@@ -132,4 +132,26 @@ public sealed class HtmlTreeConstructionTests
     {
         AssertFragment("div", "<svg><style>a &gt; b<i></i></style></svg>", "<svg><style>a &gt; b</style></svg><i></i>");
     }
+
+    // As Chrome 150 builds them.
+    [Theory]
+    [InlineData("</br><frameset><p>x", "<body><br><p>x</p></body>")]
+    [InlineData("<p><b></p></br>x", "<body><p><b></b></p><b><br>x</b></body>")]
+    [InlineData(
+        "</head><noscript><img></noscript><body class=a><p>x",
+        "<body class=\"a\"><noscript><img></noscript><p>x</p></body>"
+    )]
+    [InlineData("<body><template><col>y z</template>x", "<body><template><col> </template>x</body>")]
+    [InlineData("<main><template></template></main><frameset>", "<body><main><template></template></main></body>")]
+    [InlineData("<object></body><!--c-->x", "<body><object><!--c-->x</object></body>")]
+    [InlineData(
+        "<table><template><caption>a</caption></table>b</template></table>c",
+        "<body><table><template><caption>a</caption>b</template></table>c</body>"
+    )]
+    public void Misplaced_tags_leave_the_body_as_Chrome_builds_it(string markup, string body)
+    {
+        HtmlDocument document = HtmlParser.Parse("<!DOCTYPE html>" + markup);
+
+        Assert.Equal(body, document.Body!.OuterHtml);
+    }
 }

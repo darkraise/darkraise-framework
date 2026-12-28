@@ -156,6 +156,18 @@ public sealed class HtmlParserLimitsTests
         Assert.Equal(new string('x', runs) + new string('a', runs), text.Text);
     }
 
+    [Fact]
+    public void Attributes_copied_with_a_formatting_element_count_as_nodes()
+    {
+        string attributes = string.Concat(Enumerable.Range(0, 500).Select(i => $" a{i}"));
+        string markup = $"<p><b{attributes}></p>" + string.Concat(Enumerable.Repeat("<p>x</p>", 10_000));
+
+        HtmlDocument document = HtmlParser.Parse(markup, new HtmlParserOptions { MaxNodes = 50_000 });
+
+        Assert.Equal(HtmlParseLimits.Nodes, document.LimitsHit);
+        Assert.InRange(document.Descendants().OfType<HtmlElement>().Sum(e => e.AttributeCount), 40_000, 51_000);
+    }
+
     // Each paragraph opens the formatting elements left behind by the ones before it again.
     [Fact]
     public void Formatting_elements_that_all_differ_are_kept_only_up_to_the_depth_cap()

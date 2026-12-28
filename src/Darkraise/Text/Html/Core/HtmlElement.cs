@@ -81,6 +81,26 @@ public class HtmlElement : HtmlNode
     /// <summary>Gets the number of attributes on this element.</summary>
     public int AttributeCount => _attributes.Count;
 
+    // The names and values, in any order. The parser asks this of up to MaxDepth elements for one tag: no allocation.
+    internal bool HasSameAttributes(HtmlElement other)
+    {
+        if (_attributes.Count != other._attributes.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < _attributes.Count; i++)
+        {
+            var (name, attribute) = _attributes.GetAt(i);
+            if (!other._attributes.TryGetValue(name, out var match) || match.Value != attribute.Value)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Gets or sets the <c>id</c> attribute value, or an empty string when no <c>id</c> is present.
     /// </summary>

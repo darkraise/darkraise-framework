@@ -1012,6 +1012,7 @@ internal sealed class HtmlTreeBuilder
             {
                 InsertElement(startInHead);
                 PushActiveFormattingMarker();
+                _framesetAllowed = false;
                 _mode = InsertionMode.InTemplate;
                 _templateModes.Push(InsertionMode.InTemplate);
                 return;
@@ -1164,7 +1165,10 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is StartTagToken afterHeadStart && HeadContentElements.Contains(afterHeadStart.TagName))
+        if (
+            token is StartTagToken { TagName: not "noscript" } afterHeadStart
+            && HeadContentElements.Contains(afterHeadStart.TagName)
+        )
         {
             // Re-open head (best-effort), process the head-content tag, then remove head again.
             if (_headElement is not null)
@@ -1627,7 +1631,7 @@ internal sealed class HtmlTreeBuilder
                 return;
 
             case "body":
-                if (!HasOpenElement("body"))
+                if (!HasOpenElementInScope("body"))
                 {
                     return; // Parse error — ignore.
                 }
@@ -1636,7 +1640,7 @@ internal sealed class HtmlTreeBuilder
                 return;
 
             case "html":
-                if (!HasOpenElement("body"))
+                if (!HasOpenElementInScope("body"))
                 {
                     return;
                 }
@@ -1716,8 +1720,10 @@ internal sealed class HtmlTreeBuilder
                 }
                 else
                 {
+                    ReconstructActiveFormattingElements();
                     InsertElementByTagName("br");
                     PopCurrentElement();
+                    _framesetAllowed = false;
                 }
 
                 return;
@@ -1827,7 +1833,7 @@ internal sealed class HtmlTreeBuilder
                     return;
 
                 case "table":
-                    if (HasOpenElement("table"))
+                    if (HasOpenElementInTableScope("table"))
                     {
                         PopUntilTagPopped("table");
                         ResetInsertionModeAppropriately();
@@ -1878,7 +1884,7 @@ internal sealed class HtmlTreeBuilder
 
             if (name == "table")
             {
-                if (HasOpenElement("table"))
+                if (HasOpenElementInTableScope("table"))
                 {
                     PopUntilTagPopped("table");
                     ResetInsertionModeAppropriately();
@@ -2100,7 +2106,13 @@ internal sealed class HtmlTreeBuilder
             ResetInsertionModeAppropriately();
             if (_mode == InsertionMode.InColumnGroup)
             {
-                return; // The fragment's context: nothing else belongs in it.
+                // The context of a fragment or a template: nothing but columns and white space belongs in it.
+                if (token is TextToken text)
+                {
+                    InsertOnlyWhitespace(text);
+                }
+
+                return;
             }
         }
 
@@ -2893,9 +2905,11 @@ internal sealed class HtmlTreeBuilder
         return element;
     }
 
+    // A start tag's attributes are bounded by the markup; those of its clones, one per later paragraph, are not.
     private HtmlElement CloneOf(HtmlElement element)
     {
         var clone = NewElement(element.LocalName);
+        _nodeCount += element.AttributeCount;
         foreach (var attribute in element.Attributes)
         {
             clone.SetAttribute(attribute.Name, attribute.Value);
@@ -3382,7 +3396,7 @@ internal sealed class HtmlTreeBuilder
         while (first > 0 && _activeFormattingElements[first - 1] is { } existing)
         {
             first--;
-            if (existing.LocalName == element.LocalName && HaveSameAttributes(existing, element) && ++equal == 3)
+            if (existing.LocalName == element.LocalName && existing.HasSameAttributes(element) && ++equal == 3)
             {
                 _activeFormattingElements.RemoveAt(first);
                 _activeFormattingElements.Add(element);
@@ -3397,9 +3411,6 @@ internal sealed class HtmlTreeBuilder
 
         _activeFormattingElements.Add(element);
     }
-
-    private static bool HaveSameAttributes(HtmlElement one, HtmlElement other) =>
-        one.Attributes.Count() == other.Attributes.Count() && one.Attributes.All(a => other.GetAttributeValue(a.Name) == a.Value);
 
     /// <summary>
     /// Inserts a <see langword="null"/> scope marker into the active formatting elements list.
@@ -3499,15 +3510,6 @@ internal sealed class HtmlTreeBuilder
         }
     }
 
-    // =========================================================================
-    // Foster parenting
-    // =========================================================================
-
-    /// <summary>
-    /// Returns the foster parent node — the parent of the last &lt;table&gt; element on the
-    /// open elements stack. Content that cannot legally appear inside a table is redirected here.
-    /// Falls back to the html element or the document when no table is open.
-    /// </summary>
     // =========================================================================
     // Node insertion helpers
     // =========================================================================
