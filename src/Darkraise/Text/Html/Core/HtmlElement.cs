@@ -20,7 +20,7 @@ public class HtmlElement : HtmlNode
     internal HtmlDocumentFragment? CreatedTemplateContent => _templateContent;
 
     internal HtmlDocumentFragment? TemplateContent =>
-        _templateContent ??= LocalName == "template" ? new HtmlDocumentFragment(_ownerDocument) : null;
+        _templateContent ??= LocalName == "template" && !IsSvg && !IsMathMl ? new HtmlDocumentFragment(_ownerDocument) : null;
 
     /// <summary>Whether the parser made it in an <c>svg</c> element's content (or for one), not as an HTML element.</summary>
     internal bool IsSvg { get; set; }

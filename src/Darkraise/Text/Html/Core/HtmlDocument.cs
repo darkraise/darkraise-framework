@@ -43,6 +43,9 @@ public class HtmlDocument : HtmlNode
     // Document-level properties
     // -------------------------------------------------------------------------
 
+    /// <summary>Whether the parser found no document type, or one that asks for the layout of old browsers.</summary>
+    internal bool IsQuirks { get; set; }
+
     /// <summary>
     /// Gets the <see cref="HtmlElement"/> that is the document element (the <c>&lt;html&gt;</c> tag),
     /// or <see langword="null"/> if the document has no element children.

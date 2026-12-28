@@ -203,13 +203,13 @@ public sealed class HtmlParser
     {
         try
         {
-            var tokenizer = new HtmlTokenizer(html, options, cancellationToken);
-            if (context is not null)
+            var builder = new HtmlTreeBuilder(options, cancellationToken);
+            var tokenizer = TokenizerFor(builder, html, options, cancellationToken);
+            if (context is { IsSvg: false, IsMathMl: false })
             {
                 tokenizer.StartInside(context.LocalName);
             }
 
-            var builder = new HtmlTreeBuilder(options, cancellationToken);
             var document = builder.BuildFragment(tokenizer.Tokenize(), context);
             document.LimitsHit = tokenizer.LimitsHit | builder.LimitsHit;
             return document;
@@ -219,6 +219,18 @@ public sealed class HtmlParser
             return new HtmlDocument();
         }
     }
+
+    private static HtmlTokenizer TokenizerFor(
+        HtmlTreeBuilder builder,
+        string html,
+        HtmlParserOptions options,
+        CancellationToken cancellationToken
+    ) =>
+        new(html, options, cancellationToken)
+        {
+            InForeignContent = () => builder.InForeignContent,
+            OpenedElement = builder.OpenedElement,
+        };
 
     private static bool Recoverable(Exception exception, HtmlParserOptions options) =>
         exception is not OperationCanceledException && !options.RethrowInternalErrors;
@@ -305,8 +317,8 @@ public sealed class HtmlParser
     {
         try
         {
-            var tokenizer = new HtmlTokenizer(html, options, cancellationToken);
             var builder = new HtmlTreeBuilder(options, cancellationToken);
+            var tokenizer = TokenizerFor(builder, html, options, cancellationToken);
             var document = builder.Build(tokenizer.Tokenize());
             document.LimitsHit = tokenizer.LimitsHit | builder.LimitsHit;
 

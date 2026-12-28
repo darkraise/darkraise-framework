@@ -126,4 +126,10 @@ public sealed class HtmlTreeConstructionTests
             "<i><table><tbody><tr><td><object></object></td><td><object></object></td></tr></tbody></table>a</i>b"
         );
     }
+
+    [Fact]
+    public void A_style_in_svg_holds_markup_and_is_written_escaped()
+    {
+        AssertFragment("div", "<svg><style>a &gt; b<i></i></style></svg>", "<svg><style>a &gt; b</style></svg><i></i>");
+    }
 }

@@ -144,6 +144,34 @@ public sealed class HtmlParserLimitsTests
     }
 
     [Fact]
+    public void Text_moved_before_a_table_merges_whatever_stands_between_its_parts()
+    {
+        const int runs = 20_000;
+        var markup = "<!DOCTYPE html><div>" + new string('x', runs) + "<table>";
+        markup += string.Concat(Enumerable.Repeat("a<tr><td>b</td></tr>", runs));
+
+        var document = HtmlParser.Parse(markup, new HtmlParserOptions { MaxNodes = runs * 4 });
+
+        var text = (HtmlTextNode)document.Body!.FirstElementChild!.FirstChild!;
+        Assert.Equal(new string('x', runs) + new string('a', runs), text.Text);
+    }
+
+    // Each paragraph opens the formatting elements left behind by the ones before it again.
+    [Fact]
+    public void Formatting_elements_that_all_differ_are_kept_only_up_to_the_depth_cap()
+    {
+        var markup = string.Concat(Enumerable.Range(0, 100).Select(i => $"<p><b id=b{i}>"));
+
+        var document = HtmlParser.Parse(markup + "<p>end", new HtmlParserOptions { MaxDepth = 20 });
+
+        var last = document.Descendants().OfType<HtmlTextNode>().Single(text => text.Text == "end");
+        int open = 0;
+        for (HtmlNode? node = last.ParentNode; node is HtmlElement { LocalName: "b" }; node = node.ParentNode)
+            open++;
+        Assert.InRange(open, 1, 20);
+    }
+
+    [Fact]
     public void The_caps_hit_are_reported_together()
     {
         var document = HtmlParser.Parse(
