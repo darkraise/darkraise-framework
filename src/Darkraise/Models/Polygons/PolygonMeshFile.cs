@@ -27,7 +27,20 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     // Past any model, and far enough from the end of single precision that no step's sums leave it.
     internal const float Largest = 1e6f;
 
-    private static readonly string[] StepNames = ["soften", "evenNormals", "shade", "reduce", "turn", "weld", "keep", "place"];
+    private static readonly string[] StepNames =
+    [
+        "soften",
+        "evenNormals",
+        "shade",
+        "reduce",
+        "turn",
+        "weld",
+        "keep",
+        "place",
+        "split",
+        "mend",
+        "turnOut",
+    ];
 
     /// <summary>The files that were read for it beside itself: the model, when it names one.</summary>
     public IReadOnlyList<string> FilesRead { get; init; } = [];
@@ -345,6 +358,11 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 case PlaceStep place:
                     json.WriteNumber("height", place.Height);
                     break;
+                case MendStep mend:
+                    json.WriteNumber("share", mend.Share);
+                    json.WriteNumber("hole", mend.Hole);
+                    json.WriteNumber("piece", mend.Piece);
+                    break;
                 case SplitStep split:
                     json.WriteNumber("parts", split.Parts);
                     json.WriteNumber("part", split.Part);
@@ -499,14 +517,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 return new TurnStep(node.Need("degrees").Number(-360, 360));
             case "weld":
                 node.Allow(PolygonFormat.WeldKeys);
-                float share = 0;
-                if (node.Find("share") is FileNode shareNode)
-                {
-                    share = (float)shareNode.Number(0, PolygonWeld.LargestShare);
-                    if (share is > 0 and < PolygonWeld.LeastShare)
-                        throw shareNode.Refuse($"0 or at least {PolygonWeld.LeastShare} is expected here");
-                }
-
+                float share = ReadShare(node, 0);
                 bool bare = node.Find("bare") is FileNode bareNode && bareNode.Flag();
                 if (bare)
                     state.Bare();
@@ -527,9 +538,29 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 node.Allow(PolygonFormat.SplitKeys);
                 int parts = Whole(node.Need("parts"), 1, PolygonSplit.MostParts);
                 return new SplitStep(parts, Whole(node.Need("part"), 0, parts - 1));
+            case "mend":
+                node.Allow(PolygonFormat.MendKeys);
+                return new MendStep(
+                    ReadShare(node, 0.0005f),
+                    node.Find("hole") is FileNode hole ? Whole(hole, 0, PolygonMend.LargestHole) : 32,
+                    node.Find("piece") is FileNode piece ? Whole(piece, 0, limits.MaxPoints) : 16
+                );
+            case "turnOut":
+                node.Allow(PolygonFormat.TurnOutKeys);
+                return new TurnOutStep();
             default:
                 throw kind.Refuse($"this step is not known; the nearest is '{FileNode.Nearest(kind.String(), StepNames)}'");
         }
+    }
+
+    private static float ReadShare(FileNode node, float usual)
+    {
+        if (node.Find("share") is not FileNode given)
+            return usual;
+        float share = (float)given.Number(0, PolygonWeld.LargestShare);
+        return share is > 0 and < PolygonWeld.LeastShare
+            ? throw given.Refuse($"0 or at least {PolygonWeld.LeastShare} is expected here")
+            : share;
     }
 
     private static string[] KnownNames(FileNode? list, string[] known, string what)

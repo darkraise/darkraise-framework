@@ -187,29 +187,37 @@ public sealed class PolygonMesh
     /// <param name="corners">The corners of this mesh the new faces are made of, face after face.</param>
     /// <param name="sizes">How many corners each new face has.</param>
     /// <param name="faces">The face of this mesh each new face takes its material and marks from.</param>
-    /// <param name="points">For each point of this mesh the one that stands for it now, or null when each stands for itself.</param>
-    internal PolygonMesh Take(ReadOnlySpan<int> corners, int[] sizes, ReadOnlySpan<int> faces, int[]? points = null)
+    /// <param name="points">For each corner of the new faces the point it stands on, or null for the one it had.</param>
+    /// <param name="places">Where those points are, or null for this mesh's own points.</param>
+    internal PolygonMesh Take(
+        ReadOnlySpan<int> corners,
+        int[] sizes,
+        ReadOnlySpan<int> faces,
+        int[]? points = null,
+        IReadOnlyList<Vector3>? places = null
+    )
     {
         int[] from = corners.ToArray();
         int[] of = faces.ToArray();
-        int[] number = new int[Points.Length];
-        foreach (int corner in from)
-            number[PointOf(corner)] = 1;
-        var places = new List<Vector3>();
+        points ??= Array.ConvertAll(from, corner => Corners.Span[corner]);
+        int[] number = new int[places?.Count ?? Points.Length];
+        foreach (int point in points)
+            number[point] = 1;
+        var left = new List<Vector3>();
         for (int point = 0; point < number.Length; point++)
         {
             if (number[point] == 0)
                 continue;
-            number[point] = places.Count;
-            places.Add(Points.Span[point]);
+            number[point] = left.Count;
+            left.Add(places is null ? Points.Span[point] : places[point]);
         }
 
         return new PolygonMesh
         {
             Name = Name,
-            Points = places.ToArray(),
+            Points = left.ToArray(),
             Sizes = sizes,
-            Corners = Array.ConvertAll(from, corner => number[PointOf(corner)]),
+            Corners = Array.ConvertAll(points, point => number[point]),
             Materials = Materials,
             FaceMaterials = Gathered(FaceMaterials, of),
             FaceMeshes = Gathered(FaceMeshes, of),
@@ -219,12 +227,6 @@ public sealed class PolygonMesh
             Marks = [.. Marks.Select(mark => mark with { Faces = Gathered(mark.Faces, of) })],
             Nodes = Nodes,
         };
-
-        int PointOf(int corner)
-        {
-            int point = Corners.Span[corner];
-            return points is null ? point : points[point];
-        }
 
         static ReadOnlyMemory<T> Gathered<T>(ReadOnlyMemory<T> values, int[] at) =>
             values.Length == 0 ? values : Array.ConvertAll(at, i => values.Span[i]);

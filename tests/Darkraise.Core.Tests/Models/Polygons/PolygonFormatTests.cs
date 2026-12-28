@@ -21,6 +21,8 @@ public sealed class PolygonFormatTests
             ("Step split", PolygonFormat.SplitKeys),
             ("Step turn", PolygonFormat.TurnKeys),
             ("Step weld", PolygonFormat.WeldKeys),
+            ("Step mend", PolygonFormat.MendKeys),
+            ("Step turnOut", PolygonFormat.TurnOutKeys),
             ("Step keep", PolygonFormat.KeepKeys),
             ("Step place", PolygonFormat.PlaceKeys),
         ];

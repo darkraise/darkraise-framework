@@ -42,7 +42,7 @@ public static class PolygonReducer
         private const double LeastAgreement = 0.2;
 
         // What an edge's own length adds to the cost, so that on flat ground, where every pull is free, short edges go first.
-        private const double ByLength = 1e-4;
+        private const double ByLength = 1e-6;
 
         // How much the edges of a face hold against its surface, where they are a rim or a seam between materials. Taken
         // by the face's area and not by the edge's length, or the long sides of a narrow strip would hold it far too well.
@@ -55,7 +55,7 @@ public static class PolygonReducer
         private const double WholePiece = 0.5;
 
         // How far a side of the box round the mesh may move in, as a share of the box's size that way.
-        private const double SideMoves = 0.001;
+        private const double SideMoves = 1e-5;
 
         // One in so many of the triangles asked for is kept for each material, where it had as many.
         private const int LeastOfMaterial = 12;

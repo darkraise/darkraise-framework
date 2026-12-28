@@ -209,8 +209,8 @@ public sealed class PolygonReducerTests
 
         Assert.True(less.TriangleCount <= 24, $"{less.TriangleCount} triangles");
         (Vector3 low, Vector3 high) = Box(less);
-        AssertNear(new Vector3(0, 0, 0), low, new Vector3(0.15f, 0.12f, 0.015f));
-        AssertNear(new Vector3(15, 12, 1.5f), high, new Vector3(0.15f, 0.12f, 0.015f));
+        AssertNear(new Vector3(0, 0, 0), low, new Vector3(0.0015f, 0.0012f, 0.00015f));
+        AssertNear(new Vector3(15, 12, 1.5f), high, new Vector3(0.0015f, 0.0012f, 0.00015f));
 
         static void AssertNear(Vector3 wanted, Vector3 found, Vector3 most) =>
             Assert.True(

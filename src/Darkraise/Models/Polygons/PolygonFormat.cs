@@ -51,6 +51,8 @@ public static class PolygonFormat
     internal static readonly string[] PlaceKeys = ["do", "height"];
     internal static readonly string[] WeldKeys = ["do", "share", "bare"];
     internal static readonly string[] SplitKeys = ["do", "parts", "part"];
+    internal static readonly string[] MendKeys = ["do", "share", "hole", "piece"];
+    internal static readonly string[] TurnOutKeys = ["do"];
     internal static readonly string[] KeepKeys = ["do", "as"];
 
     /// <summary>A whole mesh file: a gutter of two squares, which is rounded, shaded and taken down to eight triangles.</summary>
@@ -167,6 +169,19 @@ public static class PolygonFormat
                          joins only points on one place
           bare           true or false: whether only the shape stays, without UVs, colours, normals and materials; false
                          when missing
+
+        Step mend: makes the mesh whole. It joins points as weld does, closes small holes, takes fins and walls inside that
+        hang at an edge of more than two faces, gives surfaces that only touch points of their own, and takes loose scraps.
+        The faces come back as triangles, and none that stays is turned over. What a hole is closed with has the UVs,
+        colours and material of its rim. The outline of an open sheet is no hole.
+          do             "mend"
+          share          as in weld; 0.0005 when missing
+          hole           0 to 64, the most edges round a hole that is closed; 32 when missing
+          piece          pieces of so many triangles or fewer go when they end in the open; 16 when missing
+
+        Step turnOut: turns the faces of every closed piece outwards; the wall of a hollow goes on looking into it. An open
+        piece has no outside: its faces agree with each other, on the side that most of it had.
+          do             "turnOut"
 
         Step keep: keeps the mesh as it is now for a later step; the mesh itself goes on unchanged. Up to 4 are kept.
           do             "keep"

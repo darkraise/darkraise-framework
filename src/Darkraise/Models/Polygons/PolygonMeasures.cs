@@ -77,14 +77,15 @@ public sealed record PolygonMeasures(int Edges, int OpenEdges, double Inward)
         uint Point(int triangle, int corner) => (uint)mesh.Corners.Span[cut[(triangle * 3) + corner]];
     }
 
-    /// <summary>The area of some triangles, and of those that look inwards among them.</summary>
+    /// <summary>The area of some triangles, and of those that look inwards among them, or in <paramref name="whole"/>.</summary>
     internal static (double All, double Inward) Inwards(
         ReadOnlyMemory<Vector3> points,
         uint[] indices,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        MeshSurfaceIndex? whole = null
     )
     {
-        var index = MeshSurfaceIndex.Build(points, indices);
+        MeshSurfaceIndex index = whole ?? MeshSurfaceIndex.Build(points, indices);
         Vector3 size = index.Bounds.Max - index.Bounds.Min;
         float off = Off * MathF.Max(size.X, MathF.Max(size.Y, size.Z));
         double[] areas = new double[indices.Length / 3];

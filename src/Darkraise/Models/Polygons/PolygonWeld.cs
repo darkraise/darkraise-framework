@@ -192,6 +192,14 @@ internal sealed class FacesMade(int corners)
         _faces.Add(face);
     }
 
-    public PolygonMesh Of(PolygonMesh mesh, int[]? points = null) =>
-        mesh.Take(CollectionsMarshal.AsSpan(_corners), [.. _sizes], CollectionsMarshal.AsSpan(_faces), points);
+    /// <summary>The mesh of these faces.</summary>
+    /// <param name="mesh">The mesh they are made of.</param>
+    /// <param name="stands">For each point of it the one that stands for it now, or null when each stands for itself.</param>
+    public PolygonMesh Of(PolygonMesh mesh, int[]? stands = null) =>
+        mesh.Take(
+            CollectionsMarshal.AsSpan(_corners),
+            [.. _sizes],
+            CollectionsMarshal.AsSpan(_faces),
+            stands is null ? null : [.. _corners.Select(corner => stands[mesh.Corners.Span[corner]])]
+        );
 }

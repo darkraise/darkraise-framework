@@ -197,3 +197,42 @@ public sealed record SplitStep(int Parts, int Part) : PolygonStep
         CancellationToken cancellationToken = default
     ) => PolygonSplit.Split(mesh, this, cancellationToken);
 }
+
+/// <summary>
+/// Makes the mesh whole: closes small holes, takes fins and walls inside that hang at an edge of more than two faces, gives
+/// surfaces that only touch points of their own, and takes loose scraps. The faces come back as triangles; none that stays is
+/// turned over.
+/// </summary>
+/// <param name="Share">How close points are joined first, as in <see cref="WeldStep"/>.</param>
+/// <param name="Hole">The most edges round a hole that is closed, up to 64; below 3 none is.</param>
+/// <param name="Piece">Loose pieces of so many triangles or fewer go when they end in the open; closed ones stay.</param>
+[Experimental("DRMODEL001")]
+public sealed record MendStep(float Share, int Hole, int Piece) : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "mend";
+
+    /// <inheritdoc/>
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => PolygonMend.Mend(mesh, this, cancellationToken);
+}
+
+/// <summary>
+/// Turns the faces of every closed piece outwards but those of a hollow, and lets those of an open one agree with each other.
+/// </summary>
+[Experimental("DRMODEL001")]
+public sealed record TurnOutStep : PolygonStep
+{
+    /// <inheritdoc/>
+    public override string Name => "turnOut";
+
+    /// <inheritdoc/>
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => PolygonFacing.TurnOut(mesh, cancellationToken);
+}
