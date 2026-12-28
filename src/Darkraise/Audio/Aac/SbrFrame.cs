@@ -239,13 +239,16 @@ internal sealed class SbrFrame
     }
 
     /// <summary>Makes energies of the steps of a channel on its own.</summary>
+    // The loudest that can be told in fine steps. Twice that would be no number in what is reckoned from it.
+    private const double MostPower = 70;
+
     internal void Scale()
     {
         double size = IsCoarse ? 1 : 0.5;
         for (int i = 0; i < TimeCount; i++)
         {
             for (int j = 0; j < SbrBands.MostBands; j++)
-                Levels[i][j] = (float)Math.Pow(2, Steps[i][j] * size + 6);
+                Levels[i][j] = (float)Math.Pow(2, Math.Min(Steps[i][j] * size + 6, MostPower));
         }
 
         for (int i = 0; i < NoiseTimeCount; i++)
@@ -276,7 +279,7 @@ internal sealed class SbrFrame
 
         static (float, float) Share(double both, double balance)
         {
-            double share = Math.Pow(2, both) / (1 + Math.Pow(2, balance));
+            double share = Math.Pow(2, Math.Min(both, MostPower)) / (1 + Math.Pow(2, balance));
             return ((float)share, (float)(share * Math.Pow(2, balance)));
         }
     }

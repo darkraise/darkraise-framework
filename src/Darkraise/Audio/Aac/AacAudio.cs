@@ -60,14 +60,28 @@ public static class AacAudio
         if (config.HasHigh == false || config.SampleRate > MostPlainRate)
             return track with { SampleRate = config.SampleRate, Channels = layout.Channels };
         var decoder = new AacFrameDecoder(config, layout, true, isMono);
-        reader.SelectTracks(track.Index);
-        reader.Rewind(cancellationToken);
-        for (int i = 0; i < Most && reader.TryRead(out MediaPacket packet, cancellationToken); i++)
+        try
         {
-            decoder.TryDecode(packet.Data.Span);
-            if (decoder.HasSeenStereo || decoder.HasSeenHigh && !isMono || !decoder.HasSeenHigh && i >= Plain)
-                break;
+            reader.SelectTracks(track.Index);
+            reader.Rewind(cancellationToken);
+            for (int i = 0; i < Most && reader.TryRead(out MediaPacket packet, cancellationToken); i++)
+            {
+                decoder.TryDecode(packet.Data.Span);
+                if (decoder.HasSeenStereo || decoder.HasSeenHigh && !isMono || !decoder.HasSeenHigh && i >= Plain)
+                    break;
+            }
         }
+        catch (ImageLimitExceededException exceeded)
+        {
+            throw new AudioLimitExceededException(exceeded.Message);
+        }
+        catch (FileFormatException)
+        {
+            // What comes before the damage is still heard, and tells enough.
+        }
+
+        reader.SelectTracks([.. Enumerable.Range(0, reader.Tracks.Count)]);
+        reader.Rewind(cancellationToken);
 
         bool hasHigh = config.HasHigh ?? decoder.HasSeenHigh;
         return track with

@@ -288,6 +288,18 @@ internal sealed class AacChannel
         return true;
     }
 
+    /// <summary>
+    /// Keeps the frequencies within what can be reckoned with, which only damaged packets leave: their filters can grow without end.
+    /// </summary>
+    internal void Bound()
+    {
+        const float Most = 1L << 40;
+        if (!Spectrum.AsSpan().ContainsAnyExceptInRange(-Most, Most))
+            return;
+        foreach (ref float value in Spectrum.AsSpan())
+            value = float.IsNaN(value) ? 0 : Math.Clamp(value, -Most, Most);
+    }
+
     private void Scale()
     {
         Array.Clear(Spectrum);

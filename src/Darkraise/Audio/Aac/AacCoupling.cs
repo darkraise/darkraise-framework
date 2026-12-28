@@ -75,6 +75,7 @@ internal sealed class AacCoupling
     internal void Finish(AacFilterBank bank)
     {
         Channel.Shape();
+        Channel.Bound();
         if (!_isApart)
             return;
         bank.Run(Channel.Spectrum, Channel.Windows, _past, _pastShape, _sound);

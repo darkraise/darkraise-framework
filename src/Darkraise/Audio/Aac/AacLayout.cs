@@ -142,12 +142,12 @@ internal sealed class AacLayout
             int lefts = count - singles + singles / 2,
                 pair = 0,
                 single = 0,
-                left = 0;
+                singleLeft = 0;
             foreach ((bool isPair, int tag) in read[..count])
             {
                 if (isPair)
                 {
-                    left = NextPair(pairs, lefts - ++pair);
+                    int left = NextPair(pairs, lefts - ++pair);
                     parts.Add((AacPart.Pair, tag, left, left + 1));
                     continue;
                 }
@@ -159,12 +159,12 @@ internal sealed class AacLayout
                 }
                 else if ((single - (singles % 2 != 0 && isCentreFirst ? 1 : 0)) % 2 == 0)
                 {
-                    left = NextPair(pairs, lefts - ++pair);
-                    parts.Add((AacPart.Single, tag, left, -1));
+                    singleLeft = NextPair(pairs, lefts - ++pair);
+                    parts.Add((AacPart.Single, tag, singleLeft, -1));
                 }
                 else
                 {
-                    parts.Add((AacPart.Single, tag, left + 1, -1));
+                    parts.Add((AacPart.Single, tag, singleLeft + 1, -1));
                 }
 
                 single++;

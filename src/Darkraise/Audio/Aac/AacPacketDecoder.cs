@@ -18,8 +18,8 @@ internal sealed class AacPacketDecoder : AudioPacketDecoder
     private AacPacketDecoder(AacConfig config, AacLayout layout, Kind kind, AudioLimits limits)
         : base("AAC", kind.SampleRate, kind.IsStereoMade ? 2 : layout.Channels, limits)
     {
-        _decoder = new AacFrameDecoder(config, layout, kind.HasHigh, kind.IsStereoMade);
         _stride = kind.HasHigh && kind.SampleRate == config.SampleRate ? 2 : 1;
+        _decoder = new AacFrameDecoder(config, layout, kind.HasHigh, kind.IsStereoMade, _stride == 2);
         _samples = new float[_decoder.Sound[0].Length / _stride * Channels];
         LeadFrames = _samples.Length / Channels * (kind.HasHigh ? HighLead : 2);
     }
@@ -50,6 +50,13 @@ internal sealed class AacPacketDecoder : AudioPacketDecoder
             float[] one = sound[c];
             for (int from = 0, to = c; from < one.Length; from += _stride, to += sound.Length)
                 _samples[to] = one[from];
+        }
+
+        // Only a damaged packet, made to do so, can come to what is no number, and the next would go on with it.
+        if (_samples.AsSpan().ContainsAnyExceptInRange(float.MinValue, float.MaxValue))
+        {
+            _decoder.Reset();
+            return false;
         }
 
         samples = _samples;

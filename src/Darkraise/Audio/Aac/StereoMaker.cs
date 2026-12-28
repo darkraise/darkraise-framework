@@ -66,7 +66,7 @@ internal sealed class StereoMaker
     private readonly float[] _powers = new float[Bands];
     private readonly float[] _drops = new float[Bands];
 
-    // By band: how much of the sound and of the blurred one goes to the left, and then to the right.
+    // By band: how much of the sound goes to the left and to the right, and then of the blurred one.
     private readonly float[] _mix = new float[4 * Bands];
     private readonly float[] _mixStep = new float[4 * Bands];
     private bool _hasMix;
@@ -103,6 +103,13 @@ internal sealed class StereoMaker
             FindMix(i, _frame.Ends[i] + 1 - start);
             for (; start <= _frame.Ends[i]; start++)
                 Mix(start, true);
+        }
+
+        if (!_hasMix)
+        {
+            // As long as nothing was told, both channels are the same.
+            for (int b = 0; b < Bands; b++)
+                (_mix[4 * b], _mix[4 * b + 1], _mix[4 * b + 2], _mix[4 * b + 3]) = (1, 1, 0, 0);
         }
 
         for (; start < Steps; start++)

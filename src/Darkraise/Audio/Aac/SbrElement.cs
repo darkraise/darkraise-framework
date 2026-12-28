@@ -16,6 +16,7 @@ internal sealed class SbrElement
 
     private readonly int _rate;
     private readonly int _count;
+    private readonly bool _isHalved;
     private readonly SbrChannel[] _channels;
     private readonly StereoMaker? _stereo;
     private readonly float[][] _memories;
@@ -29,9 +30,10 @@ internal sealed class SbrElement
     /// <param name="rate">The sample rate afterwards.</param>
     /// <param name="count">How many channels there are.</param>
     /// <param name="isStereoMade">Whether two channels are to come of one.</param>
-    internal SbrElement(int rate, int count, bool isStereoMade)
+    /// <param name="isHalved">Whether every second sample is left out afterwards, so that only half of the frequencies can be kept.</param>
+    internal SbrElement(int rate, int count, bool isStereoMade, bool isHalved)
     {
-        (_rate, _count) = (rate, count);
+        (_rate, _count, _isHalved) = (rate, count, isHalved);
         _channels = [.. Enumerable.Range(0, count).Select(_ => new SbrChannel())];
         _stereo = isStereoMade ? new StereoMaker() : null;
         _memories = [.. Enumerable.Range(0, isStereoMade ? 2 : count).Select(_ => new float[SbrFilters.Memory])];
@@ -52,6 +54,9 @@ internal sealed class SbrElement
     /// <param name="count">Of how many channels.</param>
     internal void Read(MpegBits bits, int size, int count)
     {
+        // An empty part only fills the packet, and what follows it is no kind.
+        if (size == 0)
+            return;
         int end = bits.Position + 8 * size,
             kind = bits.Read(4);
         if (kind is not (Plain or WithCheck) || count != _count || _isRead)
@@ -108,6 +113,12 @@ internal sealed class SbrElement
         for (int i = 0; i < SbrChannel.Steps; i++)
         {
             int at = i * SbrFilters.AllBands;
+            if (_isHalved)
+            {
+                real.AsSpan(at + SbrFilters.AllBands / 2, SbrFilters.AllBands / 2).Clear();
+                imaginary.AsSpan(at + SbrFilters.AllBands / 2, SbrFilters.AllBands / 2).Clear();
+            }
+
             SbrFilters.Join(real.AsSpan(at, SbrFilters.AllBands), imaginary.AsSpan(at, SbrFilters.AllBands), memory, _step);
             for (int j = 0; j < _step.Length; j++)
                 sound[at + j] = _step[j] * Quiet;

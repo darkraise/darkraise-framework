@@ -20,12 +20,16 @@ internal sealed class AacFrameDecoder
     /// <param name="layout">Its channels.</param>
     /// <param name="hasHigh">Whether the sample rate is doubled.</param>
     /// <param name="isStereoMade">Whether the one channel becomes two.</param>
-    internal AacFrameDecoder(AacConfig config, AacLayout layout, bool hasHigh, bool isStereoMade)
+    /// <param name="isHalved">Whether only every second sample is used of a doubled rate.</param>
+    internal AacFrameDecoder(AacConfig config, AacLayout layout, bool hasHigh, bool isStereoMade, bool isHalved = false)
     {
         _rate = config.RateIndex;
         _shared = new AacWindows(_rate);
         _unused = new AacChannel(new AacWindows(_rate));
-        _slots = [.. layout.Slots.Select(slot => new Slot(slot, _rate, hasHigh ? 2 * config.SampleRate : 0, isStereoMade))];
+        _slots =
+        [
+            .. layout.Slots.Select(slot => new Slot(slot, _rate, hasHigh ? 2 * config.SampleRate : 0, isStereoMade, isHalved)),
+        ];
         Sound =
         [
             .. Enumerable.Range(0, isStereoMade ? 2 : layout.Channels).Select(_ => new float[hasHigh ? 2 * Length : Length]),
@@ -239,7 +243,7 @@ internal sealed class AacFrameDecoder
         }
     }
 
-    private sealed class Slot(AacSlot place, int rate, int fullRate, bool isStereoMade)
+    private sealed class Slot(AacSlot place, int rate, int fullRate, bool isStereoMade, bool isHalved)
     {
         private readonly float[] _firstPast = new float[Length];
         private readonly float[] _secondPast = place.Part == AacPart.Pair ? new float[Length] : [];
@@ -262,7 +266,7 @@ internal sealed class AacFrameDecoder
 
         /// <summary>What adds the high frequencies, if anything does.</summary>
         internal SbrElement? High { get; } =
-            fullRate == 0 ? null : new SbrElement(fullRate, place.Part == AacPart.Pair ? 2 : 1, isStereoMade);
+            fullRate == 0 ? null : new SbrElement(fullRate, place.Part == AacPart.Pair ? 2 : 1, isStereoMade, isHalved);
 
         internal void Begin()
         {
@@ -293,6 +297,8 @@ internal sealed class AacFrameDecoder
             Second?.Shape();
             foreach (AacCoupling coupling in couplings)
                 coupling.AddSpectrum(Place.Part, Tag, false, First, Second);
+            First.Bound();
+            Second?.Bound();
             bank.Run(First.Spectrum, First.Windows, _firstPast, _firstShape, sound[Place.First]);
             _firstShape = First.Windows.Shape;
             // One channel told where two are expected is heard on both.

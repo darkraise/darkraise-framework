@@ -80,6 +80,8 @@ Not done:
 - H.264 and HEVC in IVF, and in Matroska as Windows names them, are listed as `h264_annexb` and `hevc_annexb` and are not copied.
 - In transport streams AAC in LATM, DTS and TrueHD are only listed, a piece of video has to hold whole pictures, and streams that a
   later table adds are left out.
+- ADTS headers with several packets of AAC behind one are refused in `.aac` files, as is a change of the sample rate; in transport streams
+  such packets stay together, and only the first is decoded.
 - Chapters, tags and covers are read by `Darkraise.Audio.Metadata` from the files that it knows.
 
 ## Where it comes from
