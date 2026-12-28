@@ -238,7 +238,7 @@ public sealed class PolygonModelTests
         };
         long before = GC.GetAllocatedBytesForCurrentThread();
 
-        PolygonMesh mesh = PolygonModel.Open(model);
+        PolygonMesh mesh = PolygonModel.Open(model, limits: new PolygonLimits { MaxBones = Count });
 
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 16 * 1024 * 1024);
         Assert.Equal(Count, mesh.TriangleCount);

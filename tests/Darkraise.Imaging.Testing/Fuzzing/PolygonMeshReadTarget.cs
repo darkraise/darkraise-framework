@@ -118,7 +118,7 @@ public static class PolygonMeshReadTarget
         FbxWriter.Write(mesh, fbx, token);
         HoldFbx(mesh, fbx.ToArray(), token);
         // Last, for it refuses a mesh whose faces make more corners as triangles than are allowed.
-        _ = PolygonModel.Open(mesh.ToModel(token), mesh.Name, limits, token);
+        _ = PolygonModel.Open(mesh.ToModel(token), mesh.Name, limits, cancellationToken: token);
     }
 
     /// <summary>Writes a file and reads it back, which has to be allowed and to say the same, byte for byte.</summary>

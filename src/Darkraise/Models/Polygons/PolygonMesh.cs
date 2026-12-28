@@ -51,6 +51,9 @@ public sealed class PolygonMesh
     /// <summary>The empty nodes that hang on the mesh.</summary>
     public IReadOnlyList<PolygonNode> Nodes { get; init; } = [];
 
+    /// <summary>The bones and the weights of the points, or null for a mesh that nothing bends.</summary>
+    public PolygonSkin? Skin { get; init; }
+
     /// <summary>
     /// The mesh of the opened file each face came from, or empty when all are of one. <see cref="PolygonMeasures"/> takes
     /// each by itself. A step that takes, joins or cuts faces keeps it; one that makes others, as soften and reduce, forgets it.
@@ -155,6 +158,8 @@ public sealed class PolygonMesh
         Need(Colours.All(layer => layer.Values.Length == corners), nameof(Colours), "a layer has one value for each corner");
         Need(Normals.Length == 0 || Normals.Length == corners, nameof(Normals), "one for each corner, or none");
         Need(Marks.All(mark => mark.Faces.Length == Sizes.Length), nameof(Marks), "a mark has one flag for each face");
+        if (Skin?.Wrong(Points.Length) is string wrong)
+            Need(false, nameof(Skin), wrong);
 
         static void Need(bool holds, string where, string what)
         {

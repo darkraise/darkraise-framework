@@ -1,0 +1,178 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Darkraise.Imaging;
+
+namespace Darkraise.Models.Polygons;
+
+/// <summary>A bone of a <see cref="PolygonSkin"/>, where it is at rest.</summary>
+/// <param name="Name">Its name, which no other bone has.</param>
+/// <param name="Parent">The number of the bone it hangs on, or -1.</param>
+/// <param name="Place">Where its joint is, in the mesh's metres.</param>
+/// <param name="Turn">How it is turned in the mesh's space, not against its parent.</param>
+[Experimental("DRMODEL001")]
+public sealed record PolygonBone(string Name, int Parent, Vector3 Place, Quaternion Turn);
+
+/// <summary>The bones of a <see cref="PolygonMesh"/> at rest, and how much each point goes with which.</summary>
+[Experimental("DRMODEL001")]
+public sealed class PolygonSkin
+{
+    /// <summary>The bones; one may stand before the one it hangs on.</summary>
+    public required IReadOnlyList<PolygonBone> Bones { get; init; }
+
+    /// <summary>
+    /// For each point of the mesh up to four bones and their weights, which sum to 1, or no weight at all for a point that no
+    /// bone moves.
+    /// </summary>
+    public required ReadOnlyMemory<JointInfluences> Weights { get; init; }
+
+    /// <summary>How far the weights of a point may be from 1 together.</summary>
+    internal const float Off = 0.001f;
+
+    /// <summary>How many points no bone moves.</summary>
+    internal int Unweighted
+    {
+        get
+        {
+            int count = 0;
+            foreach (JointInfluences at in Weights.Span)
+                count += at.Weights == Vector4.Zero ? 1 : 0;
+            return count;
+        }
+    }
+
+    /// <summary>What does not fit in these bones and weights, or null.</summary>
+    /// <param name="points">How many points the mesh has.</param>
+    internal string? Wrong(int points)
+    {
+        if (Bones.Count == 0)
+            return "one bone at least is needed";
+        if (WrongBone(Bones) is (int bone, string what))
+            return $"bone {bone} {what}";
+        if (Weights.Length != points)
+            return $"the mesh has {points} points, here are the weights of {Weights.Length}";
+        for (int point = 0; point < points; point++)
+        {
+            if (WrongWeights(Weights.Span[point], Bones.Count) is string wrong)
+                return $"point {point} {wrong}";
+        }
+
+        return null;
+    }
+
+    /// <summary>The first bone that is wrong and what is wrong with it, or null.</summary>
+    internal static (int Bone, string What)? WrongBone(IReadOnlyList<PolygonBone> bones)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < bones.Count; i++)
+        {
+            PolygonBone bone = bones[i];
+            if (string.IsNullOrEmpty(bone.Name) || !names.Add(bone.Name))
+                return (i, "has no name of its own");
+            if (bone.Parent < -1 || bone.Parent >= bones.Count)
+                return (i, $"hangs on bone {bone.Parent}, which is not there");
+            Vector3 far = Vector3.Abs(bone.Place);
+            if (!(MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= PolygonMeshFile.Largest))
+                return (i, "lies nowhere, or too far out");
+            if (!(MathF.Abs(bone.Turn.LengthSquared() - 1) <= 0.01f))
+                return (i, "has a turn that is none");
+        }
+
+        int[] order = ParentsFirst(bones);
+        if (order.Length == bones.Count)
+            return null;
+        int loop = Enumerable.Range(0, bones.Count).Except(order).First();
+        return (loop, "hangs on itself over its parents");
+    }
+
+    /// <summary>What is wrong with the weights of a point, or null.</summary>
+    internal static string? WrongWeights(JointInfluences at, int bones)
+    {
+        Vector4 weights = at.Weights;
+        float sum = weights.X + weights.Y + weights.Z + weights.W;
+        if (!(Vector4.Min(weights, Vector4.Zero) == Vector4.Zero && sum <= 1 + Off))
+            return "has a weight that is no number from 0 to 1, or more than 1 together";
+        if (sum < 1 - Off && weights != Vector4.Zero)
+            return "has weights that do not sum to 1";
+        return Math.Max(Math.Max(at.Joint0, at.Joint1), Math.Max(at.Joint2, at.Joint3)) >= bones
+            ? "goes with a bone that is not there"
+            : null;
+    }
+
+    /// <summary>The numbers of the bones, each after the one it hangs on; those of a loop, and what hangs on it, are left out.</summary>
+    internal static int[] ParentsFirst(IReadOnlyList<PolygonBone> bones)
+    {
+        var under = new List<int>[bones.Count];
+        var order = new List<int>(bones.Count);
+        for (int i = 0; i < bones.Count; i++)
+        {
+            int parent = bones[i].Parent;
+            if (parent < 0)
+                order.Add(i);
+            else
+                (under[parent] ??= []).Add(i);
+        }
+
+        for (int next = 0; next < order.Count; next++)
+        {
+            if (under[order[next]] is List<int> children)
+                order.AddRange(children);
+        }
+
+        return [.. order];
+    }
+
+    /// <summary>The same bones with the weights of other points.</summary>
+    internal PolygonSkin With(ReadOnlyMemory<JointInfluences> weights) => new() { Bones = Bones, Weights = weights };
+}
+
+/// <summary>
+/// Adds the weights of several points up to those of one: the four strongest bones, the strongest first and of equal ones the
+/// lower number, summing to 1.
+/// </summary>
+internal sealed class SkinMix
+{
+    private readonly List<(ushort Bone, double Weight)> _sum = [];
+
+    /// <summary>Takes the weights of a point, <paramref name="share"/> times.</summary>
+    public void Add(JointInfluences at, double share = 1)
+    {
+        Add(at.Joint0, at.Weights.X * share);
+        Add(at.Joint1, at.Weights.Y * share);
+        Add(at.Joint2, at.Weights.Z * share);
+        Add(at.Joint3, at.Weights.W * share);
+    }
+
+    /// <summary>Takes the weight of one bone; what is no number above 0 counts for nothing.</summary>
+    public void Add(ushort bone, double weight)
+    {
+        if (!(weight > 0) || double.IsInfinity(weight))
+            return;
+        foreach (ref (ushort Bone, double Weight) one in CollectionsMarshal.AsSpan(_sum))
+        {
+            if (one.Bone == bone)
+            {
+                one.Weight += weight;
+                return;
+            }
+        }
+
+        _sum.Add((bone, weight));
+    }
+
+    /// <summary>What was added since the last call, or no weight at all when that was nothing.</summary>
+    public JointInfluences Take()
+    {
+        _sum.Sort(static (a, b) => a.Weight != b.Weight ? b.Weight.CompareTo(a.Weight) : a.Bone.CompareTo(b.Bone));
+        double all = 0;
+        for (int i = 0; i < Math.Min(4, _sum.Count); i++)
+            all += _sum[i].Weight;
+        (ushort Bone, float Weight) At(int i) => i < _sum.Count ? (_sum[i].Bone, (float)(_sum[i].Weight / all)) : default;
+        (ushort a, float w) = At(0);
+        (ushort b, float x) = At(1);
+        (ushort c, float y) = At(2);
+        (ushort d, float z) = At(3);
+        _sum.Clear();
+        return new JointInfluences(a, b, c, d, new Vector4(w, x, y, z));
+    }
+}

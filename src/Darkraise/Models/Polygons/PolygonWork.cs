@@ -33,6 +33,8 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
         ArgumentNullException.ThrowIfNull(step);
         try
         {
+            if (Mesh.Skin is not null)
+                throw new MalformedFileException("the mesh has bones, and this step cannot keep them yet");
             step.Do(this, cancellationToken);
         }
         catch (ModelLimitExceededException e)

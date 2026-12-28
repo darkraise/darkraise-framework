@@ -14,26 +14,33 @@ public static class PolygonModel
     /// <summary>
     /// Makes one mesh of all that the model draws at rest: metres, Z up, in triangles. Vertices on one place become one
     /// point; their UVs, colours and normals stay with the corners. Materials that a face has come along, with the pictures
-    /// of their colour and bumps. Skeletons, clips and nodes without a mesh do not.
+    /// of their colour and bumps, and so do the bones of its skins with the weights of each point. Clips do not, nor nodes
+    /// that are no bones and have no mesh.
     /// </summary>
     /// <param name="model">The model.</param>
     /// <param name="name">The mesh's name.</param>
     /// <param name="limits">The limits to hold; <see cref="PolygonLimits.Default"/> when null.</param>
+    /// <param name="options">How it is opened; as the text above says when null.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The mesh.</returns>
     /// <exception cref="ModelLimitExceededException">The model has more than is allowed.</exception>
-    /// <exception cref="MalformedFileException">The model has no face, or a vertex that is nowhere.</exception>
+    /// <exception cref="MalformedFileException">
+    /// The model has no face, a vertex or a bone that is nowhere, or no mesh of a name that is to stay out.
+    /// </exception>
     public static PolygonMesh Open(
         Model model,
         string name = "mesh",
         PolygonLimits? limits = null,
+        PolygonModelOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentException.ThrowIfNullOrEmpty(name);
         cancellationToken.ThrowIfCancellationRequested();
-        return new Opening(model, limits ?? PolygonLimits.Default, cancellationToken).Run(name);
+        return new Opening(model, limits ?? PolygonLimits.Default, options ?? new PolygonModelOptions(), cancellationToken).Run(
+            name
+        );
     }
 
     /// <summary>A name as a mesh file takes one, or <paramref name="other"/> when nothing is left of it.</summary>
@@ -51,10 +58,11 @@ public static class PolygonModel
         MeshPrimitive Primitive,
         Placement Placement,
         ReadOnlyMemory<JointInfluences> Influences,
-        int Mesh
+        int Mesh,
+        int Node
     );
 
-    private sealed class Opening(Model model, PolygonLimits limits, CancellationToken cancellation)
+    private sealed class Opening(Model model, PolygonLimits limits, PolygonModelOptions options, CancellationToken cancellation)
     {
         private readonly Dictionary<Vector3, int> _pointAt = [];
         private readonly List<Vector3> _points = [];
@@ -67,6 +75,12 @@ public static class PolygonModel
         private readonly List<PolygonMaterial> _materials = [];
         private readonly HashSet<string> _materialNames = new(StringComparer.Ordinal);
         private readonly List<int> _used = [];
+
+        // Null for a model without bones. Then for each vertex that became a point, or part of one, that point and its weights.
+        private ModelBones? _bones;
+        private readonly Dictionary<int, int[]> _boneOfJoint = [];
+        private readonly List<(int Point, JointInfluences Weights)> _weights = [];
+        private readonly SkinMix _mix = new();
 
         // For each vertex of the primitive in hand its place, and its point; only those of its faces are written and cleared.
         private Vector3[] _places = [];
@@ -101,6 +115,7 @@ public static class PolygonModel
                 Uvs = [.. _uvs.Select((values, i) => new PolygonLayer<Vector2>(i == 0 ? "UVMap" : $"UV{i}", values.ToArray()))],
                 Colours = colours ? [new PolygonLayer<Vector4>("Colour", _colours.ToArray())] : [],
                 Normals = _normals.ToArray(),
+                Skin = _bones is null ? null : new PolygonSkin { Bones = _bones.Bones, Weights = WeightsOfPoints() },
             };
         }
 
@@ -114,8 +129,11 @@ public static class PolygonModel
             // Asked once, however many nodes a skin or a mesh has: both answers go over all its joints or vertices.
             var jointsOf = new Dictionary<int, Matrix4x4[]?>();
             var jointsAskedBy = new Dictionary<MeshPrimitive, int>();
+            var left = new HashSet<string>(StringComparer.Ordinal);
             foreach ((int node, ModelMesh mesh, _) in ModelScene.Instances(model, cancellation))
             {
+                if (IsLeft(model.Nodes[node].Name) | IsLeft(mesh.Name))
+                    continue;
                 int skin = model.Nodes[node].Skin ?? -1;
                 if (!jointsOf.TryGetValue(skin, out Matrix4x4[]? joints))
                     jointsOf[skin] = joints = Placement.Of(model, node, world).Joints;
@@ -128,13 +146,26 @@ public static class PolygonModel
                     if (joints is not null && !jointsAskedBy.TryGetValue(primitive, out asked))
                         jointsAskedBy[primitive] = asked = JointsAskedBy(primitive);
                     bool moves = joints is not null && asked <= joints.Length;
-                    drawn.Add(new Drawn(primitive, placement, moves ? primitive.Influences : default, meshes));
+                    drawn.Add(new Drawn(primitive, placement, moves ? primitive.Influences : default, meshes, node));
                 }
 
                 meshes++;
             }
 
+            if (options.Leave.FirstOrDefault(name => !left.Contains(name)) is string missing)
+                throw new MalformedFileException($"the model draws no mesh of the name '{missing}', which is to stay out");
+            int[] skins = [.. jointsOf.Where(one => one.Value is not null).Select(one => one.Key)];
+            if (skins.Length > 0 && ModelBones.Find(model, skins, world, limits) is { Bones.Count: > 0 } bones)
+                _bones = bones;
             return drawn;
+
+            bool IsLeft(string? name)
+            {
+                if (name is null || !options.Leave.Contains(name))
+                    return false;
+                left.Add(name);
+                return true;
+            }
         }
 
         /// <summary>How many joints a skin needs for a primitive's influences; more than any has when they do not fit it.</summary>
@@ -242,20 +273,98 @@ public static class PolygonModel
                     _pointOf[a] = _pointOf[b] = _pointOf[c] = Shown;
             }
 
+            Func<int, JointInfluences>? weigh = _bones is null ? null : WeightsBy(drawn, _bones);
             _used.Sort();
             foreach (int vertex in _used)
             {
                 if (_pointOf[vertex] != Shown)
                     continue;
-                ref int point = ref CollectionsMarshal.GetValueRefOrAddDefault(_pointAt, _places[vertex], out bool there);
-                if (!there)
+                _pointOf[vertex] = PointAt(_places[vertex]);
+                if (weigh is not null)
+                    _weights.Add((_pointOf[vertex], weigh(vertex)));
+            }
+        }
+
+        private int PointAt(Vector3 place)
+        {
+            if (!options.Apart)
+            {
+                ref int point = ref CollectionsMarshal.GetValueRefOrAddDefault(_pointAt, place, out bool there);
+                if (there)
+                    return point;
+                point = _points.Count;
+            }
+
+            _points.Add(place);
+            return _points.Count - 1;
+        }
+
+        /// <summary>
+        /// The weights of a vertex in the bones of the mesh. One that its node places goes with the bone that node hangs on.
+        /// </summary>
+        private Func<int, JointInfluences> WeightsBy(Drawn drawn, ModelBones bones)
+        {
+            if (drawn.Influences.IsEmpty)
+            {
+                int bone = bones.Of(drawn.Node);
+                JointInfluences whole = bone < 0 ? default : new JointInfluences((ushort)bone, 0, 0, 0, Vector4.UnitX);
+                return _ => whole;
+            }
+
+            int skin = model.Nodes[drawn.Node].Skin!.Value;
+            if (!_boneOfJoint.TryGetValue(skin, out int[]? boneOf))
+                _boneOfJoint[skin] = boneOf = [
+                    .. model.Skins[skin].Joints.Select(joint => ModelBones.IsItsMesh(model, joint, skin) ? -1 : bones.Of(joint)),
+                ];
+            return vertex =>
+            {
+                JointInfluences at = drawn.Influences.Span[vertex];
+                (int a, int b, int c, int d) = (boneOf[at.Joint0], boneOf[at.Joint1], boneOf[at.Joint2], boneOf[at.Joint3]);
+                if ((a | b | c | d) >= 0)
                 {
-                    point = _points.Count;
-                    _points.Add(_places[vertex]);
+                    var here = new JointInfluences((ushort)a, (ushort)b, (ushort)c, (ushort)d, at.Weights);
+                    if (PolygonSkin.WrongWeights(here, bones.Bones.Count) is null)
+                        return here;
                 }
 
-                _pointOf[vertex] = point;
+                Add(a, at.Weights.X);
+                Add(b, at.Weights.Y);
+                Add(c, at.Weights.Z);
+                Add(d, at.Weights.W);
+                return _mix.Take();
+            };
+
+            void Add(int bone, float weight)
+            {
+                if (bone >= 0)
+                    _mix.Add((ushort)bone, weight);
             }
+        }
+
+        /// <summary>The weights of each point: those of its vertices, or their mean where they are not the same.</summary>
+        private JointInfluences[] WeightsOfPoints()
+        {
+            var weights = new JointInfluences[_points.Count];
+            int[] vertices = new int[_points.Count];
+            var other = new Dictionary<int, List<JointInfluences>>();
+            foreach ((int point, JointInfluences at) in _weights)
+            {
+                if (vertices[point]++ == 0)
+                    weights[point] = at;
+                else if (other.TryGetValue(point, out List<JointInfluences>? more))
+                    more.Add(at);
+                else if (at != weights[point])
+                    other[point] = [.. Enumerable.Repeat(weights[point], vertices[point] - 1), at];
+            }
+
+            foreach ((int point, List<JointInfluences> all) in other)
+            {
+                foreach (JointInfluences at in all)
+                    _mix.Add(at);
+                weights[point] = _mix.Take();
+            }
+
+            return weights;
         }
 
         private bool HasSurface(int a, int b, int c) =>

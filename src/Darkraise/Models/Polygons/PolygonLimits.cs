@@ -36,6 +36,9 @@ public sealed record PolygonLimits
     /// <summary>The most nodes.</summary>
     public int MaxNodes { get; init; } = 4_096;
 
+    /// <summary>The most bones of a <see cref="PolygonSkin"/>.</summary>
+    public int MaxBones { get; init; } = 512;
+
     /// <summary>The most steps of a file.</summary>
     public int MaxSteps { get; init; } = 16;
 

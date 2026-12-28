@@ -300,7 +300,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 )
                 .Select(note => note.Message)
                 .Distinct();
-            return (PolygonModel.Open(model, name, limits, cancellationToken), [.. read], [.. notes]);
+            return (PolygonModel.Open(model, name, limits, cancellationToken: cancellationToken), [.. read], [.. notes]);
         }
         catch (ModelLimitExceededException e)
         {
