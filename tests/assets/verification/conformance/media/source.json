@@ -3,6 +3,6 @@
   "ffmpeg": "7.1.5-0+deb13u1",
   "licence": "Made by the generator from FFmpeg's own test pictures and tones",
   "sha256": {
-    "cases/media.zip": "2bcfc1818079896157c03b0a7e7a0e4f3308df7d15b931a53b230c2e61541201"
+    "cases/media.zip": "d8b46c0a25f5ff3bc75708766327094e6eebfd90f66ec08e3522070a8c56174d"
   }
 }

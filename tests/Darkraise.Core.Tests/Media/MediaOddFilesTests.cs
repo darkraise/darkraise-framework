@@ -133,6 +133,24 @@ public class MediaOddFilesTests
     }
 
     [Fact]
+    public void Headers_that_come_back_are_written_once()
+    {
+        SampleTrack track = SampleTracks.Create(MediaCodecs.H264);
+        byte[] first = track.Track.CodecData.ToArray(),
+            other = [.. first];
+        other[^5] ^= 1;
+        MediaPacket[] packets = [.. track.Packets.Select((packet, i) => packet with { CodecData = i % 2 == 0 ? first : other })];
+
+        byte[] file = SampleTracks.Write(MediaFormat.Mp4, null, track with { Packets = packets });
+
+        Assert.Equal(2, file.AsSpan().Count("avcC"u8));
+        List<MediaPacket> read = ReadAll(file);
+        Assert.True(read[0].CodecData.IsEmpty);
+        for (int i = 1; i < read.Count; i++)
+            Assert.True(read[i].CodecData.Span.SequenceEqual(i % 2 == 0 ? first : other), $"Packet {i} has others.");
+    }
+
+    [Fact]
     public void A_name_may_be_followed_by_a_number_that_begins_no_box()
     {
         SampleTrack sound = SampleTracks.Create(MediaCodecs.Aac);
@@ -292,6 +310,7 @@ public class MediaOddFilesTests
     [InlineData("060501FF060184", true)]
     [InlineData("0605020102", false)]
     [InlineData("06FF05000601", false)]
+    [InlineData("0605FF060184", false)]
     public void A_point_to_begin_at_need_not_be_the_first_message(string unit, bool isKey)
     {
         var stream = new TsStream(new TsStreamInfo(256, MediaKind.Video, MediaCodecs.H264, null, 0));

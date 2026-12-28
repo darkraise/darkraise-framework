@@ -894,7 +894,7 @@ all of it, and checks of rewritten copies that they have the new tags and the sa
 
 `media/cases/media.zip` holds 43 small files of MP4, Matroska, transport streams, Ogg and IVF that FFmpeg 7.1 writes from its own test
 pictures and tones, a chained Ogg file, and `cases.json`: the tracks and packets that ffprobe finds, with their times, keys, sizes
-and MD5. `MediaConformanceTests` compares what the reader finds, and copies each file into every container that can hold it.
+and SHA-256. `MediaConformanceTests` compares what the reader finds, and copies each file into every container that can hold it.
 `tools/conformance/media_generate.py` writes the archive and says where ffprobe's answer is changed and why. With
 `DARKRAISE_MEDIA_DIR` naming a folder the test writes the copies there, and `media_generate.py --check <folder>` decodes each with
 FFmpeg beside its source and exits 1 when pictures or sound differ.

@@ -100,7 +100,7 @@ def make(folder: Path) -> None:
 
 
 def probe(file: Path) -> dict:
-    parts = ["-show_packets", "-show_streams", "-show_format", "-show_data_hash", "MD5", "-of", "json"]
+    parts = ["-show_packets", "-show_streams", "-show_format", "-show_data_hash", "SHA256", "-of", "json"]
     return json.loads(run("ffprobe", "-v", "error", *parts, str(file)))
 
 
@@ -117,7 +117,7 @@ def expect(name: str, folder: Path) -> dict:
         for one in data["packets"]:
             if one["stream_index"] != stream["index"]:
                 continue
-            key, size, digest = "K" in one["flags"], int(one["size"]), one["data_hash"][4:]
+            key, size, digest = "K" in one["flags"], int(one["size"]), one["data_hash"].split(":")[1]
             # An empty text only tells that none is shown.
             if codec == "mov_text" and size == 2:
                 continue

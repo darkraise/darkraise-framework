@@ -116,7 +116,7 @@ public sealed class MediaConformanceTests
                 : $"{own.Length} packets, {own.Count(packet => packet.IsKey)} keys, ",
             hash = format == MediaFormat.MpegTs && one.Kind == MediaKind.Video
                 ? ""
-                : Convert.ToHexString(MD5.HashData([.. own.SelectMany(packet => packet.Data.ToArray())]));
+                : Convert.ToHexString(SHA256.HashData([.. own.SelectMany(packet => packet.Data.ToArray())]));
         // Nothing is heard of the first packet of Vorbis, so its time does not count.
         long[] times = [.. own.Skip(one.Codec == MediaCodecs.Vorbis ? 1 : 0).Select(packet => packet.Time)];
         double seconds =
@@ -152,7 +152,7 @@ public sealed class MediaConformanceTests
             for (int j = 0; j < packets.Length; j++)
             {
                 MediaPacket packet = packets[j];
-                string hash = Convert.ToHexStringLower(MD5.HashData(packet.Data.Span));
+                string hash = Convert.ToHexStringLower(SHA256.HashData(packet.Data.Span));
                 if (
                     !IsNear(others[j][0], packet.Time)
                     || !IsNear(others[j][1], packet.DecodeTime)
