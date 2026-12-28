@@ -131,7 +131,7 @@ internal static class Vp9ForwardTransforms
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void Transpose(Span<Vector256<float>> rows)
+    internal static void Transpose(Span<Vector256<float>> rows)
     {
         rows = rows[..Eight];
         // Exchanges places that are one, two and four apart.

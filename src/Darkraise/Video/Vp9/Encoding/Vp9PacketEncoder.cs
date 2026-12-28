@@ -25,14 +25,14 @@ internal sealed class Vp9PacketEncoder(Vp9EncoderOptions options, int width, int
             Track.Height,
             new Vp9Format(options.BitDepth, true, true),
             color,
-            new Vp9VideoSettings
+            options.Effort == VideoEncodeEffort.Fast ? Vp9SearchDepth.Fast : new Vp9SearchDepth(),
+            new GroupSettings
             {
                 // Step 0 would be for pictures that are kept exactly.
                 Step = Math.Clamp(255 - (int)Math.Round(options.Quality * 2.55), 1, 255),
                 BitsPerSecond = options.BitRate ?? 0,
                 KeyInterval = Math.Max(Unit.FromTimeSpan(options.KeyInterval), 1),
                 Second = Unit.Denominator,
-                Depth = options.Effort == VideoEncodeEffort.Fast ? Vp9SearchDepth.Fast : new Vp9SearchDepth(),
                 Threads = options.ThreadCount,
             }
         );
@@ -52,7 +52,7 @@ internal sealed class Vp9PacketEncoder(Vp9EncoderOptions options, int width, int
 
     private void Drain()
     {
-        while (_encoder is not null && _encoder.TryTake(out Vp9Packet packet))
+        while (_encoder is not null && _encoder.TryTake(out EncodedPacket packet))
             Add(packet.Data, packet.Time, packet.Duration, packet.IsKey);
     }
 }

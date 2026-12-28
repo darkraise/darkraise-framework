@@ -144,17 +144,6 @@ internal sealed class Vp9FrameEncoder
     /// <summary>The sizes of the steps between values.</summary>
     internal static ReadOnlySpan<short> StepsOf(int depth) => depth == 8 ? Vp9Tables.Ac8 : Vp9Tables.Ac10;
 
-    /// <summary>Finds the first step that is as large.</summary>
-    internal static int StepOf(double size, int depth)
-    {
-        // The first is for pictures that are kept exactly, with transforms of their own.
-        int step = 1;
-        ReadOnlySpan<short> steps = StepsOf(depth);
-        while (step < 255 && steps[step] < size)
-            step++;
-        return step;
-    }
-
     private void Keep(Vp9Reference made)
     {
         Made = made;
@@ -175,7 +164,7 @@ internal sealed class Vp9FrameEncoder
         }
     }
 
-    // A square needs those to its left, above it, and above and to the right. So one row follows the other at a distance.
+    // A square needs those to its left and above it. So one row follows the other.
     private void Search(Picture<ushort> source, Vp9FramePlan plan)
     {
         Vp9Header header = _frame.Header;
