@@ -188,6 +188,12 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
                 ClipTo(context, Snap(clip.Bounds), clip.Radii);
                 Narrow(clip.Bounds);
                 break;
+            case PushTextClipItem text:
+                groups.Push(new Group(context.SaveState(), null, false, _cull, _culling, _transform));
+                Narrow(text.Bounds);
+                if (Visible(text.Bounds))
+                    ClipToText(context, text.Shapes);
+                break;
             case PushScrollItem scroll:
                 bool last = scroll.Element is null || _lastScrollGroup[scroll.Element] == index;
                 groups.Push(new Group(context.SaveState(), last ? scroll : null, false, _cull, _culling, _transform));

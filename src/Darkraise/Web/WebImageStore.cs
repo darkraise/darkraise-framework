@@ -293,7 +293,7 @@ public sealed class WebImageStore
         {
             switch (item)
             {
-                case PushClipItem or PushScrollItem or PushOpacityItem:
+                case PushClipItem or PushTextClipItem or PushScrollItem or PushOpacityItem:
                     outer.Push(transform);
                     break;
                 case PushTransformItem push:

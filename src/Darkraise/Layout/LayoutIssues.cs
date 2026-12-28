@@ -18,9 +18,6 @@ internal enum LayoutIssueKind : byte
     // Spanning cells past LayoutLimits.MaxTableSpanArea slots in the document: the rest span one slot.
     TableSpans,
 
-    // A background clipped to the text: the text takes the background's average colour instead.
-    BackgroundClipText,
-
     // A gradient with more than LayoutLimits.MaxGradientStops colour stops: the rest are left out.
     GradientStops,
 

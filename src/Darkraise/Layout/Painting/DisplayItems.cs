@@ -546,6 +546,22 @@ public enum GaugeLevel
     Poor,
 }
 
+/// <summary>
+/// Starts a clip to text, for a background layer with <c>background-clip: text</c>: until the matching
+/// <see cref="PopItem"/>, nothing is drawn outside the letters and lines of <see cref="Shapes"/>, whatever their colours.
+/// </summary>
+public sealed class PushTextClipItem : DisplayItem
+{
+    internal PushTextClipItem(HtmlElement? element, DisplayRect bounds, IReadOnlyList<DisplayItem> shapes)
+        : base(element) => (Bounds, Shapes) = (bounds, shapes);
+
+    /// <summary>The box of the background.</summary>
+    public DisplayRect Bounds { get; }
+
+    /// <summary>The <see cref="TextRunItem"/>s and <see cref="DecorationItem"/>s inside the box, which the list draws later.</summary>
+    public IReadOnlyList<DisplayItem> Shapes { get; }
+}
+
 /// <summary>Starts a clip: until the matching <see cref="PopItem"/>, nothing is drawn outside the rounded rectangle.</summary>
 public sealed class PushClipItem : DisplayItem
 {

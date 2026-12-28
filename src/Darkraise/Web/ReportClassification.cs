@@ -103,10 +103,6 @@ internal static class ReportClassification
                 PageIssueKind.Limit,
                 "The page's tables have too many spanned cells: the rest span one row and column."
             ),
-            LayoutIssueKind.BackgroundClipText => (
-                PageIssueKind.Css,
-                "background-clip: text is not supported yet: the text is drawn in the background's average colour."
-            ),
             LayoutIssueKind.GradientStops => (
                 PageIssueKind.Limit,
                 string.Create(

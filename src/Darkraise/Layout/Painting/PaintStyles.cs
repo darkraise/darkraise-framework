@@ -76,8 +76,6 @@ internal static class PaintStyles
     internal static bool HasBackground(this ComputedStyle style) =>
         !style.Color(BackgroundColor).IsTransparent || style.Layers(BackgroundImage).Any(image => image is not CssKeyword);
 
-    internal static bool ClipsBackgroundToText(this ComputedStyle style) => style.Layers(BackgroundClip).Any(IsTextClip);
-
     internal static bool IsTextClip(CssValue clip) => clip is CssKeyword { Name: "text" };
 
     internal static DisplayColor Color(this ComputedStyle style, CssProperty property) =>

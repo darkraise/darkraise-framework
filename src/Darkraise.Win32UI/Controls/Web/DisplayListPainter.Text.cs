@@ -1,6 +1,7 @@
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Color = Darkraise.Win32UI.Graphics.Color;
 
 namespace Darkraise.Win32UI.Controls.Web;
@@ -8,6 +9,7 @@ namespace Darkraise.Win32UI.Controls.Web;
 internal sealed partial class DisplayListPainter
 {
     private readonly Dictionary<RunKey, RunEntry> _runs = [];
+    private readonly Dictionary<RunKey, TextOutline> _outlines = [];
 
     private sealed class RunEntry(TextPiece[] chunks)
     {
@@ -160,6 +162,40 @@ internal sealed partial class DisplayListPainter
         return chunks;
     }
 
+    // Clips to letters and lines, each placed as it is drawn. A colour glyph shows through its plain outline.
+    private void ClipToText(IDrawingContext context, IReadOnlyList<DisplayItem> shapes)
+    {
+        using IPathBuilder path = context.CreatePath();
+        path.FillByWinding();
+        foreach (DisplayItem shape in shapes)
+        {
+            if (shape is DecorationItem { Bounds: var line })
+                AddBox(path, line with { Y = Snap(line.Y) }, default);
+            else if (shape is TextRunItem run && OutlineOf(run) is { } outline)
+                outline.AddTo(path, run.X, SnapBaseline(run.Baseline, _measurer.FontOf(run.Font).Size));
+        }
+        context.SetClipPath(path);
+    }
+
+    private TextOutline? OutlineOf(TextRunItem run)
+    {
+        WebTextFont font = _measurer.FontOf(run.Font);
+        if (run.Text.Length == 0 || run.Advances.Count < run.Text.Length || !Draws(font.Size))
+            return null;
+        var key = new RunKey(run.Text, run.Font.Value, run.Advances);
+        if (!_outlines.TryGetValue(key, out TextOutline? outline))
+        {
+            outline = new TextOutline();
+            // A host's measurer may know no outlines; the letters drawn have some.
+            if (!_measurer.TryWriteOutline(run.Font, run.Text, run.Advances, outline) && _shaper is not null)
+                foreach (TextPiece piece in Shaped(run.Text, run.Font, font, run.Advances))
+                    GlyphOutlines.Write(piece.Text, new MovedOutline(outline, piece.Offset));
+            _outlines[key.Stored()] = outline;
+        }
+        outline.LastUsed = _frame;
+        return outline;
+    }
+
     // Drops what the last two frames did not draw.
     private void Evict()
     {
@@ -169,6 +205,8 @@ internal sealed partial class DisplayListPainter
             entry.Dispose();
             _runs.Remove(key);
         }
+        foreach (RunKey key in _outlines.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
+            _outlines.Remove(key);
         foreach (long version in _pixels.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
             _pixels.Remove(version);
         foreach (string key in _gradients.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())

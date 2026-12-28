@@ -665,14 +665,9 @@ public sealed class PaintedContentTests
         Assert.Equal(FormFieldKind.TextField, Paint.Single<FormFieldItem>(list, "t").Kind);
     }
 
-    // Letters are not clipped out of a background: text that would let it through takes its average colour instead.
-    [Theory]
-    [InlineData("background:linear-gradient(red, blue);color:transparent", 0.5f, 0, 0.5f, 1)]
-    [InlineData("background:linear-gradient(red, blue);color:rgb(0 255 0 / 0.5)", 0.25f, 0.5f, 0.25f, 1)]
-    [InlineData("background:linear-gradient(red, blue);color:lime", 0, 1, 0, 1)]
-    [InlineData("background:blue;color:transparent", 0, 0, 1, 1)]
-    [InlineData("background:linear-gradient(red, red), blue;color:transparent", 1, 0, 0, 1)]
-    public void Text_over_a_background_clipped_to_it_takes_its_colour(string style, float r, float g, float b, float a)
+    // The background shows through the letters and lines of the box's own content, which keep their own colour.
+    [Fact]
+    public void A_background_clipped_to_text_is_drawn_through_the_text()
     {
         string[] shapes =
         [
@@ -685,31 +680,52 @@ public sealed class PaintedContentTests
         foreach (string shape in shapes)
         {
             (_, DocumentLayout layout) = WebUnitLayout.Load(
-                string.Format(null, shape, style + ";background-clip:text;text-decoration:underline") + "<p>after</p>"
+                string.Format(
+                    null,
+                    shape,
+                    "background:linear-gradient(red, blue) lime;color:transparent;background-clip:text;text-decoration:underline"
+                ) + "<p>after</p>"
             );
             DisplayList list = layout.Paint();
-            Assert.DoesNotContain(list.Items, item => item.Element?.Id == "h" && item is FillItem or GradientItem);
-            var expected = new DisplayColor(r, g, b, a);
-            AssertColor(expected, list.Items.OfType<TextRunItem>().Single(run => run.Text == "x").Color);
-            Assert.All(list.Items.OfType<DecorationItem>(), line => AssertColor(expected, line.Color));
-            TextRunItem after = list.Items.OfType<TextRunItem>().Single(run => run.Text == "after");
-            Assert.Equal(new DisplayColor(0, 0, 0, 1), after.Color);
-            Assert.Equal(LayoutIssueKind.BackgroundClipText, Assert.Single(layout.Issues).Kind);
+            string[] kinds = [.. list.Items.Where(item => item.Element?.Id == "h").Take(4).Select(item => item.GetType().Name)];
+            Assert.Equal(["PushTextClipItem", "FillItem", "PushTextClipItem", "GradientItem"], kinds);
+            Assert.Equal(2, list.Items.Count(item => item is PopItem));
+            foreach (PushTextClipItem clip in list.Items.OfType<PushTextClipItem>())
+            {
+                Assert.Equal("x", Assert.Single(clip.Shapes.OfType<TextRunItem>()).Text);
+                // An inline block takes no line from the box around it.
+                Assert.Equal(
+                    shape.Contains("inline-block", StringComparison.Ordinal) ? 0 : 1,
+                    clip.Shapes.OfType<DecorationItem>().Count()
+                );
+            }
+            Assert.True(list.Items.OfType<TextRunItem>().Single(run => run.Text == "x").Color.IsTransparent);
+            Assert.Empty(layout.Issues);
         }
     }
 
     [Fact]
-    public void Only_the_layers_clipped_to_text_are_left_out()
+    public void Only_the_layers_clipped_to_text_are_drawn_through_it()
     {
         (_, DocumentLayout layout) = WebUnitLayout.Load(
             "<div id=d style='color:transparent;background:linear-gradient(red, red), linear-gradient(blue, blue) lime;"
                 + "background-clip:text, padding-box'>x</div><div style='background-clip:text'>y</div>"
         );
         DisplayList list = layout.Paint();
-        Assert.Equal(new DisplayColor(0, 0, 1, 1), Paint.Single<GradientItem>(list, "d").Gradient.ColorAt(0));
-        Assert.Equal(new DisplayColor(0, 1, 0, 1), Paint.Single<FillItem>(list, "d").Color);
-        Assert.Equal(Red, Paint.Single<TextRunItem>(list, "d").Color);
-        Assert.Equal(1, Assert.Single(layout.Issues).Count);
+        Assert.Equal(
+            ["FillItem", "GradientItem", "PushTextClipItem", "GradientItem", "TextRunItem"],
+            list.Items.Where(item => item.Element?.Id == "d").Select(item => item.GetType().Name)
+        );
+    }
+
+    // Chrome shows nothing of a heading's gradient through a positioned span in it.
+    [Fact]
+    public void Text_painted_apart_from_its_box_lets_no_background_through()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<h1 id=h style='background:lime;background-clip:text'>a<span style='position:relative'>b</span></h1>"
+        );
+        Assert.Equal(["a"], Paint.Single<PushTextClipItem>(list, "h").Shapes.OfType<TextRunItem>().Select(run => run.Text));
     }
 
     private static void AssertColor(DisplayColor expected, DisplayColor actual)

@@ -67,8 +67,6 @@ internal sealed class BoxTreeBuilder(
         foreach (CssValue layer in style.Layers(PaintStyles.BackgroundImage))
             if (layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops })
                 Report(LayoutIssueKind.GradientStops, "background-image");
-        if (style.ClipsBackgroundToText() && style.HasBackground())
-            Report(LayoutIssueKind.BackgroundClipText, "background-clip: text");
     }
 
     // The decorating boxes a box's descendants see: an atomic inline starts afresh (CSS Text Decoration 3 §2.1).

@@ -1,0 +1,26 @@
+using Darkraise.Layout.Painting;
+using Darkraise.Win32UI.Graphics;
+using static Darkraise.Win32UI.Tests.WebViewPainting;
+
+namespace Darkraise.Win32UI.Tests;
+
+// A background with background-clip: text is drawn through the outlines of the letters. The box font's letters are
+// squares of an em, 0.8 of it above the baseline.
+public sealed class WebViewTextClipPainterTests
+{
+    [Fact]
+    public void A_background_clipped_to_text_is_clipped_to_the_letters()
+    {
+        using var page = new Page(
+            "<div style='font-size:20px;line-height:20px;color:transparent;background:blue;background-clip:text'>a b</div><p>c</p>"
+        );
+        RecordingDrawingContext context = page.Paint();
+
+        NearRect(new DisplayRect(0, 0, 60, 20), Assert.Single(context.PathClips));
+        (float X, float Y)[] corners = [.. Assert.Single(context.ClipPathPoints).Distinct()];
+        Assert.Equal(8, corners.Length);
+        Assert.Equal([0f, 20, 40, 60], corners.Select(point => point.X).Distinct().Order());
+        Assert.Contains(context.Rects, rect => rect.Color == Blue);
+        Assert.True(Assert.Single(context.PathClips).Sequence < context.Rects.First(rect => rect.Color == Blue).Sequence);
+    }
+}

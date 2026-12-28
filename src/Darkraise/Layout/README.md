@@ -245,7 +245,7 @@ z-index layers, its in-flow blocks' backgrounds and borders, its inline content 
 replaced content, and flex and grid items, each atomically), its positioned boxes and zero z-index layers in tree
 order, its positive z-index layers, and last its outlines. A stacking context comes from the root, a positioned box
 with a z-index, a fixed or sticky box, `opacity` below 1, a `transform` (or `translate`, `rotate`, `scale`),
-`clip-path`, or a z-index on a flex or grid item. Groups (`PushClipItem`, `PushScrollItem`, `PushOpacityItem`,
+`clip-path`, or a z-index on a flex or grid item. Groups (`PushClipItem`, `PushTextClipItem`, `PushScrollItem`, `PushOpacityItem`,
 `PushTransformItem`) open around what they apply to and close with a `PopItem`; a layer painted out of tree order gets
 the overflow clips of the ancestors its containing block chain passes through, so an absolutely positioned box escapes
 a clipping box that does not contain it, and a fixed box held by the viewport escapes all. The top layer (the modal dialogs
@@ -265,8 +265,9 @@ A text field, drop-down select or button whose border, background and `appearanc
 Chrome's own fill and thin rounded frame as its `FillItem` and `BorderItem`, not the border `getComputedStyle()` reports.
 A `box-shadow` ends that for a text field and a drop-down select, not for a button.
 The frame looks the same under the pointer, where Chrome darkens it.
-A `background-clip: text` layer is not drawn, since no item clips to letters: the text inside it is drawn in its own
-colour over the layer's average colour, and `DocumentLayout.Issues` reports it. `DisplayList.HitTest` answers the
+A `background-clip: text` layer stands in a `PushTextClipItem`, whose `Shapes` are the runs and lines of the box's own
+content; as in Chrome, those of descendants painted apart (positioned, transformed or translucent ones) let nothing
+through. `DisplayList.HitTest` answers the
 element at a point as `elementFromPoint` does, through the same clips and transforms, leaving out `visibility: hidden`
 and `pointer-events: none`.
 
@@ -305,7 +306,7 @@ foreach (DisplayItem item in list.Items)
 {
     switch (item)
     {
-        case PushClipItem or PushScrollItem or PushOpacityItem or PushTransformItem:
+        case PushClipItem or PushTextClipItem or PushScrollItem or PushOpacityItem or PushTransformItem:
             open.Push(item);
             break;
         case PopItem:
