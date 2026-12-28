@@ -213,3 +213,20 @@ console.log(sloppy());
 function* fibonacci() { let [a, b] = [0, 1]; for (;;) { yield a; [a, b] = [b, a + b]; } }
 function* take(it, n) { for (const x of it) { if (n-- <= 0) return; yield x; } }
 console.log([...take(fibonacci(), 15)].join());
+// return() at a yield inside an expression: the finally blocks run without the operands it had.
+const ran = [];
+const returned = (g, n) => {
+  for (let i = 0; i < n; i++) g.next(i);
+  return `${show(g.return("r"))} ${show(g.next())}`;
+};
+console.log(returned((function* () {
+  try { try { [1, [2, [yield 3, yield 4]], 5]; } finally { ran.push([6, [7, [8, 9]]].length); } } finally { ran.push(Math.max(1, 2, 3)); }
+})(), 2), ran.join());
+console.log(returned((function* () {
+  for (const x of { [Symbol.iterator]: () => ({ next: () => ({ value: 1 }), return: (...a) => ({ closed: ran.push(a.length) }) }) })
+    try { Math.max(x, 2, 3, yield* [4, 5]); } finally { ran.push([1, [2, [3, [4]]]].length); }
+})(), 1), ran.join());
+let turns = 0;
+const unleaving = (function* () { for (;;) try { turns += [1, 2, 3, yield turns].length; } finally { continue; } })();
+for (let i = 0; i < 100; i++) unleaving.next(), unleaving.return();
+console.log(turns, unleaving.next().value);

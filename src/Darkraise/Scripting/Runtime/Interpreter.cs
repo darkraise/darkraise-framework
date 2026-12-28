@@ -464,6 +464,9 @@ internal sealed partial class Interpreter(Realm realm)
                 case OpCode.Pop:
                     sp--;
                     break;
+                case OpCode.Drop:
+                    sp -= code[pc++];
+                    break;
                 case OpCode.Dup:
                     s[sp] = s[sp - 1];
                     sp++;

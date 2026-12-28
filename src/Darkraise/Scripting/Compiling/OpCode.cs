@@ -19,6 +19,7 @@ internal enum OpCode
 
     // Stack shuffles.
     Pop, // a →
+    Drop, // count: that many values
     Dup, // a → a a
     Dup2, // a b → a b a b
     Swap, // a b → b a
