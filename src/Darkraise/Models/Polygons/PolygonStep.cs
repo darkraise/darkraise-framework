@@ -93,6 +93,13 @@ public sealed record ShadeStep(int Rays, float Distance, float Least, bool Round
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
     ) => RayShade.Shade(mesh, this, limits, cancellationToken);
+
+    internal override void Do(PolygonWork work, CancellationToken cancellationToken)
+    {
+        if (work.Mesh.Colours.Count == 0)
+            throw new MalformedFileException("the mesh has no colour layer to shade");
+        base.Do(work, cancellationToken);
+    }
 }
 
 /// <summary>Takes the mesh down to fewer triangles.</summary>

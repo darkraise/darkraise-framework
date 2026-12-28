@@ -222,6 +222,17 @@ public sealed class PolygonWorkTests
     }
 
     [Fact]
+    public void ShadingAMeshWithoutColours_NamesTheStep()
+    {
+        var work = new PolygonWork(Cube().With(colours: []));
+        work.Do(new TurnStep(90));
+
+        var error = Assert.Throws<MalformedFileException>(() => work.Do(new ShadeStep(4, 1, 0)));
+
+        Assert.StartsWith("steps[1]: shade: ", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WhatIsKept_StaysAsItWas()
     {
         var work = new PolygonWork(Cube(), new PolygonLimits { MaxKept = 1 });

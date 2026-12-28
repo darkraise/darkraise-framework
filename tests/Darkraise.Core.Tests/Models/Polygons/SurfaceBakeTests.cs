@@ -363,6 +363,21 @@ public sealed class SurfaceBakeTests
     }
 
     [Fact]
+    public void ShadingAfterABake_IsRefusedAtItsPlace()
+    {
+        const string layers = """
+            , "uvs": [{ "name": "m", "values": [0,0, 1,0, 1,1] }], "colours": [{ "name": "c", "values": [1,1,1,1, 1,1,1,1, 1,1,1,1] }]
+            """;
+        const string bake = """{ "do": "keep", "as": "a" }, { "do": "bake", "from": "a", "size": 8 }""";
+        const string shade = """{ "do": "shade", "distance": 1 }""";
+
+        Assert.Equal(3, Read($"{Triangle}{layers}, \"steps\": [{shade}, {bake}]").Steps.Count);
+        var error = Assert.Throws<MalformedFileException>(() => Read($"{Triangle}{layers}, \"steps\": [{bake}, {shade}]"));
+
+        Assert.StartsWith("steps[2]: there is no layer in 'colours'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnUnreadablePicture_IsNamed_AndAStopIsHeard()
     {
         PolygonMesh square = Square(Straight);

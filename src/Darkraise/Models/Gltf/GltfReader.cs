@@ -384,9 +384,9 @@ public sealed class GltfReader : IModelReader
         private static string[] TargetNames(JsonElement mesh, int targets)
         {
             if (
-                !mesh.TryGetProperty("extras", out JsonElement extras)
+                !TryMember(mesh, "extras", out JsonElement extras)
                 || extras.ValueKind != JsonValueKind.Object
-                || !extras.TryGetProperty("targetNames", out JsonElement names)
+                || !TryMember(extras, "targetNames", out JsonElement names)
                 || names.ValueKind != JsonValueKind.Array
                 || names.GetArrayLength() != targets
             )

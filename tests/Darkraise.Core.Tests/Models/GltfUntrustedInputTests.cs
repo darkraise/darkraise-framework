@@ -17,6 +17,16 @@ public sealed class GltfUntrustedInputTests
             { "not json", "not a model"u8.ToArray() },
             { "root is an array", Json("[]") },
             { "no asset", Json("{}") },
+            { "key that is half a letter", Json("""{ "\ud800": 1, "asset": { "version": "2.0" } }""") },
+            {
+                "key in extras that is half a letter",
+                Model(
+                    Buffer(),
+                    View(),
+                    Accessor(),
+                    """{ "attributes": { "POSITION": 0 }, "targets": [ { "POSITION": 0 } ] } ], "extras": { "targetN\ud800": 1 }, "more": [ """
+                )
+            },
             {
                 "too deep",
                 Json("""{ "asset": { "version": "2.0" }, "extras": """ + new string('[', 100) + new string(']', 100) + "}")

@@ -661,6 +661,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         public void Unwrapped() => Uvs = [PolygonUnwrap.Layer];
 
         public void Bare() => (Uvs, Materials, HasColours) = ([], [mesh.Name], false);
+
+        public void Baked() => HasColours = false;
     }
 
     private static PolygonStep ReadStep(FileNode node, StepsRead state, PolygonLimits limits)
@@ -747,6 +749,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                             ? "no mesh is kept before this step"
                             : $"no mesh is kept under this name; the nearest is '{FileNode.Nearest(source.String(), [.. state.Kept])}'"
                     );
+                state.Baked();
                 return new BakeStep(
                     source.String(),
                     Texels(node.Need("size"), 1, limits),
