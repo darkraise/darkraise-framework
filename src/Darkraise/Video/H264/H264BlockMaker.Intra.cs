@@ -9,7 +9,11 @@ internal abstract partial class H264BlockMaker
 
     // The samples around a block stand in one row: those to the left from below, the corner, and those above.
     private const int Corner = 16;
-    private const int EdgeSize = 40;
+    private protected const int EdgeSize = 40;
+
+    // Behind it there is room for the means of each two samples, beginning with each one, and the middles of three around each.
+    private const int Means = EdgeSize;
+    private const int Middles = 2 * EdgeSize;
 
     // For each plane 16 blocks of 16 coefficients in the order of the stream, or 4 of 64. Those of colours that are smaller than
     // the brightness stand row by row.
@@ -80,7 +84,8 @@ internal abstract partial class H264BlockMaker
     private bool IsUsable(int block) =>
         block >= 0 && (!_slice.Set.KeepsIntraApart || (_motion.Kinds[block] & H264BlockKind.Intra) != 0);
 
-    private protected void ReconstructIntra(int wholeMode, int colorMode)
+    // Goes to the samples, and finds which of those beside them can be used.
+    private protected void LocateEdges()
     {
         LocateSamples();
         _hasUpperLeft = IsUsable(_leftBlocks[0] < 0 ? NotThere : _leftBlocks[0] >> 4);
@@ -95,6 +100,11 @@ internal abstract partial class H264BlockMaker
 
         _hasAbove = IsUsable(_above);
         _hasAboveRight = IsUsable(_aboveRight);
+    }
+
+    private protected void ReconstructIntra(int wholeMode, int colorMode)
+    {
+        LocateEdges();
         int planes = _picture.Sequence.Chroma == 3 ? 3 : 1;
         for (int plane = 0; plane < planes; plane++)
         {
@@ -128,8 +138,9 @@ internal abstract partial class H264BlockMaker
     }
 
     // Reads the samples around a block of 4 by 4 or 8 by 8; what is missing at the right and at the ends is the last one.
-    private void ReadEdge(Span<int> edge, int plane, int at, int size, bool hasLeft, bool hasAbove, bool hasCorner, bool hasRight)
+    private void ReadEdge(Span<ushort> edge, int plane, int at, int size, Edges around, bool hasRight)
     {
+        (bool hasLeft, bool hasAbove, bool hasCorner) = around;
         ReadOnlySpan<ushort> samples = _planes[plane];
         int stride = _strides[plane];
         if (hasCorner)
@@ -145,7 +156,7 @@ internal abstract partial class H264BlockMaker
         int count = hasRight ? size * 2 : size;
         for (int x = 0; x < count; x++)
             edge[Corner + 1 + x] = samples[at - stride + x];
-        edge[(Corner + 1 + count)..].Fill(edge[Corner + count]);
+        edge[(Corner + 1 + count)..EdgeSize].Fill(edge[Corner + count]);
     }
 
     private bool HasLeft(int x, int y) => x > 0 || (y < 2 ? _hasUpperLeft : _hasLowerLeft);
@@ -155,92 +166,138 @@ internal abstract partial class H264BlockMaker
 
     private void PredictSmall(int plane)
     {
-        Span<int> edge = stackalloc int[EdgeSize];
+        Span<ushort> edge = stackalloc ushort[3 * EdgeSize];
         for (int i = 0; i < 16; i++)
         {
             int place = H264Blocks.Places[i],
-                x = place & 3,
-                y = place >> 2,
-                at = _starts[plane] + y * 4 * _strides[plane] + x * 4,
                 mode = _picture.Modes[_block * 16 + place];
-            bool hasLeft = HasLeft(x, y),
-                hasAbove = y > 0 || _hasAbove,
-                hasCorner = HasCorner(x, y),
-                hasRight = y == 0
-                    ? x == 3
-                        ? _hasAboveRight
-                        : _hasAbove
-                    : x != 3 && (x != 1 || y == 2);
-            ReadEdge(edge, plane, at, 4, hasLeft, hasAbove, hasCorner, hasRight);
-            Predict(edge, plane, at, 4, mode, hasLeft, hasAbove, hasCorner);
+            Edges around = ReadSmallEdge(edge, plane, place, out int at);
+            if (mode > DcMode)
+                Blend(edge, 4);
+            Predict(edge, plane, at, 4, mode, around);
             Add(plane, i, at, 4, mode, begins: true);
         }
     }
 
+    // Reads what is around a block of 4 by 4, and tells where the block begins.
+    private protected Edges ReadSmallEdge(Span<ushort> edge, int plane, int place, out int at)
+    {
+        int x = place & 3,
+            y = place >> 2;
+        at = _starts[plane] + y * 4 * _strides[plane] + x * 4;
+        var around = new Edges(HasLeft(x, y), y > 0 || _hasAbove, HasCorner(x, y));
+        bool hasRight =
+            y == 0
+                ? x == 3
+                    ? _hasAboveRight
+                    : _hasAbove
+                : x != 3 && (x != 1 || y == 2);
+        ReadEdge(edge, plane, at, 4, around, hasRight);
+        return around;
+    }
+
     private void PredictLarge(int plane)
     {
-        Span<int> raw = stackalloc int[EdgeSize],
-            edge = stackalloc int[EdgeSize];
+        Span<ushort> edge = stackalloc ushort[3 * EdgeSize];
         for (int i = 0; i < 4; i++)
         {
-            int x = (i & 1) * 2,
-                y = (i >> 1) * 2,
-                at = _starts[plane] + y * 4 * _strides[plane] + x * 4,
-                mode = _picture.Modes[_block * 16 + y * 4 + x];
-            bool hasLeft = HasLeft(x, y),
-                hasAbove = y > 0 || _hasAbove,
-                hasCorner = HasCorner(x, y),
-                hasRight = i switch
-                {
-                    0 => _hasAbove,
-                    1 => _hasAboveRight,
-                    2 => true,
-                    _ => false,
-                };
-            ReadEdge(raw, plane, at, 8, hasLeft, hasAbove, hasCorner, hasRight);
-            Even(raw, edge, hasLeft, hasAbove, hasCorner);
-            Predict(edge, plane, at, 8, mode, hasLeft, hasAbove, hasCorner);
+            int mode = _picture.Modes[_block * 16 + H264Blocks.Places[4 * i]];
+            Edges around = ReadLargeEdge(edge, plane, i, out int at);
+            if (mode > DcMode)
+                Blend(edge, 8);
+            Predict(edge, plane, at, 8, mode, around);
             Add(plane, i * 4, at, 8, mode, begins: true);
         }
     }
 
-    // Makes the samples around a block of 8 by 8 smoother (8.3.2.2.1).
-    private static void Even(ReadOnlySpan<int> raw, Span<int> edge, bool hasLeft, bool hasAbove, bool hasCorner)
+    // The same for one of 8 by 8, with the samples made smoother.
+    private protected Edges ReadLargeEdge(Span<ushort> edge, int plane, int part, out int at)
     {
+        Span<ushort> raw = stackalloc ushort[EdgeSize];
+        int x = (part & 1) * 2,
+            y = (part >> 1) * 2;
+        at = _starts[plane] + y * 4 * _strides[plane] + x * 4;
+        var around = new Edges(HasLeft(x, y), y > 0 || _hasAbove, HasCorner(x, y));
+        bool hasRight = part switch
+        {
+            0 => _hasAbove,
+            1 => _hasAboveRight,
+            2 => true,
+            _ => false,
+        };
+        ReadEdge(raw, plane, at, 8, around, hasRight);
+        Even(raw, edge, around);
+        return around;
+    }
+
+    // Makes the samples around a block of 8 by 8 smoother (8.3.2.2.1).
+    private static void Even(ReadOnlySpan<ushort> raw, Span<ushort> edge, Edges around)
+    {
+        (bool hasLeft, bool hasAbove, bool hasCorner) = around;
         int corner = raw[Corner];
         if (hasAbove)
         {
             const int Last = Corner + 16;
             int before = hasCorner ? corner : raw[Corner + 1];
-            edge[Corner + 1] = before + 2 * raw[Corner + 1] + raw[Corner + 2] + 2 >> 2;
+            edge[Corner + 1] = (ushort)(before + 2 * raw[Corner + 1] + raw[Corner + 2] + 2 >> 2);
             for (int i = Corner + 2; i < Last; i++)
-                edge[i] = raw[i - 1] + 2 * raw[i] + raw[i + 1] + 2 >> 2;
-            edge[Last] = raw[Last - 1] + 3 * raw[Last] + 2 >> 2;
-            edge[(Last + 1)..].Fill(edge[Last]);
+                edge[i] = (ushort)(raw[i - 1] + 2 * raw[i] + raw[i + 1] + 2 >> 2);
+            edge[Last] = (ushort)(raw[Last - 1] + 3 * raw[Last] + 2 >> 2);
+            edge[(Last + 1)..EdgeSize].Fill(edge[Last]);
         }
 
         if (hasLeft)
         {
             const int Last = Corner - 8;
             int before = hasCorner ? corner : raw[Corner - 1];
-            edge[Corner - 1] = before + 2 * raw[Corner - 1] + raw[Corner - 2] + 2 >> 2;
+            edge[Corner - 1] = (ushort)(before + 2 * raw[Corner - 1] + raw[Corner - 2] + 2 >> 2);
             for (int i = Corner - 2; i > Last; i--)
-                edge[i] = raw[i + 1] + 2 * raw[i] + raw[i - 1] + 2 >> 2;
-            edge[Last] = raw[Last + 1] + 3 * raw[Last] + 2 >> 2;
+                edge[i] = (ushort)(raw[i + 1] + 2 * raw[i] + raw[i - 1] + 2 >> 2);
+            edge[Last] = (ushort)(raw[Last + 1] + 3 * raw[Last] + 2 >> 2);
         }
 
-        edge[Corner] =
+        edge[Corner] = (ushort)(
             hasLeft && hasAbove ? raw[Corner - 1] + 2 * corner + raw[Corner + 1] + 2 >> 2
             : hasAbove ? 3 * corner + raw[Corner + 1] + 2 >> 2
             : hasLeft ? 3 * corner + raw[Corner - 1] + 2 >> 2
-            : corner;
+            : corner
+        );
     }
 
     private static MalformedFileException NothingBeside() =>
         new("A macroblock of H.264 follows from samples that are not there.");
 
+    // Which samples there are around a block.
+    private protected readonly record struct Edges(bool HasLeft, bool HasAbove, bool HasCorner)
+    {
+        // Whether a mode of blocks of 4 by 4 and 8 by 8 has what it needs.
+        internal bool Allow(int mode) =>
+            mode switch
+            {
+                0 or 3 or 7 => HasAbove,
+                1 or 8 => HasLeft,
+                DcMode => true,
+                _ => HasLeft && HasAbove && HasCorner,
+            };
+    }
+
+    // Makes the means of each two samples of the edge and the middles of each three, from which the modes with a slope follow.
+    private protected static void Blend(Span<ushort> edge, int size)
+    {
+        // Behind the last one to the left there is only that.
+        edge[..(Corner - size)].Fill(edge[Corner - size]);
+        int from = Corner - size - size / 2 - 1,
+            to = Corner + 2 * size;
+        for (int i = from; i <= to; i++)
+        {
+            int sum = edge[i] + edge[i + 1];
+            edge[Means + i] = (ushort)(sum + 1 >> 1);
+            edge[Middles + i] = (ushort)(edge[i - 1] + edge[i] + sum + 2 >> 2);
+        }
+    }
+
     // The modes of blocks of 4 by 4 and 8 by 8 (8.3.1.2 and 8.3.2.2).
-    private void Predict(Span<int> edge, int plane, int at, int size, int mode, bool hasLeft, bool hasAbove, bool hasCorner)
+    private protected void Predict(Span<ushort> edge, int plane, int at, int size, int mode, Edges around)
     {
         const int Vertical = 0,
             Horizontal = 1,
@@ -248,83 +305,74 @@ internal abstract partial class H264BlockMaker
             DownRight = 4,
             VerticalRight = 5,
             HorizontalDown = 6,
-            VerticalLeft = 7,
-            HorizontalUp = 8;
-        bool isThere = mode switch
-        {
-            Vertical or DownLeft or VerticalLeft => hasAbove,
-            Horizontal or HorizontalUp => hasLeft,
-            DcMode => true,
-            _ => hasLeft && hasAbove && hasCorner,
-        };
-        if (!isThere)
+            VerticalLeft = 7;
+        if (!around.Allow(mode))
             throw NothingBeside();
         int stride = _strides[plane];
         Span<ushort> target = _planes[plane].AsSpan(at);
-        if (mode == DcMode)
+        ReadOnlySpan<ushort> means = edge[Means..],
+            middles = edge[Middles..];
+        switch (mode)
         {
-            int sum = 0;
-            for (int i = 1; i <= size; i++)
-                sum += (hasLeft ? edge[Corner - i] : 0) + (hasAbove ? edge[Corner + i] : 0);
-            int count = (hasLeft ? size : 0) + (hasAbove ? size : 0),
-                mean = count == 0 ? _most + 1 >> 1 : (sum + (count >> 1)) / count;
-            for (int y = 0; y < size; y++)
-                target.Slice(y * stride, size).Fill((ushort)mean);
-            return;
-        }
-
-        // Behind the last one to the left there is only that.
-        edge[..(Corner - size)].Fill(edge[Corner - size]);
-        ReadOnlySpan<int> e = edge;
-        for (int y = 0; y < size; y++)
-        {
-            Span<ushort> row = target.Slice(y * stride, size);
-            for (int x = 0; x < size; x++)
-            {
-                int place;
-                bool isMean;
-                // Each sample is the mean of two samples of the edge, or lies in the middle of three.
-                switch (mode)
+            case Vertical:
+                for (int y = 0; y < size; y++)
+                    edge.Slice(Corner + 1, size).CopyTo(target[(y * stride)..]);
+                return;
+            case Horizontal:
+                for (int y = 0; y < size; y++)
+                    target.Slice(y * stride, size).Fill(edge[Corner - 1 - y]);
+                return;
+            case DcMode:
+                (bool hasLeft, bool hasAbove, _) = around;
+                int sum = 0;
+                for (int i = 1; i <= size; i++)
+                    sum += (hasLeft ? edge[Corner - i] : 0) + (hasAbove ? edge[Corner + i] : 0);
+                int count = (hasLeft ? size : 0) + (hasAbove ? size : 0),
+                    mean = count == 0 ? _most + 1 >> 1 : (sum + (count >> 1)) / count;
+                for (int y = 0; y < size; y++)
+                    target.Slice(y * stride, size).Fill((ushort)mean);
+                return;
+            case DownLeft:
+                for (int y = 0; y < size; y++)
+                    middles.Slice(Corner + 2 + y, size).CopyTo(target[(y * stride)..]);
+                return;
+            case DownRight:
+                for (int y = 0; y < size; y++)
+                    middles.Slice(Corner - y, size).CopyTo(target[(y * stride)..]);
+                return;
+            case VerticalRight:
+                for (int y = 0; y < size; y++)
                 {
-                    case Vertical:
-                        row[x] = (ushort)e[Corner + 1 + x];
-                        continue;
-                    case Horizontal:
-                        row[x] = (ushort)e[Corner - 1 - y];
-                        continue;
-                    case DownLeft:
-                        (place, isMean) = (Corner + 2 + x + y, false);
-                        break;
-                    case DownRight:
-                        (place, isMean) = (Corner + x - y, false);
-                        break;
-                    case VerticalRight:
-                        int z = 2 * x - y;
-                        (place, isMean) = z < 0 ? (Corner + 1 + z, false) : (Corner + x - (y >> 1), (z & 1) == 0);
-                        break;
-                    case HorizontalDown:
-                        z = 2 * y - x;
-                        (place, isMean) =
-                            z < 0 ? (Corner - 1 - z, false)
-                            : (z & 1) == 0 ? (Corner - 1 - y + (x >> 1), true)
-                            : (Corner - y + (x >> 1), false);
-                        break;
-                    case VerticalLeft:
-                        (place, isMean) = (y & 1) == 0 ? (Corner + 1 + x + (y >> 1), true) : (Corner + 2 + x + (y >> 1), false);
-                        break;
-                    default:
-                        (place, isMean) = (Corner - 2 - y - (x >> 1), (x & 1) == 0);
-                        break;
+                    Span<ushort> row = target.Slice(y * stride, size);
+                    ((y & 1) == 0 ? means : middles).Slice(Corner - (y >> 1), size).CopyTo(row);
+                    // At the left what is beside the block goes on.
+                    for (int x = 0; 2 * x < y; x++)
+                        row[x] = middles[Corner + 1 + 2 * x - y];
                 }
 
-                row[x] = (ushort)(
-                    isMean ? e[place] + e[place + 1] + 1 >> 1 : e[place - 1] + 2 * e[place] + e[place + 1] + 2 >> 2
-                );
-            }
+                return;
+            case VerticalLeft:
+                for (int y = 0; y < size; y++)
+                    ((y & 1) == 0 ? means[1..] : middles[2..]).Slice(Corner + (y >> 1), size).CopyTo(target[(y * stride)..]);
+                return;
         }
+
+        // Rows of the last two take turns of means and middles, each beginning two further.
+        Span<ushort> turns = stackalloc ushort[EdgeSize];
+        bool isDown = mode == HorizontalDown;
+        for (int i = 0; i < (isDown ? size : size + size / 2); i++)
+        {
+            int place = isDown ? Corner - size + i : Corner - 2 - i;
+            (turns[2 * i], turns[2 * i + 1]) = (means[place], middles[isDown ? place + 1 : place]);
+        }
+
+        if (isDown)
+            middles.Slice(Corner + 1, size).CopyTo(turns[(2 * size)..]);
+        for (int y = 0; y < size; y++)
+            turns.Slice(isDown ? 2 * (size - 1 - y) : 2 * y, size).CopyTo(target[(y * stride)..]);
     }
 
-    private void PredictWhole(int plane, int mode)
+    private protected void PredictWhole(int plane, int mode)
     {
         const int Vertical = 0,
             Horizontal = 1,
@@ -380,13 +428,17 @@ internal abstract partial class H264BlockMaker
         }
     }
 
+    // Whether the samples beside the macroblock are there that a slope needs, and those alone to the left or above.
+    private protected Edges AroundAll =>
+        new(_hasUpperLeft && _hasLowerLeft, _hasAbove, IsUsable(_cornerBlocks[0] < 0 ? NotThere : _cornerBlocks[0] >> 4));
+
     // A slope across the block (8.3.3.4 and 8.3.4.4).
     private void FillPlane(int plane, int width, int height)
     {
         int at = _starts[plane],
             stride = _strides[plane];
         ushort[] samples = _planes[plane];
-        if (!_hasAbove || !_hasUpperLeft || !_hasLowerLeft || !IsUsable(_cornerBlocks[0] < 0 ? NotThere : _cornerBlocks[0] >> 4))
+        if (AroundAll is not { HasLeft: true, HasAbove: true, HasCorner: true })
             throw NothingBeside();
         int across = 0,
             down = 0,
@@ -409,7 +461,7 @@ internal abstract partial class H264BlockMaker
         }
     }
 
-    private void PredictColor(int plane, int mode)
+    private protected void PredictColor(int plane, int mode)
     {
         const int Horizontal = 1,
             Vertical = 2,
@@ -458,7 +510,7 @@ internal abstract partial class H264BlockMaker
     }
 
     // Adds a block to what was predicted. Without loss the samples of two modes follow one another.
-    private void Add(int plane, int block, int at, int size, int mode, bool begins)
+    private protected void Add(int plane, int block, int at, int size, int mode, bool begins)
     {
         if ((_filled >> plane * 16 + block & 1) == 0 && (!_isPlain || begins || mode > 1))
             return;

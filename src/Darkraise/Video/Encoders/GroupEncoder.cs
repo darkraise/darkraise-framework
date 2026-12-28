@@ -31,12 +31,13 @@ internal sealed record GroupSettings
 }
 
 /// <summary>A part of a video that shows one picture.</summary>
-internal readonly record struct EncodedPacket(byte[] Data, long Time, long Duration, bool IsKey);
+internal readonly record struct EncodedPacket(byte[] Data, long Time, long DecodeTime, long Duration, bool IsKey);
 
 /// <summary>Encodes a video: puts its pictures into groups, whose pictures are made from those before and behind them.</summary>
 /// <remarks>
 /// The last picture of a group comes first and is hidden, then the one in the middle, and so on in both halves. A hidden picture is shown
-/// when its turn comes, by a frame of a few bytes. Hidden pictures stand in one packet with the next that is shown.
+/// when its turn comes, by a frame of a few bytes. Hidden pictures stand in one packet with the next that is shown. Codecs that do not
+/// hide pictures have a packet for each, and players put these into order.
 /// </remarks>
 /// <param name="width">How wide the pictures are.</param>
 /// <param name="height">How high they are.</param>
@@ -44,7 +45,16 @@ internal readonly record struct EncodedPacket(byte[] Data, long Time, long Durat
 /// <param name="settings">How they are encoded.</param>
 /// <param name="places">How many pictures players keep, up to eight.</param>
 /// <param name="most">How many pictures a group has at most.</param>
-internal abstract class GroupEncoder(int width, int height, int depth, GroupSettings settings, int places, int most)
+/// <param name="reordered">How many packets can come before one that is shown before them; 0 for codecs that hide pictures.</param>
+internal abstract class GroupEncoder(
+    int width,
+    int height,
+    int depth,
+    GroupSettings settings,
+    int places,
+    int most,
+    int reordered = 0
+)
 {
     /// <summary>Stands for a picture that there is not.</summary>
     protected const int Nothing = -1;
@@ -71,6 +81,7 @@ internal abstract class GroupEncoder(int width, int height, int depth, GroupSett
         settings.BitsPerSecond > 0
             ? new RateControl(settings.BitsPerSecond, width * height, settings.KeyInterval / settings.Second)
             : null;
+    private readonly Queue<long> _decodeTimes = new();
     private long _count;
     private long _last = Nothing;
     private long _shown = Nothing;
@@ -129,13 +140,18 @@ internal abstract class GroupEncoder(int width, int height, int depth, GroupSett
         while (count < limit && _waiting.ElementAt(count) is { IsCut: false } next && !IsLastChance(next))
             count++;
         var pictures = new Picture<ushort>[count];
+        var times = new (long Time, long Duration)[count];
         var halves = new PaddedPlane[count];
         double time = 0;
         for (int i = 0; i < count; i++)
         {
             Waiting next = _waiting.Dequeue();
             (pictures[i], halves[i]) = (next.Picture, next.Half);
-            _times.Enqueue((next.Time, next.Duration));
+            times[i] = (next.Time, next.Duration);
+            if (reordered == 0)
+                _times.Enqueue(times[i]);
+            else
+                PlanDecoding(next);
             time += next.Duration / settings.Second;
         }
 
@@ -171,7 +187,10 @@ internal abstract class GroupEncoder(int width, int height, int depth, GroupSett
         {
             while (_shown + 1 < one.Number && Array.IndexOf(_kept, _shown + 1) >= 0)
                 Show(_shown + 1);
-            int length = Encode(pictures[one.Number - first], one, analyses[one.Number], step);
+            byte[] data = Encode(pictures[one.Number - first], one, analyses[one.Number], step);
+            int length = data.Length;
+            if (reordered > 0)
+                SendAlone(data, times[one.Number - first], one);
             if (one.Before == Nothing)
                 alone += 8.0 * length;
             else
@@ -235,7 +254,7 @@ internal abstract class GroupEncoder(int width, int height, int depth, GroupSett
         return step;
     }
 
-    private int Encode(Picture<ushort> picture, GroupPicture place, PictureAnalysis analysis, int step)
+    private byte[] Encode(Picture<ushort> picture, GroupPicture place, PictureAnalysis analysis, int step)
     {
         bool isKey = place.Before == Nothing,
             isLeaf = !isKey && place.Layer > 0 && place.Behind - place.Before == 2;
@@ -251,11 +270,13 @@ internal abstract class GroupEncoder(int width, int height, int depth, GroupSett
                 (_kept[i], _layers[i]) = (place.Number, place.Layer);
         }
 
+        if (reordered > 0)
+            return data;
         if (place.IsShown)
             Send(data, place.Number, isKey);
         else
             _hidden.Add(data);
-        return data.Length;
+        return data;
     }
 
     /// <summary>The sizes of the 256 steps between values.</summary>
@@ -269,11 +290,11 @@ internal abstract class GroupEncoder(int width, int height, int depth, GroupSett
     /// <param name="step">The number of the step between its values, from 1 to 255.</param>
     protected abstract byte[] Encode(Picture<ushort> picture, GroupPicture place, PictureAnalysis analysis, int kept, int step);
 
-    /// <summary>Writes that the picture in a place is to be shown.</summary>
-    protected abstract byte[] WriteShown(int place);
+    /// <summary>Writes that the picture in a place is to be shown, for codecs that hide pictures.</summary>
+    protected virtual byte[] WriteShown(int place) => throw new NotSupportedException();
 
     /// <summary>Puts one or more frames into one packet.</summary>
-    protected abstract byte[] Pack(List<byte[]> frames, bool isKey);
+    protected virtual byte[] Pack(List<byte[]> frames, bool isKey) => throw new NotSupportedException();
 
     /// <summary>Tells which picture is in a place, or <see cref="Nothing"/>.</summary>
     protected long KeptIn(int place) => _kept[place];
@@ -287,7 +308,35 @@ internal abstract class GroupEncoder(int width, int height, int depth, GroupSett
         : _kept[kept] == place.Behind ? analysis.Vectors[1]
         : null;
 
-    private void Show(long number) => Send(WriteShown(Array.IndexOf(_kept, number)), number, false);
+    private void Show(long number)
+    {
+        if (reordered > 0)
+            _shown = number;
+        else
+            Send(WriteShown(Array.IndexOf(_kept, number)), number, false);
+    }
+
+    // The first pictures are decoded before the video begins, and each other one when that is shown which is as many before it.
+    private void PlanDecoding(Waiting picture)
+    {
+        if (picture.Number == 0)
+        {
+            // A first picture that is shown for long is not to move the beginning far away.
+            const int UsualRate = 25;
+            long step = Math.Clamp(picture.Duration, 1, Math.Max((long)(settings.Second / UsualRate), 1));
+            for (int i = reordered; i > 0; i--)
+                _decodeTimes.Enqueue(picture.Time - i * step);
+        }
+
+        _decodeTimes.Enqueue(picture.Time);
+    }
+
+    private void SendAlone(byte[] data, (long Time, long Duration) shown, GroupPicture picture)
+    {
+        if (picture.IsShown)
+            _shown = picture.Number;
+        _packets.Enqueue(new EncodedPacket(data, shown.Time, _decodeTimes.Dequeue(), shown.Duration, picture.Before == Nothing));
+    }
 
     /// <summary>Finds the place of the nearest picture on one side, or -1.</summary>
     protected int Nearest(long number, bool isLater)
@@ -347,7 +396,7 @@ internal abstract class GroupEncoder(int width, int height, int depth, GroupSett
         _shown = number;
         (long time, long duration) = _times.Dequeue();
         _hidden.Add(data);
-        _packets.Enqueue(new EncodedPacket(Pack(_hidden, isKey), time, duration, isKey));
+        _packets.Enqueue(new EncodedPacket(Pack(_hidden, isKey), time, time, duration, isKey));
         _hidden.Clear();
     }
 }

@@ -165,8 +165,8 @@ public abstract class VideoPacketEncoder
     /// <summary>Encodes whatever is still held back.</summary>
     private protected abstract void EncodeLast();
 
-    private protected void Add(byte[] data, long time, long duration, bool isKey) =>
-        _packets.Enqueue(new MediaPacket(0, time, time, duration, isKey, data));
+    private protected void Add(in EncodedPacket packet) =>
+        _packets.Enqueue(new MediaPacket(0, packet.Time, packet.DecodeTime, packet.Duration, packet.IsKey, packet.Data));
 
     private void CheckWhole()
     {

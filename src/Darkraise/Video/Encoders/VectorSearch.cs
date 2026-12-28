@@ -1,5 +1,3 @@
-using Darkraise.Video.Vp9;
-
 namespace Darkraise.Video.Encoders;
 
 /// <summary>Finds from where in another picture a block comes.</summary>
@@ -7,14 +5,13 @@ internal abstract class VectorSearch
 {
     internal const int Stride = 64;
 
-    private const int Taps = 8,
-        // No vector leads further, in pixels, so that every difference of two can be written.
-        Furthest = 1020,
-        // How far a block may lie beyond the picture.
-        Beyond = 72;
+    /// <summary>No vector leads further, in pixels, so that every difference of two can be written.</summary>
+    internal const int Furthest = 1020;
+
+    // How far a block may lie beyond the picture.
+    private const int Beyond = 72;
 
     private readonly ushort[] _made = new ushort[64 * Stride + 64];
-    private readonly ushort[] _between = new ushort[(64 + Taps) * Stride + 64];
     private ushort[] _source = [];
     private int _sourceAt;
     private int _sourceStride;
@@ -22,10 +19,14 @@ internal abstract class VectorSearch
     private Vector _near;
     private bool _isFine;
     private double _price;
-    private int _x;
-    private int _y;
-    private int _width;
-    private int _height;
+
+    protected int X { get; private set; }
+
+    protected int Y { get; private set; }
+
+    protected int Width { get; private set; }
+
+    protected int Height { get; private set; }
 
     /// <summary>Begins with a block.</summary>
     /// <param name="source">The brightness it is to have.</param>
@@ -38,7 +39,7 @@ internal abstract class VectorSearch
     internal void Begin(ushort[] source, int stride, int x, int y, int width, int height, double price)
     {
         (_source, _sourceStride, _sourceAt) = (source, stride, y * stride + x);
-        (_x, _y, _width, _height, _price) = (x, y, width, height, price);
+        (X, Y, Width, Height, _price) = (x, y, width, height, price);
     }
 
     /// <summary>Finds the best vector near others.</summary>
@@ -112,14 +113,15 @@ internal abstract class VectorSearch
 
     private (int X, int Y) Clamp(int x, int y)
     {
-        int left = Math.Max(-_x - Beyond, -Furthest),
-            right = Math.Min(_plane.Width + Beyond - _x - _width, Furthest),
-            top = Math.Max(-_y - Beyond, -Furthest),
-            bottom = Math.Min(_plane.Height + Beyond - _y - _height, Furthest);
+        int left = Math.Max(-X - Beyond, -Furthest),
+            right = Math.Min(_plane.Width + Beyond - X - Width, Furthest),
+            top = Math.Max(-Y - Beyond, -FurthestDown),
+            bottom = Math.Min(_plane.Height + Beyond - Y - Height, FurthestDown);
         return (Math.Clamp(x, left, Math.Max(left, right)), Math.Clamp(y, top, Math.Max(top, bottom)));
     }
 
-    private bool IsAllowed(Vector vector) =>
+    /// <summary>Whether a vector leads not too far.</summary>
+    internal bool IsAllowed(Vector vector) =>
         Clamp(vector.X >> 3, vector.Y >> 3) == (vector.X >> 3, vector.Y >> 3)
         && Clamp(vector.X + 7 >> 3, vector.Y + 7 >> 3) == (vector.X + 7 >> 3, vector.Y + 7 >> 3);
 
@@ -131,10 +133,10 @@ internal abstract class VectorSearch
         double all = SampleMatch.Differences(
             _source.AsSpan(_sourceAt),
             _sourceStride,
-            _plane.Samples.AsSpan(_plane.PlaceOf(_x + x, _y + y)),
+            _plane.Samples.AsSpan(_plane.PlaceOf(X + x, Y + y)),
             _plane.Stride,
-            _width,
-            _height
+            Width,
+            Height
         );
         // Plain differences are larger than what is left of them in patterns.
         all += 2 * _price * cost;
@@ -142,7 +144,8 @@ internal abstract class VectorSearch
             (least, best) = (all, (x, y));
     }
 
-    private double TryPart(Vector vector)
+    /// <summary>Tells what a vector costs into the picture in which one was sought last.</summary>
+    internal double TryPart(Vector vector)
     {
         Make(_plane, vector, 0, _made, false);
         return _price * CostOf(vector.Y - _near.Y, vector.X - _near.X, _isFine) + Compare(_made);
@@ -150,7 +153,7 @@ internal abstract class VectorSearch
 
     /// <summary>Tells how far what was made of the block is from what it is to be.</summary>
     internal double Compare(ushort[] made) =>
-        SampleMatch.Patterns(_source.AsSpan(_sourceAt), _sourceStride, made, Stride, _width, _height);
+        SampleMatch.Patterns(_source.AsSpan(_sourceAt), _sourceStride, made, Stride, Width, Height);
 
     /// <summary>Makes the brightness of the block from another picture.</summary>
     /// <param name="plane">The picture.</param>
@@ -158,63 +161,14 @@ internal abstract class VectorSearch
     /// <param name="filter">How samples are mixed.</param>
     /// <param name="to">Where it goes, in rows of <see cref="Stride"/>.</param>
     /// <param name="isSecond">Whether it is mixed with what is there.</param>
-    internal void Make(PaddedPlane plane, Vector vector, int filter, ushort[] to, bool isSecond)
-    {
-        int at = plane.PlaceOf(_x + (vector.X >> 3), _y + (vector.Y >> 3)),
-            across = 2 * (vector.X & 7),
-            down = 2 * (vector.Y & 7);
-        ReadOnlySpan<short> first = KernelsOf(filter, _width).Slice(across * Taps, Taps),
-            second = KernelsOf(filter, _height).Slice(down * Taps, Taps);
-        ReadOnlySpan<ushort> from = plane.Samples;
-        if (across != 0 && down != 0)
-        {
-            Vp9Motion.Filter(
-                from,
-                at - 3 * plane.Stride,
-                plane.Stride,
-                1,
-                _between,
-                0,
-                Stride,
-                _width,
-                _height + 7,
-                first,
-                false,
-                MostSample
-            );
-            Vp9Motion.Filter(_between, 3 * Stride, Stride, Stride, to, 0, Stride, _width, _height, second, isSecond, MostSample);
-            return;
-        }
+    internal abstract void Make(PaddedPlane plane, Vector vector, int filter, ushort[] to, bool isSecond);
 
-        if (across == 0 && down == 0)
-        {
-            Vp9Motion.Copy(from[at..], plane.Stride, to, Stride, _width, _height, isSecond);
-            return;
-        }
-
-        int step = across != 0 ? 1 : plane.Stride;
-        Vp9Motion.Filter(
-            from,
-            at,
-            plane.Stride,
-            step,
-            to,
-            0,
-            Stride,
-            _width,
-            _height,
-            across != 0 ? first : second,
-            isSecond,
-            MostSample
-        );
-    }
+    /// <summary>How many pixels a vector leads up or down at most.</summary>
+    internal int FurthestDown { get; init; } = Furthest;
 
     /// <summary>The largest sample.</summary>
     internal int MostSample { get; set; } = 255;
 
     /// <summary>Tells what a vector costs, in 1/512 of a bit, by how far it is from where it is expected.</summary>
     protected abstract int CostOf(int down, int across, bool isFine);
-
-    /// <summary>Gives the 16 kernels of 8 that mix samples along a side of a block.</summary>
-    protected abstract ReadOnlySpan<short> KernelsOf(int filter, int side);
 }

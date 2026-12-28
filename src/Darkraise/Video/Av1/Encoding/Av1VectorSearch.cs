@@ -44,7 +44,7 @@ internal sealed class Av1VectorCosts
 }
 
 /// <summary>Finds vectors as AV1 writes them.</summary>
-internal sealed class Av1VectorSearch(Av1VectorCosts costs) : VectorSearch
+internal sealed class Av1VectorSearch(Av1VectorCosts costs) : KernelVectorSearch
 {
     // The three ways to mix samples, each for long and for short sides; their weights add up to 128, and AV1's to 64.
     private static readonly short[] Kernels = MakeKernels();

@@ -63,6 +63,6 @@ internal sealed class Av1PacketEncoder(Av1EncoderOptions options, int width, int
     private void Drain()
     {
         while (_encoder is not null && _encoder.TryTake(out EncodedPacket packet))
-            Add(packet.Data, packet.Time, packet.Duration, packet.IsKey);
+            Add(packet);
     }
 }

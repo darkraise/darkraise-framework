@@ -8,7 +8,7 @@ namespace Darkraise.Video.H264;
 /// <summary>Decodes numbers that are coded by arithmetic (ITU-T H.264, 9.3).</summary>
 internal sealed class H264Arithmetic
 {
-    private const int CountOfContexts = 1024;
+    internal const int CountOfContexts = 1024;
 
     // The state above the value that is more likely.
     private readonly byte[] _contexts = new byte[CountOfContexts];
@@ -24,15 +24,18 @@ internal sealed class H264Arithmetic
     internal H264Arithmetic(H264Bits bits) => _bits = bits;
 
     /// <summary>Sets the contexts for a slice; the table is 0 for intra slices.</summary>
-    internal void Reset(int table, int quantizer)
+    internal void Reset(int table, int quantizer) => Begin(_contexts, table, quantizer);
+
+    /// <summary>Writes the states with which a slice begins.</summary>
+    internal static void Begin(Span<byte> contexts, int table, int quantizer)
     {
         ReadOnlySpan<sbyte> begins = H264Tables.Contexts;
         quantizer = Math.Clamp(quantizer, 0, 51);
-        for (int i = 0; i < _contexts.Length; i++)
+        for (int i = 0; i < contexts.Length; i++)
         {
             int at = i * 8 + table * 2,
                 state = Math.Clamp((begins[at] * quantizer >> 4) + begins[at + 1], 1, 126);
-            _contexts[i] = (byte)(state <= 63 ? 63 - state << 1 : (state - 64 << 1) | 1);
+            contexts[i] = (byte)(state <= 63 ? 63 - state << 1 : (state - 64 << 1) | 1);
         }
     }
 
@@ -61,7 +64,7 @@ internal sealed class H264Arithmetic
             shift;
         if (_value < limit)
         {
-            state = (byte)(now < 124 ? now + 2 : now);
+            state = AfterUsual(now);
             if (range >= 256)
             {
                 _range = range;
@@ -76,7 +79,7 @@ internal sealed class H264Arithmetic
             _value -= limit;
             shift = BitOperations.LeadingZeroCount(low) - 23;
             _range = low << shift;
-            state = (byte)(H264Tables.NextAfterLow[now >> 1] << 1 | (now < 2 ? value ^ 1 : value));
+            state = AfterOther(now);
             value ^= 1;
         }
 
@@ -86,8 +89,18 @@ internal sealed class H264Arithmetic
         return value;
     }
 
+    /// <summary>The state after the value that was more likely.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint LowOf(int state, uint range) => H264Tables.LowRanges[(state >> 1) * 4 + (int)(range >> 6 & 3)];
+    internal static byte AfterUsual(int state) => (byte)(state < 124 ? state + 2 : state);
+
+    /// <summary>The state after the other value.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static byte AfterOther(int state) =>
+        (byte)(H264Tables.NextAfterLow[state >> 1] << 1 | (state < 2 ? state & 1 ^ 1 : state & 1));
+
+    /// <summary>The part of the range that the less likely value has.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static uint LowOf(int state, uint range) => H264Tables.LowRanges[(state >> 1) * 4 + (int)(range >> 6 & 3)];
 
     /// <summary>Decodes a bit that is as often 0 as 1.</summary>
     internal int DecodeEven()

@@ -56,6 +56,10 @@ internal abstract partial class H264BlockMaker
             + (_above >= 0 && (_motion.Kinds[_above] & kinds) == 0 ? 1 : 0);
     }
 
+    // That of whether a part comes from another reference than the first, by those to its left and above it.
+    private protected int ReferenceContext(int list, int at) =>
+        (_told[list][at - 1] ? 1 : 0) + (_told[list][at - CacheRow] ? 2 : 0);
+
     // That of whether a quarter has coefficients, by those of the quarters before it.
     private protected int PatternContext(int quarter, int before)
     {

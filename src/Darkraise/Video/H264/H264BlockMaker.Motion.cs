@@ -6,13 +6,13 @@ internal abstract partial class H264BlockMaker
     // The motion of the macroblock with a row above it and a column on each side of it.
     private protected const int CacheRow = 8;
     private protected const int CacheStart = CacheRow + 1;
-    private const int CacheSize = 5 * CacheRow;
+    private protected const int CacheSize = 5 * CacheRow;
 
     // What is not decoded yet, or not in the slice; NotThere (-1) is what is there and comes from no picture.
-    private const int Unknown = -2;
+    private protected const int Unknown = -2;
 
-    private readonly sbyte[][] _indexes = [new sbyte[CacheSize], new sbyte[CacheSize]];
-    private readonly Vector[][] _vectors = [new Vector[CacheSize], new Vector[CacheSize]];
+    private protected readonly sbyte[][] _indexes = [new sbyte[CacheSize], new sbyte[CacheSize]];
+    private protected readonly Vector[][] _vectors = [new Vector[CacheSize], new Vector[CacheSize]];
     private protected readonly ushort[][] _differences = [new ushort[CacheSize], new ushort[CacheSize]];
 
     // Whether a block tells a reference other than the first.
@@ -212,5 +212,13 @@ internal abstract partial class H264BlockMaker
             || (above == 0 && _vectors[0][CacheStart - CacheRow].IsZero);
         Place(0, CacheStart, 4, 4, 0, isStill ? default : Expect(0, CacheStart, 4, 0));
         _picture.Directs[_block] = 0;
+    }
+
+    private protected void Tell(int list, int at, int width, int height, int index)
+    {
+        if (!_isArithmetic)
+            return;
+        for (int y = 0; y < height; y++)
+            _told[list].AsSpan(at + y * CacheRow, width).Fill(index > 0);
     }
 }

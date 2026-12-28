@@ -91,14 +91,6 @@ internal sealed partial class H264SliceDecoder
             );
     }
 
-    private void Tell(int list, int at, int width, int height, int index)
-    {
-        if (!_isArithmetic)
-            return;
-        for (int y = 0; y < height; y++)
-            _told[list].AsSpan(at + y * CacheRow, width).Fill(index > 0);
-    }
-
     private void ReadQuarters(bool isFirstOnly, out bool isWithoutSmall)
     {
         bool isB = _slice.Kind == H264SliceKind.B;

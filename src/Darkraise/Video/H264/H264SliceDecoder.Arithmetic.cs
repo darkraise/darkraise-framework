@@ -137,7 +137,7 @@ internal sealed partial class H264SliceDecoder
     private int ReadReferenceArithmetic(int list, int at)
     {
         const int Most = 32;
-        int context = (_told[list][at - 1] ? 1 : 0) + (_told[list][at - CacheRow] ? 2 : 0),
+        int context = ReferenceContext(list, at),
             index = 0;
         while (_arithmetic.Decode(54 + context) != 0)
         {
