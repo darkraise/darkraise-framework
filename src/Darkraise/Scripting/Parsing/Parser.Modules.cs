@@ -45,7 +45,7 @@ internal sealed partial class Parser
         return Finish(new ScriptProgram([statement], strict: true, _scope), start);
     }
 
-    private ScriptSyntaxException ImportError(in Token at) =>
+    private static ScriptSyntaxException ImportError(in Token at) =>
         new(ScriptErrorKind.Syntax, "Modules are not imported, so the module script does not run.", at.Line, at.Column)
         {
             IsImport = true,
