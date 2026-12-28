@@ -47,10 +47,56 @@ public static class PolygonModel
     internal static string CleanName(string? name, string other)
     {
         string clean = string.Concat((name ?? "").Where(letter => !char.IsControl(letter)));
-        if (clean.Length > PolygonMeshFile.LongestName)
-            clean = clean[..PolygonMeshFile.LongestName];
+        clean = Cut(clean, PolygonMeshFile.LongestName);
         return clean.Length > 0 ? clean : other;
     }
+
+    /// <summary>
+    /// A name that none before it has: the clean one itself, or with a number behind it, still no longer than a file takes.
+    /// </summary>
+    /// <param name="own">The clean name.</param>
+    /// <param name="names">Those there are; the new one is added.</param>
+    /// <param name="numbers">The last number each name has got, so that many of one name take no longer than others.</param>
+    internal static string OwnName(string own, HashSet<string> names, Dictionary<string, int> numbers)
+    {
+        string name = own;
+        int number = numbers.GetValueOrDefault(own);
+        while (!names.Add(name))
+        {
+            string end = string.Create(CultureInfo.InvariantCulture, $".{++number}");
+            name = Cut(own, PolygonMeshFile.LongestName - end.Length) + end;
+        }
+
+        numbers[own] = number;
+        return name;
+    }
+
+    /// <summary>The first names in <paramref name="leave"/> that no drawn mesh nor its node has, or -1.</summary>
+    internal static int Missing(
+        Model model,
+        IReadOnlyList<string> leave,
+        out HashSet<string> names,
+        CancellationToken cancellation
+    )
+    {
+        names = (leave.Count == 0 ? [] : ModelScene.Instances(model, cancellation))
+            .SelectMany(one => new[] { model.Nodes[one.Node].Name, one.Mesh.Name })
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+        for (int i = 0; i < leave.Count; i++)
+        {
+            if (!names.Contains(leave[i]))
+                return i;
+        }
+
+        return -1;
+    }
+
+    // Never between the two halves of a letter that takes two.
+    private static string Cut(string name, int most) =>
+        name.Length <= most ? name
+        : char.IsHighSurrogate(name[most - 1]) ? name[..(most - 1)]
+        : name[..most];
 
     /// <summary>A primitive where the model draws it.</summary>
     // Its influences are none when the node's transform places the vertices.
@@ -74,7 +120,9 @@ public static class PolygonModel
         private readonly Dictionary<int, int> _materialOf = [];
         private readonly List<PolygonMaterial> _materials = [];
         private readonly HashSet<string> _materialNames = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _materialNumbers = new(StringComparer.Ordinal);
         private readonly List<int> _used = [];
+        private readonly HashSet<string> _leave = new(options.Leave, StringComparer.Ordinal);
 
         // Null for a model without bones. Then for each vertex that became a point, or part of one, that point and its weights.
         private ModelBones? _bones;
@@ -122,6 +170,10 @@ public static class PolygonModel
         /// <summary>What the model draws, counted before anything is made of it.</summary>
         private List<Drawn> Collect()
         {
+            if (Missing(model, options.Leave, out _, cancellation) is >= 0 and int missing)
+                throw new MalformedFileException(
+                    $"the model draws no mesh of the name '{options.Leave[missing]}', which is to stay out"
+                );
             Matrix4x4[] world = EditTools.RestWorld(model);
             var drawn = new List<Drawn>();
             long corners = 0;
@@ -129,10 +181,9 @@ public static class PolygonModel
             // Asked once, however many nodes a skin or a mesh has: both answers go over all its joints or vertices.
             var jointsOf = new Dictionary<int, Matrix4x4[]?>();
             var jointsAskedBy = new Dictionary<MeshPrimitive, int>();
-            var left = new HashSet<string>(StringComparer.Ordinal);
             foreach ((int node, ModelMesh mesh, _) in ModelScene.Instances(model, cancellation))
             {
-                if (IsLeft(model.Nodes[node].Name) | IsLeft(mesh.Name))
+                if (IsLeft(model.Nodes[node].Name) || IsLeft(mesh.Name))
                     continue;
                 int skin = model.Nodes[node].Skin ?? -1;
                 if (!jointsOf.TryGetValue(skin, out Matrix4x4[]? joints))
@@ -152,20 +203,12 @@ public static class PolygonModel
                 meshes++;
             }
 
-            if (options.Leave.FirstOrDefault(name => !left.Contains(name)) is string missing)
-                throw new MalformedFileException($"the model draws no mesh of the name '{missing}', which is to stay out");
             int[] skins = [.. jointsOf.Where(one => one.Value is not null).Select(one => one.Key)];
             if (skins.Length > 0 && ModelBones.Find(model, skins, world, limits) is { Bones.Count: > 0 } bones)
                 _bones = bones;
             return drawn;
 
-            bool IsLeft(string? name)
-            {
-                if (name is null || !options.Leave.Contains(name))
-                    return false;
-                left.Add(name);
-                return true;
-            }
+            bool IsLeft(string? name) => name is not null && _leave.Contains(name);
         }
 
         /// <summary>How many joints a skin needs for a primitive's influences; more than any has when they do not fit it.</summary>
@@ -213,7 +256,11 @@ public static class PolygonModel
                     if (normals)
                         _normals.Add(hasNormals ? EditTools.SafeNormalize(NormalOf(drawn, turn, vertex), across) : across);
                     if (colours)
-                        _colours.Add(EditTools.Has(primitive.Colors, vertices) ? primitive.Colors.Span[vertex] : Vector4.One);
+                        _colours.Add(
+                            EditTools.Has(primitive.Colors, vertices)
+                                ? Within(primitive.Colors.Span[vertex], -PolygonMeshFile.Largest, PolygonMeshFile.Largest)
+                                : Vector4.One
+                        );
                     for (int layer = 0; layer < _uvs.Length; layer++)
                         _uvs[layer].Add(UvOf(primitive, layer, vertex, vertices));
                 }
@@ -225,7 +272,16 @@ public static class PolygonModel
             if (layer >= primitive.TexCoords.Count || !EditTools.Has(primitive.TexCoords[layer], vertices))
                 return default;
             Vector2 uv = primitive.TexCoords[layer].Span[vertex];
-            return float.IsFinite(uv.X) && float.IsFinite(uv.Y) ? new Vector2(uv.X, 1 - uv.Y) : default;
+            var far = new Vector2(PolygonMeshFile.Largest);
+            return float.IsFinite(uv.X) && float.IsFinite(uv.Y) ? Vector2.Clamp(new Vector2(uv.X, 1 - uv.Y), -far, far) : default;
+        }
+
+        /// <summary>A colour whose numbers a mesh file takes; what is no number becomes 1.</summary>
+        private static Vector4 Within(Vector4 colour, float least, float most)
+        {
+            return new Vector4(One(colour.X), One(colour.Y), One(colour.Z), One(colour.W));
+
+            float One(float value) => float.IsNaN(value) ? 1 : Math.Clamp(value, least, most);
         }
 
         /// <summary>
@@ -387,10 +443,8 @@ public static class PolygonModel
                 throw new ModelLimitExceededException($"the model has more than {limits.MaxMaterials} materials");
             ModelMaterial material = key < 0 ? new ModelMaterial() : model.Materials[key];
             string own = CleanName(material.Name, "material");
-            string name = own;
-            for (int i = 1; !_materialNames.Add(name); i++)
-                name = string.Create(CultureInfo.InvariantCulture, $"{own}.{i}");
-            Vector4 colour = Vector4.Clamp(material.BaseColorFactor, Vector4.Zero, Vector4.One);
+            string name = OwnName(own, _materialNames, _materialNumbers);
+            Vector4 colour = Within(material.BaseColorFactor, 0, 1);
             _materials.Add(
                 new PolygonMaterial(name, colour.AsVector3())
                 {

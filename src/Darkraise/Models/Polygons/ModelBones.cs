@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Numerics;
 using Darkraise.Imaging;
 using Darkraise.Models.Editing;
@@ -80,12 +79,12 @@ internal sealed class ModelBones
 
         var made = new PolygonBone[bones];
         var names = new HashSet<string>(StringComparer.Ordinal);
-        var next = new Dictionary<string, int>(StringComparer.Ordinal);
+        var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int node = 0; node < count; node++)
         {
             if (!isBone[node])
                 continue;
-            string name = OwnName(PolygonModel.CleanName(model.Nodes[node].Name, "bone"), names, next);
+            string name = PolygonModel.OwnName(PolygonModel.CleanName(model.Nodes[node].Name, "bone"), names, numbers);
             Vector3 place = PolygonMesh.ZUp(world[node].Translation);
             Vector3 far = Vector3.Abs(place);
             if (!(MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= PolygonMeshFile.Largest))
@@ -94,20 +93,6 @@ internal sealed class ModelBones
         }
 
         return new ModelBones(made, numberOf, nearest);
-    }
-
-    private static string OwnName(string own, HashSet<string> names, Dictionary<string, int> next)
-    {
-        string name = own;
-        int at = next.GetValueOrDefault(own);
-        while (!names.Add(name))
-        {
-            string end = string.Create(CultureInfo.InvariantCulture, $".{++at}");
-            name = own[..Math.Min(own.Length, PolygonMeshFile.LongestName - end.Length)] + end;
-        }
-
-        next[own] = at;
-        return name;
     }
 
     /// <summary>The nodes that have a joint somewhere under them.</summary>

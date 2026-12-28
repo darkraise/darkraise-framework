@@ -12,6 +12,8 @@ public static class PolygonFormat
         "version",
         "name",
         "model",
+        "apart",
+        "leave",
         "points",
         "sizes",
         "corners",
@@ -22,6 +24,8 @@ public static class PolygonFormat
         "normals",
         "marks",
         "nodes",
+        "bones",
+        "weights",
         "steps",
         "pictures",
         "views",
@@ -40,11 +44,18 @@ public static class PolygonFormat
         "normals",
         "marks",
         "nodes",
+        "bones",
+        "weights",
     ];
+
+    // What only a file that opens a model has.
+    internal static readonly string[] ModelKeys = ["apart", "leave"];
     internal static readonly string[] MaterialKeys = ["name", "colour"];
     internal static readonly string[] LayerKeys = ["name", "values"];
     internal static readonly string[] MarkKeys = ["name", "faces"];
     internal static readonly string[] NodeKeys = ["name", "place", "turn", "scale"];
+    internal static readonly string[] BoneKeys = ["name", "parent", "place", "turn"];
+    internal static readonly string[] WeightKeys = ["bones", "values"];
     internal static readonly string[] PictureKeys = ["colour", "normals"];
     internal static readonly string[] ViewKeys = ["name", "turn", "up", "size", "light", "parallel", "ground", "fit", "room"];
     internal static readonly string[] SoftenKeys = ["do", "levels", "clamp"];
@@ -114,9 +125,9 @@ public static class PolygonFormat
         mesh - the file of dlender mesh
 
         One mesh of any kind and what is to be done to it, as JSON. Metres, Z up; faces have three corners or more. A row
-        of numbers (points, sizes, corners, faceMaterials, values, normals, faces) is a list, or a text: base64 of
-        little-endian values of 32 bits, whole numbers for sizes, corners, faceMaterials and faces and single precision for
-        the others. A script should write base64: it is quick, and nothing is rounded.
+        of numbers (points, sizes, corners, faceMaterials, values, normals, faces, bones of weights) is a list, or a text:
+        base64 of little-endian values of 32 bits, whole numbers for sizes, corners, faceMaterials, faces and bones and single
+        precision for the others. A script should write base64: it is quick, and nothing is rounded.
 
         Instead of its points the file may name a finished model, which is opened and changed.
 
@@ -125,7 +136,12 @@ public static class PolygonFormat
           name           a text; when missing the name of the model's file, or "mesh"
           model          the path of a GLB, glTF, FBX or OBJ file of up to 256 MB and 1,000,000 corners: from the folder of
                          this file, or a whole one on this computer; one of the network is refused. All its meshes become
-                         one mesh, with their materials and pictures. The keys from points to nodes are then left out
+                         one mesh, with their materials and pictures, and with the bones that bend them. The keys from
+                         points to weights are then left out
+          apart          true or false: whether every vertex of the model stays a point of its own until a step joins them. A
+                         model's vertices lie apart along the borders of its pictures, so that its pieces are then those of
+                         the pictures and not of the shape; false when missing, and points on one place are one
+          leave          names of meshes of the model, or of their nodes, that stay out; none when missing
           points         three numbers a point: x, y, z
           sizes          the number of corners of each face
           corners        the point of each corner, face after face, counter-clockwise seen from outside
@@ -139,6 +155,8 @@ public static class PolygonFormat
           marks          [{ "name": …, "faces": … }, …]: names for groups of faces, which go with their faces through every
                          step and into --out-mesh, but not into the FBX
           nodes          [{ "name": …, "place": …, … }, …]: empty nodes, such as sockets; children of the mesh in the FBX
+          bones          [{ "name": …, "place": …, … }, …], up to 512: the skeleton that bends the mesh, at rest
+          weights        { "bones": …, "values": … }: which bones each point goes with; none when missing
           steps          [{ "do": …, … }, …], up to 16, done in this order; without any the mesh is written as it is
           pictures       { "colour": …, "normals": … }: the paths of pictures to put on the mesh before the steps, when it
                          has a UV layer and its materials name none, as an FBX does whose pictures lie beside it
@@ -161,6 +179,17 @@ public static class PolygonFormat
           place          [x, y, z]
           turn           [x, y, z, w], a quaternion of length 1; not turned when missing
           scale          a number above 0; 1 when missing
+
+        Keys of a bone, both place and turn against the mesh and not against the bone it hangs on:
+          name           a text, no two the same
+          parent         the name of the bone it hangs on, which may stand after it; on none when missing
+          place          [x, y, z], where its joint is
+          turn           [x, y, z, w], a quaternion of length 1; not turned when missing
+
+        Keys of weights:
+          bones          four numbers a point: the bones it goes with, by their place in the list of bones, from 0
+          values         four numbers a point, in the same order: how much it goes with each, 0 to 1 and 1 together, or four
+                         times 0 for a point that no bone moves
 
         Keys of pictures; one at least:
           colour         the path of the picture of its colours, which take the place of the materials' own

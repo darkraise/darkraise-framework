@@ -111,6 +111,12 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         }
         else
         {
+            foreach (string key in PolygonFormat.ModelKeys)
+            {
+                if (root.Find(key) is FileNode opening)
+                    throw opening.Refuse("this goes with 'model', and the file has none");
+            }
+
             mesh = ReadMesh(root, name ?? "mesh", limits, cancellationToken);
         }
 
@@ -261,6 +267,12 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
         string path = PathOf(node, folder, "model");
         string given = node.String();
+        bool apart = root.Find("apart") is FileNode flag && flag.Flag();
+        FileNode[] left = root.Find("leave")?.Items(limits.MaxNodes) ?? [];
+        string[] leave = [.. left.Select(one => one.String())];
+        var opening = new PolygonModelOptions { Apart = apart, Leave = leave };
+        // Has its place already, which is not that of the model.
+        MalformedFileException? refused = null;
         try
         {
             using IByteSource source = ByteSource.FromFile(path);
@@ -293,6 +305,13 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 },
             };
             Model model = ModelReaderRegistry.CreateDefault().ReadFile(path, options, cancellationToken);
+            if (PolygonModel.Missing(model, leave, out HashSet<string> names, cancellationToken) is >= 0 and int missing)
+                refused = left[missing]
+                    .Refuse(
+                        $"the model draws no mesh of this name; the nearest is '{FileNode.Nearest(leave[missing], [.. names])}'"
+                    );
+            if (refused is not null)
+                throw refused;
             name ??= PolygonModel.CleanName(Path.GetFileNameWithoutExtension(path), "mesh");
             IEnumerable<string> notes = model
                 .Report.Notes.Where(note =>
@@ -300,13 +319,13 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 )
                 .Select(note => note.Message)
                 .Distinct();
-            return (PolygonModel.Open(model, name, limits, cancellationToken: cancellationToken), [.. read], [.. notes]);
+            return (PolygonModel.Open(model, name, limits, opening, cancellationToken), [.. read], [.. notes]);
         }
         catch (ModelLimitExceededException e)
         {
             throw new ModelLimitExceededException($"{node.Place}: {given}: {e.Message}");
         }
-        catch (Exception e) when (e is ImagingException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e != refused && e is ImagingException or IOException or UnauthorizedAccessException)
         {
             throw new MalformedFileException($"{node.Place}: {given}: {e.Message}", e);
         }
@@ -344,6 +363,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 : default,
             Marks = ReadMarks(root.Find("marks"), sizes.Length, limits, cancellationToken),
             Nodes = ReadNodes(root.Find("nodes"), limits),
+            Skin = ReadSkin(root.Find("bones"), root.Find("weights"), points.Length, limits, cancellationToken),
         };
     }
 
@@ -355,21 +375,15 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     /// <param name="limits">The limits it is to be read with; <see cref="PolygonLimits.Default"/> when null.</param>
     /// <param name="cancellationToken">Stops the writing.</param>
     /// <exception cref="ModelLimitExceededException">
-    /// <see cref="Read(ReadOnlyMemory{byte}, PolygonLimits?, CancellationToken)"/> would refuse the file, for its size or for a
-    /// point too far out.
+    /// <see cref="Read(ReadOnlyMemory{byte}, PolygonLimits?, CancellationToken)"/> would refuse the file, for its size or for
+    /// something in the mesh, such as a point too far out or two materials of one name; the message names the key.
     /// </exception>
     public void Write(Stream output, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(output);
         limits ??= PolygonLimits.Default;
         Mesh.Check();
-        foreach (Vector3 point in Mesh.Points.Span)
-        {
-            Vector3 far = Vector3.Abs(point);
-            if (!(MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= Largest))
-                throw new ModelLimitExceededException($"points: {point} lies farther out than {Largest} metres");
-        }
-
+        PolygonMeshRules.Hold(Mesh, limits, cancellationToken);
         using var json = new Utf8JsonWriter(output);
         json.WriteStartObject();
         json.WriteNumber("version", Version);
@@ -428,6 +442,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 json.WriteNumber("scale", node.Scale);
             }
         );
+        if (Mesh.Skin is PolygonSkin skin)
+            WriteSkin(skin);
         List("steps", Steps, WriteStep);
         List("views", Views, WriteView);
         json.WriteEndObject();
@@ -474,6 +490,36 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             }
 
             json.WriteEndArray();
+        }
+
+        void WriteSkin(PolygonSkin skin)
+        {
+            List(
+                "bones",
+                skin.Bones,
+                bone =>
+                {
+                    json.WriteString("name", bone.Name);
+                    if (bone.Parent >= 0)
+                        json.WriteString("parent", skin.Bones[bone.Parent].Name);
+                    Numbers("place", bone.Place.X, bone.Place.Y, bone.Place.Z);
+                    Numbers("turn", bone.Turn.X, bone.Turn.Y, bone.Turn.Z, bone.Turn.W);
+                }
+            );
+            int[] bones = new int[skin.Weights.Length * 4];
+            var values = new Vector4[skin.Weights.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                JointInfluences at = skin.Weights.Span[i];
+                (bones[4 * i], bones[(4 * i) + 1]) = (at.Joint0, at.Joint1);
+                (bones[(4 * i) + 2], bones[(4 * i) + 3]) = (at.Joint2, at.Joint3);
+                values[i] = at.Weights;
+            }
+
+            json.WriteStartObject("weights");
+            Row<int>("bones", bones);
+            Row<Vector4>("values", values);
+            json.WriteEndObject();
         }
 
         void WriteView(PolygonView view)
@@ -619,32 +665,112 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         for (int i = 0; i < nodes.Length; i++)
         {
             items[i].Allow(PolygonFormat.NodeKeys);
-            FileNode[] place = items[i].Need("place").Items(3, 3);
-            var turn = Quaternion.Identity;
-            if (items[i].Find("turn") is FileNode given)
-            {
-                FileNode[] parts = given.Items(4, 4);
-                turn = new(Part(parts[0]), Part(parts[1]), Part(parts[2]), Part(parts[3]));
-                if (turn.LengthSquared() is < 0.98f or > 1.02f)
-                    throw given.Refuse("a turn is x, y, z, w of a quaternion of length 1");
-                // One that is as near to 1 as single precision gets stays: to divide it again would change its last bit.
-                if (MathF.Abs(turn.LengthSquared() - 1) > 1e-6f)
-                    turn = Quaternion.Normalize(turn);
-            }
-
             nodes[i] = new PolygonNode(
                 ReadName(items[i].Need("name")),
-                new Vector3(Coordinate(place[0]), Coordinate(place[1]), Coordinate(place[2])),
-                turn,
+                ReadPlace(items[i].Need("place")),
+                ReadTurn(items[i].Find("turn")),
                 items[i].Find("scale") is FileNode scale ? (float)scale.Number(1e-6, Largest) : 1
             );
         }
 
         Unlike(items, nodes.Select(node => node.Name));
         return nodes;
+    }
+
+    private static Vector3 ReadPlace(FileNode node)
+    {
+        FileNode[] place = node.Items(3, 3);
+        return new Vector3(Coordinate(place[0]), Coordinate(place[1]), Coordinate(place[2]));
+
+        static float Coordinate(FileNode node) => (float)node.Number(-Largest, Largest);
+    }
+
+    private static Quaternion ReadTurn(FileNode? node)
+    {
+        if (node is not FileNode given)
+            return Quaternion.Identity;
+        FileNode[] parts = given.Items(4, 4);
+        var turn = new Quaternion(Part(parts[0]), Part(parts[1]), Part(parts[2]), Part(parts[3]));
+        if (turn.LengthSquared() is < 0.98f or > 1.02f)
+            throw given.Refuse("a turn is x, y, z, w of a quaternion of length 1");
+        // One that is as near to 1 as single precision gets stays: to divide it again would change its last bit.
+        return MathF.Abs(turn.LengthSquared() - 1) > 1e-6f ? Quaternion.Normalize(turn) : turn;
 
         static float Part(FileNode node) => (float)node.Number(-1.01, 1.01);
-        static float Coordinate(FileNode node) => (float)node.Number(-Largest, Largest);
+    }
+
+    private static PolygonSkin? ReadSkin(
+        FileNode? list,
+        FileNode? weights,
+        int points,
+        PolygonLimits limits,
+        CancellationToken cancellationToken
+    )
+    {
+        if (list is not FileNode named)
+            return weights is FileNode alone ? throw alone.Refuse("there are no 'bones' to go with") : null;
+        FileNode[] items = named.Items(Math.Min(limits.MaxBones, ushort.MaxValue + 1), 1);
+        string[] names = new string[items.Length];
+        for (int i = 0; i < items.Length; i++)
+        {
+            items[i].Allow(PolygonFormat.BoneKeys);
+            names[i] = ReadName(items[i].Need("name"));
+        }
+
+        Unlike(items, names);
+        Dictionary<string, int> numberOf = names.Index().ToDictionary(one => one.Item, one => one.Index, StringComparer.Ordinal);
+        PolygonBone[] bones =
+        [
+            .. items.Select(
+                (item, i) => new PolygonBone(names[i], Parent(item), ReadPlace(item.Need("place")), ReadTurn(item.Find("turn")))
+            ),
+        ];
+        if (PolygonSkin.WrongBone(bones) is (int bone, string what))
+            throw (items[bone].Find("parent") ?? items[bone]).Refuse($"this bone {what}");
+        return new PolygonSkin
+        {
+            Bones = bones,
+            Weights = weights is FileNode given
+                ? ReadWeights(given, points, bones.Length, cancellationToken)
+                : new JointInfluences[points],
+        };
+
+        int Parent(FileNode item)
+        {
+            if (item.Find("parent") is not FileNode parent)
+                return -1;
+            string name = parent.String();
+            return numberOf.TryGetValue(name, out int number)
+                ? number
+                : throw parent.Refuse($"there is no bone of this name; the nearest is '{FileNode.Nearest(name, names)}'");
+        }
+    }
+
+    private static JointInfluences[] ReadWeights(FileNode node, int points, int bones, CancellationToken cancellationToken)
+    {
+        node.Allow(PolygonFormat.WeightKeys);
+        FileNode bonesNode = node.Need("bones");
+        int[] at = Exactly(bonesNode, bonesNode.Wholes(4L * points, 0, bones - 1, cancellationToken), 4L * points, "point");
+        FileNode valuesNode = node.Need("values");
+        float[] values = valuesNode.Singles(4L * points, Largest, cancellationToken);
+        if (values.Length != 4L * points)
+            throw valuesNode.Refuse($"4 numbers for each point are expected, {4L * points} together, here are {values.Length}");
+        var weights = new JointInfluences[points];
+        for (int i = 0; i < points; i++)
+        {
+            int first = 4 * i;
+            weights[i] = new JointInfluences(
+                (ushort)at[first],
+                (ushort)at[first + 1],
+                (ushort)at[first + 2],
+                (ushort)at[first + 3],
+                new Vector4(values.AsSpan(first, 4))
+            );
+            if (PolygonSkin.WrongWeights(weights[i], bones) is string wrong)
+                throw valuesNode.At(first).Refuse($"point {i} {wrong}");
+        }
+
+        return weights;
     }
 
     /// <summary>What the mesh will have when the next step begins, as far as the names in a step hang on it.</summary>

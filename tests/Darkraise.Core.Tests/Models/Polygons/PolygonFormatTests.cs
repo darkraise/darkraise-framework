@@ -14,6 +14,8 @@ public sealed class PolygonFormatTests
             ("Keys of a layer", PolygonFormat.LayerKeys),
             ("Keys of a mark", PolygonFormat.MarkKeys),
             ("Keys of a node", PolygonFormat.NodeKeys),
+            ("Keys of a bone", PolygonFormat.BoneKeys),
+            ("Keys of weights", PolygonFormat.WeightKeys),
             ("Keys of pictures", PolygonFormat.PictureKeys),
             ("Keys of a view", PolygonFormat.ViewKeys),
             ("Step soften", PolygonFormat.SoftenKeys),
@@ -42,6 +44,7 @@ public sealed class PolygonFormatTests
 
         Assert.Contains($"up to {limits.MaxUvLayers} layers; two numbers", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"up to {limits.MaxColourLayers} layers; four numbers", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"up to {limits.MaxBones}: the skeleton", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"up to {limits.MaxSteps}, done", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxLevels}; 1 when missing", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxRays}, how many", PolygonFormat.Page, StringComparison.Ordinal);
