@@ -411,7 +411,17 @@ public sealed partial class WebPage
 
     private bool MoveToFragment(Load page, string fragment)
     {
-        page.Scripting?.Dom.MoveTo(fragment.Length == 0 ? "" : "#" + fragment);
+        if (page.Scripting?.Dom is not { } dom)
+            return ShowFragment(page, fragment);
+        if (!dom.MoveTo(fragment.Length == 0 ? "" : "#" + fragment))
+            return false;
+        bool found = ShowFragment(page, fragment);
+        dom.Moved();
+        return found;
+    }
+
+    private bool ShowFragment(Load page, string fragment)
+    {
         string name = Uri.UnescapeDataString(fragment);
         HtmlElement? target = FragmentTarget(page, name);
         page.Styles.SetTarget(target);

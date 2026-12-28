@@ -62,11 +62,11 @@
       "translateY", "scale", "scaleX", "scaleY", "rotate", "skew", "skewX", "skewY", "matrix", "inset",
       "cubic-bezier", "steps", "format", "local", "rect"
     ],
-    "atRules": ["media", "supports", "font-face", "keyframes", "import"],
+    "atRules": ["media", "font-face", "keyframes", "import"],
     "ignoredAtRules": ["page", "charset"],
     "pseudoClasses": [
       "hover", "focus", "focus-visible", "focus-within", "active", "checked", "disabled", "enabled", "link", "visited",
-      "target", "root", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child",
+      "target", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child",
       "first-of-type", "last-of-type", "nth-of-type", "not", "is", "where", "has"
     ],
     "pseudoElements": ["before", "after", "marker", "placeholder", "selection", "backdrop"],
@@ -115,7 +115,8 @@
       "cancelAnimationFrame", "queueMicrotask", "getComputedStyle", "matchMedia", "localStorage", "sessionStorage",
       "navigator", "alert", "performance", "location", "Image", "addEventListener", "onload", "onresize",
       "onkeydown", "onkeyup", "isSecureContext", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement",
-      "HTMLSelectElement", "HTMLButtonElement", "HTMLImageElement", "HTMLAnchorElement", "HTMLDialogElement"
+      "HTMLSelectElement", "HTMLButtonElement", "HTMLImageElement", "HTMLAnchorElement", "HTMLDialogElement",
+      "history"
     ],
     "domMembers": [
       "document", "innerWidth", "innerHeight", "devicePixelRatio", "scrollX", "scrollY", "scrollTo", "scrollBy",
@@ -144,13 +145,16 @@
       "pageY", "button", "buttons", "deltaX", "deltaY", "altKey", "ctrlKey", "shiftKey", "metaKey", "isTrusted",
       "preventDefault", "stopPropagation", "setPointerCapture", "releasePointerCapture",
       "select", "execCommand", "rows", "maxLength", "placeholder", "htmlFor", "loading", "decoding", "reset",
-      "visibilityState", "isSecureContext", "pointerId"
+      "visibilityState", "isSecureContext", "pointerId",
+      "history", "pushState", "replaceState", "back", "forward", "go", "state", "scrollRestoration", "search",
+      "origin", "host", "hostname", "port", "protocol", "oldURL", "newURL"
     ],
     "events": [
       "click", "dblclick", "contextmenu", "mousedown", "mouseup", "mousemove", "mouseover", "mouseout",
       "mouseenter", "mouseleave", "pointerdown", "pointermove", "pointerup", "pointerenter", "pointerleave",
       "wheel", "keydown", "keyup", "input", "change", "focus", "blur", "focusin", "focusout", "scroll", "resize",
-      "load", "error", "toggle", "close", "cancel", "DOMContentLoaded"
+      "load", "error", "toggle", "close", "cancel", "DOMContentLoaded",
+      "popstate", "hashchange"
     ],
     "acceptedEvents": ["pagehide", "visibilitychange", "pointercancel"]
   }

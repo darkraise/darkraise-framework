@@ -380,16 +380,6 @@ internal sealed partial class DomBindings
                 DetailsChanged(element, wasOpen: false);
     }
 
-    // The page moved to a fragment of its address, "" for none.
-    public void MoveTo(string hash)
-    {
-        if (hash == Hash)
-            return;
-        string old = Href();
-        Hash = hash;
-        Queue(null, EventInterface.HashChange, "hashchange", bubbles: false, ("oldURL", old), ("newURL", Href()));
-    }
-
     // The document's scripts have run: it is told so, then its images one by one, and the window once those the scripts
     // asked for are read too.
     public void Loaded()

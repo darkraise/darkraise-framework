@@ -691,6 +691,12 @@ public sealed partial class WebPage
             Engine.Realm.Interpreter.RequestCheck();
         }
 
+        public void SetFragment(string fragment)
+        {
+            if (IsShown)
+                Styles.SetTarget(FragmentTarget(_load, Uri.UnescapeDataString(fragment)));
+        }
+
         public bool CopyText(string text) => IsShown && _page._host.SetClipboardText(text);
 
         public void Alert(string message)

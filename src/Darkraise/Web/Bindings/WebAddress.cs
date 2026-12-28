@@ -53,7 +53,7 @@ internal sealed record WebAddress
     // Without their marks; null for none, which is not the same address as an empty one.
     public string? Query { get; private init; }
 
-    public string? Fragment { get; private init; }
+    public string? Fragment { get; init; }
 
     public string Host => Port is { } port ? string.Create(CultureInfo.InvariantCulture, $"{Hostname}:{port}") : Hostname ?? "";
 
@@ -89,13 +89,15 @@ internal sealed record WebAddress
                 return null;
             if (basis.IsOpaque)
                 return rest.IsEmpty && fragment is not null ? basis with { Fragment = fragment } : null;
-            return File(rest, basis, fragment);
+            return Relative(rest, basis, fragment);
         }
         rest = rest[(scheme.Length + 1)..];
         if (scheme == "file")
             return File(rest, basis is { Scheme: "file" } ? basis : null, fragment);
-        string? query = CutQuery(ref rest, scheme);
         bool special = IsSpecial(scheme);
+        if (special && basis?.Scheme == scheme && !rest.StartsWith("//"))
+            return Relative(rest, basis, fragment);
+        string? query = CutQuery(ref rest, scheme);
         var address = new WebAddress
         {
             Scheme = scheme,
@@ -172,6 +174,9 @@ internal sealed record WebAddress
         }
     }
 
+    /// <summary>The address with a query that is escaped already, or null for none.</summary>
+    public WebAddress WithQuery(string? query) => this with { Query = query };
+
     private WebAddress? WithScheme(string scheme)
     {
         if (
@@ -242,7 +247,29 @@ internal sealed record WebAddress
         };
     }
 
-    // An address of a file, or one relative to an address of segments, which a page's own is when it is a file.
+    // An address relative to one of segments.
+    private static WebAddress? Relative(ReadOnlySpan<char> rest, WebAddress basis, string? fragment)
+    {
+        if (basis.Scheme == "file")
+            return File(rest, basis, fragment);
+        string? query = CutQuery(ref rest, basis.Scheme);
+        ReadOnlySpan<char> marks = IsSpecial(basis.Scheme) ? "/\\" : "/";
+        WebAddress address = basis with { Query = query, Fragment = fragment };
+        if (rest.IsEmpty)
+            return address with { Query = query ?? basis.Query };
+        if (!marks.Contains(rest[0]))
+            return address with { Path = Segments(rest, Shortened(basis.Path, basis.Scheme), basis.Scheme) };
+        if (rest.Length == 1 || !marks.Contains(rest[1]))
+            return address with { Path = Segments(rest, "", basis.Scheme) };
+        return new WebAddress
+        {
+            Scheme = basis.Scheme,
+            Query = query,
+            Fragment = fragment,
+        }.WithAuthority(IsSpecial(basis.Scheme) ? rest.TrimStart("/\\") : rest[2..]);
+    }
+
+    // An address of a file, or one relative to it.
     private static WebAddress? File(ReadOnlySpan<char> rest, WebAddress? basis, string? fragment)
     {
         string? query = CutQuery(ref rest, "file");

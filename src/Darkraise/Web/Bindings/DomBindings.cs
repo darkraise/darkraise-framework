@@ -832,6 +832,9 @@ internal interface IScriptPage
     // The user clicked or pressed a key in the last seconds.
     bool HasActivation { get; }
 
+    // Another entry of the page's history is shown: what its fragment names is the :target, and the page stays where it is.
+    void SetFragment(string fragment);
+
     // Refused, and reported, when it leaves the page without activation.
     void Navigate(string href);
 

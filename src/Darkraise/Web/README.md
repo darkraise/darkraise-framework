@@ -210,7 +210,7 @@ exceptions (`DOMException`, its names and messages). The window,
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
 creation, navigation, insertion and removal, `insertAdjacentElement`, `textContent`, clones, live `childNodes`,
 `children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
-scrolling, `matchMedia`, `performance.now`, `location`, timers, animation frames, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
+scrolling, `matchMedia`, `performance.now`, `location`, `history`, timers, animation frames, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
 also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
@@ -256,11 +256,11 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `URL`, `URLSearchParams`, `crypto`, `AbortController`, `FormData`, `Blob`, `File`, `FileReader`,
-  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`, `ResizeObserver`,
-  `IntersectionObserver`, `PerformanceObserver`, `customElements`, `CSS`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
-  `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `history`, `screen`,
-  `visualViewport`, `requestIdleCallback`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
+- of the window: `ResizeObserver`, `IntersectionObserver`, `URL`, `URLSearchParams`, `AbortController`, `crypto`, `CSS`, `requestIdleCallback`, `FormData`, `Blob`, `File`, `FileReader`,
+  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`,
+  `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
+  `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
+  `visualViewport`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
   and everything that reaches the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`);
 - of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
   `createEvent`, `createRange`, `createTreeWalker`, `createNodeIterator`, `elementFromPoint`, `elementsFromPoint`,
@@ -272,6 +272,12 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `decode` of an image, `sheet` of a `style`;
 - the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
   elements without members of their own (`HTMLDivElement`).
+
+`history` keeps the entries of the one document, at most 50: `pushState` and `replaceState` give the address another
+fragment or, as Chrome does for a file, another query (`location.search`); another path is a `SecurityError`, and calls
+past 200 in ten seconds do nothing. A fragment of the page makes an entry too. `back`, `forward` and `go` show an entry
+in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. Going
+past either end does nothing, so the page is never left that way, and `go(0)` asks the host for a reload.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.

@@ -80,6 +80,12 @@ internal sealed class EventInterface
     public static readonly EventInterface Submit = new("SubmitEvent", Event, ("submitter", JsValue.Null));
     public static readonly EventInterface Toggle = new("ToggleEvent", Event, ("oldState", ""), ("newState", ""));
     public static readonly EventInterface HashChange = new("HashChangeEvent", Event, ("oldURL", ""), ("newURL", ""));
+    public static readonly EventInterface PopState = new(
+        "PopStateEvent",
+        Event,
+        ("state", JsValue.Null),
+        ("hasUAVisualTransition", false)
+    );
     public static readonly EventInterface MediaChange = new("MediaQueryListEvent", Event, ("media", ""), ("matches", false));
 
     public static readonly EventInterface Error = new(
@@ -107,6 +113,7 @@ internal sealed class EventInterface
         Submit,
         Toggle,
         HashChange,
+        PopState,
         MediaChange,
         Error,
     ];

@@ -159,6 +159,7 @@ internal sealed partial class DomBindings
         AddMatchMedia(global);
         AddPerformance(global);
         AddLocation(global);
+        AddHistory(global);
     }
 
     // A member of the window that a script's own value takes the place of (Web IDL's [Replaceable]).
@@ -399,6 +400,7 @@ internal sealed partial class DomBindings
             Fire(null, EventInterface.Ui, "resize", bubbles: false, cancelable: false);
         }
         foreach (HtmlElement? scrolled in Page.TakeScrolled())
+        {
             Fire(
                 scrolled is null ? Document : scrolled,
                 EventInterface.Event,
@@ -406,6 +408,7 @@ internal sealed partial class DomBindings
                 bubbles: scrolled is null,
                 cancelable: false
             );
+        }
         foreach (MediaList list in Turned(media))
             Dispatch(
                 Make(
@@ -504,6 +507,7 @@ internal sealed partial class DomBindings
             tracer.Visit(callback);
         foreach (MediaList list in _watched)
             tracer.Visit(list);
+        TraceHistory(tracer);
         TraceEvents(tracer);
     }
 
@@ -669,16 +673,18 @@ internal sealed partial class DomBindings
         Getter(
             location,
             "search",
-            static (_, _, _) => "",
+            static (realm, _, _) => Of(realm)._search is { Length: > 1 } search ? search : "",
             NavigateTo(static (dom, value) => $"{dom.Page.Address}?{EscapeHash(value.StartsWith('?') ? value[1..] : value)}")
         );
         Getter(
             location,
             "hash",
-            static (realm, _, _) => Of(realm).Hash,
+            static (realm, _, _) => Of(realm).Hash is { Length: > 1 } hash ? hash : "",
             static (realm, _, arguments) =>
             {
-                Of(realm).Page.Navigate("#" + Fragment(Text(realm, Argument(arguments, 0))));
+                string fragment = Fragment(Text(realm, Argument(arguments, 0)));
+                if (fragment != Of(realm).Hash.TrimStart('#'))
+                    Of(realm).Page.Navigate("#" + fragment);
                 return JsValue.Undefined;
             }
         );
@@ -703,7 +709,7 @@ internal sealed partial class DomBindings
 
     private static string EscapeHash(string part) => part.Replace("#", "%23", StringComparison.Ordinal);
 
-    private string Href() => Page.Address + Hash;
+    private string Href() => Page.Address + _search + Hash;
 
     // Not a Uri: its path of a Windows file lacks the slash before the drive.
     private WebAddress? FileAddress() => WebAddress.Parse(Page.Address, null) is { Scheme: "file" } file ? file : null;
