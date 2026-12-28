@@ -256,7 +256,7 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `ResizeObserver`, `IntersectionObserver`, `URL`, `URLSearchParams`, `AbortController`, `crypto`, `CSS`, `requestIdleCallback`, `FormData`, `Blob`, `File`, `FileReader`,
+- of the window: `URL`, `URLSearchParams`, `AbortController`, `crypto`, `CSS`, `requestIdleCallback`, `FormData`, `Blob`, `File`, `FileReader`,
   `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`,
   `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
   `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
@@ -278,6 +278,13 @@ fragment or, as Chrome does for a file, another query (`location.search`); anoth
 past 200 in ten seconds do nothing. A fragment of the page makes an entry too. `back`, `forward` and `go` show an entry
 in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. Going
 past either end does nothing, so the page is never left that way, and `go(0)` asks the host for a reload.
+
+`ResizeObserver` and `IntersectionObserver` measure in a frame, after its animation callbacks, and only when the layout, a
+style or a scroll offset changed. Sizes come first: a callback that resizes what is deeper in the document is told again in
+the same frame, any other size waits for the next one and the window hears of it (`ResizeObserver loop completed with
+undelivered notifications.`). An `IntersectionObserver` takes `root`, `rootMargin` and `threshold`; it compares upright
+boxes, so what a rotated clip leaves is approximate, `scrollMargin` is read and not applied, and `trackVisibility` and
+`delay` do nothing.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
@@ -301,7 +308,7 @@ inside a script with 1 MiB, else the script gets a `RangeError`; a walk that rec
 
 Timers and animation frames run in `Update()`, against `IWebHost.Now`: the events queued and the timers due by then, in
 order of due time and of scheduling, then what a frame brings: `resize`, `scroll`, media queries that turned, and the
-animation frames asked for so far. Each is a task with its microtask checkpoint. What they schedule waits for the next
+animation frames asked for so far, then what observers measure. Each is a task with its microtask checkpoint. What they schedule waits for the next
 update, so a callback that reschedules itself with no delay cannot hold the page, and once an update's tasks have taken
 8 ms the rest wait too, so that the host paints and passes on input in between; nested timers and intervals are held to
 4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now while an event or an

@@ -840,6 +840,9 @@ internal interface IScriptPage
 
     bool CopyText(string text);
 
+    // Whether the page has another layout than this one.
+    bool IsLaidOutSince(DocumentLayout layout);
+
     void Alert(string message);
 
     // The page's address: a file URL, or about:blank for markup loaded without a file.

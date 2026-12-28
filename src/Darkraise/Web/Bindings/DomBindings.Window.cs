@@ -57,9 +57,11 @@ internal sealed partial class DomBindings
                 || Page.HasReadScript
                 || _awaitsLoad && !Page.IsReading
                 || Page.HasScrolled
+                // What the pointer hovers is laid out after the scripts ran.
+                || IsObserving && _measured.Layout is not null && Page.IsLaidOutSince(_measured.Layout)
             )
                 return Page.Now;
-            TimeSpan? due = _frames.Count > 0 ? Page.Now : null;
+            TimeSpan? due = _frames.Count > 0 || _mustMeasure ? Page.Now : null;
             while (due is null && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key))
             {
                 if (IsLive(timer, key.Sequence))
@@ -160,6 +162,7 @@ internal sealed partial class DomBindings
         AddPerformance(global);
         AddLocation(global);
         AddHistory(global);
+        AddObservers();
     }
 
     // A member of the window that a script's own value takes the place of (Web IDL's [Replaceable]).
@@ -300,6 +303,8 @@ internal sealed partial class DomBindings
         _events.Clear();
         _linkTasks.Clear();
         _awaitsLoad = false;
+        _resizing.Clear();
+        _sighting.Clear();
     }
 
     // One turn of the event loop before a frame is painted: the events queued and the timers due by now, each a task, until
@@ -401,6 +406,7 @@ internal sealed partial class DomBindings
         }
         foreach (HtmlElement? scrolled in Page.TakeScrolled())
         {
+            _hasScrolled = true;
             Fire(
                 scrolled is null ? Document : scrolled,
                 EventInterface.Event,
@@ -436,6 +442,7 @@ internal sealed partial class DomBindings
             if (Page.Now >= until)
                 break;
         }
+        MeasureObserved(now);
     }
 
     // The watched media query lists that answer otherwise than before, looked for as a task when the media changed.
@@ -508,6 +515,7 @@ internal sealed partial class DomBindings
         foreach (MediaList list in _watched)
             tracer.Visit(list);
         TraceHistory(tracer);
+        TraceObservers(tracer);
         TraceEvents(tracer);
     }
 

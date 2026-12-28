@@ -699,6 +699,9 @@ public sealed partial class WebPage
 
         public bool CopyText(string text) => IsShown && _page._host.SetClipboardText(text);
 
+        public bool IsLaidOutSince(DocumentLayout layout) =>
+            IsShown && _page._layout is { } last && !ReferenceEquals(last, layout);
+
         public void Alert(string message)
         {
             if (IsShown)

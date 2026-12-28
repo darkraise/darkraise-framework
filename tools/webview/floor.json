@@ -66,7 +66,7 @@
     "ignoredAtRules": ["page", "charset"],
     "pseudoClasses": [
       "hover", "focus", "focus-visible", "focus-within", "active", "checked", "disabled", "enabled", "link", "visited",
-      "target", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child",
+      "target", "root", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child",
       "first-of-type", "last-of-type", "nth-of-type", "not", "is", "where", "has"
     ],
     "pseudoElements": ["before", "after", "marker", "placeholder", "selection", "backdrop"],
@@ -116,7 +116,7 @@
       "navigator", "alert", "performance", "location", "Image", "addEventListener", "onload", "onresize",
       "onkeydown", "onkeyup", "isSecureContext", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement",
       "HTMLSelectElement", "HTMLButtonElement", "HTMLImageElement", "HTMLAnchorElement", "HTMLDialogElement",
-      "history"
+      "history", "IntersectionObserver", "ResizeObserver"
     ],
     "domMembers": [
       "document", "innerWidth", "innerHeight", "devicePixelRatio", "scrollX", "scrollY", "scrollTo", "scrollBy",
@@ -147,7 +147,10 @@
       "select", "execCommand", "rows", "maxLength", "placeholder", "htmlFor", "loading", "decoding", "reset",
       "visibilityState", "isSecureContext", "pointerId",
       "history", "pushState", "replaceState", "back", "forward", "go", "state", "scrollRestoration", "search",
-      "origin", "host", "hostname", "port", "protocol", "oldURL", "newURL"
+      "origin", "host", "hostname", "port", "protocol", "observe", "unobserve",
+      "disconnect", "takeRecords", "root", "rootMargin", "thresholds", "isIntersecting", "intersectionRatio",
+      "intersectionRect", "boundingClientRect", "rootBounds", "contentRect", "contentBoxSize", "borderBoxSize",
+      "devicePixelContentBoxSize", "inlineSize", "blockSize", "oldURL", "newURL"
     ],
     "events": [
       "click", "dblclick", "contextmenu", "mousedown", "mouseup", "mousemove", "mouseover", "mouseout",
