@@ -1,7 +1,7 @@
 # Media containers
 
 `Darkraise.Media` reads and writes the files that hold video, sound and subtitles, from .NET alone, on any system. It finds the
-tracks, reads their packets, seeks, and copies them from one container into another. It decodes nothing: a packet is what a
+tracks, reads their packets, seeks, copies them from one container into another, and packages them for streaming. It decodes nothing: a packet is what a
 decoder takes. It references `Darkraise.IO` and the failures of files, and nothing else.
 
 | Container | Files | Read | Written |
@@ -66,6 +66,31 @@ found. MP4 has a table of all packets, Matroska mostly one of its key pictures; 
 - The writer checks times and what it has to understand, not that the pictures can be decoded.
 - In MP4 a subtitle ends when the next begins. The mark of Dolby Atmos is not written; the sound itself is unchanged.
 
+## Streaming
+
+`Darkraise.Media.Streaming` cuts files into the segments that players load over HTTP, and writes the playlists of HLS and the manifest of
+DASH. Nothing is decoded or encoded again; any web server can send the files.
+
+```csharp
+using MediaReader large = MediaReader.OpenFile("film-1080.mp4"), small = MediaReader.OpenFile("film-360.mp4");
+StreamPackage package = StreamPackager.Write([large, small], "wwwroot/film");
+Console.WriteLine($"{package.HlsFile} {package.DashFile} {package.Duration}");  // main.m3u8 main.mpd
+```
+
+- The sources show the same with more or fewer bits, and a player changes between their videos, one of each. Sound is taken from the first
+  source that has any, subtitles likewise, and both from all sources without a video. Encode the videos with a key picture at the same times.
+- A segment ends at the first key picture behind each multiple of `SegmentDuration`, so it can only be as short as the keys allow.
+- `Format` is MP4 for HLS and DASH, or transport streams for old players of HLS. `IsSingleFile` puts all segments of a track into one file, of
+  which players ask for ranges of bytes.
+- A second overload of `Write` asks for a stream for each file, for one to put them into a store. The playlists come last.
+- WebVTT and SubRip become one WebVTT file for each track, without the places of the cues.
+- `LeftOut` has the tracks that were not taken: those that another source has too, and what players or the segments cannot take, such as VP8,
+  Vorbis and uncompressed sound.
+- `CodecStrings.Of` gives the name by which players know the codec of a track (`avc1.64001F`), as `MediaSource.isTypeSupported` asks for it.
+
+What players make of it: Chrome plays MP3 only in transport streams, and cannot jump into H.264 whose groups of pictures are open. A player of
+transport streams hears what an encoder of sound adds at the start. Live streams, encryption, and an endpoint for ASP.NET are not done.
+
 ## Limits
 
 `MediaLimits` bounds what a file may ask for: the number of tracks, the bytes of a packet (also when it is unpacked), and those of the
@@ -87,7 +112,7 @@ Not done:
 ## Where it comes from
 
 Written for the framework from the specifications: ISO/IEC 14496-12, -14 and -15, the QuickTime file format, RFC 8794 and 9559
-(Matroska), ISO/IEC 13818-1, RFC 3533, 7845 and 5334 (Ogg), the Opus, FLAC, VP9 and AV1 bindings of MP4, and ETSI TS 102 366 (AC-3).
+(Matroska), ISO/IEC 13818-1 and 23009-1 (DASH), RFC 8216 (HLS) and 6381, RFC 3533, 7845 and 5334 (Ogg), the Opus, FLAC, VP9 and AV1 bindings of MP4, and ETSI TS 102 366 (AC-3).
 
 The corpus is `tests/assets/verification/conformance/media`: FFmpeg wrote its files, and ffprobe says which packets they have.
 Copies of all of them into every container were decoded by FFmpeg to the same pictures and sound

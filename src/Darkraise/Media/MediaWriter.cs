@@ -79,6 +79,7 @@ public abstract class MediaWriter : IDisposable
     /// <param name="path">The file.</param>
     /// <param name="options">How it is written; null for the defaults.</param>
     /// <exception cref="ArgumentException">The name tells no container.</exception>
+    /// <exception cref="IOException">The file cannot be written, for one because a reader has it open.</exception>
     public static MediaWriter CreateFile(string path, MediaWriteOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -92,6 +93,8 @@ public abstract class MediaWriter : IDisposable
             ".ivf" => MediaFormat.Ivf,
             _ => throw new ArgumentException("The name of the file does not tell the container.", nameof(path)),
         };
+        // Asking for the file alone fails before anything is cut off that is being read. Others may read what is written.
+        using (new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) { }
         var stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1 << 16);
         try
         {

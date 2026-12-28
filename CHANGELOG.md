@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - AVIF: animations whose frames depend on each other play, where only the first picture was shown before (the warning
   `avif.inter-sequence` is gone), and layered pictures decode to their last layer. Large pictures decode and encode faster: a
   transform of 64 x 64 samples takes a sixth of the time or less.
+- `Darkraise.Media.Streaming`: `StreamPackager` packages files for HLS and DASH, as segments of MP4 or of transport streams, with
+  several videos to choose from, sound and subtitles; `CodecStrings` names codecs as browsers do. README `src/Darkraise/Media/README.md`,
+  section "Streaming".
 - `Darkraise.Media`: reads and writes MP4 (also in fragments), Matroska and WebM, MPEG transport streams, Ogg sound and IVF
   without decoding. `MediaReader` gives the tracks and packets, in one form whatever the container, and seeks; `MediaWriter`
   writes packets or copies a file into another container. Fuzz target `media-read`; README `src/Darkraise/Media/README.md`.

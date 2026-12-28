@@ -1,5 +1,6 @@
 using Darkraise.IO;
 using Darkraise.Media;
+using Darkraise.Media.Streaming;
 using Darkraise.Tests.Media;
 
 namespace Darkraise.AotTests.Modules;
@@ -9,6 +10,32 @@ internal static class MediaChecks
     internal static void Register(List<Check> checks)
     {
         checks.Add(new("Media", "A file is copied through every container", Copy));
+        checks.Add(new("Media/Streaming", "A file is packaged for HLS and DASH", Package));
+    }
+
+    private static void Package(CheckContext context)
+    {
+        byte[] file = SampleTracks.Write(
+            MediaFormat.Matroska,
+            null,
+            SampleTracks.Create(MediaCodecs.Av1, 6),
+            SampleTracks.Create(MediaCodecs.Opus, 6),
+            SampleTracks.Create(MediaCodecs.SubRip, 6)
+        );
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+        var files = new SortedSet<string>(StringComparer.Ordinal);
+        StreamPackage package = StreamPackager.Write(
+            [reader],
+            name =>
+            {
+                files.Add(name);
+                return new MemoryStream();
+            },
+            new StreamPackageOptions { SegmentDuration = TimeSpan.FromSeconds(2) }
+        );
+        string codecs = string.Join(' ', package.Renditions.Select(one => $"{one.Codec}:{one.SegmentCount}"));
+        context.Require(codecs == "av01.0.00M.08:3 opus:3 wvtt:1", codecs);
+        context.Require(files.Count == 14 && files.Contains("main.mpd"), string.Join(' ', files));
     }
 
     private static void Copy(CheckContext context)

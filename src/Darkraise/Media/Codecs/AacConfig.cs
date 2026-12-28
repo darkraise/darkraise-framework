@@ -56,6 +56,13 @@ internal readonly record struct AacConfig(int ObjectType, int SampleRate, int Ch
         return bits.OverrunBits > 0 ? default : new AacConfig(kind, rate, channels, samples);
     }
 
+    /// <summary>The kind of AAC that an <c>AudioSpecificConfig</c> tells first.</summary>
+    internal static int ObjectTypeOf(ReadOnlySpan<byte> data)
+    {
+        var bits = new MsbBitReader(data);
+        return ReadKind(ref bits);
+    }
+
     /// <summary>Writes the <c>AudioSpecificConfig</c> of what an ADTS header tells.</summary>
     internal static byte[] Write(int objectType, int rateIndex, int channelIndex) =>
         [(byte)(objectType << 3 | rateIndex >> 1), (byte)((rateIndex & 1) << 7 | channelIndex << 3)];

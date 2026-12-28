@@ -15,6 +15,7 @@ internal sealed class Mp4TrackWriter
     private readonly List<Sample> _samples = [];
     private readonly List<(long Offset, int Samples, int Entry)> _chunks = [];
     private readonly int _plainSize;
+    private readonly bool _isFragmented;
     private readonly List<ReadOnlyMemory<byte>> _codecData;
     private readonly Dictionary<string, int> _known = [];
     private bool _isTold;
@@ -27,9 +28,9 @@ internal sealed class Mp4TrackWriter
     private long _end;
     private bool _isBegun;
 
-    internal Mp4TrackWriter(MediaTrack track)
+    internal Mp4TrackWriter(MediaTrack track, bool isFragmented)
     {
-        (Track, _codecData) = (track, [track.CodecData]);
+        (Track, _codecData, _isFragmented) = (track, [track.CodecData], isFragmented);
         bool isSound = track.Kind == MediaKind.Audio && track.SampleRate > 0;
         _clock = isSound ? new SampleClock(track) : null;
         // A unit that is no whole part of a second is told by the number of them in more seconds.
@@ -57,6 +58,9 @@ internal sealed class Mp4TrackWriter
 
     internal bool IsBegun => _isBegun;
 
+    /// <summary>What a decoder of the first samples needs.</summary>
+    internal ReadOnlyMemory<byte> CodecData => _codecData[0];
+
     /// <summary>How long the last sample lasts.</summary>
     internal long LastDuration { get; private set; }
 
@@ -81,10 +85,16 @@ internal sealed class Mp4TrackWriter
 
         if (!_isBegun)
         {
-            // The head of a file in fragments tells where a track begins only when that is known by then.
-            (First, _isBegun) = (_isTold ? 0 : decoded, true);
+            // A fragment tells itself when it begins, but not a time before 0. The head tells that, when it is known by then.
+            (First, _isBegun) = (
+                !_isFragmented ? decoded
+                : _isTold ? 0
+                : Math.Min(decoded, 0),
+                true
+            );
             if (_isTold)
                 (decoded, time) = (Math.Max(decoded, 0), Math.Max(time, 0));
+            _lastTime = decoded - First;
         }
 
         decoded -= First;
@@ -100,7 +110,7 @@ internal sealed class Mp4TrackWriter
         }
 
         if (_codecData is [{ IsEmpty: true }])
-            _codecData[0] = Describe(packet.Data.Span);
+            _codecData[0] = Describe(packet.Data.Span, duration > 0 ? (double)Scale / duration : 0);
         long lasts = duration > 0 ? duration : Math.Max(decoded - _lastTime, 0);
         if (decoded - _lastTime > uint.MaxValue || lasts > uint.MaxValue)
             throw new ArgumentException("A packet lasts longer than an MP4 file can tell.", nameof(packet));
@@ -177,7 +187,7 @@ internal sealed class Mp4TrackWriter
     {
         const int EnabledInMovie = 3;
         _isTold = isFragmented;
-        long shown = _isBegun ? Math.Max(_earliest, 0) : 0,
+        long shown = _isBegun && !isFragmented ? Math.Max(_earliest, 0) : 0,
             length = isFragmented ? 0 : ToMovie(Math.Max(_end - shown, 0));
         box.Box(
             "trak",
@@ -265,10 +275,15 @@ internal sealed class Mp4TrackWriter
             box.I32(value);
     }
 
-    private ReadOnlyMemory<byte> Describe(ReadOnlySpan<byte> first) =>
+    private ReadOnlyMemory<byte> Describe(ReadOnlySpan<byte> first, double rate) =>
         Track.Codec switch
         {
-            MediaCodecs.Vp8 or MediaCodecs.Vp9 => VpxConfig.Create(first, Track.Codec == MediaCodecs.Vp9),
+            MediaCodecs.Vp8 or MediaCodecs.Vp9 => VpxConfig.Create(
+                first,
+                Track.Codec == MediaCodecs.Vp9,
+                (long)Track.Width * Track.Height,
+                rate
+            ),
             MediaCodecs.Av1 => Av1Config.Describe(first)?.Data,
             MediaCodecs.Ac3 or MediaCodecs.Eac3 => Ac3Header.Describe(first, Track.Codec == MediaCodecs.Eac3),
             _ => default,

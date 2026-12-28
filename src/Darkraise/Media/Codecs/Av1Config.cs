@@ -12,7 +12,11 @@ internal static class Av1Config
     /// <param name="Width">The width of the largest picture.</param>
     /// <param name="Height">The height of the largest picture.</param>
     /// <param name="Data">The <c>AV1CodecConfigurationRecord</c>.</param>
-    internal sealed record Description(int Width, int Height, byte[] Data);
+    /// <param name="Color">What its samples mean.</param>
+    internal sealed record Description(int Width, int Height, byte[] Data, CodedColor Color);
+
+    /// <summary>What samples mean, in the numbers of ITU-T H.273.</summary>
+    internal readonly record struct CodedColor(uint Primaries, uint Transfer, uint Matrix, bool IsFull);
 
     /// <summary>A part of a packet.</summary>
     private readonly record struct Obu(int Kind, int Start, int ContentStart, int End);
@@ -151,9 +155,10 @@ internal static class Av1Config
         uint across = 1,
             down = 1,
             position = 0;
+        bool isFull = true;
         if (isGrey)
         {
-            bits.Read(1);
+            isFull = bits.Read(1) == 1;
         }
         else if ((primaries, transfer, matrix) == (1, 13, 0))
         {
@@ -161,7 +166,7 @@ internal static class Av1Config
         }
         else
         {
-            bits.Read(1);
+            isFull = bits.Read(1) == 1;
             if (profile == 1)
                 across = down = 0;
             else if (profile == 2)
@@ -192,7 +197,7 @@ internal static class Av1Config
             0,
             .. obu,
         ];
-        return new Description(width, height, data);
+        return new Description(width, height, data, new CodedColor(primaries, transfer, matrix, isFull));
     }
 
     private static void SkipLong(ref MsbBitReader bits)

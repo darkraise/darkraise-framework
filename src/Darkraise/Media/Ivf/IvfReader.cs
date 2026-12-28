@@ -63,7 +63,7 @@ internal sealed class IvfReader : MediaReader
             byte[] data =
                 track.Codec == MediaCodecs.Av1
                     ? Av1Config.Describe(first.Data.Span)?.Data ?? []
-                    : VpxConfig.Create(first.Data.Span, true);
+                    : VpxConfig.Create(first.Data.Span, true, (long)track.Width * track.Height, 0);
             track = track with { CodecData = data };
         }
 

@@ -1,5 +1,6 @@
 using Darkraise.IO;
 using Darkraise.Media;
+using Darkraise.Media.Streaming;
 using Darkraise.Tests.Media;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
@@ -80,6 +81,8 @@ public static class MediaReadTarget
                 Compare(reader.Tracks[kept[i]], packets, copied.Where(packet => packet.Track == i), format);
         }
 
+        Package(reader, input.Length, context.CancellationToken);
+
         List<MediaPacket>? ReadAll(MediaReader from)
         {
             var all = new List<MediaPacket>();
@@ -93,6 +96,24 @@ public static class MediaReadTarget
             }
 
             return all;
+        }
+    }
+
+    private static void Package(MediaReader reader, int length, CancellationToken cancellationToken)
+    {
+        var options = new StreamPackageOptions
+        {
+            Format = length % 3 == 0 ? MediaFormat.MpegTs : MediaFormat.Mp4,
+            SegmentDuration = TimeSpan.FromSeconds(0.5),
+            IsSingleFile = length % 2 == 0,
+        };
+        try
+        {
+            StreamPackager.Write([reader, reader], _ => new MemoryStream(), options, cancellationToken);
+        }
+        catch (ArgumentException)
+        {
+            // It has nothing for players, or a packet that is not what its container needs.
         }
     }
 

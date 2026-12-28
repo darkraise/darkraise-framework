@@ -11,13 +11,48 @@ internal static class VpxConfig
     /// <summary>Whether decoding can begin with a picture of VP9.</summary>
     internal static bool IsKeyVp9(ReadOnlySpan<byte> frame) => ReadHeader(frame, out _) is { IsKey: true };
 
-    /// <summary>Makes a <c>VPCodecConfigurationRecord</c> of a picture that decoding can begin with.</summary>
-    internal static byte[] Create(ReadOnlySpan<byte> key, bool isVp9)
+    // The levels of VP9 with the most samples of light in a second, and in a picture.
+    private static readonly (byte Level, long Rate, long Size)[] s_levels =
+    [
+        (10, 829_440, 36_864),
+        (11, 2_764_800, 73_728),
+        (20, 4_608_000, 122_880),
+        (21, 9_216_000, 245_760),
+        (30, 20_736_000, 552_960),
+        (31, 36_864_000, 983_040),
+        (40, 83_558_400, 2_228_224),
+        (41, 160_432_128, 2_228_224),
+        (50, 311_951_360, 8_912_896),
+        (51, 588_251_136, 8_912_896),
+        (52, 1_176_502_272, 8_912_896),
+        (60, 1_176_502_272, 35_651_584),
+        (61, 2_353_004_544, 35_651_584),
+        (62, 4_706_009_088, 35_651_584),
+    ];
+
+    private static byte LevelOf(long pixels, double rate)
     {
-        const int Level = 10,
+        foreach ((byte level, long most, long size) in s_levels)
+        {
+            if (pixels <= size && pixels * rate <= most)
+                return level;
+        }
+
+        return s_levels[^1].Level;
+    }
+
+    /// <summary>Makes a <c>VPCodecConfigurationRecord</c> of a picture that decoding can begin with.</summary>
+    /// <param name="key">The picture.</param>
+    /// <param name="isVp9">Whether it is VP9, else VP8.</param>
+    /// <param name="pixels">How many pixels a picture has.</param>
+    /// <param name="rate">How many pictures a second has; 0 when that is not known.</param>
+    internal static byte[] Create(ReadOnlySpan<byte> key, bool isVp9, long pixels, double rate)
+    {
+        const int Usual = 30,
             Unknown = 2;
+        byte level = LevelOf(pixels, rate > 0 ? rate : Usual);
         if (!isVp9 || ReadHeader(key, out MsbBitReader bits) is not { IsKey: true } header)
-            return [0, Level, 0x82, Unknown, Unknown, Unknown, 0, 0];
+            return [0, level, 0x82, Unknown, Unknown, Unknown, 0, 0];
         // Past the code that starts the picture.
         bits.Read(24);
         int depth = 8;
@@ -57,7 +92,7 @@ internal static class VpxConfig
         return
         [
             (byte)header.Profile,
-            Level,
+            level,
             (byte)(depth << 4 | chroma << 1 | isFull),
             (byte)primaries,
             (byte)transfer,

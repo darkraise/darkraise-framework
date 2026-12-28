@@ -75,7 +75,7 @@ internal sealed class Mp4Writer : MediaWriter
 
     private protected override void OnTrackAdded(MediaTrack track)
     {
-        _tracks.Add(new Mp4TrackWriter(track));
+        _tracks.Add(new Mp4TrackWriter(track, _isFragmented));
         _data.Add([]);
         if (_lead < 0 || (Tracks[_lead].Kind != MediaKind.Video && track.Kind == MediaKind.Video))
             _lead = track.Index;
@@ -269,15 +269,24 @@ internal sealed class Mp4Writer : MediaWriter
         return !_hasHead && _waitingBytes < MostWaiting && _tracks.Exists(track => track.IsUnknown);
     }
 
-    private void WriteFragment()
+    /// <summary>What a decoder of a track needs, also when only its first packet told it.</summary>
+    internal ReadOnlyMemory<byte> CodecDataOf(int track) => _tracks[track].CodecData;
+
+    /// <summary>Writes what stands before all fragments, if it has not been written.</summary>
+    internal void WriteHead()
+    {
+        if (_hasHead)
+            return;
+        WriteType();
+        Put(MakeMovie());
+        _hasHead = true;
+    }
+
+    /// <summary>Writes the packets that wait as a fragment.</summary>
+    internal void WriteFragment()
     {
         _waitingBytes = 0;
-        if (!_hasHead)
-        {
-            WriteType();
-            Put(MakeMovie());
-            _hasHead = true;
-        }
+        WriteHead();
 
         Mp4TrackWriter[] tracks = [.. _tracks.Where(track => track.Samples.Count > 0)];
         if (tracks.Length == 0)

@@ -13,7 +13,7 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
     private const int StreamHead = 5;
 
     // Times begin this much later than 0, so that those a little before it have room, and the clock runs before them.
-    private const long Lead = 126_000;
+    internal const long Lead = 126_000;
     private const long ClockLead = 63_000;
     private const long Wrap = 1L << 33;
 
@@ -153,10 +153,19 @@ internal sealed class TsWriter(Stream output) : MediaWriter(MediaFormat.MpegTs, 
         WritePiece(packet.Track, time, decoded, data, packet.IsKey);
     }
 
-    private protected override void FinishAll()
+    /// <summary>Begins a part that is read without those before it: the tables come first.</summary>
+    internal void BeginSegment() => _tablesTime = long.MinValue;
+
+    /// <summary>Writes what waits.</summary>
+    internal void EndSegment()
     {
         for (int i = 0; i < _tracks.Count; i++)
             EndSound(i);
+    }
+
+    private protected override void FinishAll()
+    {
+        EndSegment();
         if (_tableCounter < 0)
             WriteTables(0);
     }
