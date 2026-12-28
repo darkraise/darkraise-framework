@@ -65,6 +65,31 @@ public sealed class DlenderMeshTests : IDisposable
     }
 
     [Fact]
+    public void AMeshWithBones_BringsThemToTheFbx_AndTheAnswerNamesThem()
+    {
+        string file = Write(
+            "flag.json",
+            """
+            { "version": 1, "name": "flag", "points": [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], "faces": [[0, 1, 2, 3]],
+              "bones": [{ "name": "pole", "place": [0, 0, 0] }, { "name": "cloth", "parent": "pole", "place": [0.5, 0, 0.5] }],
+              "weights": { "bones": [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+                           "values": [1, 0, 0, 0, 1, 0, 0, 0, 0.75, 0.25, 0, 0, 0, 0, 0, 0] } }
+            """
+        );
+
+        (int code, JsonElement answer) = Run("mesh", file, "--fbx", In("flag.fbx"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(["pole", "cloth"], Texts(answer.GetProperty("bones")));
+        Assert.Equal(1, answer.GetProperty("unweighted").GetInt32());
+        PolygonSkin skin = PolygonModel.Open(ReadFbx(In("flag.fbx"))).Skin!;
+        Assert.Equal(["pole", "cloth"], skin.Bones.Select(bone => bone.Name));
+        Assert.Equal(1, skin.Unweighted);
+        (_, JsonElement without) = Run("mesh", Made("crate"));
+        Assert.False(without.TryGetProperty("bones", out _) || without.TryGetProperty("unweighted", out _));
+    }
+
+    [Fact]
     public void AFinishedModel_BecomesASmallerOne_WithPicturesOfItsOwn()
     {
         string file = Write("chair.json", ChairSteps(Chair("chair.glb"), 300));

@@ -239,6 +239,12 @@ internal sealed class MeshAnswer : Answer
     /// <summary>The names of the empty nodes.</summary>
     public required IReadOnlyList<string> Nodes { get; init; }
 
+    /// <summary>The names of the bones; left out for a mesh without any.</summary>
+    public IReadOnlyList<string>? Bones { get; init; }
+
+    /// <summary>How many points no bone moves; left out for a mesh without bones.</summary>
+    public int? Unweighted { get; init; }
+
     public required IReadOnlyDictionary<string, string> Files { get; init; }
 
     /// <summary>What came out otherwise than the file asks for; left out when nothing did.</summary>

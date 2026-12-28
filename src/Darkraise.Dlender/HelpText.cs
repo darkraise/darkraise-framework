@@ -83,7 +83,8 @@ internal static class HelpText
             triangle on one sheet), place (height and floor).
             dlender format mesh explains every key and shows a whole small file.
             --out-mesh <file>    the mesh as a mesh file again, without steps
-            --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres
+            --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres; one with bones brings
+                                 its skeleton under an empty node named Armature, the weights and the bind pose
             --picture <file>     a PNG of it, seen from above at an angle; or one for each of the file's "views", from any side,
                                  with the view's name behind that of the file
             --colour <file>      the picture of its colours that the step bake makes, a PNG
@@ -91,7 +92,8 @@ internal static class HelpText
             --mask <file>        a PNG, white where the other two hold something
             In the answer "edges" are all its edges, "openEdges" those without exactly two faces, and "inward" is the share of
             the area that looks inwards: the last two are 0 on a mesh that is closed and seen from outside. "notes" tell what
-            was left out, such as a picture that the model names and that is not there.
+            was left out, such as a picture that the model names and that is not there. A mesh with bones also has "bones", their
+            names, and "unweighted", the number of points that none of them moves.
 
         All but mesh: --out <folder>
                                  where files are written (dlender-out; for look dlender-look). In that of build lie the

@@ -7,12 +7,16 @@ namespace Darkraise.Models.Fbx;
 /// <summary>
 /// Writes a <see cref="PolygonMesh"/> as a binary FBX file (version 7400) that game engines and modelling programs read:
 /// its faces as they are, its layers and materials by name, and its empty nodes as children of the mesh. The file has
-/// Y up, Z to the front and metres.
+/// Y up, Z to the front and metres. A mesh with bones brings its skeleton, how much each point goes with which bone, and the
+/// pose in which they were bound.
 /// </summary>
 /// <remarks>
 /// Colours are written as they are, linear, as an engine wants them that uses them for data such as shade; a reader that
 /// takes FBX colours for sRGB, as <see cref="FbxReader"/> does, sees other values. A mesh without normals gets its own, by
 /// point. The same mesh gives the same bytes: the file names no time.
+/// A figure lies in the file as it stands in the mesh, Z up, and two nodes that are turned upright hold it: its mesh, and an
+/// empty one named Armature with the bones under it. So modelling programs write it, and a game that has imported such a file
+/// finds everything where it was.
 /// </remarks>
 [Experimental("DRMODEL001")]
 public static class FbxWriter
@@ -23,6 +27,14 @@ public static class FbxWriter
     private const long MeshId = 3;
     private const long FirstMaterialId = 10;
     private const long FirstNodeId = 100_000;
+    private const long ArmatureId = 1_000_000;
+    private const long ArmatureKindId = 1_000_001;
+    private const long SkinId = 1_000_002;
+    private const long PoseId = 1_000_003;
+
+    // Three each: the bone, what kind of node it is, and its points.
+    private const long FirstBoneId = 1_000_010;
+    private const string Armature = "Armature";
 
     // Neither dull nor glossy, a roughness of 0.5: a mesh says nothing of its gloss, and this is what programs give a material
     // that says nothing.
@@ -52,7 +64,15 @@ public static class FbxWriter
                 Documents(),
                 Record("References"),
                 Definitions(mesh),
-                Parent("Objects", [Geometry(mesh, cancellationToken), .. Models(mesh), .. mesh.Materials.Select(Material)]),
+                Parent(
+                    "Objects",
+                    [
+                        Geometry(mesh, cancellationToken),
+                        .. Models(mesh),
+                        .. mesh.Materials.Select(Material),
+                        .. Bones(mesh, cancellationToken),
+                    ]
+                ),
                 Parent("Connections", [.. Connections(mesh)]),
                 Parent("Takes", Record("Current", "")),
             ],
@@ -109,6 +129,14 @@ public static class FbxWriter
         ];
         if (mesh.Nodes.Count > 0)
             kinds.Add(("NodeAttribute", mesh.Nodes.Count));
+        if (mesh.Skin is PolygonSkin skin)
+        {
+            int bones = skin.Bones.Count;
+            kinds[2] = ("Model", 2 + mesh.Nodes.Count + bones);
+            kinds.RemoveAll(kind => kind.Kind == "NodeAttribute");
+            kinds.AddRange([("NodeAttribute", mesh.Nodes.Count + 1 + bones), ("Pose", 1), ("Deformer", 1 + bones)]);
+        }
+
         return Parent(
             "Definitions",
             [
@@ -125,7 +153,7 @@ public static class FbxWriter
         [
             Properties(),
             Record("GeometryVersion", 124),
-            Record("Vertices", Flat(mesh.Points.Span, "point", Turned)),
+            Record("Vertices", Flat(mesh.Points.Span, "point", Way(mesh))),
             Record("PolygonVertexIndex", Faces(mesh)),
             Layer(
                 "Smoothing",
@@ -206,9 +234,9 @@ public static class FbxWriter
     private static FbxNode Normals(PolygonMesh mesh, CancellationToken cancellationToken)
     {
         if (mesh.Normals.Length > 0)
-            return ByCorner("Normal", 0, "", mesh.Normals.Span, "Normals", Turned);
+            return ByCorner("Normal", 0, "", mesh.Normals.Span, "Normals", Way(mesh));
         Vector3[] own = NormalSmoothing.ByPoint(mesh, cancellationToken);
-        return Layer("Normal", 0, "", 101, "ByVertice", "Direct", Record("Normals", Flat(own, "normal", Turned)));
+        return Layer("Normal", 0, "", 101, "ByVertice", "Direct", Record("Normals", Flat(own, "normal", Way(mesh))));
     }
 
     /// <summary>A layer with a value for each corner: each value once, and which one each corner has.</summary>
@@ -279,7 +307,9 @@ public static class FbxWriter
             );
         }
 
-        yield return Model(MeshId, mesh.Name, "Mesh");
+        yield return mesh.Skin is null
+            ? Model(MeshId, mesh.Name, "Mesh")
+            : Model(MeshId, mesh.Name, "Mesh", Moving("Lcl Rotation", [-90, 0, 0]));
         for (int i = 0; i < mesh.Nodes.Count; i++)
         {
             PolygonNode node = mesh.Nodes[i];
@@ -287,8 +317,8 @@ public static class FbxWriter
                 FirstNodeId + (2 * i),
                 node.Name,
                 "Null",
-                Moving("Lcl Translation", Flat([node.Place], "node's place", Turned)),
-                Moving("Lcl Rotation", Degrees(node)),
+                Moving("Lcl Translation", Flat([node.Place], "node's place", Way(mesh))),
+                Moving("Lcl Rotation", mesh.Skin is null ? Degrees(node) : DegreesUnder(node)),
                 Moving("Lcl Scaling", Flat([new Vector3(node.Scale)], "node's scale", v => [v.X, v.Y, v.Z]))
             );
         }
@@ -310,6 +340,129 @@ public static class FbxWriter
                 Record("Culling", "CullingOff"),
             ]
         );
+
+    /// <summary>The skeleton, the points of each bone, and where everything stood when they were bound.</summary>
+    private static IEnumerable<FbxNode> Bones(PolygonMesh mesh, CancellationToken cancellationToken)
+    {
+        if (mesh.Skin is not PolygonSkin skin)
+            yield break;
+        FbxTurn[] turns = [.. skin.Bones.Select(bone => FbxTurn.Of(bone.Turn) ?? throw NoTurn("bone", bone.Name, bone.Turn))];
+        yield return new FbxNode(
+            "NodeAttribute",
+            [ArmatureKindId, Named(Armature, "NodeAttribute"), "Null"],
+            [Record("TypeFlags", "Null"), Properties()]
+        );
+        yield return Model(ArmatureId, Armature, "Null", Moving("Lcl Rotation", [-90, 0, 0]));
+        for (int i = 0; i < turns.Length; i++)
+        {
+            PolygonBone bone = skin.Bones[i];
+            var place = new Double3(bone.Place);
+            FbxTurn turn = turns[i];
+            if (bone.Parent >= 0)
+            {
+                FbxTurn back = turns[bone.Parent].Back;
+                place = back.Turned(place - new Double3(skin.Bones[bone.Parent].Place));
+                turn = back * turn;
+            }
+
+            yield return new FbxNode(
+                "NodeAttribute",
+                [BoneId(i) + 1, Named(bone.Name, "NodeAttribute"), "LimbNode"],
+                [Record("TypeFlags", "Skeleton"), Properties()]
+            );
+            yield return Model(
+                BoneId(i),
+                bone.Name,
+                "LimbNode",
+                Moving("Lcl Translation", [place.X, place.Y, place.Z]),
+                Moving("Lcl Rotation", turn.Degrees())
+            );
+        }
+
+        double[] upright = FbxTurn.Upright.Matrix(default);
+        double[][] stands =
+        [
+            .. skin.Bones.Select(
+                (bone, i) => (FbxTurn.Upright * turns[i]).Matrix(FbxTurn.Upright.Turned(new Double3(bone.Place)))
+            ),
+        ];
+        yield return new FbxNode(
+            "Pose",
+            [PoseId, Named(mesh.Name, "Pose"), "BindPose"],
+            [
+                Record("Type", "BindPose"),
+                Record("Version", 100),
+                Record("NbPoseNodes", 2 + stands.Length),
+                Stands(MeshId, upright),
+                Stands(ArmatureId, upright),
+                .. stands.Select((matrix, i) => Stands(BoneId(i), matrix)),
+            ]
+        );
+        yield return new FbxNode(
+            "Deformer",
+            [SkinId, Named(Armature, "Deformer"), "Skin"],
+            [Record("Version", 101), Record("Link_DeformAcuracy", 50.0)]
+        );
+        (List<int> Points, List<double> Weights)[] moved = PointsOf(skin, cancellationToken);
+        for (int i = 0; i < turns.Length; i++)
+        {
+            List<FbxNode> records = [Record("Version", 100), Record("UserData", "", "")];
+            if (moved[i].Points.Count > 0)
+                records.AddRange([Record("Indexes", moved[i].Points.ToArray()), Record("Weights", moved[i].Weights.ToArray())]);
+            // From the mesh into the bone; readers expect it so, although the format's own words say otherwise.
+            FbxTurn back = turns[i].Back;
+            records.AddRange([
+                Record("Transform", back.Matrix(back.Turned(new Double3(skin.Bones[i].Place) * -1))),
+                Record("TransformLink", stands[i]),
+                Record("TransformAssociateModel", upright),
+            ]);
+            yield return new FbxNode(
+                "Deformer",
+                [BoneId(i) + 2, Named(skin.Bones[i].Name, "SubDeformer"), "Cluster"],
+                [.. records]
+            );
+        }
+
+        static FbxNode Stands(long node, double[] matrix) => Parent("PoseNode", Record("Node", node), Record("Matrix", matrix));
+    }
+
+    private static long BoneId(int bone) => FirstBoneId + (3L * bone);
+
+    /// <summary>For each bone the points that go with it, in their order, and how much.</summary>
+    private static (List<int> Points, List<double> Weights)[] PointsOf(PolygonSkin skin, CancellationToken cancellationToken)
+    {
+        var moved = new (List<int> Points, List<double> Weights)[skin.Bones.Count];
+        for (int i = 0; i < moved.Length; i++)
+            moved[i] = ([], []);
+        for (int point = 0; point < skin.Weights.Length; point++)
+        {
+            if ((point & 0xFFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            JointInfluences at = skin.Weights.Span[point];
+            Add(at.Joint0, at.Weights.X);
+            Add(at.Joint1, at.Weights.Y);
+            Add(at.Joint2, at.Weights.Z);
+            Add(at.Joint3, at.Weights.W);
+
+            void Add(int bone, float weight)
+            {
+                (List<int> points, List<double> weights) = moved[bone];
+                if (!(weight > 0))
+                    return;
+                if (points.Count > 0 && points[^1] == point)
+                {
+                    // The point names the bone twice.
+                    weights[^1] += weight;
+                    return;
+                }
+
+                points.Add(point);
+                weights.Add(weight);
+            }
+        }
+
+        return moved;
+    }
 
     private static FbxNode Material(PolygonMaterial material, int number)
     {
@@ -345,37 +498,43 @@ public static class FbxWriter
             yield return Link(FirstNodeId + (2 * i) + 1, FirstNodeId + (2 * i));
         for (int i = 0; i < mesh.Materials.Count; i++)
             yield return Link(FirstMaterialId + i, MeshId);
+        if (mesh.Skin is PolygonSkin skin)
+        {
+            yield return Link(ArmatureId, 0);
+            yield return Link(ArmatureKindId, ArmatureId);
+            yield return Link(SkinId, GeometryId);
+            for (int i = 0; i < skin.Bones.Count; i++)
+            {
+                yield return Link(BoneId(i), skin.Bones[i].Parent < 0 ? ArmatureId : BoneId(skin.Bones[i].Parent));
+                yield return Link(BoneId(i) + 1, BoneId(i));
+                yield return Link(BoneId(i) + 2, SkinId);
+                yield return Link(BoneId(i), BoneId(i) + 2);
+            }
+        }
 
         static FbxNode Link(long child, long parent) => Record("C", "OO", child, parent);
     }
 
     /// <summary>A node's turn as angles about X, then Y, then Z, in degrees and with Y up.</summary>
-    private static double[] Degrees(PolygonNode node)
-    {
-        (double x, double y, double z, double w) = (node.Turn.X, node.Turn.Z, -(double)node.Turn.Y, node.Turn.W);
-        double length = Math.Sqrt((x * x) + (y * y) + (z * z) + (w * w));
-        if (!(length > 0) || !double.IsFinite(length))
-            throw new ArgumentException($"The node '{node.Name}' has no turn: {node.Turn}.");
-        (x, y, z, w) = (x / length, y / length, z / length, w / length);
-        double sine = 2 * ((w * y) - (x * z));
-        double cosine = Math.Sqrt(Square(1 - (2 * ((y * y) + (z * z)))) + Square(2 * ((x * y) + (w * z))));
-        // Turned a quarter about Y the other two are one turn; all of it goes to X.
-        (double aboutX, double aboutZ) =
-            cosine > 1e-7
-                ? (
-                    Math.Atan2(2 * ((y * z) + (w * x)), 1 - (2 * ((x * x) + (y * y)))),
-                    Math.Atan2(2 * ((x * y) + (w * z)), 1 - (2 * ((y * y) + (z * z))))
-                )
-                : (Math.Atan2(-2 * ((y * z) - (w * x)), 1 - (2 * ((x * x) + (z * z)))), 0);
-        return
-        [
-            double.RadiansToDegrees(aboutX),
-            double.RadiansToDegrees(Math.Atan2(sine, cosine)),
-            double.RadiansToDegrees(aboutZ),
-        ];
+    private static double[] Degrees(PolygonNode node) =>
+        (
+            FbxTurn.Of(node.Turn) is FbxTurn turn
+                ? new FbxTurn(turn.X, turn.Z, -turn.Y, turn.W)
+                : throw NoTurn("node", node.Name, node.Turn)
+        ).Degrees();
 
-        static double Square(double v) => v * v;
+    private static ArgumentException NoTurn(string what, string name, Quaternion turn) =>
+        new($"The {what} '{name}' has no turn: {turn}.");
+
+    /// <summary>The turn of a node under a mesh that is turned upright itself.</summary>
+    private static double[] DegreesUnder(PolygonNode node)
+    {
+        FbxTurn turn = FbxTurn.Of(node.Turn) ?? throw NoTurn("node", node.Name, node.Turn);
+        return (turn * FbxTurn.Upright.Back).Degrees();
     }
+
+    /// <summary>How a place or direction of the mesh stands in the file: Y up, or as it is under a node that is turned.</summary>
+    private static Func<Vector3, double[]> Way(PolygonMesh mesh) => mesh.Skin is null ? Turned : v => [v.X, v.Y, v.Z];
 
     private static double[] Turned(Vector3 v)
     {

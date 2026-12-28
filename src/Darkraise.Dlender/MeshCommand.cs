@@ -132,6 +132,8 @@ internal static class MeshCommand
             Inward = Math.Round(measures.Inward, 6),
             Materials = FacesOf(mesh),
             Nodes = [.. mesh.Nodes.Select(node => node.Name)],
+            Bones = mesh.Skin is null ? null : [.. mesh.Skin.Bones.Select(bone => bone.Name)],
+            Unweighted = mesh.Skin?.Unweighted,
             Files = files.Written,
             Steps = steps.Seconds,
             Notes = notes.Count > 0 ? notes : null,

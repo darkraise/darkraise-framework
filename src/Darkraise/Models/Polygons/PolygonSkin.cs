@@ -33,7 +33,7 @@ public sealed class PolygonSkin
     internal const float Off = 0.001f;
 
     /// <summary>How many points no bone moves.</summary>
-    internal int Unweighted
+    public int Unweighted
     {
         get
         {
