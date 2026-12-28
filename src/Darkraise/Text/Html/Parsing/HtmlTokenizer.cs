@@ -232,6 +232,14 @@ internal sealed class HtmlTokenizer
                 yield break;
             }
 
+            if (ReferenceEquals(token, HandOver))
+            {
+                yield return MakeTextToken(textAccumulator.ToString(), textLine, textColumn);
+                textAccumulator.Clear();
+                _hasPendingText = false;
+                continue;
+            }
+
             if (token is TextToken textToken)
             {
                 // Coalesce with any pending text.
@@ -242,6 +250,7 @@ internal sealed class HtmlTokenizer
                 }
 
                 textAccumulator.Append(textToken.Text);
+                _hasPendingText = textAccumulator.Length > 0;
                 continue;
             }
 
@@ -250,11 +259,17 @@ internal sealed class HtmlTokenizer
             {
                 yield return MakeTextToken(textAccumulator.ToString(), textLine, textColumn);
                 textAccumulator.Clear();
+                _hasPendingText = false;
             }
 
             yield return token;
         }
     }
+
+    // Asks for the text read so far to be handed over before the next token is read.
+    private static readonly TextToken HandOver = new("");
+
+    private bool _hasPendingText;
 
     // -------------------------------------------------------------------------
     // State machine driver
@@ -734,7 +749,7 @@ internal sealed class HtmlTokenizer
 
     // --- MarkupDeclarationOpen ---
 
-    private HtmlToken? HandleMarkupDeclarationOpen()
+    private TextToken? HandleMarkupDeclarationOpen()
     {
         if (StartsWithExact("--"))
         {
@@ -750,6 +765,12 @@ internal sealed class HtmlTokenizer
             ResetDoctypeFields();
             _state = TokenizerState.Doctype;
             return null;
+        }
+
+        // The text before it can open a formatting element again, which decides whether this is foreign content.
+        if (InForeignContent is not null && _hasPendingText && StartsWithExact("[CDATA["))
+        {
+            return HandOver;
         }
 
         if (InForeignContent?.Invoke() == true && StartsWithExact("[CDATA["))

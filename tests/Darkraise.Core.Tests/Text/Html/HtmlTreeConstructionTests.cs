@@ -23,6 +23,15 @@ public sealed class HtmlTreeConstructionTests
         AssertFragment("div", markup, expected);
     }
 
+    // The text before it opens the b again, inside the mi, which ends the foreign content: Chrome 150's tree.
+    [Fact]
+    public void Text_before_a_CDATA_section_decides_whether_it_is_one()
+    {
+        var body = HtmlParser.Parse("<!DOCTYPE html><math><mi><p><b></p>x<![CDATA[y]]>z").Body!;
+        Assert.Equal("<math><mi><p><b></b></p><b>x<!--[CDATA[y]]-->z</b></mi></math>", body.InnerHtml);
+        Assert.Equal("<svg>xyz</svg>", HtmlParser.Parse("<!DOCTYPE html><svg>x<![CDATA[y]]>z").Body!.InnerHtml);
+    }
+
     [Fact]
     public void What_follows_a_separator_in_a_document_is_not_inside_it()
     {

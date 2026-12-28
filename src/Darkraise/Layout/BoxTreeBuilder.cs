@@ -170,10 +170,35 @@ internal sealed class BoxTreeBuilder(
         if (display == "contents")
             AddChildren(element, style, into, decorations, depth);
         else
-            AddBox(element, style, display, into, decorations, depth);
+            AddBox(element, style, display, into, decorations, depth + WrappersBetween(into.Part, PartOf(display)));
         if (list)
             _counters.RemoveAt(_counters.Count - 1);
         Generated.End(own);
+    }
+
+    // How many anonymous table parts come between a box and one in it (CSS 2.1 §17.2.1), which are as deep as elements are.
+    private static int WrappersBetween(TablePart outer, TablePart inner)
+    {
+        return (Within(inner) - Inside(outer) + 4) % 4;
+
+        // Where a part belongs: in a cell or outside a table, in a table, in a row group, in a row.
+        static int Within(TablePart part) =>
+            part switch
+            {
+                TablePart.None or TablePart.Table => 0,
+                TablePart.Row => 2,
+                TablePart.Cell => 3,
+                _ => 1,
+            };
+
+        static int Inside(TablePart part) =>
+            part switch
+            {
+                TablePart.Table => 1,
+                TablePart.RowGroup => 2,
+                TablePart.Row => 3,
+                _ => 0,
+            };
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -286,6 +286,38 @@ public class HtmlTextModelTests
         }
     }
 
+    [Theory]
+    [InlineData("<!--<script></script>-->")]
+    [InlineData("a<!--<SCRIPT x></script >b--></scripts>")]
+    [InlineData("<!-- <script")]
+    [InlineData("<!--><script>")]
+    public void A_script_that_reads_back_the_same_is_written(string content)
+    {
+        var doc = HtmlParser.Parse("<body></body>");
+        var script = doc.CreateElement("script");
+        script.AppendChild(doc.CreateTextNode(content));
+        doc.Body!.AppendChild(script);
+        doc.Body.AppendChild(doc.CreateElement("i"));
+
+        Assert.Equal($"<script>{content}</script><i></i>", doc.Body.InnerHtml);
+        var read = HtmlParser.Parse(doc.ToHtml()).Body!;
+        Assert.Equal(content, ((HtmlElement)read.FirstChild!).InnerText);
+        Assert.Equal("i", ((HtmlElement)read.LastChild!).LocalName);
+    }
+
+    [Theory]
+    [InlineData("<!--<script>")]
+    [InlineData("<!--</script>-->")]
+    [InlineData("<!--<script></script></script>")]
+    [InlineData("</script><!--<script></script>-->")]
+    [InlineData("<!--<script>--></script>")]
+    public void A_script_that_would_end_elsewhere_is_refused(string content)
+    {
+        var (doc, element) = RawElementInBody("script");
+        element.AppendChild(doc.CreateTextNode(content));
+        Assert.Equal(OwnEndTagMessage("script"), Assert.Throws<HtmlDomException>(() => doc.Body!.InnerHtml).Message);
+    }
+
     public static TheoryData<string, string> SplitEndTags()
     {
         var data = new TheoryData<string, string>();

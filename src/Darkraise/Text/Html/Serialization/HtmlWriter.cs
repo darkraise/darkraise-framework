@@ -354,7 +354,7 @@ public sealed class HtmlWriter
         }
 
         var markup = writer.ToString();
-        if (rawElement is not null && ContainsOwnEndTag(markup, rawElement.LocalName))
+        if (rawElement is not null && IsRefusedRawText(markup, rawElement.LocalName))
         {
             throw OwnEndTag(rawElement);
         }
@@ -398,7 +398,7 @@ public sealed class HtmlWriter
 
     private static void WriteRawContent(HtmlElement rawElement, string content, TextWriter writer, bool escapeRefused)
     {
-        if (!ContainsOwnEndTag(content, rawElement.LocalName))
+        if (!IsRefusedRawText(content, rawElement.LocalName))
         {
             writer.Write(content);
             return;
@@ -429,6 +429,45 @@ public sealed class HtmlWriter
         }
     }
 
+    // Whether raw text would not be read back as it is: it has an end tag of its own, or is a script whose end the comment it
+    // opens would hide (HTML §13.2.5.17 to §13.2.5.31, as HtmlTokenizer reads it).
+    private static bool IsRefusedRawText(string content, string name)
+    {
+        if (name != "script" || !content.Contains("<!--", StringComparison.Ordinal))
+            return ContainsOwnEndTag(content, name);
+        (bool isEscaped, bool isInner) = (false, false);
+        for (int i = content.IndexOf("<!--", StringComparison.Ordinal); i < content.Length; i++)
+        {
+            if (content[i] == '>')
+            {
+                if (content.AsSpan(0, i).EndsWith("--"))
+                    (isEscaped, isInner) = (false, false);
+            }
+            else if (content[i] != '<')
+                continue;
+            else if (IsTagAt(content, i, "</", name))
+            {
+                if (!isInner)
+                    return true;
+                isInner = false;
+            }
+            else if (!isEscaped)
+                isEscaped = string.CompareOrdinal(content, i, "<!--", 0, 4) == 0;
+            else if (IsTagAt(content, i, "<", name))
+                isInner = true;
+        }
+        return isInner || ContainsOwnEndTag(content[..content.IndexOf("<!--", StringComparison.Ordinal)], name);
+    }
+
+    private static bool IsTagAt(string content, int at, string opening, string name)
+    {
+        int after = at + opening.Length + name.Length;
+        return after < content.Length
+            && string.CompareOrdinal(content, at, opening, 0, opening.Length) == 0
+            && string.Compare(content, at + opening.Length, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) == 0
+            && content[after] is '\t' or '\n' or '\f' or '\r' or ' ' or '/' or '>';
+    }
+
     private static bool ContainsOwnEndTag(string content, string name)
     {
         for (
@@ -437,12 +476,7 @@ public sealed class HtmlWriter
             at = content.IndexOf("</", at + 2, StringComparison.Ordinal)
         )
         {
-            var after = at + 2 + name.Length;
-            if (
-                after < content.Length
-                && string.Compare(content, at + 2, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) == 0
-                && content[after] is '\t' or '\n' or '\f' or '\r' or ' ' or '/' or '>'
-            )
+            if (IsTagAt(content, at, "</", name))
             {
                 return true;
             }

@@ -104,7 +104,7 @@ the nearest positioned or transformed ancestor; for fixed boxes the nearest tran
 static position the flow noted; a box that was inline-level keeps its place on its line and a block-level one starts
 its line when nothing is before it there, else the next one, as in Chrome. A field stretches between its insets as an
 ordinary box does; other replaced elements keep their size. Content nested deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root included,
-the parser's own cap) gets no box and is reported in `DocumentLayout.Issues`; each level of layout's recursion keeps a
+the parser's own cap; the anonymous parts around stray table parts count as levels too) gets no box and is reported in `DocumentLayout.Issues`; each level of layout's recursion keeps a
 small frame, so a tree at the limit lays out on a 512 KiB stack in Debug.
 
 ## Limits

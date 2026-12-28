@@ -59,3 +59,10 @@ needs them. Custom elements, PDF output, multi-column, subgrid, BigInt, an MCP s
   `element.animate()`, `@starting-style`, custom properties in keyframes, `filter: url()`, luminance masks, SVG masks other
   than plain white shapes. The find bar has not been seen in a window.
 - 2026-12-29: wave 3 starts in two lanes: the page command with the layout comparison, and the two conformance suites.
+- 2026-12-29: wave 3 merged from its two lanes (557ae54ca5): `darkraise-webpage`, the layout comparison, html5lib-tests and
+  test262. The whole webview trait passes, 5,650 tests, and 1,041 of the HTML parser's; the control's 583 tests that run on
+  Linux and the guards pass; the command publishes with NativeAOT and runs. test262: 187 of about 32,000 files fail, listed
+  with their reasons. The comparison still finds a difference from Chrome in about one random document in ten; the causes known
+  are in `Layout/README.md`. Fixed after the merge: a CDATA section after text that opens a formatting element again, scripts
+  the writer refused or cut wrongly, and stray table parts nested so deep that layout ran out of stack.
+- Open for the owner: whether a page may save files (`Blob`, object URLs, `a[download]`).
