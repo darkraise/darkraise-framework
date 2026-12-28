@@ -1557,3 +1557,31 @@ The nightly set `hevc-jctvc` commits no stream. Its cases are the HEVC_v1 confor
 ITU-T H.265.1, an electronic attachment of the Recommendation published under ITU's notice "All rights reserved. No
 part of this publication may be reproduced, by any means whatsoever, without the prior written permission of ITU".
 `cases.json` pins each zip by URL and SHA-256, and the nightly run fetches it from ITU and cuts it again.
+
+## Blood Browser
+
+Parts of the web renderer (`src/Darkraise/Css`, `src/Darkraise/Layout`, `src/Darkraise/Scripting`,
+`src/Darkraise/Web`, `src/Darkraise.Win32UI/Controls/Web`) follow algorithms of
+[Blood Browser](https://github.com/context-dot-dev/blood-browser), rewritten in C#.
+
+MIT License
+
+Copyright (c) 2026 Context.dev and Blood Browser contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

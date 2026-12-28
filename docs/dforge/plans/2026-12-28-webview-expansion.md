@@ -1,0 +1,50 @@
+# Webview expansion: what Blood Browser teaches
+
+**Written 2026-12-28.** Worktree `../darkraise-framework-webview`, branch `feat/webview-expansion`, stacked on
+`feat/webview-scripting` (finished, waits for the owner's merge; `2026-12-17-webview.verify-b.md`).
+**Asked:** learn from https://github.com/context-dot-dev/blood-browser (MIT), rewrite what is useful in C# for
+NativeAOT, and improve, polish and expand the webview module with that finished product as the reference.
+**Reference:** commit `ef2765964967ce34745582acf925c500c9da57cf`.
+**Evidence:** six readers compared the two by area, three others checked every claim against our code: 77 gaps, one
+refuted. The order below follows value to self-contained pages an AI writes, weighed with counts over 85 and 106 local
+HTML files (a small sample of two projects, not a measure of the web).
+
+## Rules
+
+- No network, no third-party dependency, NativeAOT, and the layering of the first plan's D1 hold.
+- Code that follows the reference's own algorithm closely is named in `THIRD-PARTY-NOTICES.md`.
+- Expected values come from Chrome or Node, never from our own output.
+- Everything a page can make grow or loop is counted by the existing limits (`Heap.Step`, `Heap.Allocate`, `CssLimits`,
+  `LayoutLimits`).
+- Tests and gates stay light (first plan, D17). CI runs once, at the end.
+
+## Wave 1: what stops or blanks a page today
+
+| Lane | Items |
+|---|---|
+| Scripts | logical assignment, numeric separators, class fields, private names, static blocks, tagged templates, inline `type=module` scripts without imports, `Reflect`, `WeakSet`, `WeakRef` |
+| Styles | `@layer` with `revert-layer`; no restyle or layout for a pointer state no rule reads; no layout for a paint-only change; `attr()`, counters and `quotes` in generated content; polar `color-mix()` |
+| Page | `history`, `IntersectionObserver`, `ResizeObserver`, `URL`, `URLSearchParams`, `AbortController`, `CSS.escape`/`supports`, `requestIdleCallback`, `crypto.randomUUID`, `[popover]` hidden by the user agent sheet |
+| Drawing | SVG properties set by a style sheet, SVG text, `<use>` of another svg's symbols, `background-clip: text`, underlines that skip descenders, `title` tooltips |
+
+## Wave 2: common polish
+
+`Intl.DateTimeFormat`, `PluralRules` and `RelativeTimeFormat`; generators; `MutationObserver`; `:placeholder-shown`,
+`:required`, `:invalid` and the other validity classes; transitions and animations that run, with their events; `filter`,
+`mask-image`, `backdrop-filter`; `text-wrap: balance`; `table-layout: fixed`; popover API; `Blob`, object URLs and
+`a[download]` (writes files: the owner decides); smooth scrolling; find in page.
+
+## Wave 3: tools and checks
+
+A portable command that runs a page on Linux and prints its boxes, text, Markdown and script results; random layouts
+compared with Chrome and shrunk; html5lib-tests; a feature-filtered part of test262.
+
+## Later, or not at all
+
+One programme of its own: a software painter in core (raster surface, font matching), which gives `canvas` 2D and PNGs on
+Linux. Container queries, `Proxy`, typed arrays, `float`, incremental relayout and hidden classes wait for a page that
+needs them. Custom elements, PDF output, multi-column, subgrid, BigInt, an MCP server and networking are left out.
+
+## Log
+
+- 2026-12-28: `master` merged into `feat/webview-scripting` (c5d0d0d87a).
