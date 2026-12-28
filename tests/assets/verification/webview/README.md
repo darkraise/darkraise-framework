@@ -11,6 +11,7 @@ gate commit). Everything but `html5lib/` was made for this repository.
 | `measured/*.txt` | Small flex, grid, block and positioned containers, one to a line, each followed by Chrome 159's boxes at one or more device scales, for `MeasuredBoxesTests`; `tools/webview/measured.mjs` describes the format |
 | `*/<page>.variants.json` | The variants each compared page is captured in |
 | `html5lib/` | The tree-construction and tokenizer files of [html5lib-tests](https://github.com/html5lib/html5lib-tests) (MIT, `LICENSE`), copied unchanged by `tools/webview/conformance_suites.py html5lib` at the commit `source.json` names; `Html5libTests` runs them, and `expected-failures.txt` lists what fails, with a reason per group |
+| `test262/` | `expectations.txt`: what of [test262](https://github.com/tc39/test262) the script engine does not claim, and its known failures by folder. The suite itself is not here; `tools/webview/conformance_suites.py test262` fetches it (`src/Darkraise/Scripting/README.md`, "Conformance"). |
 | `assets/` | Every image the pages load, drawn by `tools/webview/make_assets.py` |
 | `WebBox.ttf` | The box font of the references, written by `tools/webview/make_box_font.py` |
 
