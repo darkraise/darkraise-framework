@@ -107,6 +107,12 @@ internal static class FbxBinaryWriter
             case int[] numbers:
                 Array(output, 'i', numbers);
                 break;
+            case long[] numbers:
+                Array(output, 'l', numbers);
+                break;
+            case float[] numbers:
+                Array(output, 'f', numbers);
+                break;
             default:
                 throw new ArgumentException($"A record cannot hold a {property.GetType().Name}.", nameof(property));
         }

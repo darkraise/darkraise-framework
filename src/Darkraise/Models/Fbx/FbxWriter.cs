@@ -8,7 +8,7 @@ namespace Darkraise.Models.Fbx;
 /// Writes a <see cref="PolygonMesh"/> as a binary FBX file (version 7400) that game engines and modelling programs read:
 /// its faces as they are, its layers and materials by name, and its empty nodes as children of the mesh. The file has
 /// Y up, Z to the front and metres. A mesh with bones brings its skeleton, how much each point goes with which bone, and the
-/// pose in which they were bound.
+/// pose in which they were bound, and its clips.
 /// </summary>
 /// <remarks>
 /// Colours are written as they are, linear, as an engine wants them that uses them for data such as shade; a reader that
@@ -27,7 +27,7 @@ public static class FbxWriter
     private const long MeshId = 3;
     private const long FirstMaterialId = 10;
     private const long FirstNodeId = 100_000;
-    private const long ArmatureId = 1_000_000;
+    internal const long ArmatureId = 1_000_000;
     private const long ArmatureKindId = 1_000_001;
     private const long SkinId = 1_000_002;
     private const long PoseId = 1_000_003;
@@ -52,6 +52,70 @@ public static class FbxWriter
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(output);
         mesh.Check();
+        Write(
+            mesh.Clips,
+            Definitions(mesh),
+            [
+                Geometry(mesh, cancellationToken),
+                .. Models(mesh),
+                .. mesh.Materials.Select(Material),
+                .. Bones(mesh, cancellationToken),
+            ],
+            Connections(mesh),
+            mesh.Skin,
+            output,
+            cancellationToken
+        );
+    }
+
+    /// <summary>
+    /// Writes one clip of <paramref name="mesh"/> with its skeleton alone, without the mesh: the file a game engine takes a clip from
+    /// for a figure it already has.
+    /// </summary>
+    /// <param name="mesh">The mesh.</param>
+    /// <param name="clip">The number of the clip in <see cref="PolygonMesh.Clips"/>.</param>
+    /// <param name="output">The stream the file is written to, from its current position, once all of it is made.</param>
+    /// <param name="cancellationToken">Stops the work before anything is written.</param>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such clip.</exception>
+    /// <exception cref="ArgumentException">As for <see cref="Write(PolygonMesh, Stream, CancellationToken)"/>.</exception>
+    /// <exception cref="OperationCanceledException">The work was cancelled.</exception>
+    public static void WriteClip(PolygonMesh mesh, int clip, Stream output, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentOutOfRangeException.ThrowIfNegative(clip);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(clip, mesh.Clips.Count);
+        mesh.Check();
+        PolygonSkin skin = mesh.Skin!;
+        int nodes = 1 + skin.Bones.Count;
+        PolygonClip[] one = [mesh.Clips[clip]];
+        Write(
+            one,
+            Definitions([("GlobalSettings", 1), ("Model", nodes), ("NodeAttribute", nodes), .. FbxTakes.Counts(one, nodes - 1)]),
+            Skeleton(skin, skin.Turns()),
+            SkeletonConnections(skin),
+            skin,
+            output,
+            cancellationToken
+        );
+    }
+
+    private static void Write(
+        IReadOnlyList<PolygonClip> clips,
+        FbxNode definitions,
+        IEnumerable<FbxNode> objects,
+        IEnumerable<FbxNode> connections,
+        PolygonSkin? skin,
+        Stream output,
+        CancellationToken cancellationToken
+    )
+    {
+        if (clips.Count > 0)
+        {
+            objects = objects.Concat(FbxTakes.Objects(clips, skin!, cancellationToken));
+            connections = connections.Concat(FbxTakes.Connections(clips, skin!));
+        }
+
         using var file = new MemoryStream();
         FbxBinaryWriter.Write(
             [
@@ -59,21 +123,13 @@ public static class FbxWriter
                 Record("FileId", FbxBinaryWriter.FileId),
                 Record("CreationTime", FbxBinaryWriter.FileTime),
                 Record("Creator", Creator),
-                Settings(),
+                Settings(clips),
                 Documents(),
                 Record("References"),
-                Definitions(mesh),
-                Parent(
-                    "Objects",
-                    [
-                        Geometry(mesh, cancellationToken),
-                        .. Models(mesh),
-                        .. mesh.Materials.Select(Material),
-                        .. Bones(mesh, cancellationToken),
-                    ]
-                ),
-                Parent("Connections", [.. Connections(mesh)]),
-                Parent("Takes", Record("Current", "")),
+                definitions,
+                Parent("Objects", [.. objects]),
+                Parent("Connections", [.. connections]),
+                Parent("Takes", [Record("Current", ""), .. FbxTakes.List(clips)]),
             ],
             file,
             cancellationToken
@@ -91,11 +147,11 @@ public static class FbxWriter
             Record("Creator", Creator)
         );
 
-    private static FbxNode Settings() =>
+    private static FbxNode Settings(IReadOnlyList<PolygonClip> clips) =>
         Parent(
             "GlobalSettings",
             Record("Version", 1000),
-            Properties(
+            Properties([
                 Whole("UpAxis", 1),
                 Whole("UpAxisSign", 1),
                 Whole("FrontAxis", 2),
@@ -106,8 +162,9 @@ public static class FbxWriter
                 Whole("OriginalUpAxisSign", 1),
                 // In centimetres.
                 Number("UnitScaleFactor", 100),
-                Number("OriginalUnitScaleFactor", 100)
-            )
+                Number("OriginalUnitScaleFactor", 100),
+                .. FbxTakes.Settings(clips),
+            ])
         );
 
     private static FbxNode Documents() =>
@@ -134,9 +191,14 @@ public static class FbxWriter
             kinds[2] = ("Model", 2 + mesh.Nodes.Count + bones);
             kinds.RemoveAll(kind => kind.Kind == "NodeAttribute");
             kinds.AddRange([("NodeAttribute", mesh.Nodes.Count + 1 + bones), ("Pose", 1), ("Deformer", 1 + bones)]);
+            kinds.AddRange(FbxTakes.Counts(mesh.Clips, bones));
         }
 
-        return Parent(
+        return Definitions(kinds);
+    }
+
+    private static FbxNode Definitions(List<(string Kind, int Count)> kinds) =>
+        Parent(
             "Definitions",
             [
                 Record("Version", 100),
@@ -144,7 +206,6 @@ public static class FbxWriter
                 .. kinds.Select(kind => new FbxNode("ObjectType", [kind.Kind], [Record("Count", kind.Count)])),
             ]
         );
-    }
 
     private static FbxNode Geometry(PolygonMesh mesh, CancellationToken cancellationToken)
     {
@@ -346,30 +407,8 @@ public static class FbxWriter
         if (mesh.Skin is not PolygonSkin skin)
             yield break;
         DoubleTurn[] turns = skin.Turns();
-        yield return new FbxNode(
-            "NodeAttribute",
-            [ArmatureKindId, Named(skin.Armature, "NodeAttribute"), "Null"],
-            [Record("TypeFlags", "Null"), Properties()]
-        );
-        yield return Model(ArmatureId, skin.Armature, "Null", Moving("Lcl Rotation", [-90, 0, 0]));
-        for (int i = 0; i < turns.Length; i++)
-        {
-            PolygonBone bone = skin.Bones[i];
-            (Double3 place, DoubleTurn turn) = skin.OnParent(i, turns);
-            yield return new FbxNode(
-                "NodeAttribute",
-                [BoneId(i) + 1, Named(bone.Name, "NodeAttribute"), "LimbNode"],
-                [Record("TypeFlags", "Skeleton"), Properties()]
-            );
-            yield return Model(
-                BoneId(i),
-                bone.Name,
-                "LimbNode",
-                Moving("Lcl Translation", [place.X, place.Y, place.Z]),
-                Moving("Lcl Rotation", turn.Degrees())
-            );
-        }
-
+        foreach (FbxNode node in Skeleton(skin, turns))
+            yield return node;
         double[] upright = DoubleTurn.Upright.Matrix(default);
         double[][] stands =
         [
@@ -417,7 +456,35 @@ public static class FbxWriter
         static FbxNode Stands(long node, double[] matrix) => Parent("PoseNode", Record("Node", node), Record("Matrix", matrix));
     }
 
-    private static long BoneId(int bone) => FirstBoneId + (3L * bone);
+    /// <summary>The empty node above the bones, and the bones as they stand at rest.</summary>
+    private static IEnumerable<FbxNode> Skeleton(PolygonSkin skin, DoubleTurn[] turns)
+    {
+        yield return new FbxNode(
+            "NodeAttribute",
+            [ArmatureKindId, Named(skin.Armature, "NodeAttribute"), "Null"],
+            [Record("TypeFlags", "Null"), Properties()]
+        );
+        yield return Model(ArmatureId, skin.Armature, "Null", Moving("Lcl Rotation", [-90, 0, 0]));
+        for (int i = 0; i < turns.Length; i++)
+        {
+            PolygonBone bone = skin.Bones[i];
+            (Double3 place, DoubleTurn turn) = skin.OnParent(i, turns);
+            yield return new FbxNode(
+                "NodeAttribute",
+                [BoneId(i) + 1, Named(bone.Name, "NodeAttribute"), "LimbNode"],
+                [Record("TypeFlags", "Skeleton"), Properties()]
+            );
+            yield return Model(
+                BoneId(i),
+                bone.Name,
+                "LimbNode",
+                Moving("Lcl Translation", [place.X, place.Y, place.Z]),
+                Moving("Lcl Rotation", turn.Degrees())
+            );
+        }
+    }
+
+    internal static long BoneId(int bone) => FirstBoneId + (3L * bone);
 
     /// <summary>For each bone the points that go with it, in their order, and how much.</summary>
     private static (List<int> Points, List<double> Weights)[] PointsOf(PolygonSkin skin, CancellationToken cancellationToken)
@@ -496,15 +563,29 @@ public static class FbxWriter
             yield return Link(SkinId, GeometryId);
             for (int i = 0; i < skin.Bones.Count; i++)
             {
-                yield return Link(BoneId(i), skin.Bones[i].Parent < 0 ? ArmatureId : BoneId(skin.Bones[i].Parent));
+                yield return Link(BoneId(i), Above(skin, i));
                 yield return Link(BoneId(i) + 1, BoneId(i));
                 yield return Link(BoneId(i) + 2, SkinId);
                 yield return Link(BoneId(i), BoneId(i) + 2);
             }
         }
-
-        static FbxNode Link(long child, long parent) => Record("C", "OO", child, parent);
     }
+
+    private static IEnumerable<FbxNode> SkeletonConnections(PolygonSkin skin)
+    {
+        yield return Link(ArmatureId, 0);
+        yield return Link(ArmatureKindId, ArmatureId);
+        for (int i = 0; i < skin.Bones.Count; i++)
+        {
+            yield return Link(BoneId(i), Above(skin, i));
+            yield return Link(BoneId(i) + 1, BoneId(i));
+        }
+    }
+
+    private static long Above(PolygonSkin skin, int bone) =>
+        skin.Bones[bone].Parent < 0 ? ArmatureId : BoneId(skin.Bones[bone].Parent);
+
+    private static FbxNode Link(long child, long parent) => Record("C", "OO", child, parent);
 
     /// <summary>A node's turn as angles about X, then Y, then Z, in degrees and with Y up.</summary>
     private static double[] Degrees(PolygonNode node) =>
@@ -545,21 +626,21 @@ public static class FbxWriter
         return [.. flat];
     }
 
-    private static string Named(string name, string kind) =>
+    internal static string Named(string name, string kind) =>
         name.Contains('\0') ? throw new ArgumentException($"The name '{name}' holds a zero.") : $"{name}\0\u0001{kind}";
 
-    private static FbxNode Record(string name, params object[] properties) => new(name, properties, []);
+    internal static FbxNode Record(string name, params object[] properties) => new(name, properties, []);
 
     private static FbxNode Parent(string name, params FbxNode[] children) => new(name, [], children);
 
-    private static FbxNode Properties(params FbxNode[] properties) => new("Properties70", [], properties);
+    internal static FbxNode Properties(params FbxNode[] properties) => new("Properties70", [], properties);
 
-    private static FbxNode Property(string name, string type, string label, string flags, params object[] values) =>
+    internal static FbxNode Property(string name, string type, string label, string flags, params object[] values) =>
         new("P", [name, type, label, flags, .. values], []);
 
     private static FbxNode Whole(string name, int value) => Property(name, "int", "Integer", "", value);
 
-    private static FbxNode Number(string name, double value) => Property(name, "double", "Number", "", value);
+    internal static FbxNode Number(string name, double value) => Property(name, "double", "Number", "", value);
 
     private static FbxNode Moving(string name, double[] v) => Property(name, name, "", "A", v[0], v[1], v[2]);
 }
