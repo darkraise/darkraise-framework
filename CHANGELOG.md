@@ -19,8 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Video.Hevc`: `WithHevc()` on `VideoDecodeOptions` also decodes HEVC (H.265) in 4:2:0 and gray with 8 to 10 bits. It is off
   by default for the same reason.
 - `Darkraise.Video.Encoders`: `VideoPacketEncoder` encodes VP9 and AV1 with 8 or 10 bits, by quality or bit rate, from pictures or
-  from the frames of a decoder, for the files `MediaWriter` writes. `H264EncoderOptions` in `Darkraise.Video.H264` encodes H.264,
-  which needs patent licences in some countries.
+  from the frames of a decoder, for the files `MediaWriter` writes. `H264EncoderOptions` in `Darkraise.Video.H264` encodes H.264
+  and `HevcEncoderOptions` in `Darkraise.Video.Hevc` HEVC, which need patent licences in some countries.
 - `Darkraise.Audio.Encoders`: `AudioFileWriter` and `AudioPacketEncoder` encode FLAC, Opus, AAC and Vorbis, up to eight channels, into
   Ogg, Matroska, WebM, MP4 and FLAC files. AAC is chosen by its own options in `Darkraise.Audio.Aac`, because it needs patent
   licences in some countries. `AudioResampler` converts between sample rates.

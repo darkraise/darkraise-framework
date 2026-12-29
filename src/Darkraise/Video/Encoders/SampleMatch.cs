@@ -9,7 +9,7 @@ namespace Darkraise.Video.Encoders;
 /// <remarks>Where a processor has no vectors of 256 bits, the runtime takes two of 128.</remarks>
 internal static class SampleMatch
 {
-    /// <summary>Sums the differences.</summary>
+    /// <summary>Sums the differences, of any multiple of 4 samples across.</summary>
     internal static int Differences(
         ReadOnlySpan<ushort> a,
         int strideA,
@@ -23,41 +23,43 @@ internal static class SampleMatch
         Check(b.Length, strideB, width, height);
         ref ushort first = ref MemoryMarshal.GetReference(a),
             second = ref MemoryMarshal.GetReference(b);
-        if (width >= 16)
-        {
-            Vector256<int> sum = default;
-            for (int row = 0; row < height; row++)
-            {
-                for (int i = 0; i < width; i += 16)
-                {
-                    Vector256<ushort> x = Vector256.LoadUnsafe(ref first, (nuint)i),
-                        y = Vector256.LoadUnsafe(ref second, (nuint)i);
-                    Vector256<short> apart = (Vector256.Max(x, y) - Vector256.Min(x, y)).AsInt16();
-                    sum += SimdOps.MultiplyAddAdjacent(apart, Vector256<short>.One);
-                }
-
-                first = ref Unsafe.Add(ref first, strideA);
-                second = ref Unsafe.Add(ref second, strideB);
-            }
-
-            return Vector256.Sum(sum);
-        }
-
-        Vector128<int> small = default;
+        Vector256<int> sum = default;
+        Vector128<int> rest = default;
         for (int row = 0; row < height; row++)
         {
-            Vector128<ushort> x = LoadRow(ref first, width),
-                y = LoadRow(ref second, width);
-            Vector128<short> apart = (Vector128.Max(x, y) - Vector128.Min(x, y)).AsInt16();
-            small += SimdOps.MultiplyAddAdjacent(apart, Vector128<short>.One);
+            int i = 0;
+            for (; i + 16 <= width; i += 16)
+            {
+                Vector256<ushort> x = Vector256.LoadUnsafe(ref first, (nuint)i),
+                    y = Vector256.LoadUnsafe(ref second, (nuint)i);
+                Vector256<short> apart = (Vector256.Max(x, y) - Vector256.Min(x, y)).AsInt16();
+                sum += SimdOps.MultiplyAddAdjacent(apart, Vector256<short>.One);
+            }
+
+            if ((width & 8) != 0)
+            {
+                rest += DifferencesOfRow(ref Unsafe.Add(ref first, i), ref Unsafe.Add(ref second, i), 8);
+                i += 8;
+            }
+
+            if ((width & 4) != 0)
+                rest += DifferencesOfRow(ref Unsafe.Add(ref first, i), ref Unsafe.Add(ref second, i), 4);
             first = ref Unsafe.Add(ref first, strideA);
             second = ref Unsafe.Add(ref second, strideB);
         }
 
-        return Vector128.Sum(small);
+        return Vector256.Sum(sum) + Vector128.Sum(rest);
     }
 
-    /// <summary>Sums the squares of the differences, of a block of at most 64 rows.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<int> DifferencesOfRow(ref ushort a, ref ushort b, int width)
+    {
+        Vector128<ushort> x = LoadRow(ref a, width),
+            y = LoadRow(ref b, width);
+        return SimdOps.MultiplyAddAdjacent((Vector128.Max(x, y) - Vector128.Min(x, y)).AsInt16(), Vector128<short>.One);
+    }
+
+    /// <summary>Sums the squares of the differences, of a block of at most 64 rows and 4, 8 or a multiple of 16 samples across.</summary>
     internal static long Squares(ReadOnlySpan<ushort> a, int strideA, ReadOnlySpan<ushort> b, int strideB, int width, int height)
     {
         Check(a.Length, strideA, width, height);
@@ -98,7 +100,7 @@ internal static class SampleMatch
         return Vector128.Sum(low + high);
     }
 
-    /// <summary>Writes the differences.</summary>
+    /// <summary>Writes the differences, of 4, 8 or a multiple of 16 samples across.</summary>
     internal static void Subtract(
         ReadOnlySpan<ushort> a,
         int strideA,
@@ -151,7 +153,7 @@ internal static class SampleMatch
         Check(b.Length, strideB, width, height);
         ref ushort first = ref MemoryMarshal.GetReference(a),
             second = ref MemoryMarshal.GetReference(b);
-        int size = width < 8 || height < 8 ? 4 : 8;
+        int size = ((width | height) & 7) != 0 ? 4 : 8;
         long sum = 0;
         for (int row = 0; row < height; row += size)
         {

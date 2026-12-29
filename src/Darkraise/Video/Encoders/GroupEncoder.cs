@@ -92,7 +92,7 @@ internal abstract class GroupEncoder(
     internal void Add(Picture<ushort> picture, long time, long duration)
     {
         picture.Keep();
-        PaddedPlane half = GroupAnalysis.Halve(picture.Planes[0], picture.Sizes[0].Width, width, height);
+        PaddedPlane half = GroupAnalysis.Halve(picture.Planes[0], picture.Sizes[0].Width, picture.Sizes[0].Height, width, height);
         bool isCut = _cuts.Add(half, out bool wasFlash);
         if (wasFlash)
             _newest!.IsCut = false;

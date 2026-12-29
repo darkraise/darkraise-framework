@@ -147,7 +147,7 @@ internal sealed class HevcInterPredictor(HevcSps sps)
 
     // Tables 8-11 and 8-12.
     // csharpier-ignore
-    private static ReadOnlySpan<short> LumaTaps(int part)
+    internal static ReadOnlySpan<short> LumaTaps(int part)
     {
         ReadOnlySpan<short> taps =
         [

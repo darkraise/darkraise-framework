@@ -1,7 +1,8 @@
 # Video
 
 `Darkraise.Video` decodes VP8, VP9 and AV1, and H.264 and HEVC once a host asks for them ([below](#h264-and-hevc)), from .NET alone, on any
-system, and encodes VP9, AV1 and H.264 ([below](#encoding)). It takes the video of the files that `Darkraise.Media` reads: WebM and Matroska, MP4, MPEG transport streams and IVF.
+system, and encodes VP9, AV1, H.264 and HEVC ([below](#encoding)). It takes the video of the files that `Darkraise.Media` reads: WebM
+and Matroska, MP4, MPEG transport streams and IVF.
 
 ```csharp
 using VideoReader reader = VideoReader.OpenFile("clip.webm");
@@ -90,8 +91,9 @@ shown when a sequence ends in the middle of a stream are dropped where the stand
 
 `Darkraise.Video.Encoders` makes the packets of a track of VP9 (`Vp9EncoderOptions`), which browsers and Android play, or of AV1
 (`Av1EncoderOptions`), which newer browsers and devices play. Neither needs a licence. `Darkraise.Video.H264` adds H.264
-(`H264EncoderOptions`), which almost everything plays; it is under patents in some countries, and whoever distributes an encoder has to
-see to the licences:
+(`H264EncoderOptions`), which almost everything plays, and `Darkraise.Video.Hevc` HEVC (`HevcEncoderOptions`), which most newer devices
+play. Both are under patents in some countries, and whoever distributes an encoder has to see to the licences, which are separate for the
+two:
 
 ```csharp
 var encoder = VideoPacketEncoder.Create(new Vp9EncoderOptions { Quality = 70 }, 1280, 720);
@@ -124,20 +126,23 @@ writer.Finish();
   three clips, and between 8 percent larger and 19 percent smaller than its `slower`; `Fast` makes them 5 to 50 percent smaller than
   `veryfast`. x264 is three to five times as fast: here `Good` makes about 6 pictures of 1920 x 1080 a second with 16 threads and `Fast` 10
   to 12. It writes the High profile, without interlacing.
-- Colours have half the rows and columns (4:2:0), with 8 or 10 bits, and for H.264 with 8 and even sizes only. Sixteen pictures wait to be encoded together
-  (eight for H.264 where its level has no room for more, as at 1920 x 1080), so the packets come later than the pictures; it is not
-  made for calls.
+- For HEVC `Effort.Good` makes files 23 to 37 percent smaller than x265's `medium` for the same difference from the original, on three
+  clips, and `Fast` 17 to 35 percent smaller than `veryfast`. x265 is far faster, 30 times and 14 times: here `Good` makes about
+  1.5 pictures of 1920 x 1080 a second with 16 threads and `Fast` 5. It writes the Main profile, or Main 10 with 10 bits.
+- Colours have half the rows and columns (4:2:0), with 8 or 10 bits, and for H.264 with 8 only. Pictures of H.264 and HEVC have even
+  sizes. Sixteen pictures wait to be encoded together (eight for H.264 where its level has no room for more, as at 1920 x 1080), so the
+  packets come later than the pictures; it is not made for calls.
 - Another scene begins with a picture that needs no other, and there is one in each `KeyInterval`.
 - VP9 keeps the matrix and the range of the colours, but neither primaries nor the curve of HDR, and nothing here tells them to players
   in another way yet. AV1 keeps all of them.
 - A track of AV1 has its `CodecData` from the beginning when `Color` is set. Else it is empty, and `MediaWriter` takes it from the first
-  packet. The level that it and H.264 tell is for 60 pictures a second, whatever the video has, and for `BitRate` when that is set.
+  packet. The level that it, H.264 and HEVC tell is for 60 pictures a second, whatever the video has, and for `BitRate` when that is set.
   With `Quality` nobody knows the bits before: with the highest ones a player that goes by the level can be too slow for grainy video.
-  `BitRate` is a mean, and single scenes can take more than the level says.
-- A track of H.264 has to tell what its colours mean before the first picture comes. When `Color` is not set, that is BT.709 for 720 rows
+  `BitRate` is a mean, and single scenes can take more than the level says, as can a single picture of much grain.
+- A track of H.264 or HEVC has to tell what its colours mean before the first picture comes. When `Color` is not set, that is BT.709 for 720 rows
   or more and else BT.601, and frames with another matrix or range are converted. Primaries and the curve
   never are: set `Color` for video of BT.2020 or HDR, or it is shown with wrong colours.
-- Pictures of H.264 do not come in the order in which they are shown: a packet's `Time` says when it is shown, and `DecodeTime` when it
+- Pictures of H.264 and HEVC do not come in the order in which they are shown: a packet's `Time` says when it is shown, and `DecodeTime` when it
   is decoded, which for the first ones is before the video begins. MP4 files and transport streams keep both; Matroska
   files keep the first alone, from which readers find the other.
 - About 250 MB are held for 1920 x 1080 pixels, and 1 GB for 3840 x 2160.
@@ -148,6 +153,7 @@ The decoders of VP8 and VP9 follow [libvpx](https://chromium.googlesource.com/we
 patents; see `THIRD-PARTY-NOTICES.md`). The encoders of VP9 and AV1 choose in their own way; that of VP9 writes as libvpx does. AV1 is
 decoded by the decoder of AVIF pictures (`src/Darkraise/Imaging/Codecs/Avif/Av1`), which follows libaom and dav1d, and the encoder shares
 its tables, its contexts and what makes a picture from values. H.264 is decoded and encoded
-as ITU-T H.264 says; its encoder chooses in its own way too. HEVC is decoded by the decoder of HEIC pictures
+as ITU-T H.264 says; its encoder chooses in its own way too, and so does that of HEVC, which shares the writing of values with the
+encoder of HEIC pictures. HEVC is decoded by the decoder of HEIC pictures
 (`src/Darkraise/Imaging/Codecs/Heic/Hevc`), which follows HM 18.0 (BSD-3-Clause); what pictures take from others is written from
 ITU-T H.265.

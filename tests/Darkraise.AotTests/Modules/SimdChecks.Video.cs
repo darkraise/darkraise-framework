@@ -162,7 +162,7 @@ internal static partial class SimdChecks
         Random random = context.Random(94);
         foreach (int most in (int[])[255, 1023])
         {
-            foreach (int width in (int[])[4, 8, 16, 32, 64])
+            foreach (int width in (int[])(what == Match.Differences ? [4, 8, 12, 16, 24, 28, 32, 64] : [4, 8, 16, 32, 64]))
             {
                 foreach (int height in (int[])[4, 8, 16, 64])
                 {
@@ -207,7 +207,7 @@ internal static partial class SimdChecks
         Random random = context.Random(97);
         foreach (int most in (int[])[255, 1023])
         {
-            foreach (int width in (int[])[4, 8, 16, 64])
+            foreach (int width in (int[])[4, 8, 12, 16, 24, 64])
             {
                 foreach (int height in (int[])[4, 8, 32])
                 {
@@ -228,7 +228,7 @@ internal static partial class SimdChecks
 
     private static int PatternsOf(short[] differences, int stride, int width, int height)
     {
-        int size = width < 8 || height < 8 ? 4 : 8,
+        int size = ((width | height) & 7) != 0 ? 4 : 8,
             total = 0;
         for (int top = 0; top < height; top += size)
         {

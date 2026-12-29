@@ -5,6 +5,7 @@ using Darkraise.Tests.Video.Encoders;
 using Darkraise.Video;
 using Darkraise.Video.Encoders;
 using Darkraise.Video.H264;
+using Darkraise.Video.Hevc;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -50,6 +51,8 @@ internal static class VideoChecks
                     (new Av1EncoderOptions(), 8),
                     (new Av1EncoderOptions { BitDepth = 10 }, 10),
                     (new H264EncoderOptions(), 8),
+                    (new HevcEncoderOptions(), 8),
+                    (new HevcEncoderOptions { BitDepth = 10 }, 10),
                 ]
         )
         {
@@ -61,7 +64,10 @@ internal static class VideoChecks
             }
 
             encoder.Finish();
-            using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(encoder.Track, new VideoDecodeOptions().WithH264())!;
+            using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(
+                encoder.Track,
+                new VideoDecodeOptions().WithH264().WithHevc()
+            )!;
             int number = 0;
             while (encoder.TryTake(out MediaPacket packet))
             {

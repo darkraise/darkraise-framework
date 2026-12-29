@@ -5,7 +5,7 @@ namespace Darkraise.Video.Encoders;
 /// <summary>How much time encoding takes.</summary>
 public enum VideoEncodeEffort
 {
-    /// <summary>Takes two to three times as long as <see cref="Fast"/>, for the smallest files.</summary>
+    /// <summary>Takes two to four times as long as <see cref="Fast"/>, for the smallest files.</summary>
     Good,
 
     /// <summary>Tries less.</summary>
@@ -13,8 +13,8 @@ public enum VideoEncodeEffort
 }
 
 /// <summary>
-/// How video is encoded. The options of a codec name it: <see cref="Vp9EncoderOptions"/>, <see cref="Av1EncoderOptions"/> and
-/// <see cref="H264.H264EncoderOptions"/>.
+/// How video is encoded. The options of a codec name it: <see cref="Vp9EncoderOptions"/>, <see cref="Av1EncoderOptions"/>,
+/// <see cref="H264.H264EncoderOptions"/> and <see cref="Hevc.HevcEncoderOptions"/>.
 /// </summary>
 public abstract record VideoEncoderOptions
 {
@@ -50,8 +50,8 @@ public abstract record VideoEncoderOptions
     /// <summary>
     /// What the colours mean. Null takes what the first frame tells; for pictures of red, green and blue, and for frames that do not
     /// tell, it is BT.709 for 720 rows or more, and else BT.601. The matrix is that of BT.601 (5 or 6), BT.709 (1) or BT.2020 (9). VP9
-    /// keeps the matrix and the range alone: a host that encodes HDR has to tell players the rest in another way. AV1 and H.264
-    /// keep all; H.264 cannot wait for the first frame, and takes the size alone when this is null.
+    /// keeps the matrix and the range alone: a host that encodes HDR has to tell players the rest in another way. AV1, H.264 and
+    /// HEVC keep all; the last two cannot wait for the first frame, and take the size alone when this is null.
     /// </summary>
     public CicpColour? Color { get; init; }
 
@@ -67,6 +67,8 @@ public abstract record VideoEncoderOptions
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(KeyInterval, TimeSpan.Zero);
         if (Color is not null && !SourcePictures.CanMake(Color.Matrix))
             throw new ArgumentOutOfRangeException(nameof(Color), Color, "The matrix is none of BT.601, BT.709 and BT.2020.");
+        if (Color is { Primaries: < 0 or > 255 } or { Transfer: < 0 or > 255 })
+            throw new ArgumentOutOfRangeException(nameof(Color), Color, "The primaries and the curve are numbers from 0 to 255.");
         if (BitRate is <= 0)
             throw new ArgumentOutOfRangeException(nameof(BitRate), BitRate, "A video has more than 0 bits a second.");
         if (!Enum.IsDefined(Effort))

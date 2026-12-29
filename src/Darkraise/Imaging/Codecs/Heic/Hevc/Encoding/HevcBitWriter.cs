@@ -60,6 +60,40 @@ internal sealed class HevcBitWriter
         WriteBits(0, (int)(-BitCount & 7));
     }
 
+    // Makes ready for another payload in the same buffer.
+    internal void Clear()
+    {
+        _bits.Flush();
+        _payload.Clear();
+        (BitCount, Bins, BinsForSize) = (0, 0, 0);
+    }
+
+    // Adds the payload of part; both are byte-aligned.
+    internal void Append(HevcBitWriter part)
+    {
+        _bits.Flush();
+        part._bits.Flush();
+        ReadOnlySpan<byte> bytes = part._payload.Written;
+        bytes.CopyTo(_payload.GetSpan(bytes.Length));
+        _payload.Advance(bytes.Length);
+        BitCount += part.BitCount;
+    }
+
+    // The length of the byte-aligned payload with its emulation prevention bytes, as entry points count it.
+    internal long EscapedLength()
+    {
+        _bits.Flush();
+        ReadOnlySpan<byte> rest = _payload.Written;
+        long length = rest.Length;
+        for (int at = NextEmulation(rest); at >= 0; at = NextEmulation(rest))
+        {
+            length++;
+            rest = rest[at..];
+        }
+
+        return length;
+    }
+
     // The NAL unit of the byte-aligned payload: the two header bytes (layer 0, temporal id 0) and the payload with
     // emulation prevention, without a start code or a length. A unit too short for its bins ends in cabac_zero_words, as
     // HM's do; Kvazaar writes none.
@@ -128,6 +162,8 @@ internal sealed class HevcBitWriter
         internal ReadOnlySpan<byte> Written => _buffer.AsSpan(0, _count);
 
         public void Advance(int count) => _count += count;
+
+        internal void Clear() => _count = 0;
 
         public Memory<byte> GetMemory(int sizeHint = 0)
         {

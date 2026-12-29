@@ -75,17 +75,20 @@ internal static class GroupAnalysis
         PerStep = 2;
 
     /// <summary>Makes the brightness of a picture at half its size.</summary>
-    internal static PaddedPlane Halve(ReadOnlySpan<ushort> samples, int stride, int width, int height)
+    internal static PaddedPlane Halve(ReadOnlySpan<ushort> samples, int stride, int rows, int width, int height)
     {
-        // The planes of a source go on beyond the picture, up to whole squares.
+        // The planes of a source go on beyond the picture, for most codecs up to whole squares.
         var plane = new PaddedPlane((width + 15) / 16 * Side, (height + 15) / 16 * Side);
+        int columns = Math.Min(plane.Width, stride / 2);
         for (int y = 0; y < plane.Height; y++)
         {
-            ReadOnlySpan<ushort> first = samples.Slice(2 * y * stride, 2 * plane.Width),
-                second = samples.Slice((2 * y + 1) * stride, 2 * plane.Width);
+            int row = Math.Min(2 * y, rows - 2);
+            ReadOnlySpan<ushort> first = samples.Slice(row * stride, 2 * columns),
+                second = samples.Slice((row + 1) * stride, 2 * columns);
             Span<ushort> to = plane.Samples.AsSpan(plane.PlaceOf(0, y), plane.Width);
-            for (int x = 0; x < to.Length; x++)
+            for (int x = 0; x < columns; x++)
                 to[x] = (ushort)(first[2 * x] + first[2 * x + 1] + second[2 * x] + second[2 * x + 1] + 2 >> 2);
+            to[columns..].Fill(to[columns - 1]);
         }
 
         plane.Pad();

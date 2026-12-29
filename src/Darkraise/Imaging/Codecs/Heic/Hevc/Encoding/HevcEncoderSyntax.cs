@@ -95,7 +95,7 @@ internal static partial class HevcEncoderSyntax
     }
 
     // Cr has Cb's type and edge class, which are not coded again.
-    private static void SaoComponent<TSink>(ref TSink sink, in HevcSaoParameters sao, int component, int maxOffset)
+    internal static void SaoComponent<TSink>(ref TSink sink, in HevcSaoParameters sao, int component, int maxOffset)
         where TSink : struct, IHevcBinSink, allows ref struct
     {
         if (component != Cr)

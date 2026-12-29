@@ -67,7 +67,7 @@ internal static partial class HevcResidualCoder
     {
         int size = 1 << tu.Log2Size;
         int count = size * size;
-        bool isDst = tu.Component == 0 && size == 4;
+        bool isDst = tu.Component == 0 && size == 4 && !tu.IsInter;
         levels = levels[..count];
         Span<short> residual = stackalloc short[count];
         Span<short> coefficients = stackalloc short[count];
@@ -163,7 +163,7 @@ internal static partial class HevcResidualCoder
 }
 
 // Component is 0 to 2; Qp the picture's luma QP, from which the chroma QP follows; Scan an index of HevcScan; Lambda
-// HevcLambda.For(Qp).
+// HevcLambda.For(Qp); IsInter is for blocks from other pictures, which video alone has.
 internal readonly record struct HevcTuParameters(
     int Component,
     int Log2Size,
@@ -171,5 +171,6 @@ internal readonly record struct HevcTuParameters(
     int TransformDepth,
     int Qp,
     int BitDepth,
-    double Lambda
+    double Lambda,
+    bool IsInter = false
 );

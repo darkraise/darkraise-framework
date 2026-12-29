@@ -426,7 +426,7 @@ public sealed class Vp9EncoderTests
         for (int i = 0; i < 40; i++)
         {
             ushort[] samples = [.. Enumerable.Range(0, 128 * 128).Select(_ => (ushort)(100 + random.Next(-9, 10) << depth - 8))];
-            if (cuts.Add(GroupAnalysis.Halve(samples, 128, 128, 128), out _))
+            if (cuts.Add(GroupAnalysis.Halve(samples, 128, 128, 128, 128), out _))
                 found++;
         }
 
@@ -437,7 +437,7 @@ public sealed class Vp9EncoderTests
         {
             int scene = i is 9 or >= 15 ? 2 : 0;
             ushort[] samples = MovingPictures.Make(128, 128, i, depth, scene).Planes[0];
-            bool isCut = cuts.Add(GroupAnalysis.Halve(samples, 128, 128, 128), out bool wasFlash);
+            bool isCut = cuts.Add(GroupAnalysis.Halve(samples, 128, 128, 128, 128), out bool wasFlash);
             Assert.Equal(i is 9 or 15, isCut);
             if (wasFlash)
                 flashes.Add(i);

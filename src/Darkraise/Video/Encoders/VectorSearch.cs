@@ -120,6 +120,9 @@ internal abstract class VectorSearch
         return (Math.Clamp(x, left, Math.Max(left, right)), Math.Clamp(y, top, Math.Max(top, bottom)));
     }
 
+    /// <summary>Tells of what size the pictures are, where that is asked before anything is sought.</summary>
+    internal void LookIn(PaddedPlane plane) => _plane = plane;
+
     /// <summary>Whether a vector leads not too far.</summary>
     internal bool IsAllowed(Vector vector) =>
         Clamp(vector.X >> 3, vector.Y >> 3) == (vector.X >> 3, vector.Y >> 3)
