@@ -53,9 +53,7 @@ internal sealed partial class HevcPictureDecoder
     private readonly int[] _levels = new int[32 * 32];
     private readonly int[] _coefficients = new int[32 * 32];
     private readonly int[] _residual = new int[32 * 32];
-    private readonly ushort[] _line = new ushort[(4 * 32) + 1];
-    private readonly ushort[] _filtered = new ushort[(4 * 32) + 1];
-    private readonly bool[] _available = new bool[(4 * 32) + 1];
+    private readonly HevcIntraBlocks _intra;
 
     private HevcSliceHeader _header = null!;
     private HevcSliceReferences? _references;
@@ -89,6 +87,7 @@ internal sealed partial class HevcPictureDecoder
         _flags = maps.Flags;
         _qpY = maps.QpY;
         _reconstructed = maps.Reconstructed;
+        _intra = new HevcIntraBlocks(maps);
         _ctbSlice = maps.CtbSlice;
         _ctbTile = maps.CtbTile;
         _ctbRegion = maps.CtbRegion;
@@ -650,7 +649,11 @@ internal sealed partial class HevcPictureDecoder
         int bitDepth = cIdx == 0 ? _sps.BitDepthLuma : _sps.BitDepthChroma;
         int origin = (yTb * stride) + xTb;
         if (!_isInter)
-            Predict(cIdx, xTb, yTb, log2Size, mode, plane.AsSpan(origin), stride, bitDepth);
+        {
+            _intra.Region = _region;
+            _intra.Predict(cIdx, xTb, yTb, log2Size, mode, plane.AsSpan(origin), stride);
+        }
+
         if (!cbf)
             return;
 
@@ -743,66 +746,6 @@ internal sealed partial class HevcPictureDecoder
     }
 
     private static ReadOnlySpan<byte> ChromaQpTable => [29, 30, 31, 32, 33, 33, 34, 34, 35, 35, 36, 36, 37];
-
-    // 8.4.4.2: the reference line from the reconstructed neighbours, substituted and, for luma, filtered; then the
-    // prediction into the plane.
-    private void Predict(int cIdx, int xTb, int yTb, int log2Size, int mode, Span<ushort> target, int stride, int bitDepth)
-    {
-        int size = 1 << log2Size;
-        int length = HevcIntraReferences.Length(size);
-        Span<ushort> line = _line.AsSpan(0, length);
-        Span<bool> available = _available.AsSpan(0, length);
-        ushort[] plane = _picture.Plane(cIdx);
-        int planeWidth = cIdx == 0 ? _picture.Width : _picture.ChromaWidth;
-        int planeHeight = cIdx == 0 ? _picture.Height : _picture.ChromaHeight;
-        int scale = cIdx == 0 ? 0 : 1;
-
-        for (int i = 0; i < length; i++)
-        {
-            int x;
-            int y;
-            if (i < 2 * size)
-            {
-                x = xTb - 1;
-                y = yTb + (2 * size) - 1 - i;
-            }
-            else if (i == 2 * size)
-            {
-                x = xTb - 1;
-                y = yTb - 1;
-            }
-            else
-            {
-                x = xTb + i - (2 * size) - 1;
-                y = yTb - 1;
-            }
-
-            bool inside = x >= 0 && y >= 0 && x < planeWidth && y < planeHeight;
-            available[i] = inside && IsReference(x << scale, y << scale);
-            line[i] = available[i] ? plane[(y * planeWidth) + x] : (ushort)0;
-        }
-
-        HevcIntraReferences.Substitute(line, available, bitDepth);
-        ReadOnlySpan<ushort> references = line;
-        if (cIdx == 0 && HevcIntraReferences.ShouldFilter(mode, log2Size, luma: true))
-        {
-            bool strong = _sps.StrongIntraSmoothingEnabled && HevcIntraReferences.UseStrongSmoothing(line, log2Size, bitDepth);
-            Span<ushort> filtered = _filtered.AsSpan(0, length);
-            HevcIntraReferences.Filter(line, filtered, log2Size, strong);
-            references = filtered;
-        }
-
-        HevcIntraPredictor.Predict(references, target, stride, log2Size, mode, cIdx == 0, bitDepth);
-    }
-
-    // 6.4.1 for a neighbour the current block reads samples of: inside the picture, in the current slice and tile, and
-    // already reconstructed. A slice and a tile each take consecutive CTBs in tile scan, so the CTBs of one slice in
-    // one tile are a run that no other region shares, numbered from 1 as they start.
-    private bool Reconstructed(int x, int y) => _reconstructed[Unit(x, y)] == _region;
-
-    // Under constrained_intra_pred_flag intra blocks do not read samples of inter ones.
-    private bool IsReference(int x, int y) =>
-        Reconstructed(x, y) && (!_pps.ConstrainedIntraPred || _motion.Length == 0 || !_motion[Unit(x, y)].IsInter);
 
     // 6.4.1 for a left or above neighbour, which always precedes the current block in z-scan order: inside the
     // picture and in the current slice and tile.
