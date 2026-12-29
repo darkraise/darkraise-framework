@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Darkraise.Imaging.Testing;
 using Xunit;
 
@@ -721,6 +722,20 @@ public sealed class PortedFileHeaderTests
         string[] headings = [.. File.ReadLines(Path.Combine(repository, "THIRD-PARTY-NOTICES.md"))];
         Assert.Contains("## libjpeg-turbo", headings);
         Assert.Contains("## RFC 6386 reference code", headings);
+    }
+
+    // The licences of the ported code ask for their texts beside the binaries.
+    [Fact]
+    public void Every_package_carries_the_notices()
+    {
+        var properties = XDocument.Load(Path.Combine(Repository(), "Directory.Build.props"));
+
+        XElement notices = Assert.Single(
+            properties.Descendants("None"),
+            item => (item.Attribute("Include")?.Value ?? "").EndsWith("THIRD-PARTY-NOTICES.md", StringComparison.Ordinal)
+        );
+        Assert.Equal("true", notices.Attribute("Pack")?.Value);
+        Assert.Null(notices.Attribute("Condition"));
     }
 
     [Fact]
