@@ -171,14 +171,18 @@ internal static class LadderWork
         {
             const int Buffer = 1 << 16;
             string path = Path.Combine(folder, $"darkraise-{Path.GetRandomFileName()}.tmp");
-            _stream = new FileStream(
-                path,
-                FileMode.CreateNew,
-                FileAccess.ReadWrite,
-                FileShare.None,
-                Buffer,
-                FileOptions.DeleteOnClose
-            );
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.ReadWrite,
+                Share = FileShare.None,
+                BufferSize = Buffer,
+                Options = FileOptions.DeleteOnClose,
+            };
+            // Others may read the folder for such files, and the video is none of their business.
+            if (!OperatingSystem.IsWindows())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            _stream = new FileStream(path, options);
             Writer = MediaWriter.Create(_stream, format);
         }
 

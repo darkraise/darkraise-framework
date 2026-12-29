@@ -413,7 +413,19 @@ public sealed class MediaTranscoderTests
         {
             StreamPackage package = MediaTranscoder.WriteLadder(
                 ByteSource.FromMemory(source),
-                name => files[name] = new MemoryStream(),
+                name =>
+                {
+                    // Until the end the tracks are in files, which nobody else may read.
+                    string[] parts = Directory.GetFiles(folder);
+                    Assert.Equal(4, parts.Length);
+                    foreach (string part in parts)
+                    {
+                        if (!OperatingSystem.IsWindows())
+                            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(part));
+                    }
+
+                    return files[name] = new MemoryStream();
+                },
                 new LadderOptions([
                     new VideoConversion(s_fast) { MaxHeight = 1080 },
                     new VideoConversion(s_fast) { MaxHeight = 720 },
