@@ -374,6 +374,120 @@ public sealed class ClipGroundTests
         static PoseKey Hop(double at, Vector3 to) => Feet(at, to, to);
     }
 
+    [Theory]
+    [InlineData(0.05f, 0)]
+    [InlineData(0.07f, 0)]
+    [InlineData(0.05f, 0.1)]
+    public void AHopThatIsTypedUpAcrossAndDown_StaysOneToo(float up, double hangs)
+    {
+        // Both soles are up already when the feet begin to go sideways.
+        Vector3 there = new(0, -0.4f, 0);
+        PolygonMesh mesh = new AnimateStep(
+            "hop",
+            1,
+            [
+                Hop(0, default),
+                Hop(0.2, default),
+                Hop(0.28, new(0, 0, up)),
+                Hop(0.281 + hangs, new(0, 0, up)),
+                Hop(0.55, there + new Vector3(0, 0, up)),
+                Hop(0.63, there),
+                Hop(1, there),
+            ]
+        ).Run(TwoLegs.Body(new TwoLegs().Skin()));
+        double before = ClipCheck.Of(mesh, "hop").Standing.LongestInTheAir;
+        Assert.InRange(before, 0.2, 0.5);
+
+        PolygonMesh put = new GroundStep(["hop"], Both, 0).Run(mesh);
+
+        Assert.InRange(ClipCheck.Of(put, "hop").Standing.LongestInTheAir, before - 0.05, before + 0.15);
+        Assert.InRange(Lowest(put, put.Clips[0]).Max(), Lowest(mesh, mesh.Clips[0]).Max() - 0.005, 0.1);
+
+        static PoseKey Hop(double at, Vector3 to) => Feet(at, to, to);
+    }
+
+    [Fact]
+    public void AKick_KeepsItsHeight_ThoughTheOtherFootSlidesUnderIt()
+    {
+        (Vector3 slid, Vector3 down) = (new(0, -0.3f, 0), new(0, -0.3f, 0));
+        PolygonMesh mesh = new AnimateStep(
+            "kick",
+            1,
+            [
+                Feet(0, default, default),
+                Feet(0.2, default, default),
+                Feet(0.3, default, new(0, -0.4f, 0.5f)),
+                Feet(0.4, slid, new(0, -0.9f, 0.9f)),
+                Feet(0.5, slid, new(0, -0.9f, 0.9f)),
+                Feet(0.7, slid, down),
+                Feet(1, slid, down),
+            ]
+        ).Run(TwoLegs.Body(new TwoLegs().Skin()));
+
+        PolygonMesh put = new GroundStep(["kick"], Both, 0).Run(mesh);
+
+        // A foot that has left the ground is clear of it by 3.5 % of the height, 6 cm, from its first frame on.
+        foreach ((Double3 at, Double3 before) in Way(put, put.Clips[0], "RightFoot").Zip(Way(mesh, mesh.Clips[0], "RightFoot")))
+            Assert.InRange((at - before).Length(), 0, 0.061);
+    }
+
+    [Fact]
+    public void AFootThatGoesTwice_WhileTheOtherIsUnderWay_IsPutAsWell()
+    {
+        // The left foot goes on along the ground from the second frame on; the right one goes back and forth meanwhile.
+        PoseKey At(double at, float back) =>
+            Feet(at, new(0, -2 * (Math.Clamp((float)at, 0.1f, 0.6f) - 0.1f), 0), new(0, back, 0));
+        PolygonMesh mesh = new AnimateStep(
+            "twice",
+            2,
+            [At(0, 0), At(0.1, 0), At(0.15, 0), At(0.2, 0.2f), At(0.35, 0.2f), At(0.4, 0), At(0.6, 0), At(1, 0)]
+        ).Run(TwoLegs.Body(new TwoLegs().Skin()));
+
+        PolygonMesh put = new GroundStep(["twice"], Both, 0).Run(mesh);
+
+        put.Check();
+        Assert.All(ClipCheck.Of(put, "twice").Standing.Feet, foot => Assert.InRange(foot.Share, 0.1, 1));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void WhateverTheFeetDo_TheyArePut_AndNoneThatIsHighIsPulledDown(int seed)
+    {
+        const int Clips = 80;
+        var random = new Random(seed);
+        PolygonMesh body = TwoLegs.Body(new TwoLegs().Skin());
+        for (int clip = 0; clip < Clips; clip++)
+        {
+            int keys = random.Next(3, 10);
+            PoseKey[] poses = [.. Enumerable.Range(0, keys).Select(key => Feet(key / (keys - 1.0), Somewhere(), Somewhere()))];
+            PolygonMesh mesh = new AnimateStep("odd", 0.4 + (2 * random.NextDouble()), poses) { Loop = false }.Run(body);
+            if (random.Next(2) == 0)
+                mesh = new AnimateStep("odd", 0.4 + (2 * random.NextDouble()), [.. poses[..^1]]) { Loop = true }.Run(body);
+
+            PolygonMesh put = new GroundStep(["odd"], Both, 0).Run(mesh);
+
+            put.Check();
+            // A clip that never touches the ground is set down as a whole.
+            double lowest = Lowest(mesh, mesh.Clips[0]).Min();
+            foreach (string side in Both)
+            {
+                double before = Way(mesh, mesh.Clips[0], side + "Foot").Max(at => at.Z) - lowest;
+                double after = Way(put, put.Clips[0], side + "Foot").Max(at => at.Z);
+                if (before > 0.3)
+                    Assert.True(
+                        after > before - 0.1,
+                        $"seed {seed}, clip {clip}: {side} was up {before:0.00} m and is {after:0.00}"
+                    );
+            }
+        }
+
+        // On the ground as often as in the air.
+        Vector3 Somewhere() =>
+            new(0, ((float)random.NextDouble() - 0.5f) * 0.8f, random.Next(3) == 0 ? (float)random.NextDouble() * 0.5f : 0);
+    }
+
     [Fact]
     public void WhereTheFileSaysWhenTheOtherFootStands_ThatCounts_AndNotHowItMoves()
     {

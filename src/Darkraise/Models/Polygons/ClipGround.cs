@@ -118,6 +118,9 @@ internal sealed class ClipGround
     private const double Rises = 0.2;
     private const double HoversFor = 0.2;
 
+    // Two heights of a sole that differ by less than this share of the figure's height are one.
+    private const double Level = 0.0005;
+
     // A held foot that is farther off the ground than this share of the figure's height does not stand, whatever was wanted.
     private const double OffTheGround = 0.01;
 
@@ -481,28 +484,47 @@ internal sealed class ClipGround
                 ways[foot].Thrown[step] = step < steps && !(frames[step] && frames[(step + 1) % _count]);
         }
 
-        double[] lower =
-        [
-            .. Enumerable
-                .Range(0, soles.Tracks[0].Frames.Count)
-                .Select(frame => soles.Tracks.Min(foot => StandingMoments.LowestOf(foot.Frames[frame]))),
-        ];
+        double[][] lowest = [.. soles.Tracks.Select(foot => (double[])[.. foot.Frames.Select(StandingMoments.LowestOf)])];
+        double[] lower = [.. lowest[0].Zip(lowest[1], Math.Min)];
         bool[] both = [.. ways[0].Thrown.Zip(ways[1].Thrown, (one, other) => one && other)];
         foreach ((int from, int length) in Runs(both, true).ToArray())
         {
-            double[] low = [.. Enumerable.Range(from, length + 1).Select(frame => lower[frame % _count])];
-            double most = low.Max();
-            if (most > Hovers * soles.Height || most - Math.Max(low[0], low[^1]) > Clear * soles.Height)
+            // One that waits for an earlier way of the other may stand here already.
+            if (!ways.All(way => way.Thrown[from]))
+                continue;
+            double most = Enumerable.Range(from, length + 1).Max(frame => lower[frame % _count]);
+            if (
+                most > Hovers * soles.Height
+                || most - Math.Max(Before(from, -1), Before(from + length, 1)) > Clear * soles.Height
+            )
                 continue;
             isAny |= Enumerable
                 .Range(0, ways.Length)
                 .Where(foot => given[foot] is null)
                 .OrderByDescending(foot => Down(RunAt(ways[foot].Thrown, from), from))
                 .ThenBy(foot => WayOf(soles.Tracks[foot], RunAt(ways[foot].Thrown, from)))
-                .Any(foot => Waits(_legs[foot], ways[foot], ways[1 - foot].Thrown, RunAt(ways[foot].Thrown, from), steps));
+                .Any(foot => Waits(foot, RunAt(ways[foot].Thrown, from)));
         }
 
         return isAny;
+
+        // How high the lower sole was before it went up, or is after it came down: from the frame given as far as it goes downhill.
+        double Before(int frame, int way)
+        {
+            double at = lower[frame % _count];
+            for (int i = 0; i < _count; i++)
+            {
+                frame += way;
+                if (!_isLoop && (frame < 0 || frame >= _count))
+                    break;
+                double next = lower[(frame + _count) % _count];
+                if (next > at + (Level * soles.Height))
+                    break;
+                at = Math.Min(at, next);
+            }
+
+            return at;
+        }
 
         // How many steps after the one given a way ends.
         int Down((int From, int Count) run, int step) => (run.From + run.Count - 1 - step + _count) % _count;
@@ -520,28 +542,37 @@ internal sealed class ClipGround
                     (sum, step) => sum + (StandingMoments.Step(foot.Frames[step], foot.Frames[step + 1]) ?? default)
                 )
                 .Length();
-    }
 
-    /// <summary>Lets a foot stand from where its way begins until the other is down, and go then.</summary>
-    /// <returns>Whether there is time for it.</returns>
-    private bool Waits(Leg leg, (bool[] Thrown, bool[] Waits) way, bool[] other, (int From, int Count) run, int steps)
-    {
-        (int from, int length) = run;
-        int wait = Enumerable.Range(0, length).Last(i => other[(from + i) % _count]) + 1;
-        // Down is a foot in the frame after the one that its way ends in.
-        while (wait < _count && (other[(from + wait) % _count] || other[(from + wait - 1) % _count]))
-            wait++;
-        // It needs the time for its step, with the other on the ground, and has to be down again before the clip ends.
-        int[] after = [.. Enumerable.Range(from + wait, Math.Max(length - wait, Math.Max(1, (int)(LetGo * _clip.Rate))))];
-        bool hasTime = wait + after.Length < _count && (_isLoop || after[^1] < steps - 1);
-        if (!hasTime || after.Append(after[^1] + 1).Any(step => other[step % _count]))
-            return false;
-        for (int step = from; step < from + wait; step++)
-            (way.Thrown[step % _count], way.Waits[step % _count]) = (false, true);
-        foreach (int step in after)
-            way.Thrown[step % _count] = true;
-        leg.Keep(_moves, from, wait, after.Length, _count);
-        return true;
+        // Lets a foot stand from where its way begins until the other is down, and go then, if there is time for it.
+        bool Waits(int foot, (int From, int Count) run)
+        {
+            (bool[] thrown, bool[] waits) = ways[foot];
+            bool[] other = ways[1 - foot].Thrown;
+            (int from, int length) = run;
+            int wait = Enumerable.Range(0, length).Last(i => other[(from + i) % _count]) + 1;
+            // Down is a foot in the frame after the one that its way ends in.
+            while (wait < _count && (other[(from + wait) % _count] || other[(from + wait - 1) % _count]))
+                wait++;
+            // It needs the time for its step, with the other on the ground, and has to be down again before the clip ends.
+            int step = Math.Max(length - wait, Math.Max(1, (int)(LetGo * _clip.Rate)));
+            int end = wait + step;
+            if (
+                end >= _count
+                || (!_isLoop && from + end >= steps)
+                || Enumerable.Range(from + wait, step + 1).Any(at => other[at % _count])
+            )
+                return false;
+            // All that time the clip has it low, for one that is high, as in a kick, cannot stand; and no other way of its own begins.
+            if (
+                Enumerable.Range(from, end + 1).Any(frame => lowest[foot][frame % _count] > Hovers * soles.Height)
+                || Enumerable.Range(from + length, end - length + 1).Any(at => thrown[at % _count])
+            )
+                return false;
+            for (int i = 0; i < end; i++)
+                (thrown[(from + i) % _count], waits[(from + i) % _count]) = (i >= wait, i < wait);
+            _legs[foot].Keep(_moves, from, wait, step, _count);
+            return true;
+        }
     }
 
     /// <summary>In which frames a foot stands by the file, or null when it does not say.</summary>
