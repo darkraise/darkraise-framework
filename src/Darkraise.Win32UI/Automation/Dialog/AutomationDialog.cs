@@ -40,6 +40,10 @@ public static class AutomationDialog
     /// <summary>Displays a message with an OK button in a box that keeps its owner window waiting until it is closed.</summary>
     internal static void ShowOver(nint owner, string text, string title) => NativeMethods.MessageBoxW(owner, text, title, 0);
 
+    // Whether the user chose OK rather than Cancel.
+    internal static bool AskOver(nint owner, string text, string title) =>
+        NativeMethods.MessageBoxW(owner, text, title, NativeMethods.MB_OKCANCEL) == NativeMethods.IDOK;
+
     /// <summary>
     /// Displays a Win32 MessageBox on a thread of its own and returns the button the user clicked, or closes the box
     /// when <paramref name="cancellationToken"/> is cancelled. Blocks the calling thread until one of the two happens.

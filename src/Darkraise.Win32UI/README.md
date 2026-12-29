@@ -161,6 +161,8 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
 - Scripts run in the page's own engine under time and memory limits, on the UI thread; `RunsScripts = false` leaves them out.
   Their errors are in `Report`, and `ReportChanged` tells of one that comes after `Loaded`, four times a second at most.
   `TitleChanged` tells when a script changed `Title` after `Loaded`.
+- A page's `alert`, `confirm` and `prompt` show dialogs titled "Message from the page". `window.open` raises `NavigationRequested`
+  with `NewWindow`, and `window.print` raises `PrintRequested`; the view opens and prints nothing itself.
   Their timers run by themselves: the view takes frame ticks only for what is due within 50 ms, and sleeps otherwise.
 - The page hears every key before the view acts on it, a letter, a lone modifier and a release included, and a script can
   refuse one, Ctrl+C and the zoom keys too. It does not hear a key held with Alt (but for Alt+Down), a key an input method

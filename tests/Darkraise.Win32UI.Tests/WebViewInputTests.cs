@@ -29,6 +29,41 @@ public sealed class WebViewInputTests
     public WebViewInputTests() => ThemeManager.Initialize();
 
     [Fact]
+    public void A_page_that_asks_to_print_is_reported_until_someone_listens()
+    {
+        using var web = new WebViewHarness().Load("<p id=l onclick='print()'>Print</p>");
+        web.Click("#l");
+        Assert.Contains(
+            web.View.Report.Items,
+            item => item.Message.StartsWith("window.print() did nothing", StringComparison.Ordinal)
+        );
+
+        int asked = 0;
+        void Count(object? sender, EventArgs e) => asked += ReferenceEquals(sender, web.View) ? 1 : 100;
+        web.View.PrintRequested += Count;
+        web.Click("#l");
+        web.Load("<p id=l onclick='print()'>Print</p>");
+        web.Click("#l");
+        Assert.Equal(2, asked);
+
+        web.View.PrintRequested -= Count;
+        web.Click("#l");
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
+    public void A_prompt_shows_no_more_of_a_question_than_leaves_its_buttons_on_the_screen()
+    {
+        Assert.Equal("Your name?", WebViewHost.PromptQuestion("Your name?"));
+        Assert.Equal(new string('x', 600) + "…", WebViewHost.PromptQuestion(new string('x', 4096)));
+        Assert.Equal(
+            "a" + string.Concat(Enumerable.Repeat("\na", 11)) + "…",
+            WebViewHost.PromptQuestion(string.Join('\n', Enumerable.Repeat("a", 50)))
+        );
+        Assert.Equal(new string('x', 599) + "…", WebViewHost.PromptQuestion(new string('x', 599) + "\U0001F600"));
+    }
+
+    [Fact]
     public void A_click_on_a_link_raises_NavigationRequested_with_the_resolved_location()
     {
         using var web = new WebViewHarness().Load("<p><a id=l href='other.html'>Go there</a></p>");

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Darkraise.Web;
 using Darkraise.Win32UI.Automation.Dialog;
+using Darkraise.Win32UI.Dialogs;
 
 namespace Darkraise.Win32UI.Controls.Web;
 
@@ -49,5 +50,30 @@ internal sealed class WebViewHost : IWebHost
     public bool SetClipboardText(string text) => _setClipboard(text);
 
     // The page's own words, so the caption says whose they are.
-    public void ShowAlert(string message) => AutomationDialog.ShowOver(_owner(), message, "Message from the page");
+    private const string Caption = "Message from the page";
+
+    // The themed prompt grows with its question, whose length is the page's to choose: its buttons stay on the screen.
+    private const int PromptLines = 12;
+    private const int PromptCharacters = 600;
+
+    public void ShowAlert(string message) => AutomationDialog.ShowOver(_owner(), message, Caption);
+
+    public bool ShowConfirm(string message) => AutomationDialog.AskOver(_owner(), message, Caption);
+
+    public string? ShowPrompt(string message, string defaultText) =>
+        ThemedDialogs.Prompt(PromptQuestion(message), Caption, defaultText);
+
+    internal static string PromptQuestion(string message)
+    {
+        int end = Math.Min(message.Length, PromptCharacters);
+        int lines = 1;
+        for (int i = 0; i < end; i++)
+            if (message[i] is '\n' && ++lines > PromptLines)
+                end = i;
+        if (end == message.Length)
+            return message;
+        if (char.IsHighSurrogate(message[end - 1]))
+            end--;
+        return string.Concat(message.AsSpan(0, end), "…");
+    }
 }
