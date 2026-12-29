@@ -116,6 +116,7 @@ public partial class ContainerControl : Control
         PendingHostLayout.Clear(this);
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
+        Automation.Providers.AutomationEvents.ChildrenChanged(this);
     }
 
     private void Attach(Control child)
@@ -164,6 +165,7 @@ public partial class ContainerControl : Control
         PendingHostLayout.Clear(this);
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
+        Automation.Providers.AutomationEvents.ChildrenChanged(this);
     }
 
     /// <summary>
@@ -199,6 +201,7 @@ public partial class ContainerControl : Control
         PendingHostLayout.Clear(this);
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
+        Automation.Providers.AutomationEvents.ChildrenChanged(this);
     }
 
     private void RemoveAndDispose(Control child)
@@ -350,6 +353,7 @@ public partial class ContainerControl : Control
         PropagateDetach(child);
         child.Parent = null;
         InvalidateHostWhole();
+        Automation.Providers.AutomationEvents.ChildrenChanged(this);
     }
 
     /// <summary>

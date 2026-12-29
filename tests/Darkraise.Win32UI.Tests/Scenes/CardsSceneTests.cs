@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests.Scenes;
 
+using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics.Direct2D;
@@ -31,6 +32,17 @@ public class CardsSceneTests
         {
             DWriteTextMeasurer.LayoutCreatedForTest = previous;
         }
+    }
+
+    [Fact]
+    public void FailedMetricsReportTheirOwnErrorNotAnOlderOneOfTheThread()
+    {
+        const int ElementNotAvailable = unchecked((int)0x80040201);
+        const int InvalidArgument = unchecked((int)0x80070057);
+        // Leaves its error object on the thread, as a UI Automation provider that refuses a call does.
+        _ = Marshal.GetHRForException(Marshal.GetExceptionForHR(ElementNotAvailable));
+
+        Assert.Throws<ArgumentException>(() => DWriteTextMeasurer.MeasuredSize(InvalidArgument, default));
     }
 
     [Fact]

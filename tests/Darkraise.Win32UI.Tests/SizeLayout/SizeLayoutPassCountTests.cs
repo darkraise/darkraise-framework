@@ -36,7 +36,8 @@ public sealed class SizeLayoutPassCountTests(ITestOutputHelper output)
         ["list-scroll"] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     };
 
-    private const int ControlFieldsExpected = 64;
+    // 64 of the size-layout base, and the one that holds the UI Automation state.
+    private const int ControlFieldsExpected = 65;
     private const int ContainerControlFieldsExpected = 8;
 
     public static TheoryData<string> SceneIds => [.. SceneCatalog.Ids];

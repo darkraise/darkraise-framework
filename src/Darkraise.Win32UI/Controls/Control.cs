@@ -51,6 +51,79 @@ public abstract partial class Control : IDisposable
     public IntPtr Handle => _nativeWindow?.Handle ?? IntPtr.Zero;
     public string Name { get; set; } = "";
 
+    // ── Automation ──
+
+    private static int s_lastAutomationKey;
+
+    /// <summary>What UI Automation needs of a control, in one object made on first use: a window holds thousands of
+    /// controls, most of them with none of it.</summary>
+    private sealed class AutomationState
+    {
+        public int Key;
+        public string? Name;
+        public string? Id;
+        public Automation.Providers.ControlElementProvider? Provider;
+        public Popover? ExpandTarget;
+    }
+
+    private AutomationState? _automation;
+
+    /// <summary>The name UI Automation reports; when null it falls back to the control's own text, then the label
+    /// of the <see cref="Field"/> it sits in.</summary>
+    public string? AutomationName
+    {
+        get => _automation?.Name;
+        set
+        {
+            if (AutomationName == value)
+                return;
+            (_automation ??= new()).Name = value;
+            Automation.Providers.AutomationEvents.NameChanged(this);
+        }
+    }
+
+    /// <summary>The stable id UI Automation reports, for test tools to find this control by.</summary>
+    public string? AutomationId
+    {
+        get => _automation?.Id;
+        set
+        {
+            if (AutomationId != value)
+                (_automation ??= new()).Id = value;
+        }
+    }
+
+    /// <summary>This control's per-instance part of its UI Automation runtime id.</summary>
+    internal int AutomationKey
+    {
+        get
+        {
+            var state = _automation ??= new();
+            return state.Key != 0 ? state.Key : state.Key = Interlocked.Increment(ref s_lastAutomationKey);
+        }
+    }
+
+    // Created only when a client navigates to the control, so a window no client reads holds no providers.
+    internal Automation.Providers.ControlElementProvider AutomationProvider =>
+        (_automation ??= new()).Provider ??= CreateAutomationProvider();
+
+    /// <summary>The provider, or null when no client has reached this control.</summary>
+    internal Automation.Providers.ControlElementProvider? ExistingAutomationProvider => _automation?.Provider;
+
+    /// <summary>Creates the provider UI Automation reads this control through; a control with patterns overrides it.</summary>
+    internal virtual Automation.Providers.ControlElementProvider CreateAutomationProvider() => new(this);
+
+    /// <summary>The popup this control opens when UI Automation expands it (a <see cref="DropdownMenu"/> it triggers).</summary>
+    internal Popover? AutomationExpandTarget
+    {
+        get => _automation?.ExpandTarget;
+        set
+        {
+            if (!ReferenceEquals(AutomationExpandTarget, value))
+                (_automation ??= new()).ExpandTarget = value;
+        }
+    }
+
     private Control? _parent;
 
     /// <summary>
@@ -522,6 +595,11 @@ public abstract partial class Control : IDisposable
                 OnDisabled();
             OnEnabledChanged();
             OwnerWindow?.InputRouter?.HoveredEnabledChanged(this);
+            Automation.Providers.AutomationEvents.PropertyChanged(
+                this,
+                Automation.Providers.UiaProviderIds.IsEnabledProperty,
+                value
+            );
         }
     }
 
