@@ -191,6 +191,35 @@ public class RawDecoderPreviewTests
     }
 
     [Fact]
+    public void The_previews_that_are_measured_share_the_limit_of_the_metadata()
+    {
+        byte[] icc = ColorProfile.DisplayP3.ToIcc().ToArray();
+        byte[] file = File((64, 48, Jpeg(64, 48, icc: icc)), (16, 8, Jpeg(16, 8, icc: icc)));
+
+        using PixelBuffer both = Assert.IsType<PixelBuffer>(
+            Preview(file, new(16, 8), DecodeLimits.Default with { MaxMetadataBytes = icc.Length * 2 })
+        );
+        using PixelBuffer first = Assert.IsType<PixelBuffer>(
+            Preview(file, new(16, 8), DecodeLimits.Default with { MaxMetadataBytes = (icc.Length * 2) - 1 })
+        );
+
+        Assert.Equal((16, 8), (both.Width, both.Height));
+        Assert.Equal((64, 48), (first.Width, first.Height));
+    }
+
+    [Theory]
+    [InlineData(7, true)]
+    [InlineData(8, false)]
+    public void Eight_previews_that_cannot_be_measured_are_the_last(int count, bool drawn)
+    {
+        byte[] file = File([.. Enumerable.Repeat((64, 48, (byte[]?)[0xFF, 0xD8, 0xFF, 0xD9]), count), (16, 8, Jpeg(16, 8))]);
+
+        using PixelBuffer? preview = Preview(file, new(16, 8), DecodeLimits.Default);
+
+        Assert.Equal(drawn, preview is not null);
+    }
+
+    [Fact]
     public void A_stored_preview_is_held_to_the_limits_too()
     {
         // 57,600 bytes of rows beside a stream of less than a thousand.
