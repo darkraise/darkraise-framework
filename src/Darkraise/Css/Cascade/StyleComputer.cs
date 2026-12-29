@@ -40,6 +40,7 @@ internal static class StyleComputer
     private static readonly CssProperty ColorScheme = CssProperties.Find("color-scheme")!;
     private static readonly CssProperty Display = CssProperties.Find("display")!;
     private static readonly CssProperty Position = CssProperties.Find("position")!;
+    private static readonly CssProperty Float = CssProperties.Find("float")!;
     private static readonly CssProperty ListStylePosition = CssProperties.Find("list-style-position")!;
     private static readonly CssProperty Opacity = CssProperties.Find("opacity")!;
     private static readonly CssProperty TextAlign = CssProperties.Find("text-align")!;
@@ -179,7 +180,11 @@ internal static class StyleComputer
             );
         bool originallyInline =
             values[Display.Id] is CssKeyword { Name: var original } && original.StartsWith("inline", StringComparison.Ordinal);
-        values[Display.Id] = Blockify(values[Display.Id], values[Position.Id], parent, isRoot);
+        bool isPositioned = values[Position.Id] is CssKeyword { Name: "absolute" or "fixed" };
+        if (isPositioned)
+            values[Float.Id] = Float.Initial;
+        bool isTakenOut = isPositioned || values[Float.Id] is not CssKeyword { Name: "none" };
+        values[Display.Id] = Blockify(values[Display.Id], isTakenOut, parent, isRoot);
         // Chrome computes an outside marker as an inline block.
         if (pseudo == Selectors.CssPseudoElement.Marker && values[ListStylePosition.Id] is CssKeyword { Name: "outside" })
             values[Display.Id] = CssKeyword.Of("inline-block");
@@ -515,13 +520,13 @@ internal static class StyleComputer
         return CssNumeric.Px(Math.CopySign(pixels, value) / devicePixelRatio);
     }
 
-    // CSS Display §2.7: the root, absolutely positioned boxes and flex and grid items are block-level; a child of a
+    // CSS Display §2.7: the root, absolutely positioned boxes, floats and flex and grid items are block-level; a child of a
     // display: contents element is an item of the box its parent's children join.
-    private static CssValue Blockify(CssValue display, CssValue position, ComputedStyle? parent, bool isRoot)
+    private static CssValue Blockify(CssValue display, bool isTakenOut, ComputedStyle? parent, bool isRoot)
     {
         if (display is not CssKeyword { Name: var name } || name == "none")
             return display;
-        bool blockify = isRoot || position is CssKeyword { Name: "absolute" or "fixed" } || parent?.BlockifiesChildren == true;
+        bool blockify = isRoot || isTakenOut || parent?.BlockifiesChildren == true;
         if (!blockify || (name == "contents" && !isRoot))
             return display;
         string block = name switch

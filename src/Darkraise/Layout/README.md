@@ -60,6 +60,26 @@ The unit pages under `tests/assets/verification/webview/units/` hold Chrome's bo
 of them, found by halving as Chrome finds it; a line clamp, a line that overflows and one that ends within a word that is
 too long for it leave the lines as they are. `pretty` and `stable` wrap normally.
 
+## Floats
+
+`float` (`left`, `right`, `inline-start`, `inline-end`) and `clear` lay out as Chrome 150 does. A block formatting context
+that has a float in it is laid out by `FloatLayout` and `InlineFloats` instead of the plain loops of `BlockLayout` and
+`InlineLayout`, which all others keep (`LayoutBox.HoldsFloats`). It is walked once: `FloatSpace` holds the floats in the
+context's coordinates and where the flow is, with the margins that still collapse there; floats and boxes whose place
+depends on those margins wait for the first thing that ends them. Lines and the boxes that are formatting contexts of
+their own (`overflow` other than `visible`, `flow-root`, flex, grid, tables, replaced elements) take the first place
+with the width and the height they need; a float met within a line stands beside it where it fits and below it where not.
+A context holds the floats in it. Floats paint between the backgrounds of blocks and the inline content, each at once
+with what is in it, and lie under the pointer in the same order. `align` on images and tables and `clear` on `br` map to
+the properties. `shape-outside` is reported.
+
+Known differences: a width that fits the content is 1/64 px less than Chrome's per text, so a line that fills the room
+beside such a float exactly stays there where Chrome's goes below; the box of an inline element that holds nothing but
+floats, and what is positioned at the start of a line that goes below floats, lie at that line, where Chrome's stay at the
+first place tried; a percentage height of a float in a table cell is `auto`; a block that is a formatting context within
+an inline takes its margins and the way below floats into the inline's box differently; and a box without wrapping lines
+wider than the room beside floats stays there where Chrome in some cases moves it below.
+
 ## Replaced elements, lists and positioning
 
 Internal: `ReplacedLayout` sizes replaced elements and form fields by CSS 2.1 §10.3.2, §10.6.2 and §10.4's min and max

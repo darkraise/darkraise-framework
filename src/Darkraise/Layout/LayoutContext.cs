@@ -112,6 +112,9 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     // neither the work nor the stack grows with each level.
     internal bool MeasuresColumns { get; set; }
 
+    // The floats of the block formatting context being laid out; null where it has none.
+    internal FloatSpace? Floats { get; set; }
+
     // Tells this pass's memoized intrinsic sizes and inline contents from an earlier pass's.
     internal int Pass { get; } = Interlocked.Increment(ref s_passes);
 

@@ -205,6 +205,8 @@ internal static class CssProperties
         A("inset-block-end", "bottom");
         A("inset-inline-start", "left");
         A("inset-inline-end", "right");
+        L("float", false, "none", G.Keywords("none left right inline-start inline-end"));
+        L("clear", false, "none", G.Keywords("none left right both inline-start inline-end"));
 
         L("overflow-x", false, "visible", G.Overflow);
         L("overflow-y", false, "visible", G.Overflow);

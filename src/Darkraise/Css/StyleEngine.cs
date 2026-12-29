@@ -40,6 +40,8 @@ public sealed class StyleEngine : IDisposable
         "hidden",
         "width",
         "height",
+        "align",
+        "clear",
         "media",
         "rel",
         "multiple",
@@ -1140,7 +1142,7 @@ public sealed class StyleEngine : IDisposable
     // image's pair to its aspect ratio.
     private DeclarationBlock? PresentationalHints(HtmlElement element)
     {
-        string css = DimensionHints(element) + SvgPaintHints(element);
+        string css = DimensionHints(element) + FloatHints(element) + SvgPaintHints(element);
         if (css.Length == 0)
             return null;
         return AttributeBlock(
@@ -1173,6 +1175,28 @@ public sealed class StyleEngine : IDisposable
         if (name is "img" or "video" && width is not null && height is not null && !width.EndsWith('%') && !height.EndsWith('%'))
             css += $"aspect-ratio: auto {width[..^2]} / {height[..^2]};";
         return css;
+    }
+
+    // HTML §15.3.4, §15.4.3: align floats an image or a table, clear puts what follows a br below the floats.
+    private string FloatHints(HtmlElement element)
+    {
+        string name = element.LocalName;
+        if (name == "br")
+            return ReadAttribute(element, "clear")?.ToLowerInvariant() switch
+            {
+                "left" => "clear: left;",
+                "right" => "clear: right;",
+                "all" or "both" => "clear: both;",
+                _ => "",
+            };
+        if (name is not ("img" or "table") && !IsInput(element, "image"))
+            return "";
+        return ReadAttribute(element, "align")?.ToLowerInvariant() switch
+        {
+            "left" => "float: left;",
+            "right" => "float: right;",
+            _ => "",
+        };
     }
 
     // SVG lengths in user units are CSS pixels: stroke-width="2" is 2px.

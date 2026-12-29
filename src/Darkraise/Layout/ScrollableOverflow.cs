@@ -165,6 +165,10 @@ internal sealed class ScrollableOverflow
             foreach (LineBox line in box.Lines ?? [])
                 if (line.Height > 0 || line.ContentWidth > 0)
                     result = Join(result, new LayoutRect(x + line.Left, y + line.Top, line.ContentWidth, line.Height));
+            if (box.Inline is { HasFloats: true } content)
+                foreach (InlineItem item in content.Items)
+                    if (item.Kind == InlineItemKind.Float)
+                        result = Join(result, MarginBox(item.Box, item.Box.Margin.Right, x, y));
             return result;
         }
         foreach (LayoutBox child in box.Children)
@@ -173,16 +177,16 @@ internal sealed class ScrollableOverflow
                 continue;
             // An over-constrained box's end margin counts as specified, not as the used value that fills the line.
             float marginRight = child.IsAnonymous ? 0 : child.Style.Margin(1, box.ContentWidth) ?? child.Margin.Right;
-            result = Join(
-                result,
-                new LayoutRect(
-                    x + child.X - child.Margin.Left,
-                    y + child.Y - child.Margin.Top,
-                    child.Width + child.Margin.Left + marginRight,
-                    child.Height + child.Margin.Vertical
-                )
-            );
+            result = Join(result, MarginBox(child, marginRight, x, y));
         }
         return result;
     }
+
+    private static LayoutRect MarginBox(LayoutBox child, float marginRight, float x, float y) =>
+        new(
+            x + child.X - child.Margin.Left,
+            y + child.Y - child.Margin.Top,
+            child.Width + child.Margin.Left + marginRight,
+            child.Height + child.Margin.Vertical
+        );
 }

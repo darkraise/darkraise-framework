@@ -371,6 +371,8 @@ internal sealed class DisplayListBuilder
         {
             if (layer.IsStackingContext)
                 PaintLayers(layer.Negative);
+            if (layer.Container is not null && box.HoldsFloats)
+                PaintFloats(box);
             if (layer.Container is { } container)
                 PaintInlineBox(container, box, container.Element);
         }
@@ -629,6 +631,8 @@ internal sealed class DisplayListBuilder
     {
         bool clipped = PushOverflowClip(box);
         PaintBlocks(box);
+        if (box.HoldsFloats)
+            PaintFloats(box);
         PaintContent(box);
         if (clipped)
             Pop(1);
@@ -645,9 +649,33 @@ internal sealed class DisplayListBuilder
         }
         foreach (LayoutBox child in box.Children)
         {
-            if (child.Kind != BoxKind.Block || child.IsOutOfFlow || child.HidesContent || IsLayer(child))
+            if (!IsBlockInFlow(child))
                 continue;
             PaintBlock(child);
+        }
+    }
+
+    private bool IsBlockInFlow(LayoutBox box) =>
+        box.Kind == BoxKind.Block && box is { IsOutOfFlow: false, IsFloat: false, HidesContent: false } && !IsLayer(box);
+
+    // The floats of a flow, between its blocks' backgrounds and its content (CSS 2.1 appendix E), each like an inline block.
+    private void PaintFloats(LayoutBox box)
+    {
+        if (box.HasItems || box.Replaced != ReplacedKind.None)
+            return;
+        // A block inside an inline paints its own.
+        bool hasLines = box.ChildrenInline || box.Kind == BoxKind.Inline;
+        foreach (LayoutBox child in box.Children)
+        {
+            if (child.IsFloat)
+                PaintAtomic(child);
+            else if (child.HoldsFloats && (hasLines ? child.Kind == BoxKind.Inline && !IsLayer(child) : IsBlockInFlow(child)))
+            {
+                bool clipped = child.Kind == BoxKind.Block && PushOverflowClip(child);
+                PaintFloats(child);
+                if (clipped)
+                    Pop(1);
+            }
         }
     }
 
@@ -742,7 +770,7 @@ internal sealed class DisplayListBuilder
         else
             foreach (LayoutBox child in box.Children)
             {
-                if (child.Kind != BoxKind.Block || child.IsOutOfFlow || child.HidesContent || IsLayer(child))
+                if (!IsBlockInFlow(child))
                     continue;
                 if (box.HasItems)
                 {
@@ -1472,7 +1500,7 @@ internal sealed class DisplayListBuilder
     {
         foreach (LayoutBox child in children)
         {
-            if (child.IsOutOfFlow || IsLayer(child))
+            if (child.IsOutOfFlow || child.IsFloat || IsLayer(child))
                 continue;
             switch (child.Kind)
             {

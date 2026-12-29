@@ -248,7 +248,7 @@ public sealed class FuzzedLayoutTests
     )]
     public void Preserved_white_space_keeps_stray_cells_apart(string html, string expected) => MatchesChrome(html, expected);
 
-    private static void MatchesChrome(string html, string expected)
+    internal static void MatchesChrome(string html, string expected)
     {
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
             "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>" + html,

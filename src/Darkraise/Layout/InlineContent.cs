@@ -18,6 +18,9 @@ internal enum InlineItemKind : byte
 
     // An absolutely positioned box among the inline content: no character, only its static position.
     OutOfFlow,
+
+    // A float among the inline content: no character, and the lines beside it make room for it.
+    Float,
 }
 
 /// <summary>
@@ -74,7 +77,7 @@ internal sealed class InlineContent
         for (int i = 0; i < items.Count; i++)
         {
             InlineItem item = items[i];
-            if (item.Kind is InlineItemKind.Open or InlineItemKind.Close or InlineItemKind.OutOfFlow)
+            if (item.Kind is InlineItemKind.Open or InlineItemKind.Close or InlineItemKind.OutOfFlow or InlineItemKind.Float)
                 events.Add((i, -1));
             else
                 for (int c = item.Start; c < item.End; c++)
@@ -98,6 +101,8 @@ internal sealed class InlineContent
 
     // Each character's index in its text box's text (its DOM text node's data); -1 for an atomic inline, a block or a br.
     internal int[] Source { get; }
+
+    internal bool HasFloats { get; private init; }
 
     // The items in order, a text item once per character: what line breaking walks.
     internal (int Item, int Char)[] Events { get; }
@@ -213,6 +218,7 @@ internal sealed class InlineContent
         private readonly List<int> _source = [];
         private int _at = -1;
         private bool _afterCollapsibleSpace = true;
+        private bool _hasFloats;
 
         // The last item that is not the end of a box.
         private int _lastItem = -1;
@@ -232,6 +238,12 @@ internal sealed class InlineContent
                 if (child.IsOutOfFlow)
                 {
                     AddMark(InlineItemKind.OutOfFlow, child);
+                    continue;
+                }
+                if (child.IsFloat)
+                {
+                    _hasFloats = true;
+                    AddMark(InlineItemKind.Float, child);
                     continue;
                 }
                 switch (child.Kind)
@@ -445,7 +457,10 @@ internal sealed class InlineContent
             if (Characters.MayJoin(text))
                 JoinCharacters(text);
             ApplyCss(text, breaks, itemOf);
-            return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind);
+            return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind)
+            {
+                HasFloats = _hasFloats,
+            };
         }
 
         // Over the whole text, since a letter's marks may stand in another box. Marks on a space or an object do not hold on

@@ -976,8 +976,19 @@ internal static class TableLayout
         LayoutBox box = cell.Box;
         float bp = BorderOf(box).Horizontal + PaddingOf(box, width).Horizontal;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
-        cell.Baseline =
-            Align(box) == "baseline" ? BlockLayout.FirstBaseline(box, context) ?? box.ContentTop + box.ContentExtent : null;
+        cell.Baseline = Align(box) == "baseline" ? BlockLayout.FirstBaseline(box, context) ?? InFlowBottom(box) : null;
+    }
+
+    // Floats alone give a cell no baseline.
+    private static float? InFlowBottom(LayoutBox cell)
+    {
+        if (!cell.HoldsFloats)
+            return cell.ContentTop + cell.ContentExtent;
+        float? bottom = null;
+        foreach (LayoutBox child in cell.Children)
+            if (child is { IsFloat: false, IsOutOfFlow: false })
+                bottom = Math.Max(bottom ?? cell.ContentTop, child.Y + child.Height);
+        return bottom;
     }
 
     // Row heights: a row's specified height, its cells' heights, and its baseline-aligned cells' ascent and descent
