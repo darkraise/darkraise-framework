@@ -308,7 +308,10 @@ public sealed class FuzzHarnessAcceptanceTests
             // VideoDecodeTargetTests pins the rest of it.
             if (id is "video-decode")
             {
-                Assert.Equal(new[] { "Darkraise.Video" }, prefixes);
+                Assert.Equal(
+                    new[] { "Darkraise.Video", "Darkraise.Imaging.Codecs.Avif.Av1", "Darkraise.Imaging.Codecs.Heic.Hevc" },
+                    prefixes
+                );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
