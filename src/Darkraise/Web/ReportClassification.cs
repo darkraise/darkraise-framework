@@ -93,7 +93,7 @@ internal static class ReportClassification
             ),
             LayoutIssueKind.LayoutBudget => (
                 PageIssueKind.Limit,
-                "Layout reached its budget: flex and grid items are laid out without measuring them first."
+                "Layout reached its budget: flex and grid items are laid out without measuring them first, and boxes beside floats keep the width of their first try."
             ),
             LayoutIssueKind.TableColumns => (
                 PageIssueKind.Limit,

@@ -89,4 +89,32 @@ public sealed class SmallCapsTests
         );
         Assert.Equal(27, Assert.Single(layout.Paint().Items.OfType<DecorationItem>()).Bounds.Width, 0.05f);
     }
+
+    // A list of fonts may name thousands: it is looked through for a style, not for each of its texts.
+    [Fact]
+    public void The_smaller_font_is_looked_up_once_for_a_style()
+    {
+        string texts = string.Concat(Enumerable.Repeat("<i></i>a", 300));
+        var measurer = new CountingMeasurer(WebUnitLayout.Measurer());
+        WebUnitLayout
+            .LoadDocument(HtmlDocument.Parse($"<b style='font-variant:small-caps'>{texts}</b>"), measurer: measurer)
+            .Paint();
+        Assert.InRange(measurer.Resolved, 2, 20);
+    }
+
+    private sealed class CountingMeasurer(ITextMeasurer inner) : ITextMeasurer
+    {
+        public int Resolved { get; private set; }
+
+        public FontHandle ResolveFont(FontQuery query)
+        {
+            Resolved++;
+            return inner.ResolveFont(query);
+        }
+
+        public FontLineMetrics GetMetrics(FontHandle font) => inner.GetMetrics(font);
+
+        public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
+            inner.MeasureRun(font, text, caretOffsets, out metrics);
+    }
 }

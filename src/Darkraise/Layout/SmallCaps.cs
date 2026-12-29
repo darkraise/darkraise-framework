@@ -25,13 +25,13 @@ internal static class SmallCaps
         return all || value == "small-caps";
     }
 
-    internal static FontHandle FontOf(ComputedStyle style, LayoutContext context)
+    internal static FontQuery QueryOf(ComputedStyle style)
     {
         FontQuery query = LayoutContext.QueryOf(style);
         // Chrome rounds the size to whole device pixels.
         float ratio = (float)style.Lengths.DevicePixelRatio;
         float size = MathF.Round(query.Size * ratio * Scale, MidpointRounding.AwayFromZero) / ratio;
-        return context.Measurer.ResolveFont(new FontQuery(query.Families, size, query.Weight, query.Slant));
+        return new FontQuery(query.Families, size, query.Weight, query.Slant);
     }
 
     // The end of the characters from a place on that have one size. A mark has that of its letter.

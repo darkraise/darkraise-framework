@@ -165,7 +165,7 @@ internal sealed class DocumentLayout
             layout.MeasureOverflow(root);
         }
         if (context.BudgetSpent)
-            layout.Report(LayoutIssueKind.LayoutBudget, "flex or grid");
+            layout.Report(LayoutIssueKind.LayoutBudget, "flex, grid or floats");
         if (budget.IsContentCut)
             layout.Report(LayoutIssueKind.ContentSize, "");
         if (budget.AreLinesCut)

@@ -620,6 +620,7 @@ internal static partial class InlineLayout
         private int FindEnd(int start, float available, float indent)
         {
             _isOverlong = _overflows = false;
+            _walkedTo = start;
             (_used, _room) = (float.PositiveInfinity, available + indent + Epsilon);
             var events = content.Events;
             if (EdgesBeforeBlock(start) is { } edges)
@@ -663,6 +664,7 @@ internal static partial class InlineLayout
 
             for (int ev = start; ev < events.Length; ev++)
             {
+                _walkedTo = ev;
                 (int itemIndex, int c) = events[ev];
                 InlineItem item = content.Items[itemIndex];
                 if (item.Kind == InlineItemKind.Close)

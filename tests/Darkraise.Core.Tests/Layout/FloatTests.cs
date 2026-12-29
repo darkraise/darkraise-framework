@@ -287,4 +287,17 @@ public sealed class FloatTests
         Paint.AssertBalanced(list);
         Assert.Equal(["a", "c", "b", "d", "e", "f"], list.Items.OfType<FillItem>().Select(Paint.Id).Where(id => id is not null));
     }
+
+    // Each box is tried beside the floats, found too high there and moved below them; a try laid out anew at every level
+    // would take 2^100 layouts.
+    [Fact]
+    public void Boxes_tried_beside_floats_in_one_another_stay_within_the_layout_budget()
+    {
+        const string Level =
+            "<div><i style='float:left;width:10px;height:10px'></i><i style='float:left;width:100%;height:10px'></i>"
+            + "<div style='display:flow-root;margin-top:3px;min-width:100px'>x<br>y";
+        string html = "<div style='display:flow-root'>" + string.Concat(Enumerable.Repeat(Level, 100));
+        DocumentLayout layout = WebUnitLayout.LoadDocument(HtmlDocument.Parse(html), maxBoxLayouts: 2_000);
+        Assert.Equal(LayoutIssueKind.LayoutBudget, Assert.Single(layout.Issues).Kind);
+    }
 }

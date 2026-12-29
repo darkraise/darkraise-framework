@@ -1649,7 +1649,7 @@ internal sealed class DisplayListBuilder
     // A run for the characters of each size.
     private void AddSmallCaps(TextRunItem whole, ComputedStyle style, bool all)
     {
-        FontHandle small = SmallCaps.FontOf(style, _context);
+        FontHandle small = _context.SmallFontOf(style);
         float x = whole.X;
         for (int start = 0; start < whole.Text.Length; )
         {

@@ -143,11 +143,12 @@ internal static class FloatLayout
         // The container keeps its own place where only its child goes below floats.
         float cleared = child.IsAnonymous ? float.NegativeInfinity : space.Bottom(child.Style.ClearedSides());
         float y;
+        float? laidOut = null;
         if (space.HasUnresolved)
         {
             FloatSpace.Attempt before = space.Try(margin);
             y = space.Edge;
-            if (cleared <= y && Fit(child, level, width, height, ref y, onlyHere: true, context))
+            if (cleared <= y && Fit(child, level, width, height, ref y, ref laidOut, onlyHere: true, context))
             {
                 Take(child, level, y);
                 return;
@@ -157,7 +158,7 @@ internal static class FloatLayout
         else
             space.Strut.Add(margin);
         y = Math.Max(space.Resolve(), cleared);
-        Fit(child, level, width, height, ref y, onlyHere: false, context);
+        Fit(child, level, width, height, ref y, ref laidOut, onlyHere: false, context);
         Take(child, level, y);
     }
 
@@ -171,13 +172,15 @@ internal static class FloatLayout
     }
 
     // Lays the box out in the first place from y on that is wide and high enough; false when that is not at y itself and has
-    // to be. Its X is in the formatting context then.
+    // to be. Its X is in the formatting context then. The width it was last laid out for goes from one try to the next: a
+    // layout made anew by each doubles with every level of nesting.
     private static bool Fit(
         LayoutBox child,
         FloatSpace.Level level,
         float width,
         float? height,
         ref float y,
+        ref float? laidOut,
         bool onlyHere,
         LayoutContext context
     )
@@ -186,7 +189,6 @@ internal static class FloatLayout
         float left = level.ContentX;
         float right = left + width;
         float reach = 0;
-        float? laidOut = null;
         while (true)
         {
             (float from, float to) = space.Band(y, reach, left, right);
@@ -203,7 +205,9 @@ internal static class FloatLayout
                     continue;
                 }
             }
-            if (laidOut != room.Width && (laidOut is null || !context.OverBudget))
+            if (laidOut is not null && laidOut != room.Width && context.OverBudget)
+                context.BudgetSpent = true;
+            else if (laidOut != room.Width)
             {
                 BlockLayout.Layout(child, width, height, context, formattingRoot: true, room: isWhole ? null : room.Width);
                 laidOut = room.Width;

@@ -205,7 +205,7 @@ known where the width is asked for (`StyledHeights`). `MeasuredBoxesTests` holds
 Flex and grid items are measured, then laid out at their used sizes, and the containers inside them do the same each
 time. `ItemLayout` keeps that from doubling the work with each level: an item remembers its last measure and the sizes
 its content is laid out at, and repeats neither. A pass also counts its box layouts: past `LayoutLimits.MaxBoxLayouts`
-(500,000) column items are not measured and stretched ones not laid out again, and `DocumentLayout.Issues` reports it.
+(500,000) column items are not measured, stretched ones not laid out again and boxes beside floats not at a second width, and `DocumentLayout.Issues` reports it.
 
 ## Containers
 

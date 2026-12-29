@@ -243,6 +243,9 @@ internal static partial class InlineLayout
             return line;
         }
 
+        // The last event looked at for the line's end, which may be behind that end.
+        private int _walkedTo;
+
         // A line goes to the first place from the flow's on that is wide enough for its first word and as high as it is.
         private LineBox PlaceLine(int ev, FloatSpace.Level level, float indent)
         {
@@ -270,7 +273,7 @@ internal static partial class InlineLayout
                 {
                     space.Restore(before);
                     float next = space.NextBottom(_lineTop)!.Value;
-                    context.Step(end + 1 - first);
+                    context.Step(Math.Max(end, _walkedTo) + 1 - first);
                     (_lineTop, _lineReach) = (next, 0);
                     continue;
                 }
@@ -300,7 +303,7 @@ internal static partial class InlineLayout
                     _open.Clear();
                     _open.AddRange(opened!);
                     space.Restore(before);
-                    context.Step(end + 1 - ev);
+                    context.Step(Math.Max(end, _walkedTo) + 1 - ev);
                     _lineReach = line.Height;
                     continue;
                 }

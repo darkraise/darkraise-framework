@@ -423,7 +423,7 @@ internal sealed class InlineContent
             string run = _text.ToString(start, end - start);
             float[] carets = new float[run.Length + 1];
             if (SmallCaps.Has(style, out bool all))
-                SmallCaps.Measure(run, all, font.Handle, SmallCaps.FontOf(style, context), element, carets, context);
+                SmallCaps.Measure(run, all, font.Handle, context.SmallFontOf(style), element, carets, context);
             else
                 context.Measurer.MeasureRun(font.Handle, run, carets, out _);
             TextSpacing spacing = TextSpacing.Of(style);
