@@ -62,6 +62,10 @@ public sealed class FormDataTests
         "TypeError: Failed to execute 'append' on 'FormData': parameter 2 is not of type 'Blob'."
     )]
     [InlineData(
+        "new FormData().set('a','b',undefined)",
+        "TypeError: Failed to execute 'set' on 'FormData': parameter 2 is not of type 'Blob'."
+    )]
+    [InlineData(
         "new FormData().get()",
         "TypeError: Failed to execute 'get' on 'FormData': 1 argument required, but only 0 present."
     )]

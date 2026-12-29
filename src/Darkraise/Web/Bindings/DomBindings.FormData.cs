@@ -117,7 +117,7 @@ internal sealed partial class DomBindings
         string name = WellFormed(Realm, arguments[0]);
         var blob = arguments[1].ObjectOrNull as DomBlob;
         JsValue fileName = Argument(arguments, 2);
-        if (blob is null && !fileName.IsUndefined)
+        if (blob is null && arguments.Length > 2)
             throw JsException.Type($"Failed to execute '{method}' on 'FormData': parameter 2 is not of type 'Blob'.");
         JsValue value =
             blob is null ? WellFormed(Realm, arguments[1])
