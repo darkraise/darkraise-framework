@@ -54,6 +54,10 @@ breaks, a `<wbr>` in text that does not wrap, and a line of its own for the edge
 `text-transform: uppercase` and `lowercase` follow the nearest `lang` for Turkish, Azerbaijani, Lithuanian and Greek,
 whose polytonic letters keep their accents; `capitalize` changes the first letter of each word, and a word is what
 `WordScan` says, for a double click too (`in_progress`, `don't` and `3.14` are one, `foo-bar` two).
+`font-variant-caps: small-caps` and `all-small-caps` measure and paint capitals of 0.7 of the size, rounded to whole device
+pixels, as Chrome does where a font has none of its own (`SmallCaps`; the font's own are not used); the text keeps its
+letters for selection, copying and search. The text of a field or select stays as it is, and a line under or over small
+capitals is not broken around their ink.
 The unit pages under `tests/assets/verification/webview/units/` hold Chrome's boxes for these features.
 
 `text-wrap: balance` lays the lines up to the first forced break, at most six, in the narrowest width that takes no more

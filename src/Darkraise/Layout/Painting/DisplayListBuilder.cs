@@ -1584,6 +1584,7 @@ internal sealed class DisplayListBuilder
         DisplayColor color = DisplayColor.Of(style.Color);
         IReadOnlyList<TextShadow> shadows = style.TextShadows();
         Take((long)shadows.Count * BytesPerShadow);
+        bool hasCaps = SmallCaps.Has(style, out bool allSmall);
         foreach ((LineBox line, LineFragment fragment) in fragments)
         {
             DisplayRect rect = DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY));
@@ -1608,6 +1609,21 @@ internal sealed class DisplayListBuilder
                 text = Visible(content.Text, fragment.Start, end);
                 run = advances[fragment.Start..end];
                 offsets = content.Source[fragment.Start..end];
+                if (hasCaps && (SmallCaps.RunEnd(text, 0, allSmall, out bool isSmall) < text.Length || isSmall))
+                {
+                    var whole = new TextRunItem(element, text, font.Handle, rect.X, baseline, run, color)
+                    {
+                        Shadows = shadows,
+                        Node = box.Node as HtmlTextNode,
+                        Offsets = offsets,
+                        LineTop = rect.Y,
+                        LineBottom = rect.Bottom,
+                    };
+                    AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, whole.Width, null, over: true);
+                    AddSmallCaps(whole, style, allSmall);
+                    AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, whole.Width, null, over: false);
+                    continue;
+                }
             }
             var item = new TextRunItem(element, text, font.Handle, rect.X, baseline, run, color)
             {
@@ -1622,6 +1638,44 @@ internal sealed class DisplayListBuilder
             AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, skipped, over: true);
             Add(item, (long)text.Length * BytesPerCharacter);
             AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, null, over: false);
+        }
+    }
+
+    // A run for the characters of each size.
+    private void AddSmallCaps(TextRunItem whole, ComputedStyle style, bool all)
+    {
+        FontHandle small = SmallCaps.FontOf(style, _context);
+        float x = whole.X;
+        for (int start = 0; start < whole.Text.Length; )
+        {
+            int end = SmallCaps.RunEnd(whole.Text, start, all, out bool isSmall);
+            string text = whole.Text[start..end];
+            float[] advances = [.. whole.Advances.Skip(start).Take(end - start)];
+            int[]? origins = null;
+            if (isSmall)
+                text = SmallCaps.Show(text, small, whole.Element, ref advances, out origins, _context);
+            int[] offsets = new int[text.Length];
+            for (int i = 0; i < offsets.Length; i++)
+                offsets[i] = whole.Offsets![start + (origins?[i] ?? i)];
+            var item = new TextRunItem(
+                whole.Element,
+                text,
+                isSmall ? small : whole.Font,
+                x,
+                whole.Baseline,
+                advances,
+                whole.Color
+            )
+            {
+                Shadows = whole.Shadows,
+                Node = whole.Node,
+                Offsets = offsets,
+                LineTop = whole.LineTop,
+                LineBottom = whole.LineBottom,
+            };
+            Add(item, (long)text.Length * BytesPerCharacter);
+            x += item.Width;
+            start = end;
         }
     }
 

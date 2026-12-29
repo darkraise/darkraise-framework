@@ -208,6 +208,9 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
         };
     }
 
+    internal string Capitals(string text, HtmlElement? element, out int[]? origins) =>
+        TextCase.ToUpper(text, LanguageOf(element), out origins);
+
     // By the nearest lang attribute, even an empty one. The elements up to it remember the answer, so that the texts of a deep
     // tree do not each walk all of it.
     private CaseLanguage LanguageOf(HtmlElement? element)

@@ -41,7 +41,7 @@
       "filter", "-webkit-filter", "backdrop-filter", "mix-blend-mode", "isolation",
       "mask", "mask-image", "mask-size", "mask-position", "mask-repeat", "mask-origin", "mask-clip", "mask-composite",
       "mask-mode", "-webkit-mask", "-webkit-mask-image", "-webkit-mask-size", "-webkit-mask-position", "-webkit-mask-repeat",
-      "font", "font-family", "font-size", "font-weight", "font-style", "font-variant", "font-variant-numeric",
+      "font", "font-family", "font-size", "font-weight", "font-style", "font-variant", "font-variant-caps", "font-variant-numeric",
       "font-feature-settings", "font-stretch", "line-height", "letter-spacing", "word-spacing",
       "text-align", "text-indent", "text-transform", "text-decoration", "text-decoration-line", "text-decoration-style",
       "text-decoration-color", "text-decoration-skip-ink", "text-underline-offset", "white-space", "text-wrap", "tab-size", "text-overflow",

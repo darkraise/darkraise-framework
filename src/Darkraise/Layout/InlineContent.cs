@@ -367,7 +367,7 @@ internal sealed class InlineContent
             _at = -1;
             _lastItem = _items.Count;
             _items.Add(new(InlineItemKind.Text, box, style, start, _text.Length));
-            Measure(style, start, _text.Length);
+            Measure(style, element, start, _text.Length);
         }
 
         private void Append(char c, CharFlags flags)
@@ -392,7 +392,7 @@ internal sealed class InlineContent
             : _text.Length > 1 && _text[^1] == '\u200B' ? _text[^2]
             : _text[^1];
 
-        private void Measure(ComputedStyle style, int start, int end)
+        private void Measure(ComputedStyle style, HtmlElement? element, int start, int end)
         {
             if (end == start)
                 return;
@@ -400,7 +400,7 @@ internal sealed class InlineContent
             for (int from = start; from < end; )
             {
                 int to = PieceEnd(from, end);
-                Measure(style, font, from, to);
+                Measure(style, element, font, from, to);
                 from = to;
             }
         }
@@ -417,12 +417,15 @@ internal sealed class InlineContent
             return char.IsHighSurrogate(_text[from + MaxRun - 1]) ? from + MaxRun - 1 : from + MaxRun;
         }
 
-        private void Measure(ComputedStyle style, FontInfo font, int start, int end)
+        private void Measure(ComputedStyle style, HtmlElement? element, FontInfo font, int start, int end)
         {
             context.Step(end - start);
             string run = _text.ToString(start, end - start);
             float[] carets = new float[run.Length + 1];
-            context.Measurer.MeasureRun(font.Handle, run, carets, out _);
+            if (SmallCaps.Has(style, out bool all))
+                SmallCaps.Measure(run, all, font.Handle, SmallCaps.FontOf(style, context), element, carets, context);
+            else
+                context.Measurer.MeasureRun(font.Handle, run, carets, out _);
             TextSpacing spacing = TextSpacing.Of(style);
             int character = 0;
             int next = 0;
