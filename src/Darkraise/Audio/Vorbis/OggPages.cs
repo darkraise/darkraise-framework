@@ -26,6 +26,9 @@ internal static class OggPages
     public const int MaxPageBytes = 27 + 255 + (255 * 255);
     private const uint Capture = 0x5367674F; // "OggS"
 
+    // What only looks like the start of a page can cost a whole page's checksum, and may stand every few bytes.
+    private const int MaxDamagedPages = 1 << 12;
+
     private static readonly uint[] CrcTable = BuildCrcTable();
 
     public static List<OggPage> Index(IByteSource source, AudioLimits limits, CancellationToken cancellationToken)
@@ -36,6 +39,7 @@ internal static class OggPages
         long offset = 0;
         bool audioStarted = false;
         long lastGranule = -1;
+        int damaged = 0;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -44,6 +48,8 @@ internal static class OggPages
                 break;
             if (length < 0)
             {
+                if (++damaged > MaxDamagedPages)
+                    throw new MalformedFileException("the Ogg file has too many damaged pages.");
                 long next = FindCapture(source, offset + 1, cancellationToken);
                 if (next < 0)
                     break;

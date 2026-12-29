@@ -76,6 +76,19 @@ public sealed class VorbisDecoderTests
     }
 
     [Fact]
+    public void Open_RefusesAFileOfNothingButStartsOfPages()
+    {
+        byte[] file = new byte[27 * 40_000];
+        for (int at = 0; at < file.Length; at += 27)
+        {
+            "OggS"u8.CopyTo(file.AsSpan(at));
+            file[at + 26] = 255;
+        }
+
+        Assert.Throws<MalformedFileException>(() => Open(_decoder, file));
+    }
+
+    [Fact]
     public void Open_ReadsATruncatedFileUpToItsLastWholePage()
     {
         byte[] file = File.ReadAllBytes(VorbisCase("stereo-44100-transients"));
