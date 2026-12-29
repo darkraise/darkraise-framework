@@ -182,6 +182,18 @@ public static class AutomationDialog
         string? defaultFileName = null
     )
     {
+        return ShowSaveFileOver(0, title, filter, initialDirectory, defaultFileName);
+    }
+
+    /// <summary>The same over an owner window, which it keeps waiting until it is closed.</summary>
+    internal static string? ShowSaveFileOver(
+        nint owner,
+        string? title,
+        string? filter,
+        string? initialDirectory,
+        string? defaultFileName
+    )
+    {
         var fileBuffer = new char[FileBufferSize];
 
         // Pre-fill the buffer with the default file name so the dialog shows it.
@@ -192,12 +204,14 @@ public static class AutomationDialog
         }
 
         var ofn = BuildOpenFileName(title, filter, initialDirectory, fileBuffer);
+        ofn.HwndOwner = owner;
         ofn.Flags |= NativeMethods.OFN_OVERWRITEPROMPT | NativeMethods.OFN_PATHMUSTEXIST;
 
         if (!InvokeFileDialog(NativeMethods.GetSaveFileNameW, ref ofn, fileBuffer))
             return null;
 
-        return new string(fileBuffer).TrimEnd('\0');
+        // A shorter path leaves the end of the suggested name behind it.
+        return new string(fileBuffer, 0, Array.IndexOf(fileBuffer, '\0'));
     }
 
     /// <summary>
