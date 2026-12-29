@@ -508,6 +508,35 @@ public sealed class SkeletonTests
     }
 
     [Theory]
+    [InlineData(false, "steps[0]: skeleton: the bone '")]
+    [InlineData(true, "steps[0]: backs: a point would lie farther out")]
+    public void WhatAStepPutsPastTheReachOfAFile_IsRefusedThere(bool backs, string expected)
+    {
+        // A sheet at the very end of what a file may hold: the middle of what is behind a mark lies past it, and so do its backs.
+        // For its backs it leans, or no ray gets off it out there.
+        float lean = backs ? 0.3f : 0;
+        PolygonMesh sheet = Of(
+            [new(-500, 1e6f - lean, 0), new(500, 1e6f - lean, 0), new(500, 1e6f, 1000), new(-500, 1e6f, 1000)],
+            [0, 1, 2, 3]
+        );
+        TubeFigure figure = TubeFigure.Make();
+        PolygonStep step = backs
+            ? new BacksStep(
+                1,
+                64,
+                2,
+                [
+                    [],
+                ]
+            )
+            : new SkeletonStep(TubeFigure.Front, figure.Dots());
+
+        string said = Assert.Throws<ModelLimitExceededException>(() => new PolygonWork(sheet).Do(step)).Message;
+
+        Assert.StartsWith(expected, said, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(0.2f, 0.34f)]
     [InlineData(0.12f, 0.54f)]
     [InlineData(0.24f, 0.36f)]

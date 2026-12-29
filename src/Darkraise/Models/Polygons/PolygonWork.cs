@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using Darkraise.Imaging;
 
 namespace Darkraise.Models.Polygons;
@@ -39,7 +40,10 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
         ArgumentNullException.ThrowIfNull(step);
         try
         {
+            PolygonMesh before = Mesh;
             step.Do(this, cancellationToken);
+            if (!ReferenceEquals(before, Mesh))
+                CheckReach(Mesh);
         }
         catch (ModelLimitExceededException e)
         {
@@ -51,6 +55,24 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
         }
 
         _done++;
+    }
+
+    /// <summary>Holds what a step has made to the places a file may have, whichever step it was; the next ones rely on it.</summary>
+    private static void CheckReach(PolygonMesh mesh)
+    {
+        foreach (Vector3 point in mesh.Points.Span)
+            Hold(point, "a point");
+        foreach (PolygonNode node in mesh.Nodes)
+            Hold(node.Place, $"the node '{node.Name}'");
+        foreach (PolygonBone bone in mesh.Skin?.Bones ?? [])
+            Hold(bone.Place, $"the bone '{bone.Name}'");
+
+        static void Hold(Vector3 place, string what)
+        {
+            Vector3 far = Vector3.Abs(place);
+            if (!(MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= PolygonMeshFile.Largest))
+                throw new ModelLimitExceededException($"{what} would lie farther out than {PolygonMeshFile.Largest} metres");
+        }
     }
 
     internal void Keep(string name)
