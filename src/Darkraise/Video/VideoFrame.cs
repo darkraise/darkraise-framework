@@ -34,7 +34,7 @@ public sealed class VideoFrame : IDisposable
     public ChromaFormat Chroma { get; }
 
     /// <summary>What its colours mean, or null when the video does not say.</summary>
-    public CicpColour? Color { get; internal init; }
+    public CicpColour? Color { get; internal set; }
 
     /// <summary>When it is shown.</summary>
     public TimeSpan Time { get; internal init; }
@@ -110,6 +110,24 @@ public sealed class VideoFrame : IDisposable
     {
         Interlocked.Exchange(ref _picture, null)?.Release();
     }
+
+    /// <summary>Copies the samples of a row.</summary>
+    internal void CopyRow(int plane, int row, Span<ushort> target)
+    {
+        (int left, int top) = StartOf(plane);
+        Live().CopyRow(plane, top + row, left, target);
+    }
+
+    /// <summary>The same picture for one more, who disposes it too.</summary>
+    internal VideoFrame Share(TimeSpan time, CicpColour? color) =>
+        new(Live(), Width, Height, BitDepth, Chroma, color)
+        {
+            Time = time,
+            Duration = Duration,
+            IsKey = IsKey,
+            CropLeft = CropLeft,
+            CropTop = CropTop,
+        };
 
     internal ushort[] ReadPlane(int plane)
     {

@@ -51,6 +51,11 @@ public sealed record MediaTrack
     /// <summary>By how many degrees a picture has to be turned to the right to be shown: 0, 90, 180 or 270.</summary>
     public int Rotation { get; init; }
 
+    /// <summary>
+    /// What the colours of the pictures mean, as the container says it; null when it is not video, or the container does not say.
+    /// </summary>
+    public MediaColor? Color { get; init; }
+
     /// <summary>How many samples of sound a second has; 0 when it is not audio, or not known.</summary>
     public int SampleRate { get; init; }
 

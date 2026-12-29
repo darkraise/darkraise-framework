@@ -50,15 +50,27 @@ public abstract record VideoEncoderOptions
     /// <summary>
     /// What the colours mean. Null takes what the first frame tells; for pictures of red, green and blue, and for frames that do not
     /// tell, it is BT.709 for 720 rows or more, and else BT.601. The matrix is that of BT.601 (5 or 6), BT.709 (1) or BT.2020 (9). VP9
-    /// keeps the matrix and the range alone: a host that encodes HDR has to tell players the rest in another way. AV1, H.264 and
+    /// keeps the matrix and the range alone, and a file tells players the rest when this is set. AV1, H.264 and
     /// HEVC keep all; the last two cannot wait for the first frame, and take the size alone when this is null.
     /// </summary>
     public CicpColour? Color { get; init; }
+
+    /// <summary>
+    /// Asks for a picture with which decoding can begin at each multiple of a time, or at the first behind it, so that videos of several
+    /// sizes can be cut at the same places. Zero asks for none.
+    /// </summary>
+    internal TimeSpan KeyEvery { get; init; }
+
+    /// <summary>Ends the work between two pictures, after which the encoder is of no use.</summary>
+    internal CancellationToken Stopping { get; init; }
 
     internal int ThreadCount => Threads > 0 ? Math.Min(Threads, 64) : Math.Min(Environment.ProcessorCount, 16);
 
     // Makes the encoder of the codec, for a size that has been checked to be positive.
     internal abstract VideoPacketEncoder Create(int width, int height);
+
+    /// <summary>Tells what is out of range, before there is an encoder.</summary>
+    internal void Verify() => Check();
 
     private protected virtual void Check()
     {

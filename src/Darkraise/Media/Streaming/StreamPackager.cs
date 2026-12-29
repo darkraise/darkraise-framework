@@ -30,16 +30,18 @@ public static class StreamPackager
     )
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
-        return Write(sources, Create, options, cancellationToken);
+        return Write(sources, InFolder(folder), options, cancellationToken);
+    }
 
-        Stream Create(string name)
+    /// <summary>Makes files in a folder, and the folders that they need.</summary>
+    internal static Func<string, Stream> InFolder(string folder) =>
+        name =>
         {
             string path = Path.Combine(folder, name);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             // Shared with nobody, a source that is being read cannot be cut off here.
             return new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
-        }
-    }
+        };
 
     /// <summary>Writes a package to streams.</summary>
     /// <param name="sources">
@@ -66,10 +68,7 @@ public static class StreamPackager
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(create);
         options ??= new StreamPackageOptions();
-        if (options.Format is not (MediaFormat.Mp4 or MediaFormat.MpegTs))
-            throw new ArgumentException("Players take segments of MP4 files or of transport streams only.", nameof(options));
-        if (options.SegmentDuration < TimeSpan.FromSeconds(0.1) || options.SegmentDuration > TimeSpan.FromDays(1))
-            throw new ArgumentException("A segment has to last between a tenth of a second and a day.", nameof(options));
+        options.Check();
 
         var left = new List<(int, MediaTrack)>();
         List<MediaTrack>[] chosen = Choose(sources, options.Format, left);
@@ -162,7 +161,8 @@ public static class StreamPackager
         return all;
     }
 
-    private static bool CanTake(MediaTrack track, MediaFormat format) =>
+    /// <summary>Whether players can take a track in the segments of a format.</summary>
+    internal static bool CanTake(MediaTrack track, MediaFormat format) =>
         track.Kind switch
         {
             MediaKind.Video => track.Codec is MediaCodecs.H264 or MediaCodecs.Hevc or MediaCodecs.Av1 or MediaCodecs.Vp9

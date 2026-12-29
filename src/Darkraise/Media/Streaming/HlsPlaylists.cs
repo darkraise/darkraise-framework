@@ -8,6 +8,10 @@ internal static class HlsPlaylists
 {
     private const string TextGroup = "text";
 
+    // The curves of HDR (ITU-T H.273).
+    private const int Perceptual = 16,
+        HybridLogGamma = 18;
+
     /// <summary>Writes one for each track, and last the one with which a player begins.</summary>
     internal static IEnumerable<(string Name, byte[] Data)> Write(StreamDescription description, string mainName)
     {
@@ -209,6 +213,9 @@ internal static class HlsPlaylists
             list.Append(CultureInfo.InvariantCulture, $",RESOLUTION={size.Width}x{size.Height}");
         if (one.PicturesPerSecond > 0)
             list.Append(CultureInfo.InvariantCulture, $",FRAME-RATE={one.PicturesPerSecond:0.000}");
+        // Without a word a player takes a video not to be HDR.
+        if (one.Track.Color is { Transfer: (Perceptual or HybridLogGamma) and var curve })
+            list.Append(curve == Perceptual ? ",VIDEO-RANGE=PQ" : ",VIDEO-RANGE=HLG");
         if (soundGroup is not null)
             list.Append(CultureInfo.InvariantCulture, $",AUDIO=\"{soundGroup}\"");
         if (description.Texts.Count > 0)

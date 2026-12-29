@@ -278,11 +278,9 @@ internal sealed class Mp4TrackWriter
     private ReadOnlyMemory<byte> Describe(ReadOnlySpan<byte> first, double rate) =>
         Track.Codec switch
         {
-            MediaCodecs.Vp8 or MediaCodecs.Vp9 => VpxConfig.Create(
-                first,
-                Track.Codec == MediaCodecs.Vp9,
-                (long)Track.Width * Track.Height,
-                rate
+            MediaCodecs.Vp8 or MediaCodecs.Vp9 => VpxConfig.WithColor(
+                VpxConfig.Create(first, Track.Codec == MediaCodecs.Vp9, (long)Track.Width * Track.Height, rate),
+                Track.Color
             ),
             MediaCodecs.Av1 => Av1Config.Describe(first)?.Data,
             MediaCodecs.Ac3 or MediaCodecs.Eac3 => Ac3Header.Describe(first, Track.Codec == MediaCodecs.Eac3),

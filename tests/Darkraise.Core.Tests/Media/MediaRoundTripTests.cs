@@ -109,7 +109,7 @@ public sealed class MediaRoundTripTests
             null,
             video with
             {
-                Track = video.Track with { Rotation = 90 },
+                Track = video.Track with { Rotation = 90, Color = new MediaColor(9, 16, 9, true) },
             },
             sound with
             {
@@ -120,6 +120,8 @@ public sealed class MediaRoundTripTests
         using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
 
         Assert.Equal(90, reader.Tracks[0].Rotation);
+        Assert.Equal(new MediaColor(9, 16, 9, true), reader.Tracks[0].Color);
+        Assert.Null(reader.Tracks[1].Color);
         Assert.Equal(
             ("vie", "L\u1EDDi b\u00ECnh", false),
             (reader.Tracks[1].Language, reader.Tracks[1].Name, reader.Tracks[1].IsDefault)

@@ -51,6 +51,8 @@ internal sealed class H264PacketEncoder : VideoPacketEncoder
                 Step = Math.Clamp(255 - (int)Math.Round(_options.Quality * 2.55), 1, 255),
                 BitsPerSecond = _options.BitRate ?? 0,
                 KeyInterval = Math.Max(Unit.FromTimeSpan(_options.KeyInterval), 1),
+                KeyEvery = Unit.FromTimeSpan(_options.KeyEvery),
+                Stopping = _options.Stopping,
                 Second = Unit.Denominator,
                 Threads = _options.ThreadCount,
                 Strength = 0.45,

@@ -186,6 +186,28 @@ public class StreamPackagerTests
         Assert.Equal("true", video.Attribute("segmentAlignment")!.Value);
     }
 
+    [Theory]
+    [InlineData(1, false, false)]
+    [InlineData(16, true, false)]
+    [InlineData(18, false, true)]
+    public void Players_are_told_of_hdr(int curve, bool isPerceptual, bool isHybrid)
+    {
+        SampleTrack sample = SampleTracks.Create(MediaCodecs.Hevc);
+        byte[] file = SampleTracks.Write(
+            MediaFormat.Mp4,
+            null,
+            sample with
+            {
+                Track = sample.Track with { Color = new MediaColor(9, curve, 9, false) },
+            }
+        );
+
+        string main = Create(s_short, file).Text("main.m3u8");
+
+        Assert.Equal(isPerceptual, main.Contains(",VIDEO-RANGE=PQ"));
+        Assert.Equal(isHybrid, main.Contains(",VIDEO-RANGE=HLG"));
+    }
+
     [Fact]
     public void Every_group_of_sounds_has_every_language()
     {

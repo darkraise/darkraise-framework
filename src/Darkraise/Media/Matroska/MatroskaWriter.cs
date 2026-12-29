@@ -346,6 +346,20 @@ internal sealed class MatroskaWriter : MediaWriter
     {
         video.Number(MatroskaIds.PixelWidth, Math.Max(track.Width, 1));
         video.Number(MatroskaIds.PixelHeight, Math.Max(track.Height, 1));
+        if (track.Color is { } color)
+        {
+            video.Group(
+                MatroskaIds.Color,
+                colors =>
+                {
+                    colors.Number(MatroskaIds.ColorMatrix, color.Matrix);
+                    colors.Number(MatroskaIds.ColorRange, color.IsFullRange ? 2 : 1);
+                    colors.Number(MatroskaIds.ColorTransfer, color.Transfer);
+                    colors.Number(MatroskaIds.ColorPrimaries, color.Primaries);
+                }
+            );
+        }
+
         if (track.Rotation == 0)
             return;
         video.Group(

@@ -102,6 +102,34 @@ internal static class VpxConfig
         ];
     }
 
+    /// <summary>What a record tells of the colours, or null when it does not.</summary>
+    internal static MediaColor? ColorOf(ReadOnlySpan<byte> data)
+    {
+        const int Unknown = 2;
+        return data.Length < 6 || data[3] == Unknown && data[4] == Unknown && data[5] == Unknown
+            ? null
+            : MediaColor.Of(data[3], data[4], data[5], (data[2] & 1) != 0);
+    }
+
+    /// <summary>
+    /// The record with what is known of the colours: the packets of VP9 tell only how they are mixed, and those of VP8 nothing.
+    /// </summary>
+    internal static byte[] WithColor(ReadOnlySpan<byte> data, MediaColor? color)
+    {
+        byte[] own = data.ToArray();
+        if (color is not null && own.Length >= 6)
+        {
+            // The mixture and the range stay as the pictures have them.
+            const int Unknown = 2;
+            own[3] = (byte)color.Primaries;
+            own[4] = (byte)color.Transfer;
+            if (own[5] == Unknown)
+                own[5] = (byte)color.Matrix;
+        }
+
+        return own;
+    }
+
     private readonly record struct Header(int Profile, bool IsKey);
 
     // The uncompressed header up to the colours (VP9 Bitstream & Decoding Process, 6.2).

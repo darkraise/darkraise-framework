@@ -34,7 +34,8 @@ internal sealed class MediaSound : IDisposable
         AudioPacketDecoder decoder,
         Func<MediaTrack, AudioDecodeOptions, AudioPacketDecoder?> create,
         AudioDecodeOptions options,
-        long length
+        long length,
+        TimeSpan? begin = null
     )
     {
         // Players write times that are a little off; what follows a packet by less than this follows it at once.
@@ -48,7 +49,9 @@ internal sealed class MediaSound : IDisposable
         _late = Math.Max(2 * _tick, decoder.SampleRate / SlackPerSecond);
         _slack = IsExact ? ExactSlack : _late;
         // What is cut out of something longer keeps its times. An MP4 file in one piece says itself where it begins.
-        if (reader.Format != MediaFormat.Mp4 || track.Duration is null)
+        if (begin is { } known)
+            _begin = Math.Min(_frames.FromTimeSpan(known), Farthest);
+        else if (reader.Format != MediaFormat.Mp4 || track.Duration is null)
             _begin = FindBegin();
         reader.SelectTracks(track.Index);
         reader.Rewind(CancellationToken.None);

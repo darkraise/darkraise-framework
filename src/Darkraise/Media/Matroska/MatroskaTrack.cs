@@ -54,6 +54,7 @@ internal sealed class MatroskaTrack
             tag = "",
             name = "";
         byte[] data = [];
+        MediaColor? color = null;
         var encodings = new List<(long, long, long, byte[])>();
         var elements = new Ebml(entry);
         while (elements.TryRead(out uint id, out ReadOnlySpan<byte> value))
@@ -100,6 +101,8 @@ internal sealed class MatroskaTrack
                             height = Ebml.ToNumber(part);
                         else if (inner == MatroskaIds.Projection)
                             roll = ReadRoll(part);
+                        else if (inner == MatroskaIds.Color)
+                            color = ReadColor(part);
                     }
 
                     break;
@@ -150,7 +153,13 @@ internal sealed class MatroskaTrack
         if (kind == MediaKind.Video)
         {
             int quarters = (int)Math.Round(double.IsFinite(roll) ? roll % 360 / 90 : 0);
-            track = track with { Width = ToInt(width), Height = ToInt(height), Rotation = (8 - quarters) % 4 * 90 };
+            track = track with
+            {
+                Width = ToInt(width),
+                Height = ToInt(height),
+                Rotation = (8 - quarters) % 4 * 90,
+                Color = color,
+            };
         }
         else if (kind == MediaKind.Audio)
         {
@@ -235,6 +244,27 @@ internal sealed class MatroskaTrack
         MediaTimeBase.Scale(nanoseconds, MediaTimeBase.PerSecond(NanosecondsPerSecond), Track.TimeBase);
 
     private static int ToInt(long value) => (int)Math.Clamp(value, 0, int.MaxValue);
+
+    private static MediaColor? ReadColor(ReadOnlySpan<byte> described)
+    {
+        const int Untold = 2,
+            Full = 2;
+        (long primaries, long transfer, long matrix, long range) = (Untold, Untold, Untold, 0);
+        var elements = new Ebml(described);
+        while (elements.TryRead(out uint id, out ReadOnlySpan<byte> value))
+        {
+            if (id == MatroskaIds.ColorPrimaries)
+                primaries = Ebml.ToNumber(value);
+            else if (id == MatroskaIds.ColorTransfer)
+                transfer = Ebml.ToNumber(value);
+            else if (id == MatroskaIds.ColorMatrix)
+                matrix = Ebml.ToNumber(value);
+            else if (id == MatroskaIds.ColorRange)
+                range = Ebml.ToNumber(value);
+        }
+
+        return MediaColor.Of(primaries, transfer, matrix, range == Full);
+    }
 
     private static double ReadRoll(ReadOnlySpan<byte> projection)
     {

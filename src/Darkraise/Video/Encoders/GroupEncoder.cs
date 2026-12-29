@@ -18,6 +18,12 @@ internal sealed record GroupSettings
     /// <summary>How much time there is at most until a picture needs no other.</summary>
     internal long KeyInterval { get; init; } = long.MaxValue;
 
+    /// <summary>At the multiples of which time there is a picture that needs no other; 0 for none.</summary>
+    internal long KeyEvery { get; init; }
+
+    /// <summary>Ends the work between two pictures, after which the encoder is of no use.</summary>
+    internal CancellationToken Stopping { get; init; }
+
     internal int Threads { get; init; } = 1;
 
     /// <summary>How much finer the values are of what others are made from.</summary>
@@ -65,6 +71,9 @@ internal abstract class GroupEncoder(
     // After a cut that follows another more closely than this, pictures are still made from others.
     private const int LeastKeyDistance = 8;
 
+    // Files that tell times in thousandths put pictures a little before a multiple.
+    private const double NearSeconds = 0.002;
+
     private readonly Queue<Waiting> _waiting = new();
     private readonly int _group = Math.Min(settings.Group, most);
     private readonly List<byte[]> _hidden = [];
@@ -79,7 +88,12 @@ internal abstract class GroupEncoder(
     private Waiting? _newest;
     private readonly RateControl? _rate =
         settings.BitsPerSecond > 0
-            ? new RateControl(settings.BitsPerSecond, width * height, settings.KeyInterval / settings.Second)
+            ? new RateControl(
+                settings.BitsPerSecond,
+                width * height,
+                (settings.KeyEvery > 0 ? Math.Min(settings.KeyInterval, settings.KeyEvery) : settings.KeyInterval)
+                    / settings.Second
+            )
             : null;
     private readonly Queue<long> _decodeTimes = new();
     private long _count;
@@ -87,6 +101,7 @@ internal abstract class GroupEncoder(
     private long _shown = Nothing;
     private long _lastKey = Nothing;
     private long _lastKeyTime;
+    private long _place;
 
     /// <summary>Takes the next picture, which stays unchanged until it is released.</summary>
     internal void Add(Picture<ushort> picture, long time, long duration)
@@ -96,7 +111,9 @@ internal abstract class GroupEncoder(
         bool isCut = _cuts.Add(half, out bool wasFlash);
         if (wasFlash)
             _newest!.IsCut = false;
-        _newest = new Waiting(picture, half, _count++, time, duration) { IsCut = isCut };
+        long place = settings.KeyEvery > 0 ? (long)((time + settings.Second * NearSeconds) / settings.KeyEvery) : 0;
+        _newest = new Waiting(picture, half, _count++, time, duration) { IsCut = isCut, IsAsked = place > _place };
+        _place = place;
         _waiting.Enqueue(_newest);
         if (_waiting.Count > _group)
             EncodeGroup();
@@ -121,23 +138,32 @@ internal abstract class GroupEncoder(
     {
         /// <summary>Whether another scene begins with it.</summary>
         internal bool IsCut { get; set; }
+
+        /// <summary>Whether decoding has to be able to begin with it.</summary>
+        internal bool IsAsked { get; init; }
     }
 
-    // Whether it would be too late for a picture that needs no other after this one.
-    private bool IsLastChance(Waiting picture) => picture.Time + picture.Duration - _lastKeyTime > settings.KeyInterval;
+    // Whether it would be too late for a picture that needs no other after this one. Those that are asked for come soon enough by
+    // themselves, and not always after equal times.
+    private bool IsLastChance(Waiting picture) =>
+        (settings.KeyEvery <= 0 || settings.KeyInterval < settings.KeyEvery)
+        && picture.Time + picture.Duration - _lastKeyTime > settings.KeyInterval;
 
     private void EncodeGroup()
     {
         long first = _last + 1;
         bool isKey =
-            _lastKey == Nothing || IsLastChance(_waiting.Peek()) || _waiting.Peek().IsCut && first - _lastKey >= LeastKeyDistance;
+            _lastKey == Nothing
+            || _waiting.Peek().IsAsked
+            || IsLastChance(_waiting.Peek())
+            || _waiting.Peek().IsCut && first - _lastKey >= LeastKeyDistance;
         if (isKey)
             (_lastKey, _lastKeyTime) = (first, _waiting.Peek().Time);
         // A picture that needs no other stands before a group.
         int keys = isKey ? 1 : 0,
             limit = Math.Min(_group + keys, _waiting.Count),
             count = 1;
-        while (count < limit && _waiting.ElementAt(count) is { IsCut: false } next && !IsLastChance(next))
+        while (count < limit && _waiting.ElementAt(count) is { IsCut: false, IsAsked: false } next && !IsLastChance(next))
             count++;
         var pictures = new Picture<ushort>[count];
         var times = new (long Time, long Duration)[count];
@@ -185,6 +211,7 @@ internal abstract class GroupEncoder(
             step = StepOf(8 * _rate.StepFor(aloneNeed, others > 0 ? need : aloneNeed / 4, time / count));
         foreach (GroupPicture one in group)
         {
+            settings.Stopping.ThrowIfCancellationRequested();
             while (_shown + 1 < one.Number && Array.IndexOf(_kept, _shown + 1) >= 0)
                 Show(_shown + 1);
             byte[] data = Encode(pictures[one.Number - first], one, analyses[one.Number], step);

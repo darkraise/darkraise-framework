@@ -42,6 +42,8 @@ internal static class Mp4SampleEntryWriter
                     WritePicture(box, track);
                 else if (track.Kind == MediaKind.Audio)
                     WriteSound(box, track);
+                if (track.Color is { } color)
+                    WriteColor(box, color);
                 if (inner == "esds")
                     box.FullBox("esds", 0, 0, () => box.Bytes(DescribeStream(track, (byte)objectType, data.Span)));
                 else if (data.IsEmpty && track.Kind == MediaKind.Video)
@@ -60,6 +62,7 @@ internal static class Mp4SampleEntryWriter
         track.Codec switch
         {
             MediaCodecs.Opus => OpusConfig.ToBox(data),
+            MediaCodecs.Vp9 => VpxConfig.WithColor(data, track.Color),
             MediaCodecs.Flac => data[4..].ToArray(),
             MediaCodecs.PcmFloat or MediaCodecs.PcmLittleEndian => [1, (byte)track.BitsPerSample],
             MediaCodecs.PcmBigEndian => [0, (byte)track.BitsPerSample],
@@ -136,6 +139,19 @@ internal static class Mp4SampleEntryWriter
         box.U16(Depth);
         box.U16(ushort.MaxValue);
     }
+
+    private static void WriteColor(Mp4BoxWriter box, MediaColor color) =>
+        box.Box(
+            "colr",
+            () =>
+            {
+                box.Bytes("nclx"u8);
+                box.U16(color.Primaries);
+                box.U16(color.Transfer);
+                box.U16(color.Matrix);
+                box.U8(color.IsFullRange ? 0x80 : 0);
+            }
+        );
 
     private static void WriteSound(Mp4BoxWriter box, MediaTrack track)
     {

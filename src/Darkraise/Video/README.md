@@ -31,7 +31,7 @@ The frames are those of libvpx, libaom and FFmpeg, bit for bit: test vectors and
 - `VideoFrame.CopyPlane` gives the samples as they were decoded, `ToPixels` red, green and blue. Dispose a frame when it has been
   used; it stays good when the reader is gone.
 - `Color` is what the pictures say of their colours. Where they say nothing, `ToPixels` takes BT.709 from 720 rows on and BT.601
-  below. What the container says of the colours is not read, so HDR video comes out with its own curve.
+  below. What they leave out is taken from what the container says (`MediaTrack.Color`). HDR video comes out with its own curve.
 - A frame is not turned; `VideoReader.Track.Rotation` tells how it should be.
 - A frame may have another size than the one before.
 
@@ -133,8 +133,8 @@ writer.Finish();
   sizes. Sixteen pictures wait to be encoded together (eight for H.264 where its level has no room for more, as at 1920 x 1080), so the
   packets come later than the pictures; it is not made for calls.
 - Another scene begins with a picture that needs no other, and there is one in each `KeyInterval`.
-- VP9 keeps the matrix and the range of the colours, but neither primaries nor the curve of HDR, and nothing here tells them to players
-  in another way yet. AV1 keeps all of them.
+- The packets of VP9 keep the matrix and the range of the colours, but neither primaries nor the curve of HDR. When `Color` is set the
+  track has them (`MediaTrack.Color`), and MP4, Matroska and WebM files tell them to players. AV1 keeps all of them.
 - A track of AV1 has its `CodecData` from the beginning when `Color` is set. Else it is empty, and `MediaWriter` takes it from the first
   packet. The level that it, H.264 and HEVC tell is for 60 pictures a second, whatever the video has, and for `BitRate` when that is set.
   With `Quality` nobody knows the bits before: with the highest ones a player that goes by the level can be too slow for grainy video.

@@ -32,6 +32,8 @@ internal sealed class Vp9PacketEncoder(Vp9EncoderOptions options, int width, int
                 Step = Math.Clamp(255 - (int)Math.Round(options.Quality * 2.55), 1, 255),
                 BitsPerSecond = options.BitRate ?? 0,
                 KeyInterval = Math.Max(Unit.FromTimeSpan(options.KeyInterval), 1),
+                KeyEvery = Unit.FromTimeSpan(options.KeyEvery),
+                Stopping = options.Stopping,
                 Second = Unit.Denominator,
                 Threads = options.ThreadCount,
             }

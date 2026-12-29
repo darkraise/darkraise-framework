@@ -44,14 +44,19 @@ public abstract class VideoPacketEncoder
             Width = width,
             Height = height,
             CodecData = codecData,
+            Color = ColorOf(options.Color),
         };
     }
 
     /// <summary>
     /// The track, as a <see cref="MediaWriter"/> takes it. For AV1 it has <see cref="MediaTrack.CodecData"/> only when
-    /// <see cref="VideoEncoderOptions.Color"/> is set; else a file takes it from the first packet.
+    /// <see cref="VideoEncoderOptions.Color"/> is set; else a file takes it from the first packet. Every codec has
+    /// <see cref="MediaTrack.Color"/> only then.
     /// </summary>
     public MediaTrack Track { get; }
+
+    private static MediaColor? ColorOf(CicpColour? color) =>
+        color is null ? null : new MediaColor(color.Primaries, color.Transfer, color.Matrix, color.FullRange);
 
     /// <summary>Makes an encoder.</summary>
     /// <param name="options">The codec and how it encodes.</param>

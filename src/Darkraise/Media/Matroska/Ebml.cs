@@ -121,6 +121,11 @@ internal static class MatroskaIds
     internal const uint Video = 0xE0;
     internal const uint PixelWidth = 0xB0;
     internal const uint PixelHeight = 0xBA;
+    internal const uint Color = 0x55B0;
+    internal const uint ColorMatrix = 0x55B1;
+    internal const uint ColorRange = 0x55B9;
+    internal const uint ColorTransfer = 0x55BA;
+    internal const uint ColorPrimaries = 0x55BB;
     internal const uint Projection = 0x7670;
     internal const uint ProjectionType = 0x7671;
     internal const uint ProjectionRoll = 0x7675;

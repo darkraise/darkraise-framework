@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Media;
 using Darkraise.Video.Av1;
 using Darkraise.Video.Vp8;
@@ -117,7 +118,32 @@ public abstract class VideoPacketDecoder : IDisposable
 
     private protected abstract void Forget();
 
-    private protected void Show(VideoFrame frame) => _ready.Enqueue(frame);
+    private protected void Show(VideoFrame frame)
+    {
+        frame.Color = Complete(frame.Color, _track.Color, _track.Codec == MediaCodecs.Vp9);
+        _ready.Enqueue(frame);
+    }
+
+    // What the pictures do not say of their colours the container may. Those of VP9 tell how they are mixed, and what else is
+    // known of them was only taken from that.
+    private static CicpColour? Complete(CicpColour? own, MediaColor? told, bool isGuess)
+    {
+        const int Untold = 2;
+        if (told is null)
+            return own;
+        // Red, green and blue themselves (0) are told by the pictures; a container that says it of others is wrong. What nobody can
+        // undo is of no use.
+        if (told.Matrix is not (1 or >= 4 and <= 9 or 12))
+            told = told with { Matrix = Untold };
+        if (own is null)
+            return new CicpColour(told.Primaries, told.Transfer, told.Matrix, told.IsFullRange);
+        return own with
+        {
+            Primaries = own.Primaries == Untold || isGuess && told.Primaries != Untold ? told.Primaries : own.Primaries,
+            Transfer = own.Transfer == Untold || isGuess && told.Transfer != Untold ? told.Transfer : own.Transfer,
+            Matrix = own.Matrix == Untold ? told.Matrix : own.Matrix,
+        };
+    }
 
     private protected TimeSpan TimeOf(long time) => _track.TimeBase.ToTimeSpan(time);
 }

@@ -18,6 +18,14 @@ public sealed record StreamPackageOptions
     /// Whether all segments of a track are in one file, of which players ask for ranges of bytes; else each has its own.
     /// </summary>
     public bool IsSingleFile { get; init; }
+
+    internal void Check()
+    {
+        if (Format is not (MediaFormat.Mp4 or MediaFormat.MpegTs))
+            throw new ArgumentException("Players take segments of MP4 files or of transport streams only.", nameof(Format));
+        if (SegmentDuration < TimeSpan.FromSeconds(0.1) || SegmentDuration > TimeSpan.FromDays(1))
+            throw new ArgumentException("A segment has to last between a tenth of a second and a day.", nameof(SegmentDuration));
+    }
 }
 
 /// <summary>What was made of media for streaming.</summary>

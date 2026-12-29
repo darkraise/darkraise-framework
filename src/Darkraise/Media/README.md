@@ -82,6 +82,7 @@ Console.WriteLine($"{package.HlsFile} {package.DashFile} {package.Duration}");  
 - A segment ends at the first key picture behind each multiple of `SegmentDuration`, so it can only be as short as the keys allow.
 - `Format` is MP4 for HLS and DASH, or transport streams for old players of HLS. `IsSingleFile` puts all segments of a track into one file, of
   which players ask for ranges of bytes.
+- [`MediaTranscoder.WriteLadder`](../Transcoding/README.md) makes such videos from one file. HLS players are told of HDR (`VIDEO-RANGE`).
 - A second overload of `Write` asks for a stream for each file, for one to put them into a store. The playlists come last.
 - WebVTT and SubRip become one WebVTT file for each track, without the places of the cues.
 - `LeftOut` has the tracks that were not taken: those that another source has too, and what players or the segments cannot take, such as VP8,

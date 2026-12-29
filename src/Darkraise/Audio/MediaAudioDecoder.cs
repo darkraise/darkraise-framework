@@ -44,11 +44,28 @@ public sealed class MediaAudioDecoder : IAudioDecoder
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(options);
-        AudioLimits limits = options.Limits;
-        if (source.Length > limits.MaxInputBytes)
+        if (source.Length > options.Limits.MaxInputBytes)
             throw new AudioLimitExceededException(
-                $"The file has {source.Length} bytes, and the limit is {limits.MaxInputBytes}."
+                $"The file has {source.Length} bytes, and the limit is {options.Limits.MaxInputBytes}."
             );
+        return Open(source, options, null, null, cancellationToken);
+    }
+
+    /// <summary>Decodes one track of a file, however large that is.</summary>
+    /// <param name="source">The bytes.</param>
+    /// <param name="options">The limits.</param>
+    /// <param name="wanted">The index of the track; null for the first that is a default one.</param>
+    /// <param name="begin">Which time of the file is that of the first sample; null to find it.</param>
+    /// <param name="cancellationToken">Ends the work.</param>
+    internal AudioStream Open(
+        IByteSource source,
+        AudioDecodeOptions options,
+        int? wanted,
+        TimeSpan? begin,
+        CancellationToken cancellationToken
+    )
+    {
+        AudioLimits limits = options.Limits;
         MediaReader reader = MediaSound.OpenReader(source, limits, cancellationToken);
         try
         {
@@ -57,7 +74,7 @@ public sealed class MediaAudioDecoder : IAudioDecoder
             int failures = 0;
             FileFormatException? failure = null;
             IEnumerable<MediaTrack> tracks = reader
-                .Tracks.Where(track => track.Kind == MediaKind.Audio)
+                .Tracks.Where(track => track.Kind == MediaKind.Audio && (wanted is null || track.Index == wanted))
                 .OrderBy(track => track.IsDefault ? 0 : 1);
             foreach (MediaTrack one in tracks)
             {
@@ -77,7 +94,7 @@ public sealed class MediaAudioDecoder : IAudioDecoder
 
                 if (decoder is not null)
                     return MediaAudioStream.Open(
-                        new MediaSound(reader, track, decoder, Create, options, source.Length),
+                        new MediaSound(reader, track, decoder, Create, options, source.Length, begin),
                         source,
                         limits,
                         cancellationToken

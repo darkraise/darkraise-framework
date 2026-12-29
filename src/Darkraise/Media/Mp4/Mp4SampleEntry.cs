@@ -63,8 +63,16 @@ internal static class Mp4SampleEntry
             case "av1C" when track.Codec == MediaCodecs.Av1:
             case "vttC" when track.Codec == MediaCodecs.WebVtt:
                 return track with { CodecData = Read() };
-            case "vpcC" when track.Codec is MediaCodecs.Vp9:
-                return track with { CodecData = Read().AsMemory(4..) };
+            case "vpcC" when track.Codec is MediaCodecs.Vp9 && box.PayloadSize >= 4:
+                byte[] vpx = Read();
+                // Before version 1 the record had other fields.
+                return track with
+                {
+                    CodecData = vpx.AsMemory(4),
+                    Color = track.Color ?? (vpx[0] == 1 ? VpxConfig.ColorOf(vpx.AsSpan(4)) : null),
+                };
+            case "colr" when box.PayloadSize >= 10:
+                return track with { Color = ReadColor(Read()) ?? track.Color };
             case "esds":
                 return DescribeStream(Read(), track);
             case "dOps":
@@ -119,6 +127,20 @@ internal static class Mp4SampleEntry
             byte[] content = source.ReadKept(box.PayloadOffset, box.PayloadSize, $"the box '{box.TypeName}'");
             return content.Length >= 4 ? content : new byte[4];
         }
+    }
+
+    // The kind "nclc" of QuickTime says nothing of the range; others hold a profile.
+    private static MediaColor? ReadColor(ReadOnlySpan<byte> box)
+    {
+        const int WithRange = 11;
+        if (!box.StartsWith("nclx"u8) && !box.StartsWith("nclc"u8))
+            return null;
+        return MediaColor.Of(
+            BinaryPrimitives.ReadUInt16BigEndian(box[4..]),
+            BinaryPrimitives.ReadUInt16BigEndian(box[6..]),
+            BinaryPrimitives.ReadUInt16BigEndian(box[8..]),
+            box[3] == 'x' && box.Length >= WithRange && box[10] >> 7 != 0
+        );
     }
 
     private static (MediaTrack Track, int Before) DescribeSound(string type, byte[] data, MediaTrack track)
