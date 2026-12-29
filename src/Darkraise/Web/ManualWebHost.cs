@@ -11,6 +11,7 @@ public sealed class ManualWebHost : IWebHost
     private readonly Queue<Action> _queue = new();
     private readonly int _ownerThread = Environment.CurrentManagedThreadId;
     private readonly List<string> _alerts = [];
+    private readonly List<WebFileDownload> _downloads = [];
     private TimeSpan _now;
     private byte _nextByte;
 
@@ -38,6 +39,15 @@ public sealed class ManualWebHost : IWebHost
 
     /// <summary>Gets the messages a page's script showed with <c>alert</c>, in order.</summary>
     public IReadOnlyList<string> Alerts => _alerts;
+
+    /// <summary>Gets the files pages asked to save, in order; none is written.</summary>
+    public IReadOnlyList<WebFileDownload> Downloads => _downloads;
+
+    /// <summary>
+    /// Gets or sets what runs while a page's file is asked about, with the file: a test does there what a save dialog's
+    /// message loop may do.
+    /// </summary>
+    public Action<WebFileDownload>? DownloadAsked { get; set; }
 
     /// <summary>
     /// Gets or sets what runs while a page's message box is open, with the message: a test does there what a host's message
@@ -74,6 +84,16 @@ public sealed class ManualWebHost : IWebHost
     {
         _alerts.Add(message);
         AlertShown?.Invoke(message);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="file"/> is null.</exception>
+    public bool SaveFile(WebFileDownload file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        _downloads.Add(file);
+        DownloadAsked?.Invoke(file);
+        return true;
     }
 
     /// <summary>Fills bytes with 0, 1, 2 and so on, going on from the call before, so that a test knows them.</summary>

@@ -323,10 +323,19 @@ past either end does nothing, so the page is never left that way, and `go(0)` as
 against the live heap once. `FileReader` reads one as text (UTF-8, UTF-16 and windows-1252), a `data:` address or a binary
 string, and tells of it in tasks. `structuredClone` refuses a blob, which Chrome copies. `URL.createObjectURL` gives
 a `blob:null/…` address, at most 1,024 at a time (`QuotaExceededError` past it), until it is revoked, or the document goes: the
-`src` of an image or a `url()`. An image keeps the bytes it was given, so one that
+`src` of an image, a `url()`, or the `href` of a link that saves it. An image keeps the bytes it was given, so one that
 shows, or that a script holds, outlives the revocation; another image given the address meanwhile may show it too, where
 Chrome fails it. `FormData` is filled by hand or from a form, with what the form would send and the `formdata` event; a
 `dirname` is left out, a file field gives an empty file, and a form that is submitted fires no `formdata`.
+
+A click on a link with `download` whose address is `blob:` or `data:` saves its file through `IWebHost.SaveFile`, whose
+default refuses. It takes user activation and uses it up, and one press of a button or a key saves at most one file, however
+often scripts click. The bytes are taken at the click; the host is called in a post of its own once the script and the
+input have ended, so its dialog may run a message loop, and one file is asked about at a time. The name is the page's, made
+safe (`DownloadName`: no separators, drives, control or text direction characters, device names, Windows shortcut
+extensions, at most 120 characters). The host always asks the user, and no script learns where the file went or whether it
+was saved. A link with `download` to any other address asks the host to navigate, as without it, and a `blob:` link without
+`download` is not opened. Each refusal is in the report.
 
 `ResizeObserver` and `IntersectionObserver` measure in a frame, after its animation callbacks, and only when the layout, a
 style or a scroll offset changed. Sizes come first: a callback that resizes what is deeper in the document is told again in
@@ -360,7 +369,7 @@ UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click
 other than Escape and the modifiers in the last five seconds. The page is left when the script and the input it runs
 for have ended, for the last address given, a clicked link's own among them, and that uses the activation up. Setting
 a part of `location` leaves it too. A refused navigation is reported; a fragment of the page needs none.
-`IWebHost.SetClipboardText` and `ShowAlert` are the host's part. A script waits in `alert` until the host's message
+`IWebHost.SetClipboardText`, `ShowAlert` and `SaveFile` are the host's part. A script waits in `alert` until the host's message
 box closes, and at most ten are shown until the user acts on the page. Nodes a script makes are counted against the
 task's allocation cap, and a document's nodes are measured with the live heap wherever a script holds one of them,
 with the custom properties of its elements and the style attributes and sheets the style engine keeps parsed. A member that walks
