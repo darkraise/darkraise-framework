@@ -89,6 +89,7 @@ internal sealed class Frame
             _handlers.AsSpan().Clear();
         Pc = 0;
         HandlerCount = 0;
+        Template = null!;
         Function = null;
         Environment = null;
         This = default;
@@ -393,6 +394,9 @@ internal sealed partial class Interpreter(Realm realm)
         _current = entry;
         try
         {
+            // A frame that threw or was suspended left its count without a check.
+            if (_budget <= 0)
+                Check();
             while (true)
             {
                 JsException thrown;
@@ -938,7 +942,7 @@ internal sealed partial class Interpreter(Realm realm)
                 {
                     int count = code[pc++];
                     sp -= count;
-                    s[sp] = Concatenate(s.AsSpan(sp, count));
+                    ConcatenateTo(ref s[sp], s.AsSpan(sp, count));
                     sp++;
                     break;
                 }
@@ -1806,6 +1810,8 @@ internal sealed partial class Interpreter(Realm realm)
             default:
                 throw new InvalidOperationException($"Unknown instruction {code[pc - 1]} at {pc - 1}.");
         }
+        // What an instruction that allocates did may ask for a check, and no jump back need follow.
+        Step();
         return pc;
     }
 
@@ -1830,9 +1836,23 @@ internal sealed partial class Interpreter(Realm realm)
             obj.CreateDataProperty(key, value);
     }
 
-    private void AddSlow(ref JsValue a, in JsValue b) => a = Operations.Add(_realm, a, b);
+    private void AddSlow(ref JsValue a, in JsValue b)
+    {
+        a = Operations.Add(_realm, a, b);
+        Step();
+    }
 
-    private void ReadElement(ref JsValue target, in JsValue key) => target = GetElement(target, key);
+    private void ConcatenateTo(ref JsValue result, ReadOnlySpan<JsValue> parts)
+    {
+        result = Concatenate(parts);
+        Step();
+    }
+
+    private void ReadElement(ref JsValue target, in JsValue key)
+    {
+        target = GetElement(target, key);
+        Step();
+    }
 
     private double Arithmetic(OpCode op, in JsValue a, in JsValue b)
     {
@@ -1877,6 +1897,7 @@ internal sealed partial class Interpreter(Realm realm)
             }
         }
         result = _realm.GetGlobal(name, t.Source.Scope);
+        Step();
     }
 
     // Puts the property in the place of its object.
@@ -1898,9 +1919,10 @@ internal sealed partial class Interpreter(Realm realm)
                 return;
             }
             target = obj.Get(key, target);
-            return;
         }
-        target = Operations.GetValue(_realm, target, key);
+        else
+            target = Operations.GetValue(_realm, target, key);
+        Step();
     }
 
     private void SetNamed(FunctionTemplate t, int index, in JsValue target, in JsValue value)
@@ -1909,6 +1931,7 @@ internal sealed partial class Interpreter(Realm realm)
         if (target.Tag == JsTag.Object && target.AsObject.TrySetOwn(ref key, ref t.KeySites[index].Slot, value))
             return;
         Operations.SetValue(_realm, target, key, value, t.Strict);
+        Step();
     }
 
     private bool Compare(in JsValue a, in JsValue b, OpCode op)
@@ -1977,6 +2000,7 @@ internal sealed partial class Interpreter(Realm realm)
             );
         }
         Operations.SetValue(_realm, target, Operations.ToPropertyKey(_realm, key), value, strict);
+        Step();
     }
 
     private JsValue Delete(JsValue target, in PropertyKey key, bool strict)

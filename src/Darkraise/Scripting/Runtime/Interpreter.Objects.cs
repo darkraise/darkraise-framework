@@ -42,13 +42,21 @@ internal sealed partial class Interpreter
             {
                 Frame? frame = Resume(generator, mode, value, Delivery.Result, out JsValue last);
                 if (frame is null)
+                {
                     result = _realm.IteratorResult(last, done: true);
+                    Step();
+                }
                 return frame;
             }
             if (native.ResumesAsync is { } asyncMode && thisValue.ObjectOrNull is JsAsyncGenerator asyncGenerator)
+            {
+                Step();
                 return Request(asyncGenerator, asyncMode, value, out result);
+            }
         }
         result = function.Call(thisValue, arguments);
+        // What a built-in did may ask for a check, and no jump back need follow.
+        Step();
         return null;
     }
 

@@ -123,6 +123,7 @@ public sealed class RememberedLookupTests
     [InlineData("function* f() { BODY yield 1; }", "for (;;) f().next();")]
     [InlineData("function f() { BODY }", "for (;;) [1].forEach(f);")]
     [InlineData("function f(n) { BODY if (n > 0) f(n - 1); }", "for (;;) f(50);")]
+    [InlineData("function f() { BODY throw 1; }", "for (;;) Promise.resolve().then(f).catch(() => 0);")]
     public void The_clock_is_read_as_often_as_the_work_asks(string function, string loop)
     {
         int reads = 0;
@@ -144,7 +145,39 @@ public sealed class RememberedLookupTests
         int before = reads;
         Assert.Null(engine.Evaluate(loop.Replace("for (;;)", "for (let i = 0; i < 20; i++)", StringComparison.Ordinal)).Error);
 
+        engine.RunMicrotasks();
+
         // Each round runs at least 8,000 instructions.
         Assert.True(reads - before >= 20, $"{reads - before} reads");
+    }
+
+    [Theory]
+    [InlineData("'a'.trim();")]
+    [InlineData("[1];")]
+    [InlineData("o + 'a';")]
+    [InlineData("o.x;")]
+    [InlineData("o[k];")]
+    public void Code_without_a_jump_or_a_return_reads_the_clock_after_what_may_take_long(string statement)
+    {
+        int reads = 0;
+        var engine = new ScriptEngine(
+            new ScriptEngineOptions
+            {
+                Clock = () =>
+                {
+                    reads++;
+                    return TimeSpan.Zero;
+                },
+            }
+        );
+        Assert.Null(engine.Evaluate("var k = 'x', o = Object.defineProperty({}, k, { get: Date.now });").Error);
+        int before = reads;
+        Assert.Null(engine.Evaluate(statement).Error);
+        int once = reads - before;
+
+        before = reads;
+        Assert.Null(engine.Evaluate(string.Concat(Enumerable.Repeat(statement, 20_000))).Error);
+
+        Assert.True(reads - before >= once + 4, $"{reads - before} reads, {once} for one");
     }
 }
