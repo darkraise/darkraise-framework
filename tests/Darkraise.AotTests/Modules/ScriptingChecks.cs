@@ -29,6 +29,49 @@ internal static class ScriptingChecks
                 Run
             )
         );
+        checks.Add(
+            new(
+                "Scripting/Runtime/Trees",
+                "Functions called often run as trees: operators, loops, literals, calls, constructors, exceptions and callbacks",
+                RunHot
+            )
+        );
+    }
+
+    private static void RunHot(CheckContext context)
+    {
+        var engine = new ScriptEngine();
+        ScriptResult result = engine.Evaluate(
+            """
+            var mix = (a, b, o) => [
+                a + b, a - 1, 7 * a, (a + 1) / (b + 1), a % 3, a << 1, a >> 1, -a >>> 28, a & 6, a | 8, (a + 1) ^ b,
+                a < b, a > 4, a + 1 <= b, 5 >= a, a === b, o.n == '3', !o.n, -a, ~b, `${a}${o.k}`, 'k' + a, o.list[a - 4], o.list.length,
+            ].join();
+            var walk = (n) => {
+                let sum = 0;
+                for (let i = 0; i < n; i++) { if (i % 2) continue; sum += i; }
+                for (const { v } of [{ v: 1 }, { v: 2 }]) sum += v;
+                try { sum += null.x; } catch (e) { sum += e.name.length; } finally { sum++; }
+                return new Pair(sum, n).swap().a + [3, 1, 2].sort((x, y) => x - y).map((x) => x * 2).join('');
+            };
+            class Pair { constructor(a, b) { this.a = a; this.b = b; } swap() { return new Pair(this.b, this.a); } }
+            var show = () => mix(5, 6, { n: 3, k: 'z', list: [7, 8, 9] }) + ' ' + walk(10);
+            var first = show(), same = true;
+            for (let i = 0; i < 200; i++) same = show() === first && same;
+            first + ' ' + same
+            """
+        );
+        context.Require(result.Succeeded, $"the script failed: {result.Error}");
+        context.Require(
+            result.Value.ToString()
+                == "11,4,35,0.8571428571428571,2,10,2,15,4,13,0,true,true,true,true,false,true,false,-5,-7,5z,k5,8,3 10246 true",
+            $"it gave {result.Value}"
+        );
+        foreach (string name in new[] { "mix", "walk" })
+        {
+            var function = engine.Realm.GlobalObject.Get(name).AsObject as ScriptFunction;
+            context.Require(function?.Template.Tree is not null, $"{name} never ran as trees");
+        }
     }
 
     private static void Compile(CheckContext context)
