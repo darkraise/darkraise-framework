@@ -151,6 +151,11 @@ public sealed class RecursionTests
         "true true 4 false"
     )]
     [InlineData("const o = {}; o.o = o; o.f = () => 1; try { clone(o); } catch (e) { log(e.name); }", "DataCloneError")]
+    [InlineData("const o = { get a() { delete o.b; return 1; }, b: 2 }; log(Object.keys(clone(o)));", "a")]
+    [InlineData(
+        "(function () { try { clone(arguments); } catch (e) { log(e.name, e.message); } })(1);",
+        "DataCloneError Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned."
+    )]
     public void A_clone_keeps_cycles(string source, string expected) =>
         Assert.Equal([expected], Js.Lines($"const clone = structuredClone, log = (...a) => console.log(a.join(' ')); {source}"));
 

@@ -506,7 +506,7 @@ internal sealed partial class Realm
                 case JsPrimitiveObject:
                     throw realm.DataCloneError($"{refusal}{Operations.Describe(source.AsValue())} could not be cloned.");
             }
-            if (source.GetType() != typeof(JsObject) && source is not JsArguments)
+            if (source.GetType() != typeof(JsObject))
                 throw realm.DataCloneError($"{refusal}{Operations.Describe(source.AsValue())} could not be cloned.");
             JsObject plain = Known(source, new JsObject(realm.ObjectPrototype));
             CopyProperties(source, plain);
@@ -517,8 +517,9 @@ internal sealed partial class Realm
         {
             foreach (string name in EnumerableStringKeys(source))
             {
-                JsValue value = source.Get(name);
-                copy.CreateDataProperty(name, Clone(value));
+                // A getter before it may have deleted it.
+                if (source.TryGetOwnProperty(name, out _))
+                    copy.CreateDataProperty(name, Clone(source.Get(name)));
             }
         }
 
