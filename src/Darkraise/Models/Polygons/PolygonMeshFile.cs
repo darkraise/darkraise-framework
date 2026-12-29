@@ -1046,7 +1046,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         public void Add((string Bone, string? Parent)[] bones, bool whole)
         {
             List<PolygonBone> all = whole ? [] : [.. Bones];
-            foreach ((string bone, string? parent) in bones)
+            // A finger that is marked anew keeps the bones it has.
+            foreach ((string bone, string? parent) in bones.Where(one => !all.Any(there => there.Name == one.Bone)))
                 all.Add(new PolygonBone(bone, all.FindIndex(one => one.Name == parent), Vector3.Zero, Quaternion.Identity));
             Bones = [.. all];
         }
@@ -1229,10 +1230,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         FileNode shown = state.Views[number];
         if ((shown.Find("pose") ?? shown.Find("on")) is FileNode bent)
             throw bent.Refuse("the step skeleton marks this view, which is only for a figure at rest, framed without bones");
-        PolygonView view = ReadView(shown, state, limits);
         bool body = JointMarks.HasBody(given);
-        if (FigureJoints.WrongView(view, body) is (_, string why))
-            throw named.Refuse(why);
         try
         {
             state.Add(JointMarks.Bones(given, [.. state.Bones.Select(bone => bone.Name)]), body);
@@ -1246,6 +1244,10 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             throw new ModelLimitExceededException(
                 $"{node.Place}: there would be {state.Bones.Length} bones, allowed are {limits.MaxBones}"
             );
+        // Read once the step's bones are known: the picture that was marked may show them.
+        PolygonView view = ReadView(shown, state, limits);
+        if (FigureJoints.WrongView(view, body) is (_, string why))
+            throw named.Refuse(why);
         return new SkeletonStep(view, [.. marks.Select(mark => KeyValuePair.Create(mark.Key, Dot(mark.Value)))]);
 
         Vector2 Dot(FileNode mark)

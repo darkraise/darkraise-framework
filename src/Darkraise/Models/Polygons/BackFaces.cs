@@ -30,7 +30,6 @@ internal static class BackFaces
         int[] seen = Seen(mesh, step, parallel);
         if (seen.Length == 0)
             return mesh;
-        limits.CheckPoints(mesh.Points.Length + (long)mesh.Corners.Length, "points with the backs");
         return Twins(mesh, seen, step.Offset, limits);
     }
 
@@ -65,7 +64,7 @@ internal static class BackFaces
                     {
                         int face = open[i];
                         ReadOnlySpan<int> own = mesh.Corners.Span.Slice(first[face], mesh.Sizes.Span[face]);
-                        seen[i] |= IsSeen(surface, own, points.Span, rays, step.Reach, step.Offset);
+                        seen[i] |= IsSeen(surface, own, points.Span, rays, step.Reach, step.Offset, parallel.CancellationToken);
                     }
                 }
             );
@@ -84,7 +83,8 @@ internal static class BackFaces
         ReadOnlySpan<Vector3> points,
         Double3[] rays,
         float reach,
-        float offset
+        float offset,
+        CancellationToken cancellationToken
     )
     {
         Double3 back = NormalSmoothing.FaceNormal(face, points) * -1;
@@ -96,6 +96,8 @@ internal static class BackFaces
         (Double3 side, Double3 up) = RayShade.Across(back);
         for (int place = -1; place < face.Length; place++)
         {
+            // A face may have very many corners.
+            cancellationToken.ThrowIfCancellationRequested();
             Double3 on = place < 0 ? middle : (middle + new Double3(points[face[place]])) * 0.5;
             if (IsLined(surface, on, back, offset))
             {
@@ -117,15 +119,21 @@ internal static class BackFaces
     }
 
     /// <summary>
-    /// Whether something that looks the way a face's twin would lies nearer behind the face than the twin, or a hair before the
-    /// face, where two layers cross: it is what is seen there already, and the twin would cover it.
+    /// Whether something that looks the way a face's twin would lies nearer behind the face than the twin, on the very place of the
+    /// face, or a hair before it, where two layers cross: it is what is seen there already, and the twin would cover it.
     /// </summary>
     private static bool IsLined(MeshSurfaceIndex surface, Double3 on, Double3 back, double offset)
     {
-        return Meets(on + (back * offset), offset) || Meets(on - (back * PastTheFace), OffTheFace);
+        Vector3 way = (back * -1).ToSingle();
+        // Single precision tells places apart by less, the farther out they lie.
+        double hair = PastTheFace * Math.Max(1, Math.Max(Math.Abs(on.X), Math.Max(Math.Abs(on.Y), Math.Abs(on.Z))));
+        return Meets(on + (back * offset), offset)
+            || Meets(on - (back * PastTheFace), OffTheFace)
+            // Of two faces on one place a ray meets either first, so here only those that look back are asked for.
+            || surface.MeetsFacing((on + (back * hair)).ToSingle(), way, (float)(2 * hair));
 
         bool Meets(Double3 from, double reach) =>
-            surface.Raycast(from.ToSingle(), (back * -1).ToSingle(), (float)reach) is SurfaceHit hit
+            surface.Raycast(from.ToSingle(), way, (float)reach) is SurfaceHit hit
             && Double3.Dot(new Double3(hit.Normal), back) > 0;
     }
 
@@ -158,6 +166,8 @@ internal static class BackFaces
         for (int face = 0; face < mesh.Sizes.Length; face++)
             first[face + 1] = first[face] + mesh.Sizes.Span[face];
 
+        // Before the memory is taken.
+        limits.CheckPoints(corners.Length + faces.Sum(face => (long)mesh.Sizes.Span[face]), "corners with the backs");
         var planes = new Dictionary<int, FacePlanes>();
         foreach (int face in faces)
         {
@@ -167,6 +177,7 @@ internal static class BackFaces
                 planes[own[i]] = planes.GetValueOrDefault(own[i]).With(back, NormalSmoothing.AngleAt(own, i, points));
         }
 
+        limits.CheckPoints(points.Length + (long)planes.Count, "points with the backs");
         var places = new List<Vector3>(points.Length + planes.Count);
         places.AddRange(points);
         List<int> origins = [.. Enumerable.Range(0, points.Length)];
@@ -178,7 +189,6 @@ internal static class BackFaces
             origins.Add(point);
         }
 
-        limits.CheckPoints(places.Count, "points with the backs");
         List<int> from = [.. Enumerable.Range(0, corners.Length)];
         List<int> on = [.. corners];
         List<int> sizes = [.. mesh.Sizes.Span];
@@ -195,7 +205,6 @@ internal static class BackFaces
             of.Add(face);
         }
 
-        limits.CheckPoints(from.Count, "corners with the backs");
         PolygonMesh made = mesh.Take([.. from], [.. sizes], [.. of], [.. on], places, origins);
         if (made.Normals.Length == 0)
             return made;

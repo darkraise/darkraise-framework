@@ -470,6 +470,66 @@ public sealed class SkeletonTests
         Assert.Equal(1000, skeleton.View.Size);
     }
 
+    [Fact]
+    public void TheMarkedPicture_MayShowTheBonesThatTheStepMakes()
+    {
+        TubeFigure figure = TubeFigure.Make();
+        string text = System.Text.Encoding.UTF8.GetString(File(figure, Marks(figure), ""));
+
+        // However the writer spaces them.
+        text = System.Text.RegularExpressions.Regex.Replace(text, "\"name\": *\"front\"", "\"name\": \"front\", \"bones\": true");
+        Assert.Contains("\"bones\": true", text, StringComparison.Ordinal);
+
+        PolygonMeshFile file = PolygonMeshFile.Read(System.Text.Encoding.UTF8.GetBytes(text));
+
+        Assert.True(Assert.Single(file.Views).Bones);
+        Assert.True(Assert.IsType<SkeletonStep>(file.Steps[0]).View.Bones);
+    }
+
+    [Fact]
+    public void AFingerMarkedAgain_IsOneBoneForTheStepsBehindIt()
+    {
+        TubeFigure figure = TubeFigure.Make(fingers: true);
+        string fingers = Marks(figure, mark => TubeFigure.IsFinger(mark) && mark.StartsWith("Left", StringComparison.Ordinal));
+        // One name for two bones would be refused, and an exchange of two names is none.
+        string again = $", {{ \"do\": \"skeleton\", \"view\": \"front\", {fingers} }}";
+        const string Swap =
+            """, { "do": "bones", "rename": { "LeftHandIndex1": "RightHandIndex1", "RightHandIndex1": "LeftHandIndex1" } }""";
+
+        PolygonMeshFile file = PolygonMeshFile.Read(
+            File(figure, Marks(figure), again + again + Swap),
+            new PolygonLimits { MaxBones = 22 + 24 }
+        );
+
+        var work = new PolygonWork(file.Mesh);
+        foreach (PolygonStep step in file.Steps)
+            work.Do(step);
+        Assert.Equal(22 + 24, work.Mesh.Skin!.Bones.Count);
+    }
+
+    [Fact]
+    public void WhatStandsOnTheFloorBesideAFoot_DoesNotMoveItsBall()
+    {
+        TubeFigure figure = TubeFigure.Make();
+        // The train of a cape behind the heels, and a staff before the left foot and beside it.
+        PolygonMesh train = Scaled(Cube(), 1);
+        train = Of(
+            [
+                .. train
+                    .Points.ToArray()
+                    .Select(point => new Vector3(point.X * 0.4f, 0.55f + (point.Y * 0.3f), 0.01f + (point.Z * 0.01f))),
+            ],
+            FacesOf(train)
+        );
+        PolygonMesh dressed = Together(figure.Mesh, train, TubeFigure.Tube(new(0.5f, -0.4f, 0), new(0.5f, -0.4f, 1.2f), 0.02f));
+        PolygonView view = TubeFigure.Front;
+
+        PolygonSkin skin = new SkeletonStep(view, Shifted(figure.Dots(view), figure, dressed, view)).Run(dressed).Skin!;
+
+        Near(figure.Marks["LeftToe"], Place(skin, "LeftToeBase"), 0.006f, "left");
+        Near(figure.Marks["RightToe"], Place(skin, "RightToeBase"), 0.006f, "right");
+    }
+
     [Theory]
     [InlineData("\"front\"", "\"frnt\"", "steps[0].view: there is no view of this name; the nearest is 'front'")]
     [InlineData("\"LeftKnee\"", "\"LeftKnie\"", "steps[0].marks.LeftKnie: there is no such mark; the nearest is 'LeftKnee'")]
@@ -515,12 +575,12 @@ public sealed class SkeletonTests
     private static PolygonSkin Rigged(TubeFigure figure) =>
         new SkeletonStep(TubeFigure.Front, figure.Dots()).Run(figure.Mesh).Skin!;
 
-    private static string Marks(TubeFigure figure) =>
+    private static string Marks(TubeFigure figure, Func<string, bool>? which = null) =>
         "\"marks\": { "
         + string.Join(
             ", ",
             figure
-                .Dots()
+                .Dots(which: which)
                 .Select(mark => string.Create(CultureInfo.InvariantCulture, $"\"{mark.Key}\": [{mark.Value.X}, {mark.Value.Y}]"))
         )
         + " }";

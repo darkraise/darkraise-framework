@@ -176,6 +176,27 @@ public sealed class PolygonWorkTests
     }
 
     [Fact]
+    public void ToTheMiddle_VeryManyPointsOnOneSpot_AreWeldedAtOnce()
+    {
+        // With each place looked for among all the others these would be some ten thousand million comparisons.
+        const int Count = 150_000;
+        Vector3[] points =
+        [
+            new(0, 0, 0),
+            new(1, 0, 0),
+            new(0, 1, 0),
+            .. Enumerable.Range(0, Count).Select(i => new Vector3(1 + (i * 1e-7f), i * 1e-7f, 0)),
+        ];
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        PolygonMesh welded = new WeldStep(.05f) { Middle = true }.Run(Of(points, [0, 1, 2]));
+
+        Assert.Equal(3, welded.Points.Length);
+        Assert.Equal(1.0075f, welded.Points.Span[1].X, 1e-3f);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"{clock.Elapsed}");
+    }
+
+    [Fact]
     public void AWeld_KeepsTheSeamsOfTheUvs_UnlessItIsBare()
     {
         PolygonMesh torn = With(

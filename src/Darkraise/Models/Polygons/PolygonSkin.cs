@@ -198,6 +198,23 @@ public sealed class PolygonSkin
         return [.. order];
     }
 
+    /// <summary>The same weights with no bone named twice, as readers of other programs expect them.</summary>
+    internal static JointInfluences Once(JointInfluences at)
+    {
+        Span<ushort> bones = [at.Joint0, at.Joint1, at.Joint2, at.Joint3];
+        Vector4 weights = at.Weights;
+        for (int i = 1; i < bones.Length; i++)
+        {
+            int first = bones[..i].IndexOf(bones[i]);
+            if (first < 0 || weights[i] == 0)
+                continue;
+            weights[first] += weights[i];
+            (bones[i], weights[i]) = (0, 0);
+        }
+
+        return new JointInfluences(bones[0], bones[1], bones[2], bones[3], weights);
+    }
+
     /// <summary>The same bones with the weights of other points.</summary>
     internal PolygonSkin With(ReadOnlyMemory<JointInfluences> weights) =>
         new()

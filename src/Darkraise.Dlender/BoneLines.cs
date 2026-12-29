@@ -18,7 +18,8 @@ internal static class BoneLines
     /// <param name="picture">A square picture of four bytes a dot, blue first.</param>
     /// <param name="camera">What it was drawn with.</param>
     /// <param name="skin">The bones in the pose of the picture.</param>
-    public static void Draw(PixelBuffer picture, ModelCamera camera, PolygonSkin skin)
+    /// <param name="cancellationToken">Stops the work.</param>
+    public static void Draw(PixelBuffer picture, ModelCamera camera, PolygonSkin skin, CancellationToken cancellationToken)
     {
         Matrix4x4 onto = camera.View * camera.Projection(1);
         Vector2?[] at = [.. skin.Bones.Select(bone => Dot(bone.Place))];
@@ -29,6 +30,7 @@ internal static class BoneLines
             float more = rim ? thick : 0;
             for (int i = 0; i < at.Length; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 PolygonBone bone = skin.Bones[i];
                 if (at[i] is not Vector2 here)
                     continue;
@@ -62,13 +64,27 @@ internal static class BoneLines
         for (int y = Math.Max(0, (int)low.Y); y <= Math.Min(picture.Height - 1, (int)high.Y); y++)
         {
             Span<byte> row = picture.GetRow(0, y);
-            for (int x = Math.Max(0, (int)low.X); x <= Math.Min(picture.Width - 1, (int)high.X); x++)
+            // Only beside the part of the line that is near this row, or a long line would cost its whole box.
+            (double left, double right) = Beside(y + 0.5);
+            for (int x = Math.Max(0, (int)left); x <= Math.Min(picture.Width - 1, (int)right); x++)
             {
                 var dot = new Vector2(x + 0.5f, y + 0.5f);
                 float share = length > 0 ? Math.Clamp(Vector2.Dot(dot - from, along) / length, 0, 1) : 0;
                 if (Vector2.DistanceSquared(dot, from + (along * share)) <= half * half)
                     (row[4 * x], row[(4 * x) + 1], row[(4 * x) + 2], row[(4 * x) + 3]) = (colour.B, colour.G, colour.R, 255);
             }
+        }
+
+        (double, double) Beside(double y)
+        {
+            double down = (double)to.Y - from.Y;
+            if (down == 0)
+                return (low.X, high.X);
+            double one = Math.Clamp((y - half - from.Y) / down, 0, 1);
+            double other = Math.Clamp((y + half - from.Y) / down, 0, 1);
+            double across = (double)to.X - from.X;
+            (double a, double b) = (from.X + (across * one), from.X + (across * other));
+            return (Math.Min(a, b) - half - 1, Math.Max(a, b) + half + 1);
         }
     }
 }

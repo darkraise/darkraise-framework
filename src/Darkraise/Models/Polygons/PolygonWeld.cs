@@ -24,12 +24,12 @@ internal static class PolygonWeld
             mesh = mesh.Bare();
         int[] stands = Join(mesh, step.Share * mesh.Largest(), cancellationToken);
         if (step.Middle)
-            mesh = mesh.With(points: Middles(mesh.Points.Span, stands));
+            mesh = mesh.With(points: Middles(mesh.Points.Span, stands, cancellationToken));
         return Rebuilt(mesh.With(skin: mesh.Skin?.Joined(stands)), stands, cancellationToken);
     }
 
     /// <summary>The points, each that others stand with in the middle of their places; a place counts once.</summary>
-    private static Vector3[] Middles(ReadOnlySpan<Vector3> points, int[] stands)
+    private static Vector3[] Middles(ReadOnlySpan<Vector3> points, int[] stands, CancellationToken cancellationToken)
     {
         var places = new Dictionary<int, List<Vector3>>();
         for (int i = 0; i < stands.Length; i++)
@@ -38,10 +38,16 @@ internal static class PolygonWeld
                 places.TryAdd(stands[i], [points[stands[i]]]);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         Vector3[] moved = points.ToArray();
+        var counted = new HashSet<(int, Vector3)>();
+        foreach ((int point, List<Vector3> all) in places)
+            counted.Add((point, all[0]));
         for (int i = 0; i < stands.Length; i++)
         {
-            if (places.TryGetValue(stands[i], out List<Vector3>? all) && !all.Contains(points[i]))
+            if ((i & 0xFFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            if (places.TryGetValue(stands[i], out List<Vector3>? all) && counted.Add((stands[i], points[i])))
                 all.Add(points[i]);
         }
 

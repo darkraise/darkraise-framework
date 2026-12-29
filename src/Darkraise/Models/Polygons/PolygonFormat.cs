@@ -493,7 +493,8 @@ public static class PolygonFormat
           LeftKnee       behind the middle of the kneecap
           LeftAnkle      where the shin bends against the foot: over the heel, at the upper rim of a low shoe, not in it
           LeftToe        the ball of the foot, where the toes bend. On the front picture only its place from side to side
-                         and its height count; how far forward it lies is found from the foot's length
+                         and its height count; how far forward it lies is found from the foot's length. A plate the figure
+                         stands on counts as foot: take it away first
 
         Marks of fingers, in the same step or in as many behind it as there are pictures. A picture shows them side by side, with
         a gap between: for arms that are out one from above, for arms that hang one from before and beside, turned by 45 to 70

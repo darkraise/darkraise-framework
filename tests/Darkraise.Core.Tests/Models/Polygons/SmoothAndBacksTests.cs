@@ -132,6 +132,7 @@ public sealed class SmoothAndBacksTests
     [Theory]
     [InlineData(0.00005f, 2)]
     [InlineData(-0.00005f, 2)]
+    [InlineData(0f, 2)]
     [InlineData(0.001f, 2)]
     [InlineData(0.01f, 4)]
     public void AFaceWithALiningOfItsOwn_GetsNoBackThatWouldCoverIt(float gap, int faces)
@@ -150,6 +151,73 @@ public sealed class SmoothAndBacksTests
 
         Assert.Equal(faces, made.Sizes.Length);
     }
+
+    [Fact]
+    public void CardsWithBothSidesOnOnePlace_GetNoBacks_HoweverTheyStand()
+    {
+        PolygonMesh card = Together(Grid(1, 1), Reversed(Grid(1, 1)));
+        PolygonMesh cards = Together([
+            .. Enumerable
+                .Range(0, 60)
+                .Select(i => Of([.. Turned(i, card.Points.ToArray()).Select(p => p + new Vector3(i * 4, 0, 0))], FacesOf(card))),
+        ]);
+
+        Assert.Equal(cards.Sizes.Length, Backs(0.0015f).Run(cards).Sizes.Length);
+    }
+
+    [Fact]
+    public void TheLimit_CountsTheBacksThatAreGiven_NotThoseThatCouldBe()
+    {
+        // Six faces of a closed box ask for nothing, and the open square for four points and corners.
+        PolygonMesh mesh = Together(Cube(), Scaled(Grid(1, 1), 1, new Vector3(9, 9, 9)));
+
+        Assert.Equal(8, Backs(0.01f).Run(mesh, new PolygonLimits { MaxPoints = 24 + 4 + 4 }).Sizes.Length);
+        Assert.Throws<ModelLimitExceededException>(() => Backs(0.01f).Run(mesh, new PolygonLimits { MaxPoints = 24 + 4 + 3 }));
+    }
+
+    [Fact]
+    public async Task AFaceOfVeryManyCorners_HearsAStop()
+    {
+        // A disc in a closed box: no ray gets away from any of its many places.
+        const int Corners = 4_000;
+        var limits = new PolygonLimits { MaxRays = 65_536 };
+        Vector3[] rim =
+        [
+            .. Enumerable
+                .Range(0, Corners)
+                .Select(i => MathF.SinCos(MathF.Tau * i / Corners))
+                .Select(at => new Vector3(at.Cos, at.Sin, 0) * 0.3f),
+        ];
+        PolygonMesh hidden = Together(Of(rim, [.. Enumerable.Range(0, Corners)]), Cube());
+        using var stop = new CancellationTokenSource();
+        Task<PolygonMesh> work = Task.Run(() =>
+            new BacksStep(
+                0.001f,
+                65_536,
+                2,
+                [
+                    [],
+                ]
+            ).Run(hidden, limits, stop.Token)
+        );
+
+        // Long enough for the work to be at the face's places, and far too short for all of them.
+        await Task.Delay(1000);
+        Assert.False(work.IsCompleted);
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => work.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    private static BacksStep Backs(float offset) =>
+        new(
+            offset,
+            24,
+            2,
+            [
+                [],
+            ]
+        );
 
     [Fact]
     public void ATwin_LiesTheOffsetBehind_LooksBack_AndHasAllThatItsFaceHas()

@@ -19,6 +19,9 @@ public sealed class PolygonMeshReadTargetTests
         Assert.False(Target.SelfTest);
         Assert.Contains("src/Darkraise/Models/Polygons", Target.SourcePaths);
         Assert.Contains("src/Darkraise/Models/Fbx", Target.SourcePaths);
+        // Every mark goes through the one, every baked picture through the other.
+        Assert.Contains("src/Darkraise/Models/Editing/ModelPicking.cs", Target.SourcePaths);
+        Assert.Contains("src/Darkraise/Models/Rendering/SoftwareTexture.cs", Target.SourcePaths);
         Assert.Contains("tests/Darkraise.Imaging.Testing/Fuzzing/PolygonMeshReadTarget.cs", Target.SourcePaths);
     }
 

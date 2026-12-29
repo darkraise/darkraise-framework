@@ -17,6 +17,11 @@ internal sealed class FigureJoints
         CollarBeside = 0.018,
         FootHeight = 0.05,
         ToeInFoot = 0.3;
+
+    // How far a foot reaches from its ankle at most. What stands on the floor farther off is a train, a staff or the like.
+    private const double HeelBehind = 0.07,
+        FootBefore = 0.25,
+        FootBeside = 0.1;
     private static readonly double[] Spine = [0.277, 0.558, 0.84];
 
     // Where the second and third bone of a finger begin, of the way from the knuckle to the tip.
@@ -193,6 +198,8 @@ internal sealed class FigureJoints
     private void PlaceToe(string side)
     {
         (Double3 toe, Double3 other) = (_at[side + "ToeBase"], _at[JointMarks.Other(side) + "ToeBase"]);
+        Double3 ankle = _at[side + "Foot"];
+        (double inner, double heel) = (Double3.Dot(ankle, _left), Double3.Dot(ankle, _front));
         (double own, double others) = (Double3.Dot(toe, _left), Double3.Dot(other, _left));
         (double back, double front) = (double.PositiveInfinity, double.NegativeInfinity);
         foreach (Vector3 point in _mesh.Points.Span)
@@ -204,6 +211,13 @@ internal sealed class FigureJoints
             if (Math.Abs(across - own) > Math.Abs(across - others))
                 continue;
             double along = Double3.Dot(at, _front);
+            if (
+                across < Math.Min(own, inner) - (FootBeside * _height)
+                || across > Math.Max(own, inner) + (FootBeside * _height)
+                || along < heel - (HeelBehind * _height)
+                || along > heel + (FootBefore * _height)
+            )
+                continue;
             (back, front) = (Math.Min(back, along), Math.Max(front, along));
         }
 

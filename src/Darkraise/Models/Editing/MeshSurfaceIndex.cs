@@ -297,7 +297,14 @@ public sealed class MeshSurfaceIndex
     /// <param name="direction">Where it goes; it need not be a unit vector.</param>
     /// <param name="maxDistance">How far along the ray to look.</param>
     /// <returns>The nearest hit, its distance measured from <paramref name="origin"/>, or null.</returns>
-    public SurfaceHit? Raycast(Vector3 origin, Vector3 direction, float maxDistance = float.PositiveInfinity)
+    public SurfaceHit? Raycast(Vector3 origin, Vector3 direction, float maxDistance = float.PositiveInfinity) =>
+        Cast(origin, direction, maxDistance, facing: false);
+
+    /// <summary>Whether a ray meets a triangle that looks the way the ray comes from, whatever else it meets before it.</summary>
+    internal bool MeetsFacing(Vector3 origin, Vector3 direction, float maxDistance) =>
+        Cast(origin, direction, maxDistance, facing: true) is not null;
+
+    private SurfaceHit? Cast(Vector3 origin, Vector3 direction, float maxDistance, bool facing)
     {
         float length = direction.Length();
         if (_a.Length == 0 || !EditTools.IsFinite(origin) || !(length > 0) || !float.IsFinite(length) || !(maxDistance >= 0))
@@ -323,6 +330,7 @@ public sealed class MeshSurfaceIndex
                     if (
                         RayMeetsTriangle(origin, direction, _a[i], _b[i], _c[i], out float distance, out Vector3 weights)
                         && distance <= best
+                        && (!facing || Vector3.Dot(NormalOf(i), direction) < 0)
                     )
                     {
                         best = distance;

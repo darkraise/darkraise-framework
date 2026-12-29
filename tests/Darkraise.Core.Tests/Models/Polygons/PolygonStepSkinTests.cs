@@ -129,6 +129,18 @@ public sealed class PolygonStepSkinTests
         Assert.Equal(Figure().Skin!.Bones.Select(bone => bone.Turn), placed.Skin!.Bones.Select(bone => bone.Turn));
     }
 
+    [Fact]
+    public void ATurn_NeverPutsABoneFartherOutThanAFileMayHold()
+    {
+        PolygonMesh figure = Figure();
+        PolygonMesh far = figure.With(skin: figure.Skin!.With(bone => bone with { Place = new Vector3(1e6f, 1e6f, 0) }));
+
+        string said = Assert.Throws<ModelLimitExceededException>(() => new TurnStep(45).Run(far)).Message;
+
+        Assert.Contains("the bone '", said, StringComparison.Ordinal);
+        new TurnStep(90).Run(far).Check();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

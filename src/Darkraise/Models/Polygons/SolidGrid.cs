@@ -81,10 +81,15 @@ internal sealed class SolidGrid
         float[] ways = new float[_inner.Length];
         Array.Fill(ways, float.PositiveInfinity);
         var next = new PriorityQueue<int, float>();
-        int steps = Math.Max(1, (int)Math.Ceiling((to - from).Length() / Side * 2));
-        for (int i = 0; i <= steps; i++)
+        // A bone may lie very far out, and only what of its line is near the cubes is of interest.
+        double steps = Math.Max(1, Math.Ceiling((to - from).Length() / Side * 2));
+        (double begin, double end) = Near(from, to - from);
+        (double first, double last) = (Math.Floor(begin * steps), Math.Ceiling(end * steps));
+        for (int i = 0; first + i <= last; i++)
         {
-            Double3 at = from + ((to - from) * ((double)i / steps));
+            if ((i & 0xFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            Double3 at = from + ((to - from) * ((first + i) / steps));
             for (int near = 0; near < 27; near++)
             {
                 var beside = new Double3((near % 3) - 1, (near / 3 % 3) - 1, (near / 9) - 1);
@@ -127,6 +132,31 @@ internal sealed class SolidGrid
         }
 
         return ways;
+    }
+
+    /// <summary>The part of a line that lies in the cubes or less than two beside them, in shares of the line; an end before
+    /// its beginning when none does.</summary>
+    private (double Begin, double End) Near(Double3 from, Double3 way)
+    {
+        (double begin, double end) = (0, 1);
+        Hold(from.X - _low.X, way.X, Wide);
+        Hold(from.Y - _low.Y, way.Y, Deep);
+        Hold(from.Z - _low.Z, way.Z, High);
+        return (begin, end);
+
+        void Hold(double at, double along, int cubes)
+        {
+            (double low, double high) = (-2 * Side, (cubes + 2) * Side);
+            if (along == 0)
+            {
+                if (at < low || at > high)
+                    end = -1;
+                return;
+            }
+
+            (double one, double other) = ((low - at) / along, (high - at) / along);
+            (begin, end) = (Math.Max(begin, Math.Min(one, other)), Math.Min(end, Math.Max(one, other)));
+        }
     }
 
     /// <summary>The numbers of the cubes of the mesh, counted once; -1 for one that is outside.</summary>

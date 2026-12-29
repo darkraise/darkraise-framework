@@ -101,6 +101,35 @@ public sealed class PolygonToModelTests
     }
 
     [Fact]
+    public void AllJointsHangOnOneNode_AlsoWhenOneIsTheMesh_AndNoneMovesAPointTwice()
+    {
+        PolygonMesh mesh = Banner();
+        JointInfluences[] weights = mesh.Skin!.Weights.ToArray();
+        weights[1] = new JointInfluences(2, 0, 2, 2, new(.5f, .125f, .25f, .125f));
+
+        Model model = mesh.With(skin: mesh.Skin.With(weights)).ToSharedModel();
+
+        ModelSkin skin = Assert.Single(model.Skins);
+        Assert.Contains(0, skin.Joints);
+        int root = Assert.Single(model.SceneRoots);
+        Assert.Equal("rig", model.Nodes[root].Name);
+        Assert.All(skin.Joints, joint => Assert.Equal(root, Top(joint)));
+        Assert.All(
+            Enumerable.Range(0, model.Nodes.Count),
+            node => Assert.All(model.Nodes[node].Children, child => Assert.Equal(node, model.Nodes[child].Parent))
+        );
+        JointInfluences twice = model.Meshes[0].Primitives[0].Influences.ToArray().Single(at => at.Weights.Y == .125f);
+        Assert.Equal(new JointInfluences(2, 0, 0, 0, new(.875f, .125f, 0, 0)), twice);
+
+        int Top(int node)
+        {
+            while (model.Nodes[node].Parent >= 0)
+                node = model.Nodes[node].Parent;
+            return node;
+        }
+    }
+
+    [Fact]
     public void AMeshWithoutBones_HasNeitherSkinNorArmature()
     {
         Model model = Cube().ToSharedModel();

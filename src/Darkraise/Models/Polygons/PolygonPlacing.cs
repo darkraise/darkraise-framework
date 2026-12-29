@@ -20,8 +20,19 @@ internal static class PolygonPlacing
             normals: Each(mesh.Normals, Turned, cancellationToken),
             points: Each(mesh.Points, Turned, cancellationToken),
             nodes: [.. mesh.Nodes.Select(node => node with { Place = Turned(node.Place), Turn = turn * node.Turn })],
-            skin: mesh.Skin?.With(bone => bone with { Place = Turned(bone.Place), Turn = Quaternion.Normalize(turn * bone.Turn) })
+            skin: mesh.Skin?.With(bone => bone with { Place = Near(bone), Turn = Quaternion.Normalize(turn * bone.Turn) })
         );
+
+        Vector3 Near(PolygonBone bone)
+        {
+            Vector3 turned = Turned(bone.Place);
+            Vector3 far = Vector3.Abs(turned);
+            return MathF.Max(far.X, far.Y) <= PolygonMeshFile.Largest
+                ? turned
+                : throw new ModelLimitExceededException(
+                    $"turned so the bone '{bone.Name}' would lie farther out than {PolygonMeshFile.Largest} metres"
+                );
+        }
 
         Vector3 Turned(Vector3 v) => new((float)((v.X * cos) - (v.Y * sin)), (float)((v.X * sin) + (v.Y * cos)), v.Z);
     }

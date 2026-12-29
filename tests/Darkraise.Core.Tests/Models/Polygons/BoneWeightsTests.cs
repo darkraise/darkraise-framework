@@ -191,6 +191,23 @@ public sealed class BoneWeightsTests
     }
 
     [Fact]
+    public void ABoneVeryFarOut_CostsNoMoreThanOneBeside()
+    {
+        // A step for each half cube of its line would be some two thousand million of them.
+        PolygonMesh small = Scaled(TubeFigure.Tube(new(0, 0, 0), new(0, 0, 1), 0.1f, 4), 1e-3f);
+        PolygonMesh mesh = Rig(
+            small,
+            ("near", -1, new(0, 0, 0.0002f)),
+            ("far", 0, new(0, 0, 1e6f)),
+            ("aside", 0, new(9e5f, 0, 0))
+        );
+
+        PolygonMesh done = Weighed(mesh);
+
+        Assert.All(done.Skin!.Weights.ToArray(), at => Assert.True(WeightOf(at, 0) + WeightOf(at, 1) + WeightOf(at, 2) > 0.999f));
+    }
+
+    [Fact]
     public void AFile_AsksForThem()
     {
         const string Bones = """ , "bones": [{ "name": "all", "place": [0,0,0] }], "steps": [{ "do": "weights", "bones": 2 }] """;

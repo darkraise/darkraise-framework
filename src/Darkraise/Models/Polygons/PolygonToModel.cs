@@ -28,9 +28,13 @@ internal static class PolygonToModel
         }
 
         int bones = mesh.Skin?.Bones.Count ?? 0;
+        // As a joint for the points that no bone moves, the mesh's node has to hang where the bones hang.
+        bool isJoint = bones > 0 && mesh.Skin!.Unweighted > 0;
+        int above = 1 + mesh.Nodes.Count;
         var root = new ModelNode
         {
             Name = mesh.Name,
+            Parent = isJoint ? above : -1,
             Mesh = 0,
             Skin = bones > 0 ? 0 : null,
             Children = [.. Enumerable.Range(1, mesh.Nodes.Count)],
@@ -41,8 +45,11 @@ internal static class PolygonToModel
         HashSet<int> used = mesh.UsedMaterials();
         return new Model
         {
-            Nodes = [root, .. mesh.Nodes.Select(NodeOf), .. BoneNodes(mesh)],
-            SceneRoots = bones > 0 ? [0, 1 + mesh.Nodes.Count] : [0],
+            Nodes = [root, .. mesh.Nodes.Select(NodeOf), .. BoneNodes(mesh, isJoint)],
+            SceneRoots =
+                isJoint ? [above]
+                : bones > 0 ? [0, above]
+                : [0],
             Skins = bones > 0 ? [SkinOf(mesh)] : [],
             Meshes = [new ModelMesh { Name = mesh.Name, Primitives = primitives }],
             Materials =
@@ -104,7 +111,9 @@ internal static class PolygonToModel
         };
 
     /// <summary>The node above the bones, and the bones.</summary>
-    private static IEnumerable<ModelNode> BoneNodes(PolygonMesh mesh)
+    /// <param name="mesh">The mesh.</param>
+    /// <param name="withMesh">Whether the mesh's own node hangs there too.</param>
+    private static IEnumerable<ModelNode> BoneNodes(PolygonMesh mesh, bool withMesh)
     {
         if (mesh.Skin is not { Bones.Count: > 0 } skin)
             yield break;
@@ -113,7 +122,8 @@ internal static class PolygonToModel
             .Range(0, skin.Bones.Count)
             .ToLookup(bone => skin.Bones[bone].Parent, bone => above + 1 + bone);
         // A skin's joints must have one node above them all.
-        yield return NodeOf(skin.Armature, -1, [.. under[-1]], NodeTransform.Identity);
+        int[] own = withMesh ? [0] : [];
+        yield return NodeOf(skin.Armature, -1, [.. own, .. under[-1]], NodeTransform.Identity);
         DoubleTurn[] turns = skin.Turns();
         for (int i = 0; i < turns.Length; i++)
         {
@@ -246,7 +256,7 @@ internal static class PolygonToModel
         JointInfluences WeightsOf(PolygonSkin skin, int corner)
         {
             JointInfluences at = skin.Weights.Span[mesh.Corners.Span[corner]];
-            return at.Weights == Vector4.Zero ? new((ushort)skin.Bones.Count, 0, 0, 0, Vector4.UnitX) : at;
+            return at.Weights == Vector4.Zero ? new((ushort)skin.Bones.Count, 0, 0, 0, Vector4.UnitX) : PolygonSkin.Once(at);
         }
 
         T[] Pick<T>(Func<int, T> of)
