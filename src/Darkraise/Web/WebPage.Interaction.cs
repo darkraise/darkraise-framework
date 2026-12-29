@@ -268,7 +268,10 @@ public sealed partial class WebPage
         Positive(deviceScale, nameof(deviceScale));
         if (width == _viewWidth && height == _viewHeight && deviceScale == _deviceScale)
             return;
+        bool wasUnsized = (_viewWidth <= 1 || _viewHeight <= 1) && width > 1 && height > 1;
         (_viewWidth, _viewHeight, _deviceScale) = (width, height, deviceScale);
+        if (wasUnsized && _frame is null or { Width: <= 1 } or { Height: <= 1 })
+            ResumeUnsized();
         ApplyMedia();
     }
 

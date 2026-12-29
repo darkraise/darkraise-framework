@@ -52,6 +52,42 @@ public sealed class WebPassLimitTests
         }
     }
 
+    // A control loads its page before it is placed, when it has no size.
+    [Theory]
+    [InlineData(20, true)]
+    [InlineData(600, false)]
+    public void A_page_that_stopped_before_its_view_had_a_size_goes_on_once_it_has_one(int slowness, bool showsPart)
+    {
+        var host = new ManualWebHost();
+        WebPageOptions options = Scripted.Options([], limits: OneSecond);
+        using WebPage page = WebPage.Create(options, host);
+        page.SetViewport(1, 1);
+        page.LoadHtml($"<style>b {{ color: red }}</style><b>first</b>{Repeat("<p>text</p>", 20_000)}", AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        host.AdvancePerCheck = TimeSpan.FromMilliseconds(slowness);
+        Assert.Equal(showsPart ? 1f : null, page.Update()?.Width);
+        Assert.True(page.HasStopped);
+
+        host.AdvancePerCheck = TimeSpan.Zero;
+        page.SetViewport(800, 600);
+
+        Assert.Equal(800f, page.Update()?.Width);
+        Assert.False(page.HasStopped);
+        Assert.DoesNotContain(page.Report.Items, item => item.Message.Contains("stopped updating", StringComparison.Ordinal));
+
+        host.AdvancePerCheck = TimeSpan.FromMilliseconds(600);
+        page.SetViewport(700, 600);
+        page.Update();
+        Assert.True(page.HasStopped);
+        host.AdvancePerCheck = TimeSpan.Zero;
+        foreach (int width in (int[])[1, 900])
+        {
+            page.SetViewport(width, 600);
+            Assert.Null(page.Update());
+        }
+        Assert.True(page.HasStopped);
+    }
+
     [Fact]
     public void A_first_frame_that_ends_shows_what_was_drawn()
     {

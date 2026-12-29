@@ -45,6 +45,17 @@ public sealed partial class WebPage
         page.Styles.Halt();
     }
 
+    // A page that stopped before its view had a size shows nothing for good, so it goes on once the view has one. That is
+    // one more pass at most: the frame it stops at then has a size.
+    private void ResumeUnsized()
+    {
+        if (_layoutStopped is null || _current is not { } page)
+            return;
+        page.Styles.Resume();
+        (_layoutStopped, _layout, _frame) = (null, null, null);
+        _stoppedUnpainted = _isPart = false;
+    }
+
     // How many times less than a whole layout those of a page's first part may keep, each tried when the one before took
     // too long, and the share of LayoutTimeout each has.
     private static readonly int[] FirstParts = [16, 512];

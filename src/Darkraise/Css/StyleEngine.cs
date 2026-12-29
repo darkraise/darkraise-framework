@@ -306,6 +306,14 @@ public sealed partial class StyleEngine : IDisposable
     // Restyles nothing any more: the styles stay as they are.
     internal void Halt() => _halted = true;
 
+    // Styles again after a halt, from the rules on: a part of the document may have been styled by other rules.
+    internal void Resume()
+    {
+        _halted = false;
+        _sheetsDirty = true;
+        _pending = StyleImpact.Layout;
+    }
+
     // Whether a halted engine still computes the styles of pseudo-elements, for a last layout to show their content.
     internal bool StylesPseudoElements { get; set; }
 
