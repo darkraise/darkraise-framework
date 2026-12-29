@@ -392,7 +392,9 @@ internal sealed partial class DomBindings
             static (realm, _, arguments) =>
             {
                 RequireArguments(arguments, 1, "revokeObjectURL", "URL");
-                Of(realm)._objectUrls.Remove(Text(realm, arguments[0]));
+                // An address with a fragment is another one here, as in Chrome.
+                if (WebReference.ObjectOf(Text(realm, arguments[0]), withFragment: true) is { } address)
+                    Of(realm)._objectUrls.Remove(address);
                 return JsValue.Undefined;
             }
         );

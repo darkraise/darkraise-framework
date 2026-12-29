@@ -698,6 +698,8 @@ public sealed class WebImageStore
             return new Header(null, null, null, 1, null, null, "The file could not be read.");
         if (!read.IsLoaded)
             return new Header(null, null, null, 1, null, null, read.Reason ?? "The file could not be read.");
+        if (read.Content.Length > maxBytes)
+            return new Header(null, null, null, 1, null, null, $"The image is larger than {maxBytes} bytes.");
         if (IsSvg(location, read.MediaType))
         {
             SvgSanitized sanitized = SvgSanitizer.Sanitize(read.Content.Span);

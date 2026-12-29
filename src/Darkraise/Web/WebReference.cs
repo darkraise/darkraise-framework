@@ -139,14 +139,23 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
         return address.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase) ? Decode(address[Scheme.Length..]) : null;
     }
 
-    // The blob: address a reference is, without its fragment; null for any other reference.
-    internal static string? ObjectOf(string reference)
+    // The blob: address a reference is, as createObjectURL writes it and without its fragment unless that is asked for;
+    // null for any other reference.
+    internal static string? ObjectOf(string reference, bool withFragment = false)
     {
-        ReadOnlySpan<char> address = reference.AsSpan().Trim(" \t\n\f\r");
-        if (!address.StartsWith("blob:", StringComparison.OrdinalIgnoreCase))
+        const string Scheme = "blob:";
+        ReadOnlySpan<char> trimmed = reference.AsSpan().Trim(" \t\n\f\r");
+        // A page may have large data: addresses, which are not copied to look at their scheme.
+        if (trimmed.IsEmpty || trimmed[0] is not ('b' or 'B'))
             return null;
-        int hash = address.IndexOf('#');
-        return (hash < 0 ? address : address[..hash]).ToString();
+        string address = WebAddress.Unbroken(trimmed.ToString());
+        if (!address.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase))
+            return null;
+        int hash = withFragment ? -1 : address.IndexOf('#');
+        return string.Concat(
+            Scheme,
+            hash < 0 ? address.AsSpan(Scheme.Length) : address.AsSpan(Scheme.Length, hash - Scheme.Length)
+        );
     }
 
     // A URL scheme (RFC 3986 §3.1) of two or more characters: one letter before a colon is a Windows drive.

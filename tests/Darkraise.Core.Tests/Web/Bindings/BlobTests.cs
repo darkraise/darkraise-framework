@@ -201,6 +201,28 @@ public sealed class BlobTests
     private static string Loading(string script) =>
         $"new Promise(ok=>{{const i=window.i=new Image;i.onload=()=>ok('load'+i.naturalWidth+'x'+i.naturalHeight);i.onerror=()=>ok('error');{script}}})";
 
+    [Theory]
+    [InlineData("u.replace('blob', 'BLOB')", "load7x9")]
+    [InlineData("'  ' + u + '\\n'", "load7x9")]
+    [InlineData("u.slice(0, 8) + '\\n' + u.slice(8)", "load7x9")]
+    [InlineData("u + '?q'", "error")]
+    [InlineData("u.replace('null', 'NULL')", "error")]
+    [InlineData("(URL.revokeObjectURL(u + '#x'), u)", "load7x9")]
+    [InlineData("(URL.revokeObjectURL(u.replace('blob', 'BLOB')), u)", "error")]
+    public void An_object_url_is_read_as_an_address(string address, string expected)
+    {
+        using Scripted.Page page = Scripted.Open("");
+        Assert.Equal(expected, Answer(page, Loading($"const u=URL.createObjectURL(new Blob({Svg}));i.src={address}")));
+    }
+
+    [Fact]
+    public void An_object_urls_image_is_no_larger_than_any_other()
+    {
+        using Scripted.Page page = Scripted.Open("", limits: new WebLimits { MaxResourceBytes = 50 });
+        Assert.Equal("error", Answer(page, Loading($"i.src=URL.createObjectURL(new Blob({Svg}))")));
+        Assert.Contains(page.View.Report.Items, item => item.Message.Contains("larger than 50 bytes", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_revoked_object_url_names_nothing()
     {
