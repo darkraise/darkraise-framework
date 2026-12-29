@@ -7,8 +7,8 @@
   "scripts": false,
   "scroll": [0,0],
   "elements": [
-    {"path":"/html[1]","box":[0,0,1280,400]},
-    {"path":"/html[1]/body[1]","box":[8,8,1264,384]},
+    {"path":"/html[1]","box":[0,0,1280,440]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,416]},
     {"path":"/html[1]/body[1]/div[1]","box":[8,8,1264,48]},
     {"path":"/html[1]/body[1]/div[1]/div[1]","box":[8,8,1264,32]},
     {"path":"/html[1]/body[1]/div[1]/div[1]/b[1]","box":[8,8,64.02,16]},
@@ -68,7 +68,8 @@
     {"path":"/html[1]/body[1]/div[10]/div[1]/b[1]","box":[8,360,32.02,16]},
     {"path":"/html[1]/body[1]/div[10]/div[1]/b[2]","box":[40.02,373,0,0]},
     {"path":"/html[1]/body[1]/div[10]/b[2]","box":[8,376,32.02,16]},
-    {"path":"/html[1]/body[1]/div[10]/b[3]","box":[40.02,389,0,0]}
+    {"path":"/html[1]/body[1]/div[10]/b[3]","box":[40.02,389,0,0]},
+    {"path":"/html[1]/body[1]/p[1]","box":[8,408,1264,16],"lines":1}
   ],
   "probes": []
 }

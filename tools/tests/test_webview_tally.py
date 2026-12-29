@@ -39,7 +39,7 @@ let total = 0; total ??= 5;
 const box = document.querySelector('.card');
 box.srcset = 'a.png 2x';
 const item = { caption: 'x' };
-console.log(item.caption, box.getContext('2d'), Blob);
+console.log(item.caption, box.getContext('2d'), Worker);
 box.addEventListener('beforeprint', () => {});
 box.style.borderRadius = '4px';
 </script>
@@ -115,7 +115,7 @@ class WebviewTallyTests(unittest.TestCase):
         self.assertIn("logical assignment", used["js.syntax"])
         self.assertNotIn("logical assignment", beyond["js.syntax"])
         self.assertNotIn("const", beyond["js.syntax"])
-        self.assertEqual({"Blob", "go"}, set(beyond["js.globals"]))
+        self.assertEqual({"Worker", "go"}, set(beyond["js.globals"]))
         self.assertIn("document", used["js.globals"])
         self.assertIn("getContext", beyond["js.members"])
         self.assertIn("srcset", beyond["js.members"])
