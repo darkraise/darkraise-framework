@@ -5,6 +5,9 @@ namespace Darkraise.Imaging.Formats;
 /// <summary>Bits per channel of an exported PNG or TIFF.</summary>
 public enum PixelDepthOption
 {
+    /// <summary>8 bits.</summary>
     Bpc8,
+
+    /// <summary>16 bits.</summary>
     Bpc16,
 }

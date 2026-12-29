@@ -12,5 +12,6 @@ namespace Darkraise.Imaging.Formats;
 /// </remarks>
 public readonly record struct MetadataBlocks(byte[]? Exif, byte[]? Xmp)
 {
+    /// <summary>Whether there is neither EXIF nor XMP.</summary>
     public bool IsEmpty => Exif is null && Xmp is null;
 }

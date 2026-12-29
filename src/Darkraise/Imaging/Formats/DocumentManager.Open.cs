@@ -21,6 +21,9 @@ namespace Darkraise.Imaging.Formats
     // doc 03's ResolveImportColor runs. The M1 slice assumes/keeps sRGB, so both settings behave identically.
     // Slices, when given, replaces whatever slices the file stored before the document is published, so the
     // document opens clean with no history entry for them; null keeps what the file holds.
+    /// <summary>How a file is opened.</summary>
+    /// <param name="ConvertToWorkingProfile">Whether the colours are converted to the working profile. It has no effect yet: the pixels stay sRGB.</param>
+    /// <param name="Slices">The slices the document gets in place of the file's; null keeps those of the file.</param>
     public sealed record OpenOptions(bool ConvertToWorkingProfile = true, ImmutableArray<Slice>? Slices = null);
 
     // What the one hardened decode step hands back: the decoded pixels, the delta carrying their fresh
@@ -56,6 +59,9 @@ namespace Darkraise.Imaging.Documents
         /// <summary>The runtime's codec registry, which open, place and export go through.</summary>
         public global::Darkraise.Imaging.Codecs.CodecRegistry Codecs => _runtime.Codecs;
 
+        /// <summary>Opens a file of any format the engine reads as a document.</summary>
+        /// <exception cref="NeedsDevelopException">The file is a camera raw file.</exception>
+        /// <exception cref="FileFormatException">The file cannot be read.</exception>
         public async Task<OpenResult> OpenAsync(
             string path,
             OpenOptions? options = null,
@@ -363,6 +369,8 @@ namespace Darkraise.Imaging.Documents
         // layer tree, so the reader reconstructs the revision itself and this only supplies the stream.
         // The reconstruction is synchronous CPU work (it seeks the zip central directory and inflates
         // tiles), so it runs on the thread pool rather than blocking the caller.
+        /// <summary>Opens a <c>.dfp</c> document.</summary>
+        /// <exception cref="FileFormatException">The file cannot be read.</exception>
         public Task<OpenResult> OpenDfpAsync(
             string path,
             IProgress<OperationProgress>? progress = null,
@@ -398,6 +406,8 @@ namespace Darkraise.Imaging.Documents
         // ReadStructure takes the whole file as a span, so the bytes are materialized up front exactly as
         // the composite path does. The reconstruction is synchronous CPU work, so it runs on the thread
         // pool rather than blocking the caller.
+        /// <summary>Opens a PSD file with its layers.</summary>
+        /// <exception cref="FileFormatException">The file cannot be read.</exception>
         public async Task<OpenResult> OpenPsdLayeredAsync(
             string path,
             IProgress<OperationProgress>? progress = null,

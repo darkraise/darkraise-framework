@@ -14,20 +14,36 @@ using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Clipboard;
 
+/// <summary>The forms of a picture on the clipboard.</summary>
 public enum ClipboardFormat
 {
+    /// <summary>A PNG file.</summary>
     Png,
+
+    /// <summary>A <c>CF_DIBV5</c> picture.</summary>
     DibV5,
+
+    /// <summary>A <c>CF_DIB</c> picture.</summary>
     Dib,
+
+    /// <summary>The paths of copied files.</summary>
     HdropPaths,
 }
 
+/// <summary>What of a document is copied.</summary>
 public enum ClipboardScope
 {
+    /// <summary>The active layer, within the selection.</summary>
     ActiveLayerInSelection,
+
+    /// <summary>All that shows, within the selection.</summary>
     MergedInSelection,
 }
 
+/// <summary>What the host took from the clipboard.</summary>
+/// <param name="Format">The form.</param>
+/// <param name="Bytes">The bytes, empty for paths.</param>
+/// <param name="Paths">The paths, empty for every other form.</param>
 public readonly record struct ClipboardPixels(ClipboardFormat Format, ReadOnlyMemory<byte> Bytes, ImmutableArray<string> Paths);
 
 // Decode result ownership (doc 10 §Clipboard codec): a non-null Surface is a brand-new, freshly-written
@@ -40,6 +56,12 @@ public readonly record struct ClipboardPixels(ClipboardFormat Format, ReadOnlyMe
 // reason — no delta needs to travel with the result. Dispose is the app-reachable form of that release:
 // TileSurface.ReleaseAll stays internal because it releases every buffer ref blindly, which is only sound
 // on a surface that shares no tile with anything else.
+/// <summary>
+/// A picture from the clipboard. The caller disposes it once it holds the surface itself, or does not want it.
+/// </summary>
+/// <param name="Surface">The pixels; null when the clipboard held paths.</param>
+/// <param name="RasterFilePaths">The paths of the pictures among the copied files.</param>
+/// <param name="HasAlpha">Whether any pixel is not opaque.</param>
 public sealed record ClipboardDecodeResult(TileSurface? Surface, ImmutableArray<string> RasterFilePaths, bool HasAlpha)
     : IDisposable
 {
@@ -57,12 +79,17 @@ public sealed record ClipboardDecodeResult(TileSurface? Surface, ImmutableArray<
     }
 }
 
+/// <summary>A copied picture in every form that is offered to other programs.</summary>
+/// <param name="Png">A PNG file.</param>
+/// <param name="DibV5">A <c>CF_DIBV5</c> picture.</param>
+/// <param name="Dib">A <c>CF_DIB</c> picture.</param>
 public sealed record ClipboardPayload(ReadOnlyMemory<byte> Png, ReadOnlyMemory<byte> DibV5, ReadOnlyMemory<byte> Dib);
 
 // PNG/DIBV5/DIB clipboard codec (doc 10 §Clipboard codec; consumed by doc 12 FR-INT-01/02). This type only
 // touches byte buffers — CF_BITMAP HBITMAP<->DIBV5 conversion and the actual Win32 clipboard open/set calls
 // are app-side (NFR-18). Constructed with the engine's own TileStore (internal), so — like
 // DfpWriter — this class is wired up by the engine runtime, not constructed directly by app code.
+/// <summary>Turns pictures of the clipboard into pixels and back. The host opens the clipboard itself.</summary>
 public sealed class ClipboardCodec
 {
     private readonly TileStore _store;
@@ -75,6 +102,8 @@ public sealed class ClipboardCodec
         _text = text;
     }
 
+    /// <summary>Reads a picture, or the paths of pictures.</summary>
+    /// <exception cref="FileFormatException">The bytes cannot be read.</exception>
     public Task<ClipboardDecodeResult> DecodeAsync(ClipboardPixels raw, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -108,6 +137,8 @@ public sealed class ClipboardCodec
         return new ClipboardDecodeResult(surface, ImmutableArray<string>.Empty, hasAlpha);
     }
 
+    /// <summary>Copies a part of a document.</summary>
+    /// <exception cref="ArgumentException">The scope is the active layer, and none is given.</exception>
     public Task<ClipboardPayload> EncodeAsync(
         DocumentRevision revision,
         ClipboardScope scope,

@@ -18,14 +18,17 @@ namespace Darkraise.Imaging.Formats.Dfp;
 // carried (the editable revision never loads it into the tile map) — parameter-only unknown nodes round-trip
 // fully, an unknown node introducing a new raster surface loses those pixels. Full generality (individually
 // editable children under an unknown parent; unknown-surface pixel carry) is deferred past M1.
+/// <summary>What a file holds that this version does not know, kept for the next save.</summary>
 public sealed record DfpUnknownNodeSidecar
 {
+    /// <summary>Nothing.</summary>
     public static readonly DfpUnknownNodeSidecar Empty = new();
 
     private readonly ImmutableArray<DfpUnknownNodeEntry> _entries = [];
 
     // Normalize default→empty so a sidecar constructed without entries is safely enumerable (mirrors the
     // manifest DTO graph's default-array handling).
+    /// <summary>The unknown layers with their places.</summary>
     public ImmutableArray<DfpUnknownNodeEntry> Entries
     {
         get => _entries;
@@ -40,12 +43,18 @@ public sealed record DfpUnknownNodeSidecar
     // cannot parse); ToManifest re-emits it verbatim whenever the revision carries no develop state of
     // its own. A revision that DOES carry one has been re-developed since, so the live state wins and
     // this is correctly discarded.
+    /// <summary>How the base layer was developed, when this version cannot read it.</summary>
     public DfpDevelopDto? PreservedDevelop { get; init; }
 
+    /// <summary>Whether there is nothing to keep.</summary>
     public bool IsEmpty => Entries.IsEmpty && PreservedDevelop is null;
 }
 
 // One preserved unknown node. ParentId is the id of the known group whose child list held it; Index is its
 // position in that group's ORIGINAL (known+unknown interleaved) child list, used to re-insert it at save.
 // Node carries the raw JSON that DfpNodeDtoConverter round-trips byte-for-identity.
+/// <summary>An unknown layer with its place.</summary>
+/// <param name="ParentId">The group that held it.</param>
+/// <param name="Index">Its place in the group.</param>
+/// <param name="Node">The layer.</param>
 public sealed record DfpUnknownNodeEntry(uint ParentId, int Index, DfpUnknownDto Node);
