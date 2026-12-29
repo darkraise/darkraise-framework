@@ -161,6 +161,8 @@ internal sealed class OggReader : MediaReader
             _isInHeads = true;
             if (OggStream.Begin(page, body) is { } begun)
             {
+                if (!_streams.ContainsKey(page.Serial))
+                    CheckCount(_streams.Count, _source.Limits);
                 begun.Track = FindTrack(Tracks, _streams.Values, begun.Codec);
                 _streams[page.Serial] = begun;
             }
@@ -284,8 +286,7 @@ internal sealed class OggReader : MediaReader
                 start = read.Page.Offset;
             if (read.Page.IsFirst)
             {
-                if (streams.Count == source.Limits.MaxTracks)
-                    throw new ImageLimitExceededException($"The media file has more than {source.Limits.MaxTracks} tracks.");
+                CheckCount(streams.Count, source.Limits);
                 if (OggStream.Begin(read.Page, read.Body) is { } begun)
                     streams.Add(begun);
             }
@@ -396,6 +397,12 @@ internal sealed class OggReader : MediaReader
         }
 
         return true;
+    }
+
+    private static void CheckCount(int streams, MediaLimits limits)
+    {
+        if (streams >= limits.MaxTracks)
+            throw new ImageLimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
     }
 
     private static bool IsWhole(MediaSource source, OggPage page) =>

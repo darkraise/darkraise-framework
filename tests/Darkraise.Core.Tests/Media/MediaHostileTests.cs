@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Darkraise.Audio.Vorbis;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
@@ -39,6 +40,24 @@ public sealed class MediaHostileTests
                 throw new InvalidOperationException($"{name}, change {i}", error);
             }
         }
+    }
+
+    [Fact]
+    public void A_file_of_nothing_but_beginnings_behind_another_is_refused()
+    {
+        const int SerialAt = 14,
+            ChecksumAt = 22,
+            HeadLength = 27;
+        var file = new List<byte>(SampleTracks.Write(MediaFormat.Ogg, null, SampleTracks.Create(MediaCodecs.Opus)));
+        for (int i = 0; i <= MediaLimits.Default.MaxTracks; i++)
+        {
+            byte[] page = [.. "OggS"u8, 0, 2, .. new byte[HeadLength - 7], 1, 8, .. "OpusHead"u8];
+            BinaryPrimitives.WriteInt32LittleEndian(page.AsSpan(SerialAt), 1_000_000 + i);
+            BinaryPrimitives.WriteUInt32LittleEndian(page.AsSpan(ChecksumAt), OggPages.Crc(page));
+            file.AddRange(page);
+        }
+
+        Assert.Throws<ImageLimitExceededException>(() => MediaReader.Open(ByteSource.FromMemory(file.ToArray())));
     }
 
     [Fact]

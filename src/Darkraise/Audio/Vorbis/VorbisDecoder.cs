@@ -77,6 +77,11 @@ public sealed class VorbisDecoder : IAudioDecoder
         {
             // Where a later one is damaged, the first is still heard.
         }
+        catch (ImageLimitExceededException exceeded)
+        {
+            reader?.Dispose();
+            throw new AudioLimitExceededException(exceeded.Message);
+        }
         catch
         {
             reader?.Dispose();
