@@ -62,6 +62,46 @@ public sealed class AutomationEventTests : IDisposable
     }
 
     [Fact]
+    public void GridSelection_StandsWhenACellReaderFails()
+    {
+        DataGrid books = null!;
+        bool failing = false;
+        _window = new UiaTestWindow(
+            "Failing reader probe",
+            window =>
+            {
+                window.Width = 400;
+                window.Height = 300;
+                books = new DataGrid { Width = 360, Height = 200 };
+                books.Columns.Add(
+                    new DataGridColumn
+                    {
+                        Header = "Title",
+                        Flex = 1,
+                        ValueGetter = row => failing ? throw new InvalidOperationException("No title.") : ((Book)row).Title,
+                    }
+                );
+                books.ItemsSource = new[] { new Book("One"), new Book("Two") };
+                window.Add(books);
+            }
+        );
+        AutomationEvents.ClientsAreListening = () => true;
+
+        var selected = _window.Run(() =>
+        {
+            _ = books.AutomationProvider;
+            var reported = -1;
+            books.SelectionChanged += index => reported = index;
+            failing = true;
+            books.SelectedIndex = 1;
+            failing = false;
+            return reported;
+        });
+
+        Assert.Equal(1, selected);
+    }
+
+    [Fact]
     public void StructureAndProperty_Raised()
     {
         Panel host = null!;

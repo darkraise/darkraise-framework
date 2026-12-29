@@ -462,9 +462,19 @@ internal static unsafe class AutomationEvents
     {
         if (!ClientsAreListening() || owner.ExistingAutomationProvider is null)
             return;
-        var selected = FragmentElementProvider
-            .FragmentsOf(owner)
-            .FirstOrDefault(part => part.ParentKey == -1 && part.IsSelected?.Invoke() == true);
+        AutomationFragment? selected;
+        try
+        {
+            selected = FragmentElementProvider
+                .FragmentsOf(owner)
+                .FirstOrDefault(part => part.ParentKey == -1 && part.IsSelected?.Invoke() == true);
+        }
+        catch (Exception)
+        {
+            // The parts read the consumer's own cell getters. One that throws must not undo the selection that is only
+            // being reported here; the same getter still fails where the grid draws or sorts the cell.
+            return;
+        }
         if (selected is not null)
             Raise(
                 new FragmentElementProvider(owner, selected.RuntimeKey),
