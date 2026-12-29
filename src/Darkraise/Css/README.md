@@ -172,7 +172,8 @@ string size = style.GetPropertyValue("font-size");
   layout gave (`StyleEngine.Measured`) and makes again only the styles below a container that answers its descendants
   otherwise; a transition starts from what the last layout showed. Without a container there is no such work. As in Chrome a
   condition with a feature that is not known never holds, and it is reported: `scroll-state()`, a `style()` of another property
-  than a custom one, and, unlike Chrome, `var()` in a `style()` value. Custom properties are compared as they are written out
+  than a custom one, and, unlike Chrome, `var()`, `inherit`, `unset` and `revert` in a `style()` value. As in Chrome sizes no
+  more than 1/64 px apart are equal. `container-type: scroll-state` is not known: a declaration with it is left out. Custom properties are compared as they are written out
   again, so that `1.0` equals `1`, which it does not in Chrome.
 - `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
   other shows the base style (D3). `!important` in a keyframe is ignored.

@@ -332,24 +332,27 @@ internal sealed class ContainerCondition
                 if (high is null || !reader.AtEnd || SizeOf(feature) is not { } ratio)
                     return null;
                 double bound = wide.Resolve(default, 0) / high.Resolve(default, 0);
-                return view => Holds(ratio(view), op, bound);
+                return view => Holds(ratio(view), op, bound, 0.00002);
             }
             if (CssGrammar.Length(reader) is not { } length || !reader.AtEnd || SizeOf(feature) is not { } size)
                 return null;
             return view => Holds(size(view), op, length.Resolve(view.Style.Lengths, 0));
         }
 
-        private static bool? Holds(double? actual, MediaFeature.Op op, double bound) =>
+        // As in Chrome sizes that are no further apart than its unit of layout are equal, and one can still be the greater.
+        private static bool? Holds(double? actual, MediaFeature.Op op, double bound, double near = 1.0 / 64) =>
             actual is not { } value
                 ? null
                 : op switch
                 {
-                    MediaFeature.Op.Equal => value == bound,
+                    MediaFeature.Op.Equal => IsNear(value, bound, near),
                     MediaFeature.Op.Less => value < bound,
-                    MediaFeature.Op.LessOrEqual => value <= bound,
+                    MediaFeature.Op.LessOrEqual => value <= bound || IsNear(value, bound, near),
                     MediaFeature.Op.Greater => value > bound,
-                    _ => value >= bound,
+                    _ => value >= bound || IsNear(value, bound, near),
                 };
+
+        private static bool IsNear(double a, double b, double near) => a == b || Math.Abs(a - b) <= near;
 
         // --name, --name: value, or a comparison of numbers. The properties of the subset are not asked for, as in Chrome.
         private static Func<ContainerView, bool?>? StyleFeature(ConditionReader reader)
@@ -410,10 +413,17 @@ internal sealed class ContainerCondition
             if (Side(left) is not { } a || Side(right) is not { } b)
                 return null;
             return view =>
-                a(view) is { } x && b(view) is { } y && x.Kind == y.Kind
+                a(view) is { } x && b(view) is { } y && IsComparable(x, y)
                     ? Holds(x.Resolve(view.Style.Lengths, 100), op, y.Resolve(view.Style.Lengths, 100))
                     : false;
         }
+
+        // A 0 is a length too.
+        private static bool IsComparable(CssNumeric a, CssNumeric b) =>
+            a.Kind == b.Kind || IsZeroLength(a, b) || IsZeroLength(b, a);
+
+        private static bool IsZeroLength(CssNumeric zero, CssNumeric other) =>
+            other.Kind == CssNumericKind.Length && zero is CssNumericLiteral { Kind: CssNumericKind.Number, Value: 0 };
 
         private static Func<ContainerView, CssNumeric?>? Side(IReadOnlyList<CssComponentValue> values)
         {
