@@ -1,5 +1,7 @@
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
+using Darkraise.Css.Selectors;
+using Darkraise.Css.Syntax;
 using Darkraise.Layout;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
@@ -173,6 +175,27 @@ public sealed class ContainerQueryTests
                 + $"@container {condition} {{ #x {{ z-index: 1 }} }}</style><div id=p><p id=x>x</p></div>"
         );
         Assert.Equal(holds ? "1" : "auto", page.Value("x", "z-index"));
+    }
+
+    [Fact]
+    public void Each_condition_that_is_asked_is_a_step()
+    {
+        var meter = new Meter();
+        ContainerQuery query = ContainerQuery.Parse(
+            CssParser.ParseComponentValues(string.Join(",", Enumerable.Repeat("(foo)", 500)), CssLimits.Default, default),
+            null
+        );
+        Assert.False(query.Matches(null, null, meter));
+        Assert.Equal(500, meter.Steps);
+    }
+
+    private sealed class Meter : ISelectorMeter
+    {
+        internal int Steps { get; private set; }
+
+        public void Step(int count) => Steps += count;
+
+        public void Allocate(long bytes) { }
     }
 
     [Theory]

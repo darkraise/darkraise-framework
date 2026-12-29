@@ -43,8 +43,11 @@ internal sealed class ContainerQuery
     private bool MatchesOwn(ContainerState? nearest, ComputedStyle? around, ISelectorMeter? meter)
     {
         foreach (ContainerCondition condition in Conditions)
+        {
+            meter?.Step(1);
             if (condition.Matches(nearest, around, meter))
                 return true;
+        }
         return false;
     }
 }
