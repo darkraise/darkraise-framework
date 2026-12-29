@@ -182,6 +182,29 @@ public sealed class DlenderMeshTests : IDisposable
     }
 
     [Fact]
+    public void AClipThatIsLookedAt_IsInTheAnswer()
+    {
+        string file = Write(
+            "flag.json",
+            $"{{ {Flag}, \"steps\": [{{ \"do\": \"check\", \"clip\": \"wave\", \"speed\": 0.5 }}] }}"
+        );
+
+        (int code, JsonElement answer) = Run("mesh", file);
+
+        Assert.True(code == 0, answer.ToString());
+        JsonElement check = Assert.Single(answer.GetProperty("checks").EnumerateArray());
+        Assert.Equal(("wave", 0.04, 0.5), (Text("clip"), check.GetProperty("seconds").GetDouble(), Number("speed")));
+        Assert.False(check.GetProperty("loop").GetProperty("closed").GetBoolean());
+        Assert.Equal("cloth", check.GetProperty("loop").GetProperty("bone").GetString());
+        Assert.Equal(0, check.GetProperty("torn").GetProperty("edges").GetInt32());
+        Assert.Contains("no bone has 'foot' in its name", Texts(check.GetProperty("notes")).First(), StringComparison.Ordinal);
+        Assert.False(Run("mesh", Made("crate")).Answer.TryGetProperty("checks", out _));
+
+        string? Text(string name) => check.GetProperty(name).GetString();
+        double Number(string name) => check.GetProperty(name).GetDouble();
+    }
+
+    [Fact]
     public void AFinishedModel_BecomesASmallerOne_WithPicturesOfItsOwn()
     {
         string file = Write("chair.json", ChairSteps(Chair("chair.glb"), 300));

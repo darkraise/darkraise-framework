@@ -101,7 +101,8 @@ internal static class HelpText
             the area that looks inwards: the last two are 0 on a mesh that is closed and seen from outside. "notes" tell what
             was left out, such as a picture that the model names and that is not there. A mesh with bones also has "bones", their
             names, and "unweighted", the number of points that none of them moves; after the step bones "carried" is the largest share
-            each bone has of a piece. "clips" are its clips with their seconds and frames.
+            each bone has of a piece. "clips" are its clips with their seconds and frames, and "checks" what the step check
+            found in them.
 
         All but mesh: --out <folder>
                                  where files are written (dlender-out; for look dlender-look). In that of build lie the

@@ -26,6 +26,9 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
     internal const int LongestName = 200;
     private const string AsItIs = "as it is";
+
+    // Metres a second: past the speed of any figure's feet.
+    private const double MostSpeed = 1000;
     private const string Moved = "moved";
     private const int Depth = 8;
 
@@ -56,6 +59,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         "skeleton",
         "weights",
         "clip",
+        "check",
     ];
 
     /// <summary>The pictures it asks for; none for the usual one.</summary>
@@ -893,6 +897,10 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 case ClipStep clip:
                     WriteClipStep(clip);
                     break;
+                case CheckStep check:
+                    json.WriteString("clip", check.Clip);
+                    json.WriteNumber("speed", check.Speed);
+                    break;
                 case SplitStep split:
                     json.WriteNumber("parts", split.Parts);
                     json.WriteNumber("part", split.Part);
@@ -1398,6 +1406,13 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 node.Allow(PolygonFormat.ClipStepKeys);
                 state.NeedBones(node);
                 return ReadClipStep(node, state, limits, cancellationToken);
+            case "check":
+                node.Allow(PolygonFormat.CheckKeys);
+                state.NeedBones(node);
+                return new CheckStep(
+                    ReadClipThere(node.Need("clip"), state),
+                    node.Find("speed")?.Number(-MostSpeed, MostSpeed) ?? 0
+                );
             default:
                 throw kind.Refuse($"this step is not known; the nearest is '{FileNode.Nearest(kind.String(), StepNames)}'");
         }
@@ -1466,6 +1481,15 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             double to = ends[1].Number(0, Largest);
             return to > from ? (from, to) : throw ends[1].Refuse("a second after the first one is expected here");
         }
+    }
+
+    /// <summary>The name of a clip that the mesh has by then.</summary>
+    private static string ReadClipThere(FileNode node, StepsRead state)
+    {
+        string name = node.String();
+        return state.Clips.Contains(name, StringComparer.Ordinal)
+            ? name
+            : throw node.Refuse(ModelClips.Unknown(name, [.. state.Clips]));
     }
 
     /// <summary>The name of a clip that a step makes, which those after it know.</summary>

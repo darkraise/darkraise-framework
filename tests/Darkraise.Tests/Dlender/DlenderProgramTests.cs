@@ -243,6 +243,28 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public void Of_several_clips_the_one_that_is_measured_is_named()
+    {
+        string file = Write(
+            "flag.json",
+            """
+            { "version": 1, "points": [0, 0, 0, 0.4, 0, 0, 0.4, 0, 2, 0, 0, 2], "sizes": [4], "corners": [0, 1, 2, 3], "materials": [{ "name": "a" }],
+              "bones": [{ "name": "pole", "place": [0, 0, 0] }], "weights": { "bones": [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0], "values": [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0] },
+              "clips": [{ "name": "wave", "rate": 25, "frames": 2, "bones": { "pole": { "turns": [0, 0, 0, 1, 0, 0, 0.6, 0.8], "places": [0, 0, 0, 0, 0, 0] } } },
+                        { "name": "bow", "rate": 25, "frames": 2, "bones": { "pole": { "turns": [0, 0, 0, 1, 0.6, 0, 0, 0.8], "places": [0, 0, 0, 0, 0, 0] } } }] }
+            """
+        );
+        (int written, JsonElement made) = Run("mesh", file, "--glb", In("flag.glb"));
+        Assert.True(written == 0, made.ToString());
+
+        (_, JsonElement answer) = Run("compare", In("flag.glb"), "--views", WriteViews(), "--out", In("out"));
+
+        string why = answer.GetProperty("notMeasured").GetProperty("otherClips").GetString()!;
+        Assert.Contains("2 clips", why, StringComparison.Ordinal);
+        Assert.Contains("'wave' alone", why, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void What_could_not_be_read_or_drawn_of_a_model_is_said()
     {
         const string Body = """

@@ -4,6 +4,8 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Darkraise.Models.Building;
+using Darkraise.Models.Polygons;
+using Darkraise.Models.Rigging;
 
 namespace Darkraise.Dlender;
 
@@ -214,6 +216,103 @@ internal sealed record SpecksAnswer(int Count, IReadOnlyList<string> Worst);
 /// <param name="Frames">How many frames it has.</param>
 internal sealed record ClipAnswer(string Name, double Seconds, int Frames);
 
+/// <summary>What the step check found. Shares are 0 to 1, moments are seconds of the clip.</summary>
+/// <param name="Clip">The clip's name.</param>
+/// <param name="Seconds">How long it is.</param>
+/// <param name="Speed">The speed that slides were measured by, in metres a second.</param>
+/// <param name="Loop">Whether it runs round.</param>
+/// <param name="Feet">Its feet.</param>
+/// <param name="InTheAir">The longest time in which no foot stands, in seconds.</param>
+/// <param name="Ground">How it stands on the ground.</param>
+/// <param name="Torn">Edges of the skin that tear.</param>
+/// <param name="Notes">What has to be known to read the numbers; left out when there is nothing.</param>
+internal sealed record CheckAnswer(
+    string Clip,
+    double Seconds,
+    double Speed,
+    LoopAnswer Loop,
+    IReadOnlyList<FootAnswer> Feet,
+    double InTheAir,
+    GroundAnswer Ground,
+    TornAnswer Torn,
+    IReadOnlyList<string>? Notes
+)
+{
+    public static CheckAnswer Of(ClipCheck check)
+    {
+        MotionFaults skin = check.Skin;
+        return new CheckAnswer(
+            check.Clip.Name,
+            Short(check.Clip.Seconds),
+            Short(check.Feet.Speed),
+            new LoopAnswer(check.Loop.IsClosed, Short(check.Loop.Ratio), check.Loop.Node),
+            [
+                .. check.Feet.Feet.Zip(
+                    check.Standing.Feet,
+                    (told, foot) =>
+                        new FootAnswer(
+                            told.Name,
+                            Short(foot.Share),
+                            [.. check.Standing.SpansOf(foot).Select(span => (double[])[Short(span.From), Short(span.To)])],
+                            Short(told.MeanSlide),
+                            Short(told.WorstSlide),
+                            Short(told.WorstAt)
+                        )
+                ),
+            ],
+            Short(check.Standing.LongestInTheAir),
+            new GroundAnswer(
+                Short(check.Feet.Depth),
+                Short(check.Feet.Lift),
+                Short(skin.Lowest.Metres),
+                Short(skin.Lowest.Time),
+                Short(skin.Highest.Metres),
+                Short(skin.Highest.Time)
+            ),
+            skin.Torn.Count == 0
+                ? new TornAnswer(0, Short(skin.LongestStretch), null, null)
+                : new TornAnswer(skin.TornEdges, Short(skin.LongestStretch), check.TornAt, Short(skin.Torn[0].Time)),
+            check.Notes.Count == 0 ? null : check.Notes
+        );
+
+        static double Short(double value) => double.IsFinite(value) ? Math.Round(value, 4) : 0;
+    }
+}
+
+/// <param name="Closed">Whether the last frame is the first again.</param>
+/// <param name="Seam">What jumps there, against the steps beside it.</param>
+/// <param name="Bone">The bone that jumps most, or none.</param>
+internal sealed record LoopAnswer(bool Closed, double Seam, string? Bone);
+
+/// <param name="Bone">The foot's bone.</param>
+/// <param name="Stands">Which share of the time it stands.</param>
+/// <param name="From">From when to when.</param>
+/// <param name="Slide">How far it slides meanwhile, on the mean of the time with a speed, else at the most.</param>
+/// <param name="WorstSlide">The same for the worst two frames.</param>
+/// <param name="WorstAt">When that is.</param>
+internal sealed record FootAnswer(
+    string Bone,
+    double Stands,
+    IReadOnlyList<double[]> From,
+    double Slide,
+    double WorstSlide,
+    double WorstAt
+);
+
+/// <param name="Depth">How far the lowest sole goes under the ground, as a share of the height.</param>
+/// <param name="Lift">How far a standing foot hangs over it.</param>
+/// <param name="Lowest">The lowest the figure's lowest point gets, in metres.</param>
+/// <param name="LowestAt">When that is.</param>
+/// <param name="Highest">The highest it gets.</param>
+/// <param name="HighestAt">When that is.</param>
+internal sealed record GroundAnswer(double Depth, double Lift, double Lowest, double LowestAt, double Highest, double HighestAt);
+
+/// <param name="Edges">How many edges are torn at the worst moment.</param>
+/// <param name="Stretch">How many times its length the most drawn-out edge has.</param>
+/// <param name="Bone">The bone at the worst of them.</param>
+/// <param name="At">When that is.</param>
+internal sealed record TornAnswer(int Edges, double Stretch, string? Bone, double? At);
+
 /// <summary>What <c>dlender mesh</c> has made.</summary>
 internal sealed class MeshAnswer : Answer
 {
@@ -252,6 +351,9 @@ internal sealed class MeshAnswer : Answer
 
     /// <summary>Its clips; left out for a mesh without any.</summary>
     public IReadOnlyList<ClipAnswer>? Clips { get; init; }
+
+    /// <summary>What the steps check have found; left out when there was none.</summary>
+    public IReadOnlyList<CheckAnswer>? Checks { get; init; }
 
     /// <summary>After the step bones the largest share each bone has of the weight of a piece, 0 to 1.</summary>
     public IReadOnlyDictionary<string, double>? Carried { get; init; }

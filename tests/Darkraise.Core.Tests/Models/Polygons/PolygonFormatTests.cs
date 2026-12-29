@@ -45,6 +45,7 @@ public sealed class PolygonFormatTests
             ("Step skeleton", PolygonFormat.SkeletonKeys),
             ("Step weights", PolygonFormat.WeighingKeys),
             ("Step clip", PolygonFormat.ClipStepKeys),
+            ("Step check", PolygonFormat.CheckKeys),
         ];
 
         foreach ((string title, string[] keys) in tables)

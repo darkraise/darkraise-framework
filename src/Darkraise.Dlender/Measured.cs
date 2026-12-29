@@ -156,6 +156,10 @@ internal sealed class Measured
         if (noMotion is null)
         {
             motion = MotionFaults.Find(inParts.Value, clip!, wanted.MetresPerDot, cancellationToken);
+            // One clip answers for the model, and which one it was has to be known.
+            if (model.Animations.Count > 1)
+                notMeasured["otherClips"] =
+                    $"the model has {model.Animations.Count} clips, and motion is that of {(clip!.Name is string name ? $"'{name}'" : "the first")} alone: dlender mesh looks at any other with the step check";
             if (motion.Parts < 2)
                 notMeasured["poking"] = "the model is one piece: no part can come through another";
             steps.Done("motion");

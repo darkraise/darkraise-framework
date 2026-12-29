@@ -103,6 +103,7 @@ public static class PolygonFormat
     internal static readonly string[] SkeletonKeys = ["do", "view", "marks"];
     internal static readonly string[] WeighingKeys = ["do", "bones"];
     internal static readonly string[] ClipStepKeys = ["do", "from", "clip", "as", "way", "span", "loop", "bones"];
+    internal static readonly string[] CheckKeys = ["do", "clip", "speed"];
     internal static readonly string[] MarkingKeys = ["do", "as", "bones", "below", "by", "materials", "rects", "without"];
 
     /// <summary>A whole mesh file: a gutter of two squares, which is rounded, shaded and taken down to eight triangles.</summary>
@@ -565,6 +566,18 @@ public static class PolygonFormat
           bones          { "a bone of the mesh": "the same in the clip", … }, for those that have another name there. With
                          "moved" also what a bone is, on either side: Hips, Neck, Head, and with Left or Right before each
                          Shoulder, Arm, ForeArm, Hand, UpLeg, Leg, Foot, ToeBase, HandIndex1 to HandIndex3 and so on
+
+        Step check: looks at a clip as the mesh has it by then and puts what it finds into the answer, under "checks"; the mesh
+        stays as it is. The figure has to look along -Y and to stand on the ground, at height 0.
+          do             "check"
+          clip           which clip
+          speed          how fast the figure walks or runs by it, in metres a second; 0, on the spot, when missing
+        What it says: "loop" is whether the clip ends as it begins, and the bone that jumps most from its end to its beginning;
+        its "seam" is that jump against its steps beside it: 1 is a motion that stops dead there, 0 one that nobody sees. "feet"
+        are the shares of the time each stands, from when to when, and how far it slides while it does: with a speed as a share
+        of that, 0 being none, else as a share of the height. "ground" is how deep the lowest sole goes and how high a standing
+        one hangs, as shares of the height, and the lowest and highest the lowest point of the skin gets, in metres. "torn" are
+        the edges of the skin that are drawn out to more than three times their length, at the worst moment, and where.
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
         points' normals in single precision and often leaves a card with front and back on the same points dark in the open.

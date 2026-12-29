@@ -176,6 +176,7 @@ internal static class MeshCommand
                 mesh.Clips.Count == 0
                     ? null
                     : [.. mesh.Clips.Select(clip => new ClipAnswer(clip.Name, Math.Round(clip.Seconds, 3), clip.Frames))],
+            Checks = work.Checks.Count == 0 ? null : [.. work.Checks.Select(CheckAnswer.Of)],
             Carried = work.Carried?.ToDictionary(bone => bone.Key, bone => Math.Round(bone.Value, 3)),
             Files = files.Written,
             Steps = steps.Seconds,

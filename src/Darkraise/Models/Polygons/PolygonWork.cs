@@ -28,10 +28,15 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
     /// </summary>
     public IReadOnlyDictionary<string, double>? Carried { get; internal set; }
 
+    /// <summary>What each <see cref="CheckStep"/> so far has found.</summary>
+    public IReadOnlyList<ClipCheck> Checks => Checked;
+
     /// <summary>What the steps so far have to say, such as a bone that is gone and that a clip moved.</summary>
     public IReadOnlyList<string> Notes => Told;
 
     internal List<string> Told { get; } = [];
+
+    internal List<ClipCheck> Checked { get; } = [];
 
     internal PolygonLimits Limits { get; } = limits ?? PolygonLimits.Default;
 
