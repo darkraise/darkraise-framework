@@ -121,7 +121,9 @@ public class WindowDialogSizingTests
     {
         var owner = new RECT(left, top, right, bottom);
 
-        var placed = WindowDialog.CenteredPlacement(owner, (_, _) => Area(1920, 1032), new Size(466, 880));
+        var size = new Size(466, 880);
+        var centered = WindowDialog.CenteredPlacement((owner.Left, owner.Top, owner.Width, owner.Height), size);
+        var placed = WindowDialog.ManualPlacement(centered, 1f, Area(1920, 1032), size);
 
         Assert.Equal((expectedX, expectedY), placed);
     }

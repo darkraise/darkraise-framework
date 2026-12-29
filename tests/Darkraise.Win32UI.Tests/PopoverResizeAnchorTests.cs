@@ -76,7 +76,8 @@ public class PopoverResizeAnchorTests
             Bottom = 500,
         };
 
-        Assert.Equal(stays, Popover.ResizedStaysInside(placement, current, width, height, work));
+        int top = Popover.ResizeAnchoredTop(placement, current.Top, current.Bottom, height);
+        Assert.Equal(stays, PopoverPositioner.FitsOnScreen(current.Left, top, width, height, work));
     }
 
     [Fact]

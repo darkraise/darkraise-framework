@@ -82,6 +82,8 @@ public sealed partial class MergePanes
         _next.Enabled = CurrentConflict >= 0 && CurrentConflict < ConflictCount - 1;
     }
 
+    private static bool IsAltDown => InputState.IsKeyDown(VirtualKeys.Alt);
+
     /// <summary>Ctrl+Z undoes and Ctrl+Y or Ctrl+Shift+Z redoes in the result from any focus inside the panes; the focus
     /// stays where it is.</summary>
     protected internal override bool OnKeyDown(int keyCode)
@@ -90,7 +92,7 @@ public sealed partial class MergePanes
         // result, the key is claimed with nothing to undo, and passes on while the result is read-only.
         bool ctrl = InputState.IsKeyDown(VkControl);
         bool shift = InputState.IsKeyDown(VkShift);
-        bool alt = InputState.IsKeyDown(VirtualKeys.Alt);
+        bool alt = IsAltDown;
         CodeEditorCommand? command = (keyCode, ctrl, shift, alt) switch
         {
             (VkZ, true, false, false) => CodeEditorCommand.Undo,
@@ -273,7 +275,7 @@ public sealed partial class MergePanes
         {
             bool ctrl = InputState.IsKeyDown(VkControl);
             bool shift = InputState.IsKeyDown(VkShift);
-            bool alt = InputState.IsKeyDown(VirtualKeys.Alt);
+            bool alt = IsAltDown;
             return owner.Claims(this, keyCode, ctrl, shift, alt)
                 ? owner.PaneKey(this, keyCode, ctrl, shift, alt)
                 : base.OnKeyDown(keyCode);

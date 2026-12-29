@@ -543,7 +543,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             int physW = DpiUtil.ToPhysical(pw, _dpiScale);
             int physH = DpiUtil.ToPhysical(ph, _dpiScale);
             NativeMethods.GetWindowRect(Handle, out var rc);
-            if (!ResizedStaysInside(_resolvedPlacement, rc, physW, physH, PopoverPositioner.WorkAreaFor(GetTriggerScreenRect())))
+            var work = PopoverPositioner.WorkAreaFor(GetTriggerScreenRect());
+            int resizedTop = ResizeAnchoredTop(_resolvedPlacement, rc.Top, rc.Bottom, physH);
+            if (!PopoverPositioner.FitsOnScreen(rc.Left, resizedTop, physW, physH, work))
             {
                 // Open chose the side for the size it measured then. Only a popover that no longer
                 // fits is placed anew: Reposition starts from the requested side, so a flipped one
@@ -647,25 +649,6 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     /// </summary>
     internal static int ResizeAnchoredTop(PopoverPlacement placement, int currentTop, int currentBottom, int newPhysicalHeight) =>
         IsAbovePlacement(placement) ? currentBottom - newPhysicalHeight : currentTop;
-
-    /// <summary>
-    /// Whether the window, resized in place (<see cref="ResizeAnchoredTop"/>), still lies inside
-    /// <paramref name="workArea"/>. When it does not, the popup has to be placed against its trigger again.
-    /// </summary>
-    internal static bool ResizedStaysInside(
-        PopoverPlacement placement,
-        RECT current,
-        int newWidth,
-        int newHeight,
-        RECT workArea
-    ) =>
-        PopoverPositioner.FitsOnScreen(
-            current.Left,
-            ResizeAnchoredTop(placement, current.Top, current.Bottom, newHeight),
-            newWidth,
-            newHeight,
-            workArea
-        );
 
     // ── Lifecycle ──
 
