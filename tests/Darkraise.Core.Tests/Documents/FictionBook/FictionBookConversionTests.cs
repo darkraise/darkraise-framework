@@ -31,6 +31,23 @@ public class FictionBookConversionTests
     }
 
     [Fact]
+    public void Titles_of_nothing_but_spaces_still_give_an_epub_without_faults()
+    {
+        const string Text = """
+            <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><description><title-info><genre>prose</genre>
+            <author><nickname>N</nickname></author><book-title>&#160;</book-title><lang>en</lang></title-info></description>
+            <body><section><title><p>&#160;</p></title><p>x</p></section></body></FictionBook>
+            """;
+        using FictionBookFile book = FictionBookFile.Read(System.Text.Encoding.UTF8.GetBytes(Text));
+        var file = new MemoryStream();
+
+        EpubWriter.Write(book, file, TestContext.Current.CancellationToken);
+
+        EpubValidationReport report = EpubValidator.Validate(new MemoryStream(file.ToArray()));
+        Assert.DoesNotContain(report.Findings, finding => finding.Severity is EpubSeverity.Error or EpubSeverity.Fatal);
+    }
+
+    [Fact]
     public void A_book_comes_back_from_an_epub()
     {
         using FictionBookFile book = FictionBookFile.Read(FictionBookFixture.Bytes);

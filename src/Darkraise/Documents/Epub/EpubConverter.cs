@@ -37,7 +37,7 @@ internal static class EpubConverter
         BookSection[] sections = [.. book.Sections.Where(section => paths.Contains(section.Path))];
         HashSet<string> pages = [.. sections.Select(section => section.Path)];
         BookNavigationItem[] navigation = [.. Keep(book.Navigation, pages)];
-        string title = book.Metadata.Title ?? "Untitled";
+        string title = string.IsNullOrWhiteSpace(book.Metadata.Title) ? "Untitled" : book.Metadata.Title;
         if (navigation.Length == 0)
             navigation = [.. sections.Take(1).Select(section => new BookNavigationItem(title, section.Path, null, []))];
         string identifier =
@@ -198,7 +198,7 @@ internal static class EpubConverter
             {
                 string title = FictionBookNames.Collapse(LooseXml.Clean(item.Title));
                 yield return new BookNavigationItem(
-                    title.Length == 0 ? "…" : title,
+                    string.IsNullOrWhiteSpace(title) ? "…" : title,
                     isThere ? item.Path : null,
                     isThere ? item.Fragment : null,
                     children

@@ -49,7 +49,10 @@ internal sealed class FictionBookPages
 
     internal FictionBookPages(XElement root, BookMetadata metadata, CancellationToken cancellationToken)
     {
-        (_title, _language) = (metadata.Title ?? "Untitled", metadata.Languages.FirstOrDefault(Languages.IsValid));
+        (_title, _language) = (
+            string.IsNullOrWhiteSpace(metadata.Title) ? "Untitled" : metadata.Title,
+            metadata.Languages.FirstOrDefault(Languages.IsValid)
+        );
         ReadPictures(root);
         XElement[] bodies = [.. root.Named("body")];
         Measure(bodies, cancellationToken);
@@ -276,7 +279,7 @@ internal sealed class FictionBookPages
                 )
             );
         string all = string.Join(' ', lines.Where(line => line.Length > 0));
-        return all.Length == 0 ? null : all;
+        return string.IsNullOrWhiteSpace(all) ? null : all;
     }
 
     private static bool IsInNote(XText text) =>
