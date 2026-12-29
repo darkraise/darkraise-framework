@@ -266,7 +266,7 @@ public sealed class AnimateStepTests
         );
         Assert.Equal(2, work.Notes.Count);
         Assert.Equal(
-            "the clip 'grab' moves what the mesh has no bones for: LeftHandThumb1, fingers of LeftHand that show where the palm is",
+            "the clip 'grab' moves what the mesh has no bones for: LeftHandThumb1, the grip of LeftHand, which has no fingers that show its palm",
             work.Notes[1]
         );
         string note = work.Notes[0];

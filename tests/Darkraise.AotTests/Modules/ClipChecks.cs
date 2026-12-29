@@ -19,7 +19,7 @@ internal static class ClipChecks
           { "at": 0.25, "feet": { "Left": { "at": [0, 0, 0] }, "Right": { "at": [0, 0, 0.15] } } }] }
         """;
 
-    private const string Ground = """{ "do": "ground", "clips": ["walk"], "hold": ["Left", "Right"] }""";
+    private const string Ground = """{ "do": "ground", "clips": ["walk"], "hold": ["Left", "Right"], "speed": 1.2 }""";
 
     internal static void Register(List<Check> checks)
     {
@@ -48,7 +48,7 @@ internal static class ClipChecks
 
     private static void Check(CheckContext context)
     {
-        PolygonWork work = PolygonChecks.Done($$"""{{Walk}}, {{Ground}}, { "do": "check", "clip": "walk" }""");
+        PolygonWork work = PolygonChecks.Done($$"""{{Walk}}, {{Ground}}, { "do": "check", "clip": "walk", "speed": 1.2 }""");
         ClipCheck check = work.Checks.Single();
         context.Require(check.Loop.IsClosed, "the loop is open");
         context.Require(check.Standing.Feet.Count == 2, $"{check.Standing.Feet.Count} feet");

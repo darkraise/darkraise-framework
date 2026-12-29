@@ -286,7 +286,7 @@ internal sealed class TypedClip
                     _tracks.ContainsKey("grip." + side)
                     && !_curls.Keys.Any(bone => _roleOf[bone]!.StartsWith(side, StringComparison.Ordinal))
                 )
-                .Select(side => $"fingers of {side}{FigureBones.Hand} that show where the palm is"),
+                .Select(side => $"the grip of {side}{FigureBones.Hand}, which has no fingers that show its palm"),
         ];
         if (missing.Length > 0)
             _notes?.Add($"the clip '{_step.As}' moves what the mesh has no bones for: {string.Join(", ", missing)}");

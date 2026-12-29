@@ -1683,7 +1683,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         }
         catch (MalformedFileException e)
         {
-            throw new MalformedFileException($"{(wanted ?? node).Place}: {e.Message}", e);
+            throw new MalformedFileException($"{(model.Animations.Count == 0 ? from : wanted ?? node).Place}: {e.Message}", e);
         }
 
         string[] theirs = [.. source.Skin.Bones.Select(bone => bone.Name)];

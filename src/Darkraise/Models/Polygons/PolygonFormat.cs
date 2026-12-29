@@ -644,12 +644,12 @@ public static class PolygonFormat
                          Shoulder, Arm, ForeArm, Hand, UpLeg, Leg, Foot, ToeBase, HandIndex1 to HandIndex3 and so on
 
         Step animate: makes a clip from poses that are typed. All is told in angles and shares of the figure, which has to look
-        along -Y, so the same keys fit every two-legged figure.
+        along -Y, so the same keys fit every two-legged figure. A leg length is the way from hip over knee to ankle at rest.
           do             "animate"
           as             the name of the clip, which no other clip of the mesh has
           use            in place of keys, loop and mirror: one of the clips that are typed already, by its name; seconds may be
                          missing then
-          seconds        how long it is; it has 30 frames a second
+          seconds        how long it is; it has 30 frames a second, and the end is laid on the nearest of them: 0.95 becomes 0.933
           loop           true or false: whether it runs round, the last key going over into the first; false when missing
           mirror         true or false: whether the keys, all before "at" 0.5, come once more half a cycle later with left and right
                          exchanged, as in a walk; only with "loop"; false when missing
@@ -657,7 +657,7 @@ public static class PolygonFormat
           bones          which bone is what where the names do not tell it, as in step ground
 
         A key of a pose: what one does not name goes on from the key before to the next one that names it. Between two keys nothing
-        ever goes past either.
+        ever goes past either: a value turns round at its key, coming to rest there, and runs through a key that lies on its way.
           at             its moment, from 0, the beginning of the clip, to 1, its end
           hips           [left, back, up], how far the hips are from where they are at rest, in leg lengths: [0, 0, -0.1] is lower
           turn           { "spine": [4, 0, -12], "Head": [0, 0, 10], … }: how many degrees something is turned on top of what it hangs
@@ -667,14 +667,18 @@ public static class PolygonFormat
           aim            { "LeftArm": [0.4, 0, -0.8], … }: which way a limb points, whatever the trunk does: [left, back, up] again,
                          so [0, -1, 0] is forwards. For Arm, ForeArm, Hand, UpLeg and Leg. A turn of the same bone comes on top of it
           feet           { "Left": { … }, "Right": { … } }: where the feet are; hips and knees are bent for it. A foot that no key
-                         names stays on the ground where it is at rest, unless a key turns or aims that leg
+                         names stays on the ground where it is at rest, unless a key turns or aims that leg: in one clip a leg
+                         goes by its foot or by its angles, and both are refused. The knee points between where the hips and
+                         where the toes look, so turn Hips or the foot to steer it
           grip           { "Left": 0.8 }: how far the fingers are closed, 0 to 1
 
         A foot in a pose:
           at             [left, back, up], how far it is from where it is at rest, laid flat, in leg lengths; [0, 0, 0] when missing
           pitch          by how many degrees its toes point down, or up when negative; 0 when missing. For it the foot rolls
                          over the ball of its toes, or over its heel, and its lowest point stays as high as at says, however
-                         long the foot is; the toes themselves stay flat up to 35 degrees
+                         long the foot is; the toes themselves stay flat up to 35 degrees. So with the toes up the ankle
+                         ends up behind and above at: a leg is stretched only by a place well beyond its length, up to 1.4.
+                         To pivot a foot that stands, turn it by the third number of its turn beside this
 
         Step ground: puts clips on the ground, at height 0. Each is lifted or lowered as a whole until its lowest sole touches the
         ground, so a jump stays one. The figure has to look along -Y.
@@ -706,7 +710,9 @@ public static class PolygonFormat
         the speed of that; "strays" is always how far a foot gets from where it came down, as a share of the height. "ground" is
         how deep the lowest sole goes and how high a standing one hangs, as shares of the height, and the lowest and highest the
         lowest point of the skin gets, in metres. "torn" are the edges of the skin that are drawn out to more than three times
-        their length, at the worst moment, and where.
+        their length, at the worst moment, and where; how many are too many depends on the skin, so hold it against another
+        clip of the same figure, such as "use": "slash". Moments are told in seconds, those of keys alone as shares of the clip.
+        Nothing tells that a hand goes through a knee, or that a leg stays bent which was to be straight: only the pictures do.
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
         points' normals in single precision and often leaves a card with front and back on the same points dark in the open.
@@ -730,12 +736,12 @@ public static class PolygonFormat
 
         How to type a clip. The figure has bones, stands upright on the ground and looks along -y; else turn and place it first:
         1. Think of the few poses that make the movement: the stand, the wind-up, the farthest point, a moment of rest there, the
-           way back to the stand. A strike lands between 0.3 and 0.6 of its clip, 0.1 to 0.15 after the end of the wind-up.
+           way back to the stand. A strike lands between 0.3 and 0.6 of its clip, 0.1 to 0.15 of it after the end of the wind-up.
         2. Type them as keys. First hips and feet, then turn of Hips, spine and Head, then the arms by aim. Begin with hips at
            [0, 0, -0.08]: a leg that is all but straight snaps. The trunk goes first in a strike: turn Hips and spine one way in
            the wind-up and the other way in the blow, and Head against them, so that the eyes stay on the goal.
         3. A foot that goes elsewhere is lifted straight up, goes over and comes straight down, or it slides: a key at which it
-           still stands, one 0.05 to 0.07 above that place, one as high above the new place, one down on it. Leave it off the
+           still stands, one 0.05 to 0.07 leg lengths above that place, one as high above the new place, one down on it. Leave it off the
            ground for 0.15 seconds or more, else it counts as standing. While one foot is up the other stands, but in a jump.
         4. Behind it ground, with hold and for a walk or a run with speed, then check, then two views, "turn" 0 and 90, with
            "parallel": true and ten or more moments. A walk is typed by one half: "loop" and "mirror" true, keys before 0.5.
@@ -746,7 +752,11 @@ public static class PolygonFormat
            tears a shoulder, a thigh drawn far up a skirt. "seam" over 0.9 in a loop: its first and last poses move unalike.
         Numbers to begin with, as [left, back, up]: an arm that hangs [0.2, 0, -1], a fist before the chest aim LeftArm
         [0.45, -0.3, -0.85] and LeftForeArm [-0.1, -0.9, 0.4], an arm straight ahead [0, -1, 0]; of the right the first number
-        has the other sign. A step forwards is a foot at [0, -0.4, 0]; a run lifts its heel to about 0.45.
+        has the other sign. A step forwards is a foot at [0, -0.4, 0]; a run lifts its heel to about 0.45. A kick with the
+        right foot: hips over the left one [0.28, -0.05, -0.08], the foot under the raised thigh [0.25, -0.1, 0.6] with pitch 25,
+        stretched at the height of the hips [0.4, -1.4, 1.05] with pitch -50, folded again on its way
+        back. Places count from where the foot itself is at rest: one that is to come before the middle of the body, or before
+        hips that went aside, needs that way too, in the first number.
 
         Example of a typed clip, dodge.json beside guard.glb; dlender mesh dodge.json --clips new.fbx --picture new.png, which
         writes new@dodge.fbx, new-front-0.png and so on:
