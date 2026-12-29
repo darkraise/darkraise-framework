@@ -190,33 +190,16 @@ public class RawDecoderPreviewTests
         Assert.Equal((16, 8), (preview.Width, preview.Height));
     }
 
-    [Fact]
-    public void The_previews_that_are_measured_share_the_limit_of_the_metadata()
-    {
-        byte[] icc = ColorProfile.DisplayP3.ToIcc().ToArray();
-        byte[] file = File((64, 48, Jpeg(64, 48, icc: icc)), (16, 8, Jpeg(16, 8, icc: icc)));
-
-        using PixelBuffer both = Assert.IsType<PixelBuffer>(
-            Preview(file, new(16, 8), DecodeLimits.Default with { MaxMetadataBytes = icc.Length * 2 })
-        );
-        using PixelBuffer first = Assert.IsType<PixelBuffer>(
-            Preview(file, new(16, 8), DecodeLimits.Default with { MaxMetadataBytes = (icc.Length * 2) - 1 })
-        );
-
-        Assert.Equal((16, 8), (both.Width, both.Height));
-        Assert.Equal((64, 48), (first.Width, first.Height));
-    }
-
     [Theory]
-    [InlineData(7, true)]
-    [InlineData(8, false)]
-    public void Eight_previews_that_cannot_be_measured_are_the_last(int count, bool drawn)
+    [InlineData(15, true)]
+    [InlineData(16, false)]
+    public void The_first_sixteen_previews_are_looked_at(int before, bool seen)
     {
-        byte[] file = File([.. Enumerable.Repeat((64, 48, (byte[]?)[0xFF, 0xD8, 0xFF, 0xD9]), count), (16, 8, Jpeg(16, 8))]);
+        byte[] file = File([.. Enumerable.Repeat((32, 24, (byte[]?)Jpeg(32, 24)), before), (16, 8, Jpeg(16, 8))]);
 
-        using PixelBuffer? preview = Preview(file, new(16, 8), DecodeLimits.Default);
+        using PixelBuffer preview = Assert.IsType<PixelBuffer>(Preview(file, new(16, 8)));
 
-        Assert.Equal(drawn, preview is not null);
+        Assert.Equal(seen ? (16, 8) : (32, 24), (preview.Width, preview.Height));
     }
 
     [Fact]
