@@ -622,7 +622,9 @@ internal sealed class OrderedTable : HeapItem
             next.Keys![next.Used] = key;
             if (HasValues)
                 next.Values![next.Used] = Store.Values![i];
-            _index[key] = next.Used++;
+            if (next.Used != i)
+                _index[key] = next.Used;
+            next.Used++;
         }
         moved[Store.Used] = next.Used;
         Store.Retire(next, moved);
