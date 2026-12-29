@@ -287,6 +287,8 @@ internal sealed partial class DomBindings
             {
                 Heap.Step();
                 Page.TextJoined(text, length, next);
+                int before = length;
+                MoveRanges(end => TextSelection.AfterJoin(end, text, before, next));
                 length += next.Text.Length;
                 parent.RemoveChild(next);
             }

@@ -11,6 +11,8 @@ public sealed class ManualWebHost : IWebHost
     private readonly Queue<Action> _queue = new();
     private readonly int _ownerThread = Environment.CurrentManagedThreadId;
     private readonly List<string> _alerts = [];
+    private readonly List<string> _confirms = [];
+    private readonly List<(string Message, string DefaultText)> _prompts = [];
     private TimeSpan _now;
     private byte _nextByte;
 
@@ -45,6 +47,20 @@ public sealed class ManualWebHost : IWebHost
     /// </summary>
     public Action<string>? AlertShown { get; set; }
 
+    /// <summary>Gets the questions a page's script asked with <c>confirm</c>, in order.</summary>
+    public IReadOnlyList<string> Confirms => _confirms;
+
+    /// <summary>Gets or sets what answers a <c>confirm</c>, given its question; without one it is cancelled.</summary>
+    public Func<string, bool>? ConfirmAnswer { get; set; }
+
+    /// <summary>Gets the questions a page's script asked with <c>prompt</c> and the texts it began with, in order.</summary>
+    public IReadOnlyList<(string Message, string DefaultText)> Prompts => _prompts;
+
+    /// <summary>
+    /// Gets or sets what answers a <c>prompt</c>, given its question and first text; without one it is cancelled.
+    /// </summary>
+    public Func<string, string, string?>? PromptAnswer { get; set; }
+
     /// <summary>Moves the clock forward.</summary>
     /// <param name="time">The time to add; not negative.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="time"/> is negative.</exception>
@@ -74,6 +90,20 @@ public sealed class ManualWebHost : IWebHost
     {
         _alerts.Add(message);
         AlertShown?.Invoke(message);
+    }
+
+    /// <inheritdoc/>
+    public bool ShowConfirm(string message)
+    {
+        _confirms.Add(message);
+        return ConfirmAnswer?.Invoke(message) ?? false;
+    }
+
+    /// <inheritdoc/>
+    public string? ShowPrompt(string message, string defaultText)
+    {
+        _prompts.Add((message, defaultText));
+        return PromptAnswer?.Invoke(message, defaultText);
     }
 
     /// <summary>Fills bytes with 0, 1, 2 and so on, going on from the call before, so that a test knows them.</summary>

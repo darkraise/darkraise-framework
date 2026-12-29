@@ -180,6 +180,7 @@ public sealed partial class WebPage : IDisposable
         if (IsBusy)
             return null;
         RunHeld();
+        _sought = null;
         if (_current is not { } page)
             return null;
         if (_layoutStopped is null)

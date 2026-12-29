@@ -33,21 +33,56 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     // What Ctrl+A selected, whatever becomes of its content.
     private HtmlElement? _all;
 
+    // Runs when the selection has other ends, but not when a change of the document moves them.
+    internal Action? Moved { get; init; }
+
+    private (TextAnchor? Anchor, TextAnchor? Focus, HtmlElement? All) _told;
+
     internal bool IsStarted => _all is not null || _first is not null;
+
+    // As a script sees them; null once what Ctrl+A selected is gone.
+    internal (TextAnchor Anchor, TextAnchor Focus)? Ends =>
+        _all is { } all
+            ? DomBindings.RootOf(all) is HtmlDocument
+                ? (new TextAnchor(all, -1), new TextAnchor(all, -1, all.LastChild))
+                : null
+            : _anchor is { } anchor && _focus is { } focus
+                ? (anchor, focus)
+                : null;
+
+    // The user goes on from there by characters.
+    internal void Select(TextAnchor anchor, TextAnchor focus)
+    {
+        Forget();
+        _first = _last = _anchor = anchor;
+        _focus = focus;
+        Tell();
+    }
+
+    private void Tell()
+    {
+        (TextAnchor?, TextAnchor?, HtmlElement?) now = (_anchor, _focus, _all);
+        if (now == _told)
+            return;
+        _told = now;
+        Moved?.Invoke();
+    }
 
     internal bool IsEmpty => Range() is not { } range || range.Start == range.End;
 
     // A click selects nothing yet, a double click the word and a triple click the paragraph.
     internal void Begin(TextPlace place, int clicks)
     {
-        Clear();
-        if (Resolve(place.At) is not { } at)
-            return;
-        _clicks = clicks;
-        (_first, _last) = Around(place, at) is var (start, end)
-            ? (TextAnchor.Of(start), TextAnchor.Of(end))
-            : (place.At, place.At);
-        (_anchor, _focus) = (_first, _last);
+        Forget();
+        if (Resolve(place.At) is { } at)
+        {
+            _clicks = clicks;
+            (_first, _last) = Around(place, at) is var (start, end)
+                ? (TextAnchor.Of(start), TextAnchor.Of(end))
+                : (place.At, place.At);
+            (_anchor, _focus) = (_first, _last);
+        }
+        Tell();
     }
 
     // Goes on to another place, from the far edge of what the selection began with.
@@ -58,7 +93,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
             return;
         if (_all is { } all && Within(all) is { } whole)
         {
-            Clear();
+            Forget();
             _first = _last = TextAnchor.Of(whole.Start);
         }
         if (
@@ -78,15 +113,23 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
             (_anchor, _focus) = (_first, _last);
         else
             (_anchor, _focus) = (_first, unit is { } after ? TextAnchor.Of(after.End) : place.At);
+        Tell();
     }
 
     internal void SelectAll(HtmlElement root)
     {
-        Clear();
+        Forget();
         _all = root;
+        Tell();
     }
 
     internal void Clear()
+    {
+        Forget();
+        Tell();
+    }
+
+    private void Forget()
     {
         _anchor = _focus = _first = _last = null;
         _all = null;
@@ -97,17 +140,19 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     internal void Invalidate() => _order = null;
 
     // A script gave a text other characters: an end inside it goes to its start.
-    internal void TextChanged(HtmlTextNode text) =>
-        Move(end => ReferenceEquals(end.Node, text) && end.Offset > 0 ? end with { Offset = 0 } : end);
+    internal void TextChanged(HtmlTextNode text) => Move(end => AfterChange(end, text));
+
+    internal static TextAnchor AfterChange(TextAnchor end, HtmlTextNode text) =>
+        ReferenceEquals(end.Node, text) && end.Offset > 0 ? end with { Offset = 0 } : end;
 
     // A text takes the characters of the one after it behind a length of others: an end in that one or between the two goes
     // along.
-    internal void TextJoined(HtmlTextNode text, int length, HtmlTextNode next) =>
-        Move(end =>
-            ReferenceEquals(end.Node, next) ? new TextAnchor(text, length + end.Offset)
-            : ReferenceEquals(end.Previous, text) ? new TextAnchor(text, length)
-            : end
-        );
+    internal void TextJoined(HtmlTextNode text, int length, HtmlTextNode next) => Move(end => AfterJoin(end, text, length, next));
+
+    internal static TextAnchor AfterJoin(TextAnchor end, HtmlTextNode text, int length, HtmlTextNode next) =>
+        ReferenceEquals(end.Node, next) ? new TextAnchor(text, length + end.Offset)
+        : ReferenceEquals(end.Previous, text) ? new TextAnchor(text, length)
+        : end;
 
     // A node left a parent, where it stood after a sibling, or first.
     internal void NodeRemoved(HtmlNode parent, HtmlNode? previous)

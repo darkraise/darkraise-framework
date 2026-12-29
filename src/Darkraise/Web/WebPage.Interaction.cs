@@ -523,7 +523,7 @@ public sealed partial class WebPage
     {
         ClearInteraction();
         _find?.Forget();
-        _selection = new TextSelection(load.Document, load.Styles, _options.RunsScripts);
+        _selection = new TextSelection(load.Document, load.Styles, _options.RunsScripts) { Moved = SelectionMoved };
         load.Styles.Context.IsChecked = IsCheckedNow;
         load.Styles.Context.IsIndeterminate = IsIndeterminateNow;
         load.Styles.Context.IsModal = IsModalNow;
@@ -593,6 +593,7 @@ public sealed partial class WebPage
         _groupStates.Clear();
         _activatedAt = null;
         _alertsShown = 0;
+        ClearRequests();
         ClearEvents();
         _scrolled = new(ReferenceEqualityComparer.Instance);
         StopGlides();

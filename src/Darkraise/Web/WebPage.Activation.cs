@@ -37,7 +37,7 @@ public sealed partial class WebPage
 
     // The script waits until the user closes the message. The host's message box may run a message loop: what reaches the
     // page from there waits for the script to end (Hold), and the time counts against nobody.
-    private void ShowAlert(Load page, string message)
+    private T Show<T>(Load page, Func<T> message, T cancelled)
     {
         if (_alertsShown >= MaxAlerts)
         {
@@ -46,12 +46,13 @@ public sealed partial class WebPage
                 $"The page showed {MaxAlerts} messages in a row: the rest are left out.",
                 page.FileName
             );
-            return;
+            return cancelled;
         }
         _alertsShown++;
         TimeSpan start = _host.Now;
-        _host.ShowAlert(message);
+        T answer = message();
         _engine?.Exclude(_host.Now - start);
+        return answer;
     }
 
     private bool HasActivation => _activatedAt is { } at && _host.Now - at <= ActivationLifetime;
@@ -89,6 +90,7 @@ public sealed partial class WebPage
     {
         _activatedAt = _inputAt ?? _host.Now;
         _alertsShown = 0;
+        _printAsked = false;
         _cancelSpent = false;
     }
 
@@ -134,7 +136,10 @@ public sealed partial class WebPage
 
     private void Leave()
     {
-        if (_inputs > 0 || _leaving is not { } leaving)
+        if (_inputs > 0)
+            return;
+        AskHost();
+        if (_leaving is not { } leaving)
             return;
         _leaving = null;
         if (!IsLive(leaving.Page))
@@ -431,6 +436,7 @@ public sealed partial class WebPage
         (float X, float Y) now = (box.ScrollX, box.ScrollY);
         _scrolled[element] = now;
         _paintDirty |= now != before;
+        _sought = null;
         return true;
     }
 
