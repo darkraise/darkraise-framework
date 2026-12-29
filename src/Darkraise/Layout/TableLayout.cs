@@ -976,19 +976,8 @@ internal static class TableLayout
         LayoutBox box = cell.Box;
         float bp = BorderOf(box).Horizontal + PaddingOf(box, width).Horizontal;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
-        cell.Baseline = Align(box) == "baseline" ? BlockLayout.FirstBaseline(box, context) ?? InFlowBottom(box) : null;
-    }
-
-    // Floats alone give a cell no baseline.
-    private static float? InFlowBottom(LayoutBox cell)
-    {
-        if (!cell.HoldsFloats)
-            return cell.ContentTop + cell.ContentExtent;
-        float? bottom = null;
-        foreach (LayoutBox child in cell.Children)
-            if (child is { IsFloat: false, IsOutOfFlow: false })
-                bottom = Math.Max(bottom ?? cell.ContentTop, child.Y + child.Height);
-        return bottom;
+        cell.Baseline =
+            Align(box) == "baseline" ? BlockLayout.FirstBaseline(box, context) ?? box.ContentTop + box.ContentExtent : null;
     }
 
     // Row heights: a row's specified height, its cells' heights, and its baseline-aligned cells' ascent and descent
@@ -1012,9 +1001,14 @@ internal static class TableLayout
         {
             if (cell.RowSpan != 1)
                 continue;
-            float needed = cell.Baseline is { } baseline
-                ? baselines[cell.Row]!.Value - baseline + cell.Box.Height
-                : cell.Box.Height;
+            LayoutBox box = cell.Box;
+            float needed = box.Height;
+            // Moved down to the baseline, a cell needs room for its content, not for the height it asks for.
+            if (cell.Baseline is { } baseline)
+            {
+                float filled = box.ContentTop + box.ContentExtent + box.Padding.Bottom + box.Border.Bottom;
+                needed = Math.Max(needed, baselines[cell.Row]!.Value - baseline + filled);
+            }
             heights[cell.Row] = Math.Max(heights[cell.Row], needed);
         }
         own = [.. heights];

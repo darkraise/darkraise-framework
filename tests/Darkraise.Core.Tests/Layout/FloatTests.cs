@@ -198,7 +198,16 @@ public sealed class FloatTests
         "<div style='display:table-cell'><i style='float:left'>x</i></div><div style='display:table-cell;height:48px'>x</div>",
         "0 0 800 48, 0 0 16.02 48, 0 0 16.02 16, 16.02 0 16.02 48"
     )]
-    public void Floats_give_a_cell_no_baseline(string html, string expected) => FuzzedLayoutTests.MatchesChrome(html, expected);
+    [InlineData(
+        "<div style='display:table-cell'>x</div><div style='display:table-cell'><i style='float:right'>x</i></div>",
+        "0 0 800 19, 0 0 16.02 19, 16.02 0 16.02 19, 16.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<table><tr><td style='padding:0;vertical-align:baseline'><i style='float:left;height:60px'>x</i><td style='padding:11px;vertical-align:baseline'>x</table>",
+        "0 0 800 78, 0 0 60.03 78, 2 2 56.03 74, 2 2 56.03 74, 2 2 16.02 74, 2 2 16.02 60, 20.02 2 38.02 74"
+    )]
+    public void The_bottom_of_its_floats_is_the_baseline_of_a_cell_without_lines(string html, string expected) =>
+        FuzzedLayoutTests.MatchesChrome(html, expected);
 
     [Theory]
     [InlineData("<i id=x style='float:left'>", "left none block")]
