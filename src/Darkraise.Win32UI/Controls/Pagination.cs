@@ -1,12 +1,13 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Globalization;
+using Darkraise.Win32UI.Automation.Providers;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class Pagination : Control
+public class Pagination : Control, IAutomationFragmentSource
 {
     public Pagination()
     {
@@ -371,8 +372,11 @@ public class Pagination : Control
     {
         if (_hoveredIndex < 0 || _hoveredIndex >= _cells.Count)
             return;
+        Activate(_cells[_hoveredIndex]);
+    }
 
-        var cell = _cells[_hoveredIndex];
+    private void Activate(Cell cell)
+    {
         switch (cell.Kind)
         {
             case CellKind.First when _currentPage > 1:
@@ -428,6 +432,48 @@ public class Pagination : Control
             _hoveredIndex = -1;
             Invalidate();
         }
+    }
+
+    // ── Automation ──
+
+    /// <summary>
+    /// One Button per cell but the ellipsis. A cell's key is its kind and page, so the Previous and Next buttons,
+    /// and a page button that stays in view, keep their identity while the visible pages move.
+    /// </summary>
+    IReadOnlyList<AutomationFragment> IAutomationFragmentSource.GetAutomationFragments()
+    {
+        int size = CellSize;
+        int stride = size + CellGap;
+        var box = LocalContentBox();
+        int rowTop = box.Y + (box.Height - size) / 2;
+        var fragments = new List<AutomationFragment>(_cells.Count);
+        for (int i = 0; i < _cells.Count; i++)
+        {
+            var cell = _cells[i];
+            if (cell.Kind == CellKind.Ellipsis)
+                continue;
+            string name = cell.Kind switch
+            {
+                CellKind.First => "First",
+                CellKind.Prev => "Previous",
+                CellKind.Next => "Next",
+                CellKind.Last => "Last",
+                _ => cell.Page.ToString(CultureInfo.CurrentCulture),
+            };
+            fragments.Add(
+                new AutomationFragment(
+                    ((int)cell.Kind << 24) | cell.Page,
+                    UiaProviderIds.ButtonControlType,
+                    name,
+                    new Rectangle(box.X + i * stride, rowTop, size, size),
+                    AutomationPatterns.Invoke,
+                    Invoke: () => Activate(cell),
+                    IsSelected: null,
+                    Select: null
+                )
+            );
+        }
+        return fragments;
     }
 
     // ── Keyboard ──

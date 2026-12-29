@@ -55,6 +55,25 @@ public class FocusScopeTests
         Assert.Equal(a, router.FocusedControl);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PushFocusScope_ShowsTheRingOnlyWhenAKeyOpenedTheScope(bool byKeyboard)
+    {
+        var window = NewWindow();
+        var router = Wire(window);
+        var scope = new ContainerControl { OwnerWindow = window, IsVisualNode = true };
+        var first = new FocusProbe();
+        scope.Add(first);
+        if (byKeyboard)
+            router.MarkKeyboardInput();
+
+        router.PushFocusScope(scope);
+
+        Assert.Equal(first, router.FocusedControl);
+        Assert.Equal(byKeyboard, first.IsFocusVisible);
+    }
+
     [Fact]
     public void PushFocusScope_ScopeRootItselfFocusable_BecomesInitialFocus()
     {

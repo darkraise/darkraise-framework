@@ -123,6 +123,10 @@ public class AppShell : ContainerControl
         BuildSidebar(pages);
         _content.Bind(conductor);
         conductor.PropertyChanged += OnConductorChanged;
+        // A custom view binds the shell itself instead of going through AppShellView; without this its view
+        // model's NavigateAsync would do nothing.
+        if (conductor is Mvvm.AppShellViewModel shellViewModel)
+            shellViewModel.Navigator = NavigateAsync;
         BuildLayout();
     }
 
@@ -133,6 +137,9 @@ public class AppShell : ContainerControl
             Log?.Warning($"AppShell.Navigate: unknown page key '{key}'");
             return;
         }
+        if (key != CurrentPageKey && _conductor is Mvvm.AppShellViewModel shellViewModel
+            && !await shellViewModel.CanNavigateAsync(CurrentPageKey, key))
+            return;
         if (!_screens.TryGetValue(key, out var screen))
         {
             screen = page.ScreenFactory is not null
@@ -203,8 +210,15 @@ public class AppShell : ContainerControl
         {
             var catKey = page.Category ?? string.Empty;
             if (!sections.TryGetValue(catKey, out var section))
+            {
                 section = sections[catKey] = Section(page.Category);
+                // A UI Automation client finds the navigation by these ids, so they follow the page keys and
+                // categories rather than the visible labels.
+                section.ListAutomationId = "nav.section." + (page.Category is null ? "main" : AutomationSlug(page.Category));
+                section.ListAutomationName ??= "Navigation";
+            }
             var item = section.AddItem(page.Icon, page.Label);
+            item.AutomationId = "nav." + page.Key;
             if (page.Badge is { Length: > 0 } badge)
                 item.Trailing = new Badge { Text = badge, Size = Badge.BadgeSize.Sm };
             var k = page.Key;
@@ -212,6 +226,9 @@ public class AppShell : ContainerControl
             _items[k] = item;
         }
     }
+
+    private static string AutomationSlug(string text) =>
+        string.Join('-', text.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     private void BuildLayout()
     {

@@ -100,6 +100,40 @@ internal static class MenuRendering
         return -1;
     }
 
+    /// <summary>
+    /// One MenuItem part per row but the separators, keyed by row index. An enabled leaf runs
+    /// <paramref name="activate"/>, queued like a click; a disabled row or a submenu parent has no Invoke.
+    /// </summary>
+    public static IReadOnlyList<Automation.Providers.AutomationFragment> AutomationFragments(
+        IReadOnlyList<MenuItem> items,
+        Func<int, Layout.Rectangle> bounds,
+        Action<int> activate
+    )
+    {
+        var fragments = new List<Automation.Providers.AutomationFragment>(items.Count);
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (item.IsSeparator)
+                continue;
+            int index = i;
+            bool invokable = item.IsEnabled && !item.HasChildren;
+            fragments.Add(
+                new Automation.Providers.AutomationFragment(
+                    i,
+                    Automation.Providers.UiaProviderIds.MenuItemControlType,
+                    item.Text,
+                    bounds(i),
+                    invokable ? Automation.Providers.AutomationPatterns.Invoke : Automation.Providers.AutomationPatterns.None,
+                    invokable ? () => activate(index) : null,
+                    IsSelected: null,
+                    Select: null
+                )
+            );
+        }
+        return fragments;
+    }
+
     /// <summary>Top Y of the row at <paramref name="index"/> with rows starting at <paramref name="startY"/>.</summary>
     public static int ItemTop(IReadOnlyList<MenuItem> items, int index, int startY)
     {

@@ -23,6 +23,18 @@ public class AlertTests
     }
 
     [Fact]
+    public void MeasureOverride_ReservesTheBorderAroundTheDescription()
+    {
+        const string text = "Nothing moves automatically. Preview, then apply.";
+        var alert = new Alert { Title = "Review", Description = text, Variant = SemanticVariant.Info };
+
+        int height = alert.MeasureOverride(new Size(800, 400)).Height;
+
+        float line = Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(text, ThemeManager.Current.FontSizeSm).Height;
+        Assert.True(height - alert.Padding.Vertical - 2 - 22 >= line, $"{height} px leaves less than the {line} px line");
+    }
+
+    [Fact]
     public void Constructor_ReadsSpacingTokens_NotHardcodedLiterals()
     {
         // Regression: Padding(16, 12) and the StackLayout gap of 4 used to be raw literals that

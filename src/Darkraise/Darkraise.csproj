@@ -46,4 +46,9 @@
     <InternalsVisibleTo Include="darkraise-core-tests" />
     <InternalsVisibleTo Include="darkraise-memory-probe" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The XHTML entity sets the EPUB checker parses content with, served by XhtmlEntities instead of the network. -->
+    <EmbeddedResource Include="Documents/Epub/Checking/Entities/*.ent;Documents/Epub/Checking/Entities/*.dtd" LogicalName="Darkraise.Documents.Epub.Checking.Entities.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

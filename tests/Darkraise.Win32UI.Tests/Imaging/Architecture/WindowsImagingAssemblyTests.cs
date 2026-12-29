@@ -32,10 +32,12 @@ public sealed class WindowsImagingAssemblyTests
         "mfreadwrite", // MediaFoundationAudioDecoder's source reader
         "ole32",
         "oleacc",
+        "oleaut32",
         "powrprof",
         "shcore",
         "shell32",
         "shlwapi",
+        "uiautomationcore",
         "user32",
         "uxtheme",
         "winmm",

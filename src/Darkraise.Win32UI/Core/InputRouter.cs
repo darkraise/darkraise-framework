@@ -815,6 +815,9 @@ internal sealed partial class InputRouter
     /// <summary>Remove <paramref name="overlay"/> from the Esc-dismissal stack. A no-op if it isn't on it.</summary>
     internal void PopOverlay(IDismissibleOverlay overlay) => _openOverlays.Remove(overlay);
 
+    /// <summary>The open overlays, most recently opened last.</summary>
+    internal IReadOnlyList<IDismissibleOverlay> OpenOverlays => _openOverlays;
+
     /// <summary>
     /// Close every open overlay at once, newest first, and empty the Esc stack: the window is being destroyed, so
     /// nothing may wait for a leave animation. The stack is emptied before the walk, so an overlay that pops itself
@@ -912,8 +915,10 @@ internal sealed partial class InputRouter
             return;
         _focusScopes.Add((scope, FocusedControl, false));
         var initial = initialFocus ?? FocusManager.GetNextFocusable(scope, null, false);
+        // Ring visibility follows the input that opened the scope (§6), as PopFocusScope's restore does:
+        // a dialog opened with a key shows where its focus landed, one opened with the pointer does not.
         if (initial is not null)
-            SetFocus(initial);
+            SetFocus(initial, focusVisible: _lastInputWasKeyboard);
     }
 
     /// <summary>
@@ -1316,6 +1321,7 @@ internal sealed partial class InputRouter
             control.IsFocused = true;
             control.IsFocusVisible = focusVisible;
             control.OnGotFocus();
+            Automation.Providers.AutomationEvents.FocusChanged(control);
             // Keyboard focus may land on a control scrolled out of view; a click can only land on one in view.
             if (focusVisible)
                 for (var ancestor = control.Parent; ancestor is not null; ancestor = ancestor.Parent)
