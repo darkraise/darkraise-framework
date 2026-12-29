@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Fbx;
+using Darkraise.Models.Gltf;
 using Darkraise.Models.Polygons;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
@@ -63,6 +64,7 @@ public static class PolygonMeshReadTarget
                 "src/Darkraise/Models/Painting/TextureLayout.cs",
                 "src/Darkraise/Models/Rendering/ModelBounds.cs",
                 "src/Darkraise/Models/Rendering/ModelCamera.cs",
+                "src/Darkraise/Models/Rendering/SoftwareRenderer.cs",
                 "src/Darkraise/Models/Rendering/SoftwareTexture.cs",
                 "src/Darkraise/Models/Rendering/SrgbEncoding.cs",
                 "src/Darkraise/Models/Wavefront/ObjTriangulator.cs",
@@ -83,6 +85,7 @@ public static class PolygonMeshReadTarget
                 "src/Darkraise/Models/ModelLimits.cs",
                 "src/Darkraise/Models/ModelReadOptions.cs",
                 "src/Darkraise/Models/ModelExceptions.cs",
+                "src/Darkraise/Models/Gltf/GlbWriter.cs",
                 "src/Darkraise/IO/ByteSource.cs",
                 "src/Darkraise/IO/IByteSource.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
@@ -135,6 +138,7 @@ public static class PolygonMeshReadTarget
         using var fbx = new MemoryStream();
         FbxWriter.Write(mesh, fbx, token);
         HoldFbx(mesh, fbx.ToArray(), token);
+        GlbWriter.Write(mesh.ToModel(token), Stream.Null, cancellationToken: token);
         // Last, for it refuses a mesh whose faces make more corners as triangles than are allowed.
         _ = PolygonModel.Open(mesh.ToModel(token), mesh.Name, limits, cancellationToken: token);
     }

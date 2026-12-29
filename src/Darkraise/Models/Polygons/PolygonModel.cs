@@ -286,10 +286,15 @@ public static class PolygonModel
         /// <summary>A colour whose numbers a mesh file takes; what is no number becomes 1.</summary>
         private static Vector4 Within(Vector4 colour, float least, float most)
         {
-            return new Vector4(One(colour.X), One(colour.Y), One(colour.Z), One(colour.W));
-
-            float One(float value) => float.IsNaN(value) ? 1 : Math.Clamp(value, least, most);
+            return new Vector4(
+                One(colour.X, least, most),
+                One(colour.Y, least, most),
+                One(colour.Z, least, most),
+                One(colour.W, least, most)
+            );
         }
+
+        private static float One(float value, float least, float most) => float.IsNaN(value) ? 1 : Math.Clamp(value, least, most);
 
         /// <summary>
         /// Finds the point of each vertex that a face with a surface has; vertices on one place share it, over all meshes. What
@@ -456,7 +461,11 @@ public static class PolygonModel
                 new PolygonMaterial(name, colour.AsVector3())
                 {
                     ColourPicture = PictureOf(material.BaseColorTexture, 1),
-                    NormalPicture = PictureOf(material.NormalTexture, material.NormalScale),
+                    // A reader may have made infinity of a number that no single one can hold.
+                    NormalPicture = PictureOf(
+                        material.NormalTexture,
+                        One(material.NormalScale, -PolygonMeshFile.Largest, PolygonMeshFile.Largest)
+                    ),
                 }
             );
             return _materialOf[key] = _materials.Count - 1;

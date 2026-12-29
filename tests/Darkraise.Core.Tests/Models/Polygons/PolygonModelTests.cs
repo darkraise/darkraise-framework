@@ -131,6 +131,28 @@ public sealed class PolygonModelTests
         Assert.Equal(new Vector2(0, 1), again.Meshes[0].Primitives[0].TexCoords[0].Span[0]);
     }
 
+    [Theory]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    [InlineData(float.NaN)]
+    public void AStrengthThatIsNoNumber_CanStillBeWritten(float strength)
+    {
+        var model = new Model
+        {
+            Nodes = [new ModelNode { Mesh = 0 }],
+            SceneRoots = [0],
+            Meshes = [new ModelMesh { Primitives = [Triangle(material: 0)] }],
+            Images = [new ModelImage { Data = Bumps }],
+            Textures = [new ModelTexture(0, TextureSampler.Default)],
+            Materials = [new ModelMaterial { NormalTexture = new TextureSlot(0, 0), NormalScale = strength }],
+        };
+
+        PolygonMesh mesh = PolygonModel.Open(model);
+
+        Assert.True(float.IsFinite(mesh.Materials[0].NormalPicture!.Strength));
+        Darkraise.Models.Gltf.GlbWriter.Write(mesh.ToModel(), Stream.Null);
+    }
+
     [Fact]
     public void AFaceThatHasAPlaceTwice_IsLeftOut_AndOneAtLeastIsNeeded()
     {

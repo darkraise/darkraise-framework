@@ -329,6 +329,8 @@ public static class SurfaceBake
     /// <summary>The mesh that gets the pictures, as it lies on them.</summary>
     private sealed class Sheet
     {
+        private const float FarthestWeight = 1e6f;
+
         private readonly int _size;
         private readonly Triangles _of;
         private readonly Vector2[] _texels;
@@ -389,6 +391,10 @@ public static class SurfaceBake
         public Place At(int triangle, Vector2 texel)
         {
             Vector3 weights = Weights(triangle, texel);
+            Vector3 far = Vector3.Abs(weights);
+            // A sliver has next to no area on the sheet, and its weights there may be no numbers.
+            if (!(MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= FarthestWeight))
+                weights = new Vector3(1 / 3f);
             int a = triangle * 3;
             Vector3 normal = Between(_of.Normals, a, weights);
             Vector4 tangent = (_tangents[a] * weights.X) + (_tangents[a + 1] * weights.Y) + (_tangents[a + 2] * weights.Z);

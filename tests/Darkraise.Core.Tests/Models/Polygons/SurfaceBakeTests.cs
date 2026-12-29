@@ -56,6 +56,20 @@ public sealed class SurfaceBakeTests
         static Vector3 Lean(float x) => Vector3.Normalize(new Vector3(x, 0, 1));
     }
 
+    [Theory]
+    [InlineData(1e6f, 1e-42f, 64)]
+    [InlineData(1e4f, 1e-38f, 1024)]
+    public void ASliverOnTheSheet_IsBakedToo(float far, float near, int size)
+    {
+        // Next to no area, so that where a dot lies in it is no number.
+        PolygonMesh mesh = Of([new(0, 0, 0), new(1, 0, 0.3f), new(0, 1, 0.7f)], [0, 1, 2])
+            .With(uvs: [new PolygonLayer<Vector2>("UVMap", new Vector2[] { new(0, 1), new(far, 1 - far), new(near, 1) })]);
+
+        BakedPictures baked = SurfaceBake.Of(mesh, mesh, new BakeStep("", size));
+
+        Assert.Equal(size * size * 4, Pixels(baked.Normals).Length);
+    }
+
     [Fact]
     public void AFlatSource_GivesAFlatMap()
     {
