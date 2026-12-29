@@ -185,6 +185,54 @@ public sealed class AnimateStepTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(0.15)]
+    [InlineData(-0.05)]
+    public void AFootThatIsUnderItsHip_LiftsItsShinStraightBack_HoweverWideTheFigureStands(double wide)
+    {
+        PolygonSkin narrow = new TwoLegs().Skin();
+        PolygonMesh mesh = TwoLegs.Body(
+            new PolygonSkin
+            {
+                Armature = narrow.Armature,
+                Weights = narrow.Weights,
+                Bones =
+                [
+                    .. narrow.Bones.Select(bone =>
+                        bone.Name.EndsWith("Foot", StringComparison.Ordinal)
+                        || bone.Name.EndsWith("ToeBase", StringComparison.Ordinal)
+                            ? bone with
+                            {
+                                Place = bone.Place + new Vector3(Math.Sign(bone.Place.X) * (float)wide, 0, 0),
+                            }
+                            : bone
+                    ),
+                ],
+            }
+        );
+        PoseKey Key(double at, double left, double right) =>
+            new(at)
+            {
+                Feet =
+                [
+                    new("Left", new PoseFoot(new Vector3(0, 0.4f, 0.4f), 60) { Under = left }),
+                    new("Right", new PoseFoot(default, 0) { Under = right }),
+                ],
+            };
+
+        PolygonClip clip = new AnimateStep("made", 1, [Key(0, 1, 0), Key(1, 0, 0.5)]).Run(mesh).Clips.Single();
+
+        Double3[] left = Way(mesh, clip, "LeftFoot");
+        Double3[] right = Way(mesh, clip, "RightFoot");
+        Assert.Equal(0.1, left[0].X, 4);
+        Assert.Equal(0.1 + wide, left[^1].X, 4);
+        Assert.Equal(-0.1 - wide, right[0].X, 4);
+        Assert.Equal(-0.1 - (wide / 2), right[^1].X, 4);
+        // From the front the shin hangs from the knee and does not swing outwards.
+        Assert.InRange(left[0].X - Way(mesh, clip, "LeftLeg")[0].X, -0.06, 0.001);
+    }
+
+    [Theory]
     [InlineData(1, 30, "LeftToeBase")]
     [InlineData(1, 60, "LeftToeBase")]
     [InlineData(0.5, -25, "LeftFoot")]
@@ -276,6 +324,56 @@ public sealed class AnimateStepTests
             (Way(mesh, work.Mesh.Clips[1], "LeftLeg")[15] - Way(mesh, work.Mesh.Clips[1], "LeftUpLeg")[15]).Length(),
             4
         );
+    }
+
+    [Fact]
+    public void AMovedClipWithoutFingers_ClosesTheHandsAsTheTypedOneDoes()
+    {
+        PolygonSkin skin = WithThumbs(new TwoLegs(ArmsDown: 45).Skin());
+        PolygonMesh mesh = TwoLegs.Mesh(skin);
+        ClipSource bare = new TwoLegs(ArmsDown: 20, HasFingers: false).Clip(
+            3,
+            (role, frame) => role == "LeftArm" ? DoubleTurn.About('x', 30 * frame) : null
+        );
+        ClipSource handed = new TwoLegs(ArmsDown: 20).Clip(3, (_, _) => null);
+
+        PolygonClip closed = new ClipStep(bare, "a", ClipWay.Moved) { Grip = 0.6 }
+            .Run(mesh)
+            .Clips.Single();
+        PolygonClip open = new ClipStep(bare, "a", ClipWay.Moved).Run(mesh).Clips.Single();
+        PolygonClip typed = new AnimateStep(
+            "b",
+            1,
+            [.. ((double[])[0, 1]).Select(at => new PoseKey(at) { Grip = [new("Left", 0.6), new("Right", 0.6)] })]
+        )
+            .Run(mesh)
+            .Clips.Single();
+
+        foreach (string side in FigureBones.Sides)
+        {
+            foreach (string finger in (string[])["HandMiddle1", "HandMiddle3", "HandThumb1"])
+            {
+                (int hand, int bone) = (skin.Number(side + "Hand"), skin.Number(side + finger));
+                for (int frame = 0; frame < 3; frame++)
+                    Assert.InRange((OnHand(closed, frame, hand, bone) * OnHand(typed, 0, hand, bone).Back).Angle, 0, 0.05);
+                Assert.DoesNotContain(open.Motions, motion => motion.Bone == bone);
+            }
+        }
+
+        // Fingers that the clip has are its own.
+        PolygonClip own = new ClipStep(handed, "a", ClipWay.Moved).Run(mesh).Clips.Single();
+        PolygonClip same = new ClipStep(handed, "a", ClipWay.Moved) { Grip = 1 }
+            .Run(mesh)
+            .Clips.Single();
+        Assert.Equal(own.Motions.Select(motion => motion.Bone), same.Motions.Select(motion => motion.Bone));
+        Assert.Throws<MalformedFileException>(() => new ClipStep(bare, "a", ClipWay.AsItIs) { Grip = 1 }.Run(mesh));
+
+        DoubleTurn OnHand(PolygonClip clip, int frame, int hand, int bone)
+        {
+            var frames = new ClipFrames(skin, clip);
+            frames.Take(frame);
+            return frames.Turns[hand].Back * frames.Turns[bone];
+        }
     }
 
     [Theory]
@@ -419,7 +517,7 @@ public sealed class AnimateStepTests
                     """
                     { "do": "animate", "as": "wave", "seconds": 1.2, "bones": { "Head": "Head" }, "keys": [
                       { "at": 0, "hips": [0, -0.06, 0], "turn": { "spine": [4, 0, -12] }, "aim": { "LeftArm": [0.4, 0, 0.8] },
-                        "feet": { "Left": { "at": [0, 0, 0.1], "pitch": 5 }, "Right": {} }, "grip": { "Left": 0.8 } },
+                        "feet": { "Left": { "at": [0, 0, 0.1], "pitch": 5, "under": 0.5 }, "Right": {} }, "grip": { "Left": 0.8 } },
                       { "at": 0.4 }] }
                     """
                 )
@@ -429,7 +527,7 @@ public sealed class AnimateStepTests
         PoseKey key = step.Keys[0];
         Assert.Equal(new Vector3(0, -0.06f, 0), key.Hips);
         Assert.Equal(KeyValuePair.Create("spine", new Vector3(4, 0, -12)), Assert.Single(key.Turn));
-        Assert.Equal(new PoseFoot(new(0, 0, 0.1f), 5), key.Feet[0].Value);
+        Assert.Equal(new PoseFoot(new(0, 0, 0.1f), 5) { Under = 0.5 }, key.Feet[0].Value);
         Assert.Equal(default, key.Feet[1].Value);
         byte[] once = Write(new PolygonMeshFile(mesh, [step]));
         Assert.Equal(once, Write(PolygonMeshFile.Read(once)));
@@ -460,6 +558,11 @@ public sealed class AnimateStepTests
             "steps[0].keys[0].grip.Left: 1.1 is out of range",
             "",
             "{ \"at\": 0, \"grip\": { \"Left\": 1.1 } }, { \"at\": 1 }"
+        );
+        Refused(
+            "steps[0].keys[0].feet.Left.under: 1.1 is out of range",
+            "",
+            "{ \"at\": 0, \"feet\": { \"Left\": { \"under\": 1.1 } } }, { \"at\": 1 }"
         );
         Refused(
             "steps[0].keys[1]: LeftLeg is moved by where its foot is",

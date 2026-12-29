@@ -306,8 +306,10 @@ another figure. The steps for them:
 - `ClipStep` takes the clip of a `ClipSource`: `ClipWay.AsItIs` onto the same skeleton frame for frame, `ClipWay.Moved` onto another
   two-legged figure, whatever its bones are called, however it rests and wherever it looks. Which bone is which comes from the usual
   names (`FigureBones`) or from `Bones`. `Loop` closes one that is to run round.
+  `ClipStep.Grip` closes the hands of a figure with fingers when a moved clip has none.
 - `AnimateStep` makes a clip of a few typed poses (`PoseKey`): shift of the hips, turns, limbs aimed at a direction, feet in
   leg lengths and how far the fingers close. The numbers are shares of the figure, so one file fits every two-legged figure.
+  `PoseFoot.Under` brings a foot under its hip joint, for a run on a figure that stands astride.
 - `GroundStep` puts the soles on the ground and holds a standing foot where it came down, or for a walk on the spot where it has to
   be at that speed. `Lies` is for a figure that falls.
 - `CheckStep` adds a `ClipCheck` to `PolygonWork.Checks`: the seam of a loop, when each foot stands (`StandingMoments`) and how far
@@ -315,8 +317,8 @@ another figure. The steps for them:
 
 `FbxWriter.Write` writes all clips as takes beside the mesh and `FbxWriter.WriteClip` one with the skeleton alone, as Unity takes
 them for a Generic figure. For a Humanoid whose avatar is made from the clip's own file it needs `FbxWriter.WriteHumanoidClip`, which
-puts a speck of skin at each bone. `GlbWriter` writes them with the `Model` of `ToModel()`. A `PolygonView` with a `Clip` and `Moments` draws one picture a moment.
-A file that was saved in the middle of a movement shows its figure so: `PolygonModelOptions.Bound` opens it as its skin was bound.
+puts a speck of skin at each bone. `GlbWriter` writes them with the `Model` of `ToModel()`. A `PolygonView` with a `Clip` and
+`Moments` draws one picture a moment. A file that was saved in the middle of a movement shows its figure so: `PolygonModelOptions.Bound` opens it as its skin was bound.
 
 A step that cannot be done throws `MalformedFileException`, and one past `PolygonLimits` `ModelLimitExceededException`; both name
 the step by its number.

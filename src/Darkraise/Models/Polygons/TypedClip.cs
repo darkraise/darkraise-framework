@@ -16,10 +16,6 @@ internal sealed class TypedClip
     // How often a foot is put on the ground.
     private const int Rounds = 3;
 
-    // How far each joint of a closed hand is bent, in degrees.
-    private static readonly double[] s_curl = [70, 90, 60];
-    private const double Thumb = 30;
-
     private static readonly Double3 s_front = new(0, -1, 0);
 
     private readonly PolygonSkin _skin;
@@ -34,7 +30,7 @@ internal sealed class TypedClip
     private readonly string[] _planted;
     private readonly Dictionary<string, FootSole> _soles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, KeyTrack> _tracks = new(StringComparer.Ordinal);
-    private readonly Dictionary<int, (Double3 Axis, double Degrees)> _curls = [];
+    private readonly Dictionary<int, (Double3 Axis, double Degrees)> _curls;
 
     // How each bone is turned from its rest and where it is, in the frame that is made.
     private readonly DoubleTurn[] _turned;
@@ -60,8 +56,7 @@ internal sealed class TypedClip
         _planted = [.. FigureBones.Sides.Where(side => !_tracks.Keys.Any(track => IsLegOf(side, track)))];
         foreach (string side in _planted)
             _soles.Add(side, FootSole.Of(mesh, _bones[side + FigureBones.Foot], _bones[side + FigureBones.Toe]));
-        foreach (string side in FigureBones.Sides)
-            Curl(side);
+        _curls = FingerCurl.Of(skin, _bones);
         TellMissing();
     }
 
@@ -152,8 +147,10 @@ internal sealed class TypedClip
         Double3 hip = _places[thigh];
         FootSole sole = _soles[side];
         (DoubleTurn whole, DoubleTurn toes) = (Sole(side, at, false), Sole(side, at, true));
+        double under = Track("under." + side)?.At(at).X ?? 0;
         Double3 target =
             Rest(foot)
+            + new Double3(under * (Rest(thigh).X - Rest(foot).X), 0, 0)
             + ((Track("feet." + side)?.At(at) ?? default) * _leg)
             + sole.Rolled(Pitch(side, at), Turn(side + FigureBones.Foot, at));
         double ground = target.Z + sole.Low;
@@ -230,48 +227,6 @@ internal sealed class TypedClip
         return line.Length() > 1e-9 ? line.Unit() : null;
     }
 
-    /// <summary>About which axis each joint of the fingers bends to the palm.</summary>
-    private void Curl(string side)
-    {
-        int hand = _bones[side + FigureBones.Hand];
-        // From the little finger to the first, which is where the thumb is, with palm and fingers a corner of a box.
-        int[] knuckles =
-        [
-            .. FigureBones
-                .Fingers.Skip(1)
-                .Select(finger => _bones[$"{side}{FigureBones.Hand}{finger}1"])
-                .Where(bone => bone >= 0),
-        ];
-        int thumb = _bones[$"{side}{FigureBones.Hand}{FigureBones.Fingers[0]}1"];
-        if (knuckles.Length == 0)
-            return;
-        Double3 ahead = knuckles.Aggregate(default(Double3), (sum, bone) => sum + Rest(bone) - Rest(hand)).Unit();
-        Double3 across =
-            knuckles.Length > 1 ? Rest(knuckles[0]) - Rest(knuckles[^1])
-            : thumb >= 0 ? Rest(thumb) - Rest(knuckles[0])
-            : default;
-        Double3 palm = Double3.Cross(ahead, across).Unit() * (side == "Left" ? 1 : -1);
-        if (palm == default)
-            return;
-        foreach (string finger in FigureBones.Fingers)
-        {
-            bool isThumb = finger == FigureBones.Fingers[0];
-            Double3 line = default;
-            for (int joint = 1; joint <= 3; joint++)
-            {
-                int bone = _bones[$"{side}{FigureBones.Hand}{finger}{joint}"];
-                if (bone < 0)
-                    continue;
-                int next = joint < 3 ? _bones[$"{side}{FigureBones.Hand}{finger}{joint + 1}"] : -1;
-                if (next >= 0)
-                    line = Rest(next) - Rest(bone);
-                Double3 axis = Double3.Cross(line == default ? ahead : line, palm).Unit();
-                if (axis != default)
-                    _curls[bone] = (axis, isThumb ? Thumb : s_curl[joint - 1]);
-            }
-        }
-    }
-
     /// <summary>Tells which of the bones that the keys move the figure does not have; those it cannot do without were refused.</summary>
     private void TellMissing()
     {
@@ -316,6 +271,7 @@ internal sealed class TypedClip
             {
                 Add("feet." + Other(side), Way(foot.At));
                 Add("pitch." + Other(side), new(foot.Pitch, 0, 0));
+                Add("under." + Other(side), new(foot.Under, 0, 0));
             }
 
             foreach ((string side, double grip) in key.Grip)

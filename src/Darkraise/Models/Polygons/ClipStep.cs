@@ -38,6 +38,12 @@ public sealed record ClipStep(ClipSource From, string As, ClipWay Way) : Polygon
     public bool Loop { get; init; }
 
     /// <summary>
+    /// How far the hands are closed whose fingers the clip does not move, 0 to 1: at 0 they stay as they are at rest, which is mostly
+    /// flat. Only for a clip that is <see cref="ClipWay.Moved"/>.
+    /// </summary>
+    public double Grip { get; init; }
+
+    /// <summary>
     /// For bones of the mesh those of the clip that are called otherwise. When the clip is moved, either may also be what a bone is,
     /// such as LeftForeArm.
     /// </summary>
@@ -69,6 +75,8 @@ public sealed record ClipStep(ClipSource From, string As, ClipWay Way) : Polygon
             throw new MalformedFileException(PolygonSkin.None);
         if (mesh.Clips.Any(clip => clip.Name == As))
             throw new MalformedFileException($"the mesh has a clip '{As}' already");
+        if (!(Grip is >= 0 and <= 1) || (Grip > 0 && Way != ClipWay.Moved))
+            throw new MalformedFileException("a grip lies between 0 and 1, and only a clip that is moved has one");
         limits.CheckClips(mesh.Clips.Count + 1);
         PolygonClip taken = Cut(From.Clip);
         long there = mesh.Clips.Sum(clip => clip.BoneFrames);
@@ -82,6 +90,8 @@ public sealed record ClipStep(ClipSource From, string As, ClipWay Way) : Polygon
             ClipWay.Moved => ClipMoved.Put(skin, From, taken, Bones, notes, cancellationToken),
             _ => throw new ArgumentException($"There is no way {Way}."),
         };
+        if (Grip > 0)
+            put = FingerCurl.Close(skin, ClipMoved.BonesOf(skin, From.Skin, Bones), put, Grip, cancellationToken);
         put = put with { Name = As };
         if (Loop)
             put = ClipLoop.Close(skin, put, cancellationToken);

@@ -862,6 +862,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
             if (step.Loop)
                 json.WriteBoolean("loop", true);
+            if (step.Grip > 0)
+                json.WriteNumber("grip", step.Grip);
             json.WriteStartObject("bones");
             foreach ((string ours, string theirs) in step.Bones)
                 json.WriteString(ours, theirs);
@@ -917,6 +919,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                         json.WriteStartObject(side);
                         Three("at", foot.At);
                         json.WriteNumber("pitch", foot.Pitch);
+                        if (foot.Under > 0)
+                            json.WriteNumber("under", foot.Under);
                         json.WriteEndObject();
                     }
                 );
@@ -1669,6 +1673,9 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             _ => throw wayNode.Refuse($"\"{AsItIs}\" or \"{Moved}\" is expected here"),
         };
         string name = ReadNewClip(node.Need("as"), state);
+        double grip = node.Find("grip")?.Number(0, 1) ?? 0;
+        if (grip > 0 && way != ClipWay.Moved)
+            throw node.Need("grip").Refuse($"only a clip whose way is \"{Moved}\" has a grip; this one keeps the fingers it has");
         FileNode from = node.Need("from");
         FileNode? wanted = node.Find("clip");
         (Model model, string path) = state.Open(from, limits, cancellationToken);
@@ -1691,6 +1698,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         {
             Span = node.Find("span") is FileNode span ? ReadSpan(span) : null,
             Loop = node.Find("loop")?.Flag() ?? false,
+            Grip = grip,
             Bones = node.Find("bones") is FileNode bones
                 ?
                 [
@@ -1788,7 +1796,10 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     return new PoseFoot(
                         foot.Find("at") is FileNode at ? Three(at, MostLegs) : default,
                         foot.Find("pitch")?.Number(-180, 180) ?? 0
-                    );
+                    )
+                    {
+                        Under = foot.Find("under")?.Number(0, 1) ?? 0,
+                    };
                 }
             ),
             Grip = All("grip", grip => grip.Number(0, 1)),

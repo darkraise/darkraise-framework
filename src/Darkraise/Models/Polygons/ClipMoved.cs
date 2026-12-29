@@ -115,6 +115,10 @@ internal sealed class ClipMoved
         CancellationToken cancellationToken
     ) => new ClipMoved(skin, source, named, notes).Move(clip, cancellationToken);
 
+    /// <summary>What the bones of the mesh are, as <see cref="Put"/> knows them.</summary>
+    public static FigureBones BonesOf(PolygonSkin skin, PolygonSkin source, IReadOnlyList<KeyValuePair<string, string>> named) =>
+        FigureBones.Of(skin, "the mesh", Said(skin, source, named).Ours);
+
     private PolygonClip Move(PolygonClip clip, CancellationToken cancellationToken)
     {
         int count = _skin.Bones.Count;

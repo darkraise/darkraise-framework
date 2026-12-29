@@ -213,14 +213,24 @@ public sealed class ClipMovedTests
         folder.Write(
             "moved.json",
             text[..text.LastIndexOf('}')]
-                + """, "steps": [{ "do": "clip", "from": "clip.glb", "as": "box", "way": "moved", "bones": { "LeftLeg": "calf_l" } }] }"""
+                + """, "steps": [{ "do": "clip", "from": "clip.glb", "as": "box", "way": "moved", "grip": 0.5, "bones": { "LeftLeg": "calf_l" } }] }"""
         );
 
         var read = PolygonMeshFile.Read(folder.Path("moved.json"));
         PolygonMesh moved = read.Steps[0].Run(read.Mesh);
 
         Assert.Contains("\"way\":\"moved\"", Encoding.UTF8.GetString(Write(read)).Replace(" ", "", StringComparison.Ordinal));
-        Assert.Equal(ClipWay.Moved, Assert.IsType<ClipStep>(read.Steps[0]).Way);
+        ClipStep step = Assert.IsType<ClipStep>(read.Steps[0]);
+        Assert.Equal((ClipWay.Moved, 0.5), (step.Way, step.Grip));
+        folder.Write(
+            "wrong.json",
+            text[..text.LastIndexOf('}')]
+                + """, "steps": [{ "do": "clip", "from": "clip.glb", "as": "box", "way": "as it is", "grip": 0.5 }] }"""
+        );
+        Assert.Contains(
+            "steps[0].grip: only a clip whose way is \"moved\"",
+            Assert.Throws<MalformedFileException>(() => PolygonMeshFile.Read(folder.Path("wrong.json"))).Message
+        );
         PolygonClip direct = Move(mesh.Skin!, source);
         PolygonClip put = Assert.Single(moved.Clips);
         Assert.Equal(direct.Motions.Count, put.Motions.Count);

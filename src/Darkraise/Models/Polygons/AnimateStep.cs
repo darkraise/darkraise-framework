@@ -140,7 +140,9 @@ public sealed record AnimateStep(string As, double Seconds, IReadOnlyList<PoseKe
         static bool IsFinite(PoseKey key) =>
             float.IsFinite((key.Hips ?? default).Length())
             && key.Turn.All(one => float.IsFinite(one.Value.Length()))
-            && key.Feet.All(one => float.IsFinite(one.Value.At.Length()) && double.IsFinite(one.Value.Pitch))
+            && key.Feet.All(one =>
+                float.IsFinite(one.Value.At.Length()) && double.IsFinite(one.Value.Pitch) && one.Value.Under is >= 0 and <= 1
+            )
             && key.Grip.All(one => one.Value is >= 0 and <= 1);
 
         static string Unknown(string what, string role) =>
@@ -191,4 +193,11 @@ public sealed record PoseKey(double At)
 /// its lowest point stays as high as it was.
 /// </param>
 [Experimental("DRMODEL001")]
-public readonly record struct PoseFoot(Vector3 At, double Pitch);
+public readonly record struct PoseFoot(Vector3 At, double Pitch)
+{
+    /// <summary>
+    /// How far the foot has come sideways from its place at rest to right under its hip joint, 0 to 1. Figures stand more or less
+    /// astride; a runner's feet are under the hips, or the shins swing outwards as they are lifted.
+    /// </summary>
+    public double Under { get; init; }
+}

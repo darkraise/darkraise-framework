@@ -106,11 +106,11 @@ public static class PolygonFormat
     internal static readonly string[] BacksKeys = ["do", "offset", "rays", "reach", "poses"];
     internal static readonly string[] SkeletonKeys = ["do", "view", "marks"];
     internal static readonly string[] WeighingKeys = ["do", "bones"];
-    internal static readonly string[] ClipStepKeys = ["do", "from", "clip", "as", "way", "span", "loop", "bones"];
+    internal static readonly string[] ClipStepKeys = ["do", "from", "clip", "as", "way", "span", "loop", "grip", "bones"];
     internal static readonly string[] AnimateKeys = ["do", "as", "use", "seconds", "loop", "mirror", "keys", "bones"];
     internal static readonly string[] TypedClipKeys = ["seconds", "loop", "mirror", "keys"];
     internal static readonly string[] TypedKeys = ["at", "hips", "turn", "aim", "feet", "grip"];
-    internal static readonly string[] PoseFootKeys = ["at", "pitch"];
+    internal static readonly string[] PoseFootKeys = ["at", "pitch", "under"];
     internal static readonly string[] GroundKeys = ["do", "clips", "hold", "speed", "lies", "stands", "bones"];
     internal static readonly string[] CheckKeys = ["do", "clip", "speed"];
     internal static readonly string[] MarkingKeys = ["do", "as", "bones", "below", "by", "materials", "rects", "without"];
@@ -639,6 +639,8 @@ public static class PolygonFormat
           span           [0.2, 1.1], the first and the last second that are taken, each at the nearest frame; all when missing
           loop           true or false: whether it is to run round. One that ends otherwise than it begins gets its first frame
                          behind its last, and what would jump is shared out over its last quarter; false when missing
+          grip           0 to 1, only with "moved": how far the hands are closed whose fingers the clip does not move; 0 when
+                         missing, and they stay as at rest, mostly flat, which looks stiff. 0.4 is a loose hand, 0.8 a fist
           bones          { "a bone of the mesh": "the same in the clip", … }, for those that have another name there. With
                          "moved" also what a bone is, on either side: Hips, Neck, Head, and with Left or Right before each
                          Shoulder, Arm, ForeArm, Hand, UpLeg, Leg, Foot, ToeBase, HandIndex1 to HandIndex3 and so on
@@ -679,6 +681,9 @@ public static class PolygonFormat
                          long the foot is; the toes themselves stay flat up to 35 degrees. So with the toes up the ankle
                          ends up behind and above at: a leg is stretched only by a place well beyond its length, up to 1.4.
                          To pivot a foot that stands, turn it by the third number of its turn beside this
+          under          how far it has come sideways from its place at rest to right under its hip joint, 0 to 1; 0 when
+                         missing, and at counts from there. Figures stand more or less astride: in a run take 1, or the shins
+                         of one that stands wide swing outwards as they are lifted
 
         Step ground: puts clips on the ground, at height 0. Each is lifted or lowered as a whole until its lowest sole touches the
         ground, so a jump stays one. The figure has to look along -Y.
