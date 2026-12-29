@@ -65,4 +65,9 @@ needs them. Custom elements, PDF output, multi-column, subgrid, BigInt, an MCP s
   with their reasons. The comparison still finds a difference from Chrome in about one random document in ten; the causes known
   are in `Layout/README.md`. Fixed after the merge: a CDATA section after text that opens a formatting element again, scripts
   the writer refused or cut wrongly, and stray table parts nested so deep that layout ran out of stack.
+- 2026-12-29: CI on 8c3566c455: the push run is green; in the Windows dispatch (52402182955) the core, Win32UI and editor
+  suites pass. That dispatch ends as cancelled: `data-aot (sqlserver-2025)` ran past its 12 minutes after all its steps had
+  succeeded; the same job passed in the push run. The pixel comparison (52 of 52 variants) and the captures ran one commit set
+  earlier, on 3259f6f0c8. The first runs found a Windows-only address error (`c|/x`), a script checked out with CRLF, a date
+  test bound to Node's time zone data and a missing entry in the internals guard; all fixed.
 - Open for the owner: whether a page may save files (`Blob`, object URLs, `a[download]`).
