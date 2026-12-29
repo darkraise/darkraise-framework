@@ -7,7 +7,6 @@ using Darkraise.Documents.Epub;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Imaging.Codecs;
 using Darkraise.IO;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Documents.Djvu;
 

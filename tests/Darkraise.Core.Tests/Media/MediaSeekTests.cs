@@ -1,6 +1,5 @@
 using Darkraise.IO;
 using Darkraise.Media;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Media;
 

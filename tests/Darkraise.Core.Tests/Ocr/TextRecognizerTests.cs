@@ -3,7 +3,6 @@ using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Ocr;
 using Darkraise.Ocr.Layout;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Ocr;
 

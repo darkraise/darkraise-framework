@@ -9,7 +9,6 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Documents.Comics;
 

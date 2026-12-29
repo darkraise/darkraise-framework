@@ -4,7 +4,6 @@ using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Media.Matroska;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Media;
 

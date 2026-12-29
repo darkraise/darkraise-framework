@@ -6,7 +6,6 @@ using Darkraise.Documents.Epub;
 using Darkraise.Documents.FictionBook;
 using Darkraise.Documents.Kindle;
 using Darkraise.Imaging;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Documents;
 

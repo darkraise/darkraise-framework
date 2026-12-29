@@ -2,7 +2,6 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Ocr;
 using Darkraise.Ocr.Models;
-using Darkraise.Testing;
 using Layers = Darkraise.Tests.Ocr.TinyModel.Layers;
 
 namespace Darkraise.Tests.Ocr;

@@ -3,7 +3,6 @@ using Darkraise.Documents.Djvu;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Documents.Djvu;
 

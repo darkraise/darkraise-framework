@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using Darkraise.Archives.Compression;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Archives;
 

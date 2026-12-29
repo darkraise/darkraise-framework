@@ -4,7 +4,6 @@ using Darkraise.Documents.Djvu;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Documents.Djvu;
 

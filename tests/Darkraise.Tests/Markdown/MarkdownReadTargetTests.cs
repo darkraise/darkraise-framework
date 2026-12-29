@@ -33,6 +33,9 @@ public sealed class MarkdownReadTargetTests
     {
         byte[] seed = File.ReadAllBytes(VerificationAssets.Path($"fuzz/markdown-read/seeds/{name}"));
         AssertPasses(seed, name);
+        // The first byte holds the options; there is nothing after it to damage.
+        if (seed.Length < 2)
+            return;
         var random = new Random(2026);
         for (int i = 0; i < 40; i++)
         {

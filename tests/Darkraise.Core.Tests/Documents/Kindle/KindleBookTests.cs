@@ -6,7 +6,6 @@ using Darkraise.Documents.Epub.Validation;
 using Darkraise.Documents.Kindle;
 using Darkraise.Imaging;
 using Darkraise.IO;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Documents.Kindle;
 

@@ -5,7 +5,6 @@ using Darkraise.Archives;
 using Darkraise.Archives.Reading;
 using Darkraise.Imaging;
 using Darkraise.IO;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Archives;
 

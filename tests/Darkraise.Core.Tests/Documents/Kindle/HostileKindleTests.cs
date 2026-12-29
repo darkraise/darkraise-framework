@@ -5,7 +5,6 @@ using Darkraise.Documents.Kindle;
 using Darkraise.Documents.Kindle.Mobi;
 using Darkraise.Imaging;
 using Darkraise.IO;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.Documents.Kindle;
 

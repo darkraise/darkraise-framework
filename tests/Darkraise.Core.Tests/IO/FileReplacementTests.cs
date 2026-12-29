@@ -1,5 +1,4 @@
 using Darkraise.IO;
-using Darkraise.Testing;
 
 namespace Darkraise.Tests.IO;
 
