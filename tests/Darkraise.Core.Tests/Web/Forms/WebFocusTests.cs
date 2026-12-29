@@ -698,7 +698,8 @@ public sealed class WebFocusTests
         }
     }
 
-    // The page keeps the keys that leave the field; the rest are the editor's, and scroll nothing.
+    // The page keeps the keys that leave the field; the rest are the editor's, and scroll nothing but
+    // for the keys that turn the page.
     [Fact]
     public void Keys_from_the_editor_are_the_editor_s_but_for_tab_enter_and_escape()
     {
@@ -713,7 +714,7 @@ public sealed class WebFocusTests
             Click(page, "#t");
             page.Update();
             FormFieldState field = page.FocusedField!;
-            foreach (string key in new[] { "Backspace", "ArrowLeft", "Home", "PageDown", " ", "x", "ArrowDown", "Escape" })
+            foreach (string key in new[] { "Backspace", "ArrowLeft", "Home", " ", "x", "ArrowDown", "Escape" })
                 Assert.False(Key(page, key), key);
             Assert.False(Key(page, "a", WebModifiers.Control));
             page.Update();

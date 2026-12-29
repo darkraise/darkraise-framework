@@ -185,6 +185,7 @@ public sealed class WebEditorPlacementTests
     [InlineData("compose", true)]
     [InlineData("text", true)]
     [InlineData("undo", false)]
+    [InlineData("edit after undo", true)]
     public void Text_that_reaches_a_hidden_editor_brings_its_field_into_view(string how, bool shows)
     {
         (WebPage page, RecordingEditor editor) = Edited(Field);
@@ -205,6 +206,12 @@ public sealed class WebEditorPlacementTests
                     break;
                 default:
                     Assert.False(Key(page, "z", WebModifiers.Control, 'Z'));
+                    if (!shows)
+                    {
+                        page.SetFieldValue(field, "a", 1);
+                        break;
+                    }
+                    page.DispatchKeyUp(new WebKeyEvent("z", WebModifiers.Control) { KeyCode = 'Z' });
                     page.SetFieldValue(field, "a", 1);
                     break;
             }
@@ -282,5 +289,26 @@ public sealed class WebEditorPlacementTests
 
         Assert.Equal("", Scroll(page, editor, -895));
         Assert.Equal("open t", Scroll(page, editor, -10));
+    }
+
+    // As Chrome 150: a line has no use for the keys that turn the page.
+    [Fact]
+    public void The_page_keys_scroll_the_page_under_the_editor_of_a_line()
+    {
+        (WebPage page, RecordingEditor editor) = Edited(Field);
+        using (page)
+        {
+            Assert.False(Key(page, "PageDown", WebModifiers.Shift, 0x22));
+            Assert.False(Key(page, "PageDown", WebModifiers.Control, 0x22));
+            page.Update();
+            Assert.Equal("", Taken(editor));
+            Assert.True(Key(page, "PageDown", code: 0x22));
+            page.Update();
+            Assert.Equal("hide t", Taken(editor));
+            Assert.True(page.Frame!.ScrollY > 200);
+            Assert.True(Key(page, "PageUp", code: 0x21));
+            page.Update();
+            Assert.Equal("open t", Taken(editor));
+        }
     }
 }

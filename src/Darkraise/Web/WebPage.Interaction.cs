@@ -1317,7 +1317,7 @@ public sealed partial class WebPage
 
     private bool ReleaseKey(WebKeyEvent key)
     {
-        _textBlocked = false;
+        _textBlocked = _editorUndoes = false;
         return _current is { } page && (!FixFocus(page) || !FireKey(page, "keyup", key));
     }
 
@@ -1336,14 +1336,16 @@ public sealed partial class WebPage
         _editorUndoes = false;
         if (_editorOpen is { } edited && edited.Element == _focused)
         {
-            if (!IsEditorHidden)
-                return EditorKey(page, edited, key.Key, shift, control);
-            // Out of its editor's sight a line has no use for the keys that turn the page.
-            _editorUndoes = control && key.KeyCode is 'Z' or 'Y';
-            if (Edits(edited, key))
-                AskEditor(edited);
-            return EditorKey(page, edited, key.Key, shift, control)
-                || key.Key is "PageUp" or "PageDown" && edited.Kind == FormFieldKind.TextField && ScrollKey(key.Key, shift);
+            if (IsEditorHidden)
+            {
+                _editorUndoes = control && key.KeyCode is 'Z' or 'Y';
+                if (Edits(edited, key))
+                    AskEditor(edited);
+            }
+            // A line has no use for the keys that turn the page.
+            if (key is { Key: "PageUp" or "PageDown", Modifiers: WebModifiers.None } && edited.Kind == FormFieldKind.TextField)
+                return ScrollKey(key.Key, shift);
+            return EditorKey(page, edited, key.Key, shift, control);
         }
         if (key.Key == "Tab" && !control)
             return MoveFocus(shift);
