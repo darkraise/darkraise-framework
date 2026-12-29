@@ -1,0 +1,486 @@
+using System.Numerics;
+using Darkraise.Imaging;
+using Darkraise.Models;
+using Darkraise.Models.Building;
+using Darkraise.Models.Polygons;
+using Darkraise.Models.Rigging;
+using Darkraise.Tests.Models.Rigging;
+using static Darkraise.Tests.Models.Polygons.Polygons;
+using BuiltFigures = Darkraise.Tests.Models.Building.Figures;
+
+namespace Darkraise.Tests.Models.Polygons;
+
+/// <summary>Clips made from typed poses.</summary>
+public sealed class AnimateStepTests
+{
+    [Fact]
+    public void AKey_IsMetExactly_AndBetweenTwoNothingGoesPastEither()
+    {
+        PolygonMesh mesh = Mesh(new TwoLegs());
+        PoseKey[] keys = [Turned(0, 0), Turned(0.2, 40), Turned(0.3, 41), Turned(0.8, -20), Turned(1, -20)];
+
+        PolygonClip clip = new AnimateStep("nod", 2, keys).Run(mesh).Clips.Single();
+
+        Assert.Equal(("nod", 30, 61), (clip.Name, clip.Rate, clip.Frames));
+        double[] lean = [.. Turns(mesh, clip, "Head").Select(turn => double.RadiansToDegrees(2 * Math.Atan2(turn.X, turn.W)))];
+        foreach (PoseKey key in keys)
+            Assert.Equal(key.Turn[0].Value.X, lean[(int)Math.Round(key.At * 60)], 3);
+        for (int frame = 1; frame < 61; frame++)
+        {
+            PoseKey next = keys.First(key => key.At * 60 >= frame - 1e-9);
+            PoseKey last = keys.Last(key => key.At * 60 < frame - 1e-9);
+            (double a, double b) = (last.Turn[0].Value.X, next.Turn[0].Value.X);
+            Assert.InRange(lean[frame], Math.Min(a, b) - 1e-3, Math.Max(a, b) + 1e-3);
+            // It goes on the way of its two keys, never back.
+            Assert.True((b - a) * (lean[frame] - lean[frame - 1]) >= -1e-3);
+        }
+
+        static PoseKey Turned(double at, float degrees) =>
+            new(at) { Turn = [KeyValuePair.Create("Head", new Vector3(degrees, 0, 0))] };
+    }
+
+    [Fact]
+    public void WhatAKeyDoesNotName_GoesOnToTheNextOneThatDoes()
+    {
+        PolygonMesh mesh = Mesh(new TwoLegs());
+
+        PolygonClip clip = new AnimateStep(
+            "made",
+            1,
+            [
+                new(0) { Hips = default(Vector3) },
+                new(0.5) { Turn = [KeyValuePair.Create("Head", new Vector3(0, 0, 30))] },
+                new(1) { Hips = new Vector3(0, 0, -0.2f) },
+            ]
+        )
+            .Run(mesh)
+            .Clips.Single();
+
+        Double3[] hips = Way(mesh, clip, "Hips");
+        double leg = 0.45 + 0.4205;
+        Assert.Equal(1 - (0.1 * leg), hips[15].Z, 3);
+        Assert.Equal(1 - (0.2 * leg), hips[30].Z, 3);
+        // The one key there is of the head holds from the beginning to the end.
+        Assert.All(Turns(mesh, clip, "Head"), turn => Assert.Equal(30, turn.Angle, 3));
+    }
+
+    [Fact]
+    public void ALoop_EndsAsItBegins_AndGoesOnThroughItsSeam()
+    {
+        PolygonMesh mesh = Mesh(new TwoLegs());
+        PoseKey[] keys = [Up(0.1, 0), Up(0.6, -0.2f)];
+
+        PolygonClip loop = new AnimateStep("made", 1, keys) { Loop = true }
+            .Run(mesh)
+            .Clips.Single();
+        PolygonClip once = new AnimateStep("made", 1, keys).Run(mesh).Clips.Single();
+
+        (double[] round, double[] straight) = (Heights(loop), Heights(once));
+        Assert.Equal(round[0], round[30]);
+        Assert.Equal(1, round[3], 3);
+        Assert.InRange(round[0], round[28], round[2]);
+        Assert.True(round[0] < 0.999);
+        // One that runs once stands still before its first key and behind its last.
+        Assert.Equal(1, straight[0], 5);
+        Assert.Equal(straight[18], straight[30], 5);
+
+        double[] Heights(PolygonClip clip) => [.. Way(mesh, clip, "Hips").Select(at => at.Z)];
+        static PoseKey Up(double at, float up) => new(at) { Hips = new Vector3(0, 0, up) };
+    }
+
+    [Fact]
+    public void Mirror_BringsTheOtherHalf_WithLeftAndRightExchanged()
+    {
+        PolygonMesh mesh = Mesh(new TwoLegs());
+        var step = new AnimateStep(
+            "made",
+            1,
+            [
+                new(0)
+                {
+                    Hips = new Vector3(0.05f, 0, -0.1f),
+                    Turn = [KeyValuePair.Create("spine", new Vector3(5, 6, 20))],
+                    Aim =
+                    [
+                        KeyValuePair.Create("LeftArm", new Vector3(0.5f, -0.4f, -1)),
+                        KeyValuePair.Create("RightArm", new Vector3(-0.3f, 0.6f, -1)),
+                    ],
+                    Feet =
+                    [
+                        KeyValuePair.Create("Left", new PoseFoot(new(0, 0.3f, 0.05f), 30)),
+                        KeyValuePair.Create("Right", new PoseFoot(new(0, -0.3f, 0), -10)),
+                    ],
+                },
+                new(0.25) { Hips = new Vector3(0, 0, 0) },
+            ]
+        )
+        {
+            Loop = true,
+            Mirror = true,
+        };
+
+        PolygonClip clip = step.Run(mesh).Clips.Single();
+
+        foreach (string bone in (string[])["Hips", "Head", "LeftHand", "RightHand", "LeftFoot", "RightLeg"])
+        {
+            string other =
+                bone.StartsWith("Left", StringComparison.Ordinal) ? "Right" + bone[4..]
+                : bone.StartsWith("Right", StringComparison.Ordinal) ? "Left" + bone[5..]
+                : bone;
+            (Double3[] one, Double3[] two) = (Way(mesh, clip, bone), Way(mesh, clip, other));
+            for (int frame = 0; frame <= 15; frame++)
+                Assert.InRange((new Double3(-one[frame].X, one[frame].Y, one[frame].Z) - two[frame + 15]).Length(), 0, 1e-5);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Limbs_PointWhereTheyAreAimed_AndFeetAreWhereTheyArePut(bool hasTwist)
+    {
+        var figure = new TwoLegs(ArmsDown: 40, HasTwist: hasTwist);
+        PolygonMesh mesh = Mesh(figure);
+        var arm = new Vector3(0.4f, -0.3f, 0.8f);
+        var fore = new Vector3(0, -1, 0.2f);
+        var foot = new PoseFoot(new Vector3(0.1f, -0.35f, 0.2f), 25);
+        PoseKey[] keys =
+        [
+            .. ((double[])[0, 1]).Select(at => new PoseKey(at)
+            {
+                Hips = new Vector3(0, 0, -0.1f),
+                Turn = [KeyValuePair.Create("spine", new Vector3(10, 0, -30))],
+                Aim =
+                [
+                    KeyValuePair.Create("LeftArm", arm),
+                    KeyValuePair.Create("LeftForeArm", fore),
+                    KeyValuePair.Create("LeftHand", fore),
+                ],
+                Feet = [KeyValuePair.Create("Left", foot)],
+            }),
+        ];
+
+        PolygonClip clip = new AnimateStep("made", 0.5, keys).Run(mesh).Clips.Single();
+
+        Double3 At(string bone) => Way(mesh, clip, bone)[7];
+        Near(new Double3(arm).Unit(), (At("LeftForeArm") - At("LeftArm")).Unit());
+        Near(new Double3(fore).Unit(), (At("LeftHand") - At("LeftForeArm")).Unit());
+        Near(new Double3(fore).Unit(), (At("LeftHandMiddle1") - At("LeftHand")).Unit());
+        double leg = 0.45 + (new Double3(0, 0.02, -0.42).Length());
+        Near(new Double3(0.1, 0.02, 0.08) + (new Double3(foot.At) * leg), At("LeftFoot"));
+        // The toes point down by the pitch, but for the part of it that toes stay flat.
+        Double3 toe = At("LeftToeBase") - At("LeftFoot");
+        Near(DoubleTurn.About('x', 25).Turned(new Double3(0, -0.14, -0.06)), toe);
+        Assert.Equal(0.45, (At("LeftLeg") - At("LeftUpLeg")).Length(), 4);
+        // The knee is in front of the line from hip to ankle; the other foot stands where it stood, with a bent knee.
+        Assert.True(At("LeftLeg").Y < (At("LeftUpLeg").Y + At("LeftFoot").Y) / 2);
+        Near(new Double3(-0.1, 0.02, 0.08), At("RightFoot"));
+        Assert.True(At("RightLeg").Y < -0.05);
+        // The spine took the turn as a whole.
+        DoubleTurn trunk = Turns(mesh, clip, "Spine3")[7];
+        Assert.Equal(0, (trunk * (DoubleTurn.About('z', -30) * DoubleTurn.About('x', 10)).Back).Angle, 1);
+
+        static void Near(Double3 want, Double3 got) => Assert.InRange((want - got).Length(), 0, 1e-4);
+    }
+
+    [Fact]
+    public void ALegThatIsAimed_IsNotHeldByItsFoot_AndAFootOutOfReachIsTold()
+    {
+        PolygonMesh mesh = Mesh(new TwoLegs());
+        var kick = new Vector3(0, -1, 0.1f);
+        var work = new PolygonWork(mesh);
+
+        work.Do(
+            new AnimateStep(
+                "kick",
+                1,
+                [
+                    .. ((double[])[0, 1]).Select(at => new PoseKey(at)
+                    {
+                        Aim = [KeyValuePair.Create("RightUpLeg", kick), KeyValuePair.Create("RightLeg", kick)],
+                    }),
+                ]
+            )
+        );
+        Assert.Empty(work.Notes);
+        work.Do(
+            new AnimateStep(
+                "far",
+                1,
+                [new(0), new(0.5) { Feet = [KeyValuePair.Create("Left", new PoseFoot(new Vector3(0, -2, 0), 0))] }, new(1)]
+            )
+        );
+
+        PolygonClip clip = work.Mesh.Clips[0];
+        Double3 way = Way(mesh, clip, "RightFoot")[10] - Way(mesh, clip, "RightLeg")[10];
+        Assert.InRange((way.Unit() - new Double3(kick).Unit()).Length(), 0, 1e-4);
+        work.Do(
+            new AnimateStep(
+                "grab",
+                1,
+                [
+                    new(0) { Grip = [KeyValuePair.Create("Left", 1.0)] },
+                    new(1) { Turn = [KeyValuePair.Create("LeftHandThumb1", new Vector3(1, 0, 0))] },
+                ]
+            )
+        );
+        Assert.Equal(2, work.Notes.Count);
+        Assert.Equal(
+            "the clip 'grab' moves what the mesh has no bones for: LeftHandThumb1, fingers of LeftHand that show where the palm is",
+            work.Notes[1]
+        );
+        string note = work.Notes[0];
+        Assert.Contains("'far' asks the left foot for a place that its leg does not reach", note);
+        Assert.Equal(
+            0.45,
+            (Way(mesh, work.Mesh.Clips[1], "LeftLeg")[15] - Way(mesh, work.Mesh.Clips[1], "LeftUpLeg")[15]).Length(),
+            4
+        );
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(45)]
+    public void AGrip_ClosesTheFingersToThePalm(double armsDown)
+    {
+        // The palm of an arm that is stretched aside looks down; without a thumb or a second finger nobody can tell.
+        PolygonSkin skin = WithThumbs(new TwoLegs(ArmsDown: armsDown).Skin());
+        PolygonMesh mesh = TwoLegs.Mesh(skin);
+        PoseKey[] keys = [new(0) { Grip = Both(0) }, new(1) { Grip = Both(1) }];
+
+        PolygonClip clip = new AnimateStep("grab", 1, keys).Run(mesh).Clips.Single();
+
+        foreach (string side in FigureBones.Sides)
+        {
+            Double3 hand = Way(mesh, clip, side + "Hand")[0];
+            Double3 tip(int frame) => Way(mesh, clip, side + "HandMiddle3")[frame] - Way(mesh, clip, side + "HandMiddle1")[frame];
+            (Double3 open, Double3 closed) = (tip(0), tip(30));
+            double sign = side == "Left" ? 1 : -1;
+            (double sin, double cos) = Math.SinCos(double.DegreesToRadians(armsDown));
+            var palm = new Double3(-sign * sin, 0, -cos);
+            Assert.InRange((open.Unit() - new Double3(sign * cos, 0, -sin)).Length(), 0, 1e-4);
+            Assert.True(Double3.Dot(closed, palm) > 0.8 * closed.Length());
+            Assert.Equal(open.Length() > 0, hand.Length() > 0);
+        }
+
+        static KeyValuePair<string, double>[] Both(double grip) =>
+            [.. FigureBones.Sides.Select(side => KeyValuePair.Create(side, grip))];
+    }
+
+    [Fact]
+    public void TheSameKeys_GiveATallAndASmallFigureTheSameAngles()
+    {
+        PoseKey[] keys = Run();
+        PolygonMesh tall = Mesh(new TwoLegs(Tall: 1.8, ArmsDown: 10));
+        PolygonMesh small = Mesh(new TwoLegs(Tall: 0.6, ArmsDown: 70, Unreal: true));
+
+        PolygonClip one = new AnimateStep("run", 0.6, keys) { Loop = true, Mirror = true }
+            .Run(tall)
+            .Clips.Single();
+        PolygonClip two = new AnimateStep("run", 0.6, keys) { Loop = true, Mirror = true }
+            .Run(small)
+            .Clips.Single();
+
+        foreach (
+            (string from, string to) in ((string, string)[])
+                [("UpLeg", "Leg"), ("Leg", "Foot"), ("Arm", "ForeArm"), ("ForeArm", "Hand")]
+        )
+        {
+            var names = new TwoLegs(Unreal: true);
+            Double3[] a = Way(tall, one, "Left" + from);
+            Double3[] b = Way(tall, one, "Left" + to);
+            Double3[] c = Way(small, two, names.Named("Left" + from));
+            Double3[] d = Way(small, two, names.Named("Left" + to));
+            for (int frame = 0; frame < one.Frames; frame++)
+                Assert.InRange(((b[frame] - a[frame]).Unit() - (d[frame] - c[frame]).Unit()).Length(), 0, 2e-3);
+        }
+    }
+
+    [Fact]
+    public void AFigureOfAPartsFile_PlaysIt()
+    {
+        FigureFile file = BuiltFigures.Read(WalkingDoll.Text);
+        PolygonMesh mesh = PolygonModel.Open(FigureRig.Bind(file, FigureBuilder.Build(file)).Model);
+
+        PolygonMesh run = new AnimateStep("run", 0.6, Run()) { Loop = true, Mirror = true }.Run(mesh);
+
+        var found = ClipCheck.Of(run, "run", 0);
+        Assert.True(found.Loop.IsClosed);
+        Assert.True(found.Loop.Ratio < 0.9);
+        Assert.Single(run.ToModel().Animations);
+    }
+
+    [Fact]
+    public void InAFile_ItIsReadAndWritten_AndEachWrongKeyIsRefusedAtItsPlace()
+    {
+        PolygonMesh mesh = Mesh(new TwoLegs());
+        var step = (AnimateStep)
+            StepsOf(
+                    mesh,
+                    """
+                    { "do": "animate", "as": "wave", "seconds": 1.2, "bones": { "Head": "Head" }, "keys": [
+                      { "at": 0, "hips": [0, -0.06, 0], "turn": { "spine": [4, 0, -12] }, "aim": { "LeftArm": [0.4, 0, 0.8] },
+                        "feet": { "Left": { "at": [0, 0, 0.1], "pitch": 5 }, "Right": {} }, "grip": { "Left": 0.8 } },
+                      { "at": 0.4 }] }
+                    """
+                )
+                .Single();
+
+        Assert.Equal(("wave", 1.2, false, false), (step.As, step.Seconds, step.Loop, step.Mirror));
+        PoseKey key = step.Keys[0];
+        Assert.Equal(new Vector3(0, -0.06f, 0), key.Hips);
+        Assert.Equal(KeyValuePair.Create("spine", new Vector3(4, 0, -12)), Assert.Single(key.Turn));
+        Assert.Equal(new PoseFoot(new(0, 0, 0.1f), 5), key.Feet[0].Value);
+        Assert.Equal(default, key.Feet[1].Value);
+        byte[] once = Write(new PolygonMeshFile(mesh, [step]));
+        Assert.Equal(once, Write(PolygonMeshFile.Read(once)));
+
+        Refused("steps[0].keys: the list has 1 entries", "", "{ \"at\": 0 }");
+        Refused("steps[0].keys[1]: its moment does not come after", "", "{ \"at\": 0.5 }, { \"at\": 0.5 }");
+        Refused("steps[0].keys[1].at: 1.5 is out of range", "", "{ \"at\": 0.5 }, { \"at\": 1.5 }");
+        Refused("steps[0].keys[1]: a loop is at 1 where it was at 0", "\"loop\": true,", "{ \"at\": 0 }, { \"at\": 1 }");
+        Refused(
+            "steps[0].keys[1]: its moment has to lie between 0 and 0.5",
+            "\"loop\": true, \"mirror\": true,",
+            "{ \"at\": 0 }, { \"at\": 0.7 }"
+        );
+        Refused("steps[0].keys: keys that are mirrored make a loop", "\"mirror\": true,", "{ \"at\": 0 }, { \"at\": 0.2 }");
+        Refused(
+            "steps[0].keys[0]: turn: 'Hed' is nothing that a bone can be",
+            "",
+            "{ \"at\": 0, \"turn\": { \"Hed\": [0, 0, 0] } }, { \"at\": 1 }"
+        );
+        Refused("steps[0].keys[0]: aim: 'Head' is nothing", "", "{ \"at\": 0, \"aim\": { \"Head\": [0, 0, 1] } }, { \"at\": 1 }");
+        Refused(
+            "steps[0].keys[1]: aim.LeftArm points nowhere",
+            "",
+            "{ \"at\": 0 }, { \"at\": 1, \"aim\": { \"LeftArm\": [0, 0, 0] } }"
+        );
+        Refused("steps[0].keys[0]: 'left' is no side", "", "{ \"at\": 0, \"grip\": { \"left\": 1 } }, { \"at\": 1 }");
+        Refused(
+            "steps[0].keys[0].grip.Left: 1.1 is out of range",
+            "",
+            "{ \"at\": 0, \"grip\": { \"Left\": 1.1 } }, { \"at\": 1 }"
+        );
+        Refused(
+            "steps[0].keys[1]: LeftLeg is moved by where its foot is",
+            "",
+            "{ \"at\": 0, \"feet\": { \"Left\": {} } }, { \"at\": 1, \"aim\": { \"LeftLeg\": [0, 0, -1] } }"
+        );
+        Refused("steps[0].bones.Head: there is no bone", "\"bones\": { \"Head\": \"Hat\" },", "{ \"at\": 0 }, { \"at\": 1 }");
+        Refused("steps[0].seconds: 0 is out of range", "\"seconds\": 0,", "{ \"at\": 0 }, { \"at\": 1 }", seconds: "");
+
+        void Refused(string said, string more, string keys, string seconds = "\"seconds\": 1,") =>
+            Assert.Contains(
+                said,
+                Assert
+                    .Throws<MalformedFileException>(() =>
+                        StepsOf(mesh, $"{{ \"do\": \"animate\", \"as\": \"made\", {seconds} {more} \"keys\": [{keys}] }}")
+                    )
+                    .Message
+            );
+    }
+
+    [Fact]
+    public void InCode_WhatCannotBeIsRefused_AndAStopIsHeard()
+    {
+        PolygonMesh mesh = Mesh(new TwoLegs());
+        PoseKey[] keys = [new(0), new(1)];
+        var step = new AnimateStep("made", 1, keys);
+
+        Assert.Contains(PolygonSkin.None, Refused(step, Grid(1, 1)));
+        Assert.Contains("has a clip 'made' already", Refused(step, step.Run(mesh)));
+        Assert.Contains("longer than no time", Refused(step with { Seconds = 0 }, mesh));
+        Assert.Contains("longer than no time", Refused(step with { Seconds = double.NaN }, mesh));
+        Assert.Contains("2 to 256 keys", Refused(step with { Keys = [new(0)] }, mesh));
+        Assert.Contains(
+            "keys[0]: it holds a number that is none",
+            Refused(step with { Keys = [new(0) { Hips = new(float.NaN) }, new(1)] }, mesh)
+        );
+        Assert.Contains("known as", Refused(step, ClipFigure.Open(ClipFigure.Model(ClipFigure.Step()), "*")));
+        Assert.Throws<ModelLimitExceededException>(() => (step with { Seconds = 1e300 }).Run(mesh));
+        Assert.Throws<ModelLimitExceededException>(() => step.Run(mesh, new PolygonLimits { MaxClips = 0 }));
+        Assert.Throws<ModelLimitExceededException>(() => step.Run(mesh, new PolygonLimits { MaxBoneFrames = 100 }));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => step.Run(mesh, null, stop.Token));
+
+        static string Refused(AnimateStep step, PolygonMesh mesh) =>
+            Assert.Throws<MalformedFileException>(() => step.Run(mesh)).Message;
+    }
+
+    private static PolygonMesh Mesh(TwoLegs figure) => TwoLegs.Body(figure.Skin());
+
+    /// <summary>Half a run.</summary>
+    private static PoseKey[] Run() =>
+        [
+            new(0)
+            {
+                Hips = new Vector3(0, 0, -0.12f),
+                Turn = [KeyValuePair.Create("spine", new Vector3(12, 0, 10))],
+                Aim =
+                [
+                    KeyValuePair.Create("LeftArm", new Vector3(0.2f, 0.7f, -0.7f)),
+                    KeyValuePair.Create("LeftForeArm", new Vector3(0.1f, -0.7f, -0.6f)),
+                    KeyValuePair.Create("RightArm", new Vector3(-0.2f, -0.6f, -0.8f)),
+                    KeyValuePair.Create("RightForeArm", new Vector3(0.1f, -0.8f, 0.6f)),
+                ],
+                Feet =
+                [
+                    KeyValuePair.Create("Left", new PoseFoot(new Vector3(0, -0.35f, 0.02f), -5)),
+                    KeyValuePair.Create("Right", new PoseFoot(new Vector3(0, 0.5f, 0.4f), 60)),
+                ],
+            },
+            new(0.25)
+            {
+                Hips = new Vector3(0, 0, -0.02f),
+                Feet =
+                [
+                    KeyValuePair.Create("Left", new PoseFoot(new Vector3(0, 0.45f, 0.1f), 40)),
+                    KeyValuePair.Create("Right", new PoseFoot(new Vector3(0, -0.1f, 0.4f), 40)),
+                ],
+            },
+        ];
+
+    private static PolygonSkin WithThumbs(PolygonSkin skin)
+    {
+        PolygonBone[] thumbs =
+        [
+            .. FigureBones.Sides.Select(side =>
+            {
+                int hand = skin.Number(side + "Hand");
+                // A thumb lies on the side that is in front.
+                return new PolygonBone(
+                    side + "HandThumb1",
+                    hand,
+                    skin.Bones[hand].Place + new Vector3(0, -0.04f, 0),
+                    Quaternion.Identity
+                );
+            }),
+        ];
+        return new PolygonSkin { Bones = [.. skin.Bones, .. thumbs], Weights = skin.Weights };
+    }
+
+    private static Double3[] Way(PolygonMesh mesh, PolygonClip clip, string bone) =>
+        [.. Frames(mesh, clip, bone).Select(at => at.Place)];
+
+    /// <summary>How a bone is turned from its rest in each frame.</summary>
+    private static DoubleTurn[] Turns(PolygonMesh mesh, PolygonClip clip, string bone) =>
+        [.. Frames(mesh, clip, bone).Select(at => at.Turn)];
+
+    private static (Double3 Place, DoubleTurn Turn)[] Frames(PolygonMesh mesh, PolygonClip clip, string bone)
+    {
+        var frames = new ClipFrames(mesh.Skin!, clip);
+        int number = mesh.Skin!.Number(bone);
+        return
+        [
+            .. Enumerable
+                .Range(0, clip.Frames)
+                .Select(frame =>
+                {
+                    frames.Take(frame);
+                    DoubleTurn turn = frames.Turns[number] * frames.Rest[number].Back;
+                    return (frames.Places[number], turn.W < 0 ? new DoubleTurn(-turn.X, -turn.Y, -turn.Z, -turn.W) : turn);
+                }),
+        ];
+    }
+}

@@ -27,6 +27,13 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     internal const int LongestName = 200;
     private const string AsItIs = "as it is";
 
+    // How many clips a step may name, and how many times it may tell that a foot stands.
+    private const int MostNamed = 1024;
+
+    // How many leg lengths a typed pose may shift something, and how many bones it may name: more than there are.
+    private const double MostLegs = 1000;
+    private const int MostPosed = 64;
+
     // Metres a second: past the speed of any figure's feet.
     private const double MostSpeed = 1000;
     private const string Moved = "moved";
@@ -60,6 +67,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         "weights",
         "clip",
         "check",
+        "ground",
+        "animate",
     ];
 
     /// <summary>The pictures it asks for; none for the usual one.</summary>
@@ -241,8 +250,21 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             throw wanted.Refuse("'box' says already what fills the picture");
         if (node.Find("pose") is FileNode pose)
             state.AddPoses(pose, 1, limits);
+        FileNode? clip = node.Find("clip");
+        FileNode? moments = node.Find("moments");
+        if ((clip is null) != (moments is null))
+            throw (clip ?? moments)!.Value.Refuse("'clip' and 'moments' go together: which clip, and which seconds of it");
+        if (clip is not null && node.Find("pose") is FileNode both)
+            throw both.Refuse("the clip says already how the bones are turned");
+        PolygonMoment[] shown = moments is FileNode list
+            ? [.. list.Items(limits.MaxMoments, 1).Select(one => ReadMoment(one, node, limits))]
+            : [];
+        int size = node.Find("size") is FileNode wide ? Texels(wide, 16, limits) : UsualView;
+        state.AddPictures(node, shown.Length, size, limits);
         return new PolygonView(name)
         {
+            Clip = clip is FileNode there ? ReadClipThere(there, state) : null,
+            Moments = shown,
             Pose = ReadTurns(node.Find("pose"), state.Bones),
             Backs = node.Find("backs")?.Flag() ?? true,
             Bones = node.Find("bones")?.Flag() ?? false,
@@ -250,7 +272,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             Box = box is FileNode part ? ReadBox(part) : null,
             Turn = node.Find("turn")?.Number(-360, 360) ?? 0,
             Up = node.Find("up")?.Number(-90, 90) ?? 0,
-            Size = node.Find("size") is FileNode size ? Texels(size, 16, limits) : UsualView,
+            Size = size,
             Flat = One("light", "lit", "flat"),
             Parallel = node.Find("parallel")?.Flag() ?? false,
             Clear = One("ground", "light", "clear"),
@@ -268,6 +290,29 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             string said = word.String();
             return said == other || (said == usual ? false : throw word.Refuse($"\"{usual}\" or \"{other}\" is expected here"));
         }
+    }
+
+    /// <summary>A moment of a clip: its second alone, or with where the camera looks.</summary>
+    private static PolygonMoment ReadMoment(FileNode node, FileNode view, PolygonLimits limits)
+    {
+        if (!node.IsObject)
+            return new PolygonMoment(Second(node));
+        node.Allow(PolygonFormat.MomentKeys);
+        double at = Second(node.Need("at"));
+        if (PolygonFormat.MomentKeys.Skip(1).All(key => node.Find(key) is null))
+            return new PolygonMoment(at);
+        return new PolygonMoment(at)
+        {
+            Look = new PolygonLook(
+                ReadPlace(node.Need("centre")),
+                (node.Find("turn") ?? view.Find("turn"))?.Number(-360, 360) ?? 0,
+                (node.Find("up") ?? view.Find("up"))?.Number(-90, 90) ?? 0,
+                node.Need("across").Number(1e-3, Largest)
+            ),
+        };
+
+        // Longer than any clip can be, at the lowest rate there is.
+        double Second(FileNode node) => node.Number(0, limits.MaxFrames / PolygonClip.LeastRate);
     }
 
     private static PolygonBox ReadBox(FileNode node)
@@ -642,6 +687,12 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             json.WriteNumber("room", view.Room);
             if (view.Pose.Count > 0)
                 WriteTurns("pose", view.Pose);
+            if (view.Clip is not null)
+            {
+                json.WriteString("clip", view.Clip);
+                WriteMoments(view.Moments);
+            }
+
             if (!view.Backs)
                 json.WriteBoolean("backs", false);
             if (view.Bones)
@@ -655,6 +706,30 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 WritePlace(box.To);
                 json.WriteEndArray();
             }
+        }
+
+        void WriteMoments(IReadOnlyList<PolygonMoment> moments)
+        {
+            json.WriteStartArray("moments");
+            foreach (PolygonMoment moment in moments)
+            {
+                if (moment.Look is not PolygonLook look)
+                {
+                    json.WriteNumberValue(moment.At);
+                    continue;
+                }
+
+                json.WriteStartObject();
+                json.WriteNumber("at", moment.At);
+                json.WritePropertyName("centre");
+                WritePlace(look.Centre);
+                json.WriteNumber("turn", look.Turn);
+                json.WriteNumber("up", look.Up);
+                json.WriteNumber("across", look.Across);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
         }
 
         void WriteBones(BonesStep step)
@@ -749,6 +824,91 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             json.WriteStartObject("bones");
             foreach ((string ours, string theirs) in step.Bones)
                 json.WriteString(ours, theirs);
+            json.WriteEndObject();
+        }
+
+        void WriteGroundStep(GroundStep step)
+        {
+            Names("clips", step.Clips);
+            Names("hold", step.Hold);
+            json.WriteNumber("speed", step.Speed);
+            json.WriteStartObject("stands");
+            foreach ((string side, IReadOnlyList<(double From, double To)> spans) in step.Stands)
+            {
+                json.WriteStartArray(side);
+                foreach ((double from, double to) in spans)
+                {
+                    json.WriteStartArray();
+                    json.WriteNumberValue(from);
+                    json.WriteNumberValue(to);
+                    json.WriteEndArray();
+                }
+
+                json.WriteEndArray();
+            }
+
+            json.WriteEndObject();
+            WriteRoles(step.Bones);
+        }
+
+        void WriteAnimateStep(AnimateStep step)
+        {
+            json.WriteString("as", step.As);
+            json.WriteNumber("seconds", step.Seconds);
+            json.WriteBoolean("loop", step.Loop);
+            json.WriteBoolean("mirror", step.Mirror);
+            WriteRoles(step.Bones);
+            json.WriteStartArray("keys");
+            foreach (PoseKey key in step.Keys)
+            {
+                json.WriteStartObject();
+                json.WriteNumber("at", key.At);
+                if (key.Hips is Vector3 hips)
+                    Three("hips", hips);
+                All("turn", key.Turn, Three);
+                All("aim", key.Aim, Three);
+                All(
+                    "feet",
+                    key.Feet,
+                    (side, foot) =>
+                    {
+                        json.WriteStartObject(side);
+                        Three("at", foot.At);
+                        json.WriteNumber("pitch", foot.Pitch);
+                        json.WriteEndObject();
+                    }
+                );
+                All("grip", key.Grip, json.WriteNumber);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+
+            void All<T>(string what, IReadOnlyList<KeyValuePair<string, T>> all, Action<string, T> write)
+            {
+                if (all.Count == 0)
+                    return;
+                json.WriteStartObject(what);
+                foreach ((string name, T value) in all)
+                    write(name, value);
+                json.WriteEndObject();
+            }
+
+            void Three(string what, Vector3 three)
+            {
+                json.WriteStartArray(what);
+                json.WriteNumberValue(three.X);
+                json.WriteNumberValue(three.Y);
+                json.WriteNumberValue(three.Z);
+                json.WriteEndArray();
+            }
+        }
+
+        void WriteRoles(IReadOnlyList<KeyValuePair<string, string>> bones)
+        {
+            json.WriteStartObject("bones");
+            foreach ((string role, string bone) in bones)
+                json.WriteString(role, bone);
             json.WriteEndObject();
         }
 
@@ -896,6 +1056,12 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     break;
                 case ClipStep clip:
                     WriteClipStep(clip);
+                    break;
+                case GroundStep ground:
+                    WriteGroundStep(ground);
+                    break;
+                case AnimateStep animate:
+                    WriteAnimateStep(animate);
                     break;
                 case CheckStep check:
                     json.WriteString("clip", check.Clip);
@@ -1209,6 +1375,22 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 throw new ModelLimitExceededException($"{node.Place}: allowed are {limits.MaxPoses} poses in a file");
         }
 
+        private int _moments;
+        private long _dots;
+
+        /// <summary>Counts the pictures of a view: one, or one for each moment.</summary>
+        public void AddPictures(FileNode node, int moments, int size, PolygonLimits limits)
+        {
+            _moments += moments;
+            if (_moments > limits.MaxMoments)
+                throw new ModelLimitExceededException($"{node.Place}: allowed are {limits.MaxMoments} moments in a file");
+            _dots += (long)size * size * Math.Max(1, moments);
+            if (_dots > limits.MaxViewDots)
+                throw new ModelLimitExceededException(
+                    $"{node.Place}: allowed are {limits.MaxViewDots} dots in all pictures of a file together"
+                );
+        }
+
         public void NeedBones(FileNode node)
         {
             if (Bones.Length == 0)
@@ -1413,6 +1595,10 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                     ReadClipThere(node.Need("clip"), state),
                     node.Find("speed")?.Number(-MostSpeed, MostSpeed) ?? 0
                 );
+            case "ground":
+                return ReadGroundStep(node, state);
+            case "animate":
+                return ReadAnimateStep(node, state, limits);
             default:
                 throw kind.Refuse($"this step is not known; the nearest is '{FileNode.Nearest(kind.String(), StepNames)}'");
         }
@@ -1482,6 +1668,129 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             return to > from ? (from, to) : throw ends[1].Refuse("a second after the first one is expected here");
         }
     }
+
+    private static AnimateStep ReadAnimateStep(FileNode node, StepsRead state, PolygonLimits limits)
+    {
+        node.Allow(PolygonFormat.AnimateKeys);
+        state.NeedBones(node);
+        string name = ReadNewClip(node.Need("as"), state);
+        FileNode seconds = node.Need("seconds");
+        double lasts = seconds.Number(1 / AnimateStep.Rate, limits.MaxFrames / AnimateStep.Rate);
+        bool isLoop = node.Find("loop")?.Flag() ?? false;
+        bool isMirrored = node.Find("mirror")?.Flag() ?? false;
+        FileNode typed = node.Need("keys");
+        FileNode[] nodes = typed.Items(AnimateStep.MostKeys, 2);
+        PoseKey[] keys = [.. nodes.Select(ReadPoseKey)];
+        if (AnimateStep.Fault(keys, isLoop, isMirrored) is (int key, string wrong))
+            throw (key < 0 ? typed : nodes[key]).Refuse(wrong);
+        return new AnimateStep(name, lasts, keys)
+        {
+            Loop = isLoop,
+            Mirror = isMirrored,
+            Bones = ReadRoles(node.Find("bones"), state.Bones),
+        };
+    }
+
+    private static PoseKey ReadPoseKey(FileNode node)
+    {
+        node.Allow(PolygonFormat.TypedKeys);
+        return new PoseKey(node.Need("at").Number(0, 1))
+        {
+            Hips = node.Find("hips") is FileNode hips ? Three(hips, MostLegs) : null,
+            Turn = All("turn", turn => Three(turn, 360)),
+            Aim = All("aim", aim => Three(aim, Largest)),
+            Feet = All(
+                "feet",
+                foot =>
+                {
+                    foot.Allow(PolygonFormat.PoseFootKeys);
+                    return new PoseFoot(
+                        foot.Find("at") is FileNode at ? Three(at, MostLegs) : default,
+                        foot.Find("pitch")?.Number(-180, 180) ?? 0
+                    );
+                }
+            ),
+            Grip = All("grip", grip => grip.Number(0, 1)),
+        };
+
+        KeyValuePair<string, T>[] All<T>(string key, Func<FileNode, T> read) =>
+            node.Find(key) is FileNode all
+                ? [.. Members(all, MostPosed).Select(one => KeyValuePair.Create(one.Key, read(one.Value)))]
+                : [];
+
+        static Vector3 Three(FileNode node, double most)
+        {
+            FileNode[] three = node.Items(3, 3);
+            return new(
+                (float)three[0].Number(-most, most),
+                (float)three[1].Number(-most, most),
+                (float)three[2].Number(-most, most)
+            );
+        }
+    }
+
+    private static GroundStep ReadGroundStep(FileNode node, StepsRead state)
+    {
+        node.Allow(PolygonFormat.GroundKeys);
+        state.NeedBones(node);
+        string[] clips =
+        [
+            .. node.Need("clips")
+                .Items(MostNamed, 1)
+                .Select(one => one.String() == GroundStep.All ? GroundStep.All : ReadClipThere(one, state)),
+        ];
+        FileNode[] hold = node.Find("hold")?.Items(FigureBones.Sides.Length) ?? [];
+        string[] sides = [.. hold.Select(Side)];
+        if (sides.Distinct().Count() < sides.Length)
+            throw hold[^1].Refuse("this one is named already");
+        return new GroundStep(clips, sides, node.Find("speed")?.Number(-MostSpeed, MostSpeed) ?? 0)
+        {
+            Stands = node.Find("stands") is FileNode stands
+                ?
+                [
+                    .. stands
+                        .Members()
+                        .Select(one =>
+                            sides.Contains(one.Key, StringComparer.Ordinal)
+                                ? KeyValuePair.Create(one.Key, Spans(one.Value))
+                                : throw one.Value.Refuse("only a foot that 'hold' names can be said to stand")
+                        ),
+                ]
+                : [],
+            Bones = ReadRoles(node.Find("bones"), state.Bones),
+        };
+
+        static string Side(FileNode one) =>
+            FigureBones.Sides.Contains(one.String(), StringComparer.Ordinal)
+                ? one.String()
+                : throw one.Refuse("\"Left\" or \"Right\" is expected here");
+
+        static IReadOnlyList<(double From, double To)> Spans(FileNode all) =>
+            [
+                .. all.Items(MostNamed, 1)
+                    .Select(span =>
+                    {
+                        FileNode[] ends = span.Items(2, 2);
+                        return (ends[0].Number(0, Largest), ends[1].Number(0, Largest));
+                    }),
+            ];
+    }
+
+    /// <summary>What bones are, such as LeftFoot, each with the name of its bone.</summary>
+    private static KeyValuePair<string, string>[] ReadRoles(FileNode? node, PolygonBone[] bones) =>
+        node is not FileNode roles
+            ? []
+            :
+            [
+                .. Members(roles, bones.Length)
+                    .Select(one =>
+                    {
+                        if (!FigureBones.IsRole(one.Key))
+                            throw one.Value.Refuse($"'{FileNode.Cut(one.Key)}' is nothing that a bone can be, as LeftFoot is");
+                        CheckBone(one.Value, one.Value.String(), bones);
+                        return KeyValuePair.Create(one.Key, one.Value.String());
+                    }),
+            ];
 
     /// <summary>The name of a clip that the mesh has by then.</summary>
     private static string ReadClipThere(FileNode node, StepsRead state)

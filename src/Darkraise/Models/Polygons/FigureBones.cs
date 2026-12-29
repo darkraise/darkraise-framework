@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Imaging;
+using Darkraise.Models.Comparing;
 
 namespace Darkraise.Models.Polygons;
 
@@ -93,11 +94,39 @@ internal sealed class FigureBones
     /// <summary>The roles that have a bone.</summary>
     public IReadOnlyCollection<string> Roles => _boneOf.Keys;
 
+    /// <summary>How long a leg is from hip to knee to ankle at rest, the mean of both.</summary>
+    public double LegOf(PolygonSkin skin)
+    {
+        return Sides.Average(side => Between(side + UpLeg, side + Leg) + Between(side + Leg, side + Foot));
+
+        double Between(string from, string to) =>
+            (new Double3(skin.Bones[this[to]].Place) - new Double3(skin.Bones[this[from]].Place)).Length();
+    }
+
     /// <summary>Whether this is what a role is called, such as LeftForeArm.</summary>
     public static bool IsRole(string name) => RoleOf(name) == name;
 
     /// <summary>The role that a bone's name tells, or null.</summary>
     public static string? RoleOf(string name) => RoleOrRoot(name) is string role && !role.EndsWith('0') ? role : null;
+
+    /// <summary>The side that a bone's name tells: 1 for the left, -1 for the right, 0 for none.</summary>
+    public static int SideOf(string name)
+    {
+        string own = name[(name.LastIndexOf(':') + 1)..];
+        var words = Words(own);
+        foreach ((string word, string letter, int side) in ((string, string, int)[])[("left", "l", 1), ("right", "r", -1)])
+        {
+            if (
+                own.Contains(word, StringComparison.OrdinalIgnoreCase)
+                || (words.Count > 1 && (words[0] == letter || words[^1] == letter))
+            )
+                return side;
+        }
+
+        return RoleOf(name) is string role && Sides.FirstOrDefault(role.StartsWith) is string whose
+            ? (whose == Sides[0] ? 1 : -1)
+            : 0;
+    }
 
     /// <summary>The same, and joint 0 of a finger for the first of those who count from there.</summary>
     private static string? RoleOrRoot(string name)
@@ -189,6 +218,46 @@ internal sealed class FigureBones
         string whose,
         IReadOnlyDictionary<string, int>? given = null,
         List<string>? notes = null
+    ) => Of(skin, whose, s_needed, given, notes);
+
+    /// <summary>The legs alone, of a figure that may lack all else.</summary>
+    /// <exception cref="MalformedFileException">As <see cref="Of(PolygonSkin, string, IReadOnlyDictionary{string, int}?, List{string}?)"/>.</exception>
+    public static FigureBones Legs(PolygonSkin skin, IReadOnlyList<string> sides, IReadOnlyDictionary<string, int> given) =>
+        Of(
+            skin,
+            "the mesh",
+            [.. sides.SelectMany(side => ((string[])[UpLeg, Leg, Foot]).Select(part => side + part))],
+            given,
+            null
+        );
+
+    /// <summary>Roles with the names of their bones, as numbers.</summary>
+    /// <exception cref="MalformedFileException">There is no such role or bone, or one of them comes twice.</exception>
+    public static Dictionary<string, int> Given(PolygonSkin skin, IReadOnlyList<KeyValuePair<string, string>> named)
+    {
+        var given = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach ((string role, string name) in named)
+        {
+            int bone = skin.Number(name);
+            if (!IsRole(role))
+                throw new MalformedFileException($"'{FileNode.Cut(role)}' is nothing that a bone can be, as LeftFoot is");
+            if (bone < 0)
+                throw new MalformedFileException(
+                    $"there is no bone '{FileNode.Cut(name)}'; the nearest is '{FileNode.Nearest(name, [.. skin.Bones.Select(one => one.Name)])}'"
+                );
+            if (given.ContainsValue(bone) || !given.TryAdd(role, bone))
+                throw new MalformedFileException($"'bones' says twice what '{FileNode.Cut(name)}' or which one {role} is");
+        }
+
+        return given;
+    }
+
+    private static FigureBones Of(
+        PolygonSkin skin,
+        string whose,
+        IReadOnlyList<string> needed,
+        IReadOnlyDictionary<string, int>? given,
+        List<string>? notes
     )
     {
         IReadOnlyList<PolygonBone> bones = skin.Bones;
@@ -205,7 +274,7 @@ internal sealed class FigureBones
         }
 
         FromOne(found);
-        string[] missing = [.. s_needed.Where(role => !found.ContainsKey(role))];
+        string[] missing = [.. needed.Where(role => !found.ContainsKey(role))];
         if (missing.Length > 0)
             throw new MalformedFileException(
                 $"no bone of {whose} is known as {string.Join(", ", missing)}; 'bones' can say which it is, and there are {ModelClips.Some([.. bones.Select(bone => bone.Name)])}"

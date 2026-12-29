@@ -74,11 +74,14 @@ public static class PolygonFormat
         "fit",
         "room",
         "pose",
+        "clip",
+        "moments",
         "backs",
         "on",
         "box",
         "bones",
     ];
+    internal static readonly string[] MomentKeys = ["at", "centre", "turn", "up", "across"];
     internal static readonly string[] SoftenKeys = ["do", "levels", "clamp", "crease"];
     internal static readonly string[] CreaseKeys = ["angle", "soft"];
     internal static readonly string[] EvenNormalsKeys = ["do", "passes", "materials", "rounded"];
@@ -103,6 +106,10 @@ public static class PolygonFormat
     internal static readonly string[] SkeletonKeys = ["do", "view", "marks"];
     internal static readonly string[] WeighingKeys = ["do", "bones"];
     internal static readonly string[] ClipStepKeys = ["do", "from", "clip", "as", "way", "span", "loop", "bones"];
+    internal static readonly string[] AnimateKeys = ["do", "as", "seconds", "loop", "mirror", "keys", "bones"];
+    internal static readonly string[] TypedKeys = ["at", "hips", "turn", "aim", "feet", "grip"];
+    internal static readonly string[] PoseFootKeys = ["at", "pitch"];
+    internal static readonly string[] GroundKeys = ["do", "clips", "hold", "speed", "stands", "bones"];
     internal static readonly string[] CheckKeys = ["do", "clip", "speed"];
     internal static readonly string[] MarkingKeys = ["do", "as", "bones", "below", "by", "materials", "rects", "without"];
 
@@ -314,6 +321,11 @@ public static class PolygonFormat
           room           1 to 10, how much larger the picture is than that; 1.05 when missing
           pose           { "bone": ["z", 40], … }: the bones turned for this picture alone, as by turn of the step pose; not
                          at all when missing. The poses of all views and of backs together are up to 64
+          clip           the name of a clip, as the mesh has it after all steps, in place of pose: the figure is shown in moments of it
+          moments        [0, 0.1, …], the seconds of the clip that are shown, each in a picture of its own: --picture chair.png
+                         writes chair-<name>-0.png, chair-<name>-1.png and so on. All are seen from one place, from which the figure
+                         fits the picture in every one of them; with on the viewer follows those bones. Up to 1024 in a file. In place
+                         of a second also { "at": 0.1, … }, a moment with a viewer of its own
           backs          true or false: whether a face is drawn from behind too; false shows the holes that a game shows
                          which leaves backs out. True when missing
           on             names of bones: what goes with them and with all that hang on them fills the picture, as it lies in
@@ -323,6 +335,13 @@ public static class PolygonFormat
           bones          true or false: whether the bones are drawn over the picture, though they lie inside: a dot for each
                          joint and a line to the bones that hang on it, blue on the figure's left, orange on its right,
                          green between; false when missing
+
+        Keys of a moment; the viewer looks there and not where the view says:
+          at             the second of the clip
+          centre         [x, y, z], the place in the middle of the picture
+          turn           as that of the view, which it has when missing
+          up             as that of the view, which it has when missing
+          across         how many metres the picture is wide there
 
         Step soften: rounds the mesh as Catmull-Clark does. Every face becomes one square for each of its corners, so points
         and faces grow about four times a level. Rims are rounded along themselves, corners of a rim stay.
@@ -566,6 +585,49 @@ public static class PolygonFormat
           bones          { "a bone of the mesh": "the same in the clip", … }, for those that have another name there. With
                          "moved" also what a bone is, on either side: Hips, Neck, Head, and with Left or Right before each
                          Shoulder, Arm, ForeArm, Hand, UpLeg, Leg, Foot, ToeBase, HandIndex1 to HandIndex3 and so on
+
+        Step animate: makes a clip from poses that are typed. All is told in angles and shares of the figure, which has to look
+        along -Y, so the same keys fit every two-legged figure.
+          do             "animate"
+          as             the name of the clip, which no other clip of the mesh has
+          seconds        how long it is; it has 30 frames a second
+          loop           true or false: whether it runs round, the last key going over into the first; false when missing
+          mirror         true or false: whether the keys, all before "at" 0.5, come once more half a cycle later with left and right
+                         exchanged, as in a walk; only with "loop"; false when missing
+          keys           2 to 256 poses in the order of their moments, each a key of a pose
+          bones          which bone is what where the names do not tell it, as in step ground
+
+        A key of a pose: what one does not name goes on from the key before to the next one that names it. Between two keys nothing
+        ever goes past either.
+          at             its moment, from 0, the beginning of the clip, to 1, its end
+          hips           [left, back, up], how far the hips are from where they are at rest, in leg lengths: [0, 0, -0.1] is lower
+          turn           { "spine": [4, 0, -12], "Head": [0, 0, 10], … }: how many degrees something is turned on top of what it hangs
+                         on. The first leans it forwards, the second to its left, the third turns it to its left. "spine" is all of
+                         the spine together; else Hips, Neck, Head and with Left or Right before each Shoulder, Arm, ForeArm, Hand,
+                         UpLeg, Leg, Foot, ToeBase, HandIndex1 and so on. A foot is turned against the ground
+          aim            { "LeftArm": [0.4, 0, -0.8], … }: which way a limb points, whatever the trunk does: [left, back, up] again,
+                         so [0, -1, 0] is forwards. For Arm, ForeArm, Hand, UpLeg and Leg. A turn of the same bone comes on top of it
+          feet           { "Left": { … }, "Right": { … } }: where the feet are; hips and knees are bent for it. A foot that no key
+                         names stays on the ground where it is at rest, unless a key turns or aims that leg
+          grip           { "Left": 0.8 }: how far the fingers are closed, 0 to 1
+
+        A foot in a pose:
+          at             [left, back, up], how far its ankle is from where it is at rest, in leg lengths; [0, 0, 0] when missing
+          pitch          by how many degrees its toes point down, or up when negative; 0 when missing
+
+        Step ground: puts clips on the ground, at height 0. Each is lifted or lowered as a whole until its lowest sole touches the
+        ground, so a jump stays one. The figure has to look along -Y.
+          do             "ground"
+          clips          the names of the clips, or ["*"] for all there are by then
+          hold           the feet that are held, of "Left" and "Right"; none when missing. As long as one stands, it stays where it
+                         came down, its sole on the ground: hip and knee bend for it, forwards, and it is let go within a fifth of a
+                         second. Where the leg is too short for that the foot follows as far as it goes
+          speed          how fast the figure walks or runs by the clips, in metres a second: a held foot goes back by as much. 0, on the
+                         spot, when missing. A clip that carries the figure along by itself has its own
+          stands         when a foot stands, where what is measured is not what is meant: { "Left": [[0, 0.3], [0.8, 0.1]] }, from and to
+                         in seconds; a span that ends before it begins goes over the end of a loop
+          bones          which bone is what where the names do not tell it, { "LeftFoot": "bone_17" }: UpLeg, Leg, Foot and ToeBase of
+                         Left and Right
 
         Step check: looks at a clip as the mesh has it by then and puts what it finds into the answer, under "checks"; the mesh
         stays as it is. The figure has to look along -Y and to stand on the ground, at height 0.

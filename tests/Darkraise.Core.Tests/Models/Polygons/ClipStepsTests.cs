@@ -14,7 +14,7 @@ public sealed class ClipStepsTests
     private static readonly string[] Refuse = ["pose", "skeleton", "weights"];
 
     // These make clips or look at them, and have tests of their own.
-    private static readonly string[] Make = ["check", "clip"];
+    private static readonly string[] Make = ["animate", "check", "clip", "ground"];
 
     // A step that is in no list is one whose clips nobody has looked at.
     private static readonly Dictionary<string, PolygonStep> Keep = new()

@@ -54,7 +54,12 @@ public sealed record StandingMoments(IReadOnlyList<StandingFoot> Feet, double Pe
             throw new ArgumentOutOfRangeException(nameof(speed), "The speed must be finite.");
         Numbers.CheckRate(perSecond);
         ModelFeet found = ModelFeet.Of(model, clip, [], null, perSecond, cancellationToken);
-        Vector3 walk = found.Travel ?? new Vector3(0, 0, (float)speed);
+        return Of(found, found.Travel ?? new Vector3(0, 0, (float)speed));
+    }
+
+    /// <summary>The same for feet that were followed already, by the way the figure goes in a second.</summary>
+    internal static StandingMoments Of(ModelFeet found, Vector3 walk)
+    {
         walk.Y = 0;
         double[][] lowest = [.. found.Tracks.Select(foot => foot.Frames.Select(LowestOf).ToArray())];
         double least = lowest.SelectMany(low => low).DefaultIfEmpty(double.PositiveInfinity).Min();
@@ -104,11 +109,12 @@ public sealed record StandingMoments(IReadOnlyList<StandingFoot> Feet, double Pe
         return spans;
     }
 
-    private static double LowestOf(IReadOnlyList<Vector3> sole) =>
+    /// <summary>How high the lowest point of a sole is; infinite when none is finite.</summary>
+    internal static double LowestOf(IReadOnlyList<Vector3> sole) =>
         sole.Where(Numbers.IsFinite).Select(point => (double)point.Y).DefaultIfEmpty(double.PositiveInfinity).Min();
 
-    // What the point that carries the foot, the lowest over both frames, does between them; null when none is finite.
-    private static Vector3? Step(IReadOnlyList<Vector3> now, IReadOnlyList<Vector3> next)
+    /// <summary>What the point that carries the foot, the lowest over both frames, does between them; null when none is finite.</summary>
+    internal static Vector3? Step(IReadOnlyList<Vector3> now, IReadOnlyList<Vector3> next)
     {
         (float best, Vector3? way) = (float.PositiveInfinity, null);
         for (int p = 0; p < now.Count; p++)

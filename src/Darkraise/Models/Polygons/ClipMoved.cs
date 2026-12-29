@@ -59,10 +59,10 @@ internal sealed class ClipMoved
             notes?.Add(
                 "the clip's file holds a skeleton without a figure; how its bones lie there is taken for how it stands at rest"
             );
-        double legs = Leg(source.Skin, _theirs);
-        if (legs < Nothing || Leg(skin, _ours) < Nothing)
+        double legs = _theirs.LegOf(source.Skin);
+        if (legs < Nothing || _ours.LegOf(skin) < Nothing)
             throw new MalformedFileException("the legs have no length, by which the way of the hips is told");
-        _size = Leg(skin, _ours) / legs;
+        _size = _ours.LegOf(skin) / legs;
         _facing = DoubleTurn.About('z', Across(skin, _ours) - Across(source.Skin, _theirs));
         _top = _ours[FigureBones.Neck] >= 0 && _theirs[FigureBones.Neck] >= 0 ? FigureBones.Neck : FigureBones.Head;
 
@@ -293,13 +293,6 @@ internal sealed class ClipMoved
         Double3 line = Line(skin, bones["Right" + FigureBones.UpLeg], bones["Left" + FigureBones.UpLeg]);
         return double.RadiansToDegrees(Math.Atan2(line.Y, line.X));
     }
-
-    /// <summary>How long thigh and shin are together, both sides on the mean.</summary>
-    private static double Leg(PolygonSkin skin, FigureBones bones) =>
-        FigureBones.Sides.Average(side =>
-            Line(skin, bones[side + FigureBones.UpLeg], bones[side + FigureBones.Leg]).Length()
-            + Line(skin, bones[side + FigureBones.Leg], bones[side + FigureBones.Foot]).Length()
-        );
 
     /// <summary>What was said of bones: which has which role, and pairs that have none and just turn alike.</summary>
     private static (Dictionary<string, int> Ours, Dictionary<string, int> Theirs, List<(int, int)> Others) Said(

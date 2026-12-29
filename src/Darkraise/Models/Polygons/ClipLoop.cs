@@ -132,6 +132,10 @@ internal static class ClipLoop
         }
     }
 
+    /// <summary>Whether the last frame is the first again, but for the way that the figure has gone.</summary>
+    public static bool IsClosed(PolygonSkin skin, PolygonClip clip, CancellationToken cancellationToken) =>
+        clip.Frames > 2 && ReferenceEquals(Close(skin, clip, cancellationToken), clip);
+
     /// <summary>How high the skeleton is at rest.</summary>
     internal static double Height(PolygonSkin skin) =>
         skin.Bones.Max(bone => (double)bone.Place.Z) - skin.Bones.Min(bone => (double)bone.Place.Z);

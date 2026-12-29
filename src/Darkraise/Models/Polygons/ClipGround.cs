@@ -1,0 +1,424 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using Darkraise.Imaging;
+using Darkraise.Models.Inspection;
+
+namespace Darkraise.Models.Polygons;
+
+/// <summary>
+/// Puts clips on the ground at height 0: each is lifted or lowered as a whole until its lowest sole touches it, so that a jump stays
+/// one. Feet that are held then stay where they came down for as long as they stand, by bending hip and knee.
+/// </summary>
+/// <param name="Clips">The names of the clips, or "*" alone for all.</param>
+/// <param name="Hold">The feet that are held, "Left" and "Right".</param>
+/// <param name="Speed">
+/// How fast the figure walks or runs by the clips, in metres a second: a held foot goes back by as much. 0 for one that stays in its
+/// place.
+/// </param>
+[Experimental("DRMODEL001")]
+public sealed record GroundStep(IReadOnlyList<string> Clips, IReadOnlyList<string> Hold, double Speed) : PolygonStep
+{
+    /// <summary>What stands for all clips.</summary>
+    internal const string All = "*";
+
+    /// <summary>
+    /// When a foot stands, in seconds of the clip, for feet whose moments are not to be measured; a span that ends before it begins
+    /// goes over the end of a loop.
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, IReadOnlyList<(double From, double To)>>> Stands { get; init; } = [];
+
+    /// <summary>Which bone is what, such as LeftFoot, for a figure whose names do not tell it.</summary>
+    public IReadOnlyList<KeyValuePair<string, string>> Bones { get; init; } = [];
+
+    /// <inheritdoc/>
+    public override string Name => "ground";
+
+    /// <inheritdoc/>
+    /// <exception cref="MalformedFileException">There is no such clip, or a leg that is to be held is not known.</exception>
+    public override PolygonMesh Run(PolygonMesh mesh, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        mesh.Check();
+        limits ??= PolygonLimits.Default;
+        if (mesh.Skin is null)
+            throw new MalformedFileException(PolygonSkin.None);
+        string[] names = [.. mesh.Clips.Select(clip => clip.Name)];
+        if (Clips.FirstOrDefault(name => name != All && !names.Contains(name, StringComparer.Ordinal)) is string unknown)
+            throw new MalformedFileException(ModelClips.Unknown(unknown, names));
+        PolygonClip[] put =
+        [
+            .. mesh.Clips.Select(clip =>
+                Clips.Contains(All, StringComparer.Ordinal) || Clips.Contains(clip.Name, StringComparer.Ordinal)
+                    ? new ClipGround(mesh, clip, this, cancellationToken).Put()
+                    : clip
+            ),
+        ];
+        limits.CheckBoneFrames(put.Sum(clip => clip.BoneFrames));
+        return mesh.With(clips: put);
+    }
+}
+
+/// <summary>One clip that is put on the ground.</summary>
+[Experimental("DRMODEL001")]
+internal sealed class ClipGround
+{
+    // A foot is let go within this many seconds, and two moments of standing closer than the other are one.
+    private const double LetGo = 0.2;
+    private const double SameStand = 0.1;
+
+    // How often the feet are put; the skin of a sole that goes with the shin too needs the second time.
+    private const int Rounds = 3;
+
+    // A leg is never drawn quite straight: past that no knee bends any more.
+    private const double Straight = 0.9995;
+
+    private readonly PolygonMesh _mesh;
+    private readonly PolygonSkin _skin;
+    private readonly GroundStep _step;
+    private readonly PolygonClip _clip;
+    private readonly CancellationToken _stop;
+    private readonly Leg[] _legs;
+    private readonly bool _isLoop;
+
+    // The frames there are: the last of a loop is its first over again.
+    private readonly int _count;
+
+    // For each bone that moves by itself, its turn and place in each frame.
+    private readonly (Quaternion[] Turns, Vector3[] Places)?[] _moves;
+
+    public ClipGround(PolygonMesh mesh, PolygonClip clip, GroundStep step, CancellationToken cancellationToken)
+    {
+        (_mesh, _skin, _clip, _step, _stop) = (mesh, mesh.Skin!, clip, step, cancellationToken);
+        FigureBones? bones =
+            step.Hold.Count == 0 ? null : FigureBones.Legs(_skin, step.Hold, FigureBones.Given(_skin, step.Bones));
+        _legs = [.. step.Hold.Select(side => new Leg(side, _skin, bones!))];
+        _isLoop = ClipLoop.IsClosed(_skin, clip, cancellationToken);
+        _count = _isLoop ? clip.Frames - 1 : clip.Frames;
+        _moves = new (Quaternion[], Vector3[])?[_skin.Bones.Count];
+        foreach (PolygonMotion motion in clip.Motions)
+            _moves[motion.Bone] = (motion.Turns.ToArray(), motion.Places.ToArray());
+        // The whole clip is moved by its roots, a held leg by its three bones.
+        int[] more =
+        [
+            .. Enumerable
+                .Range(0, _moves.Length)
+                .Where(bone => _skin.Bones[bone].Parent < 0)
+                .Concat(_legs.SelectMany(leg => (int[])[leg.Hip, leg.Knee, leg.Foot]))
+                .Where(bone => _moves[bone] is null),
+        ];
+        if (more.Length == 0)
+            return;
+        var frames = new ClipFrames(_skin, clip);
+        foreach (int bone in more)
+            _moves[bone] = (new Quaternion[clip.Frames], new Vector3[clip.Frames]);
+        for (int frame = 0; frame < clip.Frames; frame++)
+        {
+            frames.Take(frame);
+            foreach (int bone in more)
+            {
+                (Quaternion[] turns, Vector3[] places) = _moves[bone]!.Value;
+                turns[frame] = Quaternion.Normalize(frames.Turns[bone].ToSingle());
+                places[frame] = frames.Places[bone].ToSingle();
+            }
+        }
+    }
+
+    public PolygonClip Put()
+    {
+        Lift();
+        if (_legs.Length == 0)
+            return Now();
+        string[] feet = [.. _legs.Select(leg => _skin.Bones[leg.Foot].Name)];
+        ModelFeet soles = Soles(feet);
+        bool[][] stands = [.. _legs.Select((leg, i) => Stands(leg, soles, i))];
+        for (int round = 0; round < Rounds; round++)
+        {
+            if (round > 0)
+                soles = Soles(feet);
+            for (int i = 0; i < _legs.Length; i++)
+            {
+                Double3[] off = Off(soles, soles.Tracks[i], stands[i]);
+                _stop.ThrowIfCancellationRequested();
+                for (int frame = 0; frame < _clip.Frames; frame++)
+                    _legs[i].Move(_moves, frame, off[frame % _count]);
+            }
+        }
+
+        return Now();
+    }
+
+    private PolygonClip Now() =>
+        _clip with
+        {
+            Motions =
+            [
+                .. _moves
+                    .Index()
+                    .Where(one => one.Item is not null)
+                    .Select(one => new PolygonMotion(one.Index, one.Item!.Value.Turns, one.Item.Value.Places)
+                    {
+                        Scales = _clip.Motions.FirstOrDefault(motion => motion.Bone == one.Index)?.Scales ?? default,
+                    }),
+            ],
+        };
+
+    /// <summary>Moves all of it by one height, until the lowest sole there is lies on the ground.</summary>
+    private void Lift()
+    {
+        double lowest = Soles(null)
+            .Tracks.SelectMany(foot => foot.Frames)
+            .Select(StandingMoments.LowestOf)
+            .DefaultIfEmpty(double.PositiveInfinity)
+            .Min();
+        if (!double.IsFinite(lowest))
+            throw new MalformedFileException("the figure has no feet that could be found, so nothing can stand on the ground");
+        foreach ((_, Vector3[] places) in _moves.OfType<(Quaternion[] Turns, Vector3[] Places)>())
+        {
+            for (int frame = 0; frame < places.Length; frame++)
+                places[frame].Z -= (float)lowest;
+        }
+    }
+
+    private ModelFeet Soles(string[]? feet)
+    {
+        Model model = PolygonToModel.Of(_mesh.With(clips: [Now()]), shared: true, _stop);
+        ModelFeet soles = ModelFeet.Of(model, model.Animations[0], [], feet, _clip.Rate, _stop);
+        return soles.Tracks.Any(foot => foot.Frames.Count != _clip.Frames)
+            ? throw new ModelLimitExceededException(
+                $"the clip '{_clip.Name}' is too long for soles of so many points to be followed"
+            )
+            : soles;
+    }
+
+    private Vector3 Walk(ModelFeet soles) => soles.Travel ?? new Vector3(0, 0, (float)_step.Speed);
+
+    /// <summary>In which frames a foot stands.</summary>
+    private bool[] Stands(Leg leg, ModelFeet soles, int foot)
+    {
+        bool[] stands = new bool[_count];
+        IReadOnlyList<(double From, double To)>? given = _step.Stands.FirstOrDefault(one => one.Key == leg.Side).Value;
+        if (given is not null)
+        {
+            for (int frame = 0; frame < stands.Length; frame++)
+            {
+                double at = frame / _clip.Rate;
+                stands[frame] = given.Any(span =>
+                    span.To >= span.From ? at >= span.From && at <= span.To : at >= span.From || at <= span.To
+                );
+            }
+
+            return stands;
+        }
+
+        IReadOnlyList<bool> steps = StandingMoments.Of(soles, Walk(soles)).Feet[foot].Stands;
+        for (int step = 0; step < steps.Count; step++)
+        {
+            stands[step] |= steps[step];
+            stands[(step + 1) % _count] |= steps[step];
+        }
+
+        // A foot that leaves the ground for a moment is still standing.
+        int most = (int)(SameStand * _clip.Rate);
+        foreach ((int from, int count) in Runs(stands, false).ToArray())
+        {
+            bool isInside = count < stands.Length && (_isLoop || (from > 0 && from + count < stands.Length));
+            for (int i = 0; isInside && count <= most && i < count; i++)
+                stands[(from + i) % stands.Length] = true;
+        }
+
+        return stands;
+    }
+
+    /// <summary>By how much a foot has to be moved in each frame, in the mesh's space.</summary>
+    private Double3[] Off(ModelFeet soles, FootTrack foot, bool[] stands)
+    {
+        int count = stands.Length;
+        Vector3 walk = Walk(soles) / (float)soles.PerSecond;
+        double[] lowest = [.. foot.Frames.Select(StandingMoments.LowestOf)];
+        var off = new Double3[count];
+        (int From, int Count)[] runs = [.. Runs(stands, true)];
+        foreach ((int from, int length) in runs)
+        {
+            // What the point that carries the foot does against the ground is taken back, step by step.
+            Double3 at = default;
+            Double3 sum = default;
+            for (int i = 0; i < length; i++)
+            {
+                int frame = (from + i) % count;
+                if (i > 0)
+                    at -= Slid(frame);
+                off[frame] = at;
+                sum += at;
+            }
+
+            // A walk has no one place to come down on, so what is taken back is shared by both ends of the step. A foot that
+            // stands all through a loop has to be back where it began when it comes round.
+            Double3 middle = walk == Vector3.Zero ? default : sum * (1.0 / length);
+            Double3 round = _isLoop && length == count ? (at - Slid(from)) * (1.0 / count) : default;
+            for (int i = 0; i < length; i++)
+            {
+                int frame = (from + i) % count;
+                double low = lowest[frame];
+                off[frame] = off[frame] - middle - (round * i) + new Double3(0, 0, double.IsFinite(low) ? -low : 0);
+            }
+        }
+
+        Swing(off, stands, runs);
+        for (int frame = 0; frame < count; frame++)
+        {
+            // Between two steps no sole goes through the ground either.
+            if (!stands[frame] && lowest[frame] + off[frame].Z < 0)
+                off[frame] = off[frame] with { Z = -lowest[frame] };
+        }
+
+        return off;
+
+        // How far the foot slid over the ground since the frame before; that of a loop's first is the one before its last.
+        Double3 Slid(int frame)
+        {
+            int before = (frame - 1 + count) % count;
+            Vector3 slid = StandingMoments.Step(foot.Frames[before], foot.Frames[before + 1]) ?? -walk;
+            slid = PolygonMesh.ZUp(slid + walk);
+            return new Double3(slid.X, slid.Y, 0);
+        }
+    }
+
+    /// <summary>Lets go of a foot after it stood, and takes hold of it before it does, without a jerk.</summary>
+    private void Swing(Double3[] off, bool[] stands, (int From, int Count)[] runs)
+    {
+        if (runs.Length == 0)
+            return;
+        int count = off.Length;
+        double most = Math.Max(1, LetGo * _clip.Rate);
+        Double3[] held = [.. off];
+        foreach ((int from, int length) in Runs(stands, false))
+        {
+            bool isAfter = _isLoop || from > 0;
+            bool isBefore = _isLoop || from + length < count;
+            double window = isAfter && isBefore ? Math.Min(length + 1, most) : most;
+            Double3 last = isAfter ? held[(from - 1 + count) % count] : default;
+            Double3 next = isBefore ? held[(from + length) % count] : default;
+            for (int i = 0; i < length; i++)
+                off[(from + i) % count] = (last * Left((i + 1) / window)) + (next * Left((length - i) / window));
+        }
+
+        static double Left(double way)
+        {
+            double at = Math.Clamp(way, 0, 1);
+            return 1 - (at * at * (3 - (2 * at)));
+        }
+    }
+
+    /// <summary>The runs of frames that are as asked for; of a loop one may go over its end.</summary>
+    private IEnumerable<(int From, int Count)> Runs(bool[] frames, bool wanted)
+    {
+        int count = frames.Length;
+        if (frames.All(frame => frame == wanted))
+        {
+            yield return (0, count);
+            yield break;
+        }
+
+        int start = _isLoop ? Enumerable.Range(0, count).First(i => frames[i] != wanted) : 0;
+        int from = -1;
+        for (int i = 0; i <= count; i++)
+        {
+            bool isIn = i < count && frames[(start + i) % count] == wanted;
+            if (isIn && from < 0)
+                from = i;
+            if (isIn || from < 0)
+                continue;
+            yield return ((start + from) % count, i - from);
+            from = -1;
+        }
+    }
+
+    /// <summary>A leg: its three bones and all that hangs on them.</summary>
+    private sealed class Leg
+    {
+        // For each bone of the skin: 1 what goes with the thigh, 2 with the shin, 3 with the foot, 0 what is no part of it.
+        private readonly byte[] _with;
+
+        public Leg(string side, PolygonSkin skin, FigureBones bones)
+        {
+            Side = side;
+            (Hip, Knee, Foot) = (bones[side + FigureBones.UpLeg], bones[side + FigureBones.Leg], bones[side + FigureBones.Foot]);
+            _with = new byte[skin.Bones.Count];
+            foreach (int bone in PolygonSkin.ParentsFirst(skin.Bones))
+            {
+                int parent = skin.Bones[bone].Parent;
+                _with[bone] =
+                    bone == Hip ? (byte)1
+                    : bone == Knee ? (byte)2
+                    : bone == Foot ? (byte)3
+                    : parent < 0 ? (byte)0
+                    : _with[parent];
+            }
+
+            // Where the toes are at rest is in front: that way a straight leg bends.
+            int toe = bones[side + FigureBones.Toe];
+            Double3 front = toe < 0 ? new(0, -1, 0) : new Double3(skin.Bones[toe].Place - skin.Bones[Foot].Place);
+            front = new Double3(front.X, front.Y, 0).Unit();
+            _front = skin.Turns()[Hip].Back.Turned(front == default ? new(0, -1, 0) : front);
+        }
+
+        // As the thigh sees it.
+        private readonly Double3 _front;
+
+        public string Side { get; }
+        public int Hip { get; }
+        public int Knee { get; }
+        public int Foot { get; }
+
+        /// <summary>Moves the foot in one frame, turned as it is, and lets hip and knee follow.</summary>
+        public void Move((Quaternion[] Turns, Vector3[] Places)?[] moves, int frame, Double3 by)
+        {
+            if (by.Length() < 1e-7)
+                return;
+            Double3 hip = Place(Hip);
+            Double3 knee = Place(Knee);
+            Double3 foot = Place(Foot);
+            (double thigh, double shin) = ((knee - hip).Length(), (foot - knee).Length());
+            Double3 was = foot - hip;
+            Double3 wish = was + by;
+            if (thigh < 1e-6 || shin < 1e-6 || was.Length() < 1e-6 || wish.Length() < 1e-6)
+                return;
+            // One that is longer than it can be drawn by now keeps its length.
+            double most = Math.Max((thigh + shin) * Straight, Math.Min(was.Length(), thigh + shin));
+            double far = Math.Clamp(wish.Length(), Math.Min(most, Math.Abs(thigh - shin) * (2 - Straight)), most);
+            Double3 way = wish.Unit();
+            DoubleTurn swing = DoubleTurn.Between(was.Unit(), way);
+            // The knee stays on the side it is on, but for one that is straight or bends backwards: it goes to the front.
+            Double3 upper = swing.Turned(knee - hip);
+            Double3 aside = upper - (way * Double3.Dot(upper, way));
+            Double3 front = swing.Turned(DoubleTurn.Of(moves[Hip]!.Value.Turns[frame])!.Value.Turned(_front));
+            front = (front - (way * Double3.Dot(front, way))).Unit();
+            aside = (aside + (front * Math.Max(0, (0.02 * thigh) - Double3.Dot(aside, front)))).Unit();
+            double along = ((thigh * thigh) - (shin * shin) + (far * far)) / (2 * far);
+            double aloof = Math.Sqrt(Math.Max(0, (thigh * thigh) - (along * along)));
+            Double3 newKnee = hip + (way * along) + (aside * aloof);
+            Double3 newFoot = hip + (way * far);
+            DoubleTurn first = DoubleTurn.Between(upper.Unit(), (newKnee - hip).Unit()) * swing;
+            DoubleTurn second = DoubleTurn.Between(swing.Turned(foot - knee).Unit(), (newFoot - newKnee).Unit()) * swing;
+            for (int bone = 0; bone < moves.Length; bone++)
+            {
+                if (_with[bone] == 0 || moves[bone] is not (Quaternion[] turns, Vector3[] places))
+                    continue;
+                var place = new Double3(places[frame]);
+                (Double3 put, DoubleTurn? turn) = _with[bone] switch
+                {
+                    1 => (hip + first.Turned(place - hip), first),
+                    2 => (newKnee + second.Turned(place - knee), second),
+                    _ => (place + (newFoot - foot), (DoubleTurn?)null),
+                };
+                places[frame] = put.ToSingle();
+                if (turn is not DoubleTurn more)
+                    continue;
+                Quaternion turned = Quaternion.Normalize((more * DoubleTurn.Of(turns[frame])!.Value).ToSingle());
+                turns[frame] = Quaternion.Dot(turned, turns[frame]) < 0 ? Quaternion.Negate(turned) : turned;
+            }
+
+            Double3 Place(int bone) => new(moves[bone]!.Value.Places[frame]);
+        }
+    }
+}

@@ -51,8 +51,8 @@ public sealed class PolygonStepSkinTests
     [Fact]
     public void EveryStepThereIs_IsNamedHere()
     {
-        // One finds the weights anew and keeps none: BoneWeightsTests. Two leave the figure alone and give
-        // it a clip or look at one: ClipStepTests, ClipCheckTests.
+        // One finds the weights anew and keeps none: BoneWeightsTests. Four leave the figure alone and give
+        // it a clip, look at one or mend it: ClipStepTests, AnimateStepTests, ClipCheckTests, ClipGroundTests.
         string[] here =
         [
             .. Keeps
@@ -60,6 +60,8 @@ public sealed class PolygonStepSkinTests
                 .Append(nameof(WeightsStep))
                 .Append(nameof(ClipStep))
                 .Append(nameof(CheckStep))
+                .Append(nameof(GroundStep))
+                .Append(nameof(AnimateStep))
                 .Order(StringComparer.Ordinal),
         ];
 

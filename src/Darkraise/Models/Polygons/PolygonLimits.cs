@@ -69,6 +69,12 @@ public sealed record PolygonLimits
     /// <summary>The most pictures a file asks for.</summary>
     public int MaxViews { get; init; } = 16;
 
+    /// <summary>The most moments of clips that all views of a file show.</summary>
+    public int MaxMoments { get; init; } = 1_024;
+
+    /// <summary>The most dots that all pictures of a file have together.</summary>
+    public long MaxViewDots { get; init; } = 16L * 8_192 * 8_192;
+
     /// <summary>The most poses in a file, those of its steps and of its views together.</summary>
     public int MaxPoses { get; init; } = 64;
 

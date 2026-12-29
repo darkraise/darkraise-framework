@@ -49,7 +49,11 @@ internal static class MeshCommand
         targets = [.. targets.Where(target => clipsPath is null || target != Path.GetFullPath(clipsPath))];
         if (picturePath is not null && file.Views.Count > 0)
         {
-            targets = [.. targets.Except([Path.GetFullPath(picturePath)]), .. file.Views.Select(ViewPath)];
+            targets =
+            [
+                .. targets.Except([Path.GetFullPath(picturePath)]),
+                .. file.Views.SelectMany(view => view.ShotNames).Select(ViewPath),
+            ];
             if (targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() < targets.Length)
                 throw new ArgumentsException("a picture of the views has the name of another file that is written");
             if (targets.Contains(Path.GetFullPath(arguments.Files[0]), StringComparer.OrdinalIgnoreCase))
@@ -114,7 +118,7 @@ internal static class MeshCommand
             mesh.CheckPictures(cancellationToken: cancellationToken);
             if (file.Views.Count == 0)
             {
-                using IPreparedModel shown = Prepare(new PolygonView("picture"));
+                using IPreparedModel shown = Prepare(new PolygonView("picture").ModelOf(mesh, cancellationToken));
                 using PixelBuffer picture = Draw(
                     shown,
                     ModelCamera.Frame(shown.Bounds, 1),
@@ -131,20 +135,19 @@ internal static class MeshCommand
             while (left.Count > 0)
             {
                 PolygonView first = left[0];
-                using IPreparedModel shown = Prepare(first);
+                Model model = first.ModelOf(mesh, cancellationToken);
+                using IPreparedModel shown = Prepare(model);
                 foreach (PolygonView view in left.Where(first.ShowsTheSameAs))
                 {
-                    using PixelBuffer picture = Draw(
-                        shown,
-                        view.CameraOf(mesh),
-                        view.Size,
-                        view.Flat,
-                        view.Clear,
-                        cancellationToken
-                    );
-                    if (view.Bones && view.Posed(mesh, cancellationToken).Skin is PolygonSkin skin)
-                        BoneLines.Draw(picture, view.CameraOf(mesh), skin, cancellationToken);
-                    files.WritePicture($"picture.{view.Name}", ViewPath(view), picture, cancellationToken);
+                    foreach (PolygonShot shot in view.Shots(mesh, model, cancellationToken))
+                    {
+                        if (!shot.World.IsEmpty)
+                            shown.Pose(shot.World.Span);
+                        using PixelBuffer picture = Draw(shown, shot.Camera, view.Size, view.Flat, view.Clear, cancellationToken);
+                        if (view.Bones && shot.Skin is PolygonSkin skin)
+                            BoneLines.Draw(picture, shot.Camera, skin, cancellationToken);
+                        files.WritePicture($"picture.{shot.Name}", ViewPath(shot.Name), picture, cancellationToken);
+                    }
                 }
 
                 left.RemoveAll(first.ShowsTheSameAs);
@@ -184,9 +187,9 @@ internal static class MeshCommand
         };
 
         // What is left out is left out in every pose: once is enough.
-        IPreparedModel Prepare(PolygonView view)
+        IPreparedModel Prepare(Model model)
         {
-            IPreparedModel shown = new SoftwareRenderer().Prepare(view.ModelOf(mesh, cancellationToken), cancellationToken);
+            IPreparedModel shown = new SoftwareRenderer().Prepare(model, cancellationToken);
             string[] told = [.. shown.Report.Notes.Select(note => note.Message).Where(note => !toldBefore.Contains(note))];
             AddNotes(told);
             toldBefore.UnionWith(told);
@@ -221,10 +224,10 @@ internal static class MeshCommand
             return [.. paths];
         }
 
-        string ViewPath(PolygonView view)
+        string ViewPath(string shot)
         {
             string path = Path.GetFullPath(picturePath);
-            string name = $"{Path.GetFileNameWithoutExtension(path)}-{view.Name}{Path.GetExtension(path)}";
+            string name = $"{Path.GetFileNameWithoutExtension(path)}-{shot}{Path.GetExtension(path)}";
             return Path.Combine(Path.GetDirectoryName(path)!, name);
         }
 

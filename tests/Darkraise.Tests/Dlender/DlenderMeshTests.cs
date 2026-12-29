@@ -609,6 +609,40 @@ public sealed class DlenderMeshTests : IDisposable
         return file.Name;
     }
 
+    [Fact]
+    public void MomentsOfAClip_BecomeAPictureEach()
+    {
+        string file = Write(
+            "moments.json",
+            $$"""
+            { {{Flag}}, "views": [
+              { "name": "a", "size": 32, "clip": "wave", "moments": [0, 0.04, { "at": 0.02, "centre": [0, 0, 0], "across": 3 }] },
+              { "name": "b", "size": 32 }] }
+            """
+        );
+
+        (int code, JsonElement answer) = Run("mesh", file, "--picture", In("seen.png"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(
+            ["picture.a-0", "picture.a-1", "picture.a-2", "picture.b"],
+            answer.GetProperty("files").EnumerateObject().Select(one => one.Name)
+        );
+        Assert.All(["a-0", "a-1", "a-2", "b"], name => Assert.True(File.Exists(In($"seen-{name}.png"))));
+        // The flag has moved.
+        Assert.NotEqual(File.ReadAllBytes(In("seen-a-0.png")), File.ReadAllBytes(In("seen-a-1.png")));
+        Assert.Equal(2, Run("mesh", file, "--picture", In("seen.png"), "--fbx", In("seen-A-1.png")).Code);
+
+        string late = Write(
+            "late.json",
+            $"{{ {Flag}, \"views\": [{{ \"name\": \"a\", \"clip\": \"wave\", \"moments\": [1] }}] }}"
+        );
+        (code, answer) = Run("mesh", late, "--picture", In("late.png"));
+        Assert.Equal(1, code);
+        Assert.Contains("the clip 'wave' goes from 0 to 0.04", answer.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(In("late-a-0.png")));
+    }
+
     /// <summary>The way of a finished model to a small one with pictures.</summary>
     private static string ChairSteps(string model, int triangles) =>
         $$"""
