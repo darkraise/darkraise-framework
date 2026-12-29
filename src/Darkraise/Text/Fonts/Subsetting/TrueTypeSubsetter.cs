@@ -69,7 +69,7 @@ internal static class TrueTypeSubsetter
         BinaryPrimitives.WriteUInt16BigEndian(head.AsSpan(50), (ushort)(isLong ? 1 : 0));
         byte[] header = Table(face, SfntTag.Hhea, 36);
         BinaryPrimitives.WriteUInt32BigEndian(header, 0x00010000);
-        tables.Add(SfntTag.Hmtx, Metrics(font, set, glyphs.Written, ends, isVaried, header, work));
+        tables.Add(SfntTag.Hmtx, Metrics(font, face, set, glyphs.Written, ends, isVaried, header, work));
         tables.Add(SfntTag.Hhea, header);
         tables.Add(SfntTag.Head, head);
         tables.Add(SfntTag.Maxp, limits);
@@ -190,6 +190,7 @@ internal static class TrueTypeSubsetter
     // The advances at the end that are alike are written once, and the header says where they start.
     private static byte[] Metrics(
         FontInstance font,
+        SfntFace face,
         GlyphSet set,
         ReadOnlySpan<byte> outlines,
         List<int> ends,
@@ -203,6 +204,8 @@ internal static class TrueTypeSubsetter
         int full = advances.Length;
         while (full > 1 && advances[full - 2] == advances[^1])
             full--;
+        int pairs = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(34)),
+            held = face.HasHorizontalMetrics && face.TryGetTable(SfntTag.Hmtx, out ReadOnlyMemory<byte> table) ? table.Length : 0;
         BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(34), (ushort)full);
         var metrics = new SubsetWriter();
         for (int i = 0; i < advances.Length; i++)
@@ -210,9 +213,10 @@ internal static class TrueTypeSubsetter
             if (i < full)
                 metrics.WriteUInt16(advances[i]);
             int start = i == 0 ? 0 : ends[i - 1];
-            // A glyph written from its outline is drawn where it is written.
+            // A glyph written from its outline is drawn where it is written, and so is one whose side bearing the font lacks.
+            bool hasBearing = !isVaried && 2L * (Math.Min(pairs, glyphs[i] + 1) + glyphs[i] + 1) <= held;
             metrics.WriteUInt16(
-                !isVaried ? Round(font.GetLeftSideBearing(glyphs[i]))
+                hasBearing ? Round(font.GetLeftSideBearing(glyphs[i]))
                 : ends[i] > start ? BinaryPrimitives.ReadInt16BigEndian(outlines[(start + 2)..])
                 : 0
             );

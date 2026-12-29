@@ -176,6 +176,21 @@ public sealed class FontSubsetterTests
     }
 
     [Fact]
+    public void A_glyph_without_metrics_stays_where_it_is()
+    {
+        byte[] square = Simple([3], (100, 0, true), (100, 10, true), (110, 10, true), (110, 0, true));
+        foreach (string table in (string[])["hhea", "hmtx"])
+        {
+            FontInstance font = Load(new SfntBuilder().Glyphs([], square).Remove(table));
+
+            FontSubset subset = FontSubsetter.Create(font, [1], Token);
+
+            ushort place = (ushort)subset.Glyphs.ToList().IndexOf(1);
+            Assert.Equal(Outline(font, 1), Outline(Load(subset.Data), place));
+        }
+    }
+
+    [Fact]
     public void A_damaged_glyph_is_named()
     {
         FontInstance missing = Load(new SfntBuilder().Glyphs([], Composite(0, Part(2, 9, 0, 0)))),
@@ -217,6 +232,8 @@ public sealed class FontSubsetterTests
     }
 
     private static byte[] Square(int size) => Simple([3], (0, 0, true), (0, size, true), (size, size, true), (size, 0, true));
+
+    private static FontInstance Load(ReadOnlyMemory<byte> file) => FontFile.Load(file).Faces[0].DefaultInstance;
 
     private static FontInstance Load(SfntBuilder builder) => FontFile.Load(builder.Build()).Faces[0].DefaultInstance;
 
