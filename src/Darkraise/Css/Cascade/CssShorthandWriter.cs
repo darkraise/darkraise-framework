@@ -67,6 +67,8 @@ internal sealed class CssShorthandWriter
                 return Parts([0, 1, 2], all: true, otherwise: "");
             case "flex-flow":
                 return Parts([0, 1], all: _style is not null, otherwise: "row");
+            case "container":
+                return Text(1) == "normal" ? Text(0) : $"{Text(0)} / {Text(1)}";
             case "white-space":
                 return (Text(0), Text(1)) switch
                 {

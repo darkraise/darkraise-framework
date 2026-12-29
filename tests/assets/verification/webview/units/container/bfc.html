@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A container holds its margins, and is contained for its width</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; } p { margin: 10px 0; }
+</style>
+</head>
+<body>
+<div class="c"><p>margins</p></div>
+<div>after</div>
+<div class="c" style="border: 1px solid"><p>one</p><p>two</p></div>
+<div class="c" style="margin: 20px"><p>x</p></div>
+</body>
+</html>

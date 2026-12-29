@@ -265,7 +265,7 @@ Reading geometry lays the page out when it changed. `style` holds the declaratio
 longhands, by index and under their CSS and camel case names; it writes them as Chrome does, values normalized and
 shorthands put together again where their longhands allow. A property or value outside the subset is reported. Logical
 properties are written as the physical ones they set, and a colour as `rgb()` or `rgba()` also where Chrome keeps `lab()`,
-`oklch()` or `color-mix()`. `getComputedStyle` gives shorthands too, and the used value of
+`oklch()` or `color-mix()`. `getComputedStyle` lays a page with containers out first, gives shorthands too, and the used value of
 `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's tracks, `transform` (a matrix) and
 `transform-origin` where the element has a box; an automatic `min-width` or `min-height` is `0px` but on a flex or grid
 item. An element of an inline `svg` keeps

@@ -290,6 +290,15 @@ internal static class BlockLayout
             anonymous || ofContent
                 ? float.PositiveInfinity
                 : Adjust(style.LengthOrNull(BoxStyles.MaxHeight, cbHeight), borderBox, bpHeight) ?? float.PositiveInfinity;
+        if (specifiedHeight is null && box.ContainsHeight())
+        {
+            float empty = box.IsGridContainer ? GridLayout.EmptyHeight(box, used, context) : 0;
+            // A height from a ratio grows with such an empty grid alone.
+            if (ratioHeight is null)
+                specifiedHeight = empty;
+            else if (HoldsContent(box))
+                ratioHeight = Math.Max(ratioHeight.Value, empty);
+        }
         // A table's and a cell's height is a minimum (CSS 2.1 §17.5.3).
         if (box.Part is TablePart.Table or TablePart.Cell && contentHeight is null && specifiedHeight is { } least)
         {
@@ -433,6 +442,8 @@ internal static class BlockLayout
             content = Math.Max(content, context.FontOf(box.Style).LineHeight);
             through = false;
         }
+        if (box.ContainsHeight())
+            (content, pending) = (box.IsGridContainer ? GridLayout.EmptyHeight(box, box.ContentWidth, context) : 0, default);
         through &= box.Replaced == ReplacedKind.None;
         float inner = sizing.CanCollapseBottom ? content : content + pending.Value;
         box.ContentExtent = inner;
@@ -655,6 +666,7 @@ internal static class BlockLayout
             || box.FitsContent
             || IsFieldset(box)
             || style.BlockAlignment() is not null
+            || box.ContainsWidth()
             || style.Keyword(BoxStyles.Display)
                 is "flow-root"
                     or "flex"
@@ -944,6 +956,8 @@ internal static class BlockLayout
     {
         if (box.Replaced != ReplacedKind.None)
             return Same(ReplacedWidth(box, BoxStyles.Width, context));
+        if (box.ContainsWidth())
+            return box.IsGridContainer ? GridLayout.Intrinsic(box, context) : (0, 0);
         if (box.ChildrenInline)
             return InlineLayout.Intrinsic(box, context);
         if (box.IsFlexContainer)

@@ -181,6 +181,17 @@ time. `ItemLayout` keeps that from doubling the work with each level: an item re
 its content is laid out at, and repeats neither. A pass also counts its box layouts: past `LayoutLimits.MaxBoxLayouts`
 (500,000) column items are not measured and stretched ones not laid out again, and `DocumentLayout.Issues` reports it.
 
+## Containers
+
+A box with a `container-type` is as wide, and with `size` as high, as it would be empty (`Containment`): its intrinsic width is
+nothing, or its own tracks and gaps for a grid, and it is a formatting context of its own. Inline boxes, tables and their parts
+but for a caption, and boxes without one are not contained and have no size to ask for. After a layout `DocumentLayout.Run`
+gives the containers' content boxes to the style engine; where one answers `@container` rules or container units otherwise, the
+styles below it are made again and the page is laid out again (or only restyled, when nothing moved): one pass for each level
+of containers in one another that changes. After `LayoutLimits.MaxContainerPasses` (32) the last layout stands and
+`DocumentLayout.Issues` reports it; the next layout goes on from there. Not done: images, videos and other replaced elements
+with a `container-type` keep their size, where Chrome gives them none.
+
 ## Grid layout
 
 `display: grid` and `inline-grid` (CSS Grid 2, without subgrid and masonry). Items are formed as flex items are, in

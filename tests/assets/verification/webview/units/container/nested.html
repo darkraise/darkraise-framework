@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Queries that ask the inner and, by name, the outer container</title>
+<style>
+body { margin: 8px; }
+.o { container: outer / inline-size; width: 700px; } .i { container: inner / inline-size; width: 50%; padding: 5px; }
+@container outer (width > 600px) { .x { padding-left: 30px; } } @container inner (width < 400px) { .x { padding-top: 12px; } } @container (width > 600px) { .x { padding-bottom: 40px; } .i { padding: 11px; } }
+@container inner (width > 100px) { @container outer (width > 900px) { .x { height: 99px; } } @container outer (width > 500px) { .x { margin-left: 7px; } } }
+</style>
+</head>
+<body>
+<div class="o"><div class="i"><div class="x">inner</div></div>
+<div class="x">outer</div></div>
+</body>
+</html>

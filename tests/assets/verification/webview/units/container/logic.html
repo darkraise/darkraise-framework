@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>and, or, not, ranges and lists</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; } div div { margin-bottom: 2px; }
+@container (200px <= width < 400px) { .a { height: 40px; } } @container (width < 100px) or (width > 500px) { .b { height: 50px; } } @container not (width > 300px) { .d { height: 60px; } } @container (width > 100px) and (not (width > 300px)) { .e { height: 70px; } } @container (width > 700px), (width < 260px) { .f { height: 45px; } } @container (height > 0px) or (width > 0px) { .g { height: 90px; } }
+</style>
+</head>
+<body>
+<div class="c" style="width: 90px"><div class="a">a</div>
+<div class="b">b</div>
+<div class="d">d</div>
+<div class="e">e</div>
+<div class="f">f</div>
+<div class="g">g</div></div>
+<div class="c" style="width: 250px"><div class="a">a</div>
+<div class="b">b</div>
+<div class="d">d</div>
+<div class="e">e</div>
+<div class="f">f</div>
+<div class="g">g</div></div>
+<div class="c" style="width: 350px"><div class="a">a</div>
+<div class="b">b</div>
+<div class="d">d</div>
+<div class="e">e</div>
+<div class="f">f</div>
+<div class="g">g</div></div>
+<div class="c" style="width: 600px"><div class="a">a</div>
+<div class="b">b</div>
+<div class="d">d</div>
+<div class="e">e</div>
+<div class="f">f</div>
+<div class="g">g</div></div>
+</body>
+</html>

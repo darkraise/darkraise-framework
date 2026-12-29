@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A container as high as what its answer makes of its content</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; width: 60%; background: #eee; } .o { container: o / size; height: 300px; } @container (width > 500px) { .x { height: 100px; } } @container o (height > 250px) { .c { width: 30%; } } @container (width < 500px) { .x { height: 33px; } }
+</style>
+</head>
+<body>
+<div class="o"><div class="c"><div class="x">a</div></div>
+<div>below</div></div>
+<div class="c"><div class="x">b</div></div>
+<div>below</div>
+</body>
+</html>

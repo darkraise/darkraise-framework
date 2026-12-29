@@ -145,6 +145,19 @@ internal static class CssPropertyGrammars
         "auto none dotted dashed solid double groove ridge inset outset"
     );
 
+    internal static readonly Func<CssValueReader, CssValue?> ContainerType = Keywords("normal size inline-size");
+
+    // CSS Conditional 5 §5.2: none, or the names a query may ask for.
+    internal static CssValue? ContainerName(CssValueReader reader)
+    {
+        if (reader.TryKeyword("none"))
+            return CssKeyword.Of("none");
+        var names = new List<CssValue>();
+        while (CssGrammar.CustomIdent(reader, ContainerQuery.NotNames) is { } name)
+            names.Add(new CssCustomIdent(name));
+        return names.Count == 0 ? null : new CssValueList(names, CssSeparator.Space);
+    }
+
     // A corner's horizontal and vertical radius; one value is both.
     internal static CssValue? Radius(CssValueReader reader)
     {

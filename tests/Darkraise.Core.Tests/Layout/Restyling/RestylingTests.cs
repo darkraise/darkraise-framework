@@ -35,6 +35,17 @@ public class RestylingTests
         a:focus { outline: 1px solid red } div:focus-within { border-top: 1px solid rgb(12, 12, 12) } td:active { color: red }
         """;
 
+    // The classes and changes that move a box give the containers other sizes.
+    private const string Containers = """
+        div, li, td, caption, .out { container-type: inline-size } #v2, #j2, .big { container-type: size; min-height: 9px }
+        #v1, .back { container-name: v } .tone { container-type: normal }
+        @container (width > 45px) { p, span { color: rgb(6, 6, 6) } li { padding-left: 1px } b { font-size: 1.1em } }
+        @container v (width < 300px) { div { margin-left: 2px } .edge { container-type: normal } }
+        @container (height > 25px) { span { display: inline-block; width: 40cqh } } #i1, #h3, #x2 { font-size: 3cqw }
+        @container style(--tone: rgb(1, 200, 3)) { b::before { content: "tone"; padding: 1cqmin } }
+        @container not (width > 200px) { .lines { border-color: rgb(5, 6, 6) } i { background: linear-gradient(red 2cqw, blue) } }
+        """;
+
     private const string Body = """
         <div id=root class=lines>
         <p id=p1>one <b id=b1>two <i id=i1>three</i></b> <a id=a1 href="#x">four<wbr id=w1>five</a><br id=br1>six</p>
@@ -205,6 +216,9 @@ public class RestylingTests
     [InlineData(4, "")]
     [InlineData(5, "")]
     [InlineData(6, "div:has(.color) { background: rgb(6, 6, 6) }")]
+    [InlineData(7, Containers)]
+    [InlineData(8, Containers)]
+    [InlineData(9, Containers)]
     public void A_restyled_layout_paints_as_a_fresh_one(int seed, string css)
     {
         using var page = new Watched($"<style>{Sheet}{css}</style>{Body}");

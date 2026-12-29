@@ -32,6 +32,9 @@ internal enum LayoutIssueKind : byte
 
     // The display list reached LayoutLimits.MaxDisplayBytes: the rest is not painted.
     DisplaySize,
+
+    // Containers took other sizes after LayoutLimits.MaxContainerPasses layouts: the last styles stand.
+    ContainerPasses,
 }
 
 /// <summary>What layout could not show, deduplicated by kind and subject, for the page report.</summary>
@@ -47,6 +50,10 @@ internal static class LayoutLimits
 
     // Box layouts one pass may make before flex and grid layout stop measuring (D6: linear work in the box count).
     internal const int MaxBoxLayouts = 500_000;
+
+    // Layouts one update may make for the rules that ask for the size of a container: one for each level of containers
+    // whose answers change.
+    internal const int MaxContainerPasses = 32;
 
     // Tracks a grid may have on each axis, implicit ones included: lines past it are clamped to it.
     internal const int MaxGridTracks = 10_000;

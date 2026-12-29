@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contained boxes that are sized by their content have none</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; } .s { container-type: size; } p { margin: 0; } .ib { display: inline-block; background: #fdd; }
+</style>
+</head>
+<body>
+<div>ab<span class="c ib" style="padding: 3px">wide</span>cd<b>e</b></div>
+<div>ab<span class="c ib" style="width: 100px">wide text that wraps</span>cd<b>e</b></div>
+<div>ab<span class="s ib" style="width: 100px; height: 50px">wide</span>cd<b>e</b></div>
+<div>ab<span class="s ib">wide</span>cd<b>e</b></div>
+<div class="c" style="width: max-content; padding: 2px">wide</div>
+<div class="c" style="width: fit-content; min-width: 40px">wide</div>
+</body>
+</html>

@@ -8,7 +8,8 @@ internal sealed record StyleEnvironment(
     double RootFontSize,
     double ExRatio,
     double ChRatio,
-    Selectors.ISelectorMeter? Meter
+    Selectors.ISelectorMeter? Meter,
+    ContainerUnits? Containers = null
 );
 
 /// <summary>Turns cascaded values into computed values (CSS Cascade 5 §4.4): inheritance, relative units, keywords.</summary>
@@ -151,6 +152,7 @@ internal static class StyleComputer
             Meter = environment.Meter,
             DevicePixelRatio = environment.Media.DevicePixelRatio,
             Zoom = environment.Media.Zoom,
+            Containers = environment.Containers,
         };
 
         values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
@@ -380,6 +382,7 @@ internal static class StyleComputer
                 )
                 {
                     Meter = environment.Meter,
+                    Containers = environment.Containers,
                 };
                 return (Math.Max(0, numeric.Resolve(context, parentSize)), -1, 1);
             default:
@@ -582,6 +585,9 @@ internal static class StyleComputer
                     ComputeColor(shadow.Color, dark),
                     shadow.Inset
                 );
+            case CssGradient gradient:
+                lengths.Containers?.Read(gradient, lengths);
+                return gradient;
             case CssPosition position:
                 return new CssPosition(Absolutize(position.X, lengths), Absolutize(position.Y, lengths));
             default:

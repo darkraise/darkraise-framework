@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Queries of custom properties</title>
+<style>
+body { margin: 8px; }
+.p { --a: 1; --n: 5px; } .q { --a: 2; --n: 20px; container: q / inline-size; } @container style(--a: 1) { .x { height: 40px; } } @container style(--a: 2) { .x { height: 50px; } } @container style(--n > 6px) { .x { padding: 6px; } } @container q style(--a) and (width > 300px) { .x { margin: 10px; } } @container not style(--a) { .x { height: 70px; } }
+</style>
+</head>
+<body>
+<div class="p"><div class="x">p</div></div>
+<div class="q"><div class="x">q</div>
+<div class="p"><div class="x">p in q</div></div></div>
+<div class="x">none</div>
+</body>
+</html>

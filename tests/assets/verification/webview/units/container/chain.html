@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Each container made narrower by the answer of the one around it</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; background: rgb(0 0 0 / .05); } @container (width >= 100px) { .c { margin-right: 10px; padding-top: 3px; } }
+</style>
+</head>
+<body>
+<div class="c"><div class="c"><div class="c"><div class="c"><div class="c"><div class="c"><div class="c"><div class="c"><div class="c"><div class="c"><div class="c"><div class="c">deep</div></div></div></div></div></div></div></div></div></div></div></div>
+</body>
+</html>
