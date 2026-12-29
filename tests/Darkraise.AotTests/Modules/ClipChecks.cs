@@ -4,6 +4,7 @@ using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Fbx;
 using Darkraise.Models.Gltf;
+using Darkraise.Models.Inspection;
 using Darkraise.Models.Polygons;
 
 namespace Darkraise.AotTests.Modules;
@@ -27,6 +28,7 @@ internal static class ClipChecks
         checks.Add(new("Models/Polygons", "It is put on the ground, and the check finds the soles there", Check));
         checks.Add(new("Models/Polygons", "FBX and GLB with a clip are read back with every bone in its place", Write));
         checks.Add(new("Models/Polygons", "A clip is moved onto a doll with other names that looks the other way", Move));
+        checks.Add(new("Models/Inspection", "The keys, the loop and the feet of a walk are measured", Inspect));
         checks.Add(new("Models/Polygons", "A view with moments of a clip gives a picture for each", Draw));
     }
 
@@ -56,6 +58,21 @@ internal static class ClipChecks
         context.Require(check.Feet.Depth < 0.01, $"a sole is {check.Feet.Depth} deep");
     }
 
+    private static void Inspect(CheckContext context)
+    {
+        Model model = PolygonChecks.Done($"{Walk}, {Ground}").Mesh.ToModel();
+        ModelAnimation walk = model.Animations.Single();
+        var keys = KeyFacts.Of(model, walk);
+        context.Require(keys is { NotFinite: 0, TimesNotGrowing: 0, BadLength: 0, Flipped: 0 }, $"the keys: {keys}");
+        LoopFacts loop = LoopInspection.Of(model, walk);
+        context.Require(loop is { IsClosed: true, IsStill: false }, $"the loop: {loop}");
+        var held = FootFacts.Of(model, walk, null, 1.2);
+        context.Require(held.Feet.Count == 2 && held.MeanSlide < 0.1, $"{held.Feet.Count} feet that slide {held.MeanSlide}");
+        // At another speed than the one it was held for the feet slide by the difference.
+        var other = FootFacts.Of(model, walk, null, 2.4);
+        context.Require(other.MeanSlide > 0.3, $"at twice the speed they slide only {other.MeanSlide}");
+    }
+
     private static void Write(CheckContext context)
     {
         PolygonMesh doll = PolygonChecks.Done(Walk).Mesh;
@@ -65,6 +82,12 @@ internal static class ClipChecks
         using var alone = new MemoryStream();
         FbxWriter.WriteClip(doll, 0, alone);
         context.Require(Fbx(alone) is { Meshes.Count: 0, Animations.Count: 1 }, "the clip alone brings a mesh");
+        using var humanoid = new MemoryStream();
+        FbxWriter.WriteHumanoidClip(doll, 0, humanoid);
+        context.Require(
+            Fbx(humanoid) is { Meshes.Count: 1, Animations.Count: 1 },
+            "the clip for a Humanoid has no specks of skin"
+        );
         using var glb = new MemoryStream();
         GlbWriter.Write(doll.ToModel(), glb);
         using IByteSource source = ByteSource.FromMemory(glb.ToArray());
