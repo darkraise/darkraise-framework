@@ -23,6 +23,31 @@ internal sealed class FbxDocument
     /// <summary>The <c>GlobalSettings</c> properties: axes and unit.</summary>
     public FbxProperties Settings { get; }
 
+    /// <summary>
+    /// How many frames a second the file's clips have, by <c>TimeMode</c>, or null when it names none, or one that is no rate.
+    /// </summary>
+    public double? Rate =>
+        Settings.Integer("TimeMode", 0) switch
+        {
+            1 => 120,
+            2 => 100,
+            3 => 60,
+            4 => 50,
+            5 => 48,
+            6 or 7 => 30,
+            8 or 9 => 30_000 / 1001.0,
+            10 => 25,
+            11 => 24,
+            12 => 1000,
+            13 => 24_000 / 1001.0,
+            14 => Settings.Number("CustomFrameRate", 0) is var rate and > 0 and <= 1000 ? rate : null,
+            15 => 96,
+            16 => 72,
+            17 => 60_000 / 1001.0,
+            18 => 120_000 / 1001.0,
+            _ => null,
+        };
+
     public Dictionary<long, FbxObject> Objects { get; }
 
     /// <summary>The objects in the order the file lists them.</summary>
