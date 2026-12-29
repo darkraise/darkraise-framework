@@ -61,7 +61,8 @@ internal static class FbxBinaryWriter
         long size = output.Position - properties;
         foreach (FbxNode child in record.Children)
             Record(output, child, cancellationToken);
-        if (record.Children.Length > 0 || record.Properties.Length == 0)
+        // An empty list is left out, as other files do, but for a layer's: Unity sees no clip where that one is missing.
+        if (record.Children.Length > 0 || record.Properties.Length == 0 || record.Name == "AnimationLayer")
             output.Write(new byte[EndOfRecords]);
 
         long end = output.Position;

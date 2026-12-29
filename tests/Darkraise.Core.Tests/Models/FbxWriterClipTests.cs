@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Numerics;
 using Darkraise.Models;
 using Darkraise.Models.Fbx;
@@ -181,6 +182,20 @@ public sealed class FbxWriterClipTests
         Assert.Equal(TicksPerSecond / 24.0, ((long[])curve.Children[2].Properties[0])[1], 0.5);
         FbxNode take = file.Single(one => one.Name == "Takes").Children.Single(one => one.Name == "Take");
         Assert.Equal("step", take.Properties[0]);
+    }
+
+    [Fact]
+    public void ALayer_HasABlock_ThoughNothingIsInIt()
+    {
+        byte[] file = Write(Spin(30, 8, i => Turn(i, 0, 0)));
+
+        // The record of the layer is the last of this name: before it come where it ends, how many properties, their size.
+        int name = file.AsSpan().LastIndexOf((byte[])[14, .. "AnimationLayer"u8, (byte)'L']);
+        int end = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(name - 12));
+        int properties = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(name - 4));
+
+        Assert.Equal(13, end - (name + 15 + properties));
+        Assert.Equal(new byte[13], file[(end - 13)..end]);
     }
 
     [Fact]
