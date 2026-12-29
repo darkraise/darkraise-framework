@@ -7,6 +7,7 @@ namespace Darkraise.Tests.Text.Html;
 public sealed class XhtmlSerializerTests
 {
     private static readonly XNamespace Xhtml = "http://www.w3.org/1999/xhtml";
+    private static readonly XNamespace Svg = "http://www.w3.org/2000/svg";
     private static readonly XNamespace Ops = "http://www.idpf.org/2007/ops";
 
     [Theory]
@@ -57,6 +58,36 @@ public sealed class XhtmlSerializerTests
 
         var section = XDocument.Parse(xhtml).Descendants(Xhtml + "section").Single();
         Assert.Equal("chapter", (string?)section.Attribute(Ops + "type"));
+    }
+
+    [Fact]
+    public void ChildrenOfAPrefixedElement_StayXhtml()
+    {
+        var html =
+            "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\"><body><o:p><span class=\"x\">word</span><img src=\"i.png\"></o:p></body></html>";
+
+        var document = XDocument.Parse(XhtmlSerializer.Serialize(HtmlDocument.Parse(html)));
+
+        Assert.Equal("word", document.Descendants(Xhtml + "span").Single().Value);
+        Assert.Equal("i.png", (string?)document.Descendants(Xhtml + "img").Single().Attribute("src"));
+    }
+
+    [Fact]
+    public void SvgNames_KeepTheirCase()
+    {
+        const string html =
+            "<svg viewBox=\"0 0 6 8\" preserveAspectRatio=\"xMidYMid\"><defs><linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\"/></defs>"
+            + "<image width=\"6\" xlink:href=\"cover.jpg\"/><foreignObject><p>text</p></foreignObject></svg><p>after</p>";
+
+        var document = XDocument.Parse(XhtmlSerializer.Serialize(HtmlDocument.Parse(html)));
+
+        var svg = document.Descendants(Svg + "svg").Single();
+        Assert.Equal("0 0 6 8", (string?)svg.Attribute("viewBox"));
+        Assert.Equal("xMidYMid", (string?)svg.Attribute("preserveAspectRatio"));
+        Assert.Equal("userSpaceOnUse", (string?)svg.Descendants(Svg + "linearGradient").Single().Attribute("gradientUnits"));
+        Assert.Equal("cover.jpg", (string?)svg.Elements(Svg + "image").Single().Attribute(XNamespace.Get("http://www.w3.org/1999/xlink") + "href"));
+        Assert.Equal("text", svg.Elements(Svg + "foreignObject").Elements(Xhtml + "p").Single().Value);
+        Assert.Equal(["text", "after"], document.Descendants(Xhtml + "p").Select(paragraph => paragraph.Value));
     }
 
     [Fact]

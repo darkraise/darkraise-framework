@@ -26,6 +26,34 @@ public static class XhtmlSerializer
         ["mathml"] = MathMlNamespace,
     };
 
+    // HTML names are case-insensitive and the tokenizer lowers them, but XML readers know SVG and MathML names only in
+    // their own case. The tables are the HTML standard's, with the attributes only SVG 1.1 has.
+    private static readonly Dictionary<string, string> SvgElementNames = ByLowerCase(
+        [
+            "altGlyph", "altGlyphDef", "altGlyphItem", "animateColor", "animateMotion", "animateTransform",
+            "clipPath", "feBlend", "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix",
+            "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow", "feFlood", "feFuncA",
+            "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology",
+            "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence",
+            "foreignObject", "glyphRef", "linearGradient", "radialGradient", "textPath",
+        ]
+    );
+
+    private static readonly Dictionary<string, string> SvgAttributeNames = ByLowerCase(
+        [
+            "attributeName", "attributeType", "baseFrequency", "baseProfile", "calcMode", "clipPathUnits",
+            "contentScriptType", "contentStyleType", "diffuseConstant", "edgeMode", "externalResourcesRequired",
+            "filterRes", "filterUnits", "glyphRef", "gradientTransform", "gradientUnits", "kernelMatrix",
+            "kernelUnitLength", "keyPoints", "keySplines", "keyTimes", "lengthAdjust", "limitingConeAngle",
+            "markerHeight", "markerUnits", "markerWidth", "maskContentUnits", "maskUnits", "numOctaves", "pathLength",
+            "patternContentUnits", "patternTransform", "patternUnits", "pointsAtX", "pointsAtY", "pointsAtZ",
+            "preserveAlpha", "preserveAspectRatio", "primitiveUnits", "refX", "refY", "repeatCount", "repeatDur",
+            "requiredExtensions", "requiredFeatures", "specularConstant", "specularExponent", "spreadMethod",
+            "startOffset", "stdDeviation", "stitchTiles", "surfaceScale", "systemLanguage", "tableValues", "targetX",
+            "targetY", "textLength", "viewBox", "viewTarget", "xChannelSelector", "yChannelSelector", "zoomAndPan",
+        ]
+    );
+
     private static readonly HashSet<int> EntityNamedCharacters = BuildEntityNamedCharacters();
 
     // The tree builder does not bound nesting, and a stack overflow cannot be caught.
@@ -135,6 +163,8 @@ public static class XhtmlSerializer
                 _ => inheritedNamespace,
             }
             : ResolvePrefix(element, prefix);
+        if (namespaceUri == SvgNamespace)
+            localName = SvgElementNames.GetValueOrDefault(localName, localName);
 
         if (++state.Nesting > MaxDepth)
             throw new InvalidOperationException($"XHTML serialization exceeded the maximum nesting depth of {MaxDepth}.");
@@ -175,7 +205,7 @@ public static class XhtmlSerializer
 
         // Declarations first, so a prefixed attribute before its declaration does not declare the prefix twice.
         foreach (var attribute in element.Attributes.OrderBy(attribute => attribute.Name.StartsWith("xmlns:", StringComparison.Ordinal) ? 0 : 1))
-            WriteAttribute(writer, element, attribute, state);
+            WriteAttribute(writer, element, attribute, namespaceUri, state);
 
         if (element.IsVoidElement && prefix is null && namespaceUri == XhtmlNamespace)
         {
@@ -183,16 +213,21 @@ public static class XhtmlSerializer
             return;
         }
 
+        // A prefix says nothing about the default namespace, which is what unprefixed children are in.
+        var childNamespace = prefix is null ? namespaceUri : inheritedNamespace;
+        if (namespaceUri == SvgNamespace && localName is ("foreignObject" or "desc" or "title"))
+            childNamespace = XhtmlNamespace;
+
         state.Depth++;
         foreach (var child in element.ChildNodes)
-            WriteNode(writer, child, namespaceUri, state);
+            WriteNode(writer, child, childNamespace, state);
         state.Depth--;
 
         // An empty <p/> or <div/> breaks readers that parse the file as HTML.
         writer.WriteFullEndElement();
     }
 
-    private static void WriteAttribute(XmlWriter writer, HtmlElement owner, HtmlAttribute attribute, WriteState state)
+    private static void WriteAttribute(XmlWriter writer, HtmlElement owner, HtmlAttribute attribute, string ownerNamespace, WriteState state)
     {
         var (prefix, localName) = SplitName(attribute.Name);
         if (!IsNcName(localName))
@@ -203,7 +238,12 @@ public static class XhtmlSerializer
             // The element's own namespace already writes the default declaration.
             if (localName == "xmlns")
                 return;
-            writer.WriteStartAttribute(localName);
+            writer.WriteStartAttribute(ownerNamespace switch
+            {
+                SvgNamespace => SvgAttributeNames.GetValueOrDefault(localName, localName),
+                MathMlNamespace when localName == "definitionurl" => "definitionURL",
+                _ => localName,
+            });
         }
         else if (prefix == "xmlns")
         {
@@ -337,6 +377,9 @@ public static class XhtmlSerializer
 
         return true;
     }
+
+    private static Dictionary<string, string> ByLowerCase(string[] names) =>
+        names.ToDictionary(name => name.ToLowerInvariant(), StringComparer.Ordinal);
 
     private static HashSet<int> BuildEntityNamedCharacters()
     {

@@ -949,6 +949,8 @@ Darkraise.Tests.Text.Html.XhtmlSerializerTests.OutputIsWellFormedXml[3]
 Darkraise.Tests.Text.Html.XhtmlSerializerTests.OutputIsWellFormedXml[4]
 Darkraise.Tests.Text.Html.XhtmlSerializerTests.KeepsXhtmlNamespaceAndEpubType
 Darkraise.Tests.Text.Html.XhtmlSerializerTests.EpubType_WithoutDeclaration_GetsTheOpsNamespace
+Darkraise.Tests.Text.Html.XhtmlSerializerTests.ChildrenOfAPrefixedElement_StayXhtml
+Darkraise.Tests.Text.Html.XhtmlSerializerTests.SvgNames_KeepTheirCase
 Darkraise.Tests.Text.Html.XhtmlSerializerTests.DeepNesting_ThrowsInsteadOfOverflowingTheStack
 Darkraise.Tests.Text.Html.XhtmlSerializerTests.Doctype_OnlyKnownIdentifiersAreCopied[0]
 Darkraise.Tests.Text.Html.XhtmlSerializerTests.Doctype_OnlyKnownIdentifiersAreCopied[1]
