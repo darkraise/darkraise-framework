@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
 using Darkraise.Web;
 using Darkraise.Win32UI.Controls.Web;
+using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Win32UI.Tests;
 
 // How a view's host saves a file of a page: where the user says, whole or not at all. No dialog opens here.
+[Collection("ThemeManager")]
 public sealed class WebViewSaveFileTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("darkraise-save-").FullName;
@@ -14,7 +16,11 @@ public sealed class WebViewSaveFileTests : IDisposable
     private readonly List<string> _failures = [];
     private string? _path;
 
-    public WebViewSaveFileTests() => SynchronizationContext.SetSynchronizationContext(_context);
+    public WebViewSaveFileTests()
+    {
+        ThemeManager.Initialize();
+        SynchronizationContext.SetSynchronizationContext(_context);
+    }
 
     public void Dispose()
     {
