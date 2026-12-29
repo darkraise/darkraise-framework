@@ -68,7 +68,7 @@ public sealed record AnimateStep(string As, double Seconds, IReadOnlyList<PoseKe
         limits.CheckFrames(frames, As);
         // Every bone that is anything moves by itself.
         limits.CheckBoneFrames(mesh.Clips.Sum(clip => clip.BoneFrames) + (frames * skin.Bones.Count));
-        PolygonClip made = new TypedClip(skin, this, notes).Make((int)frames, cancellationToken);
+        PolygonClip made = new TypedClip(mesh, this, notes).Make((int)frames, cancellationToken);
         return mesh.With(clips: [.. mesh.Clips, made]);
     }
 
@@ -185,7 +185,10 @@ public sealed record PoseKey(double At)
 }
 
 /// <summary>Where a foot is.</summary>
-/// <param name="At">How far its ankle is from where it is at rest, in leg lengths, as <see cref="PoseKey.Hips"/> has it.</param>
-/// <param name="Pitch">The degrees that its toes point down, or up when negative.</param>
+/// <param name="At">How far it is from where it is at rest, laid flat, in leg lengths, as <see cref="PoseKey.Hips"/> has it.</param>
+/// <param name="Pitch">
+/// The degrees that its toes point down, or up when negative. The foot rolls over the ball of its toes for it, or over its heel, and
+/// its lowest point stays as high as it was.
+/// </param>
 [Experimental("DRMODEL001")]
 public readonly record struct PoseFoot(Vector3 At, double Pitch);

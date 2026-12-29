@@ -13,8 +13,8 @@ internal sealed class TypedClip
     private const double Straight = 0.9995;
     private const double Outwards = 0.12;
 
-    // Toes stay flat for this part of what lifts the heel.
-    private const double Flat = 0.65;
+    // How often a foot is put on the ground.
+    private const int Rounds = 3;
 
     // How far each joint of a closed hand is bent, in degrees.
     private static readonly double[] s_curl = [70, 90, 60];
@@ -32,6 +32,7 @@ internal sealed class TypedClip
 
     // The sides whose leg follows its foot.
     private readonly string[] _planted;
+    private readonly Dictionary<string, FootSole> _soles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, KeyTrack> _tracks = new(StringComparer.Ordinal);
     private readonly Dictionary<int, (Double3 Axis, double Degrees)> _curls = [];
 
@@ -40,8 +41,9 @@ internal sealed class TypedClip
     private readonly Double3[] _places;
     private readonly Dictionary<string, (double Far, int Frame)> _short = new(StringComparer.Ordinal);
 
-    public TypedClip(PolygonSkin skin, AnimateStep step, List<string>? notes)
+    public TypedClip(PolygonMesh mesh, AnimateStep step, List<string>? notes)
     {
+        PolygonSkin skin = mesh.Skin!;
         (_skin, _step, _notes) = (skin, step, notes);
         _bones = FigureBones.Of(skin, "the mesh", FigureBones.Given(skin, step.Bones));
         _rest = skin.Turns();
@@ -56,6 +58,8 @@ internal sealed class TypedClip
         (_turned, _places) = (new DoubleTurn[_rest.Length], new Double3[_rest.Length]);
         Type();
         _planted = [.. FigureBones.Sides.Where(side => !_tracks.Keys.Any(track => IsLegOf(side, track)))];
+        foreach (string side in _planted)
+            _soles.Add(side, FootSole.Of(mesh, _bones[side + FigureBones.Foot], _bones[side + FigureBones.Toe]));
         foreach (string side in FigureBones.Sides)
             Curl(side);
         TellMissing();
@@ -146,24 +150,43 @@ internal sealed class TypedClip
     {
         (int shin, int foot) = (_bones[side + FigureBones.Leg], _bones[side + FigureBones.Foot]);
         Double3 hip = _places[thigh];
-        Double3 target = Rest(foot) + ((Track("feet." + side)?.At(at) ?? default) * _leg);
+        FootSole sole = _soles[side];
+        (DoubleTurn whole, DoubleTurn toes) = (Sole(side, at, false), Sole(side, at, true));
+        Double3 target =
+            Rest(foot)
+            + ((Track("feet." + side)?.At(at) ?? default) * _leg)
+            + sole.Rolled(Pitch(side, at), Turn(side + FigureBones.Foot, at));
+        double ground = target.Z + sole.Low;
         (Double3 upper, Double3 lower) = (Rest(shin) - Rest(thigh), Rest(foot) - Rest(shin));
         (double one, double two) = (upper.Length(), lower.Length());
-        double wish = (target - hip).Length();
-        double far = Math.Clamp(wish, Math.Min(one + two, Math.Abs(one - two)) * (2 - Straight), (one + two) * Straight);
-        double lacks = (wish - far) / _leg;
+        DoubleTurn hips = _turned[_bones[FigureBones.Hips]];
+        Double3 front = hips.Turned(new(side == "Left" ? Outwards : -Outwards, -1, 0)) + whole.Turned(s_front);
+        // The skin of a sole may go with the shin too, which turns as the foot is put: so it is put a few times.
+        for (int round = 0; round < Rounds; round++)
+        {
+            Bend();
+            target = target with { Z = ground - sole.Lowest(whole, toes, _turned[shin]) };
+        }
+
+        double lacks = (Bend() - ((one + two) * Straight)) / _leg;
         if (lacks > 0.01 && lacks > _short.GetValueOrDefault(side).Far)
             _short[side] = (lacks, frame);
-        Double3 way = (target - hip).Unit();
-        DoubleTurn hips = _turned[_bones[FigureBones.Hips]];
-        Double3 pole = hips.Turned(new(side == "Left" ? Outwards : -Outwards, -1, 0)) + Sole(side, at, false).Turned(s_front);
-        pole -= way * Double3.Dot(pole, way);
-        if (pole.Length() < 1e-6)
-            pole = hips.Turned(s_front) - (way * Double3.Dot(hips.Turned(s_front), way));
-        double along = ((one * one) - (two * two) + (far * far)) / (2 * far);
-        Double3 knee = hip + (way * along) + (pole.Unit() * Math.Sqrt(Math.Max(0, (one * one) - (along * along))));
-        _turned[thigh] = Toward(hips, upper, knee - hip);
-        _turned[shin] = Toward(_turned[thigh], lower, hip + (way * far) - knee);
+
+        // Turns thigh and shin to where the ankle has to be, and says how far that is from the hip.
+        double Bend()
+        {
+            double wish = (target - hip).Length();
+            double far = Math.Clamp(wish, Math.Min(one + two, Math.Abs(one - two)) * (2 - Straight), (one + two) * Straight);
+            Double3 way = (target - hip).Unit();
+            Double3 pole = front - (way * Double3.Dot(front, way));
+            if (pole.Length() < 1e-6)
+                pole = hips.Turned(s_front) - (way * Double3.Dot(hips.Turned(s_front), way));
+            double along = ((one * one) - (two * two) + (far * far)) / (2 * far);
+            Double3 knee = hip + (way * along) + (pole.Unit() * Math.Sqrt(Math.Max(0, (one * one) - (along * along))));
+            _turned[thigh] = Toward(hips, upper, knee - hip);
+            _turned[shin] = Toward(_turned[thigh], lower, hip + (way * far) - knee);
+            return wish;
+        }
 
         static DoubleTurn Toward(DoubleTurn above, Double3 line, Double3 to) =>
             DoubleTurn.Between(above.Turned(line).Unit(), to.Unit()) * above;
@@ -172,11 +195,12 @@ internal sealed class TypedClip
     /// <summary>How a foot is turned, or its toes, which stay flat while the heel comes up.</summary>
     private DoubleTurn Sole(string side, double at, bool isToe)
     {
-        double pitch = Track("pitch." + side)?.At(at).X ?? 0;
-        DoubleTurn turn =
-            Turn(side + FigureBones.Foot, at) * DoubleTurn.About('x', isToe && pitch > 0 ? pitch * (1 - Flat) : pitch);
+        double pitch = Pitch(side, at);
+        DoubleTurn turn = Turn(side + FigureBones.Foot, at) * DoubleTurn.About('x', isToe ? FootSole.OfToes(pitch) : pitch);
         return isToe ? turn * Turn(side + FigureBones.Toe, at) : turn;
     }
+
+    private double Pitch(string side, double at) => Track("pitch." + side)?.At(at).X ?? 0;
 
     private DoubleTurn Turn(string role, double at)
     {

@@ -33,6 +33,8 @@ public sealed class ClipCheckTests
             {
                 Assert.Equal(told.ContactSeconds, foot.Stands.Count(stands => stands) / standing.PerSecond, 9);
                 Assert.Equal(told.ContactSeconds, standing.SpansOf(foot).Sum(span => span.To - span.From), 9);
+                if (facts.Speed == 0)
+                    Assert.Equal(told.MeanSlide, foot.Strays, 6);
             }
         }
     }
@@ -111,6 +113,38 @@ public sealed class ClipCheckTests
 
         Assert.Equal(1, found.Feet.Speed, 3);
         Assert.Contains("carries the figure along by itself, 1 metres a second, which was taken in place of 3", found.Notes[0]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HowFarAStandingFootStrays_IsAShareOfTheHeight_EvenWhenTheHipsGoAlong(bool falls)
+    {
+        // Both feet creep forwards by 6 cm; when it falls the hips and all else go back by half a metre at the same time.
+        ClipSource source = new TwoLegs().Clip(31, (_, _) => null, frame => new(0, (falls ? 0.5 : -0.06) * frame / 30, 0));
+        PolygonClip clip = source.Clip;
+        if (falls)
+            clip = clip with { Motions = [.. clip.Motions.Select(motion => IsFoot(motion.Bone) ? Creep(motion) : motion)] };
+        PolygonMesh mesh = TwoLegs.Body(source.Skin).With(clips: [clip]);
+
+        var found = ClipCheck.Of(mesh, "made");
+
+        Assert.All(found.Standing.Feet, foot => Assert.Equal(0.06 / found.Height, foot.Strays, 4));
+        Assert.All(found.Standing.Feet, foot => Assert.Equal(1, foot.Share, 2));
+        // The taken check tells the slide by the speed that the hips have, when they have one.
+        Assert.Equal(falls ? 0.5 : 0, found.Feet.Speed, 3);
+        Assert.Equal(!falls, Math.Abs(found.Feet.MeanSlide - (0.06 / found.Height)) < 0.0001);
+
+        bool IsFoot(int bone) =>
+            ((string[])["Foot", "Toe"]).Any(part => source.Skin.Bones[bone].Name.Contains(part, StringComparison.Ordinal));
+        PolygonMotion Creep(PolygonMotion motion) =>
+            motion with
+            {
+                Places = Enumerable
+                    .Range(0, clip.Frames)
+                    .Select(frame => source.Skin.Bones[motion.Bone].Place - new Vector3(0, 0.06f * frame / 30, 0))
+                    .ToArray(),
+            };
     }
 
     [Fact]

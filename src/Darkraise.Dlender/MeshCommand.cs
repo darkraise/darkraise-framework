@@ -45,7 +45,7 @@ internal static class MeshCommand
 
         var steps = new Steps();
         var notes = new List<string>();
-        PolygonMeshFile file = PolygonMeshFile.Read(arguments.Files[0], cancellationToken: cancellationToken);
+        PolygonMeshFile file = PolygonMeshFile.Read(arguments.Files[0], TypedSet.Clips, cancellationToken: cancellationToken);
         // It names those of the clips, and is none itself.
         targets = [.. targets.Where(target => clipsPath is null || target != Path.GetFullPath(clipsPath))];
         if (picturePath is not null && file.Views.Count > 0)

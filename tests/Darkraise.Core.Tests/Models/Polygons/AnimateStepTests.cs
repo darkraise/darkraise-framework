@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using Darkraise.Imaging;
 using Darkraise.Models;
 using Darkraise.Models.Building;
@@ -166,8 +167,9 @@ public sealed class AnimateStepTests
         Near(new Double3(fore).Unit(), (At("LeftHand") - At("LeftForeArm")).Unit());
         Near(new Double3(fore).Unit(), (At("LeftHandMiddle1") - At("LeftHand")).Unit());
         double leg = 0.45 + (new Double3(0, 0.02, -0.42).Length());
-        Near(new Double3(0.1, 0.02, 0.08) + (new Double3(foot.At) * leg), At("LeftFoot"));
-        // The toes point down by the pitch, but for the part of it that toes stay flat.
+        // It rolls and does not slide: the toes stay flat where the flat foot has them, and so does their joint.
+        Double3 ball = new Double3(0.1, -0.12, 0) + (new Double3(foot.At) * leg);
+        Near(ball + new Double3(0, 0, 0.02), At("LeftToeBase"));
         Double3 toe = At("LeftToeBase") - At("LeftFoot");
         Near(DoubleTurn.About('x', 25).Turned(new Double3(0, -0.14, -0.06)), toe);
         Assert.Equal(0.45, (At("LeftLeg") - At("LeftUpLeg")).Length(), 4);
@@ -180,6 +182,45 @@ public sealed class AnimateStepTests
         Assert.Equal(0, (trunk * (DoubleTurn.About('z', -30) * DoubleTurn.About('x', 10)).Back).Angle, 1);
 
         static void Near(Double3 want, Double3 got) => Assert.InRange((want - got).Length(), 0, 1e-4);
+    }
+
+    [Theory]
+    [InlineData(1, 30, "LeftToeBase")]
+    [InlineData(1, 60, "LeftToeBase")]
+    [InlineData(0.5, -25, "LeftFoot")]
+    [InlineData(2, 0, "LeftFoot")]
+    public void AFootRollsOverItsBallOrItsHeel_AndIsAsHighAsItIsPut(double tall, double pitch, string over)
+    {
+        PolygonMesh mesh = TwoLegs.Body(new TwoLegs(Tall: tall).Skin());
+        PoseFoot[] ways = [new(new Vector3(0, -0.2f, 0), pitch), new(new Vector3(0, 0.1f, 0.15f), pitch)];
+        PoseKey[] keys =
+        [
+            .. ways.Select((way, i) => new PoseKey(i) { Hips = new(0, 0, -0.15f), Feet = [KeyValuePair.Create("Left", way)] }),
+        ];
+
+        PolygonClip clip = new AnimateStep("roll", 0.5, keys).Run(mesh).Clips.Single();
+
+        PolygonSkin skin = mesh.Skin!;
+        double leg = tall * (0.45 + new Double3(0, 0.02, -0.42).Length());
+        var frames = new ClipFrames(skin, clip);
+        foreach ((int frame, PoseFoot way) in new[] { (0, ways[0]), (15, ways[1]) })
+        {
+            frames.Take(frame);
+            Double3 put = new Double3(way.At) * leg;
+            double lowest = new[] { "LeftFoot", "LeftToeBase" }
+                .Select(name => skin.Number(name))
+                .SelectMany(bone =>
+                    Enumerable.Range(3 * bone, 3).Select(point => frames.Moved(bone, new Double3(mesh.Points.Span[point])).Z)
+                )
+                .Min();
+            Assert.Equal(put.Z, lowest, 4);
+            // The ball stays where it is; the heel is the point of the sole that is farthest back.
+            int one = skin.Number(over);
+            Vector3 rest = skin.Bones[one].Place with { Z = 0 };
+            Vector3 pivot = over == "LeftFoot" ? rest + new Vector3(0, 0.02f, 0) : rest;
+            Double3 off = frames.Moved(one, new Double3(pivot)) - new Double3(pivot) - put;
+            Assert.InRange(new Double3(off.X, off.Y, 0).Length(), 0, over == "LeftFoot" ? 1e-4 : 0.02 * tall);
+        }
     }
 
     [Fact]
@@ -310,6 +351,65 @@ public sealed class AnimateStepTests
     }
 
     [Fact]
+    public void AClipThatIsTyped_IsUsedByItsName_AtAnotherSpeed_AndWrittenAsWhatItIs()
+    {
+        using var folder = new TemporaryFolder();
+        byte[] typed =
+            """
+            { "seconds": 0.8, "loop": true, "keys": [{ "at": 0, "hips": [0, 0, -0.1] }, { "at": 0.5, "hips": [0, 0, -0.2] }] }
+            """u8.ToArray();
+        var set = new Dictionary<string, AnimateStep> { ["bob"] = PolygonMeshFile.ReadTyped(typed, "bob") };
+
+        PolygonMeshFile read = With(
+            """{ "do": "animate", "as": "a", "use": "bob" }""",
+            """, { "do": "animate", "as": "b", "use": "bob", "seconds": 2 }"""
+        );
+
+        AnimateStep[] steps = [.. read.Steps.Cast<AnimateStep>()];
+        Assert.Equal(
+            [("a", 0.8, true, 2), ("b", 2.0, true, 2)],
+            steps.Select(step => (step.As, step.Seconds, step.Loop, step.Keys.Count))
+        );
+        using var again = new MemoryStream();
+        read.Write(again);
+        Assert.Equal(steps.Length, PolygonMeshFile.Read(again.ToArray()).Steps.Count);
+        Assert.Equal("steps[0].use: there is no 'run'; there are bob", Wrong("""{ "do": "animate", "as": "a", "use": "run" }"""));
+        Assert.Equal(
+            "steps[0].loop: 'use' brings its own 'loop'",
+            Wrong("""{ "do": "animate", "as": "a", "use": "bob", "loop": false }""")
+        );
+        Assert.Contains(
+            "'at'",
+            Assert
+                .Throws<MalformedFileException>(() =>
+                    PolygonMeshFile.ReadTyped("""{ "seconds": 1, "keys": [{}, {}] }"""u8.ToArray(), "x")
+                )
+                .Message
+        );
+        folder.Write("alone.json", Text("""{ "do": "animate", "as": "a", "use": "bob" }"""));
+        Assert.Equal(
+            "steps[0].use: there are no clips here that could be used",
+            Assert.Throws<MalformedFileException>(() => PolygonMeshFile.Read(folder.Path("alone.json"))).Message
+        );
+
+        string Wrong(string step) => Assert.Throws<MalformedFileException>(() => With(step)).Message;
+
+        PolygonMeshFile With(string step, string more = "")
+        {
+            folder.Write("used.json", Text(step, more));
+            return PolygonMeshFile.Read(folder.Path("used.json"), set);
+        }
+
+        static string Text(string step, string more = "")
+        {
+            using var file = new MemoryStream();
+            new PolygonMeshFile(Mesh(new TwoLegs()), []).Write(file);
+            string text = Encoding.UTF8.GetString(file.ToArray());
+            return text[..text.LastIndexOf('}')] + ", \"steps\": [" + step + more + "] }";
+        }
+    }
+
+    [Fact]
     public void InAFile_ItIsReadAndWritten_AndEachWrongKeyIsRefusedAtItsPlace()
     {
         PolygonMesh mesh = Mesh(new TwoLegs());
@@ -408,7 +508,7 @@ public sealed class AnimateStepTests
             Assert.Throws<MalformedFileException>(() => step.Run(mesh)).Message;
     }
 
-    private static PolygonMesh Mesh(TwoLegs figure) => TwoLegs.Body(figure.Skin());
+    private static PolygonMesh Mesh(TwoLegs figure) => TwoLegs.Body(figure.Skin(), (float)(0.02 * figure.Tall));
 
     /// <summary>Half a run.</summary>
     private static PoseKey[] Run() =>

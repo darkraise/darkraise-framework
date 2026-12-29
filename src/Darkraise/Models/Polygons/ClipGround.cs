@@ -22,6 +22,11 @@ public sealed record GroundStep(IReadOnlyList<string> Clips, IReadOnlyList<strin
     internal const string All = "*";
 
     /// <summary>
+    /// Whether the figure is lifted in each moment, as far as anything of its skin would lie in the ground: for one that falls.
+    /// </summary>
+    public bool Lies { get; init; }
+
+    /// <summary>
     /// When a foot stands, in seconds of the clip, for feet whose moments are not to be measured; a span that ends before it begins
     /// goes over the end of a loop.
     /// </summary>
@@ -126,6 +131,8 @@ internal sealed class ClipGround
     public PolygonClip Put()
     {
         Lift();
+        if (_step.Lies)
+            Lay();
         if (_legs.Length == 0)
             return Now();
         string[] feet = [.. _legs.Select(leg => _skin.Bones[leg.Foot].Name)];
@@ -175,6 +182,49 @@ internal sealed class ClipGround
         foreach ((_, Vector3[] places) in _moves.OfType<(Quaternion[] Turns, Vector3[] Places)>())
         {
             for (int frame = 0; frame < places.Length; frame++)
+                places[frame].Z -= (float)lowest;
+        }
+    }
+
+    /// <summary>Lifts each frame until no point of the skin is below the ground.</summary>
+    private void Lay()
+    {
+        var frames = new ClipFrames(_skin, Now());
+        var heights = new (double X, double Y, double Z, double At)[_skin.Bones.Count];
+        for (int frame = 0; frame < _clip.Frames; frame++)
+        {
+            _stop.ThrowIfCancellationRequested();
+            frames.Take(frame);
+            // How high a bone brings a point is the same sum of its three numbers for every point.
+            for (int bone = 0; bone < heights.Length; bone++)
+            {
+                double at = frames.Moved(bone, default).Z;
+                heights[bone] = (
+                    frames.Moved(bone, new(1, 0, 0)).Z - at,
+                    frames.Moved(bone, new(0, 1, 0)).Z - at,
+                    frames.Moved(bone, new(0, 0, 1)).Z - at,
+                    at
+                );
+            }
+
+            double lowest = 0;
+            for (int point = 0; point < _mesh.Points.Length; point++)
+            {
+                Vector3 place = _mesh.Points.Span[point];
+                FourWeights four = PolygonSkin.Of(_skin.Weights.Span[point]);
+                (double height, double all) = (0, 0);
+                foreach ((int bone, float weight) in four)
+                {
+                    (double x, double y, double z, double at) = heights[bone];
+                    height += weight * ((x * place.X) + (y * place.Y) + (z * place.Z) + at);
+                    all += weight;
+                }
+
+                if (all > 0)
+                    lowest = Math.Min(lowest, height / all);
+            }
+
+            foreach ((_, Vector3[] places) in _moves.OfType<(Quaternion[] Turns, Vector3[] Places)>())
                 places[frame].Z -= (float)lowest;
         }
     }
@@ -251,9 +301,9 @@ internal sealed class ClipGround
                 sum += at;
             }
 
-            // A walk has no one place to come down on, so what is taken back is shared by both ends of the step. A foot that
-            // stands all through a loop has to be back where it began when it comes round.
-            Double3 middle = walk == Vector3.Zero ? default : sum * (1.0 / length);
+            // A walk has no one place to come down on, and neither has a figure that falls, so what is taken back is shared by both
+            // ends of the step. A foot that stands all through a loop has to be back where it began when it comes round.
+            Double3 middle = walk == Vector3.Zero || _step.Lies ? default : sum * (1.0 / length);
             Double3 round = _isLoop && length == count ? (at - Slid(from)) * (1.0 / count) : default;
             for (int i = 0; i < length; i++)
             {

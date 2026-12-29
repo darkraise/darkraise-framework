@@ -110,17 +110,18 @@ internal sealed record TwoLegs(
                 }
             );
 
-    /// <summary>A small triangle at each bone that goes with it; those of feet and toes lie on the ground.</summary>
-    public static PolygonMesh Body(PolygonSkin skin)
+    /// <summary>A small triangle, so large, at each bone that goes with it; those of feet and toes lie on the ground.</summary>
+    public static PolygonMesh Body(PolygonSkin skin, float large = 0.02f)
     {
         var points = new List<Vector3>();
         var weights = new List<JointInfluences>();
         for (int bone = 0; bone < skin.Bones.Count; bone++)
         {
             PolygonBone one = skin.Bones[bone];
-            bool isSole =
-                one.Name.Contains("Foot", StringComparison.Ordinal) || one.Name.Contains("Toe", StringComparison.Ordinal);
-            foreach (Vector3 beside in (Vector3[])[default, new(0.02f, 0, 0), new(0, 0.02f, 0)])
+            bool isSole = ((string[])["Foot", "Toe", "ball"]).Any(part =>
+                one.Name.Contains(part, StringComparison.OrdinalIgnoreCase)
+            );
+            foreach (Vector3 beside in (Vector3[])[default, new(large, 0, 0), new(0, large, 0)])
             {
                 Vector3 at = one.Place + beside;
                 points.Add(isSole ? at with { Z = 0 } : at);

@@ -106,10 +106,11 @@ public static class PolygonFormat
     internal static readonly string[] SkeletonKeys = ["do", "view", "marks"];
     internal static readonly string[] WeighingKeys = ["do", "bones"];
     internal static readonly string[] ClipStepKeys = ["do", "from", "clip", "as", "way", "span", "loop", "bones"];
-    internal static readonly string[] AnimateKeys = ["do", "as", "seconds", "loop", "mirror", "keys", "bones"];
+    internal static readonly string[] AnimateKeys = ["do", "as", "use", "seconds", "loop", "mirror", "keys", "bones"];
+    internal static readonly string[] TypedClipKeys = ["seconds", "loop", "mirror", "keys"];
     internal static readonly string[] TypedKeys = ["at", "hips", "turn", "aim", "feet", "grip"];
     internal static readonly string[] PoseFootKeys = ["at", "pitch"];
-    internal static readonly string[] GroundKeys = ["do", "clips", "hold", "speed", "stands", "bones"];
+    internal static readonly string[] GroundKeys = ["do", "clips", "hold", "speed", "lies", "stands", "bones"];
     internal static readonly string[] CheckKeys = ["do", "clip", "speed"];
     internal static readonly string[] MarkingKeys = ["do", "as", "bones", "below", "by", "materials", "rects", "without"];
 
@@ -590,6 +591,8 @@ public static class PolygonFormat
         along -Y, so the same keys fit every two-legged figure.
           do             "animate"
           as             the name of the clip, which no other clip of the mesh has
+          use            in place of keys, loop and mirror: one of the clips that are typed already, by its name; seconds may be
+                         missing then
           seconds        how long it is; it has 30 frames a second
           loop           true or false: whether it runs round, the last key going over into the first; false when missing
           mirror         true or false: whether the keys, all before "at" 0.5, come once more half a cycle later with left and right
@@ -612,8 +615,10 @@ public static class PolygonFormat
           grip           { "Left": 0.8 }: how far the fingers are closed, 0 to 1
 
         A foot in a pose:
-          at             [left, back, up], how far its ankle is from where it is at rest, in leg lengths; [0, 0, 0] when missing
-          pitch          by how many degrees its toes point down, or up when negative; 0 when missing
+          at             [left, back, up], how far it is from where it is at rest, laid flat, in leg lengths; [0, 0, 0] when missing
+          pitch          by how many degrees its toes point down, or up when negative; 0 when missing. For it the foot rolls
+                         over the ball of its toes, or over its heel, and its lowest point stays as high as at says, however
+                         long the foot is; the toes themselves stay flat up to 35 degrees
 
         Step ground: puts clips on the ground, at height 0. Each is lifted or lowered as a whole until its lowest sole touches the
         ground, so a jump stays one. The figure has to look along -Y.
@@ -624,6 +629,8 @@ public static class PolygonFormat
                          second. Where the leg is too short for that the foot follows as far as it goes
           speed          how fast the figure walks or runs by the clips, in metres a second: a held foot goes back by as much. 0, on the
                          spot, when missing. A clip that carries the figure along by itself has its own
+          lies           true or false: whether the figure is lifted in each moment as far as anything of its skin would lie in the
+                         ground, not its soles alone: for one that falls; false when missing
           stands         when a foot stands, where what is measured is not what is meant: { "Left": [[0, 0.3], [0.8, 0.1]] }, from and to
                          in seconds; a span that ends before it begins goes over the end of a loop
           bones          which bone is what where the names do not tell it, { "LeftFoot": "bone_17" }: UpLeg, Leg, Foot and ToeBase of
@@ -637,9 +644,11 @@ public static class PolygonFormat
         What it says: "loop" is whether the clip ends as it begins, and the bone that jumps most from its end to its beginning;
         its "seam" is that jump against its steps beside it: 1 is a motion that stops dead there, 0 one that nobody sees. "feet"
         are the shares of the time each stands, from when to when, and how far it slides while it does: with a speed as a share
-        of that, 0 being none, else as a share of the height. "ground" is how deep the lowest sole goes and how high a standing
-        one hangs, as shares of the height, and the lowest and highest the lowest point of the skin gets, in metres. "torn" are
-        the edges of the skin that are drawn out to more than three times their length, at the worst moment, and where.
+        of that, 0 being none, else as a share of the height. A clip that carries the hips along, as a fall does, is measured by
+        the speed of that; "strays" is always how far a foot gets from where it came down, as a share of the height. "ground" is
+        how deep the lowest sole goes and how high a standing one hangs, as shares of the height, and the lowest and highest the
+        lowest point of the skin gets, in metres. "torn" are the edges of the skin that are drawn out to more than three times
+        their length, at the worst moment, and where.
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
         points' normals in single precision and often leaves a card with front and back on the same points dark in the open.

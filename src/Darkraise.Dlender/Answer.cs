@@ -256,7 +256,8 @@ internal sealed record CheckAnswer(
                             [.. check.Standing.SpansOf(foot).Select(span => (double[])[Short(span.From), Short(span.To)])],
                             Short(told.MeanSlide),
                             Short(told.WorstSlide),
-                            Short(told.WorstAt)
+                            Short(told.WorstAt),
+                            Short(foot.Strays)
                         )
                 ),
             ],
@@ -290,13 +291,15 @@ internal sealed record LoopAnswer(bool Closed, double Seam, string? Bone);
 /// <param name="Slide">How far it slides meanwhile, on the mean of the time with a speed, else at the most.</param>
 /// <param name="WorstSlide">The same for the worst two frames.</param>
 /// <param name="WorstAt">When that is.</param>
+/// <param name="Strays">How far it gets from where it came down at most, as a share of the height.</param>
 internal sealed record FootAnswer(
     string Bone,
     double Stands,
     IReadOnlyList<double[]> From,
     double Slide,
     double WorstSlide,
-    double WorstAt
+    double WorstAt,
+    double Strays
 );
 
 /// <param name="Depth">How far the lowest sole goes under the ground, as a share of the height.</param>

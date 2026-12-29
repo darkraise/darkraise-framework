@@ -93,14 +93,52 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     /// <returns>The mesh and its steps.</returns>
     /// <exception cref="FileFormatException">Something in the file is wrong or past a limit; the message names the place.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    public static PolygonMeshFile Read(string path, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
+    public static PolygonMeshFile Read(
+        string path,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => Read(path, NoneTyped, limits, cancellationToken);
+
+    /// <summary>Reads a mesh file whose steps may use clips that are typed already.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="typed">The clips that a step <c>animate</c> may <c>use</c>, by the names it has for them.</param>
+    /// <param name="limits">The limits to hold; <see cref="PolygonLimits.Default"/> when null.</param>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <returns>The mesh and its steps.</returns>
+    /// <exception cref="FileFormatException">Something in the file is wrong or past a limit; the message names the place.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    public static PolygonMeshFile Read(
+        string path,
+        IReadOnlyDictionary<string, AnimateStep> typed,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    )
     {
+        ArgumentNullException.ThrowIfNull(typed);
         ArgumentException.ThrowIfNullOrEmpty(path);
         limits ??= PolygonLimits.Default;
         using IByteSource source = ByteSource.FromFile(path);
         string folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
-        return Read(ReferenceSet.ReadAll(source, limits.MaxFileBytes, "the file"), folder, limits, cancellationToken);
+        return Read(ReferenceSet.ReadAll(source, limits.MaxFileBytes, "the file"), folder, typed, limits, cancellationToken);
     }
+
+    /// <summary>
+    /// Reads a clip that is typed in a file of its own, for others to use: an object with the keys <c>seconds</c>, <c>loop</c>,
+    /// <c>mirror</c> and <c>keys</c> of a step <c>animate</c>.
+    /// </summary>
+    /// <param name="file">The file, JSON in UTF-8.</param>
+    /// <param name="name">The name the clip gets.</param>
+    /// <returns>The clip as a step.</returns>
+    /// <exception cref="FileFormatException">Something in the file is wrong or past a limit; the message names the place.</exception>
+    public static AnimateStep ReadTyped(ReadOnlyMemory<byte> file, string name)
+    {
+        using JsonDocument document = FileNode.Parse(file, Depth);
+        FileNode root = FileNode.Root(document);
+        root.Allow(PolygonFormat.TypedClipKeys);
+        return ReadTyped(root, name, PolygonLimits.Default);
+    }
+
+    private static readonly Dictionary<string, AnimateStep> NoneTyped = [];
 
     /// <summary>Reads a mesh file from its bytes. One that names a model is refused: only a file has a folder to look in.</summary>
     /// <param name="file">The file, JSON in UTF-8.</param>
@@ -112,11 +150,12 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         ReadOnlyMemory<byte> file,
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
-    ) => Read(file, null, limits ?? PolygonLimits.Default, cancellationToken);
+    ) => Read(file, null, NoneTyped, limits ?? PolygonLimits.Default, cancellationToken);
 
     private static PolygonMeshFile Read(
         ReadOnlyMemory<byte> file,
         string? folder,
+        IReadOnlyDictionary<string, AnimateStep> typed,
         PolygonLimits limits,
         CancellationToken cancellationToken
     )
@@ -155,7 +194,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
         FileNode[] steps = root.Find("steps")?.Items(limits.MaxSteps) ?? [];
         FileNode[] views = root.Find("views")?.Items(limits.MaxViews) ?? [];
-        var state = new StepsRead(mesh, views, folder);
+        var state = new StepsRead(mesh, views, folder, typed);
         var made = new PolygonMeshFile(mesh, [.. steps.Select(step => ReadStep(step, state, limits, cancellationToken))])
         {
             FilesRead = [.. read, .. state.FilesRead.Where(one => !read.Contains(one, StringComparer.Ordinal))],
@@ -832,6 +871,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             Names("clips", step.Clips);
             Names("hold", step.Hold);
             json.WriteNumber("speed", step.Speed);
+            json.WriteBoolean("lies", step.Lies);
             json.WriteStartObject("stands");
             foreach ((string side, IReadOnlyList<(double From, double To)> spans) in step.Stands)
             {
@@ -1320,8 +1360,16 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     }
 
     /// <summary>What the mesh will have when the next step begins, as far as the names in a step hang on it.</summary>
-    private sealed class StepsRead(PolygonMesh mesh, FileNode[] views, string? folder)
+    private sealed class StepsRead(
+        PolygonMesh mesh,
+        FileNode[] views,
+        string? folder,
+        IReadOnlyDictionary<string, AnimateStep> typed
+    )
     {
+        /// <summary>The clips that a step may use by their names.</summary>
+        public IReadOnlyDictionary<string, AnimateStep> Typed => typed;
+
         private readonly Dictionary<string, Model> _models = new(StringComparer.Ordinal);
 
         public FileNode[] Views => views;
@@ -1674,8 +1722,44 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         node.Allow(PolygonFormat.AnimateKeys);
         state.NeedBones(node);
         string name = ReadNewClip(node.Need("as"), state);
-        FileNode seconds = node.Need("seconds");
-        double lasts = seconds.Number(1 / AnimateStep.Rate, limits.MaxFrames / AnimateStep.Rate);
+        AnimateStep step;
+        if (node.Find("use") is FileNode use)
+        {
+            foreach (string key in (string[])["loop", "mirror", "keys"])
+            {
+                if (node.Find(key) is FileNode own)
+                    throw own.Refuse($"'use' brings its own '{key}'");
+            }
+
+            if (!state.Typed.TryGetValue(use.String(), out AnimateStep? typed))
+                throw use.Refuse(
+                    state.Typed.Count == 0
+                        ? "there are no clips here that could be used"
+                        : $"there is no '{FileNode.Cut(use.String())}'; there are {string.Join(", ", state.Typed.Keys)}"
+                );
+            step = typed with
+            {
+                As = name,
+                Seconds = node.Find("seconds") is FileNode seconds ? ReadSeconds(seconds, limits) : typed.Seconds,
+            };
+        }
+        else
+        {
+            step = ReadTyped(node, name, limits);
+        }
+
+        return step with
+        {
+            Bones = ReadRoles(node.Find("bones"), state.Bones),
+        };
+    }
+
+    private static double ReadSeconds(FileNode node, PolygonLimits limits) =>
+        node.Number(1 / AnimateStep.Rate, limits.MaxFrames / AnimateStep.Rate);
+
+    private static AnimateStep ReadTyped(FileNode node, string name, PolygonLimits limits)
+    {
+        double lasts = ReadSeconds(node.Need("seconds"), limits);
         bool isLoop = node.Find("loop")?.Flag() ?? false;
         bool isMirrored = node.Find("mirror")?.Flag() ?? false;
         FileNode typed = node.Need("keys");
@@ -1683,12 +1767,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         PoseKey[] keys = [.. nodes.Select(ReadPoseKey)];
         if (AnimateStep.Fault(keys, isLoop, isMirrored) is (int key, string wrong))
             throw (key < 0 ? typed : nodes[key]).Refuse(wrong);
-        return new AnimateStep(name, lasts, keys)
-        {
-            Loop = isLoop,
-            Mirror = isMirrored,
-            Bones = ReadRoles(node.Find("bones"), state.Bones),
-        };
+        return new AnimateStep(name, lasts, keys) { Loop = isLoop, Mirror = isMirrored };
     }
 
     private static PoseKey ReadPoseKey(FileNode node)
@@ -1745,6 +1824,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             throw hold[^1].Refuse("this one is named already");
         return new GroundStep(clips, sides, node.Find("speed")?.Number(-MostSpeed, MostSpeed) ?? 0)
         {
+            Lies = node.Find("lies")?.Flag() ?? false,
             Stands = node.Find("stands") is FileNode stands
                 ?
                 [

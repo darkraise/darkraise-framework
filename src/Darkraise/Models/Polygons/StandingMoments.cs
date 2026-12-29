@@ -66,27 +66,45 @@ public sealed record StandingMoments(IReadOnlyList<StandingFoot> Feet, double Pe
         double near = (double.IsFinite(least) ? Math.Max(0, least) : 0) + (0.01 * found.Height);
         return new StandingMoments(
             [
-                .. found.Tracks.Select(
-                    (foot, f) =>
-                        new StandingFoot(
-                            foot.Name,
-                            [
-                                .. Enumerable
-                                    .Range(0, Math.Max(foot.Frames.Count - 1, 0))
-                                    .Select(step =>
-                                        lowest[f][step] <= near
-                                        && lowest[f][step + 1] <= near
-                                        && Step(foot.Frames[step], foot.Frames[step + 1]) is Vector3 way
-                                        && (walk == Vector3.Zero || Vector3.Dot(way, walk) < 0)
-                                    ),
-                            ],
-                            lowest[f]
-                        )
-                ),
+                .. found
+                    .Tracks.Select(
+                        (foot, f) =>
+                            new StandingFoot(
+                                foot.Name,
+                                [
+                                    .. Enumerable
+                                        .Range(0, Math.Max(foot.Frames.Count - 1, 0))
+                                        .Select(step =>
+                                            lowest[f][step] <= near
+                                            && lowest[f][step + 1] <= near
+                                            && Step(foot.Frames[step], foot.Frames[step + 1]) is Vector3 way
+                                            && (walk == Vector3.Zero || Vector3.Dot(way, walk) < 0)
+                                        ),
+                                ],
+                                lowest[f]
+                            )
+                    )
+                    .Select((foot, f) => foot with { Strays = Strayed(found, f, foot.Stands, walk) }),
             ],
             found.PerSecond,
             found.StartsAt
         );
+    }
+
+    // The farthest the point that carries a foot gets over the ground from where it came down, as a share of the height.
+    private static double Strayed(ModelFeet found, int foot, IReadOnlyList<bool> stands, Vector3 walk)
+    {
+        (Vector3 away, double farthest) = (Vector3.Zero, 0);
+        for (int step = 0; step < stands.Count; step++)
+        {
+            IReadOnlyList<IReadOnlyList<Vector3>> frames = found.Tracks[foot].Frames;
+            away = stands[step]
+                ? away + Step(frames[step], frames[step + 1])!.Value + (walk / (float)found.PerSecond)
+                : Vector3.Zero;
+            farthest = Math.Max(farthest, away.Length());
+        }
+
+        return found.Height > 0 ? farthest / found.Height : 0;
     }
 
     /// <summary>The spans of time in which a foot stands, in seconds of the clip.</summary>
@@ -134,6 +152,12 @@ public sealed record StandingMoments(IReadOnlyList<StandingFoot> Feet, double Pe
 [Experimental("DRMODEL001")]
 public sealed record StandingFoot(string Name, IReadOnlyList<bool> Stands, IReadOnlyList<double> Lowest)
 {
+    /// <summary>
+    /// The farthest it gets from where it came down while it stands, as a share of the figure's height, whatever speed its slide is
+    /// told by.
+    /// </summary>
+    public double Strays { get; init; }
+
     /// <summary>Which share of the clip it stands, 0 to 1.</summary>
     public double Share => Stands.Count == 0 ? 0 : (double)Stands.Count(stands => stands) / Stands.Count;
 }

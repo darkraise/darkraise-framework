@@ -78,6 +78,46 @@ public sealed class ClipGroundTests
     }
 
     [Fact]
+    public void AFigureThatFalls_LiesOnItsSkin_WhenItIsToLie()
+    {
+        // It tips over backwards about its hips, which sink to its feet: its trunk ends below the ground.
+        PolygonMesh mesh = Made(
+            new TwoLegs(),
+            31,
+            (role, frame) => role.EndsWith("Leg", StringComparison.Ordinal) ? null : DoubleTurn.About('x', -4 * frame),
+            frame => new(0, 0, -0.03 * frame)
+        );
+
+        double[] alone = Lows(false);
+        double[] lies = Lows(true);
+
+        Assert.True(alone[^1] < -0.05);
+        // Only the moments in which something is below the ground are lifted.
+        Assert.All(alone.Zip(lies), low => Assert.Equal(Math.Max(low.First, 0), low.Second, 0.0001));
+
+        double[] Lows(bool isToLie)
+        {
+            PolygonClip put = new GroundStep(["*"], [], 0) { Lies = isToLie }
+                .Run(mesh)
+                .Clips.Single();
+            var frames = new ClipFrames(mesh.Skin!, put);
+            return
+            [
+                .. Enumerable
+                    .Range(0, put.Frames)
+                    .Select(frame =>
+                    {
+                        frames.Take(frame);
+                        // Each bone has a triangle of its own.
+                        return Enumerable
+                            .Range(0, mesh.Points.Length)
+                            .Min(point => frames.Moved(point / 3, new Double3(mesh.Points.Span[point])).Z);
+                    }),
+            ];
+        }
+    }
+
+    [Fact]
     public void HipsThatAreTooFar_NeverTearTheLegOff()
     {
         PolygonMesh mesh = Made(new TwoLegs(), 31, (_, _) => null, frame => new(0.02 * frame, 0, 0));
@@ -144,13 +184,14 @@ public sealed class ClipGroundTests
             StepsOf(
                     mesh,
                     """
-                    { "do": "ground", "clips": ["made"], "hold": ["Right"], "speed": 1.5, "stands": { "Right": [[0.8, 0.1], [0.3, 0.4]] },
+                    { "do": "ground", "clips": ["made"], "hold": ["Right"], "speed": 1.5, "lies": true, "stands": { "Right": [[0.8, 0.1], [0.3, 0.4]] },
                       "bones": { "RightFoot": "RightFoot" } }
                     """
                 )
                 .Single();
 
         Assert.Equal((("made", "Right"), 1.5), ((step.Clips.Single(), step.Hold.Single()), step.Speed));
+        Assert.True(step.Lies);
         Assert.Equal([(0.8, 0.1), (0.3, 0.4)], step.Stands.Single().Value);
         Assert.Equal(KeyValuePair.Create("RightFoot", "RightFoot"), Assert.Single(step.Bones));
         byte[] once = Write(new PolygonMeshFile(mesh, [step]));
