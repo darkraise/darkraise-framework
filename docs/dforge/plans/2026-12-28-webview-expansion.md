@@ -97,3 +97,8 @@ needs them. Custom elements, PDF output, multi-column, subgrid, BigInt, an MCP s
   nesting (18 levels stopped a page, 200 now take a second), the small capitals' font looked up for every text, more Windows
   shell file names refused, saved files marked as from the web, and the save dialog no longer answered by a held key. The
   webview trait passes, 6,263 tests.
+- 2026-12-29: a page that stopped (LayoutTimeout) before its view had a size stayed blank for good; it now goes on once the
+  view has one. Most likely what left the demo's effects view blank in one capture run (52442103414), which five later runs
+  did not repeat. CI on 2d9c4fc7d4: the push run (52460095557) and the Windows dispatch (52460101318: core, Win32UI,
+  editor and data suites, pixel comparison, captures looked at in dark and light) are green. Never tried by hand on Windows:
+  the save, `confirm` and `prompt` dialogs, and Japanese, Chinese and Korean typing.
