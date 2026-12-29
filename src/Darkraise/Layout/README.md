@@ -81,8 +81,10 @@ Known differences: a width that fits the content is 1/64 px less than Chrome's p
 beside such a float exactly stays there where Chrome's goes below; the box of an inline element that holds nothing but
 floats, and what is positioned at the start of a line that goes below floats, lie at that line, where Chrome's stay at the
 first place tried; a percentage height of a float in a table cell is `auto`; a block that is a formatting context within
-an inline takes its margins and the way below floats into the inline's box differently; and a box without wrapping lines
-wider than the room beside floats stays there where Chrome in some cases moves it below.
+an inline takes its margins and the way below floats into the inline's box differently, and a cleared block in an inline
+moves the inline's box down with it; a box without wrapping lines wider than the room beside floats stays there where Chrome
+in some cases moves it below; an atomic inline of no width goes below floats that leave no room; and a width that fits the
+content can be wider where the box holds a float, an absolutely positioned box and then text.
 
 ## Replaced elements, lists and positioning
 
