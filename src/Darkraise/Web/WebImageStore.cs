@@ -13,7 +13,9 @@ using Darkraise.Imaging.Svg;
 using Darkraise.IO;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web;
 
@@ -210,6 +212,24 @@ public sealed class WebImageStore
 
     // Told of an image, whether it loaded, and what says if that still counts when its event is due.
     internal Action<HtmlElement, bool, Func<bool>>? Settled { get; set; }
+
+    // The bytes behind an object URL of the page's scripts, null for one that names nothing.
+    internal Func<string, ResourceLoadResult?>? Objects { get; set; }
+
+    // The bytes an image was last given by an object URL, which is perhaps revoked by now.
+    internal ResourceLoadResult? ObjectOf(HtmlElement element) =>
+        _requested.TryGetValue(element, out Request? request) ? request.Entry.Object : null;
+
+    // Visits the object URLs' bytes kept to draw them again, once those that nothing shows are given back.
+    internal void TraceObjects(HeapTracer tracer)
+    {
+        if (!_entries.Exists(entry => entry.Object is not null))
+            return;
+        Release(objects: true);
+        foreach (Entry entry in _entries)
+            if (entry.Object is { } shown)
+                DomBindings.TraceBytes(tracer, shown.Content);
+    }
 
     // Whether a header is still being read, and the images a script made that are kept for it.
     internal bool IsReadingRequested => _headersPending > 0;
@@ -522,18 +542,37 @@ public sealed class WebImageStore
         if (IsFull(key))
             return _refused ??= Refused(element);
         _sourceText += key.Length;
-        WebReference resolved = WebReference.Resolve(
-            source,
-            sheet is not null && Path.IsPathFullyQualified(sheet)
-                ? Path.GetDirectoryName(sheet) ?? _baseDirectory
-                : _baseDirectory
-        );
+        // An image the store let go of keeps what it was given, also once its object URL is revoked.
+        if (
+            sheet is null
+            && _requested.TryGetValue(element, out Request? request)
+            && request.Source == source
+            && request.Entry is { Object: not null, IsDropped: true } kept
+        )
+        {
+            kept.IsDropped = false;
+            kept.Met = _paints;
+            _entries.Add(kept);
+            return _bySource[key] = kept;
+        }
+        string? address = WebReference.ObjectOf(source);
+        ResourceLoadResult? given = address is null ? null : Objects?.Invoke(address);
+        WebReference resolved =
+            given is not null ? new WebReference(WebReferenceKind.Object, address!, null)
+            : address is not null
+                ? new WebReference(WebReferenceKind.Refused, "", "The object URL was never made by this page, or it was revoked.")
+            : WebReference.Resolve(
+                source,
+                sheet is not null && Path.IsPathFullyQualified(sheet)
+                    ? Path.GetDirectoryName(sheet) ?? _baseDirectory
+                    : _baseDirectory
+            );
         if (resolved.IsLoadable && _byLocation.TryGetValue(resolved.Location, out Entry? shared))
         {
             shared.Met = _paints;
             return _bySource[key] = shared;
         }
-        var entry = new Entry(source, element, resolved.Location) { Met = _paints };
+        var entry = new Entry(source, element, resolved.Location) { Met = _paints, Object = given };
         _entries.Add(entry);
         _bySource[key] = entry;
         if (!resolved.IsLoadable)
@@ -552,7 +591,7 @@ public sealed class WebImageStore
 
     // Gives back the sources that no image in the document names, and that were neither met nor drawn since the last
     // paint: a script put others in their place.
-    private void Release()
+    private void Release(bool objects = false)
     {
         HashSet<Entry> named = new(ReferenceEqualityComparer.Instance);
         foreach (HtmlElement element in ConnectedImages())
@@ -562,6 +601,7 @@ public sealed class WebImageStore
         {
             if (
                 entry.IsInline
+                || objects && entry.Object is null
                 || entry == _refused
                 || entry.Met == _paints
                 || entry.LastUsed == _paints
@@ -603,12 +643,13 @@ public sealed class WebImageStore
         int maxBytes = _options.Limits.MaxResourceBytes;
         CancellationToken token = _token;
         string location = entry.Location;
+        ResourceLoadResult? known = entry.Object;
         _host.RunBackground(() =>
         {
             Header header;
             try
             {
-                header = ReadHeader(loader, location, maxBytes, token);
+                header = ReadHeader(loader, location, known, maxBytes, token);
             }
             // An exception that leaves background work ends the process. After a cancellation nobody reads the header.
             catch (Exception e)
@@ -644,9 +685,15 @@ public sealed class WebImageStore
 
     private bool Alive() => !_closed && _alive();
 
-    private static Header ReadHeader(IResourceLoader loader, string location, int maxBytes, CancellationToken token)
+    private static Header ReadHeader(
+        IResourceLoader loader,
+        string location,
+        ResourceLoadResult? known,
+        int maxBytes,
+        CancellationToken token
+    )
     {
-        ResourceLoadResult? read = Read(loader, location, maxBytes, token);
+        ResourceLoadResult? read = known ?? Read(loader, location, maxBytes, token);
         if (read is null)
             return new Header(null, null, null, 1, null, null, "The file could not be read.");
         if (!read.IsLoaded)
@@ -977,7 +1024,10 @@ public sealed class WebImageStore
     {
         Job job = entry.IsSvg
             ? new Job(entry.Location, entry.Orientation, false, entry.Wanted, entry.SvgDocument, entry.SvgInfo, 0)
-            : new Job(entry.Location, entry.Orientation, entry.Animated, Target(entry, entry.Wanted), null, null, maxFrameBytes);
+            : new Job(entry.Location, entry.Orientation, entry.Animated, Target(entry, entry.Wanted), null, null, maxFrameBytes)
+            {
+                Object = entry.Object,
+            };
         IResourceLoader loader = _options.ResourceLoader;
         ISvgRasterizer? rasterizer = _options.SvgRasterizer;
         WebLimits limits = _options.Limits;
@@ -1071,7 +1121,7 @@ public sealed class WebImageStore
                 );
                 return new Decoded([(raster, TimeSpan.Zero)], null, false);
             }
-            ResourceLoadResult? read = Read(loader, job.Location, limits.MaxResourceBytes, token);
+            ResourceLoadResult? read = job.Object ?? Read(loader, job.Location, limits.MaxResourceBytes, token);
             if (read is not { IsLoaded: true })
                 return new Decoded(
                     null,
@@ -1278,7 +1328,10 @@ public sealed class WebImageStore
         byte[]? SvgDocument,
         SvgDocumentInfo? SvgInfo,
         long MaxFrameBytes
-    );
+    )
+    {
+        internal ResourceLoadResult? Object { get; init; }
+    }
 
     private sealed record Held(PixelBuffer Buffer, WebImageFrame Frame, TimeSpan Delay);
 
@@ -1362,6 +1415,9 @@ public sealed class WebImageStore
 
         // The images a script asked for that wait for this source.
         internal HashSet<HtmlElement> Waiting { get; } = new(ReferenceEqualityComparer.Instance);
+
+        // What an object URL gave, which the page may revoke before the image is decoded, or decoded again.
+        internal ResourceLoadResult? Object { get; init; }
 
         internal Status Status { get; set; }
 

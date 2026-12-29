@@ -10,6 +10,9 @@ internal enum WebReferenceKind : byte
     // A data: URI, for the loader.
     Data,
 
+    // A blob: address of the page's own, whose bytes it has.
+    Object,
+
     // http, https, ftp, ws, wss or a scheme-relative //host reference: never requested (network access is off).
     Network,
 
@@ -35,7 +38,7 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
         "wss",
     };
 
-    internal bool IsLoadable => Kind is WebReferenceKind.Local or WebReferenceKind.Data;
+    internal bool IsLoadable => Kind is WebReferenceKind.Local or WebReferenceKind.Data or WebReferenceKind.Object;
 
     internal static WebReference Resolve(string reference, string baseDirectory)
     {
@@ -134,6 +137,16 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
             return null;
         string address = WebAddress.Unbroken(reference[start..end]);
         return address.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase) ? Decode(address[Scheme.Length..]) : null;
+    }
+
+    // The blob: address a reference is, without its fragment; null for any other reference.
+    internal static string? ObjectOf(string reference)
+    {
+        ReadOnlySpan<char> address = reference.AsSpan().Trim(" \t\n\f\r");
+        if (!address.StartsWith("blob:", StringComparison.OrdinalIgnoreCase))
+            return null;
+        int hash = address.IndexOf('#');
+        return (hash < 0 ? address : address[..hash]).ToString();
     }
 
     // A URL scheme (RFC 3986 §3.1) of two or more characters: one letter before a colon is a Windows drive.

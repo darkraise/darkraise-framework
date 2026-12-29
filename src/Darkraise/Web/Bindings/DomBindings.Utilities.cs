@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Darkraise.Css.Cascade;
@@ -189,15 +190,22 @@ internal sealed partial class DomBindings
             {
                 if (!ReferenceEquals(self.ObjectOrNull, crypto))
                     throw JsException.Type("Illegal invocation");
-                Span<byte> bytes = stackalloc byte[16];
-                Of(realm).Page.FillRandom(bytes);
-                // Version 4 and the variant of RFC 9562.
-                bytes[6] = (byte)(bytes[6] & 0x0F | 0x40);
-                bytes[8] = (byte)(bytes[8] & 0x3F | 0x80);
-                return new Guid(bytes, bigEndian: true).ToString("D");
+                return Of(realm).NewUuid();
             }
         );
         Getter(global, "crypto", (_, _, _) => crypto.AsValue());
+    }
+
+    // The turn keeps the ones made for a purpose apart where a host's random bytes, a test's, come round again.
+    private string NewUuid(int turn = 0)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        Page.FillRandom(bytes);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes[12..], BinaryPrimitives.ReadInt32LittleEndian(bytes[12..]) ^ turn);
+        // Version 4 and the variant of RFC 9562.
+        bytes[6] = (byte)(bytes[6] & 0x0F | 0x40);
+        bytes[8] = (byte)(bytes[8] & 0x3F | 0x80);
+        return new Guid(bytes, bigEndian: true).ToString("D");
     }
 }
 

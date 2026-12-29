@@ -51,7 +51,7 @@ A reference (`href`, `src`, `url()`) resolves as a browser resolves it from a `f
 or the folder of the sheet that holds it, with backslashes as slashes, the query and fragment dropped and escapes
 decoded; from the page's drive where it starts with a slash, and from its own where it names one (`file:///C:/x`,
 `file://C:/x`, `/C:/x`). `http`, `https`, `ftp`, `ws`, `wss` and scheme-relative `//host` references are never requested (network
-access is off); any other scheme but `file` and `data`, and `file://host/`, is refused. The page asks its
+access is off); any other scheme but `file` and `data`, and `file://host/`, is refused; a `blob:` address names only what the page itself made (Scripts). The page asks its
 `IResourceLoader` only for an absolute local path or a `data:` URI, so a host's loader is never asked for the network.
 
 The default loader reads local files and `data:` URIs, read-only, up to `WebLimits.MaxResourceBytes` (256 MiB). It
@@ -293,8 +293,8 @@ Members for fields and lists:
 
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
-- of the window: `FormData`, `Blob`, `File`, `FileReader`,
-  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`,
+- of the window: `ArrayBuffer` and the typed arrays, so also `arrayBuffer`, `bytes` and `stream` of a blob and
+  `readAsArrayBuffer`, `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`,
   `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
   `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
   `visualViewport`, `crypto.subtle` and `getRandomValues`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
@@ -316,8 +316,17 @@ what a script sets `location` to before the page has loaded. `back`, `forward` a
 in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. Going
 past either end does nothing, so the page is never left that way, and `go(0)` asks the host for a reload.
 
-`URL` and `URLSearchParams` read addresses as links do (`WebAddress`), without `URL.createObjectURL`. `AbortSignal` has
+`URL` and `URLSearchParams` read addresses as links do (`WebAddress`). `AbortSignal` has
 `abort`, `any` and `timeout`, and a listener takes a `signal`.
+
+`Blob` and `File` are made from strings and other blobs; a slice, and a file made of one blob, share its bytes, which count
+against the live heap once. `FileReader` reads one as text (UTF-8, UTF-16 and windows-1252), a `data:` address or a binary
+string, and tells of it in tasks. `structuredClone` refuses a blob, which Chrome copies. `URL.createObjectURL` gives
+a `blob:null/…` address, at most 1,024 at a time (`QuotaExceededError` past it), until it is revoked, or the document goes: the
+`src` of an image or a `url()`. An image keeps the bytes it was given, so one that
+shows, or that a script holds, outlives the revocation; another image given the address meanwhile may show it too, where
+Chrome fails it. `FormData` is filled by hand or from a form, with what the form would send and the `formdata` event; a
+`dirname` is left out, a file field gives an empty file, and a form that is submitted fires no `formdata`.
 
 `ResizeObserver` and `IntersectionObserver` measure in a frame, after its animation callbacks, and only when the layout, a
 style or a scroll offset changed. Sizes come first: a callback that resizes what is deeper in the document is told again in

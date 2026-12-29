@@ -216,6 +216,7 @@ internal sealed partial class DomBindings
         tracer.Visit(DocumentValue);
         TraceWindow(tracer);
         TraceLookups(tracer);
+        TraceFiles(tracer);
         tracer.Add(Page.Styles.HeldBytes(Realm.Limits.MaxLiveBytes));
     }
 
@@ -733,6 +734,8 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
             DomBindings.TraceTree(tracer, PopoverTarget);
         if (CommandTarget is not null)
             DomBindings.TraceTree(tracer, CommandTarget);
+        if (Node is HtmlElement { LocalName: "img" or "input" } image && Dom.Page.Images.ObjectOf(image) is { } shown)
+            DomBindings.TraceBytes(tracer, shown.Content);
         DomBindings.TraceTree(tracer, Node);
     }
 }
