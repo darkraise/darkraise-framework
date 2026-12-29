@@ -5,13 +5,11 @@ namespace Darkraise.Tests.Css.Values;
 [Trait("Category", "Webview")]
 public sealed class CssGrammarTests
 {
-    // Values Chrome accepts that D3 leaves out: 3D transforms, clip-path shapes but inset(), subgrid, generated content
-    // beyond strings, gradient interpolation spaces and the system fonts. Each one fails here, so the page report
+    // Values Chrome accepts that D3 leaves out: 3D transforms, clip-path shapes but inset(), subgrid,
+    // gradient interpolation spaces and the system fonts. Each one fails here, so the page report
     // names it.
     private static readonly HashSet<string> OutsideTheSubset =
     [
-        "content: attr(title)",
-        "content: counter(item)",
         "grid-template-columns: subgrid",
         "background-image: linear-gradient(in oklab, red, blue)",
         "transform: rotateX(10deg)",
@@ -62,6 +60,10 @@ public sealed class CssGrammarTests
     [InlineData("flex", "none", "flex-grow=0 flex-shrink=0 flex-basis=auto")]
     [InlineData("flex", "0 0 0", "flex-grow=0 flex-shrink=0 flex-basis=0px")]
     [InlineData("flex", "2 30px", "flex-grow=2 flex-shrink=1 flex-basis=30px")]
+    [InlineData("white-space", "pre-line", "white-space-collapse=preserve-breaks text-wrap-mode=wrap")]
+    [InlineData("white-space", "nowrap preserve", "white-space-collapse=preserve text-wrap-mode=nowrap")]
+    [InlineData("text-wrap", "balance", "text-wrap-mode=wrap text-wrap-style=balance")]
+    [InlineData("text-wrap", "stable nowrap", "text-wrap-mode=nowrap text-wrap-style=stable")]
     [InlineData("flex-flow", "wrap", "flex-direction=row flex-wrap=wrap")]
     [InlineData("place-content", "baseline", "align-content=baseline justify-content=start")]
     [InlineData("place-items", "center", "align-items=center justify-items=center")]
@@ -153,7 +155,7 @@ public sealed class CssGrammarTests
 
     [Theory]
     [InlineData("--accent", "{ x }", "Custom")]
-    [InlineData("transition", "all 0.2s", "Ignored")]
+    [InlineData("break-after", "auto", "Ignored")]
     [InlineData("will-change", "anything at all", "Ignored")]
     [InlineData("float", "left", "Unknown")]
     [InlineData("-moz-transform", "none", "Unknown")]

@@ -22,6 +22,9 @@ public sealed class DeepNestingTests
             "ul|li",
             "div style='display:flex'",
             "div style='display:flex;flex-direction:column;align-items:center'",
+            "span style='display:inline-flex'",
+            "div style='display:flex;flex-flow:column wrap;height:90%'",
+            "table|tbody|tr|td",
             "div style='display:grid;grid-template-columns:1fr auto'",
             "div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(10px,1fr));place-items:center'|span style='display:inline-grid'",
             "div|span|span style='display:inline-block'|div style='position:absolute'|p|li style='list-style-position:inside'",
@@ -77,6 +80,21 @@ public sealed class DeepNestingTests
         (HtmlDocument document, DocumentLayout layout) = OnSmallStack(() => WebUnitLayout.Load(html));
         Assert.NotNull(layout.BorderBox(document.GetElementById($"e{LayoutLimits.MaxTreeDepth}")!));
         Assert.Empty(layout.Issues);
+    }
+
+    // Each level brings up to three anonymous table parts with it.
+    [Theory]
+    [InlineData("span style='display:table-cell'")]
+    [InlineData("div style='display:table-row'")]
+    [InlineData("div style='display:table-row-group'")]
+    [InlineData("div style='display:table'")]
+    [InlineData("div style='display:table-caption'")]
+    [InlineData("div style='display:table-row'|div style='display:table'")]
+    public void Anonymous_table_parts_count_toward_the_depth_limit(string shape)
+    {
+        string html = Nested(shape, LayoutLimits.MaxTreeDepth);
+        DocumentLayout layout = OnSmallStack(() => WebUnitLayout.Load(html).Item2);
+        Assert.Equal(LayoutIssueKind.TreeDepth, Assert.Single(layout.Issues).Kind);
     }
 
     [Fact]

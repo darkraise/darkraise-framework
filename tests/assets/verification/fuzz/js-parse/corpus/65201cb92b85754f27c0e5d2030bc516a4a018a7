@@ -1,0 +1,2 @@
+'ue št';
+const [a, b2, ...c] = d, {e, f: {g}, ...h} =/re/g

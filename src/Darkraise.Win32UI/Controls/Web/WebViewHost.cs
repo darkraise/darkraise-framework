@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Darkraise.Web;
+using Darkraise.Win32UI.Automation.Dialog;
 
 namespace Darkraise.Win32UI.Controls.Web;
 
@@ -9,14 +10,18 @@ internal sealed class WebViewHost : IWebHost
 {
     private readonly SynchronizationContext _context;
     private readonly Action _afterPost;
+    private readonly Func<string, bool> _setClipboard;
+    private readonly Func<IntPtr> _owner;
     private readonly long _start = Stopwatch.GetTimestamp();
 
-    internal WebViewHost(Action afterPost)
+    internal WebViewHost(Action afterPost, Func<string, bool> setClipboard, Func<IntPtr> owner)
     {
         _context =
             SynchronizationContext.Current
             ?? throw new InvalidOperationException("A WebView loads pages on a thread that runs a message loop.");
         _afterPost = afterPost;
+        _setClipboard = setClipboard;
+        _owner = owner;
     }
 
     public TimeSpan Now => Stopwatch.GetElapsedTime(_start);
@@ -40,4 +45,9 @@ internal sealed class WebViewHost : IWebHost
         ArgumentNullException.ThrowIfNull(work);
         ThreadPool.QueueUserWorkItem(static work => work(), work, preferLocal: false);
     }
+
+    public bool SetClipboardText(string text) => _setClipboard(text);
+
+    // The page's own words, so the caption says whose they are.
+    public void ShowAlert(string message) => AutomationDialog.ShowOver(_owner(), message, "Message from the page");
 }

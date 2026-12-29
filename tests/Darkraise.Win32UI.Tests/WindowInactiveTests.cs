@@ -249,9 +249,9 @@ public class WindowInactiveTests
         Press(bar, x, y);
         Assert.Equal(2, bar.NativeFocusGrabsForTest);
 
-        // The field's border is the page's, not the editor's: the page takes the characters itself then.
+        // The field's border is the page's, not the editor's, but a press on it goes on in the open editor.
         Press(bar, (int)field.X, (int)field.Y);
-        Assert.Same(web.View, bar.FocusedControl);
+        Assert.IsType<TextBox>(bar.FocusedControl);
         Assert.Equal(3, bar.NativeFocusGrabsForTest);
     }
 

@@ -1,0 +1,13 @@
+46 46 sgsgsg d seven sp plain get plain set
+only undefined sgsgsgk3
+TypeError Cannot set property only of #<Object> which has only a getter
+7|_v|v|only|sink|dynamic|with space|get|set|
+100 3 6 46 false
+data [] only undefined
+2 1 getter wins
+3
+RangeError from getter
+21 2
+object 1 2 gg 5 method
+43 text true
+string default [object Tagged]

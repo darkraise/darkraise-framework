@@ -48,6 +48,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The webview scripts' committed outputs are Node 24's; the image's older Node lacks built-ins they print.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
       - name: Remove the image's .NET
         run: |
@@ -416,7 +421,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 229
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 236
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Not gated on the default publish, so one red leg does not hide the other.
@@ -432,7 +437,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 229
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 236
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Test the assertion code fix
@@ -516,9 +521,10 @@ jobs:
 
       - uses: ./.github/actions/setup-dotnet
 
+      # Both builds leave the Webview tests out, which run in a job of their own: compiled natively they take minutes.
       - name: Build the framework tests
         id: core-tests
-        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2 -p:WebviewTests=false
 
       - name: Framework tests (JIT)
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
@@ -534,7 +540,7 @@ jobs:
         timeout-minutes: 11
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
-          dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2
+          dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2 -p:WebviewTests=false
 
       - name: Framework tests (linux-x64)
         if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
@@ -675,11 +681,14 @@ jobs:
         id: webview
         run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
 
+      # Under Persian, whose minus sign and decimal mark are its own: a page's number that follows the system's language fails.
       - name: Webview tests (JIT)
         if: ${{ !cancelled() && steps.webview.outcome == 'success' }}
         timeout-minutes: 10
+        env:
+          LC_ALL: fa_IR.UTF-8
         run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --trait Category=Webview --not-trait Category=Timing --minimum-expected-tests 960 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --trait Category=Webview --not-trait Category=Timing --minimum-expected-tests 5650 \
             --results-directory "$GITHUB_WORKSPACE/test-results/webview" --report-trx --report-trx-filename webview.trx \
             --journal "$RUNNER_TEMP/webview.journal"
 
@@ -833,7 +842,7 @@ jobs:
           - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 315 }
           - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 315 }
           - { leg: sqlite, provider: sqlite, servers: '', minimum: 13 }
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

@@ -300,6 +300,33 @@ public class TextareaTests
         Assert.Equal(160, ta.Height);
     }
 
+    // The release then goes to what took the mouse, and the pointer moves on without a button down.
+    [Fact]
+    public void A_resize_drag_ends_with_the_mouse_capture()
+    {
+        var spy = new RelayoutSpyHost { IsVisualNode = false };
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            Width = 200,
+            Height = 120,
+            Resize = TextareaResize.Vertical,
+        };
+        spy.Add(ta);
+        ta.IsVisualNode = true;
+        ta.CursorScreenYForTests = 500;
+        ta.OnMouseDown(MouseButton.Left, 196, 116);
+        ta.CursorScreenYForTests = 510;
+        ta.OnMouseMove(196, 126);
+        Assert.Equal(130, ta.Height);
+
+        ta.OnMouseCaptureLost();
+        ta.CursorScreenYForTests = 540;
+        ta.OnMouseMove(196, 156);
+
+        Assert.Equal(130, ta.Height);
+    }
+
     private static Textarea FourLines(Padding padding)
     {
         var ta = new Textarea
@@ -342,5 +369,16 @@ public class TextareaTests
     public void The_moving_selection_end_is_matched_by_its_low_sixteen_bits(int charLow16, int selStart, int selEnd, int expected)
     {
         Assert.Equal(expected, Textarea.PickMovingEnd(charLow16, selStart, selEnd));
+    }
+
+    // The caret goes first: a selection the keys have made since does not start where the field's last one did.
+    [Theory]
+    [InlineData(-1, 9, 5)]
+    [InlineData(-1, 5, 9)]
+    [InlineData(-1, 7, 9)]
+    [InlineData(9, 9, 9)]
+    public void Without_a_caret_the_moving_selection_end_is_opposite_the_anchor(int charLow16, int anchor, int expected)
+    {
+        Assert.Equal(expected, Textarea.PickMovingEnd(charLow16, 5, 9, anchor));
     }
 }

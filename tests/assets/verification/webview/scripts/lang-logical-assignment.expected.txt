@@ -1,0 +1,22 @@
+5 6 7 5 6 7
+5 6 5 6
+0 0 0
+1 target,key,get,value 1,set 1
+1 target,key,get
+0 target,key,get,value 0,set 0
+3 target,get,value 3,set 3
+3 target,get
+target,get,value 5,set 5,target,key,get
+1 1
+TypeError Assignment to constant variable.
+1
+TypeError Cannot assign to read only property 'y' of object '#<Object>'
+ReferenceError missing is not defined
+f g h ""
+8 8
+3 3
+2
+5
+1000 1000.0001 10000000000 0.12 65535 170 63 171 9007199254740992 12.5
+NaN 1 ten
+["named", "", "", ""]

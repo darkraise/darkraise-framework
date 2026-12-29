@@ -84,6 +84,10 @@ internal sealed class SteppedHost : IWebHost
 
     public void RunBackground(Action work) => _queue.Enqueue(work);
 
+    public bool SetClipboardText(string text) => false;
+
+    public void ShowAlert(string message) { }
+
     internal bool RunOne()
     {
         if (!_queue.TryDequeue(out Action? next))
@@ -126,6 +130,10 @@ internal sealed class ThreadedWebHost : IWebHost, IDisposable
     public void Post(Action callback) => _posts.Add(callback);
 
     public void RunBackground(Action work) => ThreadPool.QueueUserWorkItem(_ => work());
+
+    public bool SetClipboardText(string text) => false;
+
+    public void ShowAlert(string message) { }
 
     // Runs a function on the owner thread and waits for it.
     internal T Invoke<T>(Func<T> function)

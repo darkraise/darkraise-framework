@@ -1,0 +1,2 @@
+giu
+^(?<!##NNNN|NNNNNNNNN|Nd{1})^\]\ry$

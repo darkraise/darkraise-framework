@@ -180,6 +180,27 @@ public class MergePanesTests
     }
 
     [Fact]
+    public async Task AHeaderTick_IsTheTickTask_PendingWhileTheReplaceIsAsked_AndCompleteWithTheChoiceApplied()
+    {
+        var panes = Panes();
+        panes.Choose(0, ConflictChoice.Ours);
+        panes.ResultPane.ReplaceLines(1, 1, ["typed"]);
+        var answer = new TaskCompletionSource<bool>();
+        panes.ConfirmReplace = _ => answer.Task;
+        var before = panes.TickTask;
+
+        panes.TheirsHeaderTick.IsChecked = true;
+        var tick = panes.TickTask;
+        var pendingWhileAsked = !tick.IsCompleted;
+        answer.SetResult(true);
+        await tick.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(before.IsCompleted);
+        Assert.True(pendingWhileAsked);
+        Assert.Equal([ConflictChoice.Theirs, ConflictChoice.Theirs], panes.Choices);
+    }
+
+    [Fact]
     public void Typing_InsideARegionMakesItCustom_OutsideKeepsEveryChoice()
     {
         var panes = Panes();

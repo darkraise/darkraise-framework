@@ -256,6 +256,16 @@ JPEG it writes does not start with SOI. Its `seeds/` hold each `jbrd-*` case of 
 remarks of `JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` record the peak inputs' measurements. `serving` serves a JPEG XL
 source under its own budgets (`seeds/jxl.jxl`).
 
+## The script target
+
+`js-parse` reads the input as UTF-8 and parses it as a classic script under the default `ScriptLimits`, resolves its
+scopes, then visits every node of the tree. An input whose first character is U+0001, U+0002 or U+0003 goes to a
+`ScriptEngine` with small limits instead, as a regular expression that is made and run (its flags, a line break, its
+pattern), a `JSON.parse` or a `Date.parse`. A malformed or over-deep script is returned as a `ScriptError`, so any
+exception is a finding. `seeds/` holds a review page's script, templates and regular expressions, patterns and classes,
+malformed input, parentheses nested past the cap, and one input for each of the other three parsers; `JsParseTargetTests` passes them and the peak inputs through the
+oracle. `corpus/` starts with the seven seeds below the cap, which the replay theory runs on every push.
+
 ## The TIFF targets
 
 `tiff-decode` reads the whole input as the file. A run identifies it, decodes its first four pages through

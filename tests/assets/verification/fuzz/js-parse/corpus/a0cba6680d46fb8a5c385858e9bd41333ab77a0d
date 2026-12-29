@@ -1,0 +1,16 @@
+
+  const icons =tById("status");
+
+ function shc(ocei) {
+    const out = {};
+    for (const icon of icons) {
+      const checked = formq.uerySelector(`input[name="${icon}"]:checked`);
+      out[icon] = checked ? checked.value : null;
+    }
+    return out;
+  }
+
+  function   const picked ();
+  });
+
+  render();

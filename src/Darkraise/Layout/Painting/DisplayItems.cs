@@ -132,7 +132,10 @@ public sealed class BoxShadowItem : DisplayItem
     /// <summary>The vertical offset.</summary>
     public float OffsetY { get; }
 
-    /// <summary>The blur radius: the shadow's edge fades over twice this distance, centred on the sharp edge.</summary>
+    /// <summary>
+    /// The blur radius: the shadow's edge fades over twice this distance, centred on the sharp edge; past 256 device pixels
+    /// it is drawn as 256.
+    /// </summary>
     public float Blur { get; }
 
     /// <summary>The spread distance; negative shrinks the shadow.</summary>
@@ -143,6 +146,12 @@ public sealed class BoxShadowItem : DisplayItem
 
     /// <summary>Whether the shadow is inset.</summary>
     public bool IsInset { get; }
+
+    /// <summary>
+    /// Whether the box has an opaque background colour. An outer shadow then reaches one device pixel under the box, so that
+    /// nothing shows between the two along a round corner.
+    /// </summary>
+    public bool IsBoxOpaque { get; init; }
 }
 
 /// <summary>
@@ -161,7 +170,11 @@ public sealed class GradientItem : DisplayItem
     /// <summary>The area's corner radii.</summary>
     public BoxRadii Radii { get; }
 
-    /// <summary>One image of the gradient; the gradient's own coordinates start at its top left.</summary>
+    /// <summary>
+    /// One image of the gradient; the gradient's own coordinates start at its top left. Its size comes from the device pixels
+    /// the box covers at the page's <c>devicePixelRatio</c>, so an image that fills the box ends with it. A host draws each
+    /// image between the device pixels nearest to its edges.
+    /// </summary>
     public DisplayRect Tile { get; }
 
     /// <summary>The gradient.</summary>
@@ -181,9 +194,9 @@ public sealed class GradientItem : DisplayItem
 }
 
 /// <summary>
-/// An image: the source's pixels scaled to <see cref="Destination"/> and drawn only inside <see cref="Clip"/>. The
-/// image's pixels come from the page's image store, keyed by <see cref="Source"/>; while they are not there, nothing is
-/// drawn.
+/// An image: the source's pixels scaled to <see cref="Destination"/> and drawn only inside <see cref="Clip"/>, once or,
+/// for a background layer, repeated from there on each axis that repeats. The pixels come from the page's image store;
+/// while they are not there, nothing is drawn.
 /// </summary>
 public sealed class ImageItem : DisplayItem
 {
@@ -202,14 +215,45 @@ public sealed class ImageItem : DisplayItem
         Interpolation = interpolation;
     }
 
-    /// <summary>The source as the document gives it (an <c>src</c> attribute); empty for an inline <c>svg</c> element.</summary>
+    /// <summary>
+    /// The source as the document gives it (an <c>src</c> attribute, or the address in a background's <c>url()</c>); empty for
+    /// an inline <c>svg</c> element.
+    /// </summary>
     public string Source { get; }
 
-    /// <summary>Where the whole image is drawn, after <c>object-fit</c> and <c>object-position</c>.</summary>
+    /// <summary>
+    /// Where the whole image is drawn, after <c>object-fit</c> and <c>object-position</c>; a background's first image, whose
+    /// size is measured as that of <see cref="GradientItem.Tile"/>.
+    /// </summary>
     public DisplayRect Destination { get; }
 
-    /// <summary>The element's content box, outside which nothing of the image shows.</summary>
+    /// <summary>
+    /// The element's content box, or the area a background layer paints, outside which nothing of the image shows.
+    /// </summary>
     public DisplayRect Clip { get; }
+
+    /// <summary>
+    /// Whether this is a background layer (<c>background-image: url()</c>): a missing one shows nothing, not a broken image.
+    /// </summary>
+    public bool IsBackground { get; init; }
+
+    /// <summary>The corner radii of <see cref="Clip"/>.</summary>
+    public BoxRadii ClipRadii { get; init; }
+
+    /// <summary>Whether a background's image repeats across <see cref="Clip"/> horizontally.</summary>
+    public bool RepeatX { get; init; }
+
+    /// <summary>Whether a background's image repeats across <see cref="Clip"/> vertically.</summary>
+    public bool RepeatY { get; init; }
+
+    /// <summary>The gap between horizontally repeated images (<c>background-repeat: space</c>).</summary>
+    public float SpacingX { get; init; }
+
+    /// <summary>The gap between vertically repeated images.</summary>
+    public float SpacingY { get; init; }
+
+    // The file of the style sheet a background's address is relative to; null for the document's own.
+    internal string? Sheet { get; init; }
 
     /// <summary>How the pixels are sampled.</summary>
     public ImageInterpolation Interpolation { get; }
@@ -285,8 +329,9 @@ public sealed class TextRunItem : DisplayItem
     /// <summary>The run's shadows, in the order <c>text-shadow</c> lists them (the first is on top).</summary>
     public IReadOnlyList<TextShadow> Shadows { get; init; } = [];
 
-    // The DOM text node the run shows and each unit's offset in its data, for selection; null for generated text, a
-    // field's value and a hyphen. LineTop and LineBottom bound the run's line fragment.
+    // The DOM text node the run shows and each unit's offset in its data, for selection; null for generated text and a
+    // hyphen. A field's text has no node, and offsets, into its value, only where text-transform moved its characters.
+    // LineTop and LineBottom bound the run's line fragment.
     internal HtmlTextNode? Node { get; init; }
 
     internal int[]? Offsets { get; init; }
@@ -294,6 +339,16 @@ public sealed class TextRunItem : DisplayItem
     internal float LineTop { get; init; }
 
     internal float LineBottom { get; init; }
+
+    internal TextRunItem WithColor(DisplayColor color) =>
+        new(Element, Text, Font, X, Baseline, _advances, color)
+        {
+            Shadows = Shadows,
+            Node = Node,
+            Offsets = Offsets,
+            LineTop = LineTop,
+            LineBottom = LineBottom,
+        };
 
     /// <summary>The run's width: the sum of its advances.</summary>
     public float Width
@@ -308,7 +363,10 @@ public sealed class TextRunItem : DisplayItem
     }
 }
 
-/// <summary>A text decoration line (underline, overline or line-through) filling <see cref="Bounds"/> in its style.</summary>
+/// <summary>
+/// A text decoration line (underline, overline or line-through) filling <see cref="Bounds"/> in its style. Its shadows,
+/// those of its text, are drawn first, the last one lowest.
+/// </summary>
 public sealed class DecorationItem : DisplayItem
 {
     internal DecorationItem(HtmlElement? element, DisplayRect bounds, DecorationLineStyle style, DisplayColor color)
@@ -322,6 +380,18 @@ public sealed class DecorationItem : DisplayItem
 
     /// <summary>The colour.</summary>
     public DisplayColor Color { get; }
+
+    /// <summary>The line's shadows, in the order <c>text-shadow</c> lists them (the first is on top).</summary>
+    public IReadOnlyList<TextShadow> Shadows { get; init; } = [];
+
+    /// <summary>
+    /// The letters the line and its shadows leave a gap around where they cross it (<c>text-decoration-skip-ink</c>), or
+    /// null for a line without gaps. It is the text as it is drawn, with spaces in place of what the line runs through.
+    /// </summary>
+    public TextRunItem? SkippedInk { get; init; }
+
+    /// <summary>How far a gap reaches past the letter on either side.</summary>
+    public float InkMargin { get; init; }
 }
 
 /// <summary>The shape of a list marker the renderer draws rather than a character.</summary>
@@ -423,6 +493,9 @@ public sealed class FormFieldItem : DisplayItem
     /// <summary>Whether a checkbox or radio button is checked.</summary>
     public bool IsChecked { get; init; }
 
+    /// <summary>Whether a checkbox shows a dash in place of its check mark, whatever <see cref="IsChecked"/> says.</summary>
+    public bool IsIndeterminate { get; init; }
+
     /// <summary>Whether the control is disabled.</summary>
     public bool IsDisabled { get; init; }
 
@@ -432,6 +505,9 @@ public sealed class FormFieldItem : DisplayItem
     /// </summary>
     public float Value { get; init; }
 
+    /// <summary>How good a meter's value is, from its <c>low</c>, <c>high</c> and <c>optimum</c>.</summary>
+    public GaugeLevel Level { get; init; }
+
     /// <summary>
     /// The text the control shows: a text field's value (masked for a password) or placeholder, a select's chosen
     /// option; null for none. The text is also drawn as runs after this item, clipped to <see cref="Bounds"/>.
@@ -440,6 +516,59 @@ public sealed class FormFieldItem : DisplayItem
 
     /// <summary>Whether <see cref="Text"/> is the placeholder, shown because the field is empty.</summary>
     public bool IsPlaceholder { get; init; }
+
+    private const float RangeThumbSize = 16;
+
+    /// <summary>
+    /// Where a range's thumb stands, for a painter and for the page that follows its drag: 16 by 16, inside the control at
+    /// either end, and centred over it where it is lower.
+    /// </summary>
+    /// <param name="bounds">The control's <see cref="Bounds"/>.</param>
+    /// <param name="value">The control's <see cref="Value"/>.</param>
+    /// <returns>The thumb's box.</returns>
+    public static DisplayRect RangeThumb(DisplayRect bounds, float value) =>
+        new(
+            bounds.X + Math.Clamp(value, 0, 1) * Math.Max(0, bounds.Width - RangeThumbSize),
+            bounds.Y + (bounds.Height - RangeThumbSize) / 2,
+            RangeThumbSize,
+            RangeThumbSize
+        );
+
+    // The value of a range whose thumb has its centre at a place.
+    internal static double RangeValueAt(DisplayRect bounds, double x)
+    {
+        double way = bounds.Width - RangeThumbSize;
+        return way > 0 ? Math.Clamp((x - bounds.X - RangeThumbSize / 2) / way, 0, 1) : 0;
+    }
+}
+
+/// <summary>How good a meter's value is: whether it lies in the range that holds the optimum, next to it or beyond.</summary>
+public enum GaugeLevel
+{
+    /// <summary>In the range that holds the optimum, drawn green.</summary>
+    Optimum,
+
+    /// <summary>In a range next to it, drawn yellow.</summary>
+    Suboptimum,
+
+    /// <summary>In the range farthest from it, drawn red.</summary>
+    Poor,
+}
+
+/// <summary>
+/// Starts a clip to text, for a background layer with <c>background-clip: text</c>: until the matching
+/// <see cref="PopItem"/>, nothing is drawn outside the letters and lines of <see cref="Shapes"/>, whatever their colours.
+/// </summary>
+public sealed class PushTextClipItem : DisplayItem
+{
+    internal PushTextClipItem(HtmlElement? element, DisplayRect bounds, IReadOnlyList<DisplayItem> shapes)
+        : base(element) => (Bounds, Shapes) = (bounds, shapes);
+
+    /// <summary>The box of the background.</summary>
+    public DisplayRect Bounds { get; }
+
+    /// <summary>The <see cref="TextRunItem"/>s and <see cref="DecorationItem"/>s inside the box, which the list draws later.</summary>
+    public IReadOnlyList<DisplayItem> Shapes { get; }
 }
 
 /// <summary>Starts a clip: until the matching <see cref="PopItem"/>, nothing is drawn outside the rounded rectangle.</summary>

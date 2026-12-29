@@ -59,7 +59,7 @@ Sizes (icon stays 16px at every size per §8):
 | Hover | `Primary.Hover` | `Surface2` + `BorderHover` | `Surface1` (one visible step above host; `Surface3` on `SurfaceOverlay` hosts per §3.1) | `Destructive.Hover` | `Surface3` wash; border saturates toward `Primary.Base` |
 | Pressed | `Primary.Pressed` | `Surface3` + `BorderHover` | `Surface2` (`Surface3`+1 on overlay hosts) | `Destructive.Pressed` | `BorderHover` fill |
 | Focus-visible | ring + halo per §6 on top of the current fill state (all variants); a Primary, Destructive or Warning fill, which is its own ring colour, takes a 1 px ring in its on-colour one pixel inside the edge (selection.md) | | | | |
-| Disabled | fill + label at 45% opacity; borders drop to `BorderSubtle`; no hover/press; default cursor | | | | |
+| Disabled | fill + label at 45% opacity; borders drop to `BorderSubtle`; no hover/press; default cursor. Under `DisabledPrimaryLook.Neutral`, Primary: `Surface2` + `BorderHover` / `ForegroundMuted` at full opacity | | | | |
 | Invalid | N/A — buttons are never invalid; validation belongs to the input that failed | | | | |
 | Busy | width locks to the pre-loading measurement, content swaps to a centered 16px `Spinner` tinted the label color; clicks/Enter/Space ignored; focus preserved (§6) | | | | |
 
@@ -139,7 +139,8 @@ divider itself never recolors). Focus-visible: the focused segment draws its own
 neighbors (z-order bump) so the halo is not clipped by the adjacent segment. Disabled can apply per-segment (that
 segment at 45% opacity) or to the whole group; a disabled segment's dividers dim with it — a collapsed **border**
 divider drops to `BorderSubtle`, a **painted** seam carries the same 45% into its own alpha (it is drawn outside the
-segment's opacity layer, so it would otherwise stay at full strength beside a dimmed pair). Invalid: N/A. Busy: only
+segment's opacity layer, so it would otherwise stay at full strength beside a dimmed pair). A neutral disabled Primary
+(`DisabledPrimaryLook.Neutral`) divides with its own undimmed `BorderHover` outline. Invalid: N/A. Busy: only
 the acting segment swaps to a spinner; siblings stay live unless the operation demands the whole group lock.
 
 ### Motion

@@ -1,0 +1,124 @@
+using Darkraise.Scripting.Runtime;
+
+namespace Darkraise.Scripting.Parsing;
+
+internal enum ScopeKind
+{
+    Program,
+    Function,
+
+    // The body of a function whose parameters contain expressions, which see the parameters but not what the body
+    // declares.
+    FunctionBody,
+
+    // A named function expression's own name.
+    FunctionName,
+    Block,
+    Catch,
+    Class,
+}
+
+internal enum BindingKind
+{
+    Var,
+
+    // A function declaration: var-like at a function's or the program's top level, lexical in a block.
+    Function,
+    Parameter,
+    Let,
+    Const,
+    Class,
+    CatchParameter,
+
+    // A named function expression's own name: read-only, and assigning to it is ignored outside strict code.
+    FunctionName,
+
+    // A named class's name inside its body: read-only.
+    ClassName,
+
+    // A function's implicit `arguments`.
+    Arguments,
+
+    // In a class's scope: a private name (#x), and what the class keeps for its initializers, under names no script can
+    // write.
+    PrivateName,
+    ClassValue,
+}
+
+internal sealed class Binding(string name, BindingKind kind, Scope scope)
+{
+    public string Name { get; } = name;
+
+    public BindingKind Kind { get; set; } = kind;
+
+    public Scope Scope { get; } = scope;
+
+    // Referenced from a function other than the one that declares it, so it outlives its frame.
+    public bool Captured { get; set; }
+
+    // Let, const and class bindings, a class's name inside it, and function declarations in a block: in their temporal
+    // dead zone until declared.
+    public bool IsLexical =>
+        Kind is BindingKind.Let or BindingKind.Const or BindingKind.Class or BindingKind.ClassName
+        || (Kind == BindingKind.Function && Scope.Kind is ScopeKind.Block or ScopeKind.Catch);
+
+    // A parameter that another parameter's default may read before it has its value.
+    public bool StartsUnbound { get; init; }
+
+    // A block's function declaration that is neither async nor a generator.
+    public bool IsPlainFunction { get; init; }
+
+    public override string ToString() => $"{Kind} {Name}";
+}
+
+/// <summary>
+/// A lexical environment of the program, a function, a block or a class, with the bindings declared in it. The parser
+/// fills it as it reads declarations; <see cref="ScopeResolver"/> then binds each identifier to one of them.
+/// </summary>
+internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? function)
+{
+    private const int BindingBytes = 128;
+
+    private readonly Dictionary<string, Binding> _lookup = new(StringComparer.Ordinal);
+
+    // Names var-declared in this scope or in a scope inside it that hoist through it.
+    private HashSet<string>? _varNames;
+
+    public ScopeKind Kind { get; } = kind;
+
+    // Set by the parser, then corrected by ScopeResolver from the tree: an arrow function's parameters are read
+    // before the parser knows they are parameters.
+    public Scope? Parent { get; set; } = parent;
+
+    // The function whose frame holds this scope's bindings; null at the program's top level. Set from the tree by
+    // ScopeResolver, as Parent is.
+    public FunctionNode? Function { get; set; } = function;
+
+    public List<Binding> Bindings { get; } = [];
+
+    // The function declarations to create when the scope is entered, in source order.
+    public List<FunctionNode> HoistedFunctions { get; } = [];
+
+    // A catch scope whose parameter is a plain identifier, which a var of the same name may pass (Annex B).
+    public bool SimpleCatchParameter { get; set; }
+
+    // A class's scope while its heritage is resolved: its private names are not in reach there.
+    public bool HidesPrivateNames { get; set; }
+
+    public bool IsVarScope => Kind is ScopeKind.Program or ScopeKind.Function or ScopeKind.FunctionBody;
+
+    public Binding? Find(string name) => _lookup.GetValueOrDefault(name);
+
+    public bool HasVarName(string name) => _varNames?.Contains(name) == true;
+
+    public void AddVarName(string name) => (_varNames ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
+
+    public Binding Add(string name, BindingKind kind, bool startsUnbound = false, bool plainFunction = false)
+    {
+        Heap.Allocate(BindingBytes);
+        var binding = new Binding(name, kind, this) { StartsUnbound = startsUnbound, IsPlainFunction = plainFunction };
+        _lookup.Add(name, binding);
+        Bindings.Add(binding);
+        return binding;
+    }
+}

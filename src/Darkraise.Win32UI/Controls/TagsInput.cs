@@ -351,8 +351,8 @@ public class TagsInput : Panel
         var borderColor =
             HasError ? Tokens.Destructive.Base
             : focusWithin ? Tokens.BorderFocus
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         // §6/TI-6: the halo is keyboard-only. Chip selection is inherently keyboard navigation
         // (arrows from the ghost field), so a selected chip keeps the halo alongside the ghost's
         // own ring state; destructive-tinted while invalid.

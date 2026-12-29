@@ -15,14 +15,28 @@ internal static class WebChecks
         <!DOCTYPE html><html><head>
         <link rel=stylesheet href="data:text/css;base64,I2EgeyB3aWR0aDogNzBweDsgaGVpZ2h0OiAyMHB4OyBiYWNrZ3JvdW5kOiByZWQgfQ==">
         <script src="https://cdn.example.com/app.js"></script>
-        <style>body { margin: 0; transition: color 1s }</style>
+        <style>body { margin: 0; font-kerning: normal }</style>
         </head><body><div id=a></div>
         <img id=png src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8Dwn4Hh/38AD/kD/Wj/froAAAAASUVORK5CYII=">
         <svg id=icon width=4 height=4 fill=red><image href="https://cdn.example.com/x.png" width=1 height=1 /></svg>
         </body></html>
         """;
 
-    internal static void Register(List<Check> checks) =>
+    // A script that builds and queries nodes, leaves a timer and an animation frame, and ends with an error.
+    private const string ScriptedPage = """
+        <!DOCTYPE html><html><body><ul id=list></ul><p id=out></p>
+        <script>
+        const list = document.getElementById('list'), out = document.getElementById('out');
+        for (const name of ['a', 'b', 'c']) { const li = document.createElement('li'); li.append(name); list.appendChild(li); }
+        out.textContent = [list.children.length, document.querySelectorAll('li').length, list.textContent].join();
+        setTimeout(() => list.lastChild.remove(), 10);
+        requestAnimationFrame(t => out.append(' frame ' + t));
+        null.x;
+        </script></body></html>
+        """;
+
+    internal static void Register(List<Check> checks)
+    {
         checks.Add(
             new(
                 "Web",
@@ -31,6 +45,145 @@ internal static class WebChecks
                 Page_loads_and_reports
             )
         );
+        checks.Add(
+            new(
+                "Web/Bindings",
+                "A page's script builds, queries and paints nodes, its animation frame and timer run on the host's clock, and"
+                    + " its error is reported where it stands",
+                Scripts_change_the_page
+            )
+        );
+        checks.Add(
+            new(
+                "Web/Bindings",
+                "A script reads and changes attributes, styles, fields, storage and geometry, and copies once a key was pressed",
+                Elements_answer_a_script
+            )
+        );
+        checks.Add(
+            new(
+                "Web/Bindings",
+                "Clicks and keys reach a page's listeners, a modal dialog opens over the page and closes on Escape, and a script waits in alert",
+                Input_reaches_the_listeners
+            )
+        );
+    }
+
+    private static void Scripts_change_the_page(CheckContext context)
+    {
+        var host = new ManualWebHost();
+        var options = new WebPageOptions
+        {
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+        };
+        using WebPage page = WebPage.Create(options, host);
+        Task<WebLoadResult> load = page.LoadHtml(ScriptedPage, AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        context.Require(load.IsCompletedSuccessfully, $"load ended {load.Status}");
+        string[] Texts(DisplayList? frame) => [.. frame?.Items.OfType<TextRunItem>().Select(run => run.Text) ?? []];
+
+        string[] first = Texts(page.Update());
+        context.Require(
+            first.Contains("3,3,abc") && first.Contains(" frame 0") && first.Contains("c"),
+            $"the first frame painted [{string.Join("|", first)}]"
+        );
+        context.Require(page.NextWake == TimeSpan.FromMilliseconds(10), $"the timer is due at {page.NextWake}");
+        host.Advance(TimeSpan.FromMilliseconds(10));
+        string[] later = Texts(page.Update());
+        context.Require(
+            !later.Contains("c") && later.Contains("b") && page.NextWake is null,
+            $"after the timer [{string.Join("|", later)}]"
+        );
+        string[] items = [.. page.Report.Items.Select(item => $"{item.Kind} {item.Message} {item.Location}")];
+        context.Require(
+            items is ["Script TypeError: Cannot read properties of null (reading 'x') 8:6"],
+            $"report [{string.Join("; ", items)}]"
+        );
+    }
+
+    // Element members, a handler attribute compiled in its element's scope, a field and the clipboard, natively.
+    private static void Elements_answer_a_script(CheckContext context)
+    {
+        var host = new ManualWebHost();
+        var options = new WebPageOptions
+        {
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+        };
+        using WebPage page = WebPage.Create(options, host);
+        page.LoadHtml(ElementPage, AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        string[] items = [.. page.Report.Items.Select(item => item.Message)];
+        context.Require(items.Length == 0, $"report [{string.Join("; ", items)}]");
+        string expected = "card on|7|color: blue; width: 40px;|40|rgb(0, 0, 255)|<b>x</b>|typed|k 1|a|d";
+        context.Require(host.Alerts is [var said] && said == expected, $"the script said [{string.Join("|", host.Alerts)}]");
+        page.Update();
+        page.DispatchKey(new WebKeyEvent("a"));
+        host.Advance(TimeSpan.FromMilliseconds(5));
+        page.Update();
+        context.Require(host.ClipboardText == "copied", $"the clipboard holds '{host.ClipboardText}'");
+    }
+
+    // Dispatch, activation and the top layer, natively: what the listeners heard, in order.
+    private static void Input_reaches_the_listeners(CheckContext context)
+    {
+        var host = new ManualWebHost();
+        var options = new WebPageOptions
+        {
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+        };
+        using WebPage page = WebPage.Create(options, host);
+        page.LoadHtml(EventPage, AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        page.Update();
+        DisplayRect box = page.BoxOf("#c") ?? default;
+        // While the message is open the page takes a key for later.
+        host.AlertShown = _ => context.Require(page.DispatchKey(new WebKeyEvent("Escape")), "the key was not taken");
+        foreach (WebPointerAction action in new[] { WebPointerAction.Move, WebPointerAction.Down, WebPointerAction.Up })
+            page.DispatchPointer(
+                new WebPointerEvent(action, box.X + box.Width / 2, box.Y + box.Height / 2, WebPointerButton.Primary)
+            );
+        DisplayRect? open = page.BoxOf("#d");
+        host.RunUntilIdle();
+        page.Update();
+        string[] items = [.. page.Report.Items.Select(item => item.Message)];
+        context.Require(items.Length == 0, $"report [{string.Join("; ", items)}]");
+        const string Expected = "over c|down c|click true|change true|open d|keydown d|cancel|close false c";
+        context.Require(page.Title == Expected, $"the listeners heard [{page.Title}]");
+        context.Require(open is not null && page.BoxOf("#d") is null, $"the dialog stood at {open} and then {page.BoxOf("#d")}");
+    }
+
+    private const string EventPage = """
+        <!doctype html><html><head><title></title></head><body><input id="c" type="checkbox" onclick="note('click ' + this.checked)">
+        <dialog id="d">text</dialog>
+        <script>
+        const log = [], note = text => { log.push(text); document.title = log.join('|'); };
+        const c = document.getElementById('c'), d = document.getElementById('d');
+        c.addEventListener('pointerover', e => note('over ' + e.target.id));
+        document.addEventListener('pointerdown', e => note('down ' + e.target.id), true);
+        c.addEventListener('change', () => { note('change ' + c.checked); d.showModal(); note('open ' + document.activeElement.id); alert('wait'); });
+        addEventListener('keydown', e => note('keydown ' + e.target.id));
+        d.addEventListener('cancel', () => note('cancel'));
+        d.addEventListener('close', () => note('close ' + d.open + ' ' + document.activeElement.id));
+        </script></body></html>
+        """;
+
+    private const string ElementPage = """
+        <!doctype html><html><body><div id="d" class="card" style="color: red" onclick="return id"></div><input id="i"><select id="s"><option>a</select>
+        <script>
+        const d = document.getElementById('d'), i = document.getElementById('i');
+        d.classList.add('on');
+        d.dataset.count = 7;
+        d.style.color = 'BLUE';
+        d.style.width = '40px';
+        d.innerHTML = '<b>x</b>';
+        i.value = 'typed';
+        localStorage.k = 1;
+        alert([d.className, d.getAttribute('data-count'), d.style.cssText, d.offsetWidth, getComputedStyle(d).color,
+          d.innerHTML, i.value, Object.keys(localStorage) + ' ' + localStorage.length,
+          document.getElementById('s').value, d.onclick()].join('|'));
+        setTimeout(() => navigator.clipboard.writeText('copied'), 5);
+        </script></body></html>
+        """;
 
     private static void Page_loads_and_reports(CheckContext context)
     {
@@ -79,7 +232,7 @@ internal static class WebChecks
                 is [
                     "NotShown Network Blocked script https://cdn.example.com/app.js (network access is off)",
                     "NotShown Network Inline SVG: the reference https://cdn.example.com/x.png removed.",
-                    "Ignored Css transition has no effect.",
+                    "Ignored Css font-kerning has no effect.",
                 ],
             $"report [{string.Join("; ", items)}]"
         );

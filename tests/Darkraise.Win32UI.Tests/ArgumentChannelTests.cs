@@ -182,7 +182,11 @@ public class ArgumentChannelTests
     public void Send_TrustsThePipesOfTheUserAndOfItsOwnKind(string pipeOwner, string tokenOwner, bool trusted) =>
         Assert.Equal(
             trusted,
-            ArgumentChannel.IsOurs(new SecurityIdentifier(pipeOwner), new SecurityIdentifier(User), new SecurityIdentifier(tokenOwner))
+            ArgumentChannel.IsOurs(
+                new SecurityIdentifier(pipeOwner),
+                new SecurityIdentifier(User),
+                new SecurityIdentifier(tokenOwner)
+            )
         );
 
     [Fact]

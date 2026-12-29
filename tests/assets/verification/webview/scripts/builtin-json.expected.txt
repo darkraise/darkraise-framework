@@ -1,0 +1,146 @@
+"{"a":1,"b":[true,false,null],"c":{"d":"eé\n"}}"
+"[]"
+"{}"
+"42"
+""x""
+"0"
+"1000"
+"-0.015"
+"0.1"
+"{"__proto__":1,"a":2}"
+"[1,[2,[3,[4]]]]"
+""😀/\b\f\r\t\"\\""
+"{"":""}"
+"" !SyntaxError
+" " !SyntaxError
+"{" !SyntaxError
+"[1,]" !SyntaxError
+"{a:1}" !SyntaxError
+"{'a':1}" !SyntaxError
+"01" !SyntaxError
+"1." !SyntaxError
+".5" !SyntaxError
+"+1" !SyntaxError
+"-" !SyntaxError
+"1e" !SyntaxError
+"NaN" !SyntaxError
+"undefined" !SyntaxError
+"tru" !SyntaxError
+"\"\t\"" !SyntaxError
+"\"\\x\"" !SyntaxError
+"\"\\u12\"" !SyntaxError
+"\"abc" !SyntaxError
+"[1 2]" !SyntaxError
+"{\"a\" 1}" !SyntaxError
+"{\"a\":1 \"b\":2}" !SyntaxError
+"1 2" !SyntaxError
+"[" !SyntaxError
+"nul" !SyntaxError
+null true 1 7 1,b,a true
+{a: [10, {b: 20}], d: {e: null}} 0=1@array b=2@object 1=object@array a=array@object c=3@object e=null@object d=object@object =object@object
+[1, <1 holes>, 3] {a: 1, extra: 9} |5
+{"s":"text \"quoted\" \\ \n\t\u0001\u001f\ud800😀","n":[0,0,1.5,null,null,-1e+21],"b":[true,false],"z":null,"nested":{"arr":[null,null,null],"empty":{},"list":[]}}
+{
+  "s": "text \"quoted\" \\ \n\t\u0001\u001f\ud800😀",
+  "n": [
+    0,
+    0,
+    1.5,
+    null,
+    null,
+    -1e+21
+  ],
+  "b": [
+    true,
+    false
+  ],
+  "z": null,
+  "nested": {
+    "arr": [
+      null,
+      null,
+      null
+    ],
+    "empty": {},
+    "list": []
+  }
+}
+{
+--"s": "text \"quoted\" \\ \n\t\u0001\u001f\ud800😀",
+--"n": [
+----0,
+----0,
+----1.5,
+----null,
+----null,
+-----1e+21
+--],
+--"b": [
+----true,
+----false
+--],
+--"z": null,
+--"nested": {
+----"arr": [
+------null,
+------null,
+------null
+----],
+----"empty": {},
+----"list": []
+--}
+} true {
+abcdefghij"a": []
+}
+undefined undefined undefined null "x" "s" 3 false "t" [
+ 1
+]
+{"b":1,"c":[{"b":4}],"a":{"b":2,"c":3}} {"1":"one"}
+{"a":101,"c":{"d":102}} {"wrapped":5}
+{"x":"toJSON(x)","y":["toJSON(0)"]} "toJSON()" {"toJSON":5} {"b":1}
+[1,2] {"own":2} [null,1] {"g":"got"}
+{"k":{},"s":{}} [1,2,null] "  "
+TypeError Converting circular structure to JSON
+    --> starting at object with constructor 'Object'
+    |     property 'a' -> object with constructor 'Object'
+    |     property 'b' -> object with constructor 'Array'
+    |     index 1 -> object with constructor 'Object'
+    --- property 'back' closes the circle
+TypeError Converting circular structure to JSON
+    --> starting at object with constructor 'Array'
+    --- index 0 closes the circle
+{"a":{"x":1},"b":{"x":1},"c":[{"x":1},{"x":1}]}
+1 !RangeError !Rang
+402 c [object JSON] 2 3
+"{"a":1,}" SyntaxError Expected double-quoted property name in JSON at position 7 (line 1 column 8)
+"{" SyntaxError Expected property name or '}' in JSON at position 1 (line 1 column 2)
+"{"a"" SyntaxError Expected ':' after property name in JSON at position 4 (line 1 column 5)
+"{"a":" SyntaxError Unexpected end of JSON input
+"{"a":1" SyntaxError Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)
+"{"a":1 "b"" SyntaxError Expected ',' or '}' after property value in JSON at position 7 (line 1 column 8)
+"[1,2" SyntaxError Expected ',' or ']' after array element in JSON at position 4 (line 1 column 5)
+"[1," SyntaxError Unexpected end of JSON input
+"[1 2]" SyntaxError Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)
+"tru" SyntaxError Unexpected end of JSON input
+"nulx" SyntaxError Unexpected token 'x', "nulx" is not valid JSON
+"undefined" SyntaxError "undefined" is not valid JSON
+"NaN" SyntaxError "NaN" is not valid JSON
+"[object Object]" SyntaxError "[object Object]" is not valid JSON
+"01" SyntaxError Unexpected number in JSON at position 1 (line 1 column 2)
+"-" SyntaxError No number after minus sign in JSON at position 1 (line 1 column 2)
+"-a" SyntaxError No number after minus sign in JSON at position 1 (line 1 column 2)
+"1." SyntaxError Unterminated fractional number in JSON at position 2 (line 1 column 3)
+"1e+" SyntaxError Exponent part is missing a number in JSON at position 3 (line 1 column 4)
+"n1" SyntaxError Unexpected number in JSON at position 1 (line 1 column 2)
+""a\" SyntaxError Unexpected end of JSON input
+""a\x"" SyntaxError Bad escaped character in JSON at position 3 (line 1 column 4)
+""a\u12"" SyntaxError Bad Unicode escape in JSON at position 6 (line 1 column 7)
+""a
+b"" SyntaxError Bad control character in string literal in JSON at position 2 (line 1 column 3)
+"1 2" SyntaxError Unexpected non-whitespace character after JSON at position 2 (line 1 column 3)
+"{"abcdefghijkl":1,"abc":xbcdefghijklmnop}" SyntaxError Unexpected token 'x', ..."":1,"abc":xbcdefghij"... is not valid JSON
+"<html><head><title>Error page</title>" SyntaxError Unexpected token '<', "<html><hea"... is not valid JSON
+"{
+  "a": 1,
+  b: 2
+}" SyntaxError Expected double-quoted property name in JSON at position 14 (line 3 column 3)

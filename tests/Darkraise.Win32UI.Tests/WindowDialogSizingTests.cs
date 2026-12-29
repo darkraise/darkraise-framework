@@ -105,6 +105,29 @@ public class WindowDialogSizingTests
         Assert.Equal((4120, 100), pastRight);
     }
 
+    [Theory]
+    [InlineData(0, 0, 1024, 768, 279, 0)]
+    [InlineData(1500, 700, 1920, 1032, 1454, 152)]
+    [InlineData(-400, 100, 300, 900, 0, 60)]
+    [InlineData(400, 100, 1500, 1000, 717, 110)]
+    public void CenteredPlacement_CentersOnTheOwnerAndKeepsTheWindowInsideTheWorkArea(
+        int left,
+        int top,
+        int right,
+        int bottom,
+        int expectedX,
+        int expectedY
+    )
+    {
+        var owner = new RECT(left, top, right, bottom);
+
+        var size = new Size(466, 880);
+        var centered = WindowDialog.CenteredPlacement((owner.Left, owner.Top, owner.Width, owner.Height), size);
+        var placed = WindowDialog.ManualPlacement(centered, 1f, Area(1920, 1032), size);
+
+        Assert.Equal((expectedX, expectedY), placed);
+    }
+
     [Fact]
     public void ManualPlacement_ScalesLogicalToPhysical()
     {
@@ -132,6 +155,36 @@ public class WindowDialogSizingTests
     }
 
     [Fact]
+    public void ContentThatScrollsItself_IsArrangedToTheCappedBody()
+    {
+        var strip = new Panel { Height = 40 };
+        var scroller = new ScrollViewer { HugContent = true };
+        scroller.Add(new Panel { Height = 2000 });
+        var dock = new DockLayout();
+        dock.SetDockPosition(strip, DockPosition.Top);
+        dock.SetDockPosition(scroller, DockPosition.Fill);
+        var content = new Panel { Layout = dock };
+        content.Add(strip);
+        content.Add(scroller);
+        var dialog = new WindowDialog
+        {
+            Content = content,
+            WorkAreaForTest = new Size(1000, 1000),
+            MaxHeightFraction = 0.9,
+            ScrollsContent = false,
+        };
+
+        dialog.ResizeToContent();
+        dialog.ArrangeForHostTest(dialog.Width, dialog.Height);
+
+        Assert.Equal(900, dialog.Height);
+        Assert.True(content.Height < 900, $"content {content.Height}");
+        Assert.Equal(40, strip.Height);
+        Assert.Equal(content.Height - 40, scroller.Height);
+        Assert.True(scroller.MaxScrollY > 0);
+    }
+
+    [Fact]
     public void TheDefaults_AreToday()
     {
         var dialog = new WindowDialog();
@@ -139,6 +192,7 @@ public class WindowDialogSizingTests
         Assert.Null(dialog.InitialSize);
         Assert.Null(dialog.MinimumSize);
         Assert.Null(dialog.MaxHeightFraction);
+        Assert.True(dialog.ScrollsContent);
         Assert.Equal(DialogStartPosition.CenterOwner, dialog.StartPosition);
     }
 }

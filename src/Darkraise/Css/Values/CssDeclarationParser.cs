@@ -42,7 +42,18 @@ internal sealed class CssParsedDeclaration(
 /// <summary>Reads a declaration's value by its property's grammar, expanding shorthands into their longhands.</summary>
 internal static class CssDeclarationParser
 {
-    internal static CssParsedDeclaration Parse(CssDeclaration declaration) => Parse(declaration.Name, declaration.Value);
+    // Sheet is the file of the sheet that holds the declaration, for its addresses; null for the document's own.
+    internal static CssParsedDeclaration Parse(string name, IReadOnlyList<CssComponentValue> value, string? sheet)
+    {
+        CssParsedDeclaration parsed = Parse(name, value);
+        if (sheet is null || !parsed.Values.Any(v => v.Value is CssUrl or CssValueList))
+            return parsed;
+        return new CssParsedDeclaration(
+            parsed.Status,
+            parsed.Property,
+            [.. parsed.Values.Select(v => v with { Value = CssUrl.From(sheet, v.Value) })]
+        );
+    }
 
     /// <param name="name">The property name, lowercased as the style sheet parser gives it.</param>
     /// <param name="value">The value without <c>!important</c>.</param>
@@ -90,13 +101,16 @@ internal static class CssDeclarationParser
     internal static List<CssComponentValue> Components(string text) =>
         CssParser.ParseComponentValues(text, CssLimits.Default, CancellationToken.None);
 
+    // Whether the value names something substituted later: a custom property or an environment variable.
     internal static bool ContainsVar(IReadOnlyList<CssComponentValue> values)
     {
         foreach (CssComponentValue value in values)
         {
             switch (value)
             {
-                case CssFunction function when function.Name.Equals("var", StringComparison.OrdinalIgnoreCase):
+                case CssFunction function
+                    when function.Name.Equals("var", StringComparison.OrdinalIgnoreCase)
+                        || function.Name.Equals("env", StringComparison.OrdinalIgnoreCase):
                     return true;
                 case CssFunction function when ContainsVar(function.Arguments):
                     return true;

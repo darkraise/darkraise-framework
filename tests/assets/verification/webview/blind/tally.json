@@ -1879,21 +1879,8 @@
   }
  },
  "beyondFloor": {
-  "css.functions": {
-   "brightness": [
-    "variant-picker.html"
-   ]
-  },
-  "css.properties": {
-   "filter": [
-    "variant-picker.html"
-   ]
-  },
   "js.globals": {
    "Blob": [
-    "contact-sheet.html"
-   ],
-   "URL": [
     "contact-sheet.html"
    ]
   },
@@ -1935,7 +1922,6 @@
    "repeat",
    "set",
    "slice",
-   "sort",
    "stringify",
    "test",
    "toFixed",
@@ -2013,6 +1999,7 @@
    "setPointerCapture",
    "setProperty",
    "showModal",
+   "sort",
    "src",
    "style",
    "target",

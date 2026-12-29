@@ -174,7 +174,7 @@ public class RadioButton : Control, IFrameTickable
         var ring = FocusRing.Default(Tokens);
         float s = IndicatorSize;
         float x = contentArea.X;
-        float y = contentArea.Y + (contentArea.Height - s) / 2f;
+        float y = IndicatorTop(contentArea);
         float halo = ring.Width / 2f;
         ctx.DrawEllipse(x - halo, y - halo, s + ring.Width, s + ring.Width, ring.Color, ring.Width);
         // A selected disc is the BorderFocus colour, so the flush ring would vanish into it. It takes the dot's
@@ -190,10 +190,7 @@ public class RadioButton : Control, IFrameTickable
         var w = contentArea.Width;
         var h = contentArea.Height;
 
-        // Indicator circle — vertically centered
-        float indicatorY = (h - IndicatorSize) / 2f;
-
-        DrawIndicator(ctx, contentArea.X, contentArea.Y + indicatorY);
+        DrawIndicator(ctx, contentArea.X, IndicatorTop(contentArea));
 
         // Label text — vertically centered, left-aligned
         if (!string.IsNullOrEmpty(_text))
@@ -216,6 +213,10 @@ public class RadioButton : Control, IFrameTickable
         }
     }
 
+    // Vertically centered, on a whole pixel: half a pixel off, as an odd spare height gives, the 1px border would smear
+    // over two rows and lose its contrast.
+    private int IndicatorTop(Layout.Rectangle contentArea) => contentArea.Y + (contentArea.Height - IndicatorSize) / 2;
+
     private void DrawIndicator(IDrawingContext ctx, float x, float y)
     {
         float s = IndicatorSize;
@@ -223,7 +224,7 @@ public class RadioButton : Control, IFrameTickable
         // Unselected ring base — always painted; the selected look fades in over it.
         // Hover/pressed washes are host-relative (§3.1/§6), resolved via HostSurface; the circle
         // rests at Surface1, so the step must clear its own rest fill as well as the host. The
-        // stroke emphasizes to BorderHover on hover AND pressed — BorderFocus is focus-only.
+        // stroke emphasizes to ControlBorderHover on hover AND pressed — BorderFocus is focus-only.
         // Read-only freezes the ladder at rest, as CheckBox does: the pointer still hovers a read-only option.
         var unselFill =
             _groupReadOnly ? Tokens.Surface1
@@ -234,9 +235,9 @@ public class RadioButton : Control, IFrameTickable
         // and outranks hover — hover feedback stays visible in the fill.
         var border =
             _groupInvalid && !_isSelected ? Tokens.Destructive.Base
-            : _groupReadOnly ? Tokens.Border
-            : IsPressed || IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : _groupReadOnly ? Tokens.ControlBorder
+            : IsPressed || IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         ctx.FillEllipse(x, y, s, s, border);
         ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, unselFill);
 

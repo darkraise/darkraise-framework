@@ -17,13 +17,14 @@ PAGE = """<!doctype html>
 <style>
 /* a comment { with: braces } */
 :root { --accent: oklch(70% 0.1 200); color-scheme: dark; }
-.card { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); filter: blur(2px);
+.card { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); filter: blur(2px); offset-path: path("M0 0h9");
   & > .title:hover { color: var(--accent, red); }
 }
 a[href^="http"]::after, li:nth-child(2n+1) + li ~ p { content: "\\2192"; position: sticky; display: subgrid; }
 @media (prefers-color-scheme: dark) { body { background: color-mix(in oklab, red, blue); } }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(1turn); } }
 @layer base { main p { margin: 0 } }
+@container (width > 1px) { main p { margin: 0 } }
 input::-webkit-slider-thumb { -webkit-appearance: none; -webkit-font-smoothing: antialiased; }
 </style>
 </head><body>
@@ -33,6 +34,7 @@ input::-webkit-slider-thumb { -webkit-appearance: none; -webkit-font-smoothing: 
 <script src="https://cdn.example.com/lib.js"></script>
 <script>
 function* gen() { yield 1; }
+const big = 10n;
 let total = 0; total ??= 5;
 const box = document.querySelector('.card');
 box.srcset = 'a.png 2x';
@@ -71,7 +73,7 @@ class WebviewTallyTests(unittest.TestCase):
         self.assertIn("width", used["css.properties"])
         for function in ("oklch", "repeat", "minmax", "var", "calc", "color-mix", "rotate", "blur"):
             self.assertIn(function, used["css.functions"])
-        self.assertEqual({"keyframes", "layer", "media"}, set(used["css.atRules"]))
+        self.assertEqual({"container", "keyframes", "layer", "media"}, set(used["css.atRules"]))
         self.assertEqual({"hover", "nth-child", "root"}, set(used["css.pseudoClasses"]))
         self.assertEqual({"after", "-webkit-slider-thumb"}, set(used["css.pseudoElements"]))
         self.assertEqual({"^="}, set(used["css.attributeOperators"]))
@@ -82,16 +84,16 @@ class WebviewTallyTests(unittest.TestCase):
         self.assertIn("click", used["js.events"])
         self.assertEqual(["page.html"], used["network.scripts"]["https://cdn.example.com/lib.js"])
 
-        self.assertEqual({"filter", "text-wrap"}, set(beyond["css.properties"]))
+        self.assertEqual({"offset-path"}, set(beyond["css.properties"]))
         self.assertIn("color-scheme", used["css.properties"])
-        self.assertEqual({"blur"}, set(beyond["css.functions"]))
-        self.assertEqual({"layer"}, set(beyond["css.atRules"]))
+        self.assertEqual({"path"}, set(beyond["css.functions"]))
+        self.assertEqual({"container"}, set(beyond["css.atRules"]))
         self.assertEqual({"-webkit-slider-thumb"}, set(beyond["css.pseudoElements"]))
         self.assertEqual({"display: subgrid"}, set(beyond["css.keywords"]))
         self.assertEqual({"canvas", "video"}, set(beyond["html.elements"]))
         self.assertIn("https://fonts.example.com/css", beyond["network.stylesheets"])
         self.assertNotIn("js.syntax", used)
-        self.assertIn("filter  (1: page.html)", report)
+        self.assertIn("offset-path  (1: page.html)", report)
 
     def test_committed_blind_tally_is_current_for_css_and_html(self):
         with open(os.path.join(BLIND, "tally.json"), encoding="utf-8") as handle:
@@ -107,8 +109,11 @@ class WebviewTallyTests(unittest.TestCase):
         tally, _ = self.run_tally(self.page)
         used, beyond = tally["used"], tally["beyondFloor"]
 
-        self.assertIn("generator", beyond["js.syntax"])
-        self.assertIn("logical assignment", beyond["js.syntax"])
+        self.assertIn("bigint", beyond["js.syntax"])
+        self.assertIn("generator", used["js.syntax"])
+        self.assertNotIn("generator", beyond["js.syntax"])
+        self.assertIn("logical assignment", used["js.syntax"])
+        self.assertNotIn("logical assignment", beyond["js.syntax"])
         self.assertNotIn("const", beyond["js.syntax"])
         self.assertEqual({"Blob", "go"}, set(beyond["js.globals"]))
         self.assertIn("document", used["js.globals"])

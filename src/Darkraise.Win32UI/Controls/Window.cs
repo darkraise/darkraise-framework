@@ -439,6 +439,18 @@ public partial class Window : ContainerControl
     /// <summary>True when this WM_CHAR belongs to a key <see cref="DispatchKeyDownChord"/> claimed.</summary>
     internal bool SwallowChar() => _charSwallow.OnChar();
 
+    /// <summary>
+    /// Drops the WM_CHAR queued for the key being handled: a control that used the key as a command and moved the focus
+    /// would else see it typed into the field that has the focus now.
+    /// </summary>
+    internal void DropQueuedChar() => _charSwallow.OnKeyDownSwallowed();
+
+    /// <summary>
+    /// The key message handled last, here or in a focused TextBox's EDIT: its virtual-key code and its lParam, which holds
+    /// the scan code and the repeat that <see cref="Control.OnKeyDown"/> does not pass on.
+    /// </summary>
+    internal (int VirtualKey, IntPtr Flags) LastKeyMessage { get; private set; }
+
     /// <summary>Runs <paramref name="send"/>, which forwards a key the window has already offered to the
     /// preview hooks on to a TextBox's native EDIT.</summary>
     internal void WithKeyDivertedToEdit(Action send)
@@ -452,6 +464,24 @@ public partial class Window : ContainerControl
         {
             _keyDivertedToEdit = false;
         }
+    }
+
+    /// <summary>
+    /// Hands a key-down this window received to the native EDIT of a TextBox that has the focus: the preview hooks were
+    /// offered it already.
+    /// </summary>
+    internal void SendKeyDownToEdit(TextBox box, int virtualKey, IntPtr flags)
+    {
+        if (InputState.IsSelectAll(virtualKey))
+        {
+            box.SelectAllByKey(virtualKey);
+            DropQueuedChar();
+            return;
+        }
+        WithKeyDivertedToEdit(() =>
+            NativeMethods.SendMessage(box.NativeEditHandle, NativeConstants.WM_KEYDOWN, virtualKey, flags)
+        );
+        box.SyncAndInvalidate();
     }
 
     /// <summary>
@@ -555,6 +585,9 @@ public partial class Window : ContainerControl
             }
         }
     }
+
+    /// <summary>The logical height <see cref="TitleBar"/> takes off the top of the client area: none while it is hidden.</summary>
+    internal int TitleStripHeight => _titleBar is { Visible: true } ? _chrome.TitleBarHeight : 0;
 
     /// <summary>
     /// Has Windows compute the non-client area again, for a title bar that came or went. SetWindowPos activates the window
@@ -1111,6 +1144,7 @@ public partial class Window : ContainerControl
             child.OnThemeChanged();
             if (child is ContainerControl cc)
                 PropagateThemeChange(cc);
+            child.RunTokenBindings();
         }
     }
 
@@ -1182,13 +1216,9 @@ public partial class Window : ContainerControl
         // unconditionally a valid container-query subject for its body.
         ResolveResponsive(clientW, widthIsImposed: true);
 
-        int top = 0;
-        if (_titleBar is not null)
-        {
-            int titleHeight = _chrome.TitleBarHeight;
-            _titleBar.ArrangeOverride(new Rectangle(0, 0, clientW, titleHeight));
-            top = titleHeight;
-        }
+        int top = TitleStripHeight;
+        if (_titleBar is { Visible: true })
+            _titleBar.ArrangeOverride(new Rectangle(0, 0, clientW, top));
 
         var bodyBounds = new Rectangle(0, top, clientW, clientH - top);
         // A hidden child keeps its last bounds: showing it requests the layout that places it.
@@ -1777,14 +1807,7 @@ public partial class Window : ContainerControl
                         && !_inputRouter.TopmostOverlayIsMenu
                     )
                     {
-                        if ((int)wParam == 0x41 && InputState.IsKeyDown(0x11))
-                        {
-                            NativeMethods.SendMessage(tb.NativeEditHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
-                            tb.SyncAndInvalidate();
-                            return IntPtr.Zero;
-                        }
-                        WithKeyDivertedToEdit(() => NativeMethods.SendMessage(tb.NativeEditHandle, msg, wParam, lParam));
-                        tb.SyncAndInvalidate();
+                        SendKeyDownToEdit(tb, (int)wParam, lParam);
                         return IntPtr.Zero;
                     }
                     _inputRouter.HandleKeyDown((int)wParam);
@@ -1891,7 +1914,7 @@ public partial class Window : ContainerControl
             var resolution = ResolveCursorTarget(
                 LowWord(lParam),
                 _titleBar is not null,
-                hovered?.Cursor ?? CursorType.Arrow,
+                hovered?.HoverCursor ?? CursorType.Arrow,
                 hovered?.CustomCursor?.Handle
             );
             if (resolution.CustomHandle is { } customHandle)
@@ -2160,7 +2183,7 @@ public partial class Window : ContainerControl
         }
 
         // System buttons (Aero Snap requires returning HTMAXBUTTON on hover).
-        if (_titleBar is { } bar)
+        if (_titleBar is { Visible: true } bar)
         {
             int sysHit = bar.HitTestSystemButton(cx, cy);
             if (sysHit != NativeConstants.HTNOWHERE)
@@ -2765,21 +2788,31 @@ public partial class Window : ContainerControl
     internal static bool IsKeyRepeat(IntPtr lParam) => ((long)lParam & (1L << 30)) != 0;
 
     /// <summary>
-    /// Tells the hovered control and its ancestors that a modifier key changed, before the key is routed and
-    /// whatever has focus. Alt reaches here as WM_SYSKEYDOWN while the app is active, so no keyboard hook is
-    /// needed. A focused TextBox's EDIT receives its keys itself and calls this from its subclass.
+    /// Keeps a key message as <see cref="LastKeyMessage"/>, and tells the hovered control and its ancestors that a modifier
+    /// key changed, before the key is routed and whatever has focus. Alt reaches here as WM_SYSKEYDOWN while the app is
+    /// active, so no keyboard hook is needed. A focused TextBox's EDIT receives its keys itself and calls this from its
+    /// subclass.
     /// </summary>
     internal void NoteModifierKey(uint msg, int vk, IntPtr lParam)
     {
+        if (KeyDirection(msg) is not null)
+            LastKeyMessage = (vk, lParam);
         if (IsModifierTransition(msg, vk, lParam))
             DeliverModifierKeysChanged(_inputRouter?.HoveredControl);
     }
 
+    /// <summary>True for the message of a key going down, false for one coming up, null for any other message.</summary>
+    internal static bool? KeyDirection(uint msg) =>
+        msg switch
+        {
+            NativeConstants.WM_KEYDOWN or NativeConstants.WM_SYSKEYDOWN => true,
+            NativeConstants.WM_KEYUP or NativeConstants.WM_SYSKEYUP => false,
+            _ => null,
+        };
+
     internal static bool IsModifierTransition(uint msg, int vk, IntPtr lParam)
     {
-        bool down = msg is NativeConstants.WM_KEYDOWN or NativeConstants.WM_SYSKEYDOWN;
-        bool up = msg is NativeConstants.WM_KEYUP or NativeConstants.WM_SYSKEYUP;
-        if (!down && !up)
+        if (KeyDirection(msg) is not { } down)
             return false;
         // VK_SHIFT, VK_CONTROL, VK_MENU and their left/right codes.
         if (vk is not (0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5))

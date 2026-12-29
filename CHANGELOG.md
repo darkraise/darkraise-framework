@@ -14,6 +14,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   libtiff's pixels on `conformance/tiff`. It encodes one page in None, PackBits, LZW or Deflate from 8- and 16-bit gray
   and RGB, with or without alpha, carrying ICC, XMP, IPTC and EXIF. `TiffCompression.PackBits` is new. Fuzz targets
   `tiff-decode` and `ccitt-fax`.
+- `Control.BindTokens(apply)`: runs `apply` with the active tokens now and again after each theme change, once the control
+  and everything in it have taken the change up, so a padding, margin, gap, width or height a view reads from the tokens
+  follows a live density change. The window still lays out once. A window, a popover and a `NotificationBanner` are
+  refused: bind a control inside them.
+- `CommitGraph.Focus()`: gives the graph the keyboard, as `ListBox.Focus()` does.
+- `Resizable.SeedLeftPreferredWidth` (protected): a subclass resolves its preferred width from its own extent inside
+  `PerformLayout`, without asking the host for another layout.
+- `CommitGraph`: in a list too narrow for the author column the subject takes the width the column leaves.
+- `Badge`: a pill arranged narrower than its content ends its text with an ellipsis instead of painting past itself.
+- `CommitGraphRow.IsStash`: a stash row, drawn with a hollow square node and a muted subject.
+- `CommitGraph.RevealMargin`: the rows kept visible beyond a row revealed by code or a navigation key; a row selected with
+  the pointer is revealed without them. Default 0.
+- `Resizable.SetMinPixels`: changes one pane's pixel floor after `AddPanel`, keeping the declared or dragged split.
+- `StashInfo.Commit` (`Darkraise.Git.Listing`): the stash's own commit as the history reads it, its parents included.
 - `WindowHandle`: `Activate`, `Minimize`, `MinimizeNoActivate`, `Maximize`, `Restore`, `RestoreNoActivate` and
   `MoveResize` have overloads that take a `CancellationToken`. They post the request instead of waiting on the
   window's thread, so a window that hangs cannot hold the caller, and return a `WindowActionResult`: `Done`,
@@ -49,6 +63,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ThemeManager.Initialize`: `Neutral` makes `SelectionFill` the surface foreground at alpha 48 (a step above the hover
   fill) instead of the accent at alpha 36. No other token changes, `SelectionFillFor` included. Accent is the default and
   older saved themes load as Accent.
+- `DisabledPrimaryLook` (`Dimmed`, `Neutral`), with `ThemeManager.DisabledPrimaryLook`,
+  `ThemeManager.SetDisabledPrimaryLook`, `ThemeState.DisabledPrimaryLook`, `ApplicationConfiguration.DisabledPrimaryLook`,
+  `ThemeTokens.DisabledPrimaryLook` and an optional `disabledPrimaryLook` argument of `ThemeManager.Initialize`: `Neutral`
+  paints a disabled Primary button as `Surface2` with a `BorderHover` outline and a `ForegroundMuted` label and icon at
+  full opacity, instead of the accent at 45%, with the arrow cursor. No other variant or control changes. Dimmed is the
+  default and older saved themes load as Dimmed.
+- `ControlBorderContrast` (`Standard`, `High`), with `ThemeManager.ControlBorderContrast`,
+  `ThemeManager.SetControlBorderContrast`, `ThemeState.ControlBorderContrast`,
+  `ApplicationConfiguration.ControlBorderContrast` and an optional `controlBorderContrast` argument of
+  `ThemeManager.Initialize`, and the tokens `ThemeTokens.ControlBorder` and `ControlBorderHover` (nullable in
+  `SurfaceTokens`, for a surface that authors them). Under `High` the outline of an input control is at least 3:1, and
+  at least 4:1 under the pointer, against the page, card, well and overlay surfaces: `TextBox` (`Textarea` with it),
+  `AdornedInput`, `InputGroup`, `PasswordInput`, `NumberInput`, `ScrubField`, `HotkeyInput`, `TagsInput`, `DateInput`,
+  `DatePicker`, `DateRangePicker`, `TimePicker`, `ComboBox`, `MultiSelect`, `CascadeSelect`, and an unchecked `CheckBox` or
+  `RadioButton`. Under `Standard`, the default, the tokens equal `Border` and `BorderHover` and nothing looks different;
+  older saved themes load as Standard.
+- `Tooltip.ShowWhenDisabled` (default false): the tooltip also shows while its target is disabled, to say why. The target
+  still gets no hover, press or click, and the tip goes when the target is enabled, hidden or removed. Such a target also
+  starts and ends its hover at once when it is enabled or disabled under a resting pointer.
+- `Banner.Arrangement` (`Centered`, `Spread`): `Spread` puts the icon and the message at the left edge and the action, at
+  its measured width, at the right one. A message too long for the rest ends with an ellipsis and shows whole in a
+  tooltip. Centered is the default.
+- `ScrollViewer.WheelScrollsSideways` (default false): the plain wheel scrolls a viewer that only scrolls horizontally, as
+  Shift and the wheel already did; at either end it goes on to the page around it.
+- `ListBox.RowTooltipFor` (null by default): called with the hovered row and the pointer's x, in the coordinates of the
+  row's `Bounds`, it returns the text of that row's tooltip, or null for none.
+- `Avatar.IdentityColorFor(tokens, key)`: the colour an `Avatar` with `UseIdentityColor` and that `IdentityKey` paints its
+  initials in, for a caller that paints the same person itself.
+- `CommitGraph.AvatarLookFor` and `AvatarLook` (null by default): the author tile in the identity style of `Avatar`, one
+  or two letters in the colour of the look's identity key over its tint. A picture from `AvatarSource` still wins.
+- `CommitGraph.DateFormatter` (null by default): the text of the date column, for an age or another format. With
+  `MeasureColumns` the column fits the wider of it and the default format; `InvalidateDecorations` asks for it again.
+- `CommitGraph.DateTooltipFor` (null by default): the text of a tooltip over a row's date, opened after the ordinary dwell.
+- `CommitGraph.BadgeIconFor` (null by default): the icon of a ref badge by its kind; a null result draws none, and the
+  badge's width follows.
+- `Icon.PathDataOf(kind)`: the path data an icon is drawn from, for a caller that checks whether two icons look the same.
+- `MergePanes.PreviousConflictIcon` and `NextConflictIcon` (`ChevronUp` and `ChevronDown` by default): the icons of the
+  two conflict navigation buttons.
+- `WindowDialog.ShowTitleBar` (default true): false removes the caption strip with its close button, for a palette. The
+  body starts at the top edge, the dialog measures shorter by the strip and nothing at its top drags the window; the
+  title still names the window. After a change on an open dialog, `ResizeToContent` fits the window.
+  - A `Window` whose `TitleBar` has `Visible` false keeps no strip and no caption area for it either.
+- `WindowDialog.ScrollsContent` (default true): false arranges the content to a body capped by `MaxHeightFraction` instead
+  of scrolling it as a whole, for content that keeps a tab strip in place and scrolls the rest.
+- `Popover.FocusContent(control, focusVisible)`: moves the keyboard focus into an open popover, to one of its controls or to
+  the popover itself, and keeps Tab inside until it closes, as a click in it does.
+- `Popover.SyncContentSize()` is public: fits an open popover to content that changed its own size. One that would grow
+  past the work area is placed against its trigger again, on the other side when only that one has room.
+- `TypedCharResolver.AltGrTypes(virtualKey, shift)`: asks for the calling thread's keyboard layout.
+- `TextBox.PlaceholderWhileFocused` (default false) is public: the placeholder stays while an empty field has the focus.
+- `MenuImage.FromIconHandle(hIcon)`: a `CustomIconPainter` that draws a copy of a native icon in its own colours, for
+  `MenuItem.CustomIcon`; null for a handle that is not a live icon. The icon may be destroyed right after the call, and
+  the painter works in any number of windows and needs no disposal.
 - `Resizable.LeftPreferredWidth` (DIP, null by default): a two-pane split gives its left pane this width at every
   layout, capped by `LeftPreferredMaxFraction` of the extent after the handle and by the pane's own bounds, and keeps
   it across resizes, a collapse of the pane and a reset, until a drag step, a nudge, a snap or a reset moves the pane;
@@ -510,6 +577,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Exported TIFF bytes differ from WIC's, ICC profiles are exported, BigTIFF and later pages open, and a file that only
   WIC read (old-style JPEG, 64-bit samples) is refused by the default registry. `WicTiffCodec` refuses
   `TiffCompression.PackBits` with `ArgumentException`.
+- `CommitGraph` reveals the selected row again when its viewport shrinks (a pane docked below it, for instance), while the
+  row was revealed by code or a key and neither a scroll nor another selection came since.
+- `StashInfo` takes a fifth positional argument, `Commit`.
 - **Breaking:** `IOcrEngine.Recognize` takes an `ImageData` and a `CancellationToken` in place of PNG bytes, and scale 0
   leaves the scale to the engine, which names the ones worth trying in `AutomaticScales` (one, unless it says otherwise).
   An engine of your own reads `ImageData.Pixels` (0xAARRGGBB) and gives the words' places in pixels of that picture,
@@ -686,6 +756,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
+- What an `iframe`, `noembed` or `noframes` holds is read and written as raw text, as a `script`'s is, so markup in it
+  makes no elements and an open tag there no longer takes in what follows.
 - `OuterHtml`, `InnerHtml`, `ToHtml`, `Save`, `ToString` and `HtmlWriter` write a tree of any nesting depth: the
   writer walks with an explicit stack and no longer throws `InvalidOperationException` past 1,024 levels; indented
   output stops indenting deeper past level 1,024.
@@ -1218,6 +1290,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Banner`, `Chart`, `CodeDisplay`, `EmptyState`, `FormGrid`, `MergePanes` and `StatusLine` follow a live density change:
+  their paddings and gaps, and the editor's font size, kept the density they were built at. A layout or a font size the
+  caller set stays, and so does a padding that differs from the current default. `CodeDisplay.ResetZoom` goes back to the
+  size that follows.
+- `WindowDialog`: the frame of an open dialog follows a live density change: the insets of its header, body and footer, the
+  header image, the gaps and the button heights. The window keeps its size and the focus stays. `ContentPadding` follows
+  until the caller sets it.
+- `Popover`: content that missed a theme change while the popover was closed takes it up before it is measured, so the
+  popover opens at the size of its content.
+- `CheckBox` and `RadioButton`: the indicator lies on whole pixels. In a row with an odd spare height it was centred half a
+  pixel off, so its 1px border smeared over two rows and lost about half its contrast.
+- `Tooltip`, and the row tooltips of `ListBox` and `TreeView`: they open over the content of a `Popover` too. The content has
+  no window above it, only the one it borrows, so their delay never ran.
+- `Label`: a wrapping label with a `MaxWidth` counts its lines at that width. In a wider pane it was measured as one line and
+  drew the rest outside its box, so a long `EmptyState` text lost its last words.
+- `WindowDialog`: a dialog centred on its owner stays inside the work area of the owner's monitor. One larger than a small
+  owner at a screen edge opened with its title bar off the screen.
+- `Button.TrimText`: a button with a border (Secondary, Outline, a neutral disabled Primary) no longer trims a label it was
+  measured for, and a trimming button measures its label rounded up, so its padding is whole.
+- `MergePanes`: Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo in the result from any focus inside the panes (a header
+  tick, a conflict button, a side pane), not only from the result. The focus stays where it is.
 - `ApplicationConfiguration.SingleInstance`: a second launch while the first copy runs as administrator exits as any
   second launch does. It ended with an unhandled `UnauthorizedAccessException`.
 - `ApplicationConfiguration.ForwardArguments`: a second launch as administrator reaches a running copy that was started

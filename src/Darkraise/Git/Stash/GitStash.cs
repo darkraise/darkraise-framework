@@ -33,6 +33,16 @@ public static partial class GitStash
         CancellationToken cancellationToken = default
     )
     {
+        var (arguments, input) = Push(request);
+        return GitWrite.RunAsync(runner, layout, arguments, input, cancellationToken);
+    }
+
+    // The command PushAsync runs for request. Paths are literal pathspecs; a long list goes to git on stdin
+    // (PathspecArguments), and then the arguments name only that input.
+    public static IReadOnlyList<string> Arguments(StashRequest request) => Push(request).Arguments;
+
+    private static (List<string> Arguments, ReadOnlyMemory<byte>? Input) Push(StashRequest request)
+    {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Paths);
 
@@ -57,7 +67,7 @@ public static partial class GitStash
             arguments.AddRange(pathspec.Arguments);
             input = pathspec.StandardInput;
         }
-        return GitWrite.RunAsync(runner, layout, arguments, input, cancellationToken);
+        return (arguments, input);
     }
 
     // restoreIndex also restores what was staged when the stash was made (--index).
@@ -67,11 +77,13 @@ public static partial class GitStash
         int index,
         bool restoreIndex,
         CancellationToken cancellationToken = default
-    )
+    ) => GitWrite.RunAsync(runner, layout, ApplyArguments(index, restoreIndex), null, cancellationToken);
+
+    // The command ApplyAsync runs.
+    public static IReadOnlyList<string> ApplyArguments(int index, bool restoreIndex)
     {
         var selector = Selector(index);
-        string[] arguments = restoreIndex ? ["stash", "apply", "--index", selector] : ["stash", "apply", selector];
-        return GitWrite.RunAsync(runner, layout, arguments, null, cancellationToken);
+        return restoreIndex ? ["stash", "apply", "--index", selector] : ["stash", "apply", selector];
     }
 
     // Applies then drops the entry; on a conflict git keeps the entry.
@@ -80,7 +92,10 @@ public static partial class GitStash
         RepositoryLayout layout,
         int index,
         CancellationToken cancellationToken = default
-    ) => GitWrite.RunAsync(runner, layout, ["stash", "pop", Selector(index)], null, cancellationToken);
+    ) => GitWrite.RunAsync(runner, layout, PopArguments(index), null, cancellationToken);
+
+    // The command PopAsync runs.
+    public static IReadOnlyList<string> PopArguments(int index) => ["stash", "pop", Selector(index)];
 
     // DroppedSha is the stash commit git reports dropping ("Dropped stash@{0} (<sha>)"), so the host can restore it
     // with `git stash store`; null when git refused.
@@ -91,14 +106,15 @@ public static partial class GitStash
         CancellationToken cancellationToken = default
     )
     {
-        var result = await GitWrite
-            .RunAsync(runner, layout, ["stash", "drop", Selector(index)], null, cancellationToken)
-            .ConfigureAwait(false);
+        var result = await GitWrite.RunAsync(runner, layout, DropArguments(index), null, cancellationToken).ConfigureAwait(false);
         if (!result.Success)
             return (result, null);
         var match = DroppedLine().Match(result.Run.OutputText);
         return (result, match.Success ? match.Groups[1].Value : null);
     }
+
+    // The command DropAsync runs.
+    public static IReadOnlyList<string> DropArguments(int index) => ["stash", "drop", Selector(index)];
 
     // Creates branchName at the commit the stash was made on, checks it out, applies the stash with its index and
     // drops it.
@@ -108,16 +124,13 @@ public static partial class GitStash
         int index,
         string branchName,
         CancellationToken cancellationToken = default
-    )
+    ) => GitWrite.RunAsync(runner, layout, BranchArguments(index, branchName), null, cancellationToken);
+
+    // The command BranchAsync runs.
+    public static IReadOnlyList<string> BranchArguments(int index, string branchName)
     {
         ArgumentException.ThrowIfNullOrEmpty(branchName);
-        return GitWrite.RunAsync(
-            runner,
-            layout,
-            ["stash", "branch", "--end-of-options", branchName, Selector(index)],
-            null,
-            cancellationToken
-        );
+        return ["stash", "branch", "--end-of-options", branchName, Selector(index)];
     }
 
     private static string Selector(int index)

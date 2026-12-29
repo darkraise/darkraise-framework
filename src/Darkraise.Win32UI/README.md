@@ -150,17 +150,70 @@ web.Loaded += (_, _) =>
 ```
 
 **`WebView`** shows a local HTML page through the portable renderer of `Darkraise` (`Darkraise.Css`, `Darkraise.Layout`,
-`Darkraise.Web`), painted with Direct2D and measured with DirectWrite: HTML, a declared subset of CSS with flexbox, grid
-and tables, images (SVG through `Direct2DSvgRasterizer`), selection and copy, focus and keys, the drawn form controls and
-zoom. It runs no script yet.
+`Darkraise.Scripting`, `Darkraise.Web`), painted with Direct2D and measured with DirectWrite: HTML, a declared subset of
+CSS with flexbox, grid and tables, images (SVG through `Direct2DSvgRasterizer`), selection and copy, focus and keys, the
+drawn form controls, zoom, and the page's classic scripts with the DOM of `src/Darkraise/Web/README.md`.
 
 - It reads local files and `data:` URIs only, never the network, a UNC share or a device. What it blocked, missed or does
   not support is in `Report`; nothing fails silently.
 - A link that leaves the page raises `NavigationRequested` and opens nothing by itself: check `Location` before opening
   it. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
-- `AutoReload` loads the page again 200 ms after its file, or a local style sheet or image it read, changes, with the
-  scroll position kept. `LoadFailed` says why a page could not be read; the view then shows no page.
+- Scripts run in the page's own engine under time and memory limits, on the UI thread; `RunsScripts = false` leaves them out.
+  Their errors are in `Report`, and `ReportChanged` tells of one that comes after `Loaded`, four times a second at most.
+  `TitleChanged` tells when a script changed `Title` after `Loaded`.
+  Their timers run by themselves: the view takes frame ticks only for what is due within 50 ms, and sleeps otherwise.
+- The page hears every key before the view acts on it, a letter, a lone modifier and a release included, and a script can
+  refuse one, Ctrl+C and the zoom keys too. It does not hear a key held with Alt (but for Alt+Down), a key an input method
+  takes, or a shortcut the window's `PreviewKeyDown` claims.
+- Ctrl+F or F3 opens a find bar in the page's top right corner (`ShowFindBar`, which can take the text, and
+  `CloseFindBar`): it highlights every match, F3
+  and Enter go to the next one, with Shift to the one before, and Escape closes it. `UsesFindBar = false` leaves the keys to
+  the host.
+- The `title` of what the pointer rests on, or an SVG element's `title` child, shows in a `Tooltip`; the live text box of a
+  focused field shows none.
+- The focused text field gets a live text box over it, for the caret, the selection and input methods; with
+  `UsesLiveEditor = false`, as for a capture, the page draws the field and takes what is typed itself.
+- `AutoReload` loads the page again 200 ms after its file, or a local style sheet, script or image it read, changes, with
+  the scroll position kept; where the folder was replaced or its drive tells of no changes, up to a second later. A file
+  that is written without a pause loads the page about once a second. `LoadFailed` says why a page could not be read; the view
+  then shows no page.
+- `prefers-color-scheme` follows the theme at once, and `prefers-reduced-motion` the system's "Show animations" setting
+  (`MotionSettings`) as it is when a page loads.
+- The page's CSS animations and transitions run while that setting is on; `RunsAnimations = false` shows the end of each at once,
+  as a capture needs.
+- Filters, masks, blend modes and backdrop filters are Direct2D effects on pictures of the visible part of an element, made
+  anew in every frame it is painted in. A frame gives them 256 million pixels in all and 48 million at one time; the
+  elements past that, and all on a target without effects, show unfiltered.
 - `Source`, `LoadHtml` and the other members belong to the UI thread.
+
+What looks or acts differently from Chrome on Windows:
+
+- A scroll that moves the field with the caret closes its live text box, and the next key that edits brings both back. No
+  caret shows in between, and an input method's first key does not bring them back.
+- While a wrapped text area is edited its lines can break elsewhere, because Windows' own text box measures them.
+- `backdrop-filter: blur()` repeats the pixels at the element's edge where Chrome mirrors what is inside it, and filters all
+  that is under the element, where Chrome stops at the nearest ancestor with an effect of its own.
+- A blur in a transform that stretches one axis more than the other is as wide on both.
+- Undo in a text field takes back one step, and none once its live text box has closed; there is no redo.
+- A right click in the focused text field opens the live text box's own menu, and the page hears nothing of it: no
+  `mousedown`, `mouseup` or `contextmenu`. A double click there selects up to the next white space, where Chrome stops at
+  punctuation too.
+- The live text box does not show `text-shadow`, `word-spacing`, `text-transform: capitalize`, a negative `text-indent`,
+  `letter-spacing` in text with right-to-left letters, or a capital that is two letters (`ß`) or the page's language's own (a
+  Turkish `i`). That of a text area shows no `letter-spacing`, `text-transform` or `text-indent` at all.
+- In a one-line field the Up and Down keys move the caret by a character, not to the start or the end.
+- A character the first font lacks does not come from the page's next one: a symbol or a punctuation mark comes from Times New
+  Roman, Chrome's standard font, and where that lacks it too, as any letter, from the system's fallback fonts. A line of
+  `line-height: normal` stays as high as the first font makes it. Each character is looked up by itself, so a symbol beside
+  other symbols, or a mark beside Japanese or Chinese text, can be in another font (a larger ⌘ or ①), where Chrome takes the font
+  it found for the first of them. A Chinese character has one national form whatever `lang` says.
+- `system-ui` is always Segoe UI, where Chrome takes the font of the system's menus.
+- Text over 1,024 px is not drawn, and a double click selects a word without the space after it.
+- Text is smoothed in grey, where Chrome uses ClearType's coloured edges.
+- Bold text in a light family such as `Segoe UI Light` takes the family's real bold, where Chrome thickens the light letters,
+  so it is a little wider.
+- A missing image keeps its box and shows its `alt` text on one line inside it, and has no size without `width` and `height`;
+  Chrome puts an icon and the text into the line instead.
 
 `samples/Darkraise.WebViewer` is a viewer around it (`darkraise-webview PAGE.html`).
 

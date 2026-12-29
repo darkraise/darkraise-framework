@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
+using Darkraise.Css.Values;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
@@ -32,10 +33,15 @@ internal sealed class DocumentLayout
 
     internal LayoutBox? Root { get; }
 
+    // The modal dialogs' boxes, the lowest first, each after its backdrop's.
+    internal IReadOnlyList<LayoutBox> TopLayer { get; private init; } = [];
+
     internal IReadOnlyList<LayoutIssue> Issues { get; private set; } = [];
 
     // What the pass resolved fonts and image sizes with; painting reads the same.
     internal LayoutContext? Context { get; private init; }
+
+    private StyleEngine? Styles { get; init; }
 
     internal float ViewportWidth { get; }
 
@@ -59,7 +65,11 @@ internal sealed class DocumentLayout
         float viewportHeight,
         Func<HtmlElement, ImageSize?>? imageSizes = null,
         int maxBoxLayouts = LayoutLimits.MaxBoxLayouts,
-        Func<HtmlElement, FieldPaint?>? fields = null
+        Func<HtmlElement, FieldPaint?>? fields = null,
+        IReadOnlyList<HtmlElement>? topLayer = null,
+        Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes = null,
+        LayoutBudget? budget = null,
+        bool scripting = false
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
@@ -67,47 +77,143 @@ internal sealed class DocumentLayout
         (double Ex, double Ch) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16);
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
+        budget ??= new LayoutBudget(styles.Meter);
         var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight)
         {
+            Budget = budget,
             ImageSizes = imageSizes,
             MaxBoxLayouts = maxBoxLayouts,
             Fields = fields,
+            BackgroundSizes = backgroundSizes,
         };
-        var builder = new BoxTreeBuilder(styles);
+        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, scripting, budget: budget);
         LayoutBox? root = builder.Build(document);
-        var layout = new DocumentLayout(root, viewportWidth, viewportHeight) { Issues = builder.Issues, Context = context };
+        var layout = new DocumentLayout(root, viewportWidth, viewportHeight)
+        {
+            Issues = builder.Issues,
+            Context = context,
+            Styles = styles,
+            TopLayer = builder.TopLayer,
+        };
         layout.ScrollWidth = viewportWidth;
         layout.ScrollHeight = viewportHeight;
         if (root is not null)
         {
+            StyledHeights.Assign(root, viewportHeight, context);
+            foreach (LayoutBox box in layout.TopLayer)
+                StyledHeights.Assign(box, viewportHeight, context);
             BlockLayout.Layout(root, viewportWidth, viewportHeight, context, formattingRoot: true);
             root.X = root.Margin.Left;
             root.Y = root.Margin.Top;
             Positioning.Run(root, context);
-            LayoutRect area = ScrollableOverflow.Measure(root, viewportWidth, viewportHeight);
-            layout.ScrollWidth = Math.Max(viewportWidth, area.Right);
-            layout.ScrollHeight = Math.Max(viewportHeight, area.Bottom);
-            layout.Collect();
+            foreach (LayoutBox box in layout.TopLayer)
+                Positioning.RunTop(box, context);
+            layout.MeasureOverflow(root);
         }
         if (context.BudgetSpent)
-            layout.Issues = [.. builder.Issues, new LayoutIssue(LayoutIssueKind.LayoutBudget, "flex or grid")];
+            layout.Report(LayoutIssueKind.LayoutBudget, "flex or grid");
+        if (budget.IsContentCut)
+            layout.Report(LayoutIssueKind.ContentSize, "");
+        if (budget.AreLinesCut)
+            layout.Report(LayoutIssueKind.LineSize, "");
         return layout;
     }
 
-    // The display list of the current frame, at the current scroll offsets.
-    internal Painting.DisplayList Paint() => Painting.DisplayListBuilder.Build(this);
+    private void MeasureOverflow(LayoutBox root)
+    {
+        LayoutRect area = ScrollableOverflow.Measure(root, ViewportWidth, ViewportHeight);
+        double ratio = root.Style.Lengths.DevicePixelRatio;
+        ScrollWidth = ScrollableOverflow.Length(ViewportWidth, area.Right, ratio);
+        ScrollHeight = ScrollableOverflow.Length(ViewportHeight, area.Bottom, ratio);
+        Collect();
+    }
 
-    // The element's border box from the viewport's top left; null for one with no box.
+    // Takes the styles of a restyle after which every box stays where it is: with movesOverflow what the boxes reach over
+    // changed. False when the page has to be laid out all the same, and this layout is no longer of use.
+    internal bool Restyle(bool movesOverflow, LayoutBudget budget)
+    {
+        if (Root is null || Styles is null || Context is null)
+            return true;
+        if (!new StyleRebinding(Styles, budget).Run(Root, TopLayer))
+            return false;
+        Context.ForgetStyles();
+        _drawings.Clear();
+        _drawingPoints = SvgDrawing.MaxPoints;
+        _transformed = null;
+        if (movesOverflow)
+        {
+            _scrollSizes.Clear();
+            MeasureOverflow(Root);
+        }
+        return true;
+    }
+
+    private void Report(LayoutIssueKind kind, string subject) => Issues = [.. Issues, new LayoutIssue(kind, subject)];
+
+    // The display list of the current frame, at the current scroll offsets, cut short past `most` bytes.
+    internal DisplayList Paint(long most = LayoutLimits.MaxDisplayBytes)
+    {
+        DisplayList frame = DisplayListBuilder.Build(this, most);
+        if (frame.Cut == DisplayListCut.Size && Issues.All(issue => issue.Kind != LayoutIssueKind.DisplaySize))
+            Report(LayoutIssueKind.DisplaySize, "");
+        return frame;
+    }
+
+    // The element's border box from the viewport's top left, or the box of a shape of an inline svg; null for one with no box.
     internal LayoutRect? BorderBox(HtmlElement element)
     {
+        HtmlElement holder = element;
         if (!_boxes.TryGetValue(element, out LayoutRect rect))
-            return null;
+        {
+            if (SvgAround(element) is not { Element: { } svg } around || DrawingOf(around)?.BoxOf(element) is not { } shape)
+                return null;
+            holder = svg;
+            rect = shape.Offset(around.PaintX + around.ContentLeft, around.PaintY + around.ContentTop);
+        }
+        _transformed ??= Transformed();
+        return _transformed.Count == 0 ? rect : Transform(holder, rect);
+    }
+
+    // A rectangle of an element's own box as its transforms and those around it leave it, upright.
+    internal LayoutRect Placed(HtmlElement element, LayoutRect rect)
+    {
         _transformed ??= Transformed();
         return _transformed.Count == 0 ? rect : Transform(element, rect);
     }
 
-    // The boxes a transform applies to (block-level and atomic ones, CSS Transforms 1 §3), found once: the tree does
-    // not change after layout.
+    // The box of the inline svg an element is a part of; null for any other.
+    internal LayoutBox? SvgAround(HtmlElement element)
+    {
+        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+            if (_boxes.ContainsKey(e))
+                return e.LocalName == "svg" && BoxOf(e) is { Replaced: ReplacedKind.Svg } box ? box : null;
+        return null;
+    }
+
+    private readonly Dictionary<LayoutBox, SvgDrawing> _drawings = new(ReferenceEqualityComparer.Instance);
+    private int _drawingPoints = SvgDrawing.MaxPoints;
+
+    // The shapes of an inline svg, read when they are first asked for.
+    internal SvgDrawing? DrawingOf(LayoutBox svg)
+    {
+        if (svg.Element is not { } element || Styles is null)
+            return null;
+        if (!_drawings.TryGetValue(svg, out SvgDrawing? drawing))
+        {
+            _drawings[svg] = drawing = new SvgDrawing(element, Styles, svg.ContentWidth, svg.ContentHeight, _drawingPoints);
+            _drawingPoints = Math.Max(0, _drawingPoints - drawing.Cost);
+        }
+        return drawing;
+    }
+
+    // The box of an element's shapes in its own units, for an svg or a part of one; null for any other.
+    internal LayoutRect? ShapeBox(HtmlElement element) =>
+        (BoxOf(element) is { Replaced: ReplacedKind.Svg } own ? own : SvgAround(element)) is { } svg
+            ? DrawingOf(svg)?.OwnBoxOf(element)
+            : null;
+
+    // The boxes a transform applies to (block-level and atomic ones, CSS Transforms 1 §3), found once for the
+    // styles the boxes have.
     private Dictionary<HtmlElement, ComputedStyle>? _transformed;
 
     private Dictionary<HtmlElement, ComputedStyle> Transformed()
@@ -115,7 +221,7 @@ internal sealed class DocumentLayout
         var found = new Dictionary<HtmlElement, ComputedStyle>(ReferenceEqualityComparer.Instance);
         if (Root is null)
             return found;
-        var pending = new Stack<LayoutBox>();
+        var pending = new Stack<LayoutBox>(TopLayer);
         pending.Push(Root);
         while (pending.TryPop(out LayoutBox? box))
         {
@@ -140,58 +246,172 @@ internal sealed class DocumentLayout
         ];
         for (HtmlNode? node = element; node is not null; node = node.ParentNode)
         {
-            if (
-                node is not HtmlElement ancestor
-                || !_transformed!.TryGetValue(ancestor, out ComputedStyle? style)
-                || !_boxes.TryGetValue(ancestor, out LayoutRect box)
-            )
+            if (node is not HtmlElement ancestor)
                 continue;
-            Matrix3x2 matrix = style.TransformOf(box.X, box.Y, box.Width, box.Height);
-            for (int i = 0; i < corners.Length; i++)
-                corners[i] = Vector2.Transform(corners[i], matrix);
+            if (_transformed!.TryGetValue(ancestor, out ComputedStyle? style) && _boxes.TryGetValue(ancestor, out LayoutRect box))
+            {
+                Matrix3x2 matrix = style.TransformOf(box.X, box.Y, box.Width, box.Height);
+                for (int i = 0; i < corners.Length; i++)
+                    corners[i] = Vector2.Transform(corners[i], matrix);
+            }
+            // The transforms around a modal dialog's element do not reach it.
+            if (InTopLayer(ancestor))
+                break;
         }
         float left = corners.Min(c => c.X),
             top = corners.Min(c => c.Y);
         return new LayoutRect(left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
     }
 
-    // The element's box when it is a scroll container, with its scroll offset and scrollable size; null otherwise.
+    private bool InTopLayer(HtmlElement element)
+    {
+        foreach (LayoutBox box in TopLayer)
+            if (ReferenceEquals(box.Element, element))
+                return true;
+        return false;
+    }
+
+    // The element's border box before any transform, which offsetWidth and offsetLeft read.
+    internal LayoutRect? UntransformedBox(HtmlElement element) => _boxes.TryGetValue(element, out LayoutRect rect) ? rect : null;
+
+    private Dictionary<HtmlElement, LayoutBox>? _principal;
+
+    // The element's principal box, or null for one without (display: none or contents); found once for the layout.
+    internal LayoutBox? BoxOf(HtmlElement element)
+    {
+        if (_principal is null)
+        {
+            _principal = new(ReferenceEqualityComparer.Instance);
+            var pending = new Stack<LayoutBox>(TopLayer);
+            if (Root is not null)
+                pending.Push(Root);
+            while (pending.TryPop(out LayoutBox? box))
+            {
+                if (box is { Element: { } owner, IsAnonymous: false, IsMarker: false, Kind: not BoxKind.Text })
+                    _principal.TryAdd(owner, box);
+                for (int i = box.Children.Count - 1; i >= 0; i--)
+                    pending.Push(box.Children[i]);
+            }
+        }
+        return _principal.GetValueOrDefault(element);
+    }
+
+    private readonly Dictionary<LayoutBox, (float Width, float Height)> _scrollSizes = new(ReferenceEqualityComparer.Instance);
+
+    private readonly Dictionary<LayoutBox, FieldLines> _areaLines = new(ReferenceEqualityComparer.Instance);
+
+    // The lines of the text a text area shows, found once for a text.
+    internal FieldLines LinesOf(LayoutBox area, string text)
+    {
+        if (!_areaLines.TryGetValue(area, out FieldLines? lines) || !lines.IsOf(text))
+            _areaLines[area] = lines = new FieldLines(Context!, area, text);
+        return lines;
+    }
+
+    // A text area's own text, which its placeholder is not.
+    private string AreaText(LayoutBox area) =>
+        area.Element is { } element && Context?.Fields?.Invoke(element) is { IsPlaceholder: false, Text: { } text } ? text : "";
+
+    // Whether the lines of a text area's text are known, all of them.
+    internal bool IsMeasured(LayoutBox area) =>
+        _areaLines.TryGetValue(area, out FieldLines? lines) && lines.IsComplete && lines.IsOf(AreaText(area));
+
+    // Where the line that holds a place in a text area's text stands in what it scrolls over, the padding at either end with
+    // the first and the last line.
+    internal (float Top, float Bottom) LineAt(LayoutBox area, int place)
+    {
+        FieldLines lines = LinesOf(area, AreaText(area));
+        int line = lines.LineOf(place);
+        float top = area.Padding.Top + line * lines.LineHeight;
+        return (line == 0 ? 0 : top, top + lines.LineHeight + (line == lines.Count - 1 ? area.Padding.Bottom : 0));
+    }
+
+    // What scrollWidth and scrollHeight read: a scroll container's scrollable area, any other box's content where it
+    // passes its padding box, a text area's lines.
+    internal (float Width, float Height) ScrollSizeOf(LayoutBox box)
+    {
+        if (box.Replaced == ReplacedKind.TextArea)
+        {
+            FieldLines lines = LinesOf(box, AreaText(box));
+            float bottom = lines.Count * lines.LineHeight + box.Padding.Vertical;
+            return (box.ClientWidth, ScrollableOverflow.Length(box.ClientHeight, bottom, box.Style.Lengths.DevicePixelRatio));
+        }
+        if (box.IsScrollContainer)
+            return (box.ScrollWidth, box.ScrollHeight);
+        if (!_scrollSizes.TryGetValue(box, out (float, float) size))
+            _scrollSizes[box] = size = ScrollableOverflow.SizeOf(box);
+        return size;
+    }
+
+    // The element's box, with its scroll offset, when it is a scroll container or a text area; null otherwise.
     internal LayoutBox? ScrollerOf(HtmlElement element) => _scrollers.GetValueOrDefault(element);
 
     // The number of distinct lines the element's own text nodes have fragments on; 0 without such text.
     internal int LineCount(HtmlElement element) => _lineTops.TryGetValue(element, out HashSet<int>? tops) ? tops.Count : 0;
 
     /// <summary>
-    /// Scrolls the page (element null or the root element) or a scroll container to an offset, clamped to its
-    /// scrollable area, as <c>scrollTo</c> does. False, with nothing changed, when the element is not a scroll container.
+    /// Scrolls the page (element null or the root element), a scroll container or a text area to an offset, clamped to its
+    /// scrollable area, as <c>scrollTo</c> does. False, with nothing changed, when the element is none of them.
     /// </summary>
     internal bool ScrollTo(HtmlElement? element, float x, float y)
+    {
+        if (!MoveTo(element, x, y))
+            return false;
+        // No box stands in a text area's text.
+        if (element is null || ScrollerOf(element) is not { Replaced: ReplacedKind.TextArea })
+            Collect();
+        return true;
+    }
+
+    /// <summary>As <see cref="ScrollTo"/>, for one of several scrolls: <see cref="Moved"/> is called after the last.</summary>
+    internal bool MoveTo(HtmlElement? element, float x, float y)
     {
         if (Root is null)
             return false;
         if (element is null || ReferenceEquals(element, Root.Element))
         {
-            ScrollX = Clamp(x, ScrollWidth - ViewportWidth);
-            ScrollY = Clamp(y, ScrollHeight - ViewportHeight);
+            ScrollX = Clamp(x, ScrollLimit(ScrollWidth, ViewportWidth));
+            ScrollY = Clamp(y, ScrollLimit(ScrollHeight, ViewportHeight));
         }
         else if (_scrollers.TryGetValue(element, out LayoutBox? box))
         {
-            box.ScrollX = Clamp(x, box.ScrollWidth - box.ClientWidth);
-            box.ScrollY = Clamp(y, box.ScrollHeight - box.ClientHeight);
+            (float width, float height) = ScrollSizeOf(box);
+            box.ScrollX = Clamp(x, ScrollLimit(width, box.ClientWidth));
+            box.ScrollY = Clamp(y, ScrollLimit(height, box.ClientHeight));
         }
         else
             return false;
-        Collect();
         return true;
     }
 
-    private static float Clamp(float value, float max) => Math.Max(0, Math.Min(value, Math.Max(0, max)));
+    /// <summary>Places the boxes by the offsets that <see cref="MoveTo"/> set.</summary>
+    internal void Moved()
+    {
+        if (Root is not null)
+            Collect();
+    }
+
+    // How far a view can be scrolled over an area: as in Chrome, what is between their lengths in whole device pixels.
+    internal float ScrollLimit(float area, float view)
+    {
+        double ratio = Root!.Style.Lengths.DevicePixelRatio;
+        return (float)(Math.Max(0, Whole(area * ratio) - Whole(view * ratio)) / ratio);
+    }
+
+    // As in Chrome, an offset is a whole number of device pixels: between two, boxes and text would round apart.
+    private float Clamp(float value, float limit)
+    {
+        double ratio = Root!.Style.Lengths.DevicePixelRatio;
+        return Math.Clamp((float)(Whole(value * ratio) / ratio), 0, limit);
+    }
+
+    private static double Whole(double pixels) => Math.Floor(pixels + 0.5);
 
     private void Add(HtmlElement? element, LayoutRect rect)
     {
         if (element is null)
             return;
-        _boxes[element] = _boxes.TryGetValue(element, out LayoutRect existing) ? existing.Union(rect) : rect;
+        _boxes[element] = _boxes.TryGetValue(element, out LayoutRect existing) ? existing.UnionShown(rect) : rect;
     }
 
     private Scrollport ViewportPort =>
@@ -210,6 +430,8 @@ internal sealed class DocumentLayout
         LayoutBox root = Root!;
         LayoutRect initial = port.Area;
         Collect(root, 0, 0, ScrollX, ScrollY, initial, in port);
+        foreach (LayoutBox box in TopLayer)
+            CollectChild(box, 0, 0, 0, 0, initial, in port);
     }
 
     // The box at (originX + X - shiftX, originY + Y - shiftY): origin is where the coordinates of its X and Y start
@@ -237,7 +459,7 @@ internal sealed class DocumentLayout
         (box.PaintX, box.PaintY) = (rect.X, rect.Y);
         if (box.Marker is { } marker)
             Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
-        if (box.Element is { } element && box.IsScrollContainer)
+        if (box.Element is { } element && (box.IsScrollContainer || box.Replaced == ReplacedKind.TextArea))
             _scrollers[element] = box;
         Scrollport inner = port;
         LayoutRect content = ChildLimit(box, rect, cb);
@@ -261,7 +483,7 @@ internal sealed class DocumentLayout
             // A sticky child of the scroll container itself is held inside its whole scrollable area (Chrome).
             content = inner.Area;
         }
-        if (box.Position is not ("static" or "") || box.IsTransformed)
+        if (box.Position is not ("static" or "") || box.HoldsFixed)
             _shifts[box] = (shiftX, shiftY, inner);
         float x = originX + box.X;
         float y = originY + box.Y;

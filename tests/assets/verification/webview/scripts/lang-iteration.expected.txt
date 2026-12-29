@@ -1,0 +1,32 @@
+123[1][2][1]undefined1 1
+xy
+5 5
+whole n0n1n
+break n0nn2nr
+return nnr
+throw nrbody
+labels nn00n01rnn10rr
+finally nfr
+pattern 0 1 nnr
+exhausted 0 1 undefined nnn
+rest 3 nnnn
+empty r
+pattern throws ndefaultRTypeError
+errors nrbody winsnrreturnnTypeErrornextTypeError
+9 3:13 5:az 0:undefinedundefined 6:13
+3 6 3 true
+true undefined 2
+2:pq 2 true
+0s|a1|b2|c4|
+T3 T4 T3 undefined
+1 false true [object Array Iterator] 2 3 true undefined
+3 [object String Iterator]
+3 false symbol symbol
+object TypeError
+number TypeError
+undefined TypeError
+null TypeError
+no object TypeError
+no next TypeError
+new Symbol TypeError
+0

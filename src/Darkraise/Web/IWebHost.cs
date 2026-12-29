@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Darkraise.Web;
 
 /// <summary>
@@ -17,4 +19,27 @@ public interface IWebHost
     /// <summary>Queues work to run off the owner thread: file reads and image decodes.</summary>
     /// <param name="work">The work; it reports its result through <see cref="Post"/>.</param>
     void RunBackground(Action work);
+
+    /// <summary>
+    /// Puts text on the clipboard for the page's script, which the page allows only just after the user clicked or
+    /// pressed a key.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>Whether the clipboard took it.</returns>
+    bool SetClipboardText(string text);
+
+    /// <summary>
+    /// Shows the user a message from the page's script (<c>alert</c>) and returns once it is closed. The script waits, one
+    /// message at a time, and only a few are shown without the user acting on the page. The host may run a message loop
+    /// meanwhile: input the page is given then, and a load that finishes, wait for the script to end.
+    /// </summary>
+    /// <param name="message">The message, whose text is the page's: show it as the page's own words.</param>
+    void ShowAlert(string message);
+
+    /// <summary>
+    /// Fills bytes at random for the page's script (<c>crypto.randomUUID</c>): with the system's secure random numbers,
+    /// unless a host for tests gives others.
+    /// </summary>
+    /// <param name="bytes">The bytes to fill.</param>
+    void FillRandom(Span<byte> bytes) => RandomNumberGenerator.Fill(bytes);
 }

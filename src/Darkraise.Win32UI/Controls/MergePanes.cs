@@ -95,9 +95,8 @@ public sealed partial class MergePanes : ContainerControl
     {
         var headerDock = new DockLayout();
         var header = new Panel { Layout = headerDock };
-        caption.Padding = Padding.Zero with { Left = Tokens.SpacingSm };
+        header.BindTokens(t => caption.Padding = detail.Padding = Padding.Zero with { Left = t.SpacingSm });
         caption.VAlign = 1;
-        detail.Padding = Padding.Zero with { Left = Tokens.SpacingSm };
         detail.VAlign = 1;
         header.Add(tick);
         header.Add(caption);
@@ -206,6 +205,12 @@ public sealed partial class MergePanes : ContainerControl
 
     /// <summary>Asked before a tick replaces text typed into a conflict; false keeps the typed text.</summary>
     public Func<string, Task<bool>>? ConfirmReplace { get; set; }
+
+    /// <summary>
+    /// The last tick's work (a gutter, header or Space tick); completes when it has. A tick that asks
+    /// <see cref="ConfirmReplace"/> first is pending until the answer is given and the choice applied.
+    /// </summary>
+    public Task TickTask { get; private set; } = Task.CompletedTask;
 
     /// <summary>The tint colours; null uses the theme's merge colours. Read on every paint.</summary>
     public Func<MergeViewColors>? Palette { get; set; }
@@ -412,13 +417,13 @@ public sealed partial class MergePanes : ContainerControl
     {
         int conflict = FirstStartingFrom(lines, line);
         if (conflict < lines.Length && lines[conflict].Start == line)
-            _ = ToggleTickAsync(conflict, theirs);
+            TickTask = ToggleTickAsync(conflict, theirs);
     }
 
     private void OnHeaderTick(bool theirs)
     {
         if (!_refreshingTicks)
-            _ = ToggleAllAsync(theirs);
+            TickTask = ToggleAllAsync(theirs);
     }
 
     private GutterMarker MarkerAt(int line, bool theirs)

@@ -1,0 +1,851 @@
+using Darkraise.Css;
+using Darkraise.Css.Cascade;
+using Darkraise.Layout;
+using Darkraise.Scripting;
+using Darkraise.Scripting.Runtime;
+using Darkraise.Text.Html.Core;
+using Darkraise.Web.Bindings;
+
+namespace Darkraise.Web;
+
+// The page's scripts (D11): classic scripts and inline modules found in the document, local files read with the sheets,
+// run in document order once the load completes (deferred and async ones and modules after the others), and the timers, events and animation frames
+// they leave, run by Update, in the share of the time they may take (D10).
+public sealed partial class WebPage
+{
+    /// <summary>
+    /// Gets when the page's scripts next have timers, events or animation frames due, or its CSS animations a frame, on the host's clock
+    /// (<see cref="IWebHost.Now"/>): the host calls <see cref="Update"/> then, which runs them. Null when none waits, and
+    /// once the page stopped updating.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public TimeSpan? NextWake
+    {
+        get
+        {
+            CheckAccess();
+            if (_layoutStopped is not null)
+                return _stoppedUnpainted ? _host.Now : null;
+            if (IsGliding)
+                return _host.Now;
+            TimeSpan? scripts = _current?.Scripting?.Dom.NextWake;
+            TimeSpan? motion = DueOf(_current?.Styles.Motion);
+            return motion is null || scripts <= motion ? scripts : motion;
+        }
+    }
+
+    // The loaded page's DOM bindings and engine, for tests; null when it has no script.
+    internal DomBindings? Dom => _current?.Scripting?.Dom;
+
+    // A script of the document: its element, where its text starts and, for a file, the file.
+    private sealed class PageScript(HtmlElement element, bool deferred, WebReference? file)
+    {
+        public HtmlElement Element { get; } = element;
+
+        public bool Deferred { get; } = deferred;
+
+        public WebReference? File { get; } = file;
+
+        // An inline module, which waits for the whole document as a deferred script does.
+        public bool IsModule { get; init; }
+
+        // A file's text once read, null when it could not be; an inserted module's, as it was then.
+        public string? Text { get; set; }
+
+        // Where the reading of an inserted script's file is.
+        public bool IsAsked { get; set; }
+
+        public bool IsRead { get; set; }
+    }
+
+    private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location, bool runs)
+    {
+        string type = (script.GetAttributeValue("type") ?? "").Trim();
+        if (!ReportClassification.ScriptTypes.Contains(type))
+            return;
+        if (!runs)
+        {
+            load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ScriptNotRun);
+            return;
+        }
+        if (type.Equals("module", StringComparison.OrdinalIgnoreCase))
+        {
+            // A browser loads no module file of a page opened from a file either.
+            if (script.HasAttribute("src"))
+                load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ModuleNotRun);
+            else
+                load.Scripts.Add(new PageScript(script, deferred: true, null) { IsModule = true });
+            return;
+        }
+        if (script.HasAttribute("nomodule"))
+            return;
+        if (script.GetAttributeValue("src") is not { } src)
+        {
+            load.Scripts.Add(new PageScript(script, deferred: false, null));
+            return;
+        }
+        WebReference resolved = WebReference.Resolve(src, load.BaseDirectory);
+        if (!resolved.IsLoadable)
+        {
+            (PageIssueKind kind, string message) = ReportClassification.Unloaded("script", src, resolved, null);
+            load.Add(location, PageIssueSeverity.NotShown, kind, message);
+            return;
+        }
+        // async runs as defer (D11).
+        bool deferred = script.HasAttribute("defer") || script.HasAttribute("async");
+        load.Scripts.Add(new PageScript(script, deferred, resolved));
+    }
+
+    // Reads the scripts' files in the background; the load completes once they are read.
+    private void LoadScripts(Load load)
+    {
+        List<PageScript> files = [.. load.Scripts.Where(script => script.File is not null)];
+        if (files.Count == 0)
+        {
+            load.ScriptsRead = true;
+            return;
+        }
+        IResourceLoader loader = _options.ResourceLoader;
+        int maxBytes = _options.Limits.MaxResourceBytes;
+        int pending = files.Count;
+        foreach (PageScript script in files)
+        {
+            WebReference file = script.File!.Value;
+            _host.RunBackground(() =>
+            {
+                ResourceLoadResult? result = Read(loader, file.Location, maxBytes, load.Token);
+                _host.Post(() =>
+                {
+                    if (!Continue(load))
+                        return;
+                    if (result is { IsLoaded: true })
+                        script.Text = DecodeText(result.Content.Span);
+                    else
+                    {
+                        string src = script.Element.GetAttributeValue("src") ?? "";
+                        (PageIssueKind kind, string message) = ReportClassification.Unloaded(
+                            "script",
+                            src,
+                            file,
+                            result?.Reason ?? "The file could not be read."
+                        );
+                        load.Add(script.Element.SourcePosition, PageIssueSeverity.NotShown, kind, message);
+                    }
+                    if (--pending == 0)
+                    {
+                        load.ScriptsRead = true;
+                        TryComplete(load);
+                    }
+                });
+            });
+        }
+    }
+
+    // Runs the document's scripts, the classic ones in order and then the deferred ones, each followed by its
+    // microtask checkpoint.
+    private void RunScripts(Load load)
+    {
+        if (!_options.RunsScripts || load.Scripts.Count == 0 && !load.HasHandlers && !_options.KeepsScriptEngine)
+            return;
+        var scripting = new PageScripting(this, load);
+        load.Scripting = scripting;
+        scripting.Dom.DetailsMade(load.Document);
+        foreach (PageScript script in load.Scripts.Where(script => !script.Deferred))
+            scripting.Run(script);
+        scripting.Dom.ReadyState = "interactive";
+        foreach (PageScript script in load.Scripts.Where(script => script.Deferred))
+            scripting.Run(script);
+        scripting.Loaded();
+    }
+
+    // More native stack than a layout takes at the depth boxes are laid out to: 0.8 MiB for nested inline-flex boxes in a
+    // debug build.
+    private const int LayoutStack = 1024 * 1024;
+
+    private bool IsLayoutStale(Load page) => _layoutDirty || page.Styles.IsDirty || page.Styles.Versions != _laidOutStyles;
+
+    // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it. Returns
+    // whether it did: never again once a layout took too long.
+    private bool LayOut(Load page)
+    {
+        SettleRadios();
+        if (_layoutStopped is not null || !IsLayoutStale(page))
+            return false;
+        // Scripts ask for it from inside their own calls.
+        if (IsBusy && !NativeStack.Has(LayoutStack))
+            throw JsException.Range("Maximum call stack size exceeded");
+        TimeSpan start = _host.Now;
+        StyleImpact made = StyleImpact.None;
+        if (!Bounded(page, start, () => made = Refresh(page)))
+        {
+            if (_layout is not null)
+                return false;
+            LayOutPart(page);
+            return _layout is not null;
+        }
+        TimeSpan end = _host.Now;
+        TimeSpan spent = end - start;
+        Settle(page, made);
+        if (spent > _options.Limits.LayoutTimeout)
+        {
+            Stop(page, spent);
+            _stoppedUnpainted = true;
+        }
+        page.Scripting?.LaidOut(end, spent);
+        ReadSheets(page);
+        return made != StyleImpact.None;
+    }
+
+    // Brings the layout up to date with what the changes since ask for, and tells what that was.
+    private StyleImpact Refresh(Load page)
+    {
+        if (!_layoutDirty && _layout is { } layout)
+        {
+            page.Styles.Update();
+            StyleVersions now = page.Styles.Versions;
+            bool movesOverflow = now.Overflow != _laidOutStyles.Overflow;
+            if (now == _laidOutStyles)
+                return StyleImpact.None;
+            if (now.Layout == _laidOutStyles.Layout && layout.Restyle(movesOverflow, new LayoutBudget(_meter)))
+                return movesOverflow ? StyleImpact.Overflow : StyleImpact.Paint;
+        }
+        _layout = RunLayout(page, new LayoutBudget(_meter));
+        return StyleImpact.Layout;
+    }
+
+    private DocumentLayout RunLayout(Load page, LayoutBudget budget)
+    {
+        CssMedia media = Media;
+        return DocumentLayout.Run(
+            page.Document,
+            page.Styles,
+            _options.TextMeasurer,
+            _options.LineBreaker,
+            (float)media.ViewportWidth,
+            (float)media.ViewportHeight,
+            page.Images.SizeOf,
+            _options.Limits.MaxBoxLayouts,
+            PaintOf,
+            [.. TopLayer],
+            page.Images.BackgroundSize,
+            budget,
+            _options.RunsScripts
+        );
+    }
+
+    // A layout is there or has other styles: what stood on it before is brought to it.
+    private void Settle(Load page, StyleImpact made)
+    {
+        if (made >= StyleImpact.Overflow)
+            RestoreScrolling();
+        if (made == StyleImpact.Layout)
+            _selection?.Invalidate();
+        _layoutDirty = false;
+        _laidOutStyles = page.Styles.Versions;
+        if (made != StyleImpact.None)
+            _paintDirty = true;
+    }
+
+    // Where an error stands in the page's files: its script's start, plus the error's line and column in it.
+    // An event handler attribute's errors all stand at its element, whose attributes have no position of their own.
+    private sealed record ScriptOrigin(string? File, int Line, int Column, bool IsAttribute = false);
+
+    private static ScriptOrigin OriginOf(Load load, PageScript script)
+    {
+        if (script.File is { } file)
+            return new ScriptOrigin(load.Shown(file.Location), 1, 1);
+        HtmlSourcePosition at = script.Element.FirstChild is { SourcePosition.IsKnown: true } text
+            ? text.SourcePosition
+            : script.Element.SourcePosition;
+        return new ScriptOrigin(load.FileName, Math.Max(at.Line, 1), Math.Max(at.Column, 1));
+    }
+
+    // The page's side of its scripts: the engine and its DOM, and what the bindings ask of the page.
+    private sealed class PageScripting : IScriptPage
+    {
+        private readonly WebPage _page;
+        private readonly Load _load;
+        private readonly ScriptPace _pace = new();
+        private readonly List<(HtmlElement Link, bool Loaded)> _links;
+
+        // The scripts that scripts put into the document and whose files are read, one at a time, the first first.
+        private readonly Queue<PageScript> _inserted = new();
+        private bool _toldHeld;
+
+        // A script changed the document since the last layout.
+        private bool _changedByScript;
+
+        public PageScripting(WebPage page, Load load)
+        {
+            _page = page;
+            _load = load;
+            Engine = new ScriptEngine(
+                new ScriptEngineOptions
+                {
+                    Limits = page._options.Limits.Scripts,
+                    Clock = () => page._host.Now,
+                    Console = page._options.ScriptConsole,
+                    UnhandledRejection = error => Report(error, rejected: true),
+                    ContainsFaults = page._options.ContainsScriptFaults,
+                }
+            )
+            {
+                TaskEnded = TaskEnded,
+            };
+            page._engine = Engine;
+            Dom = new DomBindings(Engine, load.Document, this);
+            _links = [.. load.Styles.SettledLinks];
+            load.Images.Settled = Settled;
+            load.Styles.LinkSettled = (link, loaded) => Settled(link, loaded);
+            load.Styles.Kept = Engine.Realm.Heap.Grow;
+        }
+
+        private void Settled(HtmlElement element, bool loaded, Func<bool>? stands = null) =>
+            Dom.QueueWhile(stands, element, loaded ? "load" : "error");
+
+        // The document's own scripts have run; the links whose sheets were read before them are told of it now.
+        public void Loaded()
+        {
+            foreach ((HtmlElement link, bool loaded) in _links)
+                Settled(link, loaded);
+            _links.Clear();
+            Dom.Loaded();
+        }
+
+        // Then lets go of a page taken away meanwhile, leaves it when a script asked to, and passes on the input that waited.
+        private void TaskEnded(TimeSpan now, TimeSpan length, ScriptError? error)
+        {
+            Count(now, length, error?.Kind == ScriptErrorKind.Timeout);
+            if (_page._closing is { } gone)
+            {
+                _page._closing = null;
+                gone.Close();
+            }
+            _page.Leave();
+            _page.PostHeld();
+        }
+
+        // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's.
+        public void LaidOut(TimeSpan now, TimeSpan length)
+        {
+            if (_changedByScript && !Engine.IsBusy)
+                Count(now, length, timedOut: false);
+            _changedByScript = false;
+        }
+
+        // Holds or stops scripts that take too much of the time.
+        private void Count(TimeSpan now, TimeSpan length, bool timedOut)
+        {
+            _pace.Add(now, length, timedOut);
+            if (Engine.StoppedBy is null && _pace.Excess(now) is { } excess)
+            {
+                Engine.Stop(new ScriptError(ScriptErrorKind.Limit, "RangeError", excess, 1, 1));
+                Report(PageIssueKind.Limit, excess);
+            }
+            else if (!_toldHeld && _pace.IsHeld(now))
+            {
+                _toldHeld = true;
+                Report(PageIssueKind.Limit, "The scripts take more than half of the time: their timers run once a second.");
+            }
+            if (Engine.StoppedBy is null)
+                return;
+            Dom.ClearTasks();
+            _inserted.Clear();
+        }
+
+        public bool AreTimersHeld => _pace.IsHeld(_page._host.Now);
+
+        public ScriptEngine Engine { get; }
+
+        public DomBindings Dom { get; }
+
+        public void Run(PageScript script)
+        {
+            string? text = script.File is null ? script.Text ?? script.Element.InnerText : script.Text;
+            if (text is not null)
+                Run(text, WebPage.OriginOf(_load, script), script.Element, script.IsModule);
+        }
+
+        public void RunLink(string code, HtmlElement? link) =>
+            Run(
+                code,
+                link is null ? new ScriptOrigin(_load.FileName, 1, 1, IsAttribute: true) : (ScriptOrigin)OriginOf(link),
+                null
+            );
+
+        private void Run(string text, ScriptOrigin origin, HtmlElement? element, bool isModule = false)
+        {
+            if (!IsShown || Engine.StoppedBy is not null)
+                return;
+            HtmlElement? outer = Dom.CurrentScript;
+            Dom.CurrentScript = isModule ? null : element;
+            ScriptResult result;
+            try
+            {
+                result = isModule
+                    ? Engine.EvaluateModule(text, Address, origin, Dom.Failed)
+                    : Engine.EvaluateScript(text, origin);
+            }
+            finally
+            {
+                Dom.CurrentScript = outer;
+            }
+            // A browser that cannot load what a module imports tells its element, not the window.
+            if (result.Error is { IsImport: true } import)
+            {
+                Failed(import);
+                Dom.Fire(element!, EventInterface.Event, "error", bubbles: false, cancelable: false);
+            }
+            else if (result.Error is { } error)
+                Dom.Failed(error);
+            Dom.Checkpoint();
+        }
+
+        // HTML §4.12.1: an inline script runs before the call that inserted it returns, any other once its file is read.
+        public void RunInserted(HtmlElement element)
+        {
+            if ((element.GetAttributeValue("type") ?? "").Trim().Equals("module", StringComparison.OrdinalIgnoreCase))
+            {
+                if (element.HasAttribute("src"))
+                {
+                    Report(PageIssueKind.Script, ReportClassification.ModuleNotRun);
+                    Settled(element, loaded: false);
+                    return;
+                }
+                string text = element.InnerText;
+                Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(text.Length));
+                _inserted.Enqueue(
+                    new PageScript(element, deferred: true, null)
+                    {
+                        IsModule = true,
+                        Text = text,
+                        IsAsked = true,
+                        IsRead = true,
+                    }
+                );
+                return;
+            }
+            if (element.HasAttribute("nomodule"))
+                return;
+            if (element.GetAttributeValue("src") is not { } src)
+            {
+                Run(new PageScript(element, deferred: false, null));
+                return;
+            }
+            WebReference file = WebReference.Resolve(src, _load.BaseDirectory);
+            if (!file.IsLoadable)
+            {
+                NotLoaded(src, file, null);
+                Settled(element, loaded: false);
+                return;
+            }
+            _inserted.Enqueue(new PageScript(element, deferred: false, file));
+            ReadInserted();
+        }
+
+        private void NotLoaded(string src, WebReference file, string? reason)
+        {
+            (PageIssueKind kind, string message) = ReportClassification.Unloaded("script", src, file, reason);
+            Report(kind, message);
+        }
+
+        private void ReadInserted()
+        {
+            if (!_inserted.TryPeek(out PageScript? script) || script.IsAsked)
+                return;
+            script.IsAsked = true;
+            IResourceLoader loader = _page._options.ResourceLoader;
+            int maxBytes = _page._options.Limits.MaxResourceBytes;
+            WebReference file = script.File!.Value;
+            _page._host.RunBackground(() =>
+            {
+                ResourceLoadResult? result = Read(loader, file.Location, maxBytes, _load.Token);
+                _page._host.Post(() =>
+                {
+                    if (!_page.Continue(_load))
+                        return;
+                    if (result is { IsLoaded: true })
+                        script.Text = DecodeText(result.Content.Span);
+                    else
+                        NotLoaded(
+                            script.Element.GetAttributeValue("src") ?? "",
+                            file,
+                            result?.Reason ?? "The file could not be read."
+                        );
+                    script.IsRead = true;
+                });
+            });
+        }
+
+        public IEnumerable<HtmlElement> InsertedScripts => _inserted.Select(script => script.Element);
+
+        public IEnumerable<string> InsertedTexts =>
+            _inserted.Where(script => script.IsModule).Select(script => script.Text ?? "");
+
+        public bool HasReadScript => _inserted.TryPeek(out PageScript? script) && script.IsRead;
+
+        public void RunReadScript()
+        {
+            if (!HasReadScript)
+                return;
+            PageScript script = _inserted.Dequeue();
+            Run(script);
+            if (!IsShown)
+                return;
+            if (script.File is not null)
+            {
+                Dom.Fire(
+                    script.Element,
+                    EventInterface.Event,
+                    script.Text is null ? "error" : "load",
+                    bubbles: false,
+                    cancelable: false
+                );
+            }
+            ReadInserted();
+        }
+
+        public bool IsReading => Images.IsReadingRequested || _load.IsReadingSheets || Styles.HasNewLinks || _inserted.Count > 0;
+
+        public TimeSpan Now => _page._host.Now;
+
+        public CssMedia Media => _page.Media;
+
+        public double DevicePixelRatio => _page.Media.DevicePixelRatio;
+
+        public (float X, float Y) Scroll
+        {
+            get
+            {
+                if (_page._scrollTarget is not null)
+                    Layout();
+                return (_page._scrollX, _page._scrollY);
+            }
+        }
+
+        // More than a message box shows.
+        private const int MaxAlert = 4096;
+
+        public bool IsShown => ReferenceEquals(_page._current, _load);
+
+        public StyleEngine Styles
+        {
+            get
+            {
+                SettleRadios();
+                return _load.Styles;
+            }
+        }
+
+        public ComputedStyle? StyleOf(HtmlElement element, string? pseudo)
+        {
+            if (!IsShown)
+                return null;
+            if (pseudo is null && !Styles.IsDirty)
+                return Styles.StyleOf(element);
+            ComputedStyle? style = null;
+            _page.Bounded(_load, Now, () => style = Styles.GetComputedStyle(element, pseudo));
+            _page.ReadSheets(_load);
+            return style;
+        }
+
+        public WebImageStore Images => _load.Images;
+
+        public StorageArea Storage => _page.StorageOf(_load);
+
+        // A layout is one long step, and so is moving every box of one: the script's deadline is checked right after. What the
+        // user's last input scrolls to is there before a script reads or moves it.
+        public DocumentLayout? Layout()
+        {
+            if (!IsShown)
+                return null;
+            if (_page.LayOut(_load) | _page.ApplyPendingScroll())
+                Engine.Realm.Interpreter.RequestCheck();
+            return _page._layout;
+        }
+
+        public void ScrollTo(HtmlElement? element, float x, float y, ScrollBehavior behavior)
+        {
+            if (Layout() is not { } layout)
+                return;
+            Engine.Realm.Interpreter.RequestCheck();
+            _page.ScrollBox(layout, element, x, y, behavior);
+        }
+
+        public void ScrollIntoView(HtmlElement element, string block, string inline, ScrollBehavior behavior)
+        {
+            if (Layout() is not { } layout)
+                return;
+            Engine.Realm.Interpreter.RequestCheck();
+            _page.ScrollIntoView(layout, element, block, inline, behavior);
+        }
+
+        public void Focus(HtmlElement? element, bool scroll)
+        {
+            _changedByScript = true;
+            if (IsShown)
+                _page.FocusFromScript(_load, element, scroll);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public bool Click(HtmlElement element, Func<bool> dispatch)
+        {
+            bool goes = IsShown ? _page.Click(_load, element, dispatch, new ClickSource(null, ByScript: true)) : dispatch();
+            Engine.Realm.Interpreter.RequestCheck();
+            return goes;
+        }
+
+        public HtmlElement? PointerCapture => IsShown ? _page._capture : null;
+
+        public bool CapturePointer(HtmlElement? element)
+        {
+            if (!IsShown || element is not null && _page._buttons == 0)
+                return false;
+            _page._capture = element;
+            return true;
+        }
+
+        public void Submit(HtmlElement form, HtmlElement? submitter)
+        {
+            if (IsShown)
+                _page.Submit(_load, form, submitter, byScript: true);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public bool WillValidate(HtmlElement element) => IsShown && _page.WillValidate(element);
+
+        public FieldFaults FaultsOf(HtmlElement element) => IsShown ? _page.FaultsOf(element) : FieldFaults.None;
+
+        public string ValidationMessage(HtmlElement element) => IsShown ? _page.ValidationMessage(element) : "";
+
+        public void CustomErrorChanged(HtmlElement element)
+        {
+            if (IsShown)
+                _page.CustomErrorChanged(_load, element);
+        }
+
+        public bool CheckValidity(HtmlElement element, bool report)
+        {
+            bool isValid = !IsShown || _page.CheckValidity(_load, element, report);
+            Engine.Realm.Interpreter.RequestCheck();
+            return isValid;
+        }
+
+        public void Reset(HtmlElement form)
+        {
+            if (IsShown)
+                _page.Reset(_load, form);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void ShowDialog(HtmlElement dialog, bool modal)
+        {
+            if (IsShown)
+                _page.ShowDialog(_load, dialog, modal);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void CloseDialog(HtmlElement dialog, string? returnValue)
+        {
+            if (IsShown)
+                _page.CloseDialog(_load, dialog, returnValue);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public bool IsModal(HtmlElement dialog) => IsShown && _page.IsModalNow(dialog);
+
+        public bool IsPopoverOpen(HtmlElement element) => IsShown && _page._openPopovers.ContainsKey(element);
+
+        public void ShowPopover(HtmlElement element, HtmlElement? source)
+        {
+            if (IsShown)
+                _page.ShowPopover(_load, element, source);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void HidePopover(HtmlElement element)
+        {
+            if (IsShown)
+                _page.HidePopover(_load, element, focusBack: true, null);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public IReadOnlyList<HtmlElement?> TakeScrolled() => IsShown ? _page.TakeScrolled() : [];
+
+        public bool HasScrolled => IsShown && _page.HasScrolled;
+
+        public string SelectedText
+        {
+            get
+            {
+                if (!IsShown)
+                    return "";
+                if (_page._focused is { } focused && _page.FieldOf(focused) is { IsText: true, IsPassword: false } text)
+                {
+                    int end = Math.Min(text.SelectionEnd, text.Value.Length);
+                    return text.Value[Math.Min(text.SelectionStart, end)..end];
+                }
+                // What the script has just made counts, and has no style yet.
+                if (_load.Document.DocumentElement is { } root)
+                    StyleOf(root, null);
+                return _page.SelectedText;
+            }
+        }
+
+        // Reading a select's options, a radio button's group and what a click activates walk the document at worst: the
+        // script's deadline is checked right after.
+        public FormFieldState? FieldOf(HtmlElement element)
+        {
+            SettleRadios();
+            FormFieldState? field = IsShown ? _page.FieldOf(element) : null;
+            if (field is { IsStale: true })
+                Engine.Realm.Interpreter.RequestCheck();
+            return field;
+        }
+
+        public void FieldSet(FormFieldState field) => _page.FieldSetByScript(field);
+
+        public void SetChecked(FormFieldState field, bool value)
+        {
+            _changedByScript = true;
+            _page.SetCheckedByScript(field, value);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void SetIndeterminate(FormFieldState field, bool value)
+        {
+            _changedByScript = true;
+            _page.SetIndeterminate(field, value);
+        }
+
+        // It reads the whole tree of a radio button that came.
+        private void SettleRadios()
+        {
+            if (IsShown && _page.SettleRadios())
+                Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void RadioCame(HtmlElement element)
+        {
+            if (IsShown)
+                _page.RadioCame(element);
+        }
+
+        public void DetailsOpened(HtmlElement details)
+        {
+            WebPage.DetailsOpened(details);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void DetailsCame(IReadOnlyList<HtmlElement> details)
+        {
+            WebPage.DetailsCame(details);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void MarkupChanged(HtmlElement element, string? attribute)
+        {
+            _changedByScript = true;
+            if (IsShown)
+                _page.MarkupChanged(_load, element, attribute);
+        }
+
+        public void NodeInserted()
+        {
+            if (IsShown)
+                _page._selection?.Invalidate();
+        }
+
+        public void TextChanged(HtmlTextNode text)
+        {
+            if (IsShown)
+                _page._selection?.TextChanged(text);
+        }
+
+        public void TextJoined(HtmlTextNode text, int length, HtmlTextNode next)
+        {
+            if (IsShown)
+                _page._selection?.TextJoined(text, length, next);
+        }
+
+        public void NodeRemoved(HtmlNode parent, HtmlNode? previous)
+        {
+            if (IsShown)
+                _page.NodeRemoved(parent, previous);
+        }
+
+        public void AutofocusCame(HtmlElement element)
+        {
+            if (IsShown)
+                _page.AutofocusCame(_load, element);
+        }
+
+        public bool HasActivation => IsShown && _page.HasActivation;
+
+        public void Navigate(string href)
+        {
+            if (IsShown)
+                _page.NavigateFromScript(_load, href);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void SetFragment(string fragment)
+        {
+            if (IsShown)
+                Styles.SetTarget(FragmentTarget(_load, Uri.UnescapeDataString(fragment)));
+        }
+
+        public bool CopyText(string text) => IsShown && _page._host.SetClipboardText(text);
+
+        public bool IsLaidOutSince(DocumentLayout layout, StyleVersions styles) =>
+            IsShown && _page._layout is { } last && (!ReferenceEquals(last, layout) || _page._laidOutStyles != styles);
+
+        public void FillRandom(Span<byte> bytes) => _page._host.FillRandom(bytes);
+
+        public void Alert(string message)
+        {
+            if (IsShown)
+                _page.ShowAlert(_load, message.Length <= MaxAlert ? message : string.Concat(message.AsSpan(0, MaxAlert), "…"));
+        }
+
+        public object OriginOf(HtmlElement element)
+        {
+            HtmlSourcePosition at = element.SourcePosition;
+            return new ScriptOrigin(_load.FileName, Math.Max(at.Line, 1), Math.Max(at.Column, 1), IsAttribute: true);
+        }
+
+        // A control loses the focus at once when it is disabled; what else that does waits for the next key or frame.
+        public HtmlElement? FocusedElement => IsShown && _page._focused is { } at && !IsDisabledControl(at) ? at : null;
+
+        public string Address => _load.FilePath is { } file ? WebAddress.OfFile(file) : "about:blank";
+
+        public void Report(PageIssueKind kind, string message) =>
+            _load.Runtime.Add(kind, RuntimeIssues.Cut(message), _load.FileName);
+
+        public void Failed(ScriptError error) => Report(error, rejected: false);
+
+        public (string File, int Line, int Column) PlaceOf(ScriptError error) =>
+            error.Origin is not ScriptOrigin origin ? (_load.FileName ?? "", error.Line, error.Column)
+            : origin.IsAttribute ? (origin.File ?? "", origin.Line, origin.Column)
+            : (
+                origin.File ?? "",
+                origin.Line + error.Line - 1,
+                error.Line == 1 ? origin.Column + error.Column - 1 : error.Column
+            );
+
+        private void Report(ScriptError error, bool rejected)
+        {
+            string? location = _load.FileName;
+            if (error.Origin is ScriptOrigin && PlaceOf(error) is var (file, line, column))
+                location = file.Length == 0 ? $"{line}:{column}" : $"{file}:{line}:{column}";
+            bool limit = error.Kind is ScriptErrorKind.Limit or ScriptErrorKind.Timeout;
+            string message = RuntimeIssues.Cut(error.Message);
+            if (!limit && error.Name.Length > 0)
+                message = $"{RuntimeIssues.Cut(error.Name)}: {message}";
+            if (rejected)
+                message = "Uncaught (in promise) " + message;
+            _load.Runtime.Add(limit ? PageIssueKind.Limit : PageIssueKind.Script, message, location);
+        }
+    }
+}

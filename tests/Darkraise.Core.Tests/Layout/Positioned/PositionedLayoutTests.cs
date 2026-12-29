@@ -135,5 +135,31 @@ public sealed class PositionedLayoutTests
         Assert.Equal((40f, 0f), Size(layout.BorderBox(document.GetElementById("c")!)!.Value));
     }
 
+    // A field stretches between its insets as a box does, on each axis that has both.
+    [Theory]
+    [InlineData("<input id=x style='position:absolute;inset:10px'>", 280, 80)]
+    [InlineData("<textarea id=x style='position:absolute;inset:10px'></textarea>", 280, 80)]
+    [InlineData("<select id=x style='position:absolute;inset:10px'></select>", 280, 80)]
+    [InlineData("<input id=x style='position:absolute;left:0;right:20px;top:0'>", 280, 20)]
+    [InlineData("<input id=x type=checkbox style='position:absolute;inset:0;margin:0'>", 300, 100)]
+    public void A_field_stretches_between_its_insets(string field, float width, float height)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<div style='position:relative;width:300px;height:100px'>{field}</div>"
+        );
+        Assert.Equal((width, height), Size(layout.BorderBox(document.GetElementById("x")!)!.Value));
+    }
+
+    // Chrome's static position of a block-level box: its line's top when it is the first thing there, else the next line's.
+    [Theory]
+    [InlineData("<div id=x style='position:absolute'>q</div>text", 0)]
+    [InlineData("<b><div id=x style='position:absolute'>q</div>text</b>", 0)]
+    [InlineData("a<div id=x style='position:absolute'>q</div>text", 16)]
+    public void An_absolute_box_that_starts_a_line_stays_on_it(string content, float top)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load($"<body style='margin:0'><div>{content}</div>");
+        Assert.Equal(top, layout.BorderBox(document.GetElementById("x")!)!.Value.Y);
+    }
+
     private static (float, float) Size(LayoutRect rect) => (rect.Width, rect.Height);
 }

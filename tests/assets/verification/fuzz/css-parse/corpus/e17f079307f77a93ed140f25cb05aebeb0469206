@@ -1,0 +1,2 @@
+.b :has(ul li.a, + p):not(:where(#m) dv) {
+.a, #m { &&

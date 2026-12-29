@@ -1,14 +1,17 @@
 # Webview verification pages
 
 The pages the webview renderer is compared against headless Chrome with (register entry `webview.pages`, storage git,
-gate commit). Everything here was made for this repository; nothing is copied from outside.
+gate commit). Everything but `html5lib/` was made for this repository.
 
 | Path | What it is |
 |---|---|
 | `pages/*.html` | The 15 corpus pages of the review and compare patterns, plus `script-error.html` (a `TypeError` at 14:22) and `report-worst.html` (40 unsupported features, listed in its opening comment), which are not compared with Chrome |
 | `blind/*.html` | Six pages written by agents given only an ordinary request; `blind/tally.json` is `tools/webview/feature_tally.py`'s count of what they use |
 | `units/<feature>/*.html` | Small pages the layout phases add for their features (`block`, `inline`, …), each at 1280x800 in the light scheme, compared with Chrome as the corpus is |
+| `measured/*.txt` | Small flex, grid, block and positioned containers, one to a line, each followed by Chrome 159's boxes at one or more device scales, for `MeasuredBoxesTests`; `tools/webview/measured.mjs` describes the format |
 | `*/<page>.variants.json` | The variants each compared page is captured in |
+| `html5lib/` | The tree-construction and tokenizer files of [html5lib-tests](https://github.com/html5lib/html5lib-tests) (MIT, `LICENSE`), copied unchanged by `tools/webview/conformance_suites.py html5lib` at the commit `source.json` names; `Html5libTests` runs them, and `expected-failures.txt` lists what fails, with a reason per group |
+| `test262/` | `expectations.txt`: what of [test262](https://github.com/tc39/test262) the script engine does not claim, and its known failures by folder. The suite itself is not here; `tools/webview/conformance_suites.py test262` fetches it (`src/Darkraise/Scripting/README.md`, "Conformance"). |
 | `assets/` | Every image the pages load, drawn by `tools/webview/make_assets.py` |
 | `WebBox.ttf` | The box font of the references, written by `tools/webview/make_box_font.py` |
 
@@ -25,11 +28,14 @@ gate commit). Everything here was made for this repository; nothing is copied fr
 - `viewport` is 1280x800 or 800x600 and `colorScheme` is `light` or `dark`. Every page has a static `light-1280`
   variant; an 800x600 variant only where the page has a width media query, a dark one only where it queries
   `prefers-color-scheme`.
-- `scripts: false` variants load the page with scripts disabled: they are the static layout milestone A compares.
-  `scripts: true` variants run the page's scripts (milestone B).
+- `scripts: false` variants load the page with scripts disabled: its markup and style sheets alone. `scripts: true`
+  variants run the page's scripts.
 - `steps`, in order, after the load: `{ "click": selector }`, `{ "hover": selector }`, `{ "key": name }`,
   `{ "type": { "selector", "text" } }`, `{ "range": { "selector", "value" } }`, `{ "scroll": { "selector": selector or
   "page", "x", "y" } }`, `{ "advance": milliseconds }`. Steps appear only on scripted, sticky or hover pages.
+- `probes`, for a variant whose scripts or steps change little: `{ "selector", "at": [x, y] }` is a point from the top left
+  of an element's border box whose colour must be within 2 levels of Chrome's. `pixel_compare.py` fails a variant whose
+  Chrome capture the variant it goes on from would pass for (the longest beginning of its steps, else the plain page).
 
 ## Marks
 
@@ -65,14 +71,17 @@ page shows what D3 renders: an animation's end state, a transition's new value.
 
 ## Scripts
 
-`scripts/<name>.js` are the engine's differential scripts (milestone B); `scripts/prelude.js` runs before each and
-defines `fmt(x)`, a number at 12 significant digits. `tools/webview/js_expected.mjs` runs each in Node with `TZ=UTC`
-and an en-US locale and writes `<name>.expected.txt`: one line per `console.log` call, its arguments through
-`String()` joined by a space, and `uncaught: <name>` for an uncaught exception or unhandled rejection. The context holds
-the ECMAScript built-ins, `console.log` and `structuredClone` alone.
+`scripts/<name>.js` are the engine's differential scripts (milestone B): `vm-*` and `lang-*` for the language,
+`builtin-*` for the built-ins. `scripts/prelude.js` runs before each and defines `fmt(x)`, a number at 12 significant
+digits, `show(v)`, a value with its structure, and `attempt(f)`, what a call gives or the name of what it throws.
+`tools/webview/js_expected.mjs` runs each in Node with `TZ=UTC` and an en-US locale and writes `<name>.expected.txt`:
+one line per `console.log` call, its arguments through `String()` joined by a space, and `uncaught: <name>` for an
+uncaught exception or unhandled rejection. The context holds the ECMAScript built-ins, `console.log` and
+`structuredClone` alone.
 
 ## Regenerating
 
+- `CHROME=<chrome 159> node tools/webview/measured.mjs` writes the boxes of `measured/`; `--check` compares.
 - `python3 tools/webview/make_assets.py` writes `assets/` (needs Pillow 12.3.0); `--check` compares a fresh build with
   the committed files.
 - `python3 tools/webview/make_box_font.py` writes `WebBox.ttf` in the pinned fontTools environment of
@@ -85,6 +94,7 @@ the ECMAScript built-ins, `console.log` and `structuredClone` alone.
   the `data-check` regions and the probes in view with Chrome's values); `--no-references` writes and checks no
   `.boxes.json`.
 - `python3 tools/webview/pixel_compare.py run --viewer darkraise-webview.exe --chrome DIR --out DIR` captures every
-  static variant of the corpus and blind pages with the viewer and applies D15's pixel rules against those captures
-  (Windows, the `webview=true` dispatch); `compare A.png B.png [--regions FILE]` compares one pair.
+  variant of the corpus and blind pages with the viewer (`scripts: false` with `--no-scripts`) and applies D15's pixel
+  rules against those captures (Windows, the `webview=true` dispatch); `compare A.png B.png [--regions FILE]` compares one
+  pair.
 - `node tools/webview/js_expected.mjs` writes the scripts' expected output; `--check` compares.

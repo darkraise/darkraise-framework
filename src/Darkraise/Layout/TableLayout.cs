@@ -1,5 +1,6 @@
 using Darkraise.Css;
 using Darkraise.Css.Values;
+using Darkraise.Layout.Painting;
 
 namespace Darkraise.Layout;
 
@@ -39,11 +40,28 @@ internal sealed class TableColumn
 
     internal float? Percent;
 
+    // In a fixed table, the border and padding a content-box cell adds to its percentage.
+    internal float PercentEdges;
+
     // A cell of the column has a fixed width.
     internal bool Constrained;
 
     internal float Width;
 }
+
+/// <summary>
+/// A border a collapsed table paints along the column or row line with index Line, between the lines From and To of the other
+/// axis. It runs past those two by Start and End, or stops as far before them when they are negative.
+/// </summary>
+internal readonly record struct CollapsedLine(
+    bool IsHorizontal,
+    int Line,
+    int From,
+    int To,
+    float Start,
+    float End,
+    BorderSide Side
+);
 
 /// <summary>A table's grid: its captions, its row groups in visual order, its rows and cells.</summary>
 internal sealed class TableGrid
@@ -52,17 +70,43 @@ internal sealed class TableGrid
 
     internal List<LayoutBox> Sections { get; } = [];
 
+    // The first header group and the first footer group. Every other group is a body.
+    internal LayoutBox? Head { get; init; }
+
+    internal LayoutBox? Foot { get; init; }
+
     internal List<TableRow> Rows { get; } = [];
 
     internal List<TableCell> Cells { get; } = [];
+
+    // The widths the document's columns and column groups give to the grid's first columns.
+    internal List<TableLayout.Contribution> ColumnWidths { get; } = [];
 
     internal int ColumnCount { get; set; }
 
     internal bool Collapse { get; init; }
 
+    // table-layout: fixed. The columns' widths come from the columns and the first row alone.
+    internal bool IsFixed { get; set; }
+
     internal float SpacingX { get; init; }
 
     internal float SpacingY { get; init; }
+
+    // Shares of a width or a height are rounded in device pixels, as Chrome's are.
+    internal double DevicePixelRatio { get; init; } = 1;
+
+    // In the collapsing model, the borders the table paints, and where the lines between its columns and rows are from its
+    // border box's top left.
+    internal List<CollapsedLine> Lines { get; } = [];
+
+    internal float[] ColumnLines { get; set; } = [];
+
+    // The first row's top, then each row's bottom.
+    internal float[] RowLines { get; set; } = [];
+
+    // Each row's top: below the line before it where a group without rows lies between them.
+    internal float[] RowTops { get; set; } = [];
 
     internal TableColumn[] Columns { get; set; } = [];
 
@@ -78,25 +122,24 @@ internal static class TableLayout
 {
     // The grid of a table whose children the box tree builder fixed: captions and row groups. spanArea sums the slots
     // the document's spanning cells cover.
-    internal static TableGrid Build(LayoutBox table, Action<LayoutIssueKind, string> report, ref long spanArea)
+    internal static TableGrid Build(
+        LayoutBox table,
+        Action<LayoutIssueKind, string> report,
+        ref long spanArea,
+        LayoutBudget? budget = null,
+        List<LayoutBox>? columns = null
+    )
     {
+        budget ??= new LayoutBudget(meter: null);
         ComputedStyle style = table.Style;
         bool collapse = style.Keyword(BoxStyles.BorderCollapse) == "collapse";
         (float sx, float sy) = collapse ? (0, 0) : Spacing(style);
-        var grid = new TableGrid
-        {
-            Collapse = collapse,
-            SpacingX = sx,
-            SpacingY = sy,
-        };
         LayoutBox? head = null;
         LayoutBox? foot = null;
         var bodies = new List<LayoutBox>();
         foreach (LayoutBox child in table.Children)
         {
-            if (child.Part == TablePart.Caption)
-                grid.Captions.Add(child);
-            else if (child.Part == TablePart.RowGroup)
+            if (child.Part == TablePart.RowGroup)
             {
                 string display = child.IsAnonymous ? "" : child.Style.Keyword(BoxStyles.Display);
                 if (display == "table-header-group" && head is null)
@@ -107,11 +150,25 @@ internal static class TableLayout
                     bodies.Add(child);
             }
         }
+        var grid = new TableGrid
+        {
+            Collapse = collapse,
+            SpacingX = sx,
+            SpacingY = sy,
+            DevicePixelRatio = style.Lengths.DevicePixelRatio,
+            Head = head,
+            Foot = foot,
+        };
+        grid.Captions.AddRange(table.Children.FindAll(child => child.Part == TablePart.Caption));
         if (head is not null)
             grid.Sections.Add(head);
         grid.Sections.AddRange(bodies);
         if (foot is not null)
             grid.Sections.Add(foot);
+
+        foreach (LayoutBox column in columns ?? [])
+            AddColumn(grid, column, null, budget);
+        grid.ColumnCount = grid.ColumnWidths.Count;
 
         // Slots (HTML's table model): a cell takes the first column of its row no earlier cell's row span holds. A
         // column holds until the section row its last span ends before, so a row costs its own cells alone.
@@ -152,6 +209,7 @@ internal static class TableLayout
                         report(LayoutIssueKind.TableSpans, cell.Element?.LocalName ?? "(anonymous)");
                         (rowSpan, columnSpan) = (1, 1);
                     }
+                    budget.Step(1 + columnSpan);
                     while (held.Count < column + columnSpan)
                         held.Add(0);
                     for (int k = column; k < column + columnSpan; k++)
@@ -164,24 +222,77 @@ internal static class TableLayout
                 grid.ColumnCount = Math.Max(grid.ColumnCount, held.Count);
             }
         }
-        MergeColumns(grid);
+        // A few bytes can span a thousand columns, which a fixed table keeps apart.
+        grid.IsFixed =
+            !table.IsAnonymous && IsFixed(style) && budget.TakeContent((long)grid.ColumnCount * LayoutLimits.BytesPerColumn);
+        if (!grid.IsFixed)
+            MergeColumns(grid);
         if (collapse)
-            new CollapsedBorders(table, grid).Resolve();
+            new CollapsedBorders(table, grid, budget).Resolve();
         return grid;
     }
 
-    // A column no cell starts in joins the one before it, with no width and no spacing of its own (CSS Tables 3's track
-    // merging, as Chrome does it), which leaves at most a column for each cell.
+    // Chrome lays a table out by table-layout: fixed when it has a width of its own.
+    private static bool IsFixed(ComputedStyle style) =>
+        style.Keyword(BoxStyles.TableLayout) == "fixed" && style.Get(BoxStyles.Width) is CssNumeric;
+
+    // A column's box gives its widths to each column it spans, a column group's to the columns it spans when it holds none,
+    // and its width to those it holds that have none.
+    private static void AddColumn(TableGrid grid, LayoutBox box, Contribution? group, LayoutBudget budget)
+    {
+        Contribution widths = ColumnWidths(box, group);
+        if (box.Children.Count > 0)
+        {
+            foreach (LayoutBox column in box.Children)
+                AddColumn(grid, column, widths, budget);
+            return;
+        }
+        int span = Math.Min(
+            Math.Max(1, Span(box, "span", LayoutLimits.MaxColumnSpan)),
+            LayoutLimits.MaxTableColumns - grid.ColumnWidths.Count
+        );
+        budget.Step(1 + span);
+        // A few bytes can span a thousand columns, each kept where it has a width.
+        if (!budget.TakeContent((long)span * LayoutLimits.BytesPerColumn))
+            return;
+        for (int i = 0; i < span; i++)
+            grid.ColumnWidths.Add(widths);
+    }
+
+    private static Contribution ColumnWidths(LayoutBox box, Contribution? group)
+    {
+        ComputedStyle style = box.Style;
+        float? Fixed(CssProperty property) =>
+            style.Get(property) is CssNumeric { HasPercent: false } numeric
+                ? Math.Max(0, style.Snap(numeric.Resolve(style.Lengths, 0)))
+                : null;
+        float min = Fixed(BoxStyles.MinWidth) ?? 0;
+        float? width = Fixed(BoxStyles.Width);
+        if (width is null && group is { Constrained: true } given)
+            width = given.Max;
+        return new Contribution(min, Math.Max(min, width ?? 0), Percent(style), width is not null);
+    }
+
+    // A column no cell starts in and no width is given to joins the one before it, with no width and no spacing of its own
+    // (CSS Tables 3's track merging, as Chrome does it), which leaves at most a column for each cell and each given width.
     private static void MergeColumns(TableGrid grid)
     {
         int[] merged = new int[grid.ColumnCount];
         foreach (TableCell cell in grid.Cells)
             merged[cell.Column] = 1;
+        for (int c = 0; c < grid.ColumnWidths.Count; c++)
+            if (grid.ColumnWidths[c] is { Constrained: true, Max: > 0 } or { Percent: > 0 })
+                merged[c] = 1;
         int count = 0;
         for (int c = 0; c < merged.Length; c++)
             merged[c] = (count += merged[c]) - 1;
         if (count == merged.Length)
             return;
+        int kept = 0;
+        for (int c = 0; c < grid.ColumnWidths.Count; c++)
+            if (merged[c] == kept)
+                grid.ColumnWidths[kept++] = grid.ColumnWidths[c];
+        grid.ColumnWidths.RemoveRange(kept, grid.ColumnWidths.Count - kept);
         foreach (TableCell cell in grid.Cells)
         {
             int last = merged[cell.Column + cell.ColumnSpan - 1];
@@ -193,14 +304,17 @@ internal static class TableLayout
 
     private static (float X, float Y) Spacing(ComputedStyle style) =>
         style.Get(BoxStyles.BorderSpacing) is CssValueList { Items: [CssNumeric x, CssNumeric y] }
-            ? (BoxStyles.Snap(x.Resolve(style.Lengths, 0)), BoxStyles.Snap(y.Resolve(style.Lengths, 0)))
+            ? (style.Snap(x.Resolve(style.Lengths, 0)), style.Snap(y.Resolve(style.Lengths, 0)))
             : (0, 0);
 
-    // A td's or th's colspan or rowspan (HTML §4.9.11): a non-negative integer, 1 when missing or invalid; colspan 0
-    // is 1, rowspan 0 spans the rest of the row group.
-    private static int Span(LayoutBox cell, string name, int max)
+    // A td's or th's colspan or rowspan (HTML §4.9.11), or a col's or colgroup's span: a non-negative integer, 1 when missing
+    // or invalid; colspan 0 is 1, rowspan 0 spans the rest of the row group.
+    private static int Span(LayoutBox box, string name, int max)
     {
-        if (cell.Element is not { LocalName: "td" or "th" } element || element.GetAttributeValue(name) is not { } text)
+        if (
+            box.Element is not { LocalName: "td" or "th" or "col" or "colgroup" } element
+            || element.GetAttributeValue(name) is not { } text
+        )
             return 1;
         ReadOnlySpan<char> digits = text.AsSpan().TrimStart(" \t\n\f\r");
         int end = digits.IndexOfAnyExceptInRange('0', '9');
@@ -216,9 +330,8 @@ internal static class TableLayout
     // The border and padding a cell or a table lays out with: halves of the collapsed edges, and no table padding,
     // in the collapsing model.
     internal static BoxEdges BorderOf(LayoutBox box) =>
-        box.IsAnonymous || box.Part is TablePart.Row or TablePart.RowGroup
-            ? default
-            : box.CollapsedBorder ?? box.Style.BorderWidths();
+        box.CollapsedBorder
+        ?? (box.IsAnonymous || box.Part is TablePart.Row or TablePart.RowGroup ? default : box.Style.BorderWidths());
 
     internal static BoxEdges PaddingOf(LayoutBox box, float? basis) =>
         box.IsAnonymous
@@ -229,12 +342,15 @@ internal static class TableLayout
 
     // Intrinsic widths.
 
-    private readonly record struct Contribution(float Min, float Max, float? Percent, bool Constrained);
+    internal readonly record struct Contribution(float Min, float Max, float? Percent, bool Constrained);
 
-    // A table's min-content and max-content content-box widths: its columns' and its spacing (and its captions').
-    internal static (float Min, float Max) Intrinsic(LayoutBox table, LayoutContext context)
+    // A table's min-content and max-content content-box widths: its columns' and its spacing (and its captions'). As in
+    // Chrome the width it gives a table cell or a flex or grid container around it takes no account of percentage columns.
+    internal static (float Min, float Max) Intrinsic(LayoutBox table, LayoutContext context, bool? countsPercents = null)
     {
         TableGrid grid = table.Table!;
+        // As in Chrome, a fixed table whose width is a percentage, among others, takes all the room its container can give.
+        const float Unbounded = 1_000_000;
         TableColumn[] columns = Columns(table, context);
         float spacing = columns.Length > 0 ? (columns.Length + 1) * grid.SpacingX : 0;
         float min = spacing;
@@ -244,8 +360,8 @@ internal static class TableLayout
             min += column.Min;
             max += column.Max;
         }
-        // An auto-width table is as wide as its percentage columns need to be their percentages.
-        if (table.Style.IsAuto(BoxStyles.Width))
+        // A table of no fixed width is as wide as its percentage columns need to be their percentages.
+        if ((countsPercents ?? !table.IsInItem) && (table.IsAnonymous || table.Style.LengthOrNull(BoxStyles.Width, null) is null))
         {
             float percents = 0;
             float widest = 0;
@@ -263,12 +379,17 @@ internal static class TableLayout
             }
             if (percents > 0 && percents < 100)
                 widest = Math.Max(widest, others * 100 / (100 - percents));
+            // Beside columns that ask for all of it, no width gives another column its content.
+            else if (percents >= 100 && others > 0)
+                widest = Unbounded;
             if (percents > 0)
                 max = Math.Max(max, Math.Min(widest + spacing, float.MaxValue / 4));
         }
         float edges = BorderOf(table).Horizontal + PaddingOf(table, null).Horizontal;
         foreach (LayoutBox caption in grid.Captions)
             min = Math.Max(min, BlockLayout.Intrinsic(caption, context).Min - edges);
+        if (grid.IsFixed && !table.IsAnonymous && table.Style.Get(BoxStyles.Width) is CssNumeric { HasPercent: true })
+            max = Math.Max(max, Unbounded);
         return (min, Math.Max(min, max));
     }
 
@@ -283,26 +404,46 @@ internal static class TableLayout
         LayoutContext context
     )
     {
-        (float min, float max) = Intrinsic(table, context);
+        (float min, float max) = Intrinsic(table, context, countsPercents: true);
         ComputedStyle style = table.Style;
         bool borderBox = style.IsBorderBox();
         float width = specified is { } given ? Math.Max(given, min) : Math.Min(Math.Max(min, available), max);
-        if (style.LengthOrNull(BoxStyles.MaxWidth, cbWidth) is { } maxWidth)
-            width = Math.Min(width, borderBox ? maxWidth - bp : maxWidth);
-        if (style.LengthOrNull(BoxStyles.MinWidth, cbWidth) is { } minWidth)
-            width = Math.Max(width, borderBox ? minWidth - bp : minWidth);
-        return Math.Max(width, min);
+        // Positioning has kept its width within them.
+        if (table.IsAnonymous || table.IsOutOfFlow)
+            return width;
+        float? Limit(CssProperty property) =>
+            style.Keyword(property) switch
+            {
+                // Chrome's fixed tables have no content sizes to be held to.
+                "min-content" or "max-content" or "fit-content" when table.Table!.IsFixed => null,
+                "min-content" => min,
+                "max-content" => max,
+                "fit-content" => Math.Min(Math.Max(min, available), max),
+                _ => style.LengthOrNull(property, cbWidth) is { } length ? (borderBox ? length - bp : length) : null,
+            };
+        width = Math.Min(width, Limit(BoxStyles.MaxWidth) ?? width);
+        return Math.Max(Math.Max(width, Limit(BoxStyles.MinWidth) ?? 0), min);
     }
 
     // The columns' constraints, from the cells that span one column, then those that span more, fewest first.
     private static TableColumn[] Columns(LayoutBox table, LayoutContext context)
     {
         TableGrid grid = table.Table!;
+        context.Step(grid.ColumnCount / 8);
         if (grid.ColumnsPass == context.Pass)
             return grid.Columns;
         var columns = new TableColumn[grid.ColumnCount];
         for (int i = 0; i < columns.Length; i++)
             columns[i] = new TableColumn();
+        for (int i = 0; i < grid.ColumnWidths.Count; i++)
+            Encompass(columns[i], grid.ColumnWidths[i]);
+        if (grid.IsFixed)
+        {
+            FixColumns(grid, columns, context);
+            grid.Columns = columns;
+            grid.ColumnsPass = context.Pass;
+            return columns;
+        }
         List<(TableCell Cell, Contribution Contribution)>? spanning = null;
         foreach (TableCell cell in grid.Cells)
         {
@@ -316,11 +457,58 @@ internal static class TableLayout
         {
             // OrderBy is stable: cells of one span keep their grid order.
             foreach ((TableCell cell, Contribution contribution) in spanning.OrderBy(s => s.Cell.ColumnSpan))
-                DistributeSpanning(columns, cell, contribution, grid.SpacingX);
+            {
+                context.Step(8 * cell.ColumnSpan);
+                DistributeSpanning(grid, columns, cell, contribution);
+            }
+        }
+        float percents = 0;
+        foreach (TableColumn column in columns)
+        {
+            if (column.Percent is { } percent)
+                percents += (column.Percent = Math.Min(percent, 100 - percents)).Value;
         }
         grid.Columns = columns;
         grid.ColumnsPass = context.Pass;
         return columns;
+    }
+
+    // The columns of a fixed table (CSS 2.1 §17.5.2.1): a column no col gives a width takes it from its cell of the first
+    // row, and one spanning more gives each an equal part. No cell's content is measured, and a width is also the least.
+    private static void FixColumns(TableGrid grid, TableColumn[] columns, LayoutContext context)
+    {
+        foreach (TableColumn column in columns)
+            column.Min = column.Constrained ? column.Max : 0;
+        foreach (TableCell cell in grid.Cells)
+        {
+            if (cell.Row > 0)
+                break;
+            if (cell.Box.IsAnonymous)
+                continue;
+            context.Step(1 + cell.ColumnSpan / 8);
+            ComputedStyle style = cell.Box.Style;
+            float edges = BorderOf(cell.Box).Horizontal + PaddingOf(cell.Box, null).Horizontal;
+            float? percent = Percent(style) / cell.ColumnSpan;
+            float? width = style.Get(BoxStyles.Width) is CssNumeric { HasPercent: false } numeric
+                ? Math.Max(0, style.Snap(numeric.Resolve(style.Lengths, 0)))
+                : null;
+            if (width is { } own)
+            {
+                own = style.IsBorderBox() ? Math.Max(own, edges) : own + edges;
+                float between = (cell.ColumnSpan - 1) * grid.SpacingX;
+                width = BoxStyles.Snap(Math.Max(0, own - between) / cell.ColumnSpan, grid.DevicePixelRatio);
+            }
+            for (int i = cell.Column; i < cell.Column + cell.ColumnSpan; i++)
+            {
+                TableColumn column = columns[i];
+                if (column.Constrained || column.Percent is not null)
+                    continue;
+                if (width is { } each)
+                    (column.Min, column.Max, column.Constrained) = (each, each, true);
+                else if (percent is not null)
+                    (column.Percent, column.PercentEdges) = (percent, cell.ColumnSpan == 1 && !style.IsBorderBox() ? edges : 0);
+            }
+        }
     }
 
     // A cell's min-content and max-content border-box widths (CSS Tables 3 §3.9.2), its percentage, and whether its
@@ -337,13 +525,11 @@ internal static class TableLayout
         bool borderBox = style.IsBorderBox();
         float? Fixed(CssProperty property) =>
             style.Get(property) is CssNumeric { HasPercent: false } numeric
-                ? Math.Max(0, BoxStyles.Snap(numeric.Resolve(style.Lengths, 0))) is var v && borderBox
+                ? Math.Max(0, style.Snap(numeric.Resolve(style.Lengths, 0))) is var v && borderBox
                     ? Math.Max(v, bp)
                     : v + bp
                 : null;
-        float? percent = style.Get(BoxStyles.Width) is CssNumericLiteral { Unit: CssUnit.Percent, Value: var p }
-            ? (float)Math.Clamp(p, 0, 100)
-            : null;
+        float? percent = Percent(style);
         float? width = Fixed(BoxStyles.Width);
         min = Math.Max(min, Fixed(BoxStyles.MinWidth) ?? 0);
         max = width is { } w ? Math.Max(min, w) : Math.Max(min, max);
@@ -351,6 +537,11 @@ internal static class TableLayout
             max = Math.Max(min, Math.Min(max, maxWidth));
         return new Contribution(min, max, percent, width is not null);
     }
+
+    private static float? Percent(ComputedStyle style) =>
+        style.Get(BoxStyles.Width) is CssNumericLiteral { Unit: CssUnit.Percent, Value: var percent }
+            ? (float)Math.Clamp(percent, 0, 100)
+            : null;
 
     // A column takes the widest of its cells' contributions; a constrained column's max-content width comes from its
     // constrained cells alone.
@@ -382,11 +573,11 @@ internal static class TableLayout
 
     // A cell spanning columns gives its percentage's surplus to their columns without one, in proportion to their
     // max-content widths, then its widths through the same distribution as the table's width.
-    private static void DistributeSpanning(TableColumn[] columns, TableCell cell, Contribution contribution, float spacingX)
+    private static void DistributeSpanning(TableGrid grid, TableColumn[] columns, TableCell cell, Contribution contribution)
     {
         int start = cell.Column;
         int end = start + cell.ColumnSpan;
-        float between = (cell.ColumnSpan - 1) * spacingX;
+        float between = (cell.ColumnSpan - 1) * grid.SpacingX;
         if (contribution.Percent is { } cellPercent)
         {
             float percents = 0;
@@ -408,10 +599,10 @@ internal static class TableLayout
                     if (columns[i].Percent is null)
                         columns[i].Percent = othersMax > 0 ? surplus * columns[i].Max / othersMax : surplus / others;
         }
-        Distribute(columns, start, end, Math.Max(0, contribution.Min - between), constrainedTarget: true);
+        Distribute(columns, start, end, Math.Max(0, contribution.Min - between), grid.DevicePixelRatio);
         for (int i = start; i < end; i++)
             columns[i].Min = Math.Max(columns[i].Min, columns[i].Width);
-        Distribute(columns, start, end, Math.Max(0, contribution.Max - between), constrainedTarget: true);
+        Distribute(columns, start, end, Math.Max(0, contribution.Max - between), grid.DevicePixelRatio);
         for (int i = start; i < end; i++)
             columns[i].Max = Math.Max(Math.Max(columns[i].Min, columns[i].Max), columns[i].Width);
     }
@@ -426,14 +617,14 @@ internal static class TableLayout
     }
 
     // A percentage column's width at a target: its percentage of it, at least its min-content width.
-    private static float PercentWidth(TableColumn column, float target) =>
-        Math.Max(column.Min, BoxStyles.Snap(target * column.Percent!.Value / 100));
+    private static float PercentWidth(TableColumn column, float target, double ratio) =>
+        Math.Max(column.Min, BoxStyles.Snap(target * column.Percent!.Value / 100, ratio) + column.PercentEdges);
 
     // Distributes a width to columns (CSS Tables 3 §3.10, as TablesNG does it): the first guess that reaches the target
     // says which columns grow from the previous guess, each in proportion to its own growth; past the max-content guess
     // the auto columns grow in proportion to their max-content widths, else the fixed ones, else the percentage ones.
     // Each column's share is truncated to layout units, and what rounding leaves goes to the last growing column.
-    private static void Distribute(TableColumn[] columns, int start, int end, float target, bool constrainedTarget)
+    private static void Distribute(TableColumn[] columns, int start, int end, float target, double ratio)
     {
         int percentCount = 0;
         int fixedCount = 0;
@@ -450,7 +641,7 @@ internal static class TableLayout
             {
                 percentCount++;
                 totalPercent += percent;
-                float size = PercentWidth(column, target);
+                float size = PercentWidth(column, target, ratio);
                 guesses[0] += column.Min;
                 guesses[1] += size;
                 guesses[2] += size;
@@ -506,9 +697,11 @@ internal static class TableLayout
                     column.Width = column.Min;
                     if (column.Percent is null)
                         continue;
-                    float growth = PercentWidth(column, target) - column.Min;
+                    float growth = PercentWidth(column, target, ratio) - column.Min;
                     float delta =
-                        increases[1] > 0 ? Share(distributable, growth, increases[1]) : Share(distributable, 1, percentCount);
+                        increases[1] > 0
+                            ? Share(distributable, growth, increases[1], ratio)
+                            : Share(distributable, 1, percentCount, ratio);
                     column.Width += delta;
                     remaining -= delta;
                     last = i;
@@ -523,13 +716,13 @@ internal static class TableLayout
                 {
                     TableColumn column = columns[i];
                     if (column.Percent is not null)
-                        column.Width = PercentWidth(column, target);
+                        column.Width = PercentWidth(column, target, ratio);
                     else if (column.Constrained)
                     {
                         float delta =
                             increases[2] > 0
-                                ? Share(distributable, column.Max - column.Min, increases[2])
-                                : Share(distributable, 1, fixedCount);
+                                ? Share(distributable, column.Max - column.Min, increases[2], ratio)
+                                : Share(distributable, 1, fixedCount, ratio);
                         column.Width = column.Min + delta;
                         remaining -= delta;
                         last = i;
@@ -549,7 +742,7 @@ internal static class TableLayout
                 {
                     TableColumn column = columns[i];
                     if (column.Percent is not null)
-                        column.Width = PercentWidth(column, target);
+                        column.Width = PercentWidth(column, target, ratio);
                     else if (column.Constrained)
                         column.Width = column.Max;
                     else if (exact)
@@ -558,8 +751,8 @@ internal static class TableLayout
                     {
                         float delta =
                             increases[3] > 0
-                                ? Share(distributable, column.Max - column.Min, increases[3])
-                                : Share(distributable, 1, autoCount);
+                                ? Share(distributable, column.Max - column.Min, increases[3], ratio)
+                                : Share(distributable, 1, autoCount, ratio);
                         column.Width = column.Min + delta;
                         remaining -= delta;
                         last = i;
@@ -574,7 +767,7 @@ internal static class TableLayout
                 // 0: auto columns grow, 1: fixed ones, 2: percentage ones.
                 int growing =
                     autoCount > 0 ? 0
-                    : fixedCount > 0 && (constrainedTarget || percentCount == 0) ? 1
+                    : fixedCount > 0 ? 1
                     : 2;
                 for (int i = start; i < end; i++)
                 {
@@ -583,16 +776,20 @@ internal static class TableLayout
                         column.Percent is not null ? 2
                         : column.Constrained ? 1
                         : 0;
-                    column.Width = kind == 2 ? PercentWidth(column, target) : column.Max;
+                    column.Width = kind == 2 ? PercentWidth(column, target, ratio) : column.Max;
                     if (kind != growing)
                         continue;
                     float delta = kind switch
                     {
-                        0 => autoMax > 0 ? Share(distributable, column.Max, autoMax) : Share(distributable, 1, autoCount),
-                        1 => fixedMax > 0 ? Share(distributable, column.Max, fixedMax) : Share(distributable, 1, fixedCount),
+                        0 => autoMax > 0
+                            ? Share(distributable, column.Max, autoMax, ratio)
+                            : Share(distributable, 1, autoCount, ratio),
+                        1 => fixedMax > 0
+                            ? Share(distributable, column.Max, fixedMax, ratio)
+                            : Share(distributable, 1, fixedCount, ratio),
                         _ => totalPercent > 0
-                            ? Share(distributable, column.Percent!.Value, totalPercent)
-                            : Share(distributable, 1, percentCount),
+                            ? Share(distributable, column.Percent!.Value, totalPercent, ratio)
+                            : Share(distributable, 1, percentCount, ratio),
                     };
                     column.Width += delta;
                     remaining -= delta;
@@ -605,21 +802,25 @@ internal static class TableLayout
             columns[last].Width += remaining;
     }
 
-    private static float Share(float distributable, float part, float whole) =>
-        BoxStyles.Snap((double)distributable * part / whole);
+    private static float Share(float distributable, float part, float whole, double ratio) =>
+        BoxStyles.Snap((double)distributable * part / whole, ratio);
 
     // Layout.
 
-    // Lays out a table whose border box is laid out at its used width: its captions and its grid. Returns the content
-    // height (the captions' and the grid's).
-    internal static float Layout(LayoutBox table, float contentWidth, LayoutContext context)
+    // Lays out a table whose border box is laid out at its used width: its captions and its grid, which takes the least
+    // height, or what captions leave of a given one. Returns the content height (the captions' and the grid's).
+    internal static float Layout(LayoutBox table, float contentWidth, float? given, float least, LayoutContext context)
     {
         TableGrid grid = table.Table!;
-        float captionsAbove = PlaceCaptions(table, grid, bottom: false, 0, context);
+        float captionsAbove = PlaceCaptions(table, grid, bottom: false, context);
+        float captionsBelow = PlaceCaptions(table, grid, bottom: true, context);
         float gridTop = captionsAbove + table.ContentTop;
-        float gridHeight = LayoutGrid(table, grid, contentWidth, gridTop, context);
+        float room = given - captionsAbove - captionsBelow ?? least;
+        float gridHeight = LayoutGrid(table, grid, contentWidth, room, gridTop, context);
         float below = gridTop + gridHeight + table.Border.Bottom + table.Padding.Bottom;
-        float captionsBelow = PlaceCaptions(table, grid, bottom: true, below, context);
+        foreach (LayoutBox caption in grid.Captions)
+            if (IsBelow(caption))
+                caption.Y += below;
         table.GridArea = new LayoutRect(
             0,
             captionsAbove,
@@ -637,33 +838,42 @@ internal static class TableLayout
         return captionsAbove + gridHeight + captionsBelow;
     }
 
-    // Captions on one side, stacked from y with their margins (a caption is a formatting context root); returns
+    private static bool IsBelow(LayoutBox caption) => caption.Style.Keyword(BoxStyles.CaptionSide) == "bottom";
+
+    // Captions on one side, stacked from 0 with their margins (a caption is a formatting context root); returns
     // their height.
-    private static float PlaceCaptions(LayoutBox table, TableGrid grid, bool bottom, float y, LayoutContext context)
+    private static float PlaceCaptions(LayoutBox table, TableGrid grid, bool bottom, LayoutContext context)
     {
-        float start = y;
+        float y = 0;
         foreach (LayoutBox caption in grid.Captions)
         {
-            if ((caption.Style.Keyword(BoxStyles.CaptionSide) == "bottom") != bottom)
+            if (IsBelow(caption) != bottom)
                 continue;
             BlockLayout.Layout(caption, table.Width, null, context, formattingRoot: true);
             caption.X = caption.Margin.Left;
             caption.Y = y + caption.Margin.Top;
             y += caption.Margin.Top + caption.Height + caption.Margin.Bottom;
         }
-        return y - start;
+        return y;
     }
 
-    // The grid at gridTop (from the table's border-box top): column widths, cells, rows and row groups. Returns its
-    // height inside the table's border and padding.
-    private static float LayoutGrid(LayoutBox table, TableGrid grid, float contentWidth, float gridTop, LayoutContext context)
+    // The grid at gridTop (from the table's border-box top): column widths, cells, rows, which fill the room given, and row
+    // groups. Returns its height inside the table's border and padding.
+    private static float LayoutGrid(
+        LayoutBox table,
+        TableGrid grid,
+        float contentWidth,
+        float room,
+        float gridTop,
+        LayoutContext context
+    )
     {
         TableColumn[] columns = Columns(table, context);
         float sx = grid.SpacingX;
         float sy = grid.SpacingY;
         int count = columns.Length;
         float assignable = Math.Max(0, contentWidth - (count > 0 ? (count + 1) * sx : 0));
-        Distribute(columns, 0, count, assignable, constrainedTarget: false);
+        Distribute(columns, 0, count, assignable, grid.DevicePixelRatio);
         var left = new float[count + 1];
         left[0] = table.ContentLeft + sx;
         for (int c = 0; c < count; c++)
@@ -672,38 +882,49 @@ internal static class TableLayout
         foreach (TableCell cell in grid.Cells)
             LayoutCell(cell, left[cell.Column + cell.ColumnSpan] - sx - left[cell.Column], context);
 
-        float[] heights = RowHeights(grid, out float?[] baselines);
+        float[] heights = RowHeights(grid, out float?[] baselines, out float[] own, context);
+        float[] groups = GrowGroups(grid, heights, own, room, context);
         float sectionX = table.ContentLeft + sx;
         float sectionWidth = Math.Max(0, contentWidth - 2 * sx);
         var top = new float[grid.Rows.Count];
-        float y = gridTop + (grid.Rows.Count > 0 ? sy : 0);
-        int r = 0;
-        foreach (LayoutBox section in grid.Sections)
+        var bottom = new float[grid.Rows.Count];
+        float y = gridTop;
+        for (int s = 0, r = 0; s < groups.Length; s++)
         {
+            LayoutBox section = grid.Sections[s];
+            // Spacing lies before each row, and none before a group without rows.
             section.X = sectionX;
-            section.Y = y;
+            section.Y = y + (HasRow() ? sy : 0);
             section.Width = sectionWidth;
-            float end = y;
-            for (; r < grid.Rows.Count && ReferenceEquals(grid.Rows[r].Section, section); r++)
+            if (!HasRow())
+                y += groups[s];
+            for (; HasRow(); r++)
             {
+                y += sy;
                 LayoutBox row = grid.Rows[r].Box;
                 row.X = 0;
                 row.Y = y - section.Y;
                 row.Width = sectionWidth;
                 row.Height = heights[r];
                 top[r] = y;
-                end = y + heights[r];
-                y = end + sy;
+                y += heights[r];
+                bottom[r] = y;
             }
-            section.Height = end - section.Y;
+            section.Height = y - section.Y;
             SetStatic(section);
+
+            bool HasRow() => r < heights.Length && ReferenceEquals(grid.Rows[r].Section, section);
         }
         foreach (TableRow row in grid.Rows)
             SetStatic(row.Box);
 
+        // Without a cell aligned to it, the first row's baseline is the lowest bottom of its cells' content boxes (CSS 2.1 §17.5.3).
+        float? lowest = null;
         foreach (TableCell cell in grid.Cells)
         {
             LayoutBox box = cell.Box;
+            if (cell.Row == 0)
+                lowest = Math.Max(lowest ?? 0, heights[0] - box.Border.Bottom - box.Padding.Bottom);
             int lastRow = cell.Row + cell.RowSpan - 1;
             float height = top[lastRow] + heights[lastRow] - top[cell.Row];
             box.X = left[cell.Column] - sectionX;
@@ -714,7 +935,7 @@ internal static class TableLayout
                     ? rowBaseline - baseline
                     : Align(box) switch
                     {
-                        "middle" => BoxStyles.Snap((height - content) / 2),
+                        "middle" => BoxStyles.Snap((height - content) / 2, grid.DevicePixelRatio),
                         "bottom" => height - content,
                         _ => 0,
                     };
@@ -724,8 +945,10 @@ internal static class TableLayout
             if (!box.IsAnonymous && box.Style.LengthOrNull(BoxStyles.Height, null) is not null)
                 box.DefiniteHeight = box.ContentHeight;
         }
-        table.ContainerBaseline = grid.Rows.Count > 0 && baselines[0] is { } first ? top[0] + first : null;
-        return grid.Rows.Count > 0 ? y - gridTop : 0;
+        if (grid.Collapse && heights.Length > 0)
+            (grid.ColumnLines, grid.RowLines, grid.RowTops) = (left, [top[0], .. bottom], top);
+        table.ContainerBaseline = heights.Length > 0 && (baselines[0] ?? lowest) is { } first ? top[0] + first : null;
+        return y - gridTop + (heights.Length > 0 ? sy : 0);
     }
 
     // Out-of-flow children of a row group or row start where it does.
@@ -742,7 +965,7 @@ internal static class TableLayout
     {
         if (cell.IsAnonymous)
             return "baseline";
-        string keyword = cell.Style.Keyword(BoxStyles.VerticalAlign);
+        string keyword = cell.Style.BlockAlignment() ?? cell.Style.Keyword(BoxStyles.VerticalAlign);
         return keyword is "top" or "middle" or "bottom" ? keyword : "baseline";
     }
 
@@ -753,13 +976,14 @@ internal static class TableLayout
         LayoutBox box = cell.Box;
         float bp = BorderOf(box).Horizontal + PaddingOf(box, width).Horizontal;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
-        cell.Baseline = Align(box) == "baseline" ? BlockLayout.FirstBaseline(box) ?? box.ContentTop + box.ContentExtent : null;
+        cell.Baseline =
+            Align(box) == "baseline" ? BlockLayout.FirstBaseline(box, context) ?? box.ContentTop + box.ContentExtent : null;
     }
 
     // Row heights: a row's specified height, its cells' heights, and its baseline-aligned cells' ascent and descent
     // around the row's baseline; a cell spanning rows that are too short for it grows them in proportion to their
-    // heights, or the last one when they have none.
-    private static float[] RowHeights(TableGrid grid, out float?[] baselines)
+    // heights, or the last one when they have none. own: the heights without spanning cells.
+    private static float[] RowHeights(TableGrid grid, out float?[] baselines, out float[] own, LayoutContext context)
     {
         int count = grid.Rows.Count;
         var heights = new float[count];
@@ -768,7 +992,7 @@ internal static class TableLayout
         {
             LayoutBox row = grid.Rows[r].Box;
             if (!row.IsAnonymous && row.Style.Get(BoxStyles.Height) is CssNumeric { HasPercent: false } height)
-                heights[r] = Math.Max(0, BoxStyles.Snap(height.Resolve(row.Style.Lengths, 0)));
+                heights[r] = Math.Max(0, row.Style.Snap(height.Resolve(row.Style.Lengths, 0)));
         }
         foreach (TableCell cell in grid.Cells)
             if (cell.Baseline is { } baseline)
@@ -782,10 +1006,12 @@ internal static class TableLayout
                 : cell.Box.Height;
             heights[cell.Row] = Math.Max(heights[cell.Row], needed);
         }
+        own = [.. heights];
         foreach (TableCell cell in grid.Cells)
         {
             if (cell.RowSpan == 1)
                 continue;
+            context.Step(cell.RowSpan);
             int end = cell.Row + cell.RowSpan;
             float have = (cell.RowSpan - 1) * grid.SpacingY;
             for (int r = cell.Row; r < end; r++)
@@ -794,20 +1020,147 @@ internal static class TableLayout
             if (excess <= 0)
                 continue;
             float total = have - (cell.RowSpan - 1) * grid.SpacingY;
+            // The last row with a height takes the rest, so that rounding gives an empty row none.
+            int last = end - 1;
+            while (total > 0 && heights[last] == 0)
+                last--;
             float given = 0;
-            for (int r = cell.Row; r < end - 1 && total > 0; r++)
+            for (int r = cell.Row; r < last && total > 0; r++)
             {
-                float share = BoxStyles.Snap((double)excess * heights[r] / total);
+                float share = Share(excess, heights[r], total, grid.DevicePixelRatio);
                 heights[r] += share;
                 given += share;
             }
-            heights[end - 1] += excess - given;
+            heights[last] += excess - given;
         }
         return heights;
     }
 
+    // Row groups share the room their table has over their rows, as in Chrome: the bodies take all of it, those without rows
+    // too, or all groups in a table without a body. They grow in proportion to their rows' heights without spanning cells, and
+    // their rows with them. Returns the height of each group.
+    private static float[] GrowGroups(TableGrid grid, float[] heights, float[] own, float room, LayoutContext context)
+    {
+        List<LayoutBox> sections = grid.Sections;
+        context.Step(heights.Length + sections.Count);
+        var sizes = new float[sections.Count];
+        // Each group's first row, then the end.
+        var starts = new int[sections.Count + 1];
+        for (int s = 0; s < sizes.Length; s++)
+        {
+            int row = starts[s];
+            for (; row < own.Length && ReferenceEquals(grid.Rows[row].Section, sections[s]); row++)
+                sizes[s] += own[row] + (row > starts[s] ? grid.SpacingY : 0);
+            starts[s + 1] = row;
+        }
+        float extra = room - sizes.Sum() - (sizes.Length + 1) * grid.SpacingY;
+        if (extra <= 0)
+            return sizes;
+
+        bool hasBody = sections.Exists(IsBody);
+        List<int> growing = [.. Enumerable.Range(0, sizes.Length).Where(s => !hasBody || IsBody(sections[s]))];
+        float whole = growing.Sum(s => sizes[s]);
+        if (whole > 0)
+            growing.RemoveAll(s => sizes[s] == 0);
+        (float?[] percents, bool[] isFixed) = AskedHeights(grid);
+        float left = extra;
+        foreach (int s in growing)
+        {
+            float share =
+                s == growing[^1] ? left
+                : whole > 0 ? Share(extra, sizes[s], whole, grid.DevicePixelRatio)
+                : Share(extra, 1, growing.Count, grid.DevicePixelRatio);
+            left -= share;
+            sizes[s] += share;
+            for (int r = starts[s]; r < starts[s + 1]; r++)
+                share -= heights[r] - own[r];
+            GrowRows(grid, heights, percents, isFixed, starts[s], starts[s + 1], share, sizes[s]);
+        }
+        return sizes;
+
+        bool IsBody(LayoutBox section) => !ReferenceEquals(section, grid.Head) && !ReferenceEquals(section, grid.Foot);
+    }
+
+    // What the rows and their cells of one row ask for: a percentage of the row group's height, or a height, percentages
+    // included, that lets other rows grow first.
+    private static (float?[] Percents, bool[] IsFixed) AskedHeights(TableGrid grid)
+    {
+        var percents = new float?[grid.Rows.Count];
+        var isFixed = new bool[grid.Rows.Count];
+        for (int r = 0; r < grid.Rows.Count; r++)
+            Note(r, grid.Rows[r].Box);
+        foreach (TableCell cell in grid.Cells)
+            if (cell.RowSpan == 1)
+                Note(cell.Row, cell.Box);
+        return (percents, isFixed);
+
+        void Note(int row, LayoutBox box)
+        {
+            if (box.IsAnonymous || box.Style.Get(BoxStyles.Height) is not CssNumeric height)
+                return;
+            isFixed[row] = true;
+            if (height is CssNumericLiteral { Unit: CssUnit.Percent, Value: var percent })
+                percents[row] = Math.Max(percents[row] ?? 0, (float)percent);
+        }
+    }
+
+    // The rows of a group first grow to their percentages of its new height. The rest goes to those without a height of their
+    // own in proportion to what they have, else in equal parts to those that have nothing, else to all.
+    private static void GrowRows(
+        TableGrid grid,
+        float[] heights,
+        float?[] percents,
+        bool[] isFixed,
+        int start,
+        int end,
+        float extra,
+        float whole
+    )
+    {
+        var wanted = new float[end - start];
+        float percentsLeft = 100;
+        for (int r = start; r < end; r++)
+        {
+            if (percents[r] is not { } percent)
+                continue;
+            percent = Math.Min(percent, percentsLeft);
+            percentsLeft -= percent;
+            wanted[r - start] = Math.Max(0, Share(whole, percent, 100, grid.DevicePixelRatio) - heights[r]);
+        }
+        extra -= Give(Math.Min(extra, wanted.Sum()));
+        for (int pass = 0; extra > 0 && pass < 4; pass++)
+        {
+            for (int r = start; r < end; r++)
+                wanted[r - start] = pass switch
+                {
+                    0 => isFixed[r] ? 0 : heights[r],
+                    1 => !isFixed[r] && heights[r] == 0 ? 1 : 0,
+                    2 => heights[r] == 0 ? 1 : 0,
+                    _ => heights[r],
+                };
+            extra -= Give(extra);
+        }
+
+        // Shares an amount out by the rows' wants, the last one taking what rounding leaves; returns what was given.
+        float Give(float amount)
+        {
+            float total = wanted.Sum();
+            if (total <= 0 || amount <= 0)
+                return 0;
+            float rest = amount;
+            int last = Array.FindLastIndex(wanted, want => want > 0);
+            for (int i = 0; i <= last; i++)
+            {
+                float share = i == last ? rest : Share(amount, wanted[i], total, grid.DevicePixelRatio);
+                heights[start + i] += share;
+                rest -= share;
+            }
+            return amount;
+        }
+    }
+
     // Moves a laid-out box's content down: its lines and inline-level boxes, or its block-level children.
-    private static void ShiftContent(LayoutBox box, float dy)
+    internal static void ShiftContent(LayoutBox box, float dy)
     {
         if (!box.ChildrenInline)
         {
@@ -851,210 +1204,373 @@ internal static class TableLayout
 
     // The collapsing border model (CSS 2.1 §17.6.2): each edge between grid lines takes the border that wins among the
     // cells, rows, row groups and the table meeting there; a cell's and the table's border widths are half of the
-    // widest edge on each side.
-    private sealed class CollapsedBorders(LayoutBox table, TableGrid grid)
+    // widest edge on each side, and the table paints each edge once, at its whole width.
+    private sealed class CollapsedBorders(LayoutBox table, TableGrid grid, LayoutBudget budget)
     {
         // Far larger grids keep their cells' own edges against their rows and the table.
         private const long MaxSlots = 1 << 22;
 
         private readonly int _rows = grid.Rows.Count;
         private readonly int _columns = grid.ColumnCount;
-        private TableCell?[]? _slots;
+        private readonly Dictionary<ComputedStyle, Edge[]> _borders = new(ReferenceEqualityComparer.Instance);
 
-        private readonly record struct Edge(float Width, int Rank, int Origin, ComputedStyle? Style, int Side)
+        // Each row's row group, counted from the top, and what rows, row groups and the table give to each line between rows.
+        private readonly int[] _groups = new int[grid.Rows.Count];
+        private readonly Edge[] _lines = new Edge[grid.Rows.Count + 1];
+
+        // One more than the index of the cell at each slot, 0 for none.
+        private int[]? _slots;
+
+        // Order: the place of the border's box among the cells, then the rows, the row groups and the table.
+        private readonly record struct Edge(BorderSide Side, int Order, bool IsHidden)
         {
-            internal const int Hidden = 9;
+            internal float Width => Side.Width;
 
-            internal static Edge Of(LayoutBox box, int side, int origin)
+            // The winner of two borders meeting at an edge.
+            internal static Edge Better(Edge a, Edge b) =>
+                a.IsHidden ? a
+                : b.IsHidden || Compare(a, b) < 0 ? b
+                : a;
+
+            // Above 0 when a is the stronger: the wider one, then the one of the stronger style, then of the earlier box.
+            internal static int Compare(Edge a, Edge b)
             {
-                if (box.IsAnonymous)
-                    return default;
-                ComputedStyle style = box.Style;
-                int rank = style.BorderStyle(side) switch
+                int order = a.Width.CompareTo(b.Width);
+                if (order == 0)
+                    order = Strength(a.Side.Style).CompareTo(Strength(b.Side.Style));
+                return order == 0 && a.Width > 0 ? b.Order.CompareTo(a.Order) : order;
+            }
+
+            private static int Strength(BorderLineStyle style) =>
+                style switch
                 {
-                    "hidden" => Hidden,
-                    "double" => 8,
-                    "solid" => 7,
-                    "dashed" => 6,
-                    "dotted" => 5,
-                    "ridge" => 4,
-                    "outset" => 3,
-                    "groove" => 2,
-                    "inset" => 1,
+                    BorderLineStyle.Double => 6,
+                    BorderLineStyle.Solid => 5,
+                    BorderLineStyle.Dashed => 4,
+                    BorderLineStyle.Dotted => 3,
+                    BorderLineStyle.Ridge => 2,
+                    BorderLineStyle.Groove => 1,
                     _ => 0,
                 };
-                float width = side switch
-                {
-                    0 => style.BorderWidths().Top,
-                    1 => style.BorderWidths().Right,
-                    2 => style.BorderWidths().Bottom,
-                    _ => style.BorderWidths().Left,
-                };
-                return rank is 0 or Hidden ? default(Edge) with { Rank = rank } : new Edge(width, rank, origin, style, side);
-            }
-
-            // The winner of two borders meeting at an edge; on a full tie the first, the one further up or left.
-            internal static Edge Better(Edge a, Edge b)
-            {
-                if (a.Rank == Hidden)
-                    return a;
-                if (b.Rank == Hidden)
-                    return b;
-                if (b.Rank == 0)
-                    return a;
-                if (a.Rank == 0)
-                    return b;
-                if (a.Width != b.Width)
-                    return b.Width > a.Width ? b : a;
-                if (a.Rank != b.Rank)
-                    return b.Rank > a.Rank ? b : a;
-                return b.Origin > a.Origin ? b : a;
-            }
         }
-
-        private const int TableOrigin = 0;
-        private const int SectionOrigin = 1;
-        private const int RowOrigin = 2;
-        private const int CellOrigin = 3;
 
         internal void Resolve()
         {
+            table.CollapsedBorder = default(BoxEdges);
+            // As in Chrome, a table without cells has no border.
+            if (_rows == 0 || _columns == 0)
+                return;
             if ((long)_rows * _columns <= MaxSlots)
             {
-                _slots = new TableCell?[_rows * _columns];
-                foreach (TableCell cell in grid.Cells)
+                budget.Step(_rows * _columns / 8);
+                _slots = new int[_rows * _columns];
+                // Where cells overlap, the first one has the slot.
+                for (int i = grid.Cells.Count - 1; i >= 0; i--)
+                {
+                    TableCell cell = grid.Cells[i];
                     for (int r = cell.Row; r < cell.Row + cell.RowSpan; r++)
-                    for (int c = cell.Column; c < cell.Column + cell.ColumnSpan; c++)
-                        _slots[r * _columns + c] ??= cell;
-            }
-            foreach (TableCell cell in grid.Cells)
-            {
-                Edge top = default,
-                    bottom = default,
-                    left = default,
-                    right = default;
-                for (int c = cell.Column; c < cell.Column + cell.ColumnSpan; c++)
-                {
-                    top = Widest(top, Horizontal(cell.Row, c, cell));
-                    bottom = Widest(bottom, Horizontal(cell.Row + cell.RowSpan, c, cell));
-                }
-                for (int r = cell.Row; r < cell.Row + cell.RowSpan; r++)
-                {
-                    left = Widest(left, Vertical(r, cell.Column, cell));
-                    right = Widest(right, Vertical(r, cell.Column + cell.ColumnSpan, cell));
-                }
-                cell.Box.CollapsedBorder = new BoxEdges(top.Width / 2, right.Width / 2, bottom.Width / 2, left.Width / 2);
-                cell.Box.CollapsedEdges = [Painted(top), Painted(right), Painted(bottom), Painted(left)];
-            }
-            Edge tableTop = default,
-                tableBottom = default,
-                tableLeft = default,
-                tableRight = default;
-            if (_rows > 0 && _columns > 0)
-            {
-                for (int c = 0; c < _columns; c++)
-                {
-                    tableTop = Widest(tableTop, Horizontal(0, c, null));
-                    tableBottom = Widest(tableBottom, Horizontal(_rows, c, null));
-                }
-                for (int r = 0; r < _rows; r++)
-                {
-                    tableLeft = Widest(tableLeft, Vertical(r, 0, null));
-                    tableRight = Widest(tableRight, Vertical(r, _columns, null));
+                        _slots.AsSpan(r * _columns + cell.Column, cell.ColumnSpan).Fill(i + 1);
                 }
             }
-            else
+            for (int r = 1; r < _rows; r++)
+                _groups[r] = _groups[r - 1] + (ReferenceEquals(grid.Rows[r].Section, grid.Rows[r - 1].Section) ? 0 : 1);
+            budget.Step(4 * (_rows + _columns));
+            for (int r = 0; r <= _rows; r++)
+                _lines[r] = Line(r);
+
+            for (int i = 0; i < grid.Cells.Count; i++)
             {
-                (tableTop, tableRight, tableBottom, tableLeft) = (
-                    Edge.Of(table, 0, TableOrigin),
-                    Edge.Of(table, 1, TableOrigin),
-                    Edge.Of(table, 2, TableOrigin),
-                    Edge.Of(table, 3, TableOrigin)
+                TableCell cell = grid.Cells[i];
+                budget.Step(8 * (cell.ColumnSpan + cell.RowSpan) + cell.ColumnSpan * cell.RowSpan / 8);
+                (int row, int column, int endRow, int endColumn) = (
+                    cell.Row,
+                    cell.Column,
+                    cell.Row + cell.RowSpan,
+                    cell.Column + cell.ColumnSpan
                 );
+                (Edge top, Edge right, Edge bottom, Edge left) = Around(row, column, endRow, endColumn, i);
+                cell.Box.CollapsedBorder = Halves(top, right, bottom, left);
+                if (_slots is not null)
+                    continue;
+                Add(new CollapsedLine(true, row, column, endColumn, 0, 0, top.Side));
+                Add(new CollapsedLine(false, endColumn, row, endRow, 0, 0, right.Side));
+                Add(new CollapsedLine(true, endRow, column, endColumn, 0, 0, bottom.Side));
+                Add(new CollapsedLine(false, column, row, endRow, 0, 0, left.Side));
             }
-            table.CollapsedBorder = new BoxEdges(
-                tableTop.Width / 2,
-                tableRight.Width / 2,
-                tableBottom.Width / 2,
-                tableLeft.Width / 2
-            );
-            table.CollapsedEdges = [Painted(tableTop), Painted(tableRight), Painted(tableBottom), Painted(tableLeft)];
+            (Edge tableTop, Edge tableRight, Edge tableBottom, Edge tableLeft) = Around(0, 0, _rows, _columns, -1);
+            table.CollapsedBorder = Halves(tableTop, tableRight, tableBottom, tableLeft);
+            if (_slots is not null)
+                AddLines();
+        }
+
+        private static BoxEdges Halves(Edge top, Edge right, Edge bottom, Edge left) =>
+            new(top.Width / 2, right.Width / 2, bottom.Width / 2, left.Width / 2);
+
+        // The widest edge on each side of the slots from (row, column) to before (endRow, endColumn).
+        private (Edge Top, Edge Right, Edge Bottom, Edge Left) Around(int row, int column, int endRow, int endColumn, int asking)
+        {
+            Edge top = default,
+                right = default,
+                bottom = default,
+                left = default;
+            for (int c = column; c < endColumn; c++)
+            {
+                top = Widest(top, Horizontal(row, c, asking));
+                bottom = Widest(bottom, Horizontal(endRow, c, asking));
+            }
+            for (int r = row; r < endRow; r++)
+            {
+                left = Widest(left, Vertical(r, column, asking));
+                right = Widest(right, Vertical(r, endColumn, asking));
+            }
+            return (top, right, bottom, left);
         }
 
         private static Edge Widest(Edge a, Edge b) => b.Width > a.Width ? b : a;
 
-        private (ComputedStyle Style, int Side) Painted(Edge edge) =>
-            edge.Style is { } style ? (style, edge.Side) : (table.Style, 0);
-
-        // The cell at a slot; without the slot map, only the cell asking.
-        private TableCell? At(int row, int column, TableCell? asking)
+        // Each edge once, in the order Chrome paints them: where edges meet, the strongest covers the joint and the others stop
+        // at it, and edges as strong as each other all cover it.
+        private void AddLines()
         {
-            if (row < 0 || row >= _rows || column < 0 || column >= _columns)
-                return null;
-            if (_slots is not null)
-                return _slots[row * _columns + column];
-            return
-                asking is not null
-                && row >= asking.Row
-                && row < asking.Row + asking.RowSpan
-                && column >= asking.Column
-                && column < asking.Column + asking.ColumnSpan
-                ? asking
-                : null;
+            // One more on each side, without a border.
+            var across = new Edge[_columns + 2];
+            var above = new Edge[_columns + 1];
+            var below = new Edge[_columns + 1];
+            // The indexes of the lines that may go on past the joint.
+            var down = new int[_columns + 1];
+            Array.Fill(down, -1);
+            (bool[] rowsApart, bool[] columnsApart) = Apart();
+            for (int r = 0; r <= _rows; r++)
+            {
+                budget.Step(2 * _columns);
+                for (int c = 0; c < _columns; c++)
+                    across[c + 1] = Horizontal(r, c, -1);
+                for (int c = 0; c <= _columns; c++)
+                    below[c] = r < _rows ? Vertical(r, c, -1) : default;
+                // A row group paints the line that ends it before the next group its other lines.
+                bool isBetween = r > 0 && r < _rows && _groups[r] != _groups[r - 1];
+                int line = -1;
+                for (int c = 0; c <= _columns; c++)
+                {
+                    if (!isBetween)
+                        AddVertical(c);
+                    AddHorizontal(c);
+                }
+                for (int c = 0; isBetween && c <= _columns; c++)
+                    AddVertical(c);
+                (above, below) = (below, above);
+
+                void AddVertical(int c)
+                {
+                    int block = Edge.Compare(above[c], below[c]);
+                    Edge horizontal = Edge.Compare(across[c], across[c + 1]) > 0 ? across[c] : across[c + 1];
+                    int stronger = Edge.Compare(horizontal, block > 0 ? above[c] : below[c]);
+                    down[c] = Join(
+                        down[c],
+                        new CollapsedLine(false, c, r, r + 1, 0, 0, below[c].Side),
+                        stronger <= 0 && block >= 0,
+                        stronger <= 0 && block <= 0,
+                        horizontal.Side,
+                        isShared: stronger == 0,
+                        rowsApart[r]
+                    );
+                }
+
+                void AddHorizontal(int c)
+                {
+                    int inline = Edge.Compare(across[c], across[c + 1]);
+                    Edge vertical = Edge.Compare(above[c], below[c]) > 0 ? above[c] : below[c];
+                    int stronger = Edge.Compare(inline > 0 ? across[c] : across[c + 1], vertical);
+                    line = Join(
+                        line,
+                        new CollapsedLine(true, r, c, c + 1, 0, 0, across[c + 1].Side),
+                        stronger >= 0 && inline >= 0,
+                        stronger >= 0 && inline <= 0,
+                        vertical.Side,
+                        isShared: stronger == 0,
+                        columnsApart[c]
+                    );
+                }
+            }
         }
 
-        private LayoutBox Section(int row) => grid.Rows[row].Section;
+        // The lines between rows and between columns past which no crossing line goes on: beside a row or a column without a cell
+        // of its own, whose piece may have no length and is not painted then, and where a group without rows, which has no
+        // lines, lies between two rows.
+        private (bool[] Rows, bool[] Columns) Apart()
+        {
+            var rows = new bool[_rows + 1];
+            var columns = new bool[_columns + 1];
+            var filledRows = new bool[_rows];
+            var filledColumns = new bool[_columns];
+            foreach (TableCell cell in grid.Cells)
+            {
+                filledRows[cell.Row] |= cell.RowSpan == 1;
+                filledColumns[cell.Column] |= cell.ColumnSpan == 1;
+            }
+            for (int r = 0; r < _rows; r++)
+                if (!filledRows[r])
+                    rows[r] = rows[r + 1] = true;
+            for (int c = 0; c < _columns; c++)
+                if (!filledColumns[c])
+                    columns[c] = columns[c + 1] = true;
+            int row = 0;
+            foreach (LayoutBox section in grid.Sections)
+            {
+                int first = row;
+                while (row < _rows && ReferenceEquals(grid.Rows[row].Section, section))
+                    row++;
+                if (row == first)
+                    rows[row] = true;
+            }
+            return (rows, columns);
+        }
+
+        // At a joint with a crossing border, which may cover it as well, a line ends and the next one begins; or the line goes
+        // on, where that shows no difference. Returns the index of the line that starts or goes on, -1 for none.
+        private int Join(
+            int index,
+            CollapsedLine next,
+            bool covers,
+            bool nextCovers,
+            BorderSide crossing,
+            bool isShared,
+            bool isApart
+        )
+        {
+            float half = crossing.Width / 2;
+            if (index >= 0)
+            {
+                CollapsedLine line = grid.Lines[index];
+                BorderSide side = line.Side;
+                bool isPlain = side.Style is BorderLineStyle.Solid or BorderLineStyle.Double;
+                bool goesOn =
+                    !isApart
+                    && side == next.Side
+                    && side.Style is not (BorderLineStyle.Dashed or BorderLineStyle.Dotted)
+                    && (
+                        half == 0
+                        || (
+                            (covers || nextCovers)
+                            && (!isShared || (isPlain && crossing == side))
+                            && (!covers || !nextCovers || side.Color.A >= 1)
+                        )
+                    );
+                if (goesOn)
+                {
+                    grid.Lines[index] = line with { To = next.To };
+                    return index;
+                }
+                grid.Lines[index] = line with { End = covers ? half : -half };
+            }
+            return Add(next with { Start = nextCovers ? half : -half });
+        }
+
+        private int Add(CollapsedLine line)
+        {
+            if (!line.Side.IsVisible || !budget.TakeContent(LayoutLimits.BytesPerTableLine))
+                return -1;
+            grid.Lines.Add(line);
+            return grid.Lines.Count - 1;
+        }
+
+        // The cell at a slot, or -1; without the slot map, only the cell asking.
+        private int At(int row, int column, int asking)
+        {
+            if (row < 0 || row >= _rows || column < 0 || column >= _columns)
+                return -1;
+            if (_slots is not null)
+                return _slots[row * _columns + column] - 1;
+            if (asking < 0)
+                return -1;
+            TableCell cell = grid.Cells[asking];
+            return
+                row >= cell.Row
+                && row < cell.Row + cell.RowSpan
+                && column >= cell.Column
+                && column < cell.Column + cell.ColumnSpan
+                ? asking
+                : -1;
+        }
 
         // The edge above row r (the grid's bottom for r = rows) at a column.
-        private Edge Horizontal(int r, int column, TableCell? asking)
+        private Edge Horizontal(int r, int column, int asking)
         {
-            TableCell? above = At(r - 1, column, asking);
-            TableCell? below = At(r, column, asking);
-            if (above is not null && ReferenceEquals(above, below))
+            int above = At(r - 1, column, asking);
+            int below = At(r, column, asking);
+            if (above >= 0 && above == below)
                 return default;
-            Edge edge = default;
-            bool sectionEdge = r == 0 || r == _rows || !ReferenceEquals(Section(r - 1), Section(r));
-            if (r == 0)
-                edge = Edge.Of(table, 0, TableOrigin);
-            else
-            {
-                if (above is not null)
-                    edge = Edge.Better(edge, Edge.Of(above.Box, 2, CellOrigin));
-                edge = Edge.Better(edge, Edge.Of(grid.Rows[r - 1].Box, 2, RowOrigin));
-                if (sectionEdge)
-                    edge = Edge.Better(edge, Edge.Of(Section(r - 1), 2, SectionOrigin));
-            }
-            if (r == _rows)
-                return Edge.Better(edge, Edge.Of(table, 2, TableOrigin));
-            if (sectionEdge)
-                edge = Edge.Better(edge, Edge.Of(Section(r), 0, SectionOrigin));
-            edge = Edge.Better(edge, Edge.Of(grid.Rows[r].Box, 0, RowOrigin));
-            return below is not null ? Edge.Better(edge, Edge.Of(below.Box, 0, CellOrigin)) : edge;
+            Edge edge = _lines[r];
+            if (above >= 0)
+                edge = Edge.Better(edge, OfCell(above, 2));
+            return below >= 0 ? Edge.Better(edge, OfCell(below, 0)) : edge;
         }
 
         // The edge left of a column (the grid's right for column = columns) in row r.
-        private Edge Vertical(int r, int column, TableCell? asking)
+        private Edge Vertical(int r, int column, int asking)
         {
-            TableCell? left = At(r, column - 1, asking);
-            TableCell? right = At(r, column, asking);
-            if (left is not null && ReferenceEquals(left, right))
+            int left = At(r, column - 1, asking);
+            int right = At(r, column, asking);
+            if (left >= 0 && left == right)
                 return default;
-            Edge edge = default;
-            if (column == 0)
+            Edge edge =
+                column == 0 ? Outer(r, 3)
+                : column == _columns ? Outer(r, 1)
+                : default;
+            if (left >= 0)
+                edge = Edge.Better(edge, OfCell(left, 1));
+            return right >= 0 ? Edge.Better(edge, OfCell(right, 3)) : edge;
+        }
+
+        // What the rows, row groups and the table meeting at the line above row r give to it.
+        private Edge Line(int r)
+        {
+            bool isOuter = r == 0 || r == _rows;
+            Edge edge = isOuter ? OfTable(r == 0 ? 0 : 2) : default;
+            bool endsGroup = isOuter || _groups[r - 1] != _groups[r];
+            if (r > 0)
+                edge = Edge.Better(edge, endsGroup ? Edge.Better(OfRow(r - 1, 2), OfGroup(r - 1, 2)) : OfRow(r - 1, 2));
+            if (r < _rows)
+                edge = Edge.Better(edge, endsGroup ? Edge.Better(OfRow(r, 0), OfGroup(r, 0)) : OfRow(r, 0));
+            return edge;
+        }
+
+        // What a row, its group and the table give to the grid's left or right.
+        private Edge Outer(int r, int side) => Edge.Better(Edge.Better(OfRow(r, side), OfGroup(r, side)), OfTable(side));
+
+        private Edge OfCell(int index, int side) => Of(grid.Cells[index].Box, side, index);
+
+        private Edge OfRow(int r, int side) => Of(grid.Rows[r].Box, side, grid.Cells.Count + r);
+
+        private Edge OfGroup(int r, int side) => Of(grid.Rows[r].Section, side, grid.Cells.Count + _rows + _groups[r]);
+
+        private Edge OfTable(int side) => Of(table, side, int.MaxValue);
+
+        private Edge Of(LayoutBox box, int side, int order)
+        {
+            if (box.IsAnonymous)
+                return default;
+            if (!_borders.TryGetValue(box.Style, out Edge[]? borders))
+                _borders[box.Style] = borders = Borders(box.Style);
+            return borders[side] with { Order = order };
+        }
+
+        private static Edge[] Borders(ComputedStyle style)
+        {
+            BoxEdges widths = style.BorderWidths();
+            Edge Border(int side, float width)
             {
-                edge = Edge.Of(table, 3, TableOrigin);
-                edge = Edge.Better(edge, Edge.Of(Section(r), 3, SectionOrigin));
-                edge = Edge.Better(edge, Edge.Of(grid.Rows[r].Box, 3, RowOrigin));
+                BorderSide line = style.Side(side, width);
+                // CSS 2.1 §17.6.2: in this model inset is drawn as ridge, and outset as groove.
+                BorderLineStyle shown = line.Style switch
+                {
+                    BorderLineStyle.Inset => BorderLineStyle.Ridge,
+                    BorderLineStyle.Outset => BorderLineStyle.Groove,
+                    _ => line.Style,
+                };
+                return new Edge(line with { Style = shown }, 0, style.BorderStyle(side) == "hidden");
             }
-            else if (left is not null)
-                edge = Edge.Better(edge, Edge.Of(left.Box, 1, CellOrigin));
-            if (column == _columns)
-            {
-                edge = Edge.Better(edge, Edge.Of(grid.Rows[r].Box, 1, RowOrigin));
-                edge = Edge.Better(edge, Edge.Of(Section(r), 1, SectionOrigin));
-                return Edge.Better(edge, Edge.Of(table, 1, TableOrigin));
-            }
-            return right is not null ? Edge.Better(edge, Edge.Of(right.Box, 3, CellOrigin)) : edge;
+            return [Border(0, widths.Top), Border(1, widths.Right), Border(2, widths.Bottom), Border(3, widths.Left)];
         }
     }
 }

@@ -204,6 +204,7 @@ public partial class ContainerControl : Control
     private void RemoveAndDispose(Control child)
     {
         ReleaseFocusWithin(child);
+        ReleaseCaptureWithin(child);
         _children.Remove(child);
         InvalidatePaintSummary();
 
@@ -371,6 +372,20 @@ public partial class ContainerControl : Control
         }
     }
 
+    // A disposed control must not keep the mouse. One that is only moved does: it may be in the middle of its drag.
+    private void ReleaseCaptureWithin(Control subtree)
+    {
+        var router = (this as Window ?? OwnerWindow ?? FindOwnerWindow())?.InputRouter;
+        for (var control = router?.CapturedControl; control is not null; control = control.Parent)
+        {
+            if (ReferenceEquals(control, subtree))
+            {
+                router!.ReleaseCapture();
+                return;
+            }
+        }
+    }
+
     /// <summary>
     /// Inverse of <see cref="PropagateVisualMode"/>: clears <see cref="Control.OwnerWindow"/> across a whole
     /// subtree that is leaving the visual tree without being disposed. It must reach descendants, not just
@@ -457,6 +472,7 @@ public partial class ContainerControl : Control
             foreach (var child in children)
                 RefreshThemeTree(child);
         }
+        root.RunTokenBindings();
     }
 
     /// <summary>

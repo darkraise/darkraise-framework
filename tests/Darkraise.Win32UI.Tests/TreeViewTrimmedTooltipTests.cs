@@ -78,6 +78,26 @@ public class TreeViewTrimmedTooltipTests
     }
 
     [Fact]
+    public void A_whole_label_shows_its_tooltip_only_when_the_node_asks_for_it()
+    {
+        var asking = new TreeNode
+        {
+            Text = "wip",
+            Tooltip = "On main: wip",
+            AlwaysShowsTooltip = true,
+        };
+        var tree = Tree(100, asking, new TreeNode { Text = ShortName, Tooltip = "refs/heads/main" });
+        tree.ShowsTrimmedTooltips = true;
+
+        HoverRow(tree, 0);
+        Assert.True(TipShownFor(tree));
+        Assert.Equal("On main: wip", tree.TrimmedTooltipForTest!.Text);
+
+        HoverRow(tree, 1);
+        Assert.False(TipShownFor(tree));
+    }
+
+    [Fact]
     public void Hovering_a_trimmed_node_starts_a_dwell_with_its_tooltip_or_its_text()
     {
         var withTip = new TreeNode { Text = LongName, Tooltip = "refs/heads/" + LongName };

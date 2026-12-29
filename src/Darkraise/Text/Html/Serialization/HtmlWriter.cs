@@ -63,7 +63,7 @@ public sealed class HtmlWriter
     /// </param>
     /// <returns>The full HTML markup of the document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="doc"/> is <see langword="null"/>.</exception>
-    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag.</exception>
+    /// <exception cref="HtmlDomException">Thrown when the content of a raw-text element (<c>script</c>, <c>iframe</c>) contains its own end tag.</exception>
     public static string Write(HtmlDocument doc, HtmlWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(doc);
@@ -86,7 +86,7 @@ public sealed class HtmlWriter
     /// </param>
     /// <returns>The HTML markup of the node.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="node"/> is <see langword="null"/>.</exception>
-    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag.</exception>
+    /// <exception cref="HtmlDomException">Thrown when the content of a raw-text element (<c>script</c>, <c>iframe</c>) contains its own end tag.</exception>
     public static string Write(HtmlNode node, HtmlWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -115,7 +115,7 @@ public sealed class HtmlWriter
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="doc"/> or <paramref name="writer"/> is <see langword="null"/>.
     /// </exception>
-    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag. The markup written before that element stays in the destination; build the string with
+    /// <exception cref="HtmlDomException">Thrown when the content of a raw-text element (<c>script</c>, <c>iframe</c>) contains its own end tag. The markup written before that element stays in the destination; build the string with
     /// <see cref="Write(HtmlDocument, HtmlWriterOptions?)"/> first when the destination must not receive partial output.</exception>
     public static void WriteTo(HtmlDocument doc, TextWriter writer, HtmlWriterOptions? options = null)
     {
@@ -140,7 +140,7 @@ public sealed class HtmlWriter
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="node"/> or <paramref name="writer"/> is <see langword="null"/>.
     /// </exception>
-    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag. The markup written before that element stays in the destination; build the string with
+    /// <exception cref="HtmlDomException">Thrown when the content of a raw-text element (<c>script</c>, <c>iframe</c>) contains its own end tag. The markup written before that element stays in the destination; build the string with
     /// <see cref="Write(HtmlNode, HtmlWriterOptions?)"/> first when the destination must not receive partial output.</exception>
     public static void WriteTo(HtmlNode node, TextWriter writer, HtmlWriterOptions? options = null)
     {
@@ -167,8 +167,8 @@ public sealed class HtmlWriter
     /// When <see langword="null"/>, the document's own <see cref="HtmlDocument.Encoding"/>
     /// is used; if that is also <see langword="null"/>, <see cref="Encoding.UTF8"/> is assumed.
     /// A character of text or of an attribute value that this encoding cannot represent is written as a
-    /// numeric character reference (<c>&amp;#x4E2D;</c>); text inside <c>script</c>, <c>style</c> and
-    /// <c>xmp</c>, comments, names and the doctype are left to the encoding.
+    /// numeric character reference (<c>&amp;#x4E2D;</c>); text inside raw-text elements such as
+    /// <c>script</c>, comments, names and the doctype are left to the encoding.
     /// </param>
     /// <param name="options">
     /// Serialization options, or <see langword="null"/> to use <see cref="HtmlWriterOptions.Default"/>.
@@ -176,7 +176,7 @@ public sealed class HtmlWriter
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="doc"/> or <paramref name="stream"/> is <see langword="null"/>.
     /// </exception>
-    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag. The markup written before that element stays in the destination; build the string with
+    /// <exception cref="HtmlDomException">Thrown when the content of a raw-text element (<c>script</c>, <c>iframe</c>) contains its own end tag. The markup written before that element stays in the destination; build the string with
     /// <see cref="Write(HtmlDocument, HtmlWriterOptions?)"/> first when the destination must not receive partial output.</exception>
     public static void WriteToStream(
         HtmlDocument doc,
@@ -257,7 +257,7 @@ public sealed class HtmlWriter
     /// Serialization options, or <see langword="null"/> to use <see cref="HtmlWriterOptions.Default"/>.
     /// </param>
     /// <param name="cancellationToken">A token to cancel the asynchronous operation.</param>
-    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag.</exception>
+    /// <exception cref="HtmlDomException">Thrown when the content of a raw-text element (<c>script</c>, <c>iframe</c>) contains its own end tag.</exception>
     public static async Task WriteToAsync(
         HtmlDocument doc,
         TextWriter writer,
@@ -287,7 +287,7 @@ public sealed class HtmlWriter
     /// Serialization options, or <see langword="null"/> to use <see cref="HtmlWriterOptions.Default"/>.
     /// </param>
     /// <param name="cancellationToken">A token to cancel the asynchronous operation.</param>
-    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag.</exception>
+    /// <exception cref="HtmlDomException">Thrown when the content of a raw-text element (<c>script</c>, <c>iframe</c>) contains its own end tag.</exception>
     public static async Task WriteToAsync(
         HtmlNode node,
         TextWriter writer,
@@ -317,7 +317,7 @@ public sealed class HtmlWriter
     /// its element's own end tag is written escaped instead of refused.
     /// </summary>
     /// <exception cref="HtmlDomException">
-    /// Without <paramref name="escapeRefusedRawText"/>, the content of a <c>script</c>, <c>style</c> or <c>xmp</c>
+    /// Without <paramref name="escapeRefusedRawText"/>, the content of a raw-text (<c>script</c>, <c>iframe</c>)
     /// element holds its own end tag.
     /// </exception>
     internal static string OuterMarkup(HtmlNode node, Encoding? encoding = null, bool escapeRefusedRawText = false)
@@ -338,7 +338,7 @@ public sealed class HtmlWriter
             return OuterMarkup(node);
         }
 
-        var rawElement = node is HtmlElement element && HtmlConstants.IsRawTextElement(element.LocalName) ? element : null;
+        var rawElement = node is HtmlElement element && HasRawText(element) ? element : null;
         using var writer = new StringWriter();
         for (var child = FirstChildToWrite(node); child is not null; child = child.NextSibling)
         {
@@ -354,7 +354,7 @@ public sealed class HtmlWriter
         }
 
         var markup = writer.ToString();
-        if (rawElement is not null && ContainsOwnEndTag(markup, rawElement.LocalName))
+        if (rawElement is not null && IsRefusedRawText(markup, rawElement.LocalName))
         {
             throw OwnEndTag(rawElement);
         }
@@ -381,7 +381,7 @@ public sealed class HtmlWriter
         bool escapeRefused
     )
     {
-        if (node.ParentNode is not HtmlElement parent || !HtmlConstants.IsRawTextElement(parent.LocalName))
+        if (node.ParentNode is not HtmlElement parent || !HasRawText(parent))
         {
             WriteNodeTo(node, writer, options, depth: 0, parentIsRaw: false, probe, escapeRefused);
             return;
@@ -392,9 +392,13 @@ public sealed class HtmlWriter
         WriteRawContent(parent, buffer.ToString(), writer, escapeRefused);
     }
 
+    // A style or script inside SVG or MathML is read as ordinary markup, so its text is written escaped.
+    private static bool HasRawText(HtmlElement element) =>
+        !element.IsSvg && !element.IsMathMl && HtmlConstants.IsRawTextElement(element.LocalName);
+
     private static void WriteRawContent(HtmlElement rawElement, string content, TextWriter writer, bool escapeRefused)
     {
-        if (!ContainsOwnEndTag(content, rawElement.LocalName))
+        if (!IsRefusedRawText(content, rawElement.LocalName))
         {
             writer.Write(content);
             return;
@@ -425,6 +429,45 @@ public sealed class HtmlWriter
         }
     }
 
+    // Whether raw text would not be read back as it is: it has an end tag of its own, or is a script whose end the comment it
+    // opens would hide (HTML §13.2.5.17 to §13.2.5.31, as HtmlTokenizer reads it).
+    private static bool IsRefusedRawText(string content, string name)
+    {
+        if (name != "script" || !content.Contains("<!--", StringComparison.Ordinal))
+            return ContainsOwnEndTag(content, name);
+        (bool isEscaped, bool isInner) = (false, false);
+        for (int i = content.IndexOf("<!--", StringComparison.Ordinal); i < content.Length; i++)
+        {
+            if (content[i] == '>')
+            {
+                if (content.AsSpan(0, i).EndsWith("--"))
+                    (isEscaped, isInner) = (false, false);
+            }
+            else if (content[i] != '<')
+                continue;
+            else if (IsTagAt(content, i, "</", name))
+            {
+                if (!isInner)
+                    return true;
+                isInner = false;
+            }
+            else if (!isEscaped)
+                isEscaped = string.CompareOrdinal(content, i, "<!--", 0, 4) == 0;
+            else if (IsTagAt(content, i, "<", name))
+                isInner = true;
+        }
+        return isInner || ContainsOwnEndTag(content[..content.IndexOf("<!--", StringComparison.Ordinal)], name);
+    }
+
+    private static bool IsTagAt(string content, int at, string opening, string name)
+    {
+        int after = at + opening.Length + name.Length;
+        return after < content.Length
+            && string.CompareOrdinal(content, at, opening, 0, opening.Length) == 0
+            && string.Compare(content, at + opening.Length, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) == 0
+            && content[after] is '\t' or '\n' or '\f' or '\r' or ' ' or '/' or '>';
+    }
+
     private static bool ContainsOwnEndTag(string content, string name)
     {
         for (
@@ -433,12 +476,7 @@ public sealed class HtmlWriter
             at = content.IndexOf("</", at + 2, StringComparison.Ordinal)
         )
         {
-            var after = at + 2 + name.Length;
-            if (
-                after < content.Length
-                && string.Compare(content, at + 2, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) == 0
-                && content[after] is '\t' or '\n' or '\f' or '\r' or ' ' or '/' or '>'
-            )
+            if (IsTagAt(content, at, "</", name))
             {
                 return true;
             }
@@ -537,7 +575,7 @@ public sealed class HtmlWriter
                         break;
                     }
 
-                    frame.IsRaw = HtmlConstants.IsRawTextElement(element.LocalName);
+                    frame.IsRaw = HasRawText(element);
                     frame.HasBlockChildren = !frame.IsRaw && HasBlockChildren(element);
                     if (frame.IsRaw)
                     {
@@ -748,7 +786,7 @@ public sealed class HtmlWriter
             return;
         }
 
-        // Raw-text elements (script, style, xmp) must not have their content encoded.
+        // Raw-text elements (script, style, iframe and the like) must not have their content encoded.
         if (parentIsRaw)
         {
             writer.Write(text);

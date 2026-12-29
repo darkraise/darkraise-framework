@@ -32,6 +32,15 @@
     <PackageReference Include="Microsoft.Testing.Platform.MSBuild" Version="$(TestingPlatformVersion)" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" />
   </ItemGroup>
+  <!-- The push run's aot-framework job builds without the Webview tests, which run in a job of their own: compiling them
+       natively takes it past its bound. -->
+  <ItemGroup Condition="'$(WebviewTests)' == 'false'">
+    <Compile Remove="Css/**;Layout/**;Scripting/**;Web/**" />
+  </ItemGroup>
+  <!-- The page command's sources: a self-contained publish refuses a reference to its executable. -->
+  <ItemGroup Condition="'$(WebviewTests)' != 'false'">
+    <Compile Include="../Darkraise.Web.Command/*.cs" Exclude="../Darkraise.Web.Command/Program.cs" LinkBase="Web/Command/Tool" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />

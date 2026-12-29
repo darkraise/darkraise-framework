@@ -31,6 +31,48 @@ public sealed class FlexLayoutTests
         Assert.Equal(60, Rect(document, layout, "d").X);
     }
 
+    // 800 px are no whole number of 1/64 px for each of the items.
+    [Theory]
+    [InlineData("flex:1", 1)]
+    [InlineData("flex:1", 1.25)]
+    [InlineData("flex:0 1 20px", 1)]
+    public void Many_items_share_all_of_the_space(string item, double ratio)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div style='display:flex;width:800px'>"
+                + string.Concat(Enumerable.Range(0, 90).Select(i => $"<i id=i{i} style='{item}'></i>")),
+            devicePixelRatio: ratio
+        );
+        Assert.Equal(800, Rect(document, layout, "i89").Right, 0.001f);
+        for (int i = 0; i < 90; i++)
+            Assert.Equal(800 / 90f, Rect(document, layout, $"i{i}").Width, 1 / 64f);
+    }
+
+    // Chrome 150's boxes at 125 %, where borders of 3px and 1px are 2.4 and 0.8 px wide.
+    [Fact]
+    public void Borders_of_whole_device_pixels_leave_the_items_the_widths_they_ask_for()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            """
+            <body style='margin:0'><div style='display:flex;gap:22px;width:600px;align-items:flex-start'>
+            <div id=a style='flex:none;box-sizing:border-box;width:112px;border:3px solid'></div>
+            <img id=b style='flex:none;box-sizing:border-box;width:50px;border:3px solid' src='x.png'>
+            <div id=c style='flex:1;border:3px solid'></div>
+            <div id=d style='flex:1;border:1px solid'></div>
+            <div id=e style='flex:0 1 300px;box-sizing:border-box;border:3px solid'></div></div>
+            """,
+            images: _ => new ImageSize(40, 40),
+            devicePixelRatio: 1.25
+        );
+        (float X, float Width)[] expected = [(0, 112), (134, 50), (206, 26.6f), (254.6f, 23.4f), (300, 300)];
+        foreach ((string id, (float x, float width)) in "a b c d e".Split(' ').Zip(expected))
+        {
+            Assert.Equal(x, Rect(document, layout, id).X, 0.001f);
+            Assert.Equal(width, Rect(document, layout, id).Width, 0.001f);
+        }
+        Assert.Equal(50, Rect(document, layout, "b").Height, 0.001f);
+    }
+
     [Fact]
     public void Text_runs_become_anonymous_items_and_white_space_between_items_does_not()
     {
@@ -213,5 +255,49 @@ public sealed class FlexLayoutTests
         );
         LayoutRect rect = Rect(document, layout, "x");
         Assert.Equal((width, height), (rect.Width, rect.Height));
+    }
+
+    // Chrome's size of an item with an aspect ratio in a 300 px container.
+    [Theory]
+    [InlineData("flex-direction:column", "aspect-ratio:2", "", 300, 150)]
+    [InlineData("flex-direction:column", "aspect-ratio:2;max-width:100px", "x", 100, 50)]
+    [InlineData("flex-direction:column;align-items:start", "aspect-ratio:2;height:40px", "x", 80, 40)]
+    [InlineData("flex-direction:column;align-items:center", "aspect-ratio:1;height:24px", "1234", 64, 24)]
+    [InlineData("flex-direction:column;align-items:center", "aspect-ratio:1;height:24px;max-width:40px", "1234", 40, 24)]
+    [InlineData("flex-direction:column;align-items:center", "aspect-ratio:1;height:24px;overflow:hidden", "1234", 24, 24)]
+    [InlineData("flex-direction:column;height:50px", "aspect-ratio:2", "x", 300, 150)]
+    [InlineData("flex-direction:column;height:50px", "aspect-ratio:2;min-height:0", "x", 300, 50)]
+    [InlineData("flex-direction:column", "aspect-ratio:4", "<div style='height:90px'></div>", 300, 90)]
+    [InlineData("", "aspect-ratio:2;height:40px", "x", 80, 40)]
+    [InlineData("height:60px", "aspect-ratio:2", "x", 120, 60)]
+    [InlineData("", "aspect-ratio:1;height:40px;padding:5px;box-sizing:border-box", "", 40, 40)]
+    [InlineData("align-items:start", "aspect-ratio:1;width:fit-content;max-height:30px", "a word", 30, 30)]
+    public void An_item_takes_its_main_size_from_its_ratio(
+        string container,
+        string item,
+        string content,
+        float width,
+        float height
+    )
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;width:300px;{container}'><div id=x style='{item}'>{content}</div></div>"
+        );
+        LayoutRect rect = Rect(document, layout, "x");
+        Assert.Equal((width, height), (rect.Width, rect.Height));
+    }
+
+    // A percentage of a row's indefinite height is no auto height: it neither resolves nor stretches.
+    [Theory]
+    [InlineData("", "50%", 16)]
+    [InlineData("min-height:60px", "100%", 16)]
+    [InlineData("height:60px", "50%", 30)]
+    [InlineData("", "auto", 40)]
+    public void A_percentage_height_stretches_no_row_item(string container, string height, float expected)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;{container}'><div id=x style='height:{height}'>a</div><div style='height:40px'>b</div></div>"
+        );
+        Assert.Equal(expected, Rect(document, layout, "x").Height);
     }
 }

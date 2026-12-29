@@ -1,0 +1,17 @@
+01345 6
+33
+pair 0 0
+pair 1 0
+in block
+one two  | two  | three | default three
+1,2,b,a,-1,
+own,shadowed,inherited,
+xz
+012
+60
+let 0 0
+let 1 2
+1
+42 undefined called undefined 42 undefined
+0
+true undefined true

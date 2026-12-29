@@ -132,7 +132,7 @@ public abstract class HtmlNode
     /// <summary>
     /// Gets the HTML markup representing the content of this node (its children),
     /// not including the node's own opening and closing tags. Text and attribute values are escaped, except text
-    /// inside <c>script</c>, <c>style</c> and <c>xmp</c>; a tree of any nesting depth is written.
+    /// inside raw-text elements such as <c>script</c>; a tree of any nesting depth is written.
     /// </summary>
     public abstract string InnerHtml { get; }
 
@@ -170,6 +170,7 @@ public abstract class HtmlNode
 
         newChild._parentNode?.RemoveChild(newChild);
         AdoptNode(newChild);
+        Observer?.Changing(this);
 
         if (_lastChild is null)
         {
@@ -222,6 +223,7 @@ public abstract class HtmlNode
 
         newChild._parentNode?.RemoveChild(newChild);
         AdoptNode(newChild);
+        Observer?.Changing(this);
 
         var prev = referenceChild._previousSibling;
         newChild._nextSibling = referenceChild;
@@ -258,6 +260,7 @@ public abstract class HtmlNode
             throw new HtmlDomException("The node to remove is not a child of this node.");
         }
 
+        Observer?.Changing(this);
         var prev = child._previousSibling;
         var next = child._nextSibling;
 
@@ -283,7 +286,7 @@ public abstract class HtmlNode
         child._previousSibling = null;
         child._nextSibling = null;
         _childCount--;
-        Observer?.ChildRemoved(this, child);
+        Observer?.ChildRemoved(this, child, prev);
         return child;
     }
 

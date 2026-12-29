@@ -172,21 +172,40 @@ class ProbeRuleTests(unittest.TestCase):
 
 
 class VariantTests(unittest.TestCase):
-    def test_the_static_variants_of_the_corpus_and_blind_pages_are_compared(self):
-        found = list(pixel_compare.static_variants())
-        names = {f"{v.folder}/{v.page}.{v.name}" for v in found}
-        self.assertIn("pages/gallery-grid.hover-1280", names)
-        self.assertIn("pages/side-by-side.dark-800", names)
-        self.assertIn("blind/export-metrics.light-800", names)
-        self.assertNotIn("pages/tabs.tab-fbx", names)  # scripted: milestone B
-        self.assertFalse(any(v.folder.startswith("units") for v in found))
-        self.assertTrue(all(not v.scripts for v in found))
+    def test_the_variants_of_the_corpus_and_blind_pages_are_compared(self):
+        found = {f"{v.folder}/{v.page}.{v.name}": v for v in pixel_compare.all_variants()}
+        for name, scripts in (
+            ("pages/gallery-grid.hover-1280", False),
+            ("pages/side-by-side.dark-800", False),
+            ("blind/export-metrics.light-800", False),
+            ("pages/tabs.light-1280", False),
+            ("pages/tabs.tab-fbx", True),
+            ("blind/variant-picker.picked", True),
+        ):
+            with self.subTest(name):
+                self.assertEqual(scripts, found[name].scripts)
+        self.assertFalse(any(v.folder.startswith("units") for v in found.values()))
 
     def test_a_variant_selection_by_page_name(self):
-        found = list(pixel_compare.static_variants(["pixel-art.html"]))
+        found = list(pixel_compare.all_variants(["pixel-art.html"]))
         self.assertEqual(["pages/pixel-art.light-1280"], [f"{v.folder}/{v.page}.{v.name}" for v in found])
         with self.assertRaisesRegex(ValueError, "nope.html"):
-            list(pixel_compare.static_variants(["nope.html"]))
+            list(pixel_compare.all_variants(["nope.html"]))
+
+    def test_a_variant_goes_on_from_the_longest_beginning_of_its_steps(self):
+        found = pixel_compare.all_variants()
+        named = {f"{v.page}.{v.name}": v for v in found}
+        for name, before in (
+            ("lightbox.light-1280", None),
+            ("lightbox.open-3", "light-1280"),
+            ("lightbox.open-3-escape", "open-3"),
+            ("sprite-compare.scripted-1280", "light-1280"),
+            ("sprite-compare.range-25", "scripted-1280"),
+            ("review-notes.dark-1280", None),
+        ):
+            with self.subTest(name):
+                earlier = pixel_compare.goes_on_from(named[name], found)
+                self.assertEqual(before, earlier and earlier.name)
 
 
 FAKE_VIEWER = r"""
@@ -249,11 +268,30 @@ class RunTests(unittest.TestCase):
         self.assertTrue(first[first.index("--font-override") + 1].endswith("WebBox.ttf"))
         self.assertTrue(first[-1].endswith(os.path.join("pages", "gallery-grid.html")))
         self.assertNotIn("--scenario", first)
+        self.assertIn("--no-scripts", first)
         hover = calls[2]
         with open(hover[hover.index("--scenario") + 1], encoding="utf-8") as f:
             self.assertEqual({"steps": [{"hover": "#card-3"}]}, json.load(f))
         with open(os.path.join(out, "summary.txt"), encoding="utf-8") as f:
             self.assertIn("3 of 3 variants pass", f.read())
+
+    def test_a_scripted_variant_runs_the_scripts_and_its_steps(self):
+        self.chrome_shot("before-after-slider.light-1280", 1280, 800)
+        self.chrome_shot("before-after-slider.slider-30", 1280, 800, (255, 255, 255))
+        self.run_pages(["before-after-slider.html"])
+        static, scripted = self.calls()
+        self.assertIn("--no-scripts", static)
+        self.assertNotIn("--no-scripts", scripted)
+        with open(scripted[scripted.index("--scenario") + 1], encoding="utf-8") as f:
+            self.assertEqual({"steps": [{"range": {"selector": "#slider", "value": 30}}]}, json.load(f))
+
+    def test_a_variant_that_shows_nothing_its_steps_change_fails(self):
+        self.chrome_shot("before-after-slider.light-1280", 1280, 800)
+        self.chrome_shot("before-after-slider.slider-30", 1280, 800)
+        failed, out = self.run_pages(["before-after-slider.html"])
+        self.assertEqual(1, failed)
+        with open(os.path.join(out, "summary.txt"), encoding="utf-8") as f:
+            self.assertIn("proves nothing: Chrome's own light-1280 passes in its place", f.read())
 
     def test_a_differing_variant_fails_and_leaves_a_difference_image(self):
         self.chrome_shot("pixel-art.light-1280", 1280, 800, (0, 0, 0))

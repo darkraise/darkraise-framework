@@ -3,17 +3,25 @@ namespace Darkraise.Web;
 /// <summary>
 /// A host for tests: the thread that creates it is the owner thread, posts and background work wait in one queue until
 /// <see cref="RunUntilIdle"/> runs them on that thread in order, and the clock moves only through
-/// <see cref="Advance"/>. A test never awaits a page call; it runs the host and then looks at the task:
+/// <see cref="Advance"/> and <see cref="AdvancePerCheck"/>. A test never awaits a page call; it runs the host and then looks at the task:
 /// <c>var load = page.LoadAsync(path); host.RunUntilIdle(); Assert.True(load.IsCompletedSuccessfully);</c>.
 /// </summary>
 public sealed class ManualWebHost : IWebHost
 {
     private readonly Queue<Action> _queue = new();
     private readonly int _ownerThread = Environment.CurrentManagedThreadId;
+    private readonly List<string> _alerts = [];
     private TimeSpan _now;
+    private byte _nextByte;
 
     /// <inheritdoc/>
-    public TimeSpan Now => _now;
+    public TimeSpan Now => _now += AdvancePerCheck;
+
+    /// <summary>
+    /// Gets or sets how far each reading of <see cref="Now"/> moves the clock, zero by default: a script's deadline then
+    /// falls after a fixed number of checks, however fast the machine.
+    /// </summary>
+    public TimeSpan AdvancePerCheck { get; set; }
 
     /// <summary>Gets the number of posts and background work items waiting to run.</summary>
     public int PendingCount
@@ -24,6 +32,18 @@ public sealed class ManualWebHost : IWebHost
                 return _queue.Count;
         }
     }
+
+    /// <summary>Gets the text a page's script put on the clipboard last, or null.</summary>
+    public string? ClipboardText { get; private set; }
+
+    /// <summary>Gets the messages a page's script showed with <c>alert</c>, in order.</summary>
+    public IReadOnlyList<string> Alerts => _alerts;
+
+    /// <summary>
+    /// Gets or sets what runs while a page's message box is open, with the message: a test does there what a host's message
+    /// loop may do, such as dispatching input, before the script goes on.
+    /// </summary>
+    public Action<string>? AlertShown { get; set; }
 
     /// <summary>Moves the clock forward.</summary>
     /// <param name="time">The time to add; not negative.</param>
@@ -41,6 +61,28 @@ public sealed class ManualWebHost : IWebHost
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="work"/> is null.</exception>
     public void RunBackground(Action work) => Enqueue(work);
+
+    /// <inheritdoc/>
+    public bool SetClipboardText(string text)
+    {
+        ClipboardText = text;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void ShowAlert(string message)
+    {
+        _alerts.Add(message);
+        AlertShown?.Invoke(message);
+    }
+
+    /// <summary>Fills bytes with 0, 1, 2 and so on, going on from the call before, so that a test knows them.</summary>
+    /// <param name="bytes">The bytes to fill.</param>
+    public void FillRandom(Span<byte> bytes)
+    {
+        foreach (ref byte b in bytes)
+            b = _nextByte++;
+    }
 
     /// <summary>
     /// Runs queued posts and background work, and what they queue in turn, until none remain.

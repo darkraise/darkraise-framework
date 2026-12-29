@@ -1,6 +1,8 @@
 using Darkraise.Layout.Painting;
+using Darkraise.Text.Html.Core;
 using Darkraise.Web;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Rectangle = Darkraise.Win32UI.Layout.Rectangle;
 
 namespace Darkraise.Win32UI.Controls.Web;
@@ -10,11 +12,15 @@ namespace Darkraise.Win32UI.Controls.Web;
 public sealed partial class WebView
 {
     private readonly EditorRelay _editorRelay;
+    private const float MaxEditorLine = 100_000;
     private Control? _editor;
-    private DisplayRect _editorAt;
+    private FieldEditorPlacement? _editorAt;
+
+    // The field whose text the live editor draws in the page's place.
+    private HtmlElement? _edited;
 
     // Places the live editor over its field's content box, scaled by the zoom.
-    internal void AttachEditor(Control editor, FieldEditorPlacement placement)
+    internal void AttachEditor(Control editor, HtmlElement field, FieldEditorPlacement placement)
     {
         if (!ReferenceEquals(_editor, editor))
         {
@@ -22,7 +28,7 @@ public sealed partial class WebView
             _editor = editor;
             Add(editor);
         }
-        _editorAt = placement.Bounds;
+        (_edited, _editorAt) = (field, placement);
         ArrangeEditor();
     }
 
@@ -30,10 +36,13 @@ public sealed partial class WebView
     {
         if (editor is null || !ReferenceEquals(_editor, editor))
             return;
-        _editor = null;
+        (_editor, _edited, _editorAt) = (null, null, null);
         InputRouter? router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
         bool focused = router?.FocusedControl is { } control && ReferenceEquals(control, editor);
-        Remove(editor);
+        // A drag of the editor's own scrollbar ends with it: the page never heard of that press.
+        if (_held.Count == 0 && editor.HasMouseCapture)
+            editor.ReleaseMouseCapture();
+        Detach(editor);
         // Removing the focused editor leaves the window without a focus; the page's keys go on. Only a press asks for the
         // keyboard: a scroll or a new layout closes the editor too, whichever window the user is in.
         if (focused && !IsDisposed)
@@ -43,28 +52,67 @@ public sealed partial class WebView
             else
                 router.RestoreFocus(this, focusVisible: false);
         }
+        // The release of a press that began in the editor comes here, for the page.
+        if (_held.Count > 0 && !IsDisposed && !HasMouseCapture)
+            CaptureMouse();
         Invalidate();
     }
+
+    /// <inheritdoc/>
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        // The editor a script opened while the focus was elsewhere takes it now, once this change of focus is over.
+        if (_editor is not null)
+            Host.Post(() =>
+            {
+                if (IsFocused && _editor is { } editor)
+                    (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(editor);
+            });
+    }
+
+    // Whether the keyboard is the page's: nothing else in the window has the focus.
+    internal bool HoldsFocus =>
+        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.FocusedControl is not { } focused
+        || ReferenceEquals(focused, this)
+        || ReferenceEquals(focused, _editor);
 
     private void ArrangeEditor()
     {
-        if (_editor is null)
+        if (_editor is null || _editorAt is not { } placement)
             return;
-        Rectangle at = ToControl(_editorAt);
-        _editor.ArrangeOverride(at);
+        if (_editor is TextBox box)
+            box.HostText = TextLookOf(placement);
+        _editor.ArrangeOverride(ToControl(placement.Bounds));
         Invalidate();
     }
 
-    // Tab or Shift+Tab pressed in the live editor: the page's focus order goes on from the field (UX-3).
-    internal void EditorTab(bool reverse)
+    // The page's own font, colour and line height, so that the text stays as it was when the editor takes it over.
+    private HostTextStyle? TextLookOf(FieldEditorPlacement placement)
     {
-        PressKey("Tab", reverse ? WebModifiers.Shift : WebModifiers.None);
-        // Without a focused element the focus has left the control, to where MoveFocusOut put it.
-        if (
-            _page?.FocusedElement is not null
-            && _page.FocusedField is not { Kind: FormFieldKind.TextField or FormFieldKind.TextArea }
-        )
-            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
+        if (_measurer is not { } measurer)
+            return null;
+        WebTextFont font = measurer.FontOf(measurer.ResolveFont(placement.Font));
+        float zoom = (float)_zoom;
+        Color color = DisplayListPainter.ToColor(placement.Color);
+        // Text the page does not draw is not seen here either; any other keeps a pixel, which fonts and rows need.
+        bool drawn = DisplayListPainter.Draws(font.Size);
+        float line = placement.LineHeight * zoom;
+        return new HostTextStyle(
+            string.IsNullOrWhiteSpace(font.Family) ? WebTextMeasurers.DefaultFamily : font.Family,
+            drawn ? Math.Max(1, font.Size * zoom) : 1,
+            font.FontStyle,
+            drawn ? color : color with { A = 0 },
+            line >= 1 ? Math.Min(line, MaxEditorLine) : 1,
+            placement.Align,
+            Math.Clamp(placement.LetterSpacing * zoom, -MaxEditorLine, MaxEditorLine),
+            placement.TextTransform switch
+            {
+                "uppercase" => HostTextCase.Upper,
+                "lowercase" => HostTextCase.Lower,
+                _ => HostTextCase.AsTyped,
+            }
+        );
     }
 
     private sealed class EditorRelay(WebView view) : IFieldEditorHost
@@ -73,54 +121,148 @@ public sealed partial class WebView
             view.FieldEditor.OpenEditor(field, placement);
 
         public void CloseEditor(FormFieldState field) => view.FieldEditor.CloseEditor(field);
+
+        public bool ScrollEditor(FormFieldState field, float deltaX, float deltaY) =>
+            view.FieldEditor.ScrollEditor(field, deltaX, deltaY);
+
+        public void OpenOptions(FormFieldState field, DisplayRect bounds) => view.FieldEditor.OpenOptions(field, bounds);
     }
 }
 
-// The live editor: a borderless text box or text area over the focused field, bound to its value both ways. Its text
-// takes the theme's font and colours, not the page's (a gap left to the Windows bring-up).
+// The live editor: a borderless text box or text area over the focused field, bound to its value both ways, whose text it
+// draws as the page does.
 internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
 {
-    private const int VkTab = 0x09;
-    private const int VkShift = 0x10;
-
     private TextBox? _box;
     private FormFieldState? _field;
     private bool _syncing;
 
+    // The selection the page had when the editor last took it: until the page has another, the user's own stays.
+    private (int Start, int End) _taken;
+
+    // Where the page has a text area's text, in CSS pixels, and the editor's first line there.
+    private float _scrollY;
+    private int _firstLine;
+    private float _line = 1;
+
     public void OpenEditor(FormFieldState field, FieldEditorPlacement placement)
     {
-        if (!ReferenceEquals(_field, field) || _box is null)
+        // Windows' EDIT hides its text, or not, for as long as it lives: a password shown by the page's own button needs another.
+        bool opened = !ReferenceEquals(_field, field) || _box is null || _box.IsPassword != placement.IsPassword;
+        if (opened)
         {
             Close();
             _field = field;
-            _box = placement.IsMultiLine ? new Textarea() : new TextBox { IsPassword = placement.IsPassword };
+            // The dot is the one the page paints.
+            _box = placement.IsMultiLine
+                ? new Textarea()
+                : new TextBox { IsPassword = placement.IsPassword, PasswordChar = '\u2022' };
             _box.Flat = true;
             _box.TextChanged += text =>
             {
-                if (!_syncing && view.Page is { } page && ReferenceEquals(_field, field))
-                    page.SetFieldValue(field, text);
+                if (_syncing || view.Page is not { } page || !ReferenceEquals(_field, field) || _box is not { } box)
+                    return;
+                bool edits = field.Value != text;
+                int caret = box.CaretIndex;
+                page.SetFieldValue(field, text, caret);
+                // What the page was told, not what it has: a selection its scripts made of the edit is newer.
+                if (edits)
+                    _taken = (caret, caret);
+                TellScroll();
+                view.Pump();
             };
-            _box.KeyInterceptor = key =>
+            // The text area scrolls itself after its caret, which the next key, its release or the pointer finds.
+            _box.HostKeyDown = key =>
             {
-                if (key != VkTab)
-                    return false;
-                view.EditorTab(InputState.IsKeyDown(VkShift));
+                TellState();
+                return view.EditorKeyDown(key);
+            };
+            _box.HostKeyUp = key =>
+            {
+                TellState();
+                view.ReleaseKey(key);
+            };
+            _box.HostPointer = input =>
+            {
+                TellState();
+                return view.EditorPointer(input);
+            };
+            _box.PasteInterceptor = text =>
+            {
+                _box?.InsertText(Pasted(text, placement.IsMultiLine));
                 return true;
             };
         }
+        TextBox box = _box!;
+        (int Start, int End) selection = (field.SelectionStart, field.SelectionEnd);
+        bool replaces = opened || box.Text != field.Value;
+        bool selects = replaces || selection != _taken;
         _syncing = true;
         try
         {
-            if (_box.Text != field.Value)
-                _box.Text = field.Value;
-            _box.Select(field.SelectionStart, field.SelectionEnd - field.SelectionStart);
+            if (box.Text != field.Value)
+                box.Text = field.Value;
+            // An input method composing at the caret would be cut off by setting the same selection again.
+            if (selects && box.SelectedRange != selection)
+                box.Select(selection.Start, selection.End - selection.Start);
+            _taken = selection;
         }
         finally
         {
             _syncing = false;
         }
-        view.AttachEditor(_box, placement);
-        _box.Focus();
+        // Asked first: an editor this one takes the place of loses the focus to the view.
+        bool takesFocus = view.HoldsFocus;
+        view.AttachEditor(box, field.Element, placement);
+        // A row of the editor is a line of the page.
+        _line = Math.Max(1, placement.LineHeight);
+        if (takesFocus)
+            box.Focus();
+        if (box is Textarea area && (replaces || placement.ScrollY != _scrollY))
+        {
+            area.ScrollToLine((int)Math.Round(placement.ScrollY / _line));
+            (_scrollY, _firstLine) = (placement.ScrollY, area.FirstLine);
+        }
+    }
+
+    // Text as Chrome pastes it: a text area takes its line breaks, a single line a space for each and none for the last.
+    internal static string Pasted(string text, bool isMultiLine)
+    {
+        text = WebView.LineFeeds(text);
+        return isMultiLine ? text : text.TrimEnd('\n').Replace('\n', ' ');
+    }
+
+    private void TellState()
+    {
+        TellSelection();
+        TellScroll();
+    }
+
+    // What the user selected, unless a script has given the field another text or selection since the editor took it.
+    private void TellSelection()
+    {
+        if (
+            _box is not { } box
+            || _field is not { } field
+            || view.Page is not { } page
+            || (field.SelectionStart, field.SelectionEnd) != _taken
+            || box.Text != field.Value
+        )
+            return;
+        (int start, int end) = box.SelectedRange;
+        if ((start, end) == _taken)
+            return;
+        page.SetFieldSelection(field, start, end);
+        _taken = (field.SelectionStart, field.SelectionEnd);
+    }
+
+    // Only a move of the editor's own: the page may stand between two lines, where the editor cannot.
+    private void TellScroll()
+    {
+        if (_box is not Textarea area || _field is not { } field || view.Page is not { } page || area.FirstLine == _firstLine)
+            return;
+        _firstLine = area.FirstLine;
+        _scrollY = page.SetFieldScroll(field, _firstLine * _line);
     }
 
     public void CloseEditor(FormFieldState field)
@@ -129,12 +271,30 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
             Close();
     }
 
+    public bool ScrollEditor(FormFieldState field, float deltaX, float deltaY)
+    {
+        if (!ReferenceEquals(_field, field) || _box is not Textarea area || !area.ScrollByLines(deltaY / LinePixels))
+            return false;
+        TellScroll();
+        return true;
+    }
+
+    // Three lines to a notch of the wheel, as the page's own 48 pixels (UX-1).
+    private const float LinePixels = 16;
+
+    public void OpenOptions(FormFieldState field, DisplayRect bounds) => view.OpenSelectPopup(field, view.ToControl(bounds));
+
     private void Close()
     {
         if (_box is { } box)
         {
+            TellSelection();
             view.DetachEditor(box);
-            box.Dispose();
+            // A page's input handler can close the editor from inside its EDIT's window procedure.
+            if (box.IsReportingChange)
+                view.Host.Post(box.Dispose);
+            else
+                box.Dispose();
         }
         _box = null;
         _field = null;

@@ -17,6 +17,12 @@ public enum WebPointerAction
 
     /// <summary>The wheel turned: <see cref="WebPointerEvent.DeltaX"/> and <see cref="WebPointerEvent.DeltaY"/> say how far.</summary>
     Wheel,
+
+    /// <summary>
+    /// The system took the pointer away while a button was down, as when a message box opens: the press, a drag or a
+    /// selection ends where it is, without a click. The position is not read.
+    /// </summary>
+    Cancel,
 }
 
 /// <summary>A pointer button.</summary>
@@ -61,7 +67,10 @@ public enum WebModifiers
 /// <param name="Y">The pointer's y.</param>
 /// <param name="Button">The button that went down or up, or the button held during a move.</param>
 /// <param name="Modifiers">The modifier keys held.</param>
-/// <param name="ClickCount">For a press: 1, or 2 and 3 for the second and third press of a double or triple click.</param>
+/// <param name="ClickCount">
+/// For a press: how many quick presses in a row it makes. The second one takes the word, the third and every later one
+/// the paragraph, and scripts read the number as <c>detail</c>.
+/// </param>
 public readonly record struct WebPointerEvent(
     WebPointerAction Action,
     float X,
@@ -78,7 +87,7 @@ public readonly record struct WebPointerEvent(
     public float DeltaY { get; init; }
 }
 
-/// <summary>A key press.</summary>
+/// <summary>A key press, or its release.</summary>
 /// <param name="Key">
 /// The key's DOM <c>key</c> value: <c>"Tab"</c>, <c>"Enter"</c>, <c>" "</c>, <c>"Escape"</c>, <c>"ArrowUp"</c>,
 /// <c>"ArrowDown"</c>, <c>"ArrowLeft"</c>, <c>"ArrowRight"</c>, <c>"PageUp"</c>, <c>"PageDown"</c>, <c>"Home"</c>,
@@ -86,7 +95,60 @@ public readonly record struct WebPointerEvent(
 /// arrives through <see cref="WebPage.DispatchTextInput"/>, not here.
 /// </param>
 /// <param name="Modifiers">The modifier keys held.</param>
-public readonly record struct WebKeyEvent(string Key, WebModifiers Modifiers = WebModifiers.None);
+public readonly record struct WebKeyEvent(string Key, WebModifiers Modifiers = WebModifiers.None)
+{
+    /// <summary>
+    /// The physical key's DOM <c>code</c> value, such as <c>"KeyA"</c>; null for the place a US keyboard has a letter, a digit
+    /// or a named key at.
+    /// </summary>
+    public string? Code { get; init; }
+
+    /// <summary>Whether the key is held down and this press repeats it.</summary>
+    public bool IsRepeat { get; init; }
+
+    /// <summary>
+    /// The number scripts read as <c>keyCode</c>: the key's Windows virtual-key code; null for that of a letter, a digit or
+    /// a named key.
+    /// </summary>
+    public int? KeyCode { get; init; }
+
+    internal static string CodeOf(string key) =>
+        key switch
+        {
+            " " => "Space",
+            "Shift" or "Control" or "Alt" or "Meta" => key + "Left",
+            [>= 'a' and <= 'z' or >= 'A' and <= 'Z'] => "Key" + char.ToUpperInvariant(key[0]),
+            [>= '0' and <= '9'] => "Digit" + key,
+            { Length: > 1 } => key,
+            _ => "",
+        };
+
+    // KeyboardEvent.keyCode: deprecated, and still what older code compares.
+    internal static int LegacyCodeOf(string key) =>
+        key switch
+        {
+            "Backspace" => 8,
+            "Tab" => 9,
+            "Enter" => 13,
+            "Shift" => 16,
+            "Control" => 17,
+            "Alt" => 18,
+            "Escape" => 27,
+            " " => 32,
+            "PageUp" => 33,
+            "PageDown" => 34,
+            "End" => 35,
+            "Home" => 36,
+            "ArrowLeft" => 37,
+            "ArrowUp" => 38,
+            "ArrowRight" => 39,
+            "ArrowDown" => 40,
+            "Delete" => 46,
+            [>= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9'] => char.ToUpperInvariant(key[0]),
+            ['F', >= '1' and <= '9'] => 111 + (key[1] - '0'),
+            _ => 0,
+        };
+}
 
 /// <summary>A link the user activated that leaves the page: the host decides whether and where to open it.</summary>
 public sealed class WebNavigationEventArgs : EventArgs
@@ -98,12 +160,14 @@ public sealed class WebNavigationEventArgs : EventArgs
         NewWindow = newWindow;
     }
 
-    /// <summary>The link's <c>href</c> as the document gives it.</summary>
+    /// <summary>The link's <c>href</c> as the document gives it, or the address a script gave.</summary>
     public string Href { get; }
 
     /// <summary>
     /// Where it leads: an absolute local path for a relative or <c>file:</c> link, with its <c>#fragment</c> when it has
-    /// one; the reference as written for any other scheme.
+    /// one; a web address as a browser writes it, its quotes and spaces escaped, or <c>about:blank</c> when it is none; the
+    /// reference as written for any other scheme. An empty address and one with a query alone lead to the page's own file,
+    /// or to <c>about:blank</c> for markup loaded without one.
     /// </summary>
     public string Location { get; }
 

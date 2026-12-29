@@ -21,8 +21,9 @@ public sealed class WebPageOptions
     public IResourceLoader ResourceLoader { get; init; } = LocalResourceLoader.Instance;
 
     /// <summary>
-    /// Gets the environment: the viewport in CSS pixels, the colour scheme, reduced motion and whether the pointer can
-    /// hover. Defaults to <see cref="CssMedia.Default"/>.
+    /// Gets the environment: the viewport in CSS pixels and its device scale, both until <see cref="WebPage.SetViewport"/>
+    /// gives others, the colour scheme, reduced motion and whether the pointer can hover. Defaults to
+    /// <see cref="CssMedia.Default"/>.
     /// </summary>
     public CssMedia Media { get; init; } = CssMedia.Default;
 
@@ -33,8 +34,8 @@ public sealed class WebPageOptions
     public ISvgRasterizer? SvgRasterizer { get; init; }
 
     /// <summary>
-    /// Gets the host's editor for the focused text field. Defaults to null: text arrives through
-    /// <see cref="WebPage.DispatchTextInput"/> and the page's own keys.
+    /// Gets the host's editor for the focused text field, which also shows a select's options. Defaults to null: text
+    /// arrives through <see cref="WebPage.DispatchTextInput"/> and the page's own keys, and a select opens no list.
     /// </summary>
     public IFieldEditorHost? FieldEditor { get; init; }
 
@@ -44,6 +45,29 @@ public sealed class WebPageOptions
     /// </summary>
     public DisplayColor SelectionColor { get; init; } = new(0.2f, 0.56f, 1f, 0.4f);
 
+    /// <summary>
+    /// Gets whether the page's scripts and handler attributes run. Defaults to true; when false each script is reported as
+    /// not run and the page is shown as its markup and style sheets make it.
+    /// </summary>
+    public bool RunsScripts { get; init; } = true;
+
+    /// <summary>
+    /// Gets whether the page's CSS animations and transitions run on the host's clock (<see cref="WebPage.NextWake"/> tells
+    /// when the next frame is due) and raise their events. Defaults to false: a transition's change shows at once and a
+    /// finite animation that fills forwards shows its end, so a frame does not depend on when it is drawn, as a capture
+    /// needs. <see cref="WebPage.PrefersReducedMotion"/> has the same effect.
+    /// </summary>
+    public bool RunsAnimations { get; init; }
+
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;
+
+    // Whether an exception that is no script's stops the scripts instead of reaching the host; null for the process's default.
+    internal bool? ContainsScriptFaults { get; init; }
+
+    // Whether a page without scripts of its own has an engine too, for a host that evaluates one in it.
+    internal bool KeepsScriptEngine { get; init; }
+
+    // What receives the scripts' console messages, for tests; null drops them.
+    internal Action<Darkraise.Scripting.ScriptConsoleLevel, string>? ScriptConsole { get; init; }
 }

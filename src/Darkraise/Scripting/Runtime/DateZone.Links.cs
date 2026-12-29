@@ -1,0 +1,120 @@
+using System.Collections.Frozen;
+
+namespace Darkraise.Scripting.Runtime;
+
+// The names that stand for another zone: resolvedOptions gives the name V8 has for them all, which is the old one of a zone
+// that was renamed, and a system may lack any of them.
+internal sealed partial class DateZone
+{
+    // The name V8 gives, then those it stands for.
+    private static readonly string[][] s_links =
+    [
+        .. new[]
+        {
+            "Africa/Asmera Africa/Asmara",
+            "Africa/Bamako Africa/Timbuktu",
+            "Africa/Cairo Egypt",
+            "Africa/Tripoli Libya",
+            "America/Adak US/Aleutian America/Atka",
+            "America/Anchorage US/Alaska",
+            "America/Buenos_Aires America/Argentina/Buenos_Aires",
+            "America/Catamarca America/Argentina/Catamarca America/Argentina/ComodRivadavia",
+            "America/Chicago CST6CDT US/Central",
+            "America/Coral_Harbour America/Atikokan",
+            "America/Cordoba America/Argentina/Cordoba America/Rosario",
+            "America/Denver MST7MDT Navajo US/Mountain America/Shiprock",
+            "America/Detroit US/Michigan",
+            "America/Edmonton Canada/Mountain America/Yellowknife",
+            "America/Godthab America/Nuuk",
+            "America/Halifax Canada/Atlantic",
+            "America/Havana Cuba",
+            "America/Indiana/Knox US/Indiana-Starke America/Knox_IN",
+            "America/Indianapolis America/Indiana/Indianapolis US/East-Indiana America/Fort_Wayne",
+            "America/Iqaluit America/Pangnirtung",
+            "America/Jamaica Jamaica",
+            "America/Jujuy America/Argentina/Jujuy",
+            "America/Los_Angeles US/Pacific PST8PDT US/Pacific-New",
+            "America/Louisville America/Kentucky/Louisville",
+            "America/Manaus Brazil/West",
+            "America/Mazatlan Mexico/BajaSur",
+            "America/Mendoza America/Argentina/Mendoza",
+            "America/Mexico_City Mexico/General",
+            "America/New_York EST5EDT US/Eastern",
+            "America/Noronha Brazil/DeNoronha",
+            "America/Panama EST",
+            "America/Phoenix MST US/Arizona",
+            "America/Regina Canada/Saskatchewan",
+            "America/Rio_Branco Brazil/Acre America/Porto_Acre",
+            "America/Santiago Chile/Continental",
+            "America/Sao_Paulo Brazil/East",
+            "America/St_Johns Canada/Newfoundland",
+            "America/St_Thomas America/Virgin",
+            "America/Tijuana Mexico/BajaNorte America/Ensenada America/Santa_Isabel",
+            "America/Toronto Canada/Eastern America/Montreal America/Nipigon America/Thunder_Bay",
+            "America/Vancouver Canada/Pacific",
+            "America/Whitehorse Canada/Yukon",
+            "America/Winnipeg Canada/Central America/Rainy_River",
+            "Antarctica/McMurdo Antarctica/South_Pole",
+            "Arctic/Longyearbyen Atlantic/Jan_Mayen",
+            "Asia/Ashgabat Asia/Ashkhabad",
+            "Asia/Calcutta Asia/Kolkata",
+            "Asia/Dhaka Asia/Dacca",
+            "Asia/Hong_Kong Hongkong",
+            "Asia/Jerusalem Israel Asia/Tel_Aviv",
+            "Asia/Katmandu Asia/Kathmandu",
+            "Asia/Macau Asia/Macao",
+            "Asia/Makassar Asia/Ujung_Pandang",
+            "Asia/Nicosia Europe/Nicosia",
+            "Asia/Rangoon Asia/Yangon",
+            "Asia/Saigon Asia/Ho_Chi_Minh",
+            "Asia/Seoul ROK",
+            "Asia/Shanghai PRC Asia/Chongqing Asia/Harbin Asia/Chungking",
+            "Asia/Singapore Singapore",
+            "Asia/Taipei ROC",
+            "Asia/Tehran Iran",
+            "Asia/Thimphu Asia/Thimbu",
+            "Asia/Tokyo Japan",
+            "Asia/Ulaanbaatar Asia/Choibalsan Asia/Ulan_Bator",
+            "Asia/Urumqi Asia/Kashgar",
+            "Atlantic/Faeroe Atlantic/Faroe",
+            "Atlantic/Reykjavik Iceland",
+            "Australia/Adelaide Australia/South",
+            "Australia/Brisbane Australia/Queensland",
+            "Australia/Broken_Hill Australia/Yancowinna",
+            "Australia/Darwin Australia/North",
+            "Australia/Hobart Australia/Tasmania Australia/Currie",
+            "Australia/Lord_Howe Australia/LHI",
+            "Australia/Melbourne Australia/Victoria",
+            "Australia/Perth Australia/West",
+            "Australia/Sydney Australia/ACT Australia/NSW Australia/Canberra",
+            "Europe/Athens EET",
+            "Europe/Brussels CET MET",
+            "Europe/Chisinau Europe/Tiraspol",
+            "Europe/Dublin Eire",
+            "Europe/Istanbul Turkey Asia/Istanbul",
+            "Europe/Kiev Europe/Kyiv Europe/Uzhgorod Europe/Zaporozhye",
+            "Europe/Lisbon Portugal WET",
+            "Europe/London GB GB-Eire Europe/Belfast",
+            "Europe/Moscow W-SU",
+            "Europe/Warsaw Poland",
+            "Pacific/Auckland NZ",
+            "Pacific/Chatham NZ-CHAT",
+            "Pacific/Easter Chile/EasterIsland",
+            "Pacific/Enderbury Pacific/Kanton",
+            "Pacific/Honolulu US/Hawaii Pacific/Johnston HST",
+            "Pacific/Kwajalein Kwajalein",
+            "Pacific/Pago_Pago US/Samoa Pacific/Samoa",
+            "Pacific/Ponape Pacific/Pohnpei",
+            "Pacific/Truk Pacific/Chuuk Pacific/Yap",
+            "UTC Etc/GMT Etc/UTC GMT Etc/GMT+0 Etc/GMT-0 Etc/GMT0 Etc/Greenwich Etc/UCT Etc/Universal Etc/Zulu GMT+0 GMT-0 GMT0 Greenwich UCT Universal Zulu",
+        }.Select(line => line.Split((char)32)),
+    ];
+
+    private static readonly FrozenDictionary<string, string[]> s_linksByName = s_links
+        .SelectMany(names => names, (names, name) => KeyValuePair.Create(name, names))
+        .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+    private static string Canonical(string name) => s_linksByName.TryGetValue(name, out string[]? names) ? names[0] : name;
+
+    private static bool IsUtcName(string name) => Canonical(name) == "UTC";
+}

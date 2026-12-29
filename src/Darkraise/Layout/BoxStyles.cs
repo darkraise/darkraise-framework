@@ -19,11 +19,17 @@ internal static class BoxStyles
     internal static readonly CssProperty OverflowX = P("overflow-x");
     internal static readonly CssProperty OverflowY = P("overflow-y");
     internal static readonly CssProperty Content = P("content");
+    internal static readonly CssProperty CounterReset = P("counter-reset");
+    internal static readonly CssProperty CounterIncrement = P("counter-increment");
+    internal static readonly CssProperty CounterSet = P("counter-set");
+    internal static readonly CssProperty Quotes = P("quotes");
     internal static readonly CssProperty FontFamily = P("font-family");
     internal static readonly CssProperty FontWeight = P("font-weight");
     internal static readonly CssProperty FontStyle = P("font-style");
     internal static readonly CssProperty LineHeight = P("line-height");
-    internal static readonly CssProperty WhiteSpace = P("white-space");
+    internal static readonly CssProperty WhiteSpaceCollapse = P("white-space-collapse");
+    internal static readonly CssProperty TextWrapMode = P("text-wrap-mode");
+    internal static readonly CssProperty TextWrapStyle = P("text-wrap-style");
     internal static readonly CssProperty TextAlign = P("text-align");
     internal static readonly CssProperty TextIndent = P("text-indent");
     internal static readonly CssProperty TextTransform = P("text-transform");
@@ -64,8 +70,10 @@ internal static class BoxStyles
     internal static readonly CssProperty GridColumnEnd = P("grid-column-end");
     internal static readonly CssProperty GridRowStart = P("grid-row-start");
     internal static readonly CssProperty GridRowEnd = P("grid-row-end");
+    internal static readonly CssProperty Appearance = P("appearance");
     internal static readonly CssProperty BorderCollapse = P("border-collapse");
     internal static readonly CssProperty BorderSpacing = P("border-spacing");
+    internal static readonly CssProperty TableLayout = P("table-layout");
     internal static readonly CssProperty CaptionSide = P("caption-side");
 
     private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
@@ -79,25 +87,65 @@ internal static class BoxStyles
 
     private static CssProperty[] Sides(string pattern) => [.. SideNames.Select(side => P(string.Format(null, pattern, side)))];
 
-    // Lengths become layout units of 1/64 px, truncated and clamped to their 32-bit range, as Chrome stores them.
-    internal static float Snap(double value) =>
-        (float)(Math.Truncate(Math.Clamp(value * 64, -MaxLayoutUnit, MaxLayoutUnit)) / 64);
+    internal static bool WrapsText(this ComputedStyle style) => style.Keyword(TextWrapMode) == "wrap";
+
+    internal static bool CollapsesSpaces(this ComputedStyle style) =>
+        style.Keyword(WhiteSpaceCollapse) is "collapse" or "preserve-breaks";
+
+    internal static bool KeepsNewlines(this ComputedStyle style) => style.Keyword(WhiteSpaceCollapse) != "collapse";
+
+    // Lengths become layout units of 1/64 device pixel, truncated and clamped to their 32-bit range, as Chrome stores them.
+    internal static float Snap(this ComputedStyle style, double value) => Snap(value, style.Lengths.DevicePixelRatio);
+
+    // A little is added for what the division by the ratio lost in the value.
+    internal static float Snap(double value, double devicePixelRatio) =>
+        devicePixelRatio == 1
+            ? (float)(Math.Truncate(Math.Clamp(value * 64, -MaxLayoutUnit, MaxLayoutUnit)) / 64)
+            : (float)(
+                Math.Truncate(Math.Clamp(value * devicePixelRatio * 64 + 0.01, -MaxLayoutUnit, MaxLayoutUnit))
+                / 64
+                / devicePixelRatio
+            );
 
     private const double MaxLayoutUnit = int.MaxValue;
 
     internal static string Keyword(this ComputedStyle style, CssProperty property) =>
         style.Get(property) is CssKeyword keyword ? keyword.Name : "";
 
+    // Where align-content puts the content of a block container or a table cell, by its name in vertical-align: null for normal.
+    // Space around the content centres it, and stretching or parting it does nothing (CSS Box Alignment 3 §5.3).
+    internal static string? BlockAlignment(this ComputedStyle style)
+    {
+        string value = style.Keyword(AlignContent);
+        return value[(value.LastIndexOf(' ') + 1)..] switch
+        {
+            "" or "normal" => null,
+            "center" or "space-around" or "space-evenly" => "middle",
+            "end" or "flex-end" => "bottom",
+            "baseline" => "baseline",
+            _ => "top",
+        };
+    }
+
+    // How much of a line's free width lies before a form field's text.
+    internal static float FieldAlign(this ComputedStyle style) =>
+        style.Keyword(TextAlign) switch
+        {
+            "center" or "-webkit-center" => 0.5f,
+            "right" or "end" or "-webkit-right" => 1,
+            _ => 0,
+        };
+
     // A length or percentage, a percentage of the basis (0 without one); a keyword is 0.
     internal static float Length(this ComputedStyle style, CssProperty property, float? basis) =>
         style.Get(property) is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
-            ? Snap(numeric.Resolve(style.Lengths, basis ?? 0))
+            ? style.Snap(numeric.Resolve(style.Lengths, basis ?? 0))
             : 0;
 
     // Null for auto, none, a keyword or a percentage without a basis.
     internal static float? LengthOrNull(this ComputedStyle style, CssProperty property, float? basis) =>
         style.Get(property) is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
-            ? Snap(numeric.Resolve(style.Lengths, basis ?? 0))
+            ? style.Snap(numeric.Resolve(style.Lengths, basis ?? 0))
             : null;
 
     // A size that asks for the box's content size (CSS Sizing 3 §3.1), which LengthOrNull leaves out.
@@ -110,10 +158,27 @@ internal static class BoxStyles
     internal static bool HasPercentHeight(this ComputedStyle style) =>
         style.HasPercent(Height) || style.HasPercent(MinHeight) || style.HasPercent(MaxHeight);
 
+    // Whether a percentage of a grid's height sizes one of its rows.
+    internal static bool HasPercentRow(this ComputedStyle style) =>
+        HoldsPercent(style.Get(GridTemplateRows)) || HoldsPercent(style.Get(GridAutoRows));
+
+    private static bool HoldsPercent(CssValue? value) =>
+        value switch
+        {
+            CssNumeric numeric => numeric.HasPercent,
+            CssValueList list => list.Items.Any(HoldsPercent),
+            CssFunctionValue function => function.Arguments.Any(HoldsPercent),
+            _ => false,
+        };
+
     internal static bool IsAuto(this ComputedStyle style, CssProperty property) => style.Get(property) is CssKeyword;
 
     internal static BoxEdges BorderWidths(this ComputedStyle style) =>
-        new(style.Length(Borders[0], 0), style.Length(Borders[1], 0), style.Length(Borders[2], 0), style.Length(Borders[3], 0));
+        new(style.LineWidth(Borders[0]), style.LineWidth(Borders[1]), style.LineWidth(Borders[2]), style.LineWidth(Borders[3]));
+
+    // A border's or an outline's width: whole device pixels, which layout units would cut short at a scale such as 1.25.
+    internal static float LineWidth(this ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssNumeric width ? (float)width.Resolve(style.Lengths, 0) : 0;
 
     internal static string BorderStyle(this ComputedStyle style, int side) => style.Keyword(BorderStyles[side]);
 
@@ -155,6 +220,25 @@ internal static class BoxStyles
         return null;
     }
 
+    // The size of a content box on one axis that an aspect ratio, as that axis over the other, makes of its size on the other
+    // axis: a ratio is one of border boxes under box-sizing, but with auto always of content boxes (CSS Sizing 4 §4.1).
+    internal static float Transfer(this ComputedStyle style, float size, double ratio, float bp, float otherBp) =>
+        Math.Max(
+            0,
+            style.Snap(
+                RatioSlack
+                    + (
+                        style.IsBorderBox()
+                        && style.Get(AspectRatio) is not (CssKeyword or CssValueList { Separator: CssSeparator.Space })
+                            ? (size + otherBp) * ratio - bp
+                            : size * ratio
+                    )
+            )
+        );
+
+    // What a division loses is much less than a layout unit, and must not cost one.
+    private const double RatioSlack = 1.0 / 8192;
+
     internal static bool IsLineClamped(this ComputedStyle style, out int lines)
     {
         lines = style.Get(LineClamp) is CssNumericLiteral { Value: var n } ? (int)n : 0;
@@ -172,7 +256,7 @@ internal static class BoxStyles
 
     // A gap's used value: normal is 0 in flex layout, and a percentage without a basis resolves against 0.
     internal static float Gap(this ComputedStyle style, CssProperty property, float? basis) =>
-        style.Get(property) is CssNumeric numeric ? Snap(numeric.Resolve(style.Lengths, basis ?? 0)) : 0;
+        style.Get(property) is CssNumeric numeric ? style.Snap(numeric.Resolve(style.Lengths, basis ?? 0)) : 0;
 
     internal static bool HasTextDecoration(this ComputedStyle style) => style.Keyword(TextDecorationLine) != "none";
 }
