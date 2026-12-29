@@ -249,7 +249,7 @@ Session 1: phase 1 · Session 2: phase 2 · from session 3 on: one wave after an
 
 Refreshed 2026-12-23 against the code. Each row names the wave that closes it.
 
-**2026-12-29, what is still open of the rows below:** `RawPreviews` identifies each preview under the full limits (DNG row), the time of a WebP animation wraps past 2^31 ms (row 12), and JBIG2's bound stays by decision. Wave C's other rows were fixed or dropped with evidence in `2026-12-24-0110-codec-hardening`, which also names the few WebP rows that were not looked at again; the EPUB rows, XPath `lang()`, the turned thumbnails and row 7 are closed.
+**2026-12-29, what is still open of the rows below:** nothing but JBIG2's bound, which stays by decision; the DNG preview row is fixed, and the wrap of WebP's animation time does no harm. Wave C's other rows were fixed or dropped with evidence in `2026-12-24-0110-codec-hardening`, which also names the few WebP rows that were not looked at again; the EPUB rows, XPath `lang()`, the turned thumbnails and row 7 are closed.
 
 **Now, with the TIFF branch**
 - Fuzz findings `pnm-decode` `crash-454ee76a72fb` and `avif-encode` `crash-a4f8d252ab67`: fixes in the checkout, to be committed with their repros and proved by the branch's nightly.
