@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Transcoding`: `MediaTranscoder.Convert` makes a media file with other codecs, sizes or another container, `WriteLadder` an HLS
+  and DASH stream of several sizes whose segments begin at the same pictures, and `ReadPoster` one picture of a video. README
+  `src/Darkraise/Transcoding/README.md`.
+- `MediaTrack.Color` has what MP4, Matroska and WebM files say of the colours of a video, and the files that are written say it too. Frames
+  have it where the packets do not say it, so that HDR in VP9 is known as such; HLS playlists tell players of HDR.
 - `Darkraise.Audio` decodes FLAC, MP3 (and layers I and II) and Opus on any system, and the sound of Ogg, MP4, Matroska, WebM and
   MPEG transport streams. `AudioPacketDecoder` decodes the packets of a `MediaTrack`. Fuzz target `sound-decode`.
 - `Darkraise.Audio.Aac`: `WithAac()` on an `AudioDecoderRegistry` also decodes AAC (low complexity, and high efficiency in both

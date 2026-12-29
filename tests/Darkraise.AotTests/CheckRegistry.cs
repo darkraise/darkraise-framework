@@ -48,6 +48,7 @@ internal static class CheckRegistry
         OcrChecks.Register(checks);
         MediaChecks.Register(checks);
         VideoChecks.Register(checks);
+        TranscodingChecks.Register(checks);
         ArchivesChecks.Register(checks);
         LayoutChecks.Register(checks);
         GraphicsChecks.Register(checks);
