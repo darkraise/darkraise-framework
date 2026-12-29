@@ -96,6 +96,25 @@ public sealed class StrokeTests
         Assert.Equal(even.Points.ToArray(), odd.Points.ToArray());
     }
 
+    [Theory]
+    [InlineData(LineCap.Butt)]
+    [InlineData(LineCap.Round)]
+    [InlineData(LineCap.Square)]
+    public void A_line_is_drawn_the_same_whether_another_follows_it(LineCap cap)
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(3, 4);
+        builder.LineTo(20, 9);
+        var stroke = new Stroke(2) { Cap = cap };
+        GraphicsPath alone = stroke.GetOutline(builder.ToPath(), Matrix3x2D.Identity);
+        builder.MoveTo(40, 4);
+        builder.LineTo(60, 9);
+
+        GraphicsPath both = stroke.GetOutline(builder.ToPath(), Matrix3x2D.Identity);
+
+        Assert.Equal(alone.Points.ToArray(), both.Points[..alone.Points.Length].ToArray());
+    }
+
     [Fact]
     public void Dashes_of_zeros_are_a_solid_line()
     {

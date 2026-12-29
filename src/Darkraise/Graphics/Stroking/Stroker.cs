@@ -80,7 +80,7 @@ internal sealed class Stroker
             switch (verbs[i])
             {
                 case PathVerb.Move:
-                    MoveTo(p[0]);
+                    MoveTo(p[0], lastIsLine);
                     break;
                 case PathVerb.Line when _segments >= 0:
                     if (i >= stillUntil || p[0] != still)
@@ -148,10 +148,12 @@ internal sealed class Stroker
         return verbs.Length;
     }
 
-    private void MoveTo(Vector to)
+    // Skia takes the last segment for a line only at the end of the path, so that a cap there has other points than one
+    // before it: a dash would be drawn a little differently where a hidden one after it is left out.
+    private void MoveTo(Vector to, bool lastIsLine)
     {
         if (_segments > 0)
-            FinishContour(close: false, currentIsLine: false);
+            FinishContour(close: false, lastIsLine);
         _segments = 0;
         _firstPoint = to;
         _previousPoint = to;
