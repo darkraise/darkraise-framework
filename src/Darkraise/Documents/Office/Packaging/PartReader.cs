@@ -131,9 +131,12 @@ internal sealed class PartReader : IDisposable
     }
 
     /// <summary>The value of an attribute, with or without the namespace of its element.</summary>
-    internal string? Get(string name) => _xml.GetAttribute(name) ?? _xml.GetAttribute(name, _xml.NamespaceURI);
+    internal string? Get(string name) => Clean(_xml.GetAttribute(name) ?? _xml.GetAttribute(name, _xml.NamespaceURI));
 
-    internal string? Get(string name, string space) => _xml.GetAttribute(name, space);
+    internal string? Get(string name, string space) => Clean(_xml.GetAttribute(name, space));
+
+    // Damaged files refer to characters that XML does not have, and that no new file could hold.
+    private static string? Clean(string? value) => value is null ? null : PartWriter.Clean(value);
 
     /// <summary>The name of a relationship, for example that of <c>r:id</c>.</summary>
     internal string? GetRelation(string name) =>
@@ -205,7 +208,7 @@ internal sealed class PartReader : IDisposable
             }
         }
 
-        return longer?.ToString() ?? text;
+        return PartWriter.Clean(longer?.ToString() ?? text);
     }
 
     /// <summary>

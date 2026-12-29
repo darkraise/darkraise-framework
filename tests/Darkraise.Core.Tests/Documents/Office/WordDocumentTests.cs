@@ -310,4 +310,18 @@ public sealed class WordDocumentTests
         );
         Assert.Contains("<img", document.ToHtml());
     }
+
+    [Fact]
+    public void Characters_that_XML_does_not_have_are_left_out()
+    {
+        using WordDocument document = Open(
+            "<w:p><w:bookmarkStart w:id=\"1\" w:name=\"he&#x1;re\"/><w:r><w:t>a&#2;b&#xFFFE;</w:t><w:t> 😀</w:t></w:r></w:p>"
+                + "<w:p><w:r><w:t>&#3;</w:t></w:r></w:p>"
+        );
+        Assert.Equal("ab 😀", document.GetText().TrimEnd('\n'));
+        Assert.Contains("\"bookmark-here\"", document.ToHtml());
+
+        using WordDocument again = WordDocument.Open(Source(Save(document.Save)));
+        Assert.Equal(document.GetText(), again.GetText());
+    }
 }
