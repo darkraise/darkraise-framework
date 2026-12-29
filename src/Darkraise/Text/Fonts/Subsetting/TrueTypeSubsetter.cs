@@ -217,7 +217,7 @@ internal static class TrueTypeSubsetter
             bool hasBearing = !isVaried && 2L * (Math.Min(pairs, glyphs[i] + 1) + glyphs[i] + 1) <= held;
             metrics.WriteUInt16(
                 hasBearing ? Round(font.GetLeftSideBearing(glyphs[i]))
-                : ends[i] > start ? BinaryPrimitives.ReadInt16BigEndian(outlines[(start + 2)..])
+                : ends[i] - start >= GlyphHeaderBytes ? BinaryPrimitives.ReadInt16BigEndian(outlines[(start + 2)..])
                 : 0
             );
         }

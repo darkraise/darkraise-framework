@@ -190,6 +190,19 @@ public sealed class FontSubsetterTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(9)]
+    public void A_glyph_cut_short_without_metrics_is_put_in(int length)
+    {
+        FontInstance font = Load(new SfntBuilder().Glyphs([], new byte[length]).Remove("hmtx"));
+
+        FontSubset subset = FontSubsetter.Create(font, [1], Token);
+
+        Assert.Contains((ushort)1, subset.Glyphs);
+    }
+
     [Fact]
     public void A_damaged_glyph_is_named()
     {
