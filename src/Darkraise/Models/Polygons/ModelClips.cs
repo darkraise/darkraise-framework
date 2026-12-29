@@ -91,12 +91,14 @@ internal static class ModelClips
     /// <param name="wanted">The names of the clips, or <see cref="All"/>.</param>
     /// <param name="limits">The limits to hold.</param>
     /// <param name="cancellationToken">Stops the work.</param>
+    /// <param name="apart">The nodes that stand elsewhere than the bones at rest, which a clip has there without moving them.</param>
     public static PolygonClip[] Open(
         Model model,
         ModelBones? bones,
         IReadOnlyList<string> wanted,
         PolygonLimits limits,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool[]? apart = null
     )
     {
         if (wanted.Count == 0)
@@ -122,7 +124,7 @@ internal static class ModelClips
         for (int i = 0; i < plans.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            plans[i] = Plan.Of(model, bones, model.Animations[taken[i]]);
+            plans[i] = Plan.Of(model, bones, model.Animations[taken[i]], apart);
             limits.CheckFrames(plans[i].Frames, names[taken[i]]);
             boneFrames += plans[i].Frames * plans[i].Moved.Length;
             limits.CheckBoneFrames(boneFrames);
@@ -215,7 +217,7 @@ internal static class ModelClips
     /// <param name="Rate">Its frames a second.</param>
     /// <param name="Frames">How many it has.</param>
     /// <param name="From">The second of the first.</param>
-    /// <param name="Moved">The numbers of the bones that something moves which the bone above does not hang on.</param>
+    /// <param name="Moved">The numbers of the bones that something moves which the bone above does not hang on, or that stand elsewhere than at rest.</param>
     /// <param name="Channels">For each node that moves its channels.</param>
     private sealed record Plan(
         double Rate,
@@ -225,7 +227,7 @@ internal static class ModelClips
         List<(int Node, List<AnimationChannel> Channels)> Channels
     )
     {
-        public static Plan Of(Model model, ModelBones bones, ModelAnimation clip)
+        public static Plan Of(Model model, ModelBones bones, ModelAnimation clip, bool[]? apart)
         {
             var span = ClipSpan.Of(clip);
             double rate = Math.Min(clip.FramesPerSecond().Rate, PolygonClip.MostRate);
@@ -260,7 +262,7 @@ internal static class ModelClips
                 int above = bones.Bones[bone].Parent < 0 ? -1 : bones.Node(bones.Bones[bone].Parent);
                 for (int node = bones.Node(bone); node >= 0 && node != above; node = bones.ParentOf(node))
                 {
-                    if (channels.ContainsKey(node))
+                    if (channels.ContainsKey(node) || apart?[node] == true)
                         return true;
                 }
 

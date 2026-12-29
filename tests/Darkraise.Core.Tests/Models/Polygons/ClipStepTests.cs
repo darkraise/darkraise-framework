@@ -95,7 +95,7 @@ public sealed class ClipStepTests
     public void BonesThatPointOtherwiseAtRest_AreTold()
     {
         Model bent = Model(Step());
-        bent = Changed(bent, Toe, node => Like(node, rest: Bent(node)));
+        bent = Rebound(Changed(bent, Toe, node => Like(node, rest: Bent(node))));
         var work = new PolygonWork(Open(Model()));
 
         work.Do(new ClipStep(Source(bent), "walk", ClipWay.AsItIs));
@@ -343,6 +343,29 @@ public sealed class ClipStepTests
             node,
             one => Like(one, rest: one.Rest!.Value with { Translation = one.Rest!.Value.Translation + new Vector3(0, by, 0) })
         );
+
+    /// <summary>With its skin bound to the bones as its nodes have them now: this is how it rests.</summary>
+    private static Model Rebound(Model model) =>
+        new()
+        {
+            Nodes = model.Nodes,
+            SceneRoots = model.SceneRoots,
+            Meshes = model.Meshes,
+            Skins =
+            [
+                .. model.Skins.Select(skin => new ModelSkin
+                {
+                    Joints = skin.Joints,
+                    InverseBindMatrices =
+                    [
+                        .. skin.Joints.Select(joint =>
+                            Matrix4x4.Invert(model.WorldTransform(joint), out Matrix4x4 back) ? back : default
+                        ),
+                    ],
+                }),
+            ],
+            Animations = model.Animations,
+        };
 
     private static ModelNode Like(ModelNode node, string? name = null, NodeTransform? rest = null, bool isBare = false) =>
         new()

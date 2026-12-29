@@ -13,6 +13,7 @@ public static class PolygonFormat
         "name",
         "model",
         "apart",
+        "bound",
         "leave",
         "points",
         "sizes",
@@ -52,7 +53,7 @@ public static class PolygonFormat
     ];
 
     // What only a file that opens a model has.
-    internal static readonly string[] ModelKeys = ["apart", "leave"];
+    internal static readonly string[] ModelKeys = ["apart", "bound", "leave"];
     internal static readonly string[] MaterialKeys = ["name", "colour"];
     internal static readonly string[] LayerKeys = ["name", "values"];
     internal static readonly string[] MarkKeys = ["name", "faces"];
@@ -236,6 +237,8 @@ public static class PolygonFormat
           apart          true or false: whether every vertex of the model stays a point of its own until a step joins them. A
                          model's vertices lie apart along the borders of its pictures, so that its pieces are then those of
                          the pictures and not of the shape; false when missing, and points on one place are one
+          bound          true or false: whether a model with bones stands as its skin was bound to them, and not as its file shows
+                         it, which may be in the middle of a movement; false when missing
           leave          names of meshes of the model, or of their nodes, that stay out; none when missing
           points         three numbers a point: x, y, z
           sizes          the number of corners of each face

@@ -127,6 +127,9 @@ public static class PolygonModel
 
         // Null for a model without bones. Then for each vertex that became a point, or part of one, that point and its weights.
         private ModelBones? _bones;
+
+        // The nodes that a clip has elsewhere than they were bound, though it does not move them; null when none is.
+        private bool[]? _apart;
         private readonly Dictionary<int, int[]> _boneOfJoint = [];
         private readonly List<(int Point, JointInfluences Weights)> _weights = [];
         private readonly SkinMix _mix = new();
@@ -172,7 +175,7 @@ public static class PolygonModel
                         Armature = _bones.Armature,
                         Weights = WeightsOfPoints(),
                     },
-                Clips = ModelClips.Open(model, _bones, options.Clips, limits, cancellation),
+                Clips = ModelClips.Open(model, _bones, options.Clips, limits, cancellation, _apart),
             };
         }
 
@@ -183,7 +186,7 @@ public static class PolygonModel
                 throw new MalformedFileException(
                     $"the model draws no mesh of the name '{options.Leave[missing]}', which is to stay out"
                 );
-            Matrix4x4[] world = EditTools.RestWorld(model);
+            Matrix4x4[] world = options.Bound ? BoundPose.World(model, out _apart) : EditTools.RestWorld(model);
             var drawn = new List<Drawn>();
             long corners = 0;
             int meshes = 0;

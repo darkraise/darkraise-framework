@@ -13,6 +13,12 @@ public sealed record PolygonModelOptions
     /// </summary>
     public bool Apart { get; init; }
 
+    /// <summary>
+    /// Whether the model stands as its skins were bound to its bones, and not as its file shows it, which may be in the middle of a
+    /// movement. Its clips are the same either way.
+    /// </summary>
+    public bool Bound { get; init; }
+
     /// <summary>The meshes of the model that stay out, each by the name of its node or its own.</summary>
     public IReadOnlyList<string> Leave { get; init; } = [];
 

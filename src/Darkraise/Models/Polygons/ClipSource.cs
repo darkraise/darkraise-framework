@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Darkraise.Imaging;
-using Darkraise.Models.Editing;
 
 namespace Darkraise.Models.Polygons;
 
@@ -44,7 +43,7 @@ public sealed record ClipSource(string File, PolygonSkin Skin, PolygonClip Clip)
         ArgumentNullException.ThrowIfNull(file);
         limits ??= PolygonLimits.Default;
         string name = NameIn(ModelClips.Names(model), clip);
-        Matrix4x4[] world = EditTools.RestWorld(model);
+        Matrix4x4[] world = BoundPose.World(model, out bool[]? apart);
         int[] skins = [.. Enumerable.Range(0, model.Skins.Count).Where(skin => model.Nodes.Any(node => node.Skin == skin))];
         ModelBones bones =
             skins.Length > 0 && ModelBones.Find(model, skins, world, limits) is { Bones.Count: > 0 } found
@@ -60,7 +59,7 @@ public sealed record ClipSource(string File, PolygonSkin Skin, PolygonClip Clip)
                 Armature = bones.Armature,
                 Weights = default,
             },
-            ModelClips.Open(model, bones, [name], limits, cancellationToken)[0]
+            ModelClips.Open(model, bones, [name], limits, cancellationToken, apart)[0]
         )
         {
             IsRestKnown = skins.Length > 0,

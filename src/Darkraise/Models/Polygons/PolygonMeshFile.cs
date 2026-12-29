@@ -401,6 +401,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         string path = PathOf(node, folder, "model");
         string given = node.String();
         bool apart = root.Find("apart") is FileNode flag && flag.Flag();
+        bool bound = root.Find("bound") is FileNode rest && rest.Flag();
         FileNode[] left = root.Find("leave")?.Items(limits.MaxNodes) ?? [];
         string[] leave = [.. left.Select(one => one.String())];
         FileNode[] wished = root.Find("clips")?.Items(limits.MaxClips) ?? [];
@@ -408,6 +409,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         var opening = new PolygonModelOptions
         {
             Apart = apart,
+            Bound = bound,
             Leave = leave,
             Clips = clips,
         };
