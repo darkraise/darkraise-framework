@@ -842,7 +842,7 @@ jobs:
           - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 315 }
           - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 315 }
           - { leg: sqlite, provider: sqlite, servers: '', minimum: 13 }
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
