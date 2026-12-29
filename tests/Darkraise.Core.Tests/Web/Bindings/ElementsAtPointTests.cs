@@ -36,6 +36,32 @@ public class ElementsAtPointTests
     }
 
     [Fact]
+    public void No_row_of_a_table_is_at_a_point()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>body{margin:0;font:16px/20px WebBox}</style><div id=t style='display:table;border-spacing:20px'>"
+                + "<div style='display:table-row-group'><div id=r style='display:table-row;background:red'>"
+                + "<div id=c style='display:table-cell'>xxx</div><div style='display:table-cell'>yyy</div></div></div></div>",
+            Script
+        );
+        Assert.Equal("c c,t,BODY,HTML t t,BODY,HTML", page.Eval("at(25, 25) + ' ' + at(75, 25)"));
+    }
+
+    [Theory]
+    [InlineData("$('a').style.pointerEvents = 'none'", "BODY,HTML")]
+    [InlineData("$('a').style.visibility = 'hidden'", "BODY,HTML")]
+    [InlineData("$('a').style.transform = 'translate(50px)'", "BODY,HTML")]
+    [InlineData("$('box').style.top = 0", "in,box,a,BODY,HTML")]
+    [InlineData("$('box').style.cssText = 'top:0;z-index:-1'", "a,BODY,in,box,HTML")]
+    public void A_shown_frame_is_not_asked_after_a_change(string source, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        Assert.Equal("a,BODY,HTML", page.Eval("document.elementsFromPoint(2, 5).map(n)"));
+        page.Settle();
+        Assert.Equal(expected, page.Eval($"({source}, document.elementsFromPoint(2, 5).map(n))"));
+    }
+
+    [Fact]
     public void A_modal_dialog_covers_the_page()
     {
         using Scripted.Page page = Scripted.Open(
