@@ -132,7 +132,8 @@
       "history", "URL", "URLSearchParams", "AbortController", "AbortSignal", "IntersectionObserver", "ResizeObserver",
       "Blob", "File", "FileReader", "FormData",
       "MutationObserver",
-      "CSS", "requestIdleCallback", "cancelIdleCallback", "crypto"
+      "CSS", "requestIdleCallback", "cancelIdleCallback", "crypto",
+      "confirm", "prompt", "open", "print", "getSelection", "Selection", "Range"
     ],
     "domMembers": [
       "document", "innerWidth", "innerHeight", "devicePixelRatio", "scrollX", "scrollY", "scrollTo", "scrollBy",
@@ -172,7 +173,13 @@
       "attributeName", "oldValue", "root", "rootMargin", "thresholds", "isIntersecting", "intersectionRatio",
       "intersectionRect", "boundingClientRect", "rootBounds", "contentRect", "contentBoxSize", "borderBoxSize",
       "devicePixelContentBoxSize", "inlineSize", "blockSize", "escape", "supports", "requestIdleCallback",
-      "cancelIdleCallback", "didTimeout", "timeRemaining", "crypto", "randomUUID", "oldURL", "newURL"
+      "cancelIdleCallback", "didTimeout", "timeRemaining", "crypto", "randomUUID", "oldURL", "newURL",
+      "confirm", "prompt", "open", "print", "elementFromPoint", "elementsFromPoint", "getSelection", "createRange",
+      "anchorNode", "anchorOffset", "focusNode", "focusOffset", "isCollapsed", "rangeCount", "getRangeAt", "addRange",
+      "removeRange", "removeAllRanges", "empty", "collapse", "setPosition", "collapseToStart", "collapseToEnd", "extend",
+      "setBaseAndExtent", "selectAllChildren", "startContainer", "startOffset", "endContainer", "endOffset", "collapsed",
+      "commonAncestorContainer", "setStart", "setEnd", "setStartBefore", "setStartAfter", "setEndBefore", "setEndAfter",
+      "selectNode", "selectNodeContents", "cloneRange", "detach", "onselectionchange"
     ],
     "events": [
       "click", "dblclick", "contextmenu", "mousedown", "mouseup", "mousemove", "mouseover", "mouseout",

@@ -303,15 +303,18 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `readAsArrayBuffer`, `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`,
   `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
   `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
-  `visualViewport`, `crypto.subtle` and `getRandomValues`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
+  `visualViewport`, `crypto.subtle` and `getRandomValues`, `close`, `stop`,
   and everything that reaches the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`);
 - of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
-  `createEvent`, `createRange`, `createTreeWalker`, `createNodeIterator`, `elementFromPoint`, `elementsFromPoint`,
-  `getSelection`, `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
+  `createEvent`, `createTreeWalker`, `createNodeIterator`, `caretPositionFromPoint`,
+  `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
 - of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
   `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
   (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
   `decode` of an image, `sheet` of a `style`;
+- of the selection and of ranges: `modify`, `containsNode`, `deleteFromDocument`, `getClientRects`, `comparePoint`,
+  `compareBoundaryPoints`, `isPointInRange`, `intersectsNode` and everything that changes the document (`deleteContents`,
+  `extractContents`, `cloneContents`, `insertNode`, `surroundContents`, `createContextualFragment`);
 - the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
   elements without members of their own (`HTMLDivElement`).
 
@@ -342,6 +345,18 @@ safe (`DownloadName`: no separators, drives, control or text direction character
 extensions, at most 120 characters). The host always asks the user, and no script learns where the file went or whether it
 was saved. A link with `download` to any other address asks the host to navigate, as without it, and a `blob:` link without
 `download` is not opened. Each refusal is in the report.
+
+`getSelection()` is the page's one text selection, the user's and the scripts': its ends are where the user or a script put
+them, `toString()` is `SelectedText` (or the selected part of the focused field), and a `Range` of `createRange`,
+`new Range()` or `getRangeAt(0)` moves with the document as in browsers and, while it is the selected one, the selection
+with it. A field that takes the focus takes the selection, which then has no range (Chrome's has the field's place), and the
+focused field's selection goes when a script sets or clears the page's. `selectionchange` is told once to the document for all
+changes before it, but not for a field's own selection. Selected text has one line break between paragraphs where Chrome's has
+two, and is as written whatever `text-transform` says; `selectstart` does not fire. A range in white space that is not shown
+has no box, where Chrome gives one without a width.
+
+`elementFromPoint` and `elementsFromPoint` look at the page as it would be painted now, without what is `inert` or behind a
+modal dialog, whose backdrop answers for it; of the shapes of an inline `svg` they give the topmost alone.
 
 `ResizeObserver` and `IntersectionObserver` measure in a frame, after its animation callbacks, and only when the layout, a
 style or a scroll offset changed. Sizes come first: a callback that resizes what is deeper in the document is told again in
@@ -375,8 +390,14 @@ UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click
 other than Escape and the modifiers in the last five seconds. The page is left when the script and the input it runs
 for have ended, for the last address given, a clicked link's own among them, and that uses the activation up. Setting
 a part of `location` leaves it too. A refused navigation is reported; a fragment of the page needs none.
-`IWebHost.SetClipboardText`, `ShowAlert` and `SaveFile` are the host's part. A script waits in `alert` until the host's message
-box closes, and at most ten are shown until the user acts on the page. Nodes a script makes are counted against the
+`IWebHost.SetClipboardText`, `ShowAlert`, `ShowConfirm`, `ShowPrompt` and `SaveFile` are the host's part. A script waits in `alert`,
+`confirm` and `prompt` until the host's message box closes, and at most ten of them together are shown until the user acts on
+the page; the rest are cancelled, as are all questions of a host that does not ask. A prompt's text is cut at 65,536 characters.
+`window.open` with an address raises `NavigationRequested` for a new window, as a Ctrl+click does, once the script and its
+input have ended; it opens nothing itself and always returns null. It needs user activation and uses it up; without it, and
+without an address, it is refused and reported. For `_self`, `_parent` and `_top` it leaves the page as `location` does.
+`window.print()` raises `PrintRequested`, once for each activation; a host that does not listen is reported, and `beforeprint`
+and `afterprint` do not fire. Nodes a script makes are counted against the
 task's allocation cap, and a document's nodes are measured with the live heap wherever a script holds one of them,
 with the custom properties of its elements and the style attributes and sheets the style engine keeps parsed. A member that walks
 nodes counts each as a step of its task, selector queries through the matcher's meter, so a walk over a large document

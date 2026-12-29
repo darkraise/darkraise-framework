@@ -49,6 +49,23 @@ public interface IWebHost
     bool SaveFile(WebFileDownload file) => false;
 
     /// <summary>
+    /// Asks the user a question from the page's script (<c>confirm</c>) and returns once it is answered, under the same
+    /// rules as <see cref="ShowAlert"/>.
+    /// </summary>
+    /// <param name="message">The question, whose text is the page's: show it as the page's own words.</param>
+    /// <returns>Whether the user agreed; false, as after a cancel, from a host that does not ask.</returns>
+    bool ShowConfirm(string message) => false;
+
+    /// <summary>
+    /// Asks the user for a line of text for the page's script (<c>prompt</c>) and returns once it is given, under the same
+    /// rules as <see cref="ShowAlert"/>.
+    /// </summary>
+    /// <param name="message">The question, whose text is the page's: show it as the page's own words.</param>
+    /// <param name="defaultText">The text the page puts there first.</param>
+    /// <returns>The text, which the page cuts at 65,536 characters; null, as after a cancel, from a host that does not ask.</returns>
+    string? ShowPrompt(string message, string defaultText) => null;
+
+    /// <summary>
     /// Fills bytes at random for the page's script (<c>crypto.randomUUID</c>): with the system's secure random numbers,
     /// unless a host for tests gives others.
     /// </summary>

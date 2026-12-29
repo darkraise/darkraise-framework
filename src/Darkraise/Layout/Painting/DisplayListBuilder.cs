@@ -772,7 +772,12 @@ internal sealed class DisplayListBuilder
     {
         var rect = new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
         ComputedStyle style = box.Style;
-        if ((box.Element ?? box.HitElement) is { } element && style.TakesPointer())
+        // As in Chrome, what of a table is in no cell and no caption is the table's, not a row's.
+        if (
+            (box.Element ?? box.HitElement) is { } element
+            && style.TakesPointer()
+            && box.Part is not (TablePart.Row or TablePart.RowGroup or TablePart.Column or TablePart.ColumnGroup)
+        )
             AddHit(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
         // A shape may take the pointer where the svg itself lets it through.
         if (box is { Replaced: ReplacedKind.Svg, Element: { } svg })

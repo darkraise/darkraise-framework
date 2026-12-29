@@ -88,7 +88,10 @@ public sealed partial class DisplayList
     public HtmlElement? HitTest(float x, float y) => HitTest(x, y, passes: null);
 
     // The topmost element the pointer does not pass through.
-    internal HtmlElement? HitTest(float x, float y, Func<HtmlElement, bool>? passes)
+    internal HtmlElement? HitTest(float x, float y, Func<HtmlElement, bool>? passes) => Hits(x, y, passes).FirstOrDefault();
+
+    // The elements at a point, the topmost first; one with more than one part there comes again.
+    internal IEnumerable<HtmlElement> Hits(float x, float y, Func<HtmlElement, bool>? passes)
     {
         var found = new List<(HitRegion Region, Vector2 Point)>();
         var states = new Stack<(Vector2 Point, bool Inside)>();
@@ -135,9 +138,8 @@ public sealed partial class DisplayList
                 : passes?.Invoke(region.Element) == true ? null
                 : region.Element;
             if (element is not null)
-                return element;
+                yield return element;
         }
-        return null;
     }
 }
 

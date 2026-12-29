@@ -84,6 +84,38 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     /// <summary>Raised when the user follows a link that leaves the page; the host decides what to open.</summary>
     public event EventHandler<WebNavigationEventArgs>? NavigationRequested;
 
+    /// <summary>
+    /// Raised when the page's script asks to print it (<c>window.print</c>), at most once for each click or key press. The
+    /// host decides what to do; without a listener nothing happens, and the report says so.
+    /// </summary>
+    public event EventHandler? PrintRequested
+    {
+        add
+        {
+            _printRequested += value;
+            ListenForPrint();
+        }
+        remove
+        {
+            _printRequested -= value;
+            ListenForPrint();
+        }
+    }
+
+    private EventHandler? _printRequested;
+
+    // The page reports a print that nobody hears.
+    private void ListenForPrint()
+    {
+        if (_page is not { } page)
+            return;
+        page.PrintRequested -= AskToPrint;
+        if (_printRequested is not null)
+            page.PrintRequested += AskToPrint;
+    }
+
+    private void AskToPrint(object? sender, EventArgs e) => _printRequested?.Invoke(this, e);
+
     /// <summary>Raised when a page from <see cref="Source"/>, <see cref="LoadHtml"/> or a reload has loaded.</summary>
     public event EventHandler? Loaded;
 
@@ -677,6 +709,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         if (_findBar is { Visible: true } bar)
             _page.Find(bar.Input.Text, bar.CaseToggle.Checked);
         _page.NavigationRequested += (_, e) => NavigationRequested?.Invoke(this, e);
+        ListenForPrint();
         return _page;
     }
 
