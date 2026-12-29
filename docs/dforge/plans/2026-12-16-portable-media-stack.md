@@ -224,6 +224,7 @@ Delivers: asked 7 · about 5,400 lines · Waits: every wave; code frozen
 - Performance (R4, R5): baselines for the rows without one, rows for every new module, misses closed or ruled (decision 18).
 - Notices (R6): read for ported files without an origin header, add a guard test over all of `src/Darkraise`, check that the NuGet package carries the texts.
 - Documentation (R7): decision 30's scope, a README section with a tested sample for each module, an API comparison between releases.
+- In progress since 2026-12-29 on `feat/imaging-transcode` (record `2026-12-29-1000-imaging-hardening`): notices in the packages, documentation and a first full Linux push set are under way or done; one hour of fuzzing for each of 68 targets runs on this machine in place of 24 CPU-hours, and the new modules get no benchmark rows (D1 and D2 of the record). Windows, macOS and Arm wait for the one CI run at the end.
 - **Exit:** M13 and M14 close (D3); the owner tags the one release (decision 9).
 
 ## Sessions
@@ -248,6 +249,8 @@ Session 1: phase 1 · Session 2: phase 2 · from session 3 on: one wave after an
 
 Refreshed 2026-12-23 against the code. Each row names the wave that closes it.
 
+**2026-12-29, what is still open of the rows below:** `RawPreviews` identifies each preview under the full limits (DNG row), the time of a WebP animation wraps past 2^31 ms (row 12), and JBIG2's bound stays by decision. Wave C's other rows were fixed or dropped with evidence in `2026-12-24-0110-codec-hardening`, which also names the few WebP rows that were not looked at again; the EPUB rows, XPath `lang()`, the turned thumbnails and row 7 are closed.
+
 **Now, with the TIFF branch**
 - Fuzz findings `pnm-decode` `crash-454ee76a72fb` and `avif-encode` `crash-a4f8d252ab67`: fixes in the checkout, to be committed with their repros and proved by the branch's nightly.
 - First campaigns for `tiff-decode` and `ccitt-fax`, and new ones for `metadata-read`, `metadata-rewrite`, `xmp`, `jxl-header` and `serving`, whose sources the RW2 fix changed: from the branch's nightly, taken with `tools/fuzz/run.py take`. This replaces waiting for a `master` nightly.
@@ -266,7 +269,6 @@ Refreshed 2026-12-23 against the code. Each row names the wave that closes it.
 - One-bit TIFF rows expand one pixel at a time through `SampleOf` in `TiffSampleRows.cs` (about 24 times libtiff): expand eight pixels at a time.
 - JBIG2: a file of 21 KB can cost about 71 s of one core through `DecodeFrames` at the default limits (stated in the epic's D6 and the README). Charging two units per arithmetic pixel would halve it, and halve the pages a call may hold.
 - DNG: `RawPreviews.cs:46` identifies every distinct preview under the full limits, uncounted: 61 JPEG XL previews with 15 MiB of packed XMP each cost about 1.5 s and 2.9 GB of short-lived memory in one `DecodePreview`. Share `MaxMetadataBytes` over the call. A lossless JPEG stream may define Huffman tables at 8.5 KB of heap for 17 bytes (1 GB for a 1 MiB stream, 0.14 s, not held).
-- `ImagePreviewProvider` loses the orientation of a rotated picture when it scales the thumbnail (older than wave B).
 - `ServeBudgetTests.AssertCovers` takes the least of five readings; "retains" in `GraphBlockTests` names; `CLAUDE.md` says every CI job has a Summary step; the bench natives' mirrors may be pruned.
 
 **Later waves**
