@@ -39,10 +39,31 @@ HTML files (a small sample of two projects, not a measure of the web).
 A portable command that runs a page on Linux and prints its boxes, text, Markdown and script results; random layouts
 compared with Chrome and shrunk; html5lib-tests; a feature-filtered part of test262.
 
+## Wave 4: the owner's answers of 2026-12-29
+
+The owner allowed the merge into `master`, allowed pages to save files, and asked to resolve the decisions of
+`2026-12-17-webview.verify-b.md`. By its numbers:
+
+| # | Decision | Resolved as |
+|---|---|---|
+| 1 | Merge | `origin/master` joined first, then `master` |
+| 2 | Gate 14 | `master`'s nightly is red in the imaging conformance corpus alone, which this module does not touch |
+| 3 | Features | waves 1 to 3 built most; wave 4: saving files, `FormData`, `print`, `open`, `elementFromPoint`, `float`, small capitals, `@container` |
+| 4 | `confirm`, `getSelection` | built, `prompt` too; `history` and `URLSearchParams` exist |
+| 5 | `@font-face` files | go on being reported: a page's font would be parsed by the system's native code |
+| 6 | `structuredClone` of a cycle | follows Chrome |
+| 7 | Input methods | the owner's to try, in a real window |
+| 8 | `Darkraise.Text.Unicode` in `Scripting` | kept |
+| 9 | CI limits | `data-aot` 15 minutes, as `tools` and `aot-framework` have |
+| 10 | Live editor on a scroll | follows its field while the whole field shows, instead of closing |
+
+A page saves a file only through its host, just after the user clicked or pressed a key: the host names the place, in
+`WebView` with the system's save dialog, and the page never learns the path or whether it was saved.
+
 ## Later, or not at all
 
 One programme of its own: a software painter in core (raster surface, font matching), which gives `canvas` 2D and PNGs on
-Linux. Container queries, `Proxy`, typed arrays, `float`, incremental relayout and hidden classes wait for a page that
+Linux. `Proxy`, typed arrays, incremental relayout and hidden classes wait for a page that
 needs them. Custom elements, PDF output, multi-column, subgrid, BigInt, an MCP server and networking are left out.
 
 ## Log
@@ -70,4 +91,4 @@ needs them. Custom elements, PDF output, multi-column, subgrid, BigInt, an MCP s
   succeeded; the same job passed in the push run. The pixel comparison (52 of 52 variants) and the captures ran one commit set
   earlier, on 3259f6f0c8. The first runs found a Windows-only address error (`c|/x`), a script checked out with CRLF, a date
   test bound to Node's time zone data and a missing entry in the internals guard; all fixed.
-- Open for the owner: whether a page may save files (`Blob`, object URLs, `a[download]`).
+- 2026-12-29: `origin/master` merged in; its changes to the nine C# files in conflict were formatting alone. Wave 4 starts.
