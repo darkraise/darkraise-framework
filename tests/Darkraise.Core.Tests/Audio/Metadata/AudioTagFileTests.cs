@@ -572,6 +572,18 @@ public sealed class AudioTagFileTests
     }
 
     [Fact]
+    public void Tags_in_a_row_do_not_hide_what_the_file_is()
+    {
+        byte[] tag = Tag(4, 0, Frame24("TIT2", Latin("Before")), []);
+        byte[] flac = Flac("TITLE=Inside");
+
+        Assert.Equal("Inside", AudioTagFile.Read(ByteSource.FromMemory((byte[])[.. tag, .. tag, .. flac])).Tags.Title);
+        Assert.Throws<UnsupportedFormatException>(() =>
+            AudioTagFile.Read(ByteSource.FromMemory((byte[])[.. tag, .. tag, .. "OggS"u8, .. new byte[40]]))
+        );
+    }
+
+    [Fact]
     public void The_space_of_a_free_field_and_a_first_chapter_without_a_title_stay()
     {
         byte[] file = Write(Make("mp4"), Named("org.example:Key", "a"));

@@ -92,12 +92,20 @@ public static class AudioTagFile
         Span<byte> buffer = stackalloc byte[8];
         ReadOnlySpan<byte> start = source.Peek(0, buffer);
         long tag = Id3Reader.LengthAt(source, 0);
-        if (tag > 0)
-            start = source.Peek(tag, buffer);
+        // Some files have several tags in a row.
+        long end = tag;
+        while (end > 0 && Id3Reader.LengthAt(source, end) is > 0 and var next)
+        {
+            source.CountItem();
+            end += next;
+        }
+
+        if (end > 0)
+            start = source.Peek(end, buffer);
         // Some programs put an ID3 tag before other files. It stays there, and is not read.
         if (start.StartsWith("fLaC"u8))
         {
-            var flac = new FlacTags(source, tag);
+            var flac = new FlacTags(source, end);
             return (flac.Info, flac.Write);
         }
 
