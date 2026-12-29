@@ -68,12 +68,17 @@ internal sealed class WebViewHost : IWebHost
         int end = Math.Min(message.Length, PromptCharacters);
         int lines = 1;
         for (int i = 0; i < end; i++)
-            if (message[i] is '\n' && ++lines > PromptLines)
+            if (EndsLine(message, i) && ++lines > PromptLines)
                 end = i;
         if (end == message.Length)
             return message;
-        if (char.IsHighSurrogate(message[end - 1]))
+        if (end > 0 && (char.IsHighSurrogate(message[end - 1]) || message[end - 1] is '\r' && message[end] is '\n'))
             end--;
         return string.Concat(message.AsSpan(0, end), "…");
     }
+
+    // Every character DirectWrite breaks a line at; a CR LF pair is one break.
+    private static bool EndsLine(string text, int at) =>
+        text[at] is '\n' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029'
+        || text[at] is '\r' && !(at + 1 < text.Length && text[at + 1] is '\n');
 }

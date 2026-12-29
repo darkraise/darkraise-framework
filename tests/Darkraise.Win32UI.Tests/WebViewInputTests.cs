@@ -60,6 +60,11 @@ public sealed class WebViewInputTests
             "a" + string.Concat(Enumerable.Repeat("\na", 11)) + "…",
             WebViewHost.PromptQuestion(string.Join('\n', Enumerable.Repeat("a", 50)))
         );
+        foreach (string end in new[] { "\r", "\r\n", "\v", "\f", "\u0085", "\u2028", "\u2029" })
+            Assert.Equal(
+                "a" + string.Concat(Enumerable.Repeat(end + "a", 11)) + "…",
+                WebViewHost.PromptQuestion(string.Join(end, Enumerable.Repeat("a", 50)))
+            );
         Assert.Equal(new string('x', 599) + "…", WebViewHost.PromptQuestion(new string('x', 599) + "\U0001F600"));
     }
 
