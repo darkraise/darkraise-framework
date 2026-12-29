@@ -19,7 +19,7 @@ internal sealed class ThumbnailCache(string directory, long sizeLimit)
     private const int HeaderBytes = 12;
 
     // Raised when an unchanged file is drawn otherwise than before, so that what older versions kept is not found.
-    private const int Drawing = 2;
+    private const int Drawing = 3;
 
     private readonly Lock _sizeGate = new();
 

@@ -31,7 +31,7 @@ internal static class EpubPictures
             // Many of these are JPEG files that were only packed anew.
             if (format == JpegXlCodec.FormatId && TryUnpack(source, output, cancellationToken))
                 return output.ToArray();
-            using PixelBuffer picture = Turn(
+            using PixelBuffer picture = OrientingSink.Upright(
                 s_codecs.DecodeToProfile(
                     source,
                     ColorProfile.SRgb,
@@ -83,27 +83,5 @@ internal static class EpubPictures
         }
 
         return true;
-    }
-
-    // As the picture is shown: not every reader follows what the file says about it.
-    private static PixelBuffer Turn(PixelBuffer picture)
-    {
-        int orientation = picture.Orientation;
-        if (orientation is <= 1 or > 8)
-            return picture;
-        using (picture)
-        {
-            bool isOnSide = orientation >= 5;
-            PixelBuffer turned = PixelBuffer.Allocate(
-                isOnSide ? picture.Height : picture.Width,
-                isOnSide ? picture.Width : picture.Height,
-                picture.Format
-            );
-            var sink = new OrientingSink(turned, orientation);
-            var size = new SizeI(picture.Width, picture.Height);
-            sink.Begin(new ImageHeader(size, picture.Format, orientation, null, new RectI(0, 0, size.Width, size.Height)));
-            sink.WriteRows(0, 0, size.Height, picture.GetPlane(0).Span, picture.GetStride(0));
-            return turned;
-        }
     }
 }
