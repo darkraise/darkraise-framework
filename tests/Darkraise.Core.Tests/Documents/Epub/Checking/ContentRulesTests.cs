@@ -161,7 +161,11 @@ public sealed class ContentRulesTests
     {
         const int depth = 100_000;
         var chapter =
-            Html + "<body>" + string.Concat(Enumerable.Repeat("<i>", depth)) + string.Concat(Enumerable.Repeat("</i>", depth)) + "</body></html>";
+            Html
+            + "<body>"
+            + string.Concat(Enumerable.Repeat("<i>", depth))
+            + string.Concat(Enumerable.Repeat("</i>", depth))
+            + "</body></html>";
         using var stream = EpubFixtureBuilder.ValidEpub3().WithEntry("OEBPS/ch1.xhtml", Utf8(chapter), stored: true).Build();
 
         var result = await new EpubPackageChecker().CheckAsync(stream, new EpubCheckOptions(), CancellationToken.None);

@@ -17,8 +17,14 @@ public sealed class ZipEntryCopierTests
     {
         var source = row switch
         {
-            "deflated" => Build(("a.txt", Text("alpha alpha alpha alpha"), CompressionLevel.SmallestSize), ("b.txt", Text("beta beta beta"), CompressionLevel.Fastest)),
-            "stored" => Build(("a.txt", Text("alpha"), CompressionLevel.NoCompression), ("b.txt", Text("beta"), CompressionLevel.NoCompression)),
+            "deflated" => Build(
+                ("a.txt", Text("alpha alpha alpha alpha"), CompressionLevel.SmallestSize),
+                ("b.txt", Text("beta beta beta"), CompressionLevel.Fastest)
+            ),
+            "stored" => Build(
+                ("a.txt", Text("alpha"), CompressionLevel.NoCompression),
+                ("b.txt", Text("beta"), CompressionLevel.NoCompression)
+            ),
             "data descriptor" => BuildForwardOnly(("a.txt", Text("alpha alpha alpha alpha")), ("b.txt", Text("beta beta beta"))),
             "zip64" => BuildZip64(("a.txt", Text("alpha")), ("big.txt", Text("zip64 content"))),
             _ => throw new ArgumentOutOfRangeException(nameof(row)),
@@ -47,10 +53,20 @@ public sealed class ZipEntryCopierTests
     [Fact]
     public async Task RenameAndReorder()
     {
-        var source = Build(("a", Text("first entry first entry"), CompressionLevel.Optimal), ("b", Text("second entry second entry"), CompressionLevel.Optimal));
+        var source = Build(
+            ("a", Text("first entry first entry"), CompressionLevel.Optimal),
+            ("b", Text("second entry second entry"), CompressionLevel.Optimal)
+        );
         var mimetype = Text("application/epub+zip");
 
-        var output = await CopyAsync(source, [ZipEntryPlan.Copy("b", "b2"), ZipEntryPlan.Write("mimetype", mimetype, stored: true, EntryTime), ZipEntryPlan.Copy("a", "a")]);
+        var output = await CopyAsync(
+            source,
+            [
+                ZipEntryPlan.Copy("b", "b2"),
+                ZipEntryPlan.Write("mimetype", mimetype, stored: true, EntryTime),
+                ZipEntryPlan.Copy("a", "a"),
+            ]
+        );
 
         var after = ReadRaw(output);
         Assert.Equal(["b2", "mimetype", "a"], after.Select(entry => entry.Name));
@@ -63,13 +79,14 @@ public sealed class ZipEntryCopierTests
         Assert.Equal("first entry first entry", Encoding.UTF8.GetString(contents["a"]));
     }
 
-    public static TheoryData<string, ZipCopyRefusal> RefusalRows => new()
-    {
-        { "duplicate", ZipCopyRefusal.DuplicateEntryName },
-        { "encrypted", ZipCopyRefusal.EncryptedEntry },
-        { "multi disk", ZipCopyRefusal.MultiDisk },
-        { "bzip2", ZipCopyRefusal.UnsupportedMethod },
-    };
+    public static TheoryData<string, ZipCopyRefusal> RefusalRows =>
+        new()
+        {
+            { "duplicate", ZipCopyRefusal.DuplicateEntryName },
+            { "encrypted", ZipCopyRefusal.EncryptedEntry },
+            { "multi disk", ZipCopyRefusal.MultiDisk },
+            { "bzip2", ZipCopyRefusal.UnsupportedMethod },
+        };
 
     [Theory]
     [MemberData(nameof(RefusalRows))]
@@ -98,11 +115,14 @@ public sealed class ZipEntryCopierTests
         }
 
         using var destination = new MemoryStream();
-        var refusal = await Assert.ThrowsAsync<ZipCopyRefusedException>(() => ZipEntryCopier.CopyAsync(
-            new MemoryStream(source),
-            destination,
-            [ZipEntryPlan.Copy("x1", "x1")],
-            TestContext.Current.CancellationToken));
+        var refusal = await Assert.ThrowsAsync<ZipCopyRefusedException>(() =>
+            ZipEntryCopier.CopyAsync(
+                new MemoryStream(source),
+                destination,
+                [ZipEntryPlan.Copy("x1", "x1")],
+                TestContext.Current.CancellationToken
+            )
+        );
 
         Assert.Equal(expected, refusal.Reason);
         Assert.Equal(0, destination.Length);
@@ -127,18 +147,24 @@ public sealed class ZipEntryCopierTests
         }
 
         using var destination = new MemoryStream();
-        await Assert.ThrowsAsync<InvalidDataException>(() => ZipEntryCopier.CopyAsync(
-            new MemoryStream(source),
-            destination,
-            [ZipEntryPlan.Copy("a.txt", "a.txt"), ZipEntryPlan.Copy("big.txt", "big.txt")],
-            TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            ZipEntryCopier.CopyAsync(
+                new MemoryStream(source),
+                destination,
+                [ZipEntryPlan.Copy("a.txt", "a.txt"), ZipEntryPlan.Copy("big.txt", "big.txt")],
+                TestContext.Current.CancellationToken
+            )
+        );
         Assert.Equal(0, destination.Length);
     }
 
     [Fact]
     public async Task SameInput_SameBytes()
     {
-        var source = Build(("a", Text("first entry first entry"), CompressionLevel.Optimal), ("b", Text("second"), CompressionLevel.NoCompression));
+        var source = Build(
+            ("a", Text("first entry first entry"), CompressionLevel.Optimal),
+            ("b", Text("second"), CompressionLevel.NoCompression)
+        );
         IReadOnlyList<ZipEntryPlan> plan =
         [
             ZipEntryPlan.Write("mimetype", Text("application/epub+zip"), stored: true, EntryTime),
@@ -284,7 +310,10 @@ public sealed class ZipEntryCopierTests
     private static Dictionary<string, byte[]> Contents(byte[] zip, IEnumerable<string> names)
     {
         var raw = ReadRaw(zip).ToDictionary(entry => entry.Name);
-        return names.ToDictionary(name => name, name => raw[name].Method == 0 ? raw[name].Compressed : Inflate(raw[name].Compressed));
+        return names.ToDictionary(
+            name => name,
+            name => raw[name].Method == 0 ? raw[name].Compressed : Inflate(raw[name].Compressed)
+        );
     }
 
     private static byte[] Inflate(byte[] compressed)
@@ -311,7 +340,15 @@ public sealed class ZipEntryCopierTests
     }
 
     /// <param name="LocalRecord">The local header and compressed data, as they lie in the archive.</param>
-    private sealed record RawEntry(string Name, ushort Flags, ushort Method, uint Crc, byte[] Compressed, bool Zip64, byte[] LocalRecord);
+    private sealed record RawEntry(
+        string Name,
+        ushort Flags,
+        ushort Method,
+        uint Crc,
+        byte[] Compressed,
+        bool Zip64,
+        byte[] LocalRecord
+    );
 
     /// <summary>An independent central-directory reader, so the copier is not checked against itself.</summary>
     private static List<RawEntry> ReadRaw(byte[] zip)
@@ -352,26 +389,40 @@ public sealed class ZipEntryCopierTests
                 {
                     zip64 = true;
                     var field = extra + 4;
-                    if (uncompressed == 0xFFFFFFFF) { uncompressed = (long)BinaryPrimitives.ReadUInt64LittleEndian(zip.AsSpan(field)); field += 8; }
-                    if (compressed == 0xFFFFFFFF) { compressed = (long)BinaryPrimitives.ReadUInt64LittleEndian(zip.AsSpan(field)); field += 8; }
-                    if (offset == 0xFFFFFFFF) offset = (long)BinaryPrimitives.ReadUInt64LittleEndian(zip.AsSpan(field));
+                    if (uncompressed == 0xFFFFFFFF)
+                    {
+                        uncompressed = (long)BinaryPrimitives.ReadUInt64LittleEndian(zip.AsSpan(field));
+                        field += 8;
+                    }
+                    if (compressed == 0xFFFFFFFF)
+                    {
+                        compressed = (long)BinaryPrimitives.ReadUInt64LittleEndian(zip.AsSpan(field));
+                        field += 8;
+                    }
+                    if (offset == 0xFFFFFFFF)
+                        offset = (long)BinaryPrimitives.ReadUInt64LittleEndian(zip.AsSpan(field));
                 }
 
                 extra += 4 + size;
             }
 
             Assert.Equal(0x04034b50u, BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan((int)offset)));
-            var data = (int)offset + 30
+            var data =
+                (int)offset
+                + 30
                 + BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan((int)offset + 26))
                 + BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan((int)offset + 28));
-            entries.Add(new RawEntry(
-                name,
-                flags,
-                method,
-                crc,
-                zip.AsSpan(data, (int)compressed).ToArray(),
-                zip64,
-                zip.AsSpan((int)offset, data - (int)offset + (int)compressed).ToArray()));
+            entries.Add(
+                new RawEntry(
+                    name,
+                    flags,
+                    method,
+                    crc,
+                    zip.AsSpan(data, (int)compressed).ToArray(),
+                    zip64,
+                    zip.AsSpan((int)offset, data - (int)offset + (int)compressed).ToArray()
+                )
+            );
             p += 46 + nameLength + extraLength + commentLength;
         }
 
@@ -419,7 +470,11 @@ public sealed class ZipEntryCopierTests
 
         public override long Length => throw new NotSupportedException();
 
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
 
         public override void Flush() => inner.Flush();
 

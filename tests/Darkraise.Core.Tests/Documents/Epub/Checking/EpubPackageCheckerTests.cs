@@ -112,7 +112,13 @@ public sealed class EpubPackageCheckerTests
     {
         using var inner = EpubFixtureBuilder.ValidEpub3().Build();
         using var stream = new MemoryStream();
-        using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        using (
+            var archive = new System.IO.Compression.ZipArchive(
+                stream,
+                System.IO.Compression.ZipArchiveMode.Create,
+                leaveOpen: true
+            )
+        )
         {
             using var entry = archive.CreateEntry("b.epub").Open();
             inner.CopyTo(entry);

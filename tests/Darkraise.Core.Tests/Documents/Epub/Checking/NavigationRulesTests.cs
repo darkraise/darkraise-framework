@@ -116,9 +116,7 @@ public sealed class NavigationRulesTests
     [Fact]
     public async Task MalformedNcx_ReportedAsNoTableOfContents()
     {
-        var builder = EpubFixtureBuilder
-            .ValidEpub2()
-            .WithEntry(NcxPath, Encoding.UTF8.GetBytes("<ncx><navMap><navPoint></ncx>"));
+        var builder = EpubFixtureBuilder.ValidEpub2().WithEntry(NcxPath, Encoding.UTF8.GetBytes("<ncx><navMap><navPoint></ncx>"));
 
         var finding = Assert.Single(await Check(builder), finding => finding.Severity != EpubCheckSeverity.Info);
 
