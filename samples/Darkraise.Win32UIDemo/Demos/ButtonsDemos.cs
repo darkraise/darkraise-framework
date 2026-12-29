@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Win32UI.Application;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -158,6 +159,33 @@ internal static class ButtonsDemos
                         Enabled = false,
                     }
                 )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Disabled Primary: Dimmed or Neutral",
+                """
+                // Dimmed (the default) dims the accent fill; Neutral greys it at full opacity, in every window.
+                ThemeManager.SetDisabledPrimaryLook(DisabledPrimaryLook.Neutral);
+                // From the start of an app:
+                new ApplicationConfiguration { DisabledPrimaryLook = DisabledPrimaryLook.Neutral }
+
+                new Button
+                {
+                    Text = "Continue",
+                    Variant = ButtonVariant.Primary,
+                    Enabled = false,
+                }
+                """,
+                new DisabledPrimaryLookSample(),
+                new Label
+                {
+                    Text =
+                        "Rest the pointer on the buttons: the app's theme is Neutral until it leaves, so the second row turns grey.",
+                    TextColor = ThemeColor.Muted,
+                    Wrap = true,
+                }
             )
         );
 
@@ -1618,5 +1646,82 @@ internal static class ButtonsDemos
             )
         );
         return stack;
+    }
+
+    /// <summary>
+    /// The disabled Primary as the theme paints it, under the same buttons in the Dimmed look. The look is one setting
+    /// for the whole app, so the sample turns Neutral on only while the pointer is on it, and keeps it out of the saved
+    /// theme. <c>tools/capture.sh --state neutral</c> captures it.
+    /// </summary>
+    private sealed class DisabledPrimaryLookSample : LPC.StackPanel, ICaptureStates
+    {
+        private DisabledPrimaryLook _before;
+        private System.IDisposable? _unsaved;
+        private bool _showsNeutral;
+
+        public DisabledPrimaryLookSample()
+        {
+            Gap = LPC.StackGap.Sm;
+            Add(SampleRow("Dimmed", asDimmed: true));
+            Add(SampleRow("This theme", asDimmed: false));
+            PointerWithinChanged += () => ShowNeutral(IsPointerWithin);
+        }
+
+        public IReadOnlyList<string> States { get; } = ["page", "neutral"];
+
+        public Task EnterAsync(string state)
+        {
+            ShowNeutral(state == "neutral");
+            return Task.CompletedTask;
+        }
+
+        public Task LeaveAsync() => EnterAsync("page");
+
+        private void ShowNeutral(bool neutral)
+        {
+            if (neutral == _showsNeutral)
+                return;
+            _showsNeutral = neutral;
+            if (neutral)
+            {
+                _before = ThemeManager.DisabledPrimaryLook;
+                _unsaved = DarkraiseApplication.Current?.SuspendThemePersistence();
+                ThemeManager.SetDisabledPrimaryLook(DisabledPrimaryLook.Neutral);
+            }
+            else
+            {
+                ThemeManager.SetDisabledPrimaryLook(_before);
+                _unsaved?.Dispose();
+            }
+        }
+
+        // asDimmed: enabled buttons that take no input, at the disabled opacity, which is what Dimmed paints whatever the
+        // theme says.
+        private static Control SampleRow(string label, bool asDimmed)
+        {
+            Button[] buttons =
+            [
+                new() { Text = "Continue", Size = ButtonSize.Sm },
+                new() { Text = "Commit merge" },
+                new() { Text = "Save", Icon = IconKind.Save },
+                new() { Icon = IconKind.Save },
+                new() { Text = "Undo" },
+                new() { Text = "Redo" },
+            ];
+            foreach (var button in buttons)
+            {
+                button.Variant = ButtonVariant.Primary;
+                button.Enabled = asDimmed;
+                button.IsHitTestVisible = !asDimmed;
+                button.Focusable = !asDimmed;
+            }
+            var group = new ButtonGroup();
+            group.Add(buttons[^2]);
+            group.Add(buttons[^1]);
+            var samples = WrapRow([.. buttons[..^2], group]);
+            if (asDimmed)
+                samples.Opacity = ThemeTokens.DisabledOpacity;
+            return WrapRow(new Label { Text = label, Width = 80 }, samples);
+        }
     }
 }

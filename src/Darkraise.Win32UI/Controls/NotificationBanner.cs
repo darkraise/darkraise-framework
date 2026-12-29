@@ -360,7 +360,7 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
                         hit.OnMouseMove(lx, ly);
                     }
                 }
-                int cursorId = CursorIdFor(_hoveredChild?.Cursor);
+                int cursorId = CursorIdFor(_hoveredChild?.HoverCursor);
                 NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
                 NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
                 return IntPtr.Zero;

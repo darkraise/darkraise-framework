@@ -472,6 +472,7 @@ public partial class ContainerControl : Control
             foreach (var child in children)
                 RefreshThemeTree(child);
         }
+        root.RunTokenBindings();
     }
 
     /// <summary>

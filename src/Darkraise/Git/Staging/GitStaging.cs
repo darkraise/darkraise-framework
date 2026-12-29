@@ -249,9 +249,13 @@ public static class GitStaging
 
     // A stash commit holding the index and the tracked work-tree changes, for the host's discard backups. It is not
     // added to the stash list. Untracked files are not in it. Null when nothing is changed or HEAD is unborn.
+    // indexFile, when given, is the index the snapshot is taken from instead of the repository's (a host's copy with
+    // intent-to-add entries added for real, which stash create refuses); it is written with core.splitIndex off, so
+    // a split index writes no shared index into the real git dir and expires none the real index needs.
     public static async Task<string?> CreateSnapshotAsync(
         GitRunner runner,
         RepositoryLayout layout,
+        string? indexFile = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -269,8 +273,12 @@ public static class GitStaging
         if (!head.Success)
             throw new GitCommandException(head);
 
+        string[] arguments = indexFile is null ? ["stash", "create"] : ["-c", "core.splitIndex=false", "stash", "create"];
         var stash = await runner
-            .RunAsync(new GitInvocation(layout.CommandDirectory, ["stash", "create"]) { IsRead = false }, cancellationToken)
+            .RunAsync(
+                new GitInvocation(layout.CommandDirectory, arguments) { IsRead = false, IndexFile = indexFile },
+                cancellationToken
+            )
             .ConfigureAwait(false);
         if (!stash.Success)
             throw new GitCommandException(stash);

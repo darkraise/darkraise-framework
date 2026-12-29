@@ -376,6 +376,39 @@ internal static class FeedbackDemos
             )
         );
 
+        var spread = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
+        spread.Add(MergeBanner(width: 580, dismissible: false));
+        spread.Add(MergeBanner(width: 580, dismissible: true));
+        spread.Add(MergeBanner(width: 400, dismissible: false));
+        stack.Add(
+            Section(
+                "Arrangement: Spread",
+                """
+                // Action takes one control: several buttons go in an Inline with a Md gap.
+                var actions = new Inline { Gap = StackGap.Md };
+                actions.Add(new Button { Text = "Continue", Variant = ButtonVariant.Primary, Size = ButtonSize.Sm });
+                actions.Add(new Button { Text = "Skip", Variant = ButtonVariant.Outline, Size = ButtonSize.Sm });
+                actions.Add(new Button { Text = "Abort", Variant = ButtonVariant.Outline, Size = ButtonSize.Sm });
+
+                new Banner
+                {
+                    Text = "Merging 'import' into 'main'. 2 conflicts left.",
+                    Variant = SemanticVariant.Warning,
+                    Arrangement = Banner.BannerArrangement.Spread,
+                    Action = actions,
+                    Width = 580, // at 400 the message ends with an ellipsis
+                }
+                """,
+                spread,
+                new Label
+                {
+                    Text = "The actions keep their width. Rest the pointer on the cut message to read it whole.",
+                    TextColor = ThemeColor.Muted,
+                    Wrap = true,
+                }
+            )
+        );
+
         var rounded = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
         rounded.Add(
             new Banner
@@ -432,6 +465,44 @@ internal static class FeedbackDemos
         );
 
         return stack;
+    }
+
+    private static Banner MergeBanner(int width, bool dismissible)
+    {
+        var actions = new LPC.Inline { Gap = LPC.StackGap.Md };
+        actions.Add(
+            new Button
+            {
+                Text = "Continue",
+                Variant = ButtonVariant.Primary,
+                Size = ButtonSize.Sm,
+            }
+        );
+        actions.Add(
+            new Button
+            {
+                Text = "Skip",
+                Variant = ButtonVariant.Outline,
+                Size = ButtonSize.Sm,
+            }
+        );
+        actions.Add(
+            new Button
+            {
+                Text = "Abort",
+                Variant = ButtonVariant.Outline,
+                Size = ButtonSize.Sm,
+            }
+        );
+        return new Banner
+        {
+            Text = "Merging 'import' into 'main'. 2 conflicts left.",
+            Variant = SemanticVariant.Warning,
+            Arrangement = Banner.BannerArrangement.Spread,
+            Action = actions,
+            Dismissible = dismissible,
+            Width = width,
+        };
     }
 
     private static Control BuildToast()

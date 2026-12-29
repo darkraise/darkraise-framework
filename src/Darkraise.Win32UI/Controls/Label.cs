@@ -190,7 +190,8 @@ public class Label : Control
 
     public override Size MeasureOverride(Size available)
     {
-        var size = MeasureUnclamped(available.Width);
+        // A wrapping label is drawn no wider than its MaxWidth, so its lines are counted at that width.
+        var size = MeasureUnclamped(Wrap && MaxWidth > 0 ? Math.Min(available.Width, MaxWidth) : available.Width);
         _naturalSize = Wrap ? null : size;
         return HasExplicitWidth || string.IsNullOrEmpty(Text)
             ? size

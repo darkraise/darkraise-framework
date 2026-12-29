@@ -165,6 +165,11 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     }
     private int? _leftPreferredWidth;
 
+    /// <summary>Sets <see cref="LeftPreferredWidth"/> without asking the host for a layout, for a subclass whose
+    /// preferred width follows from its own extent and is resolved inside <see cref="PerformLayout"/>, before the base
+    /// pass that applies it. A null <see cref="LeftPreferredWidth"/> there says a resize ended the preference.</summary>
+    protected void SeedLeftPreferredWidth(int width) => _leftPreferredWidth = width;
+
     /// <summary>The largest share of the extent after the handle, 0..1, that
     /// <see cref="LeftPreferredWidth"/> may take (default 1).</summary>
     public float LeftPreferredMaxFraction
@@ -248,6 +253,23 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             panel.Collapsed = collapsed;
             panel.Content?.SetVisibleWithoutLayout(!collapsed);
         });
+    }
+
+    /// <summary>Changes the pixel floor of the pane at <paramref name="index"/> (0 = unset; see
+    /// <see cref="AddPanel"/>). The declared or dragged split is kept, so a lower floor gives back the share the
+    /// higher one took.</summary>
+    public void SetMinPixels(int index, int minPixels)
+    {
+        System.ArgumentOutOfRangeException.ThrowIfNegative(index);
+        System.ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _panels.Count);
+        var panel = _panels[index];
+        minPixels = System.Math.Max(minPixels, 0);
+        if (panel.MinPixels == minPixels)
+            return;
+        panel.MinPixels = minPixels;
+        Normalize();
+        RequestHostLayout();
+        Invalidate();
     }
 
     /// <summary>Whether the pane at <paramref name="index"/> is collapsed by

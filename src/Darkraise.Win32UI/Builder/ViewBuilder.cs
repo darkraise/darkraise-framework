@@ -74,6 +74,13 @@ public abstract partial class ViewBuilder<TControl, TBuilder>
         return (TBuilder)this;
     }
 
+    /// <summary>Sets the inner padding to the given value.</summary>
+    public TBuilder Padding(Padding padding)
+    {
+        Control.Padding = padding;
+        return (TBuilder)this;
+    }
+
     // ── Identity / State ──
 
     /// <summary>Assigns a name for lookup and diagnostics.</summary>

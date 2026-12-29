@@ -350,27 +350,10 @@ internal sealed partial class InputRouter
         // Handle hover enter/leave
         if (target != _hoveredControl)
         {
-            // Only fire leave on a control that actually received IsHovered — a disabled
-            // control never does (below), so it must not get a spurious OnMouseLeave either.
-            if (_hoveredControl is { IsHovered: true })
-            {
-                IncomingHoverTarget = target;
-                _hoveredControl.IsHovered = false;
-                _hoveredControl.OnMouseLeave();
-                IncomingHoverTarget = null;
-            }
-
+            LeaveHovered(target);
             _hoveredControl = target;
             UpdatePointerWithin(target);
-
-            // G3: disabled paints its REST colors, dimmed — never the hover variant. Track the
-            // control as "current" above (so re-entering it below is a no-op) but withhold
-            // IsHovered/OnMouseEnter while it's disabled.
-            if (_hoveredControl is { Enabled: true })
-            {
-                _hoveredControl.IsHovered = true;
-                _hoveredControl.OnMouseEnter();
-            }
+            EnterHovered();
         }
 
         // Forward move to target with local coordinates
@@ -379,6 +362,63 @@ internal sealed partial class InputRouter
             var (localX, localY) = ToLocal(target, windowX, windowY);
             target.OnMouseMove(localX, localY);
         }
+    }
+
+    // G3: disabled paints its REST colors — never the hover variant. The control is tracked as "current"
+    // (so re-entering it is a no-op) but IsHovered/OnMouseEnter are withheld while it's disabled; only a
+    // tooltip that asked to show on a disabled target hears the pointer there.
+    private void EnterHovered()
+    {
+        if (_hoveredControl is not { } control)
+            return;
+        if (control.Enabled)
+        {
+            control.IsHovered = true;
+            control.OnMouseEnter();
+        }
+        else
+            control.RaiseDisabledMouseEntered();
+    }
+
+    // Only fire leave on a control that actually received IsHovered — a disabled control never does
+    // (above), so it must not get a spurious OnMouseLeave either.
+    private void LeaveHovered(Control? next)
+    {
+        if (_hoveredControl is not { } control)
+            return;
+        if (control.IsHovered)
+        {
+            IncomingHoverTarget = next;
+            control.IsHovered = false;
+            control.OnMouseLeave();
+            IncomingHoverTarget = null;
+        }
+        else
+            control.RaiseDisabledMouseExited();
+    }
+
+    /// <summary>
+    /// <paramref name="control"/> was enabled or disabled. Under a resting pointer that ends the hover it had and
+    /// starts the other one, which the next move would not do: the hovered control has not changed. Only for a control
+    /// whose tooltip shows while it is disabled; any other keeps the hover it had until the pointer leaves.
+    /// </summary>
+    internal void HoveredEnabledChanged(Control control)
+    {
+        if (!ReferenceEquals(control, _hoveredControl) || !control.HearsDisabledHover)
+            return;
+        LeaveHovered(null);
+        if (control.IsVisibleInTree) // a hidden control stays the hovered one until the pointer moves
+            EnterHovered();
+    }
+
+    /// <summary>
+    /// Something in the window was hidden or taken away: a disabled control under the pointer that went with it hears
+    /// that the pointer left, or its tooltip would stay over what took its place until the pointer moves.
+    /// </summary>
+    internal void DisabledHoverMayBeLost()
+    {
+        if (_hoveredControl is { Enabled: false } control && (control.OwnerWindow is null || !control.IsVisibleInTree))
+            control.RaiseDisabledMouseExited();
     }
 
     /// <summary>
@@ -596,15 +636,8 @@ internal sealed partial class InputRouter
         if (_pressedControl is not null && _capturedControl != _pressedControl)
             _pressedControl.IsPressed = false;
 
-        if (_hoveredControl is not null)
-        {
-            if (_hoveredControl.IsHovered)
-            {
-                _hoveredControl.IsHovered = false;
-                _hoveredControl.OnMouseLeave();
-            }
-            _hoveredControl = null;
-        }
+        LeaveHovered(null);
+        _hoveredControl = null;
         UpdatePointerWithin(null);
     }
 

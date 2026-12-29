@@ -24,7 +24,8 @@ public static class StatusLine
         };
         dock.SetDockPosition(glyph, DockPosition.Left);
         line.Add(glyph);
-        var gap = new Panel { Width = ThemeManager.Current.SpacingSm };
+        var gap = new Panel();
+        gap.BindTokens(t => gap.Width = t.SpacingSm);
         dock.SetDockPosition(gap, DockPosition.Left);
         line.Add(gap);
         // The label fills what the icon leaves, so a long status trims rather than pushing the buttons.

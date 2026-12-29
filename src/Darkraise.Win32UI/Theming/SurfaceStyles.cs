@@ -57,4 +57,56 @@ public static class SurfaceStyles
     // there" line, distinct from Border (fixes the HSL-builder BorderSubtle==Border collision in light).
     private static Color DeriveBorderSubtle(SurfaceTokens s, AppTheme m) =>
         Color.Lerp(s.Background, s.Border, m == AppTheme.Dark ? 0.5f : 0.6f);
+
+    // ── ControlBorderContrast.High ──
+    private const double ControlBorderMinRatio = 3.0;
+    private const double ControlBorderHoverMinRatio = 4.0;
+
+    /// <summary>
+    /// The input outlines of <see cref="ControlBorderContrast.High"/>, held against the surfaces in
+    /// <paramref name="resolved"/>, which a recipe may have computed itself. A value <paramref name="authored"/> gives is
+    /// kept while it clears its floor; a missing one is the structural border, mixed toward the foreground until it does.
+    /// </summary>
+    internal static (Color Border, Color Hover) HighContrastControlBorders(SurfaceTokens authored, ThemeTokens resolved)
+    {
+        // What a translucent colour lands as, so its ratio is the painted line's.
+        Color Opaque(Color c) => Color.Lerp(resolved.Background, c.WithAlpha(255), c.A / 255f);
+
+        double[] hosts =
+        [
+            ColorHelper.GetLuminance(resolved.Background),
+            ColorHelper.GetLuminance(Opaque(resolved.Surface1)),
+            ColorHelper.GetLuminance(Opaque(resolved.SurfaceSunken)),
+            ColorHelper.GetLuminance(Opaque(resolved.SurfaceRaised)),
+            ColorHelper.GetLuminance(Opaque(resolved.SurfaceOverlay)),
+        ];
+        bool Clears(Color c, double minRatio)
+        {
+            double luminance = ColorHelper.GetLuminance(c);
+            return Array.TrueForAll(hosts, host => ColorHelper.GetContrastRatio(luminance, host) >= minRatio);
+        }
+
+        var foreground = Opaque(resolved.Foreground);
+        Color Mix(Color from, double minRatio)
+        {
+            from = Opaque(from);
+            // 255 steps move a channel by one at most, so the first that clears is the least mix that does.
+            for (int step = 0; step < 255; step++)
+            {
+                var mixed = Color.Lerp(from, foreground, step / 255f);
+                if (Clears(mixed, minRatio))
+                    return mixed;
+            }
+            return foreground;
+        }
+
+        var rest = Mix(authored.ControlBorder ?? resolved.Border, ControlBorderMinRatio);
+        // A BorderHover that already clears keeps its step over a Border that does too; mixing Border alone would lose it.
+        bool hoverClears = Clears(Opaque(resolved.BorderHover), ControlBorderHoverMinRatio);
+        var hover = Mix(
+            authored.ControlBorderHover ?? (hoverClears ? resolved.BorderHover : resolved.Border),
+            ControlBorderHoverMinRatio
+        );
+        return (rest, hover);
+    }
 }

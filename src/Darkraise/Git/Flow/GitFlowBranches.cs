@@ -37,15 +37,17 @@ public static partial class GitFlow
                 return Refusal($"There is already a {Noun(kind)} branch '{existing[0]}'; finish it first.");
         }
 
-        var source = kind == FlowBranchKind.Hotfix ? config.Main : config.Develop;
-        return await WriteAsync(
-                runner,
-                layout,
-                ["switch", "-c", prefix + name, "--end-of-options", "refs/heads/" + source],
-                null,
-                cancellationToken
-            )
+        return await WriteAsync(runner, layout, StartArguments(config, kind, name), null, cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    // The command StartAsync runs with config, the configuration it reads from the repository.
+    public static IReadOnlyList<string> StartArguments(FlowConfig config, FlowBranchKind kind, string name)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        var source = kind == FlowBranchKind.Hotfix ? config.Main : config.Develop;
+        return ["switch", "-c", Prefix(config, kind) + name, "--end-of-options", "refs/heads/" + source];
     }
 
     // Merges <prefix><name> into its targets, tags main for a release or hotfix, deletes the branch unless keepBranch,
@@ -84,10 +86,10 @@ public static partial class GitFlow
         // A version tag that already exists is reused only by a resumed finish, where it sits on main's merge of this
         // branch; anywhere else it would label the wrong commit, so nothing is changed.
         var versionTag = config.VersionTagPrefix + name;
-        if (
+        var tagExists =
             kind != FlowBranchKind.Feature
-            && await TagExistsAsync(runner, layout, versionTag, cancellationToken).ConfigureAwait(false)
-        )
+            && await TagExistsAsync(runner, layout, versionTag, cancellationToken).ConfigureAwait(false);
+        if (tagExists)
         {
             var tagged = await ResolveAsync(runner, layout, "refs/tags/" + versionTag + "^{commit}", cancellationToken)
                 .ConfigureAwait(false);
@@ -99,7 +101,7 @@ public static partial class GitFlow
                 return Refusal($"The tag '{versionTag}' already exists on another commit.");
         }
 
-        string[] targets = kind == FlowBranchKind.Feature ? [config.Develop] : [config.Main, config.Develop];
+        var targets = Targets(config, kind);
         // switch refuses a branch another worktree has checked out, and so does the branch delete; found only then,
         // the finish would stop after its first merge.
         string[] needed = keepBranch ? targets : [.. targets, branch];
@@ -117,70 +119,101 @@ public static partial class GitFlow
                 }
             );
         }
-        GitOperationResult? last = null;
-        foreach (var target in targets)
-        {
-            last = await WriteAsync(runner, layout, ["switch", "--no-guess", "--end-of-options", target], null, cancellationToken)
+        // None of the merges, nor the tag, changes what the others find, so all of it is read before the first write.
+        var ahead = new int[targets.Length];
+        for (var i = 0; i < targets.Length; i++)
+            ahead[i] = await CountAsync(runner, layout, "refs/heads/" + targets[i] + ".." + branchRef, cancellationToken)
                 .ConfigureAwait(false);
+
+        GitOperationResult? last = null;
+        foreach (var command in FinishCommands(config, kind, name, keepBranch, ahead, tagExists, MergeMessageSlot))
+        {
+            var arguments = command;
+            ReadOnlyMemory<byte>? input = null;
+            if (command[0] == "merge")
+            {
+                // The message git writes for a merge into the branch now checked out.
+                var message = await MergeMessageAsync(runner, layout, branch, cancellationToken).ConfigureAwait(false);
+                arguments = [.. command.Select((argument, index) => index == MergeMessageIndex ? message : argument)];
+            }
+            else if (command[0] == "tag")
+            {
+                input = GitCommits.EncodeMessage(tagMessage ?? versionTag);
+            }
+            last = await WriteAsync(runner, layout, arguments, input, cancellationToken).ConfigureAwait(false);
             if (!last.Success)
                 return last;
-
-            var targetRef = "refs/heads/" + target;
-            var merged = await IsAncestorAsync(runner, layout, branchRef, targetRef, cancellationToken).ConfigureAwait(false);
-            if (!merged)
-            {
-                var fastForward =
-                    kind == FlowBranchKind.Feature
-                    && await CountAsync(runner, layout, targetRef + ".." + branchRef, cancellationToken).ConfigureAwait(false)
-                        == 1;
-                var message = await MergeMessageAsync(runner, layout, branch, cancellationToken).ConfigureAwait(false);
-                last = await WriteAsync(
-                        runner,
-                        layout,
-                        [
-                            "merge",
-                            fastForward ? "--ff" : "--no-ff",
-                            "--no-edit",
-                            "--no-log",
-                            "-m",
-                            message,
-                            "--end-of-options",
-                            branchRef,
-                        ],
-                        null,
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false);
-                if (!last.Success)
-                    return last;
-            }
-
-            if (target == config.Main)
-            {
-                if (!await TagExistsAsync(runner, layout, versionTag, cancellationToken).ConfigureAwait(false))
-                {
-                    last = await WriteAsync(
-                            runner,
-                            layout,
-                            ["tag", "-a", "-F", "-", "--end-of-options", versionTag, mainRef],
-                            GitCommits.EncodeMessage(tagMessage ?? versionTag),
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false);
-                    if (!last.Success)
-                        return last;
-                }
-            }
-        }
-
-        if (!keepBranch)
-        {
-            // -D: every target holds the branch by now, and -d would still refuse while the branch's upstream is behind.
-            last = await WriteAsync(runner, layout, ["branch", "-D", "--end-of-options", branch], null, cancellationToken)
-                .ConfigureAwait(false);
         }
         return last!;
     }
+
+    private const string MergeMessageSlot = "<merge message>";
+
+    // Where FinishCommands puts the message in a merge.
+    private const int MergeMessageIndex = 5;
+
+    // The writes FinishAsync runs, in order, for a branch that has aheadOfTargets[i] commits the i-th target lacks
+    // (develop for a feature; main, then develop, for a release or hotfix): 0 skips that merge, and 1 fast-forwards a
+    // feature. tagExists skips the version tag, whose message goes to git on stdin. Every merge carries mergeMessage
+    // after -m, where FinishAsync passes the message git's fmt-merge-msg writes for that merge.
+    public static IReadOnlyList<IReadOnlyList<string>> FinishCommands(
+        FlowConfig config,
+        FlowBranchKind kind,
+        string name,
+        bool keepBranch,
+        IReadOnlyList<int> aheadOfTargets,
+        bool tagExists,
+        string mergeMessage
+    )
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(aheadOfTargets);
+        ArgumentNullException.ThrowIfNull(mergeMessage);
+        var targets = Targets(config, kind);
+        if (aheadOfTargets.Count != targets.Length)
+            throw new ArgumentException($"A {kind} finish has {targets.Length} target(s).", nameof(aheadOfTargets));
+
+        var branch = Prefix(config, kind) + name;
+        var branchRef = "refs/heads/" + branch;
+        var commands = new List<IReadOnlyList<string>>();
+        for (var i = 0; i < targets.Length; i++)
+        {
+            commands.Add(["switch", "--no-guess", "--end-of-options", targets[i]]);
+            if (aheadOfTargets[i] > 0)
+            {
+                var fastForward = kind == FlowBranchKind.Feature && aheadOfTargets[i] == 1;
+                commands.Add([
+                    "merge",
+                    fastForward ? "--ff" : "--no-ff",
+                    "--no-edit",
+                    "--no-log",
+                    "-m",
+                    mergeMessage,
+                    "--end-of-options",
+                    branchRef,
+                ]);
+            }
+            if (targets[i] == config.Main && !tagExists)
+                commands.Add([
+                    "tag",
+                    "-a",
+                    "-F",
+                    "-",
+                    "--end-of-options",
+                    config.VersionTagPrefix + name,
+                    "refs/heads/" + config.Main,
+                ]);
+        }
+
+        // -D: every target holds the branch by now, and -d would still refuse while the branch's upstream is behind.
+        if (!keepBranch)
+            commands.Add(["branch", "-D", "--end-of-options", branch]);
+        return commands;
+    }
+
+    private static string[] Targets(FlowConfig config, FlowBranchKind kind) =>
+        kind == FlowBranchKind.Feature ? [config.Develop] : [config.Main, config.Develop];
 
     private static async Task<FlowConfig> RequireConfigAsync(
         GitRunner runner,

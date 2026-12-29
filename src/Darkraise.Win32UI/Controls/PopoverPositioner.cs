@@ -87,7 +87,7 @@ internal static class PopoverPositioner
         };
     }
 
-    private static bool FitsOnScreen(int x, int y, int w, int h, RECT work) =>
+    internal static bool FitsOnScreen(int x, int y, int w, int h, RECT work) =>
         x >= work.Left && y >= work.Top && x + w <= work.Right && y + h <= work.Bottom;
 
     private static PopoverPlacement FlipPrimaryAxis(PopoverPlacement p) =>

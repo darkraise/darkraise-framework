@@ -42,7 +42,9 @@ public static class ThemeBootstrap
             windowBorderIntensity: config.WindowBorderIntensity,
             accentTitleBar: config.AccentTitleBar,
             density: config.Density,
-            selectionTint: config.SelectionTint
+            selectionTint: config.SelectionTint,
+            disabledPrimaryLook: config.DisabledPrimaryLook,
+            controlBorderContrast: config.ControlBorderContrast
         );
     }
 

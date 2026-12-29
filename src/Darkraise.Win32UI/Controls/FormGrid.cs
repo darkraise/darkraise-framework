@@ -16,10 +16,16 @@ public class FormGrid : Panel
 
     private readonly List<Field> _rows = [];
     private readonly List<Panel> _spans = [];
+    private StackLayout? _defaultLayout;
 
     public FormGrid()
     {
-        Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingSm);
+        // Only the grid's own stack follows the tokens: a layout the caller set stays.
+        BindTokens(t =>
+        {
+            if (ReferenceEquals(Layout, _defaultLayout))
+                Layout = _defaultLayout = new StackLayout(Orientation.Vertical, t.SpacingSm);
+        });
     }
 
     /// <summary>Appends a row that labels <paramref name="field"/> and returns it.</summary>

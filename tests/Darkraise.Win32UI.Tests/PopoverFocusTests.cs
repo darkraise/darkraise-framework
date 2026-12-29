@@ -140,4 +140,78 @@ public class PopoverFocusTests
         Assert.Same(field, pop.FocusedChildForTest);
         Assert.Equal(1, field.GotFocus);
     }
+
+    /// <summary>A window with a focused control on the page, and an open popover over it with two stops.</summary>
+    private static (InputRouter Router, Popover Popover, FocusProbe Page, FocusProbe First, FocusProbe Second) OnAPage()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var page = new FocusProbe(focusable: true) { IsVisualNode = true };
+        window.Add(page);
+        router.SetFocus(page);
+
+        var trigger = new Button { OwnerWindow = window, IsVisualNode = true };
+        var pop = new Popover { Target = trigger };
+        var first = new FocusProbe(focusable: true) { IsVisualNode = true };
+        var second = new FocusProbe(focusable: true) { IsVisualNode = true };
+        pop.Add(first);
+        pop.Add(second);
+        return (router, pop, page, first, second);
+    }
+
+    [Fact]
+    public void FocusContent_WithNoControl_KeepsTabInsideFromTheFirstStop()
+    {
+        var (router, pop, page, first, second) = OnAPage();
+        pop.MarkOpenForTest();
+
+        pop.FocusContent();
+        var onPopover = router.FocusedControl;
+        router.HandleTabKey(ctrl: false, shift: false);
+        var afterOne = router.FocusedControl;
+        router.HandleTabKey(ctrl: false, shift: false);
+        var afterTwo = router.FocusedControl;
+        router.HandleTabKey(ctrl: false, shift: false);
+        var wrapped = router.FocusedControl;
+        pop.LogicalCloseForTest();
+
+        Assert.Same(pop, onPopover);
+        Assert.Same(first, afterOne);
+        Assert.Same(second, afterTwo);
+        Assert.Same(first, wrapped);
+        Assert.Same(page, router.FocusedControl);
+    }
+
+    [Fact]
+    public void FocusContent_FocusesTheControl_WithItsRingOnlyWhenAsked()
+    {
+        var (router, pop, page, first, second) = OnAPage();
+        pop.MarkOpenForTest();
+
+        pop.FocusContent(first);
+        var plain = (first.IsFocused, first.IsFocusVisible);
+        pop.FocusContent(second, focusVisible: true);
+        var ringed = (second.IsFocused, second.IsFocusVisible);
+        pop.LogicalCloseForTest();
+
+        Assert.Equal((true, false), plain);
+        Assert.Equal((true, true), ringed);
+        Assert.Same(page, router.FocusedControl);
+    }
+
+    [Fact]
+    public void FocusContent_OnAClosedPopover_OrOfAControlThatTakesNoFocus_DoesNothing()
+    {
+        var (router, pop, page, first, _) = OnAPage();
+
+        pop.FocusContent(first);
+        var whileClosed = router.FocusedControl;
+        pop.MarkOpenForTest();
+        pop.FocusContent(new FocusProbe(focusable: false));
+
+        Assert.Same(page, whileClosed);
+        Assert.Same(page, router.FocusedControl);
+        pop.LogicalCloseForTest();
+    }
 }

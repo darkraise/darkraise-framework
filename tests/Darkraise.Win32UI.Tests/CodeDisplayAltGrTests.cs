@@ -77,6 +77,18 @@ public sealed class CodeDisplayAltGrTests : IDisposable
     }
 
     [Fact]
+    public void AltGrTypes_WithoutALayout_AnswersForTheCallingThreads()
+    {
+        var layout = Darkraise.Win32UI.Core.NativeMethods.GetKeyboardLayout(0);
+
+        for (int key = 0x30; key <= 0x5A; key++)
+            Assert.Equal(
+                TypedCharResolver.AltGrTypes(key, shift: false, layout),
+                TypedCharResolver.AltGrTypes(key, shift: false)
+            );
+    }
+
+    [Fact]
     public void AltGrTypes_AnswersForTheLayoutItIsGiven()
     {
         var polish = Layout(Polish);
