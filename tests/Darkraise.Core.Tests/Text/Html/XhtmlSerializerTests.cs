@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Darkraise.Text.Html.Core;
+using Darkraise.Text.Html.Parsing;
 using Darkraise.Text.Html.Serialization;
 
 namespace Darkraise.Tests.Text.Html;
@@ -85,7 +86,10 @@ public sealed class XhtmlSerializerTests
         Assert.Equal("0 0 6 8", (string?)svg.Attribute("viewBox"));
         Assert.Equal("xMidYMid", (string?)svg.Attribute("preserveAspectRatio"));
         Assert.Equal("userSpaceOnUse", (string?)svg.Descendants(Svg + "linearGradient").Single().Attribute("gradientUnits"));
-        Assert.Equal("cover.jpg", (string?)svg.Elements(Svg + "image").Single().Attribute(XNamespace.Get("http://www.w3.org/1999/xlink") + "href"));
+        Assert.Equal(
+            "cover.jpg",
+            (string?)svg.Elements(Svg + "image").Single().Attribute(XNamespace.Get("http://www.w3.org/1999/xlink") + "href")
+        );
         Assert.Equal("text", svg.Elements(Svg + "foreignObject").Elements(Xhtml + "p").Single().Value);
         Assert.Equal(["text", "after"], document.Descendants(Xhtml + "p").Select(paragraph => paragraph.Value));
     }
@@ -94,12 +98,17 @@ public sealed class XhtmlSerializerTests
     public void DeepNesting_ThrowsInsteadOfOverflowingTheStack()
     {
         var html = string.Concat(Enumerable.Repeat("<div>", 5000)) + "x";
+        // The parser's default cap would flatten the nesting before the serializer sees it.
+        var document = HtmlDocument.Parse(html, new HtmlParserOptions { MaxDepth = int.MaxValue });
 
-        Assert.Throws<InvalidOperationException>(() => XhtmlSerializer.Serialize(HtmlDocument.Parse(html)));
+        Assert.Throws<InvalidOperationException>(() => XhtmlSerializer.Serialize(document));
     }
 
     [Theory]
-    [InlineData("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\"><p>x</p>", "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\">")]
+    [InlineData(
+        "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\"><p>x</p>",
+        "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\">"
+    )]
     [InlineData("<!DOCTYPE html SYSTEM 'a\" [<!ENTITY e \"boom\">]'><p>x</p>", "<!DOCTYPE html>")]
     [InlineData("<!DOCTYPE html><p>x</p>", "<!DOCTYPE html>")]
     public void Doctype_OnlyKnownIdentifiersAreCopied(string html, string expectedDoctype)
