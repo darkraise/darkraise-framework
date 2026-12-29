@@ -64,7 +64,7 @@ public sealed class PolygonMeshReadTargetTests
             case "too-much.json" or "three-kept.json":
                 Assert.IsType<ModelLimitExceededException>(error);
                 break;
-            case "misspelt.json" or "no-unicode.json" or "no-folder.json" or "bone-loop.json":
+            case "misspelt.json" or "no-unicode.json" or "no-folder.json" or "bone-loop.json" or "clip-short.json":
                 Assert.IsType<MalformedFileException>(error);
                 break;
             default:
