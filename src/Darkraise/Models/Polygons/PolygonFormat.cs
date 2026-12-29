@@ -214,8 +214,61 @@ public static class PolygonFormat
         """;
 
     /// <summary>
+    /// A clip typed as poses, from the stand to the farthest point and back, put on the ground, checked and drawn: a figure that
+    /// dodges to its left.
+    /// </summary>
+    public const string TypedExample = """
+        {
+          "version": 1,
+          "model": "guard.glb",
+          "steps": [
+            { "do": "animate", "as": "dodge", "seconds": 1, "keys": [
+              { "at": 0, "hips": [0, 0, -0.08], "turn": { "Hips": [0, 0, 0], "spine": [6, 0, 0], "Head": [-4, 0, 0] },
+                "aim": { "LeftArm": [0.45, -0.3, -0.85], "LeftForeArm": [-0.1, -0.9, 0.4], "RightArm": [-0.45, -0.3, -0.85], "RightForeArm": [0.1, -0.9, 0.4] },
+                "feet": { "Left": { "at": [0.08, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } }, "grip": { "Left": 0.6, "Right": 0.6 } },
+              { "at": 0.18, "feet": { "Left": { "at": [0.08, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.24, "feet": { "Left": { "at": [0.08, -0.12, 0.07] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.34, "feet": { "Left": { "at": [0.4, -0.12, 0.07] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.4, "hips": [0.24, 0, -0.26], "turn": { "Hips": [8, 6, 0], "spine": [14, 14, 0], "Head": [-14, -10, 0] },
+                "feet": { "Left": { "at": [0.4, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.55, "hips": [0.24, 0, -0.26], "feet": { "Left": { "at": [0.4, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.61, "feet": { "Left": { "at": [0.4, -0.12, 0.07] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.72, "feet": { "Left": { "at": [0.08, -0.12, 0.07] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.78, "feet": { "Left": { "at": [0.08, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 1, "hips": [0, 0, -0.08], "turn": { "Hips": [0, 0, 0], "spine": [6, 0, 0], "Head": [-4, 0, 0] },
+                "aim": { "LeftArm": [0.45, -0.3, -0.85], "LeftForeArm": [-0.1, -0.9, 0.4], "RightArm": [-0.45, -0.3, -0.85], "RightForeArm": [0.1, -0.9, 0.4] },
+                "feet": { "Left": { "at": [0.08, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } }, "grip": { "Left": 0.6, "Right": 0.6 } } ] },
+            { "do": "ground", "clips": ["dodge"], "hold": ["Left", "Right"] },
+            { "do": "check", "clip": "dodge" }
+          ],
+          "views": [
+            { "name": "front", "size": 256, "parallel": true, "clip": "dodge", "moments": [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] },
+            { "name": "side", "turn": 90, "size": 256, "parallel": true, "clip": "dodge", "moments": [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] }
+          ]
+        }
+        """;
+
+    /// <summary>A clip of another file moved onto a figure, and one that is typed already.</summary>
+    public const string MovedExample = """
+        {
+          "version": 1,
+          "model": "guard.glb",
+          "steps": [
+            { "do": "clip", "from": "library.glb", "clip": "Jog", "as": "jog", "way": "moved", "loop": true },
+            { "do": "ground", "clips": ["jog"], "hold": ["Left", "Right"], "speed": 2.4 },
+            { "do": "check", "clip": "jog", "speed": 2.4 },
+            { "do": "animate", "use": "slash", "as": "slash" },
+            { "do": "ground", "clips": ["slash"], "hold": ["Left", "Right"] },
+            { "do": "check", "clip": "slash" }
+          ],
+          "views": [{ "name": "jog", "turn": 90, "size": 256, "parallel": true, "clip": "jog", "moments": [0, 0.1, 0.2, 0.3, 0.4, 0.5] }]
+        }
+        """;
+
+    /// <summary>
     /// The page of <c>dlender format mesh</c>: what a mesh file is, its keys with their ranges, <see cref="Example"/>,
-    /// <see cref="ModelExample"/>, <see cref="GuardExample"/> and <see cref="RigExample"/>.
+    /// <see cref="ModelExample"/>, <see cref="GuardExample"/>, <see cref="RigExample"/>,
+    /// <see cref="TypedExample"/> and <see cref="MovedExample"/>.
     /// </summary>
     public const string Page = $$"""
         mesh - the file of dlender mesh
@@ -507,7 +560,7 @@ public static class PolygonFormat
 
         Step backs: gives faces that can be seen from behind a twin that looks the other way, with all that belongs to the
         face. Looked at are the pieces that have an open edge: rays leave the back of each of their faces, and one that gets
-        away shows that it can be seen.
+        away shows that it can be seen. A face that has a lining already, no farther behind it than offset, gets no twin.
           do             "backs"
           offset         0.000001 to 1, how far behind its face a twin lies, in metres. It has to be there
           rays           1 to 1024, how many leave each face at its middle and, when none of them gets away, halfway to each
@@ -520,8 +573,8 @@ public static class PolygonFormat
         picture: { "name": "front", "size": 1000, "light": "flat", "parallel": true, "fit": "front" }, with "turn" so that the
         figure looks at you, and one from the side. Then mark on the front one where the joints are inside the figure, not where its
         clothes end. Right in the picture is the figure's left. How deep a joint lies is found: the middle of the figure there.
-        Hips, spine and collar bones are placed between. Bones the mesh had go; no point goes with the new ones before the
-        step weights.
+        Hips, spine and collar bones are placed between. With marks of the body the bones the mesh had go, and no point goes
+        with the new ones before the step weights; marks of fingers alone add those to the bones there are.
           do             "skeleton"
           view           the name of the view that was marked, as it draws the mesh when this step begins. It has to be there. It
                          has no pose and no on; for the body, up is -30 to 30
@@ -629,7 +682,9 @@ public static class PolygonFormat
           clips          the names of the clips, or ["*"] for all there are by then
           hold           the feet that are held, of "Left" and "Right"; none when missing. As long as one stands, it stays where it
                          came down, its sole on the ground: hip and knee bend for it, forwards, and it is let go within a fifth of a
-                         second. Where the leg is too short for that the foot follows as far as it goes
+                         second. Where the leg is too short for that the foot follows as far as it goes. On the spot a foot
+                         that goes to another place, faster than one and a half heights of the figure a second or farther than a
+                         tenth of the height, does not stand, however low it goes: it is lifted clear of the ground on its way
           speed          how fast the figure walks or runs by the clips, in metres a second: a held foot goes back by as much. 0, on the
                          spot, when missing. A clip that carries the figure along by itself has its own
           lies           true or false: whether the figure is lifted in each moment as far as anything of its skin would lie in the
@@ -672,6 +727,39 @@ public static class PolygonFormat
 
         Example of a model with bones, guard.json beside guard.glb; dlender mesh guard.json --glb new.glb --picture new.png:
         {{GuardExample}}
+
+        How to type a clip. The figure has bones, stands upright on the ground and looks along -y; else turn and place it first:
+        1. Think of the few poses that make the movement: the stand, the wind-up, the farthest point, a moment of rest there, the
+           way back to the stand. A strike lands between 0.3 and 0.6 of its clip, 0.1 to 0.15 after the end of the wind-up.
+        2. Type them as keys. First hips and feet, then turn of Hips, spine and Head, then the arms by aim. Begin with hips at
+           [0, 0, -0.08]: a leg that is all but straight snaps. The trunk goes first in a strike: turn Hips and spine one way in
+           the wind-up and the other way in the blow, and Head against them, so that the eyes stay on the goal.
+        3. A foot that goes elsewhere is lifted straight up, goes over and comes straight down, or it slides: a key at which it
+           still stands, one 0.05 to 0.07 above that place, one as high above the new place, one down on it. Leave it off the
+           ground for 0.15 seconds or more, else it counts as standing. While one foot is up the other stands, but in a jump.
+        4. Behind it ground, with hold and for a walk or a run with speed, then check, then two views, "turn" 0 and 90, with
+           "parallel": true and ten or more moments. A walk is typed by one half: "loop" and "mirror" true, keys before 0.5.
+        5. Look at the pictures, then at "checks" of the answer. "strays" over 0.01, or with a speed "slide" over 0.2: a foot
+           that moves while it is down; give it the keys of 3, or for a walk places that go back as fast as the speed. "depth"
+           over 0.01: a foot too low, or a leg asked to go too far, which "notes" tells. A foot that does not stand when it
+           should: see "from". "torn": look at its moment and bone; an upper arm far behind the body with the forearm in front
+           tears a shoulder, a thigh drawn far up a skirt. "seam" over 0.9 in a loop: its first and last poses move unalike.
+        Numbers to begin with, as [left, back, up]: an arm that hangs [0.2, 0, -1], a fist before the chest aim LeftArm
+        [0.45, -0.3, -0.85] and LeftForeArm [-0.1, -0.9, 0.4], an arm straight ahead [0, -1, 0]; of the right the first number
+        has the other sign. A step forwards is a foot at [0, -0.4, 0]; a run lifts its heel to about 0.45.
+
+        Example of a typed clip, dodge.json beside guard.glb; dlender mesh dodge.json --clips new.fbx --picture new.png, which
+        writes new@dodge.fbx, new-front-0.png and so on:
+        {{TypedExample}}
+
+        How to move a clip from another figure. Name its file in a step clip with "way": "moved"; when the file holds several
+        and none is named, the answer tells which. "loop" closes one that is to run round. Then ground and check as above: the
+        speed at which "slide" is least is the one the clip was made for, so try some with one check each. When a bone is
+        not found, the answer says which, and "bones" of the step tells it.
+
+        Example of a moved clip, and of one that is typed already, moves.json beside guard.glb and library.glb; dlender mesh
+        moves.json --glb new.glb --picture new.png:
+        {{MovedExample}}
 
         How to give a figure bones. It stands upright, looks along -y, and its arms are off its body:
         1. Name the model and a view of its front alone, no steps, and look at the picture: dlender mesh figure.json --picture

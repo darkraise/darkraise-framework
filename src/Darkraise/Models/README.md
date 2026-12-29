@@ -159,8 +159,9 @@ and the empty nodes as children of the mesh with place, turn and scale. The mesh
 and in metres. Colours go in linear as they are, which suits an engine that takes them for data such as shade; `FbxReader`
 takes FBX colours for sRGB and gives other values back. A mesh without normals gets its own by point, marks are left out,
 and the same mesh gives the same bytes. A mesh with bones brings its skeleton under an empty node named by
-`PolygonSkin.Armature`, the weights and the bind pose; both nodes are turned upright then, and the points stay Z up. Clips
-are not written: use `GlbWriter` for a model that has some.
+`PolygonSkin.Armature`, the weights and the bind pose; both nodes are turned upright then, and the points stay Z up. Its clips
+become takes, one key a frame; `FbxWriter.WriteClip` writes one of them with the skeleton alone. A mesh without clips gives the same
+bytes as before there were any.
 
 ## Working on a mesh of any faces
 
@@ -279,6 +280,43 @@ spreads that over the skin. `PolygonFormat.RigExample` is a whole file for the s
 the camera for `SoftwareRenderer`. It may show a pose, be framed by some bones or by a part of the mesh's box, and leave out
 faces seen from behind, as a game does. `dlender mesh` draws the bones over it when `Bones` is set.
 
+### Giving a figure clips
+
+```csharp
+PolygonMeshFile file = PolygonMeshFile.Read(path);
+var work = new PolygonWork(file.Mesh);
+foreach (PolygonStep step in file.Steps)
+    work.Do(step);
+
+ClipCheck check = work.Checks[0];
+double strays = check.Standing.Feet.Max(foot => foot.Strays);
+for (int clip = 0; clip < work.Mesh.Clips.Count; clip++)
+{
+    using FileStream output = File.Create(Path.Combine(folder, $"new@{work.Mesh.Clips[clip].Name}.fbx"));
+    FbxWriter.WriteClip(work.Mesh, clip, output);
+}
+```
+
+`PolygonMesh.Clips` holds clips as `PolygonClip`: a name, frames a second, and for each bone that moves its turn and place in every
+frame, in the mesh's space. Those of an opened model come along when `PolygonModelOptions.Clips` names them (`"clips": ["*"]` in a
+file), each at its own rate; steps that change the bones change them too, and `PoseStep`, `SkeletonStep` and `WeightsStep` refuse a
+mesh that has any. `PolygonFormat.TypedExample` is a whole file for the sample, `PolygonFormat.MovedExample` one with a clip from
+another figure. The steps for them:
+
+- `ClipStep` takes the clip of a `ClipSource`: `ClipWay.AsItIs` onto the same skeleton frame for frame, `ClipWay.Moved` onto another
+  two-legged figure, whatever its bones are called, however it rests and wherever it looks. Which bone is which comes from the usual
+  names (`FigureBones`) or from `Bones`. `Loop` closes one that is to run round.
+- `AnimateStep` makes a clip of a few typed poses (`PoseKey`): shift of the hips, turns, limbs aimed at a direction, feet in
+  leg lengths and how far the fingers close. The numbers are shares of the figure, so one file fits every two-legged figure.
+- `GroundStep` puts the soles on the ground and holds a standing foot where it came down, or for a walk on the spot where it has to
+  be at that speed. `Lies` is for a figure that falls.
+- `CheckStep` adds a `ClipCheck` to `PolygonWork.Checks`: the seam of a loop, when each foot stands (`StandingMoments`) and how far
+  it slides, the depth of the soles, and torn edges.
+
+`FbxWriter.Write` writes all clips as takes beside the mesh and `FbxWriter.WriteClip` one with the skeleton alone, as Unity takes
+them; `GlbWriter` writes them with the `Model` of `ToModel()`. A `PolygonView` with a `Clip` and `Moments` draws one picture a moment.
+A file that was saved in the middle of a movement shows its figure so: `PolygonModelOptions.Bound` opens it as its skin was bound.
+
 A step that cannot be done throws `MalformedFileException`, and one past `PolygonLimits` `ModelLimitExceededException`; both name
 the step by its number.
 
@@ -350,7 +388,8 @@ moved ones replaced (linear rotations are spherical, the shorter way), and a tim
 first or last key. `World` composes them down the hierarchy. `IPreparedModel.Pose` moves a prepared model to those
 transforms: a mesh follows its node, and a skinned primitive is deformed by linear-blend skinning, each joint's matrix
 being its inverse bind matrix then its world transform, which replaces the transform of the node holding the mesh.
-`Prepare` draws a skinned primitive in the rest pose. `Bounds` stays the rest pose's, and a model with neither skins,
+`Prepare` draws a skinned primitive in the rest pose. `ModelAnimation.FramesPerSecond()` tells a clip's rate, as an FBX file states
+it or as its keys lie. `Bounds` stays the rest pose's, and a model with neither skins,
 clips nor morph targets ignores `Pose`. Call it between frames, never while one is drawn. `ModelPose.JointMatrices` and
 `Deform` do the skinning for a caller of their own.
 
@@ -378,7 +417,9 @@ for (int node = 0; node < model.Nodes.Count; node++)
 
 morphs.SetByName(model, "Smile", 1);
 prepared.Pose(world, morphs);
-``` The Khronos models of the glTF conformance set hold the sampling to reference poses
+```
+
+The Khronos models of the glTF conformance set hold the sampling to reference poses
 that `tools/assets/gltf_conformance.py` computes independently (every node's world transform and the skinned bounds,
 eight times per clip, within 1e-4).
 

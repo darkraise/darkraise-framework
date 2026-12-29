@@ -32,6 +32,7 @@ public sealed class ModelsDocumentationTests : IDisposable
     [InlineData("### Making a finished model lighter", "lighter")]
     [InlineData("### Changing a model with bones", "guard")]
     [InlineData("### Giving a figure bones", "figure")]
+    [InlineData("### Giving a figure clips", "clips")]
     [InlineData("## Rendering a model", "render")]
     [InlineData("## Animating a model", "animate")]
     [InlineData("## Measuring reference pictures", "look")]
@@ -228,15 +229,46 @@ public sealed class ModelsDocumentationTests : IDisposable
         Assert.True(bent.Points.ToArray().Max(point => point.X) < 0.9f);
     }
 
+    [Fact]
+    public void ReadmeClipsSample()
+    {
+        string folder = _folder.FullName;
+        string path = Path.Combine(folder, "dodge.json");
+        File.WriteAllText(path, PolygonFormat.TypedExample);
+        WriteGuard(Path.Combine(folder, "guard.glb"), head: "Head");
+
+        // README:clips
+        PolygonMeshFile file = PolygonMeshFile.Read(path);
+        var work = new PolygonWork(file.Mesh);
+        foreach (PolygonStep step in file.Steps)
+            work.Do(step);
+
+        ClipCheck check = work.Checks[0];
+        double strays = check.Standing.Feet.Max(foot => foot.Strays);
+        for (int clip = 0; clip < work.Mesh.Clips.Count; clip++)
+        {
+            using FileStream output = File.Create(Path.Combine(folder, $"new@{work.Mesh.Clips[clip].Name}.fbx"));
+            FbxWriter.WriteClip(work.Mesh, clip, output);
+        }
+        // README:end
+
+        Assert.Equal(("dodge", 0), (check.Clip.Name, check.Skin.TornEdges));
+        Assert.InRange(strays, 0, 0.01);
+        Assert.InRange(check.Feet.Depth, 0, 0.01);
+        Model read = ModelReaderRegistry.CreateDefault().ReadFile(Path.Combine(folder, "new@dodge.fbx"));
+        Assert.Equal(work.Mesh.Clips[0].Seconds, Assert.Single(read.Animations).Duration, 3);
+        Assert.Empty(read.Meshes);
+    }
+
     /// <summary>A made-up guard: a figure of tubes with its arms down, a cape on a bone of its own, a sword apart.</summary>
-    private static void WriteGuard(string path)
+    private static void WriteGuard(string path, string head = "Bip Head")
     {
         TubeFigure figure = TubeFigure.Make(armsDown: true);
         PolygonMesh rigged = new WeightsStep(4).Run(new SkeletonStep(TubeFigure.Front, figure.Dots()).Run(figure.Mesh));
         PolygonSkin skin = rigged.Skin!;
         PolygonBone[] bones =
         [
-            .. skin.Bones.Select(bone => bone.Name == "Head" ? bone with { Name = "Bip Head" } : bone),
+            .. skin.Bones.Select(bone => bone.Name == "Head" ? bone with { Name = head } : bone),
             new PolygonBone("Cape", 3, new Vector3(0, 0.35f, 1.5f), Quaternion.Identity),
         ];
         PolygonMesh cape = Polygons.Polygons.Of(

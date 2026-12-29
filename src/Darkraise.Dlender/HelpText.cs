@@ -83,8 +83,11 @@ internal static class HelpText
             triangle on one sheet), place (height and floor); for a mesh with bones bones (drops, merges, renames and adds
             them), pose (bends the mesh), cut (takes pieces out), mark (marks faces for a later step), smooth (normals by
             angle) and backs (faces seen from behind get a twin); for a two-legged figure without bones skeleton (bones from
-            joints marked on a picture that this command drew) and weights (finds which bone moves which point).
-            dlender format mesh explains every key, how to mark a figure, and shows four whole files.
+            joints marked on a picture that this command drew) and weights (finds which bone moves which point); for clips
+            animate (a clip typed as a few poses, or one that is here already, as "use": idle, walk, run, jump, hit, slash,
+            thrust or die), clip (one of another file, as it is or moved from another skeleton), ground (soles on the ground,
+            standing feet held) and check (what is wrong with it). A view may show moments of a clip.
+            dlender format mesh explains every key, how to mark a figure, how to type and move a clip, and shows six whole files.
             --out-mesh <file>    the mesh as a mesh file again, without steps
             --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres; one with bones brings
                                  its skeleton under an empty node, the weights, the bind pose and its clips

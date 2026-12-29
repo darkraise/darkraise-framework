@@ -77,6 +77,31 @@ public sealed class TypedSetTests : IDisposable
         );
     }
 
+    [Fact]
+    public void TheExampleOfAMovedClip_Builds()
+    {
+        File.Copy(Doll(), Path.Combine(_folder, "guard.glb"));
+        string jog = Path.Combine(_folder, "jog.json");
+        File.WriteAllText(
+            jog,
+            """{ "version": 1, "model": "guard.glb", "steps": [{ "do": "animate", "use": "run", "as": "Jog" }] }"""
+        );
+        (int code, JsonElement answer) = Run("mesh", jog, "--glb", Path.Combine(_folder, "library.glb"));
+        Assert.True(code == 0, answer.ToString());
+        string moves = Path.Combine(_folder, "moves.json");
+        File.WriteAllText(moves, PolygonFormat.MovedExample);
+
+        (code, answer) = Run("mesh", moves, "--picture", Path.Combine(_folder, "new.png"));
+
+        Assert.True(code == 0, answer.ToString());
+        string[] checks =
+        [
+            .. answer.GetProperty("checks").EnumerateArray().Select(check => check.GetProperty("clip").GetString()!),
+        ];
+        Assert.Equal(["jog", "slash"], checks);
+        Assert.Equal(6, Directory.GetFiles(_folder, "new-jog-*.png").Length);
+    }
+
     private string Doll()
     {
         string file = Path.Combine(_folder, "doll.json");

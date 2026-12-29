@@ -539,10 +539,12 @@ public sealed class DlenderMeshTests : IDisposable
         [
             .. page.Split("\n{").Skip(1).Select(rest => "{" + rest[..(rest.IndexOf("\n}", StringComparison.Ordinal) + 2)]),
         ];
-        // The last two are built by ModelsDocumentationTests, which has the models for them.
-        Assert.Equal(4, examples.Length);
+        // The four last are built by ModelsDocumentationTests and TypedSetTests, which have the models for them.
+        Assert.Equal(6, examples.Length);
         Assert.Equal(PolygonFormat.GuardExample.ReplaceLineEndings("\n"), examples[2]);
-        Assert.Equal(PolygonFormat.RigExample.ReplaceLineEndings("\n"), examples[3]);
+        Assert.Equal(PolygonFormat.TypedExample.ReplaceLineEndings("\n"), examples[3]);
+        Assert.Equal(PolygonFormat.MovedExample.ReplaceLineEndings("\n"), examples[4]);
+        Assert.Equal(PolygonFormat.RigExample.ReplaceLineEndings("\n"), examples[5]);
         (int code, JsonElement answer) = Run("mesh", Write("gutter.json", examples[0]), "--fbx", In("gutter.fbx"));
 
         Assert.True(code == 0, answer.ToString());
