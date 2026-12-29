@@ -20,10 +20,13 @@ public sealed class TypedSetTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    [Fact]
-    public void EveryClipOfTheSet_PlaysOnAFigure_AndPassesItsCheck()
+    // A knee that is bent a little the wrong way at rest: a leg that lands stretched jerks at the knee behind it.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(-1)]
+    public void EveryClipOfTheSet_PlaysOnAFigure_AndPassesItsCheck(int ankle)
     {
-        string doll = Doll();
+        string doll = Doll(ankle);
         PolygonSkin skin = PolygonModel.Open(ReadGlb(doll)).Skin!;
         double leg = skin.Bones[skin.Number("thigh.L")].Place.Z - skin.Bones[skin.Number("foot.L")].Place.Z;
         IEnumerable<string> steps = s_all.Select(name =>
@@ -102,10 +105,11 @@ public sealed class TypedSetTests : IDisposable
         Assert.Equal(6, Directory.GetFiles(_folder, "new-jog-*.png").Length);
     }
 
-    private string Doll()
+    /// <param name="ankle">How many hundredths of a metre the ankles lie behind the knees.</param>
+    private string Doll(int ankle = 2)
     {
         string file = Path.Combine(_folder, "doll.json");
-        File.WriteAllText(file, WalkingDoll.Text);
+        File.WriteAllText(file, WalkingDoll.Text.Replace("[8, 2, 188]", $"[8, {ankle}, 188]", StringComparison.Ordinal));
         (int code, JsonElement answer) = Run("build", file, "--out", _folder);
         Assert.True(code == 0, answer.ToString());
         return Path.Combine(_folder, "doll.glb");
