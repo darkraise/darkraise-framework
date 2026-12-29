@@ -33,7 +33,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     // What Ctrl+A selected, whatever becomes of its content.
     private HtmlElement? _all;
 
-    // Runs when the selection has other ends, but not when a change of the document moves them.
+    // Runs when the selection has other ends, but not when nodes that leave the document or are joined move them.
     internal Action? Moved { get; init; }
 
     private (TextAnchor? Anchor, TextAnchor? Focus, HtmlElement? All) _told;
@@ -140,7 +140,14 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     internal void Invalidate() => _order = null;
 
     // A script gave a text other characters: an end inside it goes to its start.
-    internal void TextChanged(HtmlTextNode text) => Move(end => AfterChange(end, text));
+    internal void TextChanged(HtmlTextNode text)
+    {
+        // What was told moves with the ends, so that they count as changed from where they stand.
+        (TextAnchor?, TextAnchor?, HtmlElement?) told = _told;
+        Move(end => AfterChange(end, text));
+        _told = told;
+        Tell();
+    }
 
     internal static TextAnchor AfterChange(TextAnchor end, HtmlTextNode text) =>
         ReferenceEquals(end.Node, text) && end.Offset > 0 ? end with { Offset = 0 } : end;
@@ -171,6 +178,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
             _anchor = moved(anchor);
         if (_focus is { } focus)
             _focus = moved(focus);
+        _told = (_anchor, _focus, _all);
     }
 
     internal (TextPoint Start, TextPoint End)? Range()

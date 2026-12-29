@@ -219,6 +219,13 @@ public sealed partial class WebPage
             {
                 if (!IsShown || _page._selection is not { } selection)
                     return;
+                // A page has one selection, and the focused field's goes when a script sets the page's.
+                if (_page.FocusedField is { IsText: true } focused && focused.SelectionStart != focused.SelectionEnd)
+                {
+                    focused.SelectionStart = focused.SelectionEnd = 0;
+                    _page._paintDirty = true;
+                    _page._editorStale |= _page._editorOpen == focused;
+                }
                 if (value is { } ends)
                     selection.Select(ends.Anchor, ends.Focus);
                 else

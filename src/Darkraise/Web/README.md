@@ -300,7 +300,8 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `visualViewport`, `crypto.subtle` and `getRandomValues`, `close`, `stop`,
   and everything that reaches the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`);
 - of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
-  `createEvent`, `createTreeWalker`, `createNodeIterator`, `caretPositionFromPoint`, `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
+  `createEvent`, `createTreeWalker`, `createNodeIterator`, `caretPositionFromPoint`,
+  `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
 - of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
   `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
   (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
@@ -324,8 +325,11 @@ past either end does nothing, so the page is never left that way, and `go(0)` as
 `getSelection()` is the page's one text selection, the user's and the scripts': its ends are where the user or a script put
 them, `toString()` is `SelectedText` (or the selected part of the focused field), and a `Range` of `createRange`,
 `new Range()` or `getRangeAt(0)` moves with the document as in browsers and, while it is the selected one, the selection
-with it. `selectionchange` is told once to the document for all changes before it, but not for a field's own selection. Selected
-text has one line break between paragraphs where Chrome's has two, and `selectstart` does not fire.
+with it. A field that takes the focus takes the selection, which then has no range (Chrome's has the field's place), and the
+focused field's selection goes when a script sets or clears the page's. `selectionchange` is told once to the document for all
+changes before it, but not for a field's own selection. Selected text has one line break between paragraphs where Chrome's has
+two, and is as written whatever `text-transform` says; `selectstart` does not fire. A range in white space that is not shown
+has no box, where Chrome gives one without a width.
 
 `elementFromPoint` and `elementsFromPoint` look at the page as it would be painted now, without what is `inert` or behind a
 modal dialog, whose backdrop answers for it; of the shapes of an inline `svg` they give the topmost alone.

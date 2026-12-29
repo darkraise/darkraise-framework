@@ -42,6 +42,20 @@ public class SelectionTests
     [InlineData("S.selectAllChildren($('b')); r.selectNodeContents($('c')); S.addRange(r)", "b 0 b 1 false 1 Range \"two\"")]
     [InlineData("r.selectNodeContents($('c')); S.addRange(r); r.setEnd(C, 2)", "c 0 \"four\" 2 false 1 Range \"fo\"")]
     [InlineData("S.selectAllChildren($('b')); S.removeRange(S.getRangeAt(0))", "null 0 null 0 true 0 None \"\"")]
+    [InlineData("S.selectAllChildren(B)", "\"two\" 0 \"two\" 0 true 1 Caret \"\"")]
+    [InlineData("S.extend(document.createElement('p'), 0)", "null 0 null 0 true 0 None \"\"")]
+    [InlineData("S.collapse(B, 1); S.extend(document.createElement('p'), 5)", "\"two\" 1 \"two\" 1 true 1 Caret \"\"")]
+    [InlineData("S.setBaseAndExtent(null, 0, B, 1)", "null 0 null 0 true 0 None \"\"")]
+    [InlineData("S.setBaseAndExtent(B, 1, null, 0)", "\"two\" 1 \"two\" 1 true 1 Caret \"\"")]
+    // The range that was selected is no longer the selection's, even when the same is selected again.
+    [InlineData(
+        "r.selectNodeContents(B); S.addRange(r); S.removeAllRanges(); S.setBaseAndExtent(B, 0, B, 3); r.setEnd(C, 2)",
+        "\"two\" 0 \"two\" 3 false 1 Range \"two\""
+    )]
+    [InlineData(
+        "S.setBaseAndExtent(C, 2, A, 1); S.getRangeAt(0).setStart(B, 1); S.getRangeAt(0).setEnd(B, 2)",
+        "\"two\" 1 \"two\" 2 false 1 Range \"w\""
+    )]
     public void What_is_selected(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open(Body, Script);
@@ -153,6 +167,28 @@ public class SelectionTests
         "S.selectAllChildren('x')",
         "TypeError: Failed to execute 'selectAllChildren' on 'Selection': parameter 1 is not of type 'Node'."
     )]
+    [InlineData(
+        "S.setBaseAndExtent(B, 2, C, { valueOf() { B.data = ''; return 1; } })",
+        "IndexSizeError: Failed to execute 'setBaseAndExtent' on 'Selection': The offset 2 is larger than the node's length (0)."
+    )]
+    [InlineData(
+        "S.selectAllChildren($('b')); S.removeRange(r)",
+        "NotFoundError: Failed to execute 'removeRange' on 'Selection': Range not found."
+    )]
+    [InlineData(
+        "S.collapse(document.doctype, 0)",
+        "InvalidNodeTypeError: Failed to execute 'collapse' on 'Selection': The node provided is of type 'html'."
+    )]
+    [InlineData(
+        "r.setStart(document.doctype, 0)",
+        "InvalidNodeTypeError: Failed to execute 'setStart' on 'Range': The node provided is of type 'html'."
+    )]
+    [InlineData(
+        "r.selectNodeContents(document.doctype)",
+        "InvalidNodeTypeError: Failed to execute 'selectNodeContents' on 'Range': The node provided is of type 'html'."
+    )]
+    [InlineData("document.createRange.call({})", "TypeError: Illegal invocation")]
+    [InlineData("document.getSelection.call({})", "TypeError: Illegal invocation")]
     [InlineData("S.addRange({})", "TypeError: Failed to execute 'addRange' on 'Selection': parameter 1 is not of type 'Range'.")]
     [InlineData("new Selection()", "TypeError: Failed to construct 'Selection': Illegal constructor")]
     [InlineData(
@@ -205,6 +241,38 @@ public class SelectionTests
         Assert.Equal("two", page.Host.ClipboardText);
         Assert.Equal("true", page.Eval("($('i').select(), document.execCommand('copy'))"));
         Assert.Equal("field", page.Host.ClipboardText);
+    }
+
+    [Theory]
+    [InlineData("", "two 0 0 i")]
+    [InlineData("S.removeAllRanges()", " 0 0 i")]
+    [InlineData("$('i').select()", "field 0 5 i")]
+    [InlineData("$('i').setSelectionRange(1, 2)", "i 1 2 i")]
+    public void The_focused_fields_selection_goes_when_a_script_selects_text(string source, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(Body + "<input id=i value=field>", Script);
+        page.Eval($"(() => {{ $('i').focus(); $('i').select(); S.selectAllChildren($('b')); {source}; }})()");
+        Assert.Equal(expected, page.Eval("[S, $('i').selectionStart, $('i').selectionEnd, document.activeElement.id].join(' ')"));
+    }
+
+    [Fact]
+    public void An_equal_selection_after_a_text_changed_is_painted_and_told()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            Script + "var log = 0; document.addEventListener('selectionchange', () => log++);"
+        );
+        page.Eval("S.setBaseAndExtent(A, 0, A, 3)");
+        page.Settle();
+        Assert.Equal("1", page.Eval("log"));
+        page.Eval("A.data = 'changed '");
+        page.Settle();
+        Assert.Equal("2", page.Eval("log"));
+        Assert.Null(page.View.Update());
+        page.Eval("S.setBaseAndExtent(A, 0, A, 3)");
+        Assert.NotNull(page.View.Update());
+        page.Settle();
+        Assert.Equal("3", page.Eval("log"));
     }
 
     [Fact]

@@ -33,7 +33,12 @@ internal sealed partial class DomBindings
         var selection = new DomSelection(p);
         _selectionObject = selection;
         Method(Realm.GlobalObject, "getSelection", 0, (_, _, _) => selection.AsValue());
-        Method(DocumentPrototype, "getSelection", 0, (_, _, _) => selection.AsValue());
+        Method(
+            DocumentPrototype,
+            "getSelection",
+            0,
+            (_, self, _) => ReferenceEquals(DocumentThis(self), Document) ? selection.AsValue() : JsValue.Null
+        );
         AddHandler(DocumentPrototype, "selectionchange");
         AddHandler(Realm.GlobalObject, "selectionchange");
 
@@ -102,8 +107,8 @@ internal sealed partial class DomBindings
                 if (arguments[0].ObjectOrNull is not DomRange range)
                     throw NoRange("removeRange");
                 if (EndsThis(realm, self) is not { } at || !ReferenceEquals(Of(realm).RangeOf(SelectionThis(self), at), range))
-                    throw Of(realm).Error("NotFoundError", "removeRange", "Selection", "The given range isn't in the selection.");
-                Of(realm).Page.Selection = null;
+                    throw Of(realm).Error("NotFoundError", "removeRange", "Selection", "Range not found.");
+                Of(realm).Unselect();
                 return JsValue.Undefined;
             }
         );
@@ -115,7 +120,7 @@ internal sealed partial class DomBindings
                 static (realm, self, _) =>
                 {
                     SelectionThis(self);
-                    Of(realm).Page.Selection = null;
+                    Of(realm).Unselect();
                     return JsValue.Undefined;
                 }
             );
@@ -129,10 +134,10 @@ internal sealed partial class DomBindings
                     SelectionThis(self);
                     if (NullableNodeArgument(arguments, 0, name, "Selection") is not { } node)
                     {
-                        Of(realm).Page.Selection = null;
+                        Of(realm).Unselect();
                         return JsValue.Undefined;
                     }
-                    TextAnchor at = Of(realm).EndAt(realm, node, Argument(arguments, 1), name, "Selection");
+                    TextAnchor at = Of(realm).EndAt(node, Offset(realm, arguments, 1), name, "Selection");
                     Of(realm).Select(at, at);
                     return JsValue.Undefined;
                 }
@@ -159,10 +164,14 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 HtmlNode node = NodeArgument(arguments, 0, "extend", "Selection");
+                uint offset = Offset(realm, arguments, 1);
+                SelectionThis(self);
+                if (!ReferenceEquals(RootOf(node), Of(realm).Document))
+                    return JsValue.Undefined;
                 if (EndsThis(realm, self) is not { } ends)
                     throw Of(realm)
                         .Error("InvalidStateError", "extend", "Selection", "This Selection object doesn't have any Ranges.");
-                Of(realm).Select(ends.Anchor, Of(realm).EndAt(realm, node, Argument(arguments, 1), "extend", "Selection"));
+                Of(realm).Select(ends.Anchor, Of(realm).EndAt(node, offset, "extend", "Selection"));
                 return JsValue.Undefined;
             }
         );
@@ -177,14 +186,17 @@ internal sealed partial class DomBindings
                 RequireArguments(arguments, 4, method, "Selection");
                 HtmlNode? anchor = NullableNodeArgument(arguments, 0, method, "Selection");
                 HtmlNode? focus = NullableNodeArgument(arguments, 2, method, "Selection");
+                // A conversion may run the script's code, so both come before the ends.
+                uint anchorOffset = Offset(realm, arguments, 1);
+                uint focusOffset = Offset(realm, arguments, 3);
                 DomBindings dom = Of(realm);
-                if (anchor is null || focus is null)
-                    dom.Page.Selection = null;
-                else
-                    dom.Select(
-                        dom.EndAt(realm, anchor, arguments[1], method, "Selection"),
-                        dom.EndAt(realm, focus, arguments[3], method, "Selection")
-                    );
+                if (anchor is null)
+                {
+                    dom.Unselect();
+                    return JsValue.Undefined;
+                }
+                TextAnchor start = dom.EndAt(anchor, anchorOffset, method, "Selection");
+                dom.Select(start, focus is null ? start : dom.EndAt(focus, focusOffset, method, "Selection"));
                 return JsValue.Undefined;
             }
         );
@@ -196,8 +208,9 @@ internal sealed partial class DomBindings
             {
                 SelectionThis(self);
                 HtmlNode node = NodeArgument(arguments, 0, "selectAllChildren", "Selection");
-                (TextAnchor start, TextAnchor end) = Contents(node);
-                Of(realm).Select(start, end);
+                (TextAnchor start, TextAnchor end) = Of(realm).Contents(node, "selectAllChildren", "Selection");
+                // A text has no children.
+                Of(realm).Select(start, DataOf(node) is null ? end : start);
                 return JsValue.Undefined;
             }
         );
@@ -212,7 +225,13 @@ internal sealed partial class DomBindings
             DocumentPrototype,
             "createRange",
             0,
-            static (realm, _, _) => Of(realm).NewRange(Of(realm)._rangePrototype).AsValue()
+            static (realm, self, _) =>
+            {
+                HtmlDocument document = DocumentThis(self);
+                DomRange range = Of(realm).NewRange(Of(realm)._rangePrototype);
+                range.Start = range.End = new TextAnchor(document, -1);
+                return range.AsValue();
+            }
         );
         Getter(p, "startContainer", static (realm, self, _) => Of(realm).Wrap(RangeThis(self).Start.Node));
         Getter(p, "startOffset", static (_, self, _) => OffsetOf(RangeThis(self).Start));
@@ -248,7 +267,8 @@ internal sealed partial class DomBindings
                     DomRange range = RangeThis(self);
                     RequireArguments(arguments, 2, name, "Range");
                     HtmlNode node = NodeArgument(arguments, 0, name, "Range");
-                    Of(realm).MoveEnd(range, Of(realm).EndAt(realm, node, arguments[1], name, "Range"), isStart);
+                    TextAnchor at = Of(realm).EndAt(node, Offset(realm, arguments, 1), name, "Range");
+                    Of(realm).MoveEnd(range, at, isStart);
                     return JsValue.Undefined;
                 }
             );
@@ -292,7 +312,8 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 DomRange range = RangeThis(self);
-                (TextAnchor start, TextAnchor end) = Contents(NodeArgument(arguments, 0, "selectNodeContents", "Range"));
+                HtmlNode node = NodeArgument(arguments, 0, "selectNodeContents", "Range");
+                (TextAnchor start, TextAnchor end) = Of(realm).Contents(node, "selectNodeContents", "Range");
                 Of(realm).SetRange(range, start, end);
                 return JsValue.Undefined;
             }
@@ -370,9 +391,19 @@ internal sealed partial class DomBindings
     {
         if (!ReferenceEquals(RootOf(anchor.Node), Document) || !ReferenceEquals(RootOf(focus.Node), Document))
             return false;
+        Forget();
         Page.Selection = (anchor, focus);
         return true;
     }
+
+    private void Unselect()
+    {
+        Forget();
+        Page.Selection = null;
+    }
+
+    // The range that was the selection's is one of its own from here on.
+    private void Forget() => ((DomSelection)_selectionObject!).Range = null;
 
     private void SetRange(DomRange range, TextAnchor start, TextAnchor end)
     {
@@ -382,8 +413,12 @@ internal sealed partial class DomBindings
             && Ordered(ends) is var (first, last)
             && (first, last) == (range.Start, range.End);
         (range.Start, range.End) = (start, end);
-        if (isSelected && !Select(start, end))
-            Page.Selection = null;
+        if (!isSelected)
+            return;
+        if (Select(start, end))
+            ((DomSelection)_selectionObject!).Range = range;
+        else
+            Unselect();
     }
 
     // The other end comes along when the two would change places, or are in two trees.
@@ -414,14 +449,26 @@ internal sealed partial class DomBindings
             _ => null,
         };
 
-    private static (TextAnchor Start, TextAnchor End) Contents(HtmlNode node) =>
-        DataOf(node) is { } data
+    private (TextAnchor Start, TextAnchor End) Contents(HtmlNode node, string method, string type)
+    {
+        RefuseDoctype(node, method, type);
+        return DataOf(node) is { } data
             ? (new TextAnchor(node, 0), new TextAnchor(node, data.Length))
             : (new TextAnchor(node, -1), new TextAnchor(node, -1, node.LastChild));
+    }
 
-    private TextAnchor EndAt(Realm realm, HtmlNode node, JsValue given, string method, string type)
+    private void RefuseDoctype(HtmlNode node, string method, string type)
     {
-        uint offset = Operations.ToUint32(Operations.ToNumber(realm, given.IsUndefined ? 0 : given));
+        if (node is HtmlDocumentType doctype)
+            throw Error("InvalidNodeTypeError", method, type, $"The node provided is of type '{doctype.Name}'.");
+    }
+
+    private static uint Offset(Realm realm, ReadOnlySpan<JsValue> arguments, int index) =>
+        Argument(arguments, index) is { IsUndefined: false } given ? Operations.ToUint32(Operations.ToNumber(realm, given)) : 0;
+
+    private TextAnchor EndAt(HtmlNode node, uint offset, string method, string type)
+    {
+        RefuseDoctype(node, method, type);
         if (DataOf(node) is { } data)
             return offset <= data.Length
                 ? new TextAnchor(node, (int)offset)
