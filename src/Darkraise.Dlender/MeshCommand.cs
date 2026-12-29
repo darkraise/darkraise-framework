@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Models;
 using Darkraise.Models.Comparing;
 using Darkraise.Models.Fbx;
 using Darkraise.Models.Gltf;
