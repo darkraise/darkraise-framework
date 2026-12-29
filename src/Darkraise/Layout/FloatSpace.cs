@@ -53,6 +53,7 @@ internal sealed class FloatSpace(LayoutContext context)
     private readonly List<(LayoutBox Box, Level Level)> _placed = [];
     private readonly List<(LayoutBox Box, Level Level)> _waiting = [];
     private readonly List<Level> _unresolved = [];
+    private FloatSides _waitingSides;
     private float _leftBottom = float.NegativeInfinity;
     private float _rightBottom = float.NegativeInfinity;
 
@@ -153,7 +154,7 @@ internal sealed class FloatSpace(LayoutContext context)
     // place below them whatever its own are; false where none waits.
     internal bool Part(FloatSides sides)
     {
-        if (_unresolved.Count == 0 || !_waiting.Exists(waiting => (waiting.Box.Style.FloatSide() & sides) != 0))
+        if (_unresolved.Count == 0 || (_waitingSides & sides) == 0)
             return false;
         Resolve();
         Edge = Bottom(sides);
@@ -171,6 +172,7 @@ internal sealed class FloatSpace(LayoutContext context)
     internal readonly record struct Attempt(
         Level[] Unresolved,
         (LayoutBox, Level)[] Waiting,
+        FloatSides WaitingSides,
         float Edge,
         MarginSet Strut,
         Mark Mark
@@ -179,7 +181,7 @@ internal sealed class FloatSpace(LayoutContext context)
     // Resolves with a margin of the next box, and gives what takes that back.
     internal Attempt Try(float margin)
     {
-        var before = new Attempt([.. _unresolved], [.. _waiting], Edge, Strut, Save());
+        var before = new Attempt([.. _unresolved], [.. _waiting], _waitingSides, Edge, Strut, Save());
         context.Step(_unresolved.Count + _waiting.Count);
         Strut.Add(margin);
         Resolve();
@@ -193,7 +195,7 @@ internal sealed class FloatSpace(LayoutContext context)
             level.Top = null;
         _unresolved.AddRange(before.Unresolved);
         _waiting.AddRange(before.Waiting);
-        (Edge, Strut) = (before.Edge, before.Strut);
+        (Edge, Strut, _waitingSides) = (before.Edge, before.Strut, before.WaitingSides);
     }
 
     internal Mark Save() => new(_left.Count, _right.Count, _placed.Count, LastTop, _leftBottom, _rightBottom);
@@ -210,7 +212,10 @@ internal sealed class FloatSpace(LayoutContext context)
     internal void Add(LayoutBox box, Level level)
     {
         if (_unresolved.Count > 0)
+        {
             _waiting.Add((box, level));
+            _waitingSides |= box.Style.FloatSide();
+        }
         else
             Place(box, level, Edge + Strut.Value);
     }
@@ -222,6 +227,7 @@ internal sealed class FloatSpace(LayoutContext context)
         foreach ((LayoutBox box, Level level) in _waiting)
             Place(box, level, level.Top ?? top);
         _waiting.Clear();
+        _waitingSides = FloatSides.None;
     }
 
     // Places a float at a height or below it (CSS 2.1 §9.5.1): under the tops of the floats before it, where it has room.

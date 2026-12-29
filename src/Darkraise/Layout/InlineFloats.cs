@@ -190,7 +190,8 @@ internal static partial class InlineLayout
             _floatsUpTo = upTo;
             AddFloats(ev, end, level);
             // An empty line takes no place, but what is positioned from it starts beside the floats there.
-            (_lineLeft, _lineCut) = FloatLayout.TakenBeside(level, width);
+            if (HoldsBoxes(ev, end))
+                (_lineLeft, _lineCut) = FloatLayout.TakenBeside(level, width);
             return Place(
                 ev,
                 end,
@@ -200,6 +201,15 @@ internal static partial class InlineLayout
                 Down(level, level.Space.Edge + level.Space.Strut.Value),
                 out _
             );
+        }
+
+        // Whether a line has anything but text and floats.
+        private bool HoldsBoxes(int ev, int end)
+        {
+            for (; ev <= end; ev++)
+                if (content.Items[content.Events[ev].Item].Kind is not (InlineItemKind.Text or InlineItemKind.Float))
+                    return true;
+            return false;
         }
 
         private LineBox PlaceBlock(int ev, int index, FloatSpace.Level level, float indent, out bool isBlock)

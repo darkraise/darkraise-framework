@@ -111,6 +111,7 @@ public sealed class LayoutBudgetTests
     )]
     [InlineData("<i style='float:left;width:200px;height:1px'></i><p style='overflow:hidden;width:300px'>a</p>", "")]
     [InlineData("<div style='margin:1px'><i style='float:left;width:9px;height:9px'></i></div>", "text")]
+    [InlineData("<div><i style='float:left;width:9px;height:9px'></i> </div>", "")]
     public void The_work_for_floats_grows_with_their_number(string part, string end)
     {
         long few = StepsOf(Repeat(part, 200) + end);
