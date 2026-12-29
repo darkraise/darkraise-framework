@@ -96,6 +96,91 @@ public sealed class DlenderMeshTests : IDisposable
         Assert.False(without.TryGetProperty("bones", out _) || without.TryGetProperty("unweighted", out _));
     }
 
+    private const string Flag = """
+        "version": 1, "name": "flag", "points": [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1], "sizes": [4], "corners": [0, 1, 2, 3],
+        "materials": [{ "name": "cloth", "colour": [1, 1, 1] }],
+        "bones": [{ "name": "pole", "place": [0, 0, 0] }, { "name": "cloth", "parent": "pole", "place": [0.5, 0, 0.5] }],
+        "weights": { "bones": [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+                     "values": [1, 0, 0, 0, 1, 0, 0, 0, 0.75, 0.25, 0, 0, 1, 0, 0, 0] },
+        "clips": [
+          { "name": "wave", "rate": 25, "frames": 2, "bones": {
+            "cloth": { "turns": [0, 0, 0, 1, 0, 0, 0.6, 0.8], "places": [0.5, 0, 0.5, 0.5, 0.1, 0.5] } } },
+          { "name": "still", "rate": 25, "frames": 51 }]
+        """;
+
+    [Fact]
+    public void Clips_GoIntoFbxAndGlb_AndEachIntoAFileOfItsOwn()
+    {
+        string file = Write("flag.json", $"{{ {Flag} }}");
+
+        (int code, JsonElement answer) = Run(
+            "mesh",
+            file,
+            "--fbx",
+            In("flag.fbx"),
+            "--glb",
+            In("flag.glb"),
+            "--clips",
+            In("one/flag.fbx"),
+            "--out-mesh",
+            In("out.json")
+        );
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(
+            ["""{"name":"wave","seconds":0.04,"frames":2}""", """{"name":"still","seconds":2,"frames":51}"""],
+            answer.GetProperty("clips").EnumerateArray().Select(clip => JsonSerializer.Serialize(clip))
+        );
+        Assert.Equal(
+            ["mesh", "fbx", "glb", "clips.wave", "clips.still"],
+            answer.GetProperty("files").EnumerateObject().Select(one => one.Name)
+        );
+        Assert.Equal(["flag@still.fbx", "flag@wave.fbx"], Directory.GetFiles(In("one")).Select(Path.GetFileName).Order());
+        foreach (Model model in new[] { ReadFbx(In("flag.fbx")), ReadGlb(In("flag.glb")) })
+        {
+            PolygonMesh read = PolygonModel.Open(model, options: new PolygonModelOptions { Clips = ["*"] });
+            Assert.Equal([("wave", 25.0, 2), ("still", 25.0, 51)], read.Clips.Select(one => (one.Name, one.Rate, one.Frames)));
+        }
+
+        Model alone = ReadFbx(In("one/flag@wave.fbx"));
+        Assert.Empty(alone.Meshes);
+        Assert.Equal("wave", Assert.Single(alone.Animations).Name);
+        Assert.Equal(["wave", "still"], PolygonMeshFile.Read(In("out.json")).Mesh.Clips.Select(one => one.Name));
+        Assert.False(Run("mesh", Made("crate")).Answer.TryGetProperty("clips", out _));
+    }
+
+    [Fact]
+    public void AClipFile_IsNeverWrittenOverAnotherOne_NorUnderANameThatIsNone()
+    {
+        Refused("is a file that is read", In("flag.fbx"), Write("flag@wave.fbx", $"{{ {Flag} }}"));
+        Refused("written for something else", In("flag.fbx"), Write("a.json", $"{{ {Flag} }}"), "--fbx", In("flag@still.fbx"));
+        Refused("written for something else", In("flag.fbx"), Write("b.json", $"{{ {Flag.Replace("still", "WAVE")} }}"));
+        Refused("the mesh has none", In("flag.fbx"), Made("crate"));
+        foreach (string name in new[] { "Rig|wave", "up/wave", "con", "wave.", "a:b" })
+            Refused("no file can be named", In("flag.fbx"), Write("c.json", $"{{ {Flag.Replace("still", name)} }}"));
+        Assert.DoesNotContain("flag@still.fbx", Directory.GetFiles(_folder).Select(Path.GetFileName));
+
+        void Refused(string said, string clips, string mesh, params string[] more)
+        {
+            (int code, JsonElement answer) = Run(["mesh", mesh, "--clips", clips, .. more]);
+            Assert.Equal(2, code);
+            Assert.Contains(said, Texts(answer.GetProperty("errors"))[0], StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void WhatAStepTakesFromAClip_IsTold()
+    {
+        string file = Write("flag.json", $"{{ {Flag}, \"steps\": [{{ \"do\": \"bones\", \"merge\": [\"cloth\"] }}] }}");
+
+        (int code, JsonElement answer) = Run("mesh", file);
+
+        Assert.True(code == 0, answer.ToString());
+        string note = Assert.Single(Texts(answer.GetProperty("notes")));
+        Assert.Contains("'wave'", note, StringComparison.Ordinal);
+        Assert.Contains("'cloth'", note, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AFinishedModel_BecomesASmallerOne_WithPicturesOfItsOwn()
     {

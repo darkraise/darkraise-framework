@@ -87,9 +87,11 @@ internal static class HelpText
             dlender format mesh explains every key, how to mark a figure, and shows four whole files.
             --out-mesh <file>    the mesh as a mesh file again, without steps
             --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres; one with bones brings
-                                 its skeleton under an empty node, the weights and the bind pose
+                                 its skeleton under an empty node, the weights, the bind pose and its clips
+            --clips <file>       one FBX for each clip, with the skeleton alone, as Unity takes them: guard.fbx gives
+                                 guard@walk.fbx for the clip walk
             --glb <file>         the same as GLB, with the pictures of its materials in the file; corners that are alike share a
-                                 vertex, and of the colour layers the first alone is written
+                                 vertex, and of the colour layers the first alone is written; with bones and clips
             --picture <file>     a PNG of it, seen from above at an angle; or one for each of the file's "views", from any side,
                                  with the view's name behind that of the file
             --colour <file>      the picture of its colours that the step bake makes, a PNG
@@ -99,7 +101,7 @@ internal static class HelpText
             the area that looks inwards: the last two are 0 on a mesh that is closed and seen from outside. "notes" tell what
             was left out, such as a picture that the model names and that is not there. A mesh with bones also has "bones", their
             names, and "unweighted", the number of points that none of them moves; after the step bones "carried" is the largest share
-            each bone has of a piece.
+            each bone has of a piece. "clips" are its clips with their seconds and frames.
 
         All but mesh: --out <folder>
                                  where files are written (dlender-out; for look dlender-look). In that of build lie the

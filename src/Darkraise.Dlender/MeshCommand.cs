@@ -22,6 +22,7 @@ internal static class MeshCommand
         string? meshPath = arguments.Text("--out-mesh");
         string? fbxPath = arguments.Text("--fbx");
         string? glbPath = arguments.Text("--glb");
+        string? clipsPath = arguments.Text("--clips");
         string? picturePath = arguments.Text("--picture");
         string? colourPath = arguments.Text("--colour");
         string? normalsPath = arguments.Text("--normals");
@@ -29,7 +30,7 @@ internal static class MeshCommand
         arguments.RefuseOthers();
         if (arguments.Files.Count != 1 || arguments.Pictures.Count > 0)
             throw new ArgumentsException("one mesh file is expected: dlender mesh <file>");
-        string?[] asked = [meshPath, fbxPath, glbPath, picturePath, colourPath, normalsPath, maskPath];
+        string?[] asked = [meshPath, fbxPath, glbPath, clipsPath, picturePath, colourPath, normalsPath, maskPath];
         string[] targets = [.. asked.OfType<string>().Select(Path.GetFullPath)];
         if (targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() < targets.Length)
             throw new ArgumentsException("two of the options that name a file name the same one");
@@ -44,6 +45,8 @@ internal static class MeshCommand
         var steps = new Steps();
         var notes = new List<string>();
         PolygonMeshFile file = PolygonMeshFile.Read(arguments.Files[0], cancellationToken: cancellationToken);
+        // It names those of the clips, and is none itself.
+        targets = [.. targets.Where(target => clipsPath is null || target != Path.GetFullPath(clipsPath))];
         if (picturePath is not null && file.Views.Count > 0)
         {
             targets = [.. targets.Except([Path.GetFullPath(picturePath)]), .. file.Views.Select(ViewPath)];
@@ -80,9 +83,11 @@ internal static class MeshCommand
                 );
         }
 
+        AddNotes(work.Notes);
         PolygonMesh mesh = work.Mesh;
         PolygonMeasures measures = PolygonMeasures.Of(mesh, cancellationToken);
         steps.Done("measure");
+        string[] clipPaths = clipsPath is null ? [] : ClipPaths(clipsPath);
         using var files = new OutputFiles(null);
         if (meshPath is not null)
             files.Write("mesh", meshPath, stream => new PolygonMeshFile(mesh, []).Write(stream, null, cancellationToken));
@@ -90,6 +95,16 @@ internal static class MeshCommand
             files.Write("fbx", fbxPath, stream => FbxWriter.Write(mesh, stream, cancellationToken));
         if (glbPath is not null)
             files.Write("glb", glbPath, WriteGlb);
+        for (int i = 0; i < clipPaths.Length; i++)
+        {
+            int clip = i;
+            files.Write(
+                $"clips.{mesh.Clips[clip].Name}",
+                clipPaths[clip],
+                stream => FbxWriter.WriteClip(mesh, clip, stream, cancellationToken)
+            );
+        }
+
         WriteBaked("colour", colourPath, work.Baked?.Colour);
         WriteBaked("normals", normalsPath, work.Baked?.Normals);
         WriteBaked("mask", maskPath, work.Baked?.Mask);
@@ -157,6 +172,10 @@ internal static class MeshCommand
             Nodes = [.. mesh.Nodes.Select(node => node.Name)],
             Bones = mesh.Skin is null ? null : [.. mesh.Skin.Bones.Select(bone => bone.Name)],
             Unweighted = mesh.Skin?.Unweighted,
+            Clips =
+                mesh.Clips.Count == 0
+                    ? null
+                    : [.. mesh.Clips.Select(clip => new ClipAnswer(clip.Name, Math.Round(clip.Seconds, 3), clip.Frames))],
             Carried = work.Carried?.ToDictionary(bone => bone.Key, bone => Math.Round(bone.Value, 3)),
             Files = files.Written,
             Steps = steps.Seconds,
@@ -171,6 +190,34 @@ internal static class MeshCommand
             AddNotes(told);
             toldBefore.UnionWith(told);
             return shown;
+        }
+
+        // One file a clip, named as Unity finds it for a figure: <file>@<clip>.fbx. Only the steps tell which clips there are.
+        string[] ClipPaths(string given)
+        {
+            if (mesh.Clips.Count == 0)
+                throw new ArgumentsException("--clips writes a file for each clip, and the mesh has none");
+            string path = Path.GetFullPath(given);
+            var taken = new HashSet<string>(targets, StringComparer.OrdinalIgnoreCase);
+            taken.UnionWith(file.FilesRead);
+            taken.Add(Path.GetFullPath(arguments.Files[0]));
+            var paths = new List<string>();
+            foreach (PolygonClip clip in mesh.Clips)
+            {
+                if (!OutputFiles.CanBeNamed(clip.Name))
+                    throw new ArgumentsException(
+                        $"--clips: no file can be named after the clip '{clip.Name}'; the step clip takes it under another name, as \"as\" says"
+                    );
+                string name = $"{Path.GetFileNameWithoutExtension(path)}@{clip.Name}{Path.GetExtension(path)}";
+                string target = Path.Combine(Path.GetDirectoryName(path)!, name);
+                paths.Add(
+                    taken.Add(target)
+                        ? target
+                        : throw new ArgumentsException($"--clips: {target} is a file that is read, or written for something else")
+                );
+            }
+
+            return [.. paths];
         }
 
         string ViewPath(PolygonView view)

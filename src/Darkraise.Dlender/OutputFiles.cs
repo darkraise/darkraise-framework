@@ -145,6 +145,28 @@ internal sealed class OutputFiles(string? folder) : IDisposable
         return isSame ? plain : $"{plain}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)).AsSpan(0, 2))}";
     }
 
+    /// <summary>
+    /// Whether a file can have a name, as it is and on every system: a clip's is what a game goes by, so it is not changed.
+    /// </summary>
+    public static bool CanBeNamed(string name)
+    {
+        string first = name.Split('.')[0].TrimEnd();
+        bool isDevice =
+            first.ToUpperInvariant() is "CON" or "PRN" or "AUX" or "NUL"
+            || (
+                first.Length == 4
+                && char.IsAsciiDigit(first[3])
+                && (
+                    first.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
+                    || first.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)
+                )
+            );
+        return name.Length > 0
+            && !isDevice
+            && name[^1] is not ('.' or ' ')
+            && !name.Any(sign => char.IsControl(sign) || char.IsSurrogate(sign) || "<>:\"/\\|?*".Contains(sign));
+    }
+
     /// <summary>Opens a file no other run can open meanwhile. It stays: to delete it would let two hold it.</summary>
     private static FileStream Hold(string path, CancellationToken cancellationToken)
     {

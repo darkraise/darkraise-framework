@@ -209,6 +209,11 @@ internal sealed record MotionAnswer(
 /// <param name="Worst">The largest of them, the largest first.</param>
 internal sealed record SpecksAnswer(int Count, IReadOnlyList<string> Worst);
 
+/// <param name="Name">The clip's name.</param>
+/// <param name="Seconds">How long it is, from its first frame to its last.</param>
+/// <param name="Frames">How many frames it has.</param>
+internal sealed record ClipAnswer(string Name, double Seconds, int Frames);
+
 /// <summary>What <c>dlender mesh</c> has made.</summary>
 internal sealed class MeshAnswer : Answer
 {
@@ -244,6 +249,9 @@ internal sealed class MeshAnswer : Answer
 
     /// <summary>How many points no bone moves; left out for a mesh without bones.</summary>
     public int? Unweighted { get; init; }
+
+    /// <summary>Its clips; left out for a mesh without any.</summary>
+    public IReadOnlyList<ClipAnswer>? Clips { get; init; }
 
     /// <summary>After the step bones the largest share each bone has of the weight of a piece, 0 to 1.</summary>
     public IReadOnlyDictionary<string, double>? Carried { get; init; }
