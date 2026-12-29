@@ -1683,6 +1683,15 @@ public sealed partial class WebPage
                 RunLink(page, script, link);
             return;
         }
+        if (WebReference.ObjectOf(href) is not null)
+        {
+            page.Runtime.Add(
+                PageIssueKind.Script,
+                "An object URL was not opened: only a link with a download attribute saves its file.",
+                page.FileName
+            );
+            return;
+        }
         string trimmed = WebAddress.Unbroken(href.Trim());
         int hash = trimmed.IndexOf('#');
         string fragment = hash >= 0 ? trimmed[(hash + 1)..] : "";
@@ -2068,7 +2077,7 @@ public sealed partial class WebPage
         switch (pointer.Button)
         {
             case WebPointerButton.Middle:
-                if (clicked.Closest("a[href], area[href]") is { } link)
+                if (clicked.Closest("a[href], area[href]") is { } link && !Downloads(page, link, byScript: false))
                     Navigate(link.GetAttributeValue("href")!, newWindow: true);
                 break;
             case WebPointerButton.Secondary:

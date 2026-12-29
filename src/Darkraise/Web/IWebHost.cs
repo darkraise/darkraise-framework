@@ -37,6 +37,18 @@ public interface IWebHost
     void ShowAlert(string message);
 
     /// <summary>
+    /// Asks the user where to save a file a page gives through a link with a <c>download</c> attribute, and saves it there.
+    /// Called on the owner thread, in a call of its own posted through <see cref="Post"/>, at most once for each click or key
+    /// press of the user and never while an earlier call has not returned; the host may run a message loop. The bytes and the
+    /// name are the page's: a host always asks, writes nothing the user did not agree to and opens nothing it wrote. The
+    /// page is told nothing, neither where the file went nor whether it was saved. Unless a host overrides it, no file is
+    /// saved, which the page's report says.
+    /// </summary>
+    /// <param name="file">The file.</param>
+    /// <returns>Whether the host saves files; true also when the user chose not to save this one.</returns>
+    bool SaveFile(WebFileDownload file) => false;
+
+    /// <summary>
     /// Fills bytes at random for the page's script (<c>crypto.randomUUID</c>): with the system's secure random numbers,
     /// unless a host for tests gives others.
     /// </summary>

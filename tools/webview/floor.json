@@ -130,6 +130,7 @@
       "onkeydown", "onkeyup", "isSecureContext", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement",
       "HTMLSelectElement", "HTMLButtonElement", "HTMLImageElement", "HTMLAnchorElement", "HTMLDialogElement",
       "history", "URL", "URLSearchParams", "AbortController", "AbortSignal", "IntersectionObserver", "ResizeObserver",
+      "Blob", "File", "FileReader", "FormData",
       "MutationObserver",
       "CSS", "requestIdleCallback", "cancelIdleCallback", "crypto"
     ],
@@ -147,6 +148,7 @@
       "removeAttribute", "hasAttribute", "toggleAttribute", "textContent", "innerHTML", "innerText", "outerHTML",
       "children", "childNodes", "firstElementChild", "lastElementChild", "firstChild", "lastChild", "parentElement",
       "parentNode", "nextElementSibling", "previousElementSibling", "append", "prepend", "appendChild",
+      "download", "createObjectURL", "revokeObjectURL", "readAsText", "readAsDataURL", "result",
       "insertBefore", "insertAdjacentHTML", "removeChild", "replaceChildren", "replaceWith", "before", "after",
       "cloneNode", "closest", "querySelector", "getBoundingClientRect", "offsetWidth", "offsetHeight",
       "offsetLeft", "offsetTop", "clientWidth", "clientHeight", "scrollWidth", "scrollHeight", "scrollTop",

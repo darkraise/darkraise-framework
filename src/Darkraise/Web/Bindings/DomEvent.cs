@@ -102,6 +102,14 @@ internal sealed class EventInterface
         ("elapsedTime", 0),
         ("pseudoElement", "")
     );
+    public static readonly EventInterface Progress = new(
+        "ProgressEvent",
+        Event,
+        ("lengthComputable", false),
+        ("loaded", 0),
+        ("total", 0)
+    );
+    public static readonly EventInterface FormData = new("FormDataEvent", Event, ("formData", JsValue.Null));
     public static readonly EventInterface HashChange = new("HashChangeEvent", Event, ("oldURL", ""), ("newURL", ""));
     public static readonly EventInterface PopState = new(
         "PopStateEvent",
@@ -138,6 +146,8 @@ internal sealed class EventInterface
         Command,
         Animation,
         Transition,
+        Progress,
+        FormData,
         HashChange,
         PopState,
         MediaChange,

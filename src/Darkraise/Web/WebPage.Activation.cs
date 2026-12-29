@@ -59,6 +59,8 @@ public sealed partial class WebPage
     // A trusted key press other than Escape or a modifier alone, a button going down or up.
     private void Activated(Load page, WebKeyEvent key)
     {
+        if (!key.IsRepeat)
+            _downloadSpent = false;
         if (key.Key is not ("Escape" or "Shift" or "Control" or "Alt" or "Meta" or "AltGraph" or "CapsLock" or "Fn"))
             Activate();
         // The keys of a shortcut do not count.
@@ -71,6 +73,8 @@ public sealed partial class WebPage
 
     private void Activated(WebPointerEvent pointer)
     {
+        if (pointer.Action is WebPointerAction.Down)
+            _downloadSpent = false;
         if (pointer.Action is WebPointerAction.Down or WebPointerAction.Up)
             Activate();
     }

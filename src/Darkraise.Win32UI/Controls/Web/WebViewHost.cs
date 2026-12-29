@@ -50,4 +50,40 @@ internal sealed class WebViewHost : IWebHost
 
     // The page's own words, so the caption says whose they are.
     public void ShowAlert(string message) => AutomationDialog.ShowOver(_owner(), message, "Message from the page");
+
+    // Test seams: where the user puts a file (null: nowhere), given the name the page suggests; and how the user is told
+    // that it could not be written.
+    internal Func<string, string?>? AskWhere { get; set; }
+
+    internal Action<string>? TellFailure { get; set; }
+
+    public bool SaveFile(WebFileDownload file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        string? path = AskWhere is { } ask
+            ? ask(file.SuggestedName)
+            : AutomationDialog.ShowSaveFileOver(
+                _owner(),
+                "Save a file from the page",
+                "All files (*.*)|*.*",
+                null,
+                file.SuggestedName
+            );
+        if (path is null)
+            return true;
+        RunBackground(() =>
+        {
+            if (FileReplacement.Write(path, file.Content) is not { } reason)
+                return;
+            string message = $"{path}\n\nThe file could not be saved: {reason}";
+            Post(() =>
+            {
+                if (TellFailure is { } tell)
+                    tell(message);
+                else
+                    AutomationDialog.ShowOver(_owner(), message, "Save a file from the page");
+            });
+        });
+        return true;
+    }
 }
