@@ -157,6 +157,10 @@ public sealed class RememberedLookupTests
     [InlineData("o + 'a';")]
     [InlineData("o.x;")]
     [InlineData("o[k];")]
+    [InlineData("n[k]();")]
+    [InlineData("w[k] = 1;")]
+    [InlineData("w.x = 1;")]
+    [InlineData("`${k}a`;")]
     public void Code_without_a_jump_or_a_return_reads_the_clock_after_what_may_take_long(string statement)
     {
         int reads = 0;
@@ -170,14 +174,21 @@ public sealed class RememberedLookupTests
                 },
             }
         );
-        Assert.Null(engine.Evaluate("var k = 'x', o = Object.defineProperty({}, k, { get: Date.now });").Error);
+        Assert.Null(
+            engine
+                .Evaluate(
+                    "var k = 'x', o = Object.defineProperty({}, k, { get: Date.now }), n = { x: Date.now }, w = Object.defineProperty({}, k, { set: Date.now });"
+                )
+                .Error
+        );
+        // Compiled first, because the parser reads the clock too.
+        string body = string.Concat(Enumerable.Repeat(statement, 20_000));
+        Assert.Null(engine.Evaluate($"function f() {{ {body} }}").Error);
+
         int before = reads;
-        Assert.Null(engine.Evaluate(statement).Error);
-        int once = reads - before;
+        Assert.Null(engine.Evaluate("f()").Error);
 
-        before = reads;
-        Assert.Null(engine.Evaluate(string.Concat(Enumerable.Repeat(statement, 20_000))).Error);
-
-        Assert.True(reads - before >= once + 4, $"{reads - before} reads, {once} for one");
+        // The call itself reads it a few times.
+        Assert.True(reads - before >= 8, $"{reads - before} reads");
     }
 }

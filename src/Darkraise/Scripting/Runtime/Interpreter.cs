@@ -665,7 +665,7 @@ internal sealed partial class Interpreter(Realm realm)
                             break;
                         }
                     }
-                    target = GetElement(target, key);
+                    ReadElement(ref target, key);
                     break;
                 }
                 case OpCode.SetNamed:
@@ -688,7 +688,7 @@ internal sealed partial class Interpreter(Realm realm)
                 case OpCode.GetMethodElement:
                 {
                     JsValue target = s[sp - 2];
-                    s[sp - 2] = GetElement(target, s[sp - 1]);
+                    ReadElement(ref s[sp - 2], s[sp - 1]);
                     s[sp - 1] = target;
                     break;
                 }
