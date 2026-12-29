@@ -692,8 +692,13 @@ public static class PolygonFormat
           hold           the feet that are held, of "Left" and "Right"; none when missing. As long as one stands, it stays where it
                          came down, its sole on the ground: hip and knee bend for it, forwards, and it is let go within a fifth of a
                          second. Where the leg is too short for that the foot follows as far as it goes. On the spot a foot
-                         that goes to another place, faster than one and a half heights of the figure a second or farther than a
-                         tenth of the height, does not stand, however low it goes: it is lifted clear of the ground on its way
+                         also stands while it hovers no higher than a twentieth of the figure's height, slowly and for a while.
+                         One that goes to another place, faster than one and a half heights a second or farther than a tenth of
+                         the height, does not stand, however low it goes: it is lifted clear of the ground on its way. Where two
+                         are on their way at once, the one that is only dragged waits until the other is down. One that stands
+                         all through a loop and turns meanwhile, on its toes and back on its heel, takes a short step, for else
+                         it would end beside where it began. The answer tells that, a foot that stands at no moment, and by how
+                         much a leg is too short
           speed          how fast the figure walks or runs by the clips, in metres a second: a held foot goes back by as much. 0, on the
                          spot, when missing. A clip that carries the figure along by itself has its own
           lies           true or false: whether the figure is lifted in each moment as far as anything of its skin would lie in the
@@ -711,7 +716,8 @@ public static class PolygonFormat
         What it says: "loop" is whether the clip ends as it begins, and the bone that jumps most from its end to its beginning;
         its "seam" is that jump against its steps beside it: 1 is a motion that stops dead there, 0 one that nobody sees. "feet"
         are the shares of the time each stands, from when to when, and how far it slides while it does: with a speed as a share
-        of that, 0 being none, else as a share of the height. A clip that carries the hips along, as a fall does, is measured by
+        of that, 0 being none, else as a share of the height; "inTheAir" is the longest time without a standing foot, in
+        seconds. A clip that carries the hips along, as a fall does, is measured by
         the speed of that; "strays" is always how far a foot gets from where it came down, as a share of the height. "ground" is
         how deep the lowest sole goes and how high a standing one hangs, as shares of the height, and the lowest and highest the
         lowest point of the skin gets, in metres. "torn" are the edges of the skin that are drawn out to more than three times

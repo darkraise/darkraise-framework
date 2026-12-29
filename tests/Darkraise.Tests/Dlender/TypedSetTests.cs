@@ -16,6 +16,14 @@ public sealed class TypedSetTests : IDisposable
     // How fast a figure goes by a clip, in leg lengths a second.
     private static readonly Dictionary<string, double> s_speeds = new() { ["walk"] = 3, ["run"] = 8 };
 
+    // The least and the most of the time that each foot stands.
+    private static readonly Dictionary<string, (double, double)> s_stands = new()
+    {
+        ["idle"] = (1, 1),
+        ["walk"] = (0.45, 0.75),
+        ["run"] = (0.15, 0.5),
+    };
+
     private readonly string _folder = Directory.CreateTempSubdirectory("dlender-set-").FullName;
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
@@ -63,7 +71,79 @@ public sealed class TypedSetTests : IDisposable
                 // Where a clip goes at a speed, the slide is a share of it; else how far a foot strays, a share of the height.
                 (string slide, double most) = s_speeds.ContainsKey(name) ? ("slide", 0.2) : ("strays", 0.01);
                 Assert.All(feet, foot => Assert.True(foot.GetProperty(slide).GetDouble() <= most, $"{name}: {foot}"));
+
+                // How long each foot stands, and how long none does, or a clip in which no foot ever comes down would slide by nothing.
+                if (s_stands.TryGetValue(name, out (double Least, double Most) stands))
+                    Assert.All(
+                        feet,
+                        foot =>
+                            Assert.True(
+                                foot.GetProperty("stands").GetDouble() is var share
+                                    && share >= stands.Least
+                                    && share <= stands.Most,
+                                $"{name}: {foot}"
+                            )
+                    );
+                double inTheAir = check.GetProperty("inTheAir").GetDouble() / check.GetProperty("seconds").GetDouble();
+                if (name is "slash" or "thrust" or "hit")
+                    Assert.Equal(0, inTheAir);
+                if (name == "jump")
+                    Assert.InRange(inTheAir, 0.2, 0.6);
+                Assert.True(check.GetProperty("torn").GetProperty("edges").GetInt32() == 0, $"{name}: {check}");
             }
+        );
+    }
+
+    [Fact]
+    public void AMotionThatIsLostWithItsBone_IsTold_HoweverManyNotesThereAre()
+    {
+        IEnumerable<string> steps = s_all.Select(name => $$"""{ "do": "animate", "use": "{{name}}", "as": "{{name}}" }""");
+
+        (int code, JsonElement answer) = Mesh(Doll(), $$"""{{string.Join(", ", steps)}}, { "do": "bones", "merge": ["head"] }""");
+
+        Assert.True(code == 0, answer.ToString());
+        string[] notes = [.. answer.GetProperty("notes").EnumerateArray().Select(note => note.GetString()!)];
+        Assert.True(notes.Length > 8);
+        Assert.All(
+            s_all,
+            name =>
+                Assert.Contains(
+                    notes,
+                    note => note.StartsWith($"the clip '{name}' moved the bone 'head', which is gone", StringComparison.Ordinal)
+                )
+        );
+        Assert.Equal(notes.Length, notes.Distinct().Count());
+        Assert.DoesNotContain(notes, note => note.Contains("more were left out", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(12.5, 1)]
+    [InlineData(30, 0)]
+    public void ClipsOfUnlikeRates_InOneFbx_AreTold(double rate, int told)
+    {
+        string clips = string.Join(
+            ", ",
+            ((double[])[30, rate]).Select(
+                (one, i) => FormattableString.Invariant($$"""{ "name": "c{{i}}", "rate": {{one}}, "frames": 2, "bones": {} }""")
+            )
+        );
+        string file = Path.Combine(_folder, "rates.json");
+        File.WriteAllText(
+            file,
+            $$"""
+            { "version": 1, "points": [0,0,0, 1,0,0, 0,0,1], "sizes": [3], "corners": [0,1,2], "materials": [{ "name": "a" }],
+              "bones": [{ "name": "b", "place": [0,0,0] }], "clips": [{{clips}}] }
+            """
+        );
+
+        (int code, JsonElement answer) = Run("mesh", file, "--fbx", Path.Combine(_folder, "rates.fbx"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(
+            told,
+            answer.TryGetProperty("notes", out JsonElement notes)
+                ? notes.EnumerateArray().Count(note => note.GetString()!.Contains("30 and 12.5 frames a second"))
+                : 0
         );
     }
 

@@ -13,6 +13,9 @@ internal sealed class TypedClip
     private const double Straight = 0.9995;
     private const double Outwards = 0.12;
 
+    // A bone shorter than this share of a leg points nowhere.
+    private const double Nothing = 1e-4;
+
     // How often a foot is put on the ground.
     private const int Rounds = 3;
 
@@ -46,6 +49,7 @@ internal sealed class TypedClip
         _leg = _bones.LegOf(skin);
         if (!(_leg > 0))
             throw new MalformedFileException("the legs have no length, by which all ways are told");
+        _bones.NeedLegs(skin, Nothing * _leg);
         _roleOf = new string?[skin.Bones.Count];
         foreach (string role in _bones.Roles)
             _roleOf[_bones[role]] = role;
@@ -58,6 +62,8 @@ internal sealed class TypedClip
             _soles.Add(side, FootSole.Of(mesh, _bones[side + FigureBones.Foot], _bones[side + FigureBones.Toe]));
         _curls = FingerCurl.Of(skin, _bones);
         TellMissing();
+        if (FigureBones.LooksElsewhere(skin, _bones) is string elsewhere)
+            notes?.Add($"{elsewhere}, and the clip '{step.As}' is typed for one that does");
     }
 
     public PolygonClip Make(int frames, CancellationToken cancellationToken)
@@ -173,7 +179,8 @@ internal sealed class TypedClip
         double Bend()
         {
             double wish = (target - hip).Length();
-            double far = Math.Clamp(wish, Math.Min(one + two, Math.Abs(one - two)) * (2 - Straight), (one + two) * Straight);
+            double most = (one + two) * Straight;
+            double far = Math.Clamp(wish, Math.Min(most, Math.Abs(one - two) * (2 - Straight)), most);
             Double3 way = (target - hip).Unit();
             Double3 pole = front - (way * Double3.Dot(front, way));
             if (pole.Length() < 1e-6)
@@ -236,12 +243,7 @@ internal sealed class TypedClip
                 .Keys.Where(track => track.StartsWith("turn.", StringComparison.Ordinal))
                 .Select(track => track[5..])
                 .Where(role => role == AnimateStep.Spine ? _bones.Spine.Count == 0 : _bones[role] < 0),
-            .. FigureBones
-                .Sides.Where(side =>
-                    _tracks.ContainsKey("grip." + side)
-                    && !_curls.Keys.Any(bone => _roleOf[bone]!.StartsWith(side, StringComparison.Ordinal))
-                )
-                .Select(side => $"the grip of {side}{FigureBones.Hand}, which has no fingers that show its palm"),
+            .. FingerCurl.Without(_bones, _curls, FigureBones.Sides.Where(side => _tracks.ContainsKey("grip." + side))),
         ];
         if (missing.Length > 0)
             _notes?.Add($"the clip '{_step.As}' moves what the mesh has no bones for: {string.Join(", ", missing)}");

@@ -25,16 +25,20 @@ internal static class FingerCurl
     /// <param name="bones">What they are.</param>
     /// <param name="clip">The clip.</param>
     /// <param name="grip">How far, 0 to 1.</param>
+    /// <param name="notes">Takes the hands that have no fingers to close.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     public static PolygonClip Close(
         PolygonSkin skin,
         FigureBones bones,
         PolygonClip clip,
         double grip,
+        List<string>? notes,
         CancellationToken cancellationToken
     )
     {
         Dictionary<int, (Double3 Axis, double Degrees)> curls = Of(skin, bones);
+        if (Without(bones, curls, FigureBones.Sides) is { Length: > 0 } without)
+            notes?.Add($"the clip closes no hand where the mesh has no bones for it: {string.Join(", ", without)}");
         foreach (string side in FigureBones.Sides)
         {
             int[] fingers =
@@ -89,6 +93,22 @@ internal static class FingerCurl
             ],
         };
     }
+
+    /// <summary>Of some sides those whose hand cannot be closed, each as notes tell it.</summary>
+    public static string[] Without(
+        FigureBones bones,
+        Dictionary<int, (Double3 Axis, double Degrees)> curls,
+        IEnumerable<string> sides
+    ) =>
+        [
+            .. sides
+                .Where(side =>
+                    !bones.Roles.Any(role =>
+                        role.StartsWith(side + FigureBones.Hand, StringComparison.Ordinal) && curls.ContainsKey(bones[role])
+                    )
+                )
+                .Select(side => $"the grip of {side}{FigureBones.Hand}, which has no fingers that show its palm"),
+        ];
 
     private static void Add(
         Dictionary<int, (Double3 Axis, double Degrees)> curls,

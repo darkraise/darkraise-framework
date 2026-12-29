@@ -260,6 +260,9 @@ public static class PolygonMeshReadTarget
                 foreach (System.Numerics.Vector3 place in motion.Places.Span)
                     if (!float.IsFinite(place.LengthSquared()))
                         throw new InvalidOperationException($"{after} left the place {place} in a clip");
+                foreach (System.Numerics.Vector3 scale in motion.Scales.Span)
+                    if (!float.IsFinite(scale.LengthSquared()))
+                        throw new InvalidOperationException($"{after} left the scale {scale} in a clip");
             }
         }
     }

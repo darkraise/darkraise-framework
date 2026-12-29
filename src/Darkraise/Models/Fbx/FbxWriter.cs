@@ -49,6 +49,9 @@ public static class FbxWriter
     /// <exception cref="ArgumentException">
     /// The mesh's arrays do not fit each other, a number in it is not finite, a node has no turn, or a name holds a zero.
     /// </exception>
+    /// <exception cref="ModelLimitExceededException">
+    /// Its clips have more keys than fit into memory well: a file holds one for each bone in each frame, whether it moves or not.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The work was cancelled.</exception>
     public static void Write(PolygonMesh mesh, Stream output, CancellationToken cancellationToken = default)
     {
@@ -164,6 +167,7 @@ public static class FbxWriter
     {
         if (clips.Count > 0)
         {
+            FbxTakes.Hold(clips, skin!);
             objects = objects.Concat(FbxTakes.Objects(clips, skin!, cancellationToken));
             connections = connections.Concat(FbxTakes.Connections(clips, skin!));
         }

@@ -56,6 +56,16 @@ internal static class FbxTakes
 
     private const int OwnRate = 14;
 
+    /// <summary>Refuses clips whose keys would fill the memory, before any is made.</summary>
+    public static void Hold(IReadOnlyList<PolygonClip> clips, PolygonSkin skin)
+    {
+        long keys = clips.Sum(clip => (long)clip.Frames * skin.Bones.Count);
+        if (keys > PolygonLimits.Default.MaxBoneFrames)
+            throw new ModelLimitExceededException(
+                $"an FBX file holds a key for each bone in each frame, moved or not: these are {keys}, allowed are {PolygonLimits.Default.MaxBoneFrames}"
+            );
+    }
+
     /// <summary>
     /// The settings that say how many frames a second the clips have and how long the longest is. Clips of different rates leave the
     /// rate out: a file has only one, and their keys tell it.

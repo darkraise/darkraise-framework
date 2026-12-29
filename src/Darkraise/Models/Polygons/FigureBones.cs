@@ -73,6 +73,9 @@ internal sealed class FigureBones
         .. Sides.SelectMany(side => ((string[])[Arm, ForeArm, Hand, UpLeg, Leg, Foot]).Select(part => side + part)),
     ];
 
+    // One that looks this many degrees aside may be meant to.
+    private const double Askew = 30;
+
     // Each hangs on the one before, with others between them or not.
     private static readonly string[][] s_chains =
     [
@@ -101,6 +104,48 @@ internal sealed class FigureBones
 
         double Between(string from, string to) =>
             (new Double3(skin.Bones[this[to]].Place) - new Double3(skin.Bones[this[from]].Place)).Length();
+    }
+
+    /// <summary>Refuses legs of which a part is no longer than <paramref name="nothing"/> metres.</summary>
+    public void NeedLegs(PolygonSkin skin, double nothing)
+    {
+        foreach (string side in Sides)
+        {
+            foreach ((string from, string to) in ((string, string)[])[(UpLeg, Leg), (Leg, Foot)])
+            {
+                (PolygonBone one, PolygonBone other) = (skin.Bones[this[side + from]], skin.Bones[this[side + to]]);
+                if (!((new Double3(other.Place) - new Double3(one.Place)).Length() > nothing))
+                    throw new MalformedFileException(
+                        $"the bone '{one.Name}', the {side}{from}, has no length: '{other.Name}' lies on it"
+                    );
+            }
+        }
+    }
+
+    /// <summary>
+    /// What to tell of a figure that does not look along -Y, by the line of its thighs, or null; also when it is not known where it
+    /// looks.
+    /// </summary>
+    /// <param name="skin">The bones.</param>
+    /// <param name="bones">Which is which, or null when names alone tell it.</param>
+    public static string? LooksElsewhere(PolygonSkin skin, FigureBones? bones)
+    {
+        int[] thighs =
+        [
+            .. Sides.Select(side =>
+                bones?[side + UpLeg] ?? skin.Bones.ToList().FindIndex(bone => RoleOf(bone.Name) == side + UpLeg)
+            ),
+        ];
+        if (thighs.Contains(-1))
+            return null;
+        Double3 line = new Double3(skin.Bones[thighs[0]].Place) - new Double3(skin.Bones[thighs[1]].Place);
+        double degrees = double.RadiansToDegrees(Math.Atan2(line.Y, line.X));
+        return Math.Abs(degrees) <= Askew
+            ? null
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"the figure does not look along -Y, for its left thigh is not on the side of +X: a step \"turn\" by {-Math.Round(degrees)} degrees before turns it there"
+            );
     }
 
     /// <summary>Whether this is what a role is called, such as LeftForeArm.</summary>
@@ -274,6 +319,29 @@ internal sealed class FigureBones
         }
 
         FromOne(found);
+        // What is called a finger and hangs elsewhere is none; one that was said to be has to be one.
+        foreach (string side in Sides)
+        {
+            if (!found.TryGetValue(side + Hand, out int hand))
+                continue;
+            foreach (string finger in Fingers)
+            {
+                int above = hand;
+                for (int joint = 1; joint <= 3; joint++)
+                {
+                    string role = $"{side}{Hand}{finger}{joint}";
+                    if (!found.TryGetValue(role, out int bone))
+                        continue;
+                    if (IsUnder(bones, bone, above))
+                        above = bone;
+                    else if (given?.ContainsKey(role) == true)
+                        throw Loose(bone, role, above);
+                    else
+                        found.Remove(role);
+                }
+            }
+        }
+
         string[] missing = [.. needed.Where(role => !found.ContainsKey(role))];
         if (missing.Length > 0)
             throw new MalformedFileException(
@@ -289,11 +357,19 @@ internal sealed class FigureBones
                     if (!found.TryGetValue(side + part, out int bone))
                         continue;
                     if (above >= 0 && !IsUnder(bones, bone, above))
-                        throw new MalformedFileException(
-                            $"the bone '{bones[bone].Name}' of {whose}, its {side}{part}, does not hang on '{bones[above].Name}'"
-                        );
+                        throw Loose(bone, side + part, above);
                     above = bone;
                 }
+            }
+        }
+
+        // Legs alone may hang on anything; a whole figure is carried by its hips.
+        if (needed.Contains(Hips, StringComparer.Ordinal))
+        {
+            foreach (string role in (string[])[.. Sides.Select(side => side + UpLeg), found.ContainsKey(Neck) ? Neck : Head])
+            {
+                if (!IsUnder(bones, found[role], found[Hips]))
+                    throw Loose(found[role], role, found[Hips]);
             }
         }
 
@@ -301,6 +377,9 @@ internal sealed class FigureBones
         if (lacks.Length > 0)
             notes?.Add($"no bone of {whose} is known as {string.Join(", ", Short(lacks))}, so nothing moves as that");
         return new FigureBones(found, SpineOf(bones, found));
+
+        MalformedFileException Loose(int bone, string role, int above) =>
+            new($"the bone '{bones[bone].Name}' of {whose}, its {role}, does not hang on '{bones[above].Name}'");
 
         static IEnumerable<string> Others() =>
             Sides

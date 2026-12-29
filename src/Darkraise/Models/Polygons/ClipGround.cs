@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Numerics;
 using Darkraise.Imaging;
 using Darkraise.Models.Inspection;
@@ -40,13 +41,28 @@ public sealed record GroundStep(IReadOnlyList<string> Clips, IReadOnlyList<strin
 
     /// <inheritdoc/>
     /// <exception cref="MalformedFileException">There is no such clip, or a leg that is to be held is not known.</exception>
-    public override PolygonMesh Run(PolygonMesh mesh, PolygonLimits? limits = null, CancellationToken cancellationToken = default)
+    public override PolygonMesh Run(
+        PolygonMesh mesh,
+        PolygonLimits? limits = null,
+        CancellationToken cancellationToken = default
+    ) => Run(mesh, limits ?? PolygonLimits.Default, null, cancellationToken);
+
+    /// <inheritdoc/>
+    internal override void Do(PolygonWork work, CancellationToken cancellationToken) =>
+        work.Mesh = Run(work.Mesh, work.Limits, work.Told, cancellationToken);
+
+    private PolygonMesh Run(PolygonMesh mesh, PolygonLimits limits, List<string>? notes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         mesh.Check();
-        limits ??= PolygonLimits.Default;
         if (mesh.Skin is null)
             throw new MalformedFileException(PolygonSkin.None);
+        if (Speed != 0 && Hold.Count > 0 && ClipGround.LegsOf(mesh.Skin, this) is FigureBones legs)
+        {
+            if (FigureBones.LooksElsewhere(mesh.Skin, legs) is string elsewhere)
+                notes?.Add($"{elsewhere}, and by its speed held feet go back along there");
+        }
+
         string[] names = [.. mesh.Clips.Select(clip => clip.Name)];
         if (Clips.FirstOrDefault(name => name != All && !names.Contains(name, StringComparer.Ordinal)) is string unknown)
             throw new MalformedFileException(ModelClips.Unknown(unknown, names));
@@ -54,7 +70,7 @@ public sealed record GroundStep(IReadOnlyList<string> Clips, IReadOnlyList<strin
         [
             .. mesh.Clips.Select(clip =>
                 Clips.Contains(All, StringComparer.Ordinal) || Clips.Contains(clip.Name, StringComparer.Ordinal)
-                    ? new ClipGround(mesh, clip, this, cancellationToken).Put()
+                    ? new ClipGround(mesh, clip, this, cancellationToken).Put(notes)
                     : clip
             ),
         ];
@@ -95,8 +111,24 @@ internal sealed class ClipGround
     // and there a leg hangs a little lower than in either frame.
     private const double ClearOnItsWay = 0.035;
 
-    // How often the feet are put; the skin of a sole that goes with the shin too needs the second time.
-    private const int Rounds = 3;
+    // In a clip that stays in its place a foot also stands where it hovers, no higher than Hovers, while it goes no faster than
+    // StillThrown and rises or sinks by no more than this many heights a second: a clip that was moved, or typed roughly, has its lowest
+    // sole in one moment and its soles a little higher in all others. Between two touches of the ground it takes so many seconds of
+    // it, or it is the top of a hop.
+    private const double Rises = 0.2;
+    private const double HoversFor = 0.2;
+
+    // A held foot that is farther off the ground than this share of the figure's height does not stand, whatever was wanted.
+    private const double OffTheGround = 0.01;
+
+    // A foot that stands all through a loop and turns meanwhile, on its toes and back on its heel, ends beside where it began. Up to this
+    // share of the figure's height it creeps back over the whole loop; from there on it takes a step, as long as LetGo.
+    private const double Creeps = 0.004;
+
+    // How often the feet are put at the most: the skin of a sole that goes with the shin too is elsewhere again once the leg is bent.
+    // It is done when no foot that stands had to be moved by more than this share of the figure's height.
+    private const int Rounds = 8;
+    private const double Settled = 0.0002;
 
     // A leg is never drawn quite straight: past that no knee bends any more.
     private const double Straight = 0.9995;
@@ -118,8 +150,7 @@ internal sealed class ClipGround
     public ClipGround(PolygonMesh mesh, PolygonClip clip, GroundStep step, CancellationToken cancellationToken)
     {
         (_mesh, _skin, _clip, _step, _stop) = (mesh, mesh.Skin!, clip, step, cancellationToken);
-        FigureBones? bones =
-            step.Hold.Count == 0 ? null : FigureBones.Legs(_skin, step.Hold, FigureBones.Given(_skin, step.Bones));
+        FigureBones? bones = LegsOf(_skin, step);
         _legs = [.. step.Hold.Select(side => new Leg(side, _skin, bones!))];
         _isLoop = ClipLoop.IsClosed(_skin, clip, cancellationToken);
         _count = _isLoop ? clip.Frames - 1 : clip.Frames;
@@ -152,7 +183,13 @@ internal sealed class ClipGround
         }
     }
 
-    public PolygonClip Put()
+    /// <summary>The legs whose feet a step holds, or null when it holds none.</summary>
+    public static FigureBones? LegsOf(PolygonSkin skin, GroundStep step) =>
+        step.Hold.Count == 0 ? null : FigureBones.Legs(skin, step.Hold, FigureBones.Given(skin, step.Bones));
+
+    /// <summary>Puts it.</summary>
+    /// <param name="notes">Takes the feet that could not be held.</param>
+    public PolygonClip Put(List<string>? notes)
     {
         Lift();
         if (_step.Lies)
@@ -161,18 +198,69 @@ internal sealed class ClipGround
             return Now();
         string[] feet = [.. _legs.Select(leg => _skin.Bones[leg.Foot].Name)];
         ModelFeet soles = Soles(feet);
-        (bool[] Frames, bool IsClear)[] stands = [.. _legs.Select((leg, i) => Stands(leg, soles, i))];
-        for (int round = 0; round < Rounds; round++)
+        (bool[] Thrown, bool[] Waits)[] ways =
+        [
+            .. soles.Tracks.Select(foot =>
+                (Walk(soles) == Vector3.Zero ? Throws(soles, foot) : new bool[_count], new bool[_count])
+            ),
+        ];
+        for (int i = 0; i < ways.Length && !_step.Lies; i++)
+            WaitForTheOthers(soles, ways, i);
+        (bool[] Frames, bool IsClear)[] stands =
+        [
+            .. _legs.Select((leg, i) => Stands(leg, soles, i, ways[i].Thrown, ways[i].Waits)),
+        ];
+        double height = soles.Height;
+        double[][] speeds = [.. soles.Tracks.Select(foot => Speeds(soles, foot))];
+        var lacks = new (double Far, int Frame)[_legs.Length];
+        double most = double.PositiveInfinity;
+        for (int round = 0; round < Rounds && most > Settled * height; round++)
         {
+            most = 0;
             if (round > 0)
                 soles = Soles(feet);
+            Array.Clear(lacks);
             for (int i = 0; i < _legs.Length; i++)
             {
-                Double3[] off = Off(soles, soles.Tracks[i], stands[i].Frames, stands[i].IsClear);
+                Double3[] off = Off(soles, soles.Tracks[i], stands[i].Frames, stands[i].IsClear, out double creeps);
+                // Before a foot was put once, how far it creeps is not to be told.
+                if (round > 0 && creeps > Creeps * height && StepsAt(i, stands, speeds[i]) is int at)
+                {
+                    stands[i].Frames.AsSpan(at, Math.Max(1, (int)(LetGo * _clip.Rate))).Clear();
+                    off = Off(soles, soles.Tracks[i], stands[i].Frames, stands[i].IsClear, out _);
+                    notes?.Add(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"in the clip '{_clip.Name}' the {_legs[i].Side.ToLowerInvariant()} foot turns while it stands and would end beside where it began, so it takes a short step at {at / _clip.Rate:0.##} s"
+                        )
+                    );
+                }
+
                 _stop.ThrowIfCancellationRequested();
                 for (int frame = 0; frame < _clip.Frames; frame++)
-                    _legs[i].Move(_moves, frame, off[frame % _count]);
+                {
+                    double far = _legs[i].Move(_moves, frame, off[frame % _count]);
+                    if (!stands[i].Frames[frame % _count])
+                        continue;
+                    most = Math.Max(most, off[frame % _count].Length());
+                    if (far > lacks[i].Far)
+                        lacks[i] = (far, frame);
+                }
             }
+        }
+
+        for (int i = 0; notes is not null && i < _legs.Length; i++)
+        {
+            string side = _legs[i].Side.ToLowerInvariant();
+            if (!stands[i].Frames.Contains(true))
+                notes.Add($"in the clip '{_clip.Name}' the {side} foot stands at no moment, so it is not held");
+            else if (lacks[i].Far > OffTheGround * height)
+                notes.Add(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"in the clip '{_clip.Name}' the {side} leg does not reach the ground where its foot is to stand: {lacks[i].Far:0.###} m are missing at {lacks[i].Frame / _clip.Rate:0.##} s"
+                    )
+                );
         }
 
         return Now();
@@ -257,17 +345,17 @@ internal sealed class ClipGround
     {
         Model model = PolygonToModel.Of(_mesh.With(clips: [Now()]), shared: true, _stop);
         ModelFeet soles = ModelFeet.Of(model, model.Animations[0], [], feet, _clip.Rate, _stop);
-        return soles.Tracks.Any(foot => foot.Frames.Count != _clip.Frames)
-            ? throw new ModelLimitExceededException(
+        return soles.Tracks.All(foot => foot.Frames.Count == _clip.Frames)
+            ? soles
+            : throw new ModelLimitExceededException(
                 $"the clip '{_clip.Name}' is too long for soles of so many points to be followed"
-            )
-            : soles;
+            );
     }
 
     private Vector3 Walk(ModelFeet soles) => soles.Travel ?? new Vector3(0, 0, (float)_step.Speed);
 
     /// <summary>In which frames a foot stands, and whether it has to be clear of the ground in all others.</summary>
-    private (bool[] Frames, bool IsClear) Stands(Leg leg, ModelFeet soles, int foot)
+    private (bool[] Frames, bool IsClear) Stands(Leg leg, ModelFeet soles, int foot, bool[] thrown, bool[] waits)
     {
         bool[] stands = new bool[_count];
         Vector3 walk = Walk(soles);
@@ -288,12 +376,15 @@ internal sealed class ClipGround
 
         StandingFoot found = StandingMoments.Of(soles, walk).Feet[foot];
         bool isHardly = walk != Vector3.Zero && !_step.Lies && found.Share < HardlyStands;
-        IReadOnlyList<bool> steps = isHardly ? WithTheGround(soles, soles.Tracks[foot], walk) : found.Stands;
-        bool[] thrown = walk == Vector3.Zero ? Throws(soles, soles.Tracks[foot]) : new bool[_count];
+        IReadOnlyList<bool> steps =
+            isHardly ? WithTheGround(soles, soles.Tracks[foot], walk)
+            : isInPlace ? AlsoWhereItHovers(soles, soles.Tracks[foot], found.Stands)
+            : found.Stands;
         for (int step = 0; step < steps.Count; step++)
         {
-            stands[step] |= steps[step] && !thrown[step];
-            stands[(step + 1) % _count] |= steps[step] && !thrown[step];
+            bool isStanding = waits[step] || (steps[step] && !thrown[step]);
+            stands[step] |= isStanding;
+            stands[(step + 1) % _count] |= isStanding;
         }
 
         for (int step = 0; step < steps.Count; step++)
@@ -315,6 +406,33 @@ internal sealed class ClipGround
         }
 
         return (stands, isInPlace || (isHardly && stands.Contains(true)));
+    }
+
+    /// <summary>
+    /// From which frames to the next a foot stands in a clip that stays in its place: where it is on the ground, and where it is low
+    /// above it and slow for a while.
+    /// </summary>
+    private bool[] AlsoWhereItHovers(ModelFeet soles, FootTrack foot, IReadOnlyList<bool> stands)
+    {
+        double[] lowest = [.. foot.Frames.Select(StandingMoments.LowestOf)];
+        double[] speeds = Speeds(soles, foot);
+        bool[] isLow = new bool[_count];
+        for (int step = 0; step < stands.Count; step++)
+        {
+            double up = Math.Abs(lowest[step + 1] - lowest[step]) * soles.PerSecond / soles.Height;
+            isLow[step] =
+                Math.Max(lowest[step], lowest[step + 1]) <= Hovers * soles.Height && up <= Rises && speeds[step] <= StillThrown;
+        }
+
+        bool[] all = [.. Enumerable.Range(0, _count).Select(step => step < stands.Count && stands[step])];
+        foreach ((int from, int count) in Runs(isLow, true).ToArray())
+        {
+            int[] steps = [.. Enumerable.Range(from, count).Select(step => step % _count)];
+            if (count >= HoversFor * _clip.Rate || steps.Any(step => all[step]))
+                Array.ForEach(steps, step => all[step] = true);
+        }
+
+        return all;
     }
 
     /// <summary>From which frames to the next a foot goes back about as the ground does, low above it.</summary>
@@ -353,6 +471,45 @@ internal sealed class ClipGround
         return thrown;
     }
 
+    /// <summary>
+    /// Of two feet that are on their way at once, one that is only dragged over the ground stays where it stands until the other is
+    /// down, and takes its step then: else nothing would stand meanwhile.
+    /// </summary>
+    private void WaitForTheOthers(ModelFeet soles, (bool[] Thrown, bool[] Waits)[] ways, int foot)
+    {
+        (bool[] thrown, bool[] waits) = ways[foot];
+        FootTrack track = soles.Tracks[foot];
+        double[] speeds = Speeds(soles, track);
+        double[] lowest = [.. track.Frames.Select(StandingMoments.LowestOf)];
+        // Steps from one frame to the next: a loop has as many as frames, another clip one less.
+        int steps = track.Frames.Count - 1;
+        int least = Math.Max(1, (int)(LetGo * _clip.Rate));
+        foreach ((int from, int length) in Runs(thrown, true).ToArray())
+        {
+            int[] run = [.. Enumerable.Range(from, length).Select(step => step % _count)];
+            bool isDragged = run.All(step =>
+                step < steps && speeds[step] <= Thrown && Math.Max(lowest[step], lowest[step + 1]) <= Hovers * soles.Height
+            );
+            int wait = Array.FindLastIndex(run, AnyOther) + 1;
+            if (wait == 0 || !isDragged)
+                continue;
+            // Down is a foot in the frame after the one that its way ends in.
+            while (wait < _count && (AnyOther((from + wait) % _count) || AnyOther((from + wait - 1) % _count)))
+                wait++;
+            // It needs the time for its step, with the others on the ground, and has to be down again before the clip ends.
+            int[] after = [.. Enumerable.Range(from + wait, Math.Max(length - wait, least))];
+            bool hasTime = wait + after.Length < _count && (_isLoop || after[^1] < steps - 1);
+            if (!hasTime || after.Append(after[^1] + 1).Any(step => AnyOther(step % _count)))
+                continue;
+            for (int step = from; step < from + wait; step++)
+                (thrown[step % _count], waits[step % _count]) = (false, true);
+            foreach (int step in after)
+                thrown[step % _count] = true;
+        }
+
+        bool AnyOther(int step) => ways.Index().Any(one => one.Index != foot && one.Item.Thrown[step]);
+    }
+
     /// <summary>How fast a foot goes from each frame to the next, in heights of the figure a second.</summary>
     private double[] Speeds(ModelFeet soles, FootTrack foot)
     {
@@ -366,9 +523,30 @@ internal sealed class ClipGround
         return speeds;
     }
 
-    /// <summary>By how much a foot has to be moved in each frame, in the mesh's space.</summary>
-    private Double3[] Off(ModelFeet soles, FootTrack foot, bool[] stands, bool isClear)
+    /// <summary>
+    /// The frame from which a foot that stands all the time takes a step: where it goes farthest by itself while every other held foot
+    /// stands; never at the ends of the clip. None where there is no such moment, or where the file says when the foot stands.
+    /// </summary>
+    private int? StepsAt(int foot, (bool[] Frames, bool IsClear)[] stands, double[] speeds)
     {
+        int length = Math.Max(1, (int)(LetGo * _clip.Rate));
+        if (!stands[foot].IsClear || _step.Stands.Any(one => one.Key == _legs[foot].Side))
+            return null;
+        IEnumerable<int> starts = Enumerable
+            .Range(1, Math.Max(0, _count - length - 1))
+            .Where(at =>
+                stands.Index().All(one => one.Index == foot || !one.Item.Frames.AsSpan(at - 1, length + 2).Contains(false))
+            );
+        return starts.Select(at => (int?)at).MaxBy(at => speeds.AsSpan(at!.Value - 1, length + 1).ToArray().Sum());
+    }
+
+    /// <summary>
+    /// By how much a foot has to be moved in each frame, in the mesh's space, and how far one that stands all through a loop has to
+    /// creep to be back where it began, in metres.
+    /// </summary>
+    private Double3[] Off(ModelFeet soles, FootTrack foot, bool[] stands, bool isClear, out double creeps)
+    {
+        creeps = 0;
         int count = stands.Length;
         Vector3 walk = Walk(soles) / (float)soles.PerSecond;
         double[] lowest = [.. foot.Frames.Select(StandingMoments.LowestOf)];
@@ -392,6 +570,7 @@ internal sealed class ClipGround
             // ends of the step. A foot that stands all through a loop has to be back where it began when it comes round.
             Double3 middle = walk == Vector3.Zero || _step.Lies ? default : sum * (1.0 / length);
             Double3 round = _isLoop && length == count ? (at - Slid(from)) * (1.0 / count) : default;
+            creeps = Math.Max(creeps, round.Length() * count);
             for (int i = 0; i < length; i++)
             {
                 int frame = (from + i) % count;
@@ -513,10 +692,11 @@ internal sealed class ClipGround
         public int Foot { get; }
 
         /// <summary>Moves the foot in one frame, turned as it is, and lets hip and knee follow.</summary>
-        public void Move((Quaternion[] Turns, Vector3[] Places)?[] moves, int frame, Double3 by)
+        /// <returns>By how much it stays short of where it was to be, in metres.</returns>
+        public double Move((Quaternion[] Turns, Vector3[] Places)?[] moves, int frame, Double3 by)
         {
             if (by.Length() < 1e-7)
-                return;
+                return 0;
             Double3 hip = Place(Hip);
             Double3 knee = Place(Knee);
             Double3 foot = Place(Foot);
@@ -524,7 +704,7 @@ internal sealed class ClipGround
             Double3 was = foot - hip;
             Double3 wish = was + by;
             if (thigh < 1e-6 || shin < 1e-6 || was.Length() < 1e-6 || wish.Length() < 1e-6)
-                return;
+                return by.Length();
             // One that is longer than it can be drawn by now keeps its length.
             double most = Math.Max((thigh + shin) * Straight, Math.Min(was.Length(), thigh + shin));
             double far = Math.Clamp(wish.Length(), Math.Min(most, Math.Abs(thigh - shin) * (2 - Straight)), most);
@@ -559,6 +739,8 @@ internal sealed class ClipGround
                 Quaternion turned = Quaternion.Normalize((more * DoubleTurn.Of(turns[frame])!.Value).ToSingle());
                 turns[frame] = Quaternion.Dot(turned, turns[frame]) < 0 ? Quaternion.Negate(turned) : turned;
             }
+
+            return (hip + wish - newFoot).Length();
 
             Double3 Place(int bone) => new(moves[bone]!.Value.Places[frame]);
         }

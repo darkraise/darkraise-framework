@@ -80,23 +80,26 @@ public sealed record ClipStep(ClipSource From, string As, ClipWay Way) : Polygon
         limits.CheckClips(mesh.Clips.Count + 1);
         PolygonClip taken = Cut(From.Clip);
         long there = mesh.Clips.Sum(clip => clip.BoneFrames);
-        // Before memory is taken: no bone of the mesh can get more than one motion, and a loop one frame more.
+        // A loop may get one frame more.
         limits.CheckFrames(taken.Frames + (Loop ? 1 : 0), As);
-        limits.CheckBoneFrames(there + (long)taken.Frames * skin.Bones.Count);
-        notes?.AddRange(From.Notes);
+        // What the reader left out is told once, however many clips are taken from the file.
+        notes?.AddRange(From.Notes.Except(notes).ToArray());
         PolygonClip put = Way switch
         {
-            ClipWay.AsItIs => ClipAsItIs.Put(skin, From, taken, Bones, notes, cancellationToken),
-            ClipWay.Moved => ClipMoved.Put(skin, From, taken, Bones, notes, cancellationToken),
+            ClipWay.AsItIs => ClipAsItIs.Put(skin, From, taken, Bones, notes, cancellationToken, Hold),
+            ClipWay.Moved => ClipMoved.Put(skin, From, taken, Bones, notes, cancellationToken, Hold),
             _ => throw new ArgumentException($"There is no way {Way}."),
         };
         if (Grip > 0)
-            put = FingerCurl.Close(skin, ClipMoved.BonesOf(skin, From.Skin, Bones), put, Grip, cancellationToken);
+            put = FingerCurl.Close(skin, ClipMoved.BonesOf(skin, From.Skin, Bones), put, Grip, notes, cancellationToken);
         put = put with { Name = As };
         if (Loop)
             put = ClipLoop.Close(skin, put, cancellationToken);
         limits.CheckBoneFrames(there + put.BoneFrames);
         return mesh.With(clips: [.. mesh.Clips, put]);
+
+        // Before memory is taken for them.
+        void Hold(int bones) => limits.CheckBoneFrames(there + ((long)taken.Frames * bones));
     }
 
     private PolygonClip Cut(PolygonClip clip)

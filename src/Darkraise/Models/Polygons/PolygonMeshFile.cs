@@ -271,7 +271,13 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         }
     }
 
-    private static PolygonView ReadView(FileNode node, StepsRead state, PolygonLimits limits, CancellationToken cancellationToken)
+    private static PolygonView ReadView(
+        FileNode node,
+        StepsRead state,
+        PolygonLimits limits,
+        CancellationToken cancellationToken,
+        bool isMarked = false
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         node.Allow(PolygonFormat.ViewKeys);
@@ -299,7 +305,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             ? [.. list.Items(limits.MaxMoments, 1).Select(one => ReadMoment(one, node, limits))]
             : [];
         int size = node.Find("size") is FileNode wide ? Texels(wide, 16, limits) : UsualView;
-        state.AddPictures(node, shown.Length, size, limits);
+        if (!isMarked)
+            state.AddPictures(node, shown.Length, size, limits);
         return new PolygonView(name)
         {
             Clip = clip is FileNode there ? ReadClipThere(there, state) : null,
@@ -1405,6 +1412,20 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
             }
         }
 
+        private readonly Dictionary<(string Path, string? Clip), ClipSource> _taken = [];
+
+        /// <summary>A clip of such a model, taken once however many steps ask for it; all of them count together against the limit.</summary>
+        public ClipSource Take(Model model, string? clip, string path, PolygonLimits limits, CancellationToken cancellationToken)
+        {
+            if (!_taken.TryGetValue((path, clip), out ClipSource? source))
+            {
+                long before = _taken.Values.Sum(one => one.Clip.BoneFrames);
+                _taken[(path, clip)] = source = ClipSource.Open(model, clip, path, limits, before, cancellationToken);
+            }
+
+            return source;
+        }
+
         public string[] Uvs { get; private set; } = [.. mesh.Uvs.Select(layer => layer.Name)];
 
         public string[] Materials { get; private set; } = [.. mesh.Materials.Select(material => material.Name)];
@@ -1682,7 +1703,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         ClipSource source;
         try
         {
-            source = ClipSource.Open(model, wanted?.String(), path, limits, cancellationToken);
+            source = state.Take(model, wanted?.String(), path, limits, cancellationToken);
         }
         catch (ModelLimitExceededException e)
         {
@@ -1944,7 +1965,8 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
                 $"{node.Place}: there would be {state.Bones.Length} bones, allowed are {limits.MaxBones}"
             );
         // Read once the step's bones are known: the picture that was marked may show them.
-        PolygonView view = ReadView(shown, state, limits, cancellationToken);
+        // Its pictures are counted when all views are read.
+        PolygonView view = ReadView(shown, state, limits, cancellationToken, isMarked: true);
         if (FigureJoints.WrongView(view, body) is (_, string why))
             throw named.Refuse(why);
         return new SkeletonStep(view, [.. marks.Select(mark => KeyValuePair.Create(mark.Key, Dot(mark.Value)))]);
@@ -2054,7 +2076,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
     private static MarkStep ReadMark(FileNode node, StepsRead state, PolygonLimits limits)
     {
         FileNode named = node.Need("as");
-        if (node.Find("bones") is FileNode theirs)
+        if (node.Find("bones") is FileNode theirs && theirs.Items(limits.MaxBones).Length > 0)
             state.NeedBones(theirs);
         var mark = new MarkStep(ReadName(named))
         {

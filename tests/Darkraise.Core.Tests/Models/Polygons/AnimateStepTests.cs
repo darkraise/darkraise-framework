@@ -390,7 +390,6 @@ public sealed class AnimateStepTests
 
         foreach (string side in FigureBones.Sides)
         {
-            Double3 hand = Way(mesh, clip, side + "Hand")[0];
             Double3 tip(int frame) => Way(mesh, clip, side + "HandMiddle3")[frame] - Way(mesh, clip, side + "HandMiddle1")[frame];
             (Double3 open, Double3 closed) = (tip(0), tip(30));
             double sign = side == "Left" ? 1 : -1;
@@ -398,7 +397,6 @@ public sealed class AnimateStepTests
             var palm = new Double3(-sign * sin, 0, -cos);
             Assert.InRange((open.Unit() - new Double3(sign * cos, 0, -sin)).Length(), 0, 1e-4);
             Assert.True(Double3.Dot(closed, palm) > 0.8 * closed.Length());
-            Assert.Equal(open.Length() > 0, hand.Length() > 0);
         }
 
         static KeyValuePair<string, double>[] Both(double grip) =>

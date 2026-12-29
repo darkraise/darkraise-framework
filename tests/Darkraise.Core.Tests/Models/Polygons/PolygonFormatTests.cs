@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Models.Polygons;
 
 namespace Darkraise.Tests.Models.Polygons;
@@ -67,11 +68,9 @@ public sealed class PolygonFormatTests
         Assert.Contains($"up to {limits.MaxBones}: the skeleton", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"\"bones\": … }}, …]; up to {limits.MaxClips}", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxFrames}; the first", PolygonFormat.Page, StringComparison.Ordinal);
-        Assert.Contains(
-            $"up to {limits.MaxBoneFrames:N0} bones",
-            PolygonFormat.Page.Replace("4,000,000", $"{limits.MaxBoneFrames:N0}"),
-            StringComparison.Ordinal
-        );
+        string frames = limits.MaxBoneFrames.ToString("N0", CultureInfo.InvariantCulture);
+        Assert.Contains($"up to {frames} bones", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"Up to {limits.MaxMoments} in a file", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"up to {limits.MaxSteps}, done", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxLevels}; 1 when missing", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxRays}, how many", PolygonFormat.Page, StringComparison.Ordinal);

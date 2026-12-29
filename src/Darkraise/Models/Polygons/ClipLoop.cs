@@ -28,16 +28,7 @@ internal static class ClipLoop
         Pose[] before = Of(clip.Frames - 2);
 
         // One frame more goes as much farther.
-        var way = new Double3[count];
-        for (int bone = 0; bone < count; bone++)
-        {
-            if (skin.Bones[bone].Parent >= 0)
-                continue;
-            Double3 gone = last[bone].Place - first[bone].Place;
-            gone = new Double3(gone.X, gone.Y, 0);
-            if (gone.Length() > Travels * height)
-                way[bone] = gone;
-        }
+        Double3[] way = Ways(skin, frames, clip.Frames - 1, Travels * height);
 
         if (Enumerable.Range(0, count).All(IsSame))
             return clip;
@@ -130,6 +121,55 @@ internal static class ClipLoop
             row.Span.CopyTo(longer);
             return longer;
         }
+    }
+
+    /// <summary>
+    /// How far each bone carries the figure along the ground from the first frame to the last, as the bone above sees it. One without
+    /// a bone above does whatever hangs on it; another only when most of the skeleton goes with it, as with hips below a bone that
+    /// stays: a hand that ends elsewhere is no travelling.
+    /// </summary>
+    private static Double3[] Ways(PolygonSkin skin, ClipFrames frames, int last, double least)
+    {
+        int count = skin.Bones.Count;
+        int[] with = new int[count];
+        for (int i = count - 1; i >= 0; i--)
+        {
+            int bone = frames.Order[i];
+            with[bone]++;
+            if (skin.Bones[bone].Parent is >= 0 and var above)
+                with[above] += with[bone];
+        }
+
+        frames.Take(last);
+        Double3[] ends = [.. frames.Places];
+        frames.Take(0);
+        var ways = new Double3[count];
+        var gone = new Double3[count];
+        foreach (int bone in frames.Order)
+        {
+            int parent = skin.Bones[bone].Parent;
+            if (parent >= 0)
+                gone[bone] = gone[parent];
+            if (parent >= 0 && 2 * with[bone] <= count)
+                continue;
+            Double3 own = ends[bone] - frames.Places[bone] - gone[bone];
+            own = new Double3(own.X, own.Y, 0);
+            if (!(own.Length() > least))
+                continue;
+            gone[bone] += own;
+            // What the bone above is turned and sized by in the first frame, it is in the one behind the last as well.
+            ways[bone] = parent < 0 ? own : Below(own, frames.Turns[parent], frames.Scales[parent]);
+        }
+
+        return ways;
+
+        static Double3 Below(Double3 way, DoubleTurn turn, Double3 size)
+        {
+            way = turn.Back.Turned(way);
+            return new Double3(Part(way.X, size.X), Part(way.Y, size.Y), Part(way.Z, size.Z));
+        }
+
+        static double Part(double way, double size) => size == 0 ? 0 : way / size;
     }
 
     /// <summary>Whether the last frame is the first again, but for the way that the figure has gone.</summary>

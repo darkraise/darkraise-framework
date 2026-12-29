@@ -14,8 +14,10 @@ internal static class ClipAsItIs
     private const double SamePlace = 1e-5;
     private const double SameTurn = 0.01;
 
-    // Bones that point otherwise at rest by more than this many degrees are not the same bones.
+    // Bones that point otherwise at rest by more than this many degrees are not the same bones, and neither are those that stand
+    // farther off than this share of the skeleton's height.
     private const double OtherRest = 1;
+    private const double OtherPlace = 0.01;
 
     /// <summary>Puts it.</summary>
     /// <param name="skin">The bones of the mesh.</param>
@@ -24,13 +26,15 @@ internal static class ClipAsItIs
     /// <param name="named">For bones of the mesh those of the clip that are called otherwise.</param>
     /// <param name="notes">Takes what has to be told.</param>
     /// <param name="cancellationToken">Stops the work.</param>
+    /// <param name="hold">Is told how many bones get a motion, before memory is taken for one.</param>
     public static PolygonClip Put(
         PolygonSkin skin,
         ClipSource source,
         PolygonClip clip,
         IReadOnlyList<KeyValuePair<string, string>> named,
         List<string>? notes,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Action<int>? hold = null
     )
     {
         int[] from = Pairs(skin, source.Skin, named);
@@ -49,6 +53,7 @@ internal static class ClipAsItIs
         DoubleTurn[] own = skin.Turns();
         DoubleTurn[] their = source.Skin.Turns();
         int[] taken = [.. Enumerable.Range(0, from.Length).Where(bone => from[bone] >= 0 && Differs(bone))];
+        hold?.Invoke(taken.Length);
         var turns = taken.Select(_ => new Quaternion[clip.Frames]).ToArray();
         var places = taken.Select(_ => new Vector3[clip.Frames]).ToArray();
         var sizes = taken.Select(_ => new Vector3[clip.Frames]).ToArray();
@@ -135,6 +140,7 @@ internal static class ClipAsItIs
             notes.Add(
                 $"the clip moves {left.Length} bones that the mesh does not have, which was left out: {ModelClips.Some(left)}"
             );
+        TellPlaces(skin, source, from, notes);
         if (!source.IsRestKnown)
             return;
         DoubleTurn[] own = skin.Turns();
@@ -153,5 +159,43 @@ internal static class ClipAsItIs
                     $"the bone '{skin.Bones[worst].Name}' of the clip is turned {most:0.#} degrees otherwise at rest than that of the mesh, so what goes with it stands turned by as much"
                 )
             );
+    }
+
+    /// <summary>
+    /// Tells when the clip's figure is of another size, or stands elsewhere: its places are taken as they are. How one stands whose
+    /// rest is not known says nothing, but how long its bones are does.
+    /// </summary>
+    private static void TellPlaces(PolygonSkin skin, ClipSource source, int[] from, List<string> notes)
+    {
+        (double most, int worst) = (0, 0);
+        for (int bone = 0; bone < from.Length; bone++)
+        {
+            if (from[bone] < 0 || Off(bone) is var off && !(off > most))
+                continue;
+            (most, worst) = (off, bone);
+        }
+
+        if (most > OtherPlace * ClipLoop.Height(skin))
+            notes.Add(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"the bone '{skin.Bones[worst].Name}' of the clip stands {most:0.###} m from where that of the mesh does at rest, and the clip's places are taken as they are: for a figure of another size or in another place \"way\" is \"moved\""
+                )
+            );
+
+        double Off(int bone)
+        {
+            Vector3 own = skin.Bones[bone].Place;
+            Vector3 their = source.Skin.Bones[from[bone]].Place;
+            if (source.IsRestKnown)
+                return (new Double3(own) - new Double3(their)).Length();
+            int parent = skin.Bones[bone].Parent;
+            return parent < 0 || from[parent] < 0
+                ? 0
+                : Math.Abs(
+                    (new Double3(own) - new Double3(skin.Bones[parent].Place)).Length()
+                        - (new Double3(their) - new Double3(source.Skin.Bones[from[parent]].Place)).Length()
+                );
+        }
     }
 }

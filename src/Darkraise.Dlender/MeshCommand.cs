@@ -91,7 +91,8 @@ internal static class MeshCommand
                 );
         }
 
-        AddNotes(work.Notes);
+        // What a step did to the mesh is told whole, however much it is: a motion that was lost is one of these.
+        notes.AddRange(work.Notes.Distinct(StringComparer.Ordinal));
         PolygonMesh mesh = work.Mesh;
         PolygonMeasures measures = PolygonMeasures.Of(mesh, cancellationToken);
         steps.Done("measure");
@@ -100,7 +101,18 @@ internal static class MeshCommand
         if (meshPath is not null)
             files.Write("mesh", meshPath, stream => new PolygonMeshFile(mesh, []).Write(stream, null, cancellationToken));
         if (fbxPath is not null)
+        {
             files.Write("fbx", fbxPath, stream => FbxWriter.Write(mesh, stream, cancellationToken));
+            double[] rates = [.. mesh.Clips.Select(clip => clip.Rate).Distinct()];
+            if (rates.Length > 1)
+                notes.Add(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"fbx: its clips have {string.Join(" and ", rates.Select(rate => rate.ToString("0.###", CultureInfo.InvariantCulture)))} frames a second, and such a file states one rate at the most, so none is in it; --clips writes a file for each"
+                    )
+                );
+        }
+
         if (glbPath is not null)
             files.Write("glb", glbPath, WriteGlb);
         for (int i = 0; i < clipPaths.Length; i++)

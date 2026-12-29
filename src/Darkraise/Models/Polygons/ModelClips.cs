@@ -92,13 +92,15 @@ internal static class ModelClips
     /// <param name="limits">The limits to hold.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <param name="apart">The nodes that stand elsewhere than the bones at rest, which a clip has there without moving them.</param>
+    /// <param name="before">The turns and places that count with them against the limit.</param>
     public static PolygonClip[] Open(
         Model model,
         ModelBones? bones,
         IReadOnlyList<string> wanted,
         PolygonLimits limits,
         CancellationToken cancellationToken,
-        bool[]? apart = null
+        bool[]? apart = null,
+        long before = 0
     )
     {
         if (wanted.Count == 0)
@@ -120,7 +122,7 @@ internal static class ModelClips
 
         // Counted for all of them before anything is made of one.
         var plans = new Plan[taken.Length];
-        long boneFrames = 0;
+        long boneFrames = before;
         for (int i = 0; i < plans.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -230,7 +232,7 @@ internal static class ModelClips
         public static Plan Of(Model model, ModelBones bones, ModelAnimation clip, bool[]? apart)
         {
             var span = ClipSpan.Of(clip);
-            double rate = Math.Min(clip.FramesPerSecond().Rate, PolygonClip.MostRate);
+            double rate = Math.Clamp(clip.FramesPerSecond().Rate, PolygonClip.LeastRate, PolygonClip.MostRate);
             // The last key is in it, also when it lies between two frames: the last one then holds it a little longer.
             double steps = Math.Ceiling((span.Length * rate) - 0.01);
             var channels = new Dictionary<int, List<AnimationChannel>>();

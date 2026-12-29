@@ -1,5 +1,6 @@
 using System.Numerics;
 using Darkraise.Imaging;
+using Darkraise.Models;
 using Darkraise.Models.Inspection;
 using Darkraise.Models.Polygons;
 using static Darkraise.Tests.Models.Polygons.Polygons;
@@ -184,6 +185,200 @@ public sealed class ClipGroundTests
                 ],
             };
     }
+
+    [Fact]
+    public void FeetThatHoverAndDrift_InAClipThatStaysInItsPlace_StandOnTheGround()
+    {
+        // The left foot dips once by 3 % of a leg, and there alone the clip as a whole is put down.
+        PolygonMesh mesh = new AnimateStep(
+            "guard",
+            2,
+            [Key(0, 0.03f, 0), Key(0.4, 0.03f, 0.02f), Key(0.5, 0, 0.03f), Key(0.6, 0.03f, 0.02f), Key(1, 0.03f, 0)]
+        ).Run(TwoLegs.Body(new TwoLegs().Skin()));
+        double before = Shares(new GroundStep(["guard"], [], 0).Run(mesh)).Max();
+
+        PolygonMesh put = new GroundStep(["guard"], Both, 0).Run(mesh);
+
+        Assert.InRange(before, 0, 0.3);
+        Assert.All(Shares(put), share => Assert.Equal(1, share));
+        ClipCheck check = ClipCheck.Of(put, "guard");
+        Assert.All(check.Standing.Feet, foot => Assert.InRange(foot.Strays, 0, 0.002));
+        Assert.InRange(check.Feet.Depth, 0, 0.002);
+        Assert.Equal(0, check.Standing.LongestInTheAir);
+
+        static IEnumerable<double> Shares(PolygonMesh mesh) =>
+            ClipCheck.Of(mesh, "guard").Standing.Feet.Select(foot => foot.Share);
+
+        static PoseKey Key(double at, float up, float drift) => Feet(at, new(drift, 0, up), new(-drift, 0, 0.03f));
+    }
+
+    [Fact]
+    public void AFootThatTurnsOnItsToesAndBackOnItsHeel_ComesBackWithAStep_WhileTheOtherStands()
+    {
+        // Held by the point that carries it, it would end 10 cm beside where it began; the clip is a loop.
+        PolygonMesh mesh = new AnimateStep(
+            "pivot",
+            2,
+            [Key(0, 0, 0), Key(0.2, 0, 30), Key(0.4, 40, 30), Key(0.6, 40, -20), Key(0.8, 0, -20)]
+        )
+        {
+            Loop = true,
+        }.Run(TwoLegs.Body(new TwoLegs().Skin()));
+
+        PolygonMesh put = new GroundStep(["pivot"], Both, 0).Run(mesh);
+
+        ClipCheck check = ClipCheck.Of(put, "pivot");
+        Assert.True(check.Loop.IsClosed);
+        Assert.Equal(0, check.Standing.LongestInTheAir);
+        Assert.All(check.Standing.Feet, foot => Assert.InRange(foot.Strays, 0, 0.004));
+        Assert.Equal(1, check.Standing.Feet.Single(foot => foot.Name == "RightFoot").Share);
+        Assert.InRange(check.Standing.Feet.Single(foot => foot.Name == "LeftFoot").Share, 0.75, 0.95);
+
+        static PoseKey Key(double at, float turned, double pitch) =>
+            new(at)
+            {
+                Hips = new Vector3(0, 0, -0.12f),
+                Turn = [new("LeftFoot", new Vector3(0, 0, turned))],
+                Feet = [new("Left", new PoseFoot(default, pitch)), new("Right", new PoseFoot(default, 0))],
+            };
+    }
+
+    [Fact]
+    public void AFootThatIsDraggedWhileTheOtherSwings_WaitsForItAndThenSteps()
+    {
+        PolygonMesh mesh = new AnimateStep(
+            "back",
+            1,
+            [
+                Feet(0, default, default),
+                Feet(0.2, default, default),
+                Feet(0.3, new(0, -0.22f, 0.12f), new(0, 0.15f, 0)),
+                Feet(0.4, new(0, -0.44f, 0), new(0, 0.3f, 0)),
+                Feet(1, new(0, -0.44f, 0), new(0, 0.3f, 0)),
+            ]
+        ).Run(TwoLegs.Body(new TwoLegs().Skin()));
+        Assert.InRange(ClipCheck.Of(mesh, "back").Standing.Feet.Single(foot => foot.Name == "RightFoot").Strays, 0.1, 0.3);
+
+        PolygonMesh put = new GroundStep(["back"], Both, 0).Run(mesh);
+
+        StandingMoments standing = ClipCheck.Of(put, "back").Standing;
+        Assert.Equal(0, standing.LongestInTheAir);
+        Assert.All(standing.Feet, foot => Assert.InRange(foot.Strays, 0, 0.004));
+        Assert.All(standing.Feet, foot => Assert.True(foot.Stands[^1] && foot.Stands[0]));
+        // It gets where it was dragged to.
+        Assert.InRange((Way(put, put.Clips[0], "RightFoot")[^1] - Way(mesh, mesh.Clips[0], "RightFoot")[^1]).Length(), 0, 0.02);
+    }
+
+    [Fact]
+    public void ASoleThatGoesWithTheShinToo_IsHeldAsWell()
+    {
+        // A big boot: nearly half of what moves its sole is the shin, which turns with each place the foot is put to.
+        PolygonMesh body = TwoLegs.Body(new TwoLegs().Skin(), 0.4f);
+        PolygonSkin skin = body.Skin!;
+        JointInfluences[] weights =
+        [
+            .. skin
+                .Weights.ToArray()
+                .Select(at =>
+                    skin.Bones[at.Joint0].Name is "LeftFoot" or "RightFoot" or "LeftToeBase" or "RightToeBase"
+                        ? new JointInfluences(
+                            at.Joint0,
+                            (ushort)
+                                skin.Number(
+                                    skin.Bones[at.Joint0].Name.StartsWith("Left", StringComparison.Ordinal)
+                                        ? "LeftLeg"
+                                        : "RightLeg"
+                                ),
+                            0,
+                            0,
+                            new(0.55f, 0.45f, 0, 0)
+                        )
+                        : at
+                ),
+        ];
+        PolygonMesh boots = body.With(skin: new PolygonSkin { Bones = skin.Bones, Weights = weights });
+        // The hips go back over a foot that stays: its leg ends up stretched, with the shin turned by far more than at rest.
+        PoseKey last = Feet(1, new(0, -0.1f, 0), new(0, 0.09f, 0)) with
+        {
+            Hips = new Vector3(0, 0.45f, -0.12f),
+        };
+        PolygonMesh mesh = new AnimateStep("lean", 1, [Feet(0, default, default), last]).Run(boots);
+
+        StandingMoments standing = ClipCheck.Of(new GroundStep(["lean"], Both, 0).Run(mesh), "lean").Standing;
+
+        Assert.All(standing.Feet, foot => Assert.Equal(1, foot.Share));
+        Assert.All(standing.Feet, foot => Assert.InRange(foot.Strays, 0, 0.0005));
+    }
+
+    [Fact]
+    public void ASmallHop_StaysOne()
+    {
+        // Both feet are up by 7 % of a leg at the most, for a third of a second, which is slower than anything falls.
+        PolygonMesh mesh = new AnimateStep("hop", 1, [Key(0, 0), Key(0.33, 0), Key(0.5, 0.07f), Key(0.67, 0), Key(1, 0)]).Run(
+            TwoLegs.Body(new TwoLegs().Skin())
+        );
+
+        PolygonMesh put = new GroundStep(["hop"], Both, 0).Run(mesh);
+
+        double[] lowest = Lowest(put, put.Clips[0]);
+        Assert.InRange(lowest.Max(), 0.05, 0.07);
+        Assert.InRange(ClipCheck.Of(put, "hop").Standing.LongestInTheAir, 0.2, 0.4);
+
+        static PoseKey Key(double at, float up) => Feet(at, new(0, 0, up), new(0, 0, up));
+    }
+
+    [Fact]
+    public void AFootThatIsHeldUp_IsNotPutDown()
+    {
+        PolygonMesh mesh = new AnimateStep(
+            "stork",
+            1,
+            [Feet(0, new(0, 0, 0.15f), default), Feet(1, new(0, 0, 0.15f), default)]
+        ).Run(TwoLegs.Body(new TwoLegs().Skin()));
+
+        PolygonMesh put = new GroundStep(["stork"], Both, 0).Run(mesh);
+
+        foreach ((Double3 a, Double3 b) in Way(mesh, mesh.Clips[0], "LeftFoot").Zip(Way(put, put.Clips[0], "LeftFoot")))
+            Assert.InRange((a - b).Length(), 0, 0.001);
+    }
+
+    [Fact]
+    public void AFootThatCannotBeHeld_IsTold()
+    {
+        PolygonMesh far = Made(new TwoLegs(), 31, (_, _) => null, frame => new(0.02 * frame, 0, 0));
+        var always = new GroundStep(["made"], ["Left"], 0) { Stands = [KeyValuePair.Create("Left", Always())] };
+
+        string note = Assert.Single(Told(far, always));
+        Assert.Contains("the clip 'made'", note);
+        Assert.Contains("left leg does not reach the ground", note);
+        // One that is held up all the time.
+        PolygonMesh stork = new AnimateStep(
+            "stork",
+            1,
+            [Feet(0, new(0, 0, 0.15f), default), Feet(1, new(0, 0, 0.15f), default)]
+        ).Run(TwoLegs.Body(new TwoLegs().Skin()));
+        Assert.Contains("'stork' the left foot stands at no moment", Assert.Single(Told(stork, new GroundStep(["*"], Both, 0))));
+        PolygonMesh still = new AnimateStep("still", 1, [Feet(0, default, default), Feet(1, default, default)]).Run(
+            TwoLegs.Body(new TwoLegs().Skin())
+        );
+        Assert.Empty(Told(still, new GroundStep(["*"], Both, 0)));
+
+        static IReadOnlyList<(double, double)> Always() => [(0, 1)];
+
+        static string[] Told(PolygonMesh mesh, GroundStep step)
+        {
+            var work = new PolygonWork(mesh);
+            work.Do(step);
+            return [.. work.Notes];
+        }
+    }
+
+    private static PoseKey Feet(double at, Vector3 left, Vector3 right) =>
+        new(at)
+        {
+            Hips = new Vector3(0, 0, -0.12f),
+            Feet = [new("Left", new PoseFoot(left, 0)), new("Right", new PoseFoot(right, 0))],
+        };
 
     [Fact]
     public void AFigureThatFalls_LiesOnItsSkin_WhenItIsToLie()

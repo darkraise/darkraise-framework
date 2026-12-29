@@ -311,13 +311,14 @@ another figure. The steps for them:
   leg lengths and how far the fingers close. The numbers are shares of the figure, so one file fits every two-legged figure.
   `PoseFoot.Under` brings a foot under its hip joint, for a run on a figure that stands astride.
 - `GroundStep` puts the soles on the ground and holds a standing foot where it came down, or for a walk on the spot where it has to
-  be at that speed. `Lies` is for a figure that falls.
+  be at that speed. On the spot it lets a foot that is only dragged wait until the other is down, so that one stands, and lets one
+  that turns while it stands all through a loop take a step. `Lies` is for a figure that falls.
 - `CheckStep` adds a `ClipCheck` to `PolygonWork.Checks`: the seam of a loop, when each foot stands (`StandingMoments`) and how far
   it slides, the depth of the soles, and torn edges.
 
 `FbxWriter.Write` writes all clips as takes beside the mesh and `FbxWriter.WriteClip` one with the skeleton alone, as Unity takes
 them for a Generic figure. For a Humanoid whose avatar is made from the clip's own file it needs `FbxWriter.WriteHumanoidClip`, which
-puts a speck of skin at each bone. `GlbWriter` writes them with the `Model` of `ToModel()`. A `PolygonView` with a `Clip` and
+puts a speck of skin at each bone (`--humanoid` beside `--clips` in `dlender mesh`). `GlbWriter` writes them with the `Model` of `ToModel()`. A `PolygonView` with a `Clip` and
 `Moments` draws one picture a moment. A file that was saved in the middle of a movement shows its figure so: `PolygonModelOptions.Bound` opens it as its skin was bound.
 
 A step that cannot be done throws `MalformedFileException`, and one past `PolygonLimits` `ModelLimitExceededException`; both name

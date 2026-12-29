@@ -93,6 +93,8 @@ public sealed record ClipCheck(
                 yield return "the figure has no feet that could be found, so nothing is told of standing and sliding";
             else if (!names.Any(name => name.Contains("foot", StringComparison.OrdinalIgnoreCase)))
                 yield return $"no bone has 'foot' in its name; the lowest were taken for feet: {ModelClips.Some(names)}";
+            if (speed != 0 && FigureBones.LooksElsewhere(skin, null) is string elsewhere)
+                yield return $"{elsewhere}, and its speed is told along there";
             if (speed != 0 && Math.Abs(feet.Speed - Math.Abs(speed)) > 1e-3 * Math.Abs(speed))
                 yield return string.Create(
                     CultureInfo.InvariantCulture,

@@ -37,6 +37,16 @@ public sealed record ClipSource(string File, PolygonSkin Skin, PolygonClip Clip)
         string file = "",
         PolygonLimits? limits = null,
         CancellationToken cancellationToken = default
+    ) => Open(model, clip, file, limits, 0, cancellationToken);
+
+    /// <summary>The same beside clips that were taken already, which count with it against the limit.</summary>
+    internal static ClipSource Open(
+        Model model,
+        string? clip,
+        string file,
+        PolygonLimits? limits,
+        long before,
+        CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -59,11 +69,15 @@ public sealed record ClipSource(string File, PolygonSkin Skin, PolygonClip Clip)
                 Armature = bones.Armature,
                 Weights = default,
             },
-            ModelClips.Open(model, bones, [name], limits, cancellationToken, apart)[0]
+            ModelClips.Open(model, bones, [name], limits, cancellationToken, apart, before)[0]
         )
         {
             IsRestKnown = skins.Length > 0,
-            Notes = [.. ModelClips.Notes(model, [name])],
+            Notes =
+            [
+                .. ModelClips.Notes(model, [name]),
+                .. model.Report.Notes.Where(note => note.Kind == ModelLoadNoteKind.SkippedAnimation).Select(note => note.Message),
+            ],
         };
     }
 

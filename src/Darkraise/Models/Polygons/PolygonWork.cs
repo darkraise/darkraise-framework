@@ -54,6 +54,8 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
             step.Do(this, cancellationToken);
             if (!ReferenceEquals(before, Mesh))
                 Mesh = Reached(Mesh);
+            if (!ReferenceEquals(before.Clips, Mesh.Clips))
+                Hold(Mesh);
         }
         catch (ModelLimitExceededException e)
         {
@@ -102,6 +104,21 @@ public sealed class PolygonWork(PolygonMesh mesh, PolygonLimits? limits = null)
             Vector3 far = Vector3.Abs(place);
             if (!(MathF.Max(far.X, MathF.Max(far.Y, far.Z)) <= PolygonMeshFile.Largest))
                 throw new ModelLimitExceededException($"{what} would lie farther out than {PolygonMeshFile.Largest} metres");
+        }
+    }
+
+    /// <summary>Holds the clips to what a file may have of them.</summary>
+    private static void Hold(PolygonMesh mesh)
+    {
+        foreach (PolygonClip clip in mesh.Clips)
+        {
+            foreach (PolygonMotion motion in clip.Motions)
+            {
+                if (motion.WrongFrame() is (int frame, string what))
+                    throw new ModelLimitExceededException(
+                        $"the clip '{clip.Name}' would have the bone '{mesh.Skin!.Bones[motion.Bone].Name}' in frame {frame} {what}"
+                    );
+            }
         }
     }
 

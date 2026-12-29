@@ -15,6 +15,10 @@ internal sealed class ClipMoved
 {
     private const double Nothing = 1e-9;
 
+    // A bone that turns by fewer degrees than this, or goes by less than this share of the skeleton's height, stands still.
+    private const double Still = 1;
+    private const double StillPlace = 0.005;
+
     // What each part of a limb points to.
     private static readonly (string Part, string Next)[] s_limbs =
     [
@@ -52,9 +56,7 @@ internal sealed class ClipMoved
     {
         (_skin, _source) = (skin, source.Skin);
         (_own, _their) = (skin.Turns(), source.Skin.Turns());
-        (Dictionary<string, int> ours, Dictionary<string, int> theirs, List<(int, int)> others) = Said(skin, source.Skin, named);
-        _ours = FigureBones.Of(skin, "the mesh", ours, notes);
-        _theirs = FigureBones.Of(source.Skin, "the clip", theirs, notes);
+        (_ours, _theirs, List<(int, int)> others) = Known(skin, source.Skin, named, notes);
         if (!source.IsRestKnown)
             notes?.Add(
                 "the clip's file holds a skeleton without a figure; how its bones lie there is taken for how it stands at rest"
@@ -68,6 +70,11 @@ internal sealed class ClipMoved
 
         _ownTwist = Twist(role => new Double3(skin.Bones[_ours[role]].Place));
         _theirTwist = Twist(role => new Double3(_source.Bones[_theirs[role]].Place));
+
+        if (_ours.Spine.Count == 0 && _theirs.Spine.Count > 0)
+            notes?.Add(
+                "the mesh has no bone between hips and neck, so how the trunk of the clip leans and twists against the hips is left out"
+            );
 
         int count = skin.Bones.Count;
         _from = Enumerable.Repeat(-1, count).ToArray();
@@ -106,20 +113,102 @@ internal sealed class ClipMoved
     /// <param name="named">Bones of the mesh, or roles, with the bones of the clip, or roles, that they are.</param>
     /// <param name="notes">Takes what has to be told.</param>
     /// <param name="cancellationToken">Stops the work.</param>
+    /// <param name="hold">Is told how many bones get a motion, before memory is taken for one.</param>
     public static PolygonClip Put(
         PolygonSkin skin,
         ClipSource source,
         PolygonClip clip,
         IReadOnlyList<KeyValuePair<string, string>> named,
         List<string>? notes,
-        CancellationToken cancellationToken
-    ) => new ClipMoved(skin, source, named, notes).Move(clip, cancellationToken);
+        CancellationToken cancellationToken,
+        Action<int>? hold = null
+    )
+    {
+        var moved = new ClipMoved(skin, source, named, notes);
+        if (notes is not null)
+            moved.TellLeft(clip, notes, cancellationToken);
+        return moved.Move(clip, hold, cancellationToken);
+    }
 
     /// <summary>What the bones of the mesh are, as <see cref="Put"/> knows them.</summary>
     public static FigureBones BonesOf(PolygonSkin skin, PolygonSkin source, IReadOnlyList<KeyValuePair<string, string>> named) =>
-        FigureBones.Of(skin, "the mesh", Said(skin, source, named).Ours);
+        Known(skin, source, named, null).Ours;
 
-    private PolygonClip Move(PolygonClip clip, CancellationToken cancellationToken)
+    /// <summary>
+    /// Which bone is which in both. Where the names of a pair tell two roles, one of them is wrong: those of the mesh are tried first,
+    /// and those of the clip when no figure comes of it.
+    /// </summary>
+    private static (FigureBones Ours, FigureBones Theirs, List<(int, int)> Others) Known(
+        PolygonSkin skin,
+        PolygonSkin source,
+        IReadOnlyList<KeyValuePair<string, string>> named,
+        List<string>? notes
+    )
+    {
+        try
+        {
+            return Try(byMesh: true);
+        }
+        catch (MalformedFileException) when (named.Any(IsOdd))
+        {
+            return Try(byMesh: false);
+        }
+
+        (FigureBones, FigureBones, List<(int, int)>) Try(bool byMesh)
+        {
+            var told = new List<string>();
+            (Dictionary<string, int> ours, Dictionary<string, int> theirs, List<(int, int)> others) = Said(
+                skin,
+                source,
+                named,
+                byMesh
+            );
+            var known = (FigureBones.Of(skin, "the mesh", ours, told), FigureBones.Of(source, "the clip", theirs, told), others);
+            notes?.AddRange(told);
+            return known;
+        }
+
+        bool IsOdd(KeyValuePair<string, string> pair) =>
+            skin.Bones.Any(bone => bone.Name == pair.Key)
+            && source.Bones.Any(bone => bone.Name == pair.Value)
+            && FigureBones.RoleOf(pair.Key) is string own
+            && FigureBones.RoleOf(pair.Value) is string their
+            && own != their;
+    }
+
+    /// <summary>Tells what the clip does that is not moved: bones that are no part of a figure, and sizes.</summary>
+    private void TellLeft(PolygonClip clip, List<string> notes, CancellationToken cancellationToken)
+    {
+        var taken = _from.Concat(_theirs.Spine).Concat(_theirs.Roles.Select(role => _theirs[role])).ToHashSet();
+        int[] rest = [.. clip.Motions.Select(motion => motion.Bone).Where(bone => !taken.Contains(bone))];
+        double far = StillPlace * ClipLoop.Height(_source);
+        var moves = new HashSet<int>();
+        var frames = new ClipFrames(_source, clip);
+        for (int frame = 0; frame < clip.Frames && moves.Count < rest.Length; frame++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            frames.Take(frame);
+            foreach (int bone in rest)
+            {
+                (Double3 place, DoubleTurn turn) = _source.OnParent(bone, _their);
+                (Double3 at, DoubleTurn turned, _) = frames.OnParent(bone);
+                if ((turned * turn.Back).Angle > Still || (at - place).Length() > far)
+                    moves.Add(bone);
+            }
+        }
+
+        if (moves.Count > 0)
+            notes.Add(
+                $"the clip moves bones that are no part of a figure as it is moved here, which was left out: {ModelClips.Some(NamesOf(moves))}; 'bones' can say which of the mesh goes along with each"
+            );
+        int[] sized = [.. clip.Motions.Where(motion => !motion.Scales.IsEmpty).Select(motion => motion.Bone)];
+        if (sized.Length > 0)
+            notes.Add($"the clip changes the size of bones, which was left out: {ModelClips.Some(NamesOf(sized))}");
+
+        string[] NamesOf(IEnumerable<int> bones) => [.. bones.Order().Select(bone => _source.Bones[bone].Name)];
+    }
+
+    private PolygonClip Move(PolygonClip clip, Action<int>? hold, CancellationToken cancellationToken)
     {
         int count = _skin.Bones.Count;
         var there = new ClipFrames(_source, clip);
@@ -128,6 +217,7 @@ internal sealed class ClipMoved
         var rest = Enumerable.Range(0, count).Select(bone => _skin.OnParent(bone, _own)).ToArray();
         int hips = _ours[FigureBones.Hips];
         int[] moved = [.. Enumerable.Range(0, count).Where(bone => _from[bone] >= 0 || _ours.Spine.Contains(bone))];
+        hold?.Invoke(moved.Length);
         var turns = moved.Select(_ => new Quaternion[clip.Frames]).ToArray();
         var places = moved.Select(_ => new Vector3[clip.Frames]).ToArray();
         var wanted = new DoubleTurn?[count];
@@ -302,7 +392,8 @@ internal sealed class ClipMoved
     private static (Dictionary<string, int> Ours, Dictionary<string, int> Theirs, List<(int, int)> Others) Said(
         PolygonSkin skin,
         PolygonSkin source,
-        IReadOnlyList<KeyValuePair<string, string>> named
+        IReadOnlyList<KeyValuePair<string, string>> named,
+        bool byMesh
     )
     {
         var ours = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -315,7 +406,7 @@ internal sealed class ClipMoved
             string? role =
                 bone < 0 ? own
                 : there < 0 ? their
-                : FigureBones.RoleOf(own) ?? FigureBones.RoleOf(their);
+                : FigureBones.RoleOf(byMesh ? own : their) ?? FigureBones.RoleOf(byMesh ? their : own);
             if (bone < 0 && there < 0)
                 throw new MalformedFileException($"neither the mesh nor the clip has a bone '{own}' or '{their}'");
             if (role is null)

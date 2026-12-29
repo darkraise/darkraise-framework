@@ -237,6 +237,29 @@ public sealed class FbxWriterClipTests
     }
 
     [Fact]
+    public void MoreKeysThanFitIntoMemory_AreRefused_ThoughNoBoneMoves()
+    {
+        PolygonMesh mesh = Spin(30, 8, i => Turn(i, 0, 0));
+        int most = PolygonLimits.Default.MaxBoneFrames / mesh.Skin!.Bones.Count;
+        mesh = mesh.With(clips: [new PolygonClip("still", 30, most + 1, [])]);
+
+        Assert.All(
+            (Action[])
+                [
+                    () => FbxWriter.Write(mesh, Stream.Null),
+                    () => FbxWriter.WriteClip(mesh, 0, Stream.Null),
+                    () => FbxWriter.WriteHumanoidClip(mesh, 0, Stream.Null),
+                ],
+            write =>
+                Assert.StartsWith(
+                    "an FBX file holds a key for each bone in each frame",
+                    Assert.Throws<ModelLimitExceededException>(write).Message,
+                    StringComparison.Ordinal
+                )
+        );
+    }
+
+    [Fact]
     public void AStop_IsHeard()
     {
         PolygonMesh mesh = ClipFigure.Open(ClipFigure.Model(ClipFigure.Step()), "*");
