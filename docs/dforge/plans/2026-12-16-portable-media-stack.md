@@ -214,7 +214,7 @@ Delivers: asked 6 · about 42,000 lines · Waits: wave J
 
 ### Phase 14: Wave M — H.264 and HEVC encode, transcoding
 Delivers: asked 6 · about 31,200 lines · closes M12 · Waits: waves B, J, K, L
-- **H.264 and HEVC encode** (R65; 27,000). H.264 is done on `feat/imaging-h264-encode` (`docs/dforge/work/2026-12-29-1800-h264-encode/plan.md`), written from ITU-T H.264 instead of ported from OpenH264; HEVC is open. Folder: `Media/Video/H264/Encoding`, `Heic/Hevc/Inter/Encoding`. Origin: OpenH264, Kvazaar 2.3.1. x264 and x265 only measure. Interlaced H.264 encode is out.
+- **H.264 and HEVC encode** (R65; 27,000). H.264 is done on `feat/imaging-h264-encode` (`docs/dforge/work/2026-12-29-1800-h264-encode/plan.md`), written from ITU-T H.264 instead of ported from OpenH264; HEVC is done on `feat/imaging-hevc-encode` (`docs/dforge/work/2026-12-29-2300-hevc-encode/plan.md`), with a search of its own over the residual coder of the HEIC encoder. Folder: `Media/Video/H264/Encoding`, `Heic/Hevc/Inter/Encoding`. Origin: OpenH264, Kvazaar 2.3.1. x264 and x265 only measure. Interlaced H.264 encode is out.
 - **Transcoding pipeline** (R67; 4,200). Folder: `Media/Transcoding`, `Media/Video/Scaling`, `Audio/Resampling`. Step 1: the planar scaler and the audio resampler; step 2: bounded graph, ladder, stream copy, posters, time and memory caps. Oracle: ffmpeg's same ladder. Check: measured rates in the README.
 - **Exit:** one file becomes an HLS and DASH ladder that Chrome plays; M12 closes.
 
