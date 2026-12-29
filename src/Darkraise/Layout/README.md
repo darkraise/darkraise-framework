@@ -183,14 +183,16 @@ its content is laid out at, and repeats neither. A pass also counts its box layo
 
 ## Containers
 
-A box with a `container-type` is as wide, and with `size` as high, as it would be empty (`Containment`): its intrinsic width is
-nothing, or its own tracks and gaps for a grid, and it is a formatting context of its own. Inline boxes, tables and their parts
-but for a caption, and boxes without one are not contained and have no size to ask for. After a layout `DocumentLayout.Run`
-gives the containers' content boxes to the style engine; where one answers `@container` rules or container units otherwise, the
-styles below it are made again and the page is laid out again (or only restyled, when nothing moved): one pass for each level
-of containers in one another that changes. After `LayoutLimits.MaxContainerPasses` (32) the last layout stands and
-`DocumentLayout.Issues` reports it; the next layout goes on from there. Not done: images, videos and other replaced elements
-with a `container-type` keep their size, where Chrome gives them none.
+A box with a `container-type` is as wide, and with `size` as high, as it would be empty (`Containment`): its intrinsic width
+is nothing, or its own tracks and gaps for a grid, and it is a formatting context of its own. Inline boxes, tables and their
+parts but for a caption, and boxes without one are not contained and have no size to ask for. What the elements in a container
+do to counters and to the depth of quotes ends with it (style containment), whatever its box is, but not with `display:
+contents`. After a layout `DocumentLayout.Run` gives the containers' content boxes to the style engine; where one answers
+`@container` rules or container units otherwise, the styles below it are made again and the page is laid out again (or only
+restyled, when nothing moved): one pass for each level of containers in one another that changes. After
+`LayoutLimits.MaxContainerPasses` (32) the last layout stands and `DocumentLayout.Issues` reports it; the next layout goes on
+from there. Not done: images, videos and other replaced elements with a `container-type` keep their size, where Chrome gives
+them none.
 
 ## Grid layout
 

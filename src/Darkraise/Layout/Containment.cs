@@ -18,6 +18,10 @@ internal static class Containment
     internal static bool ContainsHeight(this LayoutBox box) =>
         box.Style.Get(ContainerType) is CssKeyword { Name: "size" } && IsEligible(box);
 
+    // Unlike a size, whatever its box is, but not where it has none.
+    internal static bool ContainsStyle(ComputedStyle style) =>
+        style.Get(ContainerType) is not CssKeyword { Name: "normal" } && style.Keyword(BoxStyles.Display) != "contents";
+
     // An inline box, a table and its parts, but for a caption, are of the size their content gives them.
     private static bool IsEligible(LayoutBox box) =>
         box is { IsAnonymous: false, Kind: BoxKind.Block or BoxKind.Atomic, Replaced: ReplacedKind.None, Table: null }
