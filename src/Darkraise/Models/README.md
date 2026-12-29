@@ -311,8 +311,8 @@ another figure. The steps for them:
   leg lengths and how far the fingers close. The numbers are shares of the figure, so one file fits every two-legged figure.
   `PoseFoot.Under` brings a foot under its hip joint, for a run on a figure that stands astride.
 - `GroundStep` puts the soles on the ground and holds a standing foot where it came down, or for a walk on the spot where it has to
-  be at that speed. On the spot it lets a foot that is only dragged wait until the other is down, so that one stands, and lets one
-  that turns while it stands all through a loop take a step. `Lies` is for a figure that falls.
+  be at that speed. On the spot it lets one of two feet that slide or are dragged at once wait until the other is down, so that one
+  stands, leaves a jump alone, and lets a foot that turns while it stands all through a loop take a step. `Lies` is for a figure that falls.
 - `CheckStep` adds a `ClipCheck` to `PolygonWork.Checks`: the seam of a loop, when each foot stands (`StandingMoments`) and how far
   it slides, the depth of the soles, and torn edges.
 

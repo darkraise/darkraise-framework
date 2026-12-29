@@ -694,8 +694,9 @@ public static class PolygonFormat
                          second. Where the leg is too short for that the foot follows as far as it goes. On the spot a foot
                          also stands while it hovers no higher than a twentieth of the figure's height, slowly and for a while.
                          One that goes to another place, faster than one and a half heights a second or farther than a tenth of
-                         the height, does not stand, however low it goes: it is lifted clear of the ground on its way. Where two
-                         are on their way at once, the one that is only dragged waits until the other is down. One that stands
+                         the height, does not stand, however low it goes: it is lifted clear of the ground on its way. Where both
+                         are on their way at once and the lower sole hardly rises, one waits until the other is down, so that
+                         one stands at every moment; where both rise, it is a jump and stays one. A foot that stands
                          all through a loop and turns meanwhile, on its toes and back on its heel, takes a short step, for else
                          it would end beside where it began. The answer tells that, a foot that stands at no moment, and by how
                          much a leg is too short

@@ -269,6 +269,147 @@ public sealed class ClipGroundTests
         Assert.InRange((Way(put, put.Clips[0], "RightFoot")[^1] - Way(mesh, mesh.Clips[0], "RightFoot")[^1]).Length(), 0, 0.02);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-56)]
+    public void FeetThatShootApartAlongTheGround_StepOneAfterTheOther(float turned)
+    {
+        // A lunge as a sword attack has it: in a tenth of a second one foot goes forwards, the other back, and neither leaves the
+        // ground. The one that goes back may turn outwards on its toes meanwhile; as long as it waits it stands as it stood.
+        (Vector3 left, Vector3 right) = (new(0, -0.4f, 0), new(0, 0.3f, 0));
+        PolygonMesh mesh = new AnimateStep(
+            "lunge",
+            1,
+            [
+                Lunge(0, default, default, 0, 0),
+                Lunge(0.3, default, default, 0, 0),
+                Lunge(1 / 3.0, left / 2, right / 3, turned / 2, turned == 0 ? 0 : 10),
+                Lunge(1.1 / 3, left, right * (2 / 3f), turned, 0),
+                Lunge(0.4, left, right, turned, 0),
+                Lunge(1, left, right, turned, 0),
+            ]
+        ).Run(TwoLegs.Body(new TwoLegs().Skin()));
+
+        PolygonMesh put = new GroundStep(["lunge"], Both, 0).Run(mesh);
+
+        StandingMoments standing = ClipCheck.Of(put, "lunge").Standing;
+        Assert.Equal(0, standing.LongestInTheAir);
+        Assert.All(standing.Feet, foot => Assert.InRange(foot.Strays, 0, 0.004));
+        // The one that is down first goes when it did, and the other gets where it was to be.
+        Assert.InRange(Way(put, put.Clips[0], "LeftFoot")[13].Y - Way(mesh, mesh.Clips[0], "LeftFoot")[13].Y, -0.02, 0.02);
+        foreach (string bone in (string[])["RightFoot", "RightToeBase"])
+            Assert.InRange((Way(put, put.Clips[0], bone)[^1] - Way(mesh, mesh.Clips[0], bone)[^1]).Length(), 0, 0.02);
+
+        static PoseKey Lunge(double at, Vector3 left, Vector3 right, float turned, double pitch) =>
+            new(at)
+            {
+                Hips = new Vector3(0, 0, -0.12f),
+                Turn = [new("RightFoot", new Vector3(0, 0, turned))],
+                Feet = [new("Left", new PoseFoot(left, 0)), new("Right", new PoseFoot(right, pitch))],
+            };
+    }
+
+    [Theory]
+    [InlineData(2, 4, true)]
+    [InlineData(4, 2, false)]
+    [InlineData(3, 3, false)]
+    public void OfTwoFeet_TheOneThatIsDownFirstGoesFirst_AndAtATieTheOneWithTheLongerWay(int left, int right, bool isLeftFirst)
+    {
+        // The left foot goes less far.
+        PoseKey At(int frame) =>
+            Feet(
+                frame / 30.0,
+                new(0, -0.25f * Math.Clamp((frame - 9) / (float)left, 0, 1), 0),
+                new(0, 0.4f * Math.Clamp((frame - 9) / (float)right, 0, 1), 0)
+            );
+        PolygonMesh mesh = new AnimateStep(
+            "lunge",
+            1,
+            [.. Enumerable.Range(0, 31).Where(i => i is 0 or 30 or > 7 and < 15).Select(At)]
+        ).Run(TwoLegs.Body(new TwoLegs().Skin()));
+
+        PolygonMesh put = new GroundStep(["lunge"], Both, 0).Run(mesh);
+
+        Assert.Equal(0, ClipCheck.Of(put, "lunge").Standing.LongestInTheAir);
+        foreach (string side in Both)
+        {
+            double late = Way(put, put.Clips[0], side + "Foot")[13].Y - Way(mesh, mesh.Clips[0], side + "Foot")[13].Y;
+            if (side == "Left" == isLeftFirst)
+                Assert.InRange(late, -0.02, 0.02);
+            else
+                Assert.True(Math.Abs(late) > 0.15, $"{side}: {late}");
+        }
+    }
+
+    [Theory]
+    [InlineData(0.05f, false)]
+    [InlineData(0.08f, false)]
+    [InlineData(0.05f, true)]
+    public void AHopToAnotherPlace_StaysOne(float up, bool isLoop)
+    {
+        (Vector3 there, Vector3 between) = (new(0, -0.25f, 0), new(0, -0.125f, up));
+        PoseKey[] keys = isLoop
+            ?
+            [
+                Hop(0, default),
+                Hop(0.2, default),
+                Hop(0.3, between),
+                Hop(0.4, there),
+                Hop(0.7, there),
+                Hop(0.8, between),
+                Hop(0.9, default),
+            ]
+            : [Hop(0, default), Hop(0.35, default), Hop(0.5, between), Hop(0.65, there), Hop(1, there)];
+        PolygonMesh mesh = new AnimateStep("hop", isLoop ? 2 : 1, keys) { Loop = isLoop }.Run(TwoLegs.Body(new TwoLegs().Skin()));
+        double before = ClipCheck.Of(mesh, "hop").Standing.LongestInTheAir;
+        Assert.InRange(before, 0.1, 0.4);
+
+        PolygonMesh put = new GroundStep(["hop"], Both, 0).Run(mesh);
+
+        Assert.InRange(ClipCheck.Of(put, "hop").Standing.LongestInTheAir, before, before + 0.15);
+        // Both feet go together, as they did.
+        foreach ((Double3 left, Double3 right) in Way(put, put.Clips[0], "LeftFoot").Zip(Way(put, put.Clips[0], "RightFoot")))
+            Assert.InRange(Math.Abs(left.Y - right.Y), 0, 0.02);
+
+        static PoseKey Hop(double at, Vector3 to) => Feet(at, to, to);
+    }
+
+    [Fact]
+    public void WhereTheFileSaysWhenTheOtherFootStands_ThatCounts_AndNotHowItMoves()
+    {
+        (Vector3 left, Vector3 right) = (new(0, -0.44f, 0), new(0, 0.3f, 0));
+        PolygonMesh mesh = new AnimateStep(
+            "back",
+            1,
+            [
+                Feet(0, default, default),
+                Feet(0.2, default, default),
+                Feet(0.3, new(0, -0.22f, 0.12f), new(0, 0.15f, 0)),
+                Feet(0.4, left, right),
+                Feet(1, left, right),
+            ]
+        ).Run(TwoLegs.Body(new TwoLegs().Skin()));
+        Double3[] was = Way(mesh, mesh.Clips[0], "RightFoot");
+
+        // The left foot stands all the time: nothing has to wait for it.
+        PolygonMesh put = Given((0, 1));
+        foreach ((Double3 at, Double3 before) in Way(put, put.Clips[0], "RightFoot").Zip(was))
+            Assert.InRange(Math.Abs(at.Y - before.Y), 0, 0.03);
+
+        // It is away for longer than it moves: the right one goes when it is down by the file.
+        put = Given((0, 0.2), (0.7, 1));
+        Double3[] waits = Way(put, put.Clips[0], "RightFoot");
+        Assert.All(waits[..21], at => Assert.InRange(Math.Abs(at.Y - was[0].Y), 0, 0.01));
+        Assert.InRange((waits[^1] - was[^1]).Length(), 0, 0.02);
+        Assert.Equal(0, ClipCheck.Of(put, "back").Standing.LongestInTheAir);
+
+        PolygonMesh Given(params (double From, double To)[] spans) =>
+            new GroundStep(["back"], Both, 0)
+            {
+                Stands = [KeyValuePair.Create("Left", (IReadOnlyList<(double From, double To)>)spans)],
+            }.Run(mesh);
+    }
+
     [Fact]
     public void ASoleThatGoesWithTheShinToo_IsHeldAsWell()
     {

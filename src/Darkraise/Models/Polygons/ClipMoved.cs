@@ -163,7 +163,11 @@ internal sealed class ClipMoved
                 named,
                 byMesh
             );
-            var known = (FigureBones.Of(skin, "the mesh", ours, told), FigureBones.Of(source, "the clip", theirs, told), others);
+            var known = (
+                FigureBones.Of(skin, "the mesh", ours, told),
+                FigureBones.Of(source, "the clip", theirs, told, isCarried: false),
+                others
+            );
             notes?.AddRange(told);
             return known;
         }

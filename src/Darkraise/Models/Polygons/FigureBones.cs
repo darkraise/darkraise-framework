@@ -257,23 +257,26 @@ internal sealed class FigureBones
     /// <param name="whose">Whose they are, as messages say it: "the mesh" or "the clip".</param>
     /// <param name="given">Roles whose bone is said; they go before what names tell.</param>
     /// <param name="notes">Takes the roles that are missing and can be.</param>
+    /// <param name="isCarried">Whether legs and spine have to hang on the hips.</param>
     /// <exception cref="MalformedFileException">A limb is missing, two bones have one role, or a limb does not hang together.</exception>
     public static FigureBones Of(
         PolygonSkin skin,
         string whose,
         IReadOnlyDictionary<string, int>? given = null,
-        List<string>? notes = null
-    ) => Of(skin, whose, s_needed, given, notes);
+        List<string>? notes = null,
+        bool isCarried = true
+    ) => Of(skin, whose, s_needed, given, notes, isCarried);
 
     /// <summary>The legs alone, of a figure that may lack all else.</summary>
-    /// <exception cref="MalformedFileException">As <see cref="Of(PolygonSkin, string, IReadOnlyDictionary{string, int}?, List{string}?)"/>.</exception>
+    /// <exception cref="MalformedFileException">As <see cref="Of(PolygonSkin, string, IReadOnlyDictionary{string, int}?, List{string}?, bool)"/>.</exception>
     public static FigureBones Legs(PolygonSkin skin, IReadOnlyList<string> sides, IReadOnlyDictionary<string, int> given) =>
         Of(
             skin,
             "the mesh",
             [.. sides.SelectMany(side => ((string[])[UpLeg, Leg, Foot]).Select(part => side + part))],
             given,
-            null
+            null,
+            isCarried: false
         );
 
     /// <summary>Roles with the names of their bones, as numbers.</summary>
@@ -302,7 +305,8 @@ internal sealed class FigureBones
         string whose,
         IReadOnlyList<string> needed,
         IReadOnlyDictionary<string, int>? given,
-        List<string>? notes
+        List<string>? notes,
+        bool isCarried
     )
     {
         IReadOnlyList<PolygonBone> bones = skin.Bones;
@@ -363,8 +367,8 @@ internal sealed class FigureBones
             }
         }
 
-        // Legs alone may hang on anything; a whole figure is carried by its hips.
-        if (needed.Contains(Hips, StringComparer.Ordinal))
+        // Legs alone may hang on anything, and of a clip only is read where its bones are; a whole figure is carried by its hips.
+        if (isCarried)
         {
             foreach (string role in (string[])[.. Sides.Select(side => side + UpLeg), found.ContainsKey(Neck) ? Neck : Head])
             {

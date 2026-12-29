@@ -114,6 +114,32 @@ public sealed class ClipMovedTests
         }
     }
 
+    [Theory]
+    [InlineData("LeftUpLeg")]
+    [InlineData("Spine1")]
+    public void AClipWhoseHipsDoNotCarryAll_IsMovedAsAnyOther(string loose)
+    {
+        ClipSource source = Sources["t-pose"].Clip(Frames, Boxing);
+        PolygonSkin skin = Targets["a-pose"].Skin();
+        int bone = source.Skin.Number(loose);
+        var apart = new PolygonSkin
+        {
+            Bones = [.. source.Skin.Bones.Select((one, i) => i == bone ? one with { Parent = -1 } : one)],
+            Weights = default,
+        };
+
+        PolygonClip put = Move(skin, source with { Skin = apart });
+
+        (ClipFrames wanted, ClipFrames here) = (new(skin, Move(skin, source)), new(skin, put));
+        for (int frame = 0; frame < Frames; frame++)
+        {
+            wanted.Take(frame);
+            here.Take(frame);
+            for (int i = 0; i < skin.Bones.Count; i++)
+                Assert.InRange((here.Places[i] - wanted.Places[i]).Length(), 0, 1e-5);
+        }
+    }
+
     [Fact]
     public void ABoneBetweenThighAndShin_KeepsItsRest()
     {
