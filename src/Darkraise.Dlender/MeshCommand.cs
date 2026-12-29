@@ -24,6 +24,7 @@ internal static class MeshCommand
         string? fbxPath = arguments.Text("--fbx");
         string? glbPath = arguments.Text("--glb");
         string? clipsPath = arguments.Text("--clips");
+        bool isHumanoid = arguments.Flag("--humanoid");
         string? picturePath = arguments.Text("--picture");
         string? colourPath = arguments.Text("--colour");
         string? normalsPath = arguments.Text("--normals");
@@ -31,6 +32,8 @@ internal static class MeshCommand
         arguments.RefuseOthers();
         if (arguments.Files.Count != 1 || arguments.Pictures.Count > 0)
             throw new ArgumentsException("one mesh file is expected: dlender mesh <file>");
+        if (isHumanoid && clipsPath is null)
+            throw new ArgumentsException("--humanoid says how the files of --clips are written, and none are asked for");
         string?[] asked = [meshPath, fbxPath, glbPath, clipsPath, picturePath, colourPath, normalsPath, maskPath];
         string[] targets = [.. asked.OfType<string>().Select(Path.GetFullPath)];
         if (targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() < targets.Length)
@@ -103,11 +106,7 @@ internal static class MeshCommand
         for (int i = 0; i < clipPaths.Length; i++)
         {
             int clip = i;
-            files.Write(
-                $"clips.{mesh.Clips[clip].Name}",
-                clipPaths[clip],
-                stream => FbxWriter.WriteClip(mesh, clip, stream, cancellationToken)
-            );
+            files.Write($"clips.{mesh.Clips[clip].Name}", clipPaths[clip], stream => WriteClip(clip, stream));
         }
 
         WriteBaked("colour", colourPath, work.Baked?.Colour);
@@ -230,6 +229,14 @@ internal static class MeshCommand
             string path = Path.GetFullPath(picturePath);
             string name = $"{Path.GetFileNameWithoutExtension(path)}-{shot}{Path.GetExtension(path)}";
             return Path.Combine(Path.GetDirectoryName(path)!, name);
+        }
+
+        void WriteClip(int clip, Stream stream)
+        {
+            if (isHumanoid)
+                FbxWriter.WriteHumanoidClip(mesh, clip, stream, cancellationToken);
+            else
+                FbxWriter.WriteClip(mesh, clip, stream, cancellationToken);
         }
 
         void WriteGlb(Stream stream)

@@ -39,6 +39,9 @@ public static class FbxWriter
     // that says nothing.
     private const double MiddlingGloss = 25;
 
+    // A speck of skin is so large against the skeleton that it is no point, and so small that nobody sees it.
+    private const float Speck = 0.0005f;
+
     /// <summary>Writes <paramref name="mesh"/> to <paramref name="output"/> as FBX.</summary>
     /// <param name="mesh">The mesh.</param>
     /// <param name="output">The stream the file is written to, from its current position, once all of it is made.</param>
@@ -98,6 +101,55 @@ public static class FbxWriter
             output,
             cancellationToken
         );
+    }
+
+    /// <summary>
+    /// Writes one clip as <see cref="WriteClip"/> does, with a speck of skin at each bone besides. Unity tells how a Humanoid stands at
+    /// rest by the skin of the file its avatar is made from; from a skeleton alone it makes another one, and the clip bends the limbs
+    /// of every figure it is played on.
+    /// </summary>
+    /// <param name="mesh">The mesh.</param>
+    /// <param name="clip">The number of the clip in <see cref="PolygonMesh.Clips"/>.</param>
+    /// <param name="output">The stream the file is written to, from its current position, once all of it is made.</param>
+    /// <param name="cancellationToken">Stops the work before anything is written.</param>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such clip.</exception>
+    /// <exception cref="ArgumentException">As for <see cref="Write(PolygonMesh, Stream, CancellationToken)"/>.</exception>
+    /// <exception cref="OperationCanceledException">The work was cancelled.</exception>
+    public static void WriteHumanoidClip(PolygonMesh mesh, int clip, Stream output, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentOutOfRangeException.ThrowIfNegative(clip);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(clip, mesh.Clips.Count);
+        mesh.Check();
+        PolygonSkin skin = mesh.Skin!;
+        const int Corners = 3;
+        Vector3 low = skin.Bones.Aggregate(skin.Bones[0].Place, (at, bone) => Vector3.Min(at, bone.Place));
+        Vector3 high = skin.Bones.Aggregate(skin.Bones[0].Place, (at, bone) => Vector3.Max(at, bone.Place));
+        float size = (high - low).Length() is > 0 and float across ? across * Speck : Speck;
+        var specks = new PolygonMesh
+        {
+            Name = mesh.Name,
+            Points = skin
+                .Bones.SelectMany(bone =>
+                    (Vector3[])[bone.Place, bone.Place + new Vector3(size, 0, 0), bone.Place + new Vector3(0, 0, size)]
+                )
+                .ToArray(),
+            Sizes = skin.Bones.Select(_ => Corners).ToArray(),
+            Corners = Enumerable.Range(0, Corners * skin.Bones.Count).ToArray(),
+            Materials = [new PolygonMaterial("Specks", Vector3.One)],
+            Skin = new PolygonSkin
+            {
+                Bones = skin.Bones,
+                Armature = skin.Armature,
+                Weights = Enumerable
+                    .Range(0, Corners * skin.Bones.Count)
+                    .Select(point => new JointInfluences((ushort)(point / Corners), 0, 0, 0, Vector4.UnitX))
+                    .ToArray(),
+            },
+            Clips = [mesh.Clips[clip]],
+        };
+        Write(specks, output, cancellationToken);
     }
 
     private static void Write(

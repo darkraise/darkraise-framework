@@ -6,7 +6,7 @@ namespace Darkraise.Dlender;
 internal sealed class Arguments
 {
     /// <summary>The options that stand alone.</summary>
-    private static readonly string[] Flags = ["--strict"];
+    private static readonly string[] Flags = ["--strict", "--humanoid"];
 
     private readonly Dictionary<string, List<string>> _options = [];
     private readonly HashSet<string> _known = [];

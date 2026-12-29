@@ -137,6 +137,33 @@ public sealed class FbxWriterClipTests
     }
 
     [Fact]
+    public void AHumanoidsClip_HasASpeckOfSkinAtEachBone_AndMovesAsTheOther()
+    {
+        PolygonMesh mesh = ClipFigure.Open(ClipFigure.Model(ClipFigure.Step(), ClipFigure.Step("other", frames: 30)), "*");
+        using var stream = new MemoryStream();
+
+        FbxWriter.WriteHumanoidClip(mesh, 1, stream);
+
+        byte[] file = stream.ToArray();
+        Assert.Single(Objects(file, "Pose"));
+        // The skin, and for each bone what of it goes with that bone.
+        Assert.Equal(1 + mesh.Skin!.Bones.Count, Objects(file, "Deformer").Count());
+        Model model = FbxReaderTests.Read(file);
+        Assert.Equal("other", Assert.Single(model.Animations).Name);
+        PolygonMesh read = PolygonModel.Open(model);
+        Assert.Equal(mesh.Skin.Bones.Count, read.Sizes.Length);
+        for (int bone = 0; bone < read.Sizes.Length; bone++)
+        {
+            Assert.Equal(mesh.Skin.Bones[bone].Name, read.Skin!.Bones[(int)read.Skin.Weights.Span[3 * bone].Joint0].Name);
+            Assert.InRange((read.Points.Span[3 * bone] - mesh.Skin.Bones[bone].Place).Length(), 0, 0.01f);
+        }
+
+        Model whole = FbxReaderTests.Read(Write(mesh));
+        Assert.InRange(ClipFigure.Off(ClipFigure.Open(whole, "other"), 0, model, 0), 0, 1e-5);
+        Assert.Throws<ArgumentOutOfRangeException>(() => FbxWriter.WriteHumanoidClip(mesh, 2, Stream.Null));
+    }
+
+    [Fact]
     public void ATake_IsLaidOutAsInTheFilesThatEnginesKnow()
     {
         PolygonMesh mesh = ClipFigure.Open(ClipFigure.Model(ClipFigure.Step()), "*");

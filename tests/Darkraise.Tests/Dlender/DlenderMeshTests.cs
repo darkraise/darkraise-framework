@@ -145,6 +145,12 @@ public sealed class DlenderMeshTests : IDisposable
         Model alone = ReadFbx(In("one/flag@wave.fbx"));
         Assert.Empty(alone.Meshes);
         Assert.Equal("wave", Assert.Single(alone.Animations).Name);
+        (code, answer) = Run("mesh", file, "--clips", In("two/flag.fbx"), "--humanoid");
+        Assert.True(code == 0, answer.ToString());
+        Assert.Single(ReadFbx(In("two/flag@wave.fbx")).Meshes);
+        (code, answer) = Run("mesh", file, "--humanoid");
+        Assert.Equal(2, code);
+        Assert.Contains("--clips", Texts(answer.GetProperty("errors"))[0], StringComparison.Ordinal);
         Assert.Equal(["wave", "still"], PolygonMeshFile.Read(In("out.json")).Mesh.Clips.Select(one => one.Name));
         Assert.False(Run("mesh", Made("crate")).Answer.TryGetProperty("clips", out _));
     }

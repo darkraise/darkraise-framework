@@ -314,7 +314,8 @@ another figure. The steps for them:
   it slides, the depth of the soles, and torn edges.
 
 `FbxWriter.Write` writes all clips as takes beside the mesh and `FbxWriter.WriteClip` one with the skeleton alone, as Unity takes
-them; `GlbWriter` writes them with the `Model` of `ToModel()`. A `PolygonView` with a `Clip` and `Moments` draws one picture a moment.
+them for a Generic figure. For a Humanoid whose avatar is made from the clip's own file it needs `FbxWriter.WriteHumanoidClip`, which
+puts a speck of skin at each bone. `GlbWriter` writes them with the `Model` of `ToModel()`. A `PolygonView` with a `Clip` and `Moments` draws one picture a moment.
 A file that was saved in the middle of a movement shows its figure so: `PolygonModelOptions.Bound` opens it as its skin was bound.
 
 A step that cannot be done throws `MalformedFileException`, and one past `PolygonLimits` `ModelLimitExceededException`; both name
