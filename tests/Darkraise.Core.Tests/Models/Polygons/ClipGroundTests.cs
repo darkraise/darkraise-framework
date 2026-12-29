@@ -77,6 +77,114 @@ public sealed class ClipGroundTests
             : null;
     }
 
+    [Theory]
+    [InlineData(0.002)]
+    [InlineData(0.03)]
+    public void AFootThatIsThrownForwardsCloseToTheGround_IsNoStandingOne(double up)
+    {
+        // It lunges by half a leg in a tenth of a second and stands there.
+        PolygonMesh mesh = TwoLegs.Body(new TwoLegs().Skin());
+        mesh = new AnimateStep(
+            "lunge",
+            1,
+            [Key(0, 0, 0), Key(0.4, 0, 0), Key(0.45, -0.25f, up), Key(0.5, -0.5f, 0), Key(1, -0.5f, 0)]
+        ).Run(mesh);
+        double far = Forwards(mesh.Clips[0]);
+
+        PolygonMesh put = new GroundStep(["lunge"], Both, 0).Run(mesh);
+
+        Assert.InRange(far, 0.3, 0.6);
+        Assert.Equal(far, Forwards(put.Clips[0]), 2);
+        ClipCheck check = ClipCheck.Of(put, "lunge");
+        Assert.All(check.Standing.Feet, foot => Assert.InRange(foot.Strays, 0, 0.002));
+        Assert.All(check.Standing.Feet, foot => Assert.True(foot.Stands[0] && foot.Stands[^1]));
+
+        static PoseKey Key(double at, float forwards, double up) =>
+            new(at)
+            {
+                Hips = new Vector3(0, forwards / 2, -0.15f),
+                Feet =
+                [
+                    new("Left", new PoseFoot(new Vector3(0, forwards, (float)up), 0)),
+                    new("Right", new PoseFoot(Vector3.Zero, 0)),
+                ],
+            };
+
+        double Forwards(PolygonClip clip)
+        {
+            Double3[] foot = Way(mesh, clip, "LeftFoot");
+            return foot[0].Y - foot[^1].Y;
+        }
+    }
+
+    [Fact]
+    public void AFootThatIsDraggedToAnotherPlace_TakesAStepThere_AndIsNotHeldWhereItWas()
+    {
+        // Half a leg back in half a second, flat on the ground: no faster than a foot that drifts, but it ends up elsewhere.
+        PolygonMesh mesh = new AnimateStep("draw back", 1.5, [Key(0, -0.5f), Key(0.33, -0.5f), Key(0.67, 0), Key(1, 0)]).Run(
+            TwoLegs.Body(new TwoLegs().Skin())
+        );
+
+        PolygonMesh put = new GroundStep(["draw back"], Both, 0).Run(mesh);
+
+        Double3[] before = Way(mesh, mesh.Clips[0], "LeftFoot");
+        Double3[] after = Way(put, put.Clips[0], "LeftFoot");
+        Assert.InRange(before[^1].Y - before[0].Y, 0.3, 0.6);
+        for (int frame = 0; frame < before.Length; frame++)
+            Assert.InRange(Math.Abs(after[frame].Y - before[frame].Y), 0, 0.03);
+        Assert.InRange(after.Max(at => at.Z) - after[0].Z, 0.03, 0.12);
+        Assert.All(ClipCheck.Of(put, "draw back").Standing.Feet, foot => Assert.InRange(foot.Strays, 0, 0.002));
+
+        static PoseKey Key(double at, float forwards) =>
+            new(at)
+            {
+                Hips = new Vector3(0, forwards / 2, -0.15f),
+                Feet = [new("Left", new PoseFoot(new Vector3(0, forwards, 0), 0)), new("Right", new PoseFoot(Vector3.Zero, 0))],
+            };
+    }
+
+    [Fact]
+    public void AFootThatGoesBackWithTheGround_IsPutDownOnIt_WhereOnlyItsLandingTouches()
+    {
+        // Two leg lengths a second: it lands with its toes down and then goes back 4 % of a leg above the ground.
+        const double Speed = 2 * 0.87;
+        PolygonMesh mesh = new AnimateStep(
+            "run",
+            1,
+            [
+                Foot(0, -0.35f, 0, 20),
+                Foot(0.05, -0.25f, 0.04f, 0),
+                Foot(0.35, 0.35f, 0.04f, 0),
+                Foot(0.6, 0.3f, 0.4f, 0),
+                Foot(0.85, -0.35f, 0.3f, 0),
+            ]
+        )
+        {
+            Loop = true,
+        }.Run(TwoLegs.Body(new TwoLegs().Skin()));
+        double before = Left(mesh).Share;
+
+        PolygonMesh put = new GroundStep(["run"], Both, Speed).Run(mesh);
+
+        Assert.InRange(before, 0, 0.1);
+        Assert.InRange(Left(put).Share, 0.25, 0.45);
+        Assert.InRange(ClipCheck.Of(put, "run", Speed).Feet.Feet.Single(foot => foot.Name == "LeftFoot").MeanSlide, 0, 0.2);
+
+        static StandingFoot Left(PolygonMesh mesh) =>
+            ClipCheck.Of(mesh, "run", Speed).Standing.Feet.Single(foot => foot.Name == "LeftFoot");
+
+        static PoseKey Foot(double at, float back, float up, double pitch) =>
+            new(at)
+            {
+                Hips = new Vector3(0, 0, -0.12f),
+                Feet =
+                [
+                    new("Left", new PoseFoot(new Vector3(0, back, up), pitch)),
+                    new("Right", new PoseFoot(new Vector3(0, 0, 0.3f), 0)),
+                ],
+            };
+    }
+
     [Fact]
     public void AFigureThatFalls_LiesOnItsSkin_WhenItIsToLie()
     {
