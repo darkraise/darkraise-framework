@@ -34,6 +34,7 @@ public static class SoundDecodeTarget
                 "src/Darkraise/Audio/AudioStream.cs",
                 "src/Darkraise/Audio/ChannelOrder.cs",
                 "src/Darkraise/Audio/Flac",
+                "src/Darkraise/Audio/Frequencies.cs",
                 "src/Darkraise/Audio/MediaAudioDecoder.cs",
                 "src/Darkraise/Audio/MediaAudioStream.cs",
                 "src/Darkraise/Audio/MediaSound.cs",

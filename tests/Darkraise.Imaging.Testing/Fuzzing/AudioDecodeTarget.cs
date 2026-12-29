@@ -53,6 +53,7 @@ public static class AudioDecodeTarget
         "src/Darkraise/Audio/AudioStream.cs",
         "src/Darkraise/Audio/AudioLimits.cs",
         "src/Darkraise/Audio/IAudioDecoder.cs",
+        "src/Darkraise/Audio/Frequencies.cs",
         "src/Darkraise/IO/ByteSource.cs",
         "src/Darkraise/IO/IByteSource.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",

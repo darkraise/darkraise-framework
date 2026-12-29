@@ -290,6 +290,7 @@ internal sealed class VorbisCodec
                 float[] curve = _floorCurve[ch];
                 for (int j = 0; j < half; j++)
                     spectrum[j] *= curve[j];
+                Frequencies.Bound(spectrum.AsSpan(0, half));
             }
             else
             {
