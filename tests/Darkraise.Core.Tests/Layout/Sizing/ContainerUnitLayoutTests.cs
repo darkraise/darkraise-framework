@@ -30,6 +30,7 @@ public sealed class ContainerUnitLayoutTests
     [InlineData("sidebar")]
     [InlineData("grow")]
     [InlineData("counted")]
+    [InlineData("aligned")]
     public void Unit_page_matches_Chrome(string page)
     {
         List<string> differences = WebUnitLayout.Compare($"units/container/{page}", "light-1280");
