@@ -12,6 +12,8 @@ namespace Darkraise.Documents.Epub;
 /// </summary>
 public sealed class EpubPackageProbe
 {
+    internal const long MaximumEntityCharacters = 100_000;
+
     private readonly EpubPackageProbeOptions _options;
 
     public EpubPackageProbe(EpubPackageProbeOptions? options = null)
@@ -336,13 +338,15 @@ public sealed class EpubPackageProbe
         CopyBounded(source, bounded, _options.MaximumXmlDocumentBytes, cancellationToken);
         bounded.Position = 0;
 
+        // Old producers name the OEB package DTD: the doctype is read, its external subset never fetched.
         var settings = new XmlReaderSettings
         {
-            DtdProcessing = DtdProcessing.Prohibit,
+            DtdProcessing = DtdProcessing.Parse,
             XmlResolver = null,
+            MaxCharactersFromEntities = MaximumEntityCharacters,
             MaxCharactersInDocument = _options.MaximumXmlDocumentBytes,
         };
-        using var reader = XmlReader.Create(bounded, settings);
+        using var reader = new DepthLimitedXmlReader(XmlReader.Create(bounded, settings));
         return XDocument.Load(reader, LoadOptions.None);
     }
 
@@ -373,7 +377,7 @@ public sealed class EpubPackageProbe
     {
         if (version is "3.2" or "3.3")
         {
-            return OpfReader.Read(WithVersion(xml, "3.1"));
+            return ReadAsVersion(xml, "3.1");
         }
 
         // Some producers stamp an OEB-era version such as "1.0" on an otherwise ordinary EPUB 2 package.
@@ -389,17 +393,27 @@ public sealed class EpubPackageProbe
                     $"The package declares EPUB version {version}, which no EPUB specification defines; it was read as EPUB 2."
                 )
             );
-            return OpfReader.Read(WithVersion(xml, "2.0"));
+            return ReadAsVersion(xml, "2.0");
         }
 
         return OpfReader.Read(xml);
     }
 
-    private static XDocument WithVersion(XDocument xml, string version)
+    // The version is swapped in place: copying an XDocument recurses once per element level, and a deeply nested
+    // package document would overflow the stack, which nothing can catch.
+    private static OpfDocument ReadAsVersion(XDocument xml, string version)
     {
-        var normalized = new XDocument(xml);
-        normalized.Root!.SetAttributeValue("version", version);
-        return normalized;
+        var attribute = xml.Root!.Attribute("version")!;
+        var declared = attribute.Value;
+        attribute.Value = version;
+        try
+        {
+            return OpfReader.Read(xml);
+        }
+        finally
+        {
+            attribute.Value = declared;
+        }
     }
 
     private static DateTimeOffset? ParseModifiedUtc(OpfMetadata metadata)

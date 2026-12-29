@@ -33,7 +33,7 @@ internal sealed class BoundsRule : IEpubCheckRule
             return;
         }
 
-        var total = entries.Sum(entry => entry.UncompressedSize);
+        var total = TotalSize(entries);
         if (total > options.MaxTotalUncompressedBytes)
         {
             FlagAll(context, "total", $"The archive inflates to {total} bytes, more than {options.MaxTotalUncompressedBytes}.");
@@ -68,6 +68,23 @@ internal sealed class BoundsRule : IEpubCheckRule
                 );
             }
         }
+    }
+
+    // The archive declares these sizes, so their sum can pass what a long holds.
+    private static long TotalSize(IReadOnlyList<EpubEntryInfo> entries)
+    {
+        var total = 0L;
+        foreach (var entry in entries)
+        {
+            if (entry.UncompressedSize < 0 || entry.UncompressedSize > long.MaxValue - total)
+            {
+                return long.MaxValue;
+            }
+
+            total += entry.UncompressedSize;
+        }
+
+        return total;
     }
 
     private static bool IsBomb(EpubEntryInfo entry, int maxRatio) =>

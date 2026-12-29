@@ -201,6 +201,19 @@ public sealed class ManifestRulesTests
         Assert.DoesNotContain(await Check(builder), finding => ManifestCodes.Contains(finding.Code));
     }
 
+    [Theory]
+    [InlineData("stray text <html xmlns=\"http://www.w3.org/1999/xhtml\"/>")]
+    [InlineData("\uFEFF\uFEFF<html xmlns=\"http://www.w3.org/1999/xhtml\"/>")]
+    public async Task TextBeforeTheRoot_IsNoEvidenceOfAStyleSheet(string content)
+    {
+        var builder = EpubFixtureBuilder
+            .ValidEpub3()
+            .WithEntry("OEBPS/ch2.xhtml", Encoding.UTF8.GetBytes(content))
+            .WithOpf(opf => AddItem(opf, "ch2", "ch2.xhtml", "application/xhtml+xml"));
+
+        Assert.DoesNotContain(await Check(builder), finding => ManifestCodes.Contains(finding.Code));
+    }
+
     [Fact]
     public async Task ObfuscatedFont_NotSniffed()
     {

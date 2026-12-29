@@ -57,6 +57,22 @@ public sealed class ArchiveRulesTests
         }
     }
 
+    [Fact]
+    public async Task DeclaredSizesPastInt64_KeepTheBounds()
+    {
+        const string huge = "OEBPS/huge.bin";
+        using var source = EpubFixtureBuilder.ValidEpub3().Build();
+        using var archive = new System.IO.Compression.ZipArchive(source);
+        var entries = new List<EpubEntryInfo> { new(huge, 4, 0x6000000000000000), new("OEBPS/other.bin", 4, 0x6000000000000000) };
+        var context = new EpubCheckContext(archive, entries, [], new EpubCheckOptions());
+
+        new Darkraise.Documents.Epub.Checking.Rules.BoundsRule().Run(context, CancellationToken.None);
+
+        Assert.Equal("total", Assert.Single(context.Findings).Data["limit"]);
+        Assert.Null(context.OpenEntry(huge));
+        await Task.CompletedTask;
+    }
+
     public static TheoryData<string, string, string> Bounds =>
         new()
         {

@@ -89,6 +89,45 @@ public sealed class EpubPackageCheckerTests
     }
 
     [Fact]
+    public async Task DeeplyNestedPackageDocument_IsRefused()
+    {
+        const int depth = 100_000;
+        var opf =
+            "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.3\">"
+            + string.Concat(Enumerable.Repeat("<a>", depth))
+            + string.Concat(Enumerable.Repeat("</a>", depth))
+            + "</package>";
+        using var stream = EpubFixtureBuilder
+            .ValidEpub3()
+            .WithEntry("OEBPS/content.opf", System.Text.Encoding.UTF8.GetBytes(opf), stored: true)
+            .Build();
+
+        var result = await new EpubPackageChecker().CheckAsync(stream, new EpubCheckOptions(), CancellationToken.None);
+
+        Assert.Contains(result.Findings, finding => finding.Code == EpubCheckCodes.PackageXmlUnreadable);
+    }
+
+    [Fact]
+    public async Task DamagedWrappedEpub_ArchiveUnreadable()
+    {
+        using var inner = EpubFixtureBuilder.ValidEpub3().Build();
+        using var stream = new MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entry = archive.CreateEntry("b.epub").Open();
+            inner.CopyTo(entry);
+        }
+
+        // Past the 30-byte local header and the 6-byte name, a reserved deflate block type.
+        stream.GetBuffer().AsSpan(36, 30).Fill(0xFF);
+        stream.Position = 0;
+
+        var result = await new EpubPackageChecker().CheckAsync(stream, new EpubCheckOptions(), CancellationToken.None);
+
+        Assert.Equal(EpubCheckCodes.ArchiveUnreadable, Assert.Single(result.Findings).Code);
+    }
+
+    [Fact]
     public void Version_IsOne()
     {
         Assert.Equal(1, EpubPackageChecker.Version);

@@ -113,6 +113,50 @@ public sealed class NavigationRulesTests
         Assert.DoesNotContain(await Check(builder), finding => NavigationCodes.Contains(finding.Code));
     }
 
+    [Fact]
+    public async Task MalformedNcx_ReportedAsNoTableOfContents()
+    {
+        var builder = EpubFixtureBuilder
+            .ValidEpub2()
+            .WithEntry(NcxPath, Encoding.UTF8.GetBytes("<ncx><navMap><navPoint></ncx>"));
+
+        var finding = Assert.Single(await Check(builder), finding => finding.Severity != EpubCheckSeverity.Info);
+
+        Assert.Equal(EpubCheckCodes.NcxMissing, finding.Code);
+        Assert.Equal(NcxPath, finding.Location.EntryPath);
+        Assert.Equal("true", finding.Data["malformed"]);
+    }
+
+    [Fact]
+    public async Task MalformedNavOutsideTheSpine_Reported()
+    {
+        var builder = EpubFixtureBuilder.ValidEpub3().WithEntry(NavPath, Encoding.UTF8.GetBytes("<html><nav><ol></html>"));
+
+        var finding = Assert.Single(await Check(builder), finding => finding.Severity != EpubCheckSeverity.Info);
+
+        Assert.Equal(EpubCheckCodes.XhtmlNotWellFormed, finding.Code);
+        Assert.Equal(NavPath, finding.Location.EntryPath);
+    }
+
+    [Fact]
+    public async Task NestedNavs_AreWalkedOnce()
+    {
+        // A walk per level would report the one link a thousand times.
+        const int depth = 1_000;
+        var nav =
+            "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>"
+            + string.Concat(Enumerable.Repeat("<nav>", depth))
+            + "<a href=\"ch9.xhtml\">x</a>"
+            + string.Concat(Enumerable.Repeat("</nav>", depth))
+            + "<a href=\"ch8.xhtml\">outside</a></body></html>";
+        var builder = EpubFixtureBuilder.ValidEpub3().WithEntry(NavPath, Encoding.UTF8.GetBytes(nav), stored: true);
+
+        var finding = Assert.Single(await Check(builder), finding => finding.Code == EpubCheckCodes.NavBrokenLink);
+
+        Assert.Equal("ch9.xhtml", finding.Data["href"]);
+        Assert.False(finding.Data.ContainsKey("total"));
+    }
+
     private static async Task<IReadOnlyList<EpubCheckFinding>> Check(EpubFixtureBuilder builder)
     {
         using var stream = builder.Build();

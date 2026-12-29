@@ -141,6 +141,85 @@ public sealed class ContentRulesTests
         Assert.DoesNotContain(result.Findings, finding => ContentCodes.Contains(finding.Code));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task SingleByteChapterLabelledUtf16_IsMislabelledNotMalformed(string padding)
+    {
+        // With and without the padding, so that both an even and an odd byte length are read.
+        var chapter = $"<?xml version=\"1.0\" encoding=\"utf-16\"?>{Html}<body><p>Text{padding}</p></body></html>";
+
+        var finding = Assert.Single(await CheckChapter(Utf8(chapter)));
+
+        Assert.Equal(EpubCheckCodes.EncodingNotUtf8, finding.Code);
+        Assert.Equal("utf-16", finding.Data["declared"]);
+        Assert.Equal("false", finding.Data["strictDecodes"]);
+    }
+
+    [Fact]
+    public async Task DeeplyNestedChapter_IsRefusedQuickly()
+    {
+        const int depth = 100_000;
+        var chapter =
+            Html + "<body>" + string.Concat(Enumerable.Repeat("<i>", depth)) + string.Concat(Enumerable.Repeat("</i>", depth)) + "</body></html>";
+        using var stream = EpubFixtureBuilder.ValidEpub3().WithEntry("OEBPS/ch1.xhtml", Utf8(chapter), stored: true).Build();
+
+        var result = await new EpubPackageChecker().CheckAsync(stream, new EpubCheckOptions(), CancellationToken.None);
+
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal(EpubCheckCodes.XhtmlNotWellFormed, finding.Code);
+        Assert.Contains("1024 levels", finding.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CutUtf16Chapter_Reported()
+    {
+        byte[] chapter = [0xFF, 0xFE, .. Encoding.Unicode.GetBytes($"{Html}<body/></html>"), 0x20];
+
+        Assert.Equal(EpubCheckCodes.EncodingNotUtf8, Assert.Single(await CheckChapter(chapter)).Code);
+    }
+
+    [Fact]
+    public async Task Utf7Chapter_IsAFindingNotAFault()
+    {
+        var chapter = $"<?xml version=\"1.0\" encoding=\"utf-7\"?>{Html}<body><p>Text</p></body></html>";
+
+        Assert.Equal(EpubCheckCodes.EncodingNotUtf8, Assert.Single(await CheckChapter(Utf8(chapter))).Code);
+    }
+
+    [Fact]
+    public async Task EncryptedChapter_IsNotJudgedAsText()
+    {
+        var builder = EpubFixtureBuilder
+            .ValidEpub3()
+            .WithEntry("OEBPS/ch1.xhtml", [0x9C, 0x11, 0xFE, 0x80, 0xD3])
+            .WithEntry(
+                "META-INF/encryption.xml",
+                Utf8(
+                    """
+                    <encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">
+                      <enc:EncryptedData>
+                        <enc:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes256-cbc"/>
+                        <enc:CipherData><enc:CipherReference URI="OEBPS/ch1.xhtml"/></enc:CipherData>
+                      </enc:EncryptedData>
+                    </encryption>
+                    """
+                )
+            );
+        using var stream = builder.Build();
+
+        var result = await new EpubPackageChecker().CheckAsync(stream, new EpubCheckOptions(), CancellationToken.None);
+
+        Assert.Equal(EpubCheckCodes.Encrypted, Assert.Single(result.Findings).Code);
+    }
+
+    private static async Task<IReadOnlyList<EpubCheckFinding>> CheckChapter(byte[] chapter)
+    {
+        using var stream = EpubFixtureBuilder.ValidEpub3().WithEntry("OEBPS/ch1.xhtml", chapter).Build();
+        var result = await new EpubPackageChecker().CheckAsync(stream, new EpubCheckOptions(), CancellationToken.None);
+        return result.Findings;
+    }
+
     private static byte[] Utf8(string text) => new UTF8Encoding(false).GetBytes(text);
 
     // Ten levels of tenfold expansion: 10^10 characters, far past the per-entry bound.

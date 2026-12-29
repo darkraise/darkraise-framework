@@ -129,6 +129,27 @@ public sealed class PackageRulesTests
     }
 
     [Fact]
+    public async Task OebDoctype_IsNotMalformed()
+    {
+        using var valid = EpubFixtureBuilder.ValidEpub2().Build();
+        using var archive = new ZipArchive(valid);
+        using var reader = new StreamReader(archive.GetEntry(OpfPath)!.Open());
+        var opf = reader
+            .ReadToEnd()
+            .Replace(
+                "<package ",
+                "<!DOCTYPE package PUBLIC \"+//ISBN 0-9673008-1-9//DTD OEB 1.2 Package//EN\" \"http://openebook.org/dtds/oeb-1.2/oebpkg12.dtd\"><package ",
+                StringComparison.Ordinal
+            );
+        using var stream = EpubFixtureBuilder.ValidEpub2().WithEntry(OpfPath, Encoding.UTF8.GetBytes(opf)).Build();
+
+        var result = await new EpubPackageChecker().CheckAsync(stream, new EpubCheckOptions(), CancellationToken.None);
+
+        Assert.DoesNotContain(result.Findings, finding => finding.Severity != EpubCheckSeverity.Info);
+        Assert.Equal("Fixture", result.Metadata!.Metadata.Title);
+    }
+
+    [Fact]
     public async Task WrappedEpub_CheckedInside()
     {
         using var inner = EpubFixtureBuilder

@@ -229,6 +229,60 @@ public sealed class EpubPackageEditorTests : IDisposable
         Assert.Equal(["#c1"], refined);
     }
 
+    [Theory]
+    [InlineData("Ann|Cid", "c1:Ann c3:Cid", "#c1=aut #c3=ill")]
+    [InlineData("Cid|Ann|Bob", "c3:Cid c1:Ann c2:Bob", "#c1=aut #c2=trl #c3=ill")]
+    [InlineData("Ann|Robert|Cid", "c1:Ann c2:Robert c3:Cid", "#c1=aut #c2=trl #c3=ill")]
+    [InlineData("New|Ann|Bob|Cid", ":New c1:Ann c2:Bob c3:Cid", "#c1=aut #c2=trl #c3=ill")]
+    public void EditedCreators_KeepTheirOwnRefinements(string creators, string expected, string roles)
+    {
+        var opf = XDocument.Parse(
+            Epub3Opf(
+                """
+                <dc:creator id="c1">Ann</dc:creator>
+                <dc:creator id="c2">Bob</dc:creator>
+                <dc:creator id="c3">Cid</dc:creator>
+                <meta refines="#c1" property="role">aut</meta>
+                <meta refines="#c2" property="role">trl</meta>
+                <meta refines="#c3" property="role">ill</meta>
+                """
+            )
+        );
+
+        EpubPackageEditor.ApplyToOpf(opf, Patch(creators: creators.Split('|')), Modified);
+
+        var metadata = opf.Root!.Element(Opf + "metadata")!;
+        Assert.Equal(
+            expected,
+            string.Join(' ', metadata.Elements(Dc + "creator").Select(creator => $"{(string?)creator.Attribute("id")}:{creator.Value}"))
+        );
+        Assert.Equal(
+            roles,
+            string.Join(
+                ' ',
+                metadata
+                    .Elements(Opf + "meta")
+                    .Where(meta => (string?)meta.Attribute("property") == "role")
+                    .Select(meta => $"{(string?)meta.Attribute("refines")}={meta.Value}")
+            )
+        );
+    }
+
+    [Fact]
+    public async Task OebDoctype_IsEdited()
+    {
+        var source = await EpubFixture.WriteOpfAsync(
+            _temporaryDirectory,
+            "doctype.epub",
+            Epub3Opf(string.Empty).Replace("<package ", OebDoctype + "<package ", StringComparison.Ordinal)
+        );
+
+        await _editor.EditAsync(source, _output, Patch(title: "After"), Modified, CancellationToken.None);
+
+        Assert.Equal("After", Assert.Single((await ReadMetadataAsync(_output)).Elements(Dc + "title")).Value);
+        Assert.Equal("After", (await _probe.ProbeAsync(_output, CancellationToken.None)).Metadata.Title);
+    }
+
     [Fact]
     public async Task Epub2FileAs_Survives()
     {
@@ -339,6 +393,8 @@ public sealed class EpubPackageEditorTests : IDisposable
 
     private static readonly XNamespace Dc = "http://purl.org/dc/elements/1.1/";
     private static readonly XNamespace Opf = "http://www.idpf.org/2007/opf";
+    private const string OebDoctype =
+        "<!DOCTYPE package PUBLIC \"+//ISBN 0-9673008-1-9//DTD OEB 1.2 Package//EN\" \"http://openebook.org/dtds/oeb-1.2/oebpkg12.dtd\">";
     private static readonly DateTimeOffset Modified = new(2026, 12, 3, 10, 15, 30, TimeSpan.Zero);
 
     private static string Epub3Opf(string metadata) =>
@@ -359,7 +415,11 @@ public sealed class EpubPackageEditorTests : IDisposable
     private static async Task<XElement> ReadMetadataAsync(string path)
     {
         using var opf = new MemoryStream(await ReadEntryAsync(path, "OPS/package.opf"));
-        return XDocument.Load(opf).Root!.Element(Opf + "metadata")!;
+        using var reader = System.Xml.XmlReader.Create(
+            opf,
+            new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Ignore }
+        );
+        return XDocument.Load(reader).Root!.Element(Opf + "metadata")!;
     }
 
     private static EpubPackageMetadataPatch Patch(

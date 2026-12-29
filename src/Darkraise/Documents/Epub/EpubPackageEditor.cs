@@ -251,13 +251,15 @@ public sealed class EpubPackageEditor
         }
 
         using var bytes = CopyEntryToMemory(entry, _options.MaximumXmlDocumentBytes, cancellationToken);
+        // As the probe reads it, so every package document the probe describes can be edited.
         var settings = new XmlReaderSettings
         {
-            DtdProcessing = DtdProcessing.Prohibit,
+            DtdProcessing = DtdProcessing.Parse,
             XmlResolver = null,
+            MaxCharactersFromEntities = EpubPackageProbe.MaximumEntityCharacters,
             MaxCharactersInDocument = _options.MaximumXmlDocumentBytes,
         };
-        using var reader = XmlReader.Create(bytes, settings);
+        using var reader = new DepthLimitedXmlReader(XmlReader.Create(bytes, settings));
         return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
     }
 
@@ -312,16 +314,52 @@ public sealed class EpubPackageEditor
         }
     }
 
-    // Elements are edited in place, pairing values by position, so an element keeps its id, its
-    // EPUB 2 opf: attributes and the EPUB 3 refinements that point at it.
+    // Elements are edited in place, so an element keeps its id, its EPUB 2 opf: attributes and the EPUB 3
+    // refinements that point at it. An unchanged value keeps its own element wherever it moved, so nobody is given
+    // another person's role or sort name; a changed value takes the element at its position.
     private static void EditValues(XElement metadata, XName name, IReadOnlyList<string> values, HashSet<string> removedIds)
     {
         var existing = metadata.Elements(name).ToList();
+        var used = new bool[existing.Count];
+        var result = new XElement?[values.Count];
+        for (var index = 0; index < values.Count; index++)
+        {
+            var match = Enumerable
+                .Range(0, existing.Count)
+                .Where(candidate => !used[candidate] && existing[candidate].Value.Trim() == values[index].Trim())
+                .OrderBy(candidate => candidate == index ? 0 : 1)
+                .Cast<int?>()
+                .FirstOrDefault();
+            if (match is { } found)
+            {
+                used[found] = true;
+                result[index] = existing[found];
+            }
+        }
+
+        for (var index = 0; index < values.Count; index++)
+        {
+            if (result[index] is null && index < existing.Count && !used[index])
+            {
+                used[index] = true;
+                result[index] = existing[index];
+            }
+
+            if (result[index] is { } kept && kept.Value != values[index])
+            {
+                kept.Value = values[index];
+            }
+        }
+
+        // The kept elements are put back, in their new order, into the places kept elements held.
+        var slots = new List<XElement>();
         for (var index = 0; index < existing.Count; index++)
         {
-            if (index < values.Count)
+            if (used[index])
             {
-                existing[index].Value = values[index];
+                var slot = new XElement(name);
+                existing[index].ReplaceWith(slot);
+                slots.Add(slot);
             }
             else
             {
@@ -329,17 +367,33 @@ public sealed class EpubPackageEditor
             }
         }
 
-        var anchor = existing.Count > 0 ? existing[^1] : null;
-        for (var index = existing.Count; index < values.Count; index++)
+        foreach (var (slot, kept) in slots.Zip(result.OfType<XElement>().ToList()))
         {
-            var added = new XElement(name, values[index]);
-            if (anchor == null)
+            slot.ReplaceWith(kept);
+        }
+
+        var first = result.FirstOrDefault(element => element is not null);
+        XElement? anchor = null;
+        for (var index = 0; index < values.Count; index++)
+        {
+            if (result[index] is { } kept)
             {
-                metadata.Add(added);
+                anchor = kept;
+                continue;
+            }
+
+            var added = new XElement(name, values[index]);
+            if (anchor is not null)
+            {
+                anchor.AddAfterSelf(added);
+            }
+            else if (first is not null)
+            {
+                first.AddBeforeSelf(added);
             }
             else
             {
-                anchor.AddAfterSelf(added);
+                metadata.Add(added);
             }
 
             anchor = added;

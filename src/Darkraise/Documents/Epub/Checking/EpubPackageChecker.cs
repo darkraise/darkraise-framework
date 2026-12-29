@@ -110,20 +110,29 @@ public sealed class EpubPackageChecker
             archive?.Dispose();
             ThrowIfWrappedIo(exception);
             readable = false;
-            var unreadable = new EpubCheckFinding(
-                EpubCheckCodes.ArchiveUnreadable,
-                EpubCheckSeverity.Error,
-                EpubCheckLocation.None,
-                "The file cannot be opened as a ZIP archive.",
-                EpubCheckContext.NoData
-            );
-            return new EpubCheckResult(Version, EpubPackageVersion.Unknown, false, false, null, [unreadable], []);
+            return Unreadable(EpubCheckLocation.None, "The file cannot be opened as a ZIP archive.", isWrapped: false);
         }
 
         readable = true;
         using (archive)
         {
-            if (allowWrapper && WrappedEntry(archive) is { } wrapper && CopyWrapped(wrapper, ct) is { } inner)
+            var wrapper = allowWrapper ? WrappedEntry(archive) : null;
+            MemoryStream? inner;
+            try
+            {
+                inner = wrapper is null ? null : CopyWrapped(wrapper, ct);
+            }
+            catch (InvalidDataException)
+            {
+                readable = false;
+                return Unreadable(
+                    new EpubCheckLocation(wrapper!.FullName, null, null),
+                    $"The EPUB inside the archive, {wrapper.FullName}, is damaged.",
+                    isWrapped: true
+                );
+            }
+
+            if (wrapper is not null && inner is not null)
             {
                 using (inner)
                 {
@@ -157,6 +166,17 @@ public sealed class EpubPackageChecker
             );
         }
     }
+
+    private static EpubCheckResult Unreadable(EpubCheckLocation location, string message, bool isWrapped) =>
+        new(
+            Version,
+            EpubPackageVersion.Unknown,
+            isWrapped,
+            false,
+            null,
+            [new EpubCheckFinding(EpubCheckCodes.ArchiveUnreadable, EpubCheckSeverity.Error, location, message, EpubCheckContext.NoData)],
+            []
+        );
 
     /// <summary>The one EPUB inside a plain ZIP, recognised as the probe recognises it.</summary>
     private static ZipArchiveEntry? WrappedEntry(ZipArchive archive)

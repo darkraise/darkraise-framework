@@ -45,8 +45,20 @@ internal static class PackageNames
             return null;
         }
 
-        using var reader = XmlReader.Create(stream, XhtmlEntities.CreateReaderSettings(context.Options));
-        return XDocument.Load(reader, LoadOptions.SetLineInfo);
+        var settings = XhtmlEntities.CreateReaderSettings(context.Options);
+        try
+        {
+            using var reader = new DepthLimitedXmlReader(XmlReader.Create(stream, settings));
+            return XDocument.Load(reader, LoadOptions.SetLineInfo);
+        }
+        catch (XmlException)
+        {
+            // A doctype naming a DTD other than XHTML's is refused offline, which says nothing about the document.
+            stream.Position = 0;
+            settings.XmlResolver = null;
+            using var reader = new DepthLimitedXmlReader(XmlReader.Create(stream, settings));
+            return XDocument.Load(reader, LoadOptions.SetLineInfo);
+        }
     }
 }
 

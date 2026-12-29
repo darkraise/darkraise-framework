@@ -324,6 +324,13 @@ internal sealed class ManifestRule : IEpubCheckRule
             return;
         }
 
+        // Any text sniffs as a style sheet, so it is no evidence against a type that is text itself: the document may
+        // only have something before its root element, which the content and navigation rules report.
+        if (sniffed == "text/css" && family is ("application/xhtml+xml" or "application/x-dtbncx+xml" or "image/svg+xml"))
+        {
+            return;
+        }
+
         context.Report(
             EpubCheckCodes.ManifestMediaTypeWrong,
             EpubCheckSeverity.Warning,

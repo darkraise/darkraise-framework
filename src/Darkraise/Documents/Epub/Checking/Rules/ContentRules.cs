@@ -7,6 +7,7 @@ namespace Darkraise.Documents.Epub.Checking.Rules;
 
 /// <summary>
 /// Each XHTML document in the spine, read once: its encoding, whether it parses, its ids and the entries it links to.
+/// A navigation document outside the spine is read for its encoding and form only; the navigation rule owns its links.
 /// </summary>
 internal sealed partial class ContentRule : IEpubCheckRule
 {
@@ -20,14 +21,17 @@ internal sealed partial class ContentRule : IEpubCheckRule
 
     public void Run(EpubCheckContext context, CancellationToken ct)
     {
-        if (context.Package is not { } package)
+        // Encrypted bytes say nothing about the text underneath.
+        if (context.Package is not { } package || context.IsEncrypted)
         {
             return;
         }
 
         var settings = XhtmlEntities.CreateReaderSettings(context.Options);
         var lookup = new EntryLookup(context.Entries);
-        foreach (var entry in SpineDocuments(package, lookup))
+        var spine = SpineDocuments(package, lookup).ToList();
+        var nav = NavigationRule.NavEntry(package, lookup);
+        foreach (var entry in nav is null || spine.Contains(nav) ? spine : [.. spine, nav])
         {
             ct.ThrowIfCancellationRequested();
             using var stream = context.OpenEntry(entry);
@@ -36,8 +40,13 @@ internal sealed partial class ContentRule : IEpubCheckRule
                 continue;
             }
 
-            var bytes = stream is MemoryStream memory ? memory.ToArray() : ReadAll(stream);
-            if (Decode(context, entry, bytes) is { } text && Parse(context, entry, text, settings) is { } document)
+            var text = Decode(ReadAll(stream), out var mislabelled);
+            if (mislabelled is { } encoding)
+            {
+                ReportEncoding(context, entry, encoding.Declared, encoding.StrictDecodes);
+            }
+
+            if (text is not null && Parse(context, entry, text, settings) is { } document && spine.Contains(entry))
             {
                 CheckIdsAndLinks(context, lookup, entry, document, ct);
             }
@@ -67,13 +76,21 @@ internal sealed partial class ContentRule : IEpubCheckRule
 
     /// <summary>
     /// The document's text, or null when it cannot be decoded. The encoding comes from the BOM, then the XML
-    /// declaration, then <c>meta charset</c>; anything but UTF-8 or UTF-16 is reported.
+    /// declaration, then <c>meta charset</c>; <paramref name="mislabelled"/> is set for anything but sound UTF-8 or
+    /// UTF-16, with whether the bytes decode in the encoding they declare.
     /// </summary>
-    private static string? Decode(EpubCheckContext context, string entry, byte[] bytes)
+    internal static string? Decode(byte[] bytes, out (string Declared, bool StrictDecodes)? mislabelled)
     {
+        mislabelled = null;
         if (bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..])
         {
-            return TryDecode(new UnicodeEncoding(bytes[0] == 0xFE, false, true), bytes.AsSpan(2));
+            var wide = TryDecode(new UnicodeEncoding(bytes[0] == 0xFE, false, true), bytes.AsSpan(2));
+            if (wide is null)
+            {
+                mislabelled = ("utf-16", false);
+            }
+
+            return wide;
         }
 
         var bom = bytes is [0xEF, 0xBB, 0xBF, ..];
@@ -84,7 +101,7 @@ internal sealed partial class ContentRule : IEpubCheckRule
             if (text is null)
             {
                 // Bytes that are not UTF-8 under a UTF-8 or absent declaration are some other encoding, unnamed.
-                ReportEncoding(context, entry, declared ?? string.Empty, strictDecodes: false);
+                mislabelled = (declared ?? string.Empty, false);
             }
 
             return text;
@@ -92,14 +109,13 @@ internal sealed partial class ContentRule : IEpubCheckRule
 
         if (declared.StartsWith("utf-16", StringComparison.OrdinalIgnoreCase))
         {
-            return TryDecode(
-                new UnicodeEncoding(declared.EndsWith("be", StringComparison.OrdinalIgnoreCase), false, true),
-                bytes
-            );
+            // The label was read one byte per character, so the bytes cannot be the UTF-16 it names.
+            mislabelled = (declared, false);
+            return TryDecode(StrictUtf8, bytes);
         }
 
         var decoded = Lookup(declared) is { } encoding ? TryDecode(encoding, bytes) : null;
-        ReportEncoding(context, entry, declared, strictDecodes: decoded is not null);
+        mislabelled = (declared, decoded is not null);
         return decoded;
     }
 
@@ -128,8 +144,9 @@ internal sealed partial class ContentRule : IEpubCheckRule
                     DecoderFallback.ExceptionFallback
                 ) ?? Encoding.GetEncoding(name, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
         }
-        catch (ArgumentException)
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
         {
+            // .NET knows UTF-7 by name and refuses to create it.
             return null;
         }
     }
@@ -232,7 +249,7 @@ internal sealed partial class ContentRule : IEpubCheckRule
     private static XDocument Load(string text, XmlReaderSettings settings)
     {
         // A TextReader makes the reader ignore the declared encoding, which Decode has already applied.
-        using var reader = XmlReader.Create(new StringReader(text), settings);
+        using var reader = new DepthLimitedXmlReader(XmlReader.Create(new StringReader(text), settings));
         return XDocument.Load(reader, LoadOptions.SetLineInfo);
     }
 
@@ -293,8 +310,13 @@ internal sealed partial class ContentRule : IEpubCheckRule
         }
     }
 
-    private static byte[] ReadAll(Stream stream)
+    internal static byte[] ReadAll(Stream stream)
     {
+        if (stream is MemoryStream memory)
+        {
+            return memory.ToArray();
+        }
+
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         return copy.ToArray();
