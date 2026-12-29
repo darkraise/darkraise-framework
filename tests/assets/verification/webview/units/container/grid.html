@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contained grid items</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; background: #dfd; } .g { display: grid; width: 400px; gap: 4px; margin-bottom: 8px; } p { margin: 0; } @container (width > 180px) { p { font-size: 26px; } }
+</style>
+</head>
+<body>
+<div class="g" style="grid-template-columns: auto auto; justify-content: start"><div class="c">wide text</div>
+<div>abc</div></div>
+<div class="g" style="grid-template-columns: auto auto"><div class="c"><p>wide text</p></div>
+<div>abc</div></div>
+<div class="g" style="grid-template-columns: 1fr 2fr"><div class="c"><p>one</p></div>
+<div class="c"><p>two</p></div></div>
+<div class="g" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr))"><div class="c"><p>a</p></div>
+<div class="c"><p>b</p></div>
+<div class="c" style="grid-column: span 2"><p>c</p></div></div>
+</body>
+</html>

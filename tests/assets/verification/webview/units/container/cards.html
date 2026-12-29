@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cards that turn into rows by their own width</title>
+<style>
+body { margin: 8px; }
+.card { container-type: inline-size; margin: 8px; background: #eee; } .wide { width: 600px; } .narrow { width: 220px; }
+.body { display: grid; gap: 6px; } .pic { height: 40px; background: #99c; }
+@container (min-width: 400px) { .body { grid-template-columns: 120px 1fr; } .pic { height: 80px; } h3 { font-size: 24px; } }
+@container (max-width: 250px) { h3 { font-size: 13px; margin: 2px; } }
+</style>
+</head>
+<body>
+<div class="card wide"><div class="body"><div class="pic"></div>
+<div><h3>A title of a card</h3><p>Some words that describe it in a few lines of text.</p></div></div></div>
+<div class="card narrow"><div class="body"><div class="pic"></div>
+<div><h3>A title of a card</h3><p>Some words that describe it in a few lines of text.</p></div></div></div>
+<div class="card "><div class="body"><div class="pic"></div>
+<div><h3>A title of a card</h3><p>Some words that describe it in a few lines of text.</p></div></div></div>
+</body>
+</html>

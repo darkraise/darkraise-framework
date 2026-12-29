@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inline boxes and boxes without one are no container</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; } p, b { display: block; margin: 2px; height: 20px; width: 10cqw; } @container (width) { p, b { height: 30px; } } @container not (width > 1px) { p, b { padding: 4px; } }
+</style>
+</head>
+<body>
+<div class="c" style="display: contents"><p>a</p></div>
+<div class="c" style="width: 400px"><div class="c" style="display: contents"><p>a</p></div></div>
+<div class="c" style="width: 300px"><span class="c"><b style="display: inline-block">x</b></span></div>
+</body>
+</html>

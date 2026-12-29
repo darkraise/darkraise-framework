@@ -113,7 +113,7 @@ internal sealed class BoxTreeBuilder(
         int depth
     )
     {
-        int siblings = Generated.Enter();
+        GeneratedContent.Outside outside = Generated.Enter(Containment.ContainsStyle(style));
         if (styles.MayGenerateContent(element, CssPseudoElement.Before))
             AddGenerated(element, "::before", into, decorations);
         for (HtmlNode? node = element.FirstChild; node is not null && !_budget.IsContentCut; node = node.NextSibling)
@@ -141,7 +141,7 @@ internal sealed class BoxTreeBuilder(
         }
         if (styles.MayGenerateContent(element, CssPseudoElement.After))
             AddGenerated(element, "::after", into, decorations);
-        Generated.Leave(siblings);
+        Generated.Leave(outside);
     }
 
     private void AddElement(HtmlElement element, LayoutBox into, IReadOnlyList<ComputedStyle> decorations, int depth)

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pseudo-elements ask the element itself</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; } .n { width: 150px; } @container (width > 200px) { .c::before { content: "wide "; font-size: 2cqw; } p::after { content: " p"; } } @container (width <= 200px) { .c::after { content: "narrow"; display: block; padding: 5cqw; } }
+</style>
+</head>
+<body>
+<div class="c"><p>a</p></div>
+<div class="c n"><p>b</p></div>
+</body>
+</html>

@@ -61,7 +61,7 @@ internal static class UserAgentStyles
         ::marker { white-space: pre; font-variant-numeric: tabular-nums; text-transform: none }
 
         table { display: table; border-collapse: separate; border-spacing: 2px; box-sizing: border-box; text-indent: initial }
-        caption { display: table-caption; text-align: center }
+        caption { display: table-caption; text-align: -webkit-center }
         colgroup { display: table-column-group }
         col { display: table-column }
         thead { display: table-header-group; vertical-align: middle }

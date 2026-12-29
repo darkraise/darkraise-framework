@@ -311,6 +311,15 @@ internal static class BlockLayout
             anonymous || ofContent
                 ? float.PositiveInfinity
                 : Adjust(style.LengthOrNull(BoxStyles.MaxHeight, cbHeight), borderBox, bpHeight) ?? float.PositiveInfinity;
+        if (specifiedHeight is null && box.ContainsHeight())
+        {
+            float empty = box.IsGridContainer ? GridLayout.EmptyHeight(box, used, context) : 0;
+            // A height from a ratio grows with such an empty grid alone.
+            if (ratioHeight is null)
+                specifiedHeight = empty;
+            else if (HoldsContent(box))
+                ratioHeight = Math.Max(ratioHeight.Value, empty);
+        }
         // A table's and a cell's height is a minimum (CSS 2.1 §17.5.3).
         if (box.Part is TablePart.Table or TablePart.Cell && contentHeight is null && specifiedHeight is { } least)
         {
@@ -454,6 +463,9 @@ internal static class BlockLayout
             content = Math.Max(content, context.FontOf(box.Style).LineHeight);
             through = false;
         }
+        float extent = content + pending.Value;
+        if (box.ContainsHeight())
+            (content, pending) = (box.IsGridContainer ? GridLayout.EmptyHeight(box, box.ContentWidth, context) : 0, default);
         through &= box.Replaced == ReplacedKind.None;
         float inner = sizing.CanCollapseBottom ? content : content + pending.Value;
         box.ContentExtent = inner;
@@ -487,7 +499,7 @@ internal static class BlockLayout
             clamped = Math.Max(sizing.MinHeight, Math.Min(inner, sizing.MaxHeight));
             box.Height = clamped + sizing.BpHeight;
         }
-        if (ContentShift(box) is not 0 and var shift)
+        if (ContentShift(box, box.ContainsHeight() ? extent : inner) is not 0 and var shift)
             TableLayout.ShiftContent(box, shift);
         ListMarkers.PlaceOutside(box, context);
         // An empty box with no height, border or padding: its margins collapse through it (CSS 2.1 §8.3.1).
@@ -503,12 +515,12 @@ internal static class BlockLayout
 
     // How far a block container's content moves down in a height that is not its own: to the middle of a button, else where
     // align-content puts it, by its start where it is too high unless that is called unsafe.
-    private static float ContentShift(LayoutBox box)
+    private static float ContentShift(LayoutBox box, float extent)
     {
         bool cell = box.Part is TablePart.Table or TablePart.RowGroup or TablePart.Row or TablePart.Cell;
         if (box.IsAnonymous || box.HasItems || box.Replaced != ReplacedKind.None || cell)
             return 0;
-        float room = box.ContentHeight - box.ContentExtent;
+        float room = box.ContentHeight - extent;
         string? align = box.IsButton ? "middle" : box.Style.BlockAlignment();
         if (
             room < 0
@@ -676,6 +688,7 @@ internal static class BlockLayout
             || box.FitsContent
             || IsFieldset(box)
             || style.BlockAlignment() is not null
+            || box.ContainsWidth()
             || style.Keyword(BoxStyles.Display)
                 is "flow-root"
                     or "flex"
@@ -965,6 +978,8 @@ internal static class BlockLayout
     {
         if (box.Replaced != ReplacedKind.None)
             return Same(ReplacedWidth(box, BoxStyles.Width, context));
+        if (box.ContainsWidth())
+            return box.IsGridContainer ? GridLayout.Intrinsic(box, context) : (0, 0);
         if (box.ChildrenInline)
             return InlineLayout.Intrinsic(box, context);
         if (box.IsFlexContainer)

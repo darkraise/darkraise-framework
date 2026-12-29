@@ -27,7 +27,11 @@ internal static class GridLayout
 
     // A grid container's min-content and max-content content widths: its columns sized under each constraint.
     internal static (float Min, float Max) Intrinsic(LayoutBox box, LayoutContext context) =>
-        new Grid(box, null, null, 0, float.PositiveInfinity, context).IntrinsicWidths();
+        new Grid(box, null, null, 0, float.PositiveInfinity, context, box.ContainsWidth()).IntrinsicWidths();
+
+    // The height of the rows of a grid without its items.
+    internal static float EmptyHeight(LayoutBox box, float width, LayoutContext context) =>
+        new Grid(box, width, null, 0, float.PositiveInfinity, context, isEmpty: true).RowsHeight();
 
     private enum Sizing : byte
     {
@@ -202,7 +206,8 @@ internal static class GridLayout
         float? definiteHeight,
         float minHeight,
         float maxHeight,
-        LayoutContext context
+        LayoutContext context,
+        bool isEmpty = false
     )
     {
         private const int Columns = 0;
@@ -327,6 +332,16 @@ internal static class GridLayout
             return false;
         }
 
+        internal float RowsHeight()
+        {
+            Prepare(new(width), Indefinite(maxHeight, minHeight));
+            Axis rows = _axes[Rows];
+            rows.Gap = _style.Gap(BoxStyles.RowGap, null);
+            SizeTracks(rows, Rows, null, Mode.Indefinite);
+            ReleaseTracks();
+            return Total(rows);
+        }
+
         internal (float Min, float Max) IntrinsicWidths()
         {
             BoxEdges padding = _style.PaddingEdges(null);
@@ -404,7 +419,7 @@ internal static class GridLayout
             ReadAreas();
             foreach (LayoutBox child in box.Children)
             {
-                if (!child.IsOutOfFlow && !ReferenceEquals(child, box.Legend))
+                if (!isEmpty && !child.IsOutOfFlow && !ReferenceEquals(child, box.Legend))
                     _items.Add(new Item(child));
             }
             Place();

@@ -126,6 +126,13 @@ internal static class ReportClassification
                 PageIssueKind.Limit,
                 "The page draws more than one frame may hold: the rest is not drawn."
             ),
+            LayoutIssueKind.ContainerPasses => (
+                PageIssueKind.Limit,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The page's containers changed size after {LayoutLimits.MaxContainerPasses} layouts: the styles of the last one stand."
+                )
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 

@@ -97,7 +97,7 @@ internal sealed class MovingElement(HtmlElement element, CssPseudoElement pseudo
 /// the time of the last frame, and the events they raise. <see cref="StyleEngine"/> asks for the values they set when it
 /// styles an element, and the page moves the clock with <c>Tick</c>.
 /// </summary>
-internal sealed class StyleMotion
+internal sealed partial class StyleMotion
 {
     // The animations and transitions a page has at once; the ones past it are not run, and their end shows.
     internal const int MaxRunning = 2048;
@@ -132,6 +132,7 @@ internal sealed class StyleMotion
     {
         List<MotionEvent> events = _events;
         _events = [];
+        _heldEvents = 0;
         return events;
     }
 

@@ -1,0 +1,25 @@
+{
+  "page": "units/container/fields.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,205.59]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,189.59]},
+    {"path":"/html[1]/body[1]/fieldset[1]","box":[10,8,1260,63.59]},
+    {"path":"/html[1]/body[1]/fieldset[1]/legend[1]","box":[24,8,20.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/fieldset[1]/p[1]","box":[24,29.59,123.19,30],"lines":1},
+    {"path":"/html[1]/body[1]/ul[1]","box":[8,71.59,1264,46]},
+    {"path":"/html[1]/body[1]/ul[1]/li[1]","box":[48,71.59,1224,46],"lines":1},
+    {"path":"/html[1]/body[1]/ul[1]/li[1]/p[1]","box":[48,87.59,122.39,30],"lines":1},
+    {"path":"/html[1]/body[1]/details[1]","box":[8,117.59,1264,46]},
+    {"path":"/html[1]/body[1]/details[1]/summary[1]","box":[8,117.59,1264,16],"lines":1},
+    {"path":"/html[1]/body[1]/details[1]/p[1]","box":[8,133.59,126.39,30],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,163.59,1264,34]},
+    {"path":"/html[1]/body[1]/div[1]/button[1]","box":[8,163.59,16,34],"lines":2}
+  ],
+  "probes": []
+}

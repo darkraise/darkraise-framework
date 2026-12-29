@@ -16,7 +16,7 @@ namespace Darkraise.Css;
 /// <c>@media</c>, <c>@supports</c> and the end state of finite animations. It follows changes to the document and
 /// restyles only the elements a change can reach. Not thread-safe: use it on the thread that changes the document.
 /// </summary>
-public sealed class StyleEngine : IDisposable
+public sealed partial class StyleEngine : IDisposable
 {
     private static readonly Lazy<StyleSheet> UserAgentSheet = new(() => StyleSheet.Parse(UserAgentStyles.Sheet));
 
@@ -256,8 +256,10 @@ public sealed class StyleEngine : IDisposable
     // Moves the clock of the animations: their styles follow at the next update.
     internal void MoveTo(double now)
     {
-        if (!_halted)
-            _motion?.Tick(now, _moved);
+        if (_halted)
+            return;
+        Settled();
+        _motion?.Tick(now, _moved);
     }
 
     // What the changes since the last update ask for whatever the styles become.
@@ -414,6 +416,7 @@ public sealed class StyleEngine : IDisposable
 
     // An entry of the table, beside its style.
     private const int CopyBytes = 64;
+    private const long ContainerBytes = 256;
 
     // The style of an element inside a copy of it: the rules of its own place, what it inherits from the copy's (SVG 2
     // §5.6.2). Kept until the next restyle.
@@ -442,13 +445,13 @@ public sealed class StyleEngine : IDisposable
         if (!_rules.HasPseudoContent(pseudo))
             return false;
         if (!_styles.TryGetValue(element, out ElementStyle? data))
-            return MatchesContent(element, pseudo);
+            return MatchesContent(element, pseudo, null);
         // It stands as long as the element's style does, as the styles of its pseudo-elements.
         ref bool? kept = ref pseudo == CssPseudoElement.Before ? ref data.HasBefore : ref data.HasAfter;
-        return kept ??= MatchesContent(element, pseudo);
+        return kept ??= MatchesContent(element, pseudo, data.Style);
     }
 
-    private bool MatchesContent(HtmlElement element, CssPseudoElement pseudo)
+    private bool MatchesContent(HtmlElement element, CssPseudoElement pseudo, ComputedStyle? style)
     {
         _candidates.Clear();
         _rules!.CollectPseudoCandidates(element, pseudo, withContent: true, _candidates);
@@ -456,7 +459,7 @@ public sealed class StyleEngine : IDisposable
         try
         {
             foreach (CascadeRule rule in _candidates)
-                if (SelectorMatcher.MatchesAny(rule.AsList, element, Context, anchor: null))
+                if (HoldsIn(rule, element, style) && SelectorMatcher.MatchesAny(rule.AsList, element, Context, anchor: null))
                     return true;
         }
         finally
@@ -629,6 +632,7 @@ public sealed class StyleEngine : IDisposable
         _hidden = null;
         _shared.Clear();
         _copies.Clear();
+        _nearest = default;
         _varBudget.Reset();
         Context.Siblings!.Clear();
         Dictionary<HtmlElement, ElementStyle> styles = _allDirty
@@ -654,8 +658,8 @@ public sealed class StyleEngine : IDisposable
             return;
         Raise(ImpactOf(old.Style, now.Style));
         if (
-            old.HasBefore == false && BeginsToGenerate(element, CssPseudoElement.Before, ref now.HasBefore)
-            || old.HasAfter == false && BeginsToGenerate(element, CssPseudoElement.After, ref now.HasAfter)
+            old.HasBefore == false && BeginsToGenerate(element, CssPseudoElement.Before, now.Style, ref now.HasBefore)
+            || old.HasAfter == false && BeginsToGenerate(element, CssPseudoElement.After, now.Style, ref now.HasAfter)
         )
             Raise(StyleImpact.Layout);
         if (old.Pseudo is null || _motion is not null)
@@ -670,14 +674,14 @@ public sealed class StyleEngine : IDisposable
         }
     }
 
-    // A transition starts from the style a pseudo-element had, so all of them are styled again while there may be any.
-    private void MovePseudos(HtmlElement element, ElementStyle old, ElementStyle now)
+    // A transition starts from the style a pseudo-element showed, so all of them are styled again while there may be any.
+    private void MovePseudos(HtmlElement element, ElementStyle old, ElementStyle? shown, ElementStyle now)
     {
         if (old.Pseudo is null)
             return;
         foreach ((CssPseudoElement pseudo, ComputedStyle before) in old.Pseudo)
         {
-            ComputedStyle after = ComputePseudo(element, pseudo, now, before);
+            ComputedStyle after = ComputePseudo(element, pseudo, now, shown?.Pseudo?.GetValueOrDefault(pseudo));
             (now.Pseudo ??= [])[pseudo] = after;
             if (_pending != StyleImpact.Layout)
                 Raise(ImpactOf(before, after));
@@ -749,6 +753,7 @@ public sealed class StyleEngine : IDisposable
         bool isRoot
     )
     {
+        _units = UnitsAt(pseudo == CssPseudoElement.None ? element.ParentElement : element);
         StyleMotion motion = _motion!;
         MovingElement? moving = motion.Find(element, pseudo);
         bool isTick = moving is not null && ReferenceEquals(moving.Basis, basis);
@@ -819,9 +824,9 @@ public sealed class StyleEngine : IDisposable
         return cascaded;
     }
 
-    private bool BeginsToGenerate(HtmlElement element, CssPseudoElement pseudo, ref bool? generates)
+    private bool BeginsToGenerate(HtmlElement element, CssPseudoElement pseudo, ComputedStyle style, ref bool? generates)
     {
-        generates = MatchesContent(element, pseudo);
+        generates = MatchesContent(element, pseudo, style);
         return generates.Value;
     }
 
@@ -848,12 +853,13 @@ public sealed class StyleEngine : IDisposable
             {
                 bool isRoot = parent is null;
                 _styles.TryGetValue(element, out ElementStyle? old);
+                ElementStyle? shown = _motion is null ? null : ShownBefore(element, old);
                 style = ComputeElement(element, parent, isRoot, out CascadeInput input);
                 if (_motion is not null)
                 {
                     if (!isShown)
                         _motion.Cancel(element);
-                    ComputedStyle? before = old is { IsShown: true } ? old.Style : null;
+                    ComputedStyle? before = shown is { IsShown: true } ? shown.Style : null;
                     style = Moved(element, CssPseudoElement.None, input, style, before, isShown, isRoot);
                     isShown &= !Is(style, Display, "none");
                     if (!isShown)
@@ -861,6 +867,7 @@ public sealed class StyleEngine : IDisposable
                 }
                 if (isRoot)
                     _rootFontSize = style.FontSize;
+                KeepContainer(element, style);
                 var data = new ElementStyle(style) { IsShown = isShown };
                 if (old is null)
                     _pending = StyleImpact.Layout;
@@ -868,7 +875,7 @@ public sealed class StyleEngine : IDisposable
                 {
                     Compare(element, old, data);
                     if (_motion is not null)
-                        MovePseudos(element, old, data);
+                        MovePseudos(element, old, shown, data);
                 }
                 styles[element] = data;
                 RestyledCount++;
@@ -880,6 +887,8 @@ public sealed class StyleEngine : IDisposable
                 isShown = styles[element].IsShown;
                 if (parent is null)
                     _rootFontSize = style.FontSize;
+                if (restyle)
+                    KeepContainer(element, style);
             }
             else
             {
@@ -899,6 +908,7 @@ public sealed class StyleEngine : IDisposable
     private ComputedStyle ComputeElement(HtmlElement element, ComputedStyle? parent, bool isRoot, out CascadeInput input)
     {
         input = new CascadeInput([], null, null, parent);
+        _units = UnitsAt(element.ParentElement);
         if (_styleBytes > MaxStyleBytes)
             return Hidden(isRoot);
         CascadeRuleSet rules = _rules!;
@@ -906,7 +916,7 @@ public sealed class StyleEngine : IDisposable
         _candidates.Clear();
         ReadAttribute(element, "class");
         rules.CollectCandidates(element, _candidates);
-        CascadeRule[] matched = Match(element, _candidates);
+        CascadeRule[] matched = Match(element, _candidates, element.ParentElement, parent);
         DeclarationBlock? hints = PresentationalHints(element);
         DeclarationBlock? inline = InlineStyle(element);
         input = new CascadeInput(matched, hints, inline, parent);
@@ -915,7 +925,7 @@ public sealed class StyleEngine : IDisposable
         bool hasButton = IsInput(element, "file");
         ShareKey? key =
             parent is not null && hints is null && inline is null && !hasButton
-                ? new ShareKey(parent, matched, CssPseudoElement.None)
+                ? new ShareKey(parent, matched, CssPseudoElement.None, _units)
                 : null;
         if (key is { } k && _shared.TryGetValue(k, out ComputedStyle? shared))
             return shared;
@@ -943,13 +953,14 @@ public sealed class StyleEngine : IDisposable
     )
     {
         input = new CascadeInput([], null, null, elementStyle);
+        _units = UnitsAt(element);
         if (_styleBytes > MaxStyleBytes)
             return Hidden(isRoot: false);
         _candidates.Clear();
         _rules!.CollectPseudoCandidates(element, pseudo, withContent: false, _candidates);
-        CascadeRule[] matched = Match(element, _candidates);
+        CascadeRule[] matched = Match(element, _candidates, element, elementStyle);
         input = input with { Matched = matched };
-        var key = new ShareKey(elementStyle, matched, pseudo);
+        var key = new ShareKey(elementStyle, matched, pseudo, _units);
         if (!_shared.TryGetValue(key, out ComputedStyle? style))
             _shared[key] = style = Finish(
                 Cascade(matched, hints: null, inline: null, elementStyle),
@@ -970,14 +981,14 @@ public sealed class StyleEngine : IDisposable
         return _hidden = Finish(cascaded, null, isRoot, CssPseudoElement.None);
     }
 
-    private CascadeRule[] Match(HtmlElement element, List<CascadeRule> candidates)
+    private CascadeRule[] Match(HtmlElement element, List<CascadeRule> candidates, HtmlElement? container, ComputedStyle? around)
     {
         var matched = new List<CascadeRule>();
         SelectorMatcher.Enter();
         try
         {
             foreach (CascadeRule rule in candidates)
-                if (SelectorMatcher.MatchesAny(rule.AsList, element, Context, anchor: null))
+                if (SelectorMatcher.MatchesAny(rule.AsList, element, Context, anchor: null) && HoldsIn(rule, container, around))
                 {
                     Context.Meter?.Step(1 + rule.Block.ValueCount);
                     matched.Add(rule);
@@ -1103,7 +1114,7 @@ public sealed class StyleEngine : IDisposable
             if (resolver.FailureSubject is { } subject)
                 _issues.AddOnce(CssIssueKind.InvalidVariable, subject, declared.Values.First().Location);
         }
-        var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio, Context.Meter);
+        var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio, Context.Meter, _units);
         ComputedStyle style = StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
         long bytes = style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value));
         _styleBytes += bytes;
@@ -1295,7 +1306,7 @@ public sealed class StyleEngine : IDisposable
     // cap once it is passed: a page's scripts are held to it with their own.
     internal long HeldBytes(long cap)
     {
-        long bytes = _attributeBytes + _sheetBytes;
+        long bytes = _attributeBytes + _sheetBytes + ContainerBytes * _containers.Count;
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
         void Count(ComputedStyle style)
         {
@@ -1656,6 +1667,8 @@ public sealed class StyleEngine : IDisposable
     {
         _motion?.Cancel(element);
         _styles.Remove(element);
+        _shown.Remove(element);
+        ForgetContainer(element);
         _dirty.Remove(element);
         _countedStyles.Remove(element);
         _disabledStyles.Remove(element);
@@ -1762,15 +1775,18 @@ public sealed class StyleEngine : IDisposable
 
     // Style sharing: elements under the same parent style that match the same rules, with no style attribute or
     // presentational hint, get one computed style, and so do the pseudo-elements of elements that share one.
-    private readonly struct ShareKey(ComputedStyle parent, CascadeRule[] rules, CssPseudoElement pseudo) : IEquatable<ShareKey>
+    private readonly struct ShareKey(ComputedStyle parent, CascadeRule[] rules, CssPseudoElement pseudo, ContainerUnits? units)
+        : IEquatable<ShareKey>
     {
         private readonly ComputedStyle _parent = parent;
         private readonly CascadeRule[] _rules = rules;
         private readonly CssPseudoElement _pseudo = pseudo;
+        private readonly ContainerUnits? _units = units;
 
         public bool Equals(ShareKey other) =>
             ReferenceEquals(_parent, other._parent)
             && _pseudo == other._pseudo
+            && Equals(_units, other._units)
             && _rules.AsSpan().SequenceEqual(other._rules, ReferenceEqualityComparer.Instance);
 
         public override bool Equals(object? obj) => obj is ShareKey other && Equals(other);

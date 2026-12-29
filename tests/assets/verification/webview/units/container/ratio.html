@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Containers with an aspect ratio</title>
+<style>
+body { margin: 8px; }
+.c { container-type: size; background: #dde; } .w { container-type: inline-size; } @container (aspect-ratio > 3/2) { p { margin: 0; } } @container (height >= 50px) { p { font-size: 30px; } }
+</style>
+</head>
+<body>
+<div class="c" style="aspect-ratio: 4; width: 100px"><p>a</p></div>
+<div class="c" style="aspect-ratio: 1; width: 100px"><p>b</p></div>
+<div class="w" style="aspect-ratio: 4; width: 100px"><div style="height: 60px">c</div></div>
+<div class="c" style="aspect-ratio: 2; height: 60px"><p>d</p></div>
+</body>
+</html>

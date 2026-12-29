@@ -99,7 +99,7 @@ internal sealed class MediaQueryList
 /// <summary>One media feature in parentheses, as a test of the environment; null when it does not parse.</summary>
 internal static class MediaFeature
 {
-    private enum Op
+    internal enum Op
     {
         Equal,
         Less,
@@ -140,7 +140,7 @@ internal static class MediaFeature
         return m => lower(m) is { } a && high(m) is { } b ? a && b : null;
     }
 
-    private static Op Flip(Op op) =>
+    internal static Op Flip(Op op) =>
         op switch
         {
             Op.Less => Op.Greater,
@@ -150,7 +150,7 @@ internal static class MediaFeature
             _ => Op.Equal,
         };
 
-    private static Op? ReadOp(ConditionReader reader)
+    internal static Op? ReadOp(ConditionReader reader)
     {
         if (reader.Peek is not CssToken { Kind: CssTokenKind.Delim } delim)
             return null;

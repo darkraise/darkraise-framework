@@ -1,0 +1,20 @@
+{
+  "page": "units/container/em.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,216]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,200]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,300,200]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":[8,8,300,200]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]","box":[8,8,300,40],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[2]","box":[8,48,300,30],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[3]","box":[8,78,300,60],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[4]","box":[8,138,300,70],"lines":1}
+  ],
+  "probes": []
+}

@@ -1,0 +1,26 @@
+{
+  "page": "units/container/aligned.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,366]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,350]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,200,100]},
+    {"path":"/html[1]/body[1]/div[1]/b[1]","box":[8,50,96.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[8,113,200,100]},
+    {"path":"/html[1]/body[1]/div[2]/p[1]","box":[8,161,200,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]/p[2]","box":[8,187,200,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[3]","box":[8,218,200,30]},
+    {"path":"/html[1]/body[1]/div[3]/p[1]","box":[8,228,200,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[3]/p[2]","box":[8,254,200,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[4]","box":[8,253,200,0]},
+    {"path":"/html[1]/body[1]/div[4]/p[1]","box":[8,263,200,16],"lines":1},
+    {"path":"/html[1]/body[1]/button[1]","box":[8,258,200,100]},
+    {"path":"/html[1]/body[1]/button[1]/b[1]","box":[61.34,301,93.3,14],"lines":1}
+  ],
+  "probes": []
+}

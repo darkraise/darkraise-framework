@@ -1,4 +1,5 @@
 using System.Globalization;
+using Darkraise.Css.Cascade;
 using Darkraise.Css.Selectors;
 
 namespace Darkraise.Css.Values;
@@ -21,6 +22,13 @@ internal readonly record struct CssLengthContext(
 
     // The part of them that is the page's zoom.
     internal double Zoom { get; init; } = 1;
+
+    // The containers around the element; null for one in none, whose container units are those of the viewport.
+    internal ContainerUnits? Containers { get; init; }
+
+    internal double ContainerWidth => Containers?.Width ?? ViewportWidth;
+
+    internal double ContainerHeight => Containers?.Height ?? ViewportHeight;
 }
 
 /// <summary>
@@ -137,6 +145,10 @@ internal sealed class CssNumericLiteral(double value, CssUnit unit)
             CssUnit.Vh => Value * context.ViewportHeight / 100,
             CssUnit.Vmin => Value * Math.Min(context.ViewportWidth, context.ViewportHeight) / 100,
             CssUnit.Vmax => Value * Math.Max(context.ViewportWidth, context.ViewportHeight) / 100,
+            CssUnit.Cqw => Value * context.ContainerWidth / 100,
+            CssUnit.Cqh => Value * context.ContainerHeight / 100,
+            CssUnit.Cqmin => Value * Math.Min(context.ContainerWidth, context.ContainerHeight) / 100,
+            CssUnit.Cqmax => Value * Math.Max(context.ContainerWidth, context.ContainerHeight) / 100,
             _ => CssUnits.Canonical(Value, Unit).Value,
         };
 

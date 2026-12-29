@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The content of a container with a size stands where its height leaves it room</title>
+<style>
+body { margin: 8px; }
+div, button { container-type: size; height: 100px; width: 200px; margin: 5px 0; padding: 0; border: 0; }
+b { display: inline-block; } p { margin: 10px 0; }
+</style>
+</head>
+<body>
+<div style="align-content: center"><b>middle</b></div>
+<div style="align-content: end"><p>one</p><p>two</p></div>
+<div style="align-content: center; height: 30px"><p>one</p><p>two</p></div>
+<div style="align-content: center; height: auto"><p>one</p></div>
+<button style="display: block"><b>pressed</b></button>
+</body>
+</html>

@@ -651,7 +651,7 @@ public sealed class CssCascadeEngineTests
             """
             <style>
             a { color: red; flot: left; offset-path: none; break-after: auto; -moz-transform: none; transform: none; width: -5px }
-            @container (width > 1px) { a { color: blue } }
+            @position-try --a { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
             p::first-line { color: red }
@@ -671,7 +671,7 @@ public sealed class CssCascadeEngineTests
                 "Ignored IgnoredProperty break-after",
                 "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
-                "NotShown UnsupportedAtRule @container",
+                "NotShown UnsupportedAtRule @position-try",
                 "Ignored IgnoredAtRule @media print",
                 "Ignored IgnoredAtRule @page",
                 "NotShown UnsupportedSelector ::first-line",
