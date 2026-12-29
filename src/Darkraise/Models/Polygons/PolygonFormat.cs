@@ -234,8 +234,7 @@ public static class PolygonFormat
                          points to weights are then left out
           apart          true or false: whether every vertex of the model stays a point of its own until a step joins them. A
                          model's vertices lie apart along the borders of its pictures, so that its pieces are then those of
-                         the pictures and not of the shape; "weights" for those alone that the bones bend otherwise,
-                         as where two joints of a finger meet; false when missing: points on one place are one
+                         the pictures and not of the shape; false when missing, and points on one place are one
           leave          names of meshes of the model, or of their nodes, that stay out; none when missing
           points         three numbers a point: x, y, z
           sizes          the number of corners of each face

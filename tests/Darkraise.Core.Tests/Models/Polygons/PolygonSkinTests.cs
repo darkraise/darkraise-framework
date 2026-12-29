@@ -207,7 +207,6 @@ public sealed class PolygonSkinTests
 
         PolygonMesh apart = PolygonModel.Open(model, options: new PolygonModelOptions { Apart = true });
         PolygonMesh joined = PolygonModel.Open(model);
-        PolygonMesh byWeights = PolygonModel.Open(model, options: new PolygonModelOptions { ApartByWeights = true });
 
         apart.Check();
         Assert.Equal(6, apart.Points.Length);
@@ -217,11 +216,6 @@ public sealed class PolygonSkinTests
         Assert.Equal(4, joined.Points.Length);
         Assert.Equal(new JointInfluences(0, 1, 0, 0, new Vector4(.5f, .5f, 0, 0)), joined.Skin!.Weights.Span[1]);
         Assert.Equal(Whole(0), joined.Skin.Weights.Span[2]);
-
-        // The corner whose weights are the same on both sides is one point, the other stays two.
-        byWeights.Check();
-        Assert.Equal([0, 1, 2, 3, 4, 2], byWeights.Corners.ToArray());
-        Assert.Equal([Whole(0), Whole(0), Whole(0), Whole(1), Whole(1)], byWeights.Skin!.Weights.ToArray());
     }
 
     [Fact]

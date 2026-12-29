@@ -13,12 +13,6 @@ public sealed record PolygonModelOptions
     /// </summary>
     public bool Apart { get; init; }
 
-    /// <summary>
-    /// Whether vertices on one place stay points of their own where the bones bend them otherwise, as where two joints of a
-    /// finger meet. Without it such a point goes with the mean of their weights.
-    /// </summary>
-    public bool ApartByWeights { get; init; }
-
     /// <summary>The meshes of the model that stay out, each by the name of its node or its own.</summary>
     public IReadOnlyList<string> Leave { get; init; } = [];
 
