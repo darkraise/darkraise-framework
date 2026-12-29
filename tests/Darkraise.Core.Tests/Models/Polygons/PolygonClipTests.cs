@@ -270,13 +270,15 @@ public sealed class PolygonClipTests
     }
 
     [Fact]
-    public void AStop_IsHeard()
+    public void AStop_IsHeard_WhileTheClipsAreRead()
     {
+        // It comes when the clip's channels are looked through, after the faces.
         using var stop = new CancellationTokenSource();
-        stop.Cancel();
+        ModelAnimation step = Step();
+        ModelAnimation stopping = new() { Name = step.Name, Channels = new Stopping<AnimationChannel>(step.Channels, stop) };
 
         Assert.ThrowsAny<OperationCanceledException>(() =>
-            PolygonModel.Open(Model(Step()), "leg", null, new PolygonModelOptions { Clips = ["*"] }, stop.Token)
+            PolygonModel.Open(Model(stopping), "leg", null, new PolygonModelOptions { Clips = ["*"] }, stop.Token)
         );
     }
 

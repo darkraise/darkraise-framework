@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Text;
 using Darkraise.Imaging;
@@ -153,13 +154,59 @@ public sealed class ClipFileTests
     [Fact]
     public void ReadingTheSteps_HearsAStop()
     {
-        // The stop comes while the names of the steps are read, long after the mesh.
-        string steps = string.Join(", ", Enumerable.Repeat("""{ "do": "turn", "degrees": 1 }""", 64));
-        using var stop = new CancellationTokenSource();
-        stop.Cancel();
+        // The first step asks for a typed clip, and the stop comes with that: long after the mesh, before the second step.
+        const string Use = """{ "do": "animate", "use": "bob", "as": "a", "seconds": 1 }""";
+        using var folder = new TemporaryFolder();
+        string two = Written("two", $$"""{{Use}}, { "do": "check", "clip": "a" }""");
+        string one = Written("one", Use);
+        AnimateStep bob = PolygonMeshFile.ReadTyped(
+            """{ "seconds": 1, "keys": [{ "at": 0 }, { "at": 1 }] }"""u8.ToArray(),
+            "bob"
+        );
 
-        Assert.ThrowsAny<OperationCanceledException>(() => Read($"{Triangle}, \"steps\": [{steps}]", null, stop.Token));
-        Assert.Equal(64, Read($"{Triangle}, \"steps\": [{steps}]").Steps.Count);
+        Assert.Equal(2, PolygonMeshFile.Read(two, new Dictionary<string, AnimateStep> { ["bob"] = bob }).Steps.Count);
+        Assert.Single(Stopped(one).Steps);
+        Assert.ThrowsAny<OperationCanceledException>(() => Stopped(two));
+
+        string Written(string name, string steps)
+        {
+            File.WriteAllText(folder.Path(name + ".json"), $"{{ {Triangle}, {Bones}, \"steps\": [{steps}] }}");
+            return folder.Path(name + ".json");
+        }
+
+        PolygonMeshFile Stopped(string path)
+        {
+            using var stop = new CancellationTokenSource();
+            return PolygonMeshFile.Read(path, new Typed("bob", bob, stop), null, stop.Token);
+        }
+    }
+
+    /// <summary>One typed clip that asks for a stop once it is asked for.</summary>
+    private sealed class Typed(string name, AnimateStep clip, CancellationTokenSource stop)
+        : IReadOnlyDictionary<string, AnimateStep>
+    {
+        public IEnumerable<string> Keys => [name];
+
+        public IEnumerable<AnimateStep> Values => [clip];
+
+        public int Count => 1;
+
+        public AnimateStep this[string key] =>
+            TryGetValue(key, out AnimateStep? found) ? found : throw new KeyNotFoundException();
+
+        public bool ContainsKey(string key) => TryGetValue(key, out _);
+
+        public bool TryGetValue(string key, [MaybeNullWhen(false)] out AnimateStep value)
+        {
+            stop.Cancel();
+            value = key == name ? clip : null;
+            return value is not null;
+        }
+
+        public IEnumerator<KeyValuePair<string, AnimateStep>> GetEnumerator() =>
+            Keys.Zip(Values, KeyValuePair.Create).GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     [Fact]

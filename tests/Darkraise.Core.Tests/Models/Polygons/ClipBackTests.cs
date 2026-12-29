@@ -121,13 +121,19 @@ public sealed class ClipBackTests
     }
 
     [Fact]
-    public void AStop_IsHeard()
+    public void AStop_IsHeard_WhileTheClipsAreWritten()
     {
+        // The mesh is checked first, which looks at each clip once. The stop comes when the first one is written, and the second is
+        // not looked at any more.
         PolygonMesh mesh = Open(Model(Step()), "*");
         using var stop = new CancellationTokenSource();
-        stop.Cancel();
+        PolygonClip clip = mesh.Clips[0];
+        var first = new Stopping<PolygonMotion>(clip.Motions, stop, 2);
+        var second = new Stopping<PolygonMotion>(clip.Motions, stop, 2);
+        mesh = mesh.With(clips: [clip with { Motions = first }, clip with { Name = "wave", Motions = second }]);
 
         Assert.ThrowsAny<OperationCanceledException>(() => mesh.ToModel(stop.Token));
+        Assert.Equal(1, second.Looks);
     }
 
     [Fact]

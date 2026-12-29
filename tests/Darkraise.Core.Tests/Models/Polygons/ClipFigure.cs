@@ -193,3 +193,22 @@ internal static class ClipFigure
         return farthest;
     }
 }
+
+/// <summary>A list that asks for a stop once it is looked through, or looked through for the given time.</summary>
+internal sealed class Stopping<T>(IReadOnlyList<T> items, CancellationTokenSource stop, int time = 1) : IReadOnlyList<T>
+{
+    public T this[int index] => items[index];
+
+    public int Count => items.Count;
+
+    public int Looks { get; private set; }
+
+    public IEnumerator<T> GetEnumerator()
+    {
+        if (++Looks == time)
+            stop.Cancel();
+        return items.GetEnumerator();
+    }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}

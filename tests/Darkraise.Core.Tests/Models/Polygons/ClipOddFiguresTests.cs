@@ -143,7 +143,7 @@ public sealed class ClipOddFiguresTests
     {
         using var stop = new CancellationTokenSource();
         ClipSource source = new TwoLegs().Clip(10, (_, _) => null);
-        source = source with { Clip = source.Clip with { Motions = new Stopping(source.Clip.Motions, stop) } };
+        source = source with { Clip = source.Clip with { Motions = new Stopping<PolygonMotion>(source.Clip.Motions, stop) } };
         PolygonMesh mesh = TwoLegs.Mesh(new TwoLegs().Skin());
 
         Assert.ThrowsAny<OperationCanceledException>(() => new ClipStep(source, "walk", way).Run(mesh, null, stop.Token));
@@ -520,21 +520,4 @@ public sealed class ClipOddFiguresTests
             ],
             Weights = default,
         };
-
-    /// <summary>Motions that ask for a stop once they are looked through.</summary>
-    private sealed class Stopping(IReadOnlyList<PolygonMotion> motions, CancellationTokenSource stop)
-        : IReadOnlyList<PolygonMotion>
-    {
-        public PolygonMotion this[int index] => motions[index];
-
-        public int Count => motions.Count;
-
-        public IEnumerator<PolygonMotion> GetEnumerator()
-        {
-            stop.Cancel();
-            return motions.GetEnumerator();
-        }
-
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-    }
 }
