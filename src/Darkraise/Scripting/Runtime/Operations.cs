@@ -5,7 +5,7 @@ internal static class Operations
 {
     // Type conversion.
 
-    public static bool ToBoolean(JsValue value) =>
+    public static bool ToBoolean(in JsValue value) =>
         value.Tag switch
         {
             JsTag.Boolean => value.Number != 0,
@@ -94,6 +94,28 @@ internal static class Operations
         String,
     }
 
+    // Converts an operand while the other, converted before it, counts as held.
+    private static JsValue SecondToPrimitive(
+        Realm realm,
+        JsValue value,
+        in JsValue first,
+        PreferredType hint = PreferredType.Default
+    )
+    {
+        if (value.Tag != JsTag.Object)
+            return value;
+        int held = realm.Interpreter.HeldCount;
+        realm.Interpreter.Hold(first);
+        try
+        {
+            return ToPrimitive(realm, value, hint);
+        }
+        finally
+        {
+            realm.Interpreter.ReleaseTo(held);
+        }
+    }
+
     public static JsValue ToPrimitive(Realm realm, JsValue value, PreferredType hint = PreferredType.Default)
     {
         if (value.Tag != JsTag.Object)
@@ -110,7 +132,7 @@ internal static class Operations
                 PreferredType.String => "string",
                 _ => "default",
             };
-            JsValue result = function.Call(value, [hintName]);
+            JsValue result = function.CallHeld(value, [hintName]);
             if (result.IsObject)
                 throw JsException.Type("Cannot convert object to primitive value");
             return result;
@@ -127,7 +149,7 @@ internal static class Operations
         {
             if (obj.Get(name, value).ObjectOrNull is JsFunction method)
             {
-                JsValue result = method.Call(value, []);
+                JsValue result = method.CallHeld(value, []);
                 if (!result.IsObject)
                     return result;
             }
@@ -147,6 +169,19 @@ internal static class Operations
         return (int)(uint)truncated;
     }
 
+    // Whole numbers without the C library's slow loop; a zero keeps the dividend's sign.
+    public static double Remainder(double a, double b)
+    {
+        if (a is >= 0 and <= int.MaxValue && b is >= 1 and <= int.MaxValue)
+        {
+            int x = (int)a;
+            int y = (int)b;
+            if (x == a && y == b && !(a == 0 && double.IsNegative(a)))
+                return x % y;
+        }
+        return a % b;
+    }
+
     public static uint ToUint32(double value) => (uint)ToInt32(value);
 
     public static double ToIntegerOrInfinity(double value) =>
@@ -156,7 +191,7 @@ internal static class Operations
 
     // Equality.
 
-    public static bool StrictEquals(JsValue a, JsValue b)
+    public static bool StrictEquals(in JsValue a, in JsValue b)
     {
         if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
             return a.Number == b.Number;
@@ -238,7 +273,7 @@ internal static class Operations
         if (a.Tag == JsTag.String && b.Tag == JsTag.String)
             return Concat(a, b);
         a = ToPrimitive(realm, a);
-        b = ToPrimitive(realm, b);
+        b = SecondToPrimitive(realm, b, a);
         if (a.Tag == JsTag.String || b.Tag == JsTag.String)
             return Concat(ToStringValue(realm, a), ToStringValue(realm, b));
         return ToNumber(realm, a) + ToNumber(realm, b);
@@ -282,12 +317,12 @@ internal static class Operations
         if (leftFirst)
         {
             px = ToPrimitive(realm, a, PreferredType.Number);
-            py = ToPrimitive(realm, b, PreferredType.Number);
+            py = SecondToPrimitive(realm, b, px, PreferredType.Number);
         }
         else
         {
             py = ToPrimitive(realm, b, PreferredType.Number);
-            px = ToPrimitive(realm, a, PreferredType.Number);
+            px = SecondToPrimitive(realm, a, py, PreferredType.Number);
         }
         if (px.Tag == JsTag.String && py.Tag == JsTag.String)
         {

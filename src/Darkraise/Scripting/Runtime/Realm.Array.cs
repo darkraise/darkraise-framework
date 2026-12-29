@@ -73,7 +73,15 @@ internal sealed partial class Realm
         ArrayMethod("lastIndexOf", 1, LastIndexOf);
         ArrayMethod("map", 1, Map);
         ArrayMethod("pop", 0, Pop);
-        ArrayMethod("push", 1, Push);
+        Method(
+            ArrayPrototype,
+            "push",
+            1,
+            static (realm, self, arguments) =>
+                self.Ref is JsArray array && array.TrySplice(array.Length, 0, arguments) ? array.Length
+                : self.IsNullish ? throw JsException.Type("Array.prototype.push called on null or undefined")
+                : Push(realm, Operations.ToObject(realm, self), arguments)
+        );
         ArrayMethod("reduce", 1, static (realm, array, arguments) => Reduce(realm, array, arguments, right: false));
         ArrayMethod("reduceRight", 1, static (realm, array, arguments) => Reduce(realm, array, arguments, right: true));
         ArrayMethod("reverse", 0, Reverse);
@@ -492,8 +500,6 @@ internal sealed partial class Realm
 
     private static JsValue Push(Realm realm, JsObject array, ReadOnlySpan<JsValue> arguments)
     {
-        if (array is JsArray dense && dense.TrySplice(dense.Length, 0, arguments))
-            return dense.Length;
         long length = Operations.LengthOf(realm, array);
         CheckLength(length, arguments.Length);
         foreach (JsValue argument in arguments)

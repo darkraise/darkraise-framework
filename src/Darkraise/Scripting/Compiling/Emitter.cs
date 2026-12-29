@@ -96,6 +96,16 @@ internal sealed class Emitter
             label.Depth = Depth;
     }
 
+    // Takes out a value that is pushed and stored, by a jump to what follows.
+    public void Skip(int pc, OpCode push, OpCode store)
+    {
+        if ((OpCode)_code[pc] != push || (OpCode)_code[pc + 1] != store)
+            throw new InvalidOperationException($"No {push} and {store} at {pc}.");
+        _code[pc] = (int)OpCode.Jump;
+        _code[pc + 1] = pc + 3;
+        _code[pc + 2] = (int)OpCode.Nop;
+    }
+
     public int[] ToCode() => [.. _code];
 
     public int[] PositionPcs => [.. _positionPcs];

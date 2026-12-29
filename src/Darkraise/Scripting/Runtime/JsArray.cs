@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Scripting.Runtime;
 
 /// <summary>
@@ -67,7 +69,27 @@ internal sealed class JsArray : JsObject
             tracer.Visit(_dense[i]);
     }
 
+    // Whether an array keeps a key in its property map as any object does.
+    public static bool IsOrdinaryKey(in PropertyKey key) =>
+        key.Reference is not string name || (name.Length > 0 && name[0] is not (>= '0' and <= '9') && name != "length");
+
     // Fast paths for the interpreter: a present dense element.
+    public ref JsValue FindDense(double number)
+    {
+        int index = (int)number;
+        if (index == number && _dense is { } dense && (uint)index < (uint)_count && !dense[index].IsEmpty)
+            return ref dense[index];
+        return ref Unsafe.NullRef<JsValue>();
+    }
+
+    // A present dense element that may be assigned.
+    public ref JsValue FindWritable(double number)
+    {
+        if ((_elementFlags & PropertyFlags.Writable) == 0)
+            return ref Unsafe.NullRef<JsValue>();
+        return ref FindDense(number);
+    }
+
     public bool TryGetDense(uint index, out JsValue value)
     {
         if (_dense is not null && index < (uint)_count)
@@ -189,7 +211,7 @@ internal sealed class JsArray : JsObject
                     return true;
                 }
             }
-            bool plain = IsPlainData(descriptor, present);
+            bool plain = descriptor.IsPlainData(present);
             if (plain && (present || (Extensible && index < (ulong)_count + DenseGap)))
             {
                 if (!present)
@@ -256,22 +278,6 @@ internal sealed class JsArray : JsObject
             if (!_dense[i].IsEmpty)
                 yield return (uint)i;
         }
-    }
-
-    // A data definition that leaves a dense element writable, enumerable and configurable.
-    private static bool IsPlainData(in PropertyDescriptor descriptor, bool present)
-    {
-        DescriptorFields fields = descriptor.Fields;
-        if ((fields & (DescriptorFields.Get | DescriptorFields.Set)) != 0)
-            return false;
-        if ((fields & DescriptorFields.Writable) != 0 && !descriptor.Writable)
-            return false;
-        if ((fields & DescriptorFields.Enumerable) != 0 && !descriptor.Enumerable)
-            return false;
-        if ((fields & DescriptorFields.Configurable) != 0 && !descriptor.Configurable)
-            return false;
-        // A new element with an attribute left out would default it to false.
-        return present || (fields & DescriptorFields.Attributes) == DescriptorFields.Attributes;
     }
 
     private bool DefineLength(in PropertyDescriptor descriptor)

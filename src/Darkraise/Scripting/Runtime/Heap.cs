@@ -33,6 +33,7 @@ internal sealed class Heap(Realm realm)
     private static Heap? t_current;
 
     private readonly long _measureEvery = Math.Max(realm.Limits.MaxLiveBytes / 8, 1);
+    private readonly long _maxTaskBytes = realm.Limits.MaxTaskAllocation;
     private long _taskBytes;
     private long _unmeasuredBytes;
     private int _mark;
@@ -81,7 +82,7 @@ internal sealed class Heap(Realm realm)
     private void Count(long bytes)
     {
         _taskBytes += bytes;
-        if (_taskBytes > realm.Limits.MaxTaskAllocation)
+        if (_taskBytes > _maxTaskBytes)
         {
             throw new ScriptStoppedException(
                 ScriptErrorKind.Limit,

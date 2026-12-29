@@ -20,6 +20,25 @@ internal abstract class JsFunction(Realm realm, JsObject? prototype) : JsObject(
 
     public abstract JsValue Construct(ReadOnlySpan<JsValue> arguments, JsObject newTarget);
 
+    // Call of an accessor or a conversion, for code that may have the values to itself: an arrow function does not keep
+    // the object it is called on, nor one without a parameter its argument.
+    public JsValue CallHeld(JsValue thisValue, ReadOnlySpan<JsValue> arguments)
+    {
+        Interpreter interpreter = Realm.Interpreter;
+        int held = interpreter.HeldCount;
+        interpreter.Hold(thisValue);
+        foreach (ref readonly JsValue argument in arguments)
+            interpreter.Hold(argument);
+        try
+        {
+            return Call(thisValue, arguments);
+        }
+        finally
+        {
+            interpreter.ReleaseTo(held);
+        }
+    }
+
     // The length and name properties every function has, in V8's order.
     protected void AddLengthAndName(double length, JsValue name)
     {
@@ -31,6 +50,9 @@ internal abstract class JsFunction(Realm realm, JsObject? prototype) : JsObject(
 /// <summary>A function made from script: compiled code and the environment it closes over.</summary>
 internal sealed class ScriptFunction : JsFunction
 {
+    // Where the constructor below puts it, after the length and the name.
+    public const int PrototypeIndex = 2;
+
     public ScriptFunction(Realm realm, FunctionTemplate template, Environment? environment)
         : base(realm, realm.FunctionPrototypeFor(template))
     {
@@ -118,6 +140,9 @@ internal sealed class NativeFunction : JsFunction
     public ResumeMode? ResumesAsync { get; init; }
 
     public bool IsResumption => Resumes is not null || ResumesAsync is not null;
+
+    // What a call runs, for a function that neither passes the call on nor resumes a generator.
+    public NativeCall? Direct => IsForwarder || IsResumption ? null : _call;
 
     public override JsValue Call(JsValue thisValue, ReadOnlySpan<JsValue> arguments) =>
         Realm.Interpreter.CallNative(_call, thisValue, arguments);

@@ -284,6 +284,35 @@ public sealed class RecursionTests
         Assert.True(error is null or { Kind: ScriptErrorKind.Exception, Name: "TypeError" }, error?.ToString());
     }
 
+    // A thread's first question is answered by looking, also when nothing is asked for besides what .NET needs.
+    [Fact]
+    public void The_stack_is_checked_from_the_first_call()
+    {
+        Assert.InRange(OnSmallStack(() => Depth(0)), 1, 2 * StackSize / 8192);
+
+        static unsafe int Depth(int depth)
+        {
+            if (!NativeStack.Has(0))
+                return depth;
+            byte* used = stackalloc byte[8192];
+            used[0] = (byte)depth;
+            return Depth(depth + 1) + (used[0] - (byte)depth);
+        }
+    }
+
+    // Callbacks that only compute are called without the interpreter's loop, and nest no deeper for it.
+    [Fact]
+    public void Recursion_through_a_hot_callback_ends_in_a_range_error()
+    {
+        List<string> lines = OnSmallStack(() =>
+            Js.Lines(
+                "var n = 0; const o = { get x() { return n++ < 0 || [1].map(f)[0]; } }; const f = () => o.x;"
+                    + "for (let i = 0; i < 100; i++) try { n = 0; f(); } catch (e) { if (i === 99) console.log(e.name, n > 20 && n <= 64); }"
+            )
+        );
+        Assert.Equal(["RangeError true"], lines);
+    }
+
     private static T OnSmallStack<T>(Func<T> run)
     {
         T result = default!;

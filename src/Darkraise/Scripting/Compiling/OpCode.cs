@@ -31,6 +31,7 @@ internal enum OpCode
     StoreLocal, // [register] value →
     LoadLocalChecked, // [register, key] → value
     StoreLocalChecked, // [register, key] value →
+    StepLocal, // [register, key, step] adds 1 or -1 to a binding, in its dead zone too when key is not -1
     LoadEnv, // [hops, slot] → value
     StoreEnv, // [hops, slot] value →
     LoadEnvChecked, // [hops, slot, key] → value

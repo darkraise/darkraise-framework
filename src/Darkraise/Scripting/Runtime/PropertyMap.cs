@@ -13,7 +13,8 @@ internal sealed class PropertyMap
 
     // The map itself, a slot, and a slot's entry in the index.
     private const int MapBytes = 56 + Heap.HeaderBytes;
-    private const int SlotBytes = 56;
+    private const int SlotBytes = 40;
+    private const int AccessorBytes = 32;
     private const int IndexBytes = 40;
 
     private Slot[] _slots;
@@ -31,11 +32,35 @@ internal sealed class PropertyMap
     {
         public PropertyKey Key;
         public JsValue Value;
-        public JsObject? Getter;
-        public JsObject? Setter;
         public PropertyFlags Flags;
         public bool Removed;
+
+        // Kept in the value's place, which no accessor property has, so that the many slots of data stay small.
+        public JsObject? Getter
+        {
+            readonly get => (Value.Ref as Accessors)?.Getter;
+            set => SetAccessors(value, Setter);
+        }
+
+        public JsObject? Setter
+        {
+            readonly get => (Value.Ref as Accessors)?.Setter;
+            set => SetAccessors(Getter, value);
+        }
+
+        private void SetAccessors(JsObject? getter, JsObject? setter)
+        {
+            if (getter is null && setter is null)
+            {
+                Value = default;
+                return;
+            }
+            Heap.Allocate(AccessorBytes);
+            Value = JsValue.Internal(new Accessors(getter, setter));
+        }
     }
+
+    private sealed record Accessors(JsObject? Getter, JsObject? Setter);
 
     public int Count => _count - _removed;
 
@@ -52,13 +77,33 @@ internal sealed class PropertyMap
             Heap.StepText(text.Length);
         if (_index is not null)
             return _index.TryGetValue(key, out int found) ? found : -1;
-        for (int i = 0; i < _count; i++)
+        ReadOnlySpan<Slot> slots = _slots.AsSpan(0, _count);
+        for (int i = 0; i < slots.Length; i++)
         {
-            ref Slot slot = ref _slots[i];
-            if (!slot.Removed && slot.Key.Equals(key))
+            if (ReferenceEquals(slots[i].Key.Reference, key.Reference))
+                return i;
+        }
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (!slots[i].Removed && slots[i].Key.Equals(key))
                 return i;
         }
         return -1;
+    }
+
+    // Find for one place in the code, which mostly meets objects made alike: the hint is where the key was the last time
+    // and is looked at first. The place then keeps the map's own copy of the key, which needs no comparing.
+    public int Find(ref PropertyKey key, ref int hint)
+    {
+        if ((uint)hint < (uint)_count && ReferenceEquals(_slots[hint].Key.Reference, key.Reference))
+            return hint;
+        int index = Find(key);
+        if (index >= 0)
+        {
+            hint = index;
+            key = _slots[index].Key;
+        }
+        return index;
     }
 
     public ref Slot At(int index) => ref _slots[index];
@@ -68,14 +113,14 @@ internal sealed class PropertyMap
         if (_count == _slots.Length)
             Grow();
         int index = _count++;
-        _slots[index] = new Slot
-        {
-            Key = key,
-            Value = value,
-            Getter = getter,
-            Setter = setter,
-            Flags = flags,
-        };
+        ref Slot slot = ref _slots[index];
+        slot.Key = key;
+        slot.Value = value;
+        slot.Flags = flags;
+        if (getter is not null)
+            slot.Getter = getter;
+        if (setter is not null)
+            slot.Setter = setter;
         if (!key.IsSymbol && key.Name.Length > 0 && key.Name[0] is >= '0' and <= '9')
             HasIndexKeys = true;
         if (_index is not null)
@@ -115,9 +160,14 @@ internal sealed class PropertyMap
             // The short keys of a small map are names in the script; other keys are often made by it.
             if (_index is not null || slot.Key.Text?.Length > HeapTracer.SharedStringLength)
                 tracer.VisitReference(slot.Key.Reference);
-            tracer.Visit(slot.Value);
-            tracer.Visit(slot.Getter);
-            tracer.Visit(slot.Setter);
+            if (slot.Value.Ref is Accessors accessors)
+            {
+                tracer.Add(AccessorBytes);
+                tracer.Visit(accessors.Getter);
+                tracer.Visit(accessors.Setter);
+            }
+            else
+                tracer.Visit(slot.Value);
         }
     }
 

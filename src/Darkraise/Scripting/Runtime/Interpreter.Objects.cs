@@ -15,9 +15,9 @@ internal sealed partial class Interpreter
 
     // Calls what is not itself a script's function: gives the frame to enter when a script's function is behind `call`,
     // `apply` or a binding, else the built-in's result.
-    private Frame? CallOther(
-        JsValue callee,
-        JsValue thisValue,
+    internal Frame? CallOther(
+        in JsValue callee,
+        in JsValue self,
         ReadOnlySpan<JsValue> arguments,
         FunctionTemplate t,
         int text,
@@ -26,6 +26,8 @@ internal sealed partial class Interpreter
     {
         if (callee.ObjectOrNull is not JsFunction function)
             throw JsException.Type($"{TextAt(t, text)} is not a function");
+        // The result may take the callee's place.
+        JsValue thisValue = self;
         result = default;
         if (function.IsForwarder)
         {
@@ -40,13 +42,21 @@ internal sealed partial class Interpreter
             {
                 Frame? frame = Resume(generator, mode, value, Delivery.Result, out JsValue last);
                 if (frame is null)
+                {
                     result = _realm.IteratorResult(last, done: true);
+                    Step();
+                }
                 return frame;
             }
             if (native.ResumesAsync is { } asyncMode && thisValue.ObjectOrNull is JsAsyncGenerator asyncGenerator)
+            {
+                Step();
                 return Request(asyncGenerator, asyncMode, value, out result);
+            }
         }
         result = function.Call(thisValue, arguments);
+        // What a built-in did may ask for a check, and no jump back need follow.
+        Step();
         return null;
     }
 
@@ -253,7 +263,7 @@ internal sealed partial class Interpreter
                 if ((slot.Flags & PropertyFlags.Accessor) == 0)
                     return slot.Value;
                 return slot.Getter is JsFunction getter
-                    ? getter.Call(target, [])
+                    ? getter.CallHeld(target, [])
                     : throw JsException.Type($"'{name.Text}' was defined without a getter");
             }
         }
@@ -275,7 +285,7 @@ internal sealed partial class Interpreter
                 {
                     if (slot.Setter is not JsFunction setter)
                         throw JsException.Type($"'{name.Text}' was defined without a setter");
-                    setter.Call(target, [value]);
+                    setter.CallHeld(target, [value]);
                     return;
                 }
                 if ((slot.Flags & PropertyFlags.Writable) == 0)
@@ -306,7 +316,7 @@ internal sealed partial class Interpreter
 
     // Patterns and spreads.
 
-    private static IteratorRecord IteratorAt(JsValue[] s, int register) => (IteratorRecord)s[register].Ref!;
+    internal static IteratorRecord IteratorAt(JsValue[] s, int register) => (IteratorRecord)s[register].Ref!;
 
     private void Spread(JsArray array, JsValue iterable, string? text, IterableUse use) =>
         AppendAll(array, IteratorRecord.From(_realm, iterable, text, use));

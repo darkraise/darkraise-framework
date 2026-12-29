@@ -122,6 +122,21 @@ internal struct PropertyDescriptor
 
     public readonly bool Configurable => (Flags & PropertyFlags.Configurable) != 0;
 
+    // A data definition that leaves a property writable, enumerable and configurable, which it is when it is present.
+    public readonly bool IsPlainData(bool isPresent)
+    {
+        if ((Fields & (DescriptorFields.Get | DescriptorFields.Set)) != 0)
+            return false;
+        if ((Fields & DescriptorFields.Writable) != 0 && !Writable)
+            return false;
+        if ((Fields & DescriptorFields.Enumerable) != 0 && !Enumerable)
+            return false;
+        if ((Fields & DescriptorFields.Configurable) != 0 && !Configurable)
+            return false;
+        // A new one with an attribute left out would default it to false.
+        return isPresent || (Fields & DescriptorFields.Attributes) == DescriptorFields.Attributes;
+    }
+
     public static PropertyDescriptor Data(JsValue value, PropertyFlags flags = PropertyFlags.Default) =>
         new()
         {

@@ -152,12 +152,6 @@ internal sealed partial class Realm
 
     // Global bindings.
 
-    private sealed class GlobalLexical(bool isConst)
-    {
-        public JsValue Value = JsValue.Empty;
-        public readonly bool IsConst = isConst;
-    }
-
     // GlobalDeclarationInstantiation: refuses a name declared twice across scripts, then makes the bindings. A refusal
     // is placed at the script's start, since no code of it runs.
     public void DeclareGlobals(ProgramCode program, SourcePosition at)
@@ -232,6 +226,11 @@ internal sealed partial class Realm
         return null;
     }
 
+    // Only grows, so a name that was not among them is looked for again when it changed.
+    public int LexicalCount => _lexicals.Count;
+
+    public GlobalLexical? FindLexical(string name) => _lexicals.GetValueOrDefault(name);
+
     public JsValue GetGlobal(string name, JsObject[]? scope = null)
     {
         if (ScopeOf(scope, name) is { } holder)
@@ -305,5 +304,12 @@ internal sealed partial class Realm
 
     // What a built-in constructor's object inherits from: the prototype of new.target, so a class can extend it.
     public static JsObject PrototypeFor(JsObject? newTarget, JsObject fallback) =>
-        newTarget?.Get("prototype").ObjectOrNull ?? fallback;
+        newTarget?.GetAt(ScriptFunction.PrototypeIndex, "prototype").ObjectOrNull ?? fallback;
+}
+
+/// <summary>A global <c>let</c>, <c>const</c> or class: it is never removed.</summary>
+internal sealed class GlobalLexical(bool isConst)
+{
+    public JsValue Value = JsValue.Empty;
+    public readonly bool IsConst = isConst;
 }

@@ -1,4 +1,5 @@
 using Darkraise.Scripting.Runtime;
+using Darkraise.Scripting.Runtime.Trees;
 
 namespace Darkraise.Scripting.Compiling;
 
@@ -47,11 +48,31 @@ internal sealed class FunctionTemplate
     // The frame keeps every argument, for `arguments` or a rest parameter.
     public bool NeedsArguments { get; init; }
 
+    // A call of it needs nothing but a frame with its parameters.
+    public bool IsPlain => _isPlain ??= !NeedsArguments && !IsClassConstructor && !IsAsync && !IsGenerator;
+
+    private bool? _isPlain;
+
+    // The calls and repeated loops the interpreter ran, and the blocks that run it instead once those were many.
+    public int Heat;
+    public FunctionTree? Tree;
+
     public required int[] Code { get; init; }
 
     public required JsValue[] Constants { get; init; }
 
-    public required PropertyKey[] Keys { get; init; }
+    public required PropertyKey[] Keys
+    {
+        get;
+        init
+        {
+            field = value;
+            KeySites = new KeySite[value.Length];
+        }
+    }
+
+    // What the last use of each key found, for the next one.
+    public KeySite[] KeySites { get; private init; } = [];
 
     public required FunctionTemplate[] Functions { get; init; }
 
@@ -71,6 +92,46 @@ internal sealed class FunctionTemplate
         if (index < 0)
             index = ~index - 1;
         return new SourcePosition(Source, index < 0 ? SourceStart : PositionOffsets[index]);
+    }
+}
+
+/// <summary>Where a function's name or property key was found the last time.</summary>
+internal struct KeySite
+{
+    // The key's slot in the property map that had it.
+    public int Slot;
+
+    // The global let, const or class of that name: once there is one, no other binding hides it.
+    public GlobalLexical? Lexical;
+
+    // How many of those there were when the name was looked for among them.
+    public int LexicalCount;
+
+    // For objects of one layout, held by its number so that the code keeps no layout alive: the property's index, on the object or that many prototypes up, where it stays until one
+    // of those changes.
+    public long Layout;
+    public int Index;
+    public int Hops;
+    public long Inheritance;
+
+    // The layout objects had before the key was added to them, as long as no prototype has a say in it.
+    public long Before;
+    public long AddedAt;
+
+    public void Remember(ObjectLayout? layout, int index, int hops, long inheritance)
+    {
+        if (layout is null)
+            return;
+        Layout = layout.Id;
+        Index = index;
+        Hops = hops;
+        Inheritance = inheritance;
+    }
+
+    public void RememberAdded(ObjectLayout before, long inheritance)
+    {
+        Before = before.Id;
+        AddedAt = inheritance;
     }
 }
 

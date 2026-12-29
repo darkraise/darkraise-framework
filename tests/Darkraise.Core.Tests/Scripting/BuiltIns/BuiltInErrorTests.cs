@@ -58,4 +58,13 @@ public sealed class BuiltInErrorTests
         ScriptError error = Js.Error("const rows = [{ n: 1 }, null];\nrows.map((row) =>\n  row.n);");
         Assert.Equal(("TypeError", 3, 7), (error.Name, error.Line, error.Column));
     }
+
+    [Fact]
+    public void An_error_inside_a_callback_called_often_is_placed_there()
+    {
+        ScriptError error = Js.Error(
+            "const rows = Array.from({ length: 200 }, (_, n) => n < 199 ? { n } : null);\nrows.map((row) =>\n  row.n);"
+        );
+        Assert.Equal(("TypeError", 3, 7), (error.Name, error.Line, error.Column));
+    }
 }
