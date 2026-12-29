@@ -839,7 +839,7 @@ internal static class DeclarationReader
         return new DeclarationBlock(items);
     }
 
-    // Small capitals and widths, which stay in the computed style though no text is drawn with them.
+    // Widths and the kinds of capitals but small ones, which stay in the computed style though no text is drawn with them.
     private static void ReportUndrawn(
         IReadOnlyList<CssPropertyValue> values,
         CssSourcePosition position,
@@ -853,7 +853,7 @@ internal static class DeclarationReader
                 property.Name is "font-variant-caps" or "font-stretch"
                 && value
                     is not (
-                        CssKeyword { Name: "normal" }
+                        CssKeyword { Name: "normal" or "small-caps" or "all-small-caps" }
                         or CssKeyword { IsCssWide: true }
                         or CssNumericLiteral { Value: 100, Unit: CssUnit.Percent }
                     )

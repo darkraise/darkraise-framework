@@ -1001,9 +1001,14 @@ internal static class TableLayout
         {
             if (cell.RowSpan != 1)
                 continue;
-            float needed = cell.Baseline is { } baseline
-                ? baselines[cell.Row]!.Value - baseline + cell.Box.Height
-                : cell.Box.Height;
+            LayoutBox box = cell.Box;
+            float needed = box.Height;
+            // Moved down to the baseline, a cell needs room for its content, not for the height it asks for.
+            if (cell.Baseline is { } baseline)
+            {
+                float filled = box.ContentTop + box.ContentExtent + box.Padding.Bottom + box.Border.Bottom;
+                needed = Math.Max(needed, baselines[cell.Row]!.Value - baseline + filled);
+            }
             heights[cell.Row] = Math.Max(heights[cell.Row], needed);
         }
         own = [.. heights];

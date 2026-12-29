@@ -8,6 +8,8 @@ internal static class BoxStyles
 {
     internal static readonly CssProperty Display = P("display");
     internal static readonly CssProperty Position = P("position");
+    internal static readonly CssProperty Float = P("float");
+    internal static readonly CssProperty Clear = P("clear");
     internal static readonly CssProperty Width = P("width");
     internal static readonly CssProperty Height = P("height");
     internal static readonly CssProperty MinWidth = P("min-width");
@@ -126,6 +128,25 @@ internal static class BoxStyles
             _ => "top",
         };
     }
+
+    // The side a box floats to; None for one in flow. Whether it is one that can float is the box tree's to say.
+    internal static FloatSides FloatSide(this ComputedStyle style) =>
+        style.Keyword(Float) switch
+        {
+            "left" or "inline-start" => FloatSides.Left,
+            "right" or "inline-end" => FloatSides.Right,
+            _ => FloatSides.None,
+        };
+
+    // The floats a box goes below.
+    internal static FloatSides ClearedSides(this ComputedStyle style) =>
+        style.Keyword(Clear) switch
+        {
+            "left" or "inline-start" => FloatSides.Left,
+            "right" or "inline-end" => FloatSides.Right,
+            "both" => FloatSides.Both,
+            _ => FloatSides.None,
+        };
 
     // How much of a line's free width lies before a form field's text.
     internal static float FieldAlign(this ComputedStyle style) =>

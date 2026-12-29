@@ -100,6 +100,25 @@ public sealed class LayoutBudgetTests
         Assert.True(runs.Sum(run => run.Text.Length) > words.Length * 1.8);
     }
 
+    // Four times the floats may take at most about four times the work, however they lie.
+    [Theory]
+    [InlineData("<i style='float:left;width:9px;height:9px'></i>", "text")]
+    [InlineData("<i style='float:left;width:9px;height:9px'></i>a ", "")]
+    [InlineData("<i style='float:left;width:390px;height:9px'></i><i style='float:right;width:390px;height:9px'></i>", "text")]
+    [InlineData(
+        "<i style='float:left;clear:left;width:9px;height:99px'></i><i style='float:right;width:300px;height:9px'></i>",
+        "a b"
+    )]
+    [InlineData("<i style='float:left;width:200px;height:1px'></i><p style='overflow:hidden;width:300px'>a</p>", "")]
+    [InlineData("<div style='margin:1px'><i style='float:left;width:9px;height:9px'></i></div>", "text")]
+    [InlineData("<div><i style='float:left;width:9px;height:9px'></i> </div>", "")]
+    public void The_work_for_floats_grows_with_their_number(string part, string end)
+    {
+        long few = StepsOf(Repeat(part, 200) + end);
+        long many = StepsOf(Repeat(part, 800) + end);
+        Assert.InRange(many, few, few * 6);
+    }
+
     [Theory]
     [InlineData("box-shadow", "0 0 1px red")]
     [InlineData("text-shadow", "0 0 1px red")]

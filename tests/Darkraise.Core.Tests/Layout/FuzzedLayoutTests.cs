@@ -248,7 +248,27 @@ public sealed class FuzzedLayoutTests
     )]
     public void Preserved_white_space_keeps_stray_cells_apart(string html, string expected) => MatchesChrome(html, expected);
 
-    private static void MatchesChrome(string html, string expected)
+    [Theory]
+    [InlineData(
+        "<table><tr><td style='height:42px;padding:0;vertical-align:baseline'>x<td style='padding:11px;vertical-align:baseline'>x</table>",
+        "0 0 800 46, 0 0 60.03 46, 2 2 56.03 42, 2 2 56.03 42, 2 2 16.02 42, 20.02 2 38.02 42"
+    )]
+    [InlineData(
+        "<table><tr><td style='padding:0;height:50px;vertical-align:baseline'><td style='padding:11px;vertical-align:baseline'>x</table>",
+        "0 0 800 54, 0 0 44.02 54, 2 2 40.02 50, 2 2 40.02 50, 2 2 0 50, 4 2 38.02 50"
+    )]
+    [InlineData(
+        "<table><tr><td style='height:42px;padding:0;vertical-align:baseline'>x<br>x<br>x<td style='padding:11px;vertical-align:baseline'>x</table>",
+        "0 0 800 63, 0 0 60.03 63, 2 2 56.03 59, 2 2 56.03 59, 2 2 16.02 59, 18.02 13 0 16, 18.02 29 0 16, 20.02 2 38.02 59"
+    )]
+    [InlineData(
+        "<div style='display:table-cell;height:26px;border-bottom:3px solid'></div><div style='display:table-cell;padding-bottom:9px'>x</div>",
+        "0 0 800 29, 0 0 0 29, 0 0 16.02 29"
+    )]
+    public void Only_the_content_of_a_cell_counts_below_the_baseline(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    internal static void MatchesChrome(string html, string expected)
     {
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
             "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>" + html,

@@ -58,8 +58,9 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
   value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
-  other prefixed name is unknown. Text looks the same whatever `font-variant-caps`, `font-stretch`, `font-variant-numeric`,
-  `font-variant-ligatures` and `font-feature-settings` say; of these only small capitals and widths are reported.
+  other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`; its
+  other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
+  `font-variant-ligatures` and `font-feature-settings` say.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
 - Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
   units as these), fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()` and `clamp()` fold what they can (a
