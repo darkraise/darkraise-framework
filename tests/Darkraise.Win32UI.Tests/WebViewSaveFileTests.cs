@@ -16,6 +16,7 @@ public sealed class WebViewSaveFileTests : IDisposable
     private readonly List<string> _asked = [];
     private readonly List<string> _failures = [];
     private string? _path;
+    private int _keysWaiting;
     private Func<KeyCode, bool> _isPressed = _ => false;
 
     public WebViewSaveFileTests()
@@ -57,6 +58,7 @@ public sealed class WebViewSaveFileTests : IDisposable
                 return _path;
             },
             TellFailure = _failures.Add,
+            DeliverKeys = () => _keysWaiting-- > 0,
             IsPressed = key => _isPressed(key),
             KeyWait = TimeSpan.FromMilliseconds(100),
         };
@@ -95,6 +97,16 @@ public sealed class WebViewSaveFileTests : IDisposable
         Save("page.txt", "bytes");
         Assert.Single(_asked);
         Assert.True(asks >= 4);
+    }
+
+    // A key let go while the page was busy has left its repeats in the queue.
+    [Fact]
+    public void The_dialog_waits_until_no_key_message_is_left()
+    {
+        _keysWaiting = 3;
+        Save("page.txt", "bytes");
+        Assert.Single(_asked);
+        Assert.Equal(-1, _keysWaiting);
     }
 
     [Fact]

@@ -60,12 +60,14 @@ internal sealed class WebViewHost : IWebHost
 
     internal TimeSpan KeyWait { get; set; } = TimeSpan.FromSeconds(3);
 
+    internal Func<bool> DeliverKeys { get; set; } = KeyMessages.Deliver;
+
     // A page can have a file saved while the user holds Enter down: the key's repeats would answer the dialog, so it opens
-    // once the key is up, and not at all for one that stays down.
+    // once the key is up and its messages have gone to the page, and not at all for one that stays down.
     private bool AreKeysReleased()
     {
         long start = Stopwatch.GetTimestamp();
-        while (IsPressed(KeyCode.Enter) || IsPressed(KeyCode.Space))
+        while (DeliverKeys() || IsPressed(KeyCode.Enter) || IsPressed(KeyCode.Space))
         {
             if (Stopwatch.GetElapsedTime(start) > KeyWait)
                 return false;
