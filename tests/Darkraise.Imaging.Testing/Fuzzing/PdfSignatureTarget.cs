@@ -104,7 +104,8 @@ public static class PdfSignatureTarget
 
         using PdfDocument signed = Open(output.ToArray(), cancellationToken);
         PdfSignature[] all = [.. signed.GetSignatures(cancellationToken)];
-        if (signed.IsRepaired || all.Length != before + 1)
+        // A damaged file is written anew and not added to, and what it called a signature may be another object too.
+        if (signed.IsRepaired || (document.IsRepaired ? all.Length == 0 : all.Length != before + 1))
             throw new InvalidOperationException($"Of {before} signatures and a new one {all.Length} are there.");
         PdfSignatureReport[] reports = [.. all.Select(one => Check(one, cancellationToken))];
         if (reports.Count(one => one.Coverage == PdfSignatureCoverage.File && one.Status == PdfSignatureStatus.Intact) != 1)
