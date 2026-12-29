@@ -45,7 +45,7 @@ internal sealed class Frame
     public Edge? Next;
 
     // The frame of the last call this one made, kept for the next call of the same function: it holds no more than its
-    // function, environment and `this`, and Interpreter.Trace drops it. Busy from when a call takes it until that ends.
+    // function, environment and `this`, and Trace drops it. Busy from when a call takes it until that ends.
     public Frame? Idle;
     public bool IsBusy;
 
@@ -158,6 +158,8 @@ internal sealed class Frame
 
     public void Trace(HeapTracer tracer)
     {
+        // Not counted, so let go of: a frame that waits is measured here too.
+        Idle = null;
         tracer.Add(FrameBytes + HandlersBytes + (Slots.Length + (Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
         tracer.Visit(Function);
         tracer.Visit(Template.Source.TemplateTexts);
@@ -257,10 +259,7 @@ internal sealed partial class Interpreter(Realm realm)
     public void Trace(HeapTracer tracer)
     {
         for (Frame? f = _current; f is not null; f = f.Caller)
-        {
-            f.Idle = null;
             f.Trace(tracer);
-        }
     }
 
     // Continues an async function past its await, with the awaited promise's result, as a promise job.
@@ -284,6 +283,8 @@ internal sealed partial class Interpreter(Realm realm)
     public JsValue Call(ScriptFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments)
     {
         Frame frame = NewFrame(function, thisValue, arguments, null);
+        if (function.Template.Tree?.Whole is { } whole)
+            return CallWhole(frame, whole);
         JsValue result = Run(frame);
         EndFrame(frame, _current);
         return result;
@@ -425,6 +426,9 @@ internal sealed partial class Interpreter(Realm realm)
     {
         if (caller is null || frame.Slots.Length > MaxEndedSlots || !frame.TryRest())
         {
+            // In one place only: the frames any call may take are cleared for whoever takes them.
+            if (caller?.Idle == frame)
+                caller.Idle = null;
             Recycle(frame);
             return;
         }
@@ -447,12 +451,27 @@ internal sealed partial class Interpreter(Realm realm)
         ended.Count++;
     }
 
+    // The frame to enter when `new` meets a script's function, else the object a built-in made.
+    internal Frame? Construct(in JsValue value, ReadOnlySpan<JsValue> arguments, FunctionTemplate t, int text, out JsValue result)
+    {
+        JsFunction constructor = ConstructorAt(value, t, text);
+        // The result may take the constructor's place.
+        result = default;
+        if (constructor is BoundFunction bound)
+            constructor = bound.Forward(ref arguments);
+        if (constructor is ScriptFunction function)
+            return NewConstructFrame(function, arguments, function);
+        result = constructor.Construct(arguments, constructor);
+        Step();
+        return null;
+    }
+
     private Frame NewConstructFrame(ScriptFunction function, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
     {
         // A derived constructor's `this` is what super() returns.
         JsValue self = function.Template.IsDerivedConstructor
             ? JsValue.Empty
-            : new JsObject(Realm.PrototypeFor(newTarget, function.Realm.ObjectPrototype)).AsValue();
+            : JsObject.Create(Realm.PrototypeFor(newTarget, function.Realm.ObjectPrototype)).AsValue();
         Frame frame = NewFrame(function, self, arguments, newTarget);
         frame.IsConstruct = true;
         return frame;
@@ -460,7 +479,7 @@ internal sealed partial class Interpreter(Realm realm)
 
     private JsValue Run(Frame entry)
     {
-        if (_reentry >= MaxNativeReentry || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (_reentry >= MaxNativeReentry || !NativeStack.Has(0))
         {
             _frames--;
             throw JsException.Range("Maximum call stack size exceeded");
@@ -524,17 +543,23 @@ internal sealed partial class Interpreter(Realm realm)
         Uncaught,
     }
 
+    // Makes the error a built-in threw, where the frame is.
+    private void Place(JsException exception, Frame f)
+    {
+        _realm.Materialize(exception);
+        // What the frame ran, as a return counts it.
+        _budget -= f.Pc;
+        if (!exception.Position.IsKnown)
+            exception.Position = f.Template.PositionAt(f.Pc);
+    }
+
     // Finds the nearest handler for a script exception, from the current frame out to the loop's entry frame. An async
     // function the exception leaves rejects its promise, which its caller receives.
     private Unwound Unwind(JsException exception, Frame entry, out JsValue result)
     {
         result = JsValue.Undefined;
-        _realm.Materialize(exception);
         Frame f = _current!;
-        // What the frame ran, as a return counts it.
-        _budget -= f.Pc;
-        if (!exception.Position.IsKnown)
-            exception.Position = f.Template.PositionAt(f.Pc);
+        Place(exception, f);
         while (true)
         {
             if (f.HandlerCount > 0)
@@ -1702,16 +1727,10 @@ internal sealed partial class Interpreter(Realm realm)
                 int text = code[pc + 1];
                 pc += 2;
                 sp -= count + 1;
-                JsFunction constructor = ConstructorAt(s[sp], t, text);
-                ReadOnlySpan<JsValue> arguments = s.AsSpan(sp + 1, count);
-                if (constructor is BoundFunction bound)
-                    constructor = bound.Forward(ref arguments);
-                if (constructor is ScriptFunction function)
-                {
-                    callee = NewConstructFrame(function, arguments, function);
+                callee = Construct(s[sp], s.AsSpan(sp + 1, count), t, text, out s[sp]);
+                if (callee is not null)
                     return pc;
-                }
-                s[sp++] = constructor.Construct(arguments, constructor);
+                sp++;
                 break;
             }
             case OpCode.NewSpread:
@@ -1868,7 +1887,7 @@ internal sealed partial class Interpreter(Realm realm)
 
             // Objects.
             case OpCode.NewObject:
-                s[sp++] = new JsObject(realm.ObjectPrototype).AsValue();
+                s[sp++] = JsObject.Create(realm.ObjectPrototype).AsValue();
                 break;
             case OpCode.NewArray:
             {
@@ -1933,7 +1952,7 @@ internal sealed partial class Interpreter(Realm realm)
         value = Operations.ToNumber(_realm, value) + step;
     }
 
-    private static void DefineField(JsObject obj, in PropertyKey key, in JsValue value)
+    internal static void DefineField(JsObject obj, in PropertyKey key, in JsValue value)
     {
         if (!obj.TryCreate(key, value))
             obj.CreateDataProperty(key, value);
@@ -1985,6 +2004,15 @@ internal sealed partial class Interpreter(Realm realm)
             JsValue.Copy(lexical.Value, out result);
             return;
         }
+        if (t.Source.Scope is null && site.Lexical is null && site.LexicalCount == _realm.LexicalCount)
+        {
+            ref JsValue known = ref _realm.GlobalObject.FindAt(site.Slot, t.Keys[index]);
+            if (!Unsafe.IsNullRef(ref known))
+            {
+                JsValue.Copy(known, out result);
+                return;
+            }
+        }
         string name = t.Keys[index].Name;
         if (t.Source.Scope is null)
         {
@@ -1995,10 +2023,10 @@ internal sealed partial class Interpreter(Realm realm)
             }
             if (site.Lexical is null)
             {
-                ref PropertyMap.Slot slot = ref _realm.GlobalObject.FindData(ref t.Keys[index], ref site.Slot);
-                if (!Unsafe.IsNullRef(ref slot))
+                ref JsValue found = ref _realm.GlobalObject.FindData(ref t.Keys[index], ref site);
+                if (!Unsafe.IsNullRef(ref found))
                 {
-                    JsValue.Copy(slot.Value, out result);
+                    JsValue.Copy(found, out result);
                     return;
                 }
             }
@@ -2019,10 +2047,10 @@ internal sealed partial class Interpreter(Realm realm)
                 JsValue.Write(out target, (double)array.Length);
                 return;
             }
-            ref PropertyMap.Slot slot = ref obj.FindData(ref key, ref t.KeySites[index].Slot);
-            if (!Unsafe.IsNullRef(ref slot))
+            ref JsValue found = ref obj.FindData(ref key, ref t.KeySites[index]);
+            if (!Unsafe.IsNullRef(ref found))
             {
-                JsValue.Copy(slot.Value, out target);
+                JsValue.Copy(found, out target);
                 return;
             }
             target = obj.Get(key, target);
@@ -2035,7 +2063,7 @@ internal sealed partial class Interpreter(Realm realm)
     internal void SetNamed(FunctionTemplate t, int index, in JsValue target, in JsValue value)
     {
         ref PropertyKey key = ref t.Keys[index];
-        if (target.Tag == JsTag.Object && target.AsObject.TrySetOwn(ref key, ref t.KeySites[index].Slot, value))
+        if (target.Tag == JsTag.Object && target.AsObject.TrySetOwn(ref key, ref t.KeySites[index], value))
             return;
         Operations.SetValue(_realm, target, key, value, t.Strict);
         Step();

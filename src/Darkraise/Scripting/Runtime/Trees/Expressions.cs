@@ -150,10 +150,10 @@ internal sealed class NamedExpr<TObject>(FunctionTemplate t, TObject target, int
         ref JsValue from = ref target.Get(vm, f, s, ref place);
         if (from.Tag == JsTag.Object && !_isLength)
         {
-            ref PropertyMap.Slot slot = ref from.AsObject.FindData(ref t.Keys[key], ref t.KeySites[key].Slot);
-            if (!Unsafe.IsNullRef(ref slot))
+            ref JsValue found = ref from.AsObject.FindData(ref t.Keys[key], ref t.KeySites[key]);
+            if (!Unsafe.IsNullRef(ref found))
             {
-                JsValue.Copy(slot.Value, out result);
+                JsValue.Copy(found, out result);
                 return;
             }
         }
@@ -174,9 +174,9 @@ internal sealed class NamedExpr<TObject>(FunctionTemplate t, TObject target, int
             }
             else
             {
-                ref PropertyMap.Slot slot = ref from.AsObject.FindData(ref t.Keys[key], ref t.KeySites[key].Slot);
-                if (!Unsafe.IsNullRef(ref slot))
-                    return vm.NumberOf(slot.Value);
+                ref JsValue found = ref from.AsObject.FindData(ref t.Keys[key], ref t.KeySites[key]);
+                if (!Unsafe.IsNullRef(ref found))
+                    return vm.NumberOf(found);
             }
         }
         f.Pc = pc;
@@ -387,6 +387,69 @@ internal sealed class LooseEqualityExpr(Expr left, Expr right, bool equal, int p
         right.Eval(vm, f, s, out JsValue b);
         f.Pc = pc;
         return Operations.LooseEquals(vm.Realm, a, b) == equal;
+    }
+}
+
+/// <summary>An object literal's plain properties: with distinct names, the object is made with all of them at once.</summary>
+internal sealed class ObjectExpr(FunctionTemplate t, int pc) : Expr
+{
+    private readonly List<Expr> _values = [];
+    private readonly List<int> _keys = [];
+    private ObjectLayout? _layout;
+
+    public bool TryAdd(int key, Expr value)
+    {
+        if (_keys.Count == ObjectLayout.MaxCount || !ObjectLayout.Takes(t.Keys[key]) || _keys.Contains(key))
+            return false;
+        _keys.Add(key);
+        _values.Add(value);
+        return true;
+    }
+
+    public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
+    {
+        JsObject prototype = vm.Realm.ObjectPrototype;
+        int count = _values.Count;
+        if (count == 0)
+        {
+            f.Pc = pc;
+            result = JsObject.Create(prototype).AsValue();
+            return;
+        }
+        Heap.Allocate(Heap.HeaderBytes + (long)count * Heap.ValueBytes);
+        var values = new JsValue[count];
+        for (int i = 0; i < values.Length; i++)
+            _values[i].Eval(vm, f, s, out values[i]);
+        f.Pc = pc;
+        if ((_layout ??= FindLayout(prototype)) is { } layout)
+        {
+            result = new JsObject(prototype, layout, values).AsValue();
+            return;
+        }
+        JsObject made = JsObject.Create(prototype);
+        for (int i = 0; i < values.Length; i++)
+            made.Add(t.Keys[_keys[i]], values[i]);
+        result = made.AsValue();
+    }
+
+    private ObjectLayout? FindLayout(JsObject prototype)
+    {
+        ObjectLayout? layout = prototype.EmptyLayout;
+        foreach (int key in _keys)
+            layout = layout?.With(t.Keys[key]);
+        return layout;
+    }
+}
+
+internal sealed class ArrayExpr(Expr[] elements, int pc) : Expr
+{
+    public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
+    {
+        JsValue[] values = elements.Length == 0 ? [] : new JsValue[elements.Length];
+        for (int i = 0; i < elements.Length; i++)
+            elements[i].Eval(vm, f, s, out values[i]);
+        f.Pc = pc;
+        result = new JsArray(vm.Realm.ArrayPrototype, values).AsValue();
     }
 }
 

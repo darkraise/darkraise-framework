@@ -211,7 +211,7 @@ internal sealed class JsArray : JsObject
                     return true;
                 }
             }
-            bool plain = IsPlainData(descriptor, present);
+            bool plain = descriptor.IsPlainData(present);
             if (plain && (present || (Extensible && index < (ulong)_count + DenseGap)))
             {
                 if (!present)
@@ -278,22 +278,6 @@ internal sealed class JsArray : JsObject
             if (!_dense[i].IsEmpty)
                 yield return (uint)i;
         }
-    }
-
-    // A data definition that leaves a dense element writable, enumerable and configurable.
-    private static bool IsPlainData(in PropertyDescriptor descriptor, bool present)
-    {
-        DescriptorFields fields = descriptor.Fields;
-        if ((fields & (DescriptorFields.Get | DescriptorFields.Set)) != 0)
-            return false;
-        if ((fields & DescriptorFields.Writable) != 0 && !descriptor.Writable)
-            return false;
-        if ((fields & DescriptorFields.Enumerable) != 0 && !descriptor.Enumerable)
-            return false;
-        if ((fields & DescriptorFields.Configurable) != 0 && !descriptor.Configurable)
-            return false;
-        // A new element with an attribute left out would default it to false.
-        return present || (fields & DescriptorFields.Attributes) == DescriptorFields.Attributes;
     }
 
     private bool DefineLength(in PropertyDescriptor descriptor)

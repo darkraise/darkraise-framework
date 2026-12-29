@@ -72,6 +72,21 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   defined on (where `super.x` starts), `NativeFunction` a built-in. Calls from script to script, `new` and `super()`
   push heap frames in one dispatch loop; a built-in, a getter or a script's iterator calling back into script nests the
   loop. Errors come from `JsException`, pending until the interpreter places them.
+- A function called or repeated 64 times runs on, not instruction by instruction, but as blocks (`Runtime/Trees`):
+  `BlockBuilder` makes a `Block` of expression nodes and steps from the instructions at a place, when the function first gets
+  there (`FunctionTree`). Between two blocks everything is in the frame's slots exactly where the instructions would have
+  it, so exceptions, `finally`, limits and suspensions have one implementation, and an instruction without a node of its own
+  is run by the interpreter from within the block (`InstructionStep`, `InstructionEnding`). `async` functions and generators
+  stay with the instructions. A function that is one block, such as `(a, b) => a - b`, is computed without entering the
+  loop, also from a built-in (`CallWhole`). To test the blocks, set `Interpreter.HotFrom` to 1 and run the suite: every
+  function then runs on them from its first call.
+- A plain object whose properties are all writable, enumerable and configurable, 16 at most, holds an `ObjectLayout` (the
+  keys, shared by the objects made alike under one prototype) and an array of values; anything else gives it a
+  `PropertyMap` of its own. A place in the code (`KeySite`) remembers the layout it met and where the value was, on the object or a
+  prototype. A change of a prototype other than to a value raises `JsObject.s_inheritance`, which ends what was remembered:
+  code that adds, removes or redefines a property calls `NoteChange`.
+- A frame that returned rests with its caller (`Frame.Idle`) for the next call of the same function. It holds nothing of
+  the call, and a heap walk lets go of it.
 - A string joined from others is a `JsRope`: it keeps its parts until something reads its text, so a page built with
   `html += row` copies each row once. A built-in iterator (`JsIterator`) is stepped directly, without result objects,
   while its `next` is the built-in one.

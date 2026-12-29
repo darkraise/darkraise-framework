@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Darkraise.Scripting.Compiling;
 
 namespace Darkraise.Scripting.Runtime;
 
@@ -7,24 +8,136 @@ namespace Darkraise.Scripting.Runtime;
 /// string wrappers) override the own-property operations; <see cref="Get(in PropertyKey, JsValue)"/>,
 /// <see cref="Set"/> and <see cref="HasProperty"/> walk the prototype chain through them.
 /// </summary>
-internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
+internal class JsObject : HeapItem
 {
     // An index in a list, then its key: a string of up to ten digits.
     private const int IndexKeyBytes = 2 * sizeof(uint) + Heap.HeaderBytes + 20;
 
-    private PropertyMap? _properties;
+    // Raised when an object that others inherit from changes in anything but its values: what a place in the code found on
+    // a prototype, or found none to have, holds until then. Shared by all engines, whose changes only make each other
+    // look again.
+    private static long s_inheritance;
 
-    // Private fields, methods and accessors, which no operation on properties sees.
-    private PropertyMap? _privates;
+    // With a layout the values of its keys, else the property map, if any.
+    private ObjectLayout? _layout;
+    private object? _store;
+    private Extras? _extras;
 
-    public JsObject? Prototype { get; private set; } = prototype;
+    private sealed class Extras
+    {
+        // Private fields, methods and accessors, which no operation on properties sees.
+        public PropertyMap? Privates;
 
-    public bool Extensible { get; set; } = true;
+        // Of the objects that have this one as their prototype.
+        public ObjectLayout? Empty;
+    }
+
+    public JsObject(JsObject? prototype)
+        : base(Heap.ObjectBytes)
+    {
+        Prototype = prototype;
+        if (prototype is { IsPrototype: false })
+            prototype.IsPrototype = true;
+    }
+
+    // An object with the values of a layout under that prototype.
+    public JsObject(JsObject prototype, ObjectLayout layout, JsValue[] values)
+        : this(prototype)
+    {
+        _layout = layout;
+        _store = values;
+    }
+
+    // An object without properties, ready for those the code that makes it gives it.
+    public static JsObject Create(JsObject prototype) => new(prototype, prototype.EmptyLayout, []);
+
+    public JsObject? Prototype { get; private set; }
+
+    private bool IsPrototype { get; set; }
+
+    // An object that takes no more properties has a map.
+    public bool Extensible
+    {
+        get;
+        set
+        {
+            if (!value)
+                LeaveLayout();
+            field = value;
+        }
+    } = true;
 
     // Object.prototype's prototype cannot be set.
     public bool HasFixedPrototype { get; init; }
 
-    public PropertyMap Properties => _properties ??= new PropertyMap();
+    private JsValue[] Values => Unsafe.As<JsValue[]>(_store!);
+
+    // Null while the object has a layout or no property.
+    private PropertyMap? Map => _layout is null ? Unsafe.As<PropertyMap?>(_store) : null;
+
+    // The map to add to or change.
+    private PropertyMap Properties
+    {
+        get
+        {
+            LeaveLayout();
+            _store ??= new PropertyMap();
+            return Unsafe.As<PropertyMap>(_store);
+        }
+    }
+
+    private void LeaveLayout()
+    {
+        if (_layout is not { } layout)
+            return;
+        var map = new PropertyMap();
+        for (int i = 0; i < layout.Count; i++)
+            map.Add(layout.Keys[i], Values[i], null, null, PropertyFlags.Default);
+        _layout = null;
+        _store = map;
+    }
+
+    // The empty layout of the objects that inherit from this one.
+    public ObjectLayout EmptyLayout => (_extras ??= new Extras()).Empty ??= new ObjectLayout();
+
+    // Adds a plain property the object does not have to its layout; false leaves it to the map.
+    private bool TryAddShared(in PropertyKey key, in JsValue value)
+    {
+        if (_layout is null && (_store is not null || GetType() != typeof(JsObject) || Prototype is null || !Extensible))
+            return false;
+        if ((_layout ?? Prototype!.EmptyLayout).With(key) is not { } next)
+            return false;
+        Append(next, value);
+        return true;
+    }
+
+    private void Append(ObjectLayout next, in JsValue value)
+    {
+        int index = next.Count - 1;
+        JsValue[] values;
+        if (index == 0)
+        {
+            // What a layout without keys has is an empty array shared by all.
+            int capacity = next.Capacity;
+            Heap.Allocate(Heap.HeaderBytes + (long)capacity * Heap.ValueBytes);
+            _store = values = new JsValue[capacity];
+        }
+        else if (index == (values = Values).Length)
+        {
+            Heap.Allocate(Heap.HeaderBytes + 2L * index * Heap.ValueBytes);
+            Array.Resize(ref values, 2 * index);
+            _store = values;
+        }
+        JsValue.Copy(value, out values[index]);
+        _layout = next;
+        NoteChange();
+    }
+
+    private void NoteChange()
+    {
+        if (IsPrototype)
+            Interlocked.Increment(ref s_inheritance);
+    }
 
     // The tag Object.prototype.toString shows when the object has no Symbol.toStringTag.
     public virtual string Class => "Object";
@@ -37,35 +150,54 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
     {
         tracer.Add(Heap.ObjectBytes);
         tracer.Visit(Prototype);
-        _properties?.Trace(tracer);
-        _privates?.Trace(tracer);
+        if (_layout is { } layout)
+        {
+            JsValue[] values = Values;
+            tracer.Add(Heap.HeaderBytes + (long)values.Length * Heap.ValueBytes);
+            for (int i = 0; i < layout.Count; i++)
+                tracer.Visit(values[i]);
+        }
+        else
+            Map?.Trace(tracer);
+        if (_extras is null)
+            return;
+        _extras.Privates?.Trace(tracer);
+        tracer.Add(_extras.Empty?.Bytes ?? 0);
     }
 
     // Private elements.
 
-    public bool HasPrivate(PrivateName name) => _privates?.Find(name) >= 0;
+    public bool HasPrivate(PrivateName name) => _extras?.Privates?.Find(name) >= 0;
 
     // The element's slot; a null reference when the object has none of that name.
     public ref PropertyMap.Slot FindPrivate(PrivateName name)
     {
-        int index = _privates?.Find(name) ?? -1;
-        return ref index < 0 ? ref Unsafe.NullRef<PropertyMap.Slot>() : ref _privates!.At(index);
+        PropertyMap? privates = _extras?.Privates;
+        int index = privates?.Find(name) ?? -1;
+        return ref index < 0 ? ref Unsafe.NullRef<PropertyMap.Slot>() : ref privates!.At(index);
     }
 
     public void AddPrivate(PrivateName name, JsValue value, JsObject? getter, JsObject? setter, PropertyFlags flags) =>
-        (_privates ??= new PropertyMap()).Add(name, value, getter, setter, flags);
+        ((_extras ??= new Extras()).Privates ??= new PropertyMap()).Add(name, value, getter, setter, flags);
 
     // Own properties.
 
     public virtual bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor)
     {
-        int index = _properties?.Find(key) ?? -1;
+        if (_layout is { } layout)
+        {
+            int place = layout.Find(key);
+            descriptor = place < 0 ? default : new PropertyDescriptor { Flags = PropertyFlags.Default, Value = Values[place] };
+            return place >= 0;
+        }
+        PropertyMap? map = Map;
+        int index = map?.Find(key) ?? -1;
         if (index < 0)
         {
             descriptor = default;
             return false;
         }
-        ref PropertyMap.Slot slot = ref _properties!.At(index);
+        ref PropertyMap.Slot slot = ref map!.At(index);
         descriptor = new PropertyDescriptor { Flags = slot.Flags };
         if (descriptor.IsAccessor)
             (descriptor.Getter, descriptor.Setter) = (slot.Getter, slot.Setter);
@@ -77,7 +209,22 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
     // ValidateAndApplyPropertyDescriptor over the ordinary own properties.
     public virtual bool DefineOwnProperty(in PropertyKey key, in PropertyDescriptor descriptor)
     {
-        int index = _properties?.Find(key) ?? -1;
+        if (_layout is { } layout && layout.Find(key) is >= 0 and var place && descriptor.IsPlainData(isPresent: true))
+        {
+            if ((descriptor.Fields & DescriptorFields.Value) != 0)
+                Values[place] = descriptor.Value;
+            return true;
+        }
+        if (
+            _layout is null == _store is null
+            && _layout?.Find(key) is null or < 0
+            && descriptor.IsPlainData(isPresent: false)
+            && TryAddShared(key, descriptor.Value)
+        )
+            return true;
+        NoteChange();
+        PropertyMap map = Properties;
+        int index = map.Find(key);
         if (index < 0)
         {
             if (!Extensible)
@@ -86,27 +233,25 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
             PropertyFlags flags = descriptor.Flags & ~PropertyFlags.Accessor;
             if (accessor)
                 flags = (flags & ~PropertyFlags.Writable) | PropertyFlags.Accessor;
-            Properties.Add(
-                key,
-                accessor ? default : descriptor.Value,
-                descriptor.Getter,
-                descriptor.Setter,
-                Masked(descriptor, flags)
-            );
+            map.Add(key, accessor ? default : descriptor.Value, descriptor.Getter, descriptor.Setter, Masked(descriptor, flags));
             return true;
         }
-        ref PropertyMap.Slot slot = ref _properties!.At(index);
+        ref PropertyMap.Slot slot = ref map.At(index);
         return Apply(ref slot, descriptor);
     }
 
     public virtual bool Delete(in PropertyKey key)
     {
-        int index = _properties?.Find(key) ?? -1;
+        if (_layout?.Find(key) < 0 || _store is null)
+            return true;
+        PropertyMap map = Properties;
+        int index = map.Find(key);
         if (index < 0)
             return true;
-        if ((_properties!.At(index).Flags & PropertyFlags.Configurable) == 0)
+        if ((map.At(index).Flags & PropertyFlags.Configurable) == 0)
             return false;
-        _properties.Remove(key);
+        map.Remove(key);
+        NoteChange();
         return true;
     }
 
@@ -126,7 +271,12 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
             if (ReferenceEquals(p, this))
                 return false;
         }
+        // Its layout is one of the old prototype's objects.
+        LeaveLayout();
         Prototype = prototype;
+        if (prototype is not null)
+            prototype.IsPrototype = true;
+        NoteChange();
         return true;
     }
 
@@ -134,12 +284,13 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
     public virtual void Restrict(bool freeze)
     {
         Extensible = false;
-        if (_properties is null)
+        if (Map is not { } map)
             return;
-        Heap.Step(_properties.SlotCount);
-        for (int i = 0; i < _properties.SlotCount; i++)
+        NoteChange();
+        Heap.Step(map.SlotCount);
+        for (int i = 0; i < map.SlotCount; i++)
         {
-            ref PropertyMap.Slot slot = ref _properties.At(i);
+            ref PropertyMap.Slot slot = ref map.At(i);
             slot.Flags &=
                 freeze && (slot.Flags & PropertyFlags.Accessor) == 0 ? PropertyFlags.Enumerable : ~PropertyFlags.Configurable;
         }
@@ -150,12 +301,12 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
     {
         if (Extensible)
             return false;
-        if (_properties is null)
+        if (Map is not { } map)
             return true;
-        Heap.Step(_properties.SlotCount);
-        for (int i = 0; i < _properties.SlotCount; i++)
+        Heap.Step(map.SlotCount);
+        for (int i = 0; i < map.SlotCount; i++)
         {
-            ref PropertyMap.Slot slot = ref _properties.At(i);
+            ref PropertyMap.Slot slot = ref map.At(i);
             if (!slot.Removed && (slot.Flags & (frozen ? PropertyFlags.Hidden : PropertyFlags.Configurable)) != 0)
                 return false;
         }
@@ -163,7 +314,7 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
     }
 
     // Whether the object may have properties an array index names, for an array whose prototypes include it.
-    public virtual bool MayHaveIndices => _properties?.HasIndexKeys == true;
+    public virtual bool MayHaveIndices => Map?.HasIndexKeys == true;
 
     protected bool InheritsIndices
     {
@@ -180,11 +331,19 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
     }
 
     // Adds a property known to be absent, as built-ins and literals do.
-    public void Add(in PropertyKey key, JsValue value, PropertyFlags flags = PropertyFlags.Default) =>
+    public void Add(in PropertyKey key, JsValue value, PropertyFlags flags = PropertyFlags.Default)
+    {
+        if (flags == PropertyFlags.Default && TryAddShared(key, value))
+            return;
         Properties.Add(key, value, null, null, flags);
+        NoteChange();
+    }
 
-    public void AddAccessor(in PropertyKey key, JsObject? getter, JsObject? setter, PropertyFlags flags) =>
+    public void AddAccessor(in PropertyKey key, JsObject? getter, JsObject? setter, PropertyFlags flags)
+    {
         Properties.Add(key, default, getter, setter, (flags & ~PropertyFlags.Writable) | PropertyFlags.Accessor);
+        NoteChange();
+    }
 
     // Inherited operations.
 
@@ -202,67 +361,152 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
     private bool IsOrdinary =>
         GetType() == typeof(JsObject) || GetType() == typeof(ScriptFunction) || GetType() == typeof(NativeFunction);
 
-    // Get for one place in the code (PropertyMap.Find with a hint): the slot of a data property, or a null reference when
-    // only Get can tell.
-    public ref PropertyMap.Slot FindData(ref PropertyKey key, ref int hint)
+    // Get for one place in the code, which mostly meets objects made alike: where a data property's value is, or a null
+    // reference when only Get can tell.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref JsValue FindData(ref PropertyKey key, ref KeySite site)
+    {
+        if (_layout is { } layout && layout == site.Layout && site.Hops == 0)
+            return ref Values[site.Index];
+        return ref FindDataFrom(ref key, ref site);
+    }
+
+    private ref JsValue FindDataFrom(ref PropertyKey key, ref KeySite site)
     {
         JsObject? o = this;
+        if (_layout is { } layout)
+        {
+            if (layout == site.Layout && site.Inheritance == s_inheritance)
+            {
+                for (int i = site.Hops; i > 0; i--)
+                    o = o!.Prototype;
+                return ref o!._layout is null ? ref o.Map!.At(site.Index).Value : ref o.Values[site.Index];
+            }
+        }
         for (int hops = 0; o is not null && hops < 16; hops++, o = o.Prototype)
         {
             if (!o.IsOrdinary && !(o is JsArray && JsArray.IsOrdinaryKey(key)))
                 break;
-            if (o._properties is not { } map)
+            int index;
+            if (o._layout is { } own)
+            {
+                index = own.Find(key);
+                if (index < 0)
+                    continue;
+                key = own.Keys[index];
+                site.Remember(_layout, index, hops, s_inheritance);
+                return ref o.Values[index];
+            }
+            if (o.Map is not { } map)
                 continue;
-            int index = map.Find(ref key, ref hint);
+            index = map.Find(ref key, ref site.Slot);
             if (index < 0)
                 continue;
             ref PropertyMap.Slot slot = ref map.At(index);
             if ((slot.Flags & PropertyFlags.Accessor) != 0)
                 break;
-            return ref slot;
+            site.Remember(_layout, index, hops, s_inheritance);
+            return ref slot.Value;
         }
-        return ref Unsafe.NullRef<PropertyMap.Slot>();
+        return ref Unsafe.NullRef<JsValue>();
     }
 
-    // Creates a property as a literal's or a class's code does, when nothing but the property map is concerned; false
+    // Creates a property as a literal's or a class's code does, when nothing but its own properties is concerned; false
     // leaves it to CreateDataProperty.
     public bool TryCreate(in PropertyKey key, in JsValue value)
     {
-        if (!IsOrdinary || !Extensible || _properties?.Find(key) >= 0)
+        if (!IsOrdinary || !Extensible || (_layout is { } layout ? layout.Find(key) : Map?.Find(key)) >= 0)
             return false;
-        Properties.Add(key, value, null, null, PropertyFlags.Default);
+        Add(key, value);
         return true;
     }
 
     // Assigns to an own property that takes any value, or creates it when no object on the prototype chain has a say in
     // it; false leaves it to Set.
-    public bool TrySetOwn(ref PropertyKey key, ref int hint, in JsValue value)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TrySetOwn(ref PropertyKey key, ref KeySite site, in JsValue value)
+    {
+        if (_layout is { } layout)
+        {
+            if (layout == site.Layout && site.Hops == 0)
+            {
+                JsValue.Copy(value, out Values[site.Index]);
+                return true;
+            }
+            if (layout == site.Before && site.AddedAt == s_inheritance)
+            {
+                Append(site.After!, value);
+                return true;
+            }
+        }
+        return TrySetOwnSlow(ref key, ref site, value);
+    }
+
+    private bool TrySetOwnSlow(ref PropertyKey key, ref KeySite site, in JsValue value)
     {
         if (!IsOrdinary)
             return false;
-        int index = _properties?.Find(ref key, ref hint) ?? -1;
-        if (index < 0)
+        if (_layout is { } layout && layout.Find(key) is >= 0 and var place)
         {
-            if (!Extensible)
-                return false;
-            JsObject? o = Prototype;
-            for (int hops = 0; o is not null; hops++, o = o.Prototype)
-            {
-                if (hops == 16 || !o.IsOrdinary || o._properties?.Find(key) >= 0)
-                    return false;
-            }
-            // Where the next object made here will have it.
-            hint = Properties.Add(key, value, null, null, PropertyFlags.Default);
+            key = layout.Keys[place];
+            site.Remember(layout, place, 0, s_inheritance);
+            JsValue.Copy(value, out Values[place]);
             return true;
         }
-        ref PropertyMap.Slot slot = ref _properties!.At(index);
+        PropertyMap? map = Map;
+        int index = map?.Find(ref key, ref site.Slot) ?? -1;
+        if (index < 0)
+            return TryAddOwn(ref key, ref site, value);
+        ref PropertyMap.Slot slot = ref map!.At(index);
         if ((slot.Flags & (PropertyFlags.Accessor | PropertyFlags.Writable)) != PropertyFlags.Writable)
             return false;
         JsValue.Copy(value, out slot.Value);
         return true;
     }
 
+    private bool TryAddOwn(ref PropertyKey key, ref KeySite site, in JsValue value)
+    {
+        if (!Extensible)
+            return false;
+        JsObject? o = Prototype;
+        for (int hops = 0; o is not null; hops++, o = o.Prototype)
+        {
+            if (hops == 16 || !o.IsOrdinary || (o._layout is { } inherited ? inherited.Find(key) : o.Map?.Find(key)) >= 0)
+                return false;
+        }
+        ObjectLayout? before = _layout;
+        if (TryAddShared(key, value))
+        {
+            if (before is not null)
+                site.RememberAdded(before, _layout!, s_inheritance);
+            return true;
+        }
+        // Where the next object made here will have it.
+        site.Slot = Properties.Add(key, value, null, null, PropertyFlags.Default);
+        NoteChange();
+        return true;
+    }
+
     public JsValue Get(in PropertyKey key) => Get(key, AsValue());
+
+    // Get of a property mostly found at a known place of the map.
+    public JsValue GetAt(int index, in PropertyKey key)
+    {
+        ref JsValue value = ref FindAt(index, key);
+        return Unsafe.IsNullRef(ref value) ? Get(key) : value;
+    }
+
+    // The value of a data property if it is at that place of the map, else a null reference.
+    public ref JsValue FindAt(int index, in PropertyKey key)
+    {
+        if (IsOrdinary && Map is { } map && (uint)index < (uint)map.SlotCount)
+        {
+            ref PropertyMap.Slot slot = ref map.At(index);
+            if (ReferenceEquals(slot.Key.Reference, key.Reference) && (slot.Flags & PropertyFlags.Accessor) == 0)
+                return ref slot.Value;
+        }
+        return ref Unsafe.NullRef<JsValue>();
+    }
 
     public JsValue Get(in PropertyKey key, JsValue receiver)
     {
@@ -332,11 +576,14 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
     // Orders the ordinary keys with an exotic object's own index keys (ascending) and leading strings first.
     protected void OrderKeys(List<PropertyKey> keys, IEnumerable<uint> exoticIndices, string[]? leadingStrings)
     {
-        int count = _properties?.Count ?? 0;
-        Heap.Step(_properties?.SlotCount ?? 0);
+        PropertyMap? map = Map;
+        int count = _layout?.Count ?? map?.Count ?? 0;
+        Heap.Step(_layout?.Count ?? map?.SlotCount ?? 0);
         Heap.Allocate(2L * count * IntPtr.Size);
         var all = new List<PropertyKey>(count);
-        _properties?.CollectKeys(all);
+        if (_layout is not null)
+            all.AddRange(_layout.Keys);
+        map?.CollectKeys(all);
         List<uint>? indices = null;
         foreach (uint index in exoticIndices)
         {
@@ -344,7 +591,7 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
             Heap.Allocate(IndexKeyBytes);
             (indices ??= []).Add(index);
         }
-        if (_properties?.HasIndexKeys == true)
+        if (map?.HasIndexKeys == true)
         {
             foreach (PropertyKey key in all)
             {

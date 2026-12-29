@@ -244,4 +244,94 @@ public sealed class HotFunctionTests
         Assert.Null(result.Error);
         Assert.Equal("300000", result.Value.ToString());
     }
+
+    // The same function rests with its caller after one call and does not after the next: its frame is then taken by a
+    // function of the same size, and by that one only.
+    [Fact]
+    public void A_frame_that_cannot_rest_is_used_once() =>
+        Assert.Equal(
+            "ok",
+            Js.Value(
+                """
+                const f = (deep, a, b) => { if (deep) { try { return a + b; } finally { a = 0; } } return a - b; };
+                const wide = (a, b, c, d, e, g, h) => { let i = a, j = b, k = c, l = d, m = e; return i + j + k + l + m + g + h; };
+                const down = (n, a, b) => { if (n === 0) throw new Error('end'); const r = down(n - 1, a + 1, b); return r + n; };
+                const add = (n, a, b) => n === 0 ? a : add(n - 1, a + 1, b) + 1;
+                const run = i => {
+                    if (f(false, 5, i) !== 5 - i || f(true, 5, i) !== 5 + i) return 'f at ' + i;
+                    if (wide(1, 2, 3, 4, 5, 6, i) !== 21 + i) return 'wide at ' + i;
+                    try { down(20, i, 1); return 'no error at ' + i; } catch (e) { if (e.message !== 'end') return e.message; }
+                    if (add(20, i, 1) !== 40 + i) return 'add at ' + i;
+                    return '';
+                };
+                let result = 'ok';
+                for (let i = 0; i < 500; i++) { const bad = run(i); if (bad) { result = bad; break; } }
+                result
+                """
+            )
+        );
+
+    // A generator that waits keeps the frame of its last call only until memory is measured, when it is not counted.
+    [Fact]
+    public void A_waiting_generator_holds_no_ended_call()
+    {
+        var engine = new ScriptEngine(
+            new ScriptEngineOptions
+            {
+                Limits = new ScriptLimits
+                {
+                    TaskTimeout = TimeSpan.FromMinutes(1),
+                    MaxLiveBytes = 12L * 1024 * 1024,
+                    MaxTaskAllocation = 4096L * 1024 * 1024,
+                },
+            }
+        );
+
+        ScriptResult result = engine.Evaluate(
+            "const kept = []; const make = () => { const a = new Array(100000).fill(1); return () => a.length; };"
+                + "function* g() { yield make()(); yield 1; }"
+                + "let s = 0; for (let i = 0; i < 80; i++) { const it = g(); s += it.next().value; kept.push(it); } s"
+        );
+
+        Assert.Null(result.Error);
+        Assert.Equal("8000000", result.Value.ToString());
+    }
+
+    // Objects made alike share their keys, and a place in the code remembers where it found one: what changes that has
+    // to be seen at the next read or write.
+    [Theory]
+    [InlineData(
+        "const p = { x: 1 }, m = { __proto__: p }, o = { __proto__: m }; o.a = 0; const get = () => o.x; for (let i = 0; i < 200; i++) get(); const r = [get()]; m.x = 2; r.push(get()); o.x = 3; r.push(get()); delete o.x; delete m.x; r.push(get()); Object.defineProperty(p, 'x', { get: () => 4 }); r.push(get()); String(r)",
+        "1,2,3,1,4"
+    )]
+    [InlineData(
+        "class A { constructor() { this.a = 1; this.b = 2; } } const make = () => new A(); for (let i = 0; i < 200; i++) make(); let seen = 0; Object.defineProperty(A.prototype, 'b', { set(v) { seen = v; }, configurable: true }); const o = make(); String([Object.keys(o), seen])",
+        "a,2"
+    )]
+    [InlineData(
+        "class A { constructor() { this.a = 1; this.b = 2; } } const make = () => new A(); for (let i = 0; i < 200; i++) make(); Object.defineProperty(Object.prototype, 'b', { value: 9, writable: false, configurable: true }); let r; try { r = make().b; } catch (e) { r = e.name; } delete Object.prototype.b; String([r, make().b])",
+        "TypeError,2"
+    )]
+    [InlineData(
+        "const make = i => ({ a: i, b: i + 1 }); const read = o => [o.a, o.b]; for (let i = 0; i < 200; i++) read(make(i)); const o = make(1); Object.setPrototypeOf(o, { a: 7, c: 8 }); delete o.a; String([read(o), o.c, Object.keys(o)])",
+        "7,2,8,b"
+    )]
+    [InlineData(
+        "const add = (o, v) => { o.z = v; return o; }; for (let i = 0; i < 200; i++) add({ a: 1 }, i); const f = Object.freeze({ a: 1 }); let r; try { add(f, 1); r = f.z; } catch (e) { r = e.name; } String([r, Object.isFrozen(f), add({ a: 1 }, 5).z])",
+        ",true,5"
+    )]
+    [InlineData(
+        "const make = () => ({ b: 1, a: 2, 1: 3, 0: 4, ['c' + 'd']: 5, a: 6 }); for (let i = 0; i < 200; i++) make(); JSON.stringify(make())",
+        "{\"0\":4,\"1\":3,\"b\":1,\"a\":6,\"cd\":5}"
+    )]
+    [InlineData(
+        "const make = n => { const o = {}; for (let i = 0; i < n; i++) o['k' + i] = i; return o; }; let s = 0; for (let i = 0; i < 100; i++) for (const n of [3, 15, 16, 17, 40]) { const o = make(n); s += Object.keys(o).length - n + o['k' + (n - 1)] - n + 1; } s",
+        "0"
+    )]
+    [InlineData(
+        "let s = 0; for (let i = 0; i < 2000; i++) { const o = {}; o['p' + i] = i; o.q = 1; s += o['p' + i] - i + o.q; } s",
+        "2000"
+    )]
+    public void Objects_that_share_keys_see_every_change(string script, string expected) =>
+        Assert.Equal(expected, Js.Value(script));
 }

@@ -316,7 +316,7 @@ internal sealed partial class Interpreter
 
     // Patterns and spreads.
 
-    private static IteratorRecord IteratorAt(JsValue[] s, int register) => (IteratorRecord)s[register].Ref!;
+    internal static IteratorRecord IteratorAt(JsValue[] s, int register) => (IteratorRecord)s[register].Ref!;
 
     private void Spread(JsArray array, JsValue iterable, string? text, IterableUse use) =>
         AppendAll(array, IteratorRecord.From(_realm, iterable, text, use));

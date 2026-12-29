@@ -304,7 +304,7 @@ internal sealed partial class Realm
 
     // What a built-in constructor's object inherits from: the prototype of new.target, so a class can extend it.
     public static JsObject PrototypeFor(JsObject? newTarget, JsObject fallback) =>
-        newTarget?.Get("prototype").ObjectOrNull ?? fallback;
+        newTarget?.GetAt(ScriptFunction.PrototypeIndex, "prototype").ObjectOrNull ?? fallback;
 }
 
 /// <summary>A global <c>let</c>, <c>const</c> or class: it is never removed.</summary>

@@ -13,7 +13,8 @@ internal static class NativeStack
     private const int Block = 32 * 1024;
 
     // The deepest place this thread was found to have t_reserve bytes left at. A thread's stack does not move, so every
-    // place above it has them too, and only a call nested deeper than any before it is checked again.
+    // place above it has them too, and only a call nested deeper than any before it is checked again. Zero until the
+    // thread's first check.
     [ThreadStatic]
     private static nuint t_checkedAt;
 
@@ -24,7 +25,7 @@ internal static class NativeStack
     public static unsafe bool Has(int reserve)
     {
         byte here;
-        if ((nuint)(&here) >= t_checkedAt && reserve <= t_reserve)
+        if (t_checkedAt != 0 && (nuint)(&here) >= t_checkedAt && reserve <= t_reserve)
             return true;
         if (!Reaches(reserve))
             return false;

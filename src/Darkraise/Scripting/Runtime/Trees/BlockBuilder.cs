@@ -209,6 +209,36 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
                 _stack.Add(target);
                 return null;
             }
+            case OpCode.NewObject:
+                Push(new ObjectExpr(t, at), 1);
+                return null;
+            case OpCode.DefineField:
+            {
+                int key = code[pc++];
+                Entry value = Pop();
+                if (_stack.Count > 0 && _stack[^1].Value is ObjectExpr made && made.TryAdd(key, value.Value))
+                {
+                    Entry literal = Pop();
+                    Push(made, HeightOver(literal, value));
+                    return null;
+                }
+                SettleTop(1);
+                _steps.Add(new DefineFieldStep(t, _stack[^1].Value, key, value.Value, at));
+                return null;
+            }
+            case OpCode.NewArray:
+            {
+                var elements = new Expr[code[pc++]];
+                int height = 0;
+                for (int i = elements.Length - 1; i >= 0; i--)
+                {
+                    Entry element = Pop();
+                    elements[i] = element.Value;
+                    height = Math.Max(height, element.Height);
+                }
+                Push(new ArrayExpr(elements, at), height + 1);
+                return null;
+            }
             case OpCode.GetElement:
             {
                 Entry key = Pop();
@@ -316,6 +346,19 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
                 }
                 pc = code[pc];
                 return null;
+            case OpCode.IteratorNext:
+            {
+                SettleInPlace();
+                var next = new Edge(tree, pc + 2, Depth + 1);
+                return new IteratorNextEnding(
+                    new InstructionEnding(tree, at, Depth),
+                    code[pc + 1],
+                    Depth,
+                    at,
+                    next,
+                    EdgeTo(code[pc])
+                );
+            }
             case OpCode.JumpIfFalse:
             case OpCode.JumpIfTrue:
             {
@@ -365,6 +408,19 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
                 int slot = Depth;
                 return new CallEnding(t, function, self, arguments, slot, text, at, new Edge(tree, pc, slot + 1));
             }
+            case OpCode.New:
+            {
+                int count = code[pc];
+                int text = code[pc + 1];
+                pc += 2;
+                var arguments = new Expr[count];
+                for (int i = count - 1; i >= 0; i--)
+                    arguments[i] = Pop().Value;
+                Expr constructor = Pop().Value;
+                SettleInPlace();
+                int slot = Depth;
+                return new NewEnding(t, constructor, arguments, slot, text, at, new Edge(tree, pc, slot + 1));
+            }
             case OpCode.Return:
                 return new ReturnEnding(Pop().Value);
             case OpCode.ReturnUndefined:
@@ -372,6 +428,7 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
 
             default:
                 SettleInPlace();
+                HasHandlers |= op == OpCode.EnterTry;
                 if (!TryGetEffect(op, code, pc, out int operands, out int change))
                     return new InstructionEnding(tree, at, Depth);
                 _steps.Add(new InstructionStep(at, Depth, Depth + change));
@@ -390,10 +447,7 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
             OpCode.PushEnv => (1, 0),
             OpCode.CopyEnv => (0, 0),
             OpCode.TypeofGlobal => (1, 1),
-            OpCode.NewObject => (0, 1),
-            OpCode.NewArray => (1, 1 - code[pc]),
             OpCode.ArrayAppend => (0, -1),
-            OpCode.DefineField => (1, -1),
             OpCode.DefineComputed => (1, -2),
             OpCode.In or OpCode.Instanceof or OpCode.Exponent => (0, -1),
             OpCode.Typeof => (0, 0),
@@ -414,6 +468,8 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
     private static int HeightOver(Entry a, Entry b) => Math.Max(a.Height, b.Height) + 1;
 
     // A constant or a register: reading it later gives the same unless a step writes the register.
+    public bool HasHandlers { get; private set; }
+
     private bool IsPlain(Expr value) => value is ConstantExpr || value is SlotExpr slot && slot.Slot < t.RegisterCount;
 
     private void Push(JsValue value) => Push(new ConstantExpr(value), 1);

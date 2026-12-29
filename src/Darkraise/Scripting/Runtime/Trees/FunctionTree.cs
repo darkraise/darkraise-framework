@@ -18,6 +18,9 @@ internal sealed class FunctionTree(FunctionTemplate template)
     // the blocks still to come are short.
     private int _instructionsLeft = 256 + 2 * template.Code.Length;
 
+    // The block of a function that is one alone.
+    public Block? Whole { get; private set; }
+
     public Edge Start => field ??= new Edge(this, 0, template.RegisterCount);
 
     public Block At(int pc, int depth)
@@ -28,6 +31,8 @@ internal sealed class FunctionTree(FunctionTemplate template)
         block = builder.Build(_instructionsLeft > 0 ? MaxInstructions : FewInstructions);
         _instructionsLeft -= builder.Instructions;
         _blocks.Add((pc, depth), block);
+        if (pc == 0 && template.IsPlain && block.IsWhole && !builder.HasHandlers)
+            Whole = block;
         return block;
     }
 }

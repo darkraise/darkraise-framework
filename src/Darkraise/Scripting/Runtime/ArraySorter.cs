@@ -147,7 +147,7 @@ internal sealed class ArraySorter(Realm realm, JsFunction? compare)
             return string.CompareOrdinal(a.Text, b.Text);
         }
         JsValue result = compare.Call(JsValue.Undefined, [a.Value, b.Value]);
-        double order = Operations.ToNumber(realm, result);
+        double order = result.Tag == JsTag.Number ? result.Number : Operations.ToNumber(realm, result);
         return double.IsNaN(order) ? 0 : order;
     }
 }

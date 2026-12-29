@@ -49,7 +49,9 @@ internal sealed class FunctionTemplate
     public bool NeedsArguments { get; init; }
 
     // A call of it needs nothing but a frame with its parameters.
-    public bool IsPlain => !NeedsArguments && !IsClassConstructor && !IsAsync && !IsGenerator;
+    public bool IsPlain => _isPlain ??= !NeedsArguments && !IsClassConstructor && !IsAsync && !IsGenerator;
+
+    private bool? _isPlain;
 
     // The calls and repeated loops the interpreter ran, and the blocks that run it instead once those were many.
     public int Heat;
@@ -104,6 +106,35 @@ internal struct KeySite
 
     // How many of those there were when the name was looked for among them.
     public int LexicalCount;
+
+    // For objects of one layout: the property's index, on the object or that many prototypes up, where it stays until one
+    // of those changes.
+    public ObjectLayout? Layout;
+    public int Index;
+    public int Hops;
+    public long Inheritance;
+
+    // The layout objects had before the key was added to them, and after, as long as no prototype has a say in it.
+    public ObjectLayout? Before;
+    public ObjectLayout? After;
+    public long AddedAt;
+
+    public void Remember(ObjectLayout? layout, int index, int hops, long inheritance)
+    {
+        if (layout is null)
+            return;
+        Layout = layout;
+        Index = index;
+        Hops = hops;
+        Inheritance = inheritance;
+    }
+
+    public void RememberAdded(ObjectLayout before, ObjectLayout after, long inheritance)
+    {
+        Before = before;
+        After = after;
+        AddedAt = inheritance;
+    }
 }
 
 /// <summary>A tagged template's place in the code, and the array of its texts once it has run.</summary>

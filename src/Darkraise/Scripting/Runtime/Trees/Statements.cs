@@ -88,6 +88,18 @@ internal sealed class SetNamedStep(FunctionTemplate t, Expr target, int key, Exp
     }
 }
 
+/// <summary>Gives an object being made a property, whatever its prototypes have.</summary>
+internal sealed class DefineFieldStep(FunctionTemplate t, Expr target, int key, Expr value, int pc) : Step
+{
+    public override void Run(Interpreter vm, Frame f, JsValue[] s)
+    {
+        value.Eval(vm, f, s, out JsValue result);
+        target.Eval(vm, f, s, out JsValue to);
+        f.Pc = pc;
+        Interpreter.DefineField(to.AsObject, t.Keys[key], result);
+    }
+}
+
 internal sealed class SetElementStep(Expr target, Expr key, Expr value, bool strict, int resultSlot, int pc) : Step
 {
     public override void Run(Interpreter vm, Frame f, JsValue[] s)
@@ -240,9 +252,16 @@ internal sealed class ReturnEnding(Expr? value) : Ending
 {
     public override Block? Run(Interpreter vm, Frame f, JsValue[] s)
     {
-        JsValue result = default;
-        value?.Eval(vm, f, s, out result);
+        Eval(vm, f, s, out JsValue result);
         return vm.LeaveFrame(f, result);
+    }
+
+    public void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
+    {
+        if (value is null)
+            result = default;
+        else
+            value.Eval(vm, f, s, out result);
     }
 }
 
@@ -277,6 +296,12 @@ internal sealed class CallEnding(
             vm.PushFrameCount();
             f.Pc = next.Pc;
             f.Sp = slot;
+            if (script.Template.Tree?.Whole is { } whole)
+            {
+                vm.Compute(f, callee, whole, out s[slot]);
+                f.Sp = slot + 1;
+                return next.Block;
+            }
             if (f.Next != next)
                 f.Next = next;
             return vm.EnterFrame(f, callee);
@@ -284,9 +309,14 @@ internal sealed class CallEnding(
         for (int i = 0; i < arguments.Length; i++)
             arguments[i].Eval(vm, f, s, out s[slot + 2 + i]);
         f.Pc = pc;
-        Frame? forwarded;
+        Frame? forwarded = null;
         ReadOnlySpan<JsValue> given = s.AsSpan(slot + 2, arguments.Length);
-        if (called.Ref is ScriptFunction other)
+        if (called.Ref is NativeFunction { Direct: { } direct } native && native.Realm == vm.Realm)
+        {
+            s[slot] = vm.CallNative(direct, receiver, given);
+            vm.Step();
+        }
+        else if (called.Ref is ScriptFunction other)
             forwarded = vm.NewFrame(other, receiver, given, null);
         else
             forwarded = vm.CallOther(called, receiver, given, t, text, out s[slot]);
@@ -297,6 +327,38 @@ internal sealed class CallEnding(
         if (f.Next != next)
             f.Next = next;
         return vm.EnterFrame(f, forwarded);
+    }
+}
+
+internal sealed class NewEnding(FunctionTemplate t, Expr constructor, Expr[] arguments, int slot, int text, int pc, Edge next)
+    : Ending
+{
+    public override Block? Run(Interpreter vm, Frame f, JsValue[] s)
+    {
+        constructor.Eval(vm, f, s, out JsValue called);
+        for (int i = 0; i < arguments.Length; i++)
+            arguments[i].Eval(vm, f, s, out s[slot + 1 + i]);
+        f.Pc = pc;
+        if (vm.Construct(called, s.AsSpan(slot + 1, arguments.Length), t, text, out s[slot]) is not { } callee)
+            return next.Block;
+        f.Pc = next.Pc;
+        f.Sp = slot;
+        if (f.Next != next)
+            f.Next = next;
+        return vm.EnterFrame(f, callee);
+    }
+}
+
+/// <summary>The next value of a loop over an iterable; a generator's comes from the interpreter, which resumes it.</summary>
+internal sealed class IteratorNextEnding(Ending generators, int register, int slot, int pc, Edge next, Edge exit) : Ending
+{
+    public override Block? Run(Interpreter vm, Frame f, JsValue[] s)
+    {
+        IteratorRecord iterator = Interpreter.IteratorAt(s, register);
+        if (iterator.Generator is not null)
+            return generators.Run(vm, f, s);
+        f.Pc = pc;
+        return iterator.MoveNext(out s[slot]) ? next.Block : exit.Block;
     }
 }
 
@@ -346,5 +408,18 @@ internal sealed class Block(int pc, int cost, Step? first, Expr? repeats, Ending
                 step.Run(vm, f, s);
         } while (repeats is not null && repeats.Test(vm, f, s));
         return ending.Run(vm, f, s);
+    }
+
+    // Whether the function is this block alone: it computes and returns.
+    public bool IsWhole => repeats is null && ending is ReturnEnding;
+
+    // Runs such a function on its own frame, which the caller enters and leaves.
+    public void Compute(Interpreter vm, Frame f, out JsValue result)
+    {
+        JsValue[] s = f.Slots;
+        vm.Charge(f, cost, pc);
+        for (Step? step = first; step is not null; step = step.Next)
+            step.Run(vm, f, s);
+        Unsafe.As<ReturnEnding>(ending).Eval(vm, f, s, out result);
     }
 }

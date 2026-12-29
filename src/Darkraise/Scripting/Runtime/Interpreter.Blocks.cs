@@ -95,6 +95,58 @@ internal sealed partial class Interpreter
         Check();
     }
 
+    // Calls a function that is one block from another's block. One that throws leaves its frame to Unwind, as any other.
+    internal void Compute(Frame caller, Frame callee, Block whole, out JsValue result)
+    {
+        if (callee.Caller != caller)
+            callee.Caller = caller;
+        _current = callee;
+        whole.Compute(this, callee, out result);
+        _frames--;
+        _current = caller;
+        EndFrame(callee, caller);
+    }
+
+    // Calls such a function from a built-in: it has no handler, so nothing here has to look for one.
+    private JsValue CallWhole(Frame frame, Block whole)
+    {
+        Frame? saved = _current;
+        int savedFrames = _frames - 1;
+        if (_reentry >= MaxNativeReentry || !NativeStack.Has(0))
+        {
+            _frames = savedFrames;
+            throw JsException.Range("Maximum call stack size exceeded");
+        }
+        _reentry++;
+        frame.Caller = saved;
+        _current = frame;
+        JsValue result = default;
+        JsException? thrown = null;
+        try
+        {
+            whole.Compute(this, frame, out result);
+        }
+        catch (JsException exception)
+        {
+            Place(exception, frame);
+            thrown = exception;
+        }
+        finally
+        {
+            frame.Caller = null;
+            if (_other.Ref is not null)
+                _other = default;
+            _current = saved;
+            _frames = savedFrames;
+            _reentry--;
+        }
+        // Not in the catch block, as in Run.
+        if (thrown is not null)
+            throw thrown;
+        EndFrame(frame, saved);
+        return result;
+    }
+
     internal Block? EnterFrame(Frame caller, Frame callee)
     {
         if (callee.Caller != caller)
