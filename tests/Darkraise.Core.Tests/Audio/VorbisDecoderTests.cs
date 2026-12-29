@@ -114,6 +114,29 @@ public sealed class VorbisDecoderTests
         Assert.Equal(4000, ReadAll(stream).Length);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Seek_InAChainedFileWithADamagedPageGivesWhatPlayingGives(int fromTheEnd)
+    {
+        float[] tone = [.. Enumerable.Range(0, 110_250).Select(i => MathF.Sin(i * 0.0001f * (1000 + (i / 100f))) / 2)];
+        byte[] whole = VorbisEncoder.Encode(new AudioClip(tone, 1, 22_050), new VorbisEncoderOptions()),
+            damaged = [.. whole];
+        Assert.True(PageOffsets(whole).Count > 4);
+        damaged[PageOffsets(damaged)[^fromTheEnd] + 60] ^= 1;
+        using AudioStream stream = Open(_decoder, [.. damaged, .. whole]);
+        float[] played = ReadAll(stream);
+
+        for (int frame = 0; frame < played.Length; frame += 9_973)
+        {
+            stream.Seek(frame, TestContext.Current.CancellationToken);
+            Assert.Equal(played[frame..], ReadAll(stream));
+        }
+
+        using AudioStream one = Open(_decoder, whole);
+        Assert.True(played.Length > ReadAll(one).Length);
+    }
+
     [Fact]
     public void Open_RefusesAnOggFileWithoutVorbis()
     {

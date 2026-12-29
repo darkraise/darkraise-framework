@@ -40,22 +40,24 @@ public sealed class VorbisDecoder : IAudioDecoder
             throw new AudioLimitExceededException(
                 $"the file holds {source.Length} bytes, over the MaxInputBytes cap of {limits.MaxInputBytes}."
             );
-        List<OggPage> pages = OggPages.Index(source, limits, cancellationToken);
-        return OpenChained(source, pages[^1], options, cancellationToken)
+        List<OggPage> pages = OggPages.Index(source, limits, out bool isChained, cancellationToken);
+        return (isChained || IsFollowed(source, pages[^1]) ? OpenChained(source, options, cancellationToken) : null)
             ?? (AudioStream)VorbisStream.Open(source, pages, limits, cancellationToken);
+    }
+
+    private static bool IsFollowed(IByteSource source, in OggPage last)
+    {
+        long end = last.Offset + last.HeaderLength + last.BodyLength;
+        byte[] next = new byte[OggPages.MaxPageBytes];
+        return OggPages.TryReadPage(source, end, next) > 0 && (next[5] & OggPage.BeginOfStream) != 0;
     }
 
     private static MediaAudioStream? OpenChained(
         IByteSource source,
-        in OggPage last,
         AudioDecodeOptions options,
         CancellationToken cancellationToken
     )
     {
-        long end = last.Offset + last.HeaderLength + last.BodyLength;
-        byte[] next = new byte[OggPages.MaxPageBytes];
-        if (OggPages.TryReadPage(source, end, next) <= 0 || (next[5] & OggPage.BeginOfStream) == 0)
-            return null;
         OggReader? reader = null;
         try
         {

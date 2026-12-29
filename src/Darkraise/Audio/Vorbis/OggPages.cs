@@ -31,8 +31,18 @@ internal static class OggPages
 
     private static readonly uint[] CrcTable = BuildCrcTable();
 
-    public static List<OggPage> Index(IByteSource source, AudioLimits limits, CancellationToken cancellationToken)
+    public static List<OggPage> Index(IByteSource source, AudioLimits limits, CancellationToken cancellationToken) =>
+        Index(source, limits, out _, cancellationToken);
+
+    // Tells also whether the next link of a chained file was met, which is not looked for behind the stream's last page.
+    public static List<OggPage> Index(
+        IByteSource source,
+        AudioLimits limits,
+        out bool isChained,
+        CancellationToken cancellationToken
+    )
     {
+        isChained = false;
         var pages = new List<OggPage>();
         var buffer = new byte[MaxPageBytes];
         long chosen = -1;
@@ -72,11 +82,14 @@ internal static class OggPages
                 )
                     chosen = pageSerial;
             }
-            else if (pageSerial != chosen)
+            else if ((flags & OggPage.BeginOfStream) != 0 && audioStarted)
             {
                 // A new link of a chained file starts once the chosen stream has passed its headers.
-                if ((flags & OggPage.BeginOfStream) != 0 && audioStarted)
-                    break;
+                isChained = true;
+                break;
+            }
+            else if (pageSerial != chosen)
+            {
                 offset += length;
                 continue;
             }
