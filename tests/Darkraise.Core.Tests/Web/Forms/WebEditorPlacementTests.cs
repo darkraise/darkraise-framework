@@ -248,4 +248,24 @@ public sealed class WebEditorPlacementTests
         Assert.Equal("open t", Taken(editor));
         Assert.True(page.Frame!.ScrollY < 200);
     }
+
+    // The corners of a round field, or of a round box that clips it, are no part of it, and nothing covers them.
+    [Theory]
+    [InlineData("height: 40px; border: 0; padding: 0 12px; border-radius: 20px", "")]
+    [InlineData(
+        "height: 40px; border: 0; padding: 0 2px; width: 100%; box-sizing: border-box",
+        "border-radius: 20px; overflow: hidden"
+    )]
+    public void The_editor_follows_a_round_field(string field, string around)
+    {
+        (WebPage page, RecordingEditor editor) = Edited(
+            $"<div style='height: 100px'></div><div style='{around}'><input id=t style='display: block; {field}'></div>" + Tall
+        );
+        using (page)
+        {
+            Assert.Equal("open t", Scroll(page, editor, 50));
+            Assert.Equal("open t", Scroll(page, editor, 50));
+            Assert.Equal("hide t", Scroll(page, editor, 2));
+        }
+    }
 }

@@ -19,11 +19,16 @@ public sealed partial class DisplayList
         (float left, float right) = (content.X + insetX, content.Right - insetX);
         (float top, float bottom) = (content.Y + insetY, content.Bottom - insetY);
         return ShowsMiddle(element, content)
-            && HitTest(left, top) == element
-            && HitTest(right, top) == element
-            && HitTest(left, bottom) == element
-            && HitTest(right, bottom) == element;
+            && !IsCovered(element, left, top)
+            && !IsCovered(element, right, top)
+            && !IsCovered(element, left, bottom)
+            && !IsCovered(element, right, bottom);
     }
+
+    // Whether something lies over an element at a point. A corner that the element's radius, or a clip's, rounds off is none of
+    // its area, so nothing covers it there.
+    private bool IsCovered(HtmlElement element, float x, float y) =>
+        HitTest(x, y) != element && HitTest(x, y, other => other != element) == element;
 
     // Whether an element is on top at the middle of what the viewport has of its box.
     internal bool ShowsMiddle(HtmlElement element, DisplayRect box)
