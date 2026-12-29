@@ -155,11 +155,26 @@ public sealed class SmoothAndBacksTests
     [Fact]
     public void CardsWithBothSidesOnOnePlace_GetNoBacks_HoweverTheyStand()
     {
-        PolygonMesh card = Together(Grid(1, 1), Reversed(Grid(1, 1)));
+        Vector3[] six =
+        [
+            .. Enumerable.Range(0, 6).Select(i => MathF.SinCos(MathF.Tau * i / 6)).Select(at => new Vector3(at.Cos, at.Sin, 0)),
+        ];
+        PolygonMesh plate = Of(six, [0, 1, 2, 3, 4, 5]);
+        PolygonMesh card = Together(
+            Grid(1, 1),
+            Reversed(Grid(1, 1)),
+            Scaled(plate, 1, new Vector3(0, 0, 3)),
+            Scaled(Reversed(plate), 1, new Vector3(0, 0, 3))
+        );
         PolygonMesh cards = Together([
             .. Enumerable
-                .Range(0, 60)
-                .Select(i => Of([.. Turned(i, card.Points.ToArray()).Select(p => p + new Vector3(i * 4, 0, 0))], FacesOf(card))),
+                .Range(0, 1_500)
+                .Select(i =>
+                    Of(
+                        [.. Turned(i, card.Points.ToArray()).Select(p => p + new Vector3(i % 40 * 9, i / 40 * 9, 0))],
+                        FacesOf(card)
+                    )
+                ),
         ]);
 
         Assert.Equal(cards.Sizes.Length, Backs(0.0015f).Run(cards).Sizes.Length);

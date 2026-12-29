@@ -22,7 +22,7 @@ internal sealed class TubeFigure
             Fit = PolygonFit.Front,
         };
 
-    private TubeFigure(bool armsDown, bool fingers, float turn)
+    private TubeFigure(bool armsDown, bool fingers, float turn, float heel, float front)
     {
         var tubes = new List<PolygonMesh>
         {
@@ -45,9 +45,9 @@ internal sealed class TubeFigure
                 ("Knee", new(0.11f * to, -0.02f, 0.48f)),
                 ("Ankle", new(0.12f * to, 0.03f, 0.14f))
             );
-            // The foot lies from 0.06 behind the ankle to 0.2 before it: its ball is a third behind its front.
-            tubes.Add(Tube(new(0.12f * to, 0.09f, 0.04f), new(0.12f * to, -0.17f, 0.04f), 0.04f));
-            Marks[side + "Toe"] = new(0.12f * to, -0.17f + (0.3f * 0.26f), 0.04f);
+            // The ball of a foot lies a third of its length behind its front.
+            tubes.Add(Tube(new(0.12f * to, 0.03f + heel, 0.04f), new(0.12f * to, 0.03f - front, 0.04f), 0.04f));
+            Marks[side + "Toe"] = new(0.12f * to, 0.03f - front + (0.3f * (heel + front)), 0.04f);
             if (!fingers)
                 continue;
             tubes.Add(Tube(wrist, wrist + new Vector3(0.08f * to, 0, 0), 0.045f));
@@ -85,7 +85,18 @@ internal sealed class TubeFigure
         }
     }
 
-    public static TubeFigure Make(bool armsDown = false, bool fingers = false, float turn = 0) => new(armsDown, fingers, turn);
+    /// <param name="armsDown">Whether the arms hang.</param>
+    /// <param name="fingers">Whether it has fingers.</param>
+    /// <param name="turn">How far it is turned.</param>
+    /// <param name="heel">How far its feet reach behind the ankle.</param>
+    /// <param name="front">How far they reach before it.</param>
+    public static TubeFigure Make(
+        bool armsDown = false,
+        bool fingers = false,
+        float turn = 0,
+        float heel = 0.06f,
+        float front = 0.2f
+    ) => new(armsDown, fingers, turn, heel, front);
 
     /// <summary>A mark as an agent would write it down who sees through the figure.</summary>
     public Vector2 Dot(string mark, PolygonView? view = null)

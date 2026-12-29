@@ -137,8 +137,11 @@ public sealed class PolygonStepSkinTests
 
         string said = Assert.Throws<ModelLimitExceededException>(() => new TurnStep(45).Run(far)).Message;
 
-        Assert.Contains("the bone '", said, StringComparison.Ordinal);
+        Assert.Contains("farther out", said, StringComparison.Ordinal);
         new TurnStep(90).Run(far).Check();
+        // The points too, or a bone that a later step finds from them would lie there.
+        PolygonMesh corner = figure.With(points: figure.Points.ToArray().Select(p => new Vector3(1e6f, 1e6f, p.Z)).ToArray());
+        Assert.Throws<ModelLimitExceededException>(() => new TurnStep(45).Run(corner));
     }
 
     [Theory]

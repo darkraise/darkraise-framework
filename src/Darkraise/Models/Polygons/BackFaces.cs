@@ -94,12 +94,16 @@ internal static class BackFaces
         foreach (int point in face)
             middle += new Double3(points[point]) * (1.0 / face.Length);
         (Double3 side, Double3 up) = RayShade.Across(back);
+        // The middle of a face often lies on the line between two triangles of its lining, where a ray may miss both.
+        Double3 aside =
+            ((new Double3(points[face[1]]) - new Double3(points[face[0]])) * 0.0011)
+            + ((new Double3(points[face[2]]) - new Double3(points[face[1]])) * 0.0007);
         for (int place = -1; place < face.Length; place++)
         {
             // A face may have very many corners.
             cancellationToken.ThrowIfCancellationRequested();
             Double3 on = place < 0 ? middle : (middle + new Double3(points[face[place]])) * 0.5;
-            if (IsLined(surface, on, back, offset))
+            if (IsLined(surface, on, back, offset) || IsLined(surface, on + aside, back, offset))
             {
                 // A twin covers the lining all over, not at its corners alone.
                 if (place < 0)

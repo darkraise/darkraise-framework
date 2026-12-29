@@ -507,6 +507,21 @@ public sealed class SkeletonTests
         Assert.Equal(22 + 24, work.Mesh.Skin!.Bones.Count);
     }
 
+    [Theory]
+    [InlineData(0.2f, 0.34f)]
+    [InlineData(0.12f, 0.54f)]
+    [InlineData(0.24f, 0.36f)]
+    [InlineData(0.02f, 0.1f)]
+    public void AFootOfAnyLength_HasItsBallNearItsFront(float heel, float front)
+    {
+        TubeFigure figure = TubeFigure.Make(heel: heel, front: front);
+
+        PolygonSkin skin = new SkeletonStep(TubeFigure.Front, figure.Dots()).Run(figure.Mesh).Skin!;
+
+        Near(figure.Marks["LeftToe"], Place(skin, "LeftToeBase"), 0.006f, "left");
+        Near(figure.Marks["RightToe"], Place(skin, "RightToeBase"), 0.006f, "right");
+    }
+
     [Fact]
     public void WhatStandsOnTheFloorBesideAFoot_DoesNotMoveItsBall()
     {

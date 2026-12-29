@@ -18,19 +18,19 @@ internal static class PolygonPlacing
         var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, (float)double.DegreesToRadians(step.Degrees));
         return mesh.With(
             normals: Each(mesh.Normals, Turned, cancellationToken),
-            points: Each(mesh.Points, Turned, cancellationToken),
-            nodes: [.. mesh.Nodes.Select(node => node with { Place = Turned(node.Place), Turn = turn * node.Turn })],
-            skin: mesh.Skin?.With(bone => bone with { Place = Near(bone), Turn = Quaternion.Normalize(turn * bone.Turn) })
+            points: Each(mesh.Points, Near, cancellationToken),
+            nodes: [.. mesh.Nodes.Select(node => node with { Place = Near(node.Place), Turn = turn * node.Turn })],
+            skin: mesh.Skin?.With(bone => bone with { Place = Near(bone.Place), Turn = Quaternion.Normalize(turn * bone.Turn) })
         );
 
-        Vector3 Near(PolygonBone bone)
+        Vector3 Near(Vector3 v)
         {
-            Vector3 turned = Turned(bone.Place);
+            Vector3 turned = Turned(v);
             Vector3 far = Vector3.Abs(turned);
             return MathF.Max(far.X, far.Y) <= PolygonMeshFile.Largest
                 ? turned
                 : throw new ModelLimitExceededException(
-                    $"turned so the bone '{bone.Name}' would lie farther out than {PolygonMeshFile.Largest} metres"
+                    $"turned so the mesh would reach farther out than {PolygonMeshFile.Largest} metres"
                 );
         }
 

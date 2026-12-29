@@ -18,10 +18,15 @@ internal sealed class FigureJoints
         FootHeight = 0.05,
         ToeInFoot = 0.3;
 
-    // How far a foot reaches from its ankle at most. What stands on the floor farther off is a train, a staff or the like.
+    // How far from the ankle something that does not hang together with the foot on the floor still counts as a part of it, as the
+    // cap of a shoe does. A staff or a train stands farther off.
     private const double HeelBehind = 0.07,
         FootBefore = 0.25,
         FootBeside = 0.1;
+
+    // The longest foot: what lies under the ankle counts as far as this, for it may go on as a train or a plate.
+    private const double LongestBehind = 0.15,
+        LongestBefore = 0.35;
     private static readonly double[] Spine = [0.277, 0.558, 0.84];
 
     // Where the second and third bone of a finger begin, of the way from the knuckle to the tip.
@@ -199,31 +204,84 @@ internal sealed class FigureJoints
     {
         (Double3 toe, Double3 other) = (_at[side + "ToeBase"], _at[JointMarks.Other(side) + "ToeBase"]);
         Double3 ankle = _at[side + "Foot"];
-        (double inner, double heel) = (Double3.Dot(ankle, _left), Double3.Dot(ankle, _front));
+        (double beside, double heel) = (Double3.Dot(ankle, _left), Double3.Dot(ankle, _front));
         (double own, double others) = (Double3.Dot(toe, _left), Double3.Dot(other, _left));
         (double back, double front) = (double.PositiveInfinity, double.NegativeInfinity);
-        foreach (Vector3 point in _mesh.Points.Span)
+        foreach (
+            List<(double Across, double Along)> piece in OnTheFloor(across => Math.Abs(across - own) <= Math.Abs(across - others))
+        )
         {
-            if (point.Z >= _floor + (FootHeight * _height))
-                continue;
-            var at = new Double3(point);
-            double across = Double3.Dot(at, _left);
-            if (Math.Abs(across - own) > Math.Abs(across - others))
-                continue;
-            double along = Double3.Dot(at, _front);
-            if (
-                across < Math.Min(own, inner) - (FootBeside * _height)
-                || across > Math.Max(own, inner) + (FootBeside * _height)
-                || along < heel - (HeelBehind * _height)
-                || along > heel + (FootBefore * _height)
-            )
-                continue;
-            (back, front) = (Math.Min(back, along), Math.Max(front, along));
+            bool isUnder =
+                piece.Min(at => at.Across) <= beside
+                && piece.Max(at => at.Across) >= beside
+                && piece.Min(at => at.Along) <= heel
+                && piece.Max(at => at.Along) >= heel;
+            foreach ((double across, double along) in piece)
+            {
+                double counted = along;
+                if (isUnder)
+                    counted = Math.Clamp(along, heel - (LongestBehind * _height), heel + (LongestBefore * _height));
+                else if (
+                    across < Math.Min(own, beside) - (FootBeside * _height)
+                    || across > Math.Max(own, beside) + (FootBeside * _height)
+                    || along < heel - (HeelBehind * _height)
+                    || along > heel + (FootBefore * _height)
+                )
+                    continue;
+                (back, front) = (Math.Min(back, counted), Math.Max(front, counted));
+            }
         }
 
         // A foot in the air has no point on the floor, and keeps the middle.
         if (front > double.NegativeInfinity)
             _at[side + "ToeBase"] = toe + (_front * (front - (ToeInFoot * (front - back)) - Double3.Dot(toe, _front)));
+    }
+
+    /// <summary>What of the mesh is as low as a foot, in the pieces that hang together there: how far to the left and before.</summary>
+    /// <param name="counts">Whether a point so far to the left counts.</param>
+    private List<(double Across, double Along)>[] OnTheFloor(Func<double, bool> counts)
+    {
+        ReadOnlySpan<Vector3> points = _mesh.Points.Span;
+        double top = _floor + (FootHeight * _height);
+        // Points on one place are one, for a model often comes with its faces apart.
+        var numbers = new Dictionary<Vector3, int>();
+        int[] low = new int[points.Length];
+        for (int i = 0; i < low.Length; i++)
+        {
+            low[i] = -1;
+            if (points[i].Z >= top || !counts(Double3.Dot(new Double3(points[i]), _left)))
+                continue;
+            if (!numbers.TryGetValue(points[i], out low[i]))
+                numbers.Add(points[i], low[i] = numbers.Count);
+        }
+
+        _cancellationToken.ThrowIfCancellationRequested();
+        var together = new Groups(numbers.Count);
+        int first = 0;
+        foreach (int size in _mesh.Sizes.Span)
+        {
+            int last = -1;
+            foreach (int point in _mesh.Corners.Span.Slice(first, size))
+            {
+                int number = low[point];
+                if (number >= 0 && last >= 0)
+                    together.Join(last, number);
+                last = number >= 0 ? number : last;
+            }
+
+            first += size;
+        }
+
+        _cancellationToken.ThrowIfCancellationRequested();
+        int[] pieceOf = together.Numbers(out int count);
+        List<(double, double)>[] pieces = [.. Enumerable.Range(0, count).Select(_ => new List<(double, double)>())];
+        foreach ((Vector3 point, int number) in numbers)
+        {
+            var at = new Double3(point);
+            pieces[pieceOf[number]].Add((Double3.Dot(at, _left), Double3.Dot(at, _front)));
+        }
+
+        return pieces;
     }
 
     private void PlaceFingers()
