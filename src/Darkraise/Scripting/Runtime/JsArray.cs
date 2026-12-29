@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Scripting.Runtime;
 
 /// <summary>
@@ -67,7 +69,19 @@ internal sealed class JsArray : JsObject
             tracer.Visit(_dense[i]);
     }
 
+    // Whether an array keeps a key in its property map as any object does.
+    public static bool IsOrdinaryKey(in PropertyKey key) =>
+        key.Reference is not string name || (name.Length > 0 && name[0] is not (>= '0' and <= '9') && name != "length");
+
     // Fast paths for the interpreter: a present dense element.
+    public ref JsValue FindDense(double number)
+    {
+        int index = (int)number;
+        if (index == number && _dense is { } dense && (uint)index < (uint)_count && !dense[index].IsEmpty)
+            return ref dense[index];
+        return ref Unsafe.NullRef<JsValue>();
+    }
+
     public bool TryGetDense(uint index, out JsValue value)
     {
         if (_dense is not null && index < (uint)_count)

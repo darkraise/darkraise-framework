@@ -16,8 +16,8 @@ internal sealed partial class Interpreter
     // Calls what is not itself a script's function: gives the frame to enter when a script's function is behind `call`,
     // `apply` or a binding, else the built-in's result.
     private Frame? CallOther(
-        JsValue callee,
-        JsValue thisValue,
+        in JsValue callee,
+        in JsValue self,
         ReadOnlySpan<JsValue> arguments,
         FunctionTemplate t,
         int text,
@@ -26,6 +26,8 @@ internal sealed partial class Interpreter
     {
         if (callee.ObjectOrNull is not JsFunction function)
             throw JsException.Type($"{TextAt(t, text)} is not a function");
+        // The result may take the callee's place.
+        JsValue thisValue = self;
         result = default;
         if (function.IsForwarder)
         {

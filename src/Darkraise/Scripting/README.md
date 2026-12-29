@@ -176,7 +176,7 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 |---|---|---|
 | `MaxSourceLength` | 16,777,216 characters | the script's length |
 | `MaxNesting` | 128 levels | the parser's recursion and the syntax tree's height |
-| `TaskTimeout` | 1 second | one task's time on the engine's clock, read every 4,096 instructions |
+| `TaskTimeout` | 1 second | one task's time on the engine's clock, read about every 4,096 instructions |
 | `MaxTaskAllocation` | 256 MiB | what one task allocates, still in use or not |
 | `MaxLiveBytes` | 512 MiB | what the scripts can still reach, measured after each eighth of the cap allocated |
 | `MaxCallDepth` | 400 calls | functions running inside each other, the script's top level included |

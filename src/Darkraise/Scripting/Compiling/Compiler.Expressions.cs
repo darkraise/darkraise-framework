@@ -486,6 +486,18 @@ internal sealed partial class Compiler
             {
                 Location location = LocationOf(identifier.Binding, identifier.Name);
                 Code.At(identifier.Start);
+                if (
+                    !valueNeeded
+                    && location.Kind == LocationKind.Register
+                    && identifier.Binding is { } binding
+                    && binding.Kind is not (BindingKind.Const or BindingKind.ClassName or BindingKind.FunctionName)
+                )
+                {
+                    bool check = IsChecked(location, binding);
+                    int register = check ? RegisterOf(location, binding) : location.Index;
+                    Code.Emit(OpCode.StepLocal, 0, register, check ? KeyIndex(identifier.Name) : -1, update.Increment ? 1 : -1);
+                    return;
+                }
                 EmitLoad(location, identifier.Binding, identifier.Name);
                 Code.Emit(OpCode.ToNumber, 0);
                 if (keepOld)

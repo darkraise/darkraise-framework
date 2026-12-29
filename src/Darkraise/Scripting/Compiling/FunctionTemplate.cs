@@ -51,7 +51,18 @@ internal sealed class FunctionTemplate
 
     public required JsValue[] Constants { get; init; }
 
-    public required PropertyKey[] Keys { get; init; }
+    public required PropertyKey[] Keys
+    {
+        get;
+        init
+        {
+            field = value;
+            KeySites = new KeySite[value.Length];
+        }
+    }
+
+    // What the last use of each key found, for the next one.
+    public KeySite[] KeySites { get; private init; } = [];
 
     public required FunctionTemplate[] Functions { get; init; }
 
@@ -72,6 +83,16 @@ internal sealed class FunctionTemplate
             index = ~index - 1;
         return new SourcePosition(Source, index < 0 ? SourceStart : PositionOffsets[index]);
     }
+}
+
+/// <summary>Where a function's name or property key was found the last time.</summary>
+internal struct KeySite
+{
+    // The key's slot in the property map that had it.
+    public int Slot;
+
+    // The global let, const or class of that name: once there is one, no other binding hides it.
+    public GlobalLexical? Lexical;
 }
 
 /// <summary>A tagged template's place in the code, and the array of its texts once it has run.</summary>

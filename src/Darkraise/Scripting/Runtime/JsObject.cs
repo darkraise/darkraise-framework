@@ -66,13 +66,11 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
             return false;
         }
         ref PropertyMap.Slot slot = ref _properties!.At(index);
-        descriptor = new PropertyDescriptor
-        {
-            Value = slot.Value,
-            Getter = slot.Getter,
-            Setter = slot.Setter,
-            Flags = slot.Flags,
-        };
+        descriptor = new PropertyDescriptor { Flags = slot.Flags };
+        if (descriptor.IsAccessor)
+            (descriptor.Getter, descriptor.Setter) = (slot.Getter, slot.Setter);
+        else
+            descriptor.Value = slot.Value;
         return true;
     }
 
@@ -197,6 +195,71 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
         if (++hops > 32)
             Heap.Step();
         return Prototype;
+    }
+
+    // Whether the property map alone says what own properties the object has. Any class not named here has the last word on
+    // its own; an array has it for its length and its indices only.
+    private bool IsOrdinary =>
+        GetType() == typeof(JsObject) || GetType() == typeof(ScriptFunction) || GetType() == typeof(NativeFunction);
+
+    // Get for one place in the code (PropertyMap.Find with a hint): the slot of a data property, or a null reference when
+    // only Get can tell.
+    public ref PropertyMap.Slot FindData(ref PropertyKey key, ref int hint)
+    {
+        JsObject? o = this;
+        for (int hops = 0; o is not null && hops < 16; hops++, o = o.Prototype)
+        {
+            if (!o.IsOrdinary && !(o is JsArray && JsArray.IsOrdinaryKey(key)))
+                break;
+            if (o._properties is not { } map)
+                continue;
+            int index = map.Find(ref key, ref hint);
+            if (index < 0)
+                continue;
+            ref PropertyMap.Slot slot = ref map.At(index);
+            if ((slot.Flags & PropertyFlags.Accessor) != 0)
+                break;
+            return ref slot;
+        }
+        return ref Unsafe.NullRef<PropertyMap.Slot>();
+    }
+
+    // Creates a property as a literal's or a class's code does, when nothing but the property map is concerned; false
+    // leaves it to CreateDataProperty.
+    public bool TryCreate(in PropertyKey key, in JsValue value)
+    {
+        if (!IsOrdinary || !Extensible || _properties?.Find(key) >= 0)
+            return false;
+        Properties.Add(key, value, null, null, PropertyFlags.Default);
+        return true;
+    }
+
+    // Assigns to an own property that takes any value, or creates it when no object on the prototype chain has a say in
+    // it; false leaves it to Set.
+    public bool TrySetOwn(ref PropertyKey key, ref int hint, in JsValue value)
+    {
+        if (!IsOrdinary)
+            return false;
+        int index = _properties?.Find(ref key, ref hint) ?? -1;
+        if (index < 0)
+        {
+            if (!Extensible)
+                return false;
+            JsObject? o = Prototype;
+            for (int hops = 0; o is not null; hops++, o = o.Prototype)
+            {
+                if (hops == 16 || !o.IsOrdinary || o._properties?.Find(key) >= 0)
+                    return false;
+            }
+            // Where the next object made here will have it.
+            hint = Properties.Add(key, value, null, null, PropertyFlags.Default);
+            return true;
+        }
+        ref PropertyMap.Slot slot = ref _properties!.At(index);
+        if ((slot.Flags & (PropertyFlags.Accessor | PropertyFlags.Writable)) != PropertyFlags.Writable)
+            return false;
+        JsValue.Copy(value, out slot.Value);
+        return true;
     }
 
     public JsValue Get(in PropertyKey key) => Get(key, AsValue());

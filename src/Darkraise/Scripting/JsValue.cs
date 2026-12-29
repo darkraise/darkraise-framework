@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Scripting;
@@ -102,6 +103,43 @@ public readonly struct JsValue : IEquatable<JsValue>
     internal string AsStringUnchecked => Ref as string ?? ((JsRope)Ref!).Text;
 
     internal int StringLength => Ref is string text ? text.Length : ((JsRope)Ref!).Length;
+
+    // For the interpreter's slots, which are on the heap: storing a reference there tells the collector, which costs more
+    // than the rest of a number's instruction, so a value without one is stored field by field.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Copy(in JsValue from, out JsValue to)
+    {
+        Unsafe.SkipInit(out to);
+        if (from.Ref is null)
+        {
+            (double number, JsTag tag) = (from.Number, from.Tag);
+            Store(ref to, tag, number);
+        }
+        else
+            to = from;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Write(out JsValue to, double number)
+    {
+        Unsafe.SkipInit(out to);
+        Store(ref to, JsTag.Number, number);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Write(out JsValue to, bool value)
+    {
+        Unsafe.SkipInit(out to);
+        Store(ref to, JsTag.Boolean, value ? 1 : 0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Store(ref JsValue to, JsTag tag, double number)
+    {
+        Unsafe.AsRef(in to.Ref) = null;
+        Unsafe.AsRef(in to.Number) = number;
+        Unsafe.AsRef(in to.Tag) = tag;
+    }
 
     /// <summary>Makes a number.</summary>
     public static JsValue FromNumber(double value) => new(JsTag.Number, value, null);

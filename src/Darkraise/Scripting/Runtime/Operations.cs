@@ -5,7 +5,7 @@ internal static class Operations
 {
     // Type conversion.
 
-    public static bool ToBoolean(JsValue value) =>
+    public static bool ToBoolean(in JsValue value) =>
         value.Tag switch
         {
             JsTag.Boolean => value.Number != 0,
@@ -147,6 +147,19 @@ internal static class Operations
         return (int)(uint)truncated;
     }
 
+    // Whole numbers without the C library's slow loop; a zero keeps the dividend's sign.
+    public static double Remainder(double a, double b)
+    {
+        if (a is >= 0 and <= int.MaxValue && b is >= 1 and <= int.MaxValue)
+        {
+            int x = (int)a;
+            int y = (int)b;
+            if (x == a && y == b && !(a == 0 && double.IsNegative(a)))
+                return x % y;
+        }
+        return a % b;
+    }
+
     public static uint ToUint32(double value) => (uint)ToInt32(value);
 
     public static double ToIntegerOrInfinity(double value) =>
@@ -156,7 +169,7 @@ internal static class Operations
 
     // Equality.
 
-    public static bool StrictEquals(JsValue a, JsValue b)
+    public static bool StrictEquals(in JsValue a, in JsValue b)
     {
         if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
             return a.Number == b.Number;
