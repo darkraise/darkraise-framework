@@ -330,7 +330,7 @@ Chrome fails it. `FormData` is filled by hand or from a form, with what the form
 
 A click on a link with `download` whose address is `blob:` or `data:` saves its file through `IWebHost.SaveFile`, whose
 default refuses. It takes user activation and uses it up, and one press of a button or a key saves at most one file, however
-often scripts click. The bytes are taken at the click; the host is called in a post of its own once the script and the
+often scripts click; the user's own click on the link counts however long its listeners kept a message open. The bytes are taken at the click; the host is called in a post of its own once the script and the
 input have ended, so its dialog may run a message loop, and one file is asked about at a time. The name is the page's, made
 safe (`DownloadName`: no separators, drives, control or text direction characters, device names, Windows shortcut
 extensions, at most 120 characters). The host always asks the user, and no script learns where the file went or whether it

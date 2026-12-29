@@ -467,7 +467,7 @@ public sealed partial class WebPage
         else if (e.LocalName is "a" or "area")
         {
             string href = e.GetAttributeValue("href") ?? "";
-            if (Downloads(page, e))
+            if (Downloads(page, e, source.ByScript))
                 return;
             if (source.ByScript)
                 NavigateFromScript(page, href, e);

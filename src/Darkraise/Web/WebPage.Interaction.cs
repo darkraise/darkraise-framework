@@ -2084,7 +2084,7 @@ public sealed partial class WebPage
         switch (pointer.Button)
         {
             case WebPointerButton.Middle:
-                if (clicked.Closest("a[href], area[href]") is { } link && !Downloads(page, link))
+                if (clicked.Closest("a[href], area[href]") is { } link && !Downloads(page, link, byScript: false))
                     Navigate(link.GetAttributeValue("href")!, newWindow: true);
                 break;
             case WebPointerButton.Secondary:

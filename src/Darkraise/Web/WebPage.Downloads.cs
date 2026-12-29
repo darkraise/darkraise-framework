@@ -15,7 +15,7 @@ public sealed partial class WebPage
     private bool _isDownloading;
 
     // Whether a click on a link is one that saves its file, or would: the link then leads nowhere.
-    private bool Downloads(Load page, HtmlElement link)
+    private bool Downloads(Load page, HtmlElement link, bool byScript)
     {
         if (link.GetAttributeValue("download") is not { } name || link.GetAttributeValue("href") is not { } href)
             return false;
@@ -23,7 +23,8 @@ public sealed partial class WebPage
         string reference = address is null ? WebAddress.Unbroken(href.Trim()) : "";
         if (address is null && !reference.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
             return false;
-        if (!HasActivation)
+        // The user's own click is one however long its listeners kept a message open.
+        if (byScript && !HasActivation)
             Refuse(page, "no click or key press led to it");
         else if (_downloadSpent)
             Refuse(page, "a click or a key press saves one file");
@@ -69,8 +70,16 @@ public sealed partial class WebPage
             {
                 file = ResourceLoadResult.Failed(ResourceFailure.Unreadable, e.Message);
             }
-            _host.Post(() =>
+            _host.Post(Save);
+
+            void Save()
             {
+                // A script waits in the host's message box, whose message loop came here.
+                if (IsBusy)
+                {
+                    _held.AddLast(new Held(null, () => _host.Post(Save), IsMove: false, TimeSpan.Zero));
+                    return;
+                }
                 try
                 {
                     if (_disposed || !IsLive(page))
@@ -84,7 +93,7 @@ public sealed partial class WebPage
                 {
                     _isDownloading = false;
                 }
-            });
+            }
         });
     }
 }

@@ -268,4 +268,38 @@ public sealed class WebDownloadTests
             item => item.Message == "A file was not saved: the program that shows the page saves no files."
         );
     }
+
+    [Fact]
+    public void A_message_the_user_reads_for_long_does_not_take_the_click_away()
+    {
+        using Scripted.Page page = Open("el('data').onclick = () => alert('Saving now');");
+        page.Host.AlertShown = _ => page.Host.Advance(TimeSpan.FromSeconds(10));
+        WebInteraction.Click(page.View, "#data");
+        page.Settle();
+        Assert.Single(page.Host.Downloads);
+        Assert.Empty(page.ScriptIssues);
+    }
+
+    [Fact]
+    public void A_file_is_asked_about_once_the_script_that_shows_a_message_has_ended()
+    {
+        using Scripted.Page page = Open($"let ended = false; el('b').onclick = () => {{ {Save}; alert('x'); ended = true; }};");
+        int before = -1;
+        page.Host.AlertShown = _ =>
+        {
+            page.Host.RunUntilIdle();
+            before = page.Host.Downloads.Count;
+        };
+        string? ended = null;
+        page.Host.DownloadAsked = _ => ended = page.Eval("ended");
+        WebInteraction.Click(page.View, "#b");
+        Assert.Equal(0, before);
+        page.Settle();
+        Assert.Equal("made.txt||made", Saved(page));
+        Assert.Equal("true", ended);
+        page.Host.AlertShown = null;
+        WebInteraction.Click(page.View, "#blob");
+        page.Settle();
+        Assert.Equal(2, page.Host.Downloads.Count);
+    }
 }
