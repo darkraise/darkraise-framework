@@ -107,3 +107,10 @@ needs them. Custom elements, PDF output, multi-column, subgrid, BigInt, an MCP s
   objects 1.2. Node without its JIT is still 1.5 to 6 times faster. The clock is read at loops, calls, returns, throws,
   suspensions and after what may take long, no longer by counting every instruction. 6,310 webview tests pass and the push
   run (52479093579) is green; the Windows suites were not run again. Next, if wanted: cheaper objects and functions.
+- 2026-12-29: hot functions run as trees made from their instructions, and objects made alike share their keys
+  (`Scripting/README.md`). Native, best of two, against the engine before this step: property access 2.1 times, objects, loops
+  and arrays 1.9 to 2.0, calls and classes 1.7, sieve 1.6, sorting numbers and callbacks 1.4, recursion 1.3, sorting objects
+  1.2, strings unchanged. Node 24 without its JIT is still 1.2 to 4.3 times faster, and with it 3 to 80 times: closing that
+  needs machine code made at run time. Fixed on the way: `NativeStack.Has(0)` said yes on a thread that had never
+  checked, so recursion through a getter could overflow a small stack. 6,366 webview tests pass with every function on
+  blocks and with the normal setting under Persian number formats.
