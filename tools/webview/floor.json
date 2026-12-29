@@ -23,7 +23,8 @@
       "border-inline-end-width", "border-inline-end-style", "border-inline-end-color",
       "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
       "border-start-start-radius", "border-start-end-radius", "border-end-start-radius", "border-end-end-radius",
-      "position", "inset", "top", "right", "bottom", "left",
+      "container", "container-type", "container-name",
+      "position", "inset", "top", "right", "bottom", "left", "float", "clear",
       "inset-block", "inset-block-start", "inset-block-end", "inset-inline", "inset-inline-start", "inset-inline-end",
       "overflow", "overflow-x", "overflow-y",
       "flex", "flex-direction", "flex-wrap", "flex-flow", "flex-grow", "flex-shrink", "flex-basis", "order",
@@ -41,7 +42,7 @@
       "filter", "-webkit-filter", "backdrop-filter", "mix-blend-mode", "isolation",
       "mask", "mask-image", "mask-size", "mask-position", "mask-repeat", "mask-origin", "mask-clip", "mask-composite",
       "mask-mode", "-webkit-mask", "-webkit-mask-image", "-webkit-mask-size", "-webkit-mask-position", "-webkit-mask-repeat",
-      "font", "font-family", "font-size", "font-weight", "font-style", "font-variant", "font-variant-numeric",
+      "font", "font-family", "font-size", "font-weight", "font-style", "font-variant", "font-variant-caps", "font-variant-numeric",
       "font-feature-settings", "font-stretch", "line-height", "letter-spacing", "word-spacing",
       "text-align", "text-indent", "text-transform", "text-decoration", "text-decoration-line", "text-decoration-style",
       "text-decoration-color", "text-decoration-skip-ink", "text-underline-offset", "white-space", "text-wrap", "tab-size", "text-overflow",
@@ -71,7 +72,7 @@
       "cubic-bezier", "steps", "format", "local", "rect",
       "blur", "brightness", "contrast", "drop-shadow", "grayscale", "hue-rotate", "invert", "opacity", "saturate", "sepia"
     ],
-    "atRules": ["media", "supports", "font-face", "keyframes", "import", "layer"],
+    "atRules": ["media", "supports", "font-face", "keyframes", "import", "layer", "container"],
     "ignoredAtRules": ["page", "charset"],
     "pseudoClasses": [
       "hover", "focus", "focus-visible", "focus-within", "active", "checked", "disabled", "enabled", "link", "visited",
@@ -88,6 +89,8 @@
         "table-footer-group", "table-column", "table-column-group", "list-item", "none", "contents", "-webkit-box"
       ],
       "position": ["static", "relative", "absolute", "fixed", "sticky"],
+      "float": ["none", "left", "right", "inline-start", "inline-end"],
+      "clear": ["none", "left", "right", "both", "inline-start", "inline-end"],
       "overflow": ["visible", "hidden", "clip", "auto", "scroll"],
       "overflow-x": ["visible", "hidden", "clip", "auto", "scroll"],
       "overflow-y": ["visible", "hidden", "clip", "auto", "scroll"],
@@ -130,8 +133,10 @@
       "onkeydown", "onkeyup", "isSecureContext", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement",
       "HTMLSelectElement", "HTMLButtonElement", "HTMLImageElement", "HTMLAnchorElement", "HTMLDialogElement",
       "history", "URL", "URLSearchParams", "AbortController", "AbortSignal", "IntersectionObserver", "ResizeObserver",
+      "Blob", "File", "FileReader", "FormData",
       "MutationObserver",
-      "CSS", "requestIdleCallback", "cancelIdleCallback", "crypto"
+      "CSS", "requestIdleCallback", "cancelIdleCallback", "crypto",
+      "confirm", "prompt", "open", "print", "getSelection", "Selection", "Range"
     ],
     "domMembers": [
       "document", "innerWidth", "innerHeight", "devicePixelRatio", "scrollX", "scrollY", "scrollTo", "scrollBy",
@@ -147,6 +152,7 @@
       "removeAttribute", "hasAttribute", "toggleAttribute", "textContent", "innerHTML", "innerText", "outerHTML",
       "children", "childNodes", "firstElementChild", "lastElementChild", "firstChild", "lastChild", "parentElement",
       "parentNode", "nextElementSibling", "previousElementSibling", "append", "prepend", "appendChild",
+      "download", "createObjectURL", "revokeObjectURL", "readAsText", "readAsDataURL", "result",
       "insertBefore", "insertAdjacentHTML", "removeChild", "replaceChildren", "replaceWith", "before", "after",
       "cloneNode", "closest", "querySelector", "getBoundingClientRect", "offsetWidth", "offsetHeight",
       "offsetLeft", "offsetTop", "clientWidth", "clientHeight", "scrollWidth", "scrollHeight", "scrollTop",
@@ -170,7 +176,13 @@
       "attributeName", "oldValue", "root", "rootMargin", "thresholds", "isIntersecting", "intersectionRatio",
       "intersectionRect", "boundingClientRect", "rootBounds", "contentRect", "contentBoxSize", "borderBoxSize",
       "devicePixelContentBoxSize", "inlineSize", "blockSize", "escape", "supports", "requestIdleCallback",
-      "cancelIdleCallback", "didTimeout", "timeRemaining", "crypto", "randomUUID", "oldURL", "newURL"
+      "cancelIdleCallback", "didTimeout", "timeRemaining", "crypto", "randomUUID", "oldURL", "newURL",
+      "confirm", "prompt", "open", "print", "elementFromPoint", "elementsFromPoint", "getSelection", "createRange",
+      "anchorNode", "anchorOffset", "focusNode", "focusOffset", "isCollapsed", "rangeCount", "getRangeAt", "addRange",
+      "removeRange", "removeAllRanges", "empty", "collapse", "setPosition", "collapseToStart", "collapseToEnd", "extend",
+      "setBaseAndExtent", "selectAllChildren", "startContainer", "startOffset", "endContainer", "endOffset", "collapsed",
+      "commonAncestorContainer", "setStart", "setEnd", "setStartBefore", "setStartAfter", "setEndBefore", "setEndAfter",
+      "selectNode", "selectNodeContents", "cloneRange", "detach", "onselectionchange"
     ],
     "events": [
       "click", "dblclick", "contextmenu", "mousedown", "mouseup", "mousemove", "mouseover", "mouseout",

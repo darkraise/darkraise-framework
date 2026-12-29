@@ -354,12 +354,12 @@ internal sealed partial class DomBindings
         bool worked = false;
         for (int events = _events.Count; events > 0 && IsRunnable && !(worked && Page.Now >= until); events--)
         {
-            (HtmlNode? target, DomEvent e, Func<bool>? stands) = _events.Dequeue();
+            (HtmlNode? target, DomEvent e, Func<bool>? stands, ListenerTarget? other) = _events.Dequeue();
             if (stands is not null && !stands())
                 continue;
             if (target?.RuntimeData is DomNode { Toggle: { } toggle } node && ReferenceEquals(toggle, e))
                 node.Toggle = null;
-            Dispatch(e, target);
+            Dispatch(e, target, other);
             worked = true;
         }
         for (int links = _linkTasks.Count; links > 0 && IsRunnable && !(worked && Page.Now >= until); links--)

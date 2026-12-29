@@ -158,9 +158,15 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   not support is in `Report`; nothing fails silently.
 - A link that leaves the page raises `NavigationRequested` and opens nothing by itself: check `Location` before opening
   it. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
+- A link with `download` to bytes of the page's own (`blob:`, `data:`) saves them, for a click or a key press only and one file
+  for each: the view always shows the system's save dialog, with the page's suggestion made a safe name, writes the file
+  beside its place, marks it as from the web and renames it, and tells the user when that fails. The dialog opens once
+  Enter and Space are up, so that a key held down does not answer it, and not at all if one stays down for three seconds. The page never learns the path or what came of it.
 - Scripts run in the page's own engine under time and memory limits, on the UI thread; `RunsScripts = false` leaves them out.
   Their errors are in `Report`, and `ReportChanged` tells of one that comes after `Loaded`, four times a second at most.
   `TitleChanged` tells when a script changed `Title` after `Loaded`.
+- A page's `alert`, `confirm` and `prompt` show dialogs titled "Message from the page". `window.open` raises `NavigationRequested`
+  with `NewWindow`, and `window.print` raises `PrintRequested`; the view opens and prints nothing itself.
   Their timers run by themselves: the view takes frame ticks only for what is due within 50 ms, and sleeps otherwise.
 - The page hears every key before the view acts on it, a letter, a lone modifier and a release included, and a script can
   refuse one, Ctrl+C and the zoom keys too. It does not hear a key held with Alt (but for Alt+Down), a key an input method
@@ -188,8 +194,9 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
 
 What looks or acts differently from Chrome on Windows:
 
-- A scroll that moves the field with the caret closes its live text box, and the next key that edits brings both back. No
-  caret shows in between, and an input method's first key does not bring them back.
+- The live text box of the focused field follows it through scrolls, zooms, resizes and layouts with its caret, undo and
+  composition, and hides while the field's box is not wholly in view or is covered: no caret shows then, where Chrome shows
+  one in the part that is. It comes back with the field, and typing brings the field into view.
 - While a wrapped text area is edited its lines can break elsewhere, because Windows' own text box measures them.
 - `backdrop-filter: blur()` repeats the pixels at the element's edge where Chrome mirrors what is inside it, and filters all
   that is under the element, where Chrome stops at the nearest ancestor with an effect of its own.

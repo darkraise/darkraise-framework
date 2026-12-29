@@ -651,7 +651,7 @@ public sealed class CssCascadeEngineTests
             """
             <style>
             a { color: red; flot: left; offset-path: none; break-after: auto; -moz-transform: none; transform: none; width: -5px }
-            @container (width > 1px) { a { color: blue } }
+            @position-try --a { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
             p::first-line { color: red }
@@ -671,7 +671,7 @@ public sealed class CssCascadeEngineTests
                 "Ignored IgnoredProperty break-after",
                 "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
-                "NotShown UnsupportedAtRule @container",
+                "NotShown UnsupportedAtRule @position-try",
                 "Ignored IgnoredAtRule @media print",
                 "Ignored IgnoredAtRule @page",
                 "NotShown UnsupportedSelector ::first-line",
@@ -687,13 +687,15 @@ public sealed class CssCascadeEngineTests
 
     // They stay in the computed style. The other font features would name themselves on nearly every page.
     [Fact]
-    public void Small_capitals_and_font_widths_are_reported_as_not_shown()
+    public void Capitals_but_small_ones_and_font_widths_are_reported_as_not_shown()
     {
         (HtmlDocument document, StyleEngine engine) = Load(
             """
             <style>
             #a { font-variant: small-caps tabular-nums }
             i { font-variant-caps: small-caps }
+            em { font-variant-caps: all-small-caps }
+            dfn { font-variant: titling-caps }
             b { font: small-caps condensed 20px serif }
             u { font-stretch: condensed }
             s { font: 16px serif; font-variant: normal; font-stretch: 100%; font-variant-caps: inherit }
@@ -706,7 +708,7 @@ public sealed class CssCascadeEngineTests
         string[] items = [.. engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject} x{i.Count}")];
         Assert.Equal(
             [
-                "NotShown UnsupportedValue font-variant-caps: small-caps x3",
+                "NotShown UnsupportedValue font-variant-caps: titling-caps x1",
                 "NotShown UnsupportedValue font-stretch: condensed x2",
             ],
             items

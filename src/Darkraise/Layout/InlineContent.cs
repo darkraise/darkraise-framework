@@ -18,6 +18,9 @@ internal enum InlineItemKind : byte
 
     // An absolutely positioned box among the inline content: no character, only its static position.
     OutOfFlow,
+
+    // A float among the inline content: no character, and the lines beside it make room for it.
+    Float,
 }
 
 /// <summary>
@@ -74,7 +77,7 @@ internal sealed class InlineContent
         for (int i = 0; i < items.Count; i++)
         {
             InlineItem item = items[i];
-            if (item.Kind is InlineItemKind.Open or InlineItemKind.Close or InlineItemKind.OutOfFlow)
+            if (item.Kind is InlineItemKind.Open or InlineItemKind.Close or InlineItemKind.OutOfFlow or InlineItemKind.Float)
                 events.Add((i, -1));
             else
                 for (int c = item.Start; c < item.End; c++)
@@ -98,6 +101,8 @@ internal sealed class InlineContent
 
     // Each character's index in its text box's text (its DOM text node's data); -1 for an atomic inline, a block or a br.
     internal int[] Source { get; }
+
+    internal bool HasFloats { get; private init; }
 
     // The items in order, a text item once per character: what line breaking walks.
     internal (int Item, int Char)[] Events { get; }
@@ -213,6 +218,7 @@ internal sealed class InlineContent
         private readonly List<int> _source = [];
         private int _at = -1;
         private bool _afterCollapsibleSpace = true;
+        private bool _hasFloats;
 
         // The last item that is not the end of a box.
         private int _lastItem = -1;
@@ -232,6 +238,12 @@ internal sealed class InlineContent
                 if (child.IsOutOfFlow)
                 {
                     AddMark(InlineItemKind.OutOfFlow, child);
+                    continue;
+                }
+                if (child.IsFloat)
+                {
+                    _hasFloats = true;
+                    AddMark(InlineItemKind.Float, child);
                     continue;
                 }
                 switch (child.Kind)
@@ -355,7 +367,7 @@ internal sealed class InlineContent
             _at = -1;
             _lastItem = _items.Count;
             _items.Add(new(InlineItemKind.Text, box, style, start, _text.Length));
-            Measure(style, start, _text.Length);
+            Measure(style, element, start, _text.Length);
         }
 
         private void Append(char c, CharFlags flags)
@@ -380,7 +392,7 @@ internal sealed class InlineContent
             : _text.Length > 1 && _text[^1] == '\u200B' ? _text[^2]
             : _text[^1];
 
-        private void Measure(ComputedStyle style, int start, int end)
+        private void Measure(ComputedStyle style, HtmlElement? element, int start, int end)
         {
             if (end == start)
                 return;
@@ -388,7 +400,7 @@ internal sealed class InlineContent
             for (int from = start; from < end; )
             {
                 int to = PieceEnd(from, end);
-                Measure(style, font, from, to);
+                Measure(style, element, font, from, to);
                 from = to;
             }
         }
@@ -405,12 +417,15 @@ internal sealed class InlineContent
             return char.IsHighSurrogate(_text[from + MaxRun - 1]) ? from + MaxRun - 1 : from + MaxRun;
         }
 
-        private void Measure(ComputedStyle style, FontInfo font, int start, int end)
+        private void Measure(ComputedStyle style, HtmlElement? element, FontInfo font, int start, int end)
         {
             context.Step(end - start);
             string run = _text.ToString(start, end - start);
             float[] carets = new float[run.Length + 1];
-            context.Measurer.MeasureRun(font.Handle, run, carets, out _);
+            if (SmallCaps.Has(style, out bool all))
+                SmallCaps.Measure(run, all, font.Handle, context.SmallFontOf(style), element, carets, context);
+            else
+                context.Measurer.MeasureRun(font.Handle, run, carets, out _);
             TextSpacing spacing = TextSpacing.Of(style);
             int character = 0;
             int next = 0;
@@ -445,7 +460,10 @@ internal sealed class InlineContent
             if (Characters.MayJoin(text))
                 JoinCharacters(text);
             ApplyCss(text, breaks, itemOf);
-            return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind);
+            return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind)
+            {
+                HasFloats = _hasFloats,
+            };
         }
 
         // Over the whole text, since a letter's marks may stand in another box. Marks on a space or an object do not hold on

@@ -1,0 +1,23 @@
+{
+  "page": "units/container/padding.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,207]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,191]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,230,40]},
+    {"path":"/html[1]/body[1]/div[1]/p[1]","box":[23,23,200,10],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[8,53,200,60]},
+    {"path":"/html[1]/body[1]/div[2]/p[1]","box":[23,68,170,30],"lines":1},
+    {"path":"/html[1]/body[1]/div[3]","box":[8,118,200,60]},
+    {"path":"/html[1]/body[1]/div[3]/p[1]","box":[23,133,170,100],"lines":1},
+    {"path":"/html[1]/body[1]/div[4]","box":[8,183,100.3,16]},
+    {"path":"/html[1]/body[1]/div[4]/div[1]","box":[8,183,33.42,16]},
+    {"path":"/html[1]/body[1]/div[4]/div[1]/p[1]","box":[8,183,33.42,16],"lines":1}
+  ],
+  "probes": []
+}

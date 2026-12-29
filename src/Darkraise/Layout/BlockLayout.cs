@@ -58,7 +58,7 @@ internal static class BlockLayout
     // What Layout works out before a box's content and keeps while the content is laid out. The steps around the
     // recursion are separate methods so that each level of a deep tree holds only this on the stack (D6: 256 levels
     // in 512 KiB in Debug).
-    private struct Sizing
+    internal struct Sizing
     {
         internal float Used;
         internal float? Definite;
@@ -85,7 +85,7 @@ internal static class BlockLayout
 
     // Lays out a block-level box whose containing block is cbWidth wide (and cbHeight high, when definite). Its
     // position is left to the caller; the box's own margins are set. A content width or height given by the caller
-    // (an absolutely positioned box's) replaces the box's own.
+    // (an absolutely positioned box's) replaces the box's own; room is what floats leave of the width for the box.
     internal static CollapsedMargins Layout(
         LayoutBox box,
         float cbWidth,
@@ -95,7 +95,8 @@ internal static class BlockLayout
         bool formattingRoot = false,
         float? contentWidth = null,
         float? contentHeight = null,
-        HeightUse heightUse = HeightUse.Definite
+        HeightUse heightUse = HeightUse.Definite,
+        float? room = null
     )
     {
         context.BoxLayouts++;
@@ -109,10 +110,13 @@ internal static class BlockLayout
             formattingRoot,
             contentWidth,
             contentHeight,
-            heightUse
+            heightUse,
+            room
         );
         if (box.Legend is { } legend)
             PlaceLegend(box, legend, ref sizing, context);
+        FloatSpace? around = context.Floats;
+        FloatSpace.Level? level = around is null && !box.HoldsFloats ? null : FloatLayout.Enter(box, cbWidth, sizing, context);
         var top = MarginSet.Of(box.Margin.Top);
         MarginSet pending = default;
         float content;
@@ -127,6 +131,7 @@ internal static class BlockLayout
                 ref top,
                 out through,
                 out pending,
+                level,
                 context
             );
         }
@@ -153,6 +158,8 @@ internal static class BlockLayout
             content = GridLayout.Layout(box, sizing.Used, sizing.Definite, least, most, context);
             through = false;
         }
+        else if (level is not null)
+            content = FloatLayout.LayoutChildren(level, sizing.Used, sizing.Definite, out through, out pending, context);
         else
             content = LayoutChildren(
                 box,
@@ -164,7 +171,20 @@ internal static class BlockLayout
                 out pending,
                 context
             );
-        return Finish(box, in sizing, content, through, top, pending, context);
+        if (level is { IsRoot: true })
+            FloatLayout.EndRoot(level, ref content, ref pending);
+        CollapsedMargins margins = Finish(box, in sizing, content, through, top, pending, context);
+        if (level is { IsRoot: false })
+            level.Space.Close(level, margins);
+        context.Floats = around;
+        return margins;
+    }
+
+    // The border-box width a formatting context root takes in the room beside floats.
+    internal static float WidthIn(LayoutBox box, float cbWidth, float? cbHeight, float room, LayoutContext context)
+    {
+        Size(box, cbWidth, cbHeight, context, false, true, null, null, HeightUse.Definite, room);
+        return box.Width;
     }
 
     // Widths and margins (set on the box), and what the heights need.
@@ -178,7 +198,8 @@ internal static class BlockLayout
         bool formattingRoot,
         float? contentWidth,
         float? contentHeight,
-        HeightUse heightUse
+        HeightUse heightUse,
+        float? room
     )
     {
         ComputedStyle style = box.Style;
@@ -198,7 +219,7 @@ internal static class BlockLayout
         bool borderBox = !anonymous && style.IsBorderBox();
         double? ratio = anonymous || box.Replaced != ReplacedKind.None ? null : style.Ratio();
 
-        float available = cbWidth - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
+        float available = (room ?? cbWidth) - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
         bool followsHeight = contentWidth is null && ratio is not null && box.Justify is not { Stretches: true };
         float? ratioWidth = followsHeight ? RatioWidth(box, null, cbHeight, bpWidth, bpHeight, context, cbWidth) : null;
         float? specified =
@@ -249,7 +270,7 @@ internal static class BlockLayout
         }
         else if (specified is not null || used != width)
         {
-            float free = cbWidth - used - bpWidth;
+            float free = (room ?? cbWidth) - used - bpWidth;
             if (marginLeft is null && marginRight is null)
             {
                 marginLeft = free >= 0 ? style.Snap(free / 2) : 0;
@@ -263,7 +284,7 @@ internal static class BlockLayout
         else
         {
             marginLeft ??= 0;
-            marginRight = cbWidth - used - bpWidth - marginLeft.Value;
+            marginRight = (room ?? cbWidth) - used - bpWidth - marginLeft.Value;
         }
 
         box.Border = border;
@@ -290,6 +311,15 @@ internal static class BlockLayout
             anonymous || ofContent
                 ? float.PositiveInfinity
                 : Adjust(style.LengthOrNull(BoxStyles.MaxHeight, cbHeight), borderBox, bpHeight) ?? float.PositiveInfinity;
+        if (specifiedHeight is null && box.ContainsHeight())
+        {
+            float empty = box.IsGridContainer ? GridLayout.EmptyHeight(box, used, context) : 0;
+            // A height from a ratio grows with such an empty grid alone.
+            if (ratioHeight is null)
+                specifiedHeight = empty;
+            else if (HoldsContent(box))
+                ratioHeight = Math.Max(ratioHeight.Value, empty);
+        }
         // A table's and a cell's height is a minimum (CSS 2.1 §17.5.3).
         if (box.Part is TablePart.Table or TablePart.Cell && contentHeight is null && specifiedHeight is { } least)
         {
@@ -433,6 +463,9 @@ internal static class BlockLayout
             content = Math.Max(content, context.FontOf(box.Style).LineHeight);
             through = false;
         }
+        float extent = content + pending.Value;
+        if (box.ContainsHeight())
+            (content, pending) = (box.IsGridContainer ? GridLayout.EmptyHeight(box, box.ContentWidth, context) : 0, default);
         through &= box.Replaced == ReplacedKind.None;
         float inner = sizing.CanCollapseBottom ? content : content + pending.Value;
         box.ContentExtent = inner;
@@ -466,7 +499,7 @@ internal static class BlockLayout
             clamped = Math.Max(sizing.MinHeight, Math.Min(inner, sizing.MaxHeight));
             box.Height = clamped + sizing.BpHeight;
         }
-        if (ContentShift(box) is not 0 and var shift)
+        if (ContentShift(box, box.ContainsHeight() ? extent : inner) is not 0 and var shift)
             TableLayout.ShiftContent(box, shift);
         ListMarkers.PlaceOutside(box, context);
         // An empty box with no height, border or padding: its margins collapse through it (CSS 2.1 §8.3.1).
@@ -482,12 +515,12 @@ internal static class BlockLayout
 
     // How far a block container's content moves down in a height that is not its own: to the middle of a button, else where
     // align-content puts it, by its start where it is too high unless that is called unsafe.
-    private static float ContentShift(LayoutBox box)
+    private static float ContentShift(LayoutBox box, float extent)
     {
         bool cell = box.Part is TablePart.Table or TablePart.RowGroup or TablePart.Row or TablePart.Cell;
         if (box.IsAnonymous || box.HasItems || box.Replaced != ReplacedKind.None || cell)
             return 0;
-        float room = box.ContentHeight - box.ContentExtent;
+        float room = box.ContentHeight - extent;
         string? align = box.IsButton ? "middle" : box.Style.BlockAlignment();
         if (
             room < 0
@@ -571,7 +604,7 @@ internal static class BlockLayout
     }
 
     // The box's right margin holds what is left of the container's width. An auto margin has taken it.
-    private static float JustifyOffset(LayoutBox child, float width)
+    internal static float JustifyOffset(LayoutBox child, float width)
     {
         (StaticEdge edge, bool isSafe, _, _) = child.Justify!.Value;
         ComputedStyle style = child.Style;
@@ -655,6 +688,7 @@ internal static class BlockLayout
             || box.FitsContent
             || IsFieldset(box)
             || style.BlockAlignment() is not null
+            || box.ContainsWidth()
             || style.Keyword(BoxStyles.Display)
                 is "flow-root"
                     or "flex"
@@ -944,6 +978,8 @@ internal static class BlockLayout
     {
         if (box.Replaced != ReplacedKind.None)
             return Same(ReplacedWidth(box, BoxStyles.Width, context));
+        if (box.ContainsWidth())
+            return box.IsGridContainer ? GridLayout.Intrinsic(box, context) : (0, 0);
         if (box.ChildrenInline)
             return InlineLayout.Intrinsic(box, context);
         if (box.IsFlexContainer)
@@ -952,6 +988,8 @@ internal static class BlockLayout
             return WithLegend(box, GridLayout.Intrinsic(box, context), context);
         if (box.Part == TablePart.Table && box.Table is not null)
             return TableLayout.Intrinsic(box, context);
+        if (box.HoldsFloats)
+            return FloatLayout.Intrinsic(box, context);
         float min = 0;
         float max = 0;
         foreach (LayoutBox child in box.Children)

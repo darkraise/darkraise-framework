@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
+using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
@@ -78,6 +79,59 @@ internal sealed class DocumentLayout
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
         budget ??= new LayoutBudget(styles.Meter);
+        for (int pass = 1; ; pass++)
+        {
+            DocumentLayout layout = Once();
+            bool isLast = pass == LayoutLimits.MaxContainerPasses;
+            if (!styles.HasContainers || !styles.Measured(element => Containment.SizeOf(layout.BoxOf(element)), isLast))
+                return layout;
+            if (isLast)
+            {
+                layout.Report(LayoutIssueKind.ContainerPasses, "");
+                return layout;
+            }
+            StyleVersions made = styles.Versions;
+            styles.Update();
+            StyleVersions now = styles.Versions;
+            if (now == made || now.Layout == made.Layout && layout.Restyle(now.Overflow != made.Overflow, budget))
+                return layout;
+            budget = budget.Renewed();
+        }
+
+        DocumentLayout Once() =>
+            RunOnce(
+                document,
+                styles,
+                measurer,
+                breaker,
+                viewportWidth,
+                viewportHeight,
+                imageSizes,
+                maxBoxLayouts,
+                fields,
+                topLayer,
+                backgroundSizes,
+                budget,
+                scripting
+            );
+    }
+
+    private static DocumentLayout RunOnce(
+        HtmlDocument document,
+        StyleEngine styles,
+        ITextMeasurer measurer,
+        ILineBreaker breaker,
+        float viewportWidth,
+        float viewportHeight,
+        Func<HtmlElement, ImageSize?>? imageSizes,
+        int maxBoxLayouts,
+        Func<HtmlElement, FieldPaint?>? fields,
+        IReadOnlyList<HtmlElement>? topLayer,
+        Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes,
+        LayoutBudget budget,
+        bool scripting
+    )
+    {
         var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight)
         {
             Budget = budget,
@@ -111,7 +165,7 @@ internal sealed class DocumentLayout
             layout.MeasureOverflow(root);
         }
         if (context.BudgetSpent)
-            layout.Report(LayoutIssueKind.LayoutBudget, "flex or grid");
+            layout.Report(LayoutIssueKind.LayoutBudget, "flex, grid or floats");
         if (budget.IsContentCut)
             layout.Report(LayoutIssueKind.ContentSize, "");
         if (budget.AreLinesCut)

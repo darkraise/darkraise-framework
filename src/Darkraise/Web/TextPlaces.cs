@@ -153,7 +153,8 @@ internal static class TextPlaces
         }
     }
 
-    private static bool Takes(LayoutBox child) => !child.IsOutOfFlow && IsSeen(child);
+    // As in Chrome, a float never takes a point that is on none of it.
+    private static bool Takes(LayoutBox child) => child is { IsOutOfFlow: false, IsFloat: false } && IsSeen(child);
 
     // What is out of the flow counts only where nothing in the flow does.
     private static bool IsPlacedIn(LayoutBox child, LayoutBox box) =>

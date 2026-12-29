@@ -243,6 +243,7 @@ public sealed partial class WebPage
             _selection?.Invalidate();
         _layoutDirty = false;
         _laidOutStyles = page.Styles.Versions;
+        page.Styles.Settled();
         if (made != StyleImpact.None)
             _paintDirty = true;
     }
@@ -262,7 +263,7 @@ public sealed partial class WebPage
     }
 
     // The page's side of its scripts: the engine and its DOM, and what the bindings ask of the page.
-    private sealed class PageScripting : IScriptPage
+    private sealed partial class PageScripting : IScriptPage
     {
         private readonly WebPage _page;
         private readonly Load _load;
@@ -524,9 +525,6 @@ public sealed partial class WebPage
             }
         }
 
-        // More than a message box shows.
-        private const int MaxAlert = 4096;
-
         public bool IsShown => ReferenceEquals(_page._current, _load);
 
         public StyleEngine Styles
@@ -542,13 +540,21 @@ public sealed partial class WebPage
         {
             if (!IsShown)
                 return null;
+            LayOutContainers();
             if (pseudo is null && !Styles.IsDirty)
                 return Styles.StyleOf(element);
             ComputedStyle? style = null;
             _page.Bounded(_load, Now, () => style = Styles.GetComputedStyle(element, pseudo));
             _page.ReadSheets(_load);
+            // They may be the first ones.
+            if (LayOutContainers())
+                _page.Bounded(_load, Now, () => style = Styles.GetComputedStyle(element, pseudo));
             return style;
         }
+
+        // A style that asks for the size of a container is there once the page is laid out.
+        private bool LayOutContainers() =>
+            Styles.HasContainers && _page._layoutStopped is null && _page.IsLayoutStale(_load) && Layout() is not null;
 
         public WebImageStore Images => _load.Images;
 
@@ -684,7 +690,10 @@ public sealed partial class WebPage
                 if (_page._focused is { } focused && _page.FieldOf(focused) is { IsText: true, IsPassword: false } text)
                 {
                     int end = Math.Min(text.SelectionEnd, text.Value.Length);
-                    return text.Value[Math.Min(text.SelectionStart, end)..end];
+                    int start = Math.Min(text.SelectionStart, end);
+                    // A script can select text of the page while a field keeps the focus.
+                    if (start < end || _page._selection is not { IsStarted: true })
+                        return text.Value[start..end];
                 }
                 // What the script has just made counts, and has no style yet.
                 if (_load.Document.DocumentElement is { } root)
@@ -802,12 +811,6 @@ public sealed partial class WebPage
             IsShown && _page._layout is { } last && (!ReferenceEquals(last, layout) || _page._laidOutStyles != styles);
 
         public void FillRandom(Span<byte> bytes) => _page._host.FillRandom(bytes);
-
-        public void Alert(string message)
-        {
-            if (IsShown)
-                _page.ShowAlert(_load, message.Length <= MaxAlert ? message : string.Concat(message.AsSpan(0, MaxAlert), "…"));
-        }
 
         public object OriginOf(HtmlElement element)
         {

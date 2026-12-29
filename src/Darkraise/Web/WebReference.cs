@@ -10,6 +10,9 @@ internal enum WebReferenceKind : byte
     // A data: URI, for the loader.
     Data,
 
+    // A blob: address of the page's own, whose bytes it has.
+    Object,
+
     // http, https, ftp, ws, wss or a scheme-relative //host reference: never requested (network access is off).
     Network,
 
@@ -35,7 +38,7 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
         "wss",
     };
 
-    internal bool IsLoadable => Kind is WebReferenceKind.Local or WebReferenceKind.Data;
+    internal bool IsLoadable => Kind is WebReferenceKind.Local or WebReferenceKind.Data or WebReferenceKind.Object;
 
     internal static WebReference Resolve(string reference, string baseDirectory)
     {
@@ -134,6 +137,25 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
             return null;
         string address = WebAddress.Unbroken(reference[start..end]);
         return address.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase) ? Decode(address[Scheme.Length..]) : null;
+    }
+
+    // The blob: address a reference is, as createObjectURL writes it and without its fragment unless that is asked for;
+    // null for any other reference.
+    internal static string? ObjectOf(string reference, bool withFragment = false)
+    {
+        const string Scheme = "blob:";
+        ReadOnlySpan<char> trimmed = reference.AsSpan().Trim(" \t\n\f\r");
+        // A page may have large data: addresses, which are not copied to look at their scheme.
+        if (trimmed.IsEmpty || trimmed[0] is not ('b' or 'B'))
+            return null;
+        string address = WebAddress.Unbroken(trimmed.ToString());
+        if (!address.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase))
+            return null;
+        int hash = withFragment ? -1 : address.IndexOf('#');
+        return string.Concat(
+            Scheme,
+            hash < 0 ? address.AsSpan(Scheme.Length) : address.AsSpan(Scheme.Length, hash - Scheme.Length)
+        );
     }
 
     // A URL scheme (RFC 3986 §3.1) of two or more characters: one letter before a colon is a Windows drive.

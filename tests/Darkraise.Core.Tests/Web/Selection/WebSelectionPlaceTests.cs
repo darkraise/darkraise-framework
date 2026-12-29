@@ -49,6 +49,8 @@ public sealed class WebSelectionPlaceTests
     private const string Code =
         "<pre style='font: inherit; margin: 0; padding: 20px; width: 400px'>first line\nsecond line</pre>";
 
+    private const string Floated = "<div style='float: left; width: 100px; height: 200px'>side bar</div>" + Three;
+
     private const string Apart = "<style>p { margin-bottom: 30px }</style>";
 
     // Above the first line is its start, below the last one its end.
@@ -68,6 +70,8 @@ public sealed class WebSelectionPlaceTests
     [InlineData(Apart + Three, "down alpha+2, move 100/38", "pha beta gamma")]
     [InlineData(Apart + Three, "double 100/38", "omega")]
     [InlineData(Apart + Three, "triple 100/38", "omega psi chi")]
+    [InlineData(Apart + Floated, "down alpha+2, move 200/38", "pha beta gamma")]
+    [InlineData(Floated, "down omega+3, move 300/190", "ga psi chi\ndelta eta zeta")]
     [InlineData(Code, "down second+8, move 100/5", "first line\nsecond l")]
     [InlineData(Code, "down second+8, move 100/75", "ine")]
     public void A_place_beside_the_text_is_on_the_nearest_line(string html, string steps, string selected) =>

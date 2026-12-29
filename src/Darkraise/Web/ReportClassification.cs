@@ -93,7 +93,7 @@ internal static class ReportClassification
             ),
             LayoutIssueKind.LayoutBudget => (
                 PageIssueKind.Limit,
-                "Layout reached its budget: flex and grid items are laid out without measuring them first."
+                "Layout reached its budget: flex and grid items are laid out without measuring them first, and boxes beside floats keep the width of their first try."
             ),
             LayoutIssueKind.TableColumns => (
                 PageIssueKind.Limit,
@@ -125,6 +125,13 @@ internal static class ReportClassification
             LayoutIssueKind.DisplaySize => (
                 PageIssueKind.Limit,
                 "The page draws more than one frame may hold: the rest is not drawn."
+            ),
+            LayoutIssueKind.ContainerPasses => (
+                PageIssueKind.Limit,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The page's containers changed size after {LayoutLimits.MaxContainerPasses} layouts: the styles of the last one stand."
+                )
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The height of a container that its neighbour stretches</title>
+<style>
+body { margin: 8px; }
+.r { display: flex; width: 500px; } .a { container-type: inline-size; flex: 1; } .b { container-type: size; flex: 1; } @container (width > 200px) { .t { padding: 40px; } } @container (height > 80px) { .u { font-size: 40px; margin: 0; } } .w { container-type: size; height: 50%; } .h { height: 200px; }
+</style>
+</head>
+<body>
+<div class="r"><div class="a"><div class="t">tall</div></div>
+<div class="b"><p class="u">beside</p></div></div>
+<div class="h"><div class="w"><p class="u">half</p></div></div>
+</body>
+</html>

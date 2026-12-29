@@ -140,6 +140,12 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // position: absolute or fixed: out of flow, placed once the flow is laid out (Positioning).
     internal bool IsOutOfFlow { get; set; }
 
+    // A box floated to a side of its block formatting context: out of the flow of blocks and lines, which make room for it.
+    internal bool IsFloat { get; set; }
+
+    // Whether a float is anywhere inside the box.
+    internal bool HoldsFloats { get; set; }
+
     // Where an out-of-flow box's margin box would start in the flow: relative to the border box of the block
     // container whose layout met it, as X and Y are.
     internal float StaticX { get; set; }
@@ -345,9 +351,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // Filter Effects 1 §5); the root's filter leaves them to the viewport.
     internal bool HoldsFixed => IsTransformed || !IsAnonymous && Style.HasFilter() && Element?.LocalName != "html";
 
-    internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow;
+    internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow && !IsFloat;
 
-    internal bool IsInlineLevel => Kind != BoxKind.Block && !IsOutOfFlow;
+    internal bool IsInlineLevel => Kind != BoxKind.Block && !IsOutOfFlow && !IsFloat;
 
     public override string ToString() =>
         $"{Kind} {(Element is not null ? Element.LocalName : IsAnonymous ? "(anonymous)" : Kind == BoxKind.Text ? $"\"{Text}\"" : "(generated)")}";

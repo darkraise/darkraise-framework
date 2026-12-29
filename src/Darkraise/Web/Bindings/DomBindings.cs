@@ -121,6 +121,8 @@ internal sealed partial class DomBindings
         DocumentValue = Wrap(document);
         AddWindow();
         AddServices();
+        AddDialogs();
+        AddSelection();
         AddHandlers();
         AddEvents();
         RememberNames(document);
@@ -216,6 +218,8 @@ internal sealed partial class DomBindings
         tracer.Visit(DocumentValue);
         TraceWindow(tracer);
         TraceLookups(tracer);
+        TraceFiles(tracer);
+        tracer.Visit(_selectionObject);
         tracer.Add(Page.Styles.HeldBytes(Realm.Limits.MaxLiveBytes));
     }
 
@@ -565,6 +569,7 @@ internal sealed partial class DomBindings
             dom.TellRemoved(parent, child, previous);
             next?.ChildRemoved(parent, child, previous);
             dom.Page.NodeRemoved(parent, previous);
+            dom.RangesLeave(parent, child, previous);
             Changed(parent, null);
             if (dom.SelectOfOptions(parent, child) is { } field)
                 OptionsChanged(field, field.OptionsLeft((HtmlElement)child));
@@ -617,7 +622,10 @@ internal sealed partial class DomBindings
             dom.TellCharacters(node, oldValue);
             next?.CharacterDataChanged(node, oldValue);
             if (node is HtmlTextNode text && !ReferenceEquals(text, dom._joined))
+            {
                 dom.Page.TextChanged(text);
+                dom.MoveRanges(end => TextSelection.AfterChange(end, text));
+            }
             Changed(node.ParentNode, null);
             RootOf(node);
         }
@@ -733,6 +741,8 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
             DomBindings.TraceTree(tracer, PopoverTarget);
         if (CommandTarget is not null)
             DomBindings.TraceTree(tracer, CommandTarget);
+        if (Node is HtmlElement { LocalName: "img" or "input" } image && Dom.Page.Images.ObjectOf(image) is { } shown)
+            DomBindings.TraceBytes(tracer, shown.Content);
         DomBindings.TraceTree(tracer, Node);
     }
 }
@@ -911,6 +921,22 @@ internal interface IScriptPage
     bool IsLaidOutSince(DocumentLayout layout, StyleVersions styles);
 
     void Alert(string message);
+
+    bool Confirm(string message);
+
+    string? Prompt(string message, string defaultText);
+
+    // Asks the host for another window with an address; refused, and reported, without activation, which it uses up.
+    void Open(string href);
+
+    // Asks the host to print the page.
+    void Print();
+
+    // The elements at a point of the viewport, the topmost first and the root last; none outside it.
+    IReadOnlyList<HtmlElement> ElementsAt(float x, float y);
+
+    // Where the selection of the page's text began and where it ends, or null for none.
+    (TextAnchor Anchor, TextAnchor Focus)? Selection { get; set; }
 
     // The page's address: a file URL, or about:blank for markup loaded without a file.
     string Address { get; }

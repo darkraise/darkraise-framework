@@ -19,9 +19,14 @@ internal sealed partial class DomBindings
     // The event whose listener runs, which window.event gives; undefined between events.
     private JsValue _currentEvent;
 
-    // An event waiting for its task: dispatched at a node, or at the window (null), when the page next updates, unless
+    // An event waiting for its task: dispatched at a node, at another target, or at the window (neither), when the page next updates, unless
     // what it tells of no longer stands by then.
-    private readonly record struct QueuedEvent(HtmlNode? Target, DomEvent Event, Func<bool>? Stands = null);
+    private readonly record struct QueuedEvent(
+        HtmlNode? Target,
+        DomEvent Event,
+        Func<bool>? Stands = null,
+        ListenerTarget? Other = null
+    );
 
     private void AddEvents()
     {
@@ -624,9 +629,10 @@ internal sealed partial class DomBindings
     private void TraceEvents(HeapTracer tracer)
     {
         tracer.Visit(_currentEvent);
-        foreach ((HtmlNode? target, DomEvent e, _) in _events)
+        foreach ((HtmlNode? target, DomEvent e, _, ListenerTarget? other) in _events)
         {
             tracer.Visit(e);
+            tracer.Visit(other);
             if (target is not null)
                 TraceTree(tracer, target);
         }

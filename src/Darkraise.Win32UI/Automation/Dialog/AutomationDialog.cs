@@ -40,6 +40,10 @@ public static class AutomationDialog
     /// <summary>Displays a message with an OK button in a box that keeps its owner window waiting until it is closed.</summary>
     internal static void ShowOver(nint owner, string text, string title) => NativeMethods.MessageBoxW(owner, text, title, 0);
 
+    // Whether the user chose OK rather than Cancel.
+    internal static bool AskOver(nint owner, string text, string title) =>
+        NativeMethods.MessageBoxW(owner, text, title, NativeMethods.MB_OKCANCEL) == NativeMethods.IDOK;
+
     /// <summary>
     /// Displays a Win32 MessageBox on a thread of its own and returns the button the user clicked, or closes the box
     /// when <paramref name="cancellationToken"/> is cancelled. Blocks the calling thread until one of the two happens.
@@ -182,6 +186,18 @@ public static class AutomationDialog
         string? defaultFileName = null
     )
     {
+        return ShowSaveFileOver(0, title, filter, initialDirectory, defaultFileName);
+    }
+
+    /// <summary>The same over an owner window, which it keeps waiting until it is closed.</summary>
+    internal static string? ShowSaveFileOver(
+        nint owner,
+        string? title,
+        string? filter,
+        string? initialDirectory,
+        string? defaultFileName
+    )
+    {
         var fileBuffer = new char[FileBufferSize];
 
         // Pre-fill the buffer with the default file name so the dialog shows it.
@@ -192,12 +208,14 @@ public static class AutomationDialog
         }
 
         var ofn = BuildOpenFileName(title, filter, initialDirectory, fileBuffer);
+        ofn.HwndOwner = owner;
         ofn.Flags |= NativeMethods.OFN_OVERWRITEPROMPT | NativeMethods.OFN_PATHMUSTEXIST;
 
         if (!InvokeFileDialog(NativeMethods.GetSaveFileNameW, ref ofn, fileBuffer))
             return null;
 
-        return new string(fileBuffer).TrimEnd('\0');
+        // A shorter path leaves the end of the suggested name behind it.
+        return new string(fileBuffer, 0, Array.IndexOf(fileBuffer, '\0'));
     }
 
     /// <summary>

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Positioned boxes and their containing blocks</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; background: #dfd; } .s { container-type: size; background: #ddf; } .r { position: relative; width: 300px; height: 100px; } p { margin: 0; width: 10cqw; }
+</style>
+</head>
+<body>
+<div class="r"><div class="c" style="width: 100px; padding: 10px; height: 20px"><div style="position: absolute; left: 0; top: 0">a</div></div></div>
+<div class="r"><div class="c" style="position: absolute">wide</div>
+<div class="s" style="position: absolute; inset: 10px 20px"><p>x</p></div></div>
+</body>
+</html>

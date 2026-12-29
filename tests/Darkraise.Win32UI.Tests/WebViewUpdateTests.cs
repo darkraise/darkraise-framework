@@ -1,3 +1,4 @@
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Win32UI.Tests;
@@ -11,6 +12,22 @@ public sealed class WebViewUpdateTests
     private static TimeSpan Ms(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
 
     // A wait costs no frame ticks: the control sleeps on its timer until the page's own is due.
+    [Fact]
+    public void A_page_that_stopped_before_the_view_had_a_size_is_shown_once_it_has_one()
+    {
+        using var web = new WebViewHarness(0, 0);
+        web.Host.AdvancePerCheck = TimeSpan.FromSeconds(3);
+        web.Load("<div style='height: 40px'></div>");
+        Assert.Contains(web.View.Report.Items, item => item.Message.Contains("stopped updating", StringComparison.Ordinal));
+        web.Host.AdvancePerCheck = TimeSpan.Zero;
+
+        web.View.ArrangeOverride(new Rectangle(0, 0, 400, 300));
+        web.Settle();
+
+        Assert.Equal((400f, 300f), (web.Page.Frame!.Width, web.Page.Frame.Height));
+        Assert.DoesNotContain(web.View.Report.Items, item => item.Message.Contains("stopped updating", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_far_timer_waits_without_frame_ticks_and_runs_on_time()
     {

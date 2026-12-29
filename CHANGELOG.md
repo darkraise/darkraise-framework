@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `WebView` (`Darkraise.Win32UI.Controls.Web`) and `WebPage` (`Darkraise.Web`): local HTML pages with CSS and JavaScript,
+  rendered and scripted by the framework itself, without the network (`src/Darkraise/Web/README.md`). Pages have blobs and
+  files, `FormData`, `confirm`, `prompt`, `print`, `open`, text selection for scripts, floats, small capitals and container
+  queries. `IWebHost.SaveFile` asks the user where to save a file a page offers, `ShowConfirm` and `ShowPrompt` ask a
+  page's questions, and the default bodies refuse.
 - `TiffCodec` (`Darkraise.Imaging.Codecs.Tiff`, in the default registry): a portable TIFF and BigTIFF codec. It decodes
   strips and tiles, chunky and planar pages and every page of the main chain (`DecodeFrames`); the compressions None,
   PackBits, LZW, Deflate, CCITT Modified Huffman, Group 3 and Group 4 (ported from libtiff 4.7.1) and JPEG; predictors

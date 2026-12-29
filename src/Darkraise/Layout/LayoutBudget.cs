@@ -12,14 +12,19 @@ internal sealed class LayoutBudget
     private readonly ISelectorMeter? _meter;
     private long _content;
     private long _lines;
+    private readonly int _part;
 
     // Part: how many times less than a whole pass may keep.
     internal LayoutBudget(ISelectorMeter? meter, int part = 1)
     {
         _meter = meter;
+        _part = part;
         _content = LayoutLimits.MaxContentBytes / part;
         _lines = LayoutLimits.MaxLineBytes / part;
     }
+
+    // For another layout in place of the one this was for.
+    internal LayoutBudget Renewed() => new(_meter, _part);
 
     // Boxes or text were left out.
     internal bool IsContentCut { get; private set; }

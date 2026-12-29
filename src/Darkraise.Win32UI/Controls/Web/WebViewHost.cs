@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using Darkraise.Web;
 using Darkraise.Win32UI.Automation.Dialog;
+using Darkraise.Win32UI.Automation.Input;
+using Darkraise.Win32UI.Dialogs;
 
 namespace Darkraise.Win32UI.Controls.Web;
 
@@ -48,6 +50,94 @@ internal sealed class WebViewHost : IWebHost
 
     public bool SetClipboardText(string text) => _setClipboard(text);
 
+    // Test seams: where the user puts a file (null: nowhere), given the name the page suggests; and how the user is told
+    // that it could not be written.
+    internal Func<string, string?>? AskWhere { get; set; }
+
+    internal Action<string>? TellFailure { get; set; }
+
+    internal Func<KeyCode, bool> IsPressed { get; set; } = Keyboard.IsPressed;
+
+    internal TimeSpan KeyWait { get; set; } = TimeSpan.FromSeconds(3);
+
+    internal Func<bool> DeliverKeys { get; set; } = KeyMessages.Deliver;
+
+    // A page can have a file saved while the user holds Enter down: the key's repeats would answer the dialog, so it opens
+    // once the key is up and its messages have gone to the page, and not at all for one that stays down.
+    private bool AreKeysReleased()
+    {
+        long start = Stopwatch.GetTimestamp();
+        while (DeliverKeys() || IsPressed(KeyCode.Enter) || IsPressed(KeyCode.Space))
+        {
+            if (Stopwatch.GetElapsedTime(start) > KeyWait)
+                return false;
+            Thread.Sleep(10);
+        }
+        return true;
+    }
+
+    public bool SaveFile(WebFileDownload file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (!AreKeysReleased())
+            return true;
+        string? path = AskWhere is { } ask
+            ? ask(file.SuggestedName)
+            : AutomationDialog.ShowSaveFileOver(
+                _owner(),
+                "Save a file from the page",
+                "All files (*.*)|*.*",
+                null,
+                file.SuggestedName
+            );
+        if (path is null)
+            return true;
+        RunBackground(() =>
+        {
+            if (FileReplacement.Write(path, file.Content) is not { } reason)
+                return;
+            string message = $"{path}\n\nThe file could not be saved: {reason}";
+            Post(() =>
+            {
+                if (TellFailure is { } tell)
+                    tell(message);
+                else
+                    AutomationDialog.ShowOver(_owner(), message, "Save a file from the page");
+            });
+        });
+        return true;
+    }
+
     // The page's own words, so the caption says whose they are.
-    public void ShowAlert(string message) => AutomationDialog.ShowOver(_owner(), message, "Message from the page");
+    private const string Caption = "Message from the page";
+
+    // The themed prompt grows with its question, whose length is the page's to choose: its buttons stay on the screen.
+    private const int PromptLines = 12;
+    private const int PromptCharacters = 600;
+
+    public void ShowAlert(string message) => AutomationDialog.ShowOver(_owner(), message, Caption);
+
+    public bool ShowConfirm(string message) => AutomationDialog.AskOver(_owner(), message, Caption);
+
+    public string? ShowPrompt(string message, string defaultText) =>
+        ThemedDialogs.Prompt(PromptQuestion(message), Caption, defaultText);
+
+    internal static string PromptQuestion(string message)
+    {
+        int end = Math.Min(message.Length, PromptCharacters);
+        int lines = 1;
+        for (int i = 0; i < end; i++)
+            if (EndsLine(message, i) && ++lines > PromptLines)
+                end = i;
+        if (end == message.Length)
+            return message;
+        if (end > 0 && (char.IsHighSurrogate(message[end - 1]) || message[end - 1] is '\r' && message[end] is '\n'))
+            end--;
+        return string.Concat(message.AsSpan(0, end), "…");
+    }
+
+    // Every character DirectWrite breaks a line at; a CR LF pair is one break.
+    private static bool EndsLine(string text, int at) =>
+        text[at] is '\n' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029'
+        || text[at] is '\r' && !(at + 1 < text.Length && text[at + 1] is '\n');
 }

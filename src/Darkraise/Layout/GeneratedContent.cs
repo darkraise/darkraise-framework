@@ -36,18 +36,26 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
     // element's would be nested.
     private int _siblings;
 
+    // Where in it those made inside the innermost box with style containment start: what is in it counts on from none before.
+    private int _contained;
+
     private int _quoteDepth;
 
-    // Goes to the children of an element; Leave takes what this returns.
-    internal int Enter()
+    internal readonly record struct Outside(int Siblings, int Contained, int? QuoteDepth);
+
+    // Goes to the children of an element; Leave takes what this returns. What the children of a container do to counters and
+    // quotes ends with it (CSS Containment 3 §3.3).
+    internal Outside Enter(bool isContainer)
     {
-        int outer = _siblings;
+        var outer = new Outside(_siblings, _contained, isContainer ? _quoteDepth : null);
         _siblings = _open.Count;
+        if (isContainer)
+            _contained = _open.Count;
         return outer;
     }
 
     // The counters the children made end with the last of them.
-    internal void Leave(int outer)
+    internal void Leave(Outside outer)
     {
         for (int i = _open.Count - 1; i >= _siblings; i--)
         {
@@ -58,18 +66,19 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
                 _innermost.Remove(counter.Name);
             _open.RemoveAt(i);
         }
-        _siblings = outer;
+        (_siblings, _contained) = (outer.Siblings, outer.Contained);
+        _quoteDepth = outer.QuoteDepth ?? _quoteDepth;
     }
 
     // An element ends; own is what Count returned for it. Of the counters it made, those nested in another end with it, as in
-    // Chrome, and the rest are there for the siblings after it.
+    // Chrome, and the rest, with those nested in one outside their container, are there for the siblings after it.
     internal void End(int own)
     {
         int kept = own;
         for (int i = own; i < _open.Count; i++)
         {
             Counter counter = _open[i];
-            if (counter.Outer is { } outer)
+            if (counter.Outer is { } outer && outer.Index >= _contained)
                 _innermost[counter.Name] = outer;
             else
             {
@@ -146,10 +155,10 @@ internal sealed class GeneratedContent(StyleEngine styles, LayoutBudget budget, 
         _innermost[name] = counter;
     }
 
-    // A counter that is not in scope is made at 0 first.
+    // A counter that is not in scope, or not in the container, is made at 0 first.
     private void Change(string name, Func<int, int> change)
     {
-        if (!_innermost.ContainsKey(name))
+        if (!_innermost.TryGetValue(name, out Counter? known) || known.Index < _contained)
             Reset(name, 0);
         else
             budget.Step(1);

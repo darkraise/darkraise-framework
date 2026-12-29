@@ -22,7 +22,7 @@ bool important = hover.Declarations[0].Important;
 - Property and at-rule names are ASCII-lowercased; custom property names (`--name`) keep their case, and their values
   may hold any tokens, braces included.
 - At-rules are kept whatever their name, with their prelude and block: `@media`, `@supports`, `@font-face`,
-  `@keyframes`, `@layer` and `@import` are read by the later stages.
+  `@keyframes`, `@layer`, `@container` and `@import` are read by the later stages.
 
 ## Limits
 
@@ -58,11 +58,12 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
   value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
-  other prefixed name is unknown. Text looks the same whatever `font-variant-caps`, `font-stretch`, `font-variant-numeric`,
-  `font-variant-ligatures` and `font-feature-settings` say; of these only small capitals and widths are reported.
+  other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`; its
+  other values and `font-stretch` are reported, and text looks the same whatever they, `font-variant-numeric`,
+  `font-variant-ligatures` and `font-feature-settings` say.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
 - Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
-  units as these), fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()` and `clamp()` fold what they can (a
+  units as these), cqw, cqh, cqi, cqb, cqmin, cqmax, fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()` and `clamp()` fold what they can (a
   sum of absolute lengths is one length); a product needs a number on one side, as in Chrome.
 - Colours: hex, the 148 named colours, `transparent`, `currentColor`, the system colours (light and dark, as headless
   Chrome 150 gives them), `rgb()`/`hsl()` in both syntaxes, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`,
@@ -163,6 +164,18 @@ string size = style.GetPropertyValue("font-size");
   the page runtime; here they are reported. A restyle follows at most 256 `@import` rules, 16 deep, and the rest are
   reported. A restyle keeps at most 1,000,000 rules, one per selector of a block's
   rule; the rest are left out and reported.
+- `@container` (`ContainerQuery`), with `container-type` (`normal`, `inline-size`, `size`), `container-name` and `container`:
+  size features (`width`, `height`, `inline-size`, `block-size`, `aspect-ratio`, `orientation`; plain, `min-`/`max-` and range
+  forms, with math functions and lengths of the container's font), `style()` of custom properties (set, equal, and ranges of
+  numbers), `and`, `or`, `not`, a list of conditions, a name alone, and any nesting. A condition is asked of the nearest ancestor
+  with its name that is contained on the axes it asks for, and a pseudo-element's of the element itself. The container units
+  are parts of the nearest such container's content box on each axis, else of the viewport. The engine keeps the sizes the last
+  layout gave (`StyleEngine.Measured`) and makes again only the styles below a container that answers its descendants
+  otherwise; a transition starts from what the last layout showed. Without a container there is no such work. As in Chrome a
+  condition with a feature that is not known never holds, and it is reported: `scroll-state()`, a `style()` of another property
+  than a custom one, and, unlike Chrome, `var()`, `inherit`, `unset` and `revert` in a `style()` value. As in Chrome sizes no
+  more than 1/64 px apart are equal. `container-type: scroll-state` is not known: a declaration with it is left out. Custom properties are compared as they are written out
+  again, so that `1.0` equals `1`, which it does not in Chrome.
 - `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
   other shows the base style (D3). `!important` in a keyframe is ignored.
 - Animations and transitions on a clock (`Motion`, `StyleEngine.Motion`, off unless the page runtime sets it): every animation

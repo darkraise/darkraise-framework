@@ -74,6 +74,7 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     private readonly Dictionary<ComputedStyle, FontInfo> _fonts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HtmlElement, CaseLanguage> _languages = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(FontHandle, string), float> _advances = [];
+    private readonly Dictionary<ComputedStyle, FontHandle> _smallFonts = new(ReferenceEqualityComparer.Instance);
 
     internal ITextMeasurer Measurer { get; } = measurer;
 
@@ -105,12 +106,15 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 
     internal bool OverBudget => BoxLayouts > MaxBoxLayouts;
 
-    // Flex layout skipped a measure or a relayout because the pass was over its budget.
+    // Layout skipped a measure or a relayout because the pass was over its budget.
     internal bool BudgetSpent { get; set; }
 
     // Set while a wrapping flex column is laid out for its intrinsic width: one inside it takes its widest item's, so that
     // neither the work nor the stack grows with each level.
     internal bool MeasuresColumns { get; set; }
+
+    // The floats of the block formatting context being laid out; null where it has none.
+    internal FloatSpace? Floats { get; set; }
 
     // Tells this pass's memoized intrinsic sizes and inline contents from an earlier pass's.
     internal int Pass { get; } = Interlocked.Increment(ref s_passes);
@@ -120,14 +124,32 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
         new(Families(style.Get(BoxStyles.FontFamily)), (float)style.FontSize, Weight(style), Slant(style));
 
     // The boxes have other styles now, of the same fonts.
-    internal void ForgetStyles() => _fonts.Clear();
+    internal void ForgetStyles()
+    {
+        _fonts.Clear();
+        _smallFonts.Clear();
+    }
+
+    // The font of a style's small capitals.
+    internal FontHandle SmallFontOf(ComputedStyle style)
+    {
+        if (_smallFonts.TryGetValue(style, out FontHandle font))
+            return font;
+        StepFamilies(style);
+        return _smallFonts[style] = Measurer.ResolveFont(SmallCaps.QueryOf(style));
+    }
+
+    private void StepFamilies(ComputedStyle style)
+    {
+        if (style.Get(BoxStyles.FontFamily) is CssValueList families)
+            Step(families.Items.Count);
+    }
 
     internal FontInfo FontOf(ComputedStyle style)
     {
         if (_fonts.TryGetValue(style, out FontInfo font))
             return font;
-        if (style.Get(BoxStyles.FontFamily) is CssValueList families)
-            Step(families.Items.Count);
+        StepFamilies(style);
         FontHandle handle = Measurer.ResolveFont(QueryOf(style));
         FontLineMetrics metrics = Measurer.GetMetrics(handle);
         double pixels = style.Lengths.DevicePixelRatio;
@@ -204,6 +226,9 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
             _ => text,
         };
     }
+
+    internal string Capitals(string text, HtmlElement? element, out int[]? origins) =>
+        TextCase.ToUpper(text, LanguageOf(element), out origins);
 
     // By the nearest lang attribute, even an empty one. The elements up to it remember the answer, so that the texts of a deep
     // tree do not each walk all of it.

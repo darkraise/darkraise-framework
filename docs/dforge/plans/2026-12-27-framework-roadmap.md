@@ -12,7 +12,7 @@ Run it in the worktree the item names.
 | Item | Programme | State | Branch | Worktree under `/root/repositories/` |
 |---|---|---|---|---|
 | 1 | Join `origin/master` | ready, waits for the owner's yes | `master` | `darkraise-framework` |
-| 2 | Webview | finished and expanded (`2026-12-28-webview-expansion.md`), waits for its merge and the answers | `feat/webview-expansion`, on `feat/webview-scripting` | `darkraise-framework-webview` |
+| 2 | Webview | finished and expanded (`2026-12-28-webview-expansion.md`), merged into local `master` 2026-12-29 | `feat/webview-expansion`, on `feat/webview-scripting` | `darkraise-framework-webview` |
 | 3 | Remote (SSH, SFTP, Telnet) | all 12 parts built, each with a report; waits for its merge | `origin/feat/remote-windows-suite` | none on this host |
 | 4 | Imaging and documents | being built by a session of its own | `feat/imaging-markdown`, top of a stack | `darkraise-framework-imaging` |
 | 5 | Data module (Entity Framework) | building, stopped on 2026-12-24 by a usage limit | `feat/data-sqlite-sql` | `darkraise-framework-ef` |

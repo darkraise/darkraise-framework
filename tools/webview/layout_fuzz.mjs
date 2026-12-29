@@ -3,7 +3,7 @@
 // reduces each document that differs to the fewest elements and declarations that still do.
 //
 //   dotnet build tests/Darkraise.Web.Command -c Release
-//   node tools/webview/layout_fuzz.mjs [--seed N] [--count N] [--kinds block,inline,flex,grid,table,position]
+//   node tools/webview/layout_fuzz.mjs [--seed N] [--count N] [--kinds block,inline,flex,grid,table,position,float]
 //       [--tolerance PX] [--shrink N] [--skip REGEX]... [--html FILE]... [--chrome PATH] [--command PATH]
 //
 // The same seed gives the same documents. --kinds limits what is generated; --shrink N reduces at most the first N
@@ -29,7 +29,7 @@ const MAX_ROUNDS = 60;
 function parseArgs(argv) {
   const args = {
     seed: 1, count: 1000, tolerance: 0.3, shrink: 20, skip: [], html: [],
-    kinds: ["block", "inline", "flex", "grid", "table", "position"],
+    kinds: ["block", "inline", "flex", "grid", "table", "position", "float"],
     chrome: process.env.CHROME || "/usr/bin/google-chrome",
     command: join(ROOT, "tests", "Darkraise.Web.Command", "bin", "Release", "net10.0", "darkraise-webpage"),
   };
@@ -96,7 +96,7 @@ class Generator {
 
   element(depth, parent) {
     if (this.left-- <= 0) return null;
-    const flow = this.kinds.filter((k) => k !== "position");
+    const flow = this.kinds.filter((k) => k !== "position" && k !== "float");
     const kind = parent === "inline" && this.chance(0.8) && flow.includes("inline") ? "inline" : this.pick(flow);
     if (kind === "table" && this.chance(0.5)) return this.table(depth);
     const display = this.pick(DISPLAYS[kind]);
@@ -140,11 +140,21 @@ class Generator {
       if (this.chance(0.07)) style[`border-${side}`] = `${this.whole(1, 6)}px solid`;
     }
     if (this.chance(0.07)) style.overflow = "hidden";
+    if (this.kinds.includes("float")) this.floating(style);
     if (this.kinds.includes("position") && this.chance(0.15)) {
       style.position = this.pick(["relative", "relative", "absolute", "absolute", "fixed"]);
       for (const side of ["top", "right", "bottom", "left"])
         if (this.chance(0.4)) style[side] = this.chance(0.3) ? "10%" : this.px(40);
     }
+  }
+
+  // Floats need text and blocks beside them, and boxes that clear them.
+  floating(style) {
+    if (this.chance(0.3)) {
+      style.float = this.pick(["left", "left", "right", "right", "inline-start", "inline-end"]);
+      if (!style.width && this.chance(0.6)) style.width = this.length(200);
+    }
+    if (this.chance(0.12)) style.clear = this.pick(["left", "right", "both", "both"]);
   }
 
   words(style) {

@@ -142,7 +142,7 @@ internal sealed class RecordingEditor : IFieldEditorHost
     public void OpenEditor(FormFieldState field, FieldEditorPlacement placement)
     {
         Placement = placement;
-        Calls.Add($"open {field.Element.Id}");
+        Calls.Add($"{(placement.IsHidden ? "hide" : "open")} {field.Element.Id}");
     }
 
     public void CloseEditor(FormFieldState field)

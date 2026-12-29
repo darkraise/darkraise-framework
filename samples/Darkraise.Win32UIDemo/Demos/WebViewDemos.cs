@@ -107,7 +107,7 @@ internal static partial class WebViewDemos
         }
     }
 
-    // The page's six sections; the first view is the one tools/capture.sh --state drives most.
+    // The page's seven sections; the first view is the one tools/capture.sh --state drives most.
     private sealed class WebViewPage : LPC.StackPanel, ICaptureStates
     {
         private readonly WebView _file;
@@ -116,6 +116,7 @@ internal static partial class WebViewDemos
         private readonly WebView _form;
         private readonly WebView _find;
         private readonly WebView _effects;
+        private readonly WebView _saving;
         private readonly CheckBox _animate;
         private readonly Slider _zoom;
         private readonly Label _status = new() { TextColor = ThemeColor.Muted };
@@ -151,12 +152,16 @@ internal static partial class WebViewDemos
             _animate.IsChecked = true;
             _animate.CheckedChanged += _ => _effects.RunsAnimations = _animate.IsChecked;
 
+            _saving = View.WebView().Height(260).Build();
+            _saving.LoadHtml(SavingPage, Pages);
+
             Add(Section("Page from a file", FileCode, _file));
             Add(Section("Page from a string", StringCode, _string, _status));
             Add(Section("Zoom", ZoomCode, Row(_zoom, reset), _zoomed));
             Add(Section("Form controls", FormCode, _form));
             Add(Section("Find in page", FindCode, find, _find));
             Add(Section("Effects and animations", EffectsCode, _animate, _effects));
+            Add(Section("Saving a file", SavingCode, _saving));
         }
 
         public IReadOnlyList<string> States { get; } =
@@ -178,6 +183,7 @@ internal static partial class WebViewDemos
             "find-bar",
             "effects",
             "effects-zoomed",
+            "saving",
         ];
 
         public async Task EnterAsync(string state)
@@ -250,6 +256,10 @@ internal static partial class WebViewDemos
                     _effects.RunsAnimations = false;
                     _effects.Zoom = 1.5;
                     shown = _effects;
+                    break;
+                case "saving":
+                    _saving.HoverElement("#csv");
+                    shown = _saving;
                     break;
                 case "details-open":
                     Reveal(_form, "#guidelines");

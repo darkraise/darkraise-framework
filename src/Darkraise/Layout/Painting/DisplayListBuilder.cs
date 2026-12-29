@@ -371,6 +371,8 @@ internal sealed class DisplayListBuilder
         {
             if (layer.IsStackingContext)
                 PaintLayers(layer.Negative);
+            if (layer.Container is not null && box.HoldsFloats)
+                PaintFloats(box);
             if (layer.Container is { } container)
                 PaintInlineBox(container, box, container.Element);
         }
@@ -629,6 +631,8 @@ internal sealed class DisplayListBuilder
     {
         bool clipped = PushOverflowClip(box);
         PaintBlocks(box);
+        if (box.HoldsFloats)
+            PaintFloats(box);
         PaintContent(box);
         if (clipped)
             Pop(1);
@@ -645,9 +649,33 @@ internal sealed class DisplayListBuilder
         }
         foreach (LayoutBox child in box.Children)
         {
-            if (child.Kind != BoxKind.Block || child.IsOutOfFlow || child.HidesContent || IsLayer(child))
+            if (!IsBlockInFlow(child))
                 continue;
             PaintBlock(child);
+        }
+    }
+
+    private bool IsBlockInFlow(LayoutBox box) =>
+        box.Kind == BoxKind.Block && box is { IsOutOfFlow: false, IsFloat: false, HidesContent: false } && !IsLayer(box);
+
+    // The floats of a flow, between its blocks' backgrounds and its content (CSS 2.1 appendix E), each like an inline block.
+    private void PaintFloats(LayoutBox box)
+    {
+        if (box.HasItems || box.Replaced != ReplacedKind.None)
+            return;
+        // A block inside an inline paints its own.
+        bool hasLines = box.ChildrenInline || box.Kind == BoxKind.Inline;
+        foreach (LayoutBox child in box.Children)
+        {
+            if (child.IsFloat)
+                PaintAtomic(child);
+            else if (child.HoldsFloats && (hasLines ? child.Kind == BoxKind.Inline && !IsLayer(child) : IsBlockInFlow(child)))
+            {
+                bool clipped = child.Kind == BoxKind.Block && PushOverflowClip(child);
+                PaintFloats(child);
+                if (clipped)
+                    Pop(1);
+            }
         }
     }
 
@@ -742,7 +770,7 @@ internal sealed class DisplayListBuilder
         else
             foreach (LayoutBox child in box.Children)
             {
-                if (child.Kind != BoxKind.Block || child.IsOutOfFlow || child.HidesContent || IsLayer(child))
+                if (!IsBlockInFlow(child))
                     continue;
                 if (box.HasItems)
                 {
@@ -772,7 +800,12 @@ internal sealed class DisplayListBuilder
     {
         var rect = new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
         ComputedStyle style = box.Style;
-        if ((box.Element ?? box.HitElement) is { } element && style.TakesPointer())
+        // As in Chrome, what of a table is in no cell and no caption is the table's, not a row's.
+        if (
+            (box.Element ?? box.HitElement) is { } element
+            && style.TakesPointer()
+            && box.Part is not (TablePart.Row or TablePart.RowGroup or TablePart.Column or TablePart.ColumnGroup)
+        )
             AddHit(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
         // A shape may take the pointer where the svg itself lets it through.
         if (box is { Replaced: ReplacedKind.Svg, Element: { } svg })
@@ -1472,7 +1505,7 @@ internal sealed class DisplayListBuilder
     {
         foreach (LayoutBox child in children)
         {
-            if (child.IsOutOfFlow || IsLayer(child))
+            if (child.IsOutOfFlow || child.IsFloat || IsLayer(child))
                 continue;
             switch (child.Kind)
             {
@@ -1556,6 +1589,7 @@ internal sealed class DisplayListBuilder
         DisplayColor color = DisplayColor.Of(style.Color);
         IReadOnlyList<TextShadow> shadows = style.TextShadows();
         Take((long)shadows.Count * BytesPerShadow);
+        bool hasCaps = SmallCaps.Has(style, out bool allSmall);
         foreach ((LineBox line, LineFragment fragment) in fragments)
         {
             DisplayRect rect = DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY));
@@ -1580,6 +1614,21 @@ internal sealed class DisplayListBuilder
                 text = Visible(content.Text, fragment.Start, end);
                 run = advances[fragment.Start..end];
                 offsets = content.Source[fragment.Start..end];
+                if (hasCaps && (SmallCaps.RunEnd(text, 0, allSmall, out bool isSmall) < text.Length || isSmall))
+                {
+                    var whole = new TextRunItem(element, text, font.Handle, rect.X, baseline, run, color)
+                    {
+                        Shadows = shadows,
+                        Node = box.Node as HtmlTextNode,
+                        Offsets = offsets,
+                        LineTop = rect.Y,
+                        LineBottom = rect.Bottom,
+                    };
+                    AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, whole.Width, null, over: true);
+                    AddSmallCaps(whole, style, allSmall);
+                    AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, whole.Width, null, over: false);
+                    continue;
+                }
             }
             var item = new TextRunItem(element, text, font.Handle, rect.X, baseline, run, color)
             {
@@ -1594,6 +1643,44 @@ internal sealed class DisplayListBuilder
             AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, skipped, over: true);
             Add(item, (long)text.Length * BytesPerCharacter);
             AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, null, over: false);
+        }
+    }
+
+    // A run for the characters of each size.
+    private void AddSmallCaps(TextRunItem whole, ComputedStyle style, bool all)
+    {
+        FontHandle small = _context.SmallFontOf(style);
+        float x = whole.X;
+        for (int start = 0; start < whole.Text.Length; )
+        {
+            int end = SmallCaps.RunEnd(whole.Text, start, all, out bool isSmall);
+            string text = whole.Text[start..end];
+            float[] advances = [.. whole.Advances.Skip(start).Take(end - start)];
+            int[]? origins = null;
+            if (isSmall)
+                text = SmallCaps.Show(text, small, whole.Element, ref advances, out origins, _context);
+            int[] offsets = new int[text.Length];
+            for (int i = 0; i < offsets.Length; i++)
+                offsets[i] = whole.Offsets![start + (origins?[i] ?? i)];
+            var item = new TextRunItem(
+                whole.Element,
+                text,
+                isSmall ? small : whole.Font,
+                x,
+                whole.Baseline,
+                advances,
+                whole.Color
+            )
+            {
+                Shadows = whole.Shadows,
+                Node = whole.Node,
+                Offsets = offsets,
+                LineTop = whole.LineTop,
+                LineBottom = whole.LineBottom,
+            };
+            Add(item, (long)text.Length * BytesPerCharacter);
+            x += item.Width;
+            start = end;
         }
     }
 

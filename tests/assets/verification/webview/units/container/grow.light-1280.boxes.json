@@ -1,0 +1,21 @@
+{
+  "page": "units/container/grow.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,432]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,416]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,1264,300]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":[8,8,379.19,33]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]","box":[8,8,379.19,33],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[2]","box":[8,41,1264,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[8,308,758.39,100]},
+    {"path":"/html[1]/body[1]/div[2]/div[1]","box":[8,308,758.39,100],"lines":1},
+    {"path":"/html[1]/body[1]/div[3]","box":[8,408,1264,16],"lines":1}
+  ],
+  "probes": []
+}

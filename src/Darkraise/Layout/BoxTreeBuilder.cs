@@ -113,7 +113,7 @@ internal sealed class BoxTreeBuilder(
         int depth
     )
     {
-        int siblings = Generated.Enter();
+        GeneratedContent.Outside outside = Generated.Enter(Containment.ContainsStyle(style));
         if (styles.MayGenerateContent(element, CssPseudoElement.Before))
             AddGenerated(element, "::before", into, decorations);
         for (HtmlNode? node = element.FirstChild; node is not null && !_budget.IsContentCut; node = node.NextSibling)
@@ -141,7 +141,7 @@ internal sealed class BoxTreeBuilder(
         }
         if (styles.MayGenerateContent(element, CssPseudoElement.After))
             AddGenerated(element, "::after", into, decorations);
-        Generated.Leave(siblings);
+        Generated.Leave(outside);
     }
 
     private void AddElement(HtmlElement element, LayoutBox into, IReadOnlyList<ComputedStyle> decorations, int depth)
@@ -230,7 +230,7 @@ internal sealed class BoxTreeBuilder(
         _around = around;
         if (holder.Children is not [var box])
             return;
-        box.IsOutOfFlow = true;
+        (box.IsOutOfFlow, box.IsFloat) = (true, false);
         _top.Add(box);
     }
 
@@ -289,10 +289,12 @@ internal sealed class BoxTreeBuilder(
             Replaced = replaced,
             IsButton = button,
             IsOutOfFlow = IsOutOfFlow(style),
+            IsFloat = IsFloat(style, into),
             IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
         };
         box.IsInItem = _around.OfItem(box, into);
         into.Children.Add(box);
+        into.HoldsFloats |= box.IsFloat;
         if (display == "list-item")
             AddMarker(element, style, box);
         if (replaced != ReplacedKind.None)
@@ -309,10 +311,14 @@ internal sealed class BoxTreeBuilder(
         _around = around.Inside(box);
         AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
         _around = around;
+        into.HoldsFloats |= box.HoldsFloats;
         if (
             name == "fieldset"
             && box.Part == TablePart.None
-            && box.Children.Find(child => child.Element is { LocalName: "legend" } && !child.IsOutOfFlow) is { } legend
+            && box.Children.Find(child =>
+                child.Element is { LocalName: "legend" } && child is { IsOutOfFlow: false, IsFloat: false }
+            )
+                is { } legend
         )
             SeatLegend(box, legend);
         else if (kind != BoxKind.Inline)
@@ -349,7 +355,12 @@ internal sealed class BoxTreeBuilder(
         Fix(fieldset);
         if (fieldset.ChildrenInline)
         {
-            LayoutBox? run = new(BoxKind.Block, fieldset.Style, null) { IsAnonymous = true, ChildrenInline = true };
+            LayoutBox? run = new(BoxKind.Block, fieldset.Style, null)
+            {
+                IsAnonymous = true,
+                ChildrenInline = true,
+                HoldsFloats = fieldset.HoldsFloats,
+            };
             run.Children.AddRange(fieldset.Children);
             fieldset.Children.Clear();
             fieldset.ChildrenInline = false;
@@ -377,6 +388,7 @@ internal sealed class BoxTreeBuilder(
             IsAnonymous = true,
             HidesContent = true,
             ChildrenInline = box.ChildrenInline,
+            HoldsFloats = box.HoldsFloats,
         };
         foreach (LayoutBox child in box.Children)
             if (!ReferenceEquals(child, shown))
@@ -526,6 +538,7 @@ internal sealed class BoxTreeBuilder(
                 IsAnonymous = true,
                 Part = TablePart.Table,
                 IsInItem = children[i].IsInItem,
+                HoldsFloats = box.HoldsFloats,
             };
             table.Children.AddRange(children[i..(end + 1)]);
             FixTable(table);
@@ -535,7 +548,7 @@ internal sealed class BoxTreeBuilder(
     }
 
     private static bool IsStray(LayoutBox box) =>
-        box.Part is not (TablePart.None or TablePart.Table) && box is { IsOutOfFlow: false, IsAnonymous: false };
+        box.Part is not (TablePart.None or TablePart.Table) && box is { IsOutOfFlow: false, IsFloat: false, IsAnonymous: false };
 
     private static bool IsColumn(LayoutBox box) => box.Part is TablePart.Column or TablePart.ColumnGroup;
 
@@ -565,7 +578,12 @@ internal sealed class BoxTreeBuilder(
             return;
         if (!run.TrueForAll(IsWhiteSpace))
         {
-            var wrapper = new LayoutBox(BoxKind.Block, parent.Style, null) { IsAnonymous = true, Part = part };
+            var wrapper = new LayoutBox(BoxKind.Block, parent.Style, null)
+            {
+                IsAnonymous = true,
+                Part = part,
+                HoldsFloats = parent.HoldsFloats,
+            };
             wrapper.Children.AddRange(run);
             if (part == TablePart.Cell)
                 FixChildren(wrapper);
@@ -587,6 +605,10 @@ internal sealed class BoxTreeBuilder(
         && rootStyle.Keyword(BoxStyles.OverflowY) == "visible";
 
     private static bool IsOutOfFlow(ComputedStyle style) => style.PositionScheme() is "absolute" or "fixed";
+
+    // Items of a flex or grid container do not float.
+    private static bool IsFloat(ComputedStyle style, LayoutBox into) =>
+        style.FloatSide() != FloatSides.None && !into.Style.BlockifiesChildren;
 
     // A list item's marker (CSS Lists 3 §3): inside, the first of its inline content; outside, beside its first line.
     private void AddMarker(HtmlElement element, ComputedStyle style, LayoutBox item)
@@ -656,6 +678,7 @@ internal sealed class BoxTreeBuilder(
         {
             Part = PartOf(display),
             IsOutOfFlow = IsOutOfFlow(style),
+            IsFloat = IsFloat(style, into),
             StyledBy = element,
             Pseudo = pseudo,
         };
@@ -672,11 +695,12 @@ internal sealed class BoxTreeBuilder(
         if (kind != BoxKind.Inline)
             Fix(box);
         into.Children.Add(box);
+        into.HoldsFloats |= box.IsFloat;
     }
 
     // A block container holds either block-level boxes alone or inline-level boxes alone: runs of inline-level boxes
     // among block-level ones go into anonymous blocks, and runs of collapsible white space among them go away.
-    // Out-of-flow boxes count as neither.
+    // Out-of-flow boxes and floats count as neither.
     private void FixChildren(LayoutBox box)
     {
         WrapTableParts(box);
@@ -703,7 +727,7 @@ internal sealed class BoxTreeBuilder(
         {
             LayoutBox child = children[i];
             // An out-of-flow box keeps its place: in the inline run it follows or, an inline one, starts, else among the blocks.
-            if (child.IsBlockLevel || (child.IsOutOfFlow && run is null && !startsRun[i]))
+            if (child.IsBlockLevel || ((child.IsOutOfFlow || child.IsFloat) && run is null && !startsRun[i]))
             {
                 Close(box, ref run, IsCollapsibleWhiteSpace);
                 box.Children.Add(child);
@@ -718,6 +742,7 @@ internal sealed class BoxTreeBuilder(
                 IsAnonymous = true,
                 ChildrenInline = true,
                 FollowsBlock = followsBlock,
+                HoldsFloats = box.HoldsFloats,
             };
             run.Children.Add(child);
         }
@@ -734,7 +759,7 @@ internal sealed class BoxTreeBuilder(
             LayoutBox child = children[i];
             if (child.IsOutOfFlow)
                 starts[i] = isBeforeInline && child.Style.OriginallyInline;
-            else if (!IsCollapsibleWhiteSpace(child))
+            else if (!child.IsFloat && !IsCollapsibleWhiteSpace(child))
                 isBeforeInline = child.IsInlineLevel;
         }
         return starts;
@@ -756,7 +781,12 @@ internal sealed class BoxTreeBuilder(
                 box.Children.Add(child);
                 continue;
             }
-            run ??= new LayoutBox(BoxKind.Block, box.Style, null) { IsAnonymous = true, ChildrenInline = true };
+            run ??= new LayoutBox(BoxKind.Block, box.Style, null)
+            {
+                IsAnonymous = true,
+                ChildrenInline = true,
+                HoldsFloats = box.HoldsFloats,
+            };
             run.Children.Add(child);
         }
         Close(box, ref run, IsWhiteSpace);

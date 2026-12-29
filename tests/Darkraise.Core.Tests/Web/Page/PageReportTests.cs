@@ -78,8 +78,8 @@ public sealed class PageReportTests
         string path = folder.Write(
             "page.html",
             "<style>p:hover { color: red }</style>"
-                + string.Concat(Enumerable.Repeat("<p style='float: left'>A</p>", 3))
-                + "<p style='color: blue; float: left'>B</p>"
+                + string.Concat(Enumerable.Repeat("<p style='ruby-align: center'>A</p>", 3))
+                + "<p style='color: blue; ruby-align: center'>B</p>"
         );
         (WebPage page, WebLoadResult result) = WebPages.Load(new ManualWebHost(), path);
         using (page)
@@ -88,7 +88,7 @@ public sealed class PageReportTests
             page.Update();
             page.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, 5, 5));
             page.Update();
-            PageReportItem item = Assert.Single(page.Report.Items, i => i.Message == "Unsupported property float.");
+            PageReportItem item = Assert.Single(page.Report.Items, i => i.Message == "Unsupported property ruby-align.");
             Assert.Equal(4, item.Count);
             Assert.Equal("page.html:1:38", item.Location);
         }
@@ -141,20 +141,20 @@ public sealed class PageReportTests
         using var folder = new TempFolder();
         PageReport report = ReportOf(
             folder,
-            "<style>\np { float: left; font-kerning: normal; color: rgb(1 2 3 / 4 5); }\n@page { margin: 0 }\np::first-line { color: red }\n</style><p>A</p>"
+            "<style>\np { ruby-align: center; font-kerning: normal; color: rgb(1 2 3 / 4 5); }\n@page { margin: 0 }\np::first-line { color: red }\n</style><p>A</p>"
         );
 
         Assert.Equal(
             [
-                Item(PageIssueKind.Css, "Unsupported property float.", "page.html:2:5"),
+                Item(PageIssueKind.Css, "Unsupported property ruby-align.", "page.html:2:5"),
                 new PageReportItem(
                     PageIssueSeverity.Ignored,
                     PageIssueKind.Css,
                     "font-kerning has no effect.",
-                    "page.html:2:18",
+                    "page.html:2:25",
                     1
                 ),
-                Item(PageIssueKind.Css, "Unsupported value color: rgb(1 2 3 / 4 5).", "page.html:2:40"),
+                Item(PageIssueKind.Css, "Unsupported value color: rgb(1 2 3 / 4 5).", "page.html:2:47"),
                 new PageReportItem(
                     PageIssueSeverity.Ignored,
                     PageIssueKind.Css,

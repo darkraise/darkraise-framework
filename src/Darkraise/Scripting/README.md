@@ -98,7 +98,7 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   writes both tables from Node (`--check` compares).
 - `Map` and `Set` keep insertion order; an iterator goes on past deletions and rebuilds, as V8's do. `structuredClone`
   copies plain data (objects as plain objects, arrays, `Map`, `Set`, errors, primitive wrappers, `Date`, `RegExp`) and keeps shared
-  values shared; anything else is a `DataCloneError`.
+  values shared and cycles closed; anything else is a `DataCloneError`.
 - `call`, `apply` and bound functions called from script push the frame of the function behind them, so recursion
   through them reaches `MaxCallDepth`; any other built-in that calls back nests the loop.
 - `Object.freeze` and `Object.seal` keep an array dense. `ArraySorter` is a stable merge sort that asks up to 63 elements
@@ -196,8 +196,7 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 - What a built-in holds only while it runs, such as the array `map` is filling, is counted against the task but not seen by
   the walk, so for that time a script can hold up to `MaxTaskAllocation` more than `MaxLiveBytes`.
 - `JSON.parse` and its reviver keep their own stacks, so data of any depth reads. `JSON.stringify` and `structuredClone`
-  recurse to a depth of 256 (`Maximum call stack size exceeded`) and throw a `TypeError` on a cycle; V8's
-  `structuredClone` keeps cycles.
+  recurse to a depth of 256 (`Maximum call stack size exceeded`), and a cycle is a `TypeError` for `JSON.stringify` alone.
 - `RegExpMachine` counts a step for each of its instructions and its backtracking stack as it grows, so a pattern it
   matches ends at the deadline or the allocation cap, on no native stack.
 - Any other regular expression matches with .NET's match timeout set to the task's time left, rounded down to a power of two

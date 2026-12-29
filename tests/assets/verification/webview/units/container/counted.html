@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What is counted and quoted in a container ends with it</title>
+<style>
+body { margin: 8px; }
+.c { container-type: inline-size; } b { display: inline-block; quotes: "a" "bb" "ccc" "dddd" "eeeee" "ffffff"; }
+.k { counter-reset: k 1000; } .i { counter-increment: k 10; } .s { counter-set: k 100; } .r { counter-reset: k 2; }
+.o::before { content: counter(k); } .p::before { content: counters(k, "--"); }
+.q::before { content: open-quote; } .z::before { content: close-quote; }
+</style>
+</head>
+<body>
+<div class="k"><div class="c"><b class="o"></b><b class="i o"></b><b class="i p"></b><div><b class="i o"></b></div></div><b class="o"></b></div>
+<div class="k"><div class="c"><div><b class="i o"></b><b class="i o"></b></div><b class="o"></b><b class="s o"></b></div><b class="o"></b></div>
+<div class="k"><div class="c i"><b class="o"></b><b class="r o"></b><b class="p"></b></div><b class="o"></b></div>
+<div class="k"><div class="c"><b class="i o"></b><div class="c"><b class="o"></b><b class="s p"></b></div><b class="o"></b></div><b class="o"></b></div>
+<div class="k"><div class="c" style="display: contents"><b class="i o"></b></div><b class="o"></b></div>
+<div class="k"><div class="c" style="display: table"><b class="i o"></b></div><b class="o"></b></div>
+<div class="k"><span class="c"><b class="i o"></b></span><b class="o"></b></div>
+<div class="k"><div class="c" style="container: n / normal"><b class="i o"></b></div><b class="o"></b></div>
+<div><b class="q"></b><div class="c"><b class="q"></b><b class="q"></b><b class="z"></b></div><b class="q"></b></div>
+<div><b class="z"></b><div class="c"><b class="z"></b><b class="z"></b></div><b class="z"></b><b class="z"></b></div>
+<p>text</p>
+</body>
+</html>

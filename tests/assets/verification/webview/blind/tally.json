@@ -1879,23 +1879,9 @@
   }
  },
  "beyondFloor": {
-  "js.globals": {
-   "Blob": [
-    "contact-sheet.html"
-   ]
-  },
   "js.members": {
    "bg": [
     "sprite-compare.html"
-   ],
-   "createObjectURL": [
-    "contact-sheet.html"
-   ],
-   "download": [
-    "contact-sheet.html"
-   ],
-   "revokeObjectURL": [
-    "contact-sheet.html"
    ]
   }
  },
@@ -1950,11 +1936,13 @@
    "complete",
    "contains",
    "createElement",
+   "createObjectURL",
    "ctrlKey",
    "currentTarget",
    "dataset",
    "decoding",
    "documentElement",
+   "download",
    "execCommand",
    "focus",
    "getAttribute",
@@ -1991,6 +1979,7 @@
    "replace",
    "replaceWith",
    "reset",
+   "revokeObjectURL",
    "rows",
    "scrollIntoView",
    "select",
@@ -2013,10 +2002,7 @@
    "writeText"
   ],
   "other": [
-   "bg",
-   "createObjectURL",
-   "download",
-   "revokeObjectURL"
+   "bg"
   ],
   "page-defined": [
    "angle",

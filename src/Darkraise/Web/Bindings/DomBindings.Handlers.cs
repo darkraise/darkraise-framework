@@ -27,6 +27,7 @@ internal sealed partial class DomBindings
         "dblclick",
         "error",
         "focus",
+        "formdata",
         "gotpointercapture",
         "input",
         "invalid",

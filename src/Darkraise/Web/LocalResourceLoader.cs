@@ -221,6 +221,9 @@ internal sealed class LocalResourceLoader : IResourceLoader
     private static ResourceLoadResult TooLarge(int maxBytes) =>
         ResourceLoadResult.Failed(ResourceFailure.TooLarge, $"The file is larger than {maxBytes} bytes.");
 
+    // Whether Windows takes a file name's part before the first dot for a device.
+    internal static bool IsDeviceName(string stem) => DeviceNames.Contains(stem);
+
     private static HashSet<string> BuildDeviceNames()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$" };

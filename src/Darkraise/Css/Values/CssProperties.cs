@@ -205,6 +205,8 @@ internal static class CssProperties
         A("inset-block-end", "bottom");
         A("inset-inline-start", "left");
         A("inset-inline-end", "right");
+        L("float", false, "none", G.Keywords("none left right inline-start inline-end"));
+        L("clear", false, "none", G.Keywords("none left right both inline-start inline-end"));
 
         L("overflow-x", false, "visible", G.Overflow);
         L("overflow-y", false, "visible", G.Overflow);
@@ -532,6 +534,10 @@ internal static class CssProperties
             S.Animation
         );
 
+        L("container-name", false, "none", G.ContainerName);
+        L("container-type", false, "normal", G.ContainerType);
+        Shorthand("container", ["container-name", "container-type"], S.Container);
+
         // It takes the keywords every property takes, and no value of its own.
         Shorthand("all", [.. LonghandList.Select(longhand => longhand.Name)], _ => null);
 
@@ -616,6 +622,7 @@ internal static class CssProperties
             "transform" or "transform-origin" or "transform-box" or "translate" or "rotate" or "scale" => StyleImpact.Overflow,
             "filter" or "backdrop-filter" => StyleImpact.Overflow,
             "mix-blend-mode" or "isolation" => StyleImpact.Paint,
+            "container-name" => StyleImpact.None,
             _ when name.StartsWith("mask-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("-webkit-mask-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("animation-", StringComparison.Ordinal) => StyleImpact.Paint,

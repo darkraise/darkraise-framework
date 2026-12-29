@@ -71,7 +71,8 @@ internal sealed class CascadeRule(
     int order,
     CssOrigin origin,
     CascadeLayer layer,
-    DeclarationBlock block
+    DeclarationBlock block,
+    ContainerQuery? container = null
 )
 {
     internal ComplexSelector Selector { get; } = selector;
@@ -87,6 +88,9 @@ internal sealed class CascadeRule(
     internal CssOrigin Origin { get; } = origin;
 
     internal CascadeLayer Layer { get; } = layer;
+
+    // The @container rules around it.
+    internal ContainerQuery? Container { get; } = container;
 
     internal DeclarationBlock Block { get; } = block;
 }
@@ -286,6 +290,9 @@ internal sealed class CascadeRuleSet
     // The ids, classes and pointer states the selectors read.
     internal SelectorSubjects Subjects { get; } = new();
 
+    // The conditions of the @container rules.
+    internal List<ContainerCondition> ContainerConditions { get; } = [];
+
     internal IReadOnlyDictionary<string, CssKeyframes> Keyframes => _keyframes;
 
     internal IReadOnlyList<CssFontFace> FontFaces { get; private set; } = [];
@@ -342,9 +349,16 @@ internal sealed class CascadeRuleSet
 
     internal bool HasPseudoContent(CssPseudoElement pseudo) => _pseudoContent.ContainsKey(pseudo);
 
-    private void Add(ComplexSelector selector, CssOrigin origin, CascadeLayer layer, DeclarationBlock block, int order)
+    private void Add(
+        ComplexSelector selector,
+        CssOrigin origin,
+        CascadeLayer layer,
+        DeclarationBlock block,
+        int order,
+        ContainerQuery? container
+    )
     {
-        var rule = new CascadeRule(selector, order, origin, layer, block);
+        var rule = new CascadeRule(selector, order, origin, layer, block, container);
         RuleCount++;
         Inspect(selector);
         if (selector.PseudoElement != CssPseudoElement.None)
@@ -437,6 +451,9 @@ internal sealed class CascadeRuleSet
         // The layer the rules being read are in.
         private CascadeLayer _layer = layer;
 
+        // The @container rules they are in.
+        private ContainerQuery? _container;
+
         private bool Author => input.Origin == CssOrigin.Author;
 
         internal void Sheet(StyleSheet sheet)
@@ -518,7 +535,7 @@ internal sealed class CascadeRuleSet
                 }
                 if (!Take(RuleBytes))
                     return;
-                set.Add(complex, input.Origin, _layer, block, order);
+                set.Add(complex, input.Origin, _layer, block, order, _container);
             }
         }
 
@@ -551,6 +568,9 @@ internal sealed class CascadeRuleSet
                     if (rule.HasBlock && SupportsCondition.Evaluate(rule.Prelude) == true)
                         Conditional(rule, parent);
                     break;
+                case "container":
+                    Container(rule, parent);
+                    break;
                 case "layer":
                     Layer(rule, parent);
                     break;
@@ -580,6 +600,24 @@ internal sealed class CascadeRuleSet
             if (parent is not null && rule.Declarations.Count > 0)
                 AddBlock(parent, Block(rule.Declarations, keyframe: false));
             Rules(rule.Rules, parent);
+        }
+
+        // Its rules are kept whatever the containers are: each element asks its own.
+        private void Container(CssAtRule rule, CssSelector? parent)
+        {
+            if (!rule.HasBlock || !Take(CssMemory.Object + CssMemory.Of(rule.Prelude)))
+                return;
+            var query = ContainerQuery.Parse(rule.Prelude, _container);
+            if (query.HasUnknown)
+                Report(
+                    CssIssueKind.UnsupportedAtRule,
+                    "@container " + CssComponentWriter.Write(rule.Prelude, 60).Trim(),
+                    rule.Position
+                );
+            set.ContainerConditions.AddRange(query.Conditions);
+            _container = query;
+            Conditional(rule, parent);
+            _container = query.Outer;
         }
 
         // CSS Cascade 5 §6.4.3 and §6.4.4: a statement only names layers, which sets their order; a block holds the rules of
@@ -839,7 +877,7 @@ internal static class DeclarationReader
         return new DeclarationBlock(items);
     }
 
-    // Small capitals and widths, which stay in the computed style though no text is drawn with them.
+    // Widths and the kinds of capitals but small ones, which stay in the computed style though no text is drawn with them.
     private static void ReportUndrawn(
         IReadOnlyList<CssPropertyValue> values,
         CssSourcePosition position,
@@ -853,7 +891,7 @@ internal static class DeclarationReader
                 property.Name is "font-variant-caps" or "font-stretch"
                 && value
                     is not (
-                        CssKeyword { Name: "normal" }
+                        CssKeyword { Name: "normal" or "small-caps" or "all-small-caps" }
                         or CssKeyword { IsCssWide: true }
                         or CssNumericLiteral { Value: 100, Unit: CssUnit.Percent }
                     )

@@ -197,6 +197,15 @@ internal static class CssShorthands
         return direction is null && wrap is null ? null : [direction, wrap];
     };
 
+    internal static readonly Func<CssValueReader, CssValue?[]?> Container = reader =>
+    {
+        if (G.ContainerName(reader) is not { } name)
+            return null;
+        if (!reader.TryDelim('/'))
+            return [name, CssKeyword.Of("normal")];
+        return G.ContainerType(reader) is { } type ? [name, type] : null;
+    };
+
     // place-*: the align value, then the justify value or a copy of it (a baseline copies as start for content).
     internal static Func<CssValueReader, CssValue?[]?> Place(
         Func<CssValueReader, CssValue?> align,
