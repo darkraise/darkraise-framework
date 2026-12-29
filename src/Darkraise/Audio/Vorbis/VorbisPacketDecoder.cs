@@ -20,6 +20,7 @@ internal sealed class VorbisPacketDecoder : AudioPacketDecoder
         _samples = new float[codec.MaxFramesPerPacket * codec.Channels];
         _order = ChannelOrder.FromVorbis(codec.Channels);
         HasEqualPackets = false;
+        BlendsPackets = true;
         LeadFrames = 2 * codec.MaxFramesPerPacket;
     }
 

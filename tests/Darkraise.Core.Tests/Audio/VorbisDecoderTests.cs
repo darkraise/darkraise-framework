@@ -117,6 +117,7 @@ public sealed class VorbisDecoderTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
+    [InlineData(3)]
     public void Seek_InAChainedFileWithADamagedPageGivesWhatPlayingGives(int fromTheEnd)
     {
         float[] tone = [.. Enumerable.Range(0, 110_250).Select(i => MathF.Sin(i * 0.0001f * (1000 + (i / 100f))) / 2)];

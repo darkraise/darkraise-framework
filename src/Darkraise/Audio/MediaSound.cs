@@ -28,6 +28,9 @@ internal sealed class MediaSound : IDisposable
     private int _packetFrames;
     private bool _isPlaced;
 
+    // When the next packet begins if none is missing; null when that is not known.
+    private long? _following;
+
     internal MediaSound(
         MediaReader reader,
         MediaTrack track,
@@ -101,22 +104,27 @@ internal sealed class MediaSound : IDisposable
         {
             if (!packet.CodecData.IsEmpty)
                 Change(packet.CodecData);
+            long time = Math.Clamp(MediaTimeBase.Scale(packet.Time, _track.TimeBase, _frames), -Farthest, Farthest),
+                told = MediaTimeBase.Scale(packet.Duration, _track.TimeBase, _frames);
+            // Behind a gap it must sound as it does when the gap was sought.
+            if (_decoder.BlendsPackets && _following is { } following && Math.Abs(time - following) > _slack)
+                _decoder.Reset();
             // What cannot be decoded leaves a gap before the next packet.
             if (!_decoder.TryDecode(packet.Data.Span, out ReadOnlySpan<float> samples))
                 continue;
             int count = samples.Length / channels;
             // Vorbis gives nothing for the first packet, whose time then says nothing.
             if (count == 0)
+            {
+                _following = _reader.Format == MediaFormat.Ogg ? time + told : null;
                 continue;
-            long place = Math.Clamp(MediaTimeBase.Scale(packet.Time, _track.TimeBase, _frames), -Farthest, Farthest);
-            if (_isPlaced && Math.Abs(place - _shift - End) <= _slack)
-                place = End;
-            else
-                place = Settle(place, count);
+            }
+
+            long place = _isPlaced && Math.Abs(time - _shift - End) <= _slack ? End : Settle(time, count);
+            _following = place + _shift + count;
             _isPlaced = true;
             // The end of a track may be told as a packet that is shorter than what it holds. That it is 0 can mean in others that
             // the file does not say.
-            long told = MediaTimeBase.Scale(packet.Duration, _track.TimeBase, _frames);
             bool isKnown = packet.Duration > 0 || _reader.Format is MediaFormat.Ogg or MediaFormat.Matroska;
             if (packet.Cut > 0)
                 count = (int)
@@ -194,7 +202,7 @@ internal sealed class MediaSound : IDisposable
     private void Forget()
     {
         _decoder.Reset();
-        (_isPlaced, _changed) = (false, 0);
+        (_isPlaced, _changed, _following) = (false, 0, null);
         (Position, End) = (0, 0);
     }
 
@@ -239,7 +247,7 @@ internal sealed class MediaSound : IDisposable
         if (next is null || next.Channels != _decoder.Channels || next.SampleRate != _decoder.SampleRate)
             throw new UnsupportedFormatException("The file changes its channels or its sample rate, which is not supported.");
         _decoder = next;
-        _isPlaced = false;
+        (_isPlaced, _following) = (false, null);
         // Nothing is known of how long its packets are.
         _packetFrames = 0;
     }

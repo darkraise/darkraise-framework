@@ -46,6 +46,9 @@ public abstract class AudioPacketDecoder
     // Whether all packets but the last have the same number of frames, as a rule.
     internal bool HasEqualPackets { get; private protected init; } = true;
 
+    // Whether the start of a packet is mixed with the end of the one right before it, and is wrong with any other.
+    internal bool BlendsPackets { get; private protected init; }
+
     // How many bits a sample has that is not compressed, or is without loss.
     internal int? BitsPerSample { get; private protected init; }
 
