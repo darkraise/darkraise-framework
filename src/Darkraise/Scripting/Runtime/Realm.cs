@@ -226,6 +226,9 @@ internal sealed partial class Realm
         return null;
     }
 
+    // Only grows, so a name that was not among them is looked for again when it changed.
+    public int LexicalCount => _lexicals.Count;
+
     public GlobalLexical? FindLexical(string name) => _lexicals.GetValueOrDefault(name);
 
     public JsValue GetGlobal(string name, JsObject[]? scope = null)

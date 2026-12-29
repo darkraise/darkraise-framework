@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Scripting.Compiling;
+using Darkraise.Scripting.Runtime.Trees;
 
 namespace Darkraise.Scripting.Runtime;
 
@@ -39,6 +40,14 @@ internal sealed class Frame
     public JsValue[]? Arguments;
     public Frame? Caller;
     public bool IsConstruct;
+
+    // Where its blocks go on after the call they made; anything else that moved the frame shows in Pc and Sp.
+    public Edge? Next;
+
+    // The frame of the last call this one made, kept for the next call of the same function: it holds no more than its
+    // function, environment and `this`, and Interpreter.Trace drops it. Busy from when a call takes it until that ends.
+    public Frame? Idle;
+    public bool IsBusy;
 
     // An async function's promise, and whether its first await already gave that promise to its caller.
     public JsPromise? AsyncPromise;
@@ -96,7 +105,31 @@ internal sealed class Frame
         NewTarget = null;
         Arguments = null;
         Caller = null;
+        Next = null;
+        Idle = null;
+        IsBusy = false;
         IsConstruct = false;
+        return true;
+    }
+
+    // Readies a frame that returned for another call of its function; false when it has to be cleared or let go.
+    public bool TryRest()
+    {
+        if (_handlers is not null || Arguments is not null || AsyncPromise is not null)
+            return false;
+        if (Generator is not null || AsyncGenerator is not null || Function is not { } function)
+            return false;
+        Slots.AsSpan().Clear();
+        Pc = 0;
+        Sp = Template.RegisterCount;
+        if (Environment != function.Environment)
+            Environment = function.Environment;
+        if (IsConstruct)
+        {
+            IsConstruct = false;
+            NewTarget = null;
+        }
+        IsBusy = false;
         return true;
     }
 
@@ -224,7 +257,10 @@ internal sealed partial class Interpreter(Realm realm)
     public void Trace(HeapTracer tracer)
     {
         for (Frame? f = _current; f is not null; f = f.Caller)
+        {
+            f.Idle = null;
             f.Trace(tracer);
+        }
     }
 
     // Continues an async function past its await, with the awaited promise's result, as a promise job.
@@ -249,7 +285,7 @@ internal sealed partial class Interpreter(Realm realm)
     {
         Frame frame = NewFrame(function, thisValue, arguments, null);
         JsValue result = Run(frame);
-        Recycle(frame);
+        EndFrame(frame, _current);
         return result;
     }
 
@@ -303,14 +339,14 @@ internal sealed partial class Interpreter(Realm realm)
             throw JsException.Range("Maximum call stack size exceeded");
     }
 
-    private void PushFrameCount()
+    internal void PushFrameCount()
     {
         if (_frames >= _realm.Limits.MaxCallDepth)
             throw JsException.Range("Maximum call stack size exceeded");
         _frames++;
     }
 
-    private Frame NewFrame(ScriptFunction function, in JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
+    internal Frame NewFrame(ScriptFunction function, in JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         FunctionTemplate template = function.Template;
         if (template.IsClassConstructor && newTarget is null)
@@ -323,16 +359,7 @@ internal sealed partial class Interpreter(Realm realm)
         }
         if (_frames >= _realm.Limits.MaxCallDepth)
             throw JsException.Range("Maximum call stack size exceeded");
-        int size = template.RegisterCount + template.MaxStack;
-        if (size <= MaxEndedSlots && _ended[size].First is { } frame)
-        {
-            _ended[size].First = frame.Caller;
-            _ended[size].Count--;
-            frame.Caller = null;
-            frame.Reuse(function);
-        }
-        else
-            frame = new Frame(template, function, function.Environment);
+        Frame frame = PrepareFrame(function, thisValue);
         frame.NewTarget = newTarget;
         if (template is { IsAsync: true, IsGenerator: false })
             frame.AsyncPromise = _realm.NewAsyncPromise();
@@ -343,17 +370,69 @@ internal sealed partial class Interpreter(Realm realm)
             Heap.Allocate((long)arguments.Length * Heap.ValueBytes);
             frame.Arguments = arguments.ToArray();
         }
-        if (!template.IsArrow)
-        {
-            frame.This =
-                template.Strict ? thisValue
-                : thisValue.IsNullish ? _realm.GlobalObject.AsValue()
-                : thisValue.IsObject ? thisValue
-                : Operations.ToObject(_realm, thisValue).AsValue();
-        }
         // Counted once nothing here can end the task any more: Run takes the count back.
         _frames++;
         return frame;
+    }
+
+    // A frame with its `this` but without its arguments, not counted yet.
+    internal Frame PrepareFrame(ScriptFunction function, in JsValue thisValue)
+    {
+        FunctionTemplate template = function.Template;
+        Frame? frame = _current?.Idle;
+        if (frame is not null && frame.Function == function && !frame.IsBusy)
+        {
+            frame.IsBusy = true;
+            if (!template.IsArrow)
+                SetThis(frame, thisValue);
+            return frame;
+        }
+        int size = template.RegisterCount + template.MaxStack;
+        if (size <= MaxEndedSlots && (frame = _ended[size].First) is not null)
+        {
+            _ended[size].First = frame.Caller;
+            _ended[size].Count--;
+            frame.Caller = null;
+            frame.Reuse(function);
+        }
+        else
+            frame = new Frame(template, function, function.Environment);
+        frame.IsBusy = true;
+        if (!template.IsArrow)
+            SetThis(frame, thisValue);
+        return frame;
+    }
+
+    // Writes it only when it changes: a method is mostly called again on the same object.
+    private void SetThis(Frame frame, in JsValue value)
+    {
+        if (value.Tag == JsTag.Object)
+        {
+            if (frame.This.Ref != value.Ref)
+                frame.This = value;
+        }
+        else if (frame.Template.Strict)
+            frame.This = value;
+        else if (!value.IsNullish)
+            frame.This = Operations.ToObject(_realm, value).AsValue();
+        else if (frame.This.Ref != _realm.GlobalObject)
+            frame.This = _realm.GlobalObject.AsValue();
+    }
+
+    // Leaves a frame that returned with its caller, for the next call of the same function, and the one it replaces to
+    // the frames any call may take.
+    private void EndFrame(Frame frame, Frame? caller)
+    {
+        if (caller is null || frame.Slots.Length > MaxEndedSlots || !frame.TryRest())
+        {
+            Recycle(frame);
+            return;
+        }
+        if (caller.Idle == frame)
+            return;
+        if (caller.Idle is { IsBusy: false } replaced)
+            Recycle(replaced);
+        caller.Idle = frame;
     }
 
     // Keeps a few small frames of each size for the next calls: a call is otherwise mostly the making of its frame.
@@ -388,6 +467,7 @@ internal sealed partial class Interpreter(Realm realm)
         }
         _reentry++;
         Frame? saved = _current;
+        Frame? savedEntry = _entry;
         int savedFrames = _frames - 1;
         // Never returned to; the heap walk follows it to the frames outside this loop.
         entry.Caller = saved;
@@ -402,7 +482,7 @@ internal sealed partial class Interpreter(Realm realm)
                 JsException thrown;
                 try
                 {
-                    return Execute(entry);
+                    return IsHot(_current!.Template) && RunBlocks(entry, out JsValue returned) ? returned : Execute(entry);
                 }
                 catch (JsException exception)
                 {
@@ -426,6 +506,9 @@ internal sealed partial class Interpreter(Realm realm)
         {
             AbandonGenerators(saved);
             entry.Caller = null;
+            _entry = savedEntry;
+            _other = default;
+            _result = default;
             _current = saved;
             _frames = savedFrames;
             _reentry--;
@@ -665,7 +748,7 @@ internal sealed partial class Interpreter(Realm realm)
                             break;
                         }
                     }
-                    ReadElement(ref target, key);
+                    ReadElement(out target, target, key);
                     break;
                 }
                 case OpCode.SetNamed:
@@ -688,7 +771,7 @@ internal sealed partial class Interpreter(Realm realm)
                 case OpCode.GetMethodElement:
                 {
                     JsValue target = s[sp - 2];
-                    ReadElement(ref s[sp - 2], s[sp - 1]);
+                    ReadElement(out s[sp - 2], target, s[sp - 1]);
                     s[sp - 1] = target;
                     break;
                 }
@@ -701,7 +784,7 @@ internal sealed partial class Interpreter(Realm realm)
                     if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
                         JsValue.Write(out a, a.Number + b.Number);
                     else
-                        AddSlow(ref a, b);
+                        AddSlow(out a, a, b);
                     break;
                 }
                 case OpCode.Subtract:
@@ -1062,8 +1145,11 @@ internal sealed partial class Interpreter(Realm realm)
                     pc = f.Pc;
                     sp = f.Sp;
                     s[sp++] = value;
-                    Recycle(ended);
-                    break;
+                    EndFrame(ended, f);
+                    if (t.Tree is null)
+                        break;
+                    f.Sp = sp;
+                    goto Reload;
                 }
 
                 // Async functions: the frame waits in the awaited promise's reaction, and its caller goes on.
@@ -1154,8 +1240,17 @@ internal sealed partial class Interpreter(Realm realm)
             Branch:
             {
                 int target = code[pc];
-                if (target <= pc && (_budget -= pc - target + 1) <= 0)
-                    Check();
+                if (target <= pc)
+                {
+                    if ((_budget -= pc - target + 1) <= 0)
+                        Check();
+                    if (IsHot(t))
+                    {
+                        f.Pc = target;
+                        f.Sp = sp;
+                        goto Reload;
+                    }
+                }
                 pc = target;
             }
             continue;
@@ -1174,6 +1269,12 @@ internal sealed partial class Interpreter(Realm realm)
             Reload:
             f = _current!;
             t = f.Template;
+            if (t.Tree is not null)
+            {
+                if (RunBlocks(entry, out JsValue returned))
+                    return returned;
+                goto Reload;
+            }
             code = t.Code;
             s = f.Slots;
             pc = f.Pc;
@@ -1189,6 +1290,8 @@ internal sealed partial class Interpreter(Realm realm)
             f = callee;
             _current = f;
             t = f.Template;
+            if (IsHot(t))
+                goto Reload;
             code = t.Code;
             s = f.Slots;
             // Past zero for a generator's frame, which waited.
@@ -1201,7 +1304,7 @@ internal sealed partial class Interpreter(Realm realm)
 
     // The instructions that are rare or do much themselves, apart so that the loop above keeps its state in registers.
     // Returns where the code goes on, and the frame to run first, if any.
-    private int ExecuteCold(Frame f, int pc, ref int sp, out Frame? callee)
+    internal int ExecuteCold(Frame f, int pc, ref int sp, out Frame? callee)
     {
         callee = null;
         Realm realm = _realm;
@@ -1815,7 +1918,7 @@ internal sealed partial class Interpreter(Realm realm)
         return pc;
     }
 
-    private static Environment EnvironmentAt(Frame f, int hops)
+    internal static Environment EnvironmentAt(Frame f, int hops)
     {
         Environment environment = f.Environment!;
         for (; hops > 0; hops--)
@@ -1823,7 +1926,7 @@ internal sealed partial class Interpreter(Realm realm)
         return environment;
     }
 
-    private void StepSlow(FunctionTemplate t, ref JsValue value, int key, int step)
+    internal void StepSlow(FunctionTemplate t, ref JsValue value, int key, int step)
     {
         if (value.IsEmpty)
             throw Realm.DeadZone(t.Keys[key].Name);
@@ -1836,25 +1939,25 @@ internal sealed partial class Interpreter(Realm realm)
             obj.CreateDataProperty(key, value);
     }
 
-    private void AddSlow(ref JsValue a, in JsValue b)
+    internal void AddSlow(out JsValue result, in JsValue a, in JsValue b)
     {
-        a = Operations.Add(_realm, a, b);
+        result = Operations.Add(_realm, a, b);
         Step();
     }
 
-    private void ConcatenateTo(ref JsValue result, ReadOnlySpan<JsValue> parts)
+    internal void ConcatenateTo(ref JsValue result, ReadOnlySpan<JsValue> parts)
     {
         result = Concatenate(parts);
         Step();
     }
 
-    private void ReadElement(ref JsValue target, in JsValue key)
+    internal void ReadElement(out JsValue result, in JsValue target, in JsValue key)
     {
-        target = GetElement(target, key);
+        result = GetElement(target, key);
         Step();
     }
 
-    private double Arithmetic(OpCode op, in JsValue a, in JsValue b)
+    internal double Arithmetic(OpCode op, in JsValue a, in JsValue b)
     {
         double x = Operations.ToNumber(_realm, a);
         double y = Operations.ToNumber(_realm, b);
@@ -1874,7 +1977,7 @@ internal sealed partial class Interpreter(Realm realm)
         };
     }
 
-    private void LoadGlobal(FunctionTemplate t, int index, out JsValue result)
+    internal void LoadGlobal(FunctionTemplate t, int index, out JsValue result)
     {
         ref KeySite site = ref t.KeySites[index];
         if (site.Lexical is { } lexical && !lexical.Value.IsEmpty)
@@ -1885,7 +1988,11 @@ internal sealed partial class Interpreter(Realm realm)
         string name = t.Keys[index].Name;
         if (t.Source.Scope is null)
         {
-            site.Lexical = _realm.FindLexical(name);
+            if (site.LexicalCount != _realm.LexicalCount)
+            {
+                site.Lexical = _realm.FindLexical(name);
+                site.LexicalCount = _realm.LexicalCount;
+            }
             if (site.Lexical is null)
             {
                 ref PropertyMap.Slot slot = ref _realm.GlobalObject.FindData(ref t.Keys[index], ref site.Slot);
@@ -1925,7 +2032,7 @@ internal sealed partial class Interpreter(Realm realm)
         Step();
     }
 
-    private void SetNamed(FunctionTemplate t, int index, in JsValue target, in JsValue value)
+    internal void SetNamed(FunctionTemplate t, int index, in JsValue target, in JsValue value)
     {
         ref PropertyKey key = ref t.Keys[index];
         if (target.Tag == JsTag.Object && target.AsObject.TrySetOwn(ref key, ref t.KeySites[index].Slot, value))
@@ -1934,7 +2041,7 @@ internal sealed partial class Interpreter(Realm realm)
         Step();
     }
 
-    private bool Compare(in JsValue a, in JsValue b, OpCode op)
+    internal bool Compare(in JsValue a, in JsValue b, OpCode op)
     {
         if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
         {
@@ -1984,7 +2091,7 @@ internal sealed partial class Interpreter(Realm realm)
             : Operations.GetValue(_realm, target, propertyKey);
     }
 
-    private void SetElement(in JsValue target, in JsValue key, in JsValue value, bool strict)
+    internal void SetElement(in JsValue target, in JsValue key, in JsValue value, bool strict)
     {
         if (key.Tag == JsTag.Number && target.Ref is JsArray array && target.Tag == JsTag.Object)
         {

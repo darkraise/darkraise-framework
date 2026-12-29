@@ -1,4 +1,5 @@
 using Darkraise.Scripting.Runtime;
+using Darkraise.Scripting.Runtime.Trees;
 
 namespace Darkraise.Scripting.Compiling;
 
@@ -47,6 +48,13 @@ internal sealed class FunctionTemplate
     // The frame keeps every argument, for `arguments` or a rest parameter.
     public bool NeedsArguments { get; init; }
 
+    // A call of it needs nothing but a frame with its parameters.
+    public bool IsPlain => !NeedsArguments && !IsClassConstructor && !IsAsync && !IsGenerator;
+
+    // The calls and repeated loops the interpreter ran, and the blocks that run it instead once those were many.
+    public int Heat;
+    public FunctionTree? Tree;
+
     public required int[] Code { get; init; }
 
     public required JsValue[] Constants { get; init; }
@@ -93,6 +101,9 @@ internal struct KeySite
 
     // The global let, const or class of that name: once there is one, no other binding hides it.
     public GlobalLexical? Lexical;
+
+    // How many of those there were when the name was looked for among them.
+    public int LexicalCount;
 }
 
 /// <summary>A tagged template's place in the code, and the array of its texts once it has run.</summary>

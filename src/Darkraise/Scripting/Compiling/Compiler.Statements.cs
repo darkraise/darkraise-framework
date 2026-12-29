@@ -243,6 +243,8 @@ internal sealed partial class Compiler
         CompileExpression(statement.Discriminant);
         int discriminant = _f.NewRegister();
         Code.Emit(OpCode.StoreLocal, -1, discriminant);
+        if (statement.Scope is { } scope)
+            scope.IsSwitch = true;
         bool pushed = EnterScope(statement.Scope);
         var end = new Emitter.Label();
         var bodies = new Emitter.Label[statement.Cases.Count];

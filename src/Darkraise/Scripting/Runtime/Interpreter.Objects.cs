@@ -15,7 +15,7 @@ internal sealed partial class Interpreter
 
     // Calls what is not itself a script's function: gives the frame to enter when a script's function is behind `call`,
     // `apply` or a binding, else the built-in's result.
-    private Frame? CallOther(
+    internal Frame? CallOther(
         in JsValue callee,
         in JsValue self,
         ReadOnlySpan<JsValue> arguments,

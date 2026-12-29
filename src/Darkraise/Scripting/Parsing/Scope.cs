@@ -86,6 +86,9 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
 
     public ScopeKind Kind { get; } = kind;
 
+    // A switch's cases: one of them may run without the declarations of those before it.
+    public bool IsSwitch { get; set; }
+
     // Set by the parser, then corrected by ScopeResolver from the tree: an arrow function's parameters are read
     // before the parser knows they are parameters.
     public Scope? Parent { get; set; } = parent;

@@ -40,6 +40,10 @@ internal sealed partial class Compiler
     // About what a function's builder and its template take besides their instructions.
     private const int FunctionBytes = 1024;
 
+    // The lexical bindings whose declaration ran before the code being compiled: that is emitted in the order it runs, but
+    // for a switch, which jumps over declarations, and a function declared further down, compiled where its scope starts.
+    private readonly HashSet<Binding> _declared = [];
+
     private sealed class FunctionBuilder(FunctionNode? node, FunctionBuilder? parent, bool strict)
     {
         public readonly FunctionNode? Node = node;
@@ -62,6 +66,10 @@ internal sealed partial class Compiler
 
         // The parameters that have no value yet at the point being compiled, when a default may read them.
         public HashSet<Binding>? Unbound;
+
+        // Where lexical bindings in registers enter their dead zone, and those that some code may find there.
+        public readonly List<(Binding Binding, int Pc)> DeadZones = [];
+        public readonly HashSet<Binding> Checked = [];
 
         // Where this function keeps `this`, new.target and, for super(), itself for the arrow functions inside it that
         // capture them.
@@ -184,8 +192,14 @@ internal sealed partial class Compiler
         FunctionKind kind,
         bool isConstructor,
         FunctionNode? node = null
-    ) =>
-        new()
+    )
+    {
+        foreach ((Binding binding, int pc) in f.DeadZones)
+        {
+            if (!f.Checked.Contains(binding))
+                f.Code.Skip(pc, OpCode.PushEmpty, OpCode.StoreLocal);
+        }
+        return new FunctionTemplate
         {
             Name = name,
             Source = _source,
@@ -213,6 +227,7 @@ internal sealed partial class Compiler
             PositionPcs = f.Code.PositionPcs,
             PositionOffsets = f.Code.PositionOffsets,
         };
+    }
 
     // Functions.
 
@@ -460,6 +475,7 @@ internal sealed partial class Compiler
         EnvironmentInfo? environment = null;
         foreach (Binding binding in scope.Bindings)
         {
+            _declared.Remove(binding);
             if (!binding.Captured)
             {
                 _f.Locations[binding] = new Location(LocationKind.Register, _f.NewRegister(), 0);
@@ -497,6 +513,7 @@ internal sealed partial class Compiler
         {
             if (binding.IsLexical && _f.Locations[binding].Kind == LocationKind.Register)
             {
+                _f.DeadZones.Add((binding, Code.Pc));
                 Code.Emit(OpCode.PushEmpty, 1);
                 Code.Emit(OpCode.StoreLocal, -1, _f.Locations[binding].Index);
             }
@@ -553,12 +570,17 @@ internal sealed partial class Compiler
 
     // Whether reading or assigning the binding may find it in its dead zone. A parameter in a register is read by its own
     // function alone, in source order, so the compiler knows; one in an environment is checked at each read.
-    private bool IsChecked(Location location, Binding? binding) =>
-        binding is not null
-        && (
-            binding.IsLexical
-            || binding.StartsUnbound && (location.Kind == LocationKind.Environment || _f.Unbound?.Contains(binding) == true)
-        );
+    private bool IsChecked(Location location, Binding? binding)
+    {
+        if (binding is null)
+            return false;
+        if (!binding.IsLexical)
+            return binding.StartsUnbound && (location.Kind == LocationKind.Environment || _f.Unbound?.Contains(binding) == true);
+        if (_declared.Contains(binding))
+            return false;
+        _f.Checked.Add(binding);
+        return true;
+    }
 
     // An unbound parameter's register holds the argument, so an empty one stands in for it.
     private int RegisterOf(Location location, Binding binding)
@@ -598,7 +620,11 @@ internal sealed partial class Compiler
         }
         bool check = !initialize && IsChecked(location, binding);
         if (initialize && binding is not null)
+        {
             _f.Unbound?.Remove(binding);
+            if (binding.IsLexical && !binding.Scope.IsSwitch)
+                _declared.Add(binding);
+        }
         switch (location.Kind)
         {
             case LocationKind.Register:

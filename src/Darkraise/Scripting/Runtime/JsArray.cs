@@ -82,6 +82,14 @@ internal sealed class JsArray : JsObject
         return ref Unsafe.NullRef<JsValue>();
     }
 
+    // A present dense element that may be assigned.
+    public ref JsValue FindWritable(double number)
+    {
+        if ((_elementFlags & PropertyFlags.Writable) == 0)
+            return ref Unsafe.NullRef<JsValue>();
+        return ref FindDense(number);
+    }
+
     public bool TryGetDense(uint index, out JsValue value)
     {
         if (_dense is not null && index < (uint)_count)
