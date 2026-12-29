@@ -71,14 +71,14 @@ public sealed record PolygonView(string Name)
     public PolygonMesh Posed(PolygonMesh mesh, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
-        return Pose.Count == 0 ? mesh : new PoseStep([], Pose).Run(mesh, null, cancellationToken);
+        return Pose.Count == 0 ? mesh : new PoseStep([], Pose).Run(mesh.With(clips: []), null, cancellationToken);
     }
 
     /// <summary>What is drawn for the view: the mesh in its pose, with or without the backs of its faces.</summary>
     /// <param name="mesh">The mesh at rest.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     public Model ModelOf(PolygonMesh mesh, CancellationToken cancellationToken = default) =>
-        PolygonToModel.Of(Posed(mesh, cancellationToken), false, cancellationToken, Backs);
+        PolygonToModel.Of(Posed(mesh, cancellationToken), false, cancellationToken, Backs, clips: false);
 
     /// <summary>Whether another view shows the same model, only from elsewhere.</summary>
     /// <param name="other">The other view.</param>

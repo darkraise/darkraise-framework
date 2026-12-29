@@ -16,6 +16,8 @@ public sealed class PolygonFormatTests
             ("Keys of a node", PolygonFormat.NodeKeys),
             ("Keys of a bone", PolygonFormat.BoneKeys),
             ("Keys of weights", PolygonFormat.WeightKeys),
+            ("Keys of a clip", PolygonFormat.ClipKeys),
+            ("Keys of a bone in a clip", PolygonFormat.MotionKeys),
             ("Keys of pictures", PolygonFormat.PictureKeys),
             ("Keys of a view", PolygonFormat.ViewKeys),
             ("Step soften", PolygonFormat.SoftenKeys),
@@ -42,6 +44,7 @@ public sealed class PolygonFormatTests
             ("Step mark", PolygonFormat.MarkingKeys),
             ("Step skeleton", PolygonFormat.SkeletonKeys),
             ("Step weights", PolygonFormat.WeighingKeys),
+            ("Step clip", PolygonFormat.ClipStepKeys),
         ];
 
         foreach ((string title, string[] keys) in tables)
@@ -56,6 +59,13 @@ public sealed class PolygonFormatTests
         Assert.Contains($"up to {limits.MaxUvLayers} layers; two numbers", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"up to {limits.MaxColourLayers} layers; four numbers", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"up to {limits.MaxBones}: the skeleton", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"\"bones\": … }}, …]; up to {limits.MaxClips}", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains($"1 to {limits.MaxFrames}; the first", PolygonFormat.Page, StringComparison.Ordinal);
+        Assert.Contains(
+            $"up to {limits.MaxBoneFrames:N0} bones",
+            PolygonFormat.Page.Replace("4,000,000", $"{limits.MaxBoneFrames:N0}"),
+            StringComparison.Ordinal
+        );
         Assert.Contains($"up to {limits.MaxSteps}, done", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxLevels}; 1 when missing", PolygonFormat.Page, StringComparison.Ordinal);
         Assert.Contains($"1 to {limits.MaxRays}, how many", PolygonFormat.Page, StringComparison.Ordinal);

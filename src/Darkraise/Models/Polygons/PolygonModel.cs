@@ -14,8 +14,8 @@ public static class PolygonModel
     /// <summary>
     /// Makes one mesh of all that the model draws at rest: metres, Z up, in triangles. Vertices on one place become one
     /// point; their UVs, colours and normals stay with the corners. Materials that a face has come along, with the pictures
-    /// of their colour and bumps, and so do the bones of its skins with the weights of each point. Clips do not, nor nodes
-    /// that are no bones and have no mesh.
+    /// of their colour and bumps, and so do the bones of its skins with the weights of each point. Clips come along when
+    /// <paramref name="options"/> ask for them; nodes that are no bones and have no mesh do not.
     /// </summary>
     /// <param name="model">The model.</param>
     /// <param name="name">The mesh's name.</param>
@@ -25,7 +25,8 @@ public static class PolygonModel
     /// <returns>The mesh.</returns>
     /// <exception cref="ModelLimitExceededException">The model has more than is allowed.</exception>
     /// <exception cref="MalformedFileException">
-    /// The model has no face, a vertex or a bone that is nowhere, or no mesh of a name that is to stay out.
+    /// The model has no face, a vertex or a bone that is nowhere, no mesh of a name that is to stay out, no clip of a name that
+    /// is asked for, or clips and no bones.
     /// </exception>
     public static PolygonMesh Open(
         Model model,
@@ -171,6 +172,7 @@ public static class PolygonModel
                         Armature = _bones.Armature,
                         Weights = WeightsOfPoints(),
                     },
+                Clips = ModelClips.Open(model, _bones, options.Clips, limits, cancellation),
             };
         }
 

@@ -677,6 +677,7 @@ public static class PolygonReducer
                 Marks = [.. _mesh.Marks.Select(m => m with { Faces = faces.Select(face => m.Faces.Span[face]).ToArray() })],
                 Nodes = _mesh.Nodes,
                 Skin = _mesh.Skin?.With(weights.ToArray()),
+                Clips = _mesh.Clips,
             };
         }
 

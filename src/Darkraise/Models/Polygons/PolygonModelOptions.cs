@@ -15,4 +15,10 @@ public sealed record PolygonModelOptions
 
     /// <summary>The meshes of the model that stay out, each by the name of its node or its own.</summary>
     public IReadOnlyList<string> Leave { get; init; } = [];
+
+    /// <summary>
+    /// The clips of the model that come along, each by its name, or <c>*</c> for all; none when empty. A clip is taken in frames,
+    /// as many a second as <see cref="ModelAnimation.FramesPerSecond"/> says, from its first key to its last.
+    /// </summary>
+    public IReadOnlyList<string> Clips { get; init; } = [];
 }

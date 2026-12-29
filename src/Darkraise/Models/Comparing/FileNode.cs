@@ -236,7 +236,7 @@ internal readonly struct FileNode
     public MalformedFileException UnknownKey(ReadOnlySpan<string> known) =>
         Refuse($"this key is not known; the nearest is '{Nearest(Key, known)}'");
 
-    /// <summary>The candidate that takes the fewest changed letters.</summary>
+    /// <summary>The candidate that takes the fewest changed letters, cut when it is long: it stands in a refusal.</summary>
     public static string Nearest(string word, ReadOnlySpan<string> candidates)
     {
         string nearest = "";
@@ -248,7 +248,7 @@ internal readonly struct FileNode
                 (best, nearest) = (distance, candidate);
         }
 
-        return nearest;
+        return Cut(nearest);
     }
 
     private static int Count(JsonElement element)
@@ -288,7 +288,7 @@ internal readonly struct FileNode
 
     private static string Text(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
-    private static string Cut(string text) => text.Length <= 40 ? text : text[..40] + "…";
+    public static string Cut(string text) => text.Length <= 40 ? text : text[..40] + "…";
 
     private string Under(string key) => Place.Length == 0 ? Cut(key) : $"{Place}.{Cut(key)}";
 

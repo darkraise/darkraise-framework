@@ -27,6 +27,7 @@ public static class PolygonFormat
         "bones",
         "armature",
         "weights",
+        "clips",
         "steps",
         "pictures",
         "views",
@@ -58,6 +59,8 @@ public static class PolygonFormat
     internal static readonly string[] NodeKeys = ["name", "place", "turn", "scale"];
     internal static readonly string[] BoneKeys = ["name", "parent", "place", "turn"];
     internal static readonly string[] WeightKeys = ["bones", "values"];
+    internal static readonly string[] ClipKeys = ["name", "rate", "frames", "bones"];
+    internal static readonly string[] MotionKeys = ["turns", "places", "scales"];
     internal static readonly string[] PictureKeys = ["colour", "normals"];
     internal static readonly string[] ViewKeys =
     [
@@ -99,6 +102,7 @@ public static class PolygonFormat
     internal static readonly string[] BacksKeys = ["do", "offset", "rays", "reach", "poses"];
     internal static readonly string[] SkeletonKeys = ["do", "view", "marks"];
     internal static readonly string[] WeighingKeys = ["do", "bones"];
+    internal static readonly string[] ClipStepKeys = ["do", "from", "clip", "as", "way", "span", "loop", "bones"];
     internal static readonly string[] MarkingKeys = ["do", "as", "bones", "below", "by", "materials", "rects", "without"];
 
     /// <summary>A whole mesh file: a gutter of two squares, which is rounded, shaded and taken down to eight triangles.</summary>
@@ -240,7 +244,10 @@ public static class PolygonFormat
           bones          [{ "name": …, "place": …, … }, …], up to 512: the skeleton that bends the mesh, at rest
           armature       the name of the empty node above the bones, by which clips may find them; Armature when missing
           weights        { "bones": …, "values": … }: which bones each point goes with; none when missing
-          steps          [{ "do": …, … }, …], up to 16, done in this order; without any the mesh is written as it is
+          clips          what the bones do over time. Beside model the names of its clips that come along, or ["*"] for all;
+                         none when missing, and "notes" of the answer then tell which there are. Without model
+                         [{ "name": …, "rate": …, "frames": …, "bones": … }, …]; up to 64
+          steps          [{ "do": …, … }, …], up to 64, done in this order; without any the mesh is written as it is
           pictures       { "colour": …, "normals": … }: the paths of pictures to put on the mesh before the steps, when it
                          has a UV layer and its materials name none, as an FBX does whose pictures lie beside it
           views          [{ "name": …, … }, …], up to 16 pictures that --picture writes in place of its one
@@ -274,6 +281,19 @@ public static class PolygonFormat
           bones          four numbers a point: the bones it goes with, by their place in the list of bones, from 0
           values         four numbers a point, in the same order: how much it goes with each, 0 to 1 and 1 together, or four
                          times 0 for a point that no bone moves
+
+        Keys of a clip; name, rate and frames have to be there:
+          name           a text, no two the same
+          rate           how many frames a second it has, 0.001 to 1000
+          frames         how many it has, 1 to 36000; the first is at 0 seconds
+          bones          { "a bone": { "turns": …, "places": …, … }, … }: the bones that move by themselves; any other goes
+                         along with the one it hangs on. All clips together hold up to 4,000,000 bones in a frame
+
+        Keys of a bone in a clip, all against the mesh as those of a bone at rest are; turns and places have to be there:
+          turns          four numbers a frame: x, y, z, w
+          places         three numbers a frame: where its joint is
+          scales         three numbers a frame: how large it is along its own axes, 1 being its size at rest; it keeps that
+                         when missing
 
         Keys of pictures; one at least:
           colour         the path of the picture of its colours, which take the place of the materials' own
@@ -428,14 +448,15 @@ public static class PolygonFormat
           rects          [[left, top, right, bottom], …], 1 to 64, in shares of the picture's width and height from its upper
                          left corner. It has to be there
 
-        Step pose: bends the mesh by its bones and makes that the rest of both. First come the aims, then the turns, each in
+        Step pose: bends the mesh by its bones and makes that its rest. First come the aims, then the turns, each in
         the order of the file, so name the upper arm before the forearm. All that hangs on a bone goes with it.
           do             "pose"
           aim            { "bone": { "with": …, "to": … }, … }; none when missing
           turn           { "bone": ["z", 40], … }: turned about the x, y or z of the mesh through its joint, by -360 to 360
                          degrees against the clock seen from where the axis points to; [[x, y, z], 40] turns about that
                          direction. None when missing
-          rest           true, which is what the step does
+          rest           true, or false for bones that stay where they were while the mesh bends: it hangs on them so from then
+                         on. True when missing
 
         Keys of an aim, which turns the bone by the shortest way; both have to be there:
           with           names of one bone or more that hang on it: the line from its joint to the middle of theirs is aimed
@@ -526,6 +547,24 @@ public static class PolygonFormat
         Do it while the figure stands with its arms off its body, before pose, soften and reduce.
           do             "weights"
           bones          1 to 4, how many bones a point goes with at most; 4 when missing
+
+        Step clip: gives the mesh a clip of another file, which may be a skeleton alone. Clips come after pose, skeleton and
+        weights, which change what a clip stands on; turn, place and bones take the clips along.
+          do             "clip"
+          from           the path of a GLB, glTF or FBX file, as that of model
+          clip           which of its clips: its name, or what stands in it behind the last "|". May be missing when there is one
+          as             the name it gets here, which no other clip of the mesh has
+          way            "as it is": onto the same skeleton. Every bone stands in each frame just where the clip has it.
+                         "moved": onto that of another two-legged figure, which may look another way, stand otherwise at rest
+                         and have more bones or fewer. Its limbs point where those of the clip do, and its hips go as far in
+                         leg lengths. Bones are known by their names in the usual skeletons; those that have none here, such as
+                         a tail, go along with what they hang on. Its soles may miss the ground by a little
+          span           [0.2, 1.1], the first and the last second that are taken, each at the nearest frame; all when missing
+          loop           true or false: whether it is to run round. One that ends otherwise than it begins gets its first frame
+                         behind its last, and what would jump is shared out over its last quarter; false when missing
+          bones          { "a bone of the mesh": "the same in the clip", … }, for those that have another name there. With
+                         "moved" also what a bone is, on either side: Hips, Neck, Head, and with Left or Right before each
+                         Shoulder, Arm, ForeArm, Hand, UpLeg, Leg, Foot, ToeBase, HandIndex1 to HandIndex3 and so on
 
         rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
         points' normals in single precision and often leaves a card with front and back on the same points dark in the open.

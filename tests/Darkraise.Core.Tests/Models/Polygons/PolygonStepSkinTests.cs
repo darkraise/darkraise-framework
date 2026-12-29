@@ -51,8 +51,15 @@ public sealed class PolygonStepSkinTests
     [Fact]
     public void EveryStepThereIs_IsNamedHere()
     {
-        // One finds the weights anew and keeps none: BoneWeightsTests.
-        string[] here = [.. Keeps.Keys.Select(type => type.Name).Append(nameof(WeightsStep)).Order(StringComparer.Ordinal)];
+        // One finds the weights anew and keeps none: BoneWeightsTests. One leaves the figure alone and gives it a clip: ClipStepTests.
+        string[] here =
+        [
+            .. Keeps
+                .Keys.Select(type => type.Name)
+                .Append(nameof(WeightsStep))
+                .Append(nameof(ClipStep))
+                .Order(StringComparer.Ordinal),
+        ];
 
         // What a mesh file can ask for: a step that it cannot is none.
         Assert.Equal(

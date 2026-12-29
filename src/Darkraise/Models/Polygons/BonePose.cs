@@ -27,12 +27,14 @@ internal sealed class BonePose
     public static PolygonMesh Pose(PolygonMesh mesh, PoseStep step, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mesh);
+        PolygonClip.NeedNone(mesh);
         var pose = new BonePose(mesh.Skin ?? throw new MalformedFileException(PolygonSkin.None));
         foreach (PolygonAim aim in step.Aims)
             pose.Aim(aim);
         foreach (PolygonTurn turn in step.Turns)
             pose.Turn(turn);
-        return pose.Of(mesh, cancellationToken);
+        PolygonMesh posed = pose.Of(mesh, cancellationToken);
+        return step.Rest ? posed : posed.With(skin: mesh.Skin);
     }
 
     /// <summary>Where a bone's joint is now.</summary>
