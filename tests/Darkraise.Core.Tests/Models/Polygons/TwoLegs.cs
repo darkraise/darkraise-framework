@@ -1,4 +1,5 @@
 using System.Numerics;
+using Darkraise.Models;
 using Darkraise.Models.Polygons;
 
 namespace Darkraise.Tests.Models.Polygons;
@@ -23,7 +24,8 @@ internal sealed record TwoLegs(
     double Lean = 0,
     bool HasFingers = true,
     bool HasTwist = false,
-    bool Unreal = false
+    bool Unreal = false,
+    double Hunched = 0
 )
 {
     private static readonly Dictionary<string, string> s_unreal = new()
@@ -62,7 +64,7 @@ internal sealed record TwoLegs(
         foreach ((string side, int sign) in ((string, int)[])[("Left", 1), ("Right", -1)])
         {
             (double sin, double cos) = Math.SinCos(double.DegreesToRadians(ArmsDown));
-            var arm = new Double3(sign * 0.18, -Lean, 1.42);
+            var arm = new Double3(sign * 0.18, -Lean - Hunched, 1.42);
             var along = new Double3(sign * cos, 0, -sin);
             Add(side + "Shoulder", last, new(sign * 0.05, -Lean, 1.42));
             Add(side + "Arm", side + "Shoulder", arm);
@@ -94,6 +96,40 @@ internal sealed record TwoLegs(
                 new PolygonBone(Named(role), on, facing.Turned(place * Tall).ToSingle(), Quaternion.Normalize(turn.ToSingle()))
             );
         }
+    }
+
+    /// <summary>A small square that goes with the first bone of some.</summary>
+    public static PolygonMesh Mesh(PolygonSkin skin) =>
+        Polygons
+            .Grid(1, 1)
+            .With(
+                skin: new PolygonSkin
+                {
+                    Bones = skin.Bones,
+                    Weights = (JointInfluences[])[.. Enumerable.Repeat(new JointInfluences(0, 0, 0, 0, Vector4.UnitX), 4)],
+                }
+            );
+
+    /// <summary>A small triangle at each bone that goes with it; those of feet and toes lie on the ground.</summary>
+    public static PolygonMesh Body(PolygonSkin skin)
+    {
+        var points = new List<Vector3>();
+        var weights = new List<JointInfluences>();
+        for (int bone = 0; bone < skin.Bones.Count; bone++)
+        {
+            PolygonBone one = skin.Bones[bone];
+            bool isSole =
+                one.Name.Contains("Foot", StringComparison.Ordinal) || one.Name.Contains("Toe", StringComparison.Ordinal);
+            foreach (Vector3 beside in (Vector3[])[default, new(0.02f, 0, 0), new(0, 0.02f, 0)])
+            {
+                Vector3 at = one.Place + beside;
+                points.Add(isSole ? at with { Z = 0 } : at);
+                weights.Add(new JointInfluences((ushort)bone, 0, 0, 0, Vector4.UnitX));
+            }
+        }
+
+        int[][] faces = [.. Enumerable.Range(0, skin.Bones.Count).Select(i => (int[])[3 * i, (3 * i) + 1, (3 * i) + 2])];
+        return Polygons.Of([.. points], faces).With(skin: new PolygonSkin { Bones = skin.Bones, Weights = weights.ToArray() });
     }
 
     /// <summary>What a role is called here; the spine from below.</summary>

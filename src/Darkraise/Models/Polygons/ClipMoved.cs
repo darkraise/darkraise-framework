@@ -40,6 +40,8 @@ internal sealed class ClipMoved
     private readonly DoubleTurn _facing;
     private readonly double _size;
     private readonly string _top;
+    private readonly double _ownTwist;
+    private readonly double _theirTwist;
 
     // For each bone of the mesh the one of the clip, or -1; what lays its rest along that one's; and the bones both point to.
     private readonly int[] _from;
@@ -63,6 +65,9 @@ internal sealed class ClipMoved
         _size = Leg(skin, _ours) / legs;
         _facing = DoubleTurn.About('z', Across(skin, _ours) - Across(source.Skin, _theirs));
         _top = _ours[FigureBones.Neck] >= 0 && _theirs[FigureBones.Neck] >= 0 ? FigureBones.Neck : FigureBones.Head;
+
+        _ownTwist = Twist(role => new Double3(skin.Bones[_ours[role]].Place));
+        _theirTwist = Twist(role => new Double3(_source.Bones[_theirs[role]].Place));
 
         int count = skin.Bones.Count;
         _from = Enumerable.Repeat(-1, count).ToArray();
@@ -127,18 +132,16 @@ internal sealed class ClipMoved
         {
             cancellationToken.ThrowIfCancellationRequested();
             there.Take(frame);
-            for (int bone = 0; bone < count; bone++)
-                wanted[bone] = _from[bone] >= 0 ? Turn(there, bone) : null;
-            Trunk(there, wanted);
-            foreach (int bone in here.Order)
+            Stand(0);
+            // Collar bones of another build carry the arms round otherwise: the spine makes up for it.
+            double twist = 0;
+            for (int round = 0; round < 3 && _ours.Spine.Count > 0; round++)
             {
-                int parent = _skin.Bones[bone].Parent;
-                (Double3 place, DoubleTurn turn) = rest[bone];
-                if (wanted[bone] is DoubleTurn to)
-                    turn = parent < 0 ? to : here.Turns[parent].Back * to;
-                here.Put(bone, place, turn, one);
-                if (bone == hips)
-                    here.Places[bone] = new Double3(_skin.Bones[hips].Place) + (Way(there) * _size);
+                double off = Twist(there, _theirs, _theirTwist) - Twist(here, _ours, _ownTwist);
+                off = Math.IEEERemainder(off, 360);
+                if (Math.Abs(off) < 0.01)
+                    break;
+                Stand(twist += off);
             }
 
             for (int i = 0; i < moved.Length; i++)
@@ -153,6 +156,40 @@ internal sealed class ClipMoved
         {
             Motions = [.. moved.Select((bone, i) => new PolygonMotion(bone, turns[i], places[i]))],
         };
+
+        void Stand(double twist)
+        {
+            for (int bone = 0; bone < count; bone++)
+                wanted[bone] = _from[bone] >= 0 ? Turn(there, bone) : null;
+            Trunk(there, wanted, twist);
+            foreach (int bone in here.Order)
+            {
+                int parent = _skin.Bones[bone].Parent;
+                (Double3 place, DoubleTurn turn) = rest[bone];
+                if (wanted[bone] is DoubleTurn to)
+                    turn = parent < 0 ? to : here.Turns[parent].Back * to;
+                here.Put(bone, place, turn, one);
+                if (bone == hips)
+                    here.Places[bone] = new Double3(_skin.Bones[hips].Place) + (Way(there) * _size);
+            }
+        }
+    }
+
+    /// <summary>By how many degrees the line of the shoulders is turned against that of the hips about the trunk, from rest.</summary>
+    private double Twist(ClipFrames at, FigureBones bones, double rest) => Twist(role => at.Places[bones[role]]) - rest;
+
+    private double Twist(Func<string, Double3> place)
+    {
+        Double3 up = (place(_top) - place(FigureBones.Hips)).Unit();
+        Double3 hips = Across(FigureBones.UpLeg);
+        Double3 shoulders = Across(FigureBones.Arm);
+        return double.RadiansToDegrees(Math.Atan2(Double3.Dot(Double3.Cross(hips, shoulders), up), Double3.Dot(hips, shoulders)));
+
+        Double3 Across(string part)
+        {
+            Double3 line = place("Left" + part) - place("Right" + part);
+            return line - (up * Double3.Dot(line, up));
+        }
     }
 
     /// <summary>How far the hips of the clip are from where they are at rest, as the figure of the mesh looks.</summary>
@@ -186,20 +223,28 @@ internal sealed class ClipMoved
     /// The spine: its bones share out what the clip's bend, by their order, and all of it then leans so that the neck stands over
     /// the hips as it does there. What the collar bones do goes along with it.
     /// </summary>
-    private void Trunk(ClipFrames there, DoubleTurn?[] wanted)
+    /// <param name="there">The clip.</param>
+    /// <param name="wanted">Takes how the bones are turned.</param>
+    /// <param name="twist">By how many degrees the shoulders are turned further about the trunk.</param>
+    private void Trunk(ClipFrames there, DoubleTurn?[] wanted, double twist)
     {
         IReadOnlyList<int> ours = _ours.Spine;
         if (ours.Count == 0)
             return;
         int hips = _ours[FigureBones.Hips];
         DoubleTurn low = FromRest(there, _theirs[FigureBones.Hips]);
+        Double3 line = _facing.Turned(there.Places[_theirs[_top]] - there.Places[_theirs[FigureBones.Hips]]).Unit();
+        if (line == default)
+            twist = 0;
         var bent = new DoubleTurn[ours.Count];
         for (int i = 0; i < bent.Length; i++)
         {
             double at = (i + 1.0) * _theirs.Spine.Count / ours.Count;
             int below = Math.Min((int)at, Math.Max(0, _theirs.Spine.Count - 1));
             DoubleTurn a = Bend(below);
-            bent[i] = at - below < Nothing ? a : (Bend(below + 1) * a.Back).Part(at - below) * a;
+            bent[i] =
+                DoubleTurn.About(line, twist * (i + 1) / ours.Count)
+                * (at - below < Nothing ? a : (Bend(below + 1) * a.Back).Part(at - below) * a);
         }
 
         // From the hips to the first bone of the spine it is the hips' own; the rest leans until the neck lies on the line.
@@ -208,7 +253,6 @@ internal sealed class ClipMoved
         Double3 rest = default;
         for (int i = 0; i < bent.Length; i++)
             rest += bent[i].Turned(Line(_skin, ours[i], i + 1 < bent.Length ? ours[i + 1] : top));
-        Double3 line = _facing.Turned(there.Places[_theirs[_top]] - there.Places[_theirs[FigureBones.Hips]]).Unit();
         double along = Double3.Dot(line, start);
         double left = (along * along) - Double3.Dot(start, start) + Double3.Dot(rest, rest);
         DoubleTurn lean = new(0, 0, 0, 1);
@@ -219,7 +263,7 @@ internal sealed class ClipMoved
         foreach (string side in FigureBones.Sides)
         {
             if (_ours[side + FigureBones.Shoulder] is >= 0 and var collar && wanted[collar] is DoubleTurn turn)
-                wanted[collar] = lean * turn;
+                wanted[collar] = lean * DoubleTurn.About(line, twist) * turn;
         }
 
         // The hips themselves are the zeroth.

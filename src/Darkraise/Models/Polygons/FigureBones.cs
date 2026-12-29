@@ -6,7 +6,7 @@ namespace Darkraise.Models.Polygons;
 
 /// <summary>
 /// Which bone of a two-legged figure is its hips, its left forearm and so on, by the names the usual skeletons have: Mixamo's and
-/// those like it, Unity's, Unreal's and those of figures built from a parts file.
+/// those like it, Unity's, Unreal's, the Biped's of 3ds Max and those of figures built from a parts file.
 /// </summary>
 [Experimental("DRMODEL001")]
 internal sealed class FigureBones
@@ -61,6 +61,7 @@ internal sealed class FigureBones
         ["toebase"] = Toe,
         ["toes"] = Toe,
         ["ball"] = Toe,
+        ["toe0"] = Toe,
     };
 
     // A figure without one of these cannot be moved as another is; the others are told and do without.
@@ -96,9 +97,28 @@ internal sealed class FigureBones
     public static bool IsRole(string name) => RoleOf(name) == name;
 
     /// <summary>The role that a bone's name tells, or null.</summary>
-    public static string? RoleOf(string name)
+    public static string? RoleOf(string name) => RoleOrRoot(name) is string role && !role.EndsWith('0') ? role : null;
+
+    /// <summary>The same, and joint 0 of a finger for the first of those who count from there.</summary>
+    private static string? RoleOrRoot(string name)
     {
         string own = name[(name.LastIndexOf(':') + 1)..];
+        // Some exporters number the nodes behind their names: "Hand__33".
+        if (own.LastIndexOf("__", StringComparison.Ordinal) is > 0 and var number && IsNumber(own.AsSpan(number + 2)))
+            own = own[..number];
+        // "Bip001 L Finger12": the third joint of the index finger, the thumb being 0 and a first joint having no number.
+        if (
+            own.StartsWith("Bip", StringComparison.Ordinal)
+            && own.IndexOf(' ') is > 3 and var space
+            && IsNumber(own.AsSpan(3, space - 3))
+        )
+        {
+            own = own[(space + 1)..];
+            if (own.Length is 9 or 10 && own[1..8] == " Finger" && IsNumber(own.AsSpan(8)))
+                own =
+                    $"{own[0]} {Fingers[Math.Min(own[8] - '0', Fingers.Length - 1)]} {(own.Length == 9 ? 1 : own[9] - '0' + 1)}";
+        }
+
         var words = Words(own);
         int left = Side("left", "l");
         int right = Side("right", "r");
@@ -126,9 +146,12 @@ internal sealed class FigureBones
             "1" or "proximal" => 1,
             "2" or "intermediate" => 2,
             "3" or "distal" => 3,
-            _ => 0,
+            "0" or "00" => 0,
+            _ => -1,
         };
-        return finger >= 0 && joint > 0 ? $"{whose}Hand{Fingers[finger]}{joint}" : null;
+        return finger >= 0 && joint >= 0 ? $"{whose}Hand{Fingers[finger]}{joint}" : null;
+
+        static bool IsNumber(ReadOnlySpan<char> text) => text.Length > 0 && !text.ContainsAnyExceptInRange('0', '9');
 
         // At either end alone: the "l" in "ball_leaf_l", not one in the middle of a name.
         int Side(string word, string letter) =>
@@ -136,6 +159,23 @@ internal sealed class FigureBones
             : words[0] == word || words[0] == letter ? 0
             : words[^1] == word || words[^1] == letter ? words.Count - 1
             : -1;
+    }
+
+    /// <summary>Counts the joints of a finger from 1; a joint 0 before three others is a bone of the palm.</summary>
+    private static void FromOne(Dictionary<string, int> found)
+    {
+        foreach (string finger in Sides.SelectMany(side => Fingers.Select(finger => $"{side}{Hand}{finger}")))
+        {
+            if (!found.Remove(finger + "0", out int root) || found.ContainsKey(finger + "3"))
+                continue;
+            for (int joint = 3; joint > 1; joint--)
+            {
+                if (found.Remove($"{finger}{joint - 1}", out int bone))
+                    found[$"{finger}{joint}"] = bone;
+            }
+
+            found[finger + "1"] = root;
+        }
     }
 
     /// <summary>Finds them.</summary>
@@ -156,7 +196,7 @@ internal sealed class FigureBones
         var taken = found.Values.ToHashSet();
         for (int bone = 0; bone < bones.Count; bone++)
         {
-            if (taken.Contains(bone) || RoleOf(bones[bone].Name) is not string role || given?.ContainsKey(role) == true)
+            if (taken.Contains(bone) || RoleOrRoot(bones[bone].Name) is not string role || given?.ContainsKey(role) == true)
                 continue;
             if (!found.TryAdd(role, bone))
                 throw new MalformedFileException(
@@ -164,6 +204,7 @@ internal sealed class FigureBones
                 );
         }
 
+        FromOne(found);
         string[] missing = [.. s_needed.Where(role => !found.ContainsKey(role))];
         if (missing.Length > 0)
             throw new MalformedFileException(

@@ -43,13 +43,20 @@ public sealed class FigureBonesTests
             + "thigh.L<hips shin.L<thigh.L foot.L<shin.L thigh.R<hips shin.R<thigh.R foot.R<shin.R skirt.0<hips",
         "spine chest"
     )]
+    // The Biped of 3ds Max, once with the numbers an exporter puts behind.
+    [InlineData(
+        "Bip001 Bip001~Pelvis<Bip001 Bip001~Spine<Bip001~Pelvis Bip001~Spine1__12<Bip001~Spine Bip001~Neck__17<Bip001~Spine1__12 Bip001~Head__18<Bip001~Neck__17 "
+            + "Bip001~L~Clavicle<Bip001~Spine1__12 Bip001~L~UpperArm<Bip001~L~Clavicle Bip001~L~Forearm<Bip001~L~UpperArm Bip001~L~Hand<Bip001~L~Forearm Bip001~R~Clavicle<Bip001~Spine1__12 Bip001~R~UpperArm<Bip001~R~Clavicle Bip001~R~Forearm<Bip001~R~UpperArm Bip001~R~Hand<Bip001~R~Forearm "
+            + "Bip001~L~Thigh<Bip001~Pelvis Bip001~L~Calf<Bip001~L~Thigh Bip001~L~Foot<Bip001~L~Calf Bip001~L~Toe0<Bip001~L~Foot Bip001~R~Thigh<Bip001~Pelvis Bip001~R~Calf<Bip001~R~Thigh Bip001~R~Foot<Bip001~R~Calf Bip001~R~Toe0<Bip001~R~Foot",
+        "Bip001~Spine Bip001~Spine1__12"
+    )]
     public void TheUsualSkeletons_AreKnown(string bones, string spine)
     {
         PolygonSkin skin = Skin(bones);
 
         var found = FigureBones.Of(skin, "the mesh");
 
-        Assert.Equal(spine.Split(' '), found.Spine.Select(bone => skin.Bones[bone].Name));
+        Assert.Equal(spine.Split(' ').Select(name => name.Replace('~', ' ')), found.Spine.Select(bone => skin.Bones[bone].Name));
         foreach (string side in FigureBones.Sides)
         {
             foreach (
@@ -82,6 +89,12 @@ public sealed class FigureBonesTests
     [InlineData("Left Little Distal", "LeftHandPinky3")]
     [InlineData("neck_01", "Neck")]
     [InlineData("ball_r", "RightToeBase")]
+    [InlineData("Bip001 L Finger0", "LeftHandThumb1")]
+    [InlineData("Bip001 R Finger12__47", "RightHandIndex3")]
+    [InlineData("Bip001 L Finger4", "LeftHandPinky1")]
+    [InlineData("Bip001 R Toe0", "RightToeBase")]
+    [InlineData("Bip001 necklace_01__50", null)]
+    [InlineData("Bip001", null)]
     [InlineData("LeftToe_End", null)]
     [InlineData("index_04_leaf_l", null)]
     [InlineData("LeftHandSocket", null)]
@@ -92,6 +105,28 @@ public sealed class FigureBonesTests
     [InlineData("L", null)]
     [InlineData("", null)]
     public void AName_TellsItsRole(string name, string? role) => Assert.Equal(role, FigureBones.RoleOf(name));
+
+    [Theory]
+    [InlineData("index.00.L index.01.L index.02.L", "index.00.L index.01.L index.02.L")]
+    [InlineData("index.00.L index.01.L index.02.L index.03.L", "index.01.L index.02.L index.03.L")]
+    [InlineData("index.00.L index.01.L", "index.00.L index.01.L")]
+    public void Fingers_AreCountedFromNoneToo(string bones, string joints)
+    {
+        string[] names = bones.Split(' ');
+        string chain = string.Concat(names.Select((name, i) => $" {name}<{(i == 0 ? "LeftHand" : names[i - 1])}"));
+
+        PolygonSkin skin = Skin(Mixamo.Replace("LeftHandIndex1<LeftHand LeftHandIndex2<LeftHandIndex1 ", "") + chain);
+        var found = FigureBones.Of(skin, "the mesh");
+
+        Assert.Equal(
+            joints.Split(' '),
+            Enumerable
+                .Range(1, 3)
+                .Select(i => found[$"LeftHandIndex{i}"])
+                .Where(bone => bone >= 0)
+                .Select(bone => skin.Bones[bone].Name)
+        );
+    }
 
     [Theory]
     [InlineData(1)]
@@ -175,12 +210,13 @@ public sealed class FigureBonesTests
     {
         string[][] given = [.. bones.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(one => one.Split('<'))];
         string[] names = [.. given.Select(one => one[0])];
+        // A ~ is a space in a name.
         return new PolygonSkin
         {
             Bones =
             [
                 .. given.Select(one => new PolygonBone(
-                    one[0],
+                    one[0].Replace('~', ' '),
                     one.Length > 1 ? Array.IndexOf(names, one[1]) : -1,
                     Vector3.Zero,
                     Quaternion.Identity

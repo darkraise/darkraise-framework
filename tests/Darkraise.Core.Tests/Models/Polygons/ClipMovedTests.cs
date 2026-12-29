@@ -1,7 +1,5 @@
-using System.Numerics;
 using System.Text;
 using Darkraise.Imaging;
-using Darkraise.Models;
 using Darkraise.Models.Gltf;
 using Darkraise.Models.Polygons;
 using static Darkraise.Tests.Models.Polygons.Polygons;
@@ -53,6 +51,7 @@ public sealed class ClipMovedTests
         ["one bone in the spine"] = new(Spine: 1, ArmsDown: 30),
         ["four bones in the spine"] = new(Spine: 4, Lean: 0.08),
         ["bones between thigh and shin"] = new(ArmsDown: 45, HasTwist: true),
+        ["shoulders in front"] = new(ArmsDown: 45, Lean: 0.06, Hunched: 0.1),
     };
 
     [Theory]
@@ -92,7 +91,7 @@ public sealed class ClipMovedTests
                 0,
                 0.02
             );
-            Assert.InRange(Math.Abs(Twist(source.Skin, there, one) - Twist(skin, here, other)), 0, 5);
+            Assert.InRange(Math.Abs(Twist(source.Skin, there, one) - Twist(skin, here, other)), 0, 0.5);
             Double3 way = facing.Turned(new Double3(0.02 * frame, -0.05 * frame, -0.01 * frame) * (other.Tall / one.Tall));
             if (one.Faces != 0)
                 way = DoubleTurn.About('z', one.Faces).Turned(way);
@@ -206,11 +205,11 @@ public sealed class ClipMovedTests
     {
         using var folder = new TemporaryFolder();
         ClipSource source = new TwoLegs(Unreal: true).Clip(4, Boxing);
-        PolygonMesh mesh = Mesh(new TwoLegs(ArmsDown: 50).Skin());
-        PolygonMesh other = Mesh(source.Skin).With(clips: [source.Clip]);
+        PolygonMesh mesh = TwoLegs.Mesh(new TwoLegs(ArmsDown: 50).Skin());
+        PolygonMesh other = TwoLegs.Mesh(source.Skin).With(clips: [source.Clip]);
         using (FileStream file = File.Create(folder.Path("clip.glb")))
             GlbWriter.Write(PolygonToModel.Of(other, shared: true, CancellationToken.None), file);
-        string text = Written(new PolygonMeshFile(mesh, []));
+        string text = Encoding.UTF8.GetString(Write(new PolygonMeshFile(mesh, [])));
         folder.Write(
             "moved.json",
             text[..text.LastIndexOf('}')]
@@ -220,7 +219,7 @@ public sealed class ClipMovedTests
         var read = PolygonMeshFile.Read(folder.Path("moved.json"));
         PolygonMesh moved = read.Steps[0].Run(read.Mesh);
 
-        Assert.Contains("\"way\":\"moved\"", Written(read).Replace(" ", "", StringComparison.Ordinal));
+        Assert.Contains("\"way\":\"moved\"", Encoding.UTF8.GetString(Write(read)).Replace(" ", "", StringComparison.Ordinal));
         Assert.Equal(ClipWay.Moved, Assert.IsType<ClipStep>(read.Steps[0]).Way);
         PolygonClip direct = Move(mesh.Skin!, source);
         PolygonClip put = Assert.Single(moved.Clips);
@@ -231,24 +230,6 @@ public sealed class ClipMovedTests
         for (int bone = 0; bone < mesh.Skin!.Bones.Count; bone++)
             Assert.InRange((a.Places[bone] - b.Places[bone]).Length(), 0, 1e-5);
     }
-
-    private static string Written(PolygonMeshFile file)
-    {
-        using var stream = new MemoryStream();
-        file.Write(stream);
-        return Encoding.UTF8.GetString(stream.ToArray());
-    }
-
-    /// <summary>A small square that goes with the first bone.</summary>
-    private static PolygonMesh Mesh(PolygonSkin skin) =>
-        Grid(1, 1)
-            .With(
-                skin: new PolygonSkin
-                {
-                    Bones = skin.Bones,
-                    Weights = (JointInfluences[])[.. Enumerable.Repeat(new JointInfluences(0, 0, 0, 0, Vector4.UnitX), 4)],
-                }
-            );
 
     private static PolygonClip Move(PolygonSkin skin, ClipSource source) =>
         ClipMoved.Put(skin, source, source.Clip, [], null, CancellationToken.None);
@@ -265,6 +246,8 @@ public sealed class ClipMovedTests
             "Spine3" => DoubleTurn.About('z', -35 * t) * DoubleTurn.About('x', 20 * t),
             "Neck" => DoubleTurn.About('x', 10 * t),
             "Head" => DoubleTurn.About('z', 10 * t),
+            "LeftShoulder" => DoubleTurn.About('z', -50 * t),
+            "RightShoulder" => DoubleTurn.About('y', -25 * t),
             "LeftArm" => DoubleTurn.About('z', -80 * t) * DoubleTurn.About('x', 40 * t),
             "LeftForeArm" => DoubleTurn.About('z', -120 * t) * DoubleTurn.About('x', 40 * t),
             "LeftHandMiddle2" => DoubleTurn.About('z', -160 * t),
