@@ -116,18 +116,43 @@ public sealed class RecursionTests
         );
     }
 
-    // D10: a cycle in the data is a TypeError, as JSON.stringify's is in V8; structuredClone keeps no cycle.
-    [Theory]
-    [InlineData("const a = { b: [] }; a.b.push(a); JSON.stringify(a);")]
-    [InlineData("const a = { b: [] }; a.b.push(a); structuredClone(a);")]
-    [InlineData("const m = new Map(); m.set('self', m); structuredClone(m);")]
-    public void Cycles_in_data_are_type_errors(string source)
-    {
+    [Fact]
+    public void A_cycle_in_json_data_is_a_type_error() =>
         Assert.Equal(
             ["TypeError", "1,2"],
-            Js.Lines($"try {{ {source} }} catch (e) {{ console.log(e.name); }} console.log([1, 2].join());")
+            Js.Lines(
+                "const a = { b: [] }; a.b.push(a); try { JSON.stringify(a); } catch (e) { console.log(e.name); } console.log([1, 2].join());"
+            )
         );
-    }
+
+    // Printed by Node.
+    [Theory]
+    [InlineData(
+        "const a = { b: [] }; a.b.push(a); const c = clone(a); log(c !== a, c.b[0] === c, c.b !== a.b);",
+        "true true true"
+    )]
+    [InlineData(
+        "const m = new Map(); m.set('self', m); m.set(m, 1); const c = clone(m); log(c.get('self') === c, c.get(c));",
+        "true 1"
+    )]
+    [InlineData("const s = new Set(); s.add(s); const c = clone(s); log(c.has(c), c.size);", "true 1")]
+    [InlineData("const e = new Error('x'); e.cause = e; const c = clone(e); log(c.cause === c, c !== e);", "true true")]
+    [InlineData(
+        "const o = {}; o.e = new Error('x', { cause: o }); const c = clone(o); log(c.e.cause === c, c.e.message);",
+        "true x"
+    )]
+    [InlineData(
+        "const a = { n: 1 }, b = { a }; a.b = b; const [x, y] = clone([a, b]); log(x.b === y, y.a === x, x.n);",
+        "true true 1"
+    )]
+    [InlineData("const o = { get g() { return o; } }; const c = clone(o); log(c.g === c);", "true")]
+    [InlineData(
+        "const a = [1]; a[3] = a; a.k = a; const c = clone(a); log(c[3] === c, c.k === c, c.length, 2 in c);",
+        "true true 4 false"
+    )]
+    [InlineData("const o = {}; o.o = o; o.f = () => 1; try { clone(o); } catch (e) { log(e.name); }", "DataCloneError")]
+    public void A_clone_keeps_cycles(string source, string expected) =>
+        Assert.Equal([expected], Js.Lines($"const clone = structuredClone, log = (...a) => console.log(a.join(' ')); {source}"));
 
     [Fact]
     public void Bindings_and_forwarded_calls_do_not_nest()

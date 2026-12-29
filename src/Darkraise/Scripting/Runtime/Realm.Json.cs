@@ -440,7 +440,7 @@ internal sealed partial class Realm
     private sealed class Cloner(Realm realm, string refusal)
     {
         private readonly Dictionary<JsObject, JsObject> _copies = new(ReferenceEqualityComparer.Instance);
-        private readonly HashSet<JsObject> _open = new(ReferenceEqualityComparer.Instance);
+        private int _depth;
 
         public JsValue Clone(JsValue value)
         {
@@ -450,17 +450,22 @@ internal sealed partial class Realm
                 return value;
             if (_copies.TryGetValue(source, out JsObject? done))
                 return done.AsValue();
-            if (_open.Contains(source))
-                throw JsException.Type("Converting circular structure to structuredClone");
-            if (_open.Count >= MaxDataDepth)
+            if (_depth >= MaxDataDepth)
                 throw JsException.Range("Maximum call stack size exceeded");
             Interpreter.EnsureStack();
             Heap.Step();
-            _open.Add(source);
+            _depth++;
             JsObject copy = Copy(source);
-            _open.Remove(source);
-            _copies[source] = copy;
+            _depth--;
             return copy.AsValue();
+        }
+
+        // Known before what it holds is copied, so that a cycle leads back to it.
+        private T Known<T>(JsObject source, T copy)
+            where T : JsObject
+        {
+            _copies[source] = copy;
+            return copy;
         }
 
         private JsObject Copy(JsObject source)
@@ -468,19 +473,22 @@ internal sealed partial class Realm
             switch (source)
             {
                 case JsPrimitiveObject { Primitive.Tag: not JsTag.Symbol } wrapper:
-                    return Operations.ToObject(realm, wrapper.Primitive);
+                    return Known(source, Operations.ToObject(realm, wrapper.Primitive));
                 case JsError error:
                     return CopyError(error);
                 case JsArray array:
                 {
-                    var copy = new JsArray(realm.ArrayPrototype);
+                    JsArray copy = Known(source, new JsArray(realm.ArrayPrototype));
                     copy.DefineOwnProperty("length", PropertyDescriptor.ValueOnly(array.Length));
                     CopyProperties(source, copy);
                     return copy;
                 }
                 case JsMap map:
                 {
-                    var copy = new JsMap(map.Table.HasValues ? realm._mapPrototype! : realm._setPrototype!, map.Table.HasValues);
+                    JsMap copy = Known(
+                        source,
+                        new JsMap(map.Table.HasValues ? realm._mapPrototype! : realm._setPrototype!, map.Table.HasValues)
+                    );
                     var entries = new List<(JsValue, JsValue)>();
                     var cursor = new TableCursor(map.Table);
                     while (cursor.MoveNext(out JsValue key, out JsValue value))
@@ -490,9 +498,9 @@ internal sealed partial class Realm
                     return copy;
                 }
                 case JsDate date:
-                    return new JsDate(realm._datePrototype!, date.Time);
+                    return Known(source, new JsDate(realm._datePrototype!, date.Time));
                 case JsRegExp regExp:
-                    return realm.CreateRegExp(regExp.Source, regExp.Flags);
+                    return Known(source, realm.CreateRegExp(regExp.Source, regExp.Flags));
                 case JsFunction:
                     throw realm.DataCloneError($"{refusal}{FunctionText(source.AsValue())} could not be cloned.");
                 case JsPrimitiveObject:
@@ -500,7 +508,7 @@ internal sealed partial class Realm
             }
             if (source.GetType() != typeof(JsObject) && source is not JsArguments)
                 throw realm.DataCloneError($"{refusal}{Operations.Describe(source.AsValue())} could not be cloned.");
-            var plain = new JsObject(realm.ObjectPrototype);
+            JsObject plain = Known(source, new JsObject(realm.ObjectPrototype));
             CopyProperties(source, plain);
             return plain;
         }
@@ -529,7 +537,7 @@ internal sealed partial class Realm
                     _ => ErrorType.Error,
                 }
                 : ErrorType.Error;
-            var copy = new JsError(realm.ErrorPrototype(type)) { Position = error.Position };
+            JsError copy = Known(error, new JsError(realm.ErrorPrototype(type)) { Position = error.Position });
             realm.AddStackTo(copy);
             if (error.TryGetOwnProperty("message", out PropertyDescriptor message))
             {
