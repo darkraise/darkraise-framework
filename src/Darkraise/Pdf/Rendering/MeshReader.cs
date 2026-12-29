@@ -18,6 +18,9 @@ internal sealed class MeshReader
 {
     private const int VertexBytes = 64;
 
+    // What a square of a cut patch takes: two triangles, their rows and a corner.
+    private const int SquareBytes = 96;
+
     private readonly ReadOnlyMemory<byte> _data;
     private readonly PdfShading.FunctionColors _colors;
     private readonly Matrix3x2 _matrix;
@@ -156,8 +159,11 @@ internal sealed class MeshReader
             if (point < count || color < Corners)
                 break;
             _work.Charge(8 * VertexBytes);
-            if (Array.TrueForAll(points, IsFinite))
-                patches.Add(new MeshPatch(points, colors));
+            if (!Array.TrueForAll(points, IsFinite))
+                continue;
+            var patch = new MeshPatch(points, colors);
+            _work.Charge((long)MeshPaint.CountSquares(patch) * SquareBytes);
+            patches.Add(patch);
         }
 
         return patches.Count == 0 ? null : new MeshPaint(patches);

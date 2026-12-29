@@ -69,9 +69,9 @@ public sealed class MeshPaint : Paint
             throw new ArgumentException("The corners fill whole rows.", nameof(vertices));
         int rows = Math.Max(1, vertices.Length / columns);
         CheckCount(2L * (rows - 1) * (columns - 1));
-        var triangles = new List<int>();
+        int[] triangles = new int[6 * (rows - 1) * (columns - 1)];
         AddGrid(triangles, 0, columns, rows);
-        return new MeshPaint(vertices, triangles.ToArray());
+        return new MeshPaint(vertices, triangles);
     }
 
     /// <inheritdoc/>
@@ -86,6 +86,15 @@ public sealed class MeshPaint : Paint
         }
 
         prepared.Fill(x, y, pixels);
+    }
+
+    // The squares a patch is cut into where a point of it is a pixel.
+    internal static int CountSquares(MeshPatch patch)
+    {
+        Span<PointD> points = stackalloc PointD[16];
+        Prepared.Place(patch, Matrix3x2D.Identity, points);
+        int parts = Prepared.Parts(points);
+        return parts * parts;
     }
 
     private static void CheckCount(long triangles)
@@ -104,14 +113,17 @@ public sealed class MeshPaint : Paint
         }
     }
 
-    private static void AddGrid(List<int> triangles, int first, int columns, int rows)
+    private static void AddGrid(Span<int> triangles, int first, int columns, int rows)
     {
+        int next = 0;
         for (int row = 0; row < rows - 1; row++)
         {
             for (int column = 0; column < columns - 1; column++)
             {
                 int at = first + (row * columns) + column;
-                triangles.AddRange([at, at + 1, at + columns, at + 1, at + columns, at + columns + 1]);
+                ReadOnlySpan<int> corners = [at, at + 1, at + columns, at + 1, at + columns, at + columns + 1];
+                corners.CopyTo(triangles[next..]);
+                next += corners.Length;
             }
         }
     }
@@ -237,20 +249,25 @@ public sealed class MeshPaint : Paint
                 CheckCount(squares * 2);
             }
 
-            var points = new List<PointD>((int)corners);
-            var colors = new List<Vector4>((int)corners);
-            var triangles = new List<int>((int)squares * 6);
+            var points = new PointD[corners];
+            var colors = new Vector4[corners];
+            var triangles = new int[squares * 6];
+            int corner = 0,
+                index = 0;
             for (int i = 0; i < patches.Length; i++)
             {
                 Place(patches[i], matrix, p);
-                Cut(p, patches[i].Colors, parts[i], points, colors, triangles);
+                Cut(p, patches[i].Colors, parts[i], points.AsSpan(corner), colors.AsSpan(corner));
+                AddGrid(triangles.AsSpan(index), corner, parts[i] + 1, parts[i] + 1);
+                corner += (parts[i] + 1) * (parts[i] + 1);
+                index += parts[i] * parts[i] * 6;
             }
 
-            return ([.. points], [.. colors], [.. triangles]);
+            return (points, colors, triangles);
         }
 
         // p[u][v], from the order of the points in a PDF file.
-        private static void Place(MeshPatch patch, in Matrix3x2D matrix, Span<PointD> p)
+        internal static void Place(MeshPatch patch, in Matrix3x2D matrix, Span<PointD> p)
         {
             ReadOnlySpan<byte> order = [0, 1, 2, 3, 11, 12, 13, 4, 10, 15, 14, 5, 9, 8, 7, 6];
             for (int i = 0; i < 16; i++)
@@ -262,12 +279,11 @@ public sealed class MeshPaint : Paint
             ReadOnlySpan<PointD> p,
             ImmutableArray<Vector4> corners,
             int parts,
-            List<PointD> points,
-            List<Vector4> colors,
-            List<int> triangles
+            Span<PointD> points,
+            Span<Vector4> colors
         )
         {
-            int first = points.Count;
+            int at = 0;
             Span<double> across = stackalloc double[4],
                 down = stackalloc double[4];
             for (int row = 0; row <= parts; row++)
@@ -287,18 +303,14 @@ public sealed class MeshPaint : Paint
                         y += p[i].Y * weight;
                     }
 
-                    points.Add(new PointD(x, y));
-                    colors.Add(
-                        Vector4.Lerp(
-                            Vector4.Lerp(corners[0], corners[1], (float)v),
-                            Vector4.Lerp(corners[3], corners[2], (float)v),
-                            (float)u
-                        )
+                    points[at] = new PointD(x, y);
+                    colors[at++] = Vector4.Lerp(
+                        Vector4.Lerp(corners[0], corners[1], (float)v),
+                        Vector4.Lerp(corners[3], corners[2], (float)v),
+                        (float)u
                     );
                 }
             }
-
-            AddGrid(triangles, first, parts + 1, parts + 1);
         }
 
         private static void Weigh(double t, Span<double> weights)
@@ -311,7 +323,7 @@ public sealed class MeshPaint : Paint
         }
 
         // Enough parts that a curve is within a tenth of a pixel of its lines, and a part is at most eight pixels long.
-        private static int Parts(ReadOnlySpan<PointD> p)
+        internal static int Parts(ReadOnlySpan<PointD> p)
         {
             double bend = 0,
                 length = 0;

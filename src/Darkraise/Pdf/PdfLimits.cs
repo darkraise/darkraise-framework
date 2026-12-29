@@ -32,7 +32,8 @@ public sealed record PdfLimits
 
     /// <summary>
     /// The most bytes that following the content of one page may take: its streams and those of its forms as often as they are
-    /// shown, and what is kept of its texts, about 200 bytes a character. 512 MiB unless set.
+    /// shown, what is kept of its texts, about 200 bytes a character, and what its curved patches are cut into. 512 MiB
+    /// unless set.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
     public long MaxContentBytes

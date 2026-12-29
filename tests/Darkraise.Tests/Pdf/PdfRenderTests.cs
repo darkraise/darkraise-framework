@@ -378,6 +378,26 @@ public class PdfRenderTests
     }
 
     [Fact]
+    public void Patches_count_as_what_they_are_cut_into()
+    {
+        const string Edge = "\0\0" + "\0U" + "\0ª" + "\0ÿ" + "Uÿ" + "ªÿ" + "ÿÿ" + "ÿª" + "ÿU" + "ÿ\0" + "ª\0" + "U\0";
+        byte[] file = PdfFiles.Show(
+            "0 0 1 1 re W n " + string.Concat(Enumerable.Repeat("/S sh ", 100)),
+            "/Shading<</S 5 0 R>>",
+            PdfFiles.Stream(
+                "/ShadingType 6/ColorSpace/DeviceRGB/BitsPerCoordinate 8/BitsPerComponent 8/BitsPerFlag 8/Decode[0 510 0 510 0 1 0 1 0 1]",
+                "\0" + Edge + new string('\0', 12)
+            )
+        );
+        using PdfDocument document = PdfDocument.Open(
+            file,
+            new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 10_000_000 } }
+        );
+
+        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
+    }
+
+    [Fact]
     public void Limits_and_endless_files()
     {
         byte[] file = PdfFiles.Show(string.Concat(Enumerable.Repeat("0 0 600 800 re f ", 100)));
