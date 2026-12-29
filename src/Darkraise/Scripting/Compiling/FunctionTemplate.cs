@@ -107,32 +107,30 @@ internal struct KeySite
     // How many of those there were when the name was looked for among them.
     public int LexicalCount;
 
-    // For objects of one layout: the property's index, on the object or that many prototypes up, where it stays until one
+    // For objects of one layout, held by its number so that the code keeps no layout alive: the property's index, on the object or that many prototypes up, where it stays until one
     // of those changes.
-    public ObjectLayout? Layout;
+    public long Layout;
     public int Index;
     public int Hops;
     public long Inheritance;
 
-    // The layout objects had before the key was added to them, and after, as long as no prototype has a say in it.
-    public ObjectLayout? Before;
-    public ObjectLayout? After;
+    // The layout objects had before the key was added to them, as long as no prototype has a say in it.
+    public long Before;
     public long AddedAt;
 
     public void Remember(ObjectLayout? layout, int index, int hops, long inheritance)
     {
         if (layout is null)
             return;
-        Layout = layout;
+        Layout = layout.Id;
         Index = index;
         Hops = hops;
         Inheritance = inheritance;
     }
 
-    public void RememberAdded(ObjectLayout before, ObjectLayout after, long inheritance)
+    public void RememberAdded(ObjectLayout before, long inheritance)
     {
-        Before = before;
-        After = after;
+        Before = before.Id;
         AddedAt = inheritance;
     }
 }

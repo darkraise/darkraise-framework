@@ -158,8 +158,10 @@ internal sealed class Frame
 
     public void Trace(HeapTracer tracer)
     {
-        // Not counted, so let go of: a frame that waits is measured here too.
-        Idle = null;
+        // Not counted, so let go of, but for a call being prepared, which Interpreter.Trace counts: a frame that waits
+        // is measured here too.
+        if (Idle is { IsBusy: false })
+            Idle = null;
         tracer.Add(FrameBytes + HandlersBytes + (Slots.Length + (Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
         tracer.Visit(Function);
         tracer.Visit(Template.Source.TemplateTexts);
@@ -258,8 +260,19 @@ internal sealed partial class Interpreter(Realm realm)
     // The frames of this loop and of the ones it is nested in.
     public void Trace(HeapTracer tracer)
     {
+        Frame? inner = null;
         for (Frame? f = _current; f is not null; f = f.Caller)
+        {
+            // A call whose arguments are being evaluated.
+            if (f.Idle is { IsBusy: true } next && next != inner)
+                next.Trace(tracer);
+            else
+                f.Idle = null;
             f.Trace(tracer);
+            inner = f;
+        }
+        for (int i = 0; i < _heldCount; i++)
+            tracer.Visit(_held[i]);
     }
 
     // Continues an async function past its await, with the awaited promise's result, as a promise job.
@@ -434,6 +447,22 @@ internal sealed partial class Interpreter(Realm realm)
         }
         if (caller.Idle == frame)
             return;
+        if (caller.Idle is { } replaced)
+        {
+            // A getter's call that ended while the caller prepares another.
+            if (replaced.IsBusy)
+            {
+                Recycle(frame);
+                return;
+            }
+            Recycle(replaced);
+        }
+        caller.Idle = frame;
+    }
+
+    // Puts a frame that is being prepared with its caller, in the place of the one that rests there.
+    internal void SetIdle(Frame caller, Frame frame)
+    {
         if (caller.Idle is { IsBusy: false } replaced)
             Recycle(replaced);
         caller.Idle = frame;
@@ -488,6 +517,7 @@ internal sealed partial class Interpreter(Realm realm)
         Frame? saved = _current;
         Frame? savedEntry = _entry;
         int savedFrames = _frames - 1;
+        int savedHeld = _heldCount;
         // Never returned to; the heap walk follows it to the frames outside this loop.
         entry.Caller = saved;
         _current = entry;
@@ -510,9 +540,12 @@ internal sealed partial class Interpreter(Realm realm)
                 }
                 // After the catch block, not in it: a throw inside one keeps the native stack of the loop it came
                 // from, and sixty-four nested loops unwinding would overflow a small stack.
+                ReleaseTo(savedHeld);
                 switch (Unwind(thrown, entry, out JsValue result))
                 {
                     case Unwound.Caught:
+                        // It may be one that threw, or whose arguments did.
+                        _current!.Idle = null;
                         continue;
                     case Unwound.Returned:
                         return result;
@@ -530,6 +563,7 @@ internal sealed partial class Interpreter(Realm realm)
             _result = default;
             _current = saved;
             _frames = savedFrames;
+            ReleaseTo(savedHeld);
             _reentry--;
         }
     }

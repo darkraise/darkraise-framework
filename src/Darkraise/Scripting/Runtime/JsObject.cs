@@ -366,7 +366,7 @@ internal class JsObject : HeapItem
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref JsValue FindData(ref PropertyKey key, ref KeySite site)
     {
-        if (_layout is { } layout && layout == site.Layout && site.Hops == 0)
+        if (_layout is { } layout && layout.Id == site.Layout && site.Hops == 0)
             return ref Values[site.Index];
         return ref FindDataFrom(ref key, ref site);
     }
@@ -376,7 +376,7 @@ internal class JsObject : HeapItem
         JsObject? o = this;
         if (_layout is { } layout)
         {
-            if (layout == site.Layout && site.Inheritance == s_inheritance)
+            if (layout.Id == site.Layout && site.Inheritance == s_inheritance)
             {
                 for (int i = site.Hops; i > 0; i--)
                     o = o!.Prototype;
@@ -428,14 +428,14 @@ internal class JsObject : HeapItem
     {
         if (_layout is { } layout)
         {
-            if (layout == site.Layout && site.Hops == 0)
+            if (layout.Id == site.Layout && site.Hops == 0)
             {
                 JsValue.Copy(value, out Values[site.Index]);
                 return true;
             }
-            if (layout == site.Before && site.AddedAt == s_inheritance)
+            if (layout.Id == site.Before && site.AddedAt == s_inheritance && layout.With(key) is { } next)
             {
-                Append(site.After!, value);
+                Append(next, value);
                 return true;
             }
         }
@@ -478,7 +478,7 @@ internal class JsObject : HeapItem
         if (TryAddShared(key, value))
         {
             if (before is not null)
-                site.RememberAdded(before, _layout!, s_inheritance);
+                site.RememberAdded(before, s_inheritance);
             return true;
         }
         // Where the next object made here will have it.

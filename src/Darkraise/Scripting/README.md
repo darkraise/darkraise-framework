@@ -85,6 +85,9 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `PropertyMap` of its own. A place in the code (`KeySite`) remembers the layout it met and where the value was, on the object or a
   prototype. A change of a prototype other than to a value raises `JsObject.s_inheritance`, which ends what was remembered:
   code that adds, removes or redefines a property calls `NoteChange`.
+- What a node has evaluated is on the native stack, where the heap walk does not look. A node that evaluates another
+  meanwhile, which may run a getter or a conversion, has the interpreter `Hold` it (`Expr.HidesAny` says when that is needed),
+  so `MaxLiveBytes` counts it. A `KeySite` names a layout by its number only: code keeps no object's data alive.
 - A frame that returned rests with its caller (`Frame.Idle`) for the next call of the same function. It holds nothing of
   the call, and a heap walk lets go of it.
 - A string joined from others is a `JsRope`: it keeps its parts until something reads its text, so a page built with

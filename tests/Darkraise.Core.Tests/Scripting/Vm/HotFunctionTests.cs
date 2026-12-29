@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Scripting;
 
 namespace Darkraise.Tests.Scripting.Vm;
@@ -334,4 +335,87 @@ public sealed class HotFunctionTests
     )]
     public void Objects_that_share_keys_see_every_change(string script, string expected) =>
         Assert.Equal(expected, Js.Value(script));
+
+    // What an expression has so far counts as held while a getter in the rest of it runs, however deep that goes.
+    [Theory]
+    [InlineData("[o.big, o.next]")]
+    [InlineData("({ a: o.big, b: o.next })")]
+    [InlineData("take(o.big, o.next)")]
+    [InlineData("new Take(o.big, o.next)")]
+    [InlineData("o.text + o.next")]
+    [InlineData("o.text - o.next")]
+    [InlineData("o.text < o.next")]
+    [InlineData("o.big === o.next")]
+    [InlineData("o.big == o.next")]
+    [InlineData("o.big[o.next]")]
+    [InlineData("o.big[key]")]
+    [InlineData("o.big.indexOf(o.next)")]
+    [InlineData("o.big[method](o.next)")]
+    [InlineData("(o.big.x = o.next)")]
+    [InlineData("(o.big[0] = o.next)")]
+    [InlineData("(o.text + (1 + key))")]
+    public void An_expression_holds_what_it_has_so_far(string expression)
+    {
+        var engine = new ScriptEngine(
+            new ScriptEngineOptions
+            {
+                Limits = new ScriptLimits
+                {
+                    TaskTimeout = TimeSpan.FromMinutes(1),
+                    MaxLiveBytes = 40L * 1024 * 1024,
+                    MaxTaskAllocation = 4096L * 1024 * 1024,
+                },
+            }
+        );
+        string script = $$"""
+            let size = 1, depth = 0;
+            const next = () => depth-- > 0 ? (use(), 0) : 0;
+            const o = {
+                get big() { return new Array(size).fill(0); },
+                get text() { return 'x'.repeat(size * 12); },
+                get next() { return next(); },
+            };
+            const key = { toString() { return String(next()); } }, method = 'indexOf';
+            const take = (a, b) => 0;
+            function Take(a, b) { }
+            const use = () => {{expression}};
+            for (let i = 0; i < 300; i++) use();
+            """;
+        Assert.Null(engine.Evaluate(script).Error);
+        Assert.Null(engine.Evaluate("size = 100000; depth = 5; use(); 0").Error);
+
+        ScriptResult result = engine.Evaluate("depth = 50; use(); 0");
+
+        Assert.Equal(ScriptErrorKind.Limit, result.Error?.Kind);
+    }
+
+    // A place in the code that remembers how objects were laid out keeps nothing of them.
+    [Fact]
+    public void Code_keeps_no_layout_of_dropped_objects()
+    {
+        var engine = new ScriptEngine();
+        WeakReference layout = LayoutOfDroppedObjects(engine);
+        engine.Realm.Heap.LiveBytes();
+        for (int i = 0; i < 10 && layout.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(layout.IsAlive);
+        Assert.Equal("3", engine.Evaluate("String(read(add({ a: 1 })))").Value.ToString());
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference LayoutOfDroppedObjects(ScriptEngine engine)
+    {
+        ScriptResult result = engine.Evaluate(
+            "var read = o => o.a + o.b, add = o => { o.b = 2; return o; }, proto = {};"
+                + "(() => { for (let i = 0; i < 300; i++) { const o = Object.create(proto); o.a = 1; read(add(o)); } })(); proto"
+        );
+        Assert.Null(result.Error);
+        var layout = new WeakReference(engine.Realm.GlobalObject.Get("proto").AsObject.EmptyLayout);
+        Assert.Null(engine.Evaluate("proto = null; 0").Error);
+        return layout;
+    }
 }

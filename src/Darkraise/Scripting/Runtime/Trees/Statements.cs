@@ -77,14 +77,21 @@ internal sealed class DiscardStep(Expr value) : Step
 /// <summary>Assigns a property; the value is left in a slot when the code goes on with it.</summary>
 internal sealed class SetNamedStep(FunctionTemplate t, Expr target, int key, Expr value, int resultSlot, int pc) : Step
 {
+    private readonly bool _holds = Expr.HidesAny([target, value]);
+
     public override void Run(Interpreter vm, Frame f, JsValue[] s)
     {
         target.Eval(vm, f, s, out JsValue to);
+        if (_holds)
+            vm.Hold(to);
         value.Eval(vm, f, s, out JsValue result);
+        if (_holds)
+            vm.Release();
         f.Pc = pc;
-        vm.SetNamed(t, key, to, result);
+        // Before a setter runs, so that it is seen.
         if (resultSlot >= 0)
             JsValue.Copy(result, out s[resultSlot]);
+        vm.SetNamed(t, key, to, result);
     }
 }
 
@@ -102,12 +109,22 @@ internal sealed class DefineFieldStep(FunctionTemplate t, Expr target, int key, 
 
 internal sealed class SetElementStep(Expr target, Expr key, Expr value, bool strict, int resultSlot, int pc) : Step
 {
+    private readonly bool _holds = Expr.HidesAny([target, key, value]);
+
     public override void Run(Interpreter vm, Frame f, JsValue[] s)
     {
         target.Eval(vm, f, s, out JsValue to);
+        if (_holds)
+            vm.Hold(to);
         key.Eval(vm, f, s, out JsValue name);
+        if (_holds)
+            vm.Hold(name);
         value.Eval(vm, f, s, out JsValue result);
+        if (_holds)
+            vm.Release(2);
         f.Pc = pc;
+        if (resultSlot >= 0)
+            JsValue.Copy(result, out s[resultSlot]);
         if (name.Tag == JsTag.Number && to.Ref is JsArray array)
         {
             ref JsValue element = ref array.FindWritable(name.Number);
@@ -116,10 +133,15 @@ internal sealed class SetElementStep(Expr target, Expr key, Expr value, bool str
             else
                 vm.SetElement(to, name, result, strict);
         }
+        else if (name.Tag == JsTag.Object)
+        {
+            vm.Hold(to);
+            vm.Hold(result);
+            vm.SetElement(to, name, result, strict);
+            vm.Release(2);
+        }
         else
             vm.SetElement(to, name, result, strict);
-        if (resultSlot >= 0)
-            JsValue.Copy(result, out s[resultSlot]);
     }
 }
 
@@ -157,7 +179,9 @@ internal sealed class MethodElementStep(int slot, int pc) : Step
     {
         f.Pc = pc;
         JsValue target = s[slot];
+        vm.Hold(target);
         vm.ReadElement(out s[slot], target, s[slot + 1]);
+        vm.Release();
         s[slot + 1] = target;
     }
 }
@@ -276,13 +300,22 @@ internal sealed class CallEnding(
     Edge next
 ) : Ending
 {
+    private readonly bool _holds = Expr.HidesAny([function, self]);
+
     public override Block? Run(Interpreter vm, Frame f, JsValue[] s)
     {
         function.Eval(vm, f, s, out JsValue called);
+        if (_holds)
+            vm.Hold(called);
         self.Eval(vm, f, s, out JsValue receiver);
+        if (_holds)
+            vm.Release();
         if (called.Ref is ScriptFunction script && script.Template.IsPlain)
         {
             Frame callee = vm.PrepareFrame(script, receiver);
+            // The heap walk finds it there while its arguments are evaluated.
+            if (f.Idle != callee)
+                vm.SetIdle(f, callee);
             JsValue[] parameters = callee.Slots;
             int count = script.Template.ParameterCount;
             for (int i = 0; i < arguments.Length; i++)
@@ -306,6 +339,8 @@ internal sealed class CallEnding(
                 f.Next = next;
             return vm.EnterFrame(f, callee);
         }
+        JsValue.Copy(called, out s[slot]);
+        JsValue.Copy(receiver, out s[slot + 1]);
         for (int i = 0; i < arguments.Length; i++)
             arguments[i].Eval(vm, f, s, out s[slot + 2 + i]);
         f.Pc = pc;
@@ -336,6 +371,7 @@ internal sealed class NewEnding(FunctionTemplate t, Expr constructor, Expr[] arg
     public override Block? Run(Interpreter vm, Frame f, JsValue[] s)
     {
         constructor.Eval(vm, f, s, out JsValue called);
+        JsValue.Copy(called, out s[slot]);
         for (int i = 0; i < arguments.Length; i++)
             arguments[i].Eval(vm, f, s, out s[slot + 1 + i]);
         f.Pc = pc;

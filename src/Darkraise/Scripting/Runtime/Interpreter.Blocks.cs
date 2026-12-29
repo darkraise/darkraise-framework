@@ -21,6 +21,37 @@ internal sealed partial class Interpreter
 
     internal Realm Realm => _realm;
 
+    // Values that nodes keep while they evaluate others, for the heap walk.
+    private JsValue[] _held = new JsValue[16];
+    private int _heldCount;
+
+    internal void Hold(in JsValue value)
+    {
+        if (_heldCount == _held.Length)
+            Array.Resize(ref _held, 2 * _heldCount);
+        JsValue.Copy(value, out _held[_heldCount++]);
+    }
+
+    internal void Release(int count = 1) => ReleaseTo(_heldCount - count);
+
+    internal void ReleaseTo(int count)
+    {
+        while (_heldCount > count)
+            _held[--_heldCount] = default;
+    }
+
+    // Holds two operands when an object is among them, whose conversion runs a script's code. Gives what to release to.
+    internal int HoldConverted(in JsValue a, in JsValue b)
+    {
+        int count = _heldCount;
+        if (a.Tag == JsTag.Object || b.Tag == JsTag.Object)
+        {
+            Hold(a);
+            Hold(b);
+        }
+        return count;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal double NumberOf(in JsValue value)
     {
@@ -112,6 +143,7 @@ internal sealed partial class Interpreter
     {
         Frame? saved = _current;
         int savedFrames = _frames - 1;
+        int savedHeld = _heldCount;
         if (_reentry >= MaxNativeReentry || !NativeStack.Has(0))
         {
             _frames = savedFrames;
@@ -138,6 +170,7 @@ internal sealed partial class Interpreter
                 _other = default;
             _current = saved;
             _frames = savedFrames;
+            ReleaseTo(savedHeld);
             _reentry--;
         }
         // Not in the catch block, as in Run.

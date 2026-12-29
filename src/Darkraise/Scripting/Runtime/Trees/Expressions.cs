@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.Scripting.Compiling;
 
 namespace Darkraise.Scripting.Runtime.Trees;
@@ -11,6 +12,26 @@ internal abstract class Expr
 {
     // Whether it mostly gives numbers, which Number hands over without storing them.
     public virtual bool GivesNumber => false;
+
+    // Whether giving it may run a script's code: a getter, or the conversion of an object.
+    public virtual bool RunsScript => true;
+
+    // Whether the heap walk finds the value anyway, in the frame, or it is none that takes memory. Any other is the
+    // evaluating node's alone, which has the interpreter hold it while something that runs a script's code is evaluated.
+    public virtual bool IsSeen => false;
+
+    // Whether one of the values is not seen while a later one is evaluated.
+    public static bool HidesAny(ReadOnlySpan<Expr> values)
+    {
+        bool hidden = false;
+        foreach (Expr value in values)
+        {
+            if (hidden && value.RunsScript)
+                return true;
+            hidden |= !value.IsSeen;
+        }
+        return false;
+    }
 
     public abstract void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result);
 
@@ -36,10 +57,15 @@ internal interface IOperand
     ref JsValue Get(Interpreter vm, Frame f, JsValue[] s, ref JsValue place);
 
     double Number(Interpreter vm, Frame f, JsValue[] s);
+
+    // Whether it is a node, whose value is not seen and which may run a script's code.
+    static abstract bool IsNode { get; }
 }
 
 internal readonly struct SlotOperand(int slot) : IOperand
 {
+    public static bool IsNode => false;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref JsValue Get(Interpreter vm, Frame f, JsValue[] s, ref JsValue place) => ref s[slot];
 
@@ -49,6 +75,8 @@ internal readonly struct SlotOperand(int slot) : IOperand
 
 internal readonly struct NumberOperand(double value) : IOperand
 {
+    public static bool IsNode => false;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref JsValue Get(Interpreter vm, Frame f, JsValue[] s, ref JsValue place)
     {
@@ -62,6 +90,8 @@ internal readonly struct NumberOperand(double value) : IOperand
 
 internal readonly struct NodeOperand(Expr node) : IOperand
 {
+    public static bool IsNode => true;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref JsValue Get(Interpreter vm, Frame f, JsValue[] s, ref JsValue place)
     {
@@ -77,6 +107,10 @@ internal sealed class ConstantExpr(JsValue value) : Expr
 {
     public JsValue Value => value;
 
+    public override bool RunsScript => false;
+
+    public override bool IsSeen => true;
+
     public override bool GivesNumber => value.Tag == JsTag.Number;
 
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result) => JsValue.Copy(value, out result);
@@ -87,6 +121,10 @@ internal sealed class SlotExpr(int slot) : Expr
 {
     public int Slot => slot;
 
+    public override bool RunsScript => false;
+
+    public override bool IsSeen => true;
+
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result) => JsValue.Copy(s[slot], out result);
 
     public override double Number(Interpreter vm, Frame f, JsValue[] s) => vm.NumberOf(s[slot]);
@@ -96,6 +134,10 @@ internal sealed class SlotExpr(int slot) : Expr
 
 internal sealed class CheckedSlotExpr(FunctionTemplate t, int slot, int key, int pc) : Expr
 {
+    public override bool RunsScript => false;
+
+    public override bool IsSeen => true;
+
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
     {
         ref JsValue value = ref s[slot];
@@ -108,6 +150,8 @@ internal sealed class CheckedSlotExpr(FunctionTemplate t, int slot, int key, int
 /// <summary>A captured binding; a key of -1 is one that needs no dead-zone check.</summary>
 internal sealed class CapturedExpr(FunctionTemplate t, int hops, int slot, int key, int pc) : Expr
 {
+    public override bool RunsScript => false;
+
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
     {
         ref JsValue value = ref Interpreter.EnvironmentAt(f, hops).Slots[slot];
@@ -136,6 +180,10 @@ internal sealed class GlobalExpr(FunctionTemplate t, int key, int pc) : Expr
 
 internal sealed class ThisExpr : Expr
 {
+    public override bool RunsScript => false;
+
+    public override bool IsSeen => true;
+
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result) => result = f.This;
 }
 
@@ -192,7 +240,15 @@ internal sealed class ElementExpr<TObject, TKey>(TObject target, TKey key, int p
     {
         JsValue place = default;
         ref JsValue from = ref target.Get(vm, f, s, ref place);
-        double number = key.Number(vm, f, s);
+        double number;
+        if (TObject.IsNode && TKey.IsNode)
+        {
+            vm.Hold(from);
+            number = key.Number(vm, f, s);
+            vm.Release();
+        }
+        else
+            number = key.Number(vm, f, s);
         if (!vm.IsOther(number))
         {
             if (from.Ref is JsArray array)
@@ -210,7 +266,10 @@ internal sealed class ElementExpr<TObject, TKey>(TObject target, TKey key, int p
         }
         JsValue name = vm.TakeOther();
         f.Pc = pc;
+        int held = name.Tag == JsTag.Object ? vm.HoldConverted(from, name) : -1;
         vm.ReadElement(out result, from, name);
+        if (held >= 0)
+            vm.ReleaseTo(held);
     }
 
     public override double Number(Interpreter vm, Frame f, JsValue[] s)
@@ -218,7 +277,15 @@ internal sealed class ElementExpr<TObject, TKey>(TObject target, TKey key, int p
         JsValue place = default;
         ref JsValue from = ref target.Get(vm, f, s, ref place);
         JsValue name;
-        double index = key.Number(vm, f, s);
+        double index;
+        if (TObject.IsNode && TKey.IsNode)
+        {
+            vm.Hold(from);
+            index = key.Number(vm, f, s);
+            vm.Release();
+        }
+        else
+            index = key.Number(vm, f, s);
         if (!vm.IsOther(index))
         {
             if (from.Ref is JsArray array)
@@ -232,7 +299,10 @@ internal sealed class ElementExpr<TObject, TKey>(TObject target, TKey key, int p
         else
             name = vm.TakeOther();
         f.Pc = pc;
+        int held = name.Tag == JsTag.Object ? vm.HoldConverted(from, name) : -1;
         vm.ReadElement(out JsValue value, from, name);
+        if (held >= 0)
+            vm.ReleaseTo(held);
         return vm.NumberOf(value);
     }
 }
@@ -266,14 +336,21 @@ internal sealed class AddExpr<TLeft, TRight>(TLeft left, TRight right, int pc) :
     {
         JsValue a = vm.TakeOther();
         JsValue place = default;
-        return Slow(vm, f, a, right.Get(vm, f, s, ref place));
+        if (!TRight.IsNode)
+            return Slow(vm, f, a, right.Get(vm, f, s, ref place));
+        vm.Hold(a);
+        right.Get(vm, f, s, ref place);
+        vm.Release();
+        return Slow(vm, f, a, place);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private double Slow(Interpreter vm, Frame f, JsValue a, JsValue b)
     {
         f.Pc = pc;
+        int held = vm.HoldConverted(a, b);
         vm.AddSlow(out JsValue sum, a, b);
+        vm.ReleaseTo(held);
         return vm.NumberOf(sum);
     }
 }
@@ -290,6 +367,8 @@ internal sealed class ArithmeticExpr<TOperator, TLeft, TRight>(TLeft left, TRigh
     where TLeft : struct, IOperand
     where TRight : struct, IOperand
 {
+    public override bool IsSeen => true;
+
     public override bool GivesNumber => true;
 
     // Its result always is a number.
@@ -310,14 +389,22 @@ internal sealed class ArithmeticExpr<TOperator, TLeft, TRight>(TLeft left, TRigh
     {
         JsValue a = vm.TakeOther();
         JsValue place = default;
-        return Slow(vm, f, a, right.Get(vm, f, s, ref place));
+        if (!TRight.IsNode)
+            return Slow(vm, f, a, right.Get(vm, f, s, ref place));
+        vm.Hold(a);
+        right.Get(vm, f, s, ref place);
+        vm.Release();
+        return Slow(vm, f, a, place);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private double Slow(Interpreter vm, Frame f, JsValue a, JsValue b)
     {
         f.Pc = pc;
-        return vm.Arithmetic(TOperator.Code, a, b);
+        int held = vm.HoldConverted(a, b);
+        double number = vm.Arithmetic(TOperator.Code, a, b);
+        vm.ReleaseTo(held);
+        return number;
     }
 }
 
@@ -333,6 +420,8 @@ internal sealed class ComparisonExpr<TOperator, TLeft, TRight>(TLeft left, TRigh
     where TLeft : struct, IOperand
     where TRight : struct, IOperand
 {
+    public override bool IsSeen => true;
+
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result) =>
         JsValue.Write(out result, Test(vm, f, s));
 
@@ -350,13 +439,21 @@ internal sealed class ComparisonExpr<TOperator, TLeft, TRight>(TLeft left, TRigh
     {
         JsValue a = vm.TakeOther();
         JsValue place = default;
-        return Slow(vm, f, a, right.Get(vm, f, s, ref place));
+        if (!TRight.IsNode)
+            return Slow(vm, f, a, right.Get(vm, f, s, ref place));
+        vm.Hold(a);
+        right.Get(vm, f, s, ref place);
+        vm.Release();
+        return Slow(vm, f, a, place);
     }
 
     private bool Slow(Interpreter vm, Frame f, JsValue a, JsValue b)
     {
         f.Pc = pc;
-        return vm.Compare(a, b, TOperator.Code);
+        int held = vm.HoldConverted(a, b);
+        bool holds = vm.Compare(a, b, TOperator.Code);
+        vm.ReleaseTo(held);
+        return holds;
     }
 }
 
@@ -364,6 +461,8 @@ internal sealed class StrictEqualityExpr<TLeft, TRight>(TLeft left, TRight right
     where TLeft : struct, IOperand
     where TRight : struct, IOperand
 {
+    public override bool IsSeen => true;
+
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result) =>
         JsValue.Write(out result, Test(vm, f, s));
 
@@ -372,21 +471,33 @@ internal sealed class StrictEqualityExpr<TLeft, TRight>(TLeft left, TRight right
         JsValue a = default;
         JsValue b = default;
         ref JsValue x = ref left.Get(vm, f, s, ref a);
-        return Operations.StrictEquals(x, right.Get(vm, f, s, ref b)) == equal;
+        if (!TLeft.IsNode || !TRight.IsNode)
+            return Operations.StrictEquals(x, right.Get(vm, f, s, ref b)) == equal;
+        vm.Hold(x);
+        right.Get(vm, f, s, ref b);
+        vm.Release();
+        return Operations.StrictEquals(x, b) == equal;
     }
 }
 
 internal sealed class LooseEqualityExpr(Expr left, Expr right, bool equal, int pc) : Expr
 {
+    public override bool IsSeen => true;
+
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result) =>
         JsValue.Write(out result, Test(vm, f, s));
 
     public override bool Test(Interpreter vm, Frame f, JsValue[] s)
     {
         left.Eval(vm, f, s, out JsValue a);
+        vm.Hold(a);
         right.Eval(vm, f, s, out JsValue b);
+        vm.Release();
         f.Pc = pc;
-        return Operations.LooseEquals(vm.Realm, a, b) == equal;
+        int held = vm.HoldConverted(a, b);
+        bool equals = Operations.LooseEquals(vm.Realm, a, b);
+        vm.ReleaseTo(held);
+        return equals == equal;
     }
 }
 
@@ -395,6 +506,9 @@ internal sealed class ObjectExpr(FunctionTemplate t, int pc) : Expr
 {
     private readonly List<Expr> _values = [];
     private readonly List<int> _keys = [];
+    private bool _holds;
+
+    // The realm's own Object.prototype keeps it, and counts it.
     private ObjectLayout? _layout;
 
     public bool TryAdd(int key, Expr value)
@@ -403,33 +517,42 @@ internal sealed class ObjectExpr(FunctionTemplate t, int pc) : Expr
             return false;
         _keys.Add(key);
         _values.Add(value);
+        _holds = HidesAny(CollectionsMarshal.AsSpan(_values));
         return true;
     }
 
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
     {
         JsObject prototype = vm.Realm.ObjectPrototype;
+        f.Pc = pc;
         int count = _values.Count;
-        if (count == 0)
+        if (count == 0 || (_layout ??= FindLayout(prototype)) is not { } layout)
         {
-            f.Pc = pc;
-            result = JsObject.Create(prototype).AsValue();
+            result = Fill(vm, f, s, JsObject.Create(prototype)).AsValue();
             return;
         }
         Heap.Allocate(Heap.HeaderBytes + (long)count * Heap.ValueBytes);
         var values = new JsValue[count];
+        var made = new JsObject(prototype, layout, values);
+        if (_holds)
+            vm.Hold(made.AsValue());
         for (int i = 0; i < values.Length; i++)
             _values[i].Eval(vm, f, s, out values[i]);
-        f.Pc = pc;
-        if ((_layout ??= FindLayout(prototype)) is { } layout)
-        {
-            result = new JsObject(prototype, layout, values).AsValue();
-            return;
-        }
-        JsObject made = JsObject.Create(prototype);
-        for (int i = 0; i < values.Length; i++)
-            made.Add(t.Keys[_keys[i]], values[i]);
+        if (_holds)
+            vm.Release();
         result = made.AsValue();
+    }
+
+    private JsObject Fill(Interpreter vm, Frame f, JsValue[] s, JsObject made)
+    {
+        vm.Hold(made.AsValue());
+        for (int i = 0; i < _values.Count; i++)
+        {
+            _values[i].Eval(vm, f, s, out JsValue value);
+            made.Add(t.Keys[_keys[i]], value);
+        }
+        vm.Release();
+        return made;
     }
 
     private ObjectLayout? FindLayout(JsObject prototype)
@@ -443,18 +566,27 @@ internal sealed class ObjectExpr(FunctionTemplate t, int pc) : Expr
 
 internal sealed class ArrayExpr(Expr[] elements, int pc) : Expr
 {
+    private readonly bool _holds = HidesAny(elements);
+
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result)
     {
+        f.Pc = pc;
         JsValue[] values = elements.Length == 0 ? [] : new JsValue[elements.Length];
+        var made = new JsArray(vm.Realm.ArrayPrototype, values);
+        if (_holds)
+            vm.Hold(made.AsValue());
         for (int i = 0; i < elements.Length; i++)
             elements[i].Eval(vm, f, s, out values[i]);
-        f.Pc = pc;
-        result = new JsArray(vm.Realm.ArrayPrototype, values).AsValue();
+        if (_holds)
+            vm.Release();
+        result = made.AsValue();
     }
 }
 
 internal sealed class NotExpr(Expr operand) : Expr
 {
+    public override bool IsSeen => true;
+
     public override void Eval(Interpreter vm, Frame f, JsValue[] s, out JsValue result) =>
         JsValue.Write(out result, !operand.Test(vm, f, s));
 
@@ -463,6 +595,8 @@ internal sealed class NotExpr(Expr operand) : Expr
 
 internal sealed class ToNumberExpr(Expr operand, int pc) : Expr
 {
+    public override bool IsSeen => true;
+
     public override bool GivesNumber => true;
 
     // Its result always is a number.
@@ -479,6 +613,8 @@ internal sealed class ToNumberExpr(Expr operand, int pc) : Expr
 /// <summary>-x or ~x.</summary>
 internal sealed class SignExpr(Expr operand, bool negates, int pc) : Expr
 {
+    public override bool IsSeen => true;
+
     public override bool GivesNumber => true;
 
     // Its result always is a number.

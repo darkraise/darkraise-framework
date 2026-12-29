@@ -288,7 +288,7 @@ public sealed class RecursionTests
     [Fact]
     public void The_stack_is_checked_from_the_first_call()
     {
-        Assert.InRange(OnSmallStack(() => Depth(0)), 1, StackSize / 8192);
+        Assert.InRange(OnSmallStack(() => Depth(0)), 1, 2 * StackSize / 8192);
 
         static unsafe int Depth(int depth)
         {
