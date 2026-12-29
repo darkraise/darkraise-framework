@@ -111,7 +111,7 @@ public static class PolygonModel
 
     private sealed class Opening(Model model, PolygonLimits limits, PolygonModelOptions options, CancellationToken cancellation)
     {
-        private readonly Dictionary<Vector3, int> _pointAt = [];
+        private readonly Dictionary<(Vector3 Place, JointInfluences Weights), int> _pointAt = [];
         private readonly List<Vector3> _points = [];
         private readonly List<int> _corners = [];
         private readonly List<Vector3> _normals = [];
@@ -349,17 +349,18 @@ public static class PolygonModel
             {
                 if (_pointOf[vertex] != Shown)
                     continue;
-                _pointOf[vertex] = PointAt(_places[vertex]);
+                JointInfluences weights = weigh is null ? default : weigh(vertex);
+                _pointOf[vertex] = PointAt(_places[vertex], options.ApartByWeights ? weights : default);
                 if (weigh is not null)
-                    _weights.Add((_pointOf[vertex], weigh(vertex)));
+                    _weights.Add((_pointOf[vertex], weights));
             }
         }
 
-        private int PointAt(Vector3 place)
+        private int PointAt(Vector3 place, JointInfluences weights)
         {
             if (!options.Apart)
             {
-                ref int point = ref CollectionsMarshal.GetValueRefOrAddDefault(_pointAt, place, out bool there);
+                ref int point = ref CollectionsMarshal.GetValueRefOrAddDefault(_pointAt, (place, weights), out bool there);
                 if (there)
                     return point;
                 point = _points.Count;

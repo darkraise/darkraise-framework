@@ -361,7 +361,16 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
 
         string path = PathOf(node, folder, "model");
         string given = node.String();
-        bool apart = root.Find("apart") is FileNode flag && flag.Flag();
+        bool apart = false;
+        bool byWeights = false;
+        if (root.Find("apart") is FileNode kind)
+        {
+            byWeights = kind.IsText;
+            if (byWeights && kind.String() != "weights")
+                throw kind.Refuse("true, false or \"weights\" is expected here");
+            apart = !byWeights && kind.Flag();
+        }
+
         FileNode[] left = root.Find("leave")?.Items(limits.MaxNodes) ?? [];
         string[] leave = [.. left.Select(one => one.String())];
         FileNode[] wished = root.Find("clips")?.Items(limits.MaxClips) ?? [];
@@ -369,6 +378,7 @@ public sealed record PolygonMeshFile(PolygonMesh Mesh, IReadOnlyList<PolygonStep
         var opening = new PolygonModelOptions
         {
             Apart = apart,
+            ApartByWeights = byWeights,
             Leave = leave,
             Clips = clips,
         };

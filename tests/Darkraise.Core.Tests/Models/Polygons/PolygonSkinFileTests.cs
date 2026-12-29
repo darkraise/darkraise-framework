@@ -150,6 +150,8 @@ public sealed class PolygonSkinFileTests
 
             Assert.Equal(8, Open("").Points.Length);
             Assert.Equal(12, Open(""", "apart": true""").Points.Length);
+            Assert.Equal(8, Open(""", "apart": "weights" """).Points.Length);
+            Assert.Throws<MalformedFileException>(() => Open(""", "apart": "wide" """));
             Assert.Equal(6, Open(""", "apart": true, "leave": ["gun"]""").Points.Length);
             string wrong = Assert.Throws<MalformedFileException>(() => Open(""", "leave": ["gum"]""")).Message;
             Assert.StartsWith("leave[0]:", wrong);
