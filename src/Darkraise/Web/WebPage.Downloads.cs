@@ -25,18 +25,18 @@ public sealed partial class WebPage
             return false;
         // The user's own click is one however long its listeners kept a message open.
         if (byScript && !HasActivation)
-            Refuse(page, "no click or key press led to it");
+            RefuseDownload(page, "no click or key press led to it");
         else if (_downloadSpent)
-            Refuse(page, "a click or a key press saves one file");
+            RefuseDownload(page, "a click or a key press saves one file");
         else if (_isDownloading)
-            Refuse(page, "another file is being saved");
+            RefuseDownload(page, "another file is being saved");
         else if (address is null)
             Download(page, name, () => DataUri.Decode(WithoutFragment(reference), _options.Limits.MaxResourceBytes));
         // Its bytes are taken now: scripts revoke the address right after the click.
         else if (page.Scripting?.Dom.ObjectAt(address) is { } file)
             Download(page, name, () => file);
         else
-            Refuse(page, "its object URL was never made by this page, or it was revoked");
+            RefuseDownload(page, "its object URL was never made by this page, or it was revoked");
         return true;
 
         static string WithoutFragment(string reference)
@@ -46,7 +46,7 @@ public sealed partial class WebPage
         }
     }
 
-    private static void Refuse(Load page, string reason) =>
+    private static void RefuseDownload(Load page, string reason) =>
         page.Runtime.Add(PageIssueKind.Script, $"A file was not saved: {reason}.", page.FileName);
 
     // The host is called when the script and the input have ended: its dialog may run a message loop.
@@ -85,9 +85,9 @@ public sealed partial class WebPage
                     if (_disposed || !IsLive(page))
                         return;
                     if (!file.IsLoaded)
-                        Refuse(page, char.ToLowerInvariant(file.Reason![0]) + file.Reason[1..].TrimEnd('.'));
+                        RefuseDownload(page, char.ToLowerInvariant(file.Reason![0]) + file.Reason[1..].TrimEnd('.'));
                     else if (!_host.SaveFile(new WebFileDownload(suggested, file.MediaType ?? "", file.Content)))
-                        Refuse(page, "the program that shows the page saves no files");
+                        RefuseDownload(page, "the program that shows the page saves no files");
                 }
                 finally
                 {

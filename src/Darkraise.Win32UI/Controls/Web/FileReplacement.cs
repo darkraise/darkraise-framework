@@ -19,6 +19,7 @@ internal static class FileReplacement
                 stream.Write(content.Span);
                 stream.Flush(flushToDisk: true);
             }
+            MarkFromWeb(beside);
             File.Move(beside, path, overwrite: true);
             return null;
         }
@@ -34,6 +35,18 @@ internal static class FileReplacement
             Discard(written);
             return e.Message;
         }
+    }
+
+    // Windows asks before it opens a file with this mark, which moves with the file. Not every file system keeps one.
+    private static void MarkFromWeb(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        try
+        {
+            File.WriteAllText(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { }
     }
 
     private static void Discard(string? path)

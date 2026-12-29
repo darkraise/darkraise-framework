@@ -160,7 +160,8 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   it. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
 - A link with `download` to bytes of the page's own (`blob:`, `data:`) saves them, for a click or a key press only and one file
   for each: the view always shows the system's save dialog, with the page's suggestion made a safe name, writes the file
-  beside its place and renames it, and tells the user when that fails. The page never learns the path or what came of it.
+  beside its place, marks it as from the web and renames it, and tells the user when that fails. The dialog opens once
+  Enter and Space are up, so that a key held down does not answer it, and not at all if one stays down for three seconds. The page never learns the path or what came of it.
 - Scripts run in the page's own engine under time and memory limits, on the UI thread; `RunsScripts = false` leaves them out.
   Their errors are in `Report`, and `ReportChanged` tells of one that comes after `Loaded`, four times a second at most.
   `TitleChanged` tells when a script changed `Title` after `Loaded`.

@@ -14,8 +14,32 @@ internal static class DownloadName
     // A dialog on Windows expands %NAME%; the others name a folder, a drive, a stream, a pattern or a redirection.
     private const string Reserved = "/\\:*?\"<>|%";
 
-    // The extensions that make Windows' shell read a file as a shortcut or a folder of another kind, whatever its name.
-    private static readonly HashSet<string> ShellExtensions = new(StringComparer.OrdinalIgnoreCase) { ".lnk", ".local", ".scf" };
+    // The extensions that make Windows' shell read a file as a shortcut, a theme or a folder of another kind: some reach the
+    // network, for an icon alone, without being opened.
+    private static readonly HashSet<string> ShellExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".appref-ms",
+        ".deskthemepack",
+        ".library-ms",
+        ".lnk",
+        ".local",
+        ".scf",
+        ".search-ms",
+        ".searchconnector-ms",
+        ".settingcontent-ms",
+        ".theme",
+        ".themepack",
+        ".url",
+        ".website",
+    };
+
+    // The files that tell Windows how to show or start the folder or drive they are in.
+    private static readonly HashSet<string> FolderFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "autorun.inf",
+        "desktop.ini",
+        "thumbs.db",
+    };
 
     internal static string Safe(string name, string mediaType)
     {
@@ -24,7 +48,7 @@ internal static class DownloadName
             return "download" + ExtensionOf(mediaType);
         int dot = safe.IndexOf('.');
         string stem = (dot < 0 ? safe : safe[..dot]).TrimEnd();
-        if (IsDevice(stem))
+        if (IsDevice(stem) || FolderFiles.Contains(safe))
             safe = Fitted("_" + safe);
         string extension = Path.GetExtension(safe);
         return ShellExtensions.Contains(extension) || extension.StartsWith(".{", StringComparison.Ordinal)

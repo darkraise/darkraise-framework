@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Darkraise.Web;
 using Darkraise.Win32UI.Automation.Dialog;
+using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Dialogs;
 
 namespace Darkraise.Win32UI.Controls.Web;
@@ -55,9 +56,29 @@ internal sealed class WebViewHost : IWebHost
 
     internal Action<string>? TellFailure { get; set; }
 
+    internal Func<KeyCode, bool> IsPressed { get; set; } = Keyboard.IsPressed;
+
+    internal TimeSpan KeyWait { get; set; } = TimeSpan.FromSeconds(3);
+
+    // A page can have a file saved while the user holds Enter down: the key's repeats would answer the dialog, so it opens
+    // once the key is up, and not at all for one that stays down.
+    private bool AreKeysReleased()
+    {
+        long start = Stopwatch.GetTimestamp();
+        while (IsPressed(KeyCode.Enter) || IsPressed(KeyCode.Space))
+        {
+            if (Stopwatch.GetElapsedTime(start) > KeyWait)
+                return false;
+            Thread.Sleep(10);
+        }
+        return true;
+    }
+
     public bool SaveFile(WebFileDownload file)
     {
         ArgumentNullException.ThrowIfNull(file);
+        if (!AreKeysReleased())
+            return true;
         string? path = AskWhere is { } ask
             ? ask(file.SuggestedName)
             : AutomationDialog.ShowSaveFileOver(

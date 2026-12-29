@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Darkraise.Web;
+using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Theming;
 
@@ -15,6 +16,7 @@ public sealed class WebViewSaveFileTests : IDisposable
     private readonly List<string> _asked = [];
     private readonly List<string> _failures = [];
     private string? _path;
+    private Func<KeyCode, bool> _isPressed = _ => false;
 
     public WebViewSaveFileTests()
     {
@@ -55,6 +57,8 @@ public sealed class WebViewSaveFileTests : IDisposable
                 return _path;
             },
             TellFailure = _failures.Add,
+            IsPressed = key => _isPressed(key),
+            KeyWait = TimeSpan.FromMilliseconds(100),
         };
 
     // Saves the file of a page's link, clicked as the user does.
@@ -79,6 +83,36 @@ public sealed class WebViewSaveFileTests : IDisposable
         Assert.Equal("bytes", File.ReadAllText(_path));
         Assert.Equal([_path], Directory.GetFileSystemEntries(_folder));
         Assert.Empty(_failures);
+    }
+
+    [Theory]
+    [InlineData(KeyCode.Enter)]
+    [InlineData(KeyCode.Space)]
+    public void The_dialog_waits_for_the_key_that_would_answer_it(KeyCode held)
+    {
+        int asks = 0;
+        _isPressed = key => key == held && ++asks < 4;
+        Save("page.txt", "bytes");
+        Assert.Single(_asked);
+        Assert.True(asks >= 4);
+    }
+
+    [Fact]
+    public void A_key_that_stays_down_opens_no_dialog()
+    {
+        _isPressed = _ => true;
+        Save("page.txt", "bytes");
+        Assert.Empty(_asked);
+    }
+
+    [Fact]
+    public void A_saved_file_is_marked_as_from_the_web()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps the mark.");
+        _path = Path.Combine(_folder, "marked.txt");
+        File.WriteAllText(_path, "old");
+        Assert.Null(FileReplacement.Write(_path, "new"u8.ToArray()));
+        Assert.Equal("[ZoneTransfer]\r\nZoneId=3\r\n", File.ReadAllText(_path + ":Zone.Identifier"));
     }
 
     [Fact]

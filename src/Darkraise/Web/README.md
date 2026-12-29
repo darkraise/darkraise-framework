@@ -341,7 +341,7 @@ A click on a link with `download` whose address is `blob:` or `data:` saves its 
 default refuses. It takes user activation and uses it up, and one press of a button or a key saves at most one file, however
 often scripts click; the user's own click on the link counts however long its listeners kept a message open. The bytes are taken at the click; the host is called in a post of its own once the script and the
 input have ended, so its dialog may run a message loop, and one file is asked about at a time. The name is the page's, made
-safe (`DownloadName`: no separators, drives, control or text direction characters, device names, Windows shortcut
+safe (`DownloadName`: no separators, drives, control or text direction characters, device names, `desktop.ini` and its like, Windows shortcut
 extensions, at most 120 characters). The host always asks the user, and no script learns where the file went or whether it
 was saved. A link with `download` to any other address asks the host to navigate, as without it, and a `blob:` link without
 `download` is not opened. Each refusal is in the report.
