@@ -517,7 +517,7 @@ internal class JsObject : HeapItem
                 continue;
             if (!descriptor.IsAccessor)
                 return descriptor.Value;
-            return descriptor.Getter is JsFunction getter ? getter.Call(receiver, []) : JsValue.Undefined;
+            return descriptor.Getter is JsFunction getter ? getter.CallHeld(receiver, []) : JsValue.Undefined;
         }
         return JsValue.Undefined;
     }
@@ -535,7 +535,7 @@ internal class JsObject : HeapItem
             {
                 if (descriptor.Setter is not JsFunction setter)
                     return false;
-                setter.Call(receiver, [value]);
+                setter.CallHeld(receiver, [value]);
                 return true;
             }
             if (!descriptor.Writable)

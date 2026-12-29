@@ -158,10 +158,8 @@ internal sealed class Frame
 
     public void Trace(HeapTracer tracer)
     {
-        // Not counted, so let go of, but for a call being prepared, which Interpreter.Trace counts: a frame that waits
-        // is measured here too.
-        if (Idle is { IsBusy: false })
-            Idle = null;
+        // Not counted, so let go of: a frame that waits is measured here too.
+        Idle = null;
         tracer.Add(FrameBytes + HandlersBytes + (Slots.Length + (Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
         tracer.Visit(Function);
         tracer.Visit(Template.Source.TemplateTexts);
@@ -263,12 +261,14 @@ internal sealed partial class Interpreter(Realm realm)
         Frame? inner = null;
         for (Frame? f = _current; f is not null; f = f.Caller)
         {
-            // A call whose arguments are being evaluated.
-            if (f.Idle is { IsBusy: true } next && next != inner)
-                next.Trace(tracer);
-            else
-                f.Idle = null;
+            Frame? next = f.Idle;
             f.Trace(tracer);
+            // A call whose arguments are being evaluated.
+            if (next is { IsBusy: true } && next != inner)
+            {
+                next.Trace(tracer);
+                f.Idle = next;
+            }
             inner = f;
         }
         for (int i = 0; i < _heldCount; i++)
@@ -308,7 +308,9 @@ internal sealed partial class Interpreter(Realm realm)
         if (!function.IsConstructor)
             throw JsException.Type($"{function.Template.Name} is not a constructor");
         Frame frame = NewConstructFrame(function, arguments, newTarget);
-        return Run(frame);
+        JsValue result = Run(frame);
+        EndFrame(frame, _current);
+        return result;
     }
 
     // A built-in may call another without passing through Run: through a conversion (Error.prototype.toString reading a

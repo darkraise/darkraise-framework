@@ -354,6 +354,16 @@ public sealed class HotFunctionTests
     [InlineData("(o.big.x = o.next)")]
     [InlineData("(o.big[0] = o.next)")]
     [InlineData("(o.text + (1 + key))")]
+    // Accessors and conversions that do not keep what they are called with.
+    [InlineData("(o.big.set = 1)")]
+    [InlineData("(o.sink = o.big)")]
+    [InlineData("(o['si' + 'nk'] = o.big)")]
+    [InlineData("o.big.get")]
+    [InlineData("o.big['g' + 'et']")]
+    [InlineData("+o.odd")]
+    [InlineData("`${o.odd}`")]
+    [InlineData("o.long + key")]
+    [InlineData("o.long < key")]
     public void An_expression_holds_what_it_has_so_far(string expression)
     {
         var engine = new ScriptEngine(
@@ -374,7 +384,12 @@ public sealed class HotFunctionTests
                 get big() { return new Array(size).fill(0); },
                 get text() { return 'x'.repeat(size * 12); },
                 get next() { return next(); },
+                set sink(v) { v = 0; next(); },
+                get odd() { const a = this.big; a.toString = () => next() + ''; return a; },
+                get long() { const text = this.text; return { toString: () => text + '!' }; },
             };
+            Object.defineProperty(Array.prototype, 'get', { get: () => next() });
+            Object.defineProperty(Array.prototype, 'set', { set: () => { next(); } });
             const key = { toString() { return String(next()); } }, method = 'indexOf';
             const take = (a, b) => 0;
             function Take(a, b) { }
@@ -387,6 +402,35 @@ public sealed class HotFunctionTests
         ScriptResult result = engine.Evaluate("depth = 50; use(); 0");
 
         Assert.Equal(ScriptErrorKind.Limit, result.Error?.Kind);
+    }
+
+    // The frame of a constructor a built-in called is let go of with the generator that called it.
+    [Fact]
+    public void A_waiting_generator_holds_no_ended_constructor()
+    {
+        var engine = new ScriptEngine(
+            new ScriptEngineOptions
+            {
+                Limits = new ScriptLimits
+                {
+                    TaskTimeout = TimeSpan.FromMinutes(1),
+                    MaxLiveBytes = 12L * 1024 * 1024,
+                    MaxTaskAllocation = 4096L * 1024 * 1024,
+                },
+            }
+        );
+        const string Script = """
+            const kept = [];
+            function Big() { const a = new Array(100000).fill(1); this.n = a.length; }
+            function* g() { yield Reflect.construct(Big, []).n; yield 1; }
+            for (let i = 0; i < 80; i++) { const it = g(); it.next(); kept.push(it); }
+            kept.length
+            """;
+
+        ScriptResult result = engine.Evaluate(Script);
+
+        Assert.Null(result.Error);
+        Assert.Equal("80", result.Value.ToString());
     }
 
     // A place in the code that remembers how objects were laid out keeps nothing of them.

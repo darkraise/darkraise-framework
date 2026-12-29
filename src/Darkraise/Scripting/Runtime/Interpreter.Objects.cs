@@ -263,7 +263,7 @@ internal sealed partial class Interpreter
                 if ((slot.Flags & PropertyFlags.Accessor) == 0)
                     return slot.Value;
                 return slot.Getter is JsFunction getter
-                    ? getter.Call(target, [])
+                    ? getter.CallHeld(target, [])
                     : throw JsException.Type($"'{name.Text}' was defined without a getter");
             }
         }
@@ -285,7 +285,7 @@ internal sealed partial class Interpreter
                 {
                     if (slot.Setter is not JsFunction setter)
                         throw JsException.Type($"'{name.Text}' was defined without a setter");
-                    setter.Call(target, [value]);
+                    setter.CallHeld(target, [value]);
                     return;
                 }
                 if ((slot.Flags & PropertyFlags.Writable) == 0)

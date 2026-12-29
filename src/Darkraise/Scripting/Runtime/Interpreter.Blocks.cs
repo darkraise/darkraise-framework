@@ -25,6 +25,8 @@ internal sealed partial class Interpreter
     private JsValue[] _held = new JsValue[16];
     private int _heldCount;
 
+    internal int HeldCount => _heldCount;
+
     internal void Hold(in JsValue value)
     {
         if (_heldCount == _held.Length)

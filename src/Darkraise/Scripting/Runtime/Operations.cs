@@ -94,6 +94,28 @@ internal static class Operations
         String,
     }
 
+    // Converts an operand while the other, converted before it, counts as held.
+    private static JsValue SecondToPrimitive(
+        Realm realm,
+        JsValue value,
+        in JsValue first,
+        PreferredType hint = PreferredType.Default
+    )
+    {
+        if (value.Tag != JsTag.Object)
+            return value;
+        int held = realm.Interpreter.HeldCount;
+        realm.Interpreter.Hold(first);
+        try
+        {
+            return ToPrimitive(realm, value, hint);
+        }
+        finally
+        {
+            realm.Interpreter.ReleaseTo(held);
+        }
+    }
+
     public static JsValue ToPrimitive(Realm realm, JsValue value, PreferredType hint = PreferredType.Default)
     {
         if (value.Tag != JsTag.Object)
@@ -110,7 +132,7 @@ internal static class Operations
                 PreferredType.String => "string",
                 _ => "default",
             };
-            JsValue result = function.Call(value, [hintName]);
+            JsValue result = function.CallHeld(value, [hintName]);
             if (result.IsObject)
                 throw JsException.Type("Cannot convert object to primitive value");
             return result;
@@ -127,7 +149,7 @@ internal static class Operations
         {
             if (obj.Get(name, value).ObjectOrNull is JsFunction method)
             {
-                JsValue result = method.Call(value, []);
+                JsValue result = method.CallHeld(value, []);
                 if (!result.IsObject)
                     return result;
             }
@@ -251,7 +273,7 @@ internal static class Operations
         if (a.Tag == JsTag.String && b.Tag == JsTag.String)
             return Concat(a, b);
         a = ToPrimitive(realm, a);
-        b = ToPrimitive(realm, b);
+        b = SecondToPrimitive(realm, b, a);
         if (a.Tag == JsTag.String || b.Tag == JsTag.String)
             return Concat(ToStringValue(realm, a), ToStringValue(realm, b));
         return ToNumber(realm, a) + ToNumber(realm, b);
@@ -295,12 +317,12 @@ internal static class Operations
         if (leftFirst)
         {
             px = ToPrimitive(realm, a, PreferredType.Number);
-            py = ToPrimitive(realm, b, PreferredType.Number);
+            py = SecondToPrimitive(realm, b, px, PreferredType.Number);
         }
         else
         {
             py = ToPrimitive(realm, b, PreferredType.Number);
-            px = ToPrimitive(realm, a, PreferredType.Number);
+            px = SecondToPrimitive(realm, a, py, PreferredType.Number);
         }
         if (px.Tag == JsTag.String && py.Tag == JsTag.String)
         {
