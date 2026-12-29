@@ -15,6 +15,9 @@ namespace Darkraise.Pdf.Rendering;
 // Lines and areas.
 internal sealed partial class PageRenderer
 {
+    // The steps that making and filling a point of a line's outline takes.
+    private const int OutlinePointCost = 16;
+
     private static readonly Stroke Hairline = new(0);
 
     private void DrawPath(PathObject path, DrawingState state, in Matrix3x2 toPixels, RectI place)
@@ -50,7 +53,7 @@ internal sealed partial class PageRenderer
                     state.Stroke,
                     state.Transfer,
                     toPixels,
-                    () => Clip(pen.GetOutline(path.Path.ToGraphics(Matrix3x2.Identity), ToCanvas(matrix)), FillRule.NonZero)
+                    () => Clip(GetOutline(path.Path.ToGraphics(Matrix3x2.Identity), pen, matrix), FillRule.NonZero)
                 );
             }
             else if (GetColor(state.Stroke, state) is { } color)
@@ -166,9 +169,20 @@ internal sealed partial class PageRenderer
 
     private void StrokePath(GraphicsPath path, Stroke pen, in Matrix3x2 matrix, Paint paint)
     {
+        GraphicsPath outline = GetOutline(path, pen, matrix);
         _canvas.Matrix = ToCanvas(matrix);
-        _canvas.Stroke(path, pen, paint);
+        _canvas.FillOutline(outline, paint);
         _canvas.Matrix = Matrix3x2D.Identity;
+    }
+
+    // What the pen draws, in pixels. A single line can have millions of dashes.
+    private GraphicsPath GetOutline(GraphicsPath path, Stroke pen, in Matrix3x2 matrix)
+    {
+        _canvas.Matrix = ToCanvas(matrix);
+        GraphicsPath outline = _canvas.GetOutline(path, pen, _work.Left / OutlinePointCost);
+        _canvas.Matrix = Matrix3x2D.Identity;
+        _work.Charge((long)outline.Points.Length * OutlinePointCost);
+        return outline;
     }
 
     private static RectD ToRectangle(RectI pixels) => new(pixels.X, pixels.Y, pixels.Width, pixels.Height);

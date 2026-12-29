@@ -183,6 +183,7 @@ public sealed class SvgRasterizerTests
                 "a selector of many parts",
                 $"<style>{string.Join('+', Enumerable.Repeat("g", 100_000))}{{fill:red}}</style>{Repeat("<g/>", 100_000)}"
             },
+            { "lines of very short dashes", Repeat("<path d=\"M0 9h20\" stroke=\"#000\" stroke-dasharray=\"0.00005\"/>", 5_000) },
             {
                 "copies of many attributes",
                 $"<g id=\"a\" {string.Join(' ', Enumerable.Range(0, 50_000).Select(i => $"x{i}=\"\""))}/>{Repeat("<use href=\"#a\"/>", 5_000)}"

@@ -235,12 +235,21 @@ public sealed class Canvas
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(stroke);
         ArgumentNullException.ThrowIfNull(paint);
+        FillOutline(GetOutline(path, stroke), paint);
+    }
+
+    // What Stroke would fill, for a caller that counts its points first: dashes can make millions of a single line.
+    internal GraphicsPath GetOutline(GraphicsPath path, Stroke stroke, long maxPoints = long.MaxValue)
+    {
         RectI bounds = _state.Clip.Bounds;
         if (bounds.IsEmpty)
-            return;
-        var visible = new RectD(bounds.X, bounds.Y, bounds.Width, bounds.Height);
-        Draw(stroke.GetOutline(path, Matrix, _limits, visible), Matrix3x2D.Identity, paint, FillRule.NonZero);
+            return GraphicsPath.Empty;
+        GraphicsLimits limits =
+            maxPoints < _limits.MaxPathPoints ? _limits with { MaxPathPoints = (int)Math.Max(1, maxPoints) } : _limits;
+        return stroke.GetOutline(path, Matrix, limits, new RectD(bounds.X, bounds.Y, bounds.Width, bounds.Height));
     }
+
+    internal void FillOutline(GraphicsPath outline, Paint paint) => Draw(outline, Matrix3x2D.Identity, paint, FillRule.NonZero);
 
     /// <summary>Draws a picture into a rectangle.</summary>
     /// <param name="image">The picture. Its colour profile is not applied and its orientation is left alone.</param>

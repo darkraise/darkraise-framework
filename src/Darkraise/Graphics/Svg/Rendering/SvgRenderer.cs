@@ -24,6 +24,7 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
     // A tile of a pattern is drawn no finer than this; its picture is resized when it is painted.
     private const double MaxTilePixels = 1 << 22;
     private const int MaxTiles = 8;
+    private const long PointCost = 16;
 
     private static readonly Vector4 AlphaWeights = new(0, 0, 0, 1);
     private static readonly Vector4 LuminosityWeights = new(0.2126f, 0.7152f, 0.0722f, 0);
@@ -309,13 +310,16 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
             return;
         ChargePainted(shape, matrix, canvas);
         canvas.Matrix = matrix;
-        canvas.Stroke(shape.Path, stroke.Pen, paint);
+        GraphicsPath outline = canvas.GetOutline(shape.Path, stroke.Pen);
+        // Dashes can make millions of points of a single line.
+        work.Charge(outline.Points.Length * PointCost);
+        canvas.FillOutline(outline, paint);
     }
 
     private void ChargePainted(SvgShape shape, in Matrix3x2D matrix, Canvas canvas)
     {
         ChargeSeen(shape.PaintedBounds, matrix, canvas);
-        work.Charge(shape.Path.Points.Length * 16L);
+        work.Charge(shape.Path.Points.Length * PointCost);
     }
 
     private void ChargeSeen(Box bounds, in Matrix3x2D matrix, Canvas canvas)

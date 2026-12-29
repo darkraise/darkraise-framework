@@ -398,6 +398,18 @@ public class PdfRenderTests
     }
 
     [Fact]
+    public void Dashes_count_against_the_work_of_a_page()
+    {
+        string lines = string.Concat(Enumerable.Repeat("0 400 m 600 400 l S ", 200));
+        var options = new PdfOpenOptions { Limits = new PdfLimits { MaxDrawingWork = 10_000_000 } };
+
+        using (PdfDocument plain = PdfDocument.Open(PdfFiles.Show(lines), options))
+            plain.Pages[0].Render().Dispose();
+        using PdfDocument dashed = PdfDocument.Open(PdfFiles.Show("[0.2] 0 d " + lines), options);
+        Assert.Throws<ImageLimitExceededException>(() => dashed.Pages[0].Render());
+    }
+
+    [Fact]
     public void Limits_and_endless_files()
     {
         byte[] file = PdfFiles.Show(string.Concat(Enumerable.Repeat("0 0 600 800 re f ", 100)));

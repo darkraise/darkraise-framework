@@ -78,7 +78,7 @@ internal sealed partial class PageRenderer
                     state.Stroke,
                     state.Transfer,
                     toPixels,
-                    () => Clip(pen.GetOutline(path.ToPath(), ToCanvas(matrix)), FillRule.NonZero)
+                    () => Clip(GetOutline(path.ToPath(), pen, matrix), FillRule.NonZero)
                 );
             }
             else if (GetColor(state.Stroke, state) is { } color)

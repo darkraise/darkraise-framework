@@ -44,7 +44,7 @@ public sealed record PdfLimits
 
     /// <summary>
     /// The most steps that drawing one page may take, where a step is about one pixel painted once or one value of a picture
-    /// read: 8,000,000,000 unless set.
+    /// read, and each point of the outline of a line or its dashes is 16: 8,000,000,000 unless set.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
     public long MaxDrawingWork

@@ -10,6 +10,9 @@ internal sealed class PdfWork(long limit, string what)
     /// <summary>What was counted so far.</summary>
     internal long Done => Interlocked.Read(ref _done);
 
+    /// <summary>What may still be counted.</summary>
+    internal long Left => Math.Max(0, limit - Done);
+
     internal void Charge(long bytes)
     {
         if (bytes > limit || Interlocked.Add(ref _done, bytes) > limit)
