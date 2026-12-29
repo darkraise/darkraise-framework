@@ -900,7 +900,8 @@ public sealed class FormFieldState
 
 /// <summary>
 /// How a host edits the page's fields (D14). The page asks it to lay an editor over the field's box when a text input or
-/// text area takes focus, and to remove it when the field loses focus, moves or is covered; the editor passes its keys to
+/// text area takes focus, to move it with the field, to hide it while the field is out of view or covered, and to remove it when
+/// the field loses focus; the editor passes its keys to
 /// <see cref="WebPage.DispatchKey"/> before it acts on them, and reports the user's edits through
 /// <see cref="WebPage.SetFieldValue"/> and <see cref="WebPage.SetFieldSelection"/>. A select's options are the host's to
 /// show too.
@@ -909,8 +910,8 @@ public interface IFieldEditorHost
 {
     /// <summary>
     /// Lays an editor over a field, showing its value with the caret or selection the field holds. The page asks again for
-    /// the field whose editor is open when the field moved or looks different, or a script changed its value, selection or scroll offset:
-    /// the editor takes them over and stays.
+    /// the field whose editor is open when the field moved or looks different, went out of view or came back, or a script changed
+    /// its value, selection or scroll offset: the editor takes them over and stays.
     /// </summary>
     /// <param name="field">The focused text field.</param>
     /// <param name="placement">Where the field's text goes and how it looks.</param>
@@ -955,6 +956,10 @@ public interface IFieldEditorHost
 /// <param name="TextTransform">
 /// The field's <c>text-transform</c>, such as <c>uppercase</c>, which changes how the text looks and not the value.
 /// </param>
+/// <param name="IsHidden">
+/// Whether the field's box is not wholly in view, or is covered. The page draws the field then; the editor shows nothing, and
+/// keeps the keyboard, its caret and its undo history. An edit it reports brings the field into view.
+/// </param>
 public sealed record FieldEditorPlacement(
     DisplayRect Bounds,
     FontQuery Font,
@@ -966,5 +971,6 @@ public sealed record FieldEditorPlacement(
     float ScrollY = 0,
     float Align = 0,
     float LetterSpacing = 0,
-    string TextTransform = "none"
+    string TextTransform = "none",
+    bool IsHidden = false
 );

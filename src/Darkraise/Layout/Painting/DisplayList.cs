@@ -9,7 +9,7 @@ namespace Darkraise.Layout.Painting;
 /// opacity groups, transforms and scroll containers as nested groups. Everything is at the page's and every scroll
 /// container's current scroll offsets. Immutable.
 /// </summary>
-public sealed class DisplayList
+public sealed partial class DisplayList
 {
     private readonly DisplayItem[] _items;
     private readonly HitRegion[] _hits;

@@ -188,8 +188,9 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
 
 What looks or acts differently from Chrome on Windows:
 
-- A scroll that moves the field with the caret closes its live text box, and the next key that edits brings both back. No
-  caret shows in between, and an input method's first key does not bring them back.
+- The live text box of the focused field follows it through scrolls, zooms, resizes and layouts with its caret, undo and
+  composition, and hides while the field's box is not wholly in view or is covered: no caret shows then, where Chrome shows
+  one in the part that is. It comes back with the field, and typing brings the field into view.
 - While a wrapped text area is edited its lines can break elsewhere, because Windows' own text box measures them.
 - `backdrop-filter: blur()` repeats the pixels at the element's edge where Chrome mirrors what is inside it, and filters all
   that is under the element, where Chrome stops at the nearest ancestor with an effect of its own.

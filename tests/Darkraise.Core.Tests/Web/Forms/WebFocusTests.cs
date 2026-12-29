@@ -453,27 +453,6 @@ public sealed class WebFocusTests
     }
 
     [Fact]
-    public void The_editor_closes_when_a_scroll_moves_its_field_and_does_not_reopen_by_itself()
-    {
-        var editor = new RecordingEditor();
-        (WebPage page, _) = Open(Base + "<input id=t><div style='height: 3000px'></div>", Options(editor));
-        using (page)
-        {
-            Click(page, "#t");
-            page.Update();
-            page.ScrollBy(0, 10);
-            page.Update();
-            page.Update();
-            Assert.Equal(["open t", "close t"], editor.Calls);
-
-            // A click on the field opens it again.
-            Click(page, "#t");
-            page.Update();
-            Assert.Equal(["open t", "close t", "open t"], editor.Calls);
-        }
-    }
-
-    [Fact]
     public void A_change_that_moves_a_fixed_field_after_a_scroll_keeps_its_editor()
     {
         var editor = new RecordingEditor();
@@ -494,7 +473,7 @@ public sealed class WebFocusTests
     }
 
     // The field scrolled away under the wheel. A key that edits brings it back into view with its editor, which then acts on
-    // the key; any other leaves the page where it is, as in Chrome 150, and so does an undo, which a new editor has none of.
+    // the key; any other leaves the page where it is, and so does an undo, as in Chrome 150.
     [Theory]
     [InlineData("a", 'A', WebModifiers.None, true)]
     [InlineData("A", 'A', WebModifiers.Shift, true)]
@@ -517,7 +496,7 @@ public sealed class WebFocusTests
     [InlineData("F5", 0x74, WebModifiers.None, false)]
     [InlineData("Escape", 0x1B, WebModifiers.None, false)]
     [InlineData("Shift", 0x10, WebModifiers.Shift, false)]
-    public void A_key_that_edits_brings_the_editor_back_after_a_scroll(string key, int code, WebModifiers held, bool reopens)
+    public void A_key_that_edits_shows_the_editor_again_after_a_scroll(string key, int code, WebModifiers held, bool reopens)
     {
         var editor = new RecordingEditor();
         (WebPage page, _) = Open(Base + "<input id=t value=abc><div style='height: 3000px'></div>", Options(editor));
@@ -527,14 +506,14 @@ public sealed class WebFocusTests
             page.Update();
             page.ScrollBy(0, 1000);
             page.Update();
-            Assert.Equal(["open t", "close t"], editor.Calls);
+            Assert.Equal(["open t", "hide t"], editor.Calls);
             // For a copy.
             page.SetFieldSelection(page.FocusedField!, 0, 2);
 
             bool used = Key(page, key, held, code);
             page.Update();
 
-            Assert.Equal(reopens ? ["open t", "close t", "open t"] : ["open t", "close t"], editor.Calls);
+            Assert.Equal(reopens ? ["open t", "hide t", "open t"] : ["open t", "hide t"], editor.Calls);
             if (!reopens)
                 return;
             Assert.False(used);
@@ -554,19 +533,20 @@ public sealed class WebFocusTests
         {
             Click(page, "#t");
             page.Update();
-            page.ScrollBy(0, 10);
+            page.ScrollBy(0, 1000);
             page.Update();
 
             Assert.False(Key(page, key, code: code));
+            page.Update();
 
-            Assert.Equal(["open t", "close t", "open t"], editor.Calls);
+            Assert.Equal(["open t", "hide t", "open t"], editor.Calls);
             Assert.Equal("abc", page.FocusedField!.Value);
         }
     }
 
-    // Under a header that covers it a field has no editor: the page takes the key itself, as before.
+    // Under a header that covers it a field keeps its hidden editor, which gets the keys.
     [Fact]
-    public void A_key_in_a_covered_field_stays_with_the_page()
+    public void A_key_in_a_covered_field_is_its_hidden_editor_s()
     {
         var editor = new RecordingEditor();
         (WebPage page, _) = Open(
@@ -582,11 +562,13 @@ public sealed class WebFocusTests
             page.Document!.Body!.SetAttribute("class", "covered");
             page.Update();
 
-            Key(page, "Home", code: 0x24);
-            Assert.True(Key(page, "Delete", code: 0x2E));
+            Assert.False(Key(page, "Delete", code: 0x2E));
+            page.Update();
+            Assert.Equal(["open t", "hide t"], editor.Calls);
 
-            Assert.Equal(["open t", "close t"], editor.Calls);
-            Assert.Equal("bc", page.FocusedField!.Value);
+            page.Document.Body!.RemoveAttribute("class");
+            page.Update();
+            Assert.Equal(["open t", "hide t", "open t"], editor.Calls);
         }
     }
 
@@ -595,7 +577,7 @@ public sealed class WebFocusTests
     public void What_the_editor_selected_is_the_field_s_also_as_the_editor_closes()
     {
         var editor = new RecordingEditor();
-        (WebPage page, _) = Open(Base + "<input id=t value=abcd><div style='height: 3000px'></div>", Options(editor));
+        (WebPage page, _) = Open(Base + "<input id=t value=abcd><button id=b>b</button>", Options(editor));
         using (page)
         {
             Click(page, "#t");
@@ -605,7 +587,7 @@ public sealed class WebFocusTests
             Assert.Null(page.Update());
 
             editor.Closing = open => page.SetFieldSelection(open, 1, 3);
-            page.ScrollBy(0, 5);
+            page.FocusElement("#b");
             page.Update();
 
             Assert.Equal(["open t", "close t"], editor.Calls);
@@ -628,7 +610,7 @@ public sealed class WebFocusTests
     }
 
     [Fact]
-    public void The_editor_closes_when_something_covers_its_field()
+    public void The_editor_hides_when_something_covers_its_field()
     {
         var editor = new RecordingEditor();
         (WebPage page, _) = Open(
@@ -643,7 +625,7 @@ public sealed class WebFocusTests
             page.Update();
             page.Document!.Body!.SetAttribute("class", "covered");
             page.Update();
-            Assert.Equal(["open t", "close t"], editor.Calls);
+            Assert.Equal(["open t", "hide t"], editor.Calls);
         }
     }
 

@@ -176,7 +176,7 @@ public sealed partial class WebView
             return;
         Hold(button);
         CaptureMouse();
-        Control? open = _editor;
+        Control? open = IsEditorHidden ? null : _editor;
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, cssX, cssY, ButtonOf(button), Modifiers(), _clicks));
         Pump();
         if (button != MouseButton.Left || _editor is not TextBox box || !PressesEditor)
@@ -335,9 +335,18 @@ public sealed partial class WebView
         Pump();
     }
 
+    // The key an input method took, of which the page hears nothing (VK_PROCESSKEY).
+    private const int ProcessKey = 0xE5;
+
     // A key pressed in the live editor, before the editor acts on it. True keeps it from the editor.
     internal bool EditorKeyDown(int keyCode)
     {
+        if (keyCode == ProcessKey)
+        {
+            _page?.ShowEditedField();
+            Pump();
+            return false;
+        }
         if (_repeatsKey || _page is null || KeyOf(keyCode, isDown: true) is not { } key)
             return false;
         Window? window = OwnerWindow ?? FindOwnerWindow();

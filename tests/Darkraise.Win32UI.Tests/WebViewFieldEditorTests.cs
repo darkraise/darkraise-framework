@@ -16,7 +16,7 @@ public sealed class WebViewFieldEditorTests : IDisposable
     private const int VkBack = 0x08;
     private const int VkTab = 0x09;
     private const int VkShift = 0x10;
-    private const int VkInsert = 0x2D;
+    private const int VkProcessKey = 0xE5;
 
     private readonly WebViewHarness _web = new();
     private readonly Button _before = new() { Text = "Before" };
@@ -154,57 +154,129 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Assert.Same(_web.View, _router.FocusedControl);
     }
 
+    // One text box all along, so that its caret, its undo and an open composition go on.
     [Fact]
-    public void An_editor_closed_by_a_scroll_leaves_the_focus_on_the_view()
+    public void The_editor_follows_its_field_as_the_page_scrolls()
     {
-        _web.Load("<input id=t><div style='height: 3000px'></div>");
+        _web.Load(
+            "<div style='height: 100px'></div><input id=t value=abcd style='display: block'><div style='height: 3000px'></div>"
+        );
         Focus("#t");
+        TextBox editor = Editor!;
+        editor.Select(1, 2);
+        int y = editor.Y;
 
         _web.Wheel((10, 200), -120);
 
-        Assert.Null(Editor);
-        Assert.Same(_web.View, _router.FocusedControl);
-        _web.View.OnChar('x');
-        Assert.Equal("x", _web.Page.FocusedField!.Value);
+        Assert.Same(editor, Editor);
+        Assert.Equal(y - 48, editor.Y);
+        Assert.Equal((1, 3), editor.SelectedRange);
+        Assert.Equal((1f, true), (editor.Opacity, editor.IsHitTestVisible));
+        Assert.Same(editor, _router.FocusedControl);
     }
 
-    // The wheel took the editor away. The first key that edits brings it back and is the editor's; the page hears it once.
     [Fact]
-    public void A_key_that_edits_brings_the_editor_back_after_a_scroll()
+    public void An_editor_out_of_view_shows_nothing_and_comes_back_as_it_was()
+    {
+        _web.Load("<input id=t value=abcd style='display: block'><div style='height: 3000px'></div>");
+        Focus("#t");
+        TextBox editor = Editor!;
+        editor.Select(1, 2);
+
+        _web.Wheel((10, 200), -120);
+
+        Assert.Same(editor, Editor);
+        Assert.Equal((0f, false), (editor.Opacity, editor.IsHitTestVisible));
+        Assert.Same(editor, _router.FocusedControl);
+        Assert.Equal((1, 3), (_web.Page.FocusedField!.SelectionStart, _web.Page.FocusedField.SelectionEnd));
+
+        _web.Wheel((10, 200), 120);
+
+        Assert.Same(editor, Editor);
+        Assert.Equal((1f, true), (editor.Opacity, editor.IsHitTestVisible));
+        Assert.Same(editor, _router.FocusedControl);
+        Assert.Equal((1, 3), editor.SelectedRange);
+    }
+
+    // The keys go on to the hidden editor, whose edits, and an input method's first key, bring its field into view.
+    [Theory]
+    [InlineData("key")]
+    [InlineData("edit")]
+    [InlineData("compose")]
+    public void What_is_typed_into_a_hidden_editor_brings_its_field_into_view(string how)
     {
         _web.Load(
             "<input id=t value=ab><div style='height: 3000px'></div><script>let keys = '';"
                 + "addEventListener('keydown', e => keys += e.key + ' ');</script>"
         );
         Focus("#t");
+        TextBox editor = Editor!;
         _web.Wheel((10, 200), -1200);
-        Assert.Null(Editor);
+        Assert.Equal(0, editor.Opacity);
 
-        Assert.True(_web.Key(VkBack));
+        if (how == "edit")
+            editor.SimulateTypedTextForTest("abc");
+        else
+            Assert.False(editor.OfferKeyToHost(how == "key" ? VkBack : VkProcessKey));
+        _web.Settle();
 
-        Assert.Same(Editor, _router.FocusedControl);
+        Assert.Same(editor, Editor);
+        Assert.Equal(1, editor.Opacity);
         Assert.InRange(_web.View.BoxOf("#t")!.Value.Y, 0, 300);
-        Assert.Equal("ab", _web.Page.FocusedField!.Value);
-        Assert.Equal("Backspace ", Script("keys"));
+        Assert.Equal(how == "edit" ? "abc" : "ab", _web.Page.FocusedField!.Value);
+        Assert.Equal(how == "key" ? "Backspace " : "", Script("keys"));
     }
 
-    // The page keeps what the closed editor had selected, and does not draw it. A password is never copied.
-    [Theory]
-    [InlineData((int)'C', "text", "ab")]
-    [InlineData(VkInsert, "text", "ab")]
-    [InlineData((int)'C', "password", "")]
-    public void A_copy_after_a_scroll_takes_what_is_selected_in_the_field(int key, string type, string copied)
+    // A press on the part of the field that still shows is the page's, which brings the editor back at its caret.
+    [Fact]
+    public void A_press_on_a_field_partly_in_view_shows_its_editor_again()
     {
-        _web.Load($"<input id=t type={type} value=abc><div style='height: 3000px'></div>");
+        _web.Load("<input id=t value=abcd style='display: block; height: 100px'><div style='height: 3000px'></div>");
         Focus("#t");
-        Editor!.Select(0, 2);
+        TextBox editor = Editor!;
+        _web.Wheel((10, 200), -120);
+        Assert.Equal(0, editor.Opacity);
+
+        _web.Click((10, 20));
+
+        Assert.Same(editor, Editor);
+        Assert.Equal(1, editor.Opacity);
+        Assert.Same(editor, _router.FocusedControl);
+    }
+
+    [Fact]
+    public void Zoom_and_resize_hide_the_editor_and_show_it_again()
+    {
+        _web.Load("<div style='height: 200px'></div><input id=t style='display: block'><div style='height: 3000px'></div>");
+        Focus("#t");
+        TextBox editor = Editor!;
+
+        _web.View.ArrangeOverride(new Rectangle(0, 0, 400, 150));
+        Assert.Equal(0, editor.Opacity);
+        _web.View.ArrangeOverride(new Rectangle(0, 0, 400, 300));
+        Assert.Equal(1, editor.Opacity);
+
+        _web.View.Zoom = 2;
+        Assert.Equal(0, editor.Opacity);
+        _web.View.Zoom = 1;
+        Assert.Equal(1, editor.Opacity);
+        Assert.Same(editor, Editor);
+        Assert.Same(editor, _router.FocusedControl);
+    }
+
+    [Fact]
+    public void An_editor_that_follows_its_field_leaves_the_focus_elsewhere()
+    {
+        _web.Load("<div style='height: 100px'></div><input id=t><div style='height: 3000px'></div>");
+        Focus("#t");
+        _router.SetFocus(_after);
+
+        _web.Wheel((10, 200), -120);
+        Assert.Same(_after, _router.FocusedControl);
         _web.Wheel((10, 200), -1200);
-        Assert.Null(Editor);
-
-        _web.Key(key, WebModifiers.Control);
-
-        Assert.Null(Editor);
-        Assert.Equal(copied, string.Concat(_web.Copied));
+        _web.Wheel((10, 200), 1320);
+        Assert.Same(_after, _router.FocusedControl);
+        Assert.Equal(1, Editor!.Opacity);
     }
 
     // The message loop takes Ctrl+A before the EDIT sees it.
@@ -235,7 +307,7 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Assert.Equal("", _web.View.SelectedText);
     }
 
-    // Scripts read what the user selected: at the next key or press in the editor and once it is gone.
+    // Scripts read what the user selected: at the next key or press in the editor and once it is hidden or gone.
     [Fact]
     public void What_the_user_selects_in_the_editor_is_the_field_s()
     {
@@ -263,7 +335,7 @@ public sealed class WebViewFieldEditorTests : IDisposable
 
         editor.Select(3, 1);
         _web.Wheel((10, 200), -120);
-        Assert.Null(Editor);
+        Assert.Equal(0, editor.Opacity);
         Assert.Equal("3 4", Script("at()"));
     }
 
