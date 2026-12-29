@@ -287,7 +287,7 @@ internal sealed class MatroskaWriter : MediaWriter
         for (int i = 1; i < count; i++)
         {
             long real = MediaTimeBase.Scale(starts[i] - starts[0], own.TimeBase, s_nanosecond);
-            if (Math.Abs(real - i * frame) > UnitNanoseconds)
+            if (real - i * frame is < -UnitNanoseconds or > UnitNanoseconds)
                 return 0;
         }
 
@@ -399,7 +399,7 @@ internal sealed class MatroskaWriter : MediaWriter
             || (isVideoKey && _cluster.Length > 0)
             || (isLead && time - _clusterTime >= MostClusterUnits)
             || _cluster.Length >= MostClusterBytes
-            || Math.Abs(time - _clusterTime) > FarthestFromCluster
+            || time - _clusterTime is < -FarthestFromCluster or > FarthestFromCluster
         )
         {
             EndCluster();
@@ -424,7 +424,7 @@ internal sealed class MatroskaWriter : MediaWriter
         Span<byte> relative = stackalloc byte[2];
         BinaryPrimitives.WriteInt16BigEndian(relative, (short)(time - _clusterTime));
         block.Raw(relative);
-        bool isLong = track.Kind == MediaKind.Text || (duration > 0 && Math.Abs(duration - usual) > 1);
+        bool isLong = track.Kind == MediaKind.Text || (duration > 0 && duration - usual is < -1 or > 1);
         // Rounded times seem to cut a little off where nothing is.
         bool isExact = packet.Cut > 0 || track.HasExactTimes || track.TimeBase == MediaTimeBase.PerSecond(track.SampleRate),
             isCut = cut > (isExact ? 0 : UnitNanoseconds);

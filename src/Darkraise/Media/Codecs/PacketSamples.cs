@@ -46,9 +46,14 @@ internal sealed class SampleClock(MediaTrack track)
             samples = _samples.Of(packet.Data.Span);
         if (packet.Cut > 0 && samples > 0)
             duration = Math.Max(samples - MediaTimeBase.Scale(packet.Cut, MediaTimeBase.PerSecond(1_000_000_000), _own), 0);
-        if (_next is { } next && Math.Abs(time - next) <= most)
+        // Not Math.Abs: times that cannot be end at the smallest number, which has no opposite.
+        if (_next is { } next && time - next >= -most && time - next <= most)
             time = next;
-        if (samples > 0 && packet.Cut == 0 && (duration == 0 && !track.HasExactTimes || Math.Abs(duration - samples) <= most))
+        if (
+            samples > 0
+            && packet.Cut == 0
+            && (duration == 0 && !track.HasExactTimes || duration - samples >= -most && duration - samples <= most)
+        )
             duration = samples;
         _next = time + (samples > 0 ? samples : duration);
         return (time, duration);
