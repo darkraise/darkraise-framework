@@ -1346,6 +1346,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Thumbnails of photographs taken sideways stand upright, and thumbnails kept from before are drawn again.
 - The NuGet packages carry `THIRD-PARTY-NOTICES.md`, the licence texts of the code they contain.
 - An Ogg file made of nothing but starts of pages is refused as damaged and no longer keeps a core busy.
+- A damaged Ogg Vorbis stream no longer gives samples that are not numbers.
 - Ogg Vorbis files whose last page has no packet, as `VorbisEncoder` writes them, lost up to a block of samples at the start.
 - Icons: the profile, EXIF and text of a PNG image inside an icon are no longer read, since an icon reports none of them,
   and each image is decoded under what the images before it left of `DecodeLimits.MaxDecompressedBytes`.

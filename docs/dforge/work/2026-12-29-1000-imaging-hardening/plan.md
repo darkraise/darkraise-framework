@@ -21,6 +21,17 @@
 - Guards that only the whole suite reaches had fallen behind the stack: six in the first full run of the push set.
 - `RawPreviews.Draw` measured every distinct preview of a raw file, up to 61 of them, each with as much packed metadata as a file may hold; it looks at the first sixteen now. The wrap of WebP's animation time needed nothing: only differences are used, and those are right across it.
 - Fuzzing: a damaged Vorbis stream gave samples that are no numbers (`sound-decode`), and an Ogg or FLAC file behind two ID3 tags was taken for MP3 (`audio-tags`).
+- Fuzzing, the other eight of ten findings in 68 targets:
+  - `media-read`: MP4 files with impossible times threw an undocumented exception;
+  - `office-read`, `book-read`: titles that a written file could not give back, those of only spaces among them;
+  - `font-subset`: glyphs without a side bearing in the font moved sideways in the subset;
+  - `pdf-draw`: the squares that curved patches are cut into were not counted against a limit;
+  - `graphics-canvas`: a dashed line drawn in bands differed from the same line drawn at once;
+  - `vorbis-decode`: in a chained Ogg file with a damaged page, a seek gave other sound than playing. Such a file is read once in
+    full when it is opened now, and the limit of tracks holds for each of its parts;
+  - `pdf-signature`: only the check was too strict, for files that had to be repaired.
+- The corpora of the campaigns are not committed, because each unit in them would be a test that runs with every push. The ledgers and the
+  files that failed are.
 - The floors of the test counts in the workflows were far below the real ones; raised.
 
 ## Checks
@@ -30,10 +41,11 @@ Linux x64. The full push set by `tools/gates/local_run.py`; missing tools (`pkg-
 | Check | Result |
 |---|---|
 | Tests of the core as a native program, without the files of Git LFS | 8,107, of which 14 failed for want of those files |
-| Push set at `83ebf27a21` | running |
-| Strict builds, before the last three fixes | .NET 10, and .NET 11 for six projects |
+| Push set at `83ebf27a21` | 19 of 25 jobs passed. The others: guards behind the stack (fixed since), missing campaigns, and a missing `psql` (`data-sample`, passed since) |
+| Sweep set at `c9675317fe`: `corpus`, `serving-memory` | `serving-memory` passed; `corpus` failed only for the missing campaigns |
+| Strict builds at `305274dad2` | .NET 10 for the core, and .NET 11 for six projects: clean |
 | Asset sweep (gate 17) over 28,592 files | no crash, no hang; 4,321 of the refused files are pointers of Git LFS, 8 others are damaged or unusual on purpose |
-| Campaigns of 68 targets | running since 2026-12-29 10:35 |
+| Campaigns of 68 targets, an hour each | 55 without a finding and still valid; 13 run again at `fdcf984a24`, because their code changed |
 
 ## Open
 
