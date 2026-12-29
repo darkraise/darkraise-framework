@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Darkraise.Documents.Office;
 using Darkraise.Documents.Office.Presentation;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using static Darkraise.Tests.Documents.Office.OfficeArchive;
 
 namespace Darkraise.Tests.Documents.Office;
@@ -217,6 +218,24 @@ public sealed class SlideShowTests
                 + "<aside>\n<p>n</p>\n</aside>\n</section>\n",
             show.ToHtml()
         );
+    }
+
+    [Fact]
+    public void Of_two_titles_only_the_first_is_read_first()
+    {
+        using var show = new SlideShow();
+        var slide = new Slide();
+        slide.Shapes.Add(new SlideText("one", SlideTextKind.Body, default));
+        slide.Shapes.Add(new SlideText("First", SlideTextKind.Title, default));
+        slide.Shapes.Add(new SlideText("two", SlideTextKind.Body, default));
+        slide.Shapes.Add(new SlideText("Second", SlideTextKind.Title, default));
+        show.Slides.Add(slide);
+        using var file = new MemoryStream();
+        show.Save(file);
+        using SlideShow copy = SlideShow.Open(ByteSource.FromMemory(file.ToArray()));
+
+        Assert.Equal(["First", "one", "two", "Second"], show.GetText().Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(show.GetText(), copy.GetText());
     }
 
     [Fact]

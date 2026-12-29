@@ -153,10 +153,14 @@ public sealed class SlideShow : IDisposable
     }
 
     /// <summary>What is read of a slide, its title first.</summary>
-    internal static IEnumerable<SlideShape> InOrder(Slide slide) =>
-        slide
+    internal static IEnumerable<SlideShape> InOrder(Slide slide)
+    {
+        // A slide has one title; what else says that it is one stays where it is, as it does when the slide is saved.
+        SlideShape? title = slide.Shapes.FirstOrDefault(shape => shape is SlideText { Kind: SlideTextKind.Title });
+        return slide
             .Shapes.Where(shape => shape is not SlideText { Kind: SlideTextKind.Footer })
-            .OrderBy(shape => shape is SlideText { Kind: SlideTextKind.Title } ? 0 : 1);
+            .OrderBy(shape => ReferenceEquals(shape, title) ? 0 : 1);
+    }
 
     /// <summary>
     /// Writes the slides as the HTML of a page's body, a <c>section</c> with the id <c>slide-1</c> and so on for each, with the
