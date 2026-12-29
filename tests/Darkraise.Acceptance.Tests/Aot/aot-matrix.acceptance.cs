@@ -1409,6 +1409,7 @@ public sealed class AotMatrixAcceptanceTests
             ["Imaging/Codecs/Heic/Hevc/Bitstream"] = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)",
             ["Imaging/Codecs/Heic/Hevc/Entropy"] = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)",
             ["Imaging/Codecs/Heic/Hevc/Filters"] = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)",
+            ["Imaging/Codecs/Heic/Hevc/Inter"] = "the motion of HEVC as video: the native check Video/Hevc decodes through it",
             ["Imaging/Codecs/Heic/Hevc/Intra"] = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)",
             ["Imaging/Codecs/Heic/Hevc/Syntax"] = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)",
             ["Imaging/Codecs/Heic/Hevc/Transform"] = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)",
