@@ -103,7 +103,7 @@ public sealed class WebViewFieldRoutingTests : IDisposable
         _web.View.ReleaseKey(VkA);
         _web.Settle();
 
-        Assert.Equal(["open t", "close t"], _editor.Calls);
+        Assert.Equal(["open t", how == "blur" ? "close t" : "hide t"], _editor.Calls);
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public sealed class WebViewFieldRoutingTests : IDisposable
     // The window got the key while no editor was open: the one it opens is given it as Windows sent it, and offers it to its
     // host first, as it does each key.
     [Fact]
-    public void The_key_that_opens_the_live_editor_again_is_given_to_it_once()
+    public void The_key_that_opens_the_live_editor_is_given_to_it_once()
     {
         const int Flags = 0x0E0001;
         var given = new List<(int Key, IntPtr Flags)>();
@@ -271,8 +271,10 @@ public sealed class WebViewFieldRoutingTests : IDisposable
             given.Add((key, flags));
         };
         _web.Load("<input id=t value=ab><div style='height: 3000px'></div>" + Log);
-        Focus("#t");
         _web.Wheel((10, 200), -1200);
+        _web.Page.Dom!.Engine.Evaluate("document.querySelector('#t').focus({ preventScroll: true })");
+        _web.Settle();
+        _router.SetFocus(_web.View);
         Assert.Empty(_web.View.Children.OfType<TextBox>());
 
         _window.HandleMessageForTest(NativeConstants.WM_KEYDOWN, VkBack, Flags);
@@ -299,7 +301,7 @@ public sealed class WebViewFieldRoutingTests : IDisposable
         Assert.True(_web.Wheel(_web.Centre("#t"), -120));
 
         Assert.Equal(48, _web.View.Frame!.ScrollY);
-        Assert.Equal(["open t", "scroll t 48", "scroll t 48", "close t"], _editor.Calls);
+        Assert.Equal(["open t", "scroll t 48", "scroll t 48", "hide t"], _editor.Calls);
     }
 
     private sealed class RecordingEditor : IFieldEditorHost
@@ -312,7 +314,7 @@ public sealed class WebViewFieldRoutingTests : IDisposable
 
         public void OpenEditor(FormFieldState field, FieldEditorPlacement placement)
         {
-            Calls.Add("open " + field.Element.Id);
+            Calls.Add((placement.IsHidden ? "hide " : "open ") + field.Element.Id);
             (Field, Placement) = (field, placement);
         }
 

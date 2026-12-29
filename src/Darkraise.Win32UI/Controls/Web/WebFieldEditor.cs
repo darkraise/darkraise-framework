@@ -16,7 +16,7 @@ public sealed partial class WebView
     private Control? _editor;
     private FieldEditorPlacement? _editorAt;
 
-    // The field whose text the live editor draws in the page's place.
+    // The field whose text the live editor draws in the page's place; null while the editor is hidden.
     private HtmlElement? _edited;
 
     // Places the live editor over its field's content box, scaled by the zoom.
@@ -28,7 +28,10 @@ public sealed partial class WebView
             _editor = editor;
             Add(editor);
         }
-        (_edited, _editorAt) = (field, placement);
+        (_edited, _editorAt) = (placement.IsHidden ? null : field, placement);
+        // Not Visible: a control that is not visible loses the focus, and with it the keys, the composition and the caret.
+        editor.Opacity = placement.IsHidden ? 0 : 1;
+        editor.IsHitTestVisible = !placement.IsHidden;
         ArrangeEditor();
     }
 
@@ -76,6 +79,8 @@ public sealed partial class WebView
         (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.FocusedControl is not { } focused
         || ReferenceEquals(focused, this)
         || ReferenceEquals(focused, _editor);
+
+    private bool IsEditorHidden => _editorAt is { IsHidden: true };
 
     private void ArrangeEditor()
     {
@@ -194,6 +199,9 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
             };
         }
         TextBox box = _box!;
+        // The page draws the field while the editor is hidden, and a script may read what is selected in it.
+        if (placement.IsHidden)
+            TellSelection();
         (int Start, int End) selection = (field.SelectionStart, field.SelectionEnd);
         bool replaces = opened || box.Text != field.Value;
         bool selects = replaces || selection != _taken;
@@ -212,7 +220,8 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
             _syncing = false;
         }
         // Asked first: an editor this one takes the place of loses the focus to the view.
-        bool takesFocus = view.HoldsFocus;
+        // One that only follows its field takes no keyboard from another window.
+        bool takesFocus = opened ? view.HoldsFocus : view.IsFocused;
         view.AttachEditor(box, field.Element, placement);
         // A row of the editor is a line of the page.
         _line = Math.Max(1, placement.LineHeight);

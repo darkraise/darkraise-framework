@@ -216,15 +216,21 @@ The control of a hovered or pressed label is hovered or `:active` with it.
 - **Field editor.** With `WebPageOptions.FieldEditor`, the page asks the host to lay an editor over the focused text
   field once it is painted and on top (`OpenEditor` with its content box, that of a single line without its `text-indent`,
   and with its font, colours, `text-align`, `letter-spacing` and `text-transform`), and to remove it when the field loses
-  focus, scrolls away or is covered; it opens again on the next click, focus or key that edits. A field that a transform
-  scales or turns gets no editor: the page draws and edits it itself. `OpenEditor` comes again for
-  the same field when a layout moved it or a script changed its value, selection or scroll offset (`ScrollY`); the editor
-  tells the page how far it scrolled a text area's text itself (`SetFieldScroll`). It gives each key to
-  `DispatchKey` before it acts on it: the page keeps Tab, Escape and a single line's Enter, and leaves the rest to it. So
-  with a press, through `DispatchPointer`: the editor places its caret and selects only when `PressedField` is its field
-  afterwards, which is null for a press a script cancelled. It reports an edit with its caret (`SetFieldValue`).
-  `OpenOptions` asks the host to show a select's options, on a click, Enter, Space or Alt with an arrow that no script
-  refused.
+  focus. `OpenEditor` comes again for the same field when a scroll, a layout or a zoom moved it, with the same update as the
+  frame that shows it there, or a script changed its value, selection or scroll offset (`ScrollY`). While the field's border
+  box is not wholly inside the viewport and every clip around it, or something lies over the middle or a corner of its
+  content box, `IsHidden` is set (a corner that a radius rounds off is not looked at): the page draws the field, and the
+  editor shows nothing and keeps the keyboard, its caret and its undo. A cover that touches only an edge between corners
+  is not seen. A field that cannot be wholly in view, as one longer than the viewport, has its editor where the user
+  went to it or edited it, until it moves. A key that edits, an edit the editor reports or `ShowEditedField` (an input
+  method's first key) brings a hidden field into view; what an undo takes back does not, as in Chrome. PageUp and
+  PageDown scroll the page from a single line. A field that a transform scales or turns gets no editor: the page draws
+  and edits it itself. The editor tells the page how far it scrolled a text area's text itself (`SetFieldScroll`). It
+  gives each key to `DispatchKey` before it acts on it: the page keeps Tab, Escape and a single line's Enter, and leaves
+  the rest to it. So with a press, through `DispatchPointer`: the editor places its caret and selects only when
+  `PressedField` is its field afterwards, which is null for a press a script cancelled. It reports an edit with its
+  caret (`SetFieldValue`). `OpenOptions` asks the host to show a select's options, on a click, Enter, Space or Alt with
+  an arrow that no script refused.
 
 ## Scripts
 
