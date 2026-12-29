@@ -93,7 +93,8 @@ internal sealed class DWriteTextMeasurer
 
     internal static (float Width, float Height) MeasuredSize(int result, in DWRITE_TEXT_METRICS metrics)
     {
-        Marshal.ThrowExceptionForHR(result);
+        // DirectWrite sets no error object; -1 keeps .NET from reporting an older one of this thread in its place.
+        Marshal.ThrowExceptionForHR(result, -1);
         LayoutCreatedForTest?.Invoke();
         return (metrics.WidthIncludingTrailingWhitespace, metrics.Height);
     }
