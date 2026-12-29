@@ -13,8 +13,8 @@ public sealed partial class WebPage
     private FormFieldState? _editorOpen;
     private FieldEditorPlacement? _editorPlacement;
 
-    // Whether the user went to the field or edited it since its editor was placed: a field that is not wholly in view, such as
-    // a text area longer than the viewport, then has its editor too, as long as a part of it shows.
+    // Whether the user went to the field or edited it since the last frame: a field that is not wholly in view, such as a text
+    // area longer than the viewport, then has its editor too, when a part of it shows.
     private bool _editorAsked;
 
     // What the editor was placed in, and whether the field changed behind it since.
@@ -91,6 +91,8 @@ public sealed partial class WebPage
         FormFieldItem? item = frame.Items.OfType<FormFieldItem>().FirstOrDefault(i => i.Element == field.Element);
         if (item is null || EditorBounds(item) is not { } bounds || !Shows(frame, field, bounds, out bool whole))
         {
+            // The scroll that was to show it is over: what a later one shows is for the whole field to say.
+            _editorAsked = false;
             if (isOpen)
                 HideEditor(editor, field, frame);
             return;
@@ -131,9 +133,10 @@ public sealed partial class WebPage
             return true;
         if (!frame.ShowsMiddle(field.Element, bounds))
             return false;
-        if (_editorOpen != field || _editorAsked)
+        if (_editorAsked)
             return true;
-        return !IsEditorHidden
+        return _editorOpen == field
+            && !IsEditorHidden
             && _editorFrame is { } last
             && (last.Width, last.Height) == (frame.Width, frame.Height)
             && (bounds.X, bounds.Y) == (_editorField.X, _editorField.Y)

@@ -268,4 +268,19 @@ public sealed class WebEditorPlacementTests
             Assert.Equal("hide t", Scroll(page, editor, 2));
         }
     }
+
+    [Fact]
+    public void A_field_focused_out_of_view_has_no_editor_before_the_whole_of_it_shows()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + Field + "<script>0</script>", Options(editor));
+        using WebPage opened = page;
+        page.ScrollBy(0, 1000);
+        page.Update();
+        page.Dom!.Engine.Evaluate("document.querySelector('#t').focus({ preventScroll: true })");
+        page.Update();
+
+        Assert.Equal("", Scroll(page, editor, -895));
+        Assert.Equal("open t", Scroll(page, editor, -10));
+    }
 }
