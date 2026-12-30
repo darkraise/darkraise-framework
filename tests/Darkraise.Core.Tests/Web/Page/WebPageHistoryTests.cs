@@ -480,6 +480,23 @@ public sealed class WebPageHistoryTests
         Assert.Equal("|", page.Eval("[...document.querySelectorAll('input')].map(i => i.value).join('|')"));
     }
 
+    [Theory]
+    [InlineData("p.type = 'password'")]
+    [InlineData("p.type = 'password'; p.type = 'text'")]
+    [InlineData("p.setAttribute('autocomplete', 'off')")]
+    [InlineData("p.type = 'file'")]
+    public void A_field_that_is_not_kept_does_not_move_the_others(string script)
+    {
+        FakeNetwork network = Site().Html("https://site.test/form", "<input name=x id=p><input name=x id=q><script>0</script>");
+        using NetworkPage page = network.Open("https://site.test/form");
+        page.View.SetFieldValue(page.View.FieldOf("#p")!, "secret");
+        page.View.SetFieldValue(page.View.FieldOf("#q")!, "card");
+        page.Run(script);
+        page.Load(To("/a"));
+        page.Go(-1);
+        Assert.Equal("|card", page.Eval("p.value + '|' + q.value"));
+    }
+
     [Fact]
     public void Every_cache_control_header_can_forbid_to_keep_fields()
     {

@@ -10,7 +10,7 @@ namespace Darkraise.Web;
 /// <param name="Chosen">The places of a select's chosen options; null while they are the markup's.</param>
 internal sealed record KeptField(string? Value, bool? IsChecked, int[]? Chosen);
 
-/// <summary>Names a field of a document as long as its markup stays: the how manieth it is of its type and name.</summary>
+/// <summary>Names a field of a document as long as its markup stays: the how manieth it is of its name.</summary>
 internal readonly record struct KeptFieldKey(string Type, string Name, int Index)
 {
     public long Bytes => 2L * (Type.Length + Name.Length) + 64;
@@ -95,11 +95,15 @@ public sealed partial class WebPage
 
     private static IEnumerable<(KeptFieldKey Key, HtmlElement Element)> KeptFieldsOf(HtmlDocument document)
     {
-        var counts = new Dictionary<(string, string), int>();
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (HtmlElement element in document.DescendantElements())
         {
             if (element.LocalName is not ("input" or "textarea" or "select"))
                 continue;
+            // Those that are left out count too, and whatever their type is: a script may give a field another one, which the
+            // field of the markup that comes back does not have yet.
+            string name = element.GetAttributeValue("name") ?? "";
+            int index = CollectionsMarshal.GetValueRefOrAddDefault(counts, name, out _)++;
             string type = element.LocalName == "input" ? DomBindings.InputType(element) : element.LocalName;
             if (
                 type is "password" or "file"
@@ -108,9 +112,7 @@ public sealed partial class WebPage
                 || DomBindings.FormOf(element) is { } form && IsOff(form)
             )
                 continue;
-            string name = element.GetAttributeValue("name") ?? "";
-            ref int count = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, (type, name), out _);
-            yield return (new KeptFieldKey(type, name, count++), element);
+            yield return (new KeptFieldKey(type, name, index), element);
         }
     }
 
