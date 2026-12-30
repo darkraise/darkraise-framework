@@ -64,14 +64,16 @@ background thread indefinitely.
 
 With `WebPageOptions.Network` set, a local page takes its files from web servers too, as in Chrome, and `PageIdentity` holds
 what every kind of page starts its addresses from: its own address or folder, or its first `<base href>`, also when a script
-changes that. A page of a web server reads nothing of this computer: a `file:` reference is refused, and its loader is asked
-for `data:` alone. `PageFiles` reads the parts of a page: each web address is asked for once, 24 at a time and at most 16 of
-them for anything but style sheets and scripts, which go first; answers are kept, up to a quarter of
-`WebLimits.ImageMemoryBudget`, so that an image is decoded from the bytes its size was read from. A part that failed is
-asked for again only when a script names it after the page has loaded. Style sheets must be `text/css` (in quirks mode any type
+changes that. Without a network a base on the web is passed over, so that a page saved with one finds its files. An image and a
+linked style sheet start from what that was when a script or the markup named them. A page of a web server reads nothing of this computer: a `file:` reference is refused, and its loader is asked
+for `data:` alone. `PageFiles` reads the parts of a page: while it loads each web address is asked for once, 24 at a time and at
+most 16 of them for anything but style sheets and scripts, which go first. An image's bytes are kept until its pixels are read
+from them, up to `WebLimits.ImageMemoryBudget`, and after that up to a quarter of it. Once the page has loaded, a script that is
+named again and a part that failed are asked for again. A style sheet asks for its parts in its own name: the referrer is its
+address, by its own `Referrer-Policy`. Style sheets must be `text/css` (in quirks mode any type
 from the page's own origin), scripts must not be an image, a sound, a video or CSV, and under `nosniff` must say that they are
-scripts. The page's `onerror` hears of an error in a script of another origin as `Script error.` alone, while the report has it
-whole. Neither counts with a status that is an error, while an image does. The text of a sheet or script is in the encoding
+scripts. The page's `onerror` hears of an error in a script of another origin, also one that an own address led to, as `Script error.`
+alone, while the report has it whole. Neither counts with a status that is an error, while an image does. The text of a sheet or script is in the encoding
 its server names, else in the document's. References in a sheet start from the address that answered.
 
 ## Navigation
@@ -82,17 +84,22 @@ the HTML parser), text, JSON, scripts, style sheets and XML as plain text, and a
 with `ResourceFailure.Download` and leaves the unread answer in `WebLoadResult.Download`, which the host saves and disposes.
 204, 205 and an error without a body show nothing: `ResourceFailure.Network` with `NetworkFailure.None` and the status. An
 error with a body is a page. The page shown stays until the new one is there. The encoding is that of the byte order mark, the
-server, a `meta` within the first 1,024 bytes, else UTF-8. `Address` and `Origin` say what is shown. An address that differs from
+server, a `meta` within the first 1,024 bytes or the head (`DeclaredCharset`), else UTF-8 where the bytes are that and
+windows-1252 where not, by the names of the Encoding standard (`PageText`). `Address` and `Origin` say what is shown. An address that differs from
 it in the fragment alone scrolls.
 
 A page never loads another by itself: `NavigationRequested` gives the host a `WebNavigation` with the initiator and the
 referrer, and the host passes it to `LoadAsync`. The referrer follows `Referrer-Policy`, `meta name=referrer`,
-`referrerpolicy` of links, scripts and images, and `rel=noreferrer`; the network cuts it once more, so that `unsafe-url` and
+`referrerpolicy` of links, `link` elements, scripts and images, and `rel=noreferrer`; the network cuts it once more, so that `unsafe-url` and
 `no-referrer-when-downgrade` act as the default does. A link with `download` to the page's own origin gives a navigation with a
 `DownloadName`, whose load always ends with a file to save. With a network, `target` and `<base target>` ask
 for a new window, a script leaves the page without the user's doing (a new window still needs it), and `<meta
 http-equiv=refresh>` and the `Refresh` header lead on when they are due, through `NextWake`. `ReplacesEntry` is set for
-`location.replace`, a refresh, a reload, a link to the page's own address and a script's navigation before the page has loaded.
+`location.replace`, a refresh within a second, a reload, a link to the page's own address and a script's navigation before the page has loaded.
+
+What the user began goes first, as in Chrome: while such a load is under way (one without an initiator, or one that a click or a
+key press led to), a script's navigation, form or step in the history and a refresh lead nowhere, unless the user has done
+something on the page since. A scheme of one letter is a drive to the system, and is refused as a local file is.
 
 ### History
 
@@ -102,8 +109,13 @@ script's `history.back()` into another document raises `NavigationRequested` wit
 document shown needs no load: `popstate` and `hashchange` tell of it. Any other loads its document with the network's kept
 answer (`PreferKept`) and brings back `history.state`, unless `scrollRestoration` is `manual` the scroll position, and the
 fragment as `:target`; a page that its scripts make longer is scrolled on until it has loaded or something else scrolls it.
-What a script gave an entry is kept as data (`ClonedData`), because the engine that made it is gone by then. Fields, and the
-scroll positions of boxes in the page, are not brought back.
+What a script gave an entry is kept as data (`ClonedData`), because the engine that made it is gone by then. Fields have what
+they were left with before the scripts run (`WebPage.KeptFields.cs`), but for passwords, `autocomplete=off` and pages with
+`Cache-Control: no-store`. The scroll positions of boxes in the page are not brought back, as in Chrome without its page cache.
+
+`BackOffset` and `ForwardOffset` are what a Back and a Forward button give `GoAsync`: they pass over entries that a page left by
+itself, by a script or a refresh, before the user did anything on it, so that no page can hold the user. `GoAsync` with another
+number and a script's `history.back()` go exactly where they say.
 
 - The same address again takes the place of its entry; with `Revalidate` or `Reload` it is a reload, which keeps the entry with
   its state and place, as `location.reload()` does.
@@ -111,7 +123,7 @@ scroll positions of boxes in the page, are not brought back.
   cancelled. A redirect to a GET (`NetworkResponse.Method`) ends that.
 - A load that failed has an entry, and the page before is one step back; a file to save, an answer without content and a load
   that was stopped have none.
-- Forms, states and markup are kept up to `WebLimits.MaxResourceBytes` together: past it the farthest entries lose theirs, and
+- Forms, fields, states and markup are kept up to `WebLimits.MaxResourceBytes` together: past it the farthest entries lose theirs, and
   such a form or markup is not loaded again.
 - Without a network a script sees the entries of its own document and cannot leave it; the host goes anywhere.
 
@@ -125,7 +137,7 @@ has arrived the page shown stays and the task is cancelled; after that the page 
 
 With a network, an `img` with `loading=lazy` is read once its box comes within 1,250 px of the viewport, and the load does not
 wait for it. With a network, `srcset`, `sizes` and the `source` elements of a `picture` choose the file for the window's width and pixel
-ratio when the image is asked for (`ImageCandidates`); a later resize does not choose again. Without one the `src` is
+ratio (`ImageCandidates`), again when the window changes: the file before is shown until the new one's size is known. Without one the `src` is
 shown, because a page saved to disk has only that beside it.
 
 `WebPage.Images` (a `WebImageStore`) holds the page's images. While the page loads, each `img` and `input type=image`

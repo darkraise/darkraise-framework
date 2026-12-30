@@ -205,6 +205,7 @@ public sealed partial class WebPage
         load.Identity.ReferrerPolicy = document.ReferrerPolicy;
         load.Result = document.Result;
         load.Refresh = document.Refresh;
+        load.IsUnkept = document.IsUnkept;
         load.ContentType = file.MediaType ?? "text/html";
         load.IsImage = document.Kind == DocumentKind.Image;
         if (load.IsImage)

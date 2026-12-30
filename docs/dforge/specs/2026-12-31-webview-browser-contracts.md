@@ -81,7 +81,8 @@ and raise nothing, unless a click or a key press since then led to it. A page's 
   frame. `StopLoading()` ends a load: before the document is there the old page stays, after it the page keeps what it has.
 - In phase 1 a page appears when its style sheets, scripts and image headers are there or have failed, as today; the
   network's time limits bound the wait. Phase 3 shows it as soon as there is something to show.
-- Every file is asked for once a load. An image's encoded bytes are kept for its decode, which today reads the file again.
+- Every file is asked for once while a page loads. An image's encoded bytes are kept for its decode, which today reads the file
+  again. Once the page has loaded, a script that is named again goes to the network, whose cache follows `Cache-Control`.
 - Nothing waits for the network on the owner thread or blocks a thread of the pool while it waits.
 
 ## Phase 1: who writes where

@@ -18,10 +18,16 @@ internal sealed class HistoryDocument
     /// <summary>Gets whether the markup was given up for the sake of memory, for every entry of the document.</summary>
     public bool IsSpent { get; private set; }
 
-    public long Bytes => 2L * (Markup?.Html.Length ?? 0);
+    /// <summary>Gets or sets what its form fields were left with.</summary>
+    public Dictionary<KeptFieldKey, KeptField> Fields { get; set; } = [];
+
+    public long Bytes =>
+        2L * (Markup?.Html.Length ?? 0)
+        + Fields.Sum(kept => kept.Key.Bytes + 2L * (kept.Value.Value?.Length ?? 0) + 4L * (kept.Value.Chosen?.Length ?? 0));
 
     public void Spend()
     {
+        Fields = [];
         IsSpent |= Markup is not null;
         Markup = null;
     }

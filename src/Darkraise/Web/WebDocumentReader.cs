@@ -26,6 +26,9 @@ internal sealed record WebDocument(WebLoadResult Result, PageFile? File = null, 
     /// <summary>Gets the <c>Refresh</c> header, or null.</summary>
     public string? Refresh { get; init; }
 
+    /// <summary>Gets whether the server forbids to keep the page (<c>Cache-Control: no-store</c>).</summary>
+    public bool IsUnkept { get; init; }
+
     /// <summary>Gets what the server says the page may tell of its address.</summary>
     public ReferrerPolicy ReferrerPolicy { get; init; }
 
@@ -140,6 +143,7 @@ internal static class WebDocumentReader
             {
                 IsLocalNetwork = response.IsLocalNetwork,
                 Refresh = response.Header("Refresh"),
+                IsUnkept = response.Header("Cache-Control")?.Contains("no-store", StringComparison.OrdinalIgnoreCase) == true,
                 ReferrerPolicy = ReferrerPolicies.OfHeader(response.Header("Referrer-Policy")) ?? default,
                 Method = response.Method,
             };

@@ -451,7 +451,10 @@ public sealed partial class WebPage : IDisposable
         if (_current is { } page)
         {
             if (!_disposed)
+            {
                 LeaveEntry(page);
+                KeepFields(page);
+            }
             _current = null;
             // A script that is running finds the page gone; what it still holds of it is closed once it ends.
             if (IsBusy)
@@ -671,6 +674,7 @@ public sealed partial class WebPage : IDisposable
         if (before is not null)
         {
             LeaveEntry(before);
+            KeepFields(before);
             before.Close();
         }
         HistoryEntry entry = load.Entry;
@@ -691,6 +695,8 @@ public sealed partial class WebPage : IDisposable
         _stoppedUnpainted = _isPart = false;
         _scrollX = _scrollY = 0;
         ResetInteraction(load);
+        if (load.GoesTo)
+            RestoreFields(load);
         _layoutDirty = true;
         if (load.IsImage)
             NameImage(load);
@@ -957,6 +963,9 @@ public sealed partial class WebPage : IDisposable
         internal string ContentType { get; set; } = "text/html";
 
         internal bool IsImage { get; set; }
+
+        // The server forbids to keep anything of the page.
+        internal bool IsUnkept { get; set; }
 
         // The Refresh header of the server's answer.
         internal string? Refresh { get; set; }

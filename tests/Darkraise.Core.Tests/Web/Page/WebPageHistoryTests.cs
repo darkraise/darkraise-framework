@@ -299,4 +299,54 @@ public sealed class WebPageHistoryTests
         Assert.False(history.Current!.IsSpent);
         Assert.True(history.Entries.Sum(entry => entry.Bytes) <= 1000);
     }
+
+    private const string Fields = """
+        <form><input name=t value=m><input name=t><textarea name=a>x</textarea><input type=password name=p>
+        <input name=off autocomplete=off><input type=checkbox name=c checked><input type=radio name=r value=1 checked>
+        <input type=radio name=r value=2><select name=s><option>1<option>2</select><select name=m multiple><option>1<option>2<option>3</select>
+        </form>
+        """;
+
+    private const string ReadsFields = """
+        <script>
+        const read = () => [...document.querySelectorAll('input:not([type]), textarea, [type=password]')].map(f => f.value).join('|')
+          + ' ' + [...document.querySelectorAll('[type=checkbox], [type=radio]')].map(f => +f.checked).join('')
+          + ' ' + [...document.querySelectorAll('option')].map(o => +o.selected).join('');
+        document.title = read();
+        </script>
+        """;
+
+    [Theory]
+    [InlineData(false, "m|two|typed|| 001 01101")]
+    [InlineData(true, "m||x|| 110 10000")]
+    public void Fields_come_back_as_they_were_left(bool isUnkept, string expected)
+    {
+        FakeNetwork network = Site()
+            .Give(
+                "https://site.test/form",
+                "text/html",
+                Fields + ReadsFields,
+                headers: isUnkept ? [("Cache-Control", "private, no-store")] : []
+            );
+        using NetworkPage page = network.Open("https://site.test/form");
+        Assert.Equal("m||x|| 110 10000", page.View.Title);
+        page.View.SetFieldValue(page.View.FieldOf("input:nth-of-type(2)")!, "two");
+        page.View.SetFieldValue(page.View.FieldOf("textarea")!, "typed");
+        page.View.SetFieldValue(page.View.FieldOf("[type=password]")!, "secret");
+        page.View.SetFieldValue(page.View.FieldOf("[name=off]")!, "off");
+        WebInteraction.Click(page.View, "[type=checkbox]");
+        WebInteraction.Click(page.View, "[value='2']");
+        page.View.SetSelectedIndex(page.View.FieldOf("[name=s]")!, 1);
+        page.Run(
+            "document.querySelector('[name=m]').options[0].selected = true; document.querySelector('[name=m]').options[2].selected = true"
+        );
+        page.Load(To("/a"));
+
+        page.Go(-1);
+
+        // The page's scripts find them so.
+        Assert.Equal(expected, page.View.Title);
+        page.Run("document.querySelector('form').reset()");
+        Assert.Equal("m||x|| 110 10000", page.Eval("read()"));
+    }
 }
