@@ -18,6 +18,7 @@ internal sealed class PageIdentity
 
     private readonly string? _folder;
     private ReferenceBase? _base;
+    private string? _baseSource;
 
     private PageIdentity(string? folder, string address, WebOrigin origin, bool isLocalNetwork, bool hasNetwork)
     {
@@ -100,19 +101,24 @@ internal sealed class PageIdentity
     /// <summary>Gets the address to name as the referrer of what the page asks for; null for none.</summary>
     /// <param name="address">What is asked for.</param>
     /// <param name="policy">The policy of the element that asks, or null for the page's.</param>
-    public string? ReferrerTo(string address, ReferrerPolicy? policy = null)
+    /// <param name="sheet">The style sheet that names it, by where that was read from; null for the document.</param>
+    public string? ReferrerTo(string address, ReferrerPolicy? policy = null, string? sheet = null)
     {
-        if (!IsWeb)
+        WebAddress own = Own;
+        // A sheet of the web asks in its own name, and the page has no say in it.
+        if (sheet is not null && WebReference.IsWebAddress(sheet) && WebAddress.Parse(sheet, null) is { } asking)
+            (own, policy) = (asking, SheetPolicies.GetValueOrDefault(sheet));
+        else if (!IsWeb)
             return null;
-        string origin = Own.Origin + "/";
-        bool isOwn = WebAddress.Parse(address, null)?.Origin == Own.Origin;
+        string origin = own.Origin + "/";
+        bool isOwn = WebAddress.Parse(address, null)?.Origin == own.Origin;
         return (policy ?? ReferrerPolicy) switch
         {
             ReferrerPolicy.None => null,
             ReferrerPolicy.Origin => origin,
             ReferrerPolicy.SameOrigin when !isOwn => null,
             ReferrerPolicy.OriginWhenCrossOrigin when !isOwn => origin,
-            _ => WithoutUser(Own).ToString(),
+            _ => WithoutUser(own).ToString(),
         };
     }
 
@@ -129,7 +135,7 @@ internal sealed class PageIdentity
         set
         {
             field = value;
-            _base = null;
+            BaseChanged();
         }
     }
 
@@ -142,7 +148,21 @@ internal sealed class PageIdentity
     public bool HasOwnBase => Base == new ReferenceBase(_folder, Own);
 
     /// <summary>A base element came, went or names another address.</summary>
-    public void BaseChanged() => _base = null;
+    public void BaseChanged() => (_base, _baseSource) = (null, null);
+
+    /// <summary>
+    /// Gets what stands for the base now where a reference is resolved later (<see cref="Resolve"/>): a script may move the
+    /// page meanwhile. Null without a network, where no script does.
+    /// </summary>
+    public string? BaseSource =>
+        !HasNetwork
+            ? null
+            : _baseSource ??= Base.Folder is { } folder
+                ? Path.Combine(folder, "page")
+                : (BaseAddress with { Fragment = null }).WithQuery(null).ToString();
+
+    /// <summary>Gets what style sheets of web servers say that their parts may be told of them, by where they were read from.</summary>
+    public Dictionary<string, ReferrerPolicy> SheetPolicies { get; } = new(StringComparer.Ordinal);
 
     /// <summary>A script gave the page another address, without a load.</summary>
     public void MoveTo(string location, string search)
@@ -151,12 +171,14 @@ internal sealed class PageIdentity
             return;
         (Location, Search) = (location, search);
         Own = WebAddress.Parse(Address, null) ?? Own;
-        _base = null;
+        BaseChanged();
     }
 
     /// <summary>Resolves what the page refers to.</summary>
     /// <param name="reference">The reference as written.</param>
-    /// <param name="source">The style sheet it stands in, by where that was read from; null for the document.</param>
+    /// <param name="source">
+    /// The style sheet it stands in, by where that was read from, or a <see cref="BaseSource"/>; null for the document.
+    /// </param>
     public WebReference Resolve(string reference, string? source = null) =>
         WebReference.Resolve(reference, BaseOf(source), IsWeb, HasNetwork);
 

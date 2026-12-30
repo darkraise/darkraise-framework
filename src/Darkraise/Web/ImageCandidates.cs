@@ -7,7 +7,11 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Web;
 
 /// <summary>The file an image shows, and the pixels of it that are one CSS pixel; no source for an image that names none.</summary>
-internal readonly record struct ImageChoice(string? Source, float Density = 1);
+internal readonly record struct ImageChoice(string? Source, float Density = 1)
+{
+    /// <summary>Gets what the source starts from: the page's base when it was chosen (<see cref="PageIdentity.BaseSource"/>).</summary>
+    public string? From { get; init; }
+}
 
 /// <summary>
 /// Chooses among the files that an image's <c>srcset</c> and <c>sizes</c>, and the <c>source</c> elements of a
@@ -17,6 +21,9 @@ internal static class ImageCandidates
 {
     // More than any page writes; each is looked at again whenever the image is.
     private const int MaxCandidates = 256;
+
+    // Below this an image is larger than any layout is; it counts as no density, which changes no size.
+    private const double MinDensity = 1e-4;
 
     private readonly record struct Candidate(string Address, double? Width, double Density);
 
@@ -79,7 +86,7 @@ internal static class ImageCandidates
                 at++;
             break;
         }
-        return new ImageChoice(sorted[at].Address, (float)sorted[at].Density);
+        return new ImageChoice(sorted[at].Address, sorted[at].Density < MinDensity ? 0 : (float)sorted[at].Density);
     }
 
     // HTML §4.8.4.3.8: "a.png 1x, b.png 2x" or "a.png 480w, b.png 960w".

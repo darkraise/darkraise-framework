@@ -4,9 +4,10 @@ using Darkraise.Web.Networking;
 namespace Darkraise.Web;
 
 /// <summary>
-/// Reads the files a page refers to, from its network or through its resource loader. A web address is asked for once: who
-/// asks again shares the answer, also later while it is kept, as an image's is for its pixels once its size is known. Style
-/// sheets and scripts go before all else. Used on the owner thread; the network's answers come on any thread.
+/// Reads the files a page refers to, from its network or through its resource loader. While the page loads, a web address is
+/// asked for once: who asks again shares the answer. Later only an image's is kept, for its pixels: any other file is asked
+/// for again, and the network knows how long its answer stands. Style sheets and scripts go before all else. Used on the
+/// owner thread; the network's answers come on any thread.
 /// </summary>
 internal sealed class PageFiles(
     WebPageOptions options,
@@ -23,7 +24,9 @@ internal sealed class PageFiles(
     private const int MaxKept = 4096;
     private const int KeptBytes = 512;
 
+    // Of the files that nobody waits for, and of all with those whose pixels are to be read yet.
     private readonly long _maxKeptBytes = options.Limits.ImageMemoryBudget / 4;
+    private readonly long _maxHeldBytes = options.Limits.ImageMemoryBudget;
     private readonly Lock _lock = new();
 
     // Both by web address. Of the kept files the first is the one not used for the longest time.
@@ -35,7 +38,7 @@ internal sealed class PageFiles(
     private long _heldBytes;
     private int _running;
     private int _othersRunning;
-    private bool _forgetsFailures;
+    private bool _hasLoaded;
 
     // Ended and replaced when the user stops the loading, which leaves the page as it is.
     private CancellationTokenSource _reading = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -48,8 +51,11 @@ internal sealed class PageFiles(
 
     private const string Stopped = "The loading was stopped.";
 
-    private readonly record struct Kept(string Address, PageFile File)
+    private readonly record struct Kept(string Address, PageFile File, bool IsImage)
     {
+        // The image's size was read, and its pixels were not.
+        public bool IsNeeded { get; init; }
+
         public long Bytes => KeptBytes + 2L * Address.Length + File.Content.Length;
     }
 
@@ -60,6 +66,11 @@ internal sealed class PageFiles(
         public NetworkDestination Destination { get; } = destination;
 
         public string? Referrer { get; } = referrer;
+
+        public bool IsImage => Destination == NetworkDestination.Image;
+
+        // Whether the bytes are read for the last time.
+        public bool IsLast { get; init; }
 
         // Ends it once it is sent.
         public CancellationToken Ended { get; set; }
@@ -75,12 +86,16 @@ internal sealed class PageFiles(
     /// <param name="work">Makes of the file, or of why there is none, what the page needs; it must not throw.</param>
     /// <param name="done">Takes that on the owner thread, also after the page is gone.</param>
     /// <param name="referrer">What the element that names the file says of the referrer, or null.</param>
+    /// <param name="sheet">The style sheet that names the file, by where that was read from; null for the document.</param>
+    /// <param name="isLast">Whether an image is read for its pixels, after which its bytes are of less use.</param>
     public void Read<T>(
         WebReference file,
         NetworkDestination destination,
         Func<PageFile, T> work,
         Action<T> done,
-        ReferrerPolicy? referrer = null
+        ReferrerPolicy? referrer = null,
+        string? sheet = null,
+        bool isLast = false
     )
     {
         bool isCounted = _isLoading && file.Kind != WebReferenceKind.Data && destination != NetworkDestination.Document;
@@ -89,7 +104,11 @@ internal sealed class PageFiles(
         if (_isStopped)
             host.RunBackground(() => Deliver(new PageFile { Location = file.Location, Reason = Stopped }));
         else if (file.Kind == WebReferenceKind.Web && options.Network is { } network)
-            Ask(network, new Request(file.Location, destination, page.ReferrerTo(file.Location, referrer)), Deliver);
+            Ask(
+                network,
+                new Request(file.Location, destination, page.ReferrerTo(file.Location, referrer, sheet)) { IsLast = isLast },
+                Deliver
+            );
         else
             host.RunBackground(() => Deliver(PageFile.Of(file.Location, Load(file.Location))));
 
@@ -109,10 +128,10 @@ internal sealed class PageFiles(
     public void Give(string address, PageFile file)
     {
         lock (_lock)
-            Keep(address, file);
+            Keep(new Kept(address, file, IsImage: true) { IsNeeded = true });
     }
 
-    /// <summary>The page has loaded: a file that failed is asked for again when a script names it again.</summary>
+    /// <summary>The page has loaded: a file that is no image, or that failed, is asked for again when it is named again.</summary>
     public void Loaded()
     {
         _isLoading = _isStopped = false;
@@ -120,9 +139,9 @@ internal sealed class PageFiles(
         _settled.Clear();
         lock (_lock)
         {
-            _forgetsFailures = true;
+            _hasLoaded = true;
             foreach (LinkedListNode<Kept> node in _kept.Values)
-                if (node.Value.File.Reason is not null)
+                if (!node.Value.IsImage || node.Value.File.Reason is not null)
                     Drop(node);
         }
     }
@@ -199,7 +218,7 @@ internal sealed class PageFiles(
         Request? next = null;
         lock (_lock)
         {
-            if (!TryGetKept(request.Address, out kept))
+            if (!TryGetKept(request, out kept))
             {
                 if (_requests.TryGetValue(request.Address, out Request? same))
                 {
@@ -271,9 +290,9 @@ internal sealed class PageFiles(
                 && _requests.Remove(request.Address)
                 && !ended.IsCancellationRequested
                 && !token.IsCancellationRequested
-                && !(_forgetsFailures && file.Reason is not null)
+                && !(_hasLoaded && (!request.IsImage || file.Reason is not null))
             )
-                Keep(request.Address, file);
+                Keep(new Kept(request.Address, file, request.IsImage) { IsNeeded = request is { IsImage: true, IsLast: false } });
             next = Next();
         }
         if (next is not null)
@@ -281,11 +300,13 @@ internal sealed class PageFiles(
         Deliver(request, file);
     }
 
-    private bool TryGetKept(string location, [NotNullWhen(true)] out PageFile? file)
+    private bool TryGetKept(Request request, [NotNullWhen(true)] out PageFile? file)
     {
         file = null;
-        if (!_kept.TryGetValue(location, out LinkedListNode<Kept>? node))
+        if (!_kept.TryGetValue(request.Address, out LinkedListNode<Kept>? node) || _hasLoaded && !request.IsImage)
             return false;
+        if (request.IsLast)
+            node.Value = node.Value with { IsNeeded = false };
         _keptOrder.Remove(node);
         _keptOrder.AddLast(node);
         file = node.Value.File;
@@ -293,14 +314,21 @@ internal sealed class PageFiles(
     }
 
     // The file kept last stays also when it is larger than all may be together.
-    private void Keep(string address, PageFile file)
+    private void Keep(Kept kept)
     {
-        if (_kept.TryGetValue(address, out LinkedListNode<Kept>? known))
+        if (_kept.TryGetValue(kept.Address, out LinkedListNode<Kept>? known))
             Drop(known);
-        LinkedListNode<Kept> node = _keptOrder.AddLast(new Kept(address, file));
-        _kept[address] = node;
-        _heldBytes += node.Value.Bytes;
-        while (_keptOrder.Count > 1 && (_heldBytes > _maxKeptBytes || _keptOrder.Count > MaxKept))
+        LinkedListNode<Kept> node = _keptOrder.AddLast(kept);
+        _kept[kept.Address] = node;
+        _heldBytes += kept.Bytes;
+        LinkedListNode<Kept>? next = _keptOrder.First;
+        while (next is { } oldest && oldest != node && (_heldBytes > _maxKeptBytes || _keptOrder.Count > MaxKept))
+        {
+            next = oldest.Next;
+            if (!oldest.Value.IsNeeded)
+                Drop(oldest);
+        }
+        while (_keptOrder.Count > 1 && (_heldBytes > _maxHeldBytes || _keptOrder.Count > MaxKept))
             Drop(_keptOrder.First!);
     }
 

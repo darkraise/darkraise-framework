@@ -278,7 +278,14 @@ public sealed partial class StyleEngine : IDisposable
     internal int Builds { get; private set; }
 
     // Answers whether the file of a link that preloads another kind of file can be read, null while it is not known.
-    internal Func<string, string, bool?>? IsReadable { get; init; }
+    internal Func<HtmlElement, string, string?, string, bool?>? IsReadable { get; init; }
+
+    // Loads a link's sheet, by its address and what that starts from, where the loader of imported sheets is not to be asked.
+    internal Func<HtmlElement, string, string?, CssLoadedSheet?>? LoadLink { get; init; }
+
+    // What the addresses of the document start from now. A link keeps what it was when its address was given: a script may
+    // move the document since.
+    internal Func<string?>? DocumentBase { get; init; }
 
     // Told, while the rules are built, whether a link's sheet was read or not.
     internal Action<HtmlElement, bool>? LinkSettled { get; set; }
@@ -1474,7 +1481,7 @@ public sealed partial class StyleEngine : IDisposable
             Settle(element, state, loaded: true);
             return null;
         }
-        CssLoadedSheet? loaded = _loadSheet?.Invoke(href, null);
+        CssLoadedSheet? loaded = Load(element, href, state);
         if (!ReferenceEquals(loaded, CssLoadedSheet.Pending))
         {
             if (loaded is null)
@@ -1501,17 +1508,20 @@ public sealed partial class StyleEngine : IDisposable
         LinkState state = StateOf(element, seen, preloads: true);
         if (kind != "style")
         {
-            if (!state.IsSettled && IsReadable?.Invoke(href, kind) is { } isReadable)
+            if (!state.IsSettled && IsReadable?.Invoke(element, href, state.From, kind) is { } isReadable)
                 Settle(element, state, isReadable);
             return;
         }
-        CssLoadedSheet? loaded = _loadSheet?.Invoke(href, null);
+        CssLoadedSheet? loaded = Load(element, href, state);
         if (ReferenceEquals(loaded, CssLoadedSheet.Pending))
             return;
         if (loaded is null)
             AddNotLoaded(element, href);
         Settle(element, state, loaded: loaded is { HasText: true });
     }
+
+    private CssLoadedSheet? Load(HtmlElement link, string href, LinkState state) =>
+        LoadLink is { } load ? load(link, href, state.From) : _loadSheet?.Invoke(href, null);
 
     // The kind of file a link's `as` names, or "" for none that is preloaded.
     internal static string PreloadKind(HtmlElement link) =>
@@ -1526,7 +1536,7 @@ public sealed partial class StyleEngine : IDisposable
     {
         seen.Add(element);
         if (!_links.TryGetValue(element, out LinkState? state) || state.Preloads != preloads)
-            _links[element] = state = new LinkState { Preloads = preloads };
+            _links[element] = state = new LinkState { Preloads = preloads, From = DocumentBase?.Invoke() };
         return state;
     }
 
@@ -1694,7 +1704,7 @@ public sealed partial class StyleEngine : IDisposable
             _hasNewLinks = true;
             // Naming a sheet, the same one too, asks for it again.
             if (name.Equals("href", StringComparison.OrdinalIgnoreCase) && _links.TryGetValue(element, out LinkState? link))
-                link.IsSettled = false;
+                (link.IsSettled, link.From) = (false, DocumentBase?.Invoke());
         }
         string? value = element.GetAttributeValue(name);
         if (value == oldValue)
@@ -1764,6 +1774,8 @@ public sealed partial class StyleEngine : IDisposable
         internal bool IsSettled { get; set; }
 
         internal bool IsLoaded { get; set; }
+
+        internal string? From { get; set; }
     }
 
     private sealed class ElementStyle(ComputedStyle style)

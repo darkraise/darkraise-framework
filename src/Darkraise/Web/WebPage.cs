@@ -546,7 +546,9 @@ public sealed partial class WebPage : IDisposable
         load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true)
         {
             Meter = _meter,
+            LoadLink = load.LoadLink,
             IsReadable = load.IsReadable,
+            DocumentBase = () => load.Identity.BaseSource,
         };
         SetMotion(load);
         load.Images = new WebImageStore(
@@ -632,12 +634,14 @@ public sealed partial class WebPage : IDisposable
                     CssLoadedSheet? sheet = reason is null
                         ? new CssLoadedSheet(isSheet ? file.Text(encoding) : "", file.Location)
                         : null;
-                    return new SheetResult(sheet, resolved, reason, file.Failure);
+                    return new SheetResult(sheet, resolved, reason, file.Failure) { Policy = file.ReferrerPolicy };
                 },
                 result =>
                 {
                     if (!Continue(load))
                         return;
+                    if (result is { Sheet: { } read, Policy: not ReferrerPolicy.Default })
+                        identity.SheetPolicies[read.Location] = result.Policy;
                     load.Add(key, result);
                     if (load.IsReadingSheets)
                         return;
@@ -645,7 +649,9 @@ public sealed partial class WebPage : IDisposable
                         load.Styles.SheetsRead();
                     else
                         LoadSheets(load);
-                }
+                },
+                key.Policy,
+                key.IsImported ? key.Source : null
             );
         }
     }
@@ -870,11 +876,14 @@ public sealed partial class WebPage : IDisposable
         int Count
     );
 
-    // A style sheet, or a file of another kind that a link preloads, of which only whether it can be read is kept.
+    // A style sheet, or a file of another kind that a link preloads, of which only whether it can be read is kept. The source
+    // is what its address starts from: the sheet that imports it, or for a link where the document was.
     private readonly record struct SheetKey(
         string Href,
         string? Source,
-        NetworkDestination Destination = NetworkDestination.Style
+        bool IsImported,
+        NetworkDestination Destination = NetworkDestination.Style,
+        ReferrerPolicy? Policy = null
     );
 
     private sealed record SheetResult(
@@ -886,6 +895,8 @@ public sealed partial class WebPage : IDisposable
     {
         // The last build of the rules that asked for it.
         public int LastBuild { get; set; }
+
+        public ReferrerPolicy Policy { get; init; }
     }
 
     // One load: its document and styles while its sheets arrive, then the page's current one.
@@ -990,14 +1001,17 @@ public sealed partial class WebPage : IDisposable
         // What the scan found, with each element's position in the document.
         internal List<Located> Items { get; } = [];
 
-        // The style engine asks for a linked (source null) or imported sheet while it builds its rules.
-        internal CssLoadedSheet? LoadSheet(string href, string? source) => Ask(new SheetKey(href, source));
+        // The style engine asks for a linked or an imported sheet while it builds its rules.
+        internal CssLoadedSheet? LoadSheet(string href, string? source) => Ask(new SheetKey(href, source, IsImported: true));
+
+        internal CssLoadedSheet? LoadLink(HtmlElement link, string href, string? from) =>
+            Ask(new SheetKey(href, from, IsImported: false, Policy: ReferrerPolicies.OfElement(link)));
 
         // Whether the file a link preloads can be read, or null while that is not known.
-        internal bool? IsReadable(string href, string kind)
+        internal bool? IsReadable(HtmlElement link, string href, string? from, string kind)
         {
             // A font is not shown yet, so it is not asked for either.
-            if (kind == "font" && Identity.Resolve(href).Kind == WebReferenceKind.Web)
+            if (kind == "font" && Identity.Resolve(href, from).Kind == WebReferenceKind.Web)
                 return true;
             NetworkDestination destination = kind switch
             {
@@ -1005,7 +1019,9 @@ public sealed partial class WebPage : IDisposable
                 "image" => NetworkDestination.Image,
                 _ => NetworkDestination.Fetch,
             };
-            CssLoadedSheet? answer = Ask(new SheetKey(href, null, destination));
+            CssLoadedSheet? answer = Ask(
+                new SheetKey(href, from, IsImported: false, destination, ReferrerPolicies.OfElement(link))
+            );
             return ReferenceEquals(answer, CssLoadedSheet.Pending) ? null : answer is { HasText: true };
         }
 

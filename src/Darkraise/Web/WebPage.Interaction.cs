@@ -311,10 +311,14 @@ public sealed partial class WebPage
     {
         _layoutDirty = true;
         if (_loading is { Document: not null, Styles: not null } loading)
+        {
             loading.Styles.Media = Media;
+            loading.Images?.MediaChanged();
+        }
         if (_current is { } current)
         {
             current.Styles.Media = Media;
+            current.Images.MediaChanged();
             LoadSheets(current);
         }
     }

@@ -57,7 +57,7 @@ public sealed class WebPageFilesTests
             network.Requests.Skip(1),
             request =>
                 Assert.Equal(
-                    (Address, WebOrigin.Of(Address), false),
+                    (NamerOf(request.Address), WebOrigin.Of(Address), false),
                     (request.Referrer, request.Initiator!.Origin, request.Initiator.IsLocalNetwork)
                 )
         );
@@ -66,6 +66,16 @@ public sealed class WebPageFilesTests
             image => Assert.Equal(WebImageState.Shown, page.View.Images!.StateOf(image))
         );
         Assert.Empty(page.Issues);
+
+        // The style sheet that names a file, else the page.
+        static string NamerOf(string file) =>
+            file switch
+            {
+                "https://site.test/t.css" or "https://cdn.test/a/u.css" => "https://site.test/dir/s.css",
+                "https://site.test/img/b.png" => "https://site.test/t.css",
+                "https://cdn2.test/b/c.png" => "https://cdn2.test/b/u.css",
+                _ => Address,
+            };
     }
 
     [Theory]
@@ -346,5 +356,171 @@ public sealed class WebPageFilesTests
         page.Settle();
 
         Assert.Equal("Script error.||0|0|,Script error.||0|0|", page.Eval("log.join()"));
+    }
+
+    [Fact]
+    public void A_script_named_again_is_asked_for_again_once_the_page_has_loaded()
+    {
+        int calls = 0;
+        FakeNetwork network = new FakeNetwork().Give(
+            "https://site.test/poll.js",
+            asked => FakeNetwork.Answer(asked, "text/javascript", Encoding.UTF8.GetBytes($"console.log('v{++calls}')"))
+        );
+        using NetworkPage page = network.OpenHtml($"<script src=/poll.js></script><script>{AddsScript}</script>");
+        page.Run("add('/poll.js')");
+        page.Settle();
+        page.Run("add('/poll.js')");
+        page.Settle();
+
+        Assert.Equal(["v1", "v2", "v3"], page.Log);
+    }
+
+    [Fact]
+    public void Files_named_after_the_page_has_moved_are_those_of_the_new_place()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://site.test/dir/a.css", "text/css", "p { color: red }")
+            .Give("https://site.test/other/a.css", "text/css", "p { background-color: lime }")
+            .Give("https://site.test/dir/x.png", "image/png", WebImageStoreTests.Png(8, 4))
+            .Give("https://site.test/other/x.png", "image/png", WebImageStoreTests.Png(6, 2))
+            .Give("https://cdn.test/x.png", "image/png", WebImageStoreTests.Png(5, 5));
+        using NetworkPage page = network.OpenHtml(
+            "<!doctype html><link rel=stylesheet href=a.css><p>x</p><img id=one src=x.png><script>0</script>"
+        );
+        page.Settle();
+        int before = network.Requests.Count;
+
+        page.Run(
+            """
+            history.pushState(0, '', '/other/place');
+            document.body.append(one);
+            const two = new Image(); two.src = 'x.png'; document.body.append(two);
+            const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'a.css'; document.head.append(link);
+            """
+        );
+        page.Settle();
+        page.View.Update();
+
+        Assert.Equal(
+            ["https://site.test/other/a.css", "https://site.test/other/x.png"],
+            network.Asked.Skip(before).Order(StringComparer.Ordinal)
+        );
+        Assert.Equal("8 6", page.Eval("one.naturalWidth + ' ' + two.naturalWidth"));
+        Assert.Equal(
+            "https://site.test/dir/x.png https://site.test/other/x.png",
+            page.Eval("one.currentSrc + ' ' + two.currentSrc")
+        );
+        Assert.Equal(
+            ("rgb(255, 0, 0)", "rgb(0, 255, 0)"),
+            (WebInteraction.Computed(page.View, "p", "color"), WebInteraction.Computed(page.View, "p", "background-color"))
+        );
+
+        page.Run(
+            "const base = document.createElement('base'); base.href = '//cdn.test/'; document.head.prepend(base); one.src = 'x.png'"
+        );
+        page.Settle();
+        Assert.Equal("5 6", page.Eval("one.naturalWidth + ' ' + two.naturalWidth"));
+    }
+
+    [Fact]
+    public void Images_past_a_quarter_of_the_budget_are_asked_for_once()
+    {
+        // Pixels that no filter makes smaller.
+        byte[] noise = new byte[60_000];
+        new Random(7).NextBytes(noise);
+        byte[] png = WebImageStoreTests.Png(40, 40);
+        var network = new FakeNetwork();
+        for (int i = 0; i < 4; i++)
+            network.Give($"https://site.test/{i}.png", "image/png", [.. png, .. noise]);
+        network.Html(Address, "<img src=/0.png><img src=/1.png><img src=/2.png><img src=/3.png>");
+        using NetworkPage page = network.Page(limits: new WebLimits { ImageMemoryBudget = 400_000 });
+        page.Load(new WebNavigation { Address = Address });
+        for (int i = 0; i < 5; i++)
+        {
+            page.Settle();
+            page.View.Update();
+        }
+
+        Assert.Equal(5, network.Requests.Count);
+        Assert.All(
+            page.View.Frame!.Items.OfType<ImageItem>(),
+            item => Assert.Equal(WebImageState.Shown, page.View.Images!.StateOf(item))
+        );
+    }
+
+    [Fact]
+    public void The_parts_of_a_style_sheet_are_asked_for_in_its_name()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://cdn.test/x/a.css", "text/css", "@import 'b.css'; p { background: url(u.png) }")
+            .Give(
+                "https://cdn.test/x/b.css",
+                "text/css",
+                "b { background: url(v.png) }",
+                headers: ("Referrer-Policy", "no-referrer")
+            );
+        using NetworkPage page = network.OpenHtml(
+            "<!doctype html><meta name=referrer content=no-referrer><link rel=stylesheet href=https://cdn.test/x/a.css>"
+                + "<link rel=stylesheet href=own.css referrerpolicy=origin><style>i { background: url(w.png) }</style>"
+                + "<p>x</p><b>y</b><i>z</i>"
+        );
+        page.Settle();
+        page.View.Update();
+
+        Dictionary<string, string?> referrers = network.Requests.ToDictionary(asked => asked.Address, asked => asked.Referrer);
+        Assert.Equal("https://cdn.test/x/a.css", referrers["https://cdn.test/x/b.css"]);
+        Assert.Equal("https://cdn.test/x/a.css", referrers["https://cdn.test/x/u.png"]);
+        Assert.Null(referrers["https://cdn.test/x/v.png"]);
+        Assert.Null(referrers["https://cdn.test/x/a.css"]);
+        Assert.Null(referrers["https://site.test/dir/w.png"]);
+        Assert.Equal("https://site.test/", referrers["https://site.test/dir/own.css"]);
+    }
+
+    [Fact]
+    public void Another_size_of_the_window_chooses_the_file_again_and_shows_the_old_one_until_then()
+    {
+        const string Large = "https://site.test/large.png";
+        FakeNetwork network = new FakeNetwork()
+            .Give("https://site.test/small.png", "image/png", WebImageStoreTests.Png(80, 40))
+            .Give(Large, "image/png", WebImageStoreTests.Png(160, 80))
+            .Hold(Large);
+        using NetworkPage page = network.OpenHtml(
+            "<img id=i srcset='/small.png 800w, /large.png 1600w'><img src=/small.png><script>const log = []; i.onload = () => log.push(i.currentSrc)</script>"
+        );
+        page.Settle();
+        page.View.SetViewport(1600, 600);
+        page.Settle();
+        page.View.Update();
+        Assert.Equal((80, 40), (WebInteraction.Box(page.View, "#i").Width, WebInteraction.Box(page.View, "#i").Height));
+        Assert.Equal("https://site.test/small.png", page.Eval("i.currentSrc"));
+
+        network.LetGo(Large);
+        page.Settle();
+        page.View.Update();
+        Assert.Equal((160, 80), (WebInteraction.Box(page.View, "#i").Width, WebInteraction.Box(page.View, "#i").Height));
+        Assert.Equal((Large, Large), (page.Eval("i.currentSrc"), page.Eval("log.at(-1)")));
+
+        page.View.SetViewport(800, 600);
+        page.Settle();
+        Assert.Equal("https://site.test/small.png", page.Eval("i.currentSrc"));
+        Assert.Equal(3, network.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("a.png 1e-40x")]
+    [InlineData("a.png 1e-300w")]
+    [InlineData("a.png 0x")]
+    [InlineData("a.png 1e300x")]
+    public void A_density_out_of_all_proportion_leaves_numbers(string set)
+    {
+        FakeNetwork network = new FakeNetwork().Give("https://site.test/dir/a.png", "image/png", WebImageStoreTests.Png(8, 4));
+        using NetworkPage page = network.OpenHtml($"<img id=i srcset='{set}'><p>x</p><script>0</script>");
+        page.Settle();
+        page.View.Update();
+
+        Assert.True(
+            float.IsFinite(WebInteraction.Box(page.View, "img").Width) && float.IsFinite(WebInteraction.Box(page.View, "p").Y)
+        );
+        Assert.Equal("true", page.Eval("isFinite(i.naturalWidth)"));
     }
 }

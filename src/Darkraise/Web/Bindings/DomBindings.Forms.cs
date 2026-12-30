@@ -1440,7 +1440,9 @@ internal sealed partial class DomBindings
                 p,
                 "currentSrc",
                 static (realm, self, _) =>
-                    Of(realm).Page.Images.SourceOf(ElementThis(self)) is { Length: > 0 } source ? Of(realm).Absolute(source) : ""
+                    Of(realm).Page.Images.SourceOf(ElementThis(self)) is { Length: > 0 } source
+                        ? Of(realm).Page.Images.MovedAddressOf(ElementThis(self)) ?? Of(realm).Absolute(source)
+                        : ""
             );
         }
         ImageSide(p, "width", static size => size.Width);

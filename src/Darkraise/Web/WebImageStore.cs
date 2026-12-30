@@ -182,8 +182,7 @@ public sealed class WebImageStore
         {
             if (Waits(element))
                 continue;
-            string source = SourceOf(element) ?? "";
-            _requested.Add(element, new Request(source, EntryOf(source, element)));
+            _requested.Add(element, new Request(KeyOf(element), EntryOf(element)));
             _named.Add(element);
         }
         if (_headersPending == 0)
@@ -213,7 +212,7 @@ public sealed class WebImageStore
     private readonly ConditionalWeakTable<HtmlElement, Request> _requested = [];
     private readonly List<HtmlElement> _named = [];
 
-    private sealed record Request(string Source, Entry Entry)
+    private sealed record Request(string Key, Entry Entry)
     {
         public bool IsSettled { get; set; }
     }
@@ -251,13 +250,20 @@ public sealed class WebImageStore
     {
         if (_closed || !IsImage(element))
             return;
-        _choices.Remove(element);
-        if (Waits(element) || SourceOf(element) is not { } source)
+        _next.Remove(element);
+        ChooseAgain(element, again);
+        if (Waits(element) || SourceOf(element) is null)
             return;
-        if (_requested.TryGetValue(element, out Request? known) && known.Source == source && !(again && known.IsSettled))
+        string key = KeyOf(element);
+        if (_requested.TryGetValue(element, out Request? known) && known.Key == key && !(again && known.IsSettled))
             return;
-        Entry entry = EntryOf(source, element);
-        var request = new Request(source, entry);
+        Entry entry = EntryOf(element);
+        AskFor(element, key, entry);
+    }
+
+    private void AskFor(HtmlElement element, string key, Entry entry)
+    {
+        var request = new Request(key, entry);
         _requested.AddOrUpdate(element, request);
         if (entry.Status == Status.Reading)
             entry.Waiting.Add(element);
@@ -280,7 +286,7 @@ public sealed class WebImageStore
             && element.LocalName == "img"
             && "lazy".Equals(element.GetAttributeValue("loading"), StringComparison.OrdinalIgnoreCase)
             && !_woken.TryGetValue(element, out _)
-            && !(_requested.TryGetValue(element, out Request? known) && known.Source == SourceOf(element))
+            && !(_requested.TryGetValue(element, out Request? known) && known.Key == KeyOf(element))
         )
         {
             // One that is nowhere in the page is asked for when it comes there.
@@ -335,20 +341,25 @@ public sealed class WebImageStore
 
     // Whether an image names the source it was asked for with, and was not given it again since.
     private bool IsLatest(HtmlElement element, Request request) =>
-        _requested.TryGetValue(element, out Request? latest)
-        && ReferenceEquals(latest, request)
-        && SourceOf(element) == request.Source;
+        _requested.TryGetValue(element, out Request? latest) && ReferenceEquals(latest, request) && KeyOf(element) == request.Key;
 
     // HTML §4.8.4.3: an empty source fails without a read, and without a line in the report.
     private readonly Entry _empty;
 
-    private Entry EntryOf(string source, HtmlElement element) => source.Length == 0 ? _empty : Lookup(source, element);
+    private Entry EntryOf(HtmlElement element) => EntryOf(element, ChoiceOf(element));
+
+    private Entry EntryOf(HtmlElement element, ImageChoice choice) =>
+        choice.Source is { Length: > 0 } source ? Lookup(source, element, choice.From, isBackground: false) : _empty;
+
+    private string KeyOf(HtmlElement element) => KeyOf(ChoiceOf(element));
+
+    private static string KeyOf(ImageChoice choice) => Key(choice.Source ?? "", choice.From);
 
     // The entry of an image's source; one given back is still known to the images that asked for it.
     private Entry? Known(HtmlElement element) =>
-        SourceOf(element) is not { Length: > 0 } source ? null
-        : _bySource.TryGetValue(source, out Entry? entry) ? entry
-        : _requested.TryGetValue(element, out Request? request) && request.Source == source ? request.Entry
+        SourceOf(element) is not { Length: > 0 } || KeyOf(element) is not { } key ? null
+        : _bySource.TryGetValue(key, out Entry? entry) ? entry
+        : _requested.TryGetValue(element, out Request? request) && request.Key == key ? request.Entry
         : null;
 
     // Whether an image has no source, or its header was read or failed.
@@ -370,16 +381,80 @@ public sealed class WebImageStore
         if (_options.Network is null)
             return new ImageChoice(element.GetAttributeValue("src"));
         if (!_choices.TryGetValue(element, out StrongBox<ImageChoice>? choice))
-            _choices.Add(element, choice = new StrongBox<ImageChoice>(ImageCandidates.Choose(element, _styles.Media)));
+            _choices.Add(element, choice = new StrongBox<ImageChoice>(Choose(element, _page.BaseSource)));
         return choice.Value;
+    }
+
+    private ImageChoice Choose(HtmlElement element, string? from) =>
+        ImageCandidates.Choose(element, _styles.Media) with
+        {
+            From = from,
+        };
+
+    // An image that is not given its source anew keeps what that started from when it was, as in Chrome.
+    private void ChooseAgain(HtmlElement element, bool isGiven)
+    {
+        if (_options.Network is null)
+            return;
+        ImageChoice choice = Choose(element, _page.BaseSource);
+        if (!isGiven && _choices.TryGetValue(element, out StrongBox<ImageChoice>? known) && known.Value.Source == choice.Source)
+            choice = choice with { From = known.Value.From };
+        _choices.AddOrUpdate(element, new StrongBox<ImageChoice>(choice));
+    }
+
+    // The images that a new size of the window gives another file, while its header is read: the one before stays until then.
+    private readonly Dictionary<HtmlElement, (ImageChoice Choice, Entry Entry)> _next = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The window has another size or resolution: the images with several files choose again.</summary>
+    internal void MediaChanged()
+    {
+        if (_options.Network is null || _closed)
+            return;
+        foreach (HtmlElement element in ConnectedImages())
+        {
+            if (!_choices.TryGetValue(element, out StrongBox<ImageChoice>? known))
+                continue;
+            ImageChoice choice = Choose(element, known.Value.From);
+            _next.Remove(element);
+            if (choice.Source == known.Value.Source || !_requested.TryGetValue(element, out _))
+            {
+                known.Value = choice;
+                continue;
+            }
+            Entry entry = EntryOf(element, choice);
+            if (entry.Status == Status.Reading)
+                _next[element] = (choice, entry);
+            else
+                Switch(element, choice, entry);
+        }
+    }
+
+    private void Switch(HtmlElement element, ImageChoice choice, Entry entry)
+    {
+        if (entry.Status == Status.Broken)
+            return;
+        _choices.AddOrUpdate(element, new StrongBox<ImageChoice>(choice));
+        AskFor(element, KeyOf(choice), entry);
+        _changed(true);
     }
 
     // The reference to the file an image shows; empty for a src that is, null for an image that names none.
     internal string? SourceOf(HtmlElement element) => ChoiceOf(element).Source;
 
+    // The address an image's file has though a script moved the document since; null while it is what the source names now.
+    internal string? MovedAddressOf(HtmlElement element) =>
+        ChoiceOf(element) is { Source: { Length: > 0 } source, From: { } from } && from != _page.BaseSource
+            ? _page.Resolve(source, from) is { Kind: WebReferenceKind.Web } file
+                ? file.Location
+                : null
+            : null;
+
     // The natural size of a background layer's image: its header is read when a paint first meets it, which brings a new layout.
     internal ImageSize? BackgroundSize(CssUrl url, HtmlElement? element) =>
-        element is null || _closed || url.Address.Length == 0 || Lookup(url.Address, element, url.Sheet) is not { } entry
+        element is null
+        || _closed
+        || url.Address.Length == 0
+        || Lookup(url.Address, element, url.Sheet, isBackground: true) is not { } entry
             ? null
             : entry.Size;
 
@@ -576,6 +651,7 @@ public sealed class WebImageStore
         foreach (Entry entry in _entries)
             Drop(entry);
         _waiting.Clear();
+        _next.Clear();
     }
 
     private static bool IsImage(HtmlElement element) =>
@@ -597,8 +673,9 @@ public sealed class WebImageStore
         return _bySource.GetValueOrDefault(Key(item.Source, item.Sheet));
     }
 
-    // A source names the same file wherever it stands in the document, and another one in a sheet of another folder.
-    private static string Key(string source, string? sheet) => sheet is null ? source : $"{sheet}\n{source}";
+    // A source names the same file wherever it stands in the document, and another one where it starts from another folder:
+    // in a sheet of that, or once a script has moved the document.
+    private static string Key(string source, string? from) => from is null ? source : $"{from}\n{source}";
 
     private Entry? EntryFor(ImageItem item)
     {
@@ -610,13 +687,13 @@ public sealed class WebImageStore
             return Inline(element, item.Clip);
         if (_lazy.Contains(element))
             return null;
-        return SourceOf(element) is { Length: > 0 } source ? Lookup(source, element) : null;
+        return SourceOf(element) is { Length: > 0 } ? EntryOf(element) : null;
     }
 
     // The entry of a source; a source first met here (a later DOM change) has its header read, then a new layout.
-    private Entry Lookup(string source, HtmlElement element, string? sheet = null)
+    private Entry Lookup(string source, HtmlElement element, string? from, bool isBackground)
     {
-        string key = Key(source, sheet);
+        string key = Key(source, from);
         if (_bySource.TryGetValue(key, out Entry? known))
         {
             known.Met = _paints;
@@ -632,9 +709,9 @@ public sealed class WebImageStore
         _sourceText += key.Length;
         // An image the store let go of keeps what it was given, also once its object URL is revoked.
         if (
-            sheet is null
+            !isBackground
             && _requested.TryGetValue(element, out Request? request)
-            && request.Source == source
+            && request.Key == key
             && request.Entry is { Object: not null, IsDropped: true } kept
         )
         {
@@ -649,7 +726,7 @@ public sealed class WebImageStore
             given is not null ? new WebReference(WebReferenceKind.Object, address!, null)
             : address is not null
                 ? new WebReference(WebReferenceKind.Refused, "", "The object URL was never made by this page, or it was revoked.")
-            : _page.Resolve(source, sheet);
+            : _page.Resolve(source, from);
         if (resolved.IsLoadable && _byLocation.TryGetValue(resolved.Location, out Entry? shared))
         {
             shared.Met = _paints;
@@ -660,6 +737,8 @@ public sealed class WebImageStore
             Met = _paints,
             Object = given,
             Kind = resolved.Kind,
+            IsBackground = isBackground,
+            Sheet = isBackground ? from : null,
         };
         _entries.Add(entry);
         _bySource[key] = entry;
@@ -683,7 +762,7 @@ public sealed class WebImageStore
     {
         HashSet<Entry> named = new(ReferenceEqualityComparer.Instance);
         foreach (HtmlElement element in ConnectedImages())
-            if (_bySource.TryGetValue(SourceOf(element) ?? "", out Entry? entry))
+            if (_bySource.TryGetValue(KeyOf(element), out Entry? entry))
                 named.Add(entry);
         foreach (Entry entry in _entries)
         {
@@ -752,6 +831,12 @@ public sealed class WebImageStore
                     if (_requested.TryGetValue(element, out Request? request) && ReferenceEquals(request.Entry, entry))
                         Settle(element, request);
                 entry.Waiting.Clear();
+                foreach ((HtmlElement element, (ImageChoice choice, Entry next)) in _next)
+                    if (ReferenceEquals(next, entry))
+                    {
+                        _next.Remove(element);
+                        Switch(element, choice, entry);
+                    }
                 if (--_headersPending == 0)
                     Finish();
                 else
@@ -761,11 +846,19 @@ public sealed class WebImageStore
     }
 
     // An object URL has its bytes already.
-    private void Read<T>(Entry entry, Func<PageFile, T> work, Action<T> done)
+    private void Read<T>(Entry entry, Func<PageFile, T> work, Action<T> done, bool isLast = false)
     {
         if (entry.Object is not { } known)
         {
-            _files.Read(entry.File, NetworkDestination.Image, work, done, ReferrerPolicies.OfElement(entry.Element));
+            _files.Read(
+                entry.File,
+                NetworkDestination.Image,
+                work,
+                done,
+                entry.IsBackground ? null : ReferrerPolicies.OfElement(entry.Element),
+                entry.Sheet,
+                isLast
+            );
             return;
         }
         PageFile file = PageFile.Of(entry.Location, known);
@@ -1120,7 +1213,12 @@ public sealed class WebImageStore
         CancellationToken token = _token;
         if (!entry.IsSvg)
         {
-            Read(entry, file => Decode(job, file, null, limits, token), result => Finished(entry, job, result, reserved));
+            Read(
+                entry,
+                file => Decode(job, file, null, limits, token),
+                result => Finished(entry, job, result, reserved),
+                isLast: true
+            );
             return;
         }
         _host.RunBackground(() =>
@@ -1484,6 +1582,11 @@ public sealed class WebImageStore
 
         // The images a script asked for that wait for this source.
         internal HashSet<HtmlElement> Waiting { get; } = new(ReferenceEqualityComparer.Instance);
+
+        internal bool IsBackground { get; init; }
+
+        // The style sheet that names a background, by where that was read from; null for the document.
+        internal string? Sheet { get; init; }
 
         // What an object URL gave, which the page may revoke before the image is decoded, or decoded again.
         internal ResourceLoadResult? Object { get; init; }

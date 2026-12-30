@@ -178,4 +178,26 @@ public sealed class WebPageAddressTests
             Assert.Equal("rgb(255, 0, 0)", WebInteraction.Computed(page, "p", "color"));
         }
     }
+
+    [Fact]
+    public void Without_a_network_a_base_on_the_web_leaves_the_pages_files_here()
+    {
+        using var folder = new TempFolder();
+        folder.Write("a.css", "p { color: red }");
+        var host = new ManualWebHost();
+        var loader = new SpyLoader(LocalResourceLoader.Instance);
+        using WebPage page = WebPage.Create(WebPages.Options(loader), host);
+
+        Task<WebLoadResult> load = page.LoadHtml(
+            "<!doctype html><base href='https://site.test/x/'><link rel=stylesheet href=a.css><p>x",
+            folder.Path
+        );
+        host.RunUntilIdle();
+        page.Update();
+
+        Assert.True(load.Result.IsLoaded);
+        Assert.Equal([Path.Combine(folder.Path, "a.css")], loader.Calls.Select(call => call.Location));
+        Assert.Equal("rgb(255, 0, 0)", WebInteraction.Computed(page, "p", "color"));
+        Assert.Empty(page.Report.Items);
+    }
 }

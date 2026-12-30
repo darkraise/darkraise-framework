@@ -34,6 +34,9 @@ internal sealed record PageFile
     /// <summary>Gets whether the server forbids to take the file for another type than it says (<c>nosniff</c>).</summary>
     public bool IsStrict { get; init; }
 
+    /// <summary>Gets what the server says that those who the file leads to may be told of it.</summary>
+    public ReferrerPolicy ReferrerPolicy { get; init; }
+
     public bool IsWeb => Status != 0;
 
     public static PageFile Of(string location, ResourceLoadResult? read) =>
@@ -64,6 +67,7 @@ internal sealed record PageFile
             Charset = response.Charset,
             Status = response.Status,
             StatusText = response.StatusText,
+            ReferrerPolicy = ReferrerPolicies.OfHeader(response.Header("Referrer-Policy")) ?? default,
             IsStrict =
                 response.Header("X-Content-Type-Options")?.Split(',')[0].Trim() is { } options
                 && options.Equals("nosniff", StringComparison.OrdinalIgnoreCase),
