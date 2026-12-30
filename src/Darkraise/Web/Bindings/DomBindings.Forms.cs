@@ -359,6 +359,8 @@ internal sealed partial class DomBindings
         while (pending.TryPop(out (HtmlNode Source, HtmlNode Copy) pair))
         {
             Heap.Step();
+            if (pair is (HtmlElement marked, HtmlElement unmarked) && PasswordMark.IsSet(marked))
+                PasswordMark.Set(unmarked);
             if (
                 pair.Source is HtmlElement { LocalName: "input" or "textarea" } element
                 && Page.FieldOf(element) is { } field

@@ -398,4 +398,32 @@ public sealed class WebPageHistoryTests
 
         Assert.Equal(("https://site.test/new", "typednull"), (page.View.Address, page.View.Title));
     }
+
+    [Theory]
+    [InlineData("p.type = 'text'")]
+    [InlineData("p.removeAttribute('type')")]
+    [InlineData("p.setAttribute('TYPE', 'search')")]
+    [InlineData("p.type = 'checkbox'; p.type = 'text'; p.value = 'secret'")]
+    [InlineData("const c = p.cloneNode(true); c.type = 'text'; p.replaceWith(c)")]
+    [InlineData("p.type = 'text'; p.replaceWith(p.cloneNode())")]
+    [InlineData("p.type = 'text'; const d = document.importNode(p.parentNode, true); p.parentNode.replaceWith(d)")]
+    [InlineData(
+        "const i = document.createElement('input'); i.type = 'password'; i.name = 'p'; i.type = 'text'; i.value = 'secret'; p.replaceWith(i)"
+    )]
+    [InlineData("p.value = ''; p.type = 'text'; p.value = 'secret'")]
+    public void What_was_a_password_once_is_not_kept(string script)
+    {
+        FakeNetwork network = Site()
+            .Html(Login, "<title>x</title><form><input id=p name=p type=password></form><script>0</script>");
+        using NetworkPage page = network.Open(Login);
+        page.View.SetFieldValue(page.View.FieldOf("#p")!, "secret");
+        page.Run(script);
+        Assert.Equal("secret", page.Eval("document.querySelector('input').value"));
+        page.Load(To("/a"));
+        network.Html(Login, "<title>x</title><form><input name=p></form><input name=p type=search><script>0</script>");
+
+        page.Go(-1);
+
+        Assert.Equal("|", page.Eval("[...document.querySelectorAll('input')].map(i => i.value).join('|')"));
+    }
 }

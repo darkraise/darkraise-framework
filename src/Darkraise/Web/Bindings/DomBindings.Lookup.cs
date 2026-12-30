@@ -60,6 +60,11 @@ internal sealed partial class DomBindings
                 break;
             case "type" or "form" or "for":
                 NameVersion = ++_changes;
+                if (
+                    name.Equals("type", StringComparison.OrdinalIgnoreCase)
+                    && "password".Equals(oldValue, StringComparison.OrdinalIgnoreCase)
+                )
+                    PasswordMark.Set(element);
                 break;
             case "class":
                 ClassesChanged(oldValue ?? "", value ?? "");
