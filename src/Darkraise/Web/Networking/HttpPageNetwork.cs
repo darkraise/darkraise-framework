@@ -136,6 +136,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
                 .. headers
                     .Where(static header => header.Name.Equals("Location", StringComparison.OrdinalIgnoreCase))
                     .Select(static header => header.Value)
+                    .Where(static value => value.Length > 0)
                     .Distinct(StringComparer.Ordinal),
             ]
             : [];

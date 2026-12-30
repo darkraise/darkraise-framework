@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Text;
 
 namespace Darkraise.Web.Networking;
 
@@ -11,9 +12,10 @@ internal sealed class PageRequestHeaders
     private const int MaxLanguages = 10;
     private const int MaxReferrer = 4096;
 
-    private static readonly SearchValues<char> InToken = SearchValues.Create(
-        "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    );
+    private const string OfToken = "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    private static readonly SearchValues<char> InToken = SearchValues.Create(OfToken);
+    private static readonly SearchValues<byte> InTokenBytes = SearchValues.Create(Encoding.ASCII.GetBytes(OfToken));
 
     // The Fetch standard's forbidden request headers beside Proxy-* and Sec-*, and those the network writes itself.
     private static readonly HashSet<string> NotThePages = new(StringComparer.OrdinalIgnoreCase)
@@ -66,6 +68,8 @@ internal sealed class PageRequestHeaders
 
     public static bool IsToken(ReadOnlySpan<char> text) => !text.IsEmpty && !text.ContainsAnyExcept(InToken);
 
+    public static bool IsToken(ReadOnlySpan<byte> text) => !text.IsEmpty && !text.ContainsAnyExcept(InTokenBytes);
+
     public List<NetworkHeader> For(PageStep step)
     {
         List<NetworkHeader> headers = [.. _always];
@@ -83,6 +87,7 @@ internal sealed class PageRequestHeaders
             headers.Add(new("Sec-Fetch-Mode", ModeOf(destination)));
             headers.Add(new("Sec-Fetch-Site", NameOf(step.Relation)));
         }
+        headers.Add(new("Accept-Encoding", ContentCoding.Accepted));
         return headers;
     }
 

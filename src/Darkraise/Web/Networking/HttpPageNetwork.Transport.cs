@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Security;
@@ -5,6 +6,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.Unicode;
 
 namespace Darkraise.Web.Networking;
 
@@ -89,6 +91,7 @@ public sealed partial class HttpPageNetwork
         try
         {
             exchange.Queue();
+            HeadMender.BeginRequest();
             response = await client.SendAsync(request, exchange.Token).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.SwitchingProtocols)
                 throw new PageNetworkException(
@@ -120,15 +123,30 @@ public sealed partial class HttpPageNetwork
     {
         List<NetworkHeader> headers = [];
         List<string> cookies = [];
+        int status = (int)response.StatusCode;
+        bool hasBody = method != "HEAD" && status is not (204 or 304);
+        IReadOnlyList<string> layers =
+            hasBody && response.Content.Headers.NonValidated.TryGetValues("Content-Encoding", out HeaderStringValues encodings)
+                ? ContentCoding.LayersOf(encodings)
+                : [];
         foreach (HttpHeaders group in (ReadOnlySpan<HttpHeaders>)[response.Headers, response.Content.Headers])
         foreach ((string name, HeaderStringValues values) in group.NonValidated)
         foreach (string value in values)
             if (name.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase))
                 cookies.Add(value);
-            else if (!name.Equals("Set-Cookie2", StringComparison.OrdinalIgnoreCase))
-                headers.Add(new NetworkHeader(name, value));
-        int status = (int)response.StatusCode;
-        return new StepAnswer(await response.Content.ReadAsStreamAsync(exchange.Token).ConfigureAwait(false), response)
+            // What says how the body was sent is not true of the one that is given on.
+            else if (
+                !name.Equals("Set-Cookie2", StringComparison.OrdinalIgnoreCase)
+                && (layers.Count == 0 || name.ToUpperInvariant() is not ("CONTENT-ENCODING" or "CONTENT-LENGTH"))
+            )
+                headers.Add(
+                    new NetworkHeader(
+                        name,
+                        name.Equals("Location", StringComparison.OrdinalIgnoreCase) ? LocationOf(value) : value
+                    )
+                );
+        Stream body = await response.Content.ReadAsStreamAsync(exchange.Token).ConfigureAwait(false);
+        return new StepAnswer(ContentCoding.Undo(body, layers), response)
         {
             Status = status,
             // HTTP/2 has none, and the message then makes one up.
@@ -136,9 +154,29 @@ public sealed partial class HttpPageNetwork
             Headers = headers,
             Cookies = cookies,
             // Such an answer tells the length of a body that it does not have.
-            Length = method == "HEAD" || status is 204 or 304 ? 0 : response.Content.Headers.ContentLength,
+            Length =
+                !hasBody ? 0
+                : layers.Count > 0 ? null
+                : response.Content.Headers.ContentLength,
             IsLocalNetwork = isLocal,
         };
+    }
+
+    // The bytes of the header, one in each character: UTF-8, or those of an older encoding, which the server wants back as they are.
+    private static string LocationOf(string value)
+    {
+        if (Ascii.IsValid(value))
+            return value;
+        byte[] bytes = Encoding.Latin1.GetBytes(value);
+        if (Utf8.IsValid(bytes))
+            return Encoding.UTF8.GetString(bytes);
+        var text = new StringBuilder();
+        foreach (byte one in bytes)
+            if (one < 0x80)
+                text.Append((char)one);
+            else
+                text.Append('%').Append(one.ToString("X2", CultureInfo.InvariantCulture));
+        return text.ToString();
     }
 
     // Null for no proxy. A client belongs to one proxy that was asked for once, so that a change of the system's settings
@@ -174,7 +212,6 @@ public sealed partial class HttpPageNetwork
                 UseCookies = false,
                 UseProxy = proxy is not null,
                 Proxy = proxy,
-                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
                 ConnectTimeout = _options.ConnectTimeout,
                 MaxConnectionsPerServer = _options.MaxConnectionsPerServer,
                 MaxResponseHeadersLength = _options.MaxHeaderKiB,
@@ -186,6 +223,14 @@ public sealed partial class HttpPageNetwork
                     await _dialer
                         .DialAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, side, token)
                         .ConfigureAwait(false),
+                PlaintextStreamFilter = (context, _) =>
+                    ValueTask.FromResult(
+                        // What goes through the tunnel of a proxy is no answer.
+                        context.NegotiatedHttpVersion.Major < 2
+                        && context.InitialRequestMessage.Method != HttpMethod.Connect
+                            ? new HeadMender(context.PlaintextStream, _options.MaxHeaderKiB * 1024)
+                            : context.PlaintextStream
+                    ),
                 SslOptions = new SslClientAuthenticationOptions
                 {
                     EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
@@ -200,10 +245,7 @@ public sealed partial class HttpPageNetwork
                     return name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) ? Encoding.UTF8 : Encoding.Latin1;
                 },
                 ResponseHeaderEncodingSelector = static (name, _) =>
-                    name.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase)
-                    || name.Equals("Location", StringComparison.OrdinalIgnoreCase)
-                        ? Encoding.UTF8
-                        : Encoding.Latin1,
+                    name.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase) ? Encoding.UTF8 : Encoding.Latin1,
             }
         );
 

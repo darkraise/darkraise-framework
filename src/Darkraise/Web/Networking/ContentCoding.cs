@@ -1,0 +1,151 @@
+using System.IO.Compression;
+
+namespace Darkraise.Web.Networking;
+
+/// <summary>Undoes the <c>Content-Encoding</c> of a body, also one of several layers.</summary>
+internal static class ContentCoding
+{
+    /// <summary>What the servers are told as <c>Accept-Encoding</c>.</summary>
+    public const string Accepted = "gzip, deflate, br";
+
+    // Nobody packs a body more often, and each layer can make the next one a thousand times larger.
+    private const int MaxLayers = 5;
+
+    /// <summary>Gets the layers of a body, the outermost one last.</summary>
+    /// <param name="values">The values of <c>Content-Encoding</c>.</param>
+    /// <returns>The names in lower case; empty for a body that is given on as it is.</returns>
+    /// <exception cref="InvalidDataException">One of the layers can be undone and another cannot, or there are too many.</exception>
+    public static IReadOnlyList<string> LayersOf(IEnumerable<string> values)
+    {
+        string[] layers =
+        [
+            .. values
+                .SelectMany(static value => value.Split(','))
+                .Select(static name => name.Trim(' ', '\t').ToLowerInvariant())
+                .Where(static name => name is not ("" or "identity")),
+        ];
+        int known = layers.Count(static name => name is "gzip" or "x-gzip" or "deflate" or "br");
+        // Some servers write there what is no encoding, such as a charset, and send the body as it is.
+        if (known == 0)
+            return [];
+        return known == layers.Length && known <= MaxLayers
+            ? layers
+            : throw new InvalidDataException("The body has an encoding that is not known.");
+    }
+
+    /// <summary>Gets the body without its layers.</summary>
+    public static Stream Undo(Stream body, IReadOnlyList<string> layers)
+    {
+        for (int i = layers.Count - 1; i >= 0; i--)
+            body = layers[i] switch
+            {
+                "br" => new BrotliStream(body, CompressionMode.Decompress),
+                "deflate" => new Inflated(body),
+                _ => new GZipStream(body, CompressionMode.Decompress),
+            };
+        return body;
+    }
+
+    // "deflate" is the zlib format, and some servers send the bare data of it: the first byte tells.
+    private sealed class Inflated(Stream body) : Stream
+    {
+        private Stream? _inflated;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_inflated is null)
+            {
+                byte[] first = new byte[1];
+                if (await body.ReadAsync(first, cancellationToken).ConfigureAwait(false) == 0)
+                    return 0;
+                var whole = new Returned(body, first[0]);
+                _inflated =
+                    (first[0] & 0x0f) == 8
+                        ? new ZLibStream(whole, CompressionMode.Decompress)
+                        : new DeflateStream(whole, CompressionMode.Decompress);
+            }
+            return await _inflated.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inflated?.Dispose();
+                body.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    // A body with the byte that was read from it in front again.
+    private sealed class Returned(Stream body, byte first) : Stream
+    {
+        private bool _isGiven;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_isGiven || buffer.IsEmpty)
+                return body.ReadAsync(buffer, cancellationToken);
+            _isGiven = true;
+            buffer.Span[0] = first;
+            return ValueTask.FromResult(1);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}

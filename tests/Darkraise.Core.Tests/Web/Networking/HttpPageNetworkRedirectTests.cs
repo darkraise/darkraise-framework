@@ -47,6 +47,8 @@ public sealed class HttpPageNetworkRedirectTests
     [InlineData("/b#new", "http://wiki.example/b#new")]
     [InlineData("?q", "http://wiki.example/x/a?q#old")]
     [InlineData("//other.example/b", "http://other.example/b#old")]
+    [InlineData("/b\r\nLocation: ", "http://wiki.example/b#old")]
+    [InlineData("/caf\u00e9", "http://wiki.example/caf%C3%A9#old")]
     [InlineData("http://user:secret@other.example/\u00fc", "http://other.example/%C3%BC#old")]
     public async Task A_location_is_read_from_the_address_before_it(string location, string address)
     {
@@ -83,6 +85,8 @@ public sealed class HttpPageNetworkRedirectTests
 
     [Theory]
     [InlineData(302, "X-A: b")]
+    [InlineData(302, "Location:")]
+    [InlineData(301, "Location: \r\nLocation: ")]
     [InlineData(300, "Location: /b")]
     [InlineData(304, "Location: /b")]
     [InlineData(201, "Location: /b")]

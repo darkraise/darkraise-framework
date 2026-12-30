@@ -67,6 +67,47 @@ public sealed class HttpPageNetworkTests
     }
 
     [Theory]
+    [InlineData("x-gzip", "gzip")]
+    [InlineData("GZIP", "gzip")]
+    [InlineData("identity, gzip", "gzip")]
+    [InlineData("gzip, gzip", "gzip gzip")]
+    [InlineData("gzip, br", "gzip br")]
+    [InlineData("br\r\nContent-Encoding: deflate", "br deflate")]
+    [InlineData("deflate", "bare")]
+    [InlineData("utf-8", "")]
+    [InlineData("identity", "")]
+    public async Task Every_layer_of_compression_is_undone(string encoding, string packed)
+    {
+        byte[] body = "Many words."u8.ToArray();
+        string[] layers = packed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string layer in layers)
+            body = Compressed(layer, body);
+        await using var sites = new PageSites();
+        sites.Serve("wiki.example", _ => PageSites.Reply(200, body, $"Content-Encoding: {encoding}", "X-A: 1"));
+
+        using NetworkResponse answer = await sites.GetAsync("http://wiki.example/");
+        NetworkContent content = await answer.ReadAsync(Most);
+
+        Assert.Equal("Many words.", Encoding.UTF8.GetString(content.Bytes.Span));
+        Assert.Equal(layers.Length > 0, answer.Header("Content-Encoding") is null);
+        Assert.Equal((layers.Length > 0 ? null : 11L, "1"), (answer.Length, answer.Header("X-A")));
+    }
+
+    [Theory]
+    [InlineData("gzip, unknown")]
+    [InlineData("unknown, gzip")]
+    [InlineData("gzip, gzip, gzip, gzip, gzip, gzip")]
+    public async Task Compression_that_cannot_be_undone_is_a_bad_answer(string encoding)
+    {
+        await using var sites = new PageSites();
+        sites.Serve("wiki.example", _ => PageSites.Reply(200, Compressed("gzip", "text"), $"Content-Encoding: {encoding}"));
+
+        using NetworkResponse answer = await sites.GetAsync("http://wiki.example/");
+
+        Assert.Equal(NetworkFailure.BadAnswer, answer.Failure);
+    }
+
+    [Theory]
     [InlineData("gzip")]
     [InlineData("deflate")]
     [InlineData("br")]
@@ -279,7 +320,9 @@ public sealed class HttpPageNetworkTests
 
     private static async Task Read(NetworkResponse answer) => _ = await answer.Body.ReadAsync(new byte[1]);
 
-    private static byte[] Compressed(string encoding, string text)
+    private static byte[] Compressed(string encoding, string text) => Compressed(encoding, Encoding.UTF8.GetBytes(text));
+
+    private static byte[] Compressed(string encoding, byte[] bytes)
     {
         using var packed = new MemoryStream();
         using (
@@ -287,10 +330,11 @@ public sealed class HttpPageNetworkTests
             {
                 "gzip" => new GZipStream(packed, CompressionLevel.Fastest),
                 "deflate" => new ZLibStream(packed, CompressionLevel.Fastest),
+                "bare" => new DeflateStream(packed, CompressionLevel.Fastest),
                 _ => new BrotliStream(packed, CompressionLevel.Fastest),
             }
         )
-            packer.Write(Encoding.UTF8.GetBytes(text));
+            packer.Write(bytes);
         return packed.ToArray();
     }
 }
