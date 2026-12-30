@@ -13,7 +13,7 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Text;
 using Darkraise.Win32UI.Theming;
 
-public partial class TabControl : ContainerControl, IScrollable
+public partial class TabControl : ContainerControl, IScrollable, IFrameTickable
 {
     // Strip sits along the top or left edge; content fills the remainder.
     private const int LeftStripWidth = 160;
@@ -602,6 +602,7 @@ public partial class TabControl : ContainerControl, IScrollable
         _pressedCloseIndex = -1;
         _closeHoverIndex = -1;
         _layoutDirty = true;
+        SyncTurning();
         TabAdded?.Invoke(tab);
         if (_tabs.Count == 1)
             ActiveTabIndex = 0;
@@ -669,6 +670,7 @@ public partial class TabControl : ContainerControl, IScrollable
             HandFocusToActivePage(handOff);
         }
 
+        SyncTurning();
         TabRemoved?.Invoke(tab);
         RefreshHeaderControls();
         Invalidate();
@@ -2001,6 +2003,7 @@ public partial class TabControl : ContainerControl, IScrollable
     /// </summary>
     protected override void OnDisposing()
     {
+        StopTurning();
         foreach (var tab in _tabs)
             ReleaseDetached(tab.Content);
         foreach (var cached in _factoryContentCache.Values)

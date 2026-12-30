@@ -5,7 +5,23 @@ using Darkraise.Win32UI.Controls;
 public sealed class TabItem
 {
     public string Header { get; set; } = "";
-    public IconKind? Icon { get; init; }
+
+    /// <summary>Settable, like <see cref="Header"/>; call <see cref="TabControl.RefreshTab"/> after a change.</summary>
+    public IconKind? Icon { get; set; }
+
+    /// <summary>Paints the icon's place instead of <see cref="Icon"/>, such as a site's own picture (<see cref="MenuImage"/>).</summary>
+    public CustomIconPainter? CustomIcon { get; set; }
+
+    /// <summary>
+    /// Whether what the tab holds is under way: a turning arc then stands in the icon's place. Call
+    /// <see cref="TabControl.RefreshTab"/> after a change.
+    /// </summary>
+    public bool IsBusy { get; set; }
+
+    internal bool HasIcon => IsBusy || CustomIcon is not null || Icon is not null;
+
+    // How far the arc has turned, in degrees; the strip turns it.
+    internal float BusyDegrees { get; set; }
 
     /// <summary>Settable, like <see cref="Header"/>: a badge usually counts or classifies something
     /// that changes while the tab is open, and an init-only one could only ever show its opening
