@@ -161,7 +161,7 @@ internal sealed class TrueTypeOutline
 
     // A contour starts at its first point on the curve, or, when it has none, midway between its last and first points.
     // Between two control points in a row lies an implied point on the curve.
-    private static void SendContour(ReadOnlySpan<TrueTypePoint> contour, float shift, IGlyphOutlineSink sink)
+    internal static void SendContour(ReadOnlySpan<TrueTypePoint> contour, float shift, IGlyphOutlineSink sink)
     {
         if (contour.IsEmpty)
         {

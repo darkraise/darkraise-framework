@@ -32,8 +32,8 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
   naming the missing table: its advances and left side bearings are 0 (shaping gives such a font HarfBuzz's default
   advance of half an em).
 - `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `loca`, `glyf`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`, and of a
-  variable font `fvar`, `avar`, `gvar`, `HVAR`, `VVAR` and `MVAR`. Every other table is handed out as bytes by
-  `FontFace.TryGetTable`.
+  variable font `fvar`, `avar`, `gvar`, `HVAR`, `VVAR` and `MVAR`; for hinting `cvt `,
+  `cvar`, `fpgm`, `prep` and `gasp`. Every other table is handed out as bytes by `FontFace.TryGetTable`.
 - Colour glyphs (`COLR`, `CPAL`) and bitmap strikes (`sbix`, `CBLC` with `CBDT`, `EBLC` with `EBDT`), which
   `Darkraise.Graphics.Text.GlyphPainter` draws; they are not in the public API. A damaged one of these tables is left out with
   a warning.
@@ -93,9 +93,25 @@ internal sealed class SvgPath : IGlyphOutlineSink
   and returns the box around the points it sent. TrueType outlines stay quadratic and PostScript ones cubic. A glyph with
   nothing to draw, such as a space, sends nothing and gives null.
 - The outline is not hinted, and the glyph's origin is at x = 0: in a TrueType font, a glyph whose declared side bearing
-  differs from its left edge is moved to match it. The TrueType hinting programs are in the `fpgm`, `prep` and `glyf`
-  tables; PostScript hints are read past.
+  differs from its left edge is moved to match it.
 - `GetVerticalOrigin` answers from `VORG`, and for a font without one from `vmtx` and the glyph's top edge.
+
+## Hinting
+
+```csharp
+HintedFont? hinted = font.Hint(13);
+FontBounds? box = hinted?.GetOutline(glyphId, sink);
+```
+
+- `FontInstance.Hint` runs a TrueType font's own programs (`fpgm`, `prep` and those of its glyphs) for one size in pixels.
+  `HintedFont.GetOutline` then sends outlines in pixels, whose bars lie on whole rows. Draw them on a whole-pixel baseline.
+- The points are those of FreeType 2.15.0 for smooth text (`FT_LOAD_TARGET_NORMAL`, interpreter 40): glyphs move up and down
+  only, so their widths stay, but for fonts that ask to be moved across too. At a location of a variable font a point may
+  differ by a 64th of a pixel. Reference: `graphics/hinting`, `tools/graphics/hinting_reference.py`.
+- It gives null when there is nothing to hint by: PostScript outlines, whose hints are read past, damaged programs, or programs
+  that switch themselves off at that size. A wrong program of one glyph ends there and the glyph is still drawn.
+- A program's steps count as glyph work, so `FontLimits` bounds what a hostile font may take.
+- A `HintedFont` serves one thread at a time. Glyphs without programs of their own are not hinted automatically.
 
 ## Variable fonts
 

@@ -27,7 +27,7 @@ public sealed class PortedFileHeaderTests
     private const string OptimizedRoutines =
         "https://github.com/ARM-software/optimized-routines/blob/" + OptimizedRoutinesTag + "/math/";
 
-    private const string FtGrays = "https://gitlab.freedesktop.org/freetype/freetype/-/blob/VER-2-15-0/src/smooth/ftgrays.c";
+    private const string FreeType = "https://gitlab.freedesktop.org/freetype/freetype/-/blob/VER-2-15-0/src/";
 
     private const string TinySkiaPath = "https://github.com/linebender/tiny-skia/blob/v0.12.0/path/src/";
 
@@ -289,8 +289,8 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlVarDctState.cs", Libjxl + "ac_context.h", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlVarDctWriter.cs", Libjxl + "enc_frame.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlXybConverter.cs", Libjxl + "enc_xyb.cc", "libjxl 0.11.2"),
-        ("Graphics/Rasterization/CoverageRasterizer.cs", FtGrays, "FreeType 2.15.0"),
-        ("Graphics/Rasterization/EdgeList.cs", FtGrays, "FreeType 2.15.0"),
+        ("Graphics/Rasterization/CoverageRasterizer.cs", FreeType + "smooth/ftgrays.c", "FreeType 2.15.0"),
+        ("Graphics/Rasterization/EdgeList.cs", FreeType + "smooth/ftgrays.c", "FreeType 2.15.0"),
         ("Graphics/Stroking/Curves.cs", TinySkiaPath + "path_geometry.rs", "tiny-skia-path 0.12.0"),
         ("Graphics/Stroking/Dasher.cs", TinySkiaPath + "dash.rs", "tiny-skia-path 0.12.0"),
         ("Graphics/Stroking/Stroker.cs", TinySkiaPath + "stroker.rs", "tiny-skia-path 0.12.0"),
@@ -589,6 +589,16 @@ public sealed class PortedFileHeaderTests
         ("Text/Fonts/Sfnt/SfntMetrics.cs", TtfParser + "lib.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Sfnt/VariationSubtable.cs", TtfParser + "tables/cmap/format14.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Sfnt/VorgTable.cs", TtfParser + "tables/vorg.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.Flow.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.Measuring.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.Moving.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintInterpreter.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintMath.cs", FreeType + "base/ftcalc.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintPrograms.cs", FreeType + "truetype/ttobjs.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintReliantFonts.cs", FreeType + "truetype/ttobjs.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintState.cs", FreeType + "truetype/ttobjs.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintZone.cs", FreeType + "truetype/ttinterp.c", "FreeType 2.15.0"),
+        ("Text/Fonts/TrueType/Hinting/HintedGlyphs.cs", FreeType + "truetype/ttgload.c", "FreeType 2.15.0"),
         ("Text/Fonts/TrueType/LocaTable.cs", TtfParser + "tables/loca.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/TrueType/TrueTypeGlyph.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/TrueType/TrueTypeOutline.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),

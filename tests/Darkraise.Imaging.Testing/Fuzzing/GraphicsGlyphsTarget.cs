@@ -11,7 +11,7 @@ using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 /// <summary>
 /// The <c>graphics-glyphs</c> target: the whole input is a font, loaded under the font targets' limits. <see cref="MaxGlyphs"/>
-/// of its glyphs, from the one its last two bytes name, are drawn on a small canvas, upright and turned. It looks for damaged
+/// of its glyphs, from the one its last two bytes name, are drawn on a small canvas: upright, hinted and turned. It looks for damaged
 /// colour graphs, palettes and bitmap strikes; the outlines and the canvas have targets of their own.
 /// </summary>
 /// <remarks>
@@ -60,6 +60,14 @@ public static class GraphicsGlyphsTarget
 
         using PixelBuffer picture = PixelBuffer.Allocate(Width, Height, PixelFormat.Rgba8);
         Draw(new GlyphPainter(font, limits: Bounds.Limits), picture, 20, Matrix3x2D.Identity, first, token);
+        Draw(
+            new GlyphPainter(font, new GlyphStyle { Hint = true }, Bounds.Limits),
+            picture,
+            14.5,
+            Matrix3x2D.Identity,
+            first,
+            token
+        );
         var turned = new Matrix3x2D(0.8, 0.6, -0.6, 0.8, 10, 0);
         var style = new GlyphStyle { Palette = 1, Slant = 0.2 };
         Draw(new GlyphPainter(font, style, Bounds.Limits), picture, 33, turned, first, token);

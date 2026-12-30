@@ -1,3 +1,4 @@
+using Darkraise.Text.Fonts.TrueType.Hinting;
 using Darkraise.Text.Fonts.Variations;
 
 namespace Darkraise.Text.Fonts.Sfnt;
@@ -173,6 +174,9 @@ internal sealed class SfntInstance : InstanceData
 
     public override float? GetDeclaredVerticalOrigin(int glyphId) =>
         _face.GetDeclaredVerticalOrigin(glyphId) is { } origin ? origin + (_vertical?.FindOriginDelta(glyphId) ?? 0) : null;
+
+    public override HintedGlyphs? Hint(int size, CancellationToken cancellationToken) =>
+        _face.TrueType is null ? null : HintedGlyphs.Create(_face, Location, _horizontal, _vertical, size, cancellationToken);
 
     // The box of the outline as it is sent, whose origin is at x = 0, so its left edge is the side bearing.
     private FontBounds? GetBounds(int glyphId) => Send(glyphId, null, CancellationToken.None);

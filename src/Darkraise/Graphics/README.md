@@ -43,7 +43,9 @@ PointD end = painter.Draw(canvas, run, new PointD(20, 60), 32, new SolidPaint(ne
 ```
 
 - A `GlyphPainter` keeps the outlines it has read; make one for each font and style and use it for all text in it.
-- Glyphs are not hinted and lie exactly where they are placed, between pixels too, so text keeps its spacing at every size.
+- Glyphs lie exactly where they are placed, between pixels too, so text keeps its spacing at every size.
+- `new GlyphStyle { Hint = true }` fits outlines to the pixels with a TrueType font's own programs, which makes small text crisper.
+  It serves upright text on an evenly scaled canvas: baselines go to whole pixels, and advances stay. Other text is drawn unhinted.
 - `GlyphStyle` makes a bold or slanted face of a font that has none, and picks a colour font's palette.
 - Colour glyphs (`COLR` versions 0 and 1, with their variations) take their own colours; the paint is used where the font asks
   for the text's. Its alpha therefore does not fade them: `Canvas.Opacity` does. They agree with Skia on

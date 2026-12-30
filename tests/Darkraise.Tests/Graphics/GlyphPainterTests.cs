@@ -135,6 +135,39 @@ public sealed class GlyphPainterTests
     }
 
     [Fact]
+    public void Hinted_text_has_sharp_bars_and_falls_back_where_pixels_do_not_help()
+    {
+        FontInstance font = Load("truetype/noto-sans-regular.ttf").DefaultInstance;
+        ushort letter = Glyph(font, 'E');
+        var hint = new GlyphStyle { Hint = true };
+        byte[] plain = Draw(GlyphStyle.Regular, 13, 20.4, Matrix3x2D.Identity);
+        byte[] hinted = Draw(hint, 13, 20.4, Matrix3x2D.Identity);
+
+        // The letter's three bars, seen right of its stem, take a row each; unhinted they lie across two.
+        Assert.Equal(3, Rows(hinted));
+        Assert.Equal(6, Rows(plain));
+        Assert.Equal(hinted, Draw(hint, 13, 20, Matrix3x2D.Identity));
+        Assert.Equal(hinted, Draw(hint, 6.5, 10.1, Matrix3x2D.Scale(2, 2)));
+        var turned = new Matrix3x2D(0.8, 0.6, -0.6, 0.8, 10, 0);
+        Assert.Equal(Draw(GlyphStyle.Regular, 13, 20, turned), Draw(hint, 13, 20, turned));
+        Assert.Equal(
+            Draw(new GlyphStyle { Slant = 0.2 }, 13, 20, Matrix3x2D.Identity),
+            Draw(hint with { Slant = 0.2 }, 13, 20, Matrix3x2D.Identity)
+        );
+
+        static int Rows(byte[] picture) => Enumerable.Range(0, 40).Count(y => picture[(y * 40) + 9] > 0);
+
+        byte[] Draw(GlyphStyle style, double size, double baseline, Matrix3x2D matrix)
+        {
+            using PixelBuffer picture = PixelBuffer.Allocate(40, 40, PixelFormat.Rgba8);
+            var canvas = new Canvas(picture);
+            canvas.Transform(matrix);
+            new GlyphPainter(font, style).Draw(canvas, [new(letter, new(4 / matrix.M11, baseline))], size, Black);
+            return [.. Enumerable.Range(0, 1600).Select(i => picture.GetRow(0, i / 40)[(i % 40 * 4) + 3])];
+        }
+    }
+
+    [Fact]
     public void Impossible_sizes_and_styles_are_refused()
     {
         var painter = new GlyphPainter(Load(Sans).DefaultInstance);

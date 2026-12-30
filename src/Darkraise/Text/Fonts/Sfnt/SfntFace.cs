@@ -3,6 +3,7 @@ using Darkraise.Text.Fonts.Bitmaps;
 using Darkraise.Text.Fonts.Cff;
 using Darkraise.Text.Fonts.Color;
 using Darkraise.Text.Fonts.TrueType;
+using Darkraise.Text.Fonts.TrueType.Hinting;
 using Darkraise.Text.Fonts.Variations;
 
 namespace Darkraise.Text.Fonts.Sfnt;
@@ -80,6 +81,8 @@ internal sealed class SfntFace : FaceData
 
     // Null for a face with TrueType outlines.
     public CffFont? Cff { get; }
+
+    public MetricsHeader Header => _header;
 
     public ReadOnlySpan<TableRecord> Tables => _directory.Records;
 
@@ -319,6 +322,9 @@ internal sealed class SfntFace : FaceData
             ? Cff?.Send(glyphId, default, sink, cancellationToken, work)
             : TrueType.Send(glyphId, default, sink, cancellationToken, work);
     }
+
+    public override HintedGlyphs? Hint(int size, CancellationToken cancellationToken) =>
+        TrueType is null ? null : HintedGlyphs.Create(this, default, null, null, size, cancellationToken);
 
     public override string? GetGlyphName(int glyphId) =>
         glyphId < GlyphCount ? Cff?.GetGlyphName(glyphId) ?? _glyphNames?.GetName(glyphId) : null;

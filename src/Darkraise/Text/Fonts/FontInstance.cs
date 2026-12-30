@@ -143,4 +143,35 @@ public sealed class FontInstance
         work.Charge(1);
         return _data.SendOutline(glyphId, sink, work.CancellationToken, work);
     }
+
+    /// <summary>
+    /// Makes the font's glyphs ready for one size with its own hinting programs. PostScript outlines are not hinted.
+    /// </summary>
+    /// <param name="size">How many pixels an em takes, <see cref="HintedFont.MinSize"/> to <see cref="HintedFont.MaxSize"/>, in steps of a 64th.</param>
+    /// <param name="cancellationToken">Stops the font's programs.</param>
+    /// <returns>
+    /// The hinted font, or null when there is nothing to hint its glyphs by at this size: it has no TrueType outlines, its
+    /// programs are damaged, or they ask for the glyphs to be left as they are. The plain outlines then serve.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is out of range.</exception>
+    /// <exception cref="ImageLimitExceededException">
+    /// The font's programs take more steps than a glyph may with the limits the font was loaded with.
+    /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public HintedFont? Hint(double size, CancellationToken cancellationToken = default)
+    {
+        if (!(size is >= HintedFont.MinSize and <= HintedFont.MaxSize))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(size),
+                size,
+                $"Glyphs are hinted for {HintedFont.MinSize} to {HintedFont.MaxSize} pixels an em."
+            );
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return _data.Hint((int)Math.Round(size * 64), cancellationToken) is { } glyphs
+            ? new HintedFont(this, size, glyphs)
+            : null;
+    }
 }

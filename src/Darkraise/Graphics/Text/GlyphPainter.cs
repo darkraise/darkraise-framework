@@ -7,13 +7,14 @@ using Darkraise.Text.Shaping;
 namespace Darkraise.Graphics.Text;
 
 /// <summary>
-/// Draws a font's glyphs on a <see cref="Canvas"/>, at any size and any place between pixels, unhinted. It keeps the outlines
-/// it has read, so one painter serves all text in its font. A glyph the font has in colours (its <c>COLR</c>, <c>sbix</c> or
+/// Draws a font's glyphs on a <see cref="Canvas"/>, at any size and any place between pixels, hinted only when its
+/// <see cref="GlyphStyle"/> asks for it. It keeps the outlines it has read, so one painter serves all text in its font. A glyph the font has in colours (its <c>COLR</c>, <c>sbix</c> or
 /// <c>CBDT</c> table) is drawn in them, and a font without outlines through its bitmaps (<c>EBDT</c>). One thread uses a painter at a time.
 /// </summary>
 public sealed class GlyphPainter
 {
     private readonly OutlineCache _outlines;
+    private readonly HintedOutlineCache? _hinted;
     private readonly ColorGlyphPainter? _colors;
     private readonly BitmapGlyphPainter? _bitmaps;
     private readonly Matrix3x2D _slant;
@@ -33,6 +34,7 @@ public sealed class GlyphPainter
         _slant = new Matrix3x2D(1, -style.Slant, 0, 1, 0, 0);
         _toEm = _slant * new Matrix3x2D(m.A, m.C, -m.B, -m.D, m.E, -m.F);
         _outlines = new OutlineCache(font, _toEm, style.Embolden, limits);
+        _hinted = style is { Hint: true, Embolden: 0, Slant: 0 } ? new HintedOutlineCache(font) : null;
         _colors = ColorGlyphPainter.For(font, style.Palette, limits);
         _bitmaps = BitmapGlyphPainter.For(font);
     }
@@ -81,9 +83,29 @@ public sealed class GlyphPainter
             var place = new Matrix3x2D(size, 0, 0, size, glyph.Origin.X, glyph.Origin.Y);
             if (_colors?.TryDraw(canvas, glyph.GlyphId, place * _toEm, paint, cancellationToken) == true)
                 continue;
-            if (_bitmaps?.TryDraw(canvas, glyph.GlyphId, place * _slant, paint, cancellationToken) != true)
+            if (_bitmaps?.TryDraw(canvas, glyph.GlyphId, place * _slant, paint, cancellationToken) == true)
+                continue;
+            if (!TryDrawHinted(canvas, glyph, size, paint, cancellationToken))
                 canvas.Fill(GetOutline(glyph.GlyphId, cancellationToken), place, paint);
         }
+    }
+
+    // The hinted outline is in the canvas's pixels, so the canvas's scale is taken out of its place again.
+    private bool TryDrawHinted(Canvas canvas, PlacedGlyph glyph, double size, Paint paint, CancellationToken cancellationToken)
+    {
+        Matrix3x2D matrix = canvas.Matrix;
+        if (
+            _hinted is null
+            || matrix is not { M12: 0, M21: 0, M11: > 0 }
+            || Math.Abs(matrix.M11 - matrix.M22) > 1e-9 * matrix.M11
+        )
+            return false;
+        if (_hinted.Get(glyph.GlyphId, size * matrix.M11, cancellationToken) is not { } outline)
+            return false;
+        double baseline = Math.Round((glyph.Origin.Y * matrix.M22) + matrix.Ty);
+        var place = new Matrix3x2D(1 / matrix.M11, 0, 0, 1 / matrix.M22, glyph.Origin.X, (baseline - matrix.Ty) / matrix.M22);
+        canvas.Fill(outline, place, paint);
+        return true;
     }
 
     /// <summary>Draws shaped text on one baseline.</summary>

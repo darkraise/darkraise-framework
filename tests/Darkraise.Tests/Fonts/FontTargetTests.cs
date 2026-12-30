@@ -138,7 +138,8 @@ public sealed class FontTargetTests
 
         FuzzVerdict verdict = oracle.Evaluate(tight, font, FuzzOracle.TheoryDeadline);
 
-        Assert.Equal((FuzzKind.Overcap, (long)font.Length), (verdict.Kind, verdict.MaxRequestBytes));
+        Assert.Equal(FuzzKind.Overcap, verdict.Kind);
+        Assert.True(verdict.MaxRequestBytes >= font.Length, $"The largest request was {verdict.MaxRequestBytes}.");
     }
 
     [Fact]

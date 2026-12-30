@@ -36,4 +36,12 @@ public sealed record GlyphStyle
         init =>
             field = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Palettes count from 0.");
     }
+
+    /// <summary>
+    /// Whether outlines are fitted to the canvas's pixels by the font's own hinting programs, which makes small text crisper;
+    /// see <see cref="Darkraise.Text.Fonts.HintedFont"/>. Baselines then lie on whole pixels and advances stay as they are. It
+    /// serves upright text on a canvas scaled the same both ways, and is left out for other text, for <see cref="Embolden"/>
+    /// and <see cref="Slant"/>, and for a font without TrueType outlines or with damaged programs.
+    /// </summary>
+    public bool Hint { get; init; }
 }
