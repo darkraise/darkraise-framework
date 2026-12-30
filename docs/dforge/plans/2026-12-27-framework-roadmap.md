@@ -14,7 +14,7 @@ Run it in the worktree the item names.
 | 1 | Join `origin/master` | ready, waits for the owner's yes | `master` | `darkraise-framework` |
 | 2 | Webview | finished and expanded (`2026-12-28-webview-expansion.md`), merged into local `master` 2026-12-29 | `feat/webview-expansion`, on `feat/webview-scripting` | `darkraise-framework-webview` |
 | 3 | Remote (SSH, SFTP, Telnet) | all 12 parts built, each with a report; waits for its merge | `origin/feat/remote-windows-suite` | none on this host |
-| 4 | Imaging and documents | being built by a session of its own | `feat/imaging-markdown`, top of a stack | `darkraise-framework-imaging` |
+| 4 | Imaging and documents | built but for small rests, waits for its CI run | `feat/imaging-book-pages`, top of a stack | `darkraise-framework-imaging` |
 | 5 | Data module (Entity Framework) | building, stopped on 2026-12-24 by a usage limit | `feat/data-sqlite-sql` | `darkraise-framework-ef` |
 | 6 | Syntax engine (tree-sitter) | building, paused by the owner on 2026-12-27 | `dforge/2026-12-26-2314-syntax-engine-json` | `darkraise-framework-tree-sitter` |
 | 7 | Asset viewer | built and merged; acceptance and release open | `master` | `darkraise-framework` |
@@ -31,7 +31,7 @@ Files in conflict when tried on 2026-12-27:
 | `origin/master` | 2 | 6 |
 | `feat/webview-scripting` | 10 | 19 |
 | `origin/feat/remote-windows-suite` | 24 | 34 |
-| `feat/imaging-markdown` | 4 | - |
+| `feat/imaging-book-pages` (2026-12-30) | 0 | - |
 | `feat/data-sqlite-sql` (its commits only) | 1 | not tried |
 | syntax engine | 0 | 8 |
 
@@ -57,10 +57,9 @@ Local `master` and `origin/master` have diverged: 40 commits only there (Win32UI
 ## 4. Imaging and documents
 
 - Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md`; note: `docs/dforge/work/2026-12-23-1245-imaging-wave-b/handoff.md`. Read both in the imaging worktree. A session works there: ask before starting a second one.
-- Built, each branch on the one before, nothing pushed: codecs and their hardening, canvas, glyphs, text backend, SVG, PDF (read, text, render, write, edit), EPUB and FictionBook, archives and comics, Kindle, DjVu. It also holds `feat/ci-lighter-verification`, the local gate runner; that branch does not land by itself, since its last pushed head was red on CI and the newest was never run there.
-- Being built: Markdown and the HTML sanitizer.
-- Next: Office, audio tags, CSS and layout completion, conversion to EPUB 3, KFX, hinting. Then the end of the wave: one fuzz campaign for each new target, the strict .NET 11 build, the acceptance and tool tests, `local_run.py` for the push set and the sweep, one CI run, the merge.
-- After it, waves H to N: OCR, containers and audio, video decode and encode, hardening and release.
+- Built, each branch on the one before, nothing pushed: codecs and their hardening, canvas, glyphs, text backend, SVG, PDF, EPUB and FictionBook, archives and comics, Kindle, DjVu, Markdown and the HTML sanitizer, Office, audio tags, conversion to EPUB 3, text recognition, media containers, audio and video decoders and encoders, streaming packages, transcoding, and books laid out on pages and as PDF. Local `master` of 2026-12-30 is joined in.
+- The checks run on this machine (owner, 2026-12-26: one CI run, at the end), so Windows, macOS and Arm are unproven. Records: `docs/dforge/work/2026-12-29-1000-imaging-hardening/plan.md` and `docs/dforge/work/2026-12-30-1500-book-pages/plan.md`.
+- Left: KFX books, the hinting of glyphs, text from right to left across elements and vertical writing in pages; then the CI run.
 - `feat/net11` moves the framework to .NET 11. It is not merged without the owner's word, and doment and the modder must follow.
 
 ## 5. Data module
