@@ -20,6 +20,18 @@ internal sealed class Arguments
     /// <summary>The pictures: view, path and, where it is given, the turn.</summary>
     public List<(string View, string Path, double? Turn)> Pictures { get; } = [];
 
+    /// <summary>What the command was given, as it was typed: its file, or its pictures.</summary>
+    public string Input =>
+        Files.Count > 0 ? Files[0]
+        : Pictures.Count > 0 ? string.Join(' ', Pictures.Select(picture => picture.Path))
+        : _options.GetValueOrDefault("--views")?[0] ?? "";
+
+    /// <summary>All that may be a file: files, pictures and the values of every option but one.</summary>
+    public IEnumerable<string> PathsBut(string option) =>
+        Files
+            .Concat(Pictures.Select(picture => picture.Path))
+            .Concat(_options.Where(one => one.Key != option).SelectMany(one => one.Value));
+
     public static Arguments Parse(IEnumerable<string> args)
     {
         var arguments = new Arguments();

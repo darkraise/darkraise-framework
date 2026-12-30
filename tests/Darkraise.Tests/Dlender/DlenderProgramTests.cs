@@ -995,7 +995,7 @@ public sealed class DlenderProgramTests : IDisposable
 
             Assert.NotEmpty(arguments.Known);
             string help = Printed("help", name);
-            foreach (string option in arguments.Known)
+            foreach (string option in arguments.Known.Append(Since.Option))
                 Assert.Contains(option + " ", help, StringComparison.Ordinal);
         }
     }

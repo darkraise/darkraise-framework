@@ -23,6 +23,10 @@ internal abstract class Answer
     [JsonPropertyOrder(-8)]
     public bool Ok { get; init; }
 
+    /// <summary>With <c>--since</c>, why all is told; without it left out.</summary>
+    [JsonPropertyOrder(-8)]
+    public Raw? Since { get; set; }
+
     [JsonPropertyOrder(9)]
     public double? Seconds { get; set; }
 

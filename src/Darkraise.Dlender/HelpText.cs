@@ -30,9 +30,11 @@ internal static class HelpText
           an animation, a clip         dlender format mesh typing animate ground check views
           a model that is too heavy    dlender format mesh heavy
           a model that needs bones     dlender format mesh rig skeleton weights views
-          repair of a parts file       dlender build it; the gates that are missed are in the answer; then the pages of those parts
+          repair of a parts file       dlender build it --since last.json, each time; the gates that are missed are in
+                                       the answer; then the pages of those parts
 
         Options most used:
+          all     --since <file>: from the second call on only what changed is told, and all that is wrong
           build   --out <folder>, --only <part>, --strict, --zoom <view>:<left>,<top>,<right>,<bottom>
           mesh    --glb <file>, --fbx <file>, --clips <file>, --picture <file> (one PNG for each of the file's "views")
 
@@ -154,6 +156,14 @@ internal static class HelpText
                                  dlender-out too: give it a folder of its own when those of the last build are still wanted
         """;
 
+    // The option that every command with an answer has.
+    private const string SinceOption = """
+            --since <file>       tells only what differs from the answer this file keeps, and then keeps the new one whole: name the
+                                 same new file, as last.json, in every call of a job. The first call tells all, and so does one
+                                 of another command or part. What is wrong is told each time, changed or not; "same" names
+                                 what stayed as it was
+        """;
+
     private const string FigureAnswers = """
         In the answer of build and compare "gates" are the numbers with their bars, and "notMeasured" says what has no
         number and why: "ok" says nothing about that; "model" there is what could not be read or drawn of a model, such as
@@ -181,6 +191,13 @@ internal static class HelpText
         found in them.
         "from" and "to" are the two corners of its box, the least and the greatest x, y and z in metres, so the size is one less
         the other. "ok" says that the file was read and all was written, and nothing of how good the mesh or a clip is.
+        """;
+
+    private const string SinceAnswers = """
+        With --since:
+        "since" names the input of the answer before, or says why all is told. "same" are the keys that did not change. In a list
+        of names, or of sentences on faults, "new" are those that came, "gone" those that went and "still" the number of those that
+        stayed; an entry of a list goes by its name, with "nth" 2 for the second of that name, and tells what changed in it.
         """;
 
     private const string Measures = """
@@ -211,12 +228,13 @@ internal static class HelpText
     /// <summary>What <c>dlender help</c> tells of, each with its text.</summary>
     internal static readonly IReadOnlyDictionary<string, string> Topics = new Dictionary<string, string>
     {
-        ["build"] = Build + "\n" + Out + Gap + Measures + Gap + SeeAnswer,
-        ["mesh"] = Mesh + Gap + MeshAnswers,
-        ["look"] = Look + "\n" + Out + Gap + Measures + Gap + ViewsFile,
-        ["compare"] = Compare + "\n" + Out + Gap + Measures + Gap + ViewsFile + Gap + SeeAnswer,
+        ["build"] = Build + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + SeeAnswer,
+        ["mesh"] = Mesh + "\n" + SinceOption + Gap + MeshAnswers,
+        ["look"] = Look + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + ViewsFile,
+        ["compare"] = Compare + "\n" + Out + "\n" + SinceOption + Gap + Measures + Gap + ViewsFile + Gap + SeeAnswer,
         ["format"] = FormatOptions,
-        ["answer"] = "Of build and compare:\n" + FigureAnswers + Gap + "Of mesh:\n" + MeshAnswers + Gap + Codes,
+        ["answer"] =
+            "Of build and compare:\n" + FigureAnswers + Gap + "Of mesh:\n" + MeshAnswers + Gap + SinceAnswers + Gap + Codes,
     };
 
     /// <summary>What <c>dlender help</c> prints: the short text, or all that is told of the commands named.</summary>

@@ -1,0 +1,375 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Darkraise.Dlender;
+
+/// <summary>What an answer was the answer to.</summary>
+/// <param name="Command">The command.</param>
+/// <param name="Input">What it was given, as it was typed.</param>
+/// <param name="Part">The one part that was looked at, or null for all.</param>
+internal sealed record Asked(string Command, string Input, string? Part);
+
+/// <summary>
+/// <c>--since</c>: a file that keeps the last answer whole, so that the next one tells only what differs from it. What is wrong is
+/// told always, changed or not.
+/// </summary>
+internal sealed class Since
+{
+    internal const string Option = "--since";
+
+    private const long MostBytes = 64 << 20;
+    private const string Mark = "dlenderSince";
+    private const string Steps = "steps";
+
+    // What the short answer adds of its own. A figure whose part is called so gets the whole answer.
+    private static readonly string[] s_marks = ["since", "same", "new", "gone", "still", "nth"];
+
+    // Entries of a list go by the first of these that they have.
+    private static readonly string[] s_names = ["view", "clip", "name", "bone"];
+
+    // Sentences whose numbers move with every change: those that are gone are counted, not told.
+    private static readonly string[] s_faults = ["faults", "worst", "meshFaults", "torn", "poking", "sinking"];
+
+    // Told whole each time.
+    private static readonly string[] s_always = ["dlender", "ok", "errors", "notes", "notMeasured", "round", "checks"];
+
+    // Told each time when they are not 0 or empty.
+    private static readonly string[] s_shouldBeNone =
+    [
+        "openEdges",
+        "inward",
+        "unweighted",
+        "meshFaults",
+        "emptyTriangles",
+        "torn",
+        "disagreements",
+    ];
+
+    private readonly string _path;
+    private readonly string _shown;
+    private readonly Asked? _before;
+    private readonly JsonObject? _kept;
+
+    private Since(string path, string shown, Asked? before, JsonObject? kept)
+    {
+        _path = path;
+        _shown = shown;
+        _before = before;
+        _kept = kept;
+    }
+
+    /// <summary>Reads the file that <c>--since</c> names, before any work is done, or gives null when none is named.</summary>
+    /// <exception cref="ArgumentsException">The command reads or writes the same file.</exception>
+    /// <exception cref="IOException">There is something else under this name, which stays as it is.</exception>
+    public static Since? Of(Arguments arguments)
+    {
+        if (arguments.Text(Option) is not string shown)
+            return null;
+        string path = Path.GetFullPath(shown);
+        if (arguments.PathsBut(Option).Any(other => IsSame(other, path)))
+            throw new ArgumentsException(
+                $"{Option}: {shown} is named for something else too; the kept answer needs a file of its own"
+            );
+        if (Directory.Exists(path))
+            throw new IOException($"{Option}: {shown} is a folder; name a file that is new, or one this option has written");
+        if (!File.Exists(path))
+            return new Since(path, shown, null, null);
+        if (
+            Parse(InputFile.ReadAll(path, MostBytes)) is JsonObject kept
+            && Text(kept, "command") is string command
+            && Text(kept, "input") is string input
+            && kept["answer"] is JsonObject answer
+            && kept[Mark] is JsonValue mark
+            && mark.TryGetValue(out int version)
+            && version == 1
+        )
+            return new Since(path, shown, new Asked(command, input, Text(kept, "part")), answer);
+        throw new IOException(
+            $"{Option}: {shown} is there and is no answer that this option has kept, so it stays as it is; name a file that is new"
+        );
+    }
+
+    /// <summary>Keeps an answer and gives what is to be printed of it: what differs from the kept one, or all.</summary>
+    public string Tell(Answer answer, Asked asked)
+    {
+        string whole = answer.ToJson();
+        var now = (JsonObject)JsonNode.Parse(whole)!;
+        string? why = WhyWhole(now, asked);
+        string? told = why is null ? JsonLines.Write(Shorten(_kept!, now, _before!)) : null;
+        if (told?.Length >= whole.Length)
+            why = $"so much differs from {_before!.Input} that it would be no shorter";
+        why = Keep(asked, now) ?? why;
+        if (why is null)
+            return told!;
+        answer.Since = new Raw(JsonLines.Scalar(JsonValue.Create("all is told: " + why)));
+        return answer.ToJson();
+    }
+
+    /// <summary>What differs, with all that is wrong.</summary>
+    internal static JsonObject Shorten(JsonObject before, JsonObject now, Asked asked)
+    {
+        var told = new JsonObject();
+        var same = new JsonArray();
+        foreach ((string key, JsonNode? value) in now)
+        {
+            if (key == Steps)
+                continue;
+            if (key == "seconds" || s_always.Contains(key) || !before.TryGetPropertyValue(key, out JsonNode? old))
+                told[key] = value?.DeepClone();
+            else if (key == "gates" ? Gates(old, value, out JsonNode? part) : Differs(key, old, value, out part))
+                told[key] = part;
+            else
+                same.Add((JsonNode)key);
+            if (key == "ok")
+                told["since"] = new JsonObject { ["input"] = asked.Input };
+        }
+
+        Gone(before, now, told);
+        told["same"] = same;
+        return told;
+    }
+
+    /// <summary>Why the kept answer is no measure for this one, or null when it is.</summary>
+    private string? WhyWhole(JsonObject now, Asked asked)
+    {
+        if (_before is null || _kept is null)
+            return $"{_shown} is new, and the next call that names it tells what differs";
+        if (_before.Command != asked.Command)
+            return $"the kept answer is one of {_before.Command}";
+        if (_before.Part != asked.Part)
+            return $"the kept answer is that of {(_before.Part is null ? "the whole" : $"the part '{_before.Part}'")}";
+        return (MarkIn(_kept) ?? MarkIn(now)) is string mark
+            ? $"something in it is called '{mark}', as the short answer calls things itself"
+            : null;
+    }
+
+    /// <summary>Puts the answer into the file whole; gives why not when that fails.</summary>
+    private string? Keep(Asked asked, JsonObject now)
+    {
+        if (
+            now["files"] is JsonObject written
+            && written.Any(file => file.Value is JsonValue one && one.TryGetValue(out string? path) && IsSame(path, _path))
+        )
+            return $"{_shown} is one of the files written, so the answer was not kept";
+        if (_before is null && Path.Exists(_path))
+            return $"{_shown} has come to be meanwhile, so the answer was not kept";
+        var kept = new JsonObject
+        {
+            [Mark] = 1,
+            ["command"] = asked.Command,
+            ["input"] = asked.Input,
+            ["part"] = asked.Part,
+            ["answer"] = now.DeepClone(),
+        };
+        try
+        {
+            using var files = new OutputFiles(null);
+            files.Write(Option, _path, stream => stream.Write(Encoding.UTF8.GetBytes(JsonLines.Write(kept))));
+            files.Commit(CancellationToken.None);
+            files.Keep();
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return $"the answer was not kept: {error.Message}";
+        }
+    }
+
+    /// <summary>Whether something of a value is to be told: what differs, and what is wrong in it.</summary>
+    private static bool Differs(string key, JsonNode? old, JsonNode? now, out JsonNode? told)
+    {
+        told = null;
+        if (s_shouldBeNone.Contains(key) && !IsNone(now))
+            told = now!.DeepClone();
+        else if (old is JsonObject was && now is JsonObject has)
+            // Of files only the names count: the paths are those that were asked for.
+            told = Entries(was, has, key == "files" ? null : Differs);
+        else if (old is JsonArray wasList && now is JsonArray hasList && Lists(key, wasList, hasList, out told))
+            return told is not null;
+        else if (!JsonNode.DeepEquals(old, now))
+        {
+            told = now?.DeepClone();
+            return true;
+        }
+
+        return told is not null;
+    }
+
+    private delegate bool Difference(string key, JsonNode? old, JsonNode? now, out JsonNode? told);
+
+    private static JsonObject? Entries(JsonObject old, JsonObject now, Difference? differs)
+    {
+        var told = new JsonObject();
+        foreach ((string key, JsonNode? value) in now)
+        {
+            if (!old.TryGetPropertyValue(key, out JsonNode? was))
+                told[key] = value?.DeepClone();
+            else if (differs is not null && differs(key, was, value, out JsonNode? part))
+                told[key] = part;
+        }
+
+        Gone(old, now, told);
+        return told.Count == 0 ? null : told;
+    }
+
+    /// <summary>A gate that is missed is told each time.</summary>
+    private static bool Gates(JsonNode? old, JsonNode? now, out JsonNode? told)
+    {
+        told = old is JsonObject was && now is JsonObject has ? Entries(was, has, Gate) : now?.DeepClone();
+        return told is not null;
+
+        static bool Gate(string name, JsonNode? before, JsonNode? gate, out JsonNode? told)
+        {
+            told = gate?.DeepClone();
+            return gate?["ok"]?.GetValueKind() != JsonValueKind.True || !JsonNode.DeepEquals(before, gate);
+        }
+    }
+
+    /// <summary>
+    /// Two lists of sentences or names, or of entries that have names, whose order says nothing; false for all others, which are
+    /// told whole.
+    /// </summary>
+    private static bool Lists(string key, JsonArray old, JsonArray now, out JsonNode? told)
+    {
+        told = null;
+        if (TextsOf(old) is string[] was && TextsOf(now) is string[] has)
+        {
+            string[] come = Less(has, was);
+            string[] gone = Less(was, has);
+            bool isFaults = s_faults.Contains(key);
+            if (!isFaults && (was.Distinct().Count() < was.Length || has.Distinct().Count() < has.Length))
+                return false;
+            // Of names that stayed the order counts too, and is not told by what came and went.
+            if (!isFaults && !was.Except(gone).SequenceEqual(has.Except(come)))
+                return false;
+            if (come.Length + gone.Length == 0)
+                return true;
+            told = new JsonObject { ["new"] = ListOf(come) };
+            told["gone"] = isFaults ? gone.Length : ListOf(gone);
+            if (isFaults)
+                told["still"] = has.Length - come.Length;
+            return true;
+        }
+
+        if (NamesOf(old) is not (string name, var before) || NamesOf(now) is not (string same, var after) || name != same)
+            return false;
+        var list = new JsonArray();
+        foreach (((string Name, int Nth) one, JsonObject entry) in after)
+        {
+            if (!before.TryGetValue(one, out JsonObject? older))
+                list.Add((JsonNode)Titled(name, one, entry));
+            else if (Entries(older, entry, Differs) is JsonObject part)
+                list.Add((JsonNode)Titled(name, one, part));
+        }
+
+        foreach ((string Name, int Nth) one in before.Keys.Where(one => !after.ContainsKey(one)))
+            list.Add((JsonNode)Titled("gone", one, []));
+        told = list.Count == 0 ? null : list;
+        return true;
+    }
+
+    /// <summary>What is told of an entry, behind its name and, where several have it, which of them it is.</summary>
+    private static JsonObject Titled(string key, (string Name, int Nth) one, JsonObject told)
+    {
+        var titled = new JsonObject { [key] = one.Name };
+        if (one.Nth > 1)
+            titled["nth"] = one.Nth;
+        foreach ((string part, JsonNode? value) in told)
+            titled[part] = value?.DeepClone();
+        return titled;
+    }
+
+    private static void Gone(JsonObject old, JsonObject now, JsonObject told)
+    {
+        string[] gone = [.. old.Select(one => one.Key).Where(key => key != Steps && !now.ContainsKey(key))];
+        if (gone.Length > 0)
+            told["gone"] = ListOf(gone);
+    }
+
+    private static (string Key, OrderedDictionary<(string Name, int Nth), JsonObject> Entries)? NamesOf(JsonArray list)
+    {
+        if (list.Count == 0 || list[0] is not JsonObject first)
+            return null;
+        if (s_names.FirstOrDefault(first.ContainsKey) is not string key)
+            return null;
+        var entries = new OrderedDictionary<(string, int), JsonObject>();
+        foreach (JsonNode? one in list)
+        {
+            if (one is not JsonObject entry || Text(entry, key) is not string name)
+                return null;
+            int nth = 1;
+            while (!entries.TryAdd((name, nth), entry))
+                nth++;
+        }
+
+        return (key, entries);
+    }
+
+    private static string[]? TextsOf(JsonArray list)
+    {
+        var texts = new string[list.Count];
+        for (int i = 0; i < texts.Length; i++)
+        {
+            if (list[i] is not JsonValue one || !one.TryGetValue(out string? text))
+                return null;
+            texts[i] = text;
+        }
+
+        return texts;
+    }
+
+    /// <summary>What is left of a list when each text of another takes one like it away.</summary>
+    private static string[] Less(string[] texts, string[] others)
+    {
+        var left = others.CountBy(text => text).ToDictionary();
+        return [.. texts.Where(text => left.GetValueOrDefault(text) == 0 || left[text]-- == 0)];
+    }
+
+    private static JsonArray ListOf(IEnumerable<string> texts)
+    {
+        var list = new JsonArray();
+        foreach (string text in texts)
+            list.Add((JsonNode)text);
+        return list;
+    }
+
+    private static bool IsNone(JsonNode? node) =>
+        node switch
+        {
+            null => true,
+            JsonArray list => list.Count == 0,
+            JsonObject entries => entries.Count == 0,
+            JsonValue value => value.TryGetValue(out double number) && number == 0,
+            _ => false,
+        };
+
+    /// <summary>One of the short answer's own words that something in an answer is called by, or null.</summary>
+    private static string? MarkIn(JsonNode? node) =>
+        node switch
+        {
+            JsonObject entries => s_marks.FirstOrDefault(entries.ContainsKey)
+                ?? entries.Select(one => MarkIn(one.Value)).FirstOrDefault(mark => mark is not null),
+            JsonArray list => list.Select(MarkIn).FirstOrDefault(mark => mark is not null),
+            _ => null,
+        };
+
+    private static JsonNode? Parse(byte[] file)
+    {
+        try
+        {
+            return JsonNode.Parse(file, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false });
+        }
+        catch (JsonException)
+        {
+            // Not one of ours, whatever it is.
+            return null;
+        }
+    }
+
+    private static string? Text(JsonObject entries, string key) =>
+        entries[key] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+
+    private static bool IsSame(string one, string other) =>
+        one.Length > 0 && Path.GetFullPath(one).Equals(other, StringComparison.OrdinalIgnoreCase);
+}

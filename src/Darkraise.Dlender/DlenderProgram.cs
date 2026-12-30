@@ -45,9 +45,13 @@ internal static class DlenderProgram
                 throw new ArgumentsException(
                     $"'{args[0]}' is no command; the nearest is '{Arguments.Nearest(args[0], [.. Commands.Keys, "format"])}'"
                 );
-            Answer answer = command(Arguments.Parse(args.Skip(1)), cancellationToken);
+            Arguments arguments = Arguments.Parse(args.Skip(1));
+            // Before the work, so that a name that cannot be used costs none.
+            Since? since = Since.Of(arguments);
+            Answer answer = command(arguments, cancellationToken);
             answer.Seconds = Math.Round(Stopwatch.GetElapsedTime(started).TotalSeconds, 2);
-            output.WriteLine(answer.ToJson());
+            var asked = new Asked(args[0], arguments.Input, arguments.Text("--only") ?? arguments.Text("--part"));
+            output.WriteLine(since is null ? answer.ToJson() : since.Tell(answer, asked));
             return Done;
         }
         catch (ArgumentsException error)

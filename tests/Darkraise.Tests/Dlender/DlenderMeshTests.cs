@@ -96,7 +96,7 @@ public sealed class DlenderMeshTests : IDisposable
         Assert.False(without.TryGetProperty("bones", out _) || without.TryGetProperty("unweighted", out _));
     }
 
-    private const string Flag = """
+    internal const string Flag = """
         "version": 1, "name": "flag", "points": [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1], "sizes": [4], "corners": [0, 1, 2, 3],
         "materials": [{ "name": "cloth", "colour": [1, 1, 1] }],
         "bones": [{ "name": "pole", "place": [0, 0, 0] }, { "name": "cloth", "parent": "pole", "place": [0.5, 0, 0.5] }],
