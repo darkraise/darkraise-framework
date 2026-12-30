@@ -11,9 +11,9 @@ Run it in the worktree the item names.
 
 | Item | Programme | State | Branch | Worktree under `/root/repositories/` |
 |---|---|---|---|---|
-| 1 | Join `origin/master` | ready, waits for the owner's yes | `master` | `darkraise-framework` |
-| 2 | Webview | finished and expanded (`2026-12-28-webview-expansion.md`), merged into local `master` 2026-12-29 | `feat/webview-expansion`, on `feat/webview-scripting` | `darkraise-framework-webview` |
-| 3 | Remote (SSH, SFTP, Telnet) | all 12 parts built, each with a report; waits for its merge | `origin/feat/remote-windows-suite` | none on this host |
+| 1 | Join `origin/master` | done; both were at the same commit on 2026-12-30 | `master` | `darkraise-framework` |
+| 2 | Webview | finished and expanded (`2026-12-28-webview-expansion.md`), merged and pushed; the faster script engine too, 2026-12-30 | `feat/webview-js-speed` | `darkraise-framework-webview` |
+| 3 | Remote (SSH, SFTP, Telnet) | all 12 parts built and merged | `origin/feat/remote-windows-suite` | none on this host |
 | 4 | Imaging and documents | being built by a session of its own | `feat/imaging-markdown`, top of a stack | `darkraise-framework-imaging` |
 | 5 | Data module (Entity Framework) | building, stopped on 2026-12-24 by a usage limit | `feat/data-sqlite-sql` | `darkraise-framework-ef` |
 | 6 | Syntax engine (tree-sitter) | building, paused by the owner on 2026-12-27 | `dforge/2026-12-26-2314-syntax-engine-json` | `darkraise-framework-tree-sitter` |
@@ -35,24 +35,22 @@ Files in conflict when tried on 2026-12-27:
 | `feat/data-sqlite-sql` (its commits only) | 1 | not tried |
 | syntax engine | 0 | 8 |
 
-Recommended: `origin/master`, webview, remote, then the imaging stack; the data and syntax branches whenever they are done. The imaging stack is the largest and still grows, so what is finished should land before it.
+`origin/master`, webview and remote have landed. Next: the imaging stack; the data and syntax branches whenever they are done. The imaging stack is the largest and still grows, so what is finished should land before it.
 
 ## 1. Join `origin/master`
 
-Local `master` and `origin/master` have diverged: 40 commits only there (Win32UI and Git work, the removal of an image corpus), over 120 only here. Two files conflict: `CHANGELOG.md` (keep both sides) and `tests/Darkraise.Benchmarks/Rows/OrmRows.cs` (the remote side only reformats two calls: keep the local code). Afterwards build, run the Git, benchmark and Win32UI tests that run on Linux, and leave the push to the owner.
+Done.
 
 ## 2. Webview
 
-- Report: `docs/dforge/plans/2026-12-17-webview.verify-b.md` on the branch; its "Decisions for the owner" holds the ten questions, the merge being the first.
-- Next: merge `master` into the branch. Each of the ten files needs both sides: `ci.yml`, `portable-tests.yml`, `CLAUDE.md`, `TextBox.cs`, `WebFieldEditor.cs`, `WebView.Input.cs`, `InputRouter.cs`, `CheckRegistryTests.cs`, `TextareaImeTests.cs`, the fuzz `README.md`.
-- Then the webview tests here and the Windows suite on CI, because the input code changed on both sides. Merge into `master` when both are green.
+- Report: `docs/dforge/plans/2026-12-17-webview.verify-b.md`; expansion: `2026-12-28-webview-expansion.md`.
+- Left, on Windows by hand: the save, `confirm` and `prompt` dialogs, and typing Japanese, Chinese and Korean.
+- Preview packages have not been published. A preview no longer waits for macOS; a version tag does.
 
 ## 3. Remote
 
-- The branch is a stack that holds every part. Design and part table: `docs/dforge/work/2026-12-22-0433-remote-module/design.md` on it; a `plan.md` and `verify.md` for each part beside it.
-- CI of its head `2822ee849` was green on 2026-12-27; its nightly was still running at 15:00.
-- Next: the owner says that it may land. Then merge `master` into it, solve the 24 files, repeat its gates, merge. `origin/trial/remote-speed` is a trial and does not land.
-- The design's "Put off" table lists five follow-ups that no part takes up.
+- Merged. Design and part table: `docs/dforge/work/2026-12-22-0433-remote-module/design.md`; its "Put off" table lists
+  five follow-ups that no part takes up.
 
 ## 4. Imaging and documents
 
@@ -96,11 +94,22 @@ Local `master` and `origin/master` have diverged: 40 commits only there (Win32UI
 - M2 (core defects): every plan is merged; rows 6 to 8 of its register still say `doing`. Next: its closing audit.
 - M3 frame pipeline, M4 Win32UI controls, M5 core and NativeAOT speed, M6 platform separation, M7 software renderer, M8 Linux, M9 macOS, M10 accessibility, M11 GPU backends, M12 API polish, M13 shared modules, M15 hardening, M16 release: not started. M14 (data and imaging findings) waits for items 4 and 5.
 
+## Nightly run on `master` (52721169134, 2026-12-30)
+
+- `figure-read` fuzzing: its large samples need more than the fuzzer's 10 s, since instrumentation makes painting 12 to
+  15 times slower. `peak-line` got a quarter faster, which is not enough. Proposed: `MaxSheet` 256 instead of 512 in
+  `FigureReadTarget`, and in its samples.
+- Corpora: raw.pixls.us did not answer; downloads are now tried again up to three times.
+- macOS native build only, cause unknown: both cases of
+  `WebPassLimitTests.A_page_that_stopped_before_its_view_had_a_size_goes_on_once_it_has_one` get no frame, and
+  `CrashLogProcessTests.An_error_that_nobody_catches_is_written_and_ends_the_program_quietly("thread")` finds
+  "Unhandled exception. " on the error output. Native Linux and Windows pass both.
+
 ## Questions only the owner can answer
 
-1. May `origin/master` be joined into local `master` (item 1)? Recommended: yes, first of all.
-2. May webview land, and the nine other questions of its report?
-3. May remote land?
+1. Answered: `origin/master` is joined.
+2. Webview has landed; which of the nine other questions of its report are still open?
+3. Answered: remote has landed.
 4. Does "one CI run after everything is done" mean each branch or the whole programme? Recommended: each branch, so that finished work lands.
 5. Does a red nightly part hold every merge (gate 14), or only the branches that touch it? Recommended: only those.
 6. .NET 11: when, and SDK 11 on this host?
