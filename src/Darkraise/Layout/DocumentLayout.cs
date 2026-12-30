@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
+using Darkraise.Layout.Paging;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
@@ -202,6 +203,16 @@ internal sealed class DocumentLayout
         return true;
     }
 
+    // Parts the document into pages, each as high as told: its boxes move, and its strips are the pages from then on.
+    internal PageStack Paginate(PageStack pages)
+    {
+        if (Root is null || Context is null)
+            return pages;
+        Paginator.Run(Root, pages, Context);
+        MeasureOverflow(Root);
+        return pages;
+    }
+
     private void Report(LayoutIssueKind kind, string subject) => Issues = [.. Issues, new LayoutIssue(kind, subject)];
 
     // The display list of the current frame, at the current scroll offsets, cut short past `most` bytes.
@@ -327,6 +338,15 @@ internal sealed class DocumentLayout
 
     // The element's border box before any transform, which offsetWidth and offsetLeft read.
     internal LayoutRect? UntransformedBox(HtmlElement element) => _boxes.TryGetValue(element, out LayoutRect rect) ? rect : null;
+
+    // The element's boxes as they are placed before any transform: one for each line an inline element is on.
+    internal IEnumerable<LayoutRect> PartsOf(HtmlElement element) =>
+        BoxOf(element) switch
+        {
+            { Kind: BoxKind.Inline } inline => (inline.Fragments ?? []).Select(rect => rect.Offset(inline.PaintX, inline.PaintY)),
+            { } => UntransformedBox(element) is { } rect ? [rect] : [],
+            null => [],
+        };
 
     private Dictionary<HtmlElement, LayoutBox>? _principal;
 

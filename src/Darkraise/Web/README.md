@@ -469,7 +469,7 @@ with a count and the first location (`file:line:column`). `NotShown` items chang
 unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
 blocked network references, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
 errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: `will-change`, vendor-prefixed duplicates,
-`@page`, `@media print`. `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
+`@page`, `@media print` (both count when a book is laid out on pages). `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
 first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500
 characters, the first 256 different ones kept and the rest counted together), then the style sheets', then layout's. `@font-face` files are not loaded: a network one is

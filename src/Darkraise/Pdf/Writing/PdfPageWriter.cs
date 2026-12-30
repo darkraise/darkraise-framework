@@ -420,11 +420,24 @@ public sealed class PdfPageWriter : IDisposable
     public void AddLink(RectD area, int pageIndex, double? top = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
+        AddLink(area, () => (pageIndex, top));
+    }
+
+    /// <summary>
+    /// Makes a part of the page a link to a place that is asked for when the file is finished; null leaves it without one.
+    /// </summary>
+    internal void AddLink(RectD area, Func<(int PageIndex, double? Top)?> target)
+    {
         PdfReference link = _writer.File.Reserve();
         _annotations.Add(link);
         PdfDictionary dictionary = DescribeLink(area);
         // Where that page's upper edge is, is known when all pages are there.
-        _writer.AtEnd(() => _writer.File.Write(link.Number, dictionary.With(("Dest", _writer.GetDestination(pageIndex, top)))));
+        _writer.AtEnd(() =>
+            _writer.File.Write(
+                link.Number,
+                target() is { } place ? dictionary.With(("Dest", _writer.GetDestination(place.PageIndex, place.Top))) : dictionary
+            )
+        );
     }
 
     /// <summary>Puts a note or a mark on the page, which programs list, and people can move or answer.</summary>

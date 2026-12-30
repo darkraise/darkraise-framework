@@ -504,6 +504,9 @@ public sealed class WebImageStore
             && string.Equals(element.GetAttributeValue("type"), "image", StringComparison.OrdinalIgnoreCase)
         );
 
+    // Where an image's bytes are from; null for an inline svg.
+    internal string? LocationOf(ImageItem item) => Find(item) is { Location.Length: > 0 } entry ? entry.Location : null;
+
     private Entry? Find(ImageItem item)
     {
         if (item.Source.Length == 0)

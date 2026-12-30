@@ -249,6 +249,7 @@ public sealed partial class WebPage
             ColorScheme = _colorScheme,
             PrefersReducedMotion = _prefersReducedMotion,
             CanHover = _options.Media.CanHover,
+            IsPrint = _options.Media.IsPrint,
         };
 
     /// <summary>Sets the size of the view the page is shown in and its device scale; a change lays the page out again.</summary>

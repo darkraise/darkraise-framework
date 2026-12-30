@@ -112,6 +112,8 @@ internal static class FamilyNames
         "MingLiU",
     ];
 
+    public static bool HasStandIns(string family) => Aliases.ContainsKey(family);
+
     public static IReadOnlyList<string> StandIns(string family) => Aliases.GetValueOrDefault(family, Sans);
 
     public static bool IsLastResort(string family) => Last.Contains(family, StringComparer.OrdinalIgnoreCase);

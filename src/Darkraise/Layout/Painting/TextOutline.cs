@@ -1,10 +1,12 @@
 using Darkraise.Text.Fonts;
-using Darkraise.Win32UI.Graphics;
 
-namespace Darkraise.Win32UI.Controls.Web;
+namespace Darkraise.Layout.Painting;
 
-// The outlines of a run's letters from the start of its baseline, kept to be drawn at any place.
-internal sealed class TextOutline : IGlyphOutlineSink
+/// <summary>
+/// The outlines of a run's letters from the start of its baseline, as a measurer writes them: kept to be drawn at any place, and
+/// to end a line where a letter crosses it.
+/// </summary>
+public sealed class TextOutline : IGlyphOutlineSink
 {
     // Each figure's start (one point), its lines (one) and its curves (three), after one another.
     private readonly List<(float X, float Y)> _points = [];
@@ -22,14 +24,16 @@ internal sealed class TextOutline : IGlyphOutlineSink
     private const int MostPoints = 2_000_000;
     private bool _isFull;
 
-    internal int Points => _points.Count;
+    /// <summary>Gets how many points the outlines have.</summary>
+    public int Points => _points.Count;
 
-    internal long LastUsed { get; set; }
-
+    /// <inheritdoc/>
     public void MoveTo(float x, float y) => Add(Segment.Move, (x, y));
 
+    /// <inheritdoc/>
     public void LineTo(float x, float y) => Add(Segment.Line, (x, y));
 
+    /// <inheritdoc/>
     public void QuadraticTo(float controlX, float controlY, float x, float y)
     {
         (float fromX, float fromY) = _points.Count > 0 ? _points[^1] : default;
@@ -43,9 +47,11 @@ internal sealed class TextOutline : IGlyphOutlineSink
         );
     }
 
+    /// <inheritdoc/>
     public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
         Add(Segment.Curve, (control1X, control1Y), (control2X, control2Y), (x, y));
 
+    /// <inheritdoc/>
     public void Close() => Add(Segment.Close);
 
     private void Add(Segment segment, params ReadOnlySpan<(float X, float Y)> points)
@@ -62,8 +68,10 @@ internal sealed class TextOutline : IGlyphOutlineSink
     private const int MostBands = 8;
     private readonly Dictionary<(float, float), (float From, float To)[]> _crossings = [];
 
-    // Where the figures cross the band between two heights, in order and apart, from the run's start.
-    internal ReadOnlySpan<(float From, float To)> Crossings(float top, float bottom)
+    /// <summary>Finds where the letters cross the band between two heights, in order and apart, from the run's start.</summary>
+    /// <param name="top">The band's top, below the baseline where it is positive.</param>
+    /// <param name="bottom">The band's bottom.</param>
+    public ReadOnlySpan<(float From, float To)> Crossings(float top, float bottom)
     {
         if (_crossings.TryGetValue((top, bottom), out (float From, float To)[]? known))
             return known;
@@ -157,8 +165,13 @@ internal sealed class TextOutline : IGlyphOutlineSink
         reach = (Math.Min(reach.From, Math.Min(x0, x1)), Math.Max(reach.To, Math.Max(x0, x1)));
     }
 
-    internal void AddTo(IPathBuilder path, float x, float baseline)
+    /// <summary>Writes the outlines to a sink at a place.</summary>
+    /// <param name="sink">What takes them.</param>
+    /// <param name="x">Where the run starts.</param>
+    /// <param name="baseline">Its baseline.</param>
+    public void WriteTo(IGlyphOutlineSink sink, float x, float baseline)
     {
+        ArgumentNullException.ThrowIfNull(sink);
         int next = 0;
         (float X, float Y) Next() => (_points[next].X + x, _points[next++].Y + baseline);
         foreach (Segment segment in _segments)
@@ -166,18 +179,18 @@ internal sealed class TextOutline : IGlyphOutlineSink
             {
                 case Segment.Move:
                     (float startX, float startY) = Next();
-                    path.MoveTo(startX, startY);
+                    sink.MoveTo(startX, startY);
                     break;
                 case Segment.Line:
                     (float lineX, float lineY) = Next();
-                    path.LineTo(lineX, lineY);
+                    sink.LineTo(lineX, lineY);
                     break;
                 case Segment.Curve:
                     ((float aX, float aY), (float bX, float bY), (float endX, float endY)) = (Next(), Next(), Next());
-                    path.BezierTo(aX, aY, bX, bY, endX, endY);
+                    sink.CubicTo(aX, aY, bX, bY, endX, endY);
                     break;
                 default:
-                    path.CloseFigure();
+                    sink.Close();
                     break;
             }
     }
