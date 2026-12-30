@@ -15,3 +15,15 @@ Plan: `docs/dforge/plans/2026-12-31-webview-browser.md`. Contracts and window st
 
 Limits here: heavy jobs one at a time, 3 GB and 6 processors together. The disk had 9.5 GB free on 2026-12-31: remove
 finished checkouts. A strict build of the whole core needs more than 3 GB: run it alone with up to 6 GB.
+
+## Open security findings of `CookieJar.cs` (automated review, 2026-12-31)
+
+To fix with a failing test each when `feat/webview-browser-net` is merged, unless its own review has done so:
+
+1. A host below a nested private suffix may name the domain above it: `x.s3.amazonaws.com` sets `Domain=amazonaws.com`.
+   The cookie's domain and the host must have the same registrable domain (`WebSite.OwnerOf`), as in Chrome.
+2. A cookie without a name whose value holds `=` is sent as if it had one (`=id=1` goes out as `id=1`), which passes the
+   protection of `Secure` cookies and prefixes by name. Refuse it in `Write` and in the import, as Chrome does.
+3. For phase 3: `GetScriptCookies` and `SetScriptCookie` take every page as its own top page. There are no frames yet, so
+   nothing reaches it. Before `iframe` is built, both take the `NetworkInitiator`, and a frame of another site gets and
+   sets `SameSite=None` cookies alone.
