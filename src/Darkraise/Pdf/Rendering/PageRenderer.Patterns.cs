@@ -236,10 +236,11 @@ internal sealed partial class PageRenderer
         for (int y = 0; y < down; y++)
         {
             ReadOnlySpan<byte> row = buffer.GetRow(0, y);
+            int start = (int)((long)y * height / down) * width;
             for (int x = 0; x < across; x++)
             {
                 var color = new Vector4(row[4 * x], row[(4 * x) + 1], row[(4 * x) + 2], 255);
-                pixels[(y * height / down * width) + (x * width / across)] += color * (row[(4 * x) + 3] / (255f * 255));
+                pixels[start + (int)((long)x * width / across)] += color * (row[(4 * x) + 3] / (255f * 255));
             }
         }
 

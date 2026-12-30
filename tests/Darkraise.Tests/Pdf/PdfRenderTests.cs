@@ -129,6 +129,20 @@ public class PdfRenderTests
     }
 
     [Fact]
+    public void Tiles_can_be_far_higher_than_the_page()
+    {
+        PixelBuffer picture = Draw(
+            "/Pattern cs /A scn 0 0 600 800 re f",
+            "/Pattern<</A 5 0 R>>",
+            PdfFiles.Stream(
+                "/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 2 50000]/XStep 2/YStep 50000/Resources<<>>",
+                "1 0 0 rg 0 0 2 50000 re f"
+            )
+        );
+        Assert.Equal(Red, Get(picture, 300, 400));
+    }
+
+    [Fact]
     public void Tiles_repeat()
     {
         const string Tiling = "/PatternType 1/TilingType 1/BBox[0 0 10 10]/XStep 20/YStep 20/Resources<<>>";
