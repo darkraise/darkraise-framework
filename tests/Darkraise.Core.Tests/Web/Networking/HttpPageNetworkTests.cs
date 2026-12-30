@@ -116,7 +116,8 @@ public sealed class HttpPageNetworkTests
         NetworkContent content = await answer.ReadAsync(Most);
 
         Assert.Equal((200, failure), (answer.Status, content.Failure));
-        Assert.True(content.Bytes.IsEmpty);
+        // What came is there, for a page to show.
+        Assert.Equal(failure == NetworkFailure.ConnectionLost ? "short" : "", Encoding.UTF8.GetString(content.Bytes.Span));
     }
 
     [Fact]
