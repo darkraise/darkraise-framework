@@ -908,6 +908,7 @@ internal interface IScriptPage
 
     // A meta element came into the document, which may ask for another page or say what others are told of this one.
     void MetaCame(HtmlElement element);
+
     // An element that asks for the focus came into the document.
     void AutofocusCame(HtmlElement element);
 
@@ -1012,10 +1013,11 @@ internal interface IScriptPage
     // The file and the place in it where an error stands.
     (string File, int Line, int Column) PlaceOf(ScriptError error);
 
+    // Whether an error is of a script of another origin, whose words the page's scripts are not told.
+    bool IsMuted(ScriptError error);
+
     void Report(PageIssueKind kind, string message);
 
     // A script, timer, frame or job ended with an error.
     void Failed(ScriptError error);
 }
-    // Whether an error is of a script of another origin, whose words the page's scripts are not told.
-    bool IsMuted(ScriptError error);

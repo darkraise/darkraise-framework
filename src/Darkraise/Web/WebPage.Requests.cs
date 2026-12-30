@@ -94,7 +94,7 @@ public sealed partial class WebPage
             if (opening.Form is { } form)
                 Follow(opening.Page, form, NavigationMode.Push);
             else
-                Navigate(opening.Href, newWindow: true, referrer: opening.Referrer);
+                Navigate(opening.Href, newWindow: true, opening.Link, referrer: opening.Referrer);
         }
     }
 

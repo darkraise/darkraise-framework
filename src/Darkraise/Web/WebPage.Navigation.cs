@@ -118,7 +118,7 @@ public sealed partial class WebPage
         if (
             address.Fragment is { } fragment
             && _loading is null
-            && navigation is { Method: "GET", CacheMode: NetworkCacheMode.Default }
+            && navigation is { Method: "GET", CacheMode: NetworkCacheMode.Default, DownloadName: null }
             && _current is { Identity: { IsWeb: true } shown } current
             && shown.IsOwn(address)
         )
@@ -154,11 +154,17 @@ public sealed partial class WebPage
             CacheMode = navigation.CacheMode,
         };
         var count = new ArrivalCount(this, load);
-        _host.RunBackground(() => _ = AskAsync(network, request, load, count));
+        _host.RunBackground(() => _ = AskAsync(network, request, navigation.DownloadName, load, count));
         return load.Task;
     }
 
-    private async Task AskAsync(IPageNetwork network, NetworkRequest request, Load load, ArrivalCount count)
+    private async Task AskAsync(
+        IPageNetwork network,
+        NetworkRequest request,
+        string? downloadName,
+        Load load,
+        ArrivalCount count
+    )
     {
         WebDocument document;
         try
@@ -166,7 +172,7 @@ public sealed partial class WebPage
             NetworkResponse response = await network.SendAsync(request, load.Token).ConfigureAwait(false);
             count.Answered(response.Address, response.Length);
             document = await WebDocumentReader
-                .ReceiveAsync(response, _options.Limits.MaxResourceBytes, count.Received, load.Token)
+                .ReceiveAsync(response, _options.Limits.MaxResourceBytes, count.Received, downloadName, load.Token)
                 .ConfigureAwait(false);
         }
         // Whatever a network throws beside its cancellation, which the post finds: nobody waits for this task.
@@ -316,10 +322,19 @@ public sealed partial class WebPage
             Navigate("", newWindow: false, mode: NavigationMode.Reload);
     }
 
+    // A file of another origin is shown, as in Chrome: its server did not agree to the name.
+    private static string? DownloadNameOf(Load page, HtmlElement? link) =>
+        page.Identity is { IsWeb: true } identity
+        && link?.GetAttributeValue("download") is { } name
+        && WebAddress.Parse(link.GetAttributeValue("href") ?? "", identity.BaseAddress) is { } to
+        && to.Origin == identity.Own.Origin
+            ? name
+            : null;
+
     // With a network, a link opens a window of its own when it, or else the base element, names another than the page's.
     private bool OpensWindow(Load page, HtmlElement link)
     {
-        if (!HasNetwork)
+        if (!HasNetwork || DownloadNameOf(page, link) is not null)
             return false;
         string target =
             link.GetAttributeValue("target") ?? page.Document.QuerySelector("base[target]")?.GetAttributeValue("target") ?? "";
@@ -331,7 +346,9 @@ public sealed partial class WebPage
     {
         public NavigationMode Mode { get; init; }
 
-        // What the element or the call that names the address says of the referrer.
+        // The element that names the address, or else what the call that does says of the referrer.
+        public HtmlElement? Link { get; init; }
+
         public ReferrerPolicy? Referrer { get; init; }
 
         public FormSubmission? Form { get; init; }
@@ -389,7 +406,8 @@ public sealed partial class WebPage
             return;
         }
         string trimmed = WebAddress.Unbroken(href.Trim());
-        if (!newWindow && mode != NavigationMode.Reload && OwnFragment(page, trimmed) is { } own)
+        string? download = DownloadNameOf(page, link);
+        if (!newWindow && mode != NavigationMode.Reload && download is null && OwnFragment(page, trimmed) is { } own)
         {
             MoveToFragment(page, own, mode == NavigationMode.Replace);
             return;
@@ -433,6 +451,7 @@ public sealed partial class WebPage
                             ? before
                             : null
                         : identity.ReferrerTo(location, referrer ?? ReferrerPolicies.OfElement(link)),
+                DownloadName = download,
             };
         if (navigation is not null && mode == NavigationMode.Reload)
             navigation = navigation with
@@ -491,7 +510,8 @@ public sealed partial class WebPage
         if (mode == NavigationMode.Reload)
             href = page.Identity.IsWeb ? page.Identity.Address : page.Identity.Location;
         bool newWindow = link is not null && OpensWindow(page, link);
-        if (WebReference.ScriptOf(href) is not null || mode != NavigationMode.Reload && !newWindow && !LeavesPage(page, href))
+        bool isDownload = DownloadNameOf(page, link) is not null;
+        if (WebReference.ScriptOf(href) is not null || mode != NavigationMode.Reload && !newWindow && !isDownload && !LeavesPage(page, href))
         {
             Navigate(href, newWindow: false, link, mode);
             ScrollNow(page);
@@ -505,11 +525,11 @@ public sealed partial class WebPage
         if (newWindow)
         {
             _activatedAt = null;
-            _opening = new Departure(page, href) { Referrer = ReferrerPolicies.OfElement(link) };
+            _opening = new Departure(page, href) { Link = link };
         }
         else
         {
-            _leaving = new Departure(page, href) { Mode = ModeOf(page, mode), Referrer = ReferrerPolicies.OfElement(link) };
+            _leaving = new Departure(page, href) { Mode = ModeOf(page, mode), Link = link };
         }
         if (!IsBusy)
             Leave();

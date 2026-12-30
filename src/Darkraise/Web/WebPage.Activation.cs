@@ -132,7 +132,7 @@ public sealed partial class WebPage
         else if (leaving.Entry is { } entry)
             Leave(entry);
         else
-            Navigate(leaving.Href, newWindow: false, mode: leaving.Mode, referrer: leaving.Referrer);
+            Navigate(leaving.Href, newWindow: false, leaving.Link, leaving.Mode);
     }
 
     // What a script scrolled to is there when its call returns, so that a scroll it asks for next goes from there.

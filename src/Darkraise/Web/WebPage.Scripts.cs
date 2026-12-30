@@ -832,6 +832,7 @@ public sealed partial class WebPage
             if (IsShown)
                 _page.MetaCame(_load, element);
         }
+
         public void AutofocusCame(HtmlElement element)
         {
             if (IsShown)

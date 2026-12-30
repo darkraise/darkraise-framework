@@ -71,10 +71,16 @@ internal static partial class WebDocumentReader
     ];
 
     /// <summary>Reads an answer as far as the page needs it. It is disposed unless it is given on as a download.</summary>
+    /// <param name="response">The answer.</param>
+    /// <param name="maxBytes">The most bytes a page may have.</param>
+    /// <param name="received">Told the bytes read so far, on any thread.</param>
+    /// <param name="downloadName">The name a link gives the file to save; null to show a page.</param>
+    /// <param name="token">Ends the reading.</param>
     public static async Task<WebDocument> ReceiveAsync(
         NetworkResponse response,
         int maxBytes,
         Action<long> received,
+        string? downloadName,
         CancellationToken token
     )
     {
@@ -99,7 +105,7 @@ internal static partial class WebDocumentReader
                 : MediaTypes.IsShownImage(type) ? DocumentKind.Image
                 : MediaTypes.IsText(type) ? DocumentKind.Text
                 : null;
-            if (!isRefused && (kind is null || IsAttachment(response)))
+            if (!isRefused && (kind is null || downloadName is not null || IsAttachment(response)))
             {
                 isGiven = true;
                 return new WebDocument(
@@ -108,6 +114,12 @@ internal static partial class WebDocumentReader
                         Address = response.Address,
                         Status = response.Status,
                         Download = whole,
+                        DownloadName = DownloadName.OfAnswer(
+                            response.Header("Content-Disposition"),
+                            downloadName,
+                            response.Address,
+                            type
+                        ),
                     }
                 );
             }
@@ -115,7 +127,7 @@ internal static partial class WebDocumentReader
             if (!content.IsRead)
                 return Failed(response, content.Failure, content.Reason!);
             PageFile file = PageFile.Of(whole, content) with { MediaType = type };
-            if (isRefused && (kind is null || content.Bytes.IsEmpty))
+            if (isRefused && (kind is null || downloadName is not null || content.Bytes.IsEmpty))
                 return Failed(response, NetworkFailure.None, file.StatusRefusal!);
             return new WebDocument(
                 WebLoadResult.Loaded with

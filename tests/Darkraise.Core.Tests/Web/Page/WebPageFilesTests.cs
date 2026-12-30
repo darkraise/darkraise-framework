@@ -326,3 +326,4 @@ public sealed class WebPageFilesTests
         Assert.Equal("https://site.test/far.png", network.Asked.Last());
         Assert.Equal(4, network.Requests.Count);
     }
+}

@@ -393,7 +393,41 @@ public sealed class WebNavigationTests
 
         Assert.Null(page.View.NextWake);
     }
-}
+
+    [Theory]
+    [InlineData("<a id=l href=/file.html download='my file.html'>", "my file.html")]
+    [InlineData("<a id=l href=/file.html target=_blank download>", "file.html")]
+    [InlineData("<a id=l href='#here' download=a.txt>", "a.txt")]
+    public void A_link_can_give_a_file_of_its_site_to_save(string link, string name)
+    {
+        FakeNetwork network = new FakeNetwork().Html("https://site.test/file.html", "<title>Not shown</title>");
+        using NetworkPage page = network.OpenHtml($"<title>Shown</title>{link}x</a>{Script}");
+        page.Eval("l.click()");
+        Assert.False(Assert.Single(page.Asked).NewWindow);
+        WebLoadResult result = page.Follow();
+        Assert.Equal((ResourceFailure.Download, name), (result.Failure, result.DownloadName));
+        result.Download!.Dispose();
+        Assert.Equal(("Shown", 1), (page.View.Title, page.View.History.Count));
+    }
+
+    [Fact]
+    public void A_file_to_save_that_is_not_there_is_no_place_in_the_history()
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml($"<a id=l href=/gone download>x</a>{Script}");
+        page.Eval("l.click()");
+        WebLoadResult result = page.Follow();
+        Assert.Equal((false, 404), (result.IsLoaded, result.Status));
+        Assert.Null(result.Download);
+        Assert.Single(page.View.History);
+    }
+
+    [Fact]
+    public void A_file_of_another_origin_is_not_forced_to_be_saved()
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml($"<a id=l href=https://b.test/x download=a.txt>x</a>{Script}");
+        page.Eval("l.click()");
+        Assert.Null(page.Next.DownloadName);
+    }
 
     [Fact]
     public void A_refresh_that_a_script_puts_there_counts()
@@ -412,3 +446,4 @@ public sealed class WebNavigationTests
         page.View.Update();
         Assert.Equal("https://site.test/one", page.Next.Address);
     }
+}

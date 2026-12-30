@@ -32,6 +32,12 @@ public sealed record WebNavigation
     /// </summary>
     public bool ReplacesEntry { get; init; }
 
+    /// <summary>
+    /// Gets the name that a link with a <c>download</c> attribute gives the file at the address, "" for none: what the address
+    /// gives is then a file to save, whatever its type is, and the page shown stays. Null, as for any other link, shows it.
+    /// </summary>
+    public string? DownloadName { get; init; }
+
     /// <summary>Gets the entry of the page's own history that is loaded again, which the page then shows; null for none.</summary>
     internal HistoryEntry? Entry { get; init; }
 }

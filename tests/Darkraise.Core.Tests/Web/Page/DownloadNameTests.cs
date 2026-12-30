@@ -84,4 +84,18 @@ public sealed class DownloadNameTests
             Assert.Equal(name, DownloadName.Safe(name, ""));
         }
     }
+
+    [Theory]
+    [InlineData("attachment; filename=\"a b.txt\"", null, "a b.txt")]
+    [InlineData("attachment; filename=plain.txt; filename*=UTF-8''%e2%82%ac%20rates.txt", "link.txt", "\u20ac rates.txt")]
+    [InlineData("attachment; filename=\"a\\\"b;c.txt\"", null, "a_b;c.txt")]
+    [InlineData("attachment; filename=\"../../up.txt\"", null, "up.txt")]
+    [InlineData("attachment; filename=\"\u00e2\u0082\u00ac.txt\"", null, "\u20ac.txt")]
+    [InlineData("attachment; filename=caf\u00e9.txt", null, "caf\u00e9.txt")]
+    [InlineData("attachment", "link.txt", "link.txt")]
+    [InlineData(null, "", "last name.zip")]
+    [InlineData("attachment; filename=\"open", null, "open")]
+    [InlineData("attachment; filename", null, "last name.zip")]
+    public void An_answers_file_is_named_by_its_server_its_link_or_its_address(string? header, string? link, string name) =>
+        Assert.Equal(name, DownloadName.OfAnswer(header, link, "https://site.test/dir/last%20name.zip?x", "application/zip"));
 }

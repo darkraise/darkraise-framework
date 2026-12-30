@@ -180,7 +180,7 @@ public sealed partial class WebPage : IDisposable
         if (ReferenceEquals(_loading, load))
             _loading = null;
         SetProgress(WebLoadProgress.None);
-        if (IsPlace(result))
+        if (!load.IsDownload && IsPlace(result))
         {
             if (!load.GoesTo)
                 Locate(load.Entry, load.Identity, result.Address);
@@ -492,6 +492,7 @@ public sealed partial class WebPage : IDisposable
             Entry = known ?? new HistoryEntry(document),
             GoesTo = known is not null,
             ReplacesEntry = isShown || navigation.ReplacesEntry,
+            IsDownload = navigation.DownloadName is not null,
         };
         _loading = load;
         SetProgress(new WebLoadProgress(WebLoadStage.Waiting, address, 0, null, 0, 0));
@@ -909,6 +910,9 @@ public sealed partial class WebPage : IDisposable
 
         internal bool ReplacesEntry { get; init; }
 
+        // A link asked for a file to save.
+        internal bool IsDownload { get; init; }
+
         internal string? FileName => Identity.Name;
 
         // What the server answered with; the defaults for a local page.
@@ -1152,6 +1156,12 @@ public sealed record WebLoadResult(ResourceFailure Failure, string? Reason)
     /// body and disposes the answer. Then <see cref="Failure"/> is <see cref="ResourceFailure.Download"/>.
     /// </summary>
     public NetworkResponse? Download { get; init; }
+
+    /// <summary>
+    /// Gets the name to put into the save dialog for <see cref="Download"/>, from the server, the link or the address and made
+    /// safe as <see cref="WebFileDownload.SuggestedName"/> is; null without a file to save.
+    /// </summary>
+    public string? DownloadName { get; init; }
 
     internal static WebLoadResult Failed(ResourceFailure failure, string reason) => new(failure, reason);
 }
