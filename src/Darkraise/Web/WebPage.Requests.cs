@@ -43,8 +43,9 @@ public sealed partial class WebPage
 
     private void OpenFromScript(Load page, string href, bool hidesReferrer)
     {
-        string shown = WebReference.Shown(href.Trim());
-        if (href.AsSpan().Trim() is "" or "about:blank" || WebReference.ScriptOf(href) is not null)
+        string address = WebAddress.Unbroken(href);
+        string shown = WebReference.Shown(address);
+        if (address is "" or "about:blank" || WebReference.ScriptOf(href) is not null)
         {
             Refuse(page, $"window.open('{shown}') was refused: it names no page to open.");
             return;

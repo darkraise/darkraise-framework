@@ -54,7 +54,7 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
     /// <param name="hasNetwork">Whether the page may ask web servers.</param>
     internal static WebReference Resolve(string reference, ReferenceBase from, bool isWebPage, bool hasNetwork)
     {
-        string trimmed = WebAddress.Unbroken(reference.Trim(' ', '\t', '\n', '\f', '\r'));
+        string trimmed = WebAddress.Unbroken(reference);
         if (trimmed.Length == 0)
             return Refuse("The reference is empty.");
         string? scheme = SchemeOf(trimmed);
@@ -88,7 +88,7 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
 
     internal static WebReference Resolve(string reference, string baseDirectory)
     {
-        string trimmed = WebAddress.Unbroken(reference.Trim(' ', '\t', '\n', '\f', '\r'));
+        string trimmed = WebAddress.Unbroken(reference);
         if (trimmed.Length == 0)
             return Refuse("The reference is empty.");
         if (SchemeOf(trimmed) is { } scheme)
@@ -190,11 +190,10 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
     internal static string? ObjectOf(string reference, bool withFragment = false)
     {
         const string Scheme = "blob:";
-        ReadOnlySpan<char> trimmed = reference.AsSpan().Trim(" \t\n\f\r");
         // A page may have large data: addresses, which are not copied to look at their scheme.
-        if (trimmed.IsEmpty || trimmed[0] is not ('b' or 'B'))
+        if (reference.AsSpan().TrimStart(WebAddress.Blanks) is not ['b' or 'B', ..])
             return null;
-        string address = WebAddress.Unbroken(trimmed.ToString());
+        string address = WebAddress.Unbroken(reference);
         if (!address.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase))
             return null;
         int hash = withFragment ? -1 : address.IndexOf('#');

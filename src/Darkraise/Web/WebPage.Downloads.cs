@@ -21,7 +21,7 @@ public sealed partial class WebPage
         if (link.GetAttributeValue("download") is not { } name || link.GetAttributeValue("href") is not { } href)
             return false;
         string? address = WebReference.ObjectOf(href);
-        string reference = address is null ? WebAddress.Unbroken(href.Trim()) : "";
+        string reference = address is null ? WebAddress.Unbroken(href) : "";
         if (address is null && !reference.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
             return false;
         if (!MaySave(page, byScript))

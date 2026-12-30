@@ -169,6 +169,28 @@ public sealed class WebLeavingTests
         Assert.Equal(["mailto:a@b.test", "mailto:c@d.test"], page.Asked.Select(e => e.Location));
     }
 
+    // The URL standard takes the controls and the space off an address, and no other space.
+    [Theory]
+    [InlineData("\u00a0file:///etc/passwd", null)]
+    [InlineData("\u2003other.html", "\u2003other.html")]
+    [InlineData("\u0001 other.html \u001f", "other.html")]
+    [InlineData("\u0001file:///etc/other.html", "/etc/other.html")]
+    public void Links_forms_and_scripts_trim_an_address_alike(string href, string? file)
+    {
+        using var folder = new TempFolder();
+        using NetworkPage page = OpenLocal(
+            folder.Write("page.html", $"<a id=l>x</a><form id=f method=post><button id=b>Go</button></form>{Script}")
+        );
+        WebInteraction.Element(page.View, "#l").SetAttribute("href", href);
+        WebInteraction.Element(page.View, "#f").SetAttribute("action", href);
+        WebInteraction.Click(page.View, "#l");
+        WebInteraction.Click(page.View, "#b");
+        page.Run("location = l.getAttribute('href')");
+
+        string expected = Path.GetFullPath(file ?? "\u00a0file:/etc/passwd", folder.Path);
+        Assert.Equal(Enumerable.Repeat(expected, 3), page.Asked.Select(e => e.Location));
+    }
+
     [Fact]
     public void A_script_of_a_local_page_opens_a_local_file()
     {

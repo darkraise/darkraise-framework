@@ -382,8 +382,6 @@ public sealed partial class WebPage
         return resolved.Kind == WebReferenceKind.Local && resolved.Location == identity.FilePath ? fragment : null;
     }
 
-    private static string Unbroken(string href) => WebAddress.Unbroken(href.Trim());
-
     // The user or a refresh leads there, at once.
     private void Navigate(string href, LinkTerms terms = default, NavigationMode mode = NavigationMode.Push, bool isUsers = false)
     {
@@ -403,7 +401,7 @@ public sealed partial class WebPage
     }
 
     private static string? FragmentIn(Load page, string href, in LinkTerms terms) =>
-        terms is { NewWindow: false, DownloadName: null } ? OwnFragment(page, Unbroken(href)) : null;
+        terms is { NewWindow: false, DownloadName: null } ? OwnFragment(page, WebAddress.Unbroken(href)) : null;
 
     // What the host is asked for; null for what does not leave the page, which is reported.
     private WebNavigationEventArgs? WayTo(Load page, string href, in LinkTerms terms, NavigationMode mode, bool isUsers)
@@ -420,7 +418,7 @@ public sealed partial class WebPage
             );
             return null;
         }
-        string trimmed = Unbroken(href);
+        string trimmed = WebAddress.Unbroken(href);
         PageDestination to = identity.DestinationOf(trimmed);
         if (to.Reason is { } reason)
         {
