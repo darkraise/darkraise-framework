@@ -35,6 +35,15 @@
     <Compile Remove="Net/**;Telegram/**;Crawling/**" />
   </ItemGroup>
 
+  <!-- The same for tools/web-check.sh, with the two folders that use Web. -->
+  <PropertyGroup Condition="'$(WithoutWeb)' == 'true'">
+    <OutputPath>bin/without-web/</OutputPath>
+    <IntermediateOutputPath>obj/without-web/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithoutWeb)' == 'true'">
+    <Compile Remove="Web/**;Layout/**;Scripting/**;Documents/Rendering/**;Documents/Conversion/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
     <InternalsVisibleTo Include="Darkraise.Acceptance.Tests" />

@@ -39,6 +39,7 @@ Every option, what it needs and what it leaves behind: `docs/guides/commands.md`
 - **One heavy command at a time on the Windows PC:** `tools/dq/dq [--limit SECONDS] COMMAND...`, from Git Bash; exit 75 means that nothing was run, so start it again.
 - **A change to the Remote module, while it is built:** `tools/remote-check.sh [text]...`, under a minute; its Windows half alone: `--windows [text]...`.
 - **A change to `src/Darkraise/Net`, `Telegram` or `Crawling`, while it is built:** `tools/net-check.sh [text]...`, the same for them.
+- **A change to `src/Darkraise/Web`, `Layout` or `Scripting`, while it is built:** `tools/web-check.sh [text]...`, the same for them.
 - **Tool tests:** `python3 tools/tool-tests.py [FILE ...]`, one process for each `tools/tests/test*.py`.
 - **Warnings:** `tools/warnings.sh core|win32ui [path prefixes]` counts what a change adds under the strict analysis level.
 - **Format:** `csharpier format <files>`, the standalone CLI (printWidth 130). Not `dotnet csharpier`: it fails and silently skips.
@@ -160,7 +161,7 @@ In `tests/`:
 - `Darkraise.Imaging.Editor.Tests` - the editor; its drivers are `Darkraise.Imaging.Editor.Testing`
 - `Darkraise.Data.Testing`, `Darkraise.Remote.Testing`, `Darkraise.Imaging.Testing` - the modules' test support
 - `Darkraise.AotTests`, `Darkraise.Data.AotTests` - NativeAOT check apps
-- `Darkraise.Remote.Dev`, `Darkraise.Win32UI.Remote.Dev`, `Darkraise.Net.Dev` - the quick builds of the Remote module, its Windows half and `Net`
+- `Darkraise.Remote.Dev`, `Darkraise.Win32UI.Remote.Dev`, `Darkraise.Net.Dev`, `Darkraise.Web.Dev` - the quick builds of the Remote module, its Windows half, `Net` and the web renderer
 - `Darkraise.Win32UI.Scenes` - the fixed scenes with their budgets
 - `Darkraise.Benchmarks`, `Darkraise.Imaging.Benchmarks`, `Darkraise.Imaging.MemoryProbe` - measurements
 - `Darkraise.Fuzzing`, `Darkraise.Assets.Sweep` - fuzz targets; the asset readers over a corpus

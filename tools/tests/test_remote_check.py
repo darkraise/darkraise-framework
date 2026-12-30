@@ -1,4 +1,4 @@
-"""tools/remote-check.sh and tools/net-check.sh, by their common body: when it builds the libraries first, and that no half of the check can fail unseen. A stand-in for dotnet writes
+"""tools/remote-check.sh, tools/net-check.sh and tools/web-check.sh, by their common body: when it builds the libraries first, and that no half of the check can fail unseen. A stand-in for dotnet writes
 down what it is asked and leaves the files a build would."""
 import os
 import re
@@ -16,8 +16,10 @@ LIBRARIES = {
 }
 SOURCES = ["Directory.Build.props", "global.json", ".editorconfig", "src/Darkraise/Logging/Logger.cs", "src/Darkraise/Logging/Old.cs",
            "src/Darkraise/README.md", "src/Darkraise/Remote/Ssh/Shell.cs", "src/Darkraise/Net/Http/RestClient.cs",
-           "src/Darkraise/Telegram/Bot.cs", "src/Darkraise/Crawling/Crawler.cs", "src/Darkraise.Testing/Assert.cs", "src/Darkraise.Testing.Generators/Generator.cs",
-           "tests/Darkraise.Remote.Dev/Darkraise.Remote.Dev.csproj", "tests/Darkraise.Net.Dev/Darkraise.Net.Dev.csproj", "tests/Darkraise.Remote.Testing/Peer.cs",
+           "src/Darkraise/Telegram/Bot.cs", "src/Darkraise/Crawling/Crawler.cs",
+           "src/Darkraise/Web/WebPage.cs", "src/Darkraise/Layout/LayoutBox.cs", "src/Darkraise/Scripting/ScriptEngine.cs", "src/Darkraise.Testing/Assert.cs", "src/Darkraise.Testing.Generators/Generator.cs",
+           "tests/Darkraise.Remote.Dev/Darkraise.Remote.Dev.csproj", "tests/Darkraise.Net.Dev/Darkraise.Net.Dev.csproj",
+           "tests/Darkraise.Web.Dev/Darkraise.Web.Dev.csproj", "tests/Darkraise.Remote.Testing/Peer.cs",
            "tests/Darkraise.Core.Tests/ManualClock.cs", "tests/Darkraise.Core.Tests/Remote/ShellTests.cs",
            "tests/Darkraise.Win32UI.Remote.Dev/Darkraise.Win32UI.Remote.Dev.csproj", "samples/Darkraise.Remote.Sample/Connect.cs"]
 HALF = "Darkraise.Win32UI.Remote.Dev"
@@ -40,7 +42,8 @@ case "$*" in
   "build src/"*)
     [ "$FAIL" != libraries ] || { echo "c.cs(5,6): error CS1002: ; expected [/x/y.csproj]"; exit 1; }
     p=${2#src/}; p=${p%%/*}; f=Release/net10.0; [ "$p" != Darkraise.Testing.Generators ] || f=Release/netstandard2.0
-    case "$p $*" in "Darkraise "*-p:WithoutRemote=true*) f=without-remote/net10.0 ;; "Darkraise "*-p:WithoutNet=true*) f=without-net/net10.0 ;; esac
+    case "$p $*" in "Darkraise "*-p:WithoutRemote=true*) f=without-remote/net10.0 ;; "Darkraise "*-p:WithoutNet=true*) f=without-net/net10.0 ;;
+      "Darkraise "*-p:WithoutWeb=true*) f=without-web/net10.0 ;; esac
     [ -n "$KEEP" ] || { mkdir -p "src/$p/bin/$f"; echo new > "src/$p/bin/$f/$p.dll"; } ;;
   restore*) mkdir -p "$(dirname "$2")/obj"; echo '{}' > "$(dirname "$2")/obj/project.assets.json" ;;
   *darkraise-core-tests.dll*) [ "$FAIL" != tests ] || { echo "FAIL Some.Test 0.1 s"; exit 1; }; echo "result: 5 passed, 0 failed" ;;
@@ -49,10 +52,11 @@ esac
 
 
 class ModuleCheck:
-    """The cases of both modules, over a copy of the script in a small tree. MODULE and NAME: how the script and the project are called."""
+    """The cases of every module, over a copy of the script in a small tree. MODULE and NAME: how the script and the project are called."""
 
     MODULE = NAME = ""
     FOLDERS = ()  # the module's own sources, one of each folder
+    USERS = ()  # folders outside the module that use it, in neither the library nor the program
     OUTSIDE = ""  # a source of the other module, which belongs to the library here
 
     def library(self, name):
@@ -66,7 +70,7 @@ class ModuleCheck:
         # The folders count as sources, so their times are set last.
         for name in LIBRARIES:
             self.write(self.library(name), "old", age=500)
-        for project in ("Darkraise.Remote.Dev", "Darkraise.Net.Dev", HALF):
+        for project in ("Darkraise.Remote.Dev", "Darkraise.Net.Dev", "Darkraise.Web.Dev", HALF):
             self.write(f"tests/{project}/obj/project.assets.json", "{}", age=500)
         for top in ("src", "tests", "samples"):
             for folder, _, _ in os.walk(os.path.join(self.root, top)):
@@ -187,7 +191,7 @@ class ModuleCheck:
         self.assertIn(f"<OutputPath>bin/without-{self.MODULE}/</OutputPath>", without[0][1])
         self.assertIn(f"<IntermediateOutputPath>obj/without-{self.MODULE}/</IntermediateOutputPath>", without[0][1])
         folders = [path.split("/")[2] for path in self.FOLDERS]
-        self.assertEqual([";".join(f"{folder}/**" for folder in folders)], re.findall(r'<Compile Remove="(.*)" />', without[1][1]))
+        self.assertEqual([";".join(f"{folder}/**" for folder in (*folders, *self.USERS))], re.findall(r'<Compile Remove="(.*)" />', without[1][1]))
         program = read(os.path.join(ROOT, "tests", f"Darkraise.{self.NAME}.Dev", f"Darkraise.{self.NAME}.Dev.csproj"))
         self.assertEqual([f"../../src/Darkraise/bin/without-{self.MODULE}/net10.0/Darkraise.dll"],
                          re.findall(r"<HintPath>(.*/Darkraise\.dll)</HintPath>", program))
@@ -218,6 +222,13 @@ class NetCheckTests(ModuleCheck, unittest.TestCase):
     def test_the_tests_that_start_a_second_process_are_left_out(self):
         program = read(os.path.join(ROOT, "tests", "Darkraise.Net.Dev", "Darkraise.Net.Dev.csproj"))
         self.assertIn('Exclude="../Darkraise.Core.Tests/**/ChildPeer.cs;../Darkraise.Core.Tests/**/*ProcessTests.cs"', program)
+
+
+class WebCheckTests(ModuleCheck, unittest.TestCase):
+    MODULE, NAME = "web", "Web"
+    FOLDERS = ("src/Darkraise/Web/WebPage.cs", "src/Darkraise/Layout/LayoutBox.cs", "src/Darkraise/Scripting/ScriptEngine.cs")
+    USERS = ("Documents/Rendering", "Documents/Conversion")
+    OUTSIDE = "src/Darkraise/Net/Http/RestClient.cs"
 
 
 class RemoteCheckTests(ModuleCheck, unittest.TestCase):

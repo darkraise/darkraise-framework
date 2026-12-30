@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The common body of tools/remote-check.sh and tools/net-check.sh, each of which says what it does and takes: the check of a change to
+# The common body of tools/remote-check.sh, tools/net-check.sh and tools/web-check.sh, each of which says what it does and takes: the check of a change to
 # one module of the core library while it is being built. The first argument is the module, the others are those of the caller.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +9,8 @@ MODULE=${1:-}; [ $# -eq 0 ] || shift
 case "$MODULE" in
   remote) NAME=Remote FOLDERS=(Remote) HAS_HALF=1 ;;
   net) NAME=Net FOLDERS=(Net Telegram Crawling) HAS_HALF="" ;;
-  *) echo "usage: tools/module-check.sh remote|net ...; see tools/remote-check.sh and tools/net-check.sh" >&2; exit 2 ;;
+  web) NAME=Web FOLDERS=(Web Layout Scripting Documents/Rendering Documents/Conversion) HAS_HALF="" ;;
+  *) echo "usage: tools/module-check.sh remote|net|web ...; see tools/remote-check.sh, tools/net-check.sh and tools/web-check.sh" >&2; exit 2 ;;
 esac
 PRUNED=()
 for folder in "${FOLDERS[@]}"; do PRUNED+=(-o -path "src/Darkraise/$folder"); done
@@ -122,7 +123,7 @@ run_check() {
     project=$(project_of "$lib"); stamp=$OUT/${project#src/}.stamp
     echo "building $project first: this run is a long one"
     touch "$stamp.new"
-    if ! DOTNET_TieredPGO=0 dotnet build "$project/${project#src/}.csproj" "${FLAGS[@]}" -m:2 -p:Without"$NAME"=true >"$OUT/libraries.log" 2>&1; then
+    if ! DOTNET_TieredPGO=0 dotnet build "$project/${project#src/}.csproj" "${FLAGS[@]}" -m:2 -p:RunAnalyzers=false -p:Without"$NAME"=true >"$OUT/libraries.log" 2>&1; then
       errors_of "$OUT/libraries.log"; echo "FAILED: $project does not build ($OUT/libraries.log)"; return 1
     fi
     mv "$stamp.new" "$stamp"
