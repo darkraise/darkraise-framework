@@ -1,0 +1,201 @@
+using System.Net;
+using Darkraise.Tests.Net;
+using Darkraise.Web.Networking;
+
+namespace Darkraise.Tests.Web.Networking;
+
+// Time limits, cancellation and disposal.
+[Trait("Category", "Webview")]
+public sealed class HttpPageNetworkLimitTests
+{
+    private const string Address = "http://wiki.example/";
+
+    private readonly ManualClock _clock = new();
+    private readonly TaskCompletionSource _asked = new();
+
+    [Fact]
+    public async Task A_server_that_takes_no_connection_fails_after_the_connect_limit()
+    {
+        await using var sites = new PageSites { Time = _clock };
+        IPAddress silent = IPAddress.Parse("198.51.100.1");
+        sites.Names["wiki.example"] = [silent];
+        sites.Silent.Add(silent);
+
+        Task<NetworkResponse> asked = sites.GetAsync(Address);
+        while (sites.Dialed.IsEmpty)
+            await Task.Delay(1);
+        _clock.Advance(TimeSpan.FromSeconds(14));
+        Assert.False(asked.IsCompleted);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        using NetworkResponse answer = await asked;
+
+        Assert.Equal((NetworkFailure.TimedOut, "wiki.example took too long to answer."), (answer.Failure, answer.Reason));
+    }
+
+    [Fact]
+    public async Task A_server_that_does_not_answer_fails_after_the_answer_limit()
+    {
+        await using var sites = Hanging("");
+
+        Task<NetworkResponse> asked = sites.GetAsync(Address);
+        await _asked.Task;
+        _clock.Advance(TimeSpan.FromSeconds(29));
+        Assert.False(asked.IsCompleted);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        using NetworkResponse answer = await asked;
+
+        Assert.Equal(NetworkFailure.TimedOut, answer.Failure);
+    }
+
+    [Fact]
+    public async Task A_secure_connection_that_is_never_made_fails_after_the_connect_limit()
+    {
+        await using var sites = new PageSites();
+        sites.Options.ConnectTimeout = TimeSpan.FromMilliseconds(100);
+        sites.Serve("wiki.example", connection => connection.ReadRequestHeadAsync());
+
+        using NetworkResponse answer = await sites.GetAsync("https://wiki.example/");
+
+        Assert.Equal(NetworkFailure.TimedOut, answer.Failure);
+    }
+
+    [Fact]
+    public async Task A_body_that_stops_arriving_fails_after_the_idle_limit()
+    {
+        await using var sites = Hanging("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc");
+        using NetworkResponse answer = await sites.GetAsync(Address);
+        Assert.Equal(3, await answer.Body.ReadAtLeastAsync(new byte[3], 3));
+        // Whoever reads slowly has not waited for the server.
+        _clock.Advance(TimeSpan.FromHours(1));
+
+        Task<NetworkContent> read = answer.ReadAsync(100);
+        await _clock.AdvanceWhenArmedAsync(TimeSpan.FromSeconds(29));
+        Assert.False(read.IsCompleted);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(
+            (NetworkFailure.TimedOut, "wiki.example took too long to answer."),
+            ((await read).Failure, (await read).Reason)
+        );
+    }
+
+    [Fact]
+    public async Task A_request_is_cancelled_before_its_answer()
+    {
+        await using var sites = Hanging("");
+        using var cancel = new CancellationTokenSource();
+
+        Task<NetworkResponse> asked = sites.GetAsync(Address, token: cancel.Token);
+        await _asked.Task;
+        await cancel.CancelAsync();
+
+        Assert.Equal(cancel.Token, (await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asked)).CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_body_is_cancelled_by_its_reader_and_by_the_token_of_the_request(bool isReader)
+    {
+        await using var sites = Hanging("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc");
+        using var cancel = new CancellationTokenSource();
+        using NetworkResponse answer = await sites.GetAsync(Address, token: isReader ? default : cancel.Token);
+
+        Task<NetworkContent> read = answer.ReadAsync(100, cancellationToken: isReader ? cancel.Token : default);
+        await WaitUntilArmedAsync();
+        await cancel.CancelAsync();
+
+        Assert.Equal(cancel.Token, (await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read)).CancellationToken);
+    }
+
+    [Fact]
+    public async Task Disposing_an_answer_ends_the_read_of_its_body()
+    {
+        await using var sites = Hanging("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc");
+        NetworkResponse answer = await sites.GetAsync(Address);
+
+        Task<NetworkContent> read = answer.ReadAsync(100);
+        await WaitUntilArmedAsync();
+        answer.Dispose();
+        answer.Dispose();
+
+        Assert.Equal(NetworkFailure.ConnectionLost, (await read).Failure);
+        Assert.Equal(NetworkFailure.ConnectionLost, (await answer.ReadAsync(100)).Failure);
+    }
+
+    [Fact]
+    public async Task Disposing_the_network_cancels_its_requests()
+    {
+        await using var sites = Hanging("");
+
+        Task<NetworkResponse> asked = sites.GetAsync(Address);
+        await _asked.Task;
+        sites.Network.Dispose();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asked);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sites.GetAsync(Address));
+    }
+
+    [Fact]
+    public async Task A_server_gets_no_more_connections_than_the_limit()
+    {
+        var release = new TaskCompletionSource();
+        await using var sites = new PageSites();
+        sites.Options.MaxConnectionsPerServer = 2;
+        LoopbackServer server = sites.Serve(
+            "wiki.example",
+            async connection =>
+            {
+                while (await connection.ReadRequestHeadAsync() is not null)
+                {
+                    await release.Task;
+                    await connection.SendAsync(PageSites.Reply(200));
+                }
+            }
+        );
+
+        Task<NetworkResponse>[] asked = [.. Enumerable.Range(0, 5).Select(_ => sites.GetAsync(Address))];
+        while (server.RequestHeads < 2)
+            await Task.Delay(1);
+        release.SetResult();
+        foreach (Task<NetworkResponse> one in asked)
+        {
+            using NetworkResponse answer = await one;
+            Assert.True((await answer.ReadAsync(100)).IsRead);
+        }
+
+        Assert.Equal(2, server.Connections);
+    }
+
+    [Fact]
+    public void A_setting_that_is_not_usable_is_refused()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HttpPageNetwork(new() { IdleTimeout = TimeSpan.Zero }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HttpPageNetwork(new() { MaxConnectionsPerServer = 0 }));
+        Assert.Throws<ArgumentException>(() => new HttpPageNetwork(new() { UserAgent = "a\r\nX: y" }));
+        Assert.Throws<ArgumentException>(() => new HttpPageNetwork(new() { Languages = ["en;q=1"] }));
+    }
+
+    private async Task WaitUntilArmedAsync()
+    {
+        while (_clock.Armed == 0)
+            await Task.Delay(1);
+    }
+
+    // A server that sends this much and then nothing, with the connection open.
+    private PageSites Hanging(string sent)
+    {
+        var sites = new PageSites { Time = _clock };
+        sites.Serve(
+            "wiki.example",
+            async connection =>
+            {
+                await connection.ReadRequestHeadAsync();
+                await connection.SendAsync(sent);
+                _asked.TrySetResult();
+                await connection.ReadRequestHeadAsync();
+            }
+        );
+        return sites;
+    }
+}

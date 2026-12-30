@@ -1,0 +1,239 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+
+namespace Darkraise.Web.Networking;
+
+// Sends one step. There are two clients, whose connections never mix: one connects to the internet alone and the other to the
+// local network alone. So a connection says where its answers come from, and a request that must not reach the local network
+// never finds a connection to it that another one has opened.
+public sealed partial class HttpPageNetwork
+{
+    private const int MaxProxies = 16;
+    private const int BodyPart = 64 * 1024;
+
+    private static readonly HttpRequestOptionsKey<PageExchange> ExchangeKey = new("Darkraise.PageExchange");
+
+    private static readonly UriCreationOptions AsWritten = new() { DangerousDisablePathAndQueryCanonicalization = true };
+
+    private readonly PageDialer _dialer;
+    private readonly HttpMessageInvoker _internet;
+    private readonly HttpMessageInvoker _localNetwork;
+    private readonly Dictionary<Uri, HttpMessageInvoker> _proxies = [];
+
+    private async Task<StepAnswer> SendAsync(PageStep step, List<NetworkHeader> headers, PageExchange exchange)
+    {
+        if (!Uri.TryCreate(step.Text, in AsWritten, out Uri? address))
+            throw new PageNetworkException(NetworkFailure.RefusedAddress, "The address is not a valid one.");
+        NetworkInitiator? page = step.Request.Initiator;
+        bool mayReachLocal = page is null || page.IsLocalNetwork || _allowed.ContainsKey(page.Origin);
+        try
+        {
+            if (_options.UseProxy && ProxyFor(address) is { } proxy)
+            {
+                PageDialer.NamedPlace place = await _dialer.PlaceAsync(address.IdnHost, exchange.Token).ConfigureAwait(false);
+                return place.MayBeLocal && !mayReachLocal
+                    ? throw PageFault.RefusedLocal(step.Host)
+                    : await SendAsync(proxy, place.IsLocal, address, step, headers, exchange).ConfigureAwait(false);
+            }
+            if (!mayReachLocal)
+                return await SendAsync(_internet, false, address, step, headers, exchange).ConfigureAwait(false);
+            // The likelier side first; the other one when the server is not there.
+            bool isLocal = page is { IsLocalNetwork: true } && page.Origin.Host == step.Origin.Host;
+            try
+            {
+                return await SendAsync(ClientOf(isLocal), isLocal, address, step, headers, exchange).ConfigureAwait(false);
+            }
+            catch (PageNetworkException fault) when (fault.HasOtherSide)
+            {
+                return await SendAsync(ClientOf(!isLocal), !isLocal, address, step, headers, exchange).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            exchange.ThrowIfCancelled();
+            throw PageFault.TimedOut(step.Host);
+        }
+    }
+
+    private HttpMessageInvoker ClientOf(bool isLocal) => isLocal ? _localNetwork : _internet;
+
+    /// <exception cref="PageNetworkException">There is no answer.</exception>
+    private static async Task<StepAnswer> SendAsync(
+        HttpMessageInvoker client,
+        bool isLocal,
+        Uri address,
+        PageStep step,
+        List<NetworkHeader> headers,
+        PageExchange exchange
+    )
+    {
+        using var request = new HttpRequestMessage(new HttpMethod(step.Method), address)
+        {
+            Version = HttpVersion.Version20,
+            VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+            Content = step.Body is { } body ? new SentBody(body, exchange) : null,
+        };
+        request.Options.Set(ExchangeKey, exchange);
+        foreach (NetworkHeader header in headers)
+            if (!request.Headers.TryAddWithoutValidation(header.Name, header.Value))
+                request.Content?.Headers.TryAddWithoutValidation(header.Name, header.Value);
+        HttpResponseMessage? response = null;
+        try
+        {
+            exchange.Queue();
+            response = await client.SendAsync(request, exchange.Token).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.SwitchingProtocols)
+                throw new PageNetworkException(
+                    NetworkFailure.BadAnswer,
+                    $"{PageFault.Named(step.Host)} gave an answer that is not valid."
+                );
+            StepAnswer answer = await ReadAsync(response, step.Method, isLocal, exchange).ConfigureAwait(false);
+            response = null;
+            return answer;
+        }
+        catch (Exception error)
+        {
+            exchange.ThrowIfCancelled();
+            throw exchange.IsTimedOut ? PageFault.TimedOut(step.Host) : PageFault.Of(error, step.Host);
+        }
+        finally
+        {
+            exchange.Answered();
+            response?.Dispose();
+        }
+    }
+
+    private static async Task<StepAnswer> ReadAsync(
+        HttpResponseMessage response,
+        string method,
+        bool isLocal,
+        PageExchange exchange
+    )
+    {
+        List<NetworkHeader> headers = [];
+        List<string> cookies = [];
+        foreach (HttpHeaders group in (ReadOnlySpan<HttpHeaders>)[response.Headers, response.Content.Headers])
+        foreach ((string name, HeaderStringValues values) in group.NonValidated)
+        foreach (string value in values)
+            if (name.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase))
+                cookies.Add(value);
+            else if (!name.Equals("Set-Cookie2", StringComparison.OrdinalIgnoreCase))
+                headers.Add(new NetworkHeader(name, value));
+        int status = (int)response.StatusCode;
+        return new StepAnswer(await response.Content.ReadAsStreamAsync(exchange.Token).ConfigureAwait(false), response)
+        {
+            Status = status,
+            // HTTP/2 has none, and the message then makes one up.
+            StatusText = response.Version.Major < 2 ? response.ReasonPhrase ?? "" : "",
+            Headers = headers,
+            Cookies = cookies,
+            // Such an answer tells the length of a body that it does not have.
+            Length = method == "HEAD" || status is 204 or 304 ? 0 : response.Content.Headers.ContentLength,
+            IsLocalNetwork = isLocal,
+        };
+    }
+
+    // Null for no proxy. A client belongs to one proxy that was asked for once, so that a change of the system's settings
+    // between this look and the sending does not make it connect to a server without the checks.
+    private HttpMessageInvoker? ProxyFor(Uri address)
+    {
+        IWebProxy system = _seams.Proxy ?? HttpClient.DefaultProxy;
+        if (system.IsBypassed(address) || system.GetProxy(address) is not { } proxy || proxy == address)
+            return null;
+        lock (_proxies)
+        {
+            _ended.Token.ThrowIfCancellationRequested();
+            if (_proxies.TryGetValue(proxy, out HttpMessageInvoker? client))
+                return client;
+            if (_proxies.Count == MaxProxies)
+                throw new PageNetworkException(NetworkFailure.ConnectionFailed, "This computer names too many proxy servers.");
+            return _proxies[proxy] = CreateClient(NetworkSide.Either, new WebProxy(proxy) { Credentials = system.Credentials });
+        }
+    }
+
+    private void DisposeProxies()
+    {
+        lock (_proxies)
+            foreach (HttpMessageInvoker client in _proxies.Values)
+                client.Dispose();
+    }
+
+    private HttpMessageInvoker CreateClient(NetworkSide side, WebProxy? proxy = null) =>
+        new(
+            new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                UseProxy = proxy is not null,
+                Proxy = proxy,
+                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+                ConnectTimeout = _options.ConnectTimeout,
+                MaxConnectionsPerServer = _options.MaxConnectionsPerServer,
+                MaxResponseHeadersLength = _options.MaxHeaderKiB,
+                // A name may lead elsewhere later.
+                PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+                // Or .NET adds the headers of a trace, which are no business of a web server.
+                ActivityHeadersPropagator = null,
+                ConnectCallback = async (context, token) =>
+                    await _dialer
+                        .DialAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, side, token)
+                        .ConfigureAwait(false),
+                SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = CheckCertificate },
+                RequestHeaderEncodingSelector = static (name, request) =>
+                {
+                    // Called when the headers are written: the request has its connection, and the server's time begins.
+                    if (request.Options.TryGetValue(ExchangeKey, out PageExchange? exchange))
+                        exchange.Sent();
+                    return name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) ? Encoding.UTF8 : Encoding.Latin1;
+                },
+                ResponseHeaderEncodingSelector = static (name, _) =>
+                    name.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Location", StringComparison.OrdinalIgnoreCase)
+                        ? Encoding.UTF8
+                        : Encoding.Latin1,
+            }
+        );
+
+    private bool CheckCertificate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
+    {
+        var known = certificate as X509Certificate2;
+        bool isTrusted = errors == SslPolicyErrors.None || known is not null && _seams.Trusts?.Invoke(known) == true;
+        // Thrown and not returned: the transport passes an exception on, and would say of a false only that it was one.
+        if (!isTrusted)
+            throw new PageNetworkException(
+                NetworkFailure.Certificate,
+                CertificateFault.Of(((SslStream)sender).TargetHostName, known, errors, chain, _seams.Time.GetLocalNow().DateTime)
+            );
+        return isTrusted;
+    }
+
+    // A body whose sending keeps the server's time from running out.
+    private sealed class SentBody(ReadOnlyMemory<byte> body, PageExchange exchange) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(
+            Stream stream,
+            TransportContext? context,
+            CancellationToken cancellationToken
+        )
+        {
+            for (int at = 0; at < body.Length; at += BodyPart)
+            {
+                ReadOnlyMemory<byte> part = body.Slice(at, Math.Min(BodyPart, body.Length - at));
+                await stream.WriteAsync(part, cancellationToken).ConfigureAwait(false);
+                exchange.Sent();
+            }
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = body.Length;
+            return true;
+        }
+    }
+}
