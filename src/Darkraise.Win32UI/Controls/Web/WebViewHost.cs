@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using Darkraise.Web;
+using Darkraise.Web.Networking;
 using Darkraise.Win32UI.Automation.Dialog;
 using Darkraise.Win32UI.Automation.Input;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Dialogs;
 
 namespace Darkraise.Win32UI.Controls.Web;
@@ -24,6 +26,7 @@ internal sealed class WebViewHost : IWebHost
         _afterPost = afterPost;
         _setClipboard = setClipboard;
         _owner = owner;
+        ShowBox = (text, title, type) => NativeMethods.MessageBoxW(_owner(), text, title, type);
     }
 
     public TimeSpan Now => Stopwatch.GetElapsedTime(_start);
@@ -62,8 +65,11 @@ internal sealed class WebViewHost : IWebHost
 
     internal Func<bool> DeliverKeys { get; set; } = KeyMessages.Deliver;
 
-    // A page can have a file saved while the user holds Enter down: the key's repeats would answer the dialog, so it opens
-    // once the key is up and its messages have gone to the page, and not at all for one that stays down.
+    // How a message box is shown, by its text, caption and style.
+    internal Func<string, string, uint, int> ShowBox { get; set; }
+
+    // A page can have a file saved or a form sent again while the user holds Enter down: the key's repeats would answer the
+    // dialog, so it opens once the key is up and its messages have gone to the page, and not at all for one that stays down.
     private bool AreKeysReleased()
     {
         long start = Stopwatch.GetTimestamp();
@@ -119,13 +125,24 @@ internal sealed class WebViewHost : IWebHost
 
     public bool ShowConfirm(string message) => AutomationDialog.AskOver(_owner(), message, Caption);
 
+    // The answer that sends nothing is the default, and the one given while a held key would press a button.
     public bool ConfirmResend(string address) =>
-        AutomationDialog.AskOver(
-            _owner(),
-            "This page was made from a form that you sent. To show it again the form has to be sent again, and what it did "
-                + "is then done twice.\n\nSend it again?",
-            "Send the form again"
-        );
+        AreKeysReleased()
+        && ShowBox(
+            ResendQuestion(address),
+            "Send the form again",
+            NativeMethods.MB_OKCANCEL | NativeMethods.MB_DEFBUTTON2 | NativeMethods.MB_ICONWARNING
+        ) == NativeMethods.IDOK;
+
+    // The server alone: a page chooses the rest of its form's address.
+    private static string ResendQuestion(string address)
+    {
+        WebOrigin origin = WebOrigin.Of(address);
+        string origins = origin.ToString();
+        string server = origin.IsOpaque ? "a server" : origins[(origins.IndexOf("://", StringComparison.Ordinal) + 3)..];
+        return $"This page was made from a form that you sent to {server} before. To show it again the form has to be sent again, "
+            + "and what it did is then done twice.\n\nSend it again?";
+    }
 
     public string? ShowPrompt(string message, string defaultText) =>
         ThemedDialogs.Prompt(PromptQuestion(message), Caption, defaultText);

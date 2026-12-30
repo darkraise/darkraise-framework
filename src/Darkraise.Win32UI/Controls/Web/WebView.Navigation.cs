@@ -97,7 +97,8 @@ public sealed partial class WebView
 
     /// <summary>
     /// Goes some places back or, with a positive number, forward in the <see cref="History"/>. A page that a form was sent
-    /// for is asked for again only when the user agrees.
+    /// for is asked for again only when the user agrees. After a change of <see cref="Network"/> or of another option that is
+    /// used from the next load, the page is shown with that, and <see cref="History"/> begins with it.
     /// </summary>
     /// <param name="by">How far; 0 loads the page again.</param>
     /// <returns>Whether there is such a place.</returns>
@@ -105,7 +106,10 @@ public sealed partial class WebView
     {
         if (_page is not { } page || (long)page.HistoryIndex + by is var at && (at < 0 || at >= page.History.Count))
             return false;
-        Start(page.History[(int)at].Address, shown => shown.GoAsync(by), isDownload: false);
+        if (IsPageCurrent)
+            Start(page.History[(int)at].Address, shown => shown.GoAsync(by), isDownload: false);
+        else if (page.NavigationTo(by) is { } navigation)
+            Navigate(navigation);
         return true;
     }
 

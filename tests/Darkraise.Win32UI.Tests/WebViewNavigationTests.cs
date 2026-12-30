@@ -122,6 +122,124 @@ public sealed class WebViewNavigationTests : IDisposable
         Assert.Equal((3, "https://site.test/a", 1), (servers.Requests.Count, web.View.Address, web.View.History.Count));
     }
 
+    // What another page's link gives: that page is told to the server, and is no more allowed than its own network.
+    private static WebNavigation Led(string path, string from = "https://other.test")
+    {
+        WebOrigin origin = WebOrigin.Of(from);
+        return To(path) with { Initiator = new NetworkInitiator(origin, origin, false), Referrer = from + "/page" };
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_reload_with_another_option_still_tells_who_led_to_the_page(bool isNetwork)
+    {
+        Servers servers = Site();
+        using WebViewHarness web = Open(servers, "/b");
+        Go(web, Led("/a"));
+        NetworkRequest asked = servers.Requests[^1];
+        web.View.ScrollTo(null, 0, 700);
+        if (isNetwork)
+            web.View.Network = servers = Site();
+        else
+            web.View.RunsAnimations = !web.View.RunsAnimations;
+
+        web.View.Reload();
+        web.Settle();
+
+        NetworkRequest again = servers.Requests[^1];
+        Assert.NotSame(asked, again);
+        Assert.Equal(
+            (asked.Address, asked.Initiator, "https://other.test/page", NetworkCacheMode.Revalidate),
+            (again.Address, again.Initiator, again.Referrer, again.CacheMode)
+        );
+        Assert.Equal(("A", 700f), (web.View.Title, web.View.Frame!.ScrollY));
+    }
+
+    [Fact]
+    public void Back_shows_a_page_with_the_options_of_now()
+    {
+        Servers servers = Site()
+            .Html("/s", "<title>Off</title><div style='height:5000px'></div><script>document.title = 'Ran'</script>");
+        using WebViewHarness web = Open(servers, "/b");
+        Go(web, Led("/s"));
+        Assert.Equal("Ran", web.View.Title);
+        web.View.ScrollTo(null, 0, 600);
+        Go(web, To("/a"));
+        web.View.RunsScripts = false;
+
+        Assert.True(web.View.GoBack());
+        web.Settle();
+
+        Assert.Equal(("Off", 600f), (web.View.Title, web.View.Frame!.ScrollY));
+        NetworkRequest again = servers.Requests[^1];
+        Assert.Equal(
+            ("https://other.test", "https://other.test/page", NetworkCacheMode.PreferKept),
+            (again.Initiator?.Origin.ToString(), again.Referrer, again.CacheMode)
+        );
+        Assert.False(web.View.Go(1) || web.View.Go(-1));
+    }
+
+    [Fact]
+    public void Back_with_another_option_shows_files_and_markup_too()
+    {
+        string file = Write("file.html", "<title>File</title>");
+        using WebViewHarness web = Open(Site(), "/a");
+        web.View.LoadHtml(WebViewHarness.Sheet + "<title>Markup</title>", _folder);
+        web.Settle();
+        Go(web, new WebNavigation { Address = file });
+        Go(web, To("/b"));
+        web.View.RunsScripts = false;
+
+        Assert.True(web.View.Go(-1));
+        web.Settle();
+        Assert.Equal(("File", file), (web.View.Title, web.View.Source));
+
+        web.View.LoadHtml(WebViewHarness.Sheet + "<title>Markup</title>", _folder);
+        web.Settle();
+        Go(web, To("/b"));
+        web.View.RunsScripts = true;
+        Assert.True(web.View.GoBack());
+        web.Settle();
+        Assert.Equal(("Markup", "about:blank"), (web.View.Title, web.View.Address));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void A_form_is_sent_again_with_another_option_only_when_the_user_agrees(int by)
+    {
+        Servers servers = Site();
+        using WebViewHarness web = Open(servers, "/b");
+        Go(web, Led("/a") with { Method = "POST", Body = "x=1"u8.ToArray(), ContentType = "text/plain" });
+        if (by < 0)
+            Go(web, To("/b"));
+        string? title = web.View.Title;
+        int asked = servers.Requests.Count;
+        web.View.RunsScripts = false;
+
+        Assert.True(web.View.Go(by));
+        web.Settle();
+        Assert.Equal((title, asked, false), (web.View.Title, servers.Requests.Count, web.View.IsBusy));
+        Assert.Equal(["https://site.test/a"], web.Host.Resends);
+
+        web.Host.AllowsResend = true;
+        Assert.True(web.View.Go(by));
+        web.Settle();
+        NetworkRequest sent = servers.Requests[^1];
+        Assert.Equal(
+            ("A", "POST", "x=1", "https://other.test", asked + 1),
+            (
+                web.View.Title,
+                sent.Method,
+                System.Text.Encoding.ASCII.GetString(sent.Body!.Value.Span),
+                sent.Initiator?.Origin.ToString(),
+                servers.Requests.Count
+            )
+        );
+        Assert.Equal(2, web.Host.Resends.Count);
+    }
+
     [Fact]
     public void A_page_that_cannot_be_loaded_says_why_and_is_tried_again()
     {

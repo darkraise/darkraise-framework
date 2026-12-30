@@ -40,6 +40,74 @@ public sealed class WebPageTextTests
         Assert.Null(PageText.EncodingOf(null));
     }
 
+    // Every name and alias of .NET's own tables (10.0) that is no label of the Encoding standard.
+    private const string OnlyNet =
+        "437 ansi_x3.4-1986 ccsid00858 ccsid00924 ccsid01140 ccsid01141 ccsid01142 ccsid01143 ccsid01144 ccsid01145 ccsid01146 "
+        + "ccsid01147 ccsid01148 ccsid01149 cn-gb cp00858 cp00924 cp01140 cp01141 cp01142 cp01143 cp01144 cp01145 "
+        + "cp01146 cp01147 cp01148 cp01149 cp037 cp1025 cp1026 cp273 cp278 cp280 cp284 cp285 cp290 cp297 cp367 cp420 "
+        + "cp423 cp424 cp437 cp500 cp50227 cp850 cp852 cp855 cp857 cp858 cp860 cp861 cp862 cp863 cp864 cp865 cp869 "
+        + "cp870 cp871 cp875 cp880 cp905 csascii csgb231280 csibm037 csibm1026 csibm273 csibm277 csibm278 csibm280 "
+        + "csibm284 csibm285 csibm290 csibm297 csibm420 csibm423 csibm424 csibm500 csibm870 csibm871 csibm880 csibm905 "
+        + "csibmthai cspc8codepage437 csunicode11utf7 cswindows31j din_66003 dos-720 dos-862 ebcdic-cp-ar1 ebcdic-cp-be "
+        + "ebcdic-cp-ca ebcdic-cp-ch ebcdic-cp-dk ebcdic-cp-es ebcdic-cp-fi ebcdic-cp-fr ebcdic-cp-gb ebcdic-cp-gr "
+        + "ebcdic-cp-he ebcdic-cp-is ebcdic-cp-it ebcdic-cp-nl ebcdic-cp-no ebcdic-cp-roece ebcdic-cp-se ebcdic-cp-tr "
+        + "ebcdic-cp-us ebcdic-cp-wt ebcdic-cp-yu ebcdic-cyrillic ebcdic-de-273+euro ebcdic-dk-277+euro "
+        + "ebcdic-es-284+euro ebcdic-fi-278+euro ebcdic-fr-297+euro ebcdic-gb-285+euro ebcdic-international-500+euro "
+        + "ebcdic-is-871+euro ebcdic-it-280+euro ebcdic-jp-kana ebcdic-latin9--euro ebcdic-no-277+euro "
+        + "ebcdic-se-278+euro ebcdic-us-37+euro euc-cn extended_unix_code_packed_format_for_japanese gb2312-80 gb231280 "
+        + "german ibm-thai ibm00858 ibm00924 ibm01047 ibm01140 ibm01141 ibm01142 ibm01143 ibm01144 ibm01145 ibm01146 "
+        + "ibm01147 ibm01148 ibm01149 ibm037 ibm1026 ibm273 ibm277 ibm278 ibm280 ibm284 ibm285 ibm290 ibm297 ibm367 "
+        + "ibm420 ibm423 ibm424 ibm437 ibm500 ibm737 ibm775 ibm850 ibm852 ibm855 ibm857 ibm860 ibm861 ibm862 ibm863 "
+        + "ibm864 ibm865 ibm869 ibm870 ibm871 ibm880 ibm905 irv iso-2022-jpeuc iso-2022-kr-7 iso-2022-kr-7bit "
+        + "iso-2022-kr-8 iso-2022-kr-8bit iso-ir-6 iso646-us iso_646.irv:1991 johab koi8r ks-c-5601 ks-c5601 ks_c_5601 "
+        + "ks_c_5601_1987 latin9 norwegian ns_4551-1 pc-multilingual-850+euro sen_850200_b swedish unicode-1-1-utf-7 "
+        + "unicode-2-0-utf-7 unicode-2-0-utf-8 us utf-32 utf-32be utf-32le utf-7 x-ansi x-chinese-cns x-chinese-eten "
+        + "x-cp20001 x-cp20003 x-cp20004 x-cp20005 x-cp20261 x-cp20269 x-cp20936 x-cp20949 x-cp50227 "
+        + "x-ebcdic-koreanextended x-euc x-euc-cn x-europa x-ia5 x-ia5-german x-ia5-norwegian x-ia5-swedish x-iscii-as "
+        + "x-iscii-be x-iscii-de x-iscii-gu x-iscii-ka x-iscii-ma x-iscii-or x-iscii-pa x-iscii-ta x-iscii-te "
+        + "x-mac-arabic x-mac-ce x-mac-chinesesimp x-mac-chinesetrad x-mac-croatian x-mac-greek x-mac-hebrew "
+        + "x-mac-icelandic x-mac-japanese x-mac-korean x-mac-romanian x-mac-thai x-mac-turkish x-ms-cp932 "
+        + "x-unicode-1-1-utf-7 x-unicode-1-1-utf-8 x-unicode-2-0-utf-7 x-unicode-2-0-utf-8";
+
+    [Fact]
+    public void A_name_that_only_dotnet_knows_is_no_encoding_of_the_web()
+    {
+        string[] names = OnlyNet.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string name in names)
+        {
+            // Of a name such as utf-7 it throws, which is why the page never asks it.
+            if (!name.Contains("utf-7", StringComparison.Ordinal) && !name.Contains("utf7", StringComparison.Ordinal))
+                Assert.NotNull(Known(name));
+            foreach (string label in (string[])[name, name.ToUpperInvariant(), $" {name}\t"])
+                Assert.True(PageText.EncodingOf(label) is null && PageText.EncodingInMarkup(label) is null, name);
+        }
+
+        FakeNetwork network = new FakeNetwork().Html(
+            Address,
+            "<title>Caf\u00e9</title><script>window.said = []</script>"
+                + string.Concat(names.Select((name, i) => $"<script src=/{i}.js charset='{name}'></script>"))
+        );
+        for (int i = 0; i < names.Length; i++)
+            network.Give($"https://site.test/{i}.js", "text/javascript", "said.push('\u00e9')", charset: names[i]);
+        using NetworkPage page = network.Open(Address);
+        Assert.Equal($"{names.Length} true", page.Eval("said.length + ' ' + said.every(one => one === '\u00e9')"));
+    }
+
+    [Theory]
+    [InlineData("utf-7")]
+    [InlineData("x-unicode-2-0-utf-7")]
+    [InlineData("utf-32")]
+    [InlineData("ibm037")]
+    [InlineData("iso-2022-kr-7bit")]
+    public void A_servers_encoding_that_the_web_does_not_know_is_passed_over(string charset)
+    {
+        foreach (string type in (string[])["text/html", "text/plain"])
+        {
+            using NetworkPage page = new FakeNetwork().Give(Address, type, "Caf\u00e9 +AGE-", charset: charset).Open(Address);
+            Assert.Equal("Caf\u00e9 +AGE-", WebInteraction.Element(page.View, "body").InnerText);
+        }
+    }
+
     [Fact]
     public void A_page_and_a_script_that_say_utf_7_are_read_without_it()
     {

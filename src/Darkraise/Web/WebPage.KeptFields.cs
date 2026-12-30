@@ -16,8 +16,27 @@ internal readonly record struct KeptFieldKey(string Type, string Name, int Index
     public long Bytes => 2L * (Type.Length + Name.Length) + 64;
 }
 
+/// <summary>
+/// Marks an input that was of type password once: a button that shows the password gives it another type, and what is in it
+/// stays one.
+/// </summary>
+internal static class PasswordMark
+{
+    // Beside the marks of OptionState.
+    private const byte WasPassword = 8;
+
+    public static bool IsSet(HtmlElement element) => element.LocalName == "input" && (element.RuntimeFlags & WasPassword) != 0;
+
+    public static void Set(HtmlElement element)
+    {
+        if (element.LocalName == "input")
+            element.RuntimeFlags |= WasPassword;
+    }
+}
+
 // A document that comes back through the history has its fields as they were left, before its scripts run, as in Chrome. A
-// password is not kept, nor a field with autocomplete=off, nor anything of a page whose server forbids to keep it.
+// password is not kept, whatever type its field has now, nor a field with autocomplete=off, nor anything of a page whose
+// server forbids to keep it. A page of another origin that the address leads to since gets nothing (HistoryDocument.IsOf).
 public sealed partial class WebPage
 {
     private void KeepFields(Load page)
@@ -82,7 +101,12 @@ public sealed partial class WebPage
             if (element.LocalName is not ("input" or "textarea" or "select"))
                 continue;
             string type = element.LocalName == "input" ? DomBindings.InputType(element) : element.LocalName;
-            if (type is "password" or "file" || IsOff(element) || DomBindings.FormOf(element) is { } form && IsOff(form))
+            if (
+                type is "password" or "file"
+                || PasswordMark.IsSet(element)
+                || IsOff(element)
+                || DomBindings.FormOf(element) is { } form && IsOff(form)
+            )
                 continue;
             string name = element.GetAttributeValue("name") ?? "";
             ref int count = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, (type, name), out _);

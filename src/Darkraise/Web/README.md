@@ -118,12 +118,16 @@ document shown needs no load: `popstate` and `hashchange` tell of it. Any other 
 answer (`PreferKept`) and brings back `history.state`, unless `scrollRestoration` is `manual` the scroll position, and the
 fragment as `:target`; a page that its scripts make longer is scrolled on until it has loaded or something else scrolls it.
 What a script gave an entry is kept as data (`ClonedData`), because the engine that made it is gone by then. Fields have what
-they were left with before the scripts run (`WebPage.KeptFields.cs`), but for passwords, `autocomplete=off` and pages with
-`Cache-Control: no-store`. The scroll positions of boxes in the page are not brought back, as in Chrome without its page cache.
+they were left with before the scripts run (`WebPage.KeptFields.cs`), but for passwords, also in a field that a script gave
+another type since, `autocomplete=off` and pages with `Cache-Control: no-store`. When the address leads to another origin than
+it did, that page gets nothing of this and an entry of its own (`HistoryDocument.IsOf`). The scroll positions of boxes in the page are not brought back, as in Chrome without its page cache.
 
 `BackOffset` and `ForwardOffset` are what a Back and a Forward button give `GoAsync`: they pass over entries that a page left by
 itself, by a script or a refresh, before the user did anything on it, so that no page can hold the user. `GoAsync` with another
 number and a script's `history.back()` go exactly where they say.
+
+`NavigationTo(by)` gives what loads an entry in another `WebPage`, for a host that makes its page anew with other options: who
+led to it, what a form sent and what was left there go along, as a copy.
 
 - The same address again takes the place of its entry; with `Revalidate` or `Reload` it is a reload, which keeps the entry with
   its state and place, as `location.reload()` does.

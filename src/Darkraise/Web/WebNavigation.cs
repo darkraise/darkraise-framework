@@ -41,6 +41,12 @@ public sealed record WebNavigation
     /// <summary>Gets the entry of the page's own history that is loaded again, which the page then shows; null for none.</summary>
     internal HistoryEntry? Entry { get; init; }
 
+    /// <summary>
+    /// Gets an entry of another page's history that is loaded with what was left there, a copy of which the page then shows as
+    /// an entry of its own; null for none.
+    /// </summary>
+    internal HistoryEntry? EntryElsewhere { get; init; }
+
     /// <summary>Gets whether a click or a key press of the user led there, and not a script or a refresh alone.</summary>
     internal bool IsUsers { get; init; }
 }

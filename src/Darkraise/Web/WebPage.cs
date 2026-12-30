@@ -489,7 +489,7 @@ public sealed partial class WebPage : IDisposable
     )
     {
         _loading?.Cancel();
-        HistoryEntry? known = navigation.Entry is { } entry && _history.Contains(entry) ? entry : null;
+        HistoryEntry? known = EntryOf(navigation);
         var load = new Load(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token), cancellationToken)
         {
             Entry = known ?? new HistoryEntry(document),
@@ -677,9 +677,13 @@ public sealed partial class WebPage : IDisposable
             KeepFields(before);
             before.Close();
         }
+        bool isBack = load.GoesTo && load.Entry.Document.IsOf(load.Identity);
+        if (load.GoesTo && !isBack)
+            GiveOwnEntry(load);
         HistoryEntry entry = load.Entry;
+        entry.Document.Origin = load.Identity.Origin;
         // The place in it that a script or a fragment made.
-        if (load.GoesTo && !load.Identity.IsWeb)
+        if (isBack && !load.Identity.IsWeb)
         {
             load.Identity.MoveTo(entry.Location, entry.Search);
             load.Identity.Hash = entry.Hash;
@@ -695,13 +699,13 @@ public sealed partial class WebPage : IDisposable
         _stoppedUnpainted = _isPart = false;
         _scrollX = _scrollY = 0;
         ResetInteraction(load);
-        if (load.GoesTo)
+        if (isBack)
             RestoreFields(load);
         _layoutDirty = true;
         if (load.IsImage)
             NameImage(load);
         SetRefresh(load);
-        bool isRestored = load.GoesTo && entry.RestoresScroll;
+        bool isRestored = isBack && entry.RestoresScroll;
         if (isRestored)
         {
             SetTarget(load);

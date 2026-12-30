@@ -65,6 +65,7 @@ bool CanGoBack { get; }   bool CanGoForward { get; }
 int BackOffset { get; }   int ForwardOffset { get; }  // what a Back and a Forward button give GoAsync; 0 for none
 IReadOnlyList<WebHistoryEntry> History { get; }   int HistoryIndex { get; }
 Task<WebLoadResult>? GoAsync(int by);             // null: no such entry, or an entry of this document
+WebNavigation? NavigationTo(int by);              // the same entry for another WebPage that takes this one's place
 event EventHandler? HistoryChanged;
 ```
 
@@ -73,6 +74,14 @@ page can hold the user. `GoAsync` with another offset, and `history.back()` of a
 
 While a load that the user began is under way, a script's navigation, form or step in the history and a refresh lead nowhere
 and raise nothing, unless a click or a key press since then led to it. A page's own loads replace each other as before.
+
+A host that makes its page anew, because `Network`, `RunsScripts` or another option changed, gives the new page
+`NavigationTo(by)` of the old one: the entry with its `Initiator`, `Referrer` and form, and with its state, fields and scroll
+position. It asks the host about a form there and then (null: it said no, and the old page stays), and the new page's history
+begins with a copy of the entry. A new navigation to the entry's address would count as the user's own: never do that.
+
+What an entry keeps goes back to the origin it came from alone. When its address leads to another origin since, that page has
+an entry of its own without it. A field that was of type password once is never kept.
 
 `history.back()` of a script crosses documents through the same list. Going back loads with `NetworkCacheMode.PreferKept`.
 
