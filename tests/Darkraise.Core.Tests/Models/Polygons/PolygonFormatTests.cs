@@ -8,54 +8,97 @@ public sealed class PolygonFormatTests
     [Fact]
     public void ThePage_ExplainsEveryKeyTheReaderKnows()
     {
-        (string Title, string[] Keys)[] tables =
+        (string Page, string Title, string[] Keys)[] tables =
         [
-            ("Keys of the file", PolygonFormat.FileKeys),
-            ("Keys of a material", PolygonFormat.MaterialKeys),
-            ("Keys of a layer", PolygonFormat.LayerKeys),
-            ("Keys of a mark", PolygonFormat.MarkKeys),
-            ("Keys of a node", PolygonFormat.NodeKeys),
-            ("Keys of a bone", PolygonFormat.BoneKeys),
-            ("Keys of weights", PolygonFormat.WeightKeys),
-            ("Keys of a clip", PolygonFormat.ClipKeys),
-            ("Keys of a bone in a clip", PolygonFormat.MotionKeys),
-            ("Keys of pictures", PolygonFormat.PictureKeys),
-            ("Keys of a view", PolygonFormat.ViewKeys),
-            ("Step soften", PolygonFormat.SoftenKeys),
-            ("Keys of crease", PolygonFormat.CreaseKeys),
-            ("Step evenNormals", PolygonFormat.EvenNormalsKeys),
-            ("Step shade", PolygonFormat.ShadeKeys),
-            ("Step reduce", PolygonFormat.ReduceKeys),
-            ("Step split", PolygonFormat.SplitKeys),
-            ("Step turn", PolygonFormat.TurnKeys),
-            ("Step weld", PolygonFormat.WeldKeys),
-            ("Step mend", PolygonFormat.MendKeys),
-            ("Step turnOut", PolygonFormat.TurnOutKeys),
-            ("Step keep", PolygonFormat.KeepKeys),
-            ("Step unwrap", PolygonFormat.UnwrapKeys),
-            ("Step bake", PolygonFormat.BakeKeys),
-            ("Step place", PolygonFormat.PlaceKeys),
-            ("Step bones", PolygonFormat.BonesKeys),
-            ("Keys of an added bone", PolygonFormat.NewBoneKeys),
-            ("Step cut", PolygonFormat.CutKeys),
-            ("Step pose", PolygonFormat.PoseKeys),
-            ("Keys of an aim", PolygonFormat.AimKeys),
-            ("Step smooth", PolygonFormat.SmoothKeys),
-            ("Step backs", PolygonFormat.BacksKeys),
-            ("Step mark", PolygonFormat.MarkingKeys),
-            ("Step skeleton", PolygonFormat.SkeletonKeys),
-            ("Step weights", PolygonFormat.WeighingKeys),
-            ("Step clip", PolygonFormat.ClipStepKeys),
-            ("Step check", PolygonFormat.CheckKeys),
-            ("Keys of a moment", PolygonFormat.MomentKeys),
-            ("Step ground", PolygonFormat.GroundKeys),
-            ("Step animate", PolygonFormat.AnimateKeys),
-            ("A key of a pose", PolygonFormat.TypedKeys),
-            ("A foot in a pose", PolygonFormat.PoseFootKeys),
+            ("file", "Keys of the file", PolygonFormat.FileKeys),
+            ("file", "Keys of a material", PolygonFormat.MaterialKeys),
+            ("file", "Keys of a layer", PolygonFormat.LayerKeys),
+            ("file", "Keys of a mark", PolygonFormat.MarkKeys),
+            ("file", "Keys of a node", PolygonFormat.NodeKeys),
+            ("file", "Keys of a bone", PolygonFormat.BoneKeys),
+            ("file", "Keys of weights", PolygonFormat.WeightKeys),
+            ("file", "Keys of a clip", PolygonFormat.ClipKeys),
+            ("file", "Keys of a bone in a clip", PolygonFormat.MotionKeys),
+            ("file", "Keys of pictures", PolygonFormat.PictureKeys),
+            ("views", "Keys of a view", PolygonFormat.ViewKeys),
+            ("soften", "Step soften", PolygonFormat.SoftenKeys),
+            ("soften", "Keys of crease", PolygonFormat.CreaseKeys),
+            ("evenNormals", "Step evenNormals", PolygonFormat.EvenNormalsKeys),
+            ("shade", "Step shade", PolygonFormat.ShadeKeys),
+            ("reduce", "Step reduce", PolygonFormat.ReduceKeys),
+            ("split", "Step split", PolygonFormat.SplitKeys),
+            ("turn", "Step turn", PolygonFormat.TurnKeys),
+            ("weld", "Step weld", PolygonFormat.WeldKeys),
+            ("mend", "Step mend", PolygonFormat.MendKeys),
+            ("turnOut", "Step turnOut", PolygonFormat.TurnOutKeys),
+            ("keep", "Step keep", PolygonFormat.KeepKeys),
+            ("unwrap", "Step unwrap", PolygonFormat.UnwrapKeys),
+            ("bake", "Step bake", PolygonFormat.BakeKeys),
+            ("place", "Step place", PolygonFormat.PlaceKeys),
+            ("bones", "Step bones", PolygonFormat.BonesKeys),
+            ("bones", "Keys of an added bone", PolygonFormat.NewBoneKeys),
+            ("cut", "Step cut", PolygonFormat.CutKeys),
+            ("pose", "Step pose", PolygonFormat.PoseKeys),
+            ("pose", "Keys of an aim", PolygonFormat.AimKeys),
+            ("smooth", "Step smooth", PolygonFormat.SmoothKeys),
+            ("backs", "Step backs", PolygonFormat.BacksKeys),
+            ("mark", "Step mark", PolygonFormat.MarkingKeys),
+            ("skeleton", "Step skeleton", PolygonFormat.SkeletonKeys),
+            ("weights", "Step weights", PolygonFormat.WeighingKeys),
+            ("clip", "Step clip", PolygonFormat.ClipStepKeys),
+            ("check", "Step check", PolygonFormat.CheckKeys),
+            ("views", "Keys of a moment", PolygonFormat.MomentKeys),
+            ("ground", "Step ground", PolygonFormat.GroundKeys),
+            ("animate", "Step animate", PolygonFormat.AnimateKeys),
+            ("animate", "A key of a pose", PolygonFormat.TypedKeys),
+            ("animate", "A foot in a pose", PolygonFormat.PoseFootKeys),
         ];
 
-        foreach ((string title, string[] keys) in tables)
-            Assert.Equal(keys, KeysUnder(title));
+        foreach ((string page, string title, string[] keys) in tables)
+            Assert.Equal(keys, KeysUnder(PolygonFormat.PageOf(page), title));
+    }
+
+    [Fact]
+    public void EveryStepTheReaderKnows_HasItsPage()
+    {
+        Assert.Equal(PolygonMeshFile.StepNames.Order(StringComparer.Ordinal), PolygonFormat.Steps.Order(StringComparer.Ordinal));
+        foreach (string step in PolygonFormat.Steps)
+            Assert.StartsWith($"Step {step}: ", PolygonFormat.PageOf(step), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePageOfAll_HoldsEveryPageOnce_AndNothingElse()
+    {
+        string rest = PolygonFormat.Page;
+        foreach (string name in PolygonFormat.Names)
+        {
+            string page = PolygonFormat.PageOf(name);
+            int at = rest.IndexOf(page, StringComparison.Ordinal);
+            Assert.True(at >= 0, name);
+            rest = rest.Remove(at, page.Length);
+            Assert.DoesNotContain(page, rest, StringComparison.Ordinal);
+        }
+        Assert.Equal("", rest.Trim());
+        Assert.Equal(PolygonFormat.Names.Count, PolygonFormat.Names.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public void EveryWholeExample_StandsOnThePageOfItsJob()
+    {
+        Assert.Contains(PolygonFormat.Example, PolygonFormat.PageOf("soften"), StringComparison.Ordinal);
+        Assert.Contains(PolygonFormat.ModelExample, PolygonFormat.PageOf("heavy"), StringComparison.Ordinal);
+        Assert.Contains(PolygonFormat.GuardExample, PolygonFormat.PageOf("change"), StringComparison.Ordinal);
+        Assert.Contains(PolygonFormat.TypedExample, PolygonFormat.PageOf("typing"), StringComparison.Ordinal);
+        Assert.Contains(PolygonFormat.MovedExample, PolygonFormat.PageOf("moving"), StringComparison.Ordinal);
+        Assert.Contains(PolygonFormat.RigExample, PolygonFormat.PageOf("rig"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APageThatIsNotThere_IsRefusedWithTheNearest()
+    {
+        ArgumentException refused = Assert.Throws<ArgumentException>(() => PolygonFormat.PageOf("sofen"));
+
+        Assert.Contains("the nearest is 'soften'", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -104,9 +147,9 @@ public sealed class PolygonFormatTests
     }
 
     /// <summary>The first words of the lines that stand two spaces in, below a title and above the next empty line.</summary>
-    private static string[] KeysUnder(string title)
+    private static string[] KeysUnder(string page, string title)
     {
-        string[] lines = PolygonFormat.Page.ReplaceLineEndings("\n").Split('\n');
+        string[] lines = page.ReplaceLineEndings("\n").Split('\n');
         int start = Array.FindIndex(lines, line => line.StartsWith(title, StringComparison.Ordinal));
         Assert.True(start >= 0, title);
         return
