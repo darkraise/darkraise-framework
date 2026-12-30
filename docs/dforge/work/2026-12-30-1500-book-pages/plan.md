@@ -51,3 +51,5 @@ KFX books come through the same `IBook`, so they become pages and PDF files too.
 | Five books of three converters (boko, kfx_converter, fb2cng) | open, and are valid as EPUB; the text of "War and Peace" equals its source |
 
 Reviews: one by machine (3 findings on limits) and one of the module (26 findings; the worst: MOBI books and comics whose first name begins with `CONT` no longer opened, and files under 2 MB cost up to 18 s or 1.5 GB). All are fixed. No file of Amazon's without a protection was found, so none is tested.
+
+An hour of fuzzing on `book-pages`, `kindle-read` and ten targets that share code with them (2026-12-30) found one defect: the shadow of a box over many pages was made whole for each page, 780 MB for twenty small pages. It is fixed, and the hour after it was clean. `media-read` stopped once at the target's own limit, which allowed too many packets.
