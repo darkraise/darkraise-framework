@@ -86,14 +86,15 @@ public sealed class BrowserTab
                 return SecurityMark.None;
             if (_place.State == TabState.CertificateError)
                 return SecurityMark.NotTrusted;
-            if (_place.State != TabState.Loaded || !Uri.TryCreate(_place.Address, UriKind.Absolute, out Uri? address))
+            if (_place.State != TabState.Loaded)
                 return SecurityMark.None;
-            return address switch
+            return WebOrigin.Of(_place.Address).Scheme switch
             {
-                { Scheme: "https" } => SecurityMark.Secure,
-                { Scheme: "http" } => SecurityMark.NotSecure,
-                { IsFile: true } => SecurityMark.File,
-                _ => SecurityMark.None,
+                "https" => SecurityMark.Secure,
+                "http" => SecurityMark.NotSecure,
+                _ => Uri.TryCreate(_place.Address, UriKind.Absolute, out Uri? address) && address.IsFile
+                    ? SecurityMark.File
+                    : SecurityMark.None,
             };
         }
     }
@@ -107,7 +108,7 @@ public sealed class BrowserTab
         get
         {
             if (_place.State == TabState.Loaded)
-                return DisplayText.Line(_place.PageTitle) is { Length: > 0 } title ? title : DisplayText.Address(_place.Address);
+                return _place.PageTitle is { Length: > 0 } title ? title : DisplayText.Address(_place.Address);
             string address = _place.State == TabState.Empty && _asked is not null ? _asked : _place.Address;
             if (address.Length == 0)
                 return "New tab";
@@ -200,7 +201,7 @@ public sealed class BrowserTab
         ArgumentNullException.ThrowIfNull(address);
         ArgumentNullException.ThrowIfNull(title);
         if (!IsClosed)
-            Arrive(new Place(TabState.Loaded, address, title));
+            Arrive(new Place(TabState.Loaded, address, DisplayText.Line(title)));
     }
 
     /// <summary>The address gave no page (<c>WebView.LoadFailed</c> without <c>KeepsPage</c>).</summary>
@@ -274,7 +275,8 @@ public sealed class BrowserTab
     public void ShowTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        ChangePage(page => page with { PageTitle = title });
+        string line = DisplayText.Line(title);
+        ChangePage(page => page with { PageTitle = line });
     }
 
     /// <summary>The history has changed (<c>WebView.HistoryChanged</c>), and with it perhaps the address of the page shown.</summary>
