@@ -30,6 +30,15 @@
   - `vorbis-decode`: in a chained Ogg file with a damaged page, a seek gave other sound than playing. Such a file is read once in
     full when it is opened now, and the limit of tracks holds for each of its parts;
   - `pdf-signature`: only the check was too strict, for files that had to be repaired.
+- Fuzzing, the second and third round:
+  - `office-read`: control characters that XML does not have were read from Office files and could not be written back;
+  - `pdf-draw`: the dashes of lines were not counted as work, in SVG neither, and a pattern tile of great height threw an
+    undocumented exception;
+  - `vorbis-decode`: a packet behind a gap was blended with the one before the gap, and a repeated page let the next part of a
+    chained file begin too early.
+- Vorbis files had a decoder path of their own beside the one of media files, and the two disagreed on damaged files. There is one now.
+  10,000 files with shuffled, lost and changed pages were made to compare playing with seeking: the 7,590 that could be read agree. A
+  smaller form of this is a test. `AudioLimits.MaxPages` had nothing left to limit and is gone.
 - The corpora of the campaigns are not committed, because each unit in them would be a test that runs with every push. The ledgers and the
   files that failed are.
 - The floors of the test counts in the workflows were far below the real ones; raised.
