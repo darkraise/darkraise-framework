@@ -20,7 +20,7 @@ public sealed class BookPdfTests
     [Fact]
     public void Letters_of_a_font_that_has_only_pictures_are_seen_and_found()
     {
-        using var book = new MemoryBook(("a.xhtml", MemoryBook.Page("<p>ABC and more</p>")));
+        using var book = new MemoryBook(("a.xhtml", MemoryBook.Page("<p>ABC and more</p><pre>A\tB</pre>")));
         BookPageOptions options = MemoryBook.SmallPages with
         {
             FontFamily = "Darkraise Bitmap Test",
@@ -32,7 +32,7 @@ public sealed class BookPdfTests
 
         using PdfDocument pdf = Convert(book, out _, options);
 
-        Assert.Equal("ABC and more", pdf.Pages[0].GetText().Text.Trim());
+        Assert.Equal(["ABC and more", "A B"], pdf.Pages[0].GetText().Text.Split('\n', StringSplitOptions.TrimEntries));
         using PixelBuffer page = pdf.Pages[0].Render();
         Assert.True(HasColor(page));
     }

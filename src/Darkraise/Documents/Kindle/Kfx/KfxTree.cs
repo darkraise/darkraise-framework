@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Documents.Kindle.Ion;
 using Darkraise.Documents.Kindle.Mobi;
 using Darkraise.Imaging;
@@ -11,10 +12,12 @@ namespace Darkraise.Documents.Kindle.Kfx;
 /// </summary>
 internal sealed class KfxTree(KfxContainer container)
 {
-    internal const int MaxDepth = 100;
+    private const int MaxDepth = 100;
+    private const int MaxTexts = 1 << 22;
 
     private readonly Dictionary<(int Kind, int Name), int> _owners = [];
     private readonly Dictionary<int, IonValue[]> _texts = [];
+    private int _textCount;
 
     /// <summary>The number of an element; a name counts below zero.</summary>
     internal static long? IdOf(IonValue element)
@@ -23,18 +26,28 @@ internal sealed class KfxTree(KfxContainer container)
         return id.Integer is >= 0 and var number ? number : -(long?)(id.Symbol ?? element[KfxId].Symbol);
     }
 
-    /// <summary>The text of an element; null for one that has none itself.</summary>
-    internal string? TextOf(IonValue element)
+    /// <summary>The text of an element; no value for one that has none itself.</summary>
+    internal IonValue TextOf(IonValue element)
     {
         IonValue content = element[Content];
-        if (content.Text is { } text)
-            return text;
+        if (content.Kind == IonKind.Text)
+            return content;
         if (content[Name].Symbol is not { } name || content[KfxSymbols.Index].Integer is not (>= 0 and var index))
-            return null;
+            return default;
         if (!_texts.TryGetValue(name, out IonValue[]? texts))
-            _texts.Add(name, texts = [.. container.Find(Content, name)[ContentList].Items]);
-        return index < texts.Length ? texts[index].Text : null;
+        {
+            _texts.Add(name, texts = [.. container.Find(Content, name)[ContentList].Items.Take(MaxTexts - _textCount + 1)]);
+            _textCount += texts.Length;
+            if (_textCount > MaxTexts)
+                throw new ImageLimitExceededException("The book has too many texts.");
+        }
+
+        return index < texts.Length && texts[index].Kind == IonKind.Text ? texts[index] : default;
     }
+
+    /// <summary>Whether an element is a line of text, when it has a text or such children, and not a number of blocks.</summary>
+    internal static bool IsLine(IonValue text, IEnumerable<IonValue> children) =>
+        text.Kind == IonKind.Text || children.Any(child => child.Kind == IonKind.Text || child[Render].Symbol == InlineRender);
 
     /// <summary>The page of a section: the one for every device, where it has some for certain ones.</summary>
     internal IonValue PageOf(int section)
@@ -66,5 +79,9 @@ internal sealed class KfxTree(KfxContainer container)
         }
     }
 
-    internal static MalformedFileException TooDeep() => PalmDatabase.Damaged("its elements stand too deep in each other");
+    internal static void CheckDepth(int depth)
+    {
+        if (depth > MaxDepth || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw PalmDatabase.Damaged("its elements stand too deep in each other");
+    }
 }

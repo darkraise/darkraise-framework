@@ -5,6 +5,29 @@ using static Darkraise.Documents.Kindle.Kfx.KfxSymbols;
 
 namespace Darkraise.Documents.Kindle.Kfx;
 
+/// <summary>A place in a document that is written.</summary>
+/// <param name="Element">The element that what comes next goes into.</param>
+/// <param name="Language">The language there.</param>
+/// <param name="Depth">In how many elements it is, about.</param>
+/// <param name="IsInLine">Whether it is in a line, where no blocks stand.</param>
+/// <param name="IsInLink">Whether it is in a link.</param>
+/// <param name="IsInRuby">Whether a reading is given for it.</param>
+internal readonly record struct KfxSpot(
+    XElement Element,
+    string? Language,
+    int Depth = 0,
+    bool IsInLine = false,
+    bool IsInLink = false,
+    bool IsInRuby = false
+);
+
+/// <summary>What is made for a part of a text.</summary>
+/// <param name="Outer">The outer element; null when the part needs none, or cannot have it here.</param>
+/// <param name="Inner">Where its text goes.</param>
+/// <param name="Ruby">The element that its reading goes into.</param>
+/// <param name="IsLater">Whether it can have one behind what stands around it.</param>
+internal readonly record struct KfxLook(XElement? Outer, KfxSpot Inner = default, XElement? Ruby = null, bool IsLater = false);
+
 /// <summary>
 /// The text of an element, in which looks, links and readings are told as places: from which letter on, and for how many. A
 /// letter is one of Unicode, whatever its length as UTF-16.
@@ -25,15 +48,15 @@ internal static class KfxText
     /// <param name="text">The text.</param>
     /// <param name="events">What is told about parts of it: from which letter on, for how many letters, and what.</param>
     /// <param name="names">The names of places in it that links lead to.</param>
-    /// <param name="open">Makes the elements for a part: the outer and the inner one; null when it needs none.</param>
+    /// <param name="open">Makes the elements for a part.</param>
     /// <param name="write">Writes a piece of the text with nothing special in it.</param>
     internal static void Write(
-        XElement target,
+        KfxSpot target,
         string text,
         IEnumerable<(long Start, long Length, IonValue Event)> events,
         IReadOnlyList<(int Offset, string Name)> names,
-        Func<XElement, IonValue, (XElement Outer, XElement Inner)?> open,
-        Action<XElement, string> write
+        Func<KfxSpot, IonValue, KfxLook> open,
+        Action<KfxSpot, string> write
     )
     {
         Func<int, int> place = PlacesOf(text);
@@ -59,29 +82,43 @@ internal static class KfxText
         }
 
         Part[] ordered = [.. parts.OrderBy(part => part.Start).ThenByDescending(part => part.End)];
-        var stack = new List<(Part Part, XElement Outer, XElement Inner)>();
+        var stack = new List<(Part Part, KfxLook Look)>();
+        // Parts that find no room yet, for example a link that begins in another one.
+        var waiting = new List<Part>();
         int next = 0,
             from = 0;
         foreach (int to in breaks)
         {
-            XElement current = stack.Count > 0 ? stack[^1].Inner : target;
             if (to > from)
-                write(current, text[from..to]);
+                write(Top(), text[from..to]);
             from = to;
             Close(to);
             for (; next < ordered.Length && ordered[next].Start == to; next++)
                 Open(ordered[next]);
             if (placed.TryGetValue(to, out string? name))
-                (stack.Count > 0 ? stack[^1].Inner : target).Add(new XElement(Html + "span", new XAttribute("id", name)));
+                Top().Element.Add(new XElement(Html + "span", new XAttribute("id", name)));
         }
+
+        KfxSpot Top() => stack.Count > 0 ? stack[^1].Look.Inner : target;
 
         void Open(Part part)
         {
-            XElement parent = stack.Count > 0 ? stack[^1].Inner : target;
-            if (stack.Count == MaxOpen || open(parent, part.Event) is not { } made)
-                return;
-            parent.Add(made.Outer);
-            stack.Add((part, made.Outer, made.Inner));
+            // A reading stands over the whole of its text, so parts that end in it are divided and not it.
+            int first = part.Event[RubyContent].Kind == IonKind.Text ? stack.FindIndex(one => one.Part.End < part.End) : -1;
+            Part[] inside = first < 0 || Top().IsInRuby ? [] : CloseFrom(first);
+            KfxLook look = stack.Count < MaxOpen ? open(Top(), part.Event) : new KfxLook(null, IsLater: true);
+            if (look.Outer is { } outer)
+            {
+                Top().Element.Add(outer);
+                stack.Add((part, look));
+            }
+            else if (look.IsLater && waiting.Count < MaxOpen)
+            {
+                waiting.Add(part);
+            }
+
+            foreach (Part one in inside)
+                Open(one);
         }
 
         void Close(int at)
@@ -89,17 +126,28 @@ internal static class KfxText
             int first = stack.FindIndex(one => one.Part.End <= at);
             if (first < 0)
                 return;
-            // Parts that reach over the end of another one go on behind it.
-            Part[] rest = [.. stack.Skip(first).Select(one => one.Part).Where(part => part.End > at)];
-            foreach ((Part part, _, XElement inner) in stack.Skip(first))
+            foreach ((Part part, KfxLook look) in stack.Skip(first))
             {
-                if (part.End <= at && part.Event[RubyContent].Text is { } reading)
-                    inner.Add(new XElement(Html + "rt", LooseXml.Clean(reading)));
+                // A line that got a block has no readings any more.
+                if (part.End <= at && look.Ruby is { Name.LocalName: "ruby" } ruby)
+                    ruby.Add(new XElement(Html + "rt", LooseXml.Clean(part.Event[RubyContent].Text ?? "")));
             }
 
-            stack.RemoveRange(first, stack.Count - first);
+            // Parts that reach over the end of another one go on behind it.
+            Part[] rest = [.. CloseFrom(first), .. waiting];
+            waiting.Clear();
             foreach (Part part in rest)
-                Open(part);
+            {
+                if (part.End > at)
+                    Open(part);
+            }
+        }
+
+        Part[] CloseFrom(int first)
+        {
+            Part[] closed = [.. stack.Skip(first).Select(one => one.Part)];
+            stack.RemoveRange(first, closed.Length);
+            return closed;
         }
     }
 

@@ -36,6 +36,19 @@ public sealed class KindleBookTests
         Assert.True(report.IsValid, string.Join('\n', report.Findings));
     }
 
+    [Theory]
+    [InlineData("old.mobi")]
+    [InlineData("new.azw3")]
+    public void A_book_whose_name_begins_as_a_file_of_kfx_is_read(string name)
+    {
+        byte[] file = File.ReadAllBytes(RepositoryFiles.Path($"tests/assets/verification/fuzz/kindle-read/seeds/{name}"));
+        "CONTES_DE_FEES\0"u8.CopyTo(file);
+
+        using KindleBook book = KindleBook.Open(ByteSource.FromMemory(file));
+
+        Assert.NotEqual(KindleFormat.Kfx, book.Format);
+    }
+
     [Fact]
     public void The_header_gives_the_metadata()
     {

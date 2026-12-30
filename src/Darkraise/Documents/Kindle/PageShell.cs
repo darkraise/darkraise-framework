@@ -7,6 +7,12 @@ namespace Darkraise.Documents.Kindle;
 /// <summary>Writes what stands around the body of a document that is made.</summary>
 internal static class PageShell
 {
+    private const int MaxTitle = 1000;
+
+    /// <summary>A title that is not so long that it makes the documents long that it stands in.</summary>
+    internal static string TitleOf(string title) =>
+        title.Length <= MaxTitle ? title : title[..(char.IsHighSurrogate(title[MaxTitle - 1]) ? MaxTitle - 1 : MaxTitle)];
+
     internal static string Write(string title, string? language, string stylePath, XElement body)
     {
         var root = new XElement(
@@ -15,7 +21,7 @@ internal static class PageShell
             language is null ? null : new XAttribute(XNamespace.Xml + "lang", language),
             new XElement(
                 Html + "head",
-                new XElement(Html + "title", title),
+                new XElement(Html + "title", TitleOf(title)),
                 new XElement(
                     Html + "link",
                     new XAttribute("rel", "stylesheet"),

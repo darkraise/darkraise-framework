@@ -14,6 +14,7 @@ internal sealed record KfxStyle(string ClassName, string Css)
     private const double NormalLine = 1.2;
     private const int MaxLanguage = 35;
     private const int MaxDropCap = 20;
+    private const int MaxFamily = 200;
 
     private static readonly string[] s_sides = ["", "-top", "-left", "-bottom", "-right"];
 
@@ -26,6 +27,9 @@ internal sealed record KfxStyle(string ClassName, string Css)
 
     /// <summary>Whether what stands in it is in the middle.</summary>
     internal bool IsCentered { get; private init; }
+
+    /// <summary>Whether its lines are not broken.</summary>
+    internal bool IsUnbroken { get; private init; }
 
     internal string? Language { get; private init; }
 
@@ -67,7 +71,7 @@ internal sealed record KfxStyle(string ClassName, string Css)
         WriteWord("font-variant", FontVariant);
         WriteWord("font-stretch", FontStretch);
         Write("font-size", LengthOf(FontSize));
-        Write("line-height", LineOf(Get(LineHeight)) is { } height ? Format(height) : null);
+        Write("line-height", LineOf(Get(LineHeight)) is { } height ? Format(height) : ReadLength(Get(LineHeight)));
         Write("color", ColourOf(Get(TextColor)));
         Write("background-color", ColourOf(Get(TextBackgroundColor)) ?? ColourOf(Get(FillColor)));
         Write("text-decoration", DecorationOf(Get(Underline), Get(Strikethrough), Get(Overline)));
@@ -80,7 +84,8 @@ internal sealed record KfxStyle(string ClassName, string Css)
         WriteWord("vertical-align", BaselineStyle);
         Write("vertical-align", LengthOf(BaselineShift));
         WriteWord("vertical-align", VerticalAlign);
-        Write("white-space", Get(NoBreak).Boolean == true || Get(WhiteSpace).Symbol == 715 ? "nowrap" : null);
+        bool isUnbroken = Get(NoBreak).Boolean == true || Get(WhiteSpace).Symbol == 715;
+        Write("white-space", isUnbroken ? "nowrap" : null);
         WriteSides("margin", "", Margin, LengthOf);
         if (Get(BoxAlign).Symbol is { } box)
         {
@@ -118,6 +123,7 @@ internal sealed record KfxStyle(string ClassName, string Css)
         {
             IsBold = Get(FontWeight).Symbol is >= 360 and <= 364,
             IsItalic = Get(FontStyle).Symbol is 381 or 382,
+            IsUnbroken = isUnbroken,
             IsCentered = Get(TextAlignment).Symbol == 320,
             Shift = Get(BaselineStyle).Symbol switch
             {
@@ -133,7 +139,9 @@ internal sealed record KfxStyle(string ClassName, string Css)
 
     /// <summary>A name of a language; null for a text that is none.</summary>
     internal static string? LanguageOf(string? text) =>
-        text is { Length: > 1 and <= MaxLanguage } && text.All(letter => char.IsAsciiLetterOrDigit(letter) || letter == '-')
+        text is { Length: > 1 and <= MaxLanguage }
+        && char.IsAsciiLetter(text[0])
+        && text.Split('-').All(part => part.Length is > 0 and <= 8 && part.All(char.IsAsciiLetterOrDigit))
             ? text
             : null;
 
@@ -144,7 +152,7 @@ internal sealed record KfxStyle(string ClassName, string Css)
         foreach (string part in (names ?? "").Split(',', 16))
         {
             string name = LooseXml.Clean(part).Trim(' ', '"', '\'');
-            if (name.Length == 0 || name.Equals("default", StringComparison.OrdinalIgnoreCase))
+            if (name.Length is 0 or > MaxFamily || name.Equals("default", StringComparison.OrdinalIgnoreCase))
                 continue;
             if (name is "serif" or "sans-serif" or "monospace" or "cursive" or "fantasy")
             {

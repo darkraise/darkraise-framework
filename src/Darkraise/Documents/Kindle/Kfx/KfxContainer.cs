@@ -35,16 +35,16 @@ internal sealed class KfxContainer
         (_source, _maxResourceBytes) = (source, options.MaxResourceBytes);
         byte[] header = Read(0, HeaderBytes);
         long start = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(6));
-        IonValue info = IonValue.ReadFirst(
-            Read(
-                BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(10)),
-                BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(14))
-            )
-        );
+        long infoLength = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(14));
+        if (infoLength > MaxHeaderBytes)
+            throw PalmDatabase.Damaged("what it tells about itself is too long");
+        IonValue info = IonValue.ReadFirst(Read(BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(10)), infoLength));
         RefuseProtected(info);
         long left = options.MaxTextBytes;
         ReadNames(info, ref left);
         byte[] index = Read(info[IndexStart].Integer ?? 0, Spend(ref left, info[IndexLength].Integer ?? 0));
+        // Parts that lie on each other would make much of a small file.
+        long unread = source.Length;
         for (int at = 0; at + EntryBytes <= index.Length; at += EntryBytes)
         {
             ReadOnlySpan<byte> entry = index.AsSpan(at, EntryBytes);
@@ -54,6 +54,9 @@ internal sealed class KfxContainer
                 length = BinaryPrimitives.ReadUInt64LittleEndian(entry[16..]);
             if (name > int.MaxValue || kind > int.MaxValue || place > int.MaxValue * 1024UL || length > int.MaxValue)
                 throw PalmDatabase.Damaged("a part of it is nowhere");
+            unread -= (long)length;
+            if (unread < 0)
+                throw PalmDatabase.Damaged("its parts are longer than the file");
             ReadPart((int)kind, (int)name, start + (long)place, (long)length, ref left);
         }
 
@@ -63,7 +66,9 @@ internal sealed class KfxContainer
     /// <summary>The names of the files that are there.</summary>
     internal IEnumerable<int> Files => _files.Keys;
 
-    internal static bool IsContainer(ReadOnlySpan<byte> start) => start.StartsWith("CONT"u8);
+    /// <summary>Whether a file is a container. The names that begin other files may begin with the same letters.</summary>
+    internal static bool IsContainer(ReadOnlySpan<byte> start) =>
+        start.Length >= 6 && start.StartsWith("CONT"u8) && start[4] is 1 or 2 && start[5] == 0;
 
     /// <summary>Whether a file is a container that only a device with its key can open.</summary>
     internal static bool IsProtected(ReadOnlySpan<byte> start) => start.StartsWith(ProtectedMark);

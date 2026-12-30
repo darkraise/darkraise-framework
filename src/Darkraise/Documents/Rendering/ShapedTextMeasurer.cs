@@ -145,6 +145,11 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
                 start = x;
                 x += advance;
             }
+            else if (text[i] < ' ')
+            {
+                // Without a glyph of its own it is in the cluster of what is before it, whose room is not its own.
+                start = x;
+            }
 
             carets[i] = (float)start;
         }

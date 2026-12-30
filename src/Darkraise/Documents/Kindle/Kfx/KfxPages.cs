@@ -17,7 +17,7 @@ internal sealed class KfxPages : IKindlePages
     private const string StylePath = "style.css";
     private const int DefaultOrder = 351;
     private const int MaxElements = 1 << 22;
-    private const int MaxTitle = 1000;
+    private const int MaxAddress = 4096;
 
     // The format gives every distance itself.
     private const string Reset = """
@@ -72,8 +72,8 @@ internal sealed class KfxPages : IKindlePages
         {
             if (value[Address].Text is { } address)
             {
-                if (IsSafe(address))
-                    _links.Add(name, LooseXml.Clean(address));
+                if (SafeAddress(address) is { } safe)
+                    _links.Add(name, safe);
             }
             else if (Lead(value[Position]) is { } place)
             {
@@ -115,8 +115,10 @@ internal sealed class KfxPages : IKindlePages
         resource is { } one && _files.Find(one) is { } found && MediaTypes.IsImage(found.MediaType) ? $"../{found.Path}" : null;
 
     /// <summary>The places in the text of an element that links lead to, from 0 on, which is the element itself.</summary>
-    internal IEnumerable<int> TargetsIn(long? element) =>
-        element is { } id && _targets.TryGetValue(id, out var places) ? places : [];
+    /// <param name="element">The number of the element; where some have the same, links lead to the first of them.</param>
+    /// <param name="section">The number of the section that is written.</param>
+    internal IReadOnlySet<int>? TargetsIn(long element, int section) =>
+        _targets.TryGetValue(element, out SortedSet<int>? places) && _places[element].Section == section ? places : null;
 
     internal static string FragmentOf(long element, int offset) =>
         string.Create(
@@ -136,8 +138,12 @@ internal sealed class KfxPages : IKindlePages
 
     private static string NameOf(string path) => path[(path.LastIndexOf('/') + 1)..];
 
-    private static bool IsSafe(string address) =>
-        Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) && uri.Scheme is "http" or "https" or "mailto" or "tel";
+    private static string? SafeAddress(string address) =>
+        address.Length <= MaxAddress
+        && Uri.TryCreate(LooseXml.Clean(address), UriKind.Absolute, out Uri? uri)
+        && uri.Scheme is "http" or "https" or "mailto" or "tel"
+            ? uri.AbsoluteUri
+            : null;
 
     private static int[] ReadOrder(KfxContainer container)
     {
@@ -163,27 +169,32 @@ internal sealed class KfxPages : IKindlePages
     // Finds out where each element is, and that the documents will not be longer than the limit.
     private void Index(IonValue element, int section, HashSet<(int Kind, int Name)> shown, int depth)
     {
-        if (depth > KfxTree.MaxDepth)
-            throw KfxTree.TooDeep();
-        if (++_elements > MaxElements)
-            throw new ImageLimitExceededException("The book has too many elements.");
-        string text = Tree.TextOf(element) ?? "";
-        Count(text);
+        KfxTree.CheckDepth(depth);
+        CountElement();
+        IonValue text = Tree.TextOf(element);
+        IonValue[] children = [.. Tree.ChildrenOf(element, section, shown)];
+        // Each element in a line counts as a letter.
+        long length = Count(text) + children.Sum(child => child.Kind == IonKind.Text ? Count(child) : 1);
         if (KfxTree.IdOf(element) is { } id)
-            _places.TryAdd(id, new Place(section, depth == 0, KfxText.LengthOf(text)));
-        foreach (IonValue child in Tree.ChildrenOf(element, section, shown))
+            _places.TryAdd(id, new Place(section, depth == 0, KfxTree.IsLine(text, children) ? length : 0));
+        foreach (IonValue child in children.Where(child => child.Kind == IonKind.Struct))
+            Index(child, section, shown, depth + 1);
+
+        void CountElement()
         {
-            if (child.Text is { } part)
-                Count(part);
-            else
-                Index(child, section, shown, depth + 1);
+            if (++_elements > MaxElements)
+                throw new ImageLimitExceededException("The book has too many elements.");
         }
 
-        void Count(string part)
+        long Count(IonValue part)
         {
-            _textLeft -= part.Length;
+            if (part.Text is not { } told)
+                return 0;
+            CountElement();
+            _textLeft -= told.Length;
             if (_textLeft < 0)
                 throw new ImageLimitExceededException("The text of the book is longer than the limit.");
+            return KfxText.LengthOf(told);
         }
     }
 
@@ -204,7 +215,7 @@ internal sealed class KfxPages : IKindlePages
 
     private List<BookNavigationItem> ReadNavigation(KfxContainer container)
     {
-        var shown = new HashSet<int>();
+        var shown = new HashSet<(int Kind, int Name)>();
         IEnumerable<IonValue> containers = container
             .All(KfxSymbols.Navigation)
             .SelectMany(one => one.Value.Kind == IonKind.List ? one.Value.Items : [one.Value])
@@ -220,13 +231,12 @@ internal sealed class KfxPages : IKindlePages
 
         IonValue Resolve(int kind, IonValue value) =>
             value.Symbol is not { } name ? value
-            : shown.Add(name) ? container.Find(kind, name)
+            : shown.Add((kind, name)) ? container.Find(kind, name)
             : default;
 
         List<BookNavigationItem> ReadEntries(IonValue parent, int depth)
         {
-            if (depth > KfxTree.MaxDepth)
-                throw KfxTree.TooDeep();
+            KfxTree.CheckDepth(depth);
             var items = new List<BookNavigationItem>();
             foreach (IonValue entry in parent[Entries].Items.Select(one => Resolve(NavigationUnit, one)))
             {
@@ -235,12 +245,7 @@ internal sealed class KfxPages : IKindlePages
                 string title = LooseXml.Clean(entry[Representation][Label].Text ?? "").Trim();
                 (string Path, string? Fragment)? place = Lead(entry[TargetPosition]);
                 items.Add(
-                    new BookNavigationItem(
-                        title.Length > MaxTitle ? title[..MaxTitle] : title,
-                        place?.Path,
-                        place?.Fragment,
-                        ReadEntries(entry, depth + 1)
-                    )
+                    new BookNavigationItem(PageShell.TitleOf(title), place?.Path, place?.Fragment, ReadEntries(entry, depth + 1))
                 );
             }
 
@@ -262,6 +267,6 @@ internal sealed class KfxPages : IKindlePages
 
     /// <param name="Section">The number of its section.</param>
     /// <param name="IsPage">Whether it is the page of the section itself.</param>
-    /// <param name="Length">The letters of its text.</param>
-    private sealed record Place(int Section, bool IsPage, int Length);
+    /// <param name="Length">The letters of its line; 0 where it is none.</param>
+    private sealed record Place(int Section, bool IsPage, long Length);
 }

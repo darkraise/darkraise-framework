@@ -242,11 +242,10 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
         }
 
         // A font of pictures alone cannot be in the file.
-        double width = WidthOf(run);
-        if (width > 0 && run.Size > 0 && run.Run.Length > 0)
+        if (run.Size > 0 && run.Run.Length > 0)
             page.AddHiddenText(
                 text.Substring(run.Run.Start, run.Run.Length),
-                new RectD(start.X, start.Y - run.Size * Ascent, width, run.Size)
+                new RectD(start.X, start.Y - run.Size * Ascent, Math.Max(WidthOf(run), run.Size / 4), run.Size)
             );
     }
 
