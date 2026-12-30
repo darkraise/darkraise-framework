@@ -441,18 +441,22 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         if (!IsOpen || _popupWidth <= 0 || _popupHeight <= 0)
             return null;
         using var scope = OffscreenRenderScope.Open(this);
-        var rendered = Graphics.ControlRasterizer.Render(_popupWidth, _popupHeight, (ctx, w, h) =>
-        {
-            ctx.FillRectangle(0, 0, w, h, Tokens.SurfaceOverlay);
-            OnPaintContent(ctx, new Layout.Rectangle(0, 0, w, h));
-            if (_adopted is { IsVisualNode: true, Visible: true } content)
+        var rendered = Graphics.ControlRasterizer.Render(
+            _popupWidth,
+            _popupHeight,
+            (ctx, w, h) =>
             {
-                var state = ctx.SaveState();
-                ctx.Translate(content.X, content.Y);
-                VisualTreeRenderer.Render(content, ctx, content.Width, content.Height);
-                ctx.RestoreState(state);
+                ctx.FillRectangle(0, 0, w, h, Tokens.SurfaceOverlay);
+                OnPaintContent(ctx, new Layout.Rectangle(0, 0, w, h));
+                if (_adopted is { IsVisualNode: true, Visible: true } content)
+                {
+                    var state = ctx.SaveState();
+                    ctx.Translate(content.X, content.Y);
+                    VisualTreeRenderer.Render(content, ctx, content.Width, content.Height);
+                    ctx.RestoreState(state);
+                }
             }
-        });
+        );
         if (rendered is not { } r)
             return null;
         width = r.Width;

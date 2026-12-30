@@ -548,43 +548,55 @@ public sealed class RecoveryManager : IDisposable
     private Task RunBackground(Action action, CancellationToken ct = default)
     {
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _runtime.Workers.Enqueue(EngineJob.FromAction(JobLane.Background, _ =>
-            {
-                try
+        _runtime.Workers.Enqueue(
+            EngineJob.FromAction(
+                JobLane.Background,
+                _ =>
                 {
-                    action();
-                    tcs.TrySetResult();
+                    try
+                    {
+                        action();
+                        tcs.TrySetResult();
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        tcs.TrySetCanceled(ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        tcs.TrySetException(ex);
+                    }
                 }
-                catch (OperationCanceledException)
-                {
-                    tcs.TrySetCanceled(ct);
-                }
-                catch (Exception ex)
-                {
-                    tcs.TrySetException(ex);
-                }
-            }), ct);
+            ),
+            ct
+        );
         return tcs.Task;
     }
 
     private Task<T> RunBackground<T>(Func<T> func, CancellationToken ct = default)
     {
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _runtime.Workers.Enqueue(EngineJob.FromAction(JobLane.Background, _ =>
-            {
-                try
+        _runtime.Workers.Enqueue(
+            EngineJob.FromAction(
+                JobLane.Background,
+                _ =>
                 {
-                    tcs.TrySetResult(func());
+                    try
+                    {
+                        tcs.TrySetResult(func());
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        tcs.TrySetCanceled(ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        tcs.TrySetException(ex);
+                    }
                 }
-                catch (OperationCanceledException)
-                {
-                    tcs.TrySetCanceled(ct);
-                }
-                catch (Exception ex)
-                {
-                    tcs.TrySetException(ex);
-                }
-            }), ct);
+            ),
+            ct
+        );
         return tcs.Task;
     }
 }

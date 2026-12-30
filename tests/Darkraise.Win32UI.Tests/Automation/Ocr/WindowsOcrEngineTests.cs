@@ -123,8 +123,9 @@ public sealed class WindowsOcrEngineTests
         ];
         var places = labels.Select(l => picture.Write(l.Text, l.X, l.Y, size, 0xFFFFFF)).ToArray();
         var image = picture.ToImage();
-        Assert.All(labels.Zip(places), p =>
-            AssertPlace(p.Second, OcrFinder.Find(image, p.First.Text, engine, scale, cancellationToken: Token))
+        Assert.All(
+            labels.Zip(places),
+            p => AssertPlace(p.Second, OcrFinder.Find(image, p.First.Text, engine, scale, cancellationToken: Token))
         );
         Assert.Single(OcrFinder.FindAll(image, "Exchange Gear", engine, scale, cancellationToken: Token));
     }
@@ -294,11 +295,14 @@ public sealed class WindowsOcrEngineTests
     public void InstalledLanguages_HaveTagsAndNames()
     {
         English();
-        Assert.All(WindowsOcrEngine.InstalledLanguages, l =>
-        {
-            Assert.NotEmpty(l.Tag);
-            Assert.NotEmpty(l.Name);
-        });
+        Assert.All(
+            WindowsOcrEngine.InstalledLanguages,
+            l =>
+            {
+                Assert.NotEmpty(l.Tag);
+                Assert.NotEmpty(l.Name);
+            }
+        );
     }
 
     [Fact]

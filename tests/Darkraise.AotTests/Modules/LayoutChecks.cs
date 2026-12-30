@@ -98,8 +98,14 @@ internal static class LayoutChecks
     {
         HtmlDocument document = HtmlDocument.Parse(Page);
         using var styles = new StyleEngine(document, new CssMedia { ViewportWidth = 400, ViewportHeight = 300 });
-        DocumentLayout layout = DocumentLayout.Run(document, styles, Measurer(), SimpleLineBreaker.Instance, 400, 300, element =>
-            element.Id == "i" ? new ImageSize(64, 32) : null
+        DocumentLayout layout = DocumentLayout.Run(
+            document,
+            styles,
+            Measurer(),
+            SimpleLineBreaker.Instance,
+            400,
+            300,
+            element => element.Id == "i" ? new ImageSize(64, 32) : null
         );
         LayoutRect a = layout.BorderBox(document.GetElementById("a")!) ?? default;
         LayoutRect b = layout.BorderBox(document.GetElementById("b")!) ?? default;

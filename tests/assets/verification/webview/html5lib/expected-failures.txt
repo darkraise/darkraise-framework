@@ -1,0 +1,5 @@
+# selectedcontent: the parser leaves the copy of the chosen option out; the renderer draws a select's label itself.
+tree-construction/webkit02.dat:692
+tree-construction/webkit02.dat:706
+tree-construction/webkit02.dat:732
+tree-construction/webkit02.dat:748

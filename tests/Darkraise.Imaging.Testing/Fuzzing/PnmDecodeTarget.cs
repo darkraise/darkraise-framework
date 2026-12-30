@@ -17,13 +17,13 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// of more than <see cref="DecodeLimits.MaxPixels"/> (4,194,304) and charges the delivered bytes against
 /// <see cref="DecodeLimits.MaxDecompressedBytes"/> (64 MiB) before it decodes, so:
 /// <list type="bullet">
-/// <item><c>MaxRequest</c>, 48 MiB: a band of a colour PFM is at most 256 rows of 16,384 pixels at 12 bytes each;
-/// every other format's band is smaller.</item>
+/// <item><c>MaxRequest</c>, 2 MiB: a band is at most 1 MiB of delivered pixels, and a row at most 196,608 bytes, a
+/// colour PFM of 16,384 pixels.</item>
 /// <item><c>IdentifyBudget</c>, 8 MiB: the header is read from 512 bytes on the stack, then from one request of at
 /// most 65,536 bytes.</item>
-/// <item><c>BufferBudget</c>, 128 MiB: a band of stored rows and a band of delivered rows, 96 MiB measured for the
-/// colour PFM above, and three header reads (Identify's, the decode's and the comparison's).</item>
-/// <item><c>HeapCeiling</c>, 128 MiB: the requests, plus the warnings no request covers.</item>
+/// <item><c>BufferBudget</c>, 8 MiB: a band of stored rows and a band of delivered rows, whatever the image's size,
+/// and three header reads (Identify's, the decode's and the comparison's).</item>
+/// <item><c>HeapCeiling</c>, 16 MiB: the requests, plus the warnings no request covers.</item>
 /// </list>
 /// The slowest input found, a raw 2,048 by 2,048 <c>P4</c> bitmap (<c>seeds/fuzz-worst.ppm</c>), takes 13 ms in a
 /// Release build.
@@ -80,12 +80,7 @@ public static class PnmDecodeTarget
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
             ],
-            new FuzzBudgets(
-                MaxRequest: 50_331_648,
-                IdentifyBudget: 8_388_608,
-                BufferBudget: 134_217_728,
-                HeapCeiling: 134_217_728
-            ),
+            new FuzzBudgets(MaxRequest: 2_097_152, IdentifyBudget: 8_388_608, BufferBudget: 8_388_608, HeapCeiling: 16_777_216),
             "pnm-decode.dict",
             false,
             (input, context) => Run(input, context, createCodec),

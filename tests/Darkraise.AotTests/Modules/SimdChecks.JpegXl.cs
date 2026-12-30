@@ -101,15 +101,19 @@ internal static partial class SimdChecks
             {
                 float[] coefficients = JxlSamples(random, rows * cols, 4, specials: false);
                 int stride = cols + 3;
-                JxlAgree(context, $"IDCT {rows}x{cols}", () =>
-                {
-                    float[] from = (float[])coefficients.Clone();
-                    float[] to = new float[(stride * rows) + 5];
-                    to.AsSpan().Fill(-7.5f);
-                    float[] scratch = new float[JxlDct.ScratchSize(rows, cols)];
-                    JxlDct.ScaledIdct(rows, cols, from, 0, to, 2, stride, scratch);
-                    return JxlBits(to, from);
-                });
+                JxlAgree(
+                    context,
+                    $"IDCT {rows}x{cols}",
+                    () =>
+                    {
+                        float[] from = (float[])coefficients.Clone();
+                        float[] to = new float[(stride * rows) + 5];
+                        to.AsSpan().Fill(-7.5f);
+                        float[] scratch = new float[JxlDct.ScratchSize(rows, cols)];
+                        JxlDct.ScaledIdct(rows, cols, from, 0, to, 2, stride, scratch);
+                        return JxlBits(to, from);
+                    }
+                );
             }
         }
     }
@@ -123,14 +127,18 @@ internal static partial class SimdChecks
             {
                 int stride = cols + 3;
                 float[] samples = JxlSamples(random, (stride * rows) + 2, 1, specials: false);
-                JxlAgree(context, $"DCT {rows}x{cols}", () =>
-                {
-                    float[] to = new float[(rows * cols) + 4];
-                    to.AsSpan().Fill(-7.5f);
-                    float[] scratch = new float[JxlDct.ScratchSize(rows, cols) + 3];
-                    JxlDct.ScaledDct(rows, cols, samples, 1, stride, to, 2, scratch, 3);
-                    return JxlBits(to);
-                });
+                JxlAgree(
+                    context,
+                    $"DCT {rows}x{cols}",
+                    () =>
+                    {
+                        float[] to = new float[(rows * cols) + 4];
+                        to.AsSpan().Fill(-7.5f);
+                        float[] scratch = new float[JxlDct.ScratchSize(rows, cols) + 3];
+                        JxlDct.ScaledDct(rows, cols, samples, 1, stride, to, 2, scratch, 3);
+                        return JxlBits(to);
+                    }
+                );
             }
         }
     }
@@ -146,13 +154,17 @@ internal static partial class SimdChecks
                 float w1 = (float)random.NextDouble() * 0.2f;
                 float w2 = (float)random.NextDouble() * 0.1f;
                 float mul = 1.0f / (1 + (4 * (w1 + w2)));
-                JxlAgree(context, $"Gaborish {width}x{height}", () =>
-                {
-                    float[] output = new float[(width * height) + 3];
-                    output.AsSpan().Fill(-7.5f);
-                    JxlGaborishStage.Filter(input, output, width, height, mul, w1 * mul, w2 * mul, default);
-                    return JxlBits(output);
-                });
+                JxlAgree(
+                    context,
+                    $"Gaborish {width}x{height}",
+                    () =>
+                    {
+                        float[] output = new float[(width * height) + 3];
+                        output.AsSpan().Fill(-7.5f);
+                        JxlGaborishStage.Filter(input, output, width, height, mul, w1 * mul, w2 * mul, default);
+                        return JxlBits(output);
+                    }
+                );
             }
         }
     }
@@ -183,14 +195,18 @@ internal static partial class SimdChecks
                 float[] scales = [40f, 5f, 3.5f];
                 float sm = (float)(random.NextDouble() * 2);
                 float bsm = sm * 2f / 3;
-                JxlAgree(context, $"EPF pass {pass} {width}x{height}", () =>
-                {
-                    float[][] planes = [new float[width * height], new float[width * height], new float[width * height]];
-                    foreach (float[] plane in planes)
-                        plane.AsSpan().Fill(-7.5f);
-                    JxlEpfStage.Filter(pass, input, planes, width, height, sigma, xBlocks, sm, bsm, scales, default);
-                    return JxlBits(planes);
-                });
+                JxlAgree(
+                    context,
+                    $"EPF pass {pass} {width}x{height}",
+                    () =>
+                    {
+                        float[][] planes = [new float[width * height], new float[width * height], new float[width * height]];
+                        foreach (float[] plane in planes)
+                            plane.AsSpan().Fill(-7.5f);
+                        JxlEpfStage.Filter(pass, input, planes, width, height, sigma, xBlocks, sm, bsm, scales, default);
+                        return JxlBits(planes);
+                    }
+                );
             }
         }
     }
@@ -210,13 +226,17 @@ internal static partial class SimdChecks
                 {
                     int outWidth = Math.Max((width * n) - cut, 1);
                     int outHeight = (height * n) - cut;
-                    JxlAgree(context, $"upsampling x{n} {width}x{height} cut {cut}", () =>
-                    {
-                        float[] output = new float[outWidth * outHeight];
-                        output.AsSpan().Fill(-7.5f);
-                        JxlUpsamplingStage.Upsample(input, width, height, n, kernel, output, outWidth, outHeight, default);
-                        return JxlBits(output);
-                    });
+                    JxlAgree(
+                        context,
+                        $"upsampling x{n} {width}x{height} cut {cut}",
+                        () =>
+                        {
+                            float[] output = new float[outWidth * outHeight];
+                            output.AsSpan().Fill(-7.5f);
+                            JxlUpsamplingStage.Upsample(input, width, height, n, kernel, output, outWidth, outHeight, default);
+                            return JxlBits(output);
+                        }
+                    );
                 }
             }
         }
@@ -231,12 +251,16 @@ internal static partial class SimdChecks
         foreach (int count in JxlLengths)
         {
             float[][] planes = [.. Enumerable.Range(0, 3).Select(_ => JxlSamples(random, count + 5, 0.6f, specials: true))];
-            JxlAgree(context, $"XYB {count} samples", () =>
-            {
-                float[][] work = [.. planes.Select(p => (float[])p.Clone())];
-                JxlXybStage.Convert(work[0], work[1], work[2], 2, count + 2, matrix, biases, biasesCbrt);
-                return JxlBits(work);
-            });
+            JxlAgree(
+                context,
+                $"XYB {count} samples",
+                () =>
+                {
+                    float[][] work = [.. planes.Select(p => (float[])p.Clone())];
+                    JxlXybStage.Convert(work[0], work[1], work[2], 2, count + 2, matrix, biases, biasesCbrt);
+                    return JxlBits(work);
+                }
+            );
         }
     }
 
@@ -246,12 +270,16 @@ internal static partial class SimdChecks
         foreach (int count in JxlLengths)
         {
             float[][] planes = [.. Enumerable.Range(0, 3).Select(_ => JxlSamples(random, count + 5, 0.6f, specials: true))];
-            JxlAgree(context, $"YCbCr {count} samples", () =>
-            {
-                float[][] work = [.. planes.Select(p => (float[])p.Clone())];
-                JxlYCbCrStage.Convert(work[0], work[1], work[2], 2, count + 2);
-                return JxlBits(work);
-            });
+            JxlAgree(
+                context,
+                $"YCbCr {count} samples",
+                () =>
+                {
+                    float[][] work = [.. planes.Select(p => (float[])p.Clone())];
+                    JxlYCbCrStage.Convert(work[0], work[1], work[2], 2, count + 2);
+                    return JxlBits(work);
+                }
+            );
         }
     }
 
@@ -274,12 +302,16 @@ internal static partial class SimdChecks
             foreach (int count in JxlLengths)
             {
                 float[] samples = JxlSamples(random, count + 5, 1.5f, specials: true);
-                JxlAgree(context, $"{transfer} {toPq} {gamma} over {count} samples", () =>
-                {
-                    float[] work = (float[])samples.Clone();
-                    JxlFromLinearStage.Encode(work, 2, count + 2, transfer, toPq, gamma);
-                    return JxlBits(work);
-                });
+                JxlAgree(
+                    context,
+                    $"{transfer} {toPq} {gamma} over {count} samples",
+                    () =>
+                    {
+                        float[] work = (float[])samples.Clone();
+                        JxlFromLinearStage.Encode(work, 2, count + 2, transfer, toPq, gamma);
+                        return JxlBits(work);
+                    }
+                );
             }
         }
     }
@@ -294,12 +326,16 @@ internal static partial class SimdChecks
             foreach (int count in JxlLengths)
             {
                 float[][] planes = [.. Enumerable.Range(0, 3).Select(_ => JxlSamples(random, count + 5, 1.5f, specials: true))];
-                JxlAgree(context, $"HLG {applyOotf} {exponent} over {count} samples", () =>
-                {
-                    float[][] work = [.. planes.Select(p => (float[])p.Clone())];
-                    JxlFromLinearStage.EncodeHlg(work[0], work[1], work[2], 2, count + 2, applyOotf, exponent, luminances);
-                    return JxlBits(work);
-                });
+                JxlAgree(
+                    context,
+                    $"HLG {applyOotf} {exponent} over {count} samples",
+                    () =>
+                    {
+                        float[][] work = [.. planes.Select(p => (float[])p.Clone())];
+                        JxlFromLinearStage.EncodeHlg(work[0], work[1], work[2], 2, count + 2, applyOotf, exponent, luminances);
+                        return JxlBits(work);
+                    }
+                );
             }
         }
     }

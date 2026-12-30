@@ -124,12 +124,14 @@ public static class GitWorktrees
         ArgumentException.ThrowIfNullOrEmpty(path);
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path, layout.CommandDirectory));
         var worktrees = await GitListing.WorktreesAsync(runner, layout, cancellationToken).ConfigureAwait(false);
-        var target = worktrees.FirstOrDefault(worktree => string.Equals(worktree.Path, full, PathComparison))
+        var target =
+            worktrees.FirstOrDefault(worktree => string.Equals(worktree.Path, full, PathComparison))
             ?? throw new ArgumentException($"'{path}' is not a worktree of this repository.", nameof(path));
         if (target.Branch is not null || target.Head is not { } head)
             return false;
 
-        var reflog = ReflogName(layout, target)
+        var reflog =
+            ReflogName(layout, target)
             ?? throw new InvalidOperationException($"The HEAD reflog of the worktree at '{path}' cannot be located.");
         var present = await runner
             .RunAsync(new GitInvocation(layout.CommandDirectory, ["cat-file", "-e", head]), cancellationToken)

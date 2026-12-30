@@ -648,6 +648,73 @@ public sealed class ConformanceRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Float16_samples_widen_to_float32_against_a_float_reference()
+    {
+        Half[] pixel = [(Half)0.5f, (Half)(-1.25f), BitConverter.UInt16BitsToHalf(0x0001)];
+        var format = new PixelFormat(ColorModel.Rgb, SampleType.Float16, channelOrder: ChannelOrder.Rgb);
+        var registry = new CodecRegistryBuilder()
+            .Add(new PixelsCodec(format, 2, 1, [.. pixel.SelectMany(h => BitConverter.GetBytes(h))]))
+            .Build();
+        float[] widened = [.. pixel.Select(h => (float)h)];
+
+        Assert.Equal(
+            new ConformanceVerdict.Pass(),
+            Run(FloatRow([.. widened, .. widened]) with { PixelFormat = "RgbFloat16" }, registry)
+        );
+        float ulp = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(widened[2]) + 1);
+        var off = Assert.IsType<ConformanceVerdict.Fail>(
+            Run(FloatRow([.. widened[..2], ulp, .. widened]) with { PixelFormat = "RgbFloat16" }, registry)
+        );
+        Assert.Contains("sample 2", off.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Lab_reference_compares_three_channels_at_its_depth()
+    {
+        File.WriteAllBytes(Path.Combine(_dir, "cases", "lab.fake"), [1, 2, 3, 4]);
+        WritePam("lab8.pam", 1, 1, [100, 120, 140], tuple: "LAB", depth: 3, maxval: 255);
+        WritePam("lab8-off.pam", 1, 1, [100, 121, 140], tuple: "LAB", depth: 3, maxval: 255);
+        WritePam("lab16.pam", 1, 1, [25700, 30840, 35980], tuple: "LAB", depth: 3);
+        var lab8 = new PixelFormat(ColorModel.Lab, SampleType.UInt8);
+        var lab16 = new PixelFormat(ColorModel.Lab, SampleType.UInt16);
+        CodecRegistry Codec(PixelFormat format, byte[] pixel) =>
+            new CodecRegistryBuilder().Add(new PixelsCodec(format, 1, 1, pixel)).Build();
+        byte[] wide = [.. new ushort[] { 25700, 30840, 35980 }.SelectMany(v => BitConverter.GetBytes(v))];
+
+        Assert.Equal(
+            new ConformanceVerdict.Pass(),
+            Run(Decode("references/lab8.pam", "cases/lab.fake"), Codec(lab8, [100, 120, 140]))
+        );
+        Assert.Equal(new ConformanceVerdict.Pass(), Run(Decode("references/lab16.pam", "cases/lab.fake"), Codec(lab16, wide)));
+        var off = Assert.IsType<ConformanceVerdict.Fail>(
+            Run(Decode("references/lab8-off.pam", "cases/lab.fake"), Codec(lab8, [100, 120, 140]))
+        );
+        Assert.StartsWith("sample differs at (0, 0) channel 1: 120 vs 121", off.Message, StringComparison.Ordinal);
+        var depth = Assert.IsType<ConformanceVerdict.Fail>(
+            Run(Decode("references/lab16.pam", "cases/lab.fake"), Codec(lab8, [100, 120, 140]))
+        );
+        Assert.Contains("16-bit Lab samples", depth.Message, StringComparison.Ordinal);
+        var rgb = Assert.IsType<ConformanceVerdict.Fail>(
+            Run(Decode("references/lab8.pam", "cases/lab.fake"), Codec(PixelFormat.Rgb8, [100, 120, 140]))
+        );
+        Assert.Contains("where the reference is Lab", rgb.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Cmyk16", ColorModel.Cmyk, SampleType.UInt16, AlphaMode.None)]
+    [InlineData("Lab8", ColorModel.Lab, SampleType.UInt8, AlphaMode.None)]
+    [InlineData("GrayFloat16", ColorModel.Gray, SampleType.Float16, AlphaMode.None)]
+    [InlineData("RgbaFloat32", ColorModel.Rgb, SampleType.Float32, AlphaMode.Straight)]
+    [InlineData("GrayAlpha8Premultiplied", ColorModel.Gray, SampleType.UInt8, AlphaMode.Premultiplied)]
+    [InlineData("RgbaFloat16Premultiplied", ColorModel.Rgb, SampleType.Float16, AlphaMode.Premultiplied)]
+    public void Pixel_format_names_cover_the_tiff_formats(string name, ColorModel model, SampleType sample, AlphaMode alpha)
+    {
+        Assert.True(ConformancePixelFormats.TryParse(name, out var format));
+        Assert.Equal((model, sample, alpha), (format.ColorModel, format.SampleType, format.AlphaMode));
+        Assert.Equal(name, ConformancePixelFormats.Name(format));
+    }
+
+    [Fact]
     public void Manifest_loads_the_simple_format_fields()
     {
         var path = Path.Combine(_dir, "manifest.json");

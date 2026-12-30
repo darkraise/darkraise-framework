@@ -111,7 +111,8 @@ internal static class JxlModularDecoder
         }
         else
         {
-            tree = globalTree
+            tree =
+                globalTree
                 ?? throw new MalformedFileException("A JPEG XL modular stream asks for a global tree it does not have.");
         }
 

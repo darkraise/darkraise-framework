@@ -1,6 +1,9 @@
 using System.Globalization;
 using Darkraise.Css;
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
+using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Layout;
@@ -48,15 +51,61 @@ internal readonly record struct ImageSize(float Width, float Height);
 /// </summary>
 internal static class ReplacedLayout
 {
-    // Chrome's overlay-free scrollbar, which a text area reserves in its width.
+    // The size of a replaced box that has none of its own (CSS 2.1 §10.3.2).
+    internal const float DefaultWidth = 300;
+    private const float DefaultHeight = 150;
+
+    // Chrome's overlay-free scrollbar, at the scale of the display.
     private const float ScrollbarWidth = 15;
 
-    // Chrome's drop-down arrow area and a list box's (arrow-free) option padding with its scrollbar.
-    private const float SelectArrow = 20;
-    private const float ListBoxExtra = 19;
+    // The padding at an option's sides in a list box.
+    private const float OptionPadding = 4;
 
-    // What a list box's row adds to its font's line.
-    internal const float OptionExtra = 3;
+    // What a list box insets a group's options more than its label.
+    private const float GroupIndent = 18;
+
+    // The room Chrome leaves beside and above a colour input's swatch, both sides.
+    private const float SwatchInsetX = 4;
+    private const float SwatchInsetY = 8;
+
+    // The fonts, most of them of old Macs, whose average character width Chrome does not take.
+    private static readonly HashSet<string> UnsureAverages = new(StringComparer.Ordinal)
+    {
+        "American Typewriter",
+        "Arial Hebrew",
+        "Chalkboard",
+        "Cochin",
+        "Corsiva Hebrew",
+        "Courier",
+        "Euphemia UCAS",
+        "Geneva",
+        "Gill Sans",
+        "Hei",
+        "Helvetica",
+        "Hoefler Text",
+        "InaiMathi",
+        "Kai",
+        "Lucida Grande",
+        "Marker Felt",
+        "Monaco",
+        "Mshtakan",
+        "New Peninim MT",
+        "Osaka",
+        "Raanana",
+        "STHeiti",
+        "Symbol",
+        "Times",
+        "Apple Braille",
+        "Apple LiGothic",
+        "Apple LiSung",
+        "Apple Symbols",
+        "AppleGothic",
+        "AppleMyungjo",
+        "#GungSeo",
+        "#HeadLineA",
+        "#PCMyungjo",
+        "#PilGi",
+    };
 
     private static readonly char[] ViewBoxSeparators = [' ', ',', '\t', '\n', '\r', '\f'];
 
@@ -137,9 +186,18 @@ internal static class ReplacedLayout
                     return (0, 0, null);
                 return (size.Width, size.Height, size.Width > 0 && size.Height > 0 ? size.Width / size.Height : null);
             case ReplacedKind.Svg:
-                return (null, null, ViewBoxRatio(element.GetAttributeValue("viewBox")));
+                (float? svgWidth, float? svgHeight) = (SvgSide(element, "width", style), SvgSide(element, "height", style));
+                return (
+                    svgWidth,
+                    svgHeight,
+                    svgWidth > 0 && svgHeight > 0 ? svgWidth / svgHeight : ViewBoxRatio(element.GetAttributeValue("viewBox"))
+                );
+            case ReplacedKind.Embedded when element.LocalName == "canvas":
+                float canvasWidth = IntegerAttribute(element, "width") ?? DefaultWidth;
+                float canvasHeight = IntegerAttribute(element, "height") ?? DefaultHeight;
+                return (canvasWidth, canvasHeight, canvasWidth > 0 && canvasHeight > 0 ? canvasWidth / canvasHeight : null);
             case ReplacedKind.Embedded:
-                return (300, 150, 2);
+                return (DefaultWidth, DefaultHeight, 2);
             case ReplacedKind.Audio:
                 return (300, 54, null);
             case ReplacedKind.CheckBox or ReplacedKind.Radio:
@@ -147,40 +205,135 @@ internal static class ReplacedLayout
             case ReplacedKind.Range:
                 return (129, 16, null);
             case ReplacedKind.Color:
-                return (44, 23, null);
-            case ReplacedKind.Progress:
-                return (BoxStyles.Snap(10 * style.FontSize), BoxStyles.Snap(style.FontSize), null);
-            case ReplacedKind.Meter:
-                return (BoxStyles.Snap(5 * style.FontSize), BoxStyles.Snap(style.FontSize), null);
+                float swatchBorders = SwatchBorders(style);
+                return (SwatchInsetX + swatchBorders, SwatchInsetY + swatchBorders, null);
+            // The user agent sheet gives a bar its size.
+            case ReplacedKind.Progress or ReplacedKind.Meter:
+                return (0, 0, null);
         }
         FontInfo font = context.FontOf(style);
-        float charWidth = font.Metrics.ZeroAdvance;
+        float ratio = font.DevicePixelRatio;
         switch (box.Replaced)
         {
             case ReplacedKind.TextField:
-                return (MathF.Ceiling(SizeAttribute(element, "size", 20) * charWidth - 1f / 128), font.LineHeight, null);
+                float line = FieldLine(box, font);
+                if (TypedFields.Natural(element, font, line, style, context) is var (typedWidth, typedHeight))
+                    return (typedWidth, typedHeight, null);
+                float characters = CharactersWidth(font, style, SizeAttribute(element, "size", 20), addsMaximum: true);
+                return (Math.Max(0, characters), line, null);
             case ReplacedKind.TextArea:
-                float columns = MathF.Ceiling(SizeAttribute(element, "cols", 20) * charWidth - 1f / 128);
-                return (columns + ScrollbarWidth, SizeAttribute(element, "rows", 2) * font.LineHeight, null);
+                float columns = CharactersWidth(font, style, SizeAttribute(element, "cols", 20), addsMaximum: false);
+                float scrollbar = box.Style.Keyword(BoxStyles.OverflowY) is "hidden" or "clip"
+                    ? 0
+                    : FontInfo.Rounded(ScrollbarWidth * DisplayScale(style), 1) / ratio;
+                return (
+                    Math.Max(0, columns + scrollbar),
+                    style.Snap(SizeAttribute(element, "rows", 2) * (double)font.LineHeight),
+                    null
+                );
             case ReplacedKind.Select:
-                return (
-                    MathF.Ceiling(WidestOption(element, font, context) - 1f / 128) + SelectArrow,
-                    font.NormalLineHeight + 2,
-                    null
-                );
+                float widest = font.WholeWidth(WidestOption(element, style, font, context, isList: false) ?? 0);
+                return DrawsArrow(box)
+                    ? (widest + SelectStart(style) + SelectEnd(style), FieldLine(box, font) + 2 * Floored(1, ratio), null)
+                    : (widest, FieldLine(box, font), null);
             default:
-                int rows = SizeAttribute(element, "size", 0) is > 1 and var n ? n : 4;
-                return (
-                    MathF.Ceiling(WidestOption(element, font, context) - 1f / 128) + ListBoxExtra,
-                    rows * (font.LineHeight + OptionExtra),
-                    null
-                );
+                int rows = Rows(element);
+                return WidestOption(element, style, font, context, isList: true) is { } label
+                    ? (
+                        style.Snap(Math.Max(0, label + InlineLayout.Indent(style, null))) + OptionPadding,
+                        rows * OptionHeight(font),
+                        null
+                    )
+                    : (0, rows * (font.Ascent + font.Descent + 1 / ratio), null);
         }
     }
 
+    // A list box's row in Chrome: an option's line, at least 1.2em, and a pixel, whatever the select's line height.
+    internal static float OptionHeight(FontInfo font) =>
+        BoxStyles.Snap(Math.Max(font.NormalLineHeight, 1.2f * font.Size), font.DevicePixelRatio)
+        + BoxStyles.Snap(1, font.DevicePixelRatio);
+
+    // The width Chrome gives a field for a number of characters (its LayoutTextControl): an average character's is rounded up to
+    // whole device pixels where it is at least half way there, and the sum always. A one-line field adds what the font's widest
+    // glyph has more. Where the average is not to be trusted, as that of a font of full-width characters, a zero and its letter
+    // spacing take its place, and nothing is added. A font whose average is negative can make it so.
+    internal static float CharactersWidth(FontInfo font, ComputedStyle style, int count, bool addsMaximum)
+    {
+        FontLineMetrics metrics = font.Metrics;
+        float average = metrics.AverageAdvance != 0 ? metrics.AverageAdvance : metrics.ZeroAdvance;
+        float extra = 0;
+        if (average > 1.7f * metrics.ZeroAdvance || HasUnsureAverage(style))
+            average = metrics.ZeroAdvance + TextSpacing.Of(style).Letter;
+        else
+        {
+            average = Math.Max(average, FontInfo.Rounded(average, font.DevicePixelRatio));
+            if (addsMaximum)
+                extra = Math.Max(0, FontInfo.Rounded(metrics.MaxAdvance, font.DevicePixelRatio) - average);
+        }
+        return style.Snap(font.WholeWidth(count * average + extra));
+    }
+
+    // By the first family a page names, whichever font it gets, and with regard to case.
+    private static bool HasUnsureAverage(ComputedStyle style)
+    {
+        CssValue family = style.Get(BoxStyles.FontFamily);
+        if (family is CssValueList { Items: [var first, ..] })
+            family = first;
+        return family is CssString name && UnsureAverages.Contains(name.Text);
+    }
+
+    // Whole device pixels of a length, rounded down as Chrome does the paddings of a select and the borders of a field's parts.
+    internal static float Floored(float length, float devicePixelRatio) =>
+        MathF.Floor(length * devicePixelRatio + 1f / 256) / devicePixelRatio;
+
+    // The device pixels of a device-independent one, which the page's zoom does not change.
+    private static float DisplayScale(ComputedStyle style) => (float)(style.Lengths.DevicePixelRatio / style.Lengths.Zoom);
+
+    // The room a drop-down select keeps before its text.
+    internal static float SelectStart(ComputedStyle style) => Floored(4, (float)style.Lengths.DevicePixelRatio);
+
+    // The room it keeps after it, for its arrow: a pixel and at least 15, of the page's and, where those are more, the display's.
+    internal static float SelectEnd(ComputedStyle style)
+    {
+        float ratio = (float)style.Lengths.DevicePixelRatio;
+        return Floored(ratio + Math.Max(Floored(ScrollbarWidth * DisplayScale(style), 1), ScrollbarWidth * ratio), 1) / ratio;
+    }
+
+    // The two sides of the border of a colour input's swatch, a pixel each and never less than a device pixel.
+    private static float SwatchBorders(ComputedStyle style)
+    {
+        float ratio = (float)style.Lengths.DevicePixelRatio;
+        return 2 * Math.Max(1 / ratio, Floored(1, ratio));
+    }
+
+    // Whether a drop-down select shows its arrow and keeps room for it, rather than leaving both to the page.
+    internal static bool DrawsArrow(LayoutBox box) =>
+        box.Replaced == ReplacedKind.Select && box.Style.Keyword(BoxStyles.Appearance) != "none";
+
+    // The line of a one-line field. A normal one leaves out the font's line gap in a drop-down select. In a text field Chrome
+    // takes a normal one too where the line height is no larger than the font, or the field's own height is larger: both
+    // compared with the line's whole device pixels.
+    private static float FieldLine(LayoutBox box, FontInfo font)
+    {
+        ComputedStyle style = box.Style;
+        if (box.Replaced == ReplacedKind.Select)
+            return style.Get(BoxStyles.LineHeight) is CssKeyword ? font.Ascent + font.Descent : font.LineHeight;
+        if (!TypedFields.IsText(box.Element!))
+            return font.LineHeight;
+        float line = Floored(font.LineHeight, font.DevicePixelRatio);
+        bool isNormal =
+            font.Size >= line
+            || style.HasPercent(BoxStyles.Height)
+            || style.Get(BoxStyles.Height) is CssNumeric height && height.Resolve(style.Lengths, 0) > line;
+        return isNormal ? font.NormalLineHeight : font.LineHeight;
+    }
+
     // Images, media and embedded content, which the specification calls replaced elements: not form fields or markers.
-    private static bool IsMedia(ReplacedKind kind) =>
+    internal static bool IsMedia(ReplacedKind kind) =>
         kind is ReplacedKind.Image or ReplacedKind.Svg or ReplacedKind.Embedded or ReplacedKind.Audio;
+
+    // The boxes and fields a grid area stretches under normal alignment; media keep their size unless a page asks.
+    internal static bool StretchesAsBox(ReplacedKind kind) => !IsMedia(kind) && kind != ReplacedKind.MarkerSymbol;
 
     // Whether a percentage makes the box's min-content contribution zero (CSS Sizing 3 §5.2.2). Chrome compresses media
     // by width and max-width, a form field by width alone, and a checkbox or radio button never.
@@ -188,6 +341,9 @@ internal static class ReplacedLayout
         box.Style.HasPercent(BoxStyles.Width)
             ? box.Replaced is not (ReplacedKind.CheckBox or ReplacedKind.Radio)
             : IsMedia(box.Replaced) && box.Style.HasPercent(BoxStyles.MaxWidth);
+
+    // The fields that scroll their content, whose automatic minimum size in a grid is zero as any scroll container's is.
+    internal static bool Scrolls(ReplacedKind kind) => kind is ReplacedKind.TextArea or ReplacedKind.ListBox;
 
     // Whether a flex item's automatic minimum size is zero, as Chrome has it: a text area, a list box, a bar, audio
     // controls and an svg, which have no content size of their own there, and a field with a percentage width.
@@ -208,94 +364,79 @@ internal static class ReplacedLayout
         {
             case ReplacedKind.CheckBox or ReplacedKind.Radio or ReplacedKind.Range:
                 return box.Height;
+            // The bottom of the swatch.
+            case ReplacedKind.Color:
+                return box.ContentTop + SwatchInsetY / 2 + Math.Max(SwatchBorders(box.Style), box.ContentHeight - SwatchInsetY);
+            case ReplacedKind.TextField when TypedFields.IsFile(box.Element!):
+                return box.ContentTop + TypedFields.FileLineOf(box.Element!, box.Style, context, box.ContentWidth).Baseline;
             case ReplacedKind.TextField or ReplacedKind.Select:
-                FontInfo font = context.FontOf(box.Style);
-                float line = box.Replaced == ReplacedKind.Select ? font.NormalLineHeight : font.LineHeight;
-                float inner = box.Replaced == ReplacedKind.Select ? line + 2 : line;
-                float above = font.Ascent + BoxStyles.Snap((line - font.Ascent - font.Descent) / 2);
-                float lead = box.Replaced == ReplacedKind.Select ? 1 : 0;
-                // The inner editor is centred in a taller box.
-                return box.ContentTop + BoxStyles.Snap((box.ContentHeight - inner) / 2) + lead + above;
+                return box.ContentTop + TextBaseline(box, context.FontOf(box.Style));
             default:
                 return null;
         }
     }
 
-    // The used content width and height (CSS 2.1 §10.3.2 and §10.6.2, with §10.4's table when a ratio ties them).
-    // Width and height are the specified content sizes, null for auto; min and max sizes are content sizes too.
+    // From the top of a one-line field's content box to the baseline of its text, whose line is centred in a taller box.
+    internal static float TextBaseline(LayoutBox box, FontInfo font)
+    {
+        float line = FieldLine(box, font);
+        return BoxStyles.Snap((box.ContentHeight - line) / 2, font.DevicePixelRatio) + font.HalfLeading(line) + font.Ascent;
+    }
+
+    // The first or last baseline a field has as a block or an item: its text's, which a text area and a list box have at
+    // their first row alone; null without one.
+    internal static float? BlockBaseline(LayoutBox box, bool first, LayoutContext context)
+    {
+        FontInfo Font() => context.FontOf(box.Style);
+        return box.Replaced switch
+        {
+            ReplacedKind.CheckBox or ReplacedKind.Radio or ReplacedKind.Range => null,
+            ReplacedKind.TextArea when first => box.ContentTop + ListMarkers.Above(Font()),
+            ReplacedKind.ListBox when first && HasRow(box.Element!) => box.ContentTop + Font().Ascent,
+            _ => Baseline(box, context),
+        };
+    }
+
+    // Whether a select's list has a row to show.
+    private static bool HasRow(HtmlElement select)
+    {
+        for (HtmlElement? at = SelectOptions.Next(select, null); at is not null; at = SelectOptions.Next(select, at))
+            if (at.LocalName is "option" or "optgroup")
+                return true;
+        return false;
+    }
+
+    // The used content width and height (CSS 2.1 §10.3.2, §10.4 and §10.6.2): each is held to its own limits, and one the sheet
+    // does not give follows the other through the ratio. Width and height are the specified content sizes, null for auto; the
+    // limits are content sizes too, and the edges the borders and padding on each axis.
     internal static (float Width, float Height) Size(
         LayoutBox box,
         LayoutContext context,
         float? width,
         float? height,
         float available,
-        (float Min, float Max) widthLimits,
-        (float Min, float Max) heightLimits
+        (float Min, float Max) widths,
+        (float Min, float Max) heights,
+        (float Width, float Height) edges
     )
     {
+        ComputedStyle style = box.Style;
         (float? naturalWidth, float? naturalHeight, double? naturalRatio) = Natural(box, context);
-        double? ratio = Ratio(box.Style, naturalRatio);
-        (float minW, float maxW) = (widthLimits.Min, Math.Max(widthLimits.Min, widthLimits.Max));
-        (float minH, float maxH) = (heightLimits.Min, Math.Max(heightLimits.Min, heightLimits.Max));
-        if (width is { } w0 && height is { } h0)
-            return (Clamp(w0, minW, maxW), Clamp(h0, minH, maxH));
-
-        float w;
-        float h;
-        if (width is { } givenWidth)
-        {
-            w = givenWidth;
-            h = ratio is { } r ? (float)(w / r) : naturalHeight ?? 150;
-        }
-        else if (height is { } givenHeight)
-        {
-            h = givenHeight;
-            w = ratio is { } r ? (float)(h * r) : naturalWidth ?? 300;
-        }
-        else if (naturalWidth is { } nw && naturalHeight is { } nh && (ratio is null || naturalRatio == ratio))
-            (w, h) = (nw, nh);
-        else if (naturalWidth is { } nw2 && ratio is { } r2)
-            (w, h) = (nw2, (float)(nw2 / r2));
-        else if (naturalHeight is { } nh2 && ratio is { } r3)
-            (w, h) = ((float)(nh2 * r3), nh2);
-        else if (ratio is { } r4)
-            (w, h) = (Math.Max(0, available), (float)(Math.Max(0, available) / r4));
-        else
-            (w, h) = (naturalWidth ?? 300, naturalHeight ?? 150);
-
-        if (ratio is null || w <= 0 || h <= 0)
-            return (BoxStyles.Snap(Clamp(w, minW, maxW)), BoxStyles.Snap(Clamp(h, minH, maxH)));
-        (w, h) = ConstrainWithRatio(w, h, minW, maxW, minH, maxH);
-        return (BoxStyles.Snap(w), BoxStyles.Snap(h));
+        if (Ratio(style, naturalRatio) is not { } ratio)
+            return (
+                Clamp(width ?? naturalWidth ?? DefaultWidth, widths),
+                Clamp(height ?? naturalHeight ?? DefaultHeight, heights)
+            );
+        float Follow(float h) => style.Transfer(h, ratio, edges.Width, edges.Height);
+        float w = Clamp(
+            width ?? naturalWidth ?? (naturalHeight is { } natural ? Follow(natural) : Math.Max(0, available)),
+            widths
+        );
+        float h = Clamp(height ?? style.Transfer(w, 1 / ratio, edges.Height, edges.Width), heights);
+        return (width is null ? Clamp(Follow(h), widths) : w, h);
     }
 
-    // CSS 2.1 §10.4's table for a box whose width and height keep a ratio.
-    private static (float, float) ConstrainWithRatio(float w, float h, float minW, float maxW, float minH, float maxH)
-    {
-        bool wideMax = w > maxW;
-        bool wideMin = w < minW;
-        bool tallMax = h > maxH;
-        bool tallMin = h < minH;
-        if (wideMax && tallMax)
-            return maxW / w <= maxH / h ? (maxW, Math.Max(minH, maxW * h / w)) : (Math.Max(minW, maxH * w / h), maxH);
-        if (wideMin && tallMin)
-            return minW / w <= minH / h ? (Math.Min(maxW, minH * w / h), minH) : (minW, Math.Min(maxH, minW * h / w));
-        if (wideMin && tallMax)
-            return (minW, maxH);
-        if (wideMax && tallMin)
-            return (maxW, minH);
-        if (wideMax)
-            return (maxW, Math.Max(maxW * h / w, minH));
-        if (wideMin)
-            return (minW, Math.Min(minW * h / w, maxH));
-        if (tallMax)
-            return (Math.Max(maxH * w / h, minW), maxH);
-        if (tallMin)
-            return (Math.Min(minH * w / h, maxW), minH);
-        return (w, h);
-    }
-
-    private static float Clamp(float value, float min, float max) => Math.Max(min, Math.Min(value, max));
+    private static float Clamp(float value, (float Min, float Max) limits) => Math.Max(limits.Min, Math.Min(value, limits.Max));
 
     // aspect-ratio: auto keeps the natural ratio, a ratio alone replaces it, auto with a ratio is the fallback (CSS
     // Sizing 4 §4.1).
@@ -306,6 +447,14 @@ internal static class ReplacedLayout
             CssValueList { Separator: CssSeparator.Space } => natural ?? style.Ratio(),
             _ => style.Ratio() ?? natural,
         };
+
+    // A percentage is no natural size.
+    private static float? SvgSide(HtmlElement svg, string name, ComputedStyle style) =>
+        svg.GetAttributeValue(name) is { } text && !text.Contains('%')
+            ? SvgReader.Length(text, 0, style.Lengths.FontSize) is >= 0 and var length
+                ? length
+                : null
+            : null;
 
     private static double? ViewBoxRatio(string? viewBox)
     {
@@ -323,47 +472,58 @@ internal static class ReplacedLayout
         return null;
     }
 
-    // HTML's rules for parsing non-negative integers; the default for a missing, invalid or zero value.
-    private static int SizeAttribute(HtmlElement element, string name, int fallback)
+    // How many rows a list box shows.
+    internal static int Rows(HtmlElement select) => SizeAttribute(select, "size", 0) is > 1 and var rows ? rows : 4;
+
+    // The default for a zero too.
+    internal static int SizeAttribute(HtmlElement element, string name, int fallback) =>
+        IntegerAttribute(element, name) is > 0 and var size ? size : fallback;
+
+    // HTML's rules for parsing non-negative integers; null for a missing or invalid value and, as in Chrome, for one past an
+    // int's range.
+    private static int? IntegerAttribute(HtmlElement element, string name)
     {
         string? value = element.GetAttributeValue(name);
         if (value is null)
-            return fallback;
+            return null;
         ReadOnlySpan<char> text = value.AsSpan().Trim(" \t\n\f\r");
         if (text.Length > 0 && text[0] == '+')
             text = text[1..];
         int end = 0;
-        while (end < text.Length && end < 9 && char.IsAsciiDigit(text[end]))
+        while (end < text.Length && char.IsAsciiDigit(text[end]))
             end++;
-        return end > 0 && int.TryParse(text[..end], NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0
-            ? n
-            : fallback;
+        return end > 0 && int.TryParse(text[..end], NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : null;
     }
 
-    // The widest option label, measured in the select's font, white space collapsed.
-    private static float WidestOption(HtmlElement select, FontInfo font, LayoutContext context)
+    // The widest row of a select's list, in the select's font: null without one. A drop-down measures its options, those
+    // of a group behind four spaces; a list box measures a group's label too.
+    private static float? WidestOption(HtmlElement select, ComputedStyle style, FontInfo font, LayoutContext context, bool isList)
     {
-        float widest = 0;
-        foreach (HtmlElement option in Options(select))
+        TextSpacing spacing = TextSpacing.Of(style);
+        float? widest = null;
+        void Add(HtmlElement row, string text, float indent)
         {
-            string label = option.GetAttributeValue("label")
-                ?? string.Join(' ', option.InnerText.Split(WhiteSpace, StringSplitOptions.RemoveEmptyEntries));
-            if (label.Length > 0)
-                widest = Math.Max(widest, context.AdvanceOf(font, label));
+            if (row.GetAttributeValue("label") is { Length: > 0 } label)
+                text = label;
+            else
+                text = string.Join(' ', text.Split(WhiteSpace, StringSplitOptions.RemoveEmptyEntries));
+            // A drop-down shows its options in its own language.
+            text = context.Transform(text, style, isList ? row : select, '\0', out _);
+            widest = Math.Max(widest ?? 0, (text.Length > 0 ? context.SpacedWidth(font, text, spacing) : 0) + indent);
+        }
+        for (HtmlElement? at = SelectOptions.Next(select, null); at is not null; at = SelectOptions.Next(select, at))
+        {
+            if (at.LocalName == "option")
+                Add(
+                    at,
+                    at.InnerText,
+                    SelectOptions.GroupOf(at) is null ? 0
+                        : isList ? GroupIndent
+                        : context.SpacedWidth(font, "    ", spacing)
+                );
+            else if (isList && at.LocalName == "optgroup")
+                Add(at, "", 0);
         }
         return widest;
-    }
-
-    private static IEnumerable<HtmlElement> Options(HtmlElement select)
-    {
-        for (HtmlElement? child = select.FirstElementChild; child is not null; child = child.NextElementSibling)
-        {
-            if (child.LocalName == "option")
-                yield return child;
-            else if (child.LocalName == "optgroup")
-                for (HtmlElement? option = child.FirstElementChild; option is not null; option = option.NextElementSibling)
-                    if (option.LocalName == "option")
-                        yield return option;
-        }
     }
 }

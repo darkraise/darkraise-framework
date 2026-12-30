@@ -58,9 +58,11 @@ public sealed class PoolDriverTests
         }
 
         Assert.Equal(2, Volatile.Read(ref sessions));
-        Assert.Contains(log.Lines, line =>
-            line.StartsWith($"Evicted a pooled connection to 127.0.0.1:{server.Port}/d:", StringComparison.Ordinal)
-            && line.Contains("while it was idle", StringComparison.Ordinal)
+        Assert.Contains(
+            log.Lines,
+            line =>
+                line.StartsWith($"Evicted a pooled connection to 127.0.0.1:{server.Port}/d:", StringComparison.Ordinal)
+                && line.Contains("while it was idle", StringComparison.Ordinal)
         );
         Assert.Equal(1, source.Pool.Open);
     }

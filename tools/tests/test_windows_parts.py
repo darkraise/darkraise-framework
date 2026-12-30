@@ -18,7 +18,13 @@ APP = '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe"'
 
 CORE = (
     "tools/test.sh --project core --program {} --timeout 900 --no-build -c Release --exclude-trait Category=Timing"
-    " --trx " + WORKSPACE + 'core"'
+    " --exclude-trait Category=SqliteFaults --trx " + WORKSPACE + 'core"'
+)
+# Its script has two lines before this one, which fetch the reference sqlite3 and announce it.
+SQLITE = (
+    'DARKRAISE_SQLITE3="$(python tools/data/sqlite_reference.py fetch)"\nexport DARKRAISE_SQLITE3\n'
+    'tools/test.sh --project core --no-build -c Release "FullyQualifiedName~Darkraise.Tests.Data.Drivers.Sqlite"'
+    " --exclude-trait Category=SqliteFaults --trx " + WORKSPACE + 'sqlite"\n'
 )
 SOLUTION = '"Darkraise Framework.slnx"'
 UNIT_TESTS = '"tests/Darkraise.Tests/Darkraise.Tests.csproj"'
@@ -31,7 +37,7 @@ def build(target):
 
 # Each part's steps that build or test, in their order, with the whole command.
 COMMANDS = {
-    "windows (core)": {**build(UNIT_TESTS), "Core tests": CORE.format("tests")},
+    "windows (core)": {**build(UNIT_TESTS), "SQLite engine tests": SQLITE, "Core tests": CORE.format("tests")},
     "windows (framework)": {**build(FRAMEWORK_TESTS), "Core tests": CORE.format("framework")},
     "windows (solution)": {
         **build(SOLUTION),
@@ -53,7 +59,7 @@ COMMANDS = {
         "Publish the data sample": "dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj"
         ' -c Release -r win-x64 -o "${{ runner.temp }}/data-sample"',
         "Data test app (no server)": APP
-        + " --results " + RESULTS + 'data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 13',
+        + " --results " + RESULTS + 'data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 19',
         "Data tests (NativeAOT)": APP + " --results " + RESULTS + 'data-aot/data-aot.trx" --minimum-expected-tests 979',
     },
     "windows-agree": {
@@ -73,7 +79,7 @@ SERVERS = [
 SERVERS_END = ["Stop database server", "Installed server unchanged"]
 END = ["Summary", "Upload test results"]
 STEPS = {
-    "windows (core)": ["Restore", "Build", "Core tests", *END],
+    "windows (core)": ["Restore", "Build", "SQLite engine tests", "Core tests", *END],
     "windows (framework)": ["Restore", "Build", "Core tests", *END],
     "windows (solution)": ["Restore", "Build", "Core tests", "Win32UI tests", "Imaging editor tests", *END],
     "windows-data (jit)": ["Restore", "Build", *SERVERS, "Data tests", *SERVERS_END, *END],
@@ -90,6 +96,7 @@ STEPS = {
     "windows-agree": ["Download the JIT results", "Download the NativeAOT results", "Data runs agree"],
 }
 LIMITS = {
+    "SQLite engine tests": 20,
     "Data test app (no server)": 10,
     "Start database server": 10,
     "Download the MySQL zip": 10,

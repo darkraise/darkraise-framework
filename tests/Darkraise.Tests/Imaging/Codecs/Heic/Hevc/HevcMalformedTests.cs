@@ -10,8 +10,11 @@ namespace Darkraise.Imaging.Tests.Codecs.Heic.Hevc;
 public sealed class HevcMalformedTests
 {
     public static TheoryData<string> HeaderFaults() =>
-        HevcStreams.Ids("hevc", row =>
-            row.GetProperty("group").GetString() == "malformed" && Expected(row).GetProperty("stage").GetString() != "slice-data"
+        HevcStreams.Ids(
+            "hevc",
+            row =>
+                row.GetProperty("group").GetString() == "malformed"
+                && Expected(row).GetProperty("stage").GetString() != "slice-data"
         );
 
     [Theory]
@@ -27,8 +30,11 @@ public sealed class HevcMalformedTests
     }
 
     public static TheoryData<string> SliceDataFaults() =>
-        HevcStreams.Ids("hevc", row =>
-            row.GetProperty("group").GetString() == "malformed" && Expected(row).GetProperty("stage").GetString() == "slice-data"
+        HevcStreams.Ids(
+            "hevc",
+            row =>
+                row.GetProperty("group").GetString() == "malformed"
+                && Expected(row).GetProperty("stage").GetString() == "slice-data"
         );
 
     // Every header reads, so the fault is the slice data's, and decoding the picture fails with the expected type.

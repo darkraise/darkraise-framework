@@ -16,7 +16,8 @@ public sealed class GitRunnerTests : IDisposable
         var home = Path.Combine(_root, "home");
         Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(home, ".gitconfig"), string.Empty);
-        var git = GitExecutable.ResolveAsync().GetAwaiter().GetResult()
+        var git =
+            GitExecutable.ResolveAsync().GetAwaiter().GetResult()
             ?? throw new InvalidOperationException("git 2.43.1+ is required to run these tests.");
         _runner = new GitRunner(git, new GitRunnerOptions { Isolation = new GitIsolation(home) });
     }
@@ -460,13 +461,18 @@ public sealed class GitRunnerTests : IDisposable
         );
 
         // Under parallel load a killed process takes tens of milliseconds to exit, holding its working directory.
-        Parallel.For(0, 96, new ParallelOptions { MaxDegreeOfParallelism = 16 }, i =>
-        {
-            var path = Path.Combine(_root, "start" + i);
-            Directory.CreateDirectory(path);
-            Assert.Throws<InvalidOperationException>(() => runner.Start(SlowAlias(path)));
-            Directory.Delete(path);
-        });
+        Parallel.For(
+            0,
+            96,
+            new ParallelOptions { MaxDegreeOfParallelism = 16 },
+            i =>
+            {
+                var path = Path.Combine(_root, "start" + i);
+                Directory.CreateDirectory(path);
+                Assert.Throws<InvalidOperationException>(() => runner.Start(SlowAlias(path)));
+                Directory.Delete(path);
+            }
+        );
     }
 
     [Fact]

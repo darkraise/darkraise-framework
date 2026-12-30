@@ -1,0 +1,11 @@
+TypeError: o.a.b(...).c is not a function
+TypeError: o.f(...)[0] is not a function
+TypeError: o.f(...).zz is not a function
+TypeError: o.f(...) is not a function
+TypeError: o.f(...).q is not a constructor
+TypeError: [1,2,3].map(...).filter(...).map(...).sort(...).foo is not a function
+TypeError: (intermediate value).foo is not a function
+TypeError: (intermediate value)(...).foo is not a function
+TypeError: (intermediate value)(...).foo is not a function
+TypeError: o.f(...).foo is not a function
+TypeError: Cannot destructure property 'v' of 'o.f(...).q' as it is undefined.

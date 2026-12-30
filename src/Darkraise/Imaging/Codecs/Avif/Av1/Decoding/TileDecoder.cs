@@ -211,7 +211,8 @@ internal sealed class TileDecoder
         bool hasCols = c + hbs < miCols;
         PartitionType partition =
             size < BlockSize.Block8x8 ? PartitionType.None : _modeInfo.ReadPartition(r, c, size, hasRows, hasCols);
-        BlockSize subsize = ModeInfoReader.Subsize(size, partition)
+        BlockSize subsize =
+            ModeInfoReader.Subsize(size, partition)
             ?? throw new MalformedFileException($"An AV1 {size} block cannot take partition {partition}.");
         if (BlockSizes.PlaneSize(subsize, _subX, _subY) is null)
             throw new MalformedFileException($"An AV1 {subsize} block is invalid with this chroma subsampling.");

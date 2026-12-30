@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Data.Drivers;
 
-/// <summary>The server sent bytes that break the protocol or exceed a <see cref="DatabaseLimits"/> cap; the connection is closed.</summary>
+/// <summary>The server sent bytes, or a database file holds bytes, that break the protocol or the file format or exceed a <see cref="DatabaseLimits"/> cap; the connection is closed.</summary>
 [Experimental("DRDATA001")]
 public sealed class DatabaseProtocolException : DatabaseException
 {

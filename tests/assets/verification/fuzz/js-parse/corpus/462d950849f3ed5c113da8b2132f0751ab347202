@@ -1,0 +1,4 @@
+'use strict';
+const [a, , b = 2, ...c] = d, {e, f: {g}, ...h} = i;
+class K extends L { x() { return su; for (le= d, {e, f: {g}, ...h} = i;
+class K extends L { x() { return super.x ?? new.target; for (le$; i o/)nue label{}

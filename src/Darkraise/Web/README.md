@@ -3,7 +3,8 @@
 `Darkraise.Web` is the webview renderer's page runtime (`docs/dforge/plans/2026-12-17-webview.md`, D4, D5, D11,
 D12 and D13): it loads a local page and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
 `Darkraise.Layout`, and reports what it could not show. It references only the BCL, the renderer's modules,
-`Darkraise.Text.Html`, the image modules and `Darkraise.IO`. Scripts do not run yet: they are found and reported.
+`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`, and the outline sink of `Darkraise.Text.Fonts`. Classic scripts and inline modules run, with the DOM of
+[Scripts](#scripts) and the events of [Events](#events).
 
 ## Pages
 
@@ -13,15 +14,26 @@ that thread (`InvalidOperationException` elsewhere). `LoadAsync(path)` reads the
 whatever context the caller awaits on; `LoadHtml(html, baseDirectory)` parses markup at once. Either then reads the
 local sheets the document links and imports in the background, building the rules again until none is missing, and
 completes its task with a `WebLoadResult` (loaded, or why the page file was not: "The file does not exist."). A later
-load cancels an earlier one; until it completes, the page shown so far stays. `Update()` restyles, lays out and
-paints what changed and returns the new `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page
-or a scroll container at an offset, and `HitTest` finds the element at a point. `Title` is the document's title, and
-`Images.IsDecoding` says whether an image is still being decoded, which a host capturing the page waits out. A layout pass longer than `WebLimits.LayoutTimeout` (2 s) is shown and the page stops updating.
-`Unload()` takes the page away again. `Dispose()` cancels the page's reads and drops every post that arrives later.
+load cancels an earlier one; until it completes, the page shown so far stays. Markup is parsed with
+`HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. Where scripts run, what a `noscript`
+holds is its text and no element of it is made. A byte order mark is not part of the page. `Update()` restyles, lays out and paints what changed and returns the new
+`DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page or a scroll container at an offset, and
+`HitTest` finds the element at a point. `Title` is the document's title, `HoveredTitle` the text for a tooltip beside the pointer, and `Images.IsDecoding` says whether an image
+is still being decoded, which a host capturing the page waits out. A pass of style and layout, or of painting, that
+takes `WebLimits.LayoutTimeout` (2 s) is ended there, because selectors such as `:has()` can cost the square of the
+document's size, and the page stops updating: what it showed before stays on screen. When that was nothing yet, the page
+shows a part of itself, the elements styled in time and as many of their boxes as are laid out in at most as long
+again. A page that stopped while its view had no size yet (a side of 1 or less) goes on once `SetViewport` gives it
+one. A pass that a script forces ends with its task when that is sooner, and is done again later; what a script's call
+makes the page work out between passes (a hit test, the shapes of a drawing) is a part of its task. What a pass keeps
+is limited too (`src/Darkraise/Layout/README.md` §Limits): past a limit the rest of the page is reported and left out,
+and the page goes on. A page has at most 1,024 style sheets, or 32 Mi characters of them, at a time: those no link or
+`@import` names any more are given back for others, and the rest are reported and left out. `Unload()` takes the page
+away again. `Dispose()` cancels the page's reads and drops every post that arrives later.
 
 `ManualWebHost` is the host for tests: its thread is the owner thread, posts and background work wait in one queue
-until `RunUntilIdle()` runs them there in order, and its clock moves only through `Advance`. A test never awaits a
-page call:
+until `RunUntilIdle()` runs them there in order, and its clock moves only through `Advance` and, for a test of
+deadlines, by `AdvancePerCheck` at each reading. A test never awaits a page call:
 
 ```csharp
 var host = new ManualWebHost();
@@ -38,14 +50,16 @@ foreach (PageReportItem item in page.Report.Items)
 
 A reference (`href`, `src`, `url()`) resolves as a browser resolves it from a `file:` page: against the page's folder,
 or the folder of the sheet that holds it, with backslashes as slashes, the query and fragment dropped and escapes
-decoded. `http`, `https`, `ftp`, `ws`, `wss` and scheme-relative `//host` references are never requested (network
-access is off); any other scheme but `file` and `data`, and `file://host/`, is refused. The page asks its
+decoded; from the page's drive where it starts with a slash, and from its own where it names one (`file:///C:/x`,
+`file://C:/x`, `/C:/x`). `http`, `https`, `ftp`, `ws`, `wss` and scheme-relative `//host` references are never requested (network
+access is off); any other scheme but `file` and `data`, and `file://host/`, is refused; a `blob:` address names only what the page itself made (Scripts). The page asks its
 `IResourceLoader` only for an absolute local path or a `data:` URI, so a host's loader is never asked for the network.
 
 The default loader reads local files and `data:` URIs, read-only, up to `WebLimits.MaxResourceBytes` (256 MiB). It
 refuses UNC paths, `\\?\`, `\\.\` and `\??\` device paths, DOS device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`,
-`LPT1`-`LPT9`, with any extension, in any folder), paths under `/dev`, `/proc` and `/sys`, folders, files on network drives (Windows), and any path one of
-whose components is a link (junction or symbolic link) resolving to any of these; the path rules apply on every system.
+`LPT1`-`LPT9`, with any extension, in any folder), paths under `/dev`, `/proc` and `/sys`, folders, files on network
+drives (Windows), and any path one of whose components is a link (junction or symbolic link) resolving to any of these;
+a volume mounted in a folder is read. The path rules apply on every system.
 A FIFO or device file elsewhere is not detected (core has no native calls): its read can block a
 background thread indefinitely.
 
@@ -56,7 +70,10 @@ source is read once in the background for its header, which gives layout its nat
 for EXIF orientations 5-8); the load completes when the sheets and the headers are read. Pixels are decoded only once
 a display list draws the image, as background work, at most two at a time: converted to sRGB 8-bit BGRA with
 premultiplied alpha (`DecodeToProfile`), turned upright, and downsized to the drawn size when that is at most half the
-natural size (decoded again at a larger size when the drawn size grows). Until its pixels arrive an image is drawn
+natural size (decoded again when the drawn size grows past the pixels held, or falls below half of them). Transforms
+that magnify an image count: it is held at its drawn size times their scale, rounded up to a power of two so that an
+animated scale decodes seldom, as long as `ImageMemoryBudget` has room for every image drawn. SVG is rasterized by the
+same rule. Until its pixels arrive an image is drawn
 empty, as Chrome draws it. `StateOf(item)` says where an `ImageItem` stands (`Loading`, `Shown`, `Broken`,
 `NotShown`) and `FrameOf(item)` gives its current `WebImageFrame`, whose `Version` changes with its pixels; the pixels
 belong to the page and are read on the owner thread before its next post. Animated GIF, WebP and PNG play on the
@@ -67,55 +84,401 @@ Limits (`WebLimits`, each reported): an image of more than `MaxImagePixels` (64 
 out at its size and drawn empty; decoded pixels are held under `ImageMemoryBudget` (512 MiB), each decode's full size
 reserved before it starts, with images the latest display list did not draw evicted first, least recently drawn
 first; an image that still does not fit is drawn empty until room is made; an animation whose frames pass
-`MaxAnimationBytes` (256 MiB) shows its first frame.
+`MaxAnimationBytes` (256 MiB) shows its first frame. A page names at most 4,096 sources, or 256 Mi characters of them, at
+a time: past that the sources no image in the document names are given back, and only then are new ones refused. An
+inline `svg` is let go when it leaves the document. An empty `src` fails with an `error` event and no line in the report.
 
 SVG files and inline `svg` elements are drawn by `WebPageOptions.SvgRasterizer` (none by default: SVG is laid out,
 drawn empty and reported). Before an SVG reaches it, the DOCTYPE (its entities included), processing instructions,
 comments, `@import` in `style` elements and every `href`, `xlink:href` and `url()` that is neither a `#fragment` nor a
-`data:` URI are removed and reported; a `data:` URI holding SVG is sanitized the same way, at most four documents
-deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
-`stroke`, `stroke-width`, `opacity` and `color` written as presentation attributes (so the page's style sheets reach
-the rasterizer), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
-is reported); it is drawn again when its serialization changes. `background-image: url()` is not drawn yet and is
-reported.
+`data:` URI are removed and reported, as is what lies more than 256 elements deep; a `data:` URI holding SVG is
+sanitized the same way, at most four documents deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
+`stroke`, `stroke-width`, `opacity` and `color`, and the `display` and `visibility` that hide it, written as
+presentation attributes, with `fill-opacity`, `stroke-opacity`, `fill-rule`, `clip-rule`, the other `stroke-*` properties
+(dashes in user units, along a `pathLength` too), `clip-path: url()` and a gradient's `stop-color` and `stop-opacity`, inherited
+ones included (a colour's alpha is written as an opacity), the geometry properties and transforms its style sets as attributes too (so the page's style
+sheets, `:hover` rules among them, reach the rasterizer; `transform-box: fill-box` on a `use` or inside one is reported, its box
+not being known), SVG's mixed-case names restored, and `style`, `script` and `foreignObject` left out. An inline svg's
+`text` and `tspan` are written as the outlines of their letters, which the text measurer gives (`TryWriteOutline`), so they are
+drawn in the page's fonts and in their place among the shapes: with `x`, `y`, `dx` and `dy` lists, `text-anchor`,
+`dominant-baseline`, `alignment-baseline`, letter and word spacing, `text-transform` and each part's own fill and stroke. Left
+out are `textPath`, `rotate` and `textLength` (reported), `baseline-shift`, `text-decoration`, `paint-order` and right-to-left anchoring; a gradient's
+box is that of each part, an emoji has one colour, and the letters are not hit or measured by `getBBox()`. The text of an SVG
+file is not shown, and reported. A `use` element is written as a group holding a copy of what it
+names by `#id` in any inline svg of the page, a `symbol` or `svg` in the size it gives, styled by the rules of its own place
+and by what the `use` element hands down (custom properties, fonts and `currentcolor` included); dashes along a `pathLength`
+are not scaled in a copy from another svg, and a nested `svg` is always clipped to its size. Inside a `clipPath`, which holds no
+groups, a `use` or `text` is written as the bare shapes. The markers of a `path`, `line`, `polyline` or `polygon` are written as
+copies too, turned as Chrome turns them and cut off at their box, with `context-fill` and `context-stroke`; those of an SVG file
+are not drawn. A `pattern` that fills a shape is written as copies of its tile cut out with the shape, 10,000 at most; a turned
+or scaled one can show faint seams between its tiles, and one on a stroke, on text or on a shape a `use` element shows is
+reported. A `mask` of plain opaque white shapes is written as a clip path of them, without the mask's own box; any other is
+reported and hides nothing, as are a `filter`, a `mix-blend-mode` and a `mask-image` picture on an element inside the svg.
+The copies of all a page's svgs together end at 100,000 elements. A gradient or `clipPath` of another inline svg that is displayed is written along.
+The `svg` is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
+to and focused as other elements are (`SvgDrawing`, in the layout module's README).
+
+`background-image: url()` draws local files and `data:` addresses through the same store and limits: an `ImageItem` whose
+`IsBackground` is set, with the area it paints (`Clip`, `ClipRadii`), its first image (`Destination`, measured on the device
+pixels its box covers) and how it repeats from there. An address is relative to the style sheet that writes it. The file is
+read once a box that shows it is painted, so its image comes after the page has loaded; one that cannot be read is reported
+and shows nothing.
+A `background-attachment: fixed` layer is placed in the viewport, except inside a transform.
 
 ## Interaction
 
 The host dispatches input in CSS pixels from the viewport's top left (it divides its own coordinates by the zoom):
-`DispatchPointer` (down, move, up, leave and the wheel), `DispatchKey` (DOM `key` names) and `DispatchTextInput`. The
-page keeps hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each form field's state, and
-asks for a new frame through `Update`.
+`DispatchPointer` (down, move, up, leave, the wheel, and cancel for a press the system took away), `DispatchKey` and
+`DispatchKeyUp` (DOM `key` names) and `DispatchTextInput`. The host gives the page every key before it acts on one itself, a
+letter and a lone modifier included, with the physical key's `Code`, its `KeyCode` and whether it repeats. `DispatchKey`
+returns true for a key the page used or a script refused: the host does nothing with it then, and drops the character it
+would type. A character key in a text field gives false, because its text comes through `DispatchTextInput`. The page keeps
+hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each
+form field's state, and asks for a new frame through `Update`. What stands under a still pointer after a scroll or a new
+layout is hovered with that frame, a button down or not; until then what held content that a script replaced stays hovered.
+The control of a hovered or pressed label is hovered or `:active` with it.
 
 - **Zoom and viewport.** `SetViewport(width, height, deviceScale)` takes the view in device-independent pixels;
   `Zoom` (0.25 to 5, `WebZoom.Step` walks the browser levels) divides it into the CSS viewport, so media queries
   follow, and `SetZoom(zoom, x, y)` keeps the document under a point. A change re-reads linked sheets whose `media`
-  matches only now. Images are decoded for their drawn size times the zoom and the device scale. `ColorScheme`
-  drives `prefers-color-scheme`.
-- **Selection.** Drag, double click (a word), triple click (a block), Shift+click and Ctrl+A select over DOM text
-  positions, so a restyle keeps the selection; `user-select: none` is skipped. `SelectedText` is plain text with
-  rendered white space and a line break between blocks. The display list draws a highlight under selected text in
+  matches only now. The zoom times the device scale is `devicePixelRatio` and the `resolution` of media queries; borders,
+  outlines and text decorations are whole device pixels thick at it, background images and gradients are measured on the device
+  pixels their box covers at it, and images are decoded for their drawn size times it and the scale
+  of the transforms around them. `ColorScheme`
+  drives `prefers-color-scheme`, and `PrefersReducedMotion` `prefers-reduced-motion`.
+- **Selection.** Drag, double click (a word), triple click (a paragraph), Shift+click and Ctrl+A select DOM text. A point's
+  place in the text is looked for from the element the hit test gives, through its transforms: on its own text, or else on
+  the nearest line of its block, column or cell. Beside a line that is its nearer end, above the first line its start and
+  below the last one its end (`TextPlaces`). Shift+click, and a drag with the last press held, extend by words after a double
+  click and by paragraphs after a triple click. A word goes on through inline elements, and a run of Chinese, Japanese or Korean
+  letters is one; a paragraph ends at a block, a `br` or a preserved line break, and at its end a double click takes nothing,
+  unless the page's text ends there. An element with `user-select: all` is taken whole by one click; `user-select: none` is
+  skipped. A press on such text, on a button, an image, a video or a control without text leaves the selection as it is, and so
+  does one on a link until it becomes a drag, which selects the link's text. A click that leaves text selected in a label does
+  nothing to its control. A text field that takes the focus takes the selection, and a press on a disabled one ends it (its text
+  cannot be selected here). The two ends move with a script's changes as those of a DOM range do: a restyle and a new layout
+  keep them, an end in a text that is replaced goes to its start, and one in a removed node to where that stood.
+  `SelectedText` is plain text with
+  rendered white space and a line break between blocks, its letters as written rather than as `text-transform` shows them. The
+  display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
-  viewport's top and sets `:target`; any other link raises `NavigationRequested` with the resolved location and
-  whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click). Submitting a form is reported, not done.
+  top of each scroll container around it and of the viewport, and sets `:target`. The target takes the focus when it can,
+  and otherwise the focused element loses it; a fragment that names nothing ends the `:target`. A `javascript:` link runs its code
+  in the page after the click's listeners and never reaches the host (one that a script follows runs as a task of its
+  own in a later `Update`, so a link that clicks itself leaves the page its time); any other link raises
+  `NavigationRequested` with the resolved location and whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click); an empty
+  address is the page's own. Submitting a form is reported, not done, unless a script takes its `submit` event;
+  `method=dialog` closes the dialog around the form.
+- **Validation** (`FieldValidity`). `required`, `type=email` and `url`, `pattern`, `min`, `max`, `step`, `minlength`, `maxlength`
+  and `setCustomValidity` are checked as in Chrome and told by `validity`, `validationMessage` (Chrome's English words), `:invalid`
+  and the other pseudo-classes, which are styled again only where a field came to match others of them. A form that is not valid
+  is not submitted (unless `novalidate` or `formnovalidate`): `invalid` fires at each control and the first one gets the focus. The
+  message itself is not drawn. A pattern of more than 2,048 characters, one that takes over 100 ms, or
+  one with the sets of the `v` flag (`[[a-z]--[aeiou]]`), lets everything through.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
-  toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options;
+  toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options.
+  Home, End, Page Up, Page Down and the first letters of a label choose in a focused select, shut or not;
+  `FormFieldItem.RangeThumb` is where the page takes a range's thumb to be, for the painter to draw it there;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
-  `input` at each edit and `change` when a text field loses focus or Enter commits it. The display list paints each
-  field's value, placeholder (`::placeholder`) or chosen option. Tab and Shift+Tab follow the sequential focus order
-  (positive `tabindex` first, one stop per radio group); `DispatchKey` returns false when the focus leaves the page.
+  `input` at each edit and `change` with it, but for a text field only when it loses focus or Enter commits it. The display list paints each
+  field's value, placeholder (of `::placeholder` the colour alone) or chosen option. What the user enters is cut at `maxlength`, and a number
+  field takes the characters of numbers only and steps on the up and down arrows; a script's value is held to neither. A
+  text area has one scroll offset, which the wheel, the caret, `scrollTop` and the field editor move; it keeps its size, and
+  `resize` shows no grip. Radio buttons are one group by name and form owner (`RadioGroups`), and one that comes checked, by a script or in the markup, unchecks the others.
+- **Scrolling.** The wheel scrolls the innermost scroll container under the pointer that can move, then the page. The
+  arrows, Space, Page Up, Page Down, Home and End do the same from the focused element, or else from what was pressed
+  last. A page whose own `overflow` is `hidden` is scrolled by scripts and by the focus alone. When nothing moves,
+  `DispatchKey` and `DispatchPointer` return false.
+- **Smooth scrolling.** `behavior: 'smooth'` and `scroll-behavior: smooth` move the page and scroll containers a step at each
+  `Update` (`NextWake` asks for them) for as long as Chrome does, on a curve near its own, so scroll events, observers and
+  animation frames see what is painted. A scroll by the user ends it where it is, and `PrefersReducedMotion` makes it one jump.
+  The scroll methods return `undefined`, where Chrome 150 returns a promise, and there is no `scrollend`.
+- **Find in page.** `Find(text, matchCase)` highlights every match in what the page shows and scrolls to the first in or below
+  the view, `FindNext` goes to the next or previous one round the ends, `Found` tells how many there are and which is current,
+  and `StopFinding` ends it. A match goes over inline elements and line ends, with white space and capitals as they are
+  shown, and not from one block into the next or over a `br`. The text is looked for again in each new layout. At most 10,000
+  matches count, of a text of 256 characters, within `LayoutTimeout`; `IsComplete` tells of what was left out. Accents count
+  (`cafe` does not find `café`, as it does in Chrome), and what a form field holds is not searched.
+- **Focus.** Tab and Shift+Tab follow the sequential focus order (positive `tabindex` first, one stop per radio group);
+  `DispatchKey` returns false when the focus leaves the page. With nothing focused they go on from what was pressed last,
+  from the fragment's target, or from where the element that had the focus is or stood. An element that takes the focus is
+  scrolled into view in every scroll container around it: to the middle when it was out of view, to the nearer edge when it
+  was partly in view. Tab selects the text of a single-line field and goes back to a text area's caret, which a click places.
+  An element that is disabled, hidden or made inert loses the focus before the next key and with the
+  next frame. The first `autofocus` element that can take the focus has it once the page is laid out, one a script inserts
+  too, unless the page starts at a fragment, another element has the focus, or one had it by `autofocus` before. An `inert` part of the page is passed through by the pointer and over by
+  the focus. Of the `details` of one `name`, opening one closes the others, and one that comes open, or takes the name,
+  where another is open is closed.
+- **Dialogs.** `showModal()` draws the dialog over the page on its `::backdrop`, centred in the viewport (`:modal`), moves
+  the focus to its `autofocus` element, its first focusable one or itself, and keeps the rest of the page from the pointer
+  and the focus until it closes and gives the focus back. Escape fires `cancel` and closes the dialog on top; a page can
+  refuse that once until the user acts on it again.
 - **Field editor.** With `WebPageOptions.FieldEditor`, the page asks the host to lay an editor over the focused text
-  field once it is painted and on top (`OpenEditor` with its content box, font and colours), and to remove it when the
-  field loses focus, moves or is covered; it opens again on the next click or focus.
+  field once it is painted and on top (`OpenEditor` with its content box, that of a single line without its `text-indent`,
+  and with its font, colours, `text-align`, `letter-spacing` and `text-transform`), and to remove it when the field loses
+  focus. `OpenEditor` comes again for the same field when a scroll, a layout or a zoom moved it, with the same update as the
+  frame that shows it there, or a script changed its value, selection or scroll offset (`ScrollY`). While the field's border
+  box is not wholly inside the viewport and every clip around it, or something lies over the middle or a corner of its
+  content box, `IsHidden` is set (a corner that a radius rounds off is not looked at): the page draws the field, and the
+  editor shows nothing and keeps the keyboard, its caret and its undo. A cover that touches only an edge between corners
+  is not seen. A field that cannot be wholly in view, as one longer than the viewport, has its editor where the user
+  went to it or edited it, until it moves. A key that edits, an edit the editor reports or `ShowEditedField` (an input
+  method's first key) brings a hidden field into view; what an undo takes back does not, as in Chrome. PageUp and
+  PageDown scroll the page from a single line. A field that a transform scales or turns gets no editor: the page draws
+  and edits it itself. The editor tells the page how far it scrolled a text area's text itself (`SetFieldScroll`). It
+  gives each key to `DispatchKey` before it acts on it: the page keeps Tab, Escape and a single line's Enter, and leaves
+  the rest to it. So with a press, through `DispatchPointer`: the editor places its caret and selects only when
+  `PressedField` is its field afterwards, which is null for a press a script cancelled. It reports an edit with its
+  caret (`SetFieldValue`). `OpenOptions` asks the host to show a select's options, on a click, Enter, Space or Alt with
+  an arrow that no script refused.
+
+## Scripts
+
+With `WebPageOptions.RunsScripts` false no script or handler attribute runs, and each script is reported. Otherwise the
+document's classic scripts run once its load completes, after its sheets, image headers and local script files
+(`<script src>`, read in the background with the sheets) are read: in document order, then the `defer` and `async`
+ones, each followed by its microtask checkpoint, in one `Darkraise.Scripting` engine per document held to
+`WebLimits.Scripts`. The whole document is parsed first, so a script sees elements after it, where a browser would not
+yet. A script that a script makes with `createElement` runs once it is in the document with a text or a `src`: an inline
+one before the call that put it there returns, a local file once it is read, one after the other in the order they were
+put in (`async` is not told apart), with its `load` or `error` event. One that `innerHTML` writes never runs, as in Chrome.
+An inline `type=module` script runs after the document's other scripts, strict, in a scope of its own with `import.meta.url`
+and top-level `await`; one that imports or exports from another module is reported and gets an `error` event, and does not
+run. `nomodule` scripts are left out, as in Chrome.
+Module files (which Chrome does not load from `file:` either), network scripts and timer code given as a string do not run and are reported. The DOM is in
+`Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
+`Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), `EventTarget`, which a
+script can construct and extend, a wrapper made the first time a script reaches a node and kept on it, and Chrome's
+exceptions (`DOMException`, its names and messages). The window,
+document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
+creation, navigation, insertion and removal, `insertAdjacentElement`, `textContent`, clones, live `childNodes`,
+`children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
+scrolling, `matchMedia`, `performance.now`, `location`, `history`, timers, animation and idle callbacks, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
+also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
+
+Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
+`DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
+`click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
+`link`, `style`, `script`, `template`, `details`, `dialog`, `progress`, `meter`, `output`, `ol`, `li`, tables with
+their rows and cells, and a link's address by its parts (`WebAddress`, read, escaped
+and set as the URL standard has it). A field's value and checkedness are `FormFieldState`'s, the
+ones the user sees; a script that sets them fires no event. An image loads from the moment a script makes it or sets
+its `src`, and its `load` or `error` event is dropped when it names another source, or none, before the event is due.
+A `link` that a script adds or changes has its sheet read, while the sheet before it stays, and then its `load` or
+`error` event; a sheet whose `media` does not match is not read until it does, and counts as loaded. A `rel=preload`
+link has the file it names read for those events alone, and shows a style sheet once a script turns it into one.
+Reading geometry lays the page out when it changed. `style` holds the declarations of the `style` attribute as
+longhands, by index and under their CSS and camel case names; it writes them as Chrome does, values normalized and
+shorthands put together again where their longhands allow. A property or value outside the subset is reported. Logical
+properties are written as the physical ones they set, and a colour as `rgb()` or `rgba()` also where Chrome keeps `lab()`,
+`oklch()` or `color-mix()`. `getComputedStyle` lays a page with containers out first, gives shorthands too, and the used value of
+`width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's tracks, `transform` (a matrix) and
+`transform-origin` where the element has a box; an automatic `min-width` or `min-height` is `0px` but on a flex or grid
+item. An element of an inline `svg` keeps
+SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup. `createElementNS` makes elements
+of the HTML and SVG namespaces, so a script can build an `svg` node by node, and it is drawn again after each change; an
+element of any other namespace is in the tree and is not shown. An SVG name's prefix is dropped. The attribute members
+with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the prefix the attribute is kept with.
+A shape or a group has `getBoundingClientRect` and `getBBox`, both without its stroke. `checkVisibility` answers by an
+element's styles and its closed `details`. A file has no cookies and no referrer, and `document.hasFocus()` is always true.
+
+Members for fields and lists:
+
+- A form's controls are found by index, `id` and `name` in `form.elements` and on the form itself, where a name hides the
+  form's own member as in browsers, and where a control asked for by a name is still found once it is renamed; several of one name are a `RadioNodeList`. Any `HTMLCollection` takes an `id` or `name`.
+- A select has `options` (an assigned index, `length`, `add` and `remove` change it), `selectedOptions` and the `Option`
+  constructor; one with `multiple` holds any number of chosen options, and each is painted. Each option keeps its own
+  selectedness and whether a script or the user chose it (`OptionState`), wherever it is moved; the select's state
+  (`FormFieldState`) follows the standard's steps as options come, go and are marked, and shows its first enabled option
+  when a drop-down is left without one.
+- `value` is sanitized by the input's type (HTML §4.10.5.1) when it is read from the markup, set by a script or the type
+  changes; `valueAsNumber` reads and writes the date and time types too (`DateFieldValue`), and `stepUp`
+  and `stepDown` step them, numbers and ranges without an event. `select()` focuses the field.
+- A live list is collected again only after a change it can see (`DomBindings.Lookup.cs`: nodes, elements, names, the
+  classes asked for), so a loop that writes styles or text to its elements costs a step each; ids have an index.
+
+Left out, so undefined for a script, which can only test for them (a call or `new` throws):
+
+- of the window: `ArrayBuffer` and the typed arrays, so also `arrayBuffer`, `bytes` and `stream` of a blob and
+  `readAsArrayBuffer`, `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`,
+  `PerformanceObserver`, `customElements`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
+  `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `screen`,
+  `visualViewport`, `crypto.subtle` and `getRandomValues`, `close`, `stop`,
+  and everything that reaches the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`);
+- of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
+  `createEvent`, `createTreeWalker`, `createNodeIterator`, `caretPositionFromPoint`,
+  `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
+- of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
+  `getAnimations`, `requestFullscreen`, `contentEditable`, `draggable`, `role` and the `aria` properties
+  (their attributes can be set), `setRangeText`, `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
+  `decode` of an image, `sheet` of a `style`;
+- of the selection and of ranges: `modify`, `containsNode`, `deleteFromDocument`, `getClientRects`, `comparePoint`,
+  `compareBoundaryPoints`, `isPointInRange`, `intersectsNode` and everything that changes the document (`deleteContents`,
+  `extractContents`, `cloneContents`, `insertNode`, `surroundContents`, `createContextualFragment`);
+- the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
+  elements without members of their own (`HTMLDivElement`).
+
+`history` keeps the entries of the one document, at most 50: `pushState` and `replaceState` give the address another
+fragment or, as Chrome does for a file, another query (`location.search`); another path is a `SecurityError`, and calls
+past 200 in ten seconds do nothing. A fragment of the page makes an entry too, except through `location.replace` and
+what a script sets `location` to before the page has loaded. `back`, `forward` and `go` show an entry
+in a task of its own: `popstate`, where it was scrolled to unless `scrollRestoration` is `manual`, `hashchange`. Going
+past either end does nothing, so the page is never left that way, and `go(0)` asks the host for a reload.
+
+`URL` and `URLSearchParams` read addresses as links do (`WebAddress`). `AbortSignal` has
+`abort`, `any` and `timeout`, and a listener takes a `signal`.
+
+`Blob` and `File` are made from strings and other blobs; a slice, and a file made of one blob, share its bytes, which count
+against the live heap once. `FileReader` reads one as text (UTF-8, UTF-16 and windows-1252), a `data:` address or a binary
+string, and tells of it in tasks. `structuredClone` refuses a blob, which Chrome copies. `URL.createObjectURL` gives
+a `blob:null/…` address, at most 1,024 at a time (`QuotaExceededError` past it), until it is revoked, or the document goes: the
+`src` of an image, a `url()`, or the `href` of a link that saves it. An image keeps the bytes it was given, so one that
+shows, or that a script holds, outlives the revocation; another image given the address meanwhile may show it too, where
+Chrome fails it. `FormData` is filled by hand or from a form, with what the form would send and the `formdata` event; a
+`dirname` is left out, a file field gives an empty file, and a form that is submitted fires no `formdata`.
+
+A click on a link with `download` whose address is `blob:` or `data:` saves its file through `IWebHost.SaveFile`, whose
+default refuses. It takes user activation and uses it up, and one press of a button or a key saves at most one file, however
+often scripts click; the user's own click on the link counts however long its listeners kept a message open. The bytes are taken at the click; the host is called in a post of its own once the script and the
+input have ended, so its dialog may run a message loop, and one file is asked about at a time. The name is the page's, made
+safe (`DownloadName`: no separators, drives, control or text direction characters, device names, `desktop.ini` and its like, Windows shortcut
+extensions, at most 120 characters). The host always asks the user, and no script learns where the file went or whether it
+was saved. A link with `download` to any other address asks the host to navigate, as without it, and a `blob:` link without
+`download` is not opened. Each refusal is in the report.
+
+`getSelection()` is the page's one text selection, the user's and the scripts': its ends are where the user or a script put
+them, `toString()` is `SelectedText` (or the selected part of the focused field), and a `Range` of `createRange`,
+`new Range()` or `getRangeAt(0)` moves with the document as in browsers and, while it is the selected one, the selection
+with it. A field that takes the focus takes the selection, which then has no range (Chrome's has the field's place), and the
+focused field's selection goes when a script sets or clears the page's. `selectionchange` is told once to the document for all
+changes before it, but not for a field's own selection. Selected text has one line break between paragraphs where Chrome's has
+two, and is as written whatever `text-transform` says; `selectstart` does not fire. A range in white space that is not shown
+has no box, where Chrome gives one without a width.
+
+`elementFromPoint` and `elementsFromPoint` look at the page as it would be painted now, without what is `inert` or behind a
+modal dialog, whose backdrop answers for it; of the shapes of an inline `svg` they give the topmost alone.
+
+`ResizeObserver` and `IntersectionObserver` measure in a frame, after its animation callbacks, and only when the layout, a
+style or a scroll offset changed. Sizes come first: a callback that resizes what is deeper in the document is told again in
+the same frame, any other size waits for the next one and the window hears of it (`ResizeObserver loop completed with
+undelivered notifications.`). An `IntersectionObserver` takes `root`, `rootMargin`, `scrollMargin` and `threshold`; it
+compares upright boxes, so what a rotated clip leaves is approximate, and `trackVisibility` and `delay` do nothing. What a
+closed `details` hides is neither in view nor measured.
+
+`MutationObserver` hears of `childList`, `attributes` and `characterData` with their old values, of a node or its
+`subtree`, one record for all that one call puts in and takes out, in a microtask in the order the observers were made. A
+node that left a watched subtree is heard until then. What an observer watches is held until it disconnects.
+
+`CSS.supports` answers for what this renderer reads, not for what Chrome does. An idle callback runs in the time an update
+has left, a frame after it was asked for, with a deadline of at most 50 ms. `crypto` has `randomUUID` alone, from
+`IWebHost.FillRandom`.
+
+Popovers (`popover` of `auto`, `hint` or `manual`) open by `showPopover`, `togglePopover` and the buttons' `popovertarget`
+and `commandfor`, over the page and in one order with the modal dialogs. `beforetoggle` can keep one closed, `toggle`
+tells of all changes since the last one. An `auto` popover closes those it does not stand in, a `hint` only other
+hints; Escape closes the one on top, and a press and release outside closes those it is outside of. At most 1,000 are open
+at once. They stand where their style puts them: `anchor()` positions are left out, and Tab does not go from the button
+into its popover. One whose `popover` attribute changes while it is open closes without `beforetoggle`.
+`command` also opens and closes a dialog (`show-modal`, `close`, `request-close`) and tells of a page's own commands.
+
+An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
+in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
+
+`localStorage` and `sessionStorage` are one area for each page file, in memory while the `WebPage` lives, 5 MiB of
+UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and
+`navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
+other than Escape and the modifiers in the last five seconds. The page is left when the script and the input it runs
+for have ended, for the last address given, a clicked link's own among them, and that uses the activation up. Setting
+a part of `location` leaves it too. A refused navigation is reported; a fragment of the page needs none.
+`IWebHost.SetClipboardText`, `ShowAlert`, `ShowConfirm`, `ShowPrompt` and `SaveFile` are the host's part. A script waits in `alert`,
+`confirm` and `prompt` until the host's message box closes, and at most ten of them together are shown until the user acts on
+the page; the rest are cancelled, as are all questions of a host that does not ask. A prompt's text is cut at 65,536 characters.
+`window.open` with an address raises `NavigationRequested` for a new window, as a Ctrl+click does, once the script and its
+input have ended; it opens nothing itself and always returns null. It needs user activation and uses it up; without it, and
+without an address, it is refused and reported. For `_self`, `_parent` and `_top` it leaves the page as `location` does.
+`window.print()` raises `PrintRequested`, once for each activation; a host that does not listen is reported, and `beforeprint`
+and `afterprint` do not fire. Nodes a script makes are counted against the
+task's allocation cap, and a document's nodes are measured with the live heap wherever a script holds one of them,
+with the custom properties of its elements and the style attributes and sheets the style engine keeps parsed. A member that walks
+nodes counts each as a step of its task, selector queries through the matcher's meter, so a walk over a large document
+reads the clock as a script's own loop does; a layout a script forces is followed by the deadline check. A new member
+keeps to this: `Walk` and `Elements` for a subtree, `Heap.Step` in a loop over siblings, ancestors or a list,
+`ChargeCss` before CSS text is parsed. A member starts with 512 KiB of native stack left at least, and a layout from
+inside a script with 1 MiB, else the script gets a `RangeError`; a walk that recurses over elements stops at
+`WebLimits.MaxTreeDepth`, since scripts nest them deeper than the parser does.
+
+CSS animations and transitions run when the host sets `WebPageOptions.RunsAnimations`: `Update()` moves them to
+`IWebHost.Now`, at most sixty times a second, and fires `transitionrun`, `transitionstart`, `transitionend`, `transitioncancel`,
+`animationstart`, `animationiteration`, `animationend` and `animationcancel`; `NextWake` tells of the next frame and is null once
+nothing moves. An animation of colours, opacity, shadows or transforms paints again without a layout. A capture leaves the option
+off, or sets `PrefersReducedMotion`: a transition's change and the end of an animation that fills forwards then show at once,
+and no event is raised. A transition starts from what the page showed, so none starts before its first frame.
+
+Timers and animation frames run in `Update()`, against `IWebHost.Now`: the events queued and the timers due by then, in
+order of due time and of scheduling, then what a frame brings: `resize`, `scroll`, media queries that turned, and the
+animation frames asked for so far, then what observers measure. Each is a task with its microtask checkpoint. What they schedule waits for the next
+update, so a callback that reschedules itself with no delay cannot hold the page, and once an update's tasks have taken
+8 ms the rest wait too, so that the host paints and passes on input in between; nested timers and intervals are held to
+4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now while an event, an
+animation frame or an idle callback waits), or null, as it does once the page stopped updating.
+
+No script holds the page (D10):
+
+- A task ends after `ScriptLimits.TaskTimeout`; one dispatch is one task, whatever the number of its listeners.
+- The time of a layout that scripts made necessary is theirs too.
+- Scripts that ran for more than half of the last ten seconds have their timers and frames held to one task a second. Past
+  four fifths of it, or after three tasks ended by the deadline in ten seconds, they are stopped for good: links, fields,
+  scrolling and selection go on without them. Both are reported.
+- While a script runs, input the host dispatches and a load that finishes wait for its end, and `Update()` gives null: a
+  host whose message box runs a message loop, or that calls the page from `NavigationRequested`, cannot get into a running
+  script. Input waits for the page it was made on, and counts as the user's action from when it was made. The time in the
+  message box is not the script's. A page unloaded or disposed meanwhile is gone at once for its
+  script, and closed when the script ends.
+- An exception that is no script's, a fault of this library or of a host's callback, stops the page's scripts and is
+  reported as `InternalError: …`, with the exception's full text on the scripts' console, instead of reaching the host.
+
+### Events
+
+A trusted event goes from the window down to its target and back up, with `preventDefault`, `stopPropagation`, `once`,
+`passive` and handlers that return false; `dispatchEvent` and the constructors of the event interfaces (`Event`,
+`CustomEvent`, `MouseEvent`, `KeyboardEvent` and their kin) let a script make its own. `window.event` is the event being
+dispatched, for functions called without it. The page fires, in Chrome's order:
+
+- for the pointer: `pointerover`, `pointerenter`, `pointermove`, `pointerdown`, `pointerup`, `pointerleave`, `pointerout`
+  and the mouse events after each, `click`, `dblclick`, `contextmenu` (after the button is up, as on Windows), `wheel`;
+  `setPointerCapture` keeps them at one element while a button is down, which hears `gotpointercapture` before the next
+  of them and `lostpointercapture` when it ends. In a disabled control only the pointer events come, and an event whose target
+  a listener took out of the document goes to what held it;
+- for keys: `keydown` and `keyup`; a cancelled `keydown` types nothing and does nothing. Space clicks when it goes down;
+- for fields and forms: `input`, `change`, `submit`, `reset`, `select` after a script selected another part of a field's
+  text or the user a part that is not empty; a click toggles a checkbox before its listeners run, and
+  cancelling it toggles it back; Enter in a field clicks its form's submit button, but for a drop-down, which opens,
+  and a color or file field, which it clicks;
+- `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `beforetoggle` and `toggle` of a popover, `command`, `toggle` of a `details` that opened or
+  closed, or that markup, `innerHTML` or a clone made open; `scroll`, `resize`,
+  `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
+  `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
+
+Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `beforetoggle` and `toggle` of a dialog opened as one.
 
 ## Report
 
-`WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
+`IssueCount` changes when the page met another issue, so that a host knows when to read the report again. `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
 unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
-blocked network references, missing or refused files, scripts and event handler attributes not run, and limits
-reached. `Ignored` items are read and have no visible effect: transitions, `will-change`, vendor-prefixed duplicates,
+blocked network references, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
+errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print`. `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
-first in document order, then the style sheets', then layout's. `@font-face` files are not loaded: a network one is
+first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500
+characters, the first 256 different ones kept and the rest counted together), then the style sheets', then layout's. `@font-face` files are not loaded: a network one is
 reported blocked, a local one not supported, and the text falls back to the measurer's fonts.
+`scrollbar-width` is not supported: a text area keeps room for a scrollbar of 15 px, where Chrome keeps about 10 for `thin`
+and none for `none`.
+
+## Command
+
+`tests/Darkraise.Web.Command` builds `darkraise-webpage`, which loads a local page as a host does, on any system, and prints
+its boxes, its text, the page as Markdown, a script's value or the report. Its README has the options and exit codes. `tools/webview/layout_fuzz.mjs` compares its boxes with
+Chrome's on random documents (`src/Darkraise/Layout/README.md`, "Compared with Chrome").

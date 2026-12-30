@@ -15,8 +15,8 @@ public sealed class Direct2DSvgRasterizerTests : IDisposable
         </svg>
         """;
 
-    private readonly Direct2DSvgRasterizer _rasterizer = Direct2DSvgRasterizer.TryCreate()
-        ?? throw new InvalidOperationException("Direct2D has no SVG renderer on this host.");
+    private readonly Direct2DSvgRasterizer _rasterizer =
+        Direct2DSvgRasterizer.TryCreate() ?? throw new InvalidOperationException("Direct2D has no SVG renderer on this host.");
 
     public void Dispose() => _rasterizer.Dispose();
 
@@ -60,6 +60,31 @@ public sealed class Direct2DSvgRasterizerTests : IDisposable
 
         foreach (Task drawing in drawings)
             await Assert.ThrowsAsync<ObjectDisposedException>(() => drawing.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    // Direct2D reads and draws a document's elements inside each other, here on the stack a Windows program's threads have.
+    [Fact]
+    public void ADocumentAsDeepAsAPageMayNest_IsDrawn()
+    {
+        string svg =
+            "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'>"
+            + string.Concat(Enumerable.Repeat("<g opacity='0.999'>", 254))
+            + "<rect width='4' height='4' fill='#ff0000'/>"
+            + string.Concat(Enumerable.Repeat("</g>", 254))
+            + "</svg>";
+        byte[]? pixel = null;
+        var thread = new Thread(
+            () =>
+            {
+                using PixelBuffer pixels = Rasterize(svg, new SvgRasterRequest(new RectD(0, 0, 4, 4), 4, 4));
+                pixel = Pixel(pixels, 2, 2);
+            },
+            1536 * 1024
+        );
+        thread.Start();
+        thread.Join();
+
+        Assert.True(pixel is [0, 0, > 0, > 0], string.Join(' ', pixel ?? []));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using Darkraise.Css;
 using Darkraise.Layout.Painting;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
@@ -56,7 +57,9 @@ public sealed class WebFormFieldTests
             DisplayList frame = Assert.IsType<DisplayList>(page.Update());
             Assert.True(FieldItem(frame, page, "#c").IsChecked);
 
-            // Space toggles the focused checkbox back.
+            // The press on the disabled one took the focus away; Space toggles the focused checkbox back.
+            Assert.Null(page.FocusedElement);
+            Assert.True(page.FocusElement("#c"));
             Assert.True(Key(page, " "));
             Assert.False(Field(page, "#c").IsChecked);
         }
@@ -76,6 +79,125 @@ public sealed class WebFormFieldTests
             Click(page, At(page, "Nested", 2));
             Assert.True(Field(page, "#c").IsChecked);
             Assert.True(Field(page, "#d").IsChecked);
+        }
+    }
+
+    private const string LabelledField = "<div><label for=f>Name of person</label><input id=f value=field></div>";
+    private const string FieldInLabel = "<div><label>Name of person<input id=f value=field></label></div>";
+    private const string LabelledCheck = "<div><label for=f>Name of person</label><input type=checkbox id=f></div>";
+    private const string CheckInLabel = "<div><label>Name of person<input type=checkbox id=f></label></div>";
+    private const string UnselectableField =
+        "<div><label for=f style='user-select: none'>Name of person</label><input id=f value=field></div>";
+    private const string UnselectableCheck =
+        "<div><label for=f style='user-select: none'>Name of person</label><input type=checkbox id=f></div>";
+    private const string UnselectablePart =
+        "<div><label for=f><span style='user-select: none'>Name of person</span> tail</label><input type=checkbox id=f></div>";
+    private const string SelectablePart =
+        "<div><label for=f style='user-select: none'><span style='user-select: text'>Name of person</span></label><input type=checkbox id=f></div>";
+
+    // Measured in Chrome with real mouse events: a click that leaves text selected in the label does not focus the control,
+    // and a double click's still click it, so a checkbox changes twice.
+    [Theory]
+    [InlineData(LabelledField, 1, "", true, false)]
+    [InlineData(LabelledField, 2, "Name", false, false)]
+    [InlineData(LabelledField, 3, "Name of person", false, false)]
+    [InlineData(FieldInLabel, 1, "", true, false)]
+    [InlineData(FieldInLabel, 2, "Name", false, false)]
+    [InlineData(FieldInLabel, 3, "Name of person", false, false)]
+    [InlineData(LabelledCheck, 1, "", true, true)]
+    [InlineData(LabelledCheck, 2, "Name", false, false)]
+    [InlineData(LabelledCheck, 3, "Name of person", false, true)]
+    [InlineData(CheckInLabel, 2, "Name", false, false)]
+    [InlineData(UnselectableField, 2, "", true, false)]
+    [InlineData(UnselectableField, 3, "", true, false)]
+    [InlineData(UnselectableCheck, 2, "", true, false)]
+    [InlineData(UnselectableCheck, 3, "", true, true)]
+    [InlineData(UnselectablePart, 2, "", true, false)]
+    [InlineData(SelectablePart, 2, "Name", true, false)]
+    public void A_click_that_selects_text_of_a_label_leaves_the_focus(
+        string markup,
+        int clicks,
+        string selected,
+        bool focused,
+        bool isChecked
+    )
+    {
+        (WebPage page, _) = Open(Base + markup);
+        using (page)
+        {
+            Clicks(page, At(page, "Name", 2), clicks);
+            Assert.Equal(selected, page.SelectedText);
+            Assert.Equal(focused ? "f" : null, page.FocusedElement?.Id);
+            Assert.Equal(isChecked, Field(page, "#f").IsChecked);
+        }
+    }
+
+    // As in Chrome: one click that selects, by a drag or with Shift, does nothing to the control.
+    [Theory]
+    [InlineData(LabelledField, false)]
+    [InlineData(FieldInLabel, false)]
+    [InlineData(LabelledCheck, true)]
+    [InlineData(CheckInLabel, true)]
+    public void A_drag_or_a_Shift_click_that_selects_text_of_a_label_does_not_click_its_control(string markup, bool checks)
+    {
+        (WebPage page, _) = Open(Base + "<p>alpha beta</p>" + markup);
+        using (page)
+        {
+            Drag(page, At(page, "Name", 0), At(page, "Name of", 4));
+            Expect("Name", focused: null, isChecked: false);
+
+            Click(page, At(page, "alpha", 8));
+            Click(page, At(page, "Name", 2), modifiers: WebModifiers.Shift);
+            Expect("ta\nNa", focused: null, isChecked: false);
+
+            // A plain click ends the selection, and is one on the control as ever; so is a drag that comes back.
+            Click(page, At(page, "Name", 2));
+            Expect("", focused: "f", checks);
+            Down(page, At(page, "Name", 0));
+            Move(page, At(page, "Name", 3), WebPointerButton.Primary);
+            Move(page, At(page, "Name", 0), WebPointerButton.Primary);
+            Up(page, At(page, "Name", 0));
+            Expect("", focused: "f", isChecked: false);
+        }
+
+        void Expect(string selected, string? focused, bool isChecked)
+        {
+            Assert.Equal(selected, page.SelectedText);
+            Assert.Equal(focused, page.FocusedElement?.Id);
+            Assert.Equal(isChecked, Field(page, "#f").IsChecked);
+        }
+    }
+
+    // As in Chrome: what the user acts on in a label keeps the click, and so does text one click selects.
+    [Theory]
+    [InlineData("<details open><summary>more</summary><span id=i>inner</span></details>", false)]
+    [InlineData("<video controls id=i width=300 height=100></video>", false)]
+    [InlineData("<video id=i width=300 height=100></video>", true)]
+    [InlineData("<span id=i style='user-select: all'>check me</span>", false)]
+    public void A_click_in_a_label_may_be_none_on_its_control(string content, bool isChecked)
+    {
+        (WebPage page, _) = Open(Base + $"<label>name {content}<input type=checkbox id=f></label>");
+        using (page)
+        {
+            Click(page, "#i");
+            Assert.Equal(isChecked, Field(page, "#f").IsChecked);
+        }
+    }
+
+    // As in Chrome: a selection elsewhere stays when the label's text cannot be selected, and the control is clicked.
+    [Theory]
+    [InlineData(UnselectableCheck)]
+    [InlineData(UnselectablePart)]
+    public void A_click_on_a_labels_unselectable_text_activates_its_control_beside_a_selection(string markup)
+    {
+        (WebPage page, _) = Open(Base + "<p>alpha beta</p>" + markup);
+        using (page)
+        {
+            Clicks(page, At(page, "alpha", 7), 2);
+            Click(page, At(page, "Name", 2));
+            Assert.Equal("beta", page.SelectedText);
+            Assert.Equal("f", page.FocusedElement?.Id);
+            Assert.True(Field(page, "#f").IsChecked);
         }
     }
 
@@ -168,6 +290,64 @@ public sealed class WebFormFieldTests
         }
     }
 
+    // Chrome 150 has a 16 pixel thumb inside the control, whatever the control's height.
+    [Fact]
+    public void A_range_follows_the_centre_of_its_thumb_and_a_press_on_it_changes_nothing()
+    {
+        (WebPage page, _) = Open(Base + "<input type=range id=r value=0 style='width: 200px; height: 8px; margin: 20px 0'>");
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            float y = Box(page, "#r").Y + 4;
+            foreach (float x in new[] { 1f, 15, 12 })
+                Click(page, (x, y - 7));
+            Assert.Empty(events);
+            foreach (
+                (float x, string value) in new[] { (20f, "7"), (50, "23"), (100, "50"), (150, "77"), (180, "93"), (195, "100") }
+            )
+            {
+                Click(page, (x, y));
+                Assert.Equal(value, Field(page, "#r").Value);
+                page.Update();
+            }
+            events.Clear();
+            Down(page, (195, y));
+            Move(page, (185, y), WebPointerButton.Primary);
+            Up(page, (185, y));
+            Assert.Equal("96", Field(page, "#r").Value);
+            Assert.Equal(["input r", "change r"], events);
+        }
+    }
+
+    [Fact]
+    public void A_transform_moves_the_places_of_its_fields()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<style>input, select, textarea { margin: 0; border: 0; padding: 0; font: inherit; width: 200px }</style>"
+                + "<div style='transform: translate(40px, 30px)'><input type=range id=r style='height: 20px'>"
+                + "<input id=t value=abcdefgh><textarea id=a rows=3>first line\nsecond</textarea>"
+                + "<select id=s size=3><option>one<option>two<option>three</select></div>"
+        );
+        using (page)
+        {
+            Click(page, (190, 40));
+            Assert.Equal("77", Field(page, "#r").Value);
+            Click(page, Moved("abcdefgh", 5));
+            Assert.Equal(5, Field(page, "#t").SelectionStart);
+            Click(page, Moved("second", 3));
+            Assert.Equal(14, Field(page, "#a").SelectionStart);
+            Click(page, Moved("three", 1));
+            Assert.Equal("three", Field(page, "#s").Value);
+        }
+
+        (float X, float Y) Moved(string text, int index)
+        {
+            (float x, float y) = At(page, text, index);
+            return (x + 40, y + 30);
+        }
+    }
+
     [Fact]
     public void Typing_edits_a_focused_text_field_and_change_fires_when_it_loses_focus()
     {
@@ -190,8 +370,8 @@ public sealed class WebFormFieldTests
             Key(page, "Delete");
             Assert.Equal("", field.Value);
             page.DispatchTextInput("q");
-            // Space and arrows belong to the field, not to page scrolling.
-            Assert.True(Key(page, " "));
+            // Arrows belong to the field, not to page scrolling.
+            Assert.True(Key(page, "ArrowDown"));
             Key(page, "Tab");
             Assert.False(field.IsFocused);
 
@@ -245,6 +425,72 @@ public sealed class WebFormFieldTests
     }
 
     [Fact]
+    public void Setting_a_range_is_a_whole_edit()
+    {
+        (WebPage page, _) = Open(Base + "<input id=r type=range min=0 max=100 step=10 value=50>");
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            page.SetFieldValue(Field(page, "#r"), "32");
+            page.SetFieldValue(Field(page, "#r"), "30");
+            Assert.Equal(("30", "input r, change r"), (Field(page, "#r").Value, string.Join(", ", events)));
+        }
+    }
+
+    // UX-3a: the host shows the options; a page taller than the view shows that Space does not scroll it.
+    [Fact]
+    public void A_click_enter_space_and_alt_down_ask_the_host_for_a_select_s_options()
+    {
+        var host = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base
+                + "<label id=l for=s>Size</label><select id=s><option>A<option>B</select><select id=off disabled><option>A</select>"
+                + "<p id=text>Some text</p><div style='height: 3000px'></div>",
+            Options(host)
+        );
+        using (page)
+        {
+            Click(page, "#s");
+            foreach (string key in new[] { "Enter", " " })
+                Assert.True(Key(page, key));
+            Assert.True(Key(page, "ArrowDown", WebModifiers.Alt));
+            Assert.Equal(Enumerable.Repeat("options s True", 4), host.Calls);
+            host.Calls.Clear();
+
+            page.DispatchKey(new WebKeyEvent(" ") { IsRepeat = true });
+            Click(page, "#l");
+            Click(page, "#off");
+            Drag(page, At(page, "Some text", 0), Centre(page, "#s"));
+            page.Update();
+            Assert.Empty(host.Calls);
+            Assert.Equal((0f, "A"), (page.Frame!.ScrollY, Field(page, "#s").Value));
+        }
+    }
+
+    [Theory]
+    [InlineData("keydown")]
+    [InlineData("mousedown")]
+    [InlineData("pointerdown")]
+    public void A_script_can_keep_a_select_s_options_shut(string type)
+    {
+        var host = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base
+                + "<select id=s><option>A<option>B</select><script>document.querySelector('select').addEventListener('"
+                + type
+                + "', e => e.preventDefault());</script>",
+            Options(host)
+        );
+        using (page)
+        {
+            Assert.True(page.FocusElement("#s"));
+            Assert.True(Key(page, "Enter"));
+            Click(page, "#s");
+            Assert.Equal(["options s True"], host.Calls);
+        }
+    }
+
+    [Fact]
     public void A_select_chooses_by_index_or_by_arrows_when_focused()
     {
         (WebPage page, _) = Open(Base + "<select id=s><option>A<option>B<option disabled>X<option>C</select>");
@@ -261,6 +507,39 @@ public sealed class WebFormFieldTests
             Assert.Equal("C", select.Value);
             Assert.Equal(["input s", "change s", "input s", "change s", "input s", "change s"], events);
             Assert.Throws<ArgumentOutOfRangeException>(() => page.SetSelectedIndex(select, 4));
+        }
+    }
+
+    private const string Berries =
+        "<option>Apple<option>Banana<option disabled>Blackberry<option>Blueberry<option>Cherry<option>Date<option>bl 2<option disabled>End";
+
+    // The options after each key as Chrome 150 chooses them; '|' lets more than a second pass.
+    [Theory]
+    [InlineData("<select id=s>", "End Home ArrowRight ArrowLeft", "bl 2,Apple,Banana,Apple")]
+    [InlineData("<select id=s>", "PageDown PageDown PageUp PageUp", "Blueberry,bl 2,Blueberry,Apple")]
+    [InlineData("<select id=s>", "b l | B L U | c", "Banana,Blueberry,bl 2,bl 2,Blueberry,Cherry")]
+    [InlineData("<select id=s>", "b b b b | q", "Banana,Blueberry,bl 2,Banana,Banana")]
+    [InlineData("<select id=s>", "b l Space 2", "Banana,Blueberry,bl 2,bl 2")]
+    [InlineData("<select id=s size=4>", "Home PageDown PageDown PageUp PageUp", "Apple,Blueberry,bl 2,Blueberry,Apple")]
+    [InlineData("<select id=s size=3>", "Home PageDown PageUp c", "Apple,Banana,Apple,Cherry")]
+    public void A_focused_select_moves_by_keys_and_by_its_labels_first_letters(string select, string keys, string expected)
+    {
+        (WebPage page, ManualWebHost host) = Open(Base + select + Berries + "</select>");
+        using (page)
+        {
+            Assert.True(page.FocusElement("#s"));
+            var values = new List<string>();
+            foreach (string key in keys.Split(' '))
+            {
+                if (key == "|")
+                {
+                    host.Advance(TimeSpan.FromSeconds(1.1));
+                    continue;
+                }
+                Assert.True(Key(page, key == "Space" ? " " : key));
+                values.Add(Field(page, "#s").Value);
+            }
+            Assert.Equal(expected, string.Join(',', values));
         }
     }
 
@@ -295,6 +574,25 @@ public sealed class WebFormFieldTests
             Key(page, "Home");
             Assert.Equal("Ant", list.Value);
             Assert.Equal(12, events.Count);
+        }
+    }
+
+    [Fact]
+    public void A_list_box_that_takes_several_paints_each_chosen_option()
+    {
+        (WebPage page, _) = Open(
+            Base + "<select id=s multiple size=3><option selected>Ant<option>Bee<option selected>Cat</select>"
+        );
+        using (page)
+        {
+            var select = Element(page, "#s");
+            // The first is the box's own background.
+            IEnumerable<FillItem> Rows() => page.Frame!.Items.OfType<FillItem>().Where(item => item.Element == select).Skip(1);
+            Assert.Equal(2, Rows().Count());
+            Click(page, At(page, "Bee", 1));
+            page.Update();
+            Assert.Equal(1, SelectedRow(page));
+            Assert.Single(Rows());
         }
     }
 
@@ -391,8 +689,9 @@ public sealed class WebFormFieldTests
         using (page)
         {
             Click(page, "#go");
-            Assert.Contains(page.Report.Items, row =>
-                row.Kind == PageIssueKind.Html && row.Message == "Form submission is not supported: the form was not sent."
+            Assert.Contains(
+                page.Report.Items,
+                row => row.Kind == PageIssueKind.Html && row.Message == "Form submission is not supported: the form was not sent."
             );
         }
     }
@@ -415,4 +714,115 @@ public sealed class WebFormFieldTests
 
     private static bool[] Checked(WebPage page, params string[] selectors) =>
         [.. selectors.Select(selector => Field(page, selector).IsChecked)];
+
+    [Theory]
+    [InlineData("<input id=t maxlength=4>", "abcdefg", "abcd")]
+    [InlineData("<input id=t maxlength=4 value=abcdef>", "x", "abcdef")]
+    [InlineData("<input id=t maxlength=2>", "a\U0001F600", "a")]
+    [InlineData("<textarea id=t maxlength=3></textarea>", "ab\ncd", "ab\n")]
+    [InlineData("<input id=t type=number maxlength=1>", "a1b2.5e-3x", "12.5e-3")]
+    [InlineData("<input id=t maxlength=-1>", "abc", "abc")]
+    public void A_user_s_text_is_held_to_what_the_field_takes(string field, string text, string expected)
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + field, Options(editor));
+        using (page)
+        {
+            Click(page, "#t");
+            Assert.True(page.DispatchTextInput(text));
+            Assert.Equal(expected, Field(page, "#t").Value);
+        }
+        (page, _) = Open(Base + field, Options(editor));
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            editor.Calls.Clear();
+            FormFieldState state = Field(page, "#t");
+            string before = state.Value;
+            page.SetFieldValue(state, before + text, caret: before.Length + text.Length);
+            page.Update();
+            Assert.Equal((expected, expected.Length), (state.Value, state.SelectionStart));
+            // The editor shows what was left out until it is given the value.
+            Assert.Equal(expected == before + text ? 0 : 1, editor.Calls.Count);
+        }
+    }
+
+    [Fact]
+    public void Text_left_out_in_the_middle_leaves_the_caret_before_what_follows()
+    {
+        (WebPage page, _) = Open(Base + "<input id=t maxlength=5 value=abcd>");
+        using (page)
+        {
+            FormFieldState field = Field(page, "#t");
+            page.SetFieldValue(field, "abXYZcd", caret: 5);
+            Assert.Equal(("abXcd", 3), (field.Value, field.SelectionStart));
+            // Text already too long can still be made shorter.
+            field.SetText("abcdefgh");
+            page.SetFieldValue(field, "abcdegh", caret: 5);
+            Assert.Equal("abcdegh", field.Value);
+        }
+    }
+
+    // As Chrome 150 steps them, with one input and one change for each.
+    [Theory]
+    [InlineData("value=5 min=1 max=6", "ArrowUp ArrowUp", "6")]
+    [InlineData("", "ArrowDown", "-1")]
+    [InlineData("step=0.1 value=0.1", "ArrowUp ArrowUp", "0.3")]
+    [InlineData("step=2 value=3.4", "ArrowUp", "5.4")]
+    [InlineData("min=0 step=4 value=5", "ArrowDown", "4")]
+    [InlineData("max=-3", "ArrowUp", "-3")]
+    [InlineData("min=3 max=1", "ArrowUp", "")]
+    [InlineData("value=1 step=1e-28 max=79228162514264337593543950335", "ArrowUp", "1.0000000000000000000000000001")]
+    [InlineData("value=79228162514264337593543950335", "ArrowUp", "79228162514264337593543950335")]
+    [InlineData("value=5 readonly", "ArrowUp", "5")]
+    public void Arrows_step_a_number_field(string attributes, string keys, string expected)
+    {
+        (WebPage page, _) = Open(Base + $"<input id=t type=number {attributes}>");
+        using (page)
+        {
+            string before = Field(page, "#t").Value;
+            List<string> events = RecordEvents(page);
+            Click(page, "#t");
+            foreach (string key in keys.Split(' '))
+                Assert.True(Key(page, key));
+            Assert.Equal(expected, Field(page, "#t").Value);
+            Assert.Equal(expected != before, events is ["input t", "change t", ..]);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<script></script>")]
+    public void Details_of_one_name_open_one_at_a_time(string script)
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<details name=f open id=d1><summary id=s1>1</summary></details><details name=f open id=d2><summary id=s2>2</summary></details>"
+                + "<details name=g open id=d3><summary>3</summary></details><details open id=d4><summary>4</summary></details>"
+                + "<details open id=d5><summary>5</summary></details>"
+                + script
+        );
+        using (page)
+        {
+            Assert.Equal("d1 d3 d4 d5", OpenDetails(page));
+            Click(page, "#s2");
+            Assert.Equal("d2 d3 d4 d5", OpenDetails(page));
+        }
+    }
+
+    private static string OpenDetails(WebPage page) =>
+        string.Join(' ', page.Document!.QuerySelectorAll("details[open]").Select(details => details.Id));
+
+    // As browsers read a file with Windows line endings.
+    [Fact]
+    public void Line_endings_are_line_feeds()
+    {
+        (WebPage page, _) = Open(
+            "<textarea id=a>\r\none\r\ntwo\rthree</textarea><pre id=p>\r\na\r\nb</pre><div id=d></div>"
+                + "<script>d.innerHTML = '<pre>\\r\\nx\\r\\ny</pre>'; var seen = JSON.stringify([a.value, p.textContent, d.textContent])</script>"
+        );
+        using (page)
+            Assert.Equal("""["one\ntwo\nthree","a\nb","x\ny"]""", page.Dom!.Engine.Evaluate("seen").Value.ToString());
+    }
 }

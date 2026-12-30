@@ -1,0 +1,29 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  cod("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {} ;
+
+}  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.innerHTML = `${icon}<span class="pick" id="pick-${icon}"></span>`;
+    fieldset.appendChild(legend);
+
+  -->onst row = dreateElem"variant";
+      label.innerHTML = `
+        <input type="radio" name="${icon}" value="${v}">
+        <span class="tile">
+          <spanicon}"></span>`;
+    fieldset.appendChild(legend);
+
+  -->onst row = document.createElement("div");ss="tile">
+          <span class="frame"> {
+    form.reset();
+    render();
+  });
+
+  render();

@@ -155,25 +155,31 @@ public static class ResetProbe
                 );
             }
 
-            await WithTableAsync(server, "probe_handler_table", "CREATE TABLE probe_handler_table (a INT)", null, async () =>
-                {
-                    MySqlConnection handler = await RunOnNewAsync(
-                            server,
-                            null,
-                            ["HANDLER probe_handler_table OPEN"],
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false);
-                    await using (handler.ConfigureAwait(false))
+            await WithTableAsync(
+                    server,
+                    "probe_handler_table",
+                    "CREATE TABLE probe_handler_table (a INT)",
+                    null,
+                    async () =>
                     {
-                        Finding(server, $"untracked HANDLER OPEN on a regular table: {Describe(handler)}");
-                        Check.True(
-                            !StateChanged(handler),
-                            $"HANDLER OPEN on a regular table carries no state-change entry: {Describe(handler)}"
-                        );
-                        await RunAsync(handler, "HANDLER probe_handler_table CLOSE", cancellationToken).ConfigureAwait(false);
+                        MySqlConnection handler = await RunOnNewAsync(
+                                server,
+                                null,
+                                ["HANDLER probe_handler_table OPEN"],
+                                cancellationToken
+                            )
+                            .ConfigureAwait(false);
+                        await using (handler.ConfigureAwait(false))
+                        {
+                            Finding(server, $"untracked HANDLER OPEN on a regular table: {Describe(handler)}");
+                            Check.True(
+                                !StateChanged(handler),
+                                $"HANDLER OPEN on a regular table carries no state-change entry: {Describe(handler)}"
+                            );
+                            await RunAsync(handler, "HANDLER probe_handler_table CLOSE", cancellationToken).ConfigureAwait(false);
+                        }
                     }
-                })
+                )
                 .ConfigureAwait(false);
 
             MySqlConnection role = await RunOnNewAsync(server, "role_user", ["SET ROLE darkraise_extra"], cancellationToken)
@@ -469,29 +475,39 @@ public static class ResetProbe
     )
     {
         ArgumentNullException.ThrowIfNull(server);
-        await WithTableAsync(server, "probe_rows", "CREATE TABLE probe_rows (a INT)", null, async () =>
-            {
-                foreach (string statement in CallerTransactionStatements)
+        await WithTableAsync(
+                server,
+                "probe_rows",
+                "CREATE TABLE probe_rows (a INT)",
+                null,
+                async () =>
                 {
-                    MySqlConnection connection = await OpenAsync(server, null, cancellationToken).ConfigureAwait(false);
-                    await using (connection.ConfigureAwait(false))
+                    foreach (string statement in CallerTransactionStatements)
                     {
-                        await connection
-                            .SendRawForTestAsync(Raw(Query("SET autocommit=0"), Query("START TRANSACTION")), cancellationToken)
-                            .ConfigureAwait(false);
-                        await RunAsync(connection, "INSERT INTO probe_rows VALUES (1)", cancellationToken).ConfigureAwait(false);
-                        string before = Describe(connection);
-                        await RunAsync(connection, statement, cancellationToken).ConfigureAwait(false);
-                        Finding(
-                            server,
-                            $"the caller's {statement} inside a driver transaction: before {before}; after {Describe(connection)}"
-                        );
-                        await connection
-                            .SendRawForTestAsync(Raw(Query("ROLLBACK"), Query("SET autocommit=1")), cancellationToken)
-                            .ConfigureAwait(false);
+                        MySqlConnection connection = await OpenAsync(server, null, cancellationToken).ConfigureAwait(false);
+                        await using (connection.ConfigureAwait(false))
+                        {
+                            await connection
+                                .SendRawForTestAsync(
+                                    Raw(Query("SET autocommit=0"), Query("START TRANSACTION")),
+                                    cancellationToken
+                                )
+                                .ConfigureAwait(false);
+                            await RunAsync(connection, "INSERT INTO probe_rows VALUES (1)", cancellationToken)
+                                .ConfigureAwait(false);
+                            string before = Describe(connection);
+                            await RunAsync(connection, statement, cancellationToken).ConfigureAwait(false);
+                            Finding(
+                                server,
+                                $"the caller's {statement} inside a driver transaction: before {before}; after {Describe(connection)}"
+                            );
+                            await connection
+                                .SendRawForTestAsync(Raw(Query("ROLLBACK"), Query("SET autocommit=1")), cancellationToken)
+                                .ConfigureAwait(false);
+                        }
                     }
                 }
-            })
+            )
             .ConfigureAwait(false);
     }
 

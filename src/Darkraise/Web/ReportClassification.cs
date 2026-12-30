@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Css.Cascade;
 using Darkraise.Layout;
 using Darkraise.Text.Html.Parsing;
@@ -11,9 +12,11 @@ namespace Darkraise.Web;
 /// </summary>
 internal static class ReportClassification
 {
-    internal const string ScriptNotRun = "Scripts do not run (scripting is not supported yet).";
-    internal const string ModuleNotRun = "Module scripts do not run.";
-    internal const string HandlerNotRun = "Event handler attributes do not run (scripting is not supported yet).";
+    internal const string ScriptNotRun = "Scripts do not run (the host turned them off).";
+    internal const string ModuleNotRun = "A module script's file is not loaded, so it does not run.";
+    internal const string UnclosedNotRun = "A script without its end tag does not run: </script> is missing.";
+    internal const string FormNotSent = "Form submission is not supported: the form was not sent.";
+    internal const string TimerCodeNotRun = "Timer code given as a string does not run (eval is not supported).";
 
     // Elements the renderer leaves out (the plan's out-of-scope list): each is drawn as an empty box or not at all.
     internal static readonly IReadOnlySet<string> UnsupportedElements = new HashSet<string>(StringComparer.Ordinal)
@@ -65,9 +68,13 @@ internal static class ReportClassification
                 PageIssueKind.Limit,
                 $"A style sheet reached its limit ({subject}): the rest is left out."
             ),
+            CssIssueKind.StyleSize => (
+                PageIssueKind.Limit,
+                "The page's styles take more memory than they may: the elements left are not shown."
+            ),
             CssIssueKind.SheetNotLoaded => (
                 PageIssueKind.Css,
-                $"Style sheet {subject} not loaded: an import cycle, too deep, or a layer() or supports() condition."
+                $"Style sheet {subject} not loaded: an import cycle, or too deep."
             ),
             CssIssueKind.InvalidVariable => (PageIssueKind.Css, $"Variable {subject} could not be substituted."),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
@@ -86,7 +93,7 @@ internal static class ReportClassification
             ),
             LayoutIssueKind.LayoutBudget => (
                 PageIssueKind.Limit,
-                "Layout reached its budget: flex and grid items are laid out without measuring them first."
+                "Layout reached its budget: flex and grid items are laid out without measuring them first, and boxes beside floats keep the width of their first try."
             ),
             LayoutIssueKind.TableColumns => (
                 PageIssueKind.Limit,
@@ -96,17 +103,35 @@ internal static class ReportClassification
                 PageIssueKind.Limit,
                 "The page's tables have too many spanned cells: the rest span one row and column."
             ),
-            LayoutIssueKind.BackgroundImage => (
+            LayoutIssueKind.MaskElement => (
                 PageIssueKind.Css,
-                $"Background image url({WebReference.Shown(subject)}) is not shown: background images are not supported yet."
-            ),
-            LayoutIssueKind.BackgroundClipText => (
-                PageIssueKind.Css,
-                "background-clip: text is not supported yet: the text is drawn in the background's average colour."
+                "An SVG mask element is not applied to an HTML element: it is shown without its mask."
             ),
             LayoutIssueKind.GradientStops => (
                 PageIssueKind.Limit,
-                $"A gradient has more than {LayoutLimits.MaxGradientStops:N0} colour stops: the rest are left out."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"A gradient has more than {LayoutLimits.MaxGradientStops:N0} colour stops: the rest are left out."
+                )
+            ),
+            LayoutIssueKind.ContentSize => (
+                PageIssueKind.Limit,
+                "The page has more boxes and text than are laid out at once: the rest is not shown."
+            ),
+            LayoutIssueKind.LineSize => (
+                PageIssueKind.Limit,
+                "The page has more lines than are laid out at once: the rest of its text is not broken into lines."
+            ),
+            LayoutIssueKind.DisplaySize => (
+                PageIssueKind.Limit,
+                "The page draws more than one frame may hold: the rest is not drawn."
+            ),
+            LayoutIssueKind.ContainerPasses => (
+                PageIssueKind.Limit,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The page's containers changed size after {LayoutLimits.MaxContainerPasses} layouts: the styles of the last one stand."
+                )
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
@@ -122,6 +147,9 @@ internal static class ReportClassification
         if (limits.HasFlag(HtmlParseLimits.Attributes))
             yield return "An element has more attributes than the parser keeps: the rest are dropped.";
     }
+
+    internal static string HandlerNotRun(string attribute) =>
+        $"Event handler attribute {WebReference.Shown(attribute)} does not run: its event is not supported.";
 
     internal static string UnsupportedElement(string name) => $"Unsupported element <{name}> is not shown.";
 

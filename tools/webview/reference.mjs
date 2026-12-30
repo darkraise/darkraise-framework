@@ -137,11 +137,12 @@ export function decodePng(buf) {
 
 // LCD text is off: its colour fringes depend on the machine's display settings (Windows Chrome has them, Linux Chrome does
 // not), and alone they differ from grayscale text by up to 2.4 % of a frame.
-async function launchChrome(chromePath, profile) {
+// Large pictures are decoded before the frame that shows them: otherwise a screenshot can show their boxes empty.
+export async function launchChrome(chromePath, profile) {
   const flags = [
     "--headless=new", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--host-resolver-rules=MAP * ~NOTFOUND", "--force-color-profile=srgb", "--no-first-run",
-    "--no-default-browser-check", "--disable-lcd-text", "--disable-background-networking", "--disable-extensions", "--mute-audio",
+    "--no-default-browser-check", "--disable-lcd-text", "--disable-checker-imaging", "--disable-background-networking", "--disable-extensions", "--mute-audio",
     "--disable-features=Translate,MediaRouter,OptimizationHints", "--lang=en-US",
   ];
   if (process.getuid?.() === 0) flags.push("--no-sandbox");
@@ -159,7 +160,7 @@ async function launchChrome(chromePath, profile) {
   return { chrome, url };
 }
 
-class Cdp {
+export class Cdp {
   constructor(ws) {
     this.ws = ws;
     this.next = 1;
@@ -282,6 +283,14 @@ const COLLECT = `(() => {
   return { elements, probes, checks, text: text.join('\\n'), scroll: [round(scrollX), round(scrollY)], title: document.title };
 })()`;
 
+// A variant's own probes: points that show what its steps change, from the top left of an element's border box.
+const probesOf = (probes) => `(${JSON.stringify(probes)}).map(({ selector, at }) => {
+  const el = document.querySelector(selector);
+  if (!el) throw new Error('no element matches the probe ' + selector);
+  const r = el.getBoundingClientRect();
+  return { path: selector + ' at ' + at.join(', '), x: r.left + at[0], y: r.top + at[1] };
+})`;
+
 const KEYS = {
   Escape: { code: "Escape", keyCode: 27 }, Enter: { code: "Enter", keyCode: 13, text: "\r" }, Tab: { code: "Tab", keyCode: 9 },
   ArrowLeft: { code: "ArrowLeft", keyCode: 37 }, ArrowUp: { code: "ArrowUp", keyCode: 38 },
@@ -296,10 +305,11 @@ function keyOf(name) {
   if ([...name].length !== 1) throw new Error(`unknown key ${JSON.stringify(name)}`);
   const upper = name.toUpperCase();
   const code = /[A-Z]/.test(upper) ? `Key${upper}` : /[0-9]/.test(name) ? `Digit${name}` : "";
-  return { key: name, code, keyCode: upper.charCodeAt(0), text: name };
+  // Only a letter's or a digit's character code is its key's: "." has Delete's (46).
+  return { key: name, code, keyCode: code ? upper.charCodeAt(0) : 0, text: name };
 }
 
-class Tab {
+export class Tab {
   constructor(cdp, sessionId) { this.cdp = cdp; this.sessionId = sessionId; }
   send(method, params) { return this.cdp.send(method, params, this.sessionId); }
 
@@ -381,7 +391,7 @@ class Tab {
 }
 
 // The box font for every element, and scrolling made instant (D3 treats scroll-behavior as instant).
-const FONT_SHEET = () => {
+export const FONT_SHEET = () => {
   const data = readFileSync(FONT).toString("base64");
   return `@font-face { font-family: WebBox; src: url(data:font/ttf;base64,${data}) format("truetype"); }
 *, *::before, *::after, *::marker, *::placeholder { font-family: WebBox !important; }
@@ -422,6 +432,7 @@ async function capture(cdp, page, variant, fontSheet, covered, version, screensh
     }
 
     const state = await tab.evaluate(COLLECT);
+    if (variant.probes) state.probes.push(...(await tab.evaluate(probesOf(variant.probes))));
     const outside = [...new Set([...state.text].filter((ch) => /\S/.test(ch) && !covered(ch.codePointAt(0))))];
     if (outside.length > 0) {
       throw new Error(`text outside the box font: ${outside.map((c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")).join(" ")}`);

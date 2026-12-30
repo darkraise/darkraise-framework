@@ -159,95 +159,115 @@ public class BannerSpreadTests
     {
         var banner = Spread(LongMessage);
         banner.Dismissible = true;
-        WithTooltips(banner, 420, () =>
-        {
-            banner.OnMouseMove(60, 20);
-            Assert.Same(banner, banner.MessageTooltipForTest?.Target);
-            Assert.Equal(LongMessage, banner.MessageTooltipForTest!.Text);
+        WithTooltips(
+            banner,
+            420,
+            () =>
+            {
+                banner.OnMouseMove(60, 20);
+                Assert.Same(banner, banner.MessageTooltipForTest?.Target);
+                Assert.Equal(LongMessage, banner.MessageTooltipForTest!.Text);
 
-            banner.OnMouseMove(banner.Action!.X + 5, 20);
-            Assert.Null(banner.MessageTooltipForTest.Target);
+                banner.OnMouseMove(banner.Action!.X + 5, 20);
+                Assert.Null(banner.MessageTooltipForTest.Target);
 
-            banner.OnMouseMove(60, 20);
-            Assert.NotNull(banner.MessageTooltipForTest.Target);
-            banner.OnMouseMove(420 - CloseLeftInset + 5, 20);
-            Assert.Null(banner.MessageTooltipForTest.Target);
-        });
+                banner.OnMouseMove(60, 20);
+                Assert.NotNull(banner.MessageTooltipForTest.Target);
+                banner.OnMouseMove(420 - CloseLeftInset + 5, 20);
+                Assert.Null(banner.MessageTooltipForTest.Target);
+            }
+        );
     }
 
     [Fact]
     public void AMessageShownWhole_OrCentered_OffersNoTooltip()
     {
         var banner = Spread(LongMessage);
-        WithTooltips(banner, 1200, () =>
-        {
-            banner.OnMouseMove(60, 20);
-            Assert.Null(banner.MessageTooltipForTest);
+        WithTooltips(
+            banner,
+            1200,
+            () =>
+            {
+                banner.OnMouseMove(60, 20);
+                Assert.Null(banner.MessageTooltipForTest);
 
-            banner.Arrangement = Banner.BannerArrangement.Centered;
-            Render(banner, 420);
-            banner.OnMouseMove(60, 20);
-            Assert.Null(banner.MessageTooltipForTest);
-        });
+                banner.Arrangement = Banner.BannerArrangement.Centered;
+                Render(banner, 420);
+                banner.OnMouseMove(60, 20);
+                Assert.Null(banner.MessageTooltipForTest);
+            }
+        );
     }
 
     [Fact]
     public void AResizeOrANewText_UnderARestingPointer_UpdatesTheTooltipOnTheNextPaint()
     {
         var banner = Spread(LongMessage);
-        WithTooltips(banner, 1200, () =>
-        {
-            banner.OnMouseMove(60, 20);
-            Render(banner, 420);
-            Assert.Equal(LongMessage, banner.MessageTooltipForTest?.Text);
-            Assert.Same(banner, banner.MessageTooltipForTest!.Target);
+        WithTooltips(
+            banner,
+            1200,
+            () =>
+            {
+                banner.OnMouseMove(60, 20);
+                Render(banner, 420);
+                Assert.Equal(LongMessage, banner.MessageTooltipForTest?.Text);
+                Assert.Same(banner, banner.MessageTooltipForTest!.Target);
 
-            banner.Text = "Still " + LongMessage;
-            Render(banner, 420);
-            Assert.Same(banner, banner.MessageTooltipForTest.Target);
-            Assert.Equal("Still " + LongMessage, banner.MessageTooltipForTest.Text);
+                banner.Text = "Still " + LongMessage;
+                Render(banner, 420);
+                Assert.Same(banner, banner.MessageTooltipForTest.Target);
+                Assert.Equal("Still " + LongMessage, banner.MessageTooltipForTest.Text);
 
-            Render(banner, 1200);
-            Assert.Null(banner.MessageTooltipForTest.Target);
-        });
+                Render(banner, 1200);
+                Assert.Null(banner.MessageTooltipForTest.Target);
+            }
+        );
     }
 
     [Fact]
     public void LeavingOrDisablingTheBanner_DetachesTheTooltip()
     {
         var banner = Spread(LongMessage);
-        WithTooltips(banner, 420, () =>
-        {
-            banner.OnMouseMove(60, 20);
-            Assert.NotNull(banner.MessageTooltipForTest?.Target);
-            banner.OnMouseLeave();
-            Assert.Null(banner.MessageTooltipForTest!.Target);
+        WithTooltips(
+            banner,
+            420,
+            () =>
+            {
+                banner.OnMouseMove(60, 20);
+                Assert.NotNull(banner.MessageTooltipForTest?.Target);
+                banner.OnMouseLeave();
+                Assert.Null(banner.MessageTooltipForTest!.Target);
 
-            banner.OnMouseMove(60, 20);
-            Assert.NotNull(banner.MessageTooltipForTest.Target);
-            banner.Enabled = false;
-            Assert.Null(banner.MessageTooltipForTest.Target);
+                banner.OnMouseMove(60, 20);
+                Assert.NotNull(banner.MessageTooltipForTest.Target);
+                banner.Enabled = false;
+                Assert.Null(banner.MessageTooltipForTest.Target);
 
-            // A disabled control hears no leave, so the place the pointer had is not kept for when it is enabled.
-            banner.OnMouseMove(60, 20);
-            banner.Enabled = true;
-            Render(banner, 420);
-            Assert.Null(banner.MessageTooltipForTest.Target);
-        });
+                // A disabled control hears no leave, so the place the pointer had is not kept for when it is enabled.
+                banner.OnMouseMove(60, 20);
+                banner.Enabled = true;
+                Render(banner, 420);
+                Assert.Null(banner.MessageTooltipForTest.Target);
+            }
+        );
     }
 
     [Fact]
     public void Disposing_ReleasesTheTooltip()
     {
         var banner = Spread(LongMessage);
-        WithTooltips(banner, 420, () =>
-        {
-            banner.OnMouseMove(60, 20);
-            var tooltip = banner.MessageTooltipForTest!;
-            banner.Dispose();
-            Assert.Null(tooltip.Target);
-            Assert.Null(banner.MessageTooltipForTest);
-        });
+        WithTooltips(
+            banner,
+            420,
+            () =>
+            {
+                banner.OnMouseMove(60, 20);
+                var tooltip = banner.MessageTooltipForTest!;
+                banner.Dispose();
+                Assert.Null(tooltip.Target);
+                Assert.Null(banner.MessageTooltipForTest);
+            }
+        );
     }
 
     [Fact]

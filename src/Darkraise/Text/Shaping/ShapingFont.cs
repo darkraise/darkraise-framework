@@ -40,7 +40,8 @@ public sealed class ShapingFont
         TableReader gdef = Sanitize("GDEF", warnings, GlyphDefinitionTable.Sanitize, cancellationToken);
         Gsub = Build("GSUB", warnings, () => LayoutTable.Create(gsub)) ?? LayoutTable.Empty;
         Gpos = Build("GPOS", warnings, () => LayoutTable.Create(gpos)) ?? LayoutTable.Empty;
-        Gdef = Build("GDEF", warnings, () => GlyphDefinitionTable.Create(gdef, gsub.Length, gpos.Length))
+        Gdef =
+            Build("GDEF", warnings, () => GlyphDefinitionTable.Create(gdef, gsub.Length, gpos.Length))
             ?? GlyphDefinitionTable.Empty;
         Kern = KernTable.Load(
             Face.TryGetTable("kern", out ReadOnlyMemory<byte> kern) ? kern : default,

@@ -359,8 +359,9 @@ public class ImageInspectorTests
 
         inspector.Backdrop = ImageBackdrop.Black;
 
-        Assert.Contains(Paint(inspector).Rects, r =>
-            r is { Op: "FillRectangle", X: 0f, Y: 0f, W: 200f, H: 200f } && r.Color == Color.Black
+        Assert.Contains(
+            Paint(inspector).Rects,
+            r => r is { Op: "FillRectangle", X: 0f, Y: 0f, W: 200f, H: 200f } && r.Color == Color.Black
         );
     }
 

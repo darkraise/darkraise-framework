@@ -241,8 +241,10 @@ public class MenuImageTests
     [InlineData(256)]
     public void A_large_icon_shrinks_by_averaging_not_by_skipping(int source)
     {
-        var icon = TestIcons.Colour(source, source, (x, _) =>
-            x % 2 == 0 ? new Color(0, 0, 0, 255) : new Color(255, 255, 255, 255)
+        var icon = TestIcons.Colour(
+            source,
+            source,
+            (x, _) => x % 2 == 0 ? new Color(0, 0, 0, 255) : new Color(255, 255, 255, 255)
         );
 
         var surface = Paint(PainterOf(icon));

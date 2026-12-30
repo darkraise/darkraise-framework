@@ -322,8 +322,9 @@ public static class SkinTransfer
     // The skinned primitives a model draws with one skin, indexed: only primitives the skin deforms have weights to give.
     private static ModelSurface SkinnedSurface(Model source, int sourceSkin, int joints)
     {
-        ModelSurface surface = ModelGeometry.Surface(source, node =>
-            EditTools.ValidSkin(source, source.Nodes[node]) == sourceSkin
+        ModelSurface surface = ModelGeometry.Surface(
+            source,
+            node => EditTools.ValidSkin(source, source.Nodes[node]) == sourceSkin
         );
         var skinned = new List<SurfaceSource>();
         var geometry = new List<SurfaceGeometry>();
@@ -489,8 +490,10 @@ public static class SkinTransfer
         }
 
         if (primitive.Normals.Length == count)
-            edit.Normals = Map(primitive.Normals, normalMove, (value, matrix) =>
-                EditTools.SafeNormalize(Vector3.TransformNormal(value, matrix), value)
+            edit.Normals = Map(
+                primitive.Normals,
+                normalMove,
+                (value, matrix) => EditTools.SafeNormalize(Vector3.TransformNormal(value, matrix), value)
             );
         if (primitive.Tangents.Length == count)
         {

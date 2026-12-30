@@ -49,8 +49,11 @@ public sealed class ImagePreviewProviderTests : IDisposable
     [Fact]
     public void CreatePreview_ImageThatFits_KeepsEveryPixel_Premultiplied()
     {
-        AssetEntry entry = _folder.WritePng("a.png", 2, 1, (x, _) =>
-            x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)128)
+        AssetEntry entry = _folder.WritePng(
+            "a.png",
+            2,
+            1,
+            (x, _) => x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)128)
         );
 
         using PixelBuffer preview = _provider.CreatePreview(entry, 64);
@@ -62,13 +65,45 @@ public sealed class ImagePreviewProviderTests : IDisposable
     public void CreatePreview_Downscaled_AveragesPremultipliedColour()
     {
         // Straight-alpha averaging would bleed the transparent pixels' green into the result.
-        AssetEntry entry = _folder.WritePng("a.png", 2, 2, (x, _) =>
-            x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)0)
+        AssetEntry entry = _folder.WritePng(
+            "a.png",
+            2,
+            2,
+            (x, _) => x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)0)
         );
 
         using PixelBuffer preview = _provider.CreatePreview(entry, 1);
 
         Assert.Equal<byte>([0, 0, 128, 128], preview.GetRow(0, 0).ToArray());
+    }
+
+    // TIFF previews through the portable codec: its straight alpha arrives premultiplied.
+    [Fact]
+    public void CreatePreview_Tiff_KeepsEveryPixel_Premultiplied()
+    {
+        AssetEntry entry = _folder.WriteImage(
+            "a.tif",
+            "tiff",
+            2,
+            1,
+            (x, _) => x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)128)
+        );
+
+        using PixelBuffer preview = _provider.CreatePreview(entry, 64);
+
+        Assert.Equal<byte>([0, 0, 255, 255, 0, 128, 0, 128], preview.GetRow(0, 0)[..8].ToArray());
+    }
+
+    // A CIELab TIFF reaches the preview through the sRGB the codec offers beside Lab: white, black, and the gray of L* 50.2.
+    [Fact]
+    public void CreatePreview_LabTiff_IsConvertedToSRgb()
+    {
+        AssetEntry entry = _folder.Write("lab.tif", AssetFolder.Tiff(1, 8, [255, 0, 0, 0, 0, 0, 128, 0, 0]), AssetKind.Image);
+
+        using PixelBuffer preview = _provider.CreatePreview(entry, 64);
+
+        Assert.Equal((3, 1), (preview.Width, preview.Height));
+        Assert.Equal<byte>([255, 255, 255, 255, 0, 0, 0, 255, 119, 119, 119, 255], preview.GetRow(0, 0)[..12].ToArray());
     }
 
     [Theory]

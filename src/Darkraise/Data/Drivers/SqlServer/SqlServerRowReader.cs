@@ -268,7 +268,8 @@ internal sealed class SqlServerRowReader : RowReader
         }
 
         Collation collation = column.Collation ?? default;
-        Encoding encoding = Collations.Encoding(collation)
+        Encoding encoding =
+            Collations.Encoding(collation)
             ?? throw new InvalidCastException(
                 $"Column {ColumnName(ordinal)} ({Codecs.Describe(column)}) has collation {Describe(collation)}, whose code page the driver does not decode."
             );

@@ -167,8 +167,9 @@ public sealed class CommitGraphAvatarLookTests : IDisposable
             var letters = Assert.Single(ctx.Texts, text => text.Text == pair);
             var (width, height) = (0f, 0f);
 
-            D2DOffscreenHarness.Render(8, real =>
-                (width, height) = real.MeasureText(pair, letters.FontFamily, letters.FontSize, letters.FontStyle)
+            D2DOffscreenHarness.Render(
+                8,
+                real => (width, height) = real.MeasureText(pair, letters.FontFamily, letters.FontSize, letters.FontStyle)
             );
 
             Assert.True(width > 0f && width <= tile, $"{width} px of letters at {letters.FontSize} in a {tile} px tile");

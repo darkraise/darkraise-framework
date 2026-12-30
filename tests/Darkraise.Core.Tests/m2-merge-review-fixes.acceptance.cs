@@ -851,8 +851,9 @@ public sealed class M2MergeReviewAcceptanceJobExecutorTests : IDisposable
         await run.WaitAsync(M2MergeReviewSupport.Bound);
 
         Assert.Single(_logger.Warnings, warning => warning.StartsWith($"Job {job.Id} lost its claim", StringComparison.Ordinal));
-        Assert.DoesNotContain(_logger.Entries, entry =>
-            entry.Level == LogLevel.Error && entry.Message.StartsWith($"Job {job.Id} failed", StringComparison.Ordinal)
+        Assert.DoesNotContain(
+            _logger.Entries,
+            entry => entry.Level == LogLevel.Error && entry.Message.StartsWith($"Job {job.Id} failed", StringComparison.Ordinal)
         );
     }
 }
@@ -1625,13 +1626,17 @@ public sealed class M2MergeReviewAcceptanceDependencyInjectionTests
         Tracked? built = null;
         using var entered = new ManualResetEventSlim();
         using var gate = new ManualResetEventSlim();
-        Register(container, lifetime, _ =>
-        {
-            built = new Tracked();
-            entered.Set();
-            gate.Wait(TimeSpan.FromSeconds(10));
-            return built;
-        });
+        Register(
+            container,
+            lifetime,
+            _ =>
+            {
+                built = new Tracked();
+                entered.Set();
+                gate.Wait(TimeSpan.FromSeconds(10));
+                return built;
+            }
+        );
         var scope = lifetime == "singleton" ? null : (ServiceScope)container.CreateScope();
         IServiceResolver resolver = scope is null ? container : scope;
         Exception? failure = null;
@@ -1839,9 +1844,11 @@ public sealed class M2MergeReviewAcceptanceNetTests
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetNewProxyAsync());
 
-            Assert.Contains(logger.Messages, message =>
-                message.Contains(name, StringComparison.Ordinal)
-                && message.Contains("only 0.0.0.0 hosts", StringComparison.Ordinal)
+            Assert.Contains(
+                logger.Messages,
+                message =>
+                    message.Contains(name, StringComparison.Ordinal)
+                    && message.Contains("only 0.0.0.0 hosts", StringComparison.Ordinal)
             );
         }
         finally

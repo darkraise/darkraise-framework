@@ -911,11 +911,7 @@ public static class BulkStatements
             .ConfigureAwait(false);
 
         decimal shift = 1000m;
-        await UpdatedAsync(
-                oracle,
-                "a FromSql root that rewrites a column supplies the set value's operand",
-                bank =>
-                    (
+        await UpdatedAsync(oracle, "a FromSql root that rewrites a column supplies the set value's operand", bank => (
                         mysql
                             ? bank.Accounts.FromSql(
                                 $"""
@@ -929,13 +925,7 @@ public static class BulkStatements
                                 FROM "Accounts"
                                 """
                             )
-                    )
-                        .Where(a => a.Status == frozen)
-                        .ExecuteUpdateAsync(set => set.SetProperty(a => a.Balance, a => a.Balance * rate), cancellation),
-                cold,
-                (a, row) => row with { Balance = (a.Balance + shift) * rate },
-                cancellation
-            )
+                    ).Where(a => a.Status == frozen).ExecuteUpdateAsync(set => set.SetProperty(a => a.Balance, a => a.Balance * rate), cancellation), cold, (a, row) => row with { Balance = (a.Balance + shift) * rate }, cancellation)
             .ConfigureAwait(false);
         await UpdatedAsync(
                 oracle,

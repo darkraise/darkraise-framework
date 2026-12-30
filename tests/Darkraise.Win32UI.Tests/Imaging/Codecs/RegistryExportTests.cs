@@ -126,7 +126,13 @@ public sealed class RegistryExportTests
             ImageInfo after = engine.Codecs.Identify(written, cancellationToken: Ct);
             if (policy == MetadataPolicy.Preserve)
             {
-                Assert.Equal(1, ExifOrientation(Assert.IsType<byte[]>(after.Exif)));
+                // The source's EXIF holds only its orientation, stamped 1 on export. A TIFF keeps orientation in its own
+                // directory and writes no tag for 1, so its file has no EXIF block left.
+                Assert.Equal(1, after.Orientation);
+                if (target == "jpeg")
+                    Assert.Equal(1, ExifOrientation(Assert.IsType<byte[]>(after.Exif)));
+                else
+                    Assert.Null(after.Exif);
                 // WIC may reserialise the XMP packet on write (Task 19 ruling), so its marker stands for the packet.
                 Assert.Contains(
                     XmpMarker(before.Xmp!),

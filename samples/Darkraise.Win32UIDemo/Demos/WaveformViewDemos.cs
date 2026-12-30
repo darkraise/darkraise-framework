@@ -14,13 +14,16 @@ internal static class WaveformViewDemos
 {
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry("WaveformView", IconKind.AudioWaveform, () =>
-            Page(
-                "WaveformView",
-                "Shows an audio file's waveform and plays it through an AudioPlayer. A click or a drag seeks on release; "
-                    + "Space plays or pauses, Left and Right move five seconds, Home and End go to either end.",
-                new WaveformViewPage()
-            )
+        yield return new Entry(
+            "WaveformView",
+            IconKind.AudioWaveform,
+            () =>
+                Page(
+                    "WaveformView",
+                    "Shows an audio file's waveform and plays it through an AudioPlayer. A click or a drag seeks on release; "
+                        + "Space plays or pauses, Left and Right move five seconds, Home and End go to either end.",
+                    new WaveformViewPage()
+                )
         );
     }
 

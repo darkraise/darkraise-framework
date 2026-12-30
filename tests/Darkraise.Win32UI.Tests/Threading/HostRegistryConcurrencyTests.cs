@@ -355,11 +355,14 @@ public sealed class HostRegistryConcurrencyTests
     public void A_popover_opening_on_one_thread_closes_its_own_threads_popovers_and_leaves_another_threads_open()
     {
         ProbePopover? other = null;
-        RunOnThreads(1, _ =>
-        {
-            other = new ProbePopover(dismissOthers: false);
-            other.OpenOnStackForTest();
-        });
+        RunOnThreads(
+            1,
+            _ =>
+            {
+                other = new ProbePopover(dismissOthers: false);
+                other.OpenOnStackForTest();
+            }
+        );
         var own = new ProbePopover(dismissOthers: false);
         own.OpenOnStackForTest();
         var opener = new ProbePopover(dismissOthers: true);
@@ -577,23 +580,26 @@ public sealed class HostRegistryConcurrencyTests
     private static void RunWritersAndReaders(int readers, Action<int> writer, Action reader)
     {
         int writersLeft = Threads;
-        RunOnThreads(Threads + readers, t =>
-        {
-            if (t >= Threads)
+        RunOnThreads(
+            Threads + readers,
+            t =>
             {
-                do reader();
-                while (Volatile.Read(ref writersLeft) > 0);
-                return;
+                if (t >= Threads)
+                {
+                    do reader();
+                    while (Volatile.Read(ref writersLeft) > 0);
+                    return;
+                }
+                try
+                {
+                    writer(t);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref writersLeft);
+                }
             }
-            try
-            {
-                writer(t);
-            }
-            finally
-            {
-                Interlocked.Decrement(ref writersLeft);
-            }
-        });
+        );
     }
 
     // Every thread waits on one barrier, so the bodies overlap; the first failure is rethrown on the test thread.

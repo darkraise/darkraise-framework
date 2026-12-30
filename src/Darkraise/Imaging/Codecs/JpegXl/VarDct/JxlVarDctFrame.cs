@@ -68,7 +68,8 @@ internal sealed class JxlVarDctFrame
             throw new MalformedFileException("A JPEG XL frame's LF frame does not have one sample per block.");
         }
 
-        Dc = dcFrame
+        Dc =
+            dcFrame
             ??
             [
                 budget.Allocate<float>(blocks, "DC plane"),
@@ -310,8 +311,12 @@ internal sealed class JxlVarDctFrame
             return;
         }
 
-        var smoothed = JxlDcDequant.Smooth(Quantizer.MulDc, Dc, XBlocks, YBlocks, count =>
-            _budget.Allocate<float>(count, "DC plane")
+        var smoothed = JxlDcDequant.Smooth(
+            Quantizer.MulDc,
+            Dc,
+            XBlocks,
+            YBlocks,
+            count => _budget.Allocate<float>(count, "DC plane")
         );
         if (!ReferenceEquals(smoothed, Dc))
         {

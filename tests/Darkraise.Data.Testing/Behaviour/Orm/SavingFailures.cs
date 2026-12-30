@@ -252,7 +252,8 @@ public static class SavingFailures
             )
             .ConfigureAwait(false);
         await using var context = new VersionedContext(scope.Options<VersionedContext>());
-        Versioned first = await context.Versioned.FindAsync([1], cancellation).ConfigureAwait(false)
+        Versioned first =
+            await context.Versioned.FindAsync([1], cancellation).ConfigureAwait(false)
             ?? throw new BehaviourFailedException("row 1 is not found");
         uint original = first.Version;
         first.Label = "b";

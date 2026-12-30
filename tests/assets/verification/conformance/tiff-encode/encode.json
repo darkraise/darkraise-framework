@@ -1,0 +1,937 @@
+{
+  "schemaVersion": 1,
+  "format": "tiff-encode",
+  "reference": {
+    "library": "libtiff",
+    "version": "LIBTIFF, Version 4.7.1; libjpeg-turbo 3.1.4.1; zlib 1.3.1",
+    "compiler": "n/a",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "dotnet": "10.0.10"
+  },
+  "sources": [
+    {
+      "name": "alpha",
+      "file": "sources/alpha.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "gray",
+      "file": "sources/gray.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "gray-alpha",
+      "file": "sources/gray-alpha.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "photo",
+      "file": "sources/photo.pam",
+      "width": 64,
+      "height": 48
+    },
+    {
+      "name": "size-1x1",
+      "file": "sources/size-1x1.pam",
+      "width": 1,
+      "height": 1
+    },
+    {
+      "name": "size-33x65",
+      "file": "sources/size-33x65.pam",
+      "width": 33,
+      "height": 65
+    },
+    {
+      "name": "size-7x3",
+      "file": "sources/size-7x3.pam",
+      "width": 7,
+      "height": 3
+    },
+    {
+      "name": "strips",
+      "file": "sources/strips.pam",
+      "width": 256,
+      "height": 257
+    },
+    {
+      "name": "wide",
+      "file": "sources/wide.pam",
+      "width": 9,
+      "height": 5
+    }
+  ],
+  "cases": [
+    {
+      "id": "alpha-bgra8-lzw",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "2b49c190e4c62ac73b977d71879c0349aa8cb6f3b65b4c7db288cbbb6174909b",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "alpha-bgra8-none",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "6d87cb6a30033f1d2ef1c0911374c15b42304bffdfa0ee05fcfa2edb2e194806",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "alpha-bgra8-packbits",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "adefa37866037e51db3a86425c67cf19a91375befe65a9499b3e16d3c5c12955",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "alpha-bgra8-zip",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "de97cacbdc525278cb9333e21a184c5fd7daab96932947750955cab112e030ec",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "alpha-rgba8-lzw",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "2b49c190e4c62ac73b977d71879c0349aa8cb6f3b65b4c7db288cbbb6174909b",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "alpha-rgba8-none",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "6d87cb6a30033f1d2ef1c0911374c15b42304bffdfa0ee05fcfa2edb2e194806",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "alpha-rgba8-packbits",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "adefa37866037e51db3a86425c67cf19a91375befe65a9499b3e16d3c5c12955",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "alpha-rgba8-zip",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "de97cacbdc525278cb9333e21a184c5fd7daab96932947750955cab112e030ec",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-grayalpha8-lzw",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "6ed2b14b1c1d5ce5c65a5a409cf59899837dcc16e9e51e6a2a872bcf8ed92f98",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-grayalpha8-none",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "04730a607ac17585868e6a381612ec8eb6f9ecabae5b73ab820e38069824a7c0",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-grayalpha8-packbits",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "6770d0daa6b07b8e73ff1617fcec6d60945c2e04a26977fc7ab69f8ffa906906",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "gray-alpha-grayalpha8-zip",
+      "sources": [
+        "gray-alpha"
+      ],
+      "frameFormat": "GrayAlpha8",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "b0ae6ec1f5da8b73d043a0f33c2291ced64dcca16a8d970d5d8948c1b7d9133a",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "gray-gray8-lzw",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "891f8432daf6df14a1c425ad47cddb7aeae1232e7e42849d81cbe497a30a3f16",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "gray-gray8-none",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "a8e9aa9a705e1147cad3a401fa3e47f90c274847ac03000672391e075075006d",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "gray-gray8-packbits",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "7786aab86b4af30538dba96041147fcc89106bc033d6de295357e631a1d825fb",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "gray-gray8-zip",
+      "sources": [
+        "gray"
+      ],
+      "frameFormat": "Gray8",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "15161300393c15c74155aec6a7ac894e0e7904a98debb4f5984024af19227dc2",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb8-lzw",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "5e3f037a1f4be98faabe35f636ba3361a928e166261126f0cf73edef8016a616",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb8-lzw-icc",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "579af4e1249067e3bffe70cc6fc4f65776f95caaeecae9ef0492496c605e5dae",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb8-none",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "a8293031bb374494881e6cf76ecf6dd7cea1d6c9e8c36a026464d2ef80c7c74a",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb8-packbits",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "3567b54933be8a9e0abb6c9cb498d9c11d6887606d9bc55e2d098281d42aec1a",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb8-zip",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "03551d7105624049035de193f5ed7d34f28ba8deadd259157608f79a27ec0675",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb8-zip-icc",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "03551d7105624049035de193f5ed7d34f28ba8deadd259157608f79a27ec0675",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-rgb8-lzw",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "829182b8e44d74ce6e62e585f0fcc28feb8ac5896f808b17cf7c02fb73a678ea",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-rgb8-none",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "5ef7e9b42d7fe7f5d785fbf76b0ba8f28b115e19079c3a9e10b4e52a1aac9bd5",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-rgb8-packbits",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "2eb40ea2f317f2b641c1ef6595a08d5d9e972717dfde322391b4b9f70e76d73d",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-rgb8-zip",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "3868e6cf40f6348bb69cfcaa8ef07703ece2b41db963726c4ae54b5b26f60778",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-rgb8-lzw",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "52e925fedf8aaff84d89715c0eac529b5ee9b6902ce7dc2e41dc8433a566efe0",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-rgb8-none",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "8781093eaf12acc208a6994d3c639f11ff948375e706cfaa07ae3f4700039dab",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-rgb8-packbits",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "051a9ce4c59f4488102598a7dee4bb4cd764d7b93c6888e1bfb94a8bb1aa8d93",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-rgb8-zip",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "9077eeba5f64209d4046d2a42daa344f7eb7325ed127d747294e73f75892fa50",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-rgb8-lzw",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "03b375fa4204170130c9153642886b555a168bdfa07a812d307adae4880e72f6",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-rgb8-none",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "6ad7fc9fc1ea6877d647d5c5b8305cfe4bd7dd89d42085891b891f27ec8a49bd",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-rgb8-packbits",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "d8385ca3ba328c004c95c45ab510d77f1d318b31b4990ff92eb340664e24dd11",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-rgb8-zip",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "0793f1c89e1d9c73f7981793b17337965cf31f8ff26683d76dc96d8323dca627",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "strips-rgba16-lzw",
+      "sources": [
+        "strips"
+      ],
+      "frameFormat": "Rgba16",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "b0e6cc247b72a49e4645b4e9a380b10234f2add5253cdd1944a91dbbbd7e6ac4",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "strips-rgba16-none",
+      "sources": [
+        "strips"
+      ],
+      "frameFormat": "Rgba16",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "81895b8252f77471f582cde005f46bc039883aa23bb1c551c9a6aee9a75047e0",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "strips-rgba16-packbits",
+      "sources": [
+        "strips"
+      ],
+      "frameFormat": "Rgba16",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "29336c1c3fa0a8d2c57d6fe1749a7e8ec1dafa706b21e920cf168889c00b1531",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "strips-rgba16-zip",
+      "sources": [
+        "strips"
+      ],
+      "frameFormat": "Rgba16",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "bdda3eb5f39cdc6488590c80935aec8dfdbbde708b088d6df104f02b80942623",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "strips-rgba8-lzw",
+      "sources": [
+        "strips"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "b4fa1309882ea04e695d5e9fe4f3faec1cf48866ab5cdb7991c31b6971e85dbb",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "strips-rgba8-none",
+      "sources": [
+        "strips"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "06ac71c8248f43f4018ed30d5704e433589c3f5f5be2e15a51620741d9d80657",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "strips-rgba8-packbits",
+      "sources": [
+        "strips"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "d45485ec54feff146143f6cc2da058dd75c5f4a83420bba654594af0e19698b3",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "strips-rgba8-zip",
+      "sources": [
+        "strips"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "7e3e3daf0485d3ee87ce27c02a0031a6c398f71f539f1a2c38a9cde9da4e2d27",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "wide-bgra16-lzw",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Bgra16",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "fcc1a613d2bb7f0972012db540998d71fda72fa8d2f9d1a17e625b12ec4be7ea",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-bgra16-none",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Bgra16",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "f29b32c3d4b26c612a13ffc0e3edc7b432ae148dc5195e9472f18998c8cbc7f8",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-bgra16-packbits",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Bgra16",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "6ef0be9637d4cad0bd27373b91be350f785165211d886d9f58f3be1a388ef3c8",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-bgra16-zip",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Bgra16",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "d98c8ad5c7279956a27026f28f0b52b99dd33f87a06b45d0fb99d3dae9764fc0",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "wide-gray16-lzw",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Gray16",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "b087f076d9cfd6a7c89cf2a60d8c49aac9172d9ca845baafd55a23f621a61930",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-gray16-none",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Gray16",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "dd259407e530b0545ea157a3ca9eb45e78e6932e9a423f1e90aedfeceda38843",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-gray16-packbits",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Gray16",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "e069b6c5c020e3f83289f221b3e744dc4387c67a4ea8fc18ab7b7b7422799fec",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-gray16-zip",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Gray16",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "c13a8443ffd2f89b43bf12605d52fe447c4bb539b300ad02f783855e5d990f1b",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "wide-grayalpha16-lzw",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "GrayAlpha16",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "b2bf342820854e5f780ae8e13a716338f7dfe15eb038923b13fde26f35acaad8",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-grayalpha16-none",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "GrayAlpha16",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "3710033774ba2714cc28352f0afad1a64b259183b2f4440c440bb24d9fd18d90",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-grayalpha16-packbits",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "GrayAlpha16",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "3d42b1f344762b260d9f14b4273202778c366eb62781181d5bdd7e00f38baaf3",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-grayalpha16-zip",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "GrayAlpha16",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "cfe875cf46590d86045eeab8fa1b7d847023e4e701966e85804b41ef05c1e4d6",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "wide-rgb16-lzw",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Rgb16",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "a3ac6eab7910562d68e0d4ceab77e7d9b960fb8cfb4425bab7f966162af19591",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-rgb16-none",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Rgb16",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "6488d562c7db13d87aff3a0d6b12d7d59ddf9459639176146799638bc9c650ca",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-rgb16-packbits",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Rgb16",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "c71b7fc579d9ff86994e1b00974e432d94dd5b7b20bc0cf6bd7d1071218c7beb",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-rgb16-zip",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Rgb16",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "9c1a44bf63a32e915c5d06a124fd76b4032c8747306578088a2a45540ceba8e0",
+      "hashMode": "inflated",
+      "exact": true
+    },
+    {
+      "id": "wide-rgba16-lzw",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Rgba16",
+      "options": {
+        "compression": "Lzw"
+      },
+      "icc": null,
+      "sha256": "fcc1a613d2bb7f0972012db540998d71fda72fa8d2f9d1a17e625b12ec4be7ea",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-rgba16-none",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Rgba16",
+      "options": {
+        "compression": "None"
+      },
+      "icc": null,
+      "sha256": "f29b32c3d4b26c612a13ffc0e3edc7b432ae148dc5195e9472f18998c8cbc7f8",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-rgba16-packbits",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Rgba16",
+      "options": {
+        "compression": "PackBits"
+      },
+      "icc": null,
+      "sha256": "6ef0be9637d4cad0bd27373b91be350f785165211d886d9f58f3be1a388ef3c8",
+      "hashMode": "file",
+      "exact": true
+    },
+    {
+      "id": "wide-rgba16-zip",
+      "sources": [
+        "wide"
+      ],
+      "frameFormat": "Rgba16",
+      "options": {
+        "compression": "Zip"
+      },
+      "icc": null,
+      "sha256": "d98c8ad5c7279956a27026f28f0b52b99dd33f87a06b45d0fb99d3dae9764fc0",
+      "hashMode": "inflated",
+      "exact": true
+    }
+  ]
+}

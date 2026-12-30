@@ -48,9 +48,11 @@ public class ScenesProjectTests
         var granted = typeof(Window)
             .Assembly.GetCustomAttributes<InternalsVisibleToAttribute>()
             .Select(grant => grant.AssemblyName);
-        Assert.DoesNotContain(granted, name =>
-            name.StartsWith("win32ui-scenes", StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith("Darkraise.Win32UI.Scenes", StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain(
+            granted,
+            name =>
+                name.StartsWith("win32ui-scenes", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("Darkraise.Win32UI.Scenes", StringComparison.OrdinalIgnoreCase)
         );
 
         var project = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Darkraise.Win32UI/Darkraise.Win32UI.csproj"));

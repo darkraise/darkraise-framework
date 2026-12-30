@@ -1,0 +1,19 @@
+3 12 12 2.5 1 -1 1024 0.5 -2
+1 NaN 2 anull aundefined 2x
+0.30000000000000004 0.3333333333333333 1e+21 1e-7 123456789012345680000 0.000001 0 Infinity -Infinity NaN
+5e-324 1.7976931348623157e+308 9007199254740992 9007199254740992 Infinity 100 100 31 15 5
+0 42 16 1000 NaN -Infinity NaN 0 NaN 1
+true false true true true false false false
+true true true false false false true true
+true false true true true
+1 7 6 -6 -2147483648 4294967295 -4 15 5 1 -1
+number string boolean undefined object object function
+undefined function undefined undefined
+true false true true false true
+5 6 7 7 5 5
+8 number
+41 3 3 41 42 41
+true false true false true true
+2 0 x null d 0 5
+3 y n
+a2bcnullundefined [object Object] x 0

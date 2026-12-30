@@ -31,6 +31,8 @@ internal enum TablePart : byte
     RowGroup,
     Row,
     Cell,
+    Column,
+    ColumnGroup,
 }
 
 /// <summary>Edges of a box in CSS pixels: margins, borders or padding.</summary>
@@ -40,6 +42,24 @@ internal readonly record struct BoxEdges(float Top, float Right, float Bottom, f
 
     internal float Vertical => Top + Bottom;
 }
+
+// Which of a box's edges its static position is for: the box then lies after the point, around it or before it.
+internal enum StaticEdge : byte
+{
+    Start,
+    Center,
+    End,
+}
+
+// justify-self of a block in a block container: the edge it is put at, whether it then stays inside the container, and whether
+// an auto width is its content's or, whatever a ratio makes of the height, the container's.
+internal readonly record struct Justification(StaticEdge Edge, bool IsSafe, bool FitsContent, bool Stretches = false);
+
+/// <summary>
+/// One axis of a grid as laid out: each track's size, the index of the template's first track (implicit ones may come
+/// before it) and how often an auto repetition repeated.
+/// </summary>
+internal sealed record UsedTracks(float[] Sizes, int First, int Repetitions);
 
 /// <summary>A rectangle in CSS pixels.</summary>
 internal readonly record struct LayoutRect(float X, float Y, float Width, float Height)
@@ -56,6 +76,12 @@ internal readonly record struct LayoutRect(float X, float Y, float Width, float 
         float top = Math.Min(Y, other.Y);
         return new(left, top, Math.Max(Right, other.Right) - left, Math.Max(Bottom, other.Bottom) - top);
     }
+
+    // As Chrome joins the parts of an element's box: one without a width or a height adds nothing.
+    internal LayoutRect UnionShown(LayoutRect other) =>
+        Width <= 0 || Height <= 0 ? other
+        : other.Width <= 0 || other.Height <= 0 ? this
+        : Union(other);
 }
 
 /// <summary>
@@ -68,16 +94,32 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 {
     internal BoxKind Kind { get; } = kind;
 
-    internal ComputedStyle Style { get; } = style;
+    // A restyle that moves nothing gives a box its new one (StyleRebinding).
+    internal ComputedStyle Style { get; set; } = style;
 
     // The element the box is for; null for an anonymous box, a text box and generated content.
     internal HtmlElement? Element { get; } = element;
 
+    // The element the pointer hits on a box that is none of its element's own (a dialog's backdrop).
+    internal HtmlElement? HitElement { get; init; }
+
     // A text box's DOM node; null for generated text.
     internal HtmlNode? Node { get; init; }
 
+    // The element whose ::before or ::after a generated text box is; null for any other box.
+    internal HtmlElement? Origin { get; init; }
+
+    // The element whose style, or whose pseudo-element's, a box with no Element, Node or Origin takes; null where that is its
+    // parent's.
+    internal HtmlElement? StyledBy { get; init; }
+
+    internal string? Pseudo { get; init; }
+
     // An anonymous block: its non-inherited properties take their initial values.
     internal bool IsAnonymous { get; init; }
+
+    // An anonymous block after a block in flow: its first line is not the first one of the element.
+    internal bool FollowsBlock { get; init; }
 
     internal string Text { get; init; } = "";
 
@@ -89,8 +131,20 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A replaced element or form field: sized by its natural size and CSS, with no children.
     internal ReplacedKind Replaced { get; init; }
 
+    // A button or a button input: its content is centred in its height.
+    internal bool IsButton { get; init; }
+
+    // A form control: as a block too, an auto width is that of its content.
+    internal bool FitsContent => IsButton || Element is { LocalName: "input" };
+
     // position: absolute or fixed: out of flow, placed once the flow is laid out (Positioning).
-    internal bool IsOutOfFlow { get; init; }
+    internal bool IsOutOfFlow { get; set; }
+
+    // A box floated to a side of its block formatting context: out of the flow of blocks and lines, which make room for it.
+    internal bool IsFloat { get; set; }
+
+    // Whether a float is anywhere inside the box.
+    internal bool HoldsFloats { get; set; }
 
     // Where an out-of-flow box's margin box would start in the flow: relative to the border box of the block
     // container whose layout met it, as X and Y are.
@@ -98,9 +152,35 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal float StaticY { get; set; }
 
+    // The edges that position is for: other than the start only in a flex or grid container, whose alignment places it.
+    internal StaticEdge StaticEdgeX { get; private set; }
+
+    internal StaticEdge StaticEdgeY { get; private set; }
+
+    // The static position of a child aligned in a rectangle of its container.
+    internal void SetStaticPosition(LayoutRect area, StaticEdge x, StaticEdge y)
+    {
+        (StaticX, StaticY) = (area.X + At(x, area.Width), area.Y + At(y, area.Height));
+        (StaticEdgeX, StaticEdgeY) = (x, y);
+
+        float At(StaticEdge edge, float size) =>
+            edge switch
+            {
+                StaticEdge.Center => new LayoutUnits(Style).Part(size, 2),
+                StaticEdge.End => size,
+                _ => 0,
+            };
+    }
+
     // An out-of-flow box's containing block (Positioning); null for the initial containing block, or for a fixed box the
     // viewport.
     internal LayoutBox? ContainingBlock { get; set; }
+
+    // A positioned box's used top, right, bottom and left (Positioning); null for a static or a sticky box.
+    internal BoxEdges? Insets { get; set; }
+
+    // A grid container's used columns and rows (GridLayout); null for any other box.
+    internal (UsedTracks Columns, UsedTracks Rows)? Tracks { get; set; }
 
     // overflow other than visible and clip, on a box that is not the root's or the body's whose overflow the viewport
     // takes (CSS Overflow 3 §3.3), and not replaced.
@@ -126,14 +206,18 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A table's rows, cells and columns (TableLayout), built with the box tree; null for any other box.
     internal TableGrid? Table { get; set; }
 
-    // A table's or a cell's border widths in the collapsing border model: half of each collapsed edge (TableLayout).
+    // A table's or a cell's border widths in the collapsing border model: half of each collapsed edge, which the table
+    // paints (TableLayout).
     internal BoxEdges? CollapsedBorder { get; set; }
-
-    // The border each side of a collapsing table or cell paints: the style that won the edge, and its side.
-    internal (ComputedStyle Style, int Side)[]? CollapsedEdges { get; set; }
 
     // A table's grid, its border box without the captions, relative to the table's border box.
     internal LayoutRect GridArea { get; set; }
+
+    // Whether one of its containing blocks is a table cell or a flex or grid container.
+    internal bool IsInItem { get; set; }
+
+    // The size of the grid area a grid item was placed in, its containing block's; null for any other box.
+    internal (float Width, float Height)? ItemArea { get; set; }
 
     // A fieldset's rendered legend (HTML §15.3.13): laid out in the block-start border, outside its children's flow.
     internal LayoutBox? Legend { get; set; }
@@ -158,7 +242,7 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     internal bool IsMarker { get; init; }
 
     // The boxes whose text-decoration lines reach this text box, outermost first.
-    internal IReadOnlyList<ComputedStyle> Decorations { get; init; } = [];
+    internal IReadOnlyList<ComputedStyle> Decorations { get; set; } = [];
 
     // Geometry.
     internal float X { get; set; }
@@ -189,6 +273,18 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // anonymous block passes on its parent's.
     internal float? DefiniteHeight { get; set; }
 
+    // Whether the width of this box or of one in it follows a height, through a ratio or as the lines of a wrapping column do.
+    // Such a box knows its content height, and the height that percentages of its own are of, before it is laid out: null where
+    // nothing gives them yet (StyledHeights).
+    internal bool HoldsFollowingWidth { get; set; }
+
+    internal float? StyledHeight { get; set; }
+
+    internal float? HeightBasis { get; set; }
+
+    // Where a block container puts this block, which would else start at its start and fill it.
+    internal Justification? Justify { get; set; }
+
     // A flex or grid item's remembered layouts.
     internal ItemLayout.Memory? Item { get; set; }
 
@@ -198,6 +294,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     internal List<LayoutRect>? Fragments { get; set; }
 
     internal List<LineBox>? Lines { get; set; }
+
+    // What the lines count as against the pass's budget.
+    internal long LineBytes { get; set; }
 
     // Each character's advance in the lines as placed, by the index of the inline content's text.
     internal float[]? PlacedAdvances { get; set; }
@@ -245,13 +344,16 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // The positioning scheme: an anonymous box shares its parent's style object but is never positioned itself.
     internal string Position => IsAnonymous ? "static" : Style.PositionScheme();
 
-    // A transformed box is the containing block of its absolute and fixed descendants (CSS Transforms 1 §3); an inline
-    // box takes no transform.
+    // An inline box takes no transform.
     internal bool IsTransformed => Kind is BoxKind.Block or BoxKind.Atomic && !IsAnonymous && Style.HasTransform();
 
-    internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow;
+    // A transformed or filtered box is the containing block of its absolute and fixed descendants (CSS Transforms 1 §3,
+    // Filter Effects 1 §5); the root's filter leaves them to the viewport.
+    internal bool HoldsFixed => IsTransformed || !IsAnonymous && Style.HasFilter() && Element?.LocalName != "html";
 
-    internal bool IsInlineLevel => Kind != BoxKind.Block && !IsOutOfFlow;
+    internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow && !IsFloat;
+
+    internal bool IsInlineLevel => Kind != BoxKind.Block && !IsOutOfFlow && !IsFloat;
 
     public override string ToString() =>
         $"{Kind} {(Element is not null ? Element.LocalName : IsAnonymous ? "(anonymous)" : Kind == BoxKind.Text ? $"\"{Text}\"" : "(generated)")}";
@@ -275,6 +377,9 @@ internal sealed class LineBox
     internal float Height { get; set; }
 
     internal float Baseline { get; set; }
+
+    // The block inside an inline that is all the line holds; null for a line of text.
+    internal LayoutBox? Block { get; set; }
 
     // Where the line's content starts and how wide it is (hanging white space left out).
     internal float Left { get; set; }

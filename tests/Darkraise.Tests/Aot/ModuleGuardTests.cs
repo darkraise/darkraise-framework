@@ -11,7 +11,6 @@ namespace Darkraise.Tests.Aot;
 
 public sealed class ModuleGuardTests
 {
-    private const string CodecOptionsOnly = "options only; the codec's epic removes the entry";
     private const string HevcStage = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)";
     private const string Av1Stage = "an AV1 stage: AvifChecks' pinned encodes and decodes run it end to end at every width";
     private const string JxlStage = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end";
@@ -19,7 +18,6 @@ public sealed class ModuleGuardTests
 
     private static readonly Dictionary<string, string> Allowlist = new()
     {
-        ["Imaging/Codecs/Tiff"] = CodecOptionsOnly,
         ["Data"] = "the data module's own app",
         ["Jobs/Storage/Database"] = "the data module's own app",
         ["Remote/Connections"] = NativeTests,
@@ -138,6 +136,7 @@ public sealed class ModuleGuardTests
             "Darkraise.Imaging.Codecs.Pnm.PnmCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Qoi.QoiCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Tga.TgaCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Tiff.TiffCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.WebP.WebPCodec: no codec check lists this codec",
         ];
         Assert.Equal(

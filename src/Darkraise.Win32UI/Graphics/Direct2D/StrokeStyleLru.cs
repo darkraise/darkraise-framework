@@ -10,7 +10,8 @@ using Darkraise.Win32UI.Graphics;
 /// over the real <c>ID2D1StrokeStyle</c> COM wrapper and releases it via <c>ComHelper.Release</c> —
 /// tests exercise the bare eviction mechanics with a <c>nint</c> stand-in instead.
 /// </summary>
-internal sealed class StrokeStyleLru<THandle>(int capacity, Action<THandle>? release = null) : NativeLru<long, THandle>(capacity, release)
+internal sealed class StrokeStyleLru<THandle>(int capacity, Action<THandle>? release = null)
+    : NativeLru<long, THandle>(capacity, release)
 {
     public THandle GetOrCreate(in DashStyle dash, int lineCap, int lineJoin, Func<THandle> factory, out bool wasNew) =>
         GetOrCreate(dash.Key(lineCap, lineJoin), factory, out wasNew);

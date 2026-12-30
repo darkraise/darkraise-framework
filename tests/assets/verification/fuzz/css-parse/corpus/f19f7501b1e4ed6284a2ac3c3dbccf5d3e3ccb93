@@ -1,0 +1,2 @@
+main:has(> l ul li.a) {æ{}
+.a, &{

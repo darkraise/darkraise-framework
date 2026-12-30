@@ -177,8 +177,9 @@ public sealed class HevcCorpusFloorTests
     {
         using var corpus = HevcCorpus.Load();
         JsonElement[] unsupported = corpus.Cases.Where(row => row.GetProperty("group").GetString() == "unsupported").ToArray();
-        Assert.All(unsupported, row =>
-            Assert.Equal("UnsupportedFormatException", row.GetProperty("expected").GetProperty("exception").GetString())
+        Assert.All(
+            unsupported,
+            row => Assert.Equal("UnsupportedFormatException", row.GetProperty("expected").GetProperty("exception").GetString())
         );
         var classes = unsupported.SelectMany(HevcCorpus.Classes).ToHashSet(StringComparer.Ordinal);
         Assert.All(UnsupportedClasses, name => Assert.Contains(name, classes));

@@ -139,8 +139,12 @@ public sealed class PortingGuideTests
             "different",
             "DbContextOptionsBuilder<TContext>.UseLogger"
         );
-        Assert.Contains(guide.Rows, row =>
-            row.Section is null && row.Status == "darkraise-only" && row.Darkraise.Contains("DatabaseServerException.SqlState")
+        Assert.Contains(
+            guide.Rows,
+            row =>
+                row.Section is null
+                && row.Status == "darkraise-only"
+                && row.Darkraise.Contains("DatabaseServerException.SqlState")
         );
         foreach (string attribute in new[] { "StringLengthAttribute" })
         {

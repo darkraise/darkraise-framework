@@ -20,7 +20,7 @@ namespace Darkraise.Text.Html.Parsing;
 /// </para>
 /// <para>
 /// Character references (named and numeric) are always decoded inline during tokenization, in text
-/// and attribute values, except inside <c>script</c>, <c>style</c> and <c>xmp</c>. Line and
+/// and attribute values, except inside raw-text elements such as <c>script</c>. Line and
 /// column positions (1-based) are tracked and stamped on every emitted token.
 /// </para>
 /// </remarks>
@@ -51,6 +51,7 @@ internal sealed class HtmlTokenizer
         Comment,
         CommentEndDash,
         CommentEnd,
+        CommentEndBang,
         Doctype,
         BeforeDocTypeName,
         DocTypeName,
@@ -61,6 +62,10 @@ internal sealed class HtmlTokenizer
         CDATASectionEnd,
         ScriptData,
         RawText,
+
+        // The whole input is one text: with character references, and without.
+        FragmentRcdata,
+        FragmentRawText,
     }
 
     // -------------------------------------------------------------------------
@@ -120,9 +125,22 @@ internal sealed class HtmlTokenizer
     // Lower-case name of the element that will terminate the current raw-content region.
     private string _rawEndTagName = string.Empty;
 
-    // A token that must be returned on the next ConsumeNextToken call, deferred so that a
-    // raw-content TextToken can be emitted before the end tag that closes the region.
-    private HtmlToken? _deferred;
+    // Where the current raw-text or script region's content starts: just after its start tag.
+    private int _rawLine;
+    private int _rawColumn;
+
+    // The start tag returned last: what it does to the tokenizer waits until tree construction has taken it.
+    private StartTagToken? _lastStartTag;
+
+    // Inside a script's "<!--" its end tag is text once a "<script" went before it (§13.2.5.17 to §13.2.5.31).
+    private ScriptText _scriptText;
+
+    private enum ScriptText
+    {
+        Plain,
+        Escaped,
+        DoubleEscaped,
+    }
 
     // -------------------------------------------------------------------------
     // Construction
@@ -146,13 +164,38 @@ internal sealed class HtmlTokenizer
             LimitsHit |= HtmlParseLimits.InputLength;
         }
 
-        _source = source;
+        _source = _options.BrowserLineBreaks ? source.Replace("\r\n", "\n").Replace('\r', '\n') : source;
         _state = TokenizerState.Data;
         _line = 1;
         _column = 1;
         _tokenLine = 1;
         _tokenColumn = 1;
     }
+
+    /// <summary>
+    /// Starts in the state of a fragment's context element (WHATWG HTML §13.4): the text of a raw-text element holds no
+    /// markup, and with no start tag read no end tag ends it.
+    /// </summary>
+    internal void StartInside(string contextName)
+    {
+        if (HtmlConstants.IsEscapableTextElement(contextName))
+        {
+            _state = TokenizerState.FragmentRcdata;
+        }
+        else if (HtmlConstants.IsFragmentRawTextElement(contextName))
+        {
+            _state = TokenizerState.FragmentRawText;
+        }
+    }
+
+    /// <summary>Whether the current node is one of SVG or MathML, where alone a CDATA section is one.</summary>
+    internal Func<bool>? InForeignContent { get; init; }
+
+    /// <summary>
+    /// Whether tree construction opened an HTML element for the start tag it last took. Where it took the tag for
+    /// something else or for nothing, the text behind it is ordinary markup. Null: it always does.
+    /// </summary>
+    internal Func<StartTagToken, bool>? OpenedElement { get; init; }
 
     /// <summary>The caps of the options the tokenizer reached so far: the input length and attributes per element.</summary>
     internal HtmlParseLimits LimitsHit { get; private set; }
@@ -189,6 +232,14 @@ internal sealed class HtmlTokenizer
                 yield break;
             }
 
+            if (ReferenceEquals(token, HandOver))
+            {
+                yield return MakeTextToken(textAccumulator.ToString(), textLine, textColumn);
+                textAccumulator.Clear();
+                _hasPendingText = false;
+                continue;
+            }
+
             if (token is TextToken textToken)
             {
                 // Coalesce with any pending text.
@@ -199,6 +250,7 @@ internal sealed class HtmlTokenizer
                 }
 
                 textAccumulator.Append(textToken.Text);
+                _hasPendingText = textAccumulator.Length > 0;
                 continue;
             }
 
@@ -207,11 +259,17 @@ internal sealed class HtmlTokenizer
             {
                 yield return MakeTextToken(textAccumulator.ToString(), textLine, textColumn);
                 textAccumulator.Clear();
+                _hasPendingText = false;
             }
 
             yield return token;
         }
     }
+
+    // Asks for the text read so far to be handed over before the next token is read.
+    private static readonly TextToken HandOver = new("");
+
+    private bool _hasPendingText;
 
     // -------------------------------------------------------------------------
     // State machine driver
@@ -224,12 +282,10 @@ internal sealed class HtmlTokenizer
     private HtmlToken? ConsumeNextToken()
     {
         // Return any deferred token (e.g. an end tag queued after a raw-text TextToken).
-        if (_deferred is not null)
+        if (_lastStartTag is { } opened)
         {
-            var queued = _deferred;
-            _deferred = null;
-            ApplyPostEmitSwitch(queued);
-            return queued;
+            _lastStartTag = null;
+            EnterRawText(opened);
         }
 
         while (true)
@@ -268,6 +324,7 @@ internal sealed class HtmlTokenizer
                 TokenizerState.Comment => HandleComment(c),
                 TokenizerState.CommentEndDash => HandleCommentEndDash(c),
                 TokenizerState.CommentEnd => HandleCommentEnd(c),
+                TokenizerState.CommentEndBang => HandleCommentEndBang(c),
                 TokenizerState.Doctype => HandleDoctype(c),
                 TokenizerState.BeforeDocTypeName => HandleBeforeDocTypeName(c),
                 TokenizerState.DocTypeName => HandleDocTypeName(c),
@@ -277,12 +334,13 @@ internal sealed class HtmlTokenizer
                 TokenizerState.CDATASectionBracket => HandleCDATASectionBracket(c),
                 TokenizerState.CDATASectionEnd => HandleCDATASectionEnd(c),
                 TokenizerState.ScriptData or TokenizerState.RawText => HandleRawContent(c),
+                TokenizerState.FragmentRcdata or TokenizerState.FragmentRawText => HandleFragmentText(c),
                 _ => SkipUnknownState(),
             };
 
             if (emitted is not null)
             {
-                ApplyPostEmitSwitch(emitted);
+                _lastStartTag = emitted as StartTagToken;
                 return emitted;
             }
         }
@@ -385,7 +443,7 @@ internal sealed class HtmlTokenizer
             return EmitCurrentTag();
         }
 
-        _tagNameBuffer.Append(char.ToLowerInvariant(c));
+        _tagNameBuffer.Append(LowerName(c));
         Advance();
         return null;
     }
@@ -473,7 +531,6 @@ internal sealed class HtmlTokenizer
         if (IsAsciiWhitespace(c))
         {
             Advance();
-            FinalizeCurrentAttribute();
             _state = TokenizerState.AfterAttributeName;
             return null;
         }
@@ -500,7 +557,7 @@ internal sealed class HtmlTokenizer
             return EmitCurrentTag();
         }
 
-        _attrNameBuffer.Append(char.ToLowerInvariant(c));
+        _attrNameBuffer.Append(LowerName(c));
         Advance();
         return null;
     }
@@ -601,7 +658,7 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        _attrValueBuffer.Append(c);
+        _attrValueBuffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -625,7 +682,7 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        _attrValueBuffer.Append(c);
+        _attrValueBuffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -656,7 +713,7 @@ internal sealed class HtmlTokenizer
             return EmitCurrentTag();
         }
 
-        _attrValueBuffer.Append(c);
+        _attrValueBuffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -692,7 +749,7 @@ internal sealed class HtmlTokenizer
 
     // --- MarkupDeclarationOpen ---
 
-    private HtmlToken? HandleMarkupDeclarationOpen()
+    private TextToken? HandleMarkupDeclarationOpen()
     {
         if (StartsWithExact("--"))
         {
@@ -710,7 +767,13 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        if (StartsWithExact("[CDATA["))
+        // The text before it can open a formatting element again, which decides whether this is foreign content.
+        if (InForeignContent is not null && _hasPendingText && StartsWithExact("[CDATA["))
+        {
+            return HandOver;
+        }
+
+        if (InForeignContent?.Invoke() == true && StartsWithExact("[CDATA["))
         {
             ConsumeChars(7);
             _buffer.Clear();
@@ -783,7 +846,7 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        _buffer.Append(c);
+        _buffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -817,10 +880,8 @@ internal sealed class HtmlTokenizer
 
         if (c == '!')
         {
-            // Parse error: "--!" inside comment body.
             Advance();
-            _buffer.Append("--!");
-            _state = TokenizerState.Comment;
+            _state = TokenizerState.CommentEndBang;
             return null;
         }
 
@@ -834,6 +895,24 @@ internal sealed class HtmlTokenizer
 
         // Not a comment-end sequence — append accumulated dashes and reconsume.
         _buffer.Append("--");
+        _state = TokenizerState.Comment;
+        return null;
+    }
+
+    // --- CommentEndBang ---
+
+    private CommentToken? HandleCommentEndBang(char c)
+    {
+        if (c == '>')
+        {
+            // Parse error: the comment ends with "--!>".
+            Advance();
+            _state = TokenizerState.Data;
+            return EmitComment();
+        }
+
+        // Not an end; reconsume in Comment.
+        _buffer.Append("--!");
         _state = TokenizerState.Comment;
         return null;
     }
@@ -882,7 +961,7 @@ internal sealed class HtmlTokenizer
         }
 
         _buffer.Clear();
-        _buffer.Append(char.ToLowerInvariant(c));
+        _buffer.Append(LowerName(c));
         Advance();
         _state = TokenizerState.DocTypeName;
         return null;
@@ -910,7 +989,7 @@ internal sealed class HtmlTokenizer
             return EmitDoctype();
         }
 
-        _buffer.Append(char.ToLowerInvariant(c));
+        _buffer.Append(LowerName(c));
         Advance();
         return null;
     }
@@ -932,38 +1011,35 @@ internal sealed class HtmlTokenizer
             return EmitDoctype();
         }
 
-        if (StartsWithIgnoreCase("PUBLIC"))
+        bool isPublic = StartsWithIgnoreCase("PUBLIC");
+        bool wellFormed = isPublic || StartsWithIgnoreCase("SYSTEM");
+        if (wellFormed)
         {
             ConsumeChars(6);
-            ConsumeDoctypeIdentifier(isPublic: true);
-            // Optionally consume a system identifier that follows the public identifier.
+            wellFormed = ConsumeDoctypeIdentifier(isPublic);
+        }
+
+        if (wellFormed && isPublic)
+        {
             SkipAsciiWhitespace();
-            if (_position < _source.Length && _source[_position] is '"' or '\'')
+            if (_position < _source.Length && _source[_position] != '>')
             {
-                ConsumeDoctypeIdentifier(isPublic: false);
+                wellFormed = ConsumeDoctypeIdentifier(isPublic: false);
             }
-
-            SkipAsciiWhitespace();
-            ConsumeOptionalChar('>');
-            _state = TokenizerState.Data;
-            return EmitDoctype();
         }
 
-        if (StartsWithIgnoreCase("SYSTEM"))
+        // Whatever else stands before the '>' is dropped.
+        SkipAsciiWhitespace();
+        wellFormed &= _position < _source.Length;
+        while (_position < _source.Length && _source[_position] != '>')
         {
-            ConsumeChars(6);
-            ConsumeDoctypeIdentifier(isPublic: false);
-            SkipAsciiWhitespace();
-            ConsumeOptionalChar('>');
-            _state = TokenizerState.Data;
-            return EmitDoctype();
+            Advance();
         }
 
-        // Unknown keyword: parse error — force quirks and fall through to bogus comment.
-        _doctypeForceQuirks = true;
-        _buffer.Clear();
-        _state = TokenizerState.BogusComment;
-        return null;
+        _doctypeForceQuirks = !wellFormed;
+        Advance();
+        _state = TokenizerState.Data;
+        return EmitDoctype();
     }
 
     // --- BogusComment ---
@@ -979,7 +1055,7 @@ internal sealed class HtmlTokenizer
             return new CommentToken(text) { Line = _tokenLine, Column = _tokenColumn };
         }
 
-        _buffer.Append(c);
+        _buffer.Append(Shown(c));
         Advance();
         return null;
     }
@@ -1046,16 +1122,21 @@ internal sealed class HtmlTokenizer
 
     // --- ScriptData and RawText ---
 
-    private HtmlToken? HandleRawContent(char c)
+    private TextToken? HandleRawContent(char c)
     {
-        if (c == '<' && IsRawEndTagAhead())
+        bool isInnerScript = _scriptText == ScriptText.DoubleEscaped;
+        if (_state == TokenizerState.ScriptData && c is '<' or '>')
         {
-            for (var i = 0; i < _rawEndTagName.Length + 2; i++)
-            {
-                Advance();
-            }
+            TrackScriptText(c);
+        }
 
-            return FinishRawRegion(_rawEndTagName);
+        if (c == '<' && !isInnerScript && IsRawTagAhead("</", _rawEndTagName))
+        {
+            var text = TakeRawText();
+            BeginTag(isEndTag: true);
+            ConsumeChars(2);
+            _state = TokenizerState.TagName;
+            return text;
         }
 
         if (c == '&' && HtmlConstants.IsEscapableTextElement(_rawEndTagName))
@@ -1065,26 +1146,63 @@ internal sealed class HtmlTokenizer
             return null;
         }
 
-        _rawBuffer.Append(c);
+        _rawBuffer.Append(Shown(c));
         Advance();
         return null;
     }
 
-    /// <summary>
-    /// Returns whether the <c>&lt;</c> at the current position starts the end tag of the current raw region:
-    /// <c>&lt;/</c>, the region's element name in any case, then ASCII whitespace, <c>/</c> or <c>&gt;</c>.
-    /// Consumes nothing.
-    /// </summary>
-    private bool IsRawEndTagAhead()
+    private HtmlToken? HandleFragmentText(char c)
     {
-        var nameStart = _position + 2;
-        var afterName = nameStart + _rawEndTagName.Length;
-        if (afterName >= _source.Length || _source[_position + 1] != '/')
+        Advance();
+        if (c == '&' && _state == TokenizerState.FragmentRcdata)
+        {
+            _rawBuffer.Append(ConsumeCharacterReference(inAttributeValue: false));
+        }
+        else
+        {
+            _rawBuffer.Append(Shown(c));
+        }
+
+        return null;
+    }
+
+    private void TrackScriptText(char c)
+    {
+        if (c == '>')
+        {
+            if (_rawBuffer.Length >= 2 && _rawBuffer[^1] == '-' && _rawBuffer[^2] == '-')
+            {
+                _scriptText = ScriptText.Plain;
+            }
+        }
+        else if (_scriptText == ScriptText.Plain)
+        {
+            _scriptText = StartsWithExact("<!--") ? ScriptText.Escaped : ScriptText.Plain;
+        }
+        else if (_scriptText == ScriptText.Escaped)
+        {
+            _scriptText = IsRawTagAhead("<", "script") ? ScriptText.DoubleEscaped : ScriptText.Escaped;
+        }
+        else if (IsRawTagAhead("</", "script"))
+        {
+            _scriptText = ScriptText.Escaped;
+        }
+    }
+
+    /// <summary>
+    /// Returns whether a tag starts at the current position: <paramref name="opening"/>, <paramref name="name"/> in any
+    /// case, then ASCII whitespace, <c>/</c> or <c>&gt;</c>. Consumes nothing.
+    /// </summary>
+    private bool IsRawTagAhead(string opening, string name)
+    {
+        var nameStart = _position + opening.Length;
+        var afterName = nameStart + name.Length;
+        if (afterName >= _source.Length || !StartsWithExact(opening))
         {
             return false;
         }
 
-        if (string.Compare(_source, nameStart, _rawEndTagName, 0, _rawEndTagName.Length, StringComparison.OrdinalIgnoreCase) != 0)
+        if (string.Compare(_source, nameStart, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) != 0)
         {
             return false;
         }
@@ -1093,49 +1211,12 @@ internal sealed class HtmlTokenizer
         return IsAsciiWhitespace(next) || next == '/' || next == '>';
     }
 
-    // -------------------------------------------------------------------------
-    // Raw-region completion
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Called when the tokenizer has matched a confirmed end tag for the current raw-text or
-    /// script region. Consumes any remaining tag syntax (whitespace, attributes, '/'), then
-    /// emits the accumulated raw content as a <see cref="TextToken"/> and defers the
-    /// <see cref="EndTagToken"/> for the next call.
-    /// </summary>
-    /// <param name="tagName">The lower-case verified end-tag name.</param>
-    private HtmlToken? FinishRawRegion(string tagName)
+    private TextToken? TakeRawText()
     {
-        _tagNameBuffer.Clear();
-
-        // Consume any remaining tag content up to and including the closing '>'.
-        // Raw-text end tags must not have attributes per the spec, but we skip gracefully.
-        while (_position < _source.Length && _source[_position] != '>')
-        {
-            Advance();
-        }
-
-        if (_position < _source.Length)
-        {
-            Advance(); // consume '>'
-        }
-
-        _state = TokenizerState.Data;
-        _rawEndTagName = string.Empty;
-
-        var endTag = new EndTagToken(tagName) { Line = _tokenLine, Column = _tokenColumn };
-
-        var rawContent = _rawBuffer.ToString();
+        var text = _rawBuffer.ToString();
         _rawBuffer.Clear();
-
-        if (rawContent.Length > 0)
-        {
-            // Emit the raw-content text first; defer the end tag to the next call.
-            _deferred = endTag;
-            return new TextToken(rawContent) { Line = _tokenLine, Column = _tokenColumn };
-        }
-
-        return endTag;
+        _rawEndTagName = string.Empty;
+        return text.Length > 0 ? new TextToken(text) { Line = _rawLine, Column = _rawColumn } : null;
     }
 
     // -------------------------------------------------------------------------
@@ -1149,35 +1230,14 @@ internal sealed class HtmlTokenizer
 
         switch (_state)
         {
-            case TokenizerState.TagName:
-            {
-                var name = _tagNameBuffer.ToString();
-                _tagNameBuffer.Clear();
-                _state = TokenizerState.Data;
-
-                if (name.Length > 0)
-                {
-                    if (_isEndTag)
-                    {
-                        return new EndTagToken(name) { Line = _tokenLine, Column = _tokenColumn };
-                    }
-
-                    return new StartTagToken(name, BuildAttributeDictionary(), _isSelfClosing)
-                    {
-                        Line = _tokenLine,
-                        Column = _tokenColumn,
-                    };
-                }
-
-                return null;
-            }
-
             case TokenizerState.Comment:
             case TokenizerState.CommentStart:
             case TokenizerState.CommentStartDash:
             case TokenizerState.CommentEndDash:
             case TokenizerState.CommentEnd:
+            case TokenizerState.CommentEndBang:
             case TokenizerState.BogusComment:
+            case TokenizerState.MarkupDeclarationOpen:
             {
                 var data = _buffer.ToString();
                 _buffer.Clear();
@@ -1205,14 +1265,10 @@ internal sealed class HtmlTokenizer
 
             case TokenizerState.ScriptData:
             case TokenizerState.RawText:
-            {
-                var raw = _rawBuffer.ToString();
-                _rawBuffer.Clear();
-                _rawEndTagName = string.Empty;
+            case TokenizerState.FragmentRcdata:
+            case TokenizerState.FragmentRawText:
                 _state = TokenizerState.Data;
-
-                return raw.Length > 0 ? new TextToken(raw) { Line = _tokenLine, Column = _tokenColumn } : null;
-            }
+                return TakeRawText();
 
             case TokenizerState.CDATASection:
             case TokenizerState.CDATASectionBracket:
@@ -1238,6 +1294,10 @@ internal sealed class HtmlTokenizer
                 _state = TokenizerState.Data;
                 return new TextToken("<") { Line = _tokenLine, Column = _tokenColumn };
 
+            case TokenizerState.EndTagOpen:
+                _state = TokenizerState.Data;
+                return new TextToken("</") { Line = _tokenLine, Column = _tokenColumn };
+
             default:
                 return null;
         }
@@ -1248,23 +1308,35 @@ internal sealed class HtmlTokenizer
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// After emitting a <see cref="StartTagToken"/> for a raw-text or script element, switches
-    /// the tokenizer into the corresponding raw-content state so the next call consumes the
-    /// element's verbatim body.
+    /// Behind the start tag of a raw-text or script element, switches the tokenizer into the state that reads its
+    /// content verbatim.
     /// </summary>
-    private void ApplyPostEmitSwitch(HtmlToken token)
+    private void EnterRawText(StartTagToken startTag)
     {
-        if (token is not StartTagToken startTag)
+        var name = startTag.TagName;
+        bool isPlainText = name == "plaintext";
+        if (
+            !isPlainText
+                && !HtmlConstants.IsRawTextElement(name)
+                && !HtmlConstants.IsEscapableTextElement(name)
+                && !(_options.RunsScripts && name == "noscript")
+            || OpenedElement?.Invoke(startTag) == false
+        )
         {
             return;
         }
 
-        if (HtmlConstants.IsRawTextElement(startTag.TagName) || HtmlConstants.IsEscapableTextElement(startTag.TagName))
+        _rawBuffer.Clear();
+        (_rawLine, _rawColumn) = (_line, _column);
+        if (isPlainText)
         {
-            _rawEndTagName = startTag.TagName.ToLowerInvariant();
-            _rawBuffer.Clear();
-            _state = _rawEndTagName == "script" ? TokenizerState.ScriptData : TokenizerState.RawText;
+            _state = TokenizerState.FragmentRawText;
+            return;
         }
+
+        _rawEndTagName = name;
+        _scriptText = ScriptText.Plain;
+        _state = name == "script" ? TokenizerState.ScriptData : TokenizerState.RawText;
     }
 
     // -------------------------------------------------------------------------
@@ -1402,48 +1474,44 @@ internal sealed class HtmlTokenizer
     }
 
     /// <summary>
-    /// Reads an optional whitespace-surrounded quoted identifier (public or system) and stores
-    /// it in the appropriate DOCTYPE field.
+    /// Reads a quoted identifier (public or system), which a <c>&gt;</c> cuts short, into its DOCTYPE field. Returns
+    /// whether there was a whole one.
     /// </summary>
-    private void ConsumeDoctypeIdentifier(bool isPublic)
+    private bool ConsumeDoctypeIdentifier(bool isPublic)
     {
         SkipAsciiWhitespace();
-
-        if (_position >= _source.Length)
+        char quote = _position < _source.Length ? _source[_position] : '\0';
+        if (quote is not ('"' or '\''))
         {
-            return;
+            return false;
         }
 
-        char q = _source[_position];
-        if (q is not '"' and not '\'')
+        Advance();
+        var identifier = new StringBuilder();
+        while (_position < _source.Length && _source[_position] != quote && _source[_position] != '>')
         {
-            return;
-        }
-
-        Advance(); // opening quote
-
-        var sb = new StringBuilder();
-        while (_position < _source.Length && _source[_position] != q)
-        {
-            sb.Append(_source[_position]);
+            identifier.Append(Shown(_source[_position]));
             Advance();
-        }
-
-        if (_position < _source.Length)
-        {
-            Advance(); // closing quote
         }
 
         if (isPublic)
         {
-            _doctypePublicId = sb.ToString();
+            _doctypePublicId = identifier.ToString();
             _doctypePublicIdPresent = true;
         }
         else
         {
-            _doctypeSystemId = sb.ToString();
+            _doctypeSystemId = identifier.ToString();
             _doctypeSystemIdPresent = true;
         }
+
+        if (_position >= _source.Length || _source[_position] != quote)
+        {
+            return false;
+        }
+
+        Advance();
+        return true;
     }
 
     // -------------------------------------------------------------------------
@@ -1452,121 +1520,55 @@ internal sealed class HtmlTokenizer
 
     /// <summary>
     /// Consumes a character reference starting immediately after the already-consumed <c>&amp;</c>.
-    /// Returns the decoded replacement string, or a literal <c>&amp;</c> on failure. A named reference
-    /// without its <c>;</c> is decoded only for the names of
-    /// <see cref="HtmlConstants.NamesDecodedWithoutSemicolon"/>, and in an attribute value not when an
-    /// <c>=</c> follows it.
+    /// Returns the text it stands for, or a literal <c>&amp;</c>, consuming nothing, when none starts there.
     /// </summary>
     private string ConsumeCharacterReference(bool inAttributeValue)
     {
-        if (_position >= _source.Length)
+        var rest = _source.AsSpan(_position);
+        int length;
+        string? text = rest.StartsWith('#')
+            ? MatchNumericReference(rest, out length)
+            : NamedReferences.Match(rest, inAttributeValue, out length);
+        if (text is null)
         {
             return "&";
         }
 
-        char c = _source[_position];
-
-        if (c == '#')
-        {
-            Advance(); // consume '#'
-            return ConsumeNumericCharacterReference();
-        }
-
-        // Named character reference: collect ASCII alphanumeric characters.
-        int savedPosition = _position;
-        var name = new StringBuilder();
-
-        while (_position < _source.Length && IsAsciiAlphanumeric(_source[_position]))
-        {
-            name.Append(_source[_position]);
-            _position++;
-            _column++;
-        }
-
-        var nameStr = name.ToString();
-        if (nameStr.Length > 0 && HtmlConstants.NamedEntities.TryGetValue(nameStr, out var replacement))
-        {
-            if (_position < _source.Length && _source[_position] == ';')
-            {
-                _position++;
-                _column++;
-                return replacement;
-            }
-
-            bool equalsFollows = _position < _source.Length && _source[_position] == '=';
-            if (HtmlConstants.NamesDecodedWithoutSemicolon.Contains(nameStr) && !(inAttributeValue && equalsFollows))
-            {
-                return replacement;
-            }
-        }
-
-        // Unrecognised — rewind and return the literal '&'.
-        _column -= _position - savedPosition;
-        if (_column < 1)
-        {
-            _column = 1;
-        }
-
-        _position = savedPosition;
-        return "&";
+        _position += length;
+        _column += length;
+        return text;
     }
 
-    private string ConsumeNumericCharacterReference()
+    // A numeric reference from its '#' on, with or without its ';'; null when it has no digit.
+    private static string? MatchNumericReference(ReadOnlySpan<char> source, out int length)
     {
-        if (_position >= _source.Length)
+        const int pastLastCodePoint = 0x110000;
+        bool isHex = source.Length > 1 && source[1] is 'x' or 'X';
+        int start = isHex ? 2 : 1;
+        int codePoint = 0;
+        for (length = start; length < source.Length; length++)
         {
-            return "&#";
-        }
-
-        bool isHex = _source[_position] is 'x' or 'X';
-        if (isHex)
-        {
-            Advance(); // consume 'x'/'X'
-        }
-
-        var digits = new StringBuilder();
-        while (_position < _source.Length)
-        {
-            char d = _source[_position];
-            bool valid = isHex ? IsHexDigit(d) : char.IsAsciiDigit(d);
-            if (!valid)
+            char digit = source[length];
+            if (!(isHex ? char.IsAsciiHexDigit(digit) : char.IsAsciiDigit(digit)))
             {
                 break;
             }
 
-            digits.Append(d);
-            _position++;
-            _column++;
+            codePoint = Math.Min(codePoint * (isHex ? 16 : 10) + HexValue(digit), pastLastCodePoint);
         }
 
-        // Optional trailing semicolon.
-        if (_position < _source.Length && _source[_position] == ';')
+        if (length == start)
         {
-            _position++;
-            _column++;
+            return null;
         }
 
-        if (digits.Length == 0)
+        if (length < source.Length && source[length] == ';')
         {
-            return isHex ? "&#x" : "&#";
+            length++;
         }
 
-        try
-        {
-            int codePoint = Convert.ToInt32(digits.ToString(), isHex ? 16 : 10);
-            codePoint = MapLegacyCodePoint(codePoint);
-
-            if (codePoint is <= 0 or > 0x10FFFF || IsSurrogate(codePoint))
-            {
-                return "\uFFFD";
-            }
-
-            return char.ConvertFromUtf32(codePoint);
-        }
-        catch
-        {
-            return isHex ? "&#x" : "&#";
-        }
+        codePoint = MapLegacyCodePoint(codePoint);
+        return codePoint is 0 or pastLastCodePoint || IsSurrogate(codePoint) ? "\uFFFD" : char.ConvertFromUtf32(codePoint);
     }
 
     // -------------------------------------------------------------------------
@@ -1604,14 +1606,6 @@ internal sealed class HtmlTokenizer
     private void ConsumeChars(int count)
     {
         for (int i = 0; i < count && _position < _source.Length; i++)
-        {
-            Advance();
-        }
-    }
-
-    private void ConsumeOptionalChar(char expected)
-    {
-        if (_position < _source.Length && _source[_position] == expected)
         {
             Advance();
         }
@@ -1661,11 +1655,14 @@ internal sealed class HtmlTokenizer
 
     private static bool IsAsciiWhitespace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
 
+    private static char LowerName(char c) => char.IsAsciiLetterUpper(c) ? (char)(c | 0x20) : Shown(c);
+
+    // A NUL is no character of a document (§13.2.5): everywhere but in ordinary text it reads as U+FFFD.
+    private static char Shown(char c) => c == '\0' ? '\uFFFD' : c;
+
     private static bool IsAsciiAlpha(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 
-    private static bool IsAsciiAlphanumeric(char c) => IsAsciiAlpha(c) || char.IsAsciiDigit(c);
-
-    private static bool IsHexDigit(char c) => char.IsAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    private static int HexValue(char c) => char.IsAsciiDigit(c) ? c - '0' : (c | 0x20) - 'a' + 10;
 
     private static bool IsSurrogate(int codePoint) => codePoint is >= 0xD800 and <= 0xDFFF;
 

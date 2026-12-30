@@ -67,6 +67,30 @@ public sealed class IcoDecodeTests
         }
     }
 
+    [Fact]
+    public void A_region_of_a_frame_wider_than_frame_0_decodes_through_the_registry()
+    {
+        // Frame 0 is the 32x32 image: it has more pixels than the 48x16 one.
+        byte[] icon = IcoFiles.Icon(
+            IcoFiles.Bitmap(32, 32, 32, (x, y) => 0xFF000000u | (uint)((x * 7) + y)),
+            IcoFiles.Bitmap(48, 16, 32, (x, y) => 0xFF000000u | (uint)((x << 8) + y))
+        );
+        using IByteSource source = ByteSource.FromMemory(icon);
+        var registry = CodecRegistry.CreateDefault();
+        var inside = new RectI(8, 4, 40, 8);
+
+        using var region = registry.DecodeRegion(source, 1, inside, cancellationToken: default);
+
+        byte[] expected = Crop(Decode(icon, frame: 1).Sink, inside);
+        var actual = new byte[expected.Length];
+        for (int y = 0; y < inside.Height; y++)
+            region.GetRow(0, y)[..(inside.Width * 4)].CopyTo(actual.AsSpan(y * inside.Width * 4));
+        Assert.Equal(expected, actual);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            registry.DecodeRegion(source, 1, new RectI(0, 0, 8, 20), cancellationToken: default)
+        );
+    }
+
     private static (ImageInfo Info, MemoryPixelSink Sink) Decode(
         byte[] file,
         int frame = 0,

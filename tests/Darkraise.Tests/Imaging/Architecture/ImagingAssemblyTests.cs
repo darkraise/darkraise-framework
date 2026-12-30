@@ -29,6 +29,7 @@ public sealed class ImagingAssemblyTests
         "darkraise-aot",
         "darkraise-core-tests",
         "darkraise-memory-probe",
+        "darkraise-webpage",
     ];
 
     // D-IM7

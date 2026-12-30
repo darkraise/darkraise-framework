@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A page whose sidebar and content answer alike rules differently</title>
+<style>
+body { margin: 8px; }
+.page { display: grid; grid-template-columns: 240px 1fr; gap: 10px; } aside, main { container-type: inline-size; } .list { display: grid; gap: 8px; } .tile { background: #dde; padding: 2cqw; } @container (width > 500px) { .list { grid-template-columns: repeat(2, 1fr); } } @container (width > 900px) { .list { grid-template-columns: repeat(4, 1fr); } .tile { font-size: 1.2em; } }
+</style>
+</head>
+<body>
+<div class="page"><aside><div class="list"><div class="tile">Tile 0 with words</div>
+<div class="tile">Tile 1 with words</div>
+<div class="tile">Tile 2 with words</div>
+<div class="tile">Tile 3 with words</div>
+<div class="tile">Tile 4 with words</div></div></aside><main><div class="list"><div class="tile">Tile 0 with words</div>
+<div class="tile">Tile 1 with words</div>
+<div class="tile">Tile 2 with words</div>
+<div class="tile">Tile 3 with words</div>
+<div class="tile">Tile 4 with words</div></div></main></div>
+</body>
+</html>

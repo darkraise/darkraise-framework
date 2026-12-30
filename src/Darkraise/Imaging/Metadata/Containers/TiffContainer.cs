@@ -175,8 +175,9 @@ internal sealed class TiffContainer : IMetadataContainer
     }
 
     // The RW2 edit: what the edit changed in the read model (the camera EXIF filled by the raw IFDs) is applied to the
-    // camera EXIF, and its removals to the raw IFDs too, so a removed value is in neither; the rewritten JPEG becomes
-    // the new value of tag 0x002E.
+    // camera EXIF and to the raw IFDs, so a removed value is in neither and a changed one is the same in both; the
+    // rewritten JPEG becomes the new value of tag 0x002E. Properties read the raw IFDs (ExifTool's main document), so
+    // a raw copy left behind would win over the edit.
     private static (ExifData File, MakerNoteOutcome? Outcome) RewriteCamera(
         ExifData model,
         ExifData file,
@@ -202,8 +203,8 @@ internal sealed class TiffContainer : IMetadataContainer
         var newFile = file;
         if (change.Action == BlockAction.Replace)
         {
-            newCamera = Apply(model, change.Value!, cameraExif, removalsOnly: false);
-            newFile = Apply(model, change.Value!, file, removalsOnly: true);
+            newCamera = Apply(model, change.Value!, cameraExif, heldDirectoriesOnly: false);
+            newFile = Apply(model, change.Value!, file, heldDirectoriesOnly: true);
         }
         else
         {
@@ -234,8 +235,9 @@ internal sealed class TiffContainer : IMetadataContainer
     }
 
     // The difference between two read models, entry by entry, applied to another block: every entry after holds that
-    // before did not (unless removalsOnly), and every tag before held that after does not hold.
-    private static ExifData Apply(ExifData before, ExifData after, ExifData onto, bool removalsOnly)
+    // before did not, and every tag before held that after does not hold. With heldDirectoriesOnly an entry goes only
+    // into a directory onto already has, and no directory pointer goes in, so the edit adds no directory there.
+    private static ExifData Apply(ExifData before, ExifData after, ExifData onto, bool heldDirectoriesOnly)
     {
         foreach (
             var kind in (ReadOnlySpan<ExifIfdKind>)
@@ -249,11 +251,11 @@ internal sealed class TiffContainer : IMetadataContainer
                 continue;
             }
 
-            if (!removalsOnly && now is not null)
+            if (now is not null && (!heldDirectoriesOnly || Directory(onto, kind) is not null))
             {
                 foreach (var entry in now.Entries)
                 {
-                    if (!ReferenceEquals(entry, old?.Find(entry.Tag)))
+                    if (!ReferenceEquals(entry, old?.Find(entry.Tag)) && !(heldDirectoriesOnly && IsDirectoryPointer(entry.Tag)))
                     {
                         onto = onto.With(kind, entry);
                     }
@@ -271,6 +273,9 @@ internal sealed class TiffContainer : IMetadataContainer
 
         return onto;
     }
+
+    private static bool IsDirectoryPointer(ushort tag) =>
+        tag is ExifTags.ExifIfd or ExifTags.GpsIfd or ExifTags.InteropIfd or ExifTags.SubIfds;
 
     private static ExifDirectory? Directory(ExifData exif, ExifIfdKind kind) =>
         kind switch

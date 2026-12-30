@@ -141,8 +141,10 @@ public sealed class UvPaintingTests
     {
         // A 4x4 red island in the middle of a transparent blue background.
         static bool Island(int x, int y) => x is >= 6 and < 10 && y is >= 6 and < 10;
-        using PixelBuffer texture = TextureImages.Make(16, 16, (x, y) =>
-            Island(x, y) ? ((byte)255, 0, 0, 255) : ((byte)0, 0, 255, 0)
+        using PixelBuffer texture = TextureImages.Make(
+            16,
+            16,
+            (x, y) => Island(x, y) ? ((byte)255, 0, 0, 255) : ((byte)0, 0, 255, 0)
         );
         using PixelBuffer mask = TextureImages.Gray(16, 16, (x, y) => Island(x, y) ? (byte)255 : (byte)0);
 

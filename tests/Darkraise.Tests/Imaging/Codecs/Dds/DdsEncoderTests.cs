@@ -51,8 +51,10 @@ public sealed class DdsEncoderTests
     [Fact]
     public void Uncompressed_formats_read_back_exactly_with_either_header()
     {
-        using PixelBuffer image = TextureImages.Make(7, 5, (x, y) =>
-            ((byte)(x * 30), (byte)(y * 50), (byte)(x + y), (byte)(255 - x))
+        using PixelBuffer image = TextureImages.Make(
+            7,
+            5,
+            (x, y) => ((byte)(x * 30), (byte)(y * 50), (byte)(x + y), (byte)(255 - x))
         );
         foreach (DdsTextureFormat format in new[] { DdsTextureFormat.Rgba8, DdsTextureFormat.Bgra8 })
         {
@@ -142,10 +144,13 @@ public sealed class DdsEncoderTests
     public void Bc7_quality_levels_never_lose_to_a_faster_one_on_a_hard_image()
     {
         // Two colour populations split along a diagonal: what the two-subset modes exist for.
-        using PixelBuffer image = TextureImages.Make(32, 32, (x, y) =>
-            x + y < 30
-                ? ((byte)(200 + (x % 5)), (byte)(20 + y), (byte)30, (byte)255)
-                : ((byte)10, (byte)(90 + x), (byte)(220 - y), (byte)255)
+        using PixelBuffer image = TextureImages.Make(
+            32,
+            32,
+            (x, y) =>
+                x + y < 30
+                    ? ((byte)(200 + (x % 5)), (byte)(20 + y), (byte)30, (byte)255)
+                    : ((byte)10, (byte)(90 + x), (byte)(220 - y), (byte)255)
         );
         double last = 0;
         foreach (DdsQuality quality in Enum.GetValues<DdsQuality>())
@@ -286,8 +291,10 @@ public sealed class DdsEncoderTests
     [Fact]
     public void A_generated_level_is_the_average_of_the_level_above()
     {
-        using PixelBuffer image = TextureImages.Make(4, 4, (x, y) =>
-            (x + y) % 2 == 0 ? ((byte)200, (byte)0, (byte)40, (byte)255) : ((byte)100, (byte)80, (byte)40, (byte)255)
+        using PixelBuffer image = TextureImages.Make(
+            4,
+            4,
+            (x, y) => (x + y) % 2 == 0 ? ((byte)200, (byte)0, (byte)40, (byte)255) : ((byte)100, (byte)80, (byte)40, (byte)255)
         );
         byte[] file = Encode(image, new DdsEncoderOptions { Format = DdsTextureFormat.Rgba8, Mipmaps = DdsMipmaps.Full });
 

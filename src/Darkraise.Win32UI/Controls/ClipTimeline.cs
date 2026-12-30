@@ -267,7 +267,10 @@ public sealed class ClipTimeline : Control
             right = Right;
         ctx.FillRectangle(left, top, right - left, bottom - top, Tokens.SurfaceSunken);
         if (_duration <= 0)
+        {
+            PaintFocusRing(ctx, left, top, right, bottom);
             return;
+        }
 
         // What is trimmed away is shaded; the loop range is a band along the track's top.
         Color shade = Tokens.Background.WithAlpha(170);
@@ -330,20 +333,24 @@ public sealed class ClipTimeline : Control
 
         float playhead = XOf(_time);
         ctx.FillRectangle(playhead - 1, top - h, 3, bottom - top + (2 * h), Tokens.Primary.Base);
-        if (IsFocusVisible)
-        {
-            var ring = FocusRing.Default(Tokens);
-            VisualTreeRenderer.PaintFocusRingAt(
-                ctx,
-                left - 2,
-                top - 2,
-                right - left + 4,
-                bottom - top + 4,
-                new CornerRadius(Tokens.RadiusSm),
-                ring,
-                ring.Width
-            );
-        }
+        PaintFocusRing(ctx, left, top, right, bottom);
+    }
+
+    private void PaintFocusRing(IDrawingContext ctx, int left, int top, int right, int bottom)
+    {
+        if (!IsFocusVisible)
+            return;
+        var ring = FocusRing.Default(Tokens);
+        VisualTreeRenderer.PaintFocusRingAt(
+            ctx,
+            left - 2,
+            top - 2,
+            right - left + 4,
+            bottom - top + 4,
+            new CornerRadius(Tokens.RadiusSm),
+            ring,
+            ring.Width
+        );
     }
 
     public override Size MeasureOverride(Size available) => new(Math.Max(available.Width, 120), TimelineHeight);

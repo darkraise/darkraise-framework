@@ -1,0 +1,18 @@
+<x:xmpmeta xmlns:x='o66'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+rip <rdf:Description
+  xmlns:dc='http/'>
+ <dc:description> <rdf:Alt>
+  <rdf:li xml:lang='-dlt'></rdf:li></rdf:Alt>
+  </dc:description>
+  <dc:rights>
+  <rdf:Alt>
+    <rdf:li xml:lang=''>rapus</rdf:li>
+  </rdf:Alt></dc:rights><dc:title>
+  <rdf:Alt>
+   <rdf:li xml:lang='xt'>Dn</rdf:li> <rdf:li xml:lang='-deu'>Dawn</rdf:li></rdf:Alt>
+</dc:title>''
+ 
+  </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>

@@ -2253,12 +2253,14 @@ public sealed partial class DataEntityModelAcceptanceTests
     public void A14_a_names_form_call_naming_no_mapped_property_fails_the_build()
     {
         string[] key = FailureLines(b => b.Entity<Customer>().HasKey("Ghost"));
-        Assert.Contains(key, line =>
-            line.Contains("Customer", StringComparison.Ordinal) && line.Contains("Ghost", StringComparison.Ordinal)
+        Assert.Contains(
+            key,
+            line => line.Contains("Customer", StringComparison.Ordinal) && line.Contains("Ghost", StringComparison.Ordinal)
         );
         string[] index = FailureLines(b => b.Entity<Customer>().HasIndex("Phantom"));
-        Assert.Contains(index, line =>
-            line.Contains("Customer", StringComparison.Ordinal) && line.Contains("Phantom", StringComparison.Ordinal)
+        Assert.Contains(
+            index,
+            line => line.Contains("Customer", StringComparison.Ordinal) && line.Contains("Phantom", StringComparison.Ordinal)
         );
         string[] hidden = FailureLines(b => b.Entity<Setters>().HasIndex(nameof(Setters.Computed)));
         Assert.Contains(hidden, line => line.Contains("Computed", StringComparison.Ordinal));
@@ -2285,8 +2287,9 @@ public sealed partial class DataEntityModelAcceptanceTests
         Assert.Equal(2 + 9 + 2 + 1, lines.Length);
         Assert.Contains(lines, line => line.Contains(typeof(Customer).FullName!, StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains(typeof(Order).FullName!, StringComparison.Ordinal));
-        string note = Assert.Single(lines, line =>
-            line.Contains("Note", StringComparison.Ordinal) && line.Contains("note", StringComparison.Ordinal)
+        string note = Assert.Single(
+            lines,
+            line => line.Contains("Note", StringComparison.Ordinal) && line.Contains("note", StringComparison.Ordinal)
         );
         Assert.Contains("varchar(200)", note, StringComparison.Ordinal);
         string created = Assert.Single(lines, line => line.Contains("CreatedAt", StringComparison.Ordinal));
@@ -2300,8 +2303,9 @@ public sealed partial class DataEntityModelAcceptanceTests
         Assert.Contains("Number", key, StringComparison.Ordinal);
         string index = Assert.Single(lines, line => line.Contains("IX_orders_Placed", StringComparison.Ordinal));
         Assert.Contains("unique", index, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(lines, line =>
-            line.Contains("PK_Customer", StringComparison.Ordinal) && line.Contains("Id", StringComparison.Ordinal)
+        Assert.Contains(
+            lines,
+            line => line.Contains("PK_Customer", StringComparison.Ordinal) && line.Contains("Id", StringComparison.Ordinal)
         );
         foreach (string property in new[] { "CustomerId", "Number", "Status", "Review", "Note", "CreatedAt", "Placed" })
             Assert.Contains(lines, line => line.Contains(property, StringComparison.Ordinal));
@@ -2622,8 +2626,9 @@ public sealed partial class DataEntityModelAcceptanceTests
 
         Assert.NotEmpty(lines);
         Assert.Contains(lines, line => line.Contains("NullabilityInfoContextSupport", StringComparison.Ordinal));
-        Assert.Contains(lines, line =>
-            line.Contains("[Required]", StringComparison.Ordinal) || line.Contains("IsRequired", StringComparison.Ordinal)
+        Assert.Contains(
+            lines,
+            line => line.Contains("[Required]", StringComparison.Ordinal) || line.Contains("IsRequired", StringComparison.Ordinal)
         );
     }
 
@@ -3135,8 +3140,10 @@ public sealed partial class DataEntityModelAcceptanceTests
         string[] lines = FailureLines(b => b.Entity<FlagsEntity>().Property(f => f.Flags).HasConversion<string>());
 
         Assert.Contains(lines, line => line.Contains("FlagsEntity.Flags", StringComparison.Ordinal));
-        Assert.Contains(lines, line =>
-            line.Contains("Flags", StringComparison.Ordinal) && line.Contains("string", StringComparison.OrdinalIgnoreCase)
+        Assert.Contains(
+            lines,
+            line =>
+                line.Contains("Flags", StringComparison.Ordinal) && line.Contains("string", StringComparison.OrdinalIgnoreCase)
         );
     }
 
@@ -3475,8 +3482,9 @@ public sealed partial class DataEntityModelAcceptanceTests
         Assert.Equal(Dedent(code[(begin + 1)..finish]), sample);
         string name = Path.GetFileNameWithoutExtension(source);
         Assert.Contains("ReadmeModel", name, StringComparison.Ordinal);
-        Assert.Contains(Darkraise.Data.Testing.LocalChecks.All, test =>
-            test.Name.Contains("Model_sample", StringComparison.Ordinal)
+        Assert.Contains(
+            Darkraise.Data.Testing.LocalChecks.All,
+            test => test.Name.Contains("Model_sample", StringComparison.Ordinal)
         );
     }
 

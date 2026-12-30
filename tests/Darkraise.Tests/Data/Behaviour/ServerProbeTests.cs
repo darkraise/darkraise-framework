@@ -97,21 +97,26 @@ public sealed class ServerProbeTests
             ("closed port", null),
             ("closes at once", _ => Task.CompletedTask),
             ("sends nothing", _ => Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken)),
-            ("answers as a web server", async stream =>
-            {
-                await stream.WriteAsync("HTTP/1.1 400 Bad"u8.ToArray());
-                await Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken);
-            }),
+            (
+                "answers as a web server",
+                async stream =>
+                {
+                    await stream.WriteAsync("HTTP/1.1 400 Bad"u8.ToArray());
+                    await Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken);
+                }
+            ),
         ];
         foreach ((string name, Func<NetworkStream, Task>? peer) in peers)
         {
             bool silent = name == "sends nothing";
             TimeSpan limit = silent ? TimeSpan.FromMilliseconds(500) : Unreached;
 
-            BehaviourFailedException failure = await WithPeerAsync(peer, port =>
-                Assert.ThrowsAsync<BehaviourFailedException>(() =>
-                    ServerProbe.OpenAsync(Server(provider, port), limit, CancellationToken.None)
-                )
+            BehaviourFailedException failure = await WithPeerAsync(
+                peer,
+                port =>
+                    Assert.ThrowsAsync<BehaviourFailedException>(() =>
+                        ServerProbe.OpenAsync(Server(provider, port), limit, CancellationToken.None)
+                    )
             );
 
             Assert.StartsWith($"{provider}-test: ", failure.Message, StringComparison.Ordinal);
@@ -237,8 +242,9 @@ public sealed class ServerProbeTests
                 await stream.WriteAsync(answer.AsMemory(first));
             };
 
-        string? mySql = await WithPeerAsync(InTwoParts(MySqlHandshake, 3), port =>
-            ServerProbe.OpenAsync(Server("mysql", port), CancellationToken.None)
+        string? mySql = await WithPeerAsync(
+            InTwoParts(MySqlHandshake, 3),
+            port => ServerProbe.OpenAsync(Server("mysql", port), CancellationToken.None)
         );
         Assert.Equal("8.4.7", mySql);
 

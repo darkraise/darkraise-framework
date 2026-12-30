@@ -240,7 +240,8 @@ public sealed class JpegXlCodec : IImageCodec
         var codec = file.Header.Codec;
         JxlFrameDecoder.RefuseWhatIsNotBuilt(preview.Header, codec.Image);
         var budget = new JxlDecodeBudget(limits);
-        var decoded = JxlFrameDecoder.Decode(file.Codestream, preview, codec, budget, new JxlDecoderState(), cancellationToken)
+        var decoded =
+            JxlFrameDecoder.Decode(file.Codestream, preview, codec, budget, new JxlDecoderState(), cancellationToken)
             ?? throw new MalformedFileException("The JPEG XL preview frame is not shown.");
         Write(file, file.ToImageInfo(), decoded, new RectI(0, 0, decoded.Width, decoded.Height), sink, cancellationToken);
         return true;

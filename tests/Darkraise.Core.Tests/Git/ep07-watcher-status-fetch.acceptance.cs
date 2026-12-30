@@ -760,8 +760,9 @@ public sealed class Ep07IgnoreFilterAcceptanceTests : IDisposable
 
         // Throws.
         using (
-            var probe = await StartAsync(layout, (_, _) =>
-                Task.FromException<IReadOnlyList<bool>>(new InvalidOperationException("the check failed"))
+            var probe = await StartAsync(
+                layout,
+                (_, _) => Task.FromException<IReadOnlyList<bool>>(new InvalidOperationException("the check failed"))
             )
         )
         {
@@ -834,22 +835,25 @@ public sealed class Ep07IgnoreFilterAcceptanceTests : IDisposable
         var first = 1;
         var failures = 0;
         var batches = 0;
-        using var probe = await StartAsync(layout, async (paths, token) =>
-        {
-            Interlocked.Increment(ref batches);
-            // The first batch holds at the gate, so the events that follow wait together for the next one.
-            if (Interlocked.Exchange(ref first, 0) == 1)
-                await gate.Task;
-            try
+        using var probe = await StartAsync(
+            layout,
+            async (paths, token) =>
             {
-                return await inner(paths, token);
+                Interlocked.Increment(ref batches);
+                // The first batch holds at the gate, so the events that follow wait together for the next one.
+                if (Interlocked.Exchange(ref first, 0) == 1)
+                    await gate.Task;
+                try
+                {
+                    return await inner(paths, token);
+                }
+                catch (Exception)
+                {
+                    Interlocked.Increment(ref failures);
+                    throw;
+                }
             }
-            catch (Exception)
-            {
-                Interlocked.Increment(ref failures);
-                throw;
-            }
-        });
+        );
         probe.Watcher.NotifyForTest(Path.Combine(repository, "primer.ign"));
         Assert.True(
             await Ep07Support.WaitAsync(() => Volatile.Read(ref batches) >= 1, TimeSpan.FromSeconds(5)),
@@ -955,13 +959,16 @@ public sealed class Ep07IgnoreFilterAcceptanceTests : IDisposable
         var bad = Path.Combine(repository, "bad.txt");
         File.WriteAllText(bad, "b");
         var sent = new ConcurrentQueue<string[]>();
-        using var probe = await StartAsync(layout, (paths, _) =>
-        {
-            sent.Enqueue([.. paths]);
-            return paths.Contains("bad.txt")
-                ? Task.FromException<IReadOnlyList<bool>>(new InvalidOperationException("boom"))
-                : Task.FromResult<IReadOnlyList<bool>>([.. paths.Select(_ => true)]);
-        });
+        using var probe = await StartAsync(
+            layout,
+            (paths, _) =>
+            {
+                sent.Enqueue([.. paths]);
+                return paths.Contains("bad.txt")
+                    ? Task.FromException<IReadOnlyList<bool>>(new InvalidOperationException("boom"))
+                    : Task.FromResult<IReadOnlyList<bool>>([.. paths.Select(_ => true)]);
+            }
+        );
 
         probe.Watcher.NotifyForTest(bad);
         Assert.True(await HearsAsync(probe, Settle), "the failed batch's event was not reported");
@@ -1129,14 +1136,17 @@ public sealed class Ep07IgnoreFilterAcceptanceTests : IDisposable
             var path = Path.Combine(repository, "p.txt");
             File.WriteAllText(path, "p");
             var sent = new ConcurrentQueue<string[]>();
-            using var probe = await StartAsync(layout, (paths, _) =>
-            {
-                sent.Enqueue([.. paths]);
-                // The first batch fails, so its path is cached as not droppable until the cache clears.
-                return sent.Count == 1
-                    ? Task.FromException<IReadOnlyList<bool>>(new InvalidOperationException("boom"))
-                    : Task.FromResult<IReadOnlyList<bool>>([.. paths.Select(_ => true)]);
-            });
+            using var probe = await StartAsync(
+                layout,
+                (paths, _) =>
+                {
+                    sent.Enqueue([.. paths]);
+                    // The first batch fails, so its path is cached as not droppable until the cache clears.
+                    return sent.Count == 1
+                        ? Task.FromException<IReadOnlyList<bool>>(new InvalidOperationException("boom"))
+                        : Task.FromResult<IReadOnlyList<bool>>([.. paths.Select(_ => true)]);
+                }
+            );
 
             probe.Watcher.NotifyForTest(path);
             Assert.True(
@@ -1327,8 +1337,9 @@ public sealed class Ep07StatusAcceptanceTests : IDisposable
         Ep07Support.WriteFiles(Path.Combine(repository, "tracked"), 12_000, "t", directories: 50);
         await _environment.GitAsync(repository, "add", "-A");
         await _environment.GitAsync(repository, "commit", "-q", "-m", "tracked");
-        Parallel.ForEach(Directory.EnumerateFiles(Path.Combine(repository, "tracked"), "*", SearchOption.AllDirectories), file =>
-            File.AppendAllText(file, "changed")
+        Parallel.ForEach(
+            Directory.EnumerateFiles(Path.Combine(repository, "tracked"), "*", SearchOption.AllDirectories),
+            file => File.AppendAllText(file, "changed")
         );
         Ep07Support.WriteFiles(Path.Combine(repository, "untracked"), 20_000, "u");
 

@@ -16,7 +16,7 @@ using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
 // simple-encode-host --version: prints the .NET runtime version.
-// simple-encode-host <format> <cases.json> <out-dir>: <format> is bmp, ico, tga, pnm or qoi, and <cases.json> an
+// simple-encode-host <format> <cases.json> <out-dir>: <format> is bmp, ico, tga, pnm, qoi or tiff, and <cases.json> an
 // encode.json of its corpus (recorded hashes are not read), whose sources are found beside it. For every case it writes
 // <out-dir>/<id>.<ext>, the managed encoder's output, and that output as the managed decoder reads it back:
 // <id>-managed-<k>.pam (RGB_ALPHA, MAXVAL 65535; k is 0, or for an icon or cursor the directory entry's index), or
@@ -38,7 +38,7 @@ try
             return Run(format, casesPath, outDirectory);
         default:
             Console.Error.WriteLine(
-                "usage: simple-encode-host <bmp|ico|tga|pnm|qoi> <cases.json> <out-dir> | benchmark <png-dir> <out-dir> | --version"
+                "usage: simple-encode-host <bmp|ico|tga|pnm|qoi|tiff> <cases.json> <out-dir> | benchmark <png-dir> <out-dir> | --version"
             );
             return 64;
     }

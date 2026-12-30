@@ -1,0 +1,24 @@
+{
+  "page": "units/container/size.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,270]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,254]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,1264,0],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/p[1]","box":[8,34,1264,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[8,14,1264,80]},
+    {"path":"/html[1]/body[1]/div[2]/p[1]","box":[8,24,1264,24],"lines":1},
+    {"path":"/html[1]/body[1]/div[3]","box":[8,100,1264,40],"lines":1},
+    {"path":"/html[1]/body[1]/div[3]/p[1]","box":[13,131,1254,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[4]","box":[8,146,50,90]},
+    {"path":"/html[1]/body[1]/div[4]/p[1]","box":[8,156,50,34],"lines":1},
+    {"path":"/html[1]/body[1]/div[5]","box":[8,242,1264,20]},
+    {"path":"/html[1]/body[1]/div[5]/p[1]","box":[8,252,1264,16],"lines":1}
+  ],
+  "probes": []
+}

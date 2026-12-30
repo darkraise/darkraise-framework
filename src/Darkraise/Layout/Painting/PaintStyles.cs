@@ -26,6 +26,7 @@ internal static class PaintStyles
     internal static readonly CssProperty BackgroundSize = P("background-size");
     internal static readonly CssProperty BackgroundRepeat = P("background-repeat");
     internal static readonly CssProperty BackgroundOrigin = P("background-origin");
+    internal static readonly CssProperty BackgroundAttachment = P("background-attachment");
     internal static readonly CssProperty BackgroundClip = P("background-clip");
     internal static readonly CssProperty OutlineStyle = P("outline-style");
     internal static readonly CssProperty OutlineWidth = P("outline-width");
@@ -34,11 +35,25 @@ internal static class PaintStyles
     internal static readonly CssProperty TextDecorationStyle = P("text-decoration-style");
     internal static readonly CssProperty TextDecorationColor = P("text-decoration-color");
     internal static readonly CssProperty TextDecorationThickness = P("text-decoration-thickness");
+    internal static readonly CssProperty TextDecorationSkipInk = P("text-decoration-skip-ink");
     internal static readonly CssProperty TextUnderlineOffset = P("text-underline-offset");
     internal static readonly CssProperty ObjectFit = P("object-fit");
     internal static readonly CssProperty ObjectPosition = P("object-position");
     internal static readonly CssProperty ImageRendering = P("image-rendering");
     internal static readonly CssProperty AccentColor = P("accent-color");
+
+    internal static readonly CssProperty Filter = P("filter");
+    internal static readonly CssProperty BackdropFilter = P("backdrop-filter");
+    internal static readonly CssProperty MixBlendMode = P("mix-blend-mode");
+    internal static readonly CssProperty Isolation = P("isolation");
+    internal static readonly CssProperty MaskImage = P("mask-image");
+    internal static readonly CssProperty MaskPositionX = P("-webkit-mask-position-x");
+    internal static readonly CssProperty MaskPositionY = P("-webkit-mask-position-y");
+    internal static readonly CssProperty MaskSize = P("mask-size");
+    internal static readonly CssProperty MaskRepeat = P("mask-repeat");
+    internal static readonly CssProperty MaskOrigin = P("mask-origin");
+    internal static readonly CssProperty MaskClip = P("mask-clip");
+    internal static readonly CssProperty MaskComposite = P("mask-composite");
 
     private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
     private static readonly CssProperty[] BorderStyles = [.. SideNames.Select(s => P($"border-{s}-style"))];
@@ -70,13 +85,113 @@ internal static class PaintStyles
         || style.Get(Rotate) is not CssKeyword
         || style.Get(Scale) is not CssKeyword;
 
+    // Whether the box holds its absolute and fixed descendants for a filter of its own or of what is behind it.
+    internal static bool HasFilter(this ComputedStyle style) =>
+        style.Get(Filter) is not CssKeyword || style.Get(BackdropFilter) is not CssKeyword;
+
+    internal static bool HasMask(this ComputedStyle style) =>
+        style.Get(MaskImage) is not CssKeyword && style.Layers(MaskImage).Any(image => image is not CssKeyword);
+
+    // Such a mask is not drawn, and hiding the box for it would lose more than showing all of it.
+    internal static bool NamesMaskElement(this ComputedStyle style) =>
+        style.Get(MaskImage) is not CssKeyword
+        && style
+            .Layers(MaskImage)
+            .Any(image => image is CssUrl { Address: var address } && address.AsSpan().TrimStart() is ['#', ..]);
+
+    internal static DisplayBlend BlendOf(this ComputedStyle style) =>
+        style.Keyword(MixBlendMode) switch
+        {
+            "multiply" => DisplayBlend.Multiply,
+            "screen" => DisplayBlend.Screen,
+            "overlay" => DisplayBlend.Overlay,
+            "darken" => DisplayBlend.Darken,
+            "lighten" => DisplayBlend.Lighten,
+            "color-dodge" => DisplayBlend.ColorDodge,
+            "color-burn" => DisplayBlend.ColorBurn,
+            "hard-light" => DisplayBlend.HardLight,
+            "soft-light" => DisplayBlend.SoftLight,
+            "difference" => DisplayBlend.Difference,
+            "exclusion" => DisplayBlend.Exclusion,
+            "hue" => DisplayBlend.Hue,
+            "saturation" => DisplayBlend.Saturation,
+            "color" => DisplayBlend.Color,
+            "luminosity" => DisplayBlend.Luminosity,
+            "plus-lighter" => DisplayBlend.PlusLighter,
+            _ => DisplayBlend.Normal,
+        };
+
+    internal static MaskComposite CompositeOf(CssValue value) =>
+        value is CssKeyword { Name: var name }
+            ? name switch
+            {
+                "subtract" or "source-out" => Painting.MaskComposite.Subtract,
+                "intersect" or "source-in" => Painting.MaskComposite.Intersect,
+                "exclude" or "xor" => Painting.MaskComposite.Exclude,
+                _ => Painting.MaskComposite.Add,
+            }
+            : Painting.MaskComposite.Add;
+
+    // A list has no more functions than this, and its blurs reach no further together: what they would ask of a host grows
+    // with both.
+    internal const int MostFilters = 64;
+    internal const float MostFilterReach = 1024;
+
+    internal static IReadOnlyList<DisplayFilter> FiltersOf(this ComputedStyle style, CssProperty property)
+    {
+        if (style.Get(property) is not CssValueList { Items: var functions })
+            return [];
+        style.Step(Math.Min(functions.Count, MostFilters));
+        var filters = new List<DisplayFilter>();
+        float left = MostFilterReach / 3;
+        float Deviation(CssNumeric value)
+        {
+            float deviation = (float)value.Resolve(style.Lengths, 0);
+            deviation = deviation > 0 ? Math.Min(deviation, left) : 0;
+            left -= deviation;
+            return deviation;
+        }
+        for (int i = 0; i < functions.Count && i < MostFilters; i++)
+        {
+            var function = (CssFunctionValue)functions[i];
+            CssValue? argument = function.Arguments is [var first] ? first : null;
+            DisplayFilter? filter = null;
+            if (function.Name == "blur")
+            {
+                if (argument is CssNumeric radius && Deviation(radius) is > 0 and var deviation)
+                    filter = DisplayFilter.Blurring(deviation);
+            }
+            else if (argument is CssShadow shadow)
+                filter = DisplayFilter.Shadow(
+                    (float)shadow.OffsetX.Resolve(style.Lengths, 0),
+                    (float)shadow.OffsetY.Resolve(style.Lengths, 0),
+                    // As in Chrome, a drop-shadow's blur is the deviation, twice what a box-shadow's gives.
+                    Deviation(shadow.Blur),
+                    DisplayColor.Of(style.ResolveColor(shadow.Color))
+                );
+            else
+            {
+                float amount =
+                    argument is CssNumeric number ? (float)number.Resolve(style.Lengths, 1)
+                    : function.Name == "hue-rotate" ? 0
+                    : 1;
+                if (function.Name is "grayscale" or "sepia" or "invert" or "opacity")
+                    amount = Math.Clamp(amount, 0, 1);
+                else if (function.Name != "hue-rotate")
+                    amount = Math.Max(amount, 0);
+                if (float.IsFinite(amount))
+                    filter = DisplayFilter.OfColors(function.Name, amount);
+            }
+            if (filter is not null)
+                filters.Add(filter);
+        }
+        return filters;
+    }
+
     internal static bool HasClipPath(this ComputedStyle style) => style.Get(ClipPath) is CssFunctionValue or CssValueList;
 
     internal static bool HasBackground(this ComputedStyle style) =>
         !style.Color(BackgroundColor).IsTransparent || style.Layers(BackgroundImage).Any(image => image is not CssKeyword);
-
-    internal static bool ClipsBackgroundToText(this ComputedStyle style) =>
-        style.Get(BackgroundClip) is var clip && (IsTextClip(clip) || (clip is CssValueList list && list.Items.Any(IsTextClip)));
 
     internal static bool IsTextClip(CssValue clip) => clip is CssKeyword { Name: "text" };
 
@@ -84,8 +199,13 @@ internal static class PaintStyles
         DisplayColor.Of(style.ResolveColor(style.Get(property)));
 
     // The values of a comma-separated list property, one per layer.
-    internal static IReadOnlyList<CssValue> Layers(this ComputedStyle style, CssProperty property) =>
-        style.Get(property) is CssValueList { Separator: CssSeparator.Comma } list ? list.Items : [style.Get(property)];
+    internal static IReadOnlyList<CssValue> Layers(this ComputedStyle style, CssProperty property)
+    {
+        if (style.Get(property) is not CssValueList { Separator: CssSeparator.Comma } list)
+            return [style.Get(property)];
+        style.Step(list.Items.Count);
+        return list.Items;
+    }
 
     internal static BorderLineStyle LineStyle(string keyword) =>
         keyword switch
@@ -106,9 +226,17 @@ internal static class PaintStyles
     internal static BorderSide Side(this ComputedStyle style, int side, float width)
     {
         BorderLineStyle line = LineStyle(style.Keyword(BorderStyles[side]));
-        return line == BorderLineStyle.None || width <= 0
-            ? new BorderSide(0, BorderLineStyle.None, default)
-            : new BorderSide(width, line, style.Color(BorderColors[side]));
+        if (line == BorderLineStyle.None || width <= 0)
+            return new BorderSide(0, BorderLineStyle.None, default);
+        // Chrome shades a bevel that would take the text's colour from a light grey instead.
+        bool isBevel = line is BorderLineStyle.Groove or BorderLineStyle.Ridge or BorderLineStyle.Inset or BorderLineStyle.Outset;
+        return new BorderSide(
+            width,
+            line,
+            isBevel && style.Get(BorderColors[side]) is CssCurrentColor
+                ? new DisplayColor(238 / 255f, 238 / 255f, 238 / 255f, 1)
+                : style.Color(BorderColors[side])
+        );
     }
 
     // The border box's corner radii (CSS Backgrounds 3 §5.3), scaled down together where adjacent ones would overlap
@@ -140,6 +268,7 @@ internal static class PaintStyles
     {
         if (style.Get(TextShadow) is not CssValueList list)
             return [];
+        style.Step(list.Items.Count);
         var shadows = new TextShadow[list.Items.Count];
         for (int i = 0; i < shadows.Length; i++)
         {
@@ -148,7 +277,7 @@ internal static class PaintStyles
                 (float)shadow.OffsetX.Resolve(style.Lengths, 0),
                 (float)shadow.OffsetY.Resolve(style.Lengths, 0),
                 (float)shadow.Blur.Resolve(style.Lengths, 0),
-                DisplayColor.Of(shadow.Color.Resolve(style.Color, style.UsesDarkScheme))
+                DisplayColor.Of(style.ResolveColor(shadow.Color))
             );
         }
         return shadows;
@@ -163,25 +292,53 @@ internal static class PaintStyles
     // (CSS Transforms 2 §6): translate, rotate, scale, then the transform list, each later one applied first.
     internal static Matrix3x2 TransformOf(this ComputedStyle style, float x, float y, float width, float height)
     {
-        float ox = x;
-        float oy = y;
-        if (style.Get(TransformOrigin) is CssValueList { Items: [CssNumeric originX, CssNumeric originY, ..] })
-        {
-            ox += (float)originX.Resolve(style.Lengths, width);
-            oy += (float)originY.Resolve(style.Lengths, height);
-        }
-        Matrix3x2 m = Matrix3x2.CreateTranslation(-ox, -oy);
-        if (style.Get(Transform) is CssValueList functions)
-            for (int i = functions.Items.Count - 1; i >= 0; i--)
-                m *= Function((CssFunctionValue)functions.Items[i], style, width, height);
+        Vector2 origin = new Vector2(x, y) + style.OriginIn(width, height);
+        return style.TransformAbout(origin, style.TransformList(width, height), width, height);
+    }
+
+    // The transform origin from the corner of a box of a size.
+    internal static Vector2 OriginIn(this ComputedStyle style, float width, float height) =>
+        style.Get(TransformOrigin) is CssValueList { Items: [CssNumeric x, CssNumeric y, ..] }
+            ? new Vector2((float)x.Resolve(style.Lengths, width), (float)y.Resolve(style.Lengths, height))
+            : Vector2.Zero;
+
+    // A transform list's matrix with the style's translate, rotate and scale, about a point.
+    internal static Matrix3x2 TransformAbout(this ComputedStyle style, Vector2 origin, Matrix3x2 list, float width, float height)
+    {
+        Matrix3x2 m = Matrix3x2.CreateTranslation(-origin) * list;
         if (style.Get(Scale) is CssValueList { Items: [CssNumeric sx, CssNumeric sy, ..] })
             m *= Matrix3x2.CreateScale(Factor(sx, style), Factor(sy, style));
         if (style.Get(Rotate) is CssNumeric angle)
             m *= Matrix3x2.CreateRotation(Radians(angle, style));
         if (style.Get(Translate) is CssValueList { Items: [CssNumeric tx, CssNumeric ty, ..] })
             m *= Matrix3x2.CreateTranslation((float)tx.Resolve(style.Lengths, width), (float)ty.Resolve(style.Lengths, height));
-        return m * Matrix3x2.CreateTranslation(ox, oy);
+        return m * Matrix3x2.CreateTranslation(origin);
     }
+
+    // The transform property's own matrix, about the box's corner, for a border box of that size.
+    internal static Matrix3x2 TransformList(this ComputedStyle style, float width, float height)
+    {
+        if (style.Get(Transform) is not CssValueList functions)
+            return Matrix3x2.Identity;
+        if (style.TransformMatrix is { } kept && (kept.AnySize || kept.Width == width && kept.Height == height))
+            return kept.Matrix;
+        Matrix3x2 m = Matrix3x2.Identity;
+        bool anySize = true;
+        for (int i = functions.Items.Count - 1; i >= 0; i--)
+        {
+            if (i % FunctionsPerStep == 0)
+                style.Step(Math.Min(functions.Items.Count, FunctionsPerStep));
+            var function = (CssFunctionValue)functions.Items[i];
+            foreach (CssValue argument in function.Arguments)
+                anySize &= argument is not CssNumeric { HasPercent: true };
+            m *= Function(function, style, width, height);
+        }
+        style.TransformMatrix = (width, height, anySize, m);
+        return m;
+    }
+
+    // A long list tells the meter of so many of its functions at a time.
+    private const int FunctionsPerStep = 1024;
 
     private static Matrix3x2 Function(CssFunctionValue function, ComputedStyle style, float width, float height)
     {

@@ -11,6 +11,7 @@ using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
 using Darkraise.Imaging.Codecs.Tga;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -108,7 +109,8 @@ public sealed class CodecRegistryResolutionTests
             codec => Assert.IsType<QoiCodec>(codec),
             codec => Assert.IsType<DdsCodec>(codec),
             codec => Assert.IsType<AvifCodec>(codec),
-            codec => Assert.IsType<HeicCodec>(codec)
+            codec => Assert.IsType<HeicCodec>(codec),
+            codec => Assert.IsType<TiffCodec>(codec)
         );
         Assert.Equal(registry.Codecs, registry.ToBuilder().Build().Codecs);
     }

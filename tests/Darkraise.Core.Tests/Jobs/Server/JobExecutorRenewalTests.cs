@@ -325,12 +325,15 @@ public sealed class JobExecutorRenewalTests : IDisposable
         await AdvanceOneIntervalAsync();
         await run.WaitAsync(TimeSpan.FromSeconds(30));
 
-        Assert.Single(_logger.Warnings, warning =>
-            warning.StartsWith(LostClaim(job.Id), StringComparison.Ordinal)
-            && warning.EndsWith(" Reading the job to describe it failed: disk", StringComparison.Ordinal)
+        Assert.Single(
+            _logger.Warnings,
+            warning =>
+                warning.StartsWith(LostClaim(job.Id), StringComparison.Ordinal)
+                && warning.EndsWith(" Reading the job to describe it failed: disk", StringComparison.Ordinal)
         );
-        Assert.DoesNotContain(_logger.Entries, entry =>
-            entry.Level == LogLevel.Error && entry.Message.StartsWith($"Job {job.Id} failed", StringComparison.Ordinal)
+        Assert.DoesNotContain(
+            _logger.Entries,
+            entry => entry.Level == LogLevel.Error && entry.Message.StartsWith($"Job {job.Id} failed", StringComparison.Ordinal)
         );
     }
 
@@ -376,9 +379,11 @@ public sealed class JobExecutorRenewalTests : IDisposable
         await AdvanceOneIntervalAsync();
         await run;
 
-        Assert.Single(_logger.Warnings, warning =>
-            warning.StartsWith(LostClaim(job.Id), StringComparison.Ordinal)
-            && warning.EndsWith(OlderServer, StringComparison.Ordinal)
+        Assert.Single(
+            _logger.Warnings,
+            warning =>
+                warning.StartsWith(LostClaim(job.Id), StringComparison.Ordinal)
+                && warning.EndsWith(OlderServer, StringComparison.Ordinal)
         );
     }
 

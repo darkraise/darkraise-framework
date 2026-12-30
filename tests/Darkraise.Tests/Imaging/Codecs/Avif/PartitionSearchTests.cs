@@ -166,6 +166,54 @@ public sealed class PartitionSearchTests
         Assert.True(Math.Abs(sse.Sum() - expectedSse) <= expectedSse / 100.0, report);
     }
 
+    // AV1 has no chroma block for the vertical halves in 4:2:2, so libaom's variance partition splits there. Halves 5
+    // apart give each 32x32 block a variance of 256 * 2.5 * 2.5 = 1600, at qindex 33 exactly its threshold
+    // (120 * an AC step of 40 / 3), which neither keeps nor splits it: the halves decide.
+    [Theory]
+    [InlineData(Av1ChromaLayout.Y422, true, BlockSize.Block16x16)]
+    [InlineData(Av1ChromaLayout.Y420, true, BlockSize.Block16x32)]
+    [InlineData(Av1ChromaLayout.Y444, true, BlockSize.Block16x32)]
+    [InlineData(Av1ChromaLayout.Mono, true, BlockSize.Block16x32)]
+    [InlineData(Av1ChromaLayout.Y422, false, BlockSize.Block32x16)]
+    [InlineData(Av1ChromaLayout.Y420, false, BlockSize.Block32x16)]
+    internal void Halves_without_a_chroma_block_split(Av1ChromaLayout layout, bool columns, BlockSize expected)
+    {
+        var luma = new Av1Plane(64, 64, 8);
+        for (int i = 0; i < luma.Samples.Length; i++)
+            luma.Samples[i] = (ushort)(((columns ? i % 64 : i / 64) & 16) == 0 ? 100 : 105);
+        Av1Plane? Chroma()
+        {
+            if (layout == Av1ChromaLayout.Mono)
+                return null;
+            (int subX, int subY) = Av1SequenceHeader.Subsampling(layout);
+            var plane = new Av1Plane(64 >> subX, 64 >> subY, 8);
+            Array.Fill(plane.Samples, (ushort)128);
+            return plane;
+        }
+
+        var sizes = new HashSet<BlockSize>();
+        Av1FrameEncoder.BlockHook = (_, _, mi) => sizes.Add(mi.Size);
+        try
+        {
+            Av1FrameEncoder.Encode(
+                new Av1Picture(luma, Chroma(), Chroma(), layout),
+                new Av1EncodeSettings
+                {
+                    BaseQIndex = 33,
+                    Layout = layout,
+                    Speed = 9,
+                },
+                CancellationToken.None
+            );
+        }
+        finally
+        {
+            Av1FrameEncoder.BlockHook = null;
+        }
+
+        Assert.Equal([expected], sizes);
+    }
+
     // A10: a token cancelled once superblock 3 is coded stops a 512x512 encode before superblock 5 begins.
     [Fact]
     public void Cancels_per_superblock()

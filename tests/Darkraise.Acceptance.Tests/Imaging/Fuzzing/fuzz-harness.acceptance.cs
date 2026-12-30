@@ -55,6 +55,8 @@ public sealed class FuzzHarnessAcceptanceTests
         "data-sqlserver-connstring",
         "data-sqlserver-tokens",
         "data-sqlserver-values",
+        "data-sqlite-file",
+        "data-sqlite-journal",
         "games-ktex-decode",
         "games-ktex-file",
         "games-zl-unpack",
@@ -76,8 +78,11 @@ public sealed class FuzzHarnessAcceptanceTests
         "html-parse",
         "css-parse",
         "web-layout",
+        "js-parse",
         "text-shaping",
         "text-paragraph",
+        "tiff-decode",
+        "ccitt-fax",
         "remote-connections-proxies",
         "remote-ssh-keys-public",
         "remote-ssh-keys-private",
@@ -160,6 +165,14 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.NotEmpty(sources);
             // The container targets instrument only Darkraise.IO; ContainerTargetTests pins the rest of each.
             if (id is "tiff-ifd" or "riff" or "isobmff")
+            {
+                Assert.Equal(new[] { "Darkraise.IO" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The fax target instruments only Darkraise.IO, where the decoder lives; CcittFaxTargetTests pins the rest.
+            if (id == "ccitt-fax")
             {
                 Assert.Equal(new[] { "Darkraise.IO" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
@@ -344,15 +357,16 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
-            // The web targets instrument the HTML parser, the CSS module and layout; HtmlParseTargetTests,
-            // CssParseTargetTests and WebLayoutTargetTests pin the rest of them.
-            if (id is "html-parse" or "css-parse" or "web-layout")
+            // The web targets instrument the HTML parser, the CSS module, layout and the script front end;
+            // HtmlParseTargetTests, CssParseTargetTests, WebLayoutTargetTests and JsParseTargetTests pin the rest.
+            if (id is "html-parse" or "css-parse" or "web-layout" or "js-parse")
             {
                 Assert.Equal(
                     id switch
                     {
                         "html-parse" => new[] { "Darkraise.Text.Html" },
                         "css-parse" => new[] { "Darkraise.Css" },
+                        "js-parse" => new[] { "Darkraise.Scripting" },
                         _ => new[] { "Darkraise.Layout", "Darkraise.Css" },
                     },
                     prefixes
@@ -364,8 +378,8 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
-            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF and HEIC target tests pin the rest
-            // of those targets.
+            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC and TIFF target tests pin the
+            // rest of those targets.
             if (
                 id
                 is "jpeg-decode"
@@ -382,6 +396,7 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "jxl-jbrd"
                     or "avif-decode"
                     or "heic-decode"
+                    or "tiff-decode"
             )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
@@ -511,17 +526,23 @@ public sealed class FuzzHarnessAcceptanceTests
         figure switch
         {
             "MaxRequest" => (Budgets(maxRequest: MiB), (_, _) => Request(2 * MiB)),
-            "IdentifyBudget" => (Budgets(identify: MiB), (_, _) =>
-            {
-                for (int i = 0; i < 4; i++)
-                    Request(512 * KiB);
-            }),
-            "BufferBudget" => (Budgets(buffer: 4 * MiB), (_, context) =>
-            {
-                context.MarkIdentifyDone();
-                for (int i = 0; i < 10; i++)
-                    Request(512 * KiB);
-            }),
+            "IdentifyBudget" => (
+                Budgets(identify: MiB),
+                (_, _) =>
+                {
+                    for (int i = 0; i < 4; i++)
+                        Request(512 * KiB);
+                }
+            ),
+            "BufferBudget" => (
+                Budgets(buffer: 4 * MiB),
+                (_, context) =>
+                {
+                    context.MarkIdentifyDone();
+                    for (int i = 0; i < 10; i++)
+                        Request(512 * KiB);
+                }
+            ),
             "HeapCeiling" => (Budgets(heap: 64 * MiB), (_, _) => GC.KeepAlive(new byte[128 * MiB])),
             _ => throw new ArgumentOutOfRangeException(nameof(figure)),
         };
@@ -1142,8 +1163,9 @@ public sealed class FuzzHarnessAcceptanceTests
         Assert.Equal(committed, rows.Count);
         Assert.All(rows, row => Assert.Null(row.Skip));
         Assert.All(rows, row => Assert.False(FuzzTargets.Find(row.Data.Split('/')[0])!.SelfTest, row.Data));
-        Assert.Contains(typeof(FuzzReplayTests).GetCustomAttributes(typeof(TraitAttribute), false).Cast<TraitAttribute>(), t =>
-            t.Name == "Category" && t.Value == "Fuzz"
+        Assert.Contains(
+            typeof(FuzzReplayTests).GetCustomAttributes(typeof(TraitAttribute), false).Cast<TraitAttribute>(),
+            t => t.Name == "Category" && t.Value == "Fuzz"
         );
         string workflow = File.ReadAllText(
             Path.Combine(VerificationAssets.LocateRoot(), "..", "..", "..", ".github", "workflows", "portable-tests.yml")

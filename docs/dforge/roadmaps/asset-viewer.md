@@ -1,5 +1,7 @@
 # Asset viewer — roadmap
 
+**Start from:** `docs/dforge/plans/2026-12-27-framework-roadmap.md`, the one roadmap since 2026-12-27; this file is the detail behind it.
+
 **Product:** a desktop viewer for the owner's 2D, 3D and audio game assets, with its catalogue, format readers, renderer and controls in darkraise-framework
 **Spec:** docs/dforge/specs/2026-12-08-asset-viewer-design.md
 **Non-goals:** editing assets, SWF files, reading .blend files, cross-project audit, a Linux or macOS app, packaging or a public release, Godot project files, Unity prefab and scene composition

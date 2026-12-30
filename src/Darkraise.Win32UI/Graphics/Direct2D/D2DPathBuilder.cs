@@ -47,6 +47,8 @@ internal sealed class D2DPathBuilder : IPathBuilder
         }
     }
 
+    public void FillByWinding() => _sink!.SetFillMode(D2D1_FILL_MODE.Winding);
+
     public void MoveTo(float x, float y)
     {
         if (_figureOpen)

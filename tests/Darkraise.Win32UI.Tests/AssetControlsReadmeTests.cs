@@ -1,6 +1,5 @@
 namespace Darkraise.Win32UI.Tests;
 
-using System.Runtime.CompilerServices;
 using System.Text;
 using Darkraise.Assets;
 using Darkraise.Audio;
@@ -25,9 +24,7 @@ public sealed class AssetControlsReadmeTests : IDisposable
     [Fact]
     public void ReadmeSample_IsTheRunnableMethod()
     {
-        string root = Path.GetDirectoryName(ThisFile())!;
-        while (!File.Exists(Path.Combine(root, "Darkraise Framework.slnx")))
-            root = Path.GetDirectoryName(root)!;
+        string root = Scenes.ScenesProjectTests.RepositoryRoot();
         string[] readme = File.ReadAllLines(Path.Combine(root, "src", "Darkraise.Win32UI", "README.md"));
         int section = Array.FindIndex(readme, line => line.Trim() == "## Asset controls");
         Assert.True(section >= 0, "the README has no 'Asset controls' section");
@@ -103,5 +100,12 @@ public sealed class AssetControlsReadmeTests : IDisposable
         return new AssetEntry(path, name, kind, bytes.Length, File.GetLastWriteTimeUtc(path));
     }
 
-    private static string ThisFile([CallerFilePath] string path = "") => path;
+    // Deterministic CI builds map [CallerFilePath] to a '/_/' root that does not exist, so the path is the repository's.
+    private static string ThisFile() =>
+        Path.Combine(
+            Scenes.ScenesProjectTests.RepositoryRoot(),
+            "tests",
+            "Darkraise.Win32UI.Tests",
+            "AssetControlsReadmeTests.cs"
+        );
 }

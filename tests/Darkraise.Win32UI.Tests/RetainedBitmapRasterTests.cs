@@ -13,22 +13,30 @@ public sealed class RetainedBitmapRasterTests
     public void RasterizedShapedTextMatchesDirectPixels(float scale)
     {
         using var manager = new D2DRenderTargetManager(IntPtr.Zero);
-        var direct = D2DOffscreenHarness.Render(96, context =>
-        {
-            context.Scale(scale, scale);
-            DrawFixture(context);
-        });
+        var direct = D2DOffscreenHarness.Render(
+            96,
+            context =>
+            {
+                context.Scale(scale, scale);
+                DrawFixture(context);
+            }
+        );
         var cached = D2DOffscreenHarness.Render(
             96,
             context =>
             {
                 Assert.True(((IDrawingContext)context).CanRasterize(96, 96));
                 Assert.False(((IDrawingContext)context).CanRasterize(int.MaxValue, 96));
-                using var bitmap = ((IDrawingContext)context).Rasterize(96, 96, scale, nested =>
-                {
-                    Assert.Equal(context.SupportsColorGlyphs, ((Direct2DDrawingContext)nested).SupportsColorGlyphs);
-                    DrawFixture(nested);
-                });
+                using var bitmap = ((IDrawingContext)context).Rasterize(
+                    96,
+                    96,
+                    scale,
+                    nested =>
+                    {
+                        Assert.Equal(context.SupportsColorGlyphs, ((Direct2DDrawingContext)nested).SupportsColorGlyphs);
+                        DrawFixture(nested);
+                    }
+                );
                 Assert.NotNull(bitmap);
                 Assert.True(context.CanDrawRetainedBitmap(bitmap));
                 context.DrawRetainedBitmap(bitmap, 0, 0, 96, 96, 0, 0, 96, 96, BitmapInterpolation.NearestNeighbor);
@@ -64,11 +72,14 @@ public sealed class RetainedBitmapRasterTests
     [Fact]
     public void UnsupportedContextDoesNotInvokeTheCallback()
     {
-        D2DOffscreenHarness.Render(32, context =>
-        {
-            Assert.False(((IDrawingContext)context).CanRasterize(16, 16));
-            Assert.Null(((IDrawingContext)context).Rasterize(16, 16, 1, _ => throw new InvalidOperationException()));
-        });
+        D2DOffscreenHarness.Render(
+            32,
+            context =>
+            {
+                Assert.False(((IDrawingContext)context).CanRasterize(16, 16));
+                Assert.Null(((IDrawingContext)context).Rasterize(16, 16, 1, _ => throw new InvalidOperationException()));
+            }
+        );
     }
 
     [Theory]
@@ -101,8 +112,11 @@ public sealed class RetainedBitmapRasterTests
             D2DOffscreenHarness.Render(
                 32,
                 context =>
-                    bitmap = ((IDrawingContext)context).Rasterize(16, 16, 1, nested =>
-                        nested.FillRectangle(0, 0, 16, 16, Color.White)
+                    bitmap = ((IDrawingContext)context).Rasterize(
+                        16,
+                        16,
+                        1,
+                        nested => nested.FillRectangle(0, 0, 16, 16, Color.White)
                     ),
                 manager
             );
@@ -133,8 +147,11 @@ public sealed class RetainedBitmapRasterTests
                 uint state = context.SaveState();
                 context.Translate(20, 20);
                 context.SetClip(0, 0, 1, 1);
-                using var bitmap = ((IDrawingContext)context).Rasterize(16, 16, 1, nested =>
-                    nested.FillRectangle(0, 0, 16, 16, Color.White)
+                using var bitmap = ((IDrawingContext)context).Rasterize(
+                    16,
+                    16,
+                    1,
+                    nested => nested.FillRectangle(0, 0, 16, 16, Color.White)
                 );
                 context.RestoreState(state);
                 Assert.NotNull(bitmap);

@@ -73,8 +73,9 @@ public sealed class ShapingLayeringTests
     public void A_type_that_names_the_engine_or_runtime_Unicode_data_is_convicted()
     {
         Assert.Contains(Convictions(typeof(ImageServer)), line => line.Contains("Darkraise.Imaging.", StringComparison.Ordinal));
-        Assert.Contains(Convictions(typeof(Probe)), line =>
-            line.EndsWith("System.Char.GetUnicodeCategory", StringComparison.Ordinal)
+        Assert.Contains(
+            Convictions(typeof(Probe)),
+            line => line.EndsWith("System.Char.GetUnicodeCategory", StringComparison.Ordinal)
         );
         Assert.DoesNotContain(Convictions(typeof(Probe)), line => line.Contains("IsAsciiDigit", StringComparison.Ordinal));
     }

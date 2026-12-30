@@ -33,6 +33,21 @@ internal unsafe struct DWRITE_GLYPH_RUN_DESCRIPTION
     public uint TextPosition;
 }
 
+// dwrite_2.h: one layer of a color glyph run, in a color of the font's palette or, for index 0xFFFF, the text's own.
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct DWRITE_COLOR_GLYPH_RUN
+{
+    public DWRITE_GLYPH_RUN GlyphRun;
+    public DWRITE_GLYPH_RUN_DESCRIPTION* GlyphRunDescription;
+    public float BaselineOriginX,
+        BaselineOriginY;
+    public float Red,
+        Green,
+        Blue,
+        Alpha;
+    public ushort PaletteIndex;
+}
+
 [StructLayout(LayoutKind.Sequential)]
 internal struct DWRITE_LINE_METRICS
 {

@@ -58,6 +58,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "data-sqlserver-connstring",
         "data-sqlserver-tokens",
         "data-sqlserver-values",
+        "data-sqlite-file",
+        "data-sqlite-journal",
         "games-ktex-decode",
         "games-ktex-file",
         "games-zl-unpack",
@@ -79,8 +81,11 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "html-parse",
         "css-parse",
         "web-layout",
+        "js-parse",
         "text-shaping",
         "text-paragraph",
+        "tiff-decode",
+        "ccitt-fax",
         "remote-connections-proxies",
         "remote-ssh-keys-public",
         "remote-ssh-keys-private",
@@ -321,8 +326,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         var frames = new HashSet<int?>();
         for (int selector = 0; selector < 256; selector++)
         {
-            PngFrameChoice choice = Choose(Input((byte)selector, apng))
-                ?? throw new InvalidOperationException($"selector {selector}");
+            PngFrameChoice choice =
+                Choose(Input((byte)selector, apng)) ?? throw new InvalidOperationException($"selector {selector}");
             Assert.True(choice.FrameCount > 1);
             AssertChoice((byte)selector, choice);
             frames.Add(choice.Frame);

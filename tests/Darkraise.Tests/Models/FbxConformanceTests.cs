@@ -115,8 +115,9 @@ public sealed class FbxConformanceTests
         string folder = Path.Combine(Set, "blender", "skinned");
         Model fbx = ModelReaderRegistry.CreateDefault().ReadFile(Path.Combine(folder, "skinned.fbx"));
         Model glb = ModelReaderRegistry.CreateDefault().ReadFile(Path.Combine(folder, "skinned.glb"));
-        ModelAnimation fbxClip = Assert.Single(fbx.Animations, clip =>
-            clip.Name?.EndsWith(action, StringComparison.Ordinal) == true
+        ModelAnimation fbxClip = Assert.Single(
+            fbx.Animations,
+            clip => clip.Name?.EndsWith(action, StringComparison.Ordinal) == true
         );
         ModelAnimation glbClip = Assert.Single(glb.Animations, clip => clip.Name == action);
         // Blender's glTF clip keeps the scene's first frame as its first key time; the FBX clip starts at 0.

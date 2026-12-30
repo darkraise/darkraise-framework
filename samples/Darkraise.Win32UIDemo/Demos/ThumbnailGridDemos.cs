@@ -14,13 +14,16 @@ internal static class ThumbnailGridDemos
 
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry("ThumbnailGrid", IconKind.LayoutGrid, () =>
-            Page(
-                "ThumbnailGrid",
-                "A virtualised grid or list of thumbnails over any number of items. Ctrl and the wheel step the "
-                    + "thumbnail size; arrows, Home, End and the page keys move the current item.",
-                new ThumbnailGridPage()
-            )
+        yield return new Entry(
+            "ThumbnailGrid",
+            IconKind.LayoutGrid,
+            () =>
+                Page(
+                    "ThumbnailGrid",
+                    "A virtualised grid or list of thumbnails over any number of items. Ctrl and the wheel step the "
+                        + "thumbnail size; arrows, Home, End and the page keys move the current item.",
+                    new ThumbnailGridPage()
+                )
         );
     }
 

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Darkraise.Text.Fonts;
 
 namespace Darkraise.Layout.Text;
@@ -12,6 +13,7 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
     private readonly FontInstance _instance;
     private readonly CharacterMap? _characters;
     private readonly float _unitsPerEm;
+    private readonly float _average;
     private readonly List<float> _sizes = [];
     private readonly Dictionary<float, int> _handles = [];
     private readonly Dictionary<int, float> _advances = [];
@@ -25,6 +27,16 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
         _instance = face.DefaultInstance;
         _characters = face.CharacterMap;
         _unitsPerEm = face.UnitsPerEm;
+        // xAvgCharWidth. As in Chrome the letter x is the average of a font that does not say, and the height of an x that of a
+        // font without the letter.
+        short average =
+            face.TryGetTable("OS/2", out ReadOnlyMemory<byte> table) && table.Length >= 4
+                ? BinaryPrimitives.ReadInt16BigEndian(table.Span[2..])
+                : (short)0;
+        _average =
+            average != 0 ? average
+            : _characters is not null && _characters.TryGetGlyph('x', out _) ? AdvanceOf('x')
+            : XHeight;
     }
 
     /// <inheritdoc/>
@@ -51,8 +63,10 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
             Ascent = ascent,
             Descent = -metrics.Descender * scale,
             LineGap = metrics.LineGap * scale,
-            XHeight = metrics.XHeight is { } x and > 0 ? x * scale : ascent / 2,
+            XHeight = XHeight * scale,
             ZeroAdvance = AdvanceOf('0') * scale,
+            AverageAdvance = _average * scale,
+            MaxAdvance = (_instance.Face.Bounds.XMax - _instance.Face.Bounds.XMin) * scale,
             UnderlineOffset = -(metrics.UnderlinePosition ?? -_unitsPerEm / 10) * scale,
             UnderlineThickness = (metrics.UnderlineThickness ?? _unitsPerEm / 20) * scale,
             StrikeoutOffset = (metrics.StrikeoutPosition ?? (metrics.XHeight ?? metrics.Ascender / 2) / 2) * scale,
@@ -86,6 +100,29 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
         metrics = GetMetrics(font);
     }
 
+    /// <inheritdoc/>
+    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(advances);
+        ArgumentNullException.ThrowIfNull(sink);
+        float scale = Size(font) / _unitsPerEm;
+        float x = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            bool pair = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]);
+            int codePoint = pair ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
+            _instance.GetOutline(GlyphOf(codePoint), new PlacedSink(sink, scale, x));
+            x += advances[i];
+            if (pair)
+                x += advances[++i];
+        }
+        return true;
+    }
+
+    // In font units; half the ascender where the font does not say.
+    private float XHeight => _instance.Metrics.XHeight is { } x and > 0 ? x : _instance.Metrics.Ascender / 2f;
+
     private float Size(FontHandle font) =>
         font.Value >= 0 && font.Value < _sizes.Count
             ? _sizes[font.Value]
@@ -96,9 +133,34 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
     {
         if (!_advances.TryGetValue(codePoint, out float advance))
         {
-            ushort glyph = _characters is not null && _characters.TryGetGlyph(codePoint, out ushort found) ? found : (ushort)0;
-            _advances[codePoint] = advance = _instance.GetAdvanceWidth(glyph);
+            _advances[codePoint] = advance = _instance.GetAdvanceWidth(GlyphOf(codePoint));
         }
         return advance;
+    }
+
+    private ushort GlyphOf(int codePoint) =>
+        _characters is not null && _characters.TryGetGlyph(codePoint, out ushort found) ? found : (ushort)0;
+
+    // A glyph's outline in pixels at its place, the right way up for a page.
+    private sealed class PlacedSink(IGlyphOutlineSink sink, float scale, float left) : IGlyphOutlineSink
+    {
+        public void MoveTo(float x, float y) => sink.MoveTo(left + x * scale, -y * scale);
+
+        public void LineTo(float x, float y) => sink.LineTo(left + x * scale, -y * scale);
+
+        public void QuadraticTo(float controlX, float controlY, float x, float y) =>
+            sink.QuadraticTo(left + controlX * scale, -controlY * scale, left + x * scale, -y * scale);
+
+        public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
+            sink.CubicTo(
+                left + control1X * scale,
+                -control1Y * scale,
+                left + control2X * scale,
+                -control2Y * scale,
+                left + x * scale,
+                -y * scale
+            );
+
+        public void Close() => sink.Close();
     }
 }

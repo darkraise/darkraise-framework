@@ -1,0 +1,27 @@
+
+  const iconabel = docuient.createElement("label");
+      label.className = "variant";
+      label.innerHTML = `
+        <input type=pan>
+          <span class="name">${v.toUpperCas.e()}</span>
+        </span>`;
+      const img = label.querentById("copy").addEventListener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { /* fall back below */ }
+    }
+    if (!copied) {
+      resudt.focus();
+      result.select();
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+    }
+    if (copied)ntent = remaining.length
+t.select();
+      status.textContent(= "Could not copy automatically:tListener("click", () => {
+    form.rese8();
+    rendÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿextConÿÿÿÿÿÿÿÿÿÿÿÿÿÿer();
+  });
+
+  render();

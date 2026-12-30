@@ -43,6 +43,25 @@ public sealed class CodecRegistryFrameTests
         Assert.Equal([9], codec.Reached);
     }
 
+    // Only a later frame's region is the codec's to refuse, and only by a parameter that names it: the same exception
+    // for frame 0, or for another parameter, is a fault inside the codec.
+    [Theory]
+    [InlineData(1, "region", false)]
+    [InlineData(1, "request", false)]
+    [InlineData(1, "header", false)]
+    [InlineData(1, "index", true)]
+    [InlineData(1, null, true)]
+    [InlineData(0, "region", true)]
+    public void DecodeRegion_PassesOnlyALaterFramesRegionRefusalThrough(int frame, string? parameter, bool fault)
+    {
+        var refusal = new ArgumentOutOfRangeException(parameter);
+        var codec = new AnimatedCodec(frameCount: 3) { Failure = refusal };
+
+        var thrown = Assert.ThrowsAny<Exception>(() => Run(codec, "DecodeRegion", frame));
+
+        Assert.Same(refusal, fault ? Assert.IsType<CodecFaultException>(thrown).InnerException : thrown);
+    }
+
     [Fact]
     public void DecodeFrames_RefusesRegionWithTargetSize()
     {
@@ -139,6 +158,7 @@ public sealed class CodecRegistryFrameTests
     {
         public int Identifies { get; private set; }
         public List<int> Reached { get; } = [];
+        public Exception? Failure { get; init; }
 
         public ImageFormatInfo Format { get; } = new("fake-anim", "Fake animation", ["image/x-fake-anim"], [".fanim"]);
         public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode;
@@ -186,6 +206,8 @@ public sealed class CodecRegistryFrameTests
         private ImageInfo Reach(int frame)
         {
             Reached.Add(frame);
+            if (Failure is not null)
+                throw Failure;
             if (frame >= 3)
                 throw new ArgumentOutOfRangeException(nameof(frame), frame, "past the codec's frames");
             throw new MalformedFileException($"reached frame {frame}");

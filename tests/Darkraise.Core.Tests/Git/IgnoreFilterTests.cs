@@ -20,12 +20,18 @@ public sealed class IgnoreFilterTests : IDisposable
     {
         _workTree = _environment.CreateDirectory("work");
         _check = new ScriptedCheck(_clock);
-        _filter = new IgnoreFilter(_workTree, _check.CheckAsync, _clock, new WatcherTrace(_clock, _workTree), (path, heardAt) =>
-        {
-            var relative = Path.GetRelativePath(_workTree, path).Replace('\\', '/');
-            _kept.Enqueue(relative);
-            _heard.Enqueue((relative, TimeSpan.FromTicks(heardAt)));
-        });
+        _filter = new IgnoreFilter(
+            _workTree,
+            _check.CheckAsync,
+            _clock,
+            new WatcherTrace(_clock, _workTree),
+            (path, heardAt) =>
+            {
+                var relative = Path.GetRelativePath(_workTree, path).Replace('\\', '/');
+                _kept.Enqueue(relative);
+                _heard.Enqueue((relative, TimeSpan.FromTicks(heardAt)));
+            }
+        );
     }
 
     [Fact]
@@ -311,9 +317,11 @@ public sealed class IgnoreFilterTests : IDisposable
             for (var i = 0; i < 50; i++)
                 Offer($"bin/f{i}.o");
 
-            var line = Assert.Single(listener.Lines, line =>
-                line.Contains(_workTree, StringComparison.Ordinal)
-                && line.Contains("ignore filter dropped", StringComparison.Ordinal)
+            var line = Assert.Single(
+                listener.Lines,
+                line =>
+                    line.Contains(_workTree, StringComparison.Ordinal)
+                    && line.Contains("ignore filter dropped", StringComparison.Ordinal)
             );
             Assert.StartsWith("RepositoryWatcher: ", line, StringComparison.Ordinal);
             Assert.Contains("most under bin/", line, StringComparison.Ordinal);
@@ -371,9 +379,11 @@ public sealed class IgnoreFilterTests : IDisposable
             Assert.Single(_check.Batches);
             if (failure == "short")
             {
-                Assert.Contains(listener.Lines, line =>
-                    line.Contains(_workTree, StringComparison.Ordinal)
-                    && line.Contains("ignore check failed: answered", StringComparison.Ordinal)
+                Assert.Contains(
+                    listener.Lines,
+                    line =>
+                        line.Contains(_workTree, StringComparison.Ordinal)
+                        && line.Contains("ignore check failed: answered", StringComparison.Ordinal)
                 );
             }
             hold.TrySetResult();

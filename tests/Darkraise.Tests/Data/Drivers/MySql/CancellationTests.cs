@@ -315,8 +315,9 @@ public sealed class CancellationTests
         Assert.DoesNotContain("Cancellation Timeout", failed.Message, StringComparison.Ordinal);
         Assert.True(Assert.IsAssignableFrom<DatabaseException>(failed).OutcomeUnknown);
         Assert.Equal(1095, Assert.IsType<DatabaseServerException>(failed.InnerException).ErrorNumber);
-        Assert.Contains(log.Lines, line =>
-            line.Contains("KILL QUERY", StringComparison.Ordinal) && line.Contains("1095", StringComparison.Ordinal)
+        Assert.Contains(
+            log.Lines,
+            line => line.Contains("KILL QUERY", StringComparison.Ordinal) && line.Contains("1095", StringComparison.Ordinal)
         );
     }
 
