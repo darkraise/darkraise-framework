@@ -13,6 +13,7 @@ internal static class FontChecks
         checks.Add(new("Text/Fonts", "a TrueType font loads and describes itself", Describe));
         checks.Add(new("Text/Fonts/Sfnt", "a CFF font gives its metrics, vertical ones included, and its characters", Measure));
         checks.Add(new("Text/Fonts/TrueType", "a composite glyph gives its outline", Draw));
+        checks.Add(new("Text/Fonts/TrueType/Hinting", "a letter is fitted to whole rows by the font's programs", Hint));
         checks.Add(new("Text/Fonts/Type1", "an encrypted font gives its names, characters and an accented letter", DrawType1));
         checks.Add(new("Text/Fonts/Variations", "a variable font gives an outline away from its default", DrawVaried));
         checks.Add(new("Text/Fonts/Cff", "a CID-keyed font gives an outline, in its table and alone", DrawCff));
@@ -46,6 +47,15 @@ internal static class FontChecks
         context.Require(text.StartsWith("M292 546Q361 546 410.5 516", StringComparison.Ordinal), $"the outline is {text}");
         (int Contours, int Curves) counts = (text.Count(c => c == 'Z'), text.Count(c => c == 'Q'));
         context.Require(counts == (3, 25), $"the outline has {counts.Contours} contours and {counts.Curves} curves");
+    }
+
+    private static void Hint(CheckContext context)
+    {
+        HintedFont? font = FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance.Hint(13);
+        FontBounds? box = font?.GetOutline(1, new SvgPath());
+
+        context.Require(font is not null, "the font is not hinted");
+        context.Require(box is { YMin: 0, YMax: 9 }, $"the box is {box}");
     }
 
     private static void Subset(CheckContext context)
