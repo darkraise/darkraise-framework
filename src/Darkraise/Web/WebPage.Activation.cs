@@ -223,6 +223,8 @@ public sealed partial class WebPage
             RadioCame(element);
         if (attribute == "src" && element.LocalName is "img" or "input")
             page.Images.Ask(element, again: true);
+        else if (HasNetwork && attribute == "loading")
+            page.Images.Ask(element, again: false);
         if (HasNetwork && attribute is "srcset" or "sizes" or "media" or "type")
             ImageChoiceChanged(page, element);
         if (attribute == "popover")

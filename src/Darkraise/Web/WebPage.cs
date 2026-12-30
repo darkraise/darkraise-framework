@@ -267,6 +267,8 @@ public sealed partial class WebPage : IDisposable
         ContinueRestoring(page);
         if (page.Images.Advance())
             _paintDirty = true;
+        if (_paintDirty && _layout is { } shown)
+            page.Images.WakeLazy(shown, (float)Media.ViewportWidth, (float)Media.ViewportHeight);
         if (!_paintDirty || _layout is null)
         {
             SyncEditor();

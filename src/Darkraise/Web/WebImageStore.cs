@@ -180,6 +180,8 @@ public sealed class WebImageStore
         _document = document;
         foreach (HtmlElement element in ConnectedImages())
         {
+            if (Waits(element))
+                continue;
             string source = SourceOf(element) ?? "";
             _requested.Add(element, new Request(source, EntryOf(source, element)));
             _named.Add(element);
@@ -250,7 +252,7 @@ public sealed class WebImageStore
         if (_closed || !IsImage(element))
             return;
         _choices.Remove(element);
-        if (SourceOf(element) is not { } source)
+        if (Waits(element) || SourceOf(element) is not { } source)
             return;
         if (_requested.TryGetValue(element, out Request? known) && known.Source == source && !(again && known.IsSettled))
             return;
@@ -261,6 +263,57 @@ public sealed class WebImageStore
             entry.Waiting.Add(element);
         else
             Settle(element, request);
+    }
+
+    // The images with loading=lazy that were not near the viewport yet, and those that were: none waits twice.
+    private readonly HashSet<HtmlElement> _lazy = new(ReferenceEqualityComparer.Instance);
+    private readonly ConditionalWeakTable<HtmlElement, object> _woken = [];
+
+    // As Chrome does on a fast connection.
+    private const float LazyMargin = 1250;
+
+    // A page without scripts reads its images at once, as in Chrome: when they are asked for would tell where the user is.
+    private bool Waits(HtmlElement element)
+    {
+        if (
+            _options is { Network: not null, RunsScripts: true }
+            && element.LocalName == "img"
+            && "lazy".Equals(element.GetAttributeValue("loading"), StringComparison.OrdinalIgnoreCase)
+            && !_woken.TryGetValue(element, out _)
+            && !(_requested.TryGetValue(element, out Request? known) && known.Source == SourceOf(element))
+        )
+        {
+            // One that is nowhere in the page is asked for when it comes there.
+            if (IsConnected(element))
+                _lazy.Add(element);
+            return true;
+        }
+        _lazy.Remove(element);
+        return false;
+    }
+
+    // Asks for the images that wait and are near the viewport now.
+    internal void WakeLazy(DocumentLayout layout, float width, float height)
+    {
+        if (_lazy.Count == 0 || _closed)
+            return;
+        foreach (HtmlElement element in _lazy.ToList())
+        {
+            if (!IsConnected(element))
+                _lazy.Remove(element);
+            else if (
+                layout.BorderBox(element) is { } box
+                && box.X <= width + LazyMargin
+                && box.Right >= -LazyMargin
+                && box.Y <= height + LazyMargin
+                && box.Bottom >= -LazyMargin
+            )
+            {
+                _woken.AddOrUpdate(element, element);
+                _lazy.Remove(element);
+                Ask(element, again: false);
+            }
+        }
     }
 
     // Tells of the images the document came with, whose headers were read before its scripts ran.
@@ -555,6 +608,8 @@ public sealed class WebImageStore
             return null;
         if (item.Source.Length == 0)
             return Inline(element, item.Clip);
+        if (_lazy.Contains(element))
+            return null;
         return SourceOf(element) is { Length: > 0 } source ? Lookup(source, element) : null;
     }
 

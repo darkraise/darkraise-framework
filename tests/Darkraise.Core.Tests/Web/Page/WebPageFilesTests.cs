@@ -294,3 +294,22 @@ public sealed class WebPageFilesTests
 
     private static (string, string)[] Strict(bool isStrict) => isStrict ? [("x-content-type-options", "NoSniff")] : [];
 }
+
+    [Fact]
+    public void Lazy_images_wait_until_they_are_near_the_viewport()
+    {
+        FakeNetwork network = new FakeNetwork();
+        using NetworkPage page = network.OpenHtml(
+            "<img loading=lazy src=/near.png><div style='height:9000px'></div>"
+                + "<img id=far loading=lazy src=/far.png><img id=eager loading=lazy src=/eager.png><script>0</script>"
+        );
+        page.Settle();
+        Assert.Equal(["https://site.test/near.png"], network.Asked.Skip(1));
+        page.Run("eager.loading = 'eager'");
+        page.Settle();
+        Assert.Equal("https://site.test/eager.png", network.Asked.Last());
+        page.Run("scrollTo(0, 8000)");
+        page.Settle();
+        Assert.Equal("https://site.test/far.png", network.Asked.Last());
+        Assert.Equal(4, network.Requests.Count);
+    }
