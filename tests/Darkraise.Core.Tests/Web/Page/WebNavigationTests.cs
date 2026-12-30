@@ -403,6 +403,7 @@ public sealed class WebNavigationTests
     {
         FakeNetwork network = new FakeNetwork().Html("https://site.test/file.html", "<title>Not shown</title>");
         using NetworkPage page = network.OpenHtml($"<title>Shown</title>{link}x</a>{Script}");
+        page.View.DispatchKey(new WebKeyEvent("a"));
         page.Eval("l.click()");
         Assert.False(Assert.Single(page.Asked).NewWindow);
         WebLoadResult result = page.Follow();
@@ -415,6 +416,7 @@ public sealed class WebNavigationTests
     public void A_file_to_save_that_is_not_there_is_no_place_in_the_history()
     {
         using NetworkPage page = new FakeNetwork().OpenHtml($"<a id=l href=/gone download>x</a>{Script}");
+        page.View.DispatchKey(new WebKeyEvent("a"));
         page.Eval("l.click()");
         WebLoadResult result = page.Follow();
         Assert.Equal((false, 404), (result.IsLoaded, result.Status));

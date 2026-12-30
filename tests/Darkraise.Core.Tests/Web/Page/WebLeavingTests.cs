@@ -342,6 +342,54 @@ public sealed class WebLeavingTests
         );
     }
 
+    [Fact]
+    public void A_script_saves_a_file_of_its_site_once_for_each_action()
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml(
+            $"<a id=l href=/file download=a.txt>x</a><a id=d href='data:,x' download=b.txt>x</a>{Script}"
+        );
+        page.Run("l.click()");
+        Assert.Empty(page.Asked);
+        AssertRefused("no click or key press led to it");
+
+        Press(page);
+        page.Run("l.click(); l.click()");
+        page.Run("l.click()");
+        page.Run("d.click()");
+        page.Settle();
+        Assert.Equal("a.txt", page.Next.DownloadName);
+        Assert.Empty(page.Host.Downloads);
+
+        // A key that is held is no other act.
+        page.View.DispatchKey(new WebKeyEvent("a") { IsRepeat = true });
+        page.Run("l.click()");
+        Assert.Single(page.Asked);
+        AssertRefused("a click or a key press saves one file");
+
+        Press(page);
+        page.Run("d.click()");
+        page.Settle();
+        page.Run("l.click()");
+        Assert.Single(page.Asked);
+        Assert.Single(page.Host.Downloads);
+
+        void AssertRefused(string reason) =>
+            Assert.Contains(page.Issues, issue => issue.Message == $"A file was not saved: {reason}.");
+    }
+
+    [Fact]
+    public void The_users_click_on_a_link_saves_one_file_however_often_its_listeners_click()
+    {
+        using NetworkPage page = new FakeNetwork().OpenHtml(
+            $"<a id=l href=/file download=a.txt>x</a><br><a id=m href=/other download=b.txt>x</a><script>l.onpointerdown = () => m.click()</script>"
+        );
+        WebInteraction.Click(page.View, "#l");
+        Assert.Equal("b.txt", page.Next.DownloadName);
+        WebInteraction.Click(page.View, "#m");
+        WebInteraction.Click(page.View, WebInteraction.Centre(page.View, "#m"), button: WebPointerButton.Middle);
+        Assert.Equal(["b.txt", "b.txt", "b.txt"], page.Asked.Select(e => e.Navigation!.DownloadName));
+    }
+
     private static void AssertInTheNameOf(string origin, WebNavigation navigation) =>
         AssertInTheNameOf(origin, navigation.Initiator);
 

@@ -494,11 +494,11 @@ public sealed partial class WebPage
     }
 
     // Leaves for where a script asked to go once it and the input it runs for have ended: the last place it named counts. A
-    // window and another program take the user's action at once, so that one action gives one of them.
+    // window, a file to save and another program take the user's action at once, so that one action gives one of them.
     private void LeaveLater(Load page, WebNavigationEventArgs to)
     {
         var departure = new Departure(page, to);
-        bool takesAction = to.NewWindow || HasNetwork && to.Navigation is null;
+        bool takesAction = to.NewWindow || HasNetwork && to.Navigation is null or { DownloadName: not null };
         if (takesAction && (to.NewWindow || !IsUserLeaving))
         {
             _activatedAt = null;
@@ -549,8 +549,14 @@ public sealed partial class WebPage
         }
         if (!HasActivation && (terms.NewWindow || !HasNetwork))
             RefuseToLeave(page, href);
-        else if (WayTo(page, href, terms, ModeOf(page, mode), HasActivation) is { } to)
+        else if (
+            (terms.DownloadName is null || MaySave(page, byScript: true))
+            && WayTo(page, href, terms, ModeOf(page, mode), HasActivation) is { } to
+        )
+        {
+            _downloadSpent |= terms.DownloadName is not null;
             LeaveLater(page, to);
+        }
     }
 
     // The user's own click on a link.
@@ -558,6 +564,13 @@ public sealed partial class WebPage
     {
         LinkTerms terms = TermsOf(page, link);
         terms = terms with { NewWindow = terms.NewWindow || newWindow };
+        if (terms.DownloadName is not null)
+        {
+            if (!MaySave(page, byScript: false))
+                return;
+            _downloadSpent = true;
+            _activatedAt = null;
+        }
         Navigate(link.GetAttributeValue("href") ?? "", terms, isUsers: true);
     }
 }
