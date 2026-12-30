@@ -17,7 +17,8 @@ internal readonly record struct KeptFieldKey(string Type, string Name, int Index
 }
 
 // A document that comes back through the history has its fields as they were left, before its scripts run, as in Chrome. A
-// password is not kept, nor a field with autocomplete=off, nor anything of a page whose server forbids to keep it.
+// password is not kept, nor a field with autocomplete=off, nor anything of a page whose
+// server forbids to keep it. A page of another origin that the address leads to since gets nothing (HistoryDocument.IsOf).
 public sealed partial class WebPage
 {
     private void KeepFields(Load page)
@@ -82,7 +83,12 @@ public sealed partial class WebPage
             if (element.LocalName is not ("input" or "textarea" or "select"))
                 continue;
             string type = element.LocalName == "input" ? DomBindings.InputType(element) : element.LocalName;
-            if (type is "password" or "file" || IsOff(element) || DomBindings.FormOf(element) is { } form && IsOff(form))
+            if (
+                type is "password" or "file"
+               
+                || IsOff(element)
+                || DomBindings.FormOf(element) is { } form && IsOff(form)
+            )
                 continue;
             string name = element.GetAttributeValue("name") ?? "";
             ref int count = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, (type, name), out _);

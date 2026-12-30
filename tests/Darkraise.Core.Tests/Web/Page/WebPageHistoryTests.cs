@@ -349,4 +349,53 @@ public sealed class WebPageHistoryTests
         page.Run("document.querySelector('form').reset()");
         Assert.Equal("m||x|| 110 10000", page.Eval("read()"));
     }
+
+    private const string Login = "https://site.test/login";
+
+    private const string Told = """
+        <input name=t><script>history.replaceState({ secret: 1 }, '', '?kept')</script>
+        """;
+
+    private const string Told2 =
+        "<input name=t><script>document.title = document.querySelector('input').value + history.state</script>";
+
+    [Theory]
+    [InlineData("https://other.test/login?kept")]
+    [InlineData("http://site.test/login?kept")]
+    [InlineData("https://site.test:8443/login?kept")]
+    public void Another_origin_is_not_told_what_was_left_at_an_address(string answered)
+    {
+        FakeNetwork network = Site().Html(Login, Told);
+        using NetworkPage page = network.Open(Login);
+        page.View.SetFieldValue(page.View.FieldOf("input")!, "typed");
+        page.Run("history.pushState('two', '', '#two')");
+        page.Load(To("/a"));
+        network.Give(Login + "?kept", _ => FakeNetwork.Answer(answered, "text/html", Encoding.UTF8.GetBytes(Told2)));
+
+        page.Go(-1);
+        Assert.Equal((answered, "null"), (page.View.Address, page.View.Title));
+
+        // Its entry is its own: the one before is still the first site's, and its page is loaded.
+        network.Html(Login + "?kept", Told2);
+        page.Eval("history.back()");
+        page.Settle();
+        page.Follow();
+        Assert.Equal(Login + "?kept", page.View.Address);
+        Assert.Equal((0, 3), (page.View.HistoryIndex, page.View.History.Count));
+        Assert.Equal("typed[object Object]", page.View.Title);
+    }
+
+    [Fact]
+    public void Fields_come_back_at_another_address_of_the_origin()
+    {
+        FakeNetwork network = Site().Html(Login, Told2);
+        using NetworkPage page = network.Open(Login);
+        page.View.SetFieldValue(page.View.FieldOf("input")!, "typed");
+        page.Load(To("/a"));
+        network.Give(Login, _ => FakeNetwork.Answer("https://site.test/new", "text/html", Encoding.UTF8.GetBytes(Told2)));
+
+        page.Go(-1);
+
+        Assert.Equal(("https://site.test/new", "typednull"), (page.View.Address, page.View.Title));
+    }
 }

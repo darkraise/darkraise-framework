@@ -172,6 +172,25 @@ public sealed partial class WebPage
         HistoryMoved();
     }
 
+    // The address of an entry leads to another origin since: that one gets neither the state nor the fields that were left
+    // there, and is no place of the document that the entries beside it have.
+    private void GiveOwnEntry(Load load)
+    {
+        HistoryEntry left = load.Entry;
+        load.Entry = new HistoryEntry(
+            new HistoryDocument
+            {
+                FilePath = load.Identity.FilePath,
+                Initiator = left.Document.Initiator,
+                Referrer = left.Document.Referrer,
+            }
+        )
+        {
+            Posted = left.Posted,
+        };
+        _history.Replace(left, load.Entry);
+    }
+
     private void LeaveEntry(Load page)
     {
         page.Entry.Scroll = (_scrollX, _scrollY);
