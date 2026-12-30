@@ -68,11 +68,14 @@ internal sealed record PageFile
             Status = response.Status,
             StatusText = response.StatusText,
             ReferrerPolicy = ReferrerPolicies.OfHeader(response.Header("Referrer-Policy")) ?? default,
-            IsStrict =
-                response.Header("X-Content-Type-Options")?.Split(',')[0].Trim() is { } options
-                && options.Equals("nosniff", StringComparison.OrdinalIgnoreCase),
+            IsStrict = IsStrictAnswer(response),
         };
     }
+
+    /// <summary>Gets whether an answer's server forbids to take it for another type than it says.</summary>
+    public static bool IsStrictAnswer(NetworkResponse response) =>
+        response.Header("X-Content-Type-Options")?.Split(',')[0].Trim() is { } options
+        && options.Equals("nosniff", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gets why a style sheet's file is none for a page, or null.</summary>
     /// <param name="page">The page.</param>
