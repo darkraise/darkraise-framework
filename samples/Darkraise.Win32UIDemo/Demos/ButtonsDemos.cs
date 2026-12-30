@@ -356,6 +356,27 @@ internal static class ButtonsDemos
             )
         );
 
+        var held = new Button
+        {
+            Icon = IconKind.ArrowLeft,
+            Text = "Click or hold",
+            Variant = ButtonVariant.Outline,
+        };
+        held.Click += () => held.Text = "Clicked";
+        held.Held += () => held.Text = "Held";
+        stack.Add(
+            Section(
+                "Hold",
+                """
+                // Held is raised after half a second, and the release then clicks nothing.
+                var back = new Button { Icon = IconKind.ArrowLeft, Text = "Click or hold", Variant = ButtonVariant.Outline };
+                back.Click += () => back.Text = "Clicked";
+                back.Held += () => back.Text = "Held";
+                """,
+                WrapRow(held)
+            )
+        );
+
         stack.Add(
             Section(
                 "Menu chevron",

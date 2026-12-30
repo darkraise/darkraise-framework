@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class Button : Control, IFrameTickable
+public partial class Button : Control, IFrameTickable
 {
     public Button()
     {
@@ -326,6 +326,7 @@ public class Button : Control, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
+        TickHold(deltaMs);
         _busySpinner.OnFrameTick(deltaMs);
         Invalidate();
     }
@@ -333,6 +334,7 @@ public class Button : Control, IFrameTickable
     protected override void OnDisposing()
     {
         BusySpinner.Stop(this);
+        EndHold();
         base.OnDisposing();
     }
 
@@ -730,6 +732,11 @@ public class Button : Control, IFrameTickable
         // those two flags.
         if (_isBusy)
             return;
+        if (_wasHeld)
+        {
+            _wasHeld = false;
+            return;
+        }
         base.OnClick();
         if (Command?.CanExecute(CommandParameter) == true)
             Command.Execute(CommandParameter);
@@ -757,6 +764,8 @@ public class Button : Control, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        EndHold();
+        _wasHeld = false;
         InvalidateBoxStyle();
         UpdateGroupZOrder();
     }
@@ -764,6 +773,7 @@ public class Button : Control, IFrameTickable
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
+        BeginHold(button);
         InvalidateBoxStyle();
         UpdateGroupZOrder();
     }
@@ -771,6 +781,7 @@ public class Button : Control, IFrameTickable
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
+        EndHold();
         InvalidateBoxStyle();
         UpdateGroupZOrder();
     }
