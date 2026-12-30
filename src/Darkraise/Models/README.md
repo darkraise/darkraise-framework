@@ -177,9 +177,11 @@ Model drawn = mesh.ToModel();
 
 `PolygonMesh` (namespace `Darkraise.Models.Polygons`) is a mesh as a modelling tool holds it: metres, Z up, faces of any
 number of corners that share points, and UVs, colours and normals for each corner. `PolygonMeshFile` reads and writes it as
-JSON, together with steps to do to it; `PolygonFormat.Page` explains every key and `PolygonFormat.Example` is a whole small
-file. A row of numbers may be a list or base64 of little-endian 32-bit values, which rounds nothing. `ToModel()` gives the
-triangles, Y up, to everything here that takes a `Model`.
+JSON, together with steps to do to it. `PolygonFormat.Overview` is the short page that lists the others,
+`PolygonFormat.PageOf(name)` gives one of `PolygonFormat.Names`, a page for each step (`Steps`) and some by subject,
+`PolygonFormat.Page` all of them, and `PolygonFormat.Example` is a whole small file. A row of numbers may be a list or base64
+of little-endian 32-bit values, which rounds nothing. `ToModel()` gives the triangles, Y up, to everything here that takes a
+`Model`.
 
 Each step gives a new mesh and leaves the old one as it is:
 
@@ -451,7 +453,8 @@ File.WriteAllText(Path.Combine(folder, "views.json"), references.ToJson());
 The namespaces `Darkraise.Models.Comparing`, `.Building`, `.Painting` and `.Rigging` measure a figure's reference pictures,
 hold a model against them, and build, paint and rig a figure out of a file of plain numbers. Their public types are marked
 `[Experimental("DRMODEL001")]` and may still change; a project that uses them sets `NoWarn` for that id. The program
-`dlender` (`src/Darkraise.Dlender`, made by `tools/dlender.sh publish` as one file) does the same from a command line.
+`dlender` (`src/Darkraise.Dlender`, made by `tools/dlender.sh publish` as one file) does the same from a command line; what it
+adds is told in [From the command line](#from-the-command-line).
 
 Everything is measured as it is read off a picture, in dots: x from the figure's middle towards its own left, y towards
 its back, rows downwards. A `ReferenceView.Turn` says how far the viewer has walked round the figure: 0 is the front, 90
@@ -534,6 +537,32 @@ were typed, and what lies on a guide of that kind. Its `Guides` are the parts th
 model. `RoundLog` keeps each round of building in a folder and says whether it is better or worse than the best one
 before that had the same pictures and the same things measured; programs that build into one folder at the same time wait for each other there.
 
+### Values with a name, sums and chance
+
+```csharp
+var set = new Dictionary<string, string> { ["wide"] = "24" };
+for (int seed = 1; seed <= 3; seed++)
+{
+    set["seed"] = $"{seed}";
+    FigureFile file = FigureFile.Read(bytes, name => ByteSource.FromFile(Path.Combine(folder, name)), set);
+    using FileStream output = File.Create(Path.Combine(folder, $"bag-{seed}.glb"));
+    GlbWriter.Write(FigureBuilder.Build(file).Model, output);
+}
+```
+
+A parts file and a mesh file may give names to numbers and texts under a key `named`:
+`"named": { "wide": 20, "half": "=wide/2", "lean": "=any(-4, 4)", "cloth": "#5A78B8" }`. Elsewhere in the file a text that begins
+with `=` is a sum of numbers and names with `+ - * /` and brackets, also as a key that is a number (`"=top+12": [...]`), and a name
+alone may stand for a text. It is worked out before the reader looks at the file, so ranges, refusals and the count of typed numbers
+are those of the number typed out, and a file without `named` is read as it always was. `any(a, b)` stands in `named` alone and draws
+a number between the two from the value called `seed` and from its own name: the same seed gives the same file on every system, and
+another name moves no draw. A part's own `"seed"` takes `"=seed"`.
+
+`FigureFile.Read` and `PolygonMeshFile.Read` take other values for the names of a file, as the sample does, and `UsesSeed` says
+whether another seed could change anything. A name the file does not have is refused with the nearest, but for `seed`, which is always
+there. `Round.Set` keeps what was set beside a round's file, and `RoundLog.Add` takes several rounds at once, all or none. Pages:
+`FigureFormat.Page("named")` and `PolygonFormat.PageOf("named")`.
+
 ## Painting a figure
 
 ```csharp
@@ -613,6 +642,23 @@ taken apart into its connected pieces with `ModelPieces.TakeApart` first. `metre
 pictures take a thousandth of the figure's height. `MotionSheet.Draw` shows eight moments from the front and from its left:
 look at them too, because a stiff or odd walk is no fault that can be measured.
 
+## From the command line
+
+`dlender --help` tells the commands in a few lines and `dlender help <command>` the options of one; `dlender format` and
+`dlender format mesh` list the pages on the parts file and the mesh file, of which one call prints as many as it names
+(`dlender format mesh animate ground views`). Every answer is JSON. For the work of an agent, which pays for what it reads and for
+every call:
+
+- `--since <file>` (`look`, `build`, `compare`, `mesh`) keeps the answer in that file and tells only what changed since the one kept
+  there; `"same"` names what did not. What is wrong is told every time, changed or not.
+- `--set wide=26` (`build`, `mesh`) takes another value for a name of the file and leaves the file as it is.
+- `--variant slim:wide=14 --variant broad:wide=26`, or `--seeds 1-8`, makes several things of one file in one call: up to 16 of
+  `build`, each in a folder of its own and a round of its own, up to 64 of `mesh`, each with its name behind that of the files. All
+  files are put in place, or none. A line on the error output says when one is done.
+- `--sheet <file>` (`mesh`) puts the pictures of all views, moments and variants into one PNG of at most 1,900 by 1,900 pixels,
+  numbered, with further files for what does not fit; `build` writes `variants.png` by itself, all figures at one scale.
+  `PictureSheet` (`Darkraise.Models.Comparing`) makes such a sheet of any pictures.
+
 ## Untrusted input
 
 A read checks every declared size against `ModelLimits` (input and JSON bytes, JSON nesting, nodes, meshes, primitives,
@@ -632,10 +678,11 @@ A parts file and the pictures it names are held the same way by `BuildLimits`, w
 `ReferenceLimits` of the pictures: bytes, nesting, parts, points of a part and of all, cells of a melt, the side of the
 painted sheet, views, the pixels and the sides of a picture and polygon points, each checked before memory is taken for it.
 The pictures that layers of paint name share the pixels of the views. A part has at most 64 layers and 32 blends of bones,
-a figure 256 bones. What is wrong ends in a `FileFormatException` whose message names the
-place in the file (such as `parts[2].rows`) and, for an unknown key, the nearest known one; building, comparing and drawing take
-a `CancellationToken` as well. The files a parts file names are opened by the caller's function, or by the path overload
-beside the file, which does not keep a path inside that folder: give untrusted files to the overload with the function.
+a figure 256 bones. `named` holds 256 names, a sum 200 characters and brackets 16 deep, and what the sums come out as may not
+be larger than a file may be. What is wrong ends in a `FileFormatException` whose message names the place in the file (such as
+`parts[2].rows`) and, for an unknown key, the nearest known one; building, comparing and drawing take a `CancellationToken` as
+well. The files a parts file names are opened by the caller's function, or by the path overload beside the file, which does
+not keep a path inside that folder: give untrusted files to the overload with the function.
 
 A mesh file is held by `PolygonLimits`: 64 MB, 256 MB and 2,000,000 FBX records for a model it names, 1,000,000 points and corners, after rounding too, 8
 UV and 4 colour layers, 64 materials and marks, 4,096 nodes, 512 bones, 16 steps, 64 poses, 3 levels, 1,024 rays, and pictures of 8,192 texels a

@@ -26,12 +26,15 @@ internal static class HelpText
 
         Where to begin; what is named here is enough for most jobs, so read all of it in one call:
           a new object or figure       dlender format, then the pages of its shapes, as dlender format loft tube thickness
-          a round hollow one, a pot    dlender format outlines: rings up the outside, over the rim, down the inside to the floor
+          a round hollow one, a pot    dlender format outlines: rings up the outside, over the rim, down the inside to the floor;
+                                       12 points a ring are round, "steps": 1 keeps the walls between the rings straight
+          one thing in many sizes      dlender format named: names for what differs, then one build with --variant for each
           an animation, a clip         dlender format mesh typing animate ground check views
           a model that is too heavy    dlender format mesh heavy
           a model that needs bones     dlender format mesh rig skeleton weights views
           repair of a parts file       dlender build it --since last.json, each time; the gates that are missed are in
-                                       the answer; then the pages of those parts
+                                       the answer, "parts" there has the triangles and numbers of each part; dlender help
+                                       answer tells the rest; then the pages of those parts
 
         Options most used:
           all     --since <file>: from the second call on only what changed is told, and all that is wrong
@@ -80,7 +83,8 @@ internal static class HelpText
             held against, and is told as the first with it. Of a part alone the outlines do not count.
             --only <part>        one part alone, counted by itself and without a bar for the outlines, the colours and, with
                                  --strict, the share of its surface that is copied; it gets no walk, so nothing is said
-                                 about that; the face has its bar only when the part covers the face's box. "ok" of a
+                                 about that; the face has its bar only when the part covers the face's box. A head built
+                                 without its hair may miss that bar, and so says nothing of the figure. "ok" of a
                                  part is less than "ok" of the figure: build the whole figure too
             --zoom <view>:<left>,<top>,<right>,<bottom>
                                  a piece of the picture and beside it the same piece of the figure, enlarged and in
@@ -133,7 +137,8 @@ internal static class HelpText
             animate (a clip typed as a few poses, or one that is here already, as "use": idle, walk, run, jump, hit, slash,
             thrust or die), clip (one of another file, as it is or moved from another skeleton), ground (soles on the ground,
             standing feet held) and check (what is wrong with it). A view may show moments of a clip.
-            dlender format mesh explains every key, how to mark a figure, how to type and move a clip, and shows six whole files.
+            dlender format mesh lists the pages that explain every key, how to mark a figure, how to type and move a clip, each
+            of these jobs with a whole file.
             --out-mesh <file>    the mesh as a mesh file again, without steps
             --fbx <file>         the mesh with its layers, materials and nodes as FBX, Y up and in metres; one with bones brings
                                  its skeleton under an empty node, the weights, the bind pose and its clips
@@ -169,7 +174,9 @@ internal static class HelpText
                                  one of several things made of the file in one call, each with other values for the names under
                                  "named": --variant tall:high=2,wide=0.3 --variant low:high=0.5 --glb pot.glb --sheet pots.png
                                  writes pot-tall.glb, pot-low.glb and one sheet with all of them. Up to 64. Each has an entry in
-                                 "variants" of the answer; --set is for all. When one fails, nothing is written
+                                 "variants" of the answer; --set is for all. When one fails, nothing is written.
+                                 To measure and see several finished models in one call, name the path: a file with "named":
+                                 { "file": "a.glb" }, "model": "=file" and views, and --variant slim:file=out/slim/doll.glb
             --seeds <first>-<last>
                                  the same for draws of chance: --seeds 1-8 --glb rock.glb --sheet rocks.png makes seed1 to seed8.
                                  As each is done, a line on the error output says so. Many shells give a call two minutes:
@@ -183,7 +190,8 @@ internal static class HelpText
                                  folder of its name in that of --out and is a round of its own; variants.png in that of --out
                                  shows all at one scale, from the front and at 45°, with the numbers of "sheet" in the answer.
                                  "variants" there tells of each whether it is ok, the gates it misses, its verdict and its
-                                 files. --set is for all. When one fails, nothing is written
+                                 files. --set is for all. When one fails, nothing is written. Sizes in metres, open edges and
+                                 a look from above come from one call of dlender mesh: see --variant in dlender help mesh
             --seeds <first>-<last>
                                  the same for draws of chance: --seeds 1-8 makes seed1 to seed8.
                                  As each is done, a line on the error output says so. A painted figure takes up to half a
@@ -213,6 +221,12 @@ internal static class HelpText
         """;
 
     private const string FigureAnswers = """
+        In the answer of build "parts" has the triangles and the typed numbers of each part: when "triangles", "partNumbers"
+        or "fileNumbers" is missed, look there for the largest. "faults" are up to 12 places a view where the outline is off by most,
+        and a finished figure still has some: work on them only while "outlineMean" is missed or a picture looks wrong. At the
+        bottom of compare.png grey is where both are, red where the model alone is, too wide, blue where the picture alone is,
+        too narrow, and a paler or darker box is a "leaveOut" of the views. When "groundGap" is missed, see whether each bone of
+        a leg begins where the one above it ends.
         In the answer of build and compare "gates" are the numbers with their bars, and "notMeasured" says what has no
         number and why: "ok" says nothing about that; "model" there is what could not be read or drawn of a model, such as
         a missing picture. A colour's distance is that of CIELAB: 2 is hardly seen, 100 is

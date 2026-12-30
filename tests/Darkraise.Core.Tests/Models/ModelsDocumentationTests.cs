@@ -1,6 +1,8 @@
 using System.Numerics;
+using System.Text;
 using Darkraise.DependencyInjection;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
@@ -38,6 +40,7 @@ public sealed class ModelsDocumentationTests : IDisposable
     [InlineData("## Measuring reference pictures", "look")]
     [InlineData("## Comparing with pictures", "compare")]
     [InlineData("## Building a figure", "build")]
+    [InlineData("### Values with a name, sums and chance", "named")]
     [InlineData("## Painting a figure", "paint")]
     [InlineData("## Rigging a figure", "rig")]
     [InlineData("## Checking a walk", "walk")]
@@ -529,6 +532,44 @@ public sealed class ModelsDocumentationTests : IDisposable
         Assert.Equal(["head", "body", "arm.L", "arm.R", "skirt"], parts.Select(part => part[..part.IndexOf(':')]));
         Assert.Null(mean);
         Assert.Equal(0, MeshFaults.Find(ModelReaderRegistry.CreateDefault().ReadFile(target)).BadEdges);
+    }
+
+    [Fact]
+    public void ReadmeNamedSample()
+    {
+        string folder = _folder.FullName;
+        byte[] bytes = Encoding.UTF8.GetBytes(
+            """
+            { "dlender": 1, "name": "bag", "views": { "metresPerDot": 0.01, "groundRow": 200 },
+              "named": { "wide": 20, "half": "=wide/2", "lean": "=any(-4, 4)", "cloth": "#5A78B8" },
+              "parts": [{ "name": "bag", "shape": "loft", "colour": "=cloth", "rows": {
+                "120": ["=lean-half", "=lean+half", -6, 6], "200": ["=-wide", "=wide", -12, 12] } }] }
+            """
+        );
+
+        // README:named
+        var set = new Dictionary<string, string> { ["wide"] = "24" };
+        for (int seed = 1; seed <= 3; seed++)
+        {
+            set["seed"] = $"{seed}";
+            FigureFile file = FigureFile.Read(bytes, name => ByteSource.FromFile(Path.Combine(folder, name)), set);
+            using FileStream output = File.Create(Path.Combine(folder, $"bag-{seed}.glb"));
+            GlbWriter.Write(FigureBuilder.Build(file).Model, output);
+        }
+        // README:end
+
+        Model[] bags =
+        [
+            .. Enumerable
+                .Range(1, 3)
+                .Select(seed => ModelReaderRegistry.CreateDefault().ReadFile(Path.Combine(folder, $"bag-{seed}.glb"))),
+        ];
+        // The foot is as wide as was set, and the top leans another way each time.
+        Assert.All(bags, bag => Assert.Equal(0.48f, Points(bag).Max(p => p.X) - Points(bag).Min(p => p.X), 3));
+        Assert.Equal(3, bags.Select(bag => Points(bag).MaxBy(p => p.Y).X).Distinct().Count());
+
+        static Vector3[] Points(Model bag) =>
+            [.. bag.Meshes.SelectMany(mesh => mesh.Primitives).SelectMany(part => part.Positions.ToArray())];
     }
 
     [Fact]
