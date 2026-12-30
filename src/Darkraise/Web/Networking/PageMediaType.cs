@@ -2,16 +2,43 @@ using System.Text;
 
 namespace Darkraise.Web.Networking;
 
-/// <summary>Reads a <c>Content-Type</c> as the MIME Sniffing standard does, as far as a page asks.</summary>
+/// <summary>Reads a <c>Content-Type</c> as the Fetch standard does (extract a MIME type), as far as a page asks.</summary>
 internal static class PageMediaType
 {
     private const string Blanks = " \t\r\n";
 
     /// <summary>Gets the type in lower case and the charset as it was written; nulls for what is not there.</summary>
-    public static (string? Type, string? Charset) Parse(string? header)
+    /// <param name="header">
+    /// The value; those of more than one header with a comma between them, as some servers on the way join them. The last one
+    /// that is a type counts.
+    /// </param>
+    public static (string? Type, string? Charset) Parse(string header)
     {
-        if (header is null)
-            return default;
+        (string? Type, string? Charset) found = default;
+        for (int start = 0; start <= header.Length; )
+        {
+            int end = EndOfValue(header, start);
+            (string? type, string? charset) = ParseOne(header[start..end]);
+            if (type is not (null or "*/*"))
+                found = (type, charset ?? (type == found.Type ? found.Charset : null));
+            start = end + 1;
+        }
+        return found;
+    }
+
+    // A comma inside of quotes ends no value.
+    private static int EndOfValue(string header, int at)
+    {
+        for (bool isQuoted = false; at < header.Length && (header[at] != ',' || isQuoted); at++)
+            if (header[at] == '"')
+                isQuoted = !isQuoted;
+            else if (header[at] == '\\' && isQuoted && at + 1 < header.Length)
+                at++;
+        return at;
+    }
+
+    private static (string? Type, string? Charset) ParseOne(string header)
+    {
         int end = header.IndexOf(';');
         ReadOnlySpan<char> type = header.AsSpan(0, end < 0 ? header.Length : end).Trim(Blanks);
         int slash = type.IndexOf('/');

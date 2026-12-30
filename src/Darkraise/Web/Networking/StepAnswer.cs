@@ -23,9 +23,6 @@ internal sealed class StepAnswer(Stream content, IDisposable owner) : IDisposabl
 
     public IDisposable Owner => owner;
 
-    /// <summary>Gets the last value of a header, or null.</summary>
-    public string? Header(string name) => Values(name).LastOrDefault();
-
     public IEnumerable<string> Values(string name) =>
         Headers.Where(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(header => header.Value);
 

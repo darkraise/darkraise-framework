@@ -19,6 +19,11 @@ public sealed class PageMediaTypeTests
     [InlineData("text/html; a=\";charset=no\"; charset=\"y\\es\" x; b", "text/html", "yes")]
     [InlineData("text/html; charset=\"open", "text/html", "open")]
     [InlineData("text/html; charset=\"open\\", "text/html", "open\\")]
+    [InlineData("text/html, text/html; charset=utf-8", "text/html", "utf-8")]
+    [InlineData("text/html; charset=utf-8, text/html", "text/html", "utf-8")]
+    [InlineData("text/html; charset=utf-8, text/plain", "text/plain", null)]
+    [InlineData("text/html; a=\"x, image/png\", */*, nothing,", "text/html", null)]
+    [InlineData("a/b; c=\"\\\", d/e", "a/b", null)]
     public void A_content_type_gives_its_type_and_charset(string? header, string? type, string? charset) =>
-        Assert.Equal((type, charset), PageMediaType.Parse(header));
+        Assert.Equal((type, charset), PageMediaType.Parse(header ?? ""));
 }

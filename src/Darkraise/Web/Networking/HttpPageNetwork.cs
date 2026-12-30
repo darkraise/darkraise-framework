@@ -148,7 +148,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             answer.Dispose();
         else
             exchange.BelongsToBody = true;
-        (string? type, string? charset) = PageMediaType.Parse(answer.Header("Content-Type"));
+        (string? type, string? charset) = PageMediaType.Parse(string.Join(", ", answer.Values("Content-Type")));
         return new NetworkResponse(
             step.Address.ToString(),
             answer.Status,
