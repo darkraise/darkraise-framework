@@ -19,6 +19,7 @@ public sealed class BookFileTests : IDisposable
     [InlineData("book-read/seeds/packed.fbz", typeof(FictionBookFile))]
     [InlineData("kindle-read/seeds/new.azw3", typeof(KindleBook))]
     [InlineData("kindle-read/seeds/text.pdb", typeof(KindleBook))]
+    [InlineData("kindle-read/seeds/old.kfx", typeof(KindleBook))]
     [InlineData("djvu-read/seeds/document.djvu", typeof(DjvuBook))]
     public void A_book_is_opened_by_what_is_in_it(string sample, Type kind)
     {

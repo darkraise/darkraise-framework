@@ -1,7 +1,7 @@
-namespace Darkraise.Documents.Kindle.Mobi;
+namespace Darkraise.Documents.Kindle;
 
-/// <summary>The documents of a book, made of its text.</summary>
-internal interface IMobiPages
+/// <summary>The documents of a book, made of what its file has.</summary>
+internal interface IKindlePages
 {
     IReadOnlyList<BookSection> Sections { get; }
 

@@ -95,6 +95,47 @@
     "locked.mobi": {
       "isRefused": true
     },
+    "new.kfx": {
+      "format": "Kfx",
+      "pages": [
+        "FirstthingsOnceupona😀time,boldandboth,H2O.Seethereoroutsideornever.Kanji漢字かんじhereWithinit.OneTwoInnerHeadCellAnote.twogapsandalineAlostpicture",
+        "SecondThesecondpart,wherealinkendsinside."
+      ],
+      "titles": [
+        "One",
+        " A table",
+        "Two"
+      ]
+    },
+    "new-counted.kfx": {
+      "format": "Kfx",
+      "pages": [
+        "FirstthingsOnceupona😀time,boldandboth,H2O.Seethereoroutsideornever.Kanji漢字かんじhereWithinit.OneTwoInnerHeadCellAnote.twogapsandalineAlostpicture",
+        "SecondThesecondpart,wherealinkendsinside."
+      ],
+      "titles": [
+        "One",
+        " A table",
+        "Two"
+      ]
+    },
+    "old.kfx": {
+      "format": "Kfx",
+      "pages": [
+        "",
+        "Wordsoftheirown."
+      ],
+      "titles": []
+    },
+    "locked.kfx": {
+      "isRefused": true
+    },
+    "packed.kfx": {
+      "isRefused": true
+    },
+    "pdf.kfx": {
+      "isRefused": true
+    },
     "11.kf8.images.mobi": {
       "format": "Kf8",
       "length": 132120,

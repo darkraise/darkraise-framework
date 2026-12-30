@@ -104,18 +104,25 @@ using KindleBook book = KindleBook.Open("book.azw3");
 EpubWriter.Write(book, "book.epub");
 ```
 
-`KindleBook` reads `.mobi`, `.prc`, `.azw` and `.azw3` files and the text files of Palm devices; it writes none.
+`KindleBook` reads `.mobi`, `.prc`, `.azw`, `.azw3` and `.kfx` files and the text files of Palm devices; it writes none.
 
 - **Formats:** `Format` tells the one of the book. A file that has a book twice, as old HTML and as KF8, gives the KF8 one, or
   the old one when the other is damaged.
 - **Old books** are HTML 3, which becomes XHTML: attributes for the look become styles, and page breaks divide the text into
   documents. Without an index of its own, such a book has the contents that its contents page lists.
 - **KF8 books** keep their documents and styles; what links to a place or a file by its number links to its path instead.
-- **Not read:** books with a copy protection, KFX (`.kfx`), Topaz (`.azw1`, `.tpz`) and PDF files in a Kindle container. Each throws
+- **KFX books** have no HTML. Their sections become documents and their styles a style sheet: headings, paragraphs, lists, tables,
+  notes, pictures, links, drop caps, readings over a text (ruby) and fonts in the file. A picture that is in another file of the
+  book is shown by its text. Left out: drawings of the format's own (as which some formulas are stored), places on pages of a fixed
+  size, columns, and readings that stand in a part of their own. Tested with own files and those of free converters: there was no
+  file of Amazon's without a protection. Places in a text are counted in characters; one converter counts UTF-16 units, so that a
+  look may begin a letter late behind an emoji.
+- **Not read:** books with a copy protection, Topaz (`.azw1`, `.tpz`) and PDF files in a Kindle container. Each throws
   `UnsupportedFormatException`.
 - `KindleOptions` limits the size of the unpacked text and of each file.
 
-After [foliate-js](https://github.com/johnfactotum/foliate-js). The samples are in `conformance/kindle`.
+After [foliate-js](https://github.com/johnfactotum/foliate-js); KFX after the public description of Amazon Ion and the notes of
+[kfx_converter](https://github.com/hwanjongyu/kfx_converter). The samples are in `conformance/kindle`.
 
 ## DjVu (`Darkraise.Documents.Djvu`)
 

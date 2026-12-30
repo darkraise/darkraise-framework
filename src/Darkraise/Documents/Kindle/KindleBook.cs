@@ -1,5 +1,6 @@
 using System.Text;
 using Darkraise.Documents.Kindle.Kf8;
+using Darkraise.Documents.Kindle.Kfx;
 using Darkraise.Documents.Kindle.Mobi;
 using Darkraise.Imaging;
 using Darkraise.IO;
@@ -7,14 +8,16 @@ using Darkraise.IO;
 namespace Darkraise.Documents.Kindle;
 
 /// <summary>
-/// A Kindle book, read only: <c>.mobi</c>, <c>.prc</c>, <c>.azw</c> and <c>.azw3</c>, and text for Palm devices. Its text is
+/// A Kindle book, read only: <c>.mobi</c>, <c>.prc</c>, <c>.azw</c>, <c>.azw3</c> and <c>.kfx</c>, and text for Palm devices. Its text is
 /// shown as XHTML documents that are made when they are asked for. An instance is used by one thread at a time.
 /// </summary>
 public sealed class KindleBook : IBook
 {
     private readonly IByteSource _source;
-    private readonly MobiFiles _files;
-    private readonly IMobiPages _pages;
+    private readonly IKindlePages _pages;
+
+    // The files of the formats before KFX, which stand behind the text.
+    private readonly MobiFiles? _files;
 
     private KindleBook(
         IByteSource source,
@@ -52,7 +55,7 @@ public sealed class KindleBook : IBook
         }
 
         if (text.AsSpan().StartsWith("%MOP"u8))
-            throw new UnsupportedFormatException("The book is a PDF in the container of a Kindle book, which is not read.");
+            throw PagesOfPdf();
         if (Format == KindleFormat.PalmDoc)
             text = MobiText.WithParagraphs(text);
         MobiIndex? contents = MobiNavigation.Open(database, start, header);
@@ -60,12 +63,19 @@ public sealed class KindleBook : IBook
             Format == KindleFormat.Kf8
                 ? new Kf8Pages(text, database, start, header, _files, contents, Metadata.Title ?? "Untitled")
                 : new MobiPages(text, header, _files, contents, Metadata);
-        Resources =
-        [
-            .. Sections.Select(section => new BookResource(section.Path, section.MediaType)),
-            .. _pages.Resources,
-            .. _files.Resources,
-        ];
+        Resources = [.. Documents, .. _pages.Resources, .. _files.Resources];
+    }
+
+    private KindleBook(IByteSource source, KfxContainer container, KindleOptions options)
+    {
+        _source = source;
+        var metadata = new KfxMetadata(container);
+        var files = new KfxFiles(container);
+        (Format, Metadata) = (KindleFormat.Kfx, metadata.Read());
+        CoverPath = files.FindPicture(metadata.Cover)?.Path;
+        IsRightToLeft = KfxPages.IsRightToLeft(container);
+        _pages = new KfxPages(container, Metadata, files, options);
+        Resources = [.. Documents, .. _pages.Resources];
     }
 
     /// <summary>The format of the book; the newest one where a file has the book twice.</summary>
@@ -105,6 +115,12 @@ public sealed class KindleBook : IBook
         try
         {
             options ??= new KindleOptions();
+            Span<byte> buffer = stackalloc byte[8];
+            ReadOnlySpan<byte> mark = buffer[..source.ReadAt(0, buffer)];
+            if (KfxContainer.IsProtected(mark))
+                throw Protected();
+            if (KfxContainer.IsContainer(mark))
+                return new KindleBook(source, new KfxContainer(source, options), options);
             var database = new PalmDatabase(source);
             if (database.Kind is not ("BOOKMOBI" or "TEXtREAd"))
                 throw new UnsupportedFormatException("The file is no Kindle book of a kind that is known.");
@@ -134,14 +150,18 @@ public sealed class KindleBook : IBook
     public byte[] ReadResource(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return _pages.Read(path) ?? _files.Read(path) ?? throw new MalformedFileException($"The book has no file \"{path}\".");
+        return _pages.Read(path) ?? _files?.Read(path) ?? throw new MalformedFileException($"The book has no file \"{path}\".");
     }
 
     /// <summary>Closes the file.</summary>
     public void Dispose() => _source.Dispose();
 
-    private static UnsupportedFormatException Protected() =>
+    private IEnumerable<BookResource> Documents => Sections.Select(section => new BookResource(section.Path, section.MediaType));
+
+    internal static UnsupportedFormatException Protected() =>
         new("The book has a copy protection, and only devices with its key can read it.");
+
+    internal static UnsupportedFormatException PagesOfPdf() => new("The book is a PDF file in the container of a Kindle book.");
 
     // Many files have an old book and behind it the same one as KF8.
     private static (MobiHeader Header, int Start)? FindNewest(PalmDatabase database, MobiHeader first)

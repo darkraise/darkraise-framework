@@ -13,7 +13,7 @@ namespace Darkraise.Documents.Kindle.Kf8;
 /// The documents of a KF8 book. Its text holds each document as a skeleton, and behind it the fragments that go into it;
 /// styles and drawings follow as flows of their own. After foliate-js (MIT; John Factotum).
 /// </summary>
-internal sealed partial class Kf8Pages : IMobiPages
+internal sealed partial class Kf8Pages : IKindlePages
 {
     private const int MaxLinks = 200_000;
     private const string Digits = "0123456789ABCDEFGHIJKLMNOPQRSTUV";

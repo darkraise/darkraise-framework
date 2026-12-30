@@ -1082,7 +1082,7 @@
       "pathGlob": "conformance/kindle/**",
       "storage": "lfs",
       "gate": "commit",
-      "provenance": "kindle_generate.py: two books of Project Gutenberg (public domain in the USA) in both formats its site offers, whose text has to be that of the EPUB beside them, and nine small books the tool writes for the parts of the formats, in one archive; cases.json holds what each must give",
+      "provenance": "kindle_generate.py: two books of Project Gutenberg (public domain in the USA) in both formats its site offers, whose text has to be that of the EPUB beside them, and fifteen small books the tool writes (kfx_books.py has those in KFX) for the parts of the formats, in one archive; cases.json holds what each must give",
       "passCriteriaRef": "conformance/kindle"
     },
     {

@@ -11,7 +11,7 @@ namespace Darkraise.Documents.Kindle.Mobi;
 /// The documents of an old book: its text, which is one HTML document, is divided at its page breaks. The parts of it that
 /// links lead to are told as numbers of bytes. After foliate-js (MIT; John Factotum).
 /// </summary>
-internal sealed partial class MobiPages : IMobiPages
+internal sealed partial class MobiPages : IKindlePages
 {
     private const string StylePath = "style.css";
     private const int MaxLinks = 200_000;
@@ -165,23 +165,7 @@ internal sealed partial class MobiPages : IMobiPages
                     : null,
             LinkTo
         ).Fill(body, Parse(page));
-        var root = new XElement(
-            Html + "html",
-            _language is null ? null : new XAttribute("lang", _language),
-            _language is null ? null : new XAttribute(XNamespace.Xml + "lang", _language),
-            new XElement(
-                Html + "head",
-                new XElement(Html + "title", _title),
-                new XElement(
-                    Html + "link",
-                    new XAttribute("rel", "stylesheet"),
-                    new XAttribute("type", MediaTypes.Css),
-                    new XAttribute("href", $"../{StylePath}")
-                )
-            ),
-            body
-        );
-        return $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n{root.ToString(SaveOptions.DisableFormatting)}\n";
+        return PageShell.Write(_title, _language, $"../{StylePath}", body);
     }
 
     // Without an index the page of the contents tells it, by how deep its links stand.

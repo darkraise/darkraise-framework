@@ -44,7 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Audio.Metadata`: `AudioTagFile` reads and writes the tags, chapters and pictures of MP3, MP4, FLAC, Ogg Vorbis and
   Opus files without touching the sound.
 - `Darkraise.Archives`: `ArchiveFile` reads ZIP, 7z, RAR 2.9 to 5 and tar, volumes and self-extracting programs included.
-- `Darkraise.Documents`: books and documents beside EPUB. `.Kindle` reads MOBI, KF8 and PalmDOC, `.Comics` archives of pictures,
+- `Darkraise.Documents`: books and documents beside EPUB. `.Kindle` reads MOBI, KF8, KFX and PalmDOC, `.Comics` archives of pictures,
   `.Djvu` DjVu with text and drawing, `.Markdown` CommonMark with GitHub's additions, and `.Office` reads and writes Word, Excel
   and PowerPoint files as a model; `EpubWriter` and `FictionBookFile` convert any book. README
   `src/Darkraise/Documents/README.md`.

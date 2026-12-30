@@ -21,6 +21,9 @@ public sealed class KindleBookTests
     [InlineData("new-phrases.azw3", KindleFormat.Kf8)]
     [InlineData("both.mobi", KindleFormat.Kf8)]
     [InlineData("text.pdb", KindleFormat.PalmDoc)]
+    [InlineData("new.kfx", KindleFormat.Kfx)]
+    [InlineData("new-counted.kfx", KindleFormat.Kfx)]
+    [InlineData("old.kfx", KindleFormat.Kfx)]
     public void Every_kind_of_book_becomes_a_valid_epub(string name, KindleFormat format)
     {
         using KindleBook book = Open(name);
@@ -88,10 +91,12 @@ public sealed class KindleBookTests
         Assert.Contains("<img src=\"../images/image0001.png\" alt=\"\" />", page);
     }
 
-    [Fact]
-    public void A_book_with_a_copy_protection_is_refused()
+    [Theory]
+    [InlineData("locked.mobi")]
+    [InlineData("locked.kfx")]
+    public void A_book_with_a_copy_protection_is_refused(string name)
     {
-        var error = Assert.Throws<UnsupportedFormatException>(() => Open("locked.mobi"));
+        var error = Assert.Throws<UnsupportedFormatException>(() => Open(name));
 
         Assert.Contains("copy protection", error.Message);
     }

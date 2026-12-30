@@ -3,7 +3,7 @@
 
 Two books of Project Gutenberg in the two formats its site offers, whose text has to be that of the EPUB beside them, and
 small books this tool writes itself, one for each part of the formats: text packed as phrases (HUFF and CDIC), two books in a
-file, fragments, drawings and fonts, text for Palm devices. What the small ones must give stands beside them in cases.json.
+file, fragments, drawings and fonts, text for Palm devices, KFX (kfx_books.py). What the small ones must give stands beside them in cases.json.
 
 Usage: python3 tools/conformance/kindle_generate.py FOLDER [--seeds DIR]
        (FOLDER has <id>.epub, <id>.kf8.images.mobi and <id>.kindle.images.mobi of the books in BOOKS, from
@@ -22,6 +22,8 @@ import zlib
 from collections import Counter
 from pathlib import Path
 
+import kfx_books
+
 ROOT = Path(__file__).resolve().parents[2] / "tests" / "assets" / "verification" / "conformance" / "kindle"
 BOOKS = ["11", "84"]
 NONE = 0xFFFFFFFF
@@ -29,6 +31,8 @@ PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d49484452000000030000000208000000000b81e7c60000000f49444154789c63f8ffff3f03100300017f00df"
     "3e0eb20000000049454e44ae426082"
 )
+# The mark of a font is enough for the reader.
+FONT = b"\0\1\0\0" + bytes(range(256)) * 8
 
 
 def varlen(value):
@@ -290,11 +294,10 @@ def kf8(*, method=2, base=None, values=(), files=None, extras=0):
 
 
 def font():
-    plain = b"\0\1\0\0" + bytes(range(256)) * 8
-    packed, key = bytearray(zlib.compress(plain)), bytes(range(1, 21))
+    packed, key = bytearray(zlib.compress(FONT)), bytes(range(1, 21))
     for i in range(min(1040, len(packed))):
         packed[i] ^= key[i % 20]
-    return b"FONT" + struct.pack(">IIIII", len(plain), 3, 24 + 20, 20, 24) + key + packed
+    return b"FONT" + struct.pack(">IIIII", len(FONT), 3, 24 + 20, 20, 24) + key + packed
 
 
 def small_books():
@@ -335,6 +338,7 @@ def small_books():
     palm = struct.pack(">HHIHHI", 2, 0, len(plain), 1, 4096, 0)
     locked = bytearray(first[0])
     struct.pack_into(">H", locked, 12, 2)
+    kfx = kfx_books.small_books(PNG, FONT)
     return {
         "old.mobi": (database(first), "Mobi", *pages),
         "old-index.mobi": (
@@ -351,6 +355,7 @@ def small_books():
         "both.mobi": (database([*both, b"BOUNDARY", *kf8(values=values, base=0)]), "Kf8", *news),
         "text.pdb": (database([palm, pack_palmdoc(plain.encode())], b"TEXtREAd"), "PalmDoc", ["Aline&another.The<second>line."], []),
         "locked.mobi": (database([bytes(locked), *first[1:]]), None, [], []),
+        **{name: (data, "Kfx" if pages else None, pages, titles) for name, (data, pages, titles) in kfx.items()},
     }
 
 

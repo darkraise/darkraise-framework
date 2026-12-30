@@ -16,4 +16,7 @@ public enum KindleFormat
 
     /// <summary>Kindle Format 8: HTML 5 and CSS (<c>.azw3</c>, and as a second book in many <c>.mobi</c> files).</summary>
     Kf8,
+
+    /// <summary>The newest format, which has no HTML: elements and styles as values of Amazon Ion (<c>.kfx</c>).</summary>
+    Kfx,
 }

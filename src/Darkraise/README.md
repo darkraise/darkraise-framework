@@ -21,7 +21,7 @@ dotnet add package Darkraise
 | Mail | Raw SMTP client over `TcpClient` + `SslStream` — plaintext, STARTTLS and implicit TLS |
 | Telegram | Bot API client, update polling, command dispatch, inline keyboard builder |
 | Text | [HTML](Text/Html/README.md) read as browsers do, with XPath and a sanitizer, INI, structured text, encryption |
-| [Documents](Documents/README.md) | Books: EPUB read, write and validation, FictionBook 2 read and write, Kindle books (MOBI and KF8) and comics read, conversion between them; DjVu pages, text and links; Markdown to a tree and to HTML; Word, Excel and PowerPoint files read and written |
+| [Documents](Documents/README.md) | Books: EPUB read, write and validation, FictionBook 2 read and write, Kindle books (MOBI, KF8 and KFX) and comics read, conversion between them; DjVu pages, text and links; Markdown to a tree and to HTML; Word, Excel and PowerPoint files read and written |
 | [Archives](Archives/README.md) | ZIP, 7z, RAR and tar archives read under limits |
 | [Media containers](Media/README.md) | MP4, Matroska and WebM, MPEG transport streams, Ogg and IVF: tracks, packets, seeking and copying |
 | [Video](Video/README.md) | VP8, VP9 and AV1 decoded to frames, bit for bit as libvpx and libaom do; seeking; VP9 and AV1 encoded; H.264 and HEVC both ways on request |
