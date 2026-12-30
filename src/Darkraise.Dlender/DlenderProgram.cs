@@ -14,7 +14,7 @@ internal static class DlenderProgram
 
     private const int WrongArguments = 2;
 
-    private static readonly Dictionary<string, Func<Arguments, CancellationToken, Answer>> Commands = new()
+    internal static readonly Dictionary<string, Func<Arguments, CancellationToken, Answer>> Commands = new()
     {
         ["look"] = LookCommand.Run,
         ["build"] = BuildCommand.Run,
@@ -24,15 +24,15 @@ internal static class DlenderProgram
 
     public static int Run(IReadOnlyList<string> args, TextWriter output, CancellationToken cancellationToken)
     {
-        if (args.Any(arg => arg is "--help" or "-h") || args is ["help", ..])
-        {
-            output.WriteLine(HelpText.All);
-            return Done;
-        }
-
         long started = Stopwatch.GetTimestamp();
         try
         {
+            if (args is ["help", ..] || args.Any(arg => arg is "--help" or "-h"))
+            {
+                output.WriteLine(HelpText.Of(args));
+                return Done;
+            }
+
             if (args.Count == 0)
                 throw new ArgumentsException("a command is missing");
             if (args[0] == "format")
@@ -52,7 +52,13 @@ internal static class DlenderProgram
         }
         catch (ArgumentsException error)
         {
-            return Refuse(WrongArguments, error.Message, "dlender --help tells the commands and their options");
+            return Refuse(
+                WrongArguments,
+                error.Message,
+                args.Count > 0 && HelpText.Topics.ContainsKey(args[0])
+                    ? $"dlender help {args[0]} tells its options"
+                    : "dlender --help tells the commands"
+            );
         }
         catch (OperationCanceledException)
         {

@@ -7,26 +7,63 @@ namespace Darkraise.Dlender;
 internal static class HelpText
 {
     private const string MeshPage = "mesh";
+    private const string AllPages = "all";
 
-    public const string All = """
-        dlender - builds a figure from its reference pictures and tells how well it fits them
+    // What an agent reads first: held short by a test.
+    private const string Short = """
+        dlender - makes, changes and animates 3D models for games from JSON files that are typed, and measures them
 
+        dlender build <parts file>     a new model from shapes with a few numbers each, a figure or any object, as a GLB with a
+                                       picture; held against reference pictures when the file names some
+        dlender mesh <mesh file>       works on a finished model or a typed mesh: fewer triangles, normals, UVs, baked pictures,
+                                       bones and weights, animations (typed, or of another file), pictures from any side; as GLB, FBX
+        dlender look <pictures>        cuts a figure out of its reference pictures and measures it, before the first build
+        dlender compare <model> …      holds any model against reference pictures
+        dlender format <page> …        explains the parts file of build; dlender format mesh <page> … the mesh file. Both print a
+                                       short page and a list of pages when none is named, and several pages at once
+        dlender help <command> …       all options of build, mesh, look, compare or format, what each does
+        dlender help answer            what the numbers of the answers mean
+
+        Where to begin; what is named here is enough for most jobs, so read all of it in one call:
+          a new object or figure       dlender format, then the pages of its shapes, as dlender format loft tube thickness
+          a round hollow one, a pot    dlender format outlines: rings up the outside, over the rim, down the inside to the floor
+          an animation, a clip         dlender format mesh typing animate ground check views
+          a model that is too heavy    dlender format mesh heavy
+          a model that needs bones     dlender format mesh rig skeleton weights views
+          repair of a parts file       dlender build it; the gates that are missed are in the answer; then the pages of those parts
+
+        Options most used:
+          build   --out <folder>, --only <part>, --strict, --zoom <view>:<left>,<top>,<right>,<bottom>
+          mesh    --glb <file>, --fbx <file>, --clips <file>, --picture <file> (one PNG for each of the file's "views")
+
+        The answer is JSON. Exit code 0: the work was done, and "ok" says whether every gate holds. 1: a file is wrong. 2: the
+        arguments are wrong. "errors" says what, and nothing is written then.
+        """;
+
+    private const string Look = """
         dlender look <views file> | front=<picture> left=<picture> back=<picture> right=<picture> name@<turn>=<picture>
             Cuts the figure out of each picture and measures it: box, middle, width row by row, colours, whether the
             views agree, and a "views" block to paste into a file.
+            --views <views file> the same as the file named alone
             --height <metres>    how tall the figure is; gives pictures their scale (1.7)
             --rows <step>        print every so many rows (20)
             --zoom <view>:<left>,<top>,<right>,<bottom>
                                  an enlarged piece with the picture's columns above it, its rows beside it and the dots
                                  from the figure's middle below it; what is no figure is pink; may be given often
+        """;
 
-        dlender format [<shape, modifier or layer> | views | rig | bones | walk | mesh]
-            Explains the parts file: an overview with a whole small figure, or the page of one shape, modifier
-            or layer of paint, of the reference pictures (views), of the skeleton (rig), of how a part follows it
-            (bones) or of how it walks (walk). Many pages end in what figures made with it have taught: read
-            those of hair, strands, line and thickness before the first of such parts. The page mesh explains
-            another file, that of dlender mesh.
+    private const string FormatOptions = """
+        dlender format [<page> …] [mesh [<page> …]]
+            Explains the parts file, that of dlender build: without a page an overview with a whole small figure, else the pages
+            named, one after the other: of a shape, a modifier or a layer of paint, of the reference pictures (views), of the
+            skeleton (rig), of how a part follows it (bones) or of how it walks (walk). Many pages end in what figures made with it
+            have taught: read those of hair, strands, line and thickness before the first of such parts.
+            mesh explains another file, that of dlender mesh. Behind it alone comes its short page, which names all others; pages
+            named behind it are those of the mesh file, its steps and whole jobs; all prints every one of them, 50 KB. bones, views
+            and rig are pages of both files, so dlender format bones mesh bones prints two.
+        """;
 
+    private const string Build = """
         dlender build <parts file>
             Makes the figure of a parts file: a GLB, its faults, a picture of it from five sides, and when the file names
             pictures its outlines and the sheet of compare. Counts the round in the folder of --out, keeps its parts file
@@ -50,7 +87,9 @@ internal static class HelpText
                                  own; of a painted figure at most 5 % of its surface copied (picture, table), and
                                  1000 numbers for paint, bones and walk together. Every number typed counts, and every
                                  key that is one, as the rows and shares of a table are; words and colours do not
+        """;
 
+    private const string Compare = """
         dlender compare <model> --views <views file> | front=<picture> …
             Holds a model (GLB, glTF, OBJ, FBX) against the pictures: the outline of each view, where it is too wide or
             too narrow, faults of the mesh, and a sheet with reference, model and difference. Of a model that has
@@ -71,7 +110,9 @@ internal static class HelpText
             --zoom <view>:<left>,<top>,<right>,<bottom>
                                  a piece of the picture and beside it the same piece of the model, enlarged and in
                                  colour, in columns and rows of the picture; may be given often
+        """;
 
+    private const string Mesh = """
         dlender mesh <mesh file>
             Works on a mesh that is there already, of any kind and with faces of any size: does the "steps" of the file in
             their order and writes what is asked for. Nothing is counted or judged. The file is JSON: points in metres with
@@ -104,19 +145,16 @@ internal static class HelpText
             --colour <file>      the picture of its colours that the step bake makes, a PNG
             --normals <file>     its normal map, a PNG with green up, for tangents as MikkTSpace gives them
             --mask <file>        a PNG, white where the other two hold something
-            In the answer "edges" are all its edges, "openEdges" those without exactly two faces, and "inward" is the share of
-            the area that looks inwards: the last two are 0 on a mesh that is closed and seen from outside. "notes" tell what
-            was left out, such as a picture that the model names and that is not there. A mesh with bones also has "bones", their
-            names, and "unweighted", the number of points that none of them moves; after the step bones "carried" is the largest share
-            each bone has of a piece. "clips" are its clips with their seconds and frames, and "checks" what the step check
-            found in them.
+        """;
 
-        All but mesh: --out <folder>
-                                 where files are written (dlender-out; for look dlender-look). In that of build lie the
-                                 newest figure and its sheets, and the rounds with their parts files in rounds/. compare
-                                 writes its sheets into dlender-out too: give it a folder of its own when those of the last
-                                 build are still wanted
+    // The option that all but mesh have.
+    private const string Out = """
+            --out <folder>       where files are written (dlender-out; for look dlender-look). In that of build lie the newest figure
+                                 and its sheets, and the rounds with their parts files in rounds/. compare writes its sheets into
+                                 dlender-out too: give it a folder of its own when those of the last build are still wanted
+        """;
 
+    private const string FigureAnswers = """
         In the answer of build and compare "gates" are the numbers with their bars, and "notMeasured" says what has no
         number and why: "ok" says nothing about that; "model" there is what could not be read or drawn of a model, such as
         a missing picture. A colour's distance is that of CIELAB: 2 is hardly seen, 100 is
@@ -130,11 +168,28 @@ internal static class HelpText
         have no bar, and in hair some are meant: look at each with a zoom of the view whose turn is nearest, and at
         figure.png. A few dots mend one: end the part that comes through earlier, or bring it further under the other or
         out of it. "steps" are the seconds each step took.
+        "badEdges" of build are those without exactly two faces, as "openEdges" of mesh are. "rawPercent" of "input" is the share of
+        the triangles that come from points typed one by one; it has a bar only with --strict.
+        """;
 
+    private const string MeshAnswers = """
+        In the answer "edges" are all its edges, "openEdges" those without exactly two faces, and "inward" is the share of
+        the area that looks inwards: the last two are 0 on a mesh that is closed and seen from outside. "notes" tell what
+        was left out, such as a picture that the model names and that is not there. A mesh with bones also has "bones", their
+        names, and "unweighted", the number of points that none of them moves; after the step bones "carried" is the largest share
+        each bone has of a piece. "clips" are its clips with their seconds and frames, and "checks" what the step check
+        found in them.
+        "from" and "to" are the two corners of its box, the least and the greatest x, y and z in metres, so the size is one less
+        the other. "ok" says that the file was read and all was written, and nothing of how good the mesh or a clip is.
+        """;
+
+    private const string Measures = """
         Measures: x in dots from the figure's middle towards its own left, y towards its back, r the picture's row,
         downwards. A turn is how far the viewer has walked round the figure: 0 front, 90 its own left side, 180 back,
         270 its right side.
+        """;
 
+    private const string ViewsFile = """
         The views file, whose keys dlender format views explains:
           { "metresPerDot": 0.0014, "groundRow": 1400, "distance": 8000, "eyeRow": 700,
             "front": { "picture": "front.png", "centre": 400, "turn": 0,
@@ -142,40 +197,87 @@ internal static class HelpText
         fill adds areas to the figure the cut-out missed, cut takes areas away, leaveOut is not compared: polygons of
         [column, row] points. What the model has beyond a picture counts as too wide, unless leaveOut reaches out there; only
         below a picture that ends above groundRow, as a bust does, it does not count down to the ground.
+        """;
 
+    private const string Codes = """
         The answer is JSON. Exit code 0: the work was done, and "ok" says whether every gate holds. 1: a file is wrong.
         2: the arguments are wrong. "errors" says what.
         -1: dlender itself failed. It prints nothing; the error lies in the newest file of %LOCALAPPDATA%/dlender/crashes.
         """;
 
-    private static string MeshPageOf(string name) =>
-        PolygonFormat.Names.Contains(name)
-            ? PolygonFormat.PageOf(name)
-            : throw new ArgumentsException(
-                $"the mesh file has no page '{name}'; the nearest is '{Arguments.Nearest(name, [.. PolygonFormat.Names, "all"])}'"
-            );
+    private const string SeeAnswer = "dlender help answer tells what the numbers of the answer mean.";
+    private const string Gap = "\n\n";
 
-    /// <summary>The text of <c>dlender format</c>: the overview, or the page named.</summary>
+    /// <summary>What <c>dlender help</c> tells of, each with its text.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> Topics = new Dictionary<string, string>
+    {
+        ["build"] = Build + "\n" + Out + Gap + Measures + Gap + SeeAnswer,
+        ["mesh"] = Mesh + Gap + MeshAnswers,
+        ["look"] = Look + "\n" + Out + Gap + Measures + Gap + ViewsFile,
+        ["compare"] = Compare + "\n" + Out + Gap + Measures + Gap + ViewsFile + Gap + SeeAnswer,
+        ["format"] = FormatOptions,
+        ["answer"] = "Of build and compare:\n" + FigureAnswers + Gap + "Of mesh:\n" + MeshAnswers + Gap + Codes,
+    };
+
+    /// <summary>What <c>dlender help</c> prints: the short text, or all that is told of the commands named.</summary>
+    /// <param name="args">All arguments: <c>help mesh</c>, or <c>mesh … --help</c>.</param>
+    public static string Of(IReadOnlyList<string> args)
+    {
+        string[] topics = args is ["help", ..] ? [.. args.Skip(1).Where(arg => arg is not ("--help" or "-h"))] : [args[0]];
+        // An option asks for help as such, whatever else was typed.
+        if (args[0] != "help" && !Topics.ContainsKey(args[0]) || topics.Length == 0)
+            return Short;
+        if (topics.FirstOrDefault(topic => !Topics.ContainsKey(topic)) is string unknown)
+            throw new ArgumentsException(
+                $"there is no help on '{unknown}'; the nearest is '{Arguments.Nearest(unknown, Topics.Keys)}', and dlender format tells of shapes and steps"
+            );
+        return Join(topics.Distinct().Select(topic => Topics[topic]));
+    }
+
+    /// <summary>
+    /// The text of <c>dlender format</c>: the overview, or the pages named. Those behind the word mesh are pages of the mesh file.
+    /// </summary>
     public static string Format(IReadOnlyList<string> names)
     {
-        if (names is [MeshPage, ..])
-            return names.Skip(1).ToArray() switch
-            {
-                [] => PolygonFormat.Overview,
-                ["all"] => PolygonFormat.Page,
-                var pages => string.Join(Environment.NewLine + Environment.NewLine, pages.Select(MeshPageOf)),
-            };
-        if (names.Count > 1)
-            throw new ArgumentsException("dlender format takes one name at a time");
-        if (names.Count == 1)
-        {
-            if (!FigureFormat.Names.Contains(names[0]))
-                throw new ArgumentsException(
-                    $"there is no page '{names[0]}'; the nearest is '{Arguments.Nearest(names[0], [.. FigureFormat.Names, MeshPage])}'"
-                );
-            return FigureFormat.Page(names[0]);
-        }
+        if (names.Count == 0)
+            return Overview();
+        string[] ofParts = [.. names.TakeWhile(name => name != MeshPage).Distinct()];
+        string[] ofMesh = [.. names.SkipWhile(name => name != MeshPage).Skip(1).Distinct()];
+        bool isMesh = names.Contains(MeshPage);
+        if (ofParts.FirstOrDefault(name => !FigureFormat.Names.Contains(name)) is string noPart)
+            throw new ArgumentsException(
+                PolygonFormat.Names.Contains(noPart)
+                    ? $"'{noPart}' is a page of the mesh file: dlender format mesh {string.Join(' ', names.SkipWhile(name => name != noPart).Where(name => name != MeshPage))}"
+                    : $"there is no page '{noPart}'; the nearest is '{Arguments.Nearest(noPart, [.. FigureFormat.Names, MeshPage])}', and dlender format lists all"
+            );
+        if (ofMesh.FirstOrDefault(name => name != AllPages && !PolygonFormat.Names.Contains(name)) is string noMesh)
+            throw new ArgumentsException(
+                FigureFormat.Names.Contains(noMesh)
+                    ? $"'{noMesh}' is a page of the parts file, named before the word mesh: dlender format {noMesh}"
+                    : $"the mesh file has no page '{noMesh}'; the nearest is '{Arguments.Nearest(noMesh, [.. PolygonFormat.Names, AllPages])}', and dlender format mesh lists all"
+            );
+        IEnumerable<string> mesh =
+            !isMesh ? []
+            : ofMesh.Length == 0 ? [PolygonFormat.Overview]
+            : ofMesh.Contains(AllPages) ? [PolygonFormat.Page]
+            : ofMesh.Select(PolygonFormat.PageOf);
+        return Join(ofParts.Select(PartsPage).Concat(mesh));
+    }
 
+    /// <summary>A page of the parts file; one that the mesh file has too says so in its first line.</summary>
+    private static string PartsPage(string name)
+    {
+        string page = FigureFormat.Page(name);
+        int line = page.IndexOf('\n', StringComparison.Ordinal);
+        return PolygonFormat.Names.Contains(name)
+            ? $"{page[..line]} of the parts file; that of the mesh file: dlender format mesh {name}{page[line..]}"
+            : page;
+    }
+
+    private static string Join(IEnumerable<string> texts) => string.Join(Environment.NewLine + Environment.NewLine, texts);
+
+    private static string Overview()
+    {
         FigureBars bars = FigureBars.Default;
         return FigureFormat.Overview
             + string.Create(
@@ -194,8 +296,9 @@ internal static class HelpText
                   painted figure at most {bars.CopiedPercent} % of the surface copied by the layers picture and table, and
                   {bars.PaintRigNumbers} numbers for paint, bones and walk together.
                   A part alone (--only) has no bar for outlines, colours and what is copied, and no walk.
-                dlender format <name> prints the page of a shape, modifier or layer, or of views, rig, bones or walk;
-                dlender format mesh that of the mesh file, which dlender mesh takes.
+                dlender format <page> … prints the pages of shapes, modifiers or layers, or of views, rig, bones or walk, several at
+                once: dlender format loft thickness hair. Another file, that of dlender mesh, changes finished models, gives them
+                bones and animates them: dlender format mesh.
                 """
             );
     }

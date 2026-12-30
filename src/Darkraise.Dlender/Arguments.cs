@@ -11,6 +11,9 @@ internal sealed class Arguments
     private readonly Dictionary<string, List<string>> _options = [];
     private readonly HashSet<string> _known = [];
 
+    /// <summary>The options that the command has asked for by now.</summary>
+    internal IReadOnlyCollection<string> Known => _known;
+
     /// <summary>The arguments that are neither pictures nor options.</summary>
     public List<string> Files { get; } = [];
 
